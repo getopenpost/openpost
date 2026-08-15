@@ -633,7 +633,7 @@ func TestHistoricalRenditionUsesActiveReplacementAfterReconnect(t *testing.T) {
 
 	queued, err := service.RefreshWorkspace(ctx, original.WorkspaceID, true)
 	require.NoError(t, err)
-	require.Equal(t, 1, queued)
+	require.Zero(t, queued, "communications refresh no longer owns Engagement scheduling")
 	require.NoError(t, service.syncEngagement(ctx, rendition.ID))
 	require.Equal(t, []string{replacement.AccountID}, commenter.accountIDs)
 

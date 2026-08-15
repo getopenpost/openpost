@@ -144,13 +144,6 @@ type ProviderCommentActionInput struct {
 }
 
 func (s *Service) handleSweep(ctx context.Context) error {
-	if _, err := s.db.NewDelete().
-		Model((*models.CommunicationSyncState)(nil)).
-		Where("capability = ? AND subject_type = ?", capabilityEngagement, subjectRendition).
-		Where("NOT EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.id = communication_sync_state.subject_id)").
-		Exec(ctx); err != nil {
-		return fmt.Errorf("cleaning communications sync state: %w", err)
-	}
 	var workspaces []string
 	if err := s.db.NewSelect().
 		Model((*models.SocialAccount)(nil)).
@@ -175,45 +168,6 @@ func (s *Service) handleSweep(ctx context.Context) error {
 func (s *Service) RefreshWorkspace(ctx context.Context, workspaceID string, force bool) (int, error) {
 	now := s.now()
 	queued := 0
-	var renditions []models.Rendition
-	err := s.db.NewSelect().Model(&renditions).
-		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
-		Where("publication.workspace_id = ?", workspaceID).
-		Where("rendition.status = ? AND rendition.external_id != ''", models.RenditionStatusPublished).
-		Where("COALESCE(publication.actual_run_at, publication.updated_at) >= ?", now.Add(-90*24*time.Hour)).
-		Scan(ctx)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, err
-	}
-	for _, rendition := range renditions {
-		account, err := s.resolveRenditionAccount(ctx, rendition.SocialAccountID)
-		if err != nil {
-			return queued, err
-		}
-		if account.ID == "" {
-			continue
-		}
-		engagement, ok := s.adapter(account).(platform.EngagementAdapter)
-		if !ok || !engagement.EngagementSupport().Enabled {
-			continue
-		}
-		support := engagement.EngagementSupport()
-		if missing := platform.MissingAnalyticsScopes(account.GrantedScopes, support.RequiredScopes); len(missing) > 0 {
-			_ = s.recordState(ctx, capabilityEngagement, subjectRendition, rendition.ID, account, "permission_required", "missing_scope", "Reconnect this account and grant engagement access.", "", false, 24*time.Hour, 0)
-			continue
-		}
-		if !force && !s.due(ctx, capabilityEngagement, subjectRendition, rendition.ID, now) {
-			continue
-		}
-		payload, _ := json.Marshal(subjectJob{ID: rendition.ID})
-		inserted, enqueueErr := s.enqueue(ctx, workspaceID, JobTypeEngagementSync, string(payload), now)
-		if enqueueErr != nil {
-			return queued, enqueueErr
-		}
-		if inserted {
-			queued++
-		}
-	}
 	var accounts []models.SocialAccount
 	if err := s.db.NewSelect().Model(&accounts).
 		Where("workspace_id = ? AND is_active = ?", workspaceID, true).

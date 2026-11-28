@@ -49,6 +49,7 @@
 	import ColorPicker from '$lib/components/color-picker.svelte';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
 	import {
 		addMarker,
 		canCloseAllGapsOnTrack,
@@ -643,6 +644,7 @@
 	const fps = $derived(editorSession.fps);
 	const zoom = $derived(timelineStore.zoomLevel);
 	const pxPerFrame = $derived(timelinePixelsPerFrame(zoom));
+	const playheadX = $derived(timelineX(playhead.frame));
 	const DRAG_THRESHOLD_PIXELS = 5;
 	const EMPTY_TIMELINE_ITEM_RANGE_INDEX = buildTimelineItemRangeIndex([]);
 	const timelineWidth = $derived(
@@ -4414,10 +4416,10 @@
 							{/if}
 
 							<!-- Playhead -->
-							{#if timelineX(timelineStore.currentFrame) >= timelineViewport.scrollLeft + TRACK_HEADER_WIDTH}
+							{#if playheadX >= timelineViewport.scrollLeft + TRACK_HEADER_WIDTH}
 								<div
 									class="pointer-events-none absolute top-0 bottom-0 z-30 w-px bg-[var(--video-editor-playhead)]"
-									style="left:{timelineX(timelineStore.currentFrame)}px"
+									style="left:0;transform:translateX({playheadX}px)"
 								></div>
 							{/if}
 							<!-- In/out range shade -->

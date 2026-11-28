@@ -5,6 +5,7 @@
 	import type { CropSettings, ItemTransform, TimelineItem } from '$lib/video-editor/project/types';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
 	import { resolveAnimatedItemAt } from '$lib/video-editor/timeline/animated-properties';
 	import {
 		getShuttleMediaPlaybackRate,
@@ -205,13 +206,10 @@
 	});
 	const visualFrame = $derived(
 		active
-			? (displayFrame ?? timelineStore.currentFrame)
+			? (displayFrame ?? playhead.frame)
 			: Math.max(
 					item.from,
-					Math.min(
-						item.from + item.durationInFrames - 1,
-						displayFrame ?? timelineStore.currentFrame
-					)
+					Math.min(item.from + item.durationInFrames - 1, displayFrame ?? playhead.frame)
 				)
 	);
 	const nestedSourceFrame = $derived.by(() => {
@@ -316,13 +314,13 @@
 	const crossfadeGain = $derived(
 		audioCrossfadeGainAtFrame(
 			resolved,
-			timelineStore.currentFrame,
+			playhead.frame,
 			transitionsStore.list,
 			timelineStore.itemById
 		)
 	);
 	const clipFadeGain = $derived(
-		audioClipFadeGainAtFrame(resolved, timelineStore.currentFrame, timelineStore.fps)
+		audioClipFadeGainAtFrame(resolved, playhead.frame, timelineStore.fps)
 	);
 	const previewVolume = $derived(
 		active ? previewItemVolumeWithFade(basePreviewVolume, crossfadeGain, clipFadeGain) : 0
@@ -396,9 +394,7 @@
 					getSourceTimeAtOffset: (offset) =>
 						timelineOffsetToSourceFrame(
 							item,
-							timelineStore.currentFrame -
-								item.from +
-								offset * editorSession.playbackRate * editorSession.fps,
+							playhead.frame - item.from + offset * editorSession.playbackRate * editorSession.fps,
 							editorSession.fps
 						) / (item.sourceFps && item.sourceFps > 0 ? item.sourceFps : editorSession.fps),
 					getTransportRate: () => editorSession.playbackRate,

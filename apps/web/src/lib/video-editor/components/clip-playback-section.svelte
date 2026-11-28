@@ -59,7 +59,7 @@
 		return items.every((item) => synchronizedIds.has(item.id));
 	});
 	const speedValue = $derived(mixedValue(items, (item) => item.speed ?? 1));
-	let gesture = $state<{
+	let gesture = $state.raw<{
 		kind: 'speed' | 'fadeIn' | 'fadeOut';
 		before: TimelineSnapshot;
 		changed: boolean;

@@ -16,6 +16,7 @@
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
 	import { renderTimelineFrame } from '$lib/video-editor/media/render-export';
 	import { importGeneratedImage } from '$lib/video-editor/media/import.svelte';
 	import {
@@ -79,7 +80,7 @@
 	let savingFrame = $state(false);
 
 	const timecode = $derived(
-		formatTimelinePreviewTimecode($timelinePreviewScrub.frame ?? timelineStore.currentFrame, fps)
+		formatTimelinePreviewTimecode($timelinePreviewScrub.frame ?? playhead.frame, fps)
 	);
 	const durationTimecode = $derived(formatTimelinePreviewTimecode(totalFrames, fps));
 

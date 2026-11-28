@@ -9,6 +9,11 @@ import { sliceClipFades } from '../../media/clip-fades';
  * by the command-wrapped actions in ./actions/; components read through
  * the exported singleton.
  *
+ * Items, tracks and markers are `$state.raw`: every mutator publishes new
+ * arrays and replaces only the items it changes. Unchanged items keep their
+ * identity, so keyed blocks and derived values reading one item stop there.
+ * Never mutate an item read from this store in place.
+ *
  * Ported from FreeCut (MIT), trimmed to v1 (no compositions, transitions,
  * or keyframes).
  */
@@ -20,12 +25,14 @@ import { calculateTrimSourceUpdate } from '../utils/trim-utils';
 import { calculateSplitSourceBoundaries } from '../utils/source-calculations';
 import { hasVariableSpeed, variableSpeedSplitBoundaries } from '../source-time-map';
 import { synchronizeTranscriptCaptionsAfterSplit } from '../../transcript/split-transcript-captions';
+import { playhead } from '../../preview/playhead.svelte';
+import { sameItems } from '../../preview/stable-list';
+import { untrack } from 'svelte';
 
 export interface TimelineSettings {
 	fps: number;
 	snapEnabled: boolean;
 	linkedSelectionEnabled: boolean;
-	currentFrame: number;
 	scrollPosition: number;
 	maxUndoHistory: number;
 }
@@ -36,7 +43,12 @@ interface ItemsIndex {
 	maxItemEndFrame: number;
 }
 
-function buildIndex(items: TimelineItem[]): ItemsIndex {
+/**
+ * Build the lookups. Track lists whose items are unchanged keep the previous
+ * array, so per-track derived values (range indexes, render plans) only
+ * rebuild for the tracks an edit touched.
+ */
+function buildIndex(items: TimelineItem[], previous?: ItemsIndex): ItemsIndex {
 	const itemsByTrackId = new Map<string, TimelineItem[]>();
 	const itemById = new Map<string, TimelineItem>();
 	let maxItemEndFrame = 0;
@@ -47,29 +59,67 @@ function buildIndex(items: TimelineItem[]): ItemsIndex {
 		itemById.set(item.id, item);
 		maxItemEndFrame = Math.max(maxItemEndFrame, item.from + item.durationInFrames);
 	}
+	if (previous) {
+		for (const [trackId, list] of itemsByTrackId) {
+			const before = previous.itemsByTrackId.get(trackId);
+			if (before) itemsByTrackId.set(trackId, sameItems(before, list));
+		}
+	}
 	return { itemsByTrackId, itemById, maxItemEndFrame };
 }
 
-function synchronizeSequenceColorGradeRanges(items: TimelineItem[]): void {
-	const durationInFrames = Math.max(
-		1,
-		...items
-			.filter((item) => item.sequenceColorGrade !== true)
-			.map((item) => item.from + item.durationInFrames)
-	);
+/** Stretch sequence grade items over the full sequence; returns the input when nothing changes. */
+function synchronizeSequenceColorGradeRanges(items: TimelineItem[]): TimelineItem[] {
+	let hasGrade = false;
+	let durationInFrames = 1;
 	for (const item of items) {
-		if (item.sequenceColorGrade !== true) continue;
-		item.from = 0;
-		item.durationInFrames = durationInFrames;
+		if (item.sequenceColorGrade === true) hasGrade = true;
+		else durationInFrames = Math.max(durationInFrames, item.from + item.durationInFrames);
 	}
+	if (!hasGrade) return items;
+	let changed = false;
+	const next = items.map((item) => {
+		if (
+			item.sequenceColorGrade !== true ||
+			(item.from === 0 && item.durationInFrames === durationInFrames)
+		)
+			return item;
+		changed = true;
+		return { ...item, from: 0, durationInFrames };
+	});
+	return changed ? next : items;
+}
+
+/** Return the item with `patch` applied, resetting fade offsets that a new fade length invalidates. */
+function patchItem(item: TimelineItem, patch: Partial<TimelineItem>): TimelineItem {
+	const next: TimelineItem = { ...item };
+	for (const kind of ['video', 'audio'] as const) {
+		const offsetKey = kind === 'video' ? 'videoFadeOffsets' : 'audioFadeOffsets';
+		const inKey = kind === 'video' ? 'fadeIn' : 'audioFadeIn';
+		const outKey = kind === 'video' ? 'fadeOut' : 'audioFadeOut';
+		const offsets = item[offsetKey];
+		if (!(offsetKey in patch) && offsets) {
+			next[offsetKey] = {
+				in: inKey in patch ? 0 : offsets.in,
+				out: outKey in patch ? 0 : offsets.out
+			};
+		}
+	}
+	return Object.assign(next, patch);
+}
+
+/** Replace items by id in one pass, keeping untouched items and the array order. */
+function replaceItems(
+	current: TimelineItem[],
+	replacements: ReadonlyMap<string, TimelineItem>
+): TimelineItem[] {
+	if (replacements.size === 0) return current;
+	return current.map((item) => replacements.get(item.id) ?? item);
 }
 
 interface TimelineState {
-	items: TimelineItem[];
-	tracks: TimelineTrack[];
 	inPoint: number | null;
 	outPoint: number | null;
-	markers: TimelineMarker[];
 	selectedMarkerId: string | null;
 	settings: TimelineSettings;
 	zoomLevel: number;
@@ -80,18 +130,18 @@ interface TimelineState {
 	busAudioEq?: AudioEqSettings;
 }
 
+let items = $state.raw<TimelineItem[]>([]);
+let tracks = $state.raw<TimelineTrack[]>([]);
+let markers = $state.raw<TimelineMarker[]>([]);
+
 const state = $state<TimelineState>({
-	items: [],
-	tracks: [],
 	inPoint: null,
 	outPoint: null,
-	markers: [],
 	selectedMarkerId: null,
 	settings: {
 		fps: 30,
 		snapEnabled: true,
 		linkedSelectionEnabled: true,
-		currentFrame: 0,
 		scrollPosition: 0,
 		maxUndoHistory: 100
 	},
@@ -103,41 +153,85 @@ const state = $state<TimelineState>({
 	busAudioEq: undefined
 });
 
-let index = $state.raw<ItemsIndex>(buildIndex(state.items));
+let index = $state.raw<ItemsIndex>(buildIndex(items));
 
-function reindex(): void {
-	synchronizeSequenceColorGradeRanges(state.items);
-	index = buildIndex(state.items);
+/** Publish a new items array atomically and rebuild the lookups once. */
+function publishItems(next: TimelineItem[]): void {
+	items = synchronizeSequenceColorGradeRanges(next);
+	index = buildIndex(
+		items,
+		untrack(() => index)
+	);
 	state.isDirty = true;
 }
 
-function moveIndexedItemTrack(item: TimelineItem, nextTrackId: string): void {
-	if (item.trackId === nextTrackId) return;
-	const previous = index.itemsByTrackId.get(item.trackId);
-	if (previous) {
-		const itemIndex = previous.indexOf(item);
-		if (itemIndex >= 0) previous.splice(itemIndex, 1);
-		if (previous.length === 0) index.itemsByTrackId.delete(item.trackId);
+/**
+ * Publish gesture drafts without rebuilding the whole index: only touched
+ * tracks get new lists, and the duration only grows until the commit.
+ */
+function publishPreviewItems(replacements: ReadonlyMap<string, TimelineItem>): void {
+	if (replacements.size === 0) return;
+	items = replaceItems(items, replacements);
+	const itemById = new Map(index.itemById);
+	const itemsByTrackId = new Map(index.itemsByTrackId);
+	let maxItemEndFrame = index.maxItemEndFrame;
+	for (const [id, next] of replacements) {
+		const previous = itemById.get(id);
+		itemById.set(id, next);
+		maxItemEndFrame = Math.max(maxItemEndFrame, next.from + next.durationInFrames);
+		if (previous && previous.trackId !== next.trackId) {
+			const source = (itemsByTrackId.get(previous.trackId) ?? []).filter((item) => item.id !== id);
+			if (source.length === 0) itemsByTrackId.delete(previous.trackId);
+			else itemsByTrackId.set(previous.trackId, source);
+			itemsByTrackId.set(next.trackId, [...(itemsByTrackId.get(next.trackId) ?? []), next]);
+			continue;
+		}
+		const list = itemsByTrackId.get(next.trackId);
+		if (list) {
+			itemsByTrackId.set(
+				next.trackId,
+				list.map((item) => (item.id === id ? next : item))
+			);
+		}
 	}
-	const next = index.itemsByTrackId.get(nextTrackId);
-	if (next) next.push(item);
-	else index.itemsByTrackId.set(nextTrackId, [item]);
-	item.trackId = nextTrackId;
+	index = { itemById, itemsByTrackId, maxItemEndFrame };
+	state.isDirty = true;
 }
 
-function finishPreviewMutation(maxItemEndFrame: number): void {
-	if (maxItemEndFrame > index.maxItemEndFrame) {
-		index = { ...index, maxItemEndFrame };
+function movedItems(
+	updates: Array<{ id: string; from: number; trackId?: string }>
+): Map<string, TimelineItem> {
+	const replacements = new Map<string, TimelineItem>();
+	for (const update of updates) {
+		const item = replacements.get(update.id) ?? index.itemById.get(update.id);
+		if (!item) continue;
+		replacements.set(update.id, {
+			...item,
+			from: update.from,
+			trackId: update.trackId || item.trackId
+		});
 	}
-	state.isDirty = true;
+	return replacements;
+}
+
+function patchedItems(
+	updates: Array<{ id: string; patch: Partial<TimelineItem> }>,
+	patch: (item: TimelineItem, patch: Partial<TimelineItem>) => TimelineItem = patchItem
+): Map<string, TimelineItem> {
+	const replacements = new Map<string, TimelineItem>();
+	for (const update of updates) {
+		const item = replacements.get(update.id) ?? index.itemById.get(update.id);
+		if (item) replacements.set(update.id, patch(item, update.patch));
+	}
+	return replacements;
 }
 
 export const timelineStore = {
 	get items(): TimelineItem[] {
-		return state.items;
+		return items;
 	},
 	get tracks(): TimelineTrack[] {
-		return state.tracks;
+		return tracks;
 	},
 	get inPoint(): number | null {
 		return state.inPoint;
@@ -145,8 +239,8 @@ export const timelineStore = {
 	get outPoint(): number | null {
 		return state.outPoint;
 	},
-	get markers() {
-		return state.markers;
+	get markers(): TimelineMarker[] {
+		return markers;
 	},
 	get selectedMarkerId(): string | null {
 		return state.selectedMarkerId;
@@ -160,8 +254,13 @@ export const timelineStore = {
 	get linkedSelectionEnabled(): boolean {
 		return state.settings.linkedSelectionEnabled;
 	},
+	/**
+	 * The parked playhead for everything except the playhead line, timecode
+	 * and preview, which read `playhead.frame`. The value is always exact;
+	 * reactive readers update at most every 250 ms while playing.
+	 */
 	get currentFrame(): number {
-		return state.settings.currentFrame;
+		return playhead.parkedFrame;
 	},
 	get scrollPosition(): number {
 		return state.settings.scrollPosition;
@@ -213,19 +312,18 @@ export const timelineStore = {
 		masterMuted?: boolean;
 		busAudioEq?: AudioEqSettings;
 	}): void {
-		if (next.items) state.items = next.items;
-		if (next.tracks) state.tracks = next.tracks;
+		if (next.tracks) tracks = next.tracks;
 		if (next.inPoint !== undefined) state.inPoint = next.inPoint;
 		if (next.outPoint !== undefined) state.outPoint = next.outPoint;
 		if (next.currentFrame !== undefined && Number.isFinite(next.currentFrame)) {
-			state.settings.currentFrame = next.currentFrame;
+			playhead.set(next.currentFrame);
 		}
 		if (next.fps !== undefined && Number.isFinite(next.fps) && next.fps > 0) {
 			state.settings.fps = next.fps;
 		}
 		if (next.markers) {
-			state.markers = next.markers;
-			if (!state.markers.some((marker) => marker.id === state.selectedMarkerId)) {
+			markers = next.markers;
+			if (!markers.some((marker) => marker.id === state.selectedMarkerId)) {
 				state.selectedMarkerId = null;
 			}
 		}
@@ -244,34 +342,31 @@ export const timelineStore = {
 		if (next.masterMuted !== undefined) state.masterMuted = Boolean(next.masterMuted);
 		if ('busAudioEq' in next)
 			state.busAudioEq = next.busAudioEq ? { ...next.busAudioEq } : undefined;
-		reindex();
+		publishItems(next.items ?? items);
 	},
 
 	clear(): void {
-		state.items = [];
-		state.tracks = [];
+		tracks = [];
 		state.inPoint = null;
 		state.outPoint = null;
-		state.markers = [];
+		markers = [];
 		state.selectedMarkerId = null;
-		state.settings.currentFrame = 0;
+		playhead.set(0);
 		state.seekLocked = false;
 		state.masterVolumeDb = 0;
 		state.masterMuted = false;
 		state.busAudioEq = undefined;
-		state.isDirty = false;
-		reindex();
+		publishItems([]);
 	},
 
 	/* ────────────────────────── Private mutators (actions only) ────────────────── */
 
-	_setItems(items: TimelineItem[]): void {
-		state.items = items;
-		reindex();
+	_setItems(next: TimelineItem[]): void {
+		publishItems(next);
 	},
 
-	_setTracks(tracks: TimelineTrack[]): void {
-		state.tracks = tracks;
+	_setTracks(next: TimelineTrack[]): void {
+		tracks = next;
 		state.isDirty = true;
 	},
 
@@ -291,34 +386,16 @@ export const timelineStore = {
 	},
 
 	_addItem(item: TimelineItem): void {
-		state.items = [...state.items, item];
-		reindex();
+		publishItems([...items, item]);
 	},
 
 	_updateItems(updates: Array<{ id: string; patch: Partial<TimelineItem> }>): void {
-		for (const { id, patch } of updates) {
-			const item = index.itemById.get(id);
-			if (!item) continue;
-			for (const kind of ['video', 'audio'] as const) {
-				const offsetKey = kind === 'video' ? 'videoFadeOffsets' : 'audioFadeOffsets';
-				const inKey = kind === 'video' ? 'fadeIn' : 'audioFadeIn';
-				const outKey = kind === 'video' ? 'fadeOut' : 'audioFadeOut';
-				if (!(offsetKey in patch) && item[offsetKey]) {
-					item[offsetKey] = {
-						in: inKey in patch ? 0 : item[offsetKey].in,
-						out: outKey in patch ? 0 : item[offsetKey].out
-					};
-				}
-			}
-			Object.assign(item, patch);
-		}
-		reindex();
+		publishItems(replaceItems(items, patchedItems(updates)));
 	},
 
 	_removeItems(ids: string[]): void {
 		const remove = new Set(ids);
-		state.items = state.items.filter((item) => !remove.has(item.id));
-		reindex();
+		publishItems(items.filter((item) => !remove.has(item.id)));
 	},
 
 	_splitItem(
@@ -331,6 +408,7 @@ export const timelineStore = {
 		const relative = frame - item.from;
 		if (relative <= 0 || relative >= item.durationInFrames) return null;
 
+		const fps = state.settings.fps;
 		const rightDuration = item.durationInFrames - relative;
 		const leftDuration = relative;
 		const rightItem: TimelineItem = {
@@ -341,109 +419,92 @@ export const timelineStore = {
 			durationInFrames: rightDuration,
 			label: item.label
 		};
-		Object.assign(
-			rightItem,
-			sliceClipFades(item, relative, item.durationInFrames, state.settings.fps)
-		);
-		Object.assign(item, sliceClipFades(item, 0, relative, state.settings.fps));
-		item.durationInFrames = leftDuration;
+		Object.assign(rightItem, sliceClipFades(item, relative, item.durationInFrames, fps));
+		// Both halves carry the original's lineage so downstream range-removal
+		// can identify every piece of the clip that was edited.
+		const leftItem: TimelineItem = {
+			...item,
+			...sliceClipFades(item, 0, relative, fps),
+			durationInFrames: leftDuration,
+			originId: item.originId ?? rightItem.originId
+		};
+		let nextItems = items;
 		if (
 			rightItem.type === 'video' ||
 			rightItem.type === 'audio' ||
 			rightItem.type === 'composition'
 		) {
-			const sourceFps = item.sourceFps && item.sourceFps > 0 ? item.sourceFps : state.settings.fps;
+			const sourceFps = item.sourceFps && item.sourceFps > 0 ? item.sourceFps : fps;
 			const boundaries = hasVariableSpeed(rightItem)
-				? variableSpeedSplitBoundaries(rightItem, leftDuration, state.settings.fps)
+				? variableSpeedSplitBoundaries(rightItem, leftDuration, fps)
 				: calculateSplitSourceBoundaries(
 						item.sourceStart ?? 0,
 						leftDuration,
 						rightDuration,
 						item.speed ?? 1,
-						state.settings.fps,
+						fps,
 						sourceFps,
 						item.isReversed,
 						item.sourceEnd
 					);
-			item.sourceStart = boundaries.left.sourceStart;
-			item.sourceEnd = boundaries.left.sourceEnd;
+			leftItem.sourceStart = boundaries.left.sourceStart;
+			leftItem.sourceEnd = boundaries.left.sourceEnd;
 			rightItem.sourceStart = boundaries.right.sourceStart;
 			rightItem.sourceEnd = boundaries.right.sourceEnd;
+			nextItems = replaceItems(items, new Map([[item.id, leftItem]]));
 			if (options.synchronizeTranscriptCaptions !== false) {
-				state.items = synchronizeTranscriptCaptionsAfterSplit(
-					state.items,
-					item,
+				nextItems = synchronizeTranscriptCaptionsAfterSplit(
+					nextItems,
+					leftItem,
 					rightItem,
 					frame,
-					state.settings.fps,
+					fps,
 					new Set(
-						effectiveMediaTracks(state.tracks)
+						effectiveMediaTracks(tracks)
 							.filter((track) => track.locked)
 							.map((track) => track.id)
 					)
 				);
 			}
-		} else if (rightItem.type === 'image') {
-			Object.assign(
-				rightItem,
-				calculateTrimSourceUpdate(item, 'start', relative, rightDuration, state.settings.fps)
-			);
-		} else if (rightItem.type === 'lottie') {
-			rightItem.lottiePhaseOffset = (item.lottiePhaseOffset ?? 0) + relative;
+		} else {
+			if (rightItem.type === 'image') {
+				Object.assign(
+					rightItem,
+					calculateTrimSourceUpdate(item, 'start', relative, rightDuration, fps)
+				);
+			} else if (rightItem.type === 'lottie') {
+				rightItem.lottiePhaseOffset = (item.lottiePhaseOffset ?? 0) + relative;
+			}
+			nextItems = replaceItems(items, new Map([[item.id, leftItem]]));
 		}
-		// Both halves carry the original's lineage so downstream range-removal
-		// can identify every piece of the clip that was edited.
-		if (!item.originId) item.originId = rightItem.originId;
-		state.items = [...state.items, rightItem];
-		reindex();
-		return { leftItem: item, rightItem };
+		publishItems([...nextItems, rightItem]);
+		return {
+			leftItem: index.itemById.get(leftItem.id) ?? leftItem,
+			rightItem: index.itemById.get(rightItem.id) ?? rightItem
+		};
 	},
 
 	_moveItems(updates: Array<{ id: string; from: number; trackId?: string }>): void {
-		for (const update of updates) {
-			const item = index.itemById.get(update.id);
-			if (!item) continue;
-			item.from = update.from;
-			if (update.trackId && update.trackId !== item.trackId) {
-				item.trackId = update.trackId;
-			}
-		}
-		reindex();
+		publishItems(replaceItems(items, movedItems(updates)));
 	},
 
 	/** Update gesture drafts without rebuilding whole-project indexes on every pointer frame. */
 	_previewMoveItems(updates: Array<{ id: string; from: number; trackId?: string }>): void {
-		let maxItemEndFrame = index.maxItemEndFrame;
-		for (const update of updates) {
-			const item = index.itemById.get(update.id);
-			if (!item) continue;
-			if (update.trackId) moveIndexedItemTrack(item, update.trackId);
-			item.from = update.from;
-			maxItemEndFrame = Math.max(maxItemEndFrame, item.from + item.durationInFrames);
-		}
-		finishPreviewMutation(maxItemEndFrame);
+		publishPreviewItems(movedItems(updates));
 	},
 
 	/** Apply gesture property drafts while keeping id and track indexes usable. */
 	_previewUpdateItems(updates: Array<{ id: string; patch: Partial<TimelineItem> }>): void {
-		let maxItemEndFrame = index.maxItemEndFrame;
-		for (const { id, patch } of updates) {
-			const item = index.itemById.get(id);
-			if (!item) continue;
-			if (patch.trackId) moveIndexedItemTrack(item, patch.trackId);
-			Object.assign(item, patch);
-			maxItemEndFrame = Math.max(maxItemEndFrame, item.from + item.durationInFrames);
-		}
-		finishPreviewMutation(maxItemEndFrame);
+		publishPreviewItems(patchedItems(updates, (item, patch) => ({ ...item, ...patch })));
 	},
 
 	/** Rebuild exact duration and track indexes once after a gesture draft settles. */
 	_commitPreviewItems(): void {
-		reindex();
+		publishItems(items);
 	},
 
 	_setCurrentFrame(frame: number): void {
-		state.settings.currentFrame = Math.max(0, Math.round(frame));
+		playhead.set(frame);
 	},
 
 	_setSeekLocked(locked: boolean): void {
@@ -482,24 +543,22 @@ export const timelineStore = {
 	},
 
 	_addMarker(marker: TimelineMarker): void {
-		state.markers.push(marker);
+		markers = [...markers, marker];
 		state.isDirty = true;
 	},
 
 	_updateMarker(id: string, patch: Partial<Omit<TimelineMarker, 'id'>>): void {
-		state.markers = state.markers.map((marker) =>
-			marker.id === id ? { ...marker, ...patch } : marker
-		);
+		markers = markers.map((marker) => (marker.id === id ? { ...marker, ...patch } : marker));
 		state.isDirty = true;
 	},
 
-	_setMarkers(markers: TimelineMarker[]): void {
-		state.markers = markers;
+	_setMarkers(next: TimelineMarker[]): void {
+		markers = next;
 		state.isDirty = true;
 	},
 
 	_removeMarker(id: string): void {
-		state.markers = state.markers.filter((marker) => marker.id !== id);
+		markers = markers.filter((marker) => marker.id !== id);
 		if (state.selectedMarkerId === id) state.selectedMarkerId = null;
 		state.isDirty = true;
 	},
@@ -516,12 +575,13 @@ export const timelineStore = {
 		state.seekLocked = locked;
 	},
 
-	__updateItemsForTesting(items: Array<{ id: string; patch: Partial<TimelineItem> }>): void {
-		for (const { id, patch } of items) {
-			const existing = index.itemById.get(id);
-			if (existing) Object.assign(existing, patch);
-		}
-		reindex();
+	__updateItemsForTesting(updates: Array<{ id: string; patch: Partial<TimelineItem> }>): void {
+		publishItems(
+			replaceItems(
+				items,
+				patchedItems(updates, (item, patch) => ({ ...item, ...patch }))
+			)
+		);
 	},
 
 	__resetForTesting(): void {
@@ -530,7 +590,7 @@ export const timelineStore = {
 		state.settings.snapEnabled = true;
 		state.settings.linkedSelectionEnabled = true;
 		state.settings.maxUndoHistory = 100;
-		state.markers = [];
+		markers = [];
 		state.selectedMarkerId = null;
 		state.seekLocked = false;
 		state.masterVolumeDb = 0;

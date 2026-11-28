@@ -52,6 +52,8 @@
 	import { defineEditorCommand } from '$lib/video-editor/commands/types';
 	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
+	import { sameItems } from '$lib/video-editor/preview/stable-list';
 	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
 	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
 	import { getMediaObjectUrl, revokeMediaObjectUrl } from '$lib/video-editor/media/media-source';
@@ -186,30 +188,38 @@
 			'#000000'
 	);
 	const aspect = $derived(`${canvasWidth} / ${canvasHeight}`);
-	const displayFrame = $derived(
-		resolveTimelinePreviewFrame($timelinePreviewScrub, timelineStore.currentFrame)
-	);
+	const displayFrame = $derived(resolveTimelinePreviewFrame($timelinePreviewScrub, playhead.frame));
 	const prewarmPlanningFrame = $derived(
 		previewPrewarmPlanningFrame(displayFrame, editorSession.fps)
 	);
 	const PREPARED_VIDEO_LOOKAHEAD_SECONDS = 2.5;
+	const VISUAL_ITEM_TYPES: ReadonlySet<TimelineItem['type']> = new Set([
+		'video',
+		'image',
+		'lottie',
+		'text',
+		'subtitle',
+		'shape',
+		'composition',
+		'background'
+	]);
 	const MAX_PREPARED_VIDEO_LAYERS = 2;
 	const previewRenderScale = $derived(
 		previewPlaybackSettings.previewQuality === 'auto' ? adaptivePreviewQuality.scale : 1
 	);
-	let urls = $state<Record<string, string>>({});
+	let urls = $state.raw<Record<string, string>>({});
 	const requestedMediaIds = new Set<string>();
-	let proxyUrls = $state<Record<string, string>>({});
-	let proxyBlobs = $state<Record<string, Blob>>({});
-	let proxyProgress = $state<Record<string, number>>({});
+	let proxyUrls = $state.raw<Record<string, string>>({});
+	let proxyBlobs = $state.raw<Record<string, Blob>>({});
+	let proxyProgress = $state.raw<Record<string, number>>({});
 	const attemptedProxyIds = new Set<string>();
 	const proxyControllers = new Map<string, AbortController>();
 	let destroyed = false;
 	let viewport = $state<HTMLDivElement | null>(null);
-	let draftTransform = $state<ItemTransform | null>(null);
-	let groupDraftTransforms = $state<Record<string, GroupTransform> | null>(null);
-	let draftCrop = $state<NonNullable<TimelineItem['crop']> | null>(null);
-	let draftCornerPin = $state<TimelineItemCornerPin | null>(null);
+	let draftTransform = $state.raw<ItemTransform | null>(null);
+	let groupDraftTransforms = $state.raw<Record<string, GroupTransform> | null>(null);
+	let draftCrop = $state.raw<NonNullable<TimelineItem['crop']> | null>(null);
+	let draftCornerPin = $state.raw<TimelineItemCornerPin | null>(null);
 	let editingText = $state(false);
 	let isPlaying = $state(editorSession.clock.isPlaying);
 	let shuttleRate = $state(editorSession.clock.playbackRate);
@@ -227,7 +237,7 @@
 	let pickerY = $state(0);
 	let pickerColor = $state<{ r: number; g: number; b: number } | null>(null);
 	let canvasContextOpen = $state(false);
-	let canvasContextLayers = $state<CanvasLayerCandidate[]>([]);
+	let canvasContextLayers = $state.raw<CanvasLayerCandidate[]>([]);
 	let lastStackScopeAt = Number.NEGATIVE_INFINITY;
 	let stackFrameRequest: number | null = null;
 	let pendingStackInputs: {
@@ -246,41 +256,46 @@
 		)
 	);
 	const activeTransitions = $derived(transitionBlendsAtFrame(preparedTransitions, displayFrame));
-	const activeItems = $derived.by(() =>
-		orderedItems.filter(
+	// These lists are recomputed every displayed frame. Returning the previous
+	// array while membership is unchanged keeps keyed blocks and downstream
+	// derived values from re-running per frame.
+	const visualItems = $derived(orderedItems.filter((item) => VISUAL_ITEM_TYPES.has(item.type)));
+	const videoItems = $derived(orderedItems.filter((item) => item.type === 'video'));
+	let previousActiveItems: TimelineItem[] = [];
+	const activeItems = $derived.by(() => {
+		const frame = displayFrame;
+		const next = visualItems.filter(
 			(item) =>
-				[
-					'video',
-					'image',
-					'lottie',
-					'text',
-					'subtitle',
-					'shape',
-					'composition',
-					'background'
-				].includes(item.type) &&
-				((displayFrame >= item.from && displayFrame < item.from + item.durationInFrames) ||
-					activeTransitions.has(item.id))
-		)
-	);
+				(frame >= item.from && frame < item.from + item.durationInFrames) ||
+				activeTransitions.has(item.id)
+		);
+		previousActiveItems = sameItems(previousActiveItems, next);
+		return previousActiveItems;
+	});
+	const activeItemIds = $derived(new Set(activeItems.map((item) => item.id)));
 	// Keep the nearest cuts decoded before they become visible. Mounting a video
 	// at its first displayed frame leaves a blank while its initial seek settles.
+	let previousMountedItems: TimelineItem[] = [];
 	const mountedItems = $derived.by(() => {
-		const activeIds = new Set(activeItems.map((item) => item.id));
-		const nearby = orderedItems
-			.filter((item) => item.type === 'video' && !activeIds.has(item.id))
-			.map((item) => ({
-				item,
-				distance: Math.min(
-					Math.abs(item.from - displayFrame),
-					Math.abs(item.from + item.durationInFrames - 1 - displayFrame)
-				)
-			}))
-			.filter(({ distance }) => distance <= editorSession.fps * PREPARED_VIDEO_LOOKAHEAD_SECONDS)
-			.toSorted((left, right) => left.distance - right.distance)
-			.slice(0, MAX_PREPARED_VIDEO_LAYERS);
-		for (const { item } of nearby) activeIds.add(item.id);
-		return orderedItems.filter((item) => activeIds.has(item.id));
+		const frame = displayFrame;
+		const lookahead = editorSession.fps * PREPARED_VIDEO_LOOKAHEAD_SECONDS;
+		const mountedIds = new Set(activeItemIds);
+		const nearby: Array<{ item: TimelineItem; distance: number }> = [];
+		for (const item of videoItems) {
+			if (activeItemIds.has(item.id)) continue;
+			const distance = Math.min(
+				Math.abs(item.from - frame),
+				Math.abs(item.from + item.durationInFrames - 1 - frame)
+			);
+			if (distance <= lookahead) nearby.push({ item, distance });
+		}
+		nearby.sort((left, right) => left.distance - right.distance);
+		for (const { item } of nearby.slice(0, MAX_PREPARED_VIDEO_LAYERS)) mountedIds.add(item.id);
+		previousMountedItems = sameItems(
+			previousMountedItems,
+			orderedItems.filter((item) => mountedIds.has(item.id))
+		);
+		return previousMountedItems;
 	});
 	const preparedAudioLayers = $derived(
 		planPreviewAudioLayers({
@@ -294,14 +309,17 @@
 		})
 	);
 	// Keep keyed layer props tied to the item, not a newly prepared window object.
-	const activeAudioItems = $derived(
-		preparedAudioLayers
-			.filter(
-				({ startFrame, endFrame }) =>
-					timelineStore.currentFrame >= startFrame && timelineStore.currentFrame < endFrame
-			)
-			.map(({ item }) => item)
-	);
+	let previousActiveAudioItems: TimelineItem[] = [];
+	const activeAudioItems = $derived.by(() => {
+		const frame = playhead.frame;
+		previousActiveAudioItems = sameItems(
+			previousActiveAudioItems,
+			preparedAudioLayers
+				.filter(({ startFrame, endFrame }) => frame >= startFrame && frame < endFrame)
+				.map(({ item }) => item)
+		);
+		return previousActiveAudioItems;
+	});
 	const previewMixPlan = $derived(
 		planNestedMixdown(
 			timelineStore.items,
@@ -318,6 +336,18 @@
 				entry.itemId.includes('/') && mediaPool.get(entry.mediaId)?.audioCodecSupported !== false
 		)
 	);
+	let previousActiveNestedMixEntries: typeof nestedMixEntries = [];
+	const activeNestedMixEntries = $derived.by(() => {
+		const seconds = playhead.frame / editorSession.fps;
+		previousActiveNestedMixEntries = sameItems(
+			previousActiveNestedMixEntries,
+			nestedMixEntries.filter(
+				(entry) =>
+					seconds >= entry.whenSeconds && seconds < entry.whenSeconds + entry.durationSeconds
+			)
+		);
+		return previousActiveNestedMixEntries;
+	});
 	const motionContext: AnimatedItemMotionContext = $derived({
 		fps: timelineStore.fps,
 		frameWidth: canvasWidth,
@@ -371,7 +401,8 @@
 	const canvasContextDisabled = $derived(
 		editingText || colorPreviewStore.activePicker !== null || spatialEffectEditorStore.isEditing
 	);
-	const canvasLayerCandidates = $derived(
+	// Only the canvas context menu needs every layer's resolved bounds; build them on open.
+	const canvasLayerCandidates = (): CanvasLayerCandidate[] =>
 		activeItems.map((item) => ({
 			item,
 			trackName:
@@ -381,8 +412,7 @@
 				canvasWidth,
 				canvasHeight
 			)
-		}))
-	);
+		}));
 	const spatialEditingSelected = $derived(
 		spatialEffectEditorStore.isEditing &&
 			spatialEffectEditorStore.editingItemId === selectedItem?.id
@@ -642,19 +672,11 @@
 		void displayFrame;
 		void colorPreviewStore.comparisonMode;
 		void colorPreviewStore.comparisonItemIds;
-		// Effect edits replace these arrays in place on the timeline items.
-		// Read them here because the animation-frame callback is not reactive.
-		for (const item of activeItems) {
-			void item.effects;
-			// Masks have no visible source raster to announce changes to their matte settings.
-			if (item.type === 'shape' && item.isMask === true) {
-				void item.maskInvert;
-				void item.maskType;
-				void item.maskFeather;
-				void item.maskOpacity;
-			}
-		}
-		for (const { layer } of adjustmentLayers) void layer.effects;
+		// Timeline edits publish new item objects, so these lists change identity
+		// whenever an active item or adjustment layer changes (effects, mask
+		// settings). Read them here because the animation-frame callback is not reactive.
+		void activeItems;
+		void adjustmentLayers;
 		scheduleStackFrame();
 	});
 
@@ -1211,8 +1233,8 @@
 				item.type !== 'audio' &&
 				item.type !== 'adjustment' &&
 				item.type !== 'controller' &&
-				timelineStore.currentFrame >= item.from &&
-				timelineStore.currentFrame < item.from + item.durationInFrames
+				playhead.frame >= item.from &&
+				playhead.frame < item.from + item.durationInFrames
 		);
 		return items.some((item) => isTrackEffectivelyLocked(item.trackId, timelineStore.tracks))
 			? []
@@ -1247,13 +1269,13 @@
 	function nudgeSelection(items: TimelineItem[], delta: { x: number; y: number }): void {
 		if (items.length === 1) {
 			const transform = resolvedTransformForItem(
-				resolveAnimatedItemAt(items[0]!, timelineStore.currentFrame, motionContext),
+				resolveAnimatedItemAt(items[0]!, playhead.frame, motionContext),
 				canvasWidth,
 				canvasHeight
 			);
 			if (
 				commitCanvasPosition(
-					timelineStore.currentFrame,
+					playhead.frame,
 					transform.x + delta.x,
 					transform.y + delta.y,
 					items[0]!.id
@@ -1266,7 +1288,7 @@
 			items.map((item) => [
 				item.id,
 				resolvedTransformForItem(
-					resolveAnimatedItemAt(item, timelineStore.currentFrame, motionContext),
+					resolveAnimatedItemAt(item, playhead.frame, motionContext),
 					canvasWidth,
 					canvasHeight
 				)
@@ -1277,7 +1299,7 @@
 			delta.x,
 			delta.y
 		);
-		if (commitGroupTransforms(timelineStore.currentFrame, translated)) onedit();
+		if (commitGroupTransforms(playhead.frame, translated)) onedit();
 	}
 
 	function createCanvasSpatialTangents(frame: number): boolean {
@@ -1363,7 +1385,7 @@
 			canvasHeight
 		);
 		canvasContextLayers = point
-			? canvasLayersAtPoint(canvasLayerCandidates, point, canvasWidth, canvasHeight)
+			? canvasLayersAtPoint(canvasLayerCandidates(), point, canvasWidth, canvasHeight)
 			: [];
 	}
 
@@ -1536,7 +1558,7 @@
 							{@const itemMedia = mediaPool.get(item.mediaId ?? '')}
 							<PreviewLayer
 								{item}
-								active={activeItems.some((active) => active.id === item.id)}
+								active={activeItemIds.has(item.id)}
 								{displayFrame}
 								url={itemMedia &&
 								shouldUseAutomaticProxy(itemMedia, previewPlaybackSettings.previewQuality) &&
@@ -1570,7 +1592,7 @@
 								items={selectedResolvedItems}
 								{canvasWidth}
 								{canvasHeight}
-								currentFrame={timelineStore.currentFrame}
+								currentFrame={playhead.frame}
 								{isPlaying}
 								snappingEnabled={editorSettings.canvasSnapEnabled}
 								snapItems={activeItems}
@@ -1591,7 +1613,7 @@
 									sourceItem={selectedItem}
 									{canvasWidth}
 									{canvasHeight}
-									currentFrame={timelineStore.currentFrame}
+									currentFrame={playhead.frame}
 									{onedit}
 								/>
 							{:else}
@@ -1603,7 +1625,7 @@
 									{canvasHeight}
 									snapItems={activeItems}
 									snappingEnabled={editorSettings.canvasSnapEnabled}
-									currentFrame={timelineStore.currentFrame}
+									currentFrame={playhead.frame}
 									{isPlaying}
 									ontransformdraft={(value) => (draftTransform = value)}
 									oncropdraft={(value) => (draftCrop = value)}
@@ -1685,7 +1707,7 @@
 	{#each activeAudioItems as item (item.id)}
 		<PreviewAudioLayer {item} url={urls[item.mediaId ?? '']} duckWindows={previewDuckWindows} />
 	{/each}
-	{#each nestedMixEntries.filter((entry) => timelineStore.currentFrame / editorSession.fps >= entry.whenSeconds && timelineStore.currentFrame / editorSession.fps < entry.whenSeconds + entry.durationSeconds) as entry (entry.itemId)}
+	{#each activeNestedMixEntries as entry (entry.itemId)}
 		<PreviewMixEntryLayer {entry} url={urls[entry.mediaId]} duckWindows={previewDuckWindows} />
 	{/each}
 </div>

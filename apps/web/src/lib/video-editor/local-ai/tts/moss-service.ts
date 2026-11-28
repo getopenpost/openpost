@@ -86,7 +86,6 @@ export const MOSS_TTS_VOICE_OPTIONS = [
 	{ value: 'Xiaoyu', label: 'Xiaoyu (ZH, F)' },
 	{ value: 'Yuewen', label: 'Yuewen (ZH, F)' },
 	{ value: 'Lingyu', label: 'Lingyu (ZH, F)' },
-	{ value: 'Trump', label: 'Trump (EN, M)' },
 	{ value: 'Ava', label: 'Ava (EN, F)' },
 	{ value: 'Bella', label: 'Bella (EN, F)' },
 	{ value: 'Adam', label: 'Adam (EN, M)' },

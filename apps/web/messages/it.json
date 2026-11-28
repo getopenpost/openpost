@@ -4481,7 +4481,6 @@
 	"video_editor_repeat_gap": "Spazio vuoto in secondi",
 	"video_editor_repeat_end": "Confine finale (secondi, facoltativo)",
 	"video_editor_repeat_preview": "Aggiungi {count} elementi. Termina a {end} s.",
-	"video_editor_menu_duplicate": "Duplica",
 	"video_editor_menu_unreverse": "Riproduci in avanti",
 	"video_editor_tool_select": "Selezione",
 	"video_editor_tool_blade": "Lama",

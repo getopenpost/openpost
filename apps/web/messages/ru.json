@@ -4460,7 +4460,6 @@
 	"video_editor_repeat_gap": "Промежуток в секундах",
 	"video_editor_repeat_end": "Конечная граница (с, необязательно)",
 	"video_editor_repeat_preview": "Добавить элементы: {count}. Конец: {end} с.",
-	"video_editor_menu_duplicate": "Дублировать",
 	"video_editor_menu_unreverse": "Воспроизводить вперёд",
 	"video_editor_tool_select": "Выделение",
 	"video_editor_tool_blade": "Лезвие",

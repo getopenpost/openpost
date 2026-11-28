@@ -1,5 +1,6 @@
 /** Scene analysis client and persistent cache coordinator. */
 
+import { abortError } from '$lib/video-editor/errors';
 import { resolveMediaBlob } from '../import.svelte';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import {
@@ -46,14 +47,11 @@ function parseAbortReason(reason: unknown): AbortReasonText | undefined {
 	return typeof reason === 'string' ? reason : undefined;
 }
 
-function abortError(reason?: string): DOMException {
-	return new DOMException(reason ?? 'Scene analysis cancelled', 'AbortError');
-}
-
 async function boundedImageThumbnail(source: Blob, signal?: AbortSignal): Promise<Blob> {
 	const bitmap = await createImageBitmap(source);
 	try {
-		if (signal?.aborted) throw abortError(parseAbortReason(signal.reason));
+		if (signal?.aborted)
+			throw abortError(parseAbortReason(signal.reason) ?? 'Scene analysis cancelled');
 		const scale = Math.min(1, 384 / Math.max(bitmap.width, bitmap.height));
 		const width = Math.max(1, Math.round(bitmap.width * scale));
 		const height = Math.max(1, Math.round(bitmap.height * scale));
@@ -82,7 +80,7 @@ async function runWorker(
 		return await new Promise<SceneAnalysisWorkerComplete>((resolve, reject) => {
 			const onAbort = () => {
 				worker.postMessage({ type: 'abort', requestId });
-				reject(abortError(parseAbortReason(signal?.reason)));
+				reject(abortError(parseAbortReason(signal?.reason) ?? 'Scene analysis cancelled'));
 			};
 			if (signal?.aborted) {
 				onAbort();
@@ -163,14 +161,17 @@ async function analyzeImage(
 	media: MediaMetadata,
 	options: AnalyzeSceneOptions
 ): Promise<SceneAnalysis> {
-	if (options.signal?.aborted) throw abortError(parseAbortReason(options.signal.reason));
+	if (options.signal?.aborted)
+		throw abortError(parseAbortReason(options.signal.reason) ?? 'Scene analysis cancelled');
 	options.onProgress?.({ stage: 'thumbnails', percent: 0, completed: 0, total: 1 });
 	const thumbnail =
 		(await readBlob(requireWorkspaceRoot(), mediaThumbnailPath(media.id))) ??
 		(await boundedImageThumbnail(await resolveMediaBlob(media), options.signal));
-	if (options.signal?.aborted) throw abortError(parseAbortReason(options.signal.reason));
+	if (options.signal?.aborted)
+		throw abortError(parseAbortReason(options.signal.reason) ?? 'Scene analysis cancelled');
 	const thumbRelPath = await saveSceneThumbnail(media.id, 0, thumbnail);
-	if (options.signal?.aborted) throw abortError(parseAbortReason(options.signal.reason));
+	if (options.signal?.aborted)
+		throw abortError(parseAbortReason(options.signal.reason) ?? 'Scene analysis cancelled');
 	const durationSec =
 		(media.animationFrameCount ?? 0) > 1 && media.duration > 0 ? media.duration : 3;
 	const analysis: SceneAnalysis = {

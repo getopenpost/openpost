@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/video-editor/errors';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
@@ -31,7 +32,7 @@
 			open = false;
 			url = '';
 		} catch (reason) {
-			error = reason instanceof Error ? reason.message : String(reason);
+			error = toUserMessage(reason, m.video_editor_media_import_url_failed());
 		} finally {
 			working = false;
 		}

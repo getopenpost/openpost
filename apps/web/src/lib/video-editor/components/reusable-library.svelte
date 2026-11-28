@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { UserFacingError, toUserMessage } from '$lib/video-editor/errors';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -71,7 +72,7 @@
 		if (collection && !collections.includes(collection)) collection = '';
 	});
 	function fail(cause: unknown): void {
-		showToast(cause instanceof Error ? cause.message : String(cause), 'error');
+		showToast(toUserMessage(cause, m.video_editor_library_failed()), 'error');
 	}
 	async function save(): Promise<void> {
 		if (!name.trim() || busy) return;
@@ -92,10 +93,10 @@
 				};
 			else if (saveKind === 'animation' && selected) {
 				const preset = captureAnimationFromItem(selected, name);
-				if (!preset) throw new Error(m.video_editor_saved_animation_nothing_to_save());
+				if (!preset) throw new UserFacingError(m.video_editor_saved_animation_nothing_to_save());
 				recipe = { kind: 'animation' as const, preset };
 			} else if (saveKind === 'selection') recipe = await captureLibrarySelection(selectedIds);
-			else throw new Error(m.video_editor_library_select_target());
+			else throw new UserFacingError(m.video_editor_library_select_target());
 			if (scope !== videoLibrary.scope) return;
 			await videoLibrary.save(name, recipe, saveCollection);
 			saveOpen = false;

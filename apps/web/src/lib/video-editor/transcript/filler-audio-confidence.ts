@@ -1,3 +1,4 @@
+import { isAbortError, throwIfAborted } from '$lib/video-editor/errors';
 import type { AudioBufferLike } from '@openpost/editor-shared/audio';
 import { localAiRuntimeRegistry } from '../local-ai/runtime-registry';
 import { decodeAudioRangeForAnalysis } from '../media/silence';
@@ -69,14 +70,6 @@ export interface FillerAudioConfidenceOptions {
 let classifierPromise: Promise<ZeroShotAudioClassifier> | null = null;
 let classifier: ZeroShotAudioClassifier | null = null;
 const scoreCache = new Map<string, FillerAudioConfidence>();
-
-function abortError(): DOMException {
-	return new DOMException('Filler confidence analysis cancelled', 'AbortError');
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-	if (signal?.aborted) throw abortError();
-}
 
 function cacheKey(mediaId: string, range: FillerRange): string {
 	return `${mediaId}:${range.start.toFixed(3)}:${range.end.toFixed(3)}:${range.text}`;
@@ -235,15 +228,15 @@ export async function scoreFillerRangesWithAudioConfidence(
 	const entries = Object.entries(rangesByMediaId);
 	const total = entries.reduce((count, [, ranges]) => count + ranges.length, 0);
 	if (total === 0) return {};
-	throwIfAborted(options.signal);
+	throwIfAborted(options.signal, 'Filler confidence analysis cancelled');
 	const model = await loadClassifier(options.onProgress);
 	let completed = 0;
 	const output: FillerRangesByMediaId = {};
 	for (const [mediaId, ranges] of entries) {
-		throwIfAborted(options.signal);
+		throwIfAborted(options.signal, 'Filler confidence analysis cancelled');
 		try {
 			output[mediaId] = await scoreWithLimit(ranges, async (range) => {
-				throwIfAborted(options.signal);
+				throwIfAborted(options.signal, 'Filler confidence analysis cancelled');
 				const window = audioWindowBounds(range);
 				const scored = await scoreRange(
 					model,
@@ -255,7 +248,7 @@ export async function scoreFillerRangesWithAudioConfidence(
 				return scored;
 			});
 		} catch (error) {
-			if (error instanceof DOMException && error.name === 'AbortError') throw error;
+			if (isAbortError(error)) throw error;
 			output[mediaId] = ranges.map((range) => ({
 				...range,
 				audioConfidence: {

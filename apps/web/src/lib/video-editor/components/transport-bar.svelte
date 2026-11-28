@@ -1,5 +1,6 @@
 <!-- Transport: play/pause, frame stepping, in/out, timecode -->
 <script lang="ts">
+	import { toUserMessage } from '$lib/video-editor/errors';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '$lib/app-path';
@@ -150,22 +151,12 @@
 					importAsset: importProjectAsset
 				});
 			} catch (error) {
-				showToast(
-					m.video_editor_frame_downloaded_not_saved({
-						message: error instanceof Error ? error.message : String(error)
-					}),
-					'error'
-				);
+				showToast(toUserMessage(error, m.video_editor_frame_downloaded_not_saved()), 'error');
 				return;
 			}
 			showToast(m.video_editor_frame_saved({ name: fileName }), 'success');
 		} catch (error) {
-			showToast(
-				m.video_editor_frame_save_failed({
-					message: error instanceof Error ? error.message : String(error)
-				}),
-				'error'
-			);
+			showToast(toUserMessage(error, m.video_editor_frame_save_failed()), 'error');
 		} finally {
 			savingFrame = false;
 		}

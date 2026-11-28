@@ -1,5 +1,6 @@
 /** Embedded subtitle scanning, caching, source-time mapping, and insertion. */
 
+import { UserFacingError } from '$lib/video-editor/errors';
 import type { TimelineItem, TimelineTrack } from '../project/types';
 import { m } from '$lib/paraglide/messages';
 import { execute } from '../timeline/commands/command-store.svelte';
@@ -274,7 +275,7 @@ export function insertEmbeddedSubtitleTrack(
 	);
 	const obsoleteItems = timelineStore.items.filter((item) => obsoleteIds.has(item.id));
 	if (obsoleteItems.some((item) => isTrackEffectivelyLocked(item.trackId, timelineStore.tracks))) {
-		throw new Error(m.video_editor_transcribe_unlock_existing());
+		throw new UserFacingError(m.video_editor_transcribe_unlock_existing());
 	}
 	const segments = clips
 		.map((clip) => buildSubtitleForClip(media, track, clip, options))

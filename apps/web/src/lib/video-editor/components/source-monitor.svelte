@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
 	import { formatTimelinePreviewTimecode } from '../preview/timeline-preview-scrub';
 	import { onDestroy, onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
@@ -194,8 +195,8 @@
 				proxyProgress = null;
 			})
 			.catch((error: SourceLoadError) => {
-				if (!disposed && !(error instanceof DOMException && error.name === 'AbortError')) {
-					loadError = error instanceof Error ? error.message : String(error);
+				if (!disposed && !isAbortError(error)) {
+					loadError = toUserMessage(error, m.video_editor_proxy_failed());
 					proxyProgress = null;
 				}
 			});
@@ -234,7 +235,7 @@
 				if (!stale) customAudioBuffer = buffer;
 			})
 			.catch((error) => {
-				if (!stale) loadError = error instanceof Error ? error.message : String(error);
+				if (!stale) loadError = toUserMessage(error, m.video_editor_source_audio_failed());
 			});
 		return () => {
 			stale = true;
@@ -307,7 +308,7 @@
 				scheduler.start();
 			})
 			.catch((error) => {
-				if (!stale) loadError = error instanceof Error ? error.message : String(error);
+				if (!stale) loadError = toUserMessage(error, m.video_editor_source_audio_failed());
 			});
 		return () => {
 			stale = true;
@@ -618,16 +619,15 @@
 			);
 		} catch (error) {
 			showToast(
-				error instanceof Error
+				error instanceof SourceEditError
 					? sourceEditErrorMessage(error)
-					: m.video_editor_source_edit_failed(),
+					: toUserMessage(error, m.video_editor_source_edit_failed()),
 				'error'
 			);
 		}
 	}
 
-	function sourceEditErrorMessage(error: SourceEditError | Error): string {
-		if (!(error instanceof SourceEditError)) return m.video_editor_source_edit_failed();
+	function sourceEditErrorMessage(error: SourceEditError): string {
 		if (error.code === 'target-locked') return m.video_editor_source_target_locked();
 		if (error.code === 'target-invalid') return m.video_editor_source_target_invalid();
 		if (error.code === 'no-patch') return m.video_editor_source_no_patch();

@@ -1,3 +1,4 @@
+import { throwIfAborted } from '$lib/video-editor/errors';
 import type { ProgressInfo } from '@huggingface/transformers';
 import { audioDurationSeconds, concatenateFloat32, createFloat32WavBlob } from '../audio';
 import { updateDownloadProgress, type DownloadProgressCache } from '../download-progress';
@@ -68,14 +69,6 @@ export interface KokoroGenerateOptions {
 	speed: number;
 	signal?: AbortSignal;
 	onProgress?: (progress: LocalGenerationProgress) => void;
-}
-
-function abortError(): DOMException {
-	return new DOMException('Speech generation cancelled', 'AbortError');
-}
-
-function throwIfAborted(signal?: AbortSignal): void {
-	if (signal?.aborted) throw abortError();
 }
 
 function outputFileName(text: string, voice: KokoroTtsVoice): string {
@@ -210,15 +203,15 @@ class KokoroTtsService {
 			if (unloadGeneration !== this.unloadGeneration) {
 				throw new DOMException('Kokoro runtime was unloaded.', 'AbortError');
 			}
-			throwIfAborted(options.signal);
+			throwIfAborted(options.signal, 'Speech generation cancelled');
 			const runtime = await this.ensureRuntime(options.onProgress);
-			throwIfAborted(options.signal);
+			throwIfAborted(options.signal, 'Speech generation cancelled');
 			const segments = chunkTextForKokoro(text);
 			const chunks: Float32Array[] = [];
 			let sampleRate = 0;
 
 			for (const [index, segment] of segments.entries()) {
-				throwIfAborted(options.signal);
+				throwIfAborted(options.signal, 'Speech generation cancelled');
 				options.onProgress?.({
 					stage: 'generating',
 					message: `Generating speech ${index + 1} of ${segments.length}`,
@@ -229,7 +222,7 @@ class KokoroTtsService {
 					voice: options.voice,
 					speed: Math.min(2, Math.max(0.5, options.speed))
 				});
-				throwIfAborted(options.signal);
+				throwIfAborted(options.signal, 'Speech generation cancelled');
 				const segmentChunks = rawAudioChunks(audio);
 				if (!segmentChunks?.length) throw new Error('Kokoro returned an empty audio segment.');
 				if (!sampleRate) sampleRate = audio.sampling_rate;

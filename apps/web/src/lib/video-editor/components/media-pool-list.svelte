@@ -1,5 +1,6 @@
 <!-- Imported sources, placement, and source health. -->
 <script lang="ts">
+	import { UserFacingError, isAbortError, toUserMessage } from '$lib/video-editor/errors';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
@@ -532,7 +533,7 @@
 			await mediaRecovery.refresh();
 			showToast(m.video_editor_media_recovery_restored({ name: media.fileName }), 'success');
 		} catch (error) {
-			processFailure(media, error instanceof Error ? error : new Error(String(error)));
+			processFailure(media, error);
 		} finally {
 			setRecoveryBusy(media.id, false);
 		}
@@ -548,7 +549,7 @@
 			await mediaRecovery.refresh();
 			showToast(m.video_editor_media_recovery_restored({ name: restored.fileName }), 'success');
 		} catch (error) {
-			processFailure(media, error instanceof Error ? error : new Error(String(error)));
+			processFailure(media, error);
 		} finally {
 			setRecoveryBusy(media.id, false);
 		}
@@ -600,7 +601,7 @@
 			});
 			showToast(m.video_editor_source_transcript_ready({ name: media.fileName }), 'success');
 		} catch (error) {
-			processFailure(media, error instanceof Error ? error : new Error(String(error)));
+			processFailure(media, error);
 		}
 	}
 
@@ -609,7 +610,7 @@
 			await transcriptionService.deleteMediaTranscript(media.id);
 			showToast(m.video_editor_source_transcript_deleted({ name: media.fileName }), 'success');
 		} catch (error) {
-			processFailure(media, error instanceof Error ? error : new Error(String(error)));
+			processFailure(media, error);
 		}
 	}
 
@@ -640,7 +641,7 @@
 			await generateMediaProxy(media);
 			showToast(m.video_editor_proxy_done(), 'success');
 		} catch (error) {
-			processFailure(media, error instanceof Error ? error : new Error(String(error)));
+			processFailure(media, error);
 		}
 	}
 
@@ -690,13 +691,11 @@
 		return m.video_editor_media_interpolate();
 	}
 
-	function processFailure(media: MediaMetadata, error: Error): void {
-		if (error instanceof DOMException && error.name === 'AbortError') return;
+	// oxlint-disable-next-line anti-slop/no-unknown-parameters -- caught exceptions are untyped; toUserMessage narrows them.
+	function processFailure(media: MediaMetadata, error: unknown): void {
+		if (isAbortError(error)) return;
 		showToast(
-			m.video_editor_media_process_failed({
-				name: media.fileName,
-				reason: error.message
-			}),
+			toUserMessage(error, m.video_editor_media_process_failed({ name: media.fileName })),
 			'error'
 		);
 	}
@@ -711,7 +710,7 @@
 			);
 			showToast(m.video_editor_media_upscale_done({ name: generated.fileName }), 'success');
 		} catch (error) {
-			processFailure(media, error instanceof Error ? error : new Error(String(error)));
+			processFailure(media, error);
 		}
 	}
 
@@ -728,7 +727,7 @@
 			);
 			showToast(m.video_editor_media_interpolate_done({ name: generated.fileName }), 'success');
 		} catch (error) {
-			processFailure(media, error instanceof Error ? error : new Error(String(error)));
+			processFailure(media, error);
 		}
 	}
 
@@ -754,7 +753,7 @@
 				'success'
 			);
 		} catch (error) {
-			processFailure(media, error instanceof Error ? error : new Error(String(error)));
+			processFailure(media, error);
 		}
 	}
 
@@ -801,7 +800,7 @@
 			if (sequenceTargets.length > 0) {
 				const removedSequences = deleteSequences(sequenceTargets.map((sequence) => sequence.id));
 				if (removedSequences.length !== sequenceTargets.length) {
-					throw new Error(m.video_editor_sequence_delete_failed());
+					throw new UserFacingError(m.video_editor_sequence_delete_failed());
 				}
 				sequencesDeleted = true;
 			}
@@ -875,10 +874,7 @@
 			}
 			return {
 				ok: false,
-				message:
-					error instanceof Error && error.message
-						? error.message
-						: m.video_editor_media_delete_failed()
+				message: toUserMessage(error, m.video_editor_media_delete_failed())
 			};
 		}
 	}
@@ -999,10 +995,7 @@
 			editorSession.syncTimelineClock();
 			return {
 				ok: false,
-				message:
-					error instanceof Error && error.message
-						? error.message
-						: m.video_editor_sequence_delete_failed()
+				message: toUserMessage(error, m.video_editor_sequence_delete_failed())
 			};
 		}
 		for (const target of targets) compoundThumbnailService.clear(target.id);

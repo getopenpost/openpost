@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/video-editor/errors';
 	import { m } from '$lib/paraglide/messages';
 	import { formatBytes as formatByteSize } from '$lib/byte-size';
 	import { getCurrentLocale, localeLabels, switchLocale } from '$lib/i18n';
@@ -178,7 +179,7 @@
 		} catch (error) {
 			feedback = {
 				tone: 'error',
-				text: error instanceof Error ? error.message : String(error)
+				text: toUserMessage(error, m.video_editor_storage_action_failed())
 			};
 		} finally {
 			working = null;

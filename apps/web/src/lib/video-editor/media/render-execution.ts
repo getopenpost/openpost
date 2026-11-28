@@ -1,3 +1,4 @@
+import { abortError, isAbortError, throwIfAborted } from '$lib/video-editor/errors';
 import { ignoreAsyncCleanupError, ignoreCleanupError } from '$lib/cleanup';
 import { isProfilingEnabled, startProfileSpan } from '$lib/performance/profiling';
 import type { Project } from '../project/types';
@@ -101,14 +102,6 @@ function cloneMedia(media: MediaMetadata): MediaMetadata {
 	};
 }
 
-function abortError(): DOMException {
-	return new DOMException('Render cancelled', 'AbortError');
-}
-
-function isAbort(error: Error | string): boolean {
-	return error instanceof DOMException && error.name === 'AbortError';
-}
-
 function fallbackReason(error: Error | string): string | null {
 	const message = error instanceof Error ? error.message : String(error);
 	return message.startsWith('WORKER_REQUIRES_MAIN_THREAD:') ||
@@ -130,7 +123,7 @@ async function renderInWorker(
 	if (!workspaceRoot) {
 		return Promise.reject(new Error('WORKER_UNAVAILABLE:workspace-root'));
 	}
-	if (job.signal?.aborted) return Promise.reject(abortError());
+	if (job.signal?.aborted) return Promise.reject(abortError('Render cancelled'));
 
 	return new Promise<RenderedExportArtifact>((resolve, reject) => {
 		let worker: RenderWorkerPort;
@@ -161,7 +154,7 @@ async function renderInWorker(
 			} catch {
 				// Termination below is the authoritative cancellation path.
 			} finally {
-				finish(() => reject(abortError()));
+				finish(() => reject(abortError('Render cancelled')));
 			}
 		};
 		const onMessage = (event: Event): void => {
@@ -176,7 +169,7 @@ async function renderInWorker(
 					finish(() => resolve(response.artifact));
 					break;
 				case 'cancelled':
-					finish(() => reject(abortError()));
+					finish(() => reject(abortError('Render cancelled')));
 					break;
 				case 'error':
 					finish(() => reject(new Error(response.error)));
@@ -232,10 +225,10 @@ export async function renderExportArtifact(
 		};
 	} catch (cause) {
 		const error = cause instanceof Error ? cause : String(cause);
-		if (isAbort(error)) throw error;
+		if (isAbortError(error)) throw error;
 		const reason = fallbackReason(error);
 		if (!reason) throw error;
-		if (job.signal?.aborted) throw abortError();
+		if (job.signal?.aborted) throw abortError('Render cancelled');
 		const artifact =
 			job.mode === 'video'
 				? await dependencies.renderVideoMain(job.project, {
@@ -306,7 +299,7 @@ async function renderImageSequenceInWorker(
 	if (!workspaceRoot) {
 		throw new Error('WORKER_UNAVAILABLE:workspace-root');
 	}
-	if (job.signal?.aborted) throw abortError();
+	if (job.signal?.aborted) throw abortError('Render cancelled');
 	const directoryDestination = isDirectoryDestination(job.destination) ? job.destination : null;
 	const isDirectoryHandle = directoryDestination !== null;
 	const useWorkspace = !isDirectoryHandle && job.destination !== 'zip';
@@ -406,7 +399,7 @@ async function renderImageSequenceInWorker(
 				reject(error);
 			});
 		};
-		const onAbort = (): void => failWithCleanup(abortError());
+		const onAbort = (): void => failWithCleanup(abortError('Render cancelled'));
 		const handleBatch = async (
 			frames: import('./render-export-worker.types').WorkerSequenceBatchFrame[]
 		): Promise<void> => {
@@ -414,7 +407,7 @@ async function renderImageSequenceInWorker(
 				throw new Error(`Invalid image-sequence batch size: ${frames.length}`);
 			}
 			for (const frame of frames) {
-				throwIfAborted(job.signal);
+				throwIfAborted(job.signal, 'Export cancelled.');
 				writtenFiles.push(frame.fileName);
 				if (externalAllocation) {
 					const fileHandle = await externalAllocation.directoryHandle.getFileHandle(
@@ -508,7 +501,7 @@ async function renderImageSequenceInWorker(
 					failWithCleanup(new Error('Unexpected complete for image sequence'));
 					break;
 				case 'cancelled':
-					failWithCleanup(abortError());
+					failWithCleanup(abortError('Render cancelled'));
 					break;
 				case 'error':
 					failWithCleanup(new Error(response.error));
@@ -548,10 +541,6 @@ async function renderImageSequenceInWorker(
 	});
 }
 
-function throwIfAborted(signal: AbortSignal | undefined): void {
-	if (signal?.aborted) throw new DOMException('Export cancelled.', 'AbortError');
-}
-
 export async function renderImageSequenceExport(
 	job: ImageSequenceExecutionJob,
 	dependencies: RenderExecutionDependencies = defaultDependencies
@@ -571,10 +560,10 @@ export async function renderImageSequenceExport(
 		return { result, renderPath: 'worker' };
 	} catch (cause) {
 		const error = cause instanceof Error ? cause : String(cause);
-		if (isAbort(error)) throw error;
+		if (isAbortError(error)) throw error;
 		const reason = fallbackReason(error);
 		if (!reason) throw error;
-		if (job.signal?.aborted) throw abortError();
+		if (job.signal?.aborted) throw abortError('Render cancelled');
 		if (isDirectoryDestination(job.destination)) {
 			const { renderImageSequenceToDirectoryHandle } = await import('./image-sequence-export');
 			const dirResult = await renderImageSequenceToDirectoryHandle(job.destination, job.project, {

@@ -7,6 +7,10 @@
 			"types": "./src/index.ts",
 			"default": "./src/index.ts"
 		},
+		"./abort": {
+			"types": "./src/abort.ts",
+			"default": "./src/abort.ts"
+		},
 		"./audio": {
 			"types": "./src/audio/index.ts",
 			"default": "./src/audio/index.ts"

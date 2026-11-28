@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/video-editor/errors';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import { showToast } from '$lib/toast';
@@ -40,7 +41,7 @@
 			onedit();
 			await videoLibrary.update(entry, { lastUsed: Date.now() });
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_library_apply_failed()), 'error');
 		} finally {
 			busy = false;
 		}

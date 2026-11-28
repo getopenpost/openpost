@@ -1,0 +1,80 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OpenPostQueryError } from '@openpost/query-catalog';
+import { isAbortError, toUserMessage, UserFacingError } from './errors';
+
+const CONTEXT = 'The export could not finish.';
+
+describe('toUserMessage', () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it('never shows raw exception text for an unknown failure', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const raw = new Error("Cannot read properties of undefined (reading 'frames')");
+
+		expect(toUserMessage(raw, CONTEXT)).toBe(CONTEXT);
+	});
+
+	it('explains a full browser storage quota after the context', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const error = new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+
+		expect(toUserMessage(error, CONTEXT)).toBe(
+			'The export could not finish. Browser storage is full. Free up space and try again.'
+		);
+	});
+
+	it('maps HTTP statuses from API errors and their cause chain', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const limited = new OpenPostQueryError('slow down', { status: 429 });
+		const wrapped = new Error('upload step failed', {
+			cause: new OpenPostQueryError('forbidden', { status: 403 })
+		});
+
+		expect(toUserMessage(limited, CONTEXT)).toBe(
+			'The export could not finish. Too many requests. Wait a moment and try again.'
+		);
+		expect(toUserMessage(wrapped, CONTEXT)).toBe(
+			'The export could not finish. Your account can’t do this here. Sign in again or ask a Workspace admin.'
+		);
+	});
+
+	it('treats a browser fetch failure as a connection problem', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		expect(toUserMessage(new TypeError('Failed to fetch'), CONTEXT)).toBe(
+			'The export could not finish. Check your connection and try again.'
+		);
+	});
+
+	it('shows a translated user-facing message as written', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const error = new Error('wrapper', {
+			cause: new UserFacingError('Pick a shorter clip to transcribe.')
+		});
+
+		expect(toUserMessage(error, CONTEXT)).toBe('Pick a shorter clip to transcribe.');
+	});
+
+	it('logs the raw error to the console once', () => {
+		const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const error = new Error('decoder exploded');
+
+		toUserMessage(error, CONTEXT);
+		toUserMessage(error, 'Another context.');
+
+		expect(log).toHaveBeenCalledTimes(1);
+		expect(log.mock.calls[0]).toContain(error);
+	});
+});
+
+describe('isAbortError', () => {
+	it('recognises cancellations and nothing else', () => {
+		const cancelledImport = new Error('Media import cancelled.');
+		cancelledImport.name = 'MediaImportCancelledError';
+
+		expect(isAbortError(new DOMException('stop', 'AbortError'))).toBe(true);
+		expect(isAbortError(cancelledImport)).toBe(true);
+		expect(isAbortError(new Error('AbortError'))).toBe(false);
+		expect(isAbortError('AbortError')).toBe(false);
+	});
+});

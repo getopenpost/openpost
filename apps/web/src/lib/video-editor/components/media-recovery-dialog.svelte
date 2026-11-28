@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { m } from '$lib/paraglide/messages';
@@ -87,8 +88,8 @@
 				directory.name
 			);
 		} catch (reason) {
-			if (!(reason instanceof DOMException && reason.name === 'AbortError')) {
-				error = reason instanceof Error ? reason.message : String(reason);
+			if (!isAbortError(reason)) {
+				error = toUserMessage(reason, m.video_editor_media_recovery_failed());
 			}
 		} finally {
 			busyId = null;
@@ -140,7 +141,8 @@
 			}
 			await mediaRecovery.refresh();
 		} catch (reason) {
-			error = reason instanceof Error ? reason.message : String(reason);
+			if (isAbortError(reason)) return;
+			error = toUserMessage(reason, m.video_editor_media_recovery_failed());
 		} finally {
 			busyId = null;
 		}
@@ -159,8 +161,8 @@
 			await mediaRecovery.refresh();
 			showToast(m.video_editor_media_recovery_restored({ name: restored.fileName }), 'success');
 		} catch (reason) {
-			if (!(reason instanceof DOMException && reason.name === 'AbortError')) {
-				error = reason instanceof Error ? reason.message : String(reason);
+			if (!isAbortError(reason)) {
+				error = toUserMessage(reason, m.video_editor_media_recovery_failed());
 			}
 		} finally {
 			busyId = null;

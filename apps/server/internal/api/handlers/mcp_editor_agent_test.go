@@ -240,6 +240,28 @@ func (g editorUsageGenerator) Generate(ctx context.Context, r ai.GenerateRequest
 	return g(ctx, r)
 }
 
+func TestEditorExportPreflightSharesExportStartOptions(t *testing.T) {
+	preflight := mcpEditorExportPreflightTool().Descriptor["inputSchema"].(map[string]any)["properties"].(map[string]any)
+	start := mcpEditorExportStartTool().Descriptor["inputSchema"].(map[string]any)["properties"].(map[string]any)
+	for _, option := range []string{"codec", "quality", "width", "height", "start_frame", "end_frame", "captions"} {
+		if preflight[option] == nil || start[option] == nil {
+			t.Fatalf("%s missing: preflight=%v start=%v", option, preflight[option] != nil, start[option] != nil)
+		}
+	}
+	if fmt.Sprint(preflight["codec"].(map[string]any)["enum"]) != "[avc hevc vp9 av1]" {
+		t.Fatalf("codec enum = %v", preflight["codec"])
+	}
+	if _, ok := mcpOperationByName("export_preflight"); !ok {
+		t.Fatal("export_preflight is not registered")
+	}
+	if !editorAgentKindCompatible("export_preflight", "video") || editorAgentKindCompatible("export_preflight", "image") {
+		t.Fatal("export_preflight is a Video Editor operation")
+	}
+	if !editorAssistantAllowedOperation("video", "export_preflight") {
+		t.Fatal("the editor Assistant cannot plan exports")
+	}
+}
+
 func TestEditorExportStartOffersWorkspaceMediaDestination(t *testing.T) {
 	schema := mcpEditorExportStartTool().Descriptor["inputSchema"].(map[string]any)
 	properties := schema["properties"].(map[string]any)

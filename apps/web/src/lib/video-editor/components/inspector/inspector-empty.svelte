@@ -3,7 +3,6 @@
 	import { Button } from '$lib/components/ui/button';
 	import { m } from '$lib/paraglide/messages';
 	import { ThemeIcon } from '$lib/themes/icons';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { projectPresetName } from '$lib/video-editor/project/preset-label';
 	import { PROJECT_PRESETS } from '$lib/video-editor/project/project-presets';
 	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
@@ -16,10 +15,6 @@
 	const width = $derived(sequenceStore.activeWidth);
 	const height = $derived(sequenceStore.activeHeight);
 	const fps = $derived(timelineStore.fps);
-	const name = $derived(
-		sequenceStore.activeSequence?.name ??
-			(editorSession.project?.name.trim() || m.video_editor_shortcuts_section_project())
-	);
 	const preset = $derived(
 		PROJECT_PRESETS.find((candidate) => candidate.width === width && candidate.height === height)
 	);
@@ -56,14 +51,9 @@
 		aria-label={m.video_editor_inspector_project_summary()}
 		data-inspector-empty
 	>
-		<div class="min-w-0">
-			<h3 class="truncate text-sm font-medium text-[var(--video-editor-text)]" title={name}>
-				{name}
-			</h3>
-			<p class="mt-0.5 text-xs text-[var(--video-editor-muted)]">
-				{preset ? projectPresetName(preset.id) : m.video_editor_project_preset_custom()}
-			</p>
-		</div>
+		<h3 class="truncate text-sm font-medium text-[var(--video-editor-text)]">
+			{preset ? projectPresetName(preset.id) : m.video_editor_project_preset_custom()}
+		</h3>
 		<dl class="grid grid-cols-3 gap-2 text-xs">
 			<div class="min-w-0">
 				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_inspector_format()}</dt>

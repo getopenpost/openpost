@@ -922,6 +922,7 @@ func mcpOperationCatalog() []mcpOperationDefinition {
 		mcpSceneInspectTool(),
 		mcpEditorPreviewTool(),
 		mcpEditorAudioPreviewTool(),
+		mcpEditorExportPreflightTool(),
 		mcpEditorExportStartTool(),
 		mcpEditorExportStatusTool(),
 		mcpEditorExportCancelTool(),

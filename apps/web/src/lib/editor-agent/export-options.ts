@@ -1,0 +1,130 @@
+/**
+ * Export options and preflight results for agents: the same settings, plan,
+ * blockers and fixes the export dialog shows, in snake_case tool shapes.
+ */
+import { z } from 'zod';
+import { EditorAgentOperationError, type EditorAgentRequest } from './browser-relay';
+import type { ExportPreflightSettings } from '$lib/video-editor/media/export-preflight';
+import type { PreflightExportResult } from '$lib/video-editor/export/export-plan';
+import type { InstantBlocker, InstantFix } from '$lib/video-editor/export/instant-plan';
+import { exportReasons } from '$lib/video-editor/export/export-fixes';
+import type { Project } from '$lib/video-editor/project/types';
+
+export interface AgentExportOptions {
+	settings: ExportPreflightSettings & {
+		format: 'mp4' | 'mov' | 'webm' | 'mkv';
+		range: { startFrame: number; endFrame: number };
+	};
+}
+
+const exportArguments = z.object({
+	format: z.enum(['mp4', 'mov', 'webm', 'mkv']).default('mp4'),
+	codec: z.enum(['avc', 'hevc', 'vp9', 'av1']).optional(),
+	quality: z.enum(['draft', 'standard', 'high']).default('standard'),
+	width: z.number().int().min(16).max(7680).multipleOf(2).optional(),
+	height: z.number().int().min(16).max(7680).multipleOf(2).optional(),
+	start_frame: z.number().int().nonnegative().optional(),
+	end_frame: z.number().int().positive().optional(),
+	captions: z.enum(['burn', 'sidecar', 'embedded', 'none']).default('burn')
+});
+
+/** Parse `export_preflight` and `export_start` options against the sequence being exported. */
+export function parseAgentExportOptions(
+	args: EditorAgentRequest['arguments'],
+	project: Project,
+	durationInFrames: number
+): AgentExportOptions {
+	const parsed = exportArguments.safeParse(args);
+	if (!parsed.success) {
+		const issue = parsed.error.issues[0];
+		throw new EditorAgentOperationError(
+			'invalid_operation',
+			`${issue?.path.join('.') || 'arguments'}: ${issue?.message ?? 'invalid'}`
+		);
+	}
+	const options = parsed.data;
+	if ((options.width === undefined) !== (options.height === undefined))
+		throw new EditorAgentOperationError('invalid_operation', 'width and height go together');
+	const startFrame = options.start_frame ?? 0;
+	const endFrame = options.end_frame ?? durationInFrames;
+	if (endFrame <= startFrame)
+		throw new EditorAgentOperationError('invalid_operation', 'end_frame must be after start_frame');
+	return {
+		settings: {
+			format: options.format,
+			codec: options.codec,
+			quality: options.quality,
+			width: options.width ?? project.metadata.width,
+			height: options.height ?? project.metadata.height,
+			subtitleMode: options.captions,
+			range: { startFrame, endFrame }
+		}
+	};
+}
+
+function blockerRecord(blocker: InstantBlocker) {
+	return {
+		code: blocker.code,
+		item_ids: blocker.itemIds,
+		frame: blocker.frame ?? null,
+		detail: blocker.detail ?? null
+	};
+}
+
+/** One fix an agent can apply: an editor command, or export options to change. */
+function fixRecord(fix: InstantFix | undefined) {
+	switch (fix?.kind) {
+		case 'close-gap':
+			return { kind: 'close_gap', command: 'gap.close', arguments: { frame: fix.frame } };
+		case 'use-source-size':
+			return {
+				kind: 'use_source_size',
+				export_options: { width: fix.width, height: fix.height }
+			};
+		case 'set-canvas-size':
+			return { kind: 'set_canvas_size', width: fix.width, height: fix.height };
+		case 'use-source-codec':
+			return { kind: 'use_source_codec', export_options: { codec: fix.codec } };
+		case 'use-container':
+			return { kind: 'use_container', export_options: { format: fix.format } };
+		case 'use-sidecar-captions':
+			return { kind: 'use_sidecar_captions', export_options: { captions: 'sidecar' } };
+		case 'show-on-timeline':
+			return { kind: 'inspect_items', item_ids: fix.itemIds };
+		default:
+			return null;
+	}
+}
+
+/** The `export_preflight` result: the path, why it is not instant, and how to make it so. */
+export function agentPreflightRecord(result: PreflightExportResult) {
+	const { plan } = result;
+	return {
+		render_path: plan.kind,
+		can_export: result.canExport,
+		duration_seconds: plan.durationSeconds,
+		estimated_bytes: result.estimatedFileSizeBytes,
+		reencoded_seconds: plan.reencodedSeconds,
+		blockers: plan.blockers.map((blocker) => ({
+			...blockerRecord(blocker),
+			fix: fixRecord(blocker.fix)
+		})),
+		audio_reencoded_because: plan.audioPlan.reasons.map(blockerRecord),
+		fixes: exportReasons(plan, Number.POSITIVE_INFINITY)
+			.map((reason) =>
+				reason.kind === 'cuts'
+					? {
+							kind: 'snap_cuts',
+							command: 'cuts.snapToKeyframes',
+							arguments: { cuts: reason.cuts },
+							delta_seconds: reason.deltaSeconds,
+							item_ids: reason.itemIds
+						}
+					: fixRecord(reason.blocker.fix)
+			)
+			.filter((fix) => fix !== null),
+		checks: result.checks
+			.filter((check) => check.severity !== 'ok')
+			.map((check) => ({ id: check.id, severity: check.severity }))
+	};
+}

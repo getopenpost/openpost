@@ -5,6 +5,8 @@
 - Exports queue and close the dialog. A pill in the header shows progress, and one popover holds the queue and previous exports with Download, Open, Use in a post, Retry and Cancel.
 - Quick trim: choose one or more recordings and they open back to back in the Video Editor with Snap cuts to keyframes on, ready to export without re-encoding.
 - Extract In/Out (`'`), disabled clips (Shift+E), cut-list import and export (CSV, TSV, chapters, SRT), frame capture as PNG, JPEG or clipboard from the preview, and Find clips… on media items.
+- Files with several audio tracks list them in the media info, and the clip inspector's Source track chooses which one a clip plays in exports, waveforms and transcripts.
+- Agents can plan a video export with `export_preflight`, which returns the export path, typed blockers and fixes, and pass format, codec, quality, size, range and caption options to `export_start`.
 
 ### Changed
 

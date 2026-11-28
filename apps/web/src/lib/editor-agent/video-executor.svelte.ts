@@ -69,6 +69,8 @@ import { detachedCaptionPatch } from '$lib/video-editor/transcript/caption-sourc
 import { renderVideoExport } from '$lib/video-editor/media/render-execution';
 import { sendToOpenPost } from '$lib/video-editor/send-to-openpost';
 import { cancelEditorExport, editorExportStatus, startEditorExport } from './export-jobs';
+import { agentPreflightRecord, parseAgentExportOptions } from './export-options';
+import { preflightExport } from '$lib/video-editor/export/export-plan';
 import { sceneBrowser } from '$lib/video-editor/media/scene-search/scene-browser.svelte';
 import { isSceneAnalyzableMedia } from '$lib/video-editor/media/scene-search/scene-analysis-client';
 import { sceneAnalysisMatchesMedia } from '$lib/video-editor/workspace-fs/scene-analysis';
@@ -1223,12 +1225,43 @@ export async function handleVideoAgentRequest(
 				...(await encodeEditorAudioPreview(blob))
 			};
 		}
+		case 'export_preflight': {
+			const args = request.arguments;
+			if (args.project_id !== editorSession.project.id || args.expected_revision !== revision)
+				throw new EditorAgentOperationError('stale_revision', 'Export target or revision changed');
+			const activeID = sequenceStore.activeSequenceId;
+			const exportable = createExportableSequences(
+				$state.snapshot(editorSession.project),
+				captureSnapshot(),
+				activeID
+			).find((entry) => entry.id === activeID);
+			if (!exportable)
+				throw new EditorAgentOperationError('render_unavailable', 'Active sequence is unavailable');
+			const { settings } = parseAgentExportOptions(
+				args,
+				exportable.project,
+				exportable.durationInFrames
+			);
+			const result = await preflightExport(exportable.project, settings, {
+				media: mediaPool.mediaList,
+				mediaStatuses: Object.fromEntries(
+					mediaPool.order.map((id) => [id, mediaPool.entry(id)?.status])
+				),
+				hasRenderableBackground: exportable.hasRenderableBackground
+			});
+			return {
+				project_id: editorSession.project.id,
+				sequence_id: activeID ?? 'root',
+				revision,
+				start_frame: settings.range.startFrame,
+				end_frame: settings.range.endFrame,
+				...agentPreflightRecord(result)
+			};
+		}
 		case 'export_start': {
 			const args = request.arguments;
 			if (args.project_id !== editorSession.project.id || args.expected_revision !== revision)
 				throw new EditorAgentOperationError('stale_revision', 'Export target or revision changed');
-			if (args.format !== 'mp4' && args.format !== 'webm')
-				invalid('Video export format must be mp4 or webm');
 			const destination = args.destination ?? 'workspace_media';
 			if (destination !== 'workspace_media' && destination !== 'project')
 				invalid('destination must be workspace_media or project');
@@ -1251,13 +1284,21 @@ export async function handleVideoAgentRequest(
 					'Sequence changed while preparing export'
 				);
 			const projectID = editorSession.project.id;
-			const format = args.format;
+			const { settings } = parseAgentExportOptions(
+				args,
+				exportable.project,
+				exportable.durationInFrames
+			);
 			return {
 				...startEditorExport(projectID, revision, async (signal, progress) => {
 					const artifact = await renderVideoExport(exportable.project, {
-						format,
-						quality: 'standard',
-						subtitleMode: 'burn',
+						format: settings.format,
+						codec: settings.codec,
+						quality: settings.quality,
+						width: settings.width,
+						height: settings.height,
+						subtitleMode: settings.subtitleMode,
+						range: settings.range,
 						signal,
 						onProgress: (value) => progress(value.progress, value.phase)
 					});

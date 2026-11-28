@@ -270,7 +270,7 @@
 							host="color"
 							item={targetItem}
 							rows={keyframeRows}
-							propertyColumnWidth={196}
+							propertyColumnWidth={212}
 							onscrub={(frame) => setCurrentFrame(frame)}
 							{onedit}
 						/>

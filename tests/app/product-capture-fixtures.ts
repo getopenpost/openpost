@@ -905,15 +905,15 @@ export async function installLocalVideoWorkspace(page: Page, sourceBase64: strin
 
 export async function createVideoEditorProject(page: Page, name: string): Promise<void> {
   await page.goto("/video-editor");
-  await page.getByRole("button", { name: "This device", exact: true }).click();
-  await page.getByRole("button", { name: "Choose folder" }).click();
-  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
-  await page.getByRole("button", { name: "Custom project" }).click();
-  await page.getByRole("textbox", { name: "Project name" }).fill(name);
-  await page.getByRole("button", { name: /YouTube, 1920 × 1080/u }).click();
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.getByRole("button", { name: "New video", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New video" });
+  await dialog.getByRole("textbox", { name: "Project name" }).fill(name);
+  await dialog.getByRole("radio", { name: "This device" }).check();
+  await dialog.getByRole("button", { name: "Choose folder" }).click();
+  await dialog.getByRole("button", { name: /^YouTube/u }).click();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page).toHaveURL(/\/video-editor\/[0-9a-f-]+$/u);
-  await expect(page.getByRole("tablist", { name: "Editor workspaces" })).toBeVisible();
+  await expect(page.locator("[data-project-menu]")).toBeVisible();
 }
 
 export async function prepareProductPage({

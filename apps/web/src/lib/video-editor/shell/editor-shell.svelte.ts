@@ -60,8 +60,25 @@ export class EditorShell {
 	#tabSelectionMemory = new Map<string, string[]>();
 	#lastTabSelectionKey = tabSelectionKey(sequenceStore.activeSequenceId);
 
+	/**
+	 * The id and output canvas of the project as rendered. Reactive readers use
+	 * this; the full render project deep-copies the timeline, so it is built
+	 * only when an export starts (`buildRenderProject`).
+	 */
+	readonly renderTarget = $derived.by(() => {
+		const project = this.env.project;
+		if (!project) return null;
+		const activeSequence = sequenceStore.activeSequence;
+		return {
+			id: project.id,
+			metadata: activeSequence
+				? { width: activeSequence.width, height: activeSequence.height, fps: activeSequence.fps }
+				: project.metadata
+		};
+	});
+
 	/** The project as rendered and exported: the active sequence's canvas and timeline. */
-	readonly renderProject = $derived.by((): Project | null => {
+	buildRenderProject(): Project | null {
 		const project = this.env.project;
 		if (!project) return null;
 		const activeSequence = sequenceStore.activeSequence;
@@ -87,7 +104,7 @@ export class EditorShell {
 				topLevelSequenceIds: [...sequenceStore.topLevelSequenceIds]
 			}
 		};
-	});
+	}
 
 	constructor(env: EditorShellEnvironment) {
 		this.env = env;
@@ -217,7 +234,7 @@ export class EditorShell {
 		try {
 			editorSession.pausePlayback();
 			await editorSession.saveNow();
-			const project = this.renderProject;
+			const project = this.buildRenderProject();
 			if (!project) return;
 			const [{ renderVideoExport }, { sendToOpenPost }] = await Promise.all([
 				import('../media/render-execution'),

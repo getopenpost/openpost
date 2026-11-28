@@ -1,55 +1,108 @@
-/** One-click export targets that bundle container/codec/quality/resolution. */
+/**
+ * Outcome presets for video exports: each names what the person wants
+ * (the best file, a sensible default, a small upload, a vertical post, or the
+ * source itself) and sets container, codec, quality and size together.
+ */
 
 import type { VideoCodec } from 'mediabunny';
+import type { VideoContainer } from './container-formats';
 
-export type ExportPresetId = 'master' | 'web' | 'social' | 'draft';
+export type ExportOutcomeId = 'source' | 'best' | 'recommended' | 'small' | 'vertical';
 
 export interface ExportPresetSelection {
-	format: 'mp4' | 'webm' | 'mkv' | 'mov';
+	format: VideoContainer;
 	codec: VideoCodec;
 	quality: 'draft' | 'standard' | 'high';
+	/** `source` keeps the sequence size; otherwise `<width>x<height>`. */
 	resolution: string;
 }
 
-export interface ExportPreset extends ExportPresetSelection {
-	id: ExportPresetId;
+export interface ExportOutcomeContext {
+	width: number;
+	height: number;
+	/** Container and codec of the copied sources, when instant export applies. */
+	source?: { format: VideoContainer; codec: VideoCodec };
 }
 
-/**
- * Presets keep the project's aspect ratio (source resolution or a landscape
- * cap that only downsizes) so output is never distorted; they vary the
- * quality/size tradeoff, which is the part users shouldn't need codec
- * knowledge for. Social relies on the project canvas preset (vertical
- * projects stay vertical) instead of forcing dimensions here.
- */
-export const EXPORT_PRESETS: readonly ExportPreset[] = [
-	{ id: 'master', format: 'mp4', codec: 'avc', quality: 'high', resolution: 'source' },
-	{ id: 'web', format: 'mp4', codec: 'avc', quality: 'standard', resolution: '1920x1080' },
-	{ id: 'social', format: 'mp4', codec: 'avc', quality: 'standard', resolution: 'source' },
-	{ id: 'draft', format: 'webm', codec: 'vp9', quality: 'draft', resolution: '854x480' }
-];
+/** The longest side of a "Small file" export. */
+const SMALL_LONG_SIDE = 1280;
 
-/** Resolve a preset id to the four export fields it sets atomically. */
-export function applyExportPreset(id: ExportPresetId): ExportPresetSelection {
-	const preset = EXPORT_PRESETS.find((candidate) => candidate.id === id);
-	if (!preset) throw new Error(`Unknown export preset: ${id}`);
-	return {
-		format: preset.format,
-		codec: preset.codec,
-		quality: preset.quality,
-		resolution: preset.resolution
-	};
+function even(value: number): number {
+	return Math.max(2, Math.round(value / 2) * 2);
 }
 
-/** Return the preset id when the current fields match one exactly, else null. */
-export function matchExportPreset(selection: ExportPresetSelection): ExportPresetId | null {
+function smallResolution(width: number, height: number): string {
+	const longSide = Math.max(width, height);
+	if (longSide <= SMALL_LONG_SIDE) return 'source';
+	const scale = SMALL_LONG_SIDE / longSide;
+	return `${even(width * scale)}x${even(height * scale)}`;
+}
+
+/** The outcomes to offer: "Same as source" replaces the rest of the list only when instant applies. */
+export function exportOutcomes(context: ExportOutcomeContext): ExportOutcomeId[] {
+	const outcomes: ExportOutcomeId[] = context.source ? ['source'] : [];
+	outcomes.push('best', 'recommended', 'small');
+	if (context.height > context.width) outcomes.push('vertical');
+	return outcomes;
+}
+
+export function outcomeSettings(
+	id: ExportOutcomeId,
+	context: ExportOutcomeContext
+): ExportPresetSelection {
+	switch (id) {
+		case 'source':
+			return {
+				format: context.source?.format ?? 'mp4',
+				codec: context.source?.codec ?? 'avc',
+				quality: 'high',
+				resolution: 'source'
+			};
+		case 'best':
+			return {
+				format: 'mp4',
+				codec: 'avc',
+				quality: 'high',
+				resolution: 'source'
+			};
+		case 'recommended':
+			return {
+				format: 'mp4',
+				codec: 'avc',
+				quality: 'standard',
+				resolution: 'source'
+			};
+		case 'small':
+			return {
+				format: 'mp4',
+				codec: 'avc',
+				quality: 'draft',
+				resolution: smallResolution(context.width, context.height)
+			};
+		case 'vertical':
+			return {
+				format: 'mp4',
+				codec: 'avc',
+				quality: 'standard',
+				resolution: context.width === 1080 && context.height === 1920 ? 'source' : '1080x1920'
+			};
+	}
+}
+
+/** The outcome whose settings equal `selection`, preferring "Same as source". */
+export function matchOutcome(
+	selection: ExportPresetSelection,
+	context: ExportOutcomeContext
+): ExportOutcomeId | null {
 	return (
-		EXPORT_PRESETS.find(
-			(candidate) =>
-				candidate.format === selection.format &&
-				candidate.codec === selection.codec &&
-				candidate.quality === selection.quality &&
-				candidate.resolution === selection.resolution
-		)?.id ?? null
+		exportOutcomes(context).find((id) => {
+			const preset = outcomeSettings(id, context);
+			return (
+				preset.format === selection.format &&
+				preset.codec === selection.codec &&
+				preset.quality === selection.quality &&
+				preset.resolution === selection.resolution
+			);
+		}) ?? null
 	);
 }

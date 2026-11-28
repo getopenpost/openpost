@@ -97,7 +97,7 @@ import { ResilientVideoFrameDecoder } from './render-video-decoder';
 import { isAbortError } from '@openpost/editor-shared/abort';
 
 export interface RenderExportProgress {
-	phase: 'preparing' | 'mixing' | 'rendering' | 'encoding' | 'finalizing';
+	phase: 'preparing' | 'mixing' | 'rendering' | 'encoding' | 'finalizing' | 'uploading';
 	framesDone: number;
 	totalFrames: number;
 	progress: number;
@@ -306,7 +306,10 @@ export class TimelineFrameRenderer {
 				? this.canvas
 				: new OffscreenCanvas(this.width, this.height);
 		this.stackCompositor = new CanvasStackCompositor(this.compositionCanvas, true, {
-			referenceSize: { width: project.metadata.width, height: project.metadata.height }
+			referenceSize: {
+				width: project.metadata.width,
+				height: project.metadata.height
+			}
 		});
 		this.backgroundColor =
 			options.backgroundColor !== undefined

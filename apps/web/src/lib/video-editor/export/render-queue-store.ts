@@ -57,6 +57,12 @@ export interface RenderQueueJob {
 	plan?: InstantPlan;
 	/** Which export path ran, recorded when the job completes. */
 	result?: ExportPathReport;
+	/** `post` uploads the finished file to Workspace Media for use in a post. */
+	destination?: 'project' | 'post';
+	/** Workspace that receives a `post` export. */
+	workspaceId?: string;
+	/** Workspace Media id of an uploaded export. */
+	mediaId?: string;
 	savedPath?: string | null;
 	outputLabel?: string;
 	fileSize?: number;
@@ -92,6 +98,7 @@ export interface RenderQueueStore extends Writable<RenderQueueState> {
 			outputLabel: string;
 			fileSize: number;
 			result?: ExportPathReport;
+			mediaId?: string;
 		}
 	): void;
 	markFailed(id: string, error: string): void;
@@ -105,11 +112,18 @@ function updateJob(
 	id: string,
 	update: (job: RenderQueueJob) => RenderQueueJob
 ): RenderQueueState {
-	return { ...state, jobs: state.jobs.map((job) => (job.id === id ? update(job) : job)) };
+	return {
+		...state,
+		jobs: state.jobs.map((job) => (job.id === id ? update(job) : job))
+	};
 }
 
 export function createRenderQueueStore(): RenderQueueStore {
-	const store = writable<RenderQueueState>({ jobs: [], isPaused: false, activeJobId: null });
+	const store = writable<RenderQueueState>({
+		jobs: [],
+		isPaused: false,
+		activeJobId: null
+	});
 	return {
 		...store,
 		enqueue(jobs) {
@@ -164,6 +178,8 @@ export function createRenderQueueStore(): RenderQueueStore {
 								savedPath: undefined,
 								outputLabel: undefined,
 								fileSize: undefined,
+								mediaId: undefined,
+								result: undefined,
 								startedAt: undefined,
 								finishedAt: undefined
 							}

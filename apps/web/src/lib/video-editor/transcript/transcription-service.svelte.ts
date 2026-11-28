@@ -41,7 +41,8 @@ import {
 	mergeSourceRanges,
 	mergeTranscriptWindow,
 	normalizeTranscriptWords,
-	subtractSourceRanges
+	subtractSourceRanges,
+	wordsInSourceWindow
 } from './source-transcript-model';
 import {
 	speechInWindow,
@@ -67,7 +68,8 @@ export interface TranscriptionJobView {
 
 export interface TranscriptionResult {
 	sourceItemId: string;
-	subtitleItemId: string;
+	/** The caption layer made or refreshed from this pass; null when captions were not asked for. */
+	subtitleItemId: string | null;
 	/** How much detected speech has words. Null when the audio could not be analyzed. */
 	coverage: TranscriptCoverage | null;
 }
@@ -99,10 +101,19 @@ function detectQuietRanges(file: Blob, signal: AbortSignal): Promise<SourceRange
 	});
 }
 
+/** How one clip asks to be transcribed. */
+export interface ClipTranscriptionOptions {
+	/** Make or refresh the clip's caption layer from the words. Defaults to true. */
+	captions?: boolean;
+	/** Transcribe again even when the stored transcript already covers the clip. */
+	force?: boolean;
+}
+
 interface TranscriptionTarget {
 	id: string;
 	item: TimelineItem;
 	source: TranscriptionSourceSnapshot;
+	captions: boolean;
 	taskId: string;
 	taskRevision: number;
 	promise: Promise<TranscriptionResult>;
@@ -169,21 +180,6 @@ function requestKey(
 		selection.language ?? 'auto',
 		selection.quantization
 	]);
-}
-
-function sourceWordsForWindow(
-	words: readonly TranscriptWord[],
-	sourceStartSeconds: number,
-	sourceEndSeconds: number
-): TranscriptWord[] {
-	return words
-		.filter((word) => word.endSeconds > sourceStartSeconds && word.startSeconds < sourceEndSeconds)
-		.map((word) => ({
-			...word,
-			startSeconds: Math.max(0, word.startSeconds - sourceStartSeconds),
-			endSeconds: Math.min(sourceEndSeconds, word.endSeconds) - sourceStartSeconds
-		}))
-		.filter((word) => word.endSeconds > word.startSeconds);
 }
 
 export type SourceTranscriptStatus = 'loading' | 'idle' | 'ready';
@@ -306,7 +302,11 @@ export class TranscriptionService {
 		return this.loadSourceTranscript(media);
 	}
 
-	enqueue(itemId: string, selection: TranscriptionSelection): Promise<TranscriptionResult> {
+	enqueue(
+		itemId: string,
+		selection: TranscriptionSelection,
+		options: ClipTranscriptionOptions = {}
+	): Promise<TranscriptionResult> {
 		const item = timelineStore.itemById.get(itemId);
 		const media = item?.mediaId ? mediaPool.get(item.mediaId) : undefined;
 		if (!item || !media)
@@ -344,7 +344,15 @@ export class TranscriptionService {
 		delete this.failures[itemId];
 		delete this.coverageByItem[itemId];
 		const generation = this.resetGeneration;
-		const promise = this.enqueueAfterSourceCheck(item, media, source, selection, key, generation);
+		const promise = this.enqueueAfterSourceCheck(
+			item,
+			media,
+			source,
+			selection,
+			key,
+			generation,
+			options
+		);
 		this.pendingClipEnqueues.set(itemId, { requestKey: key, promise });
 		void promise.then(
 			() => this.clearPendingClipEnqueue(itemId, promise),
@@ -473,35 +481,35 @@ export class TranscriptionService {
 		source: TranscriptionSourceSnapshot,
 		selection: TranscriptionSelection,
 		key: string,
-		generation: number
+		generation: number,
+		options: ClipTranscriptionOptions
 	): Promise<TranscriptionResult> {
+		const captions = options.captions !== false;
 		const transcript = await this.loadSourceTranscript(media);
 		if (generation !== this.resetGeneration) throw abortError('Transcription cancelled');
 		const window = { start: source.sourceStartSeconds, end: source.sourceEndSeconds };
 		// The saved source transcript is of the primary audio stream.
 		if (
+			!options.force &&
 			item.audioStreamIndex === undefined &&
 			transcript &&
 			sourceTranscriptMatchesMedia(transcript, media) &&
 			sourceTranscriptMatchesSelection(transcript, selection) &&
 			coversWindow(transcript.coveredRanges ?? [{ start: 0, end: Infinity }], window)
 		) {
-			const words = sourceWordsForWindow(
+			const words = wordsInSourceWindow(
 				transcript.words,
 				source.sourceStartSeconds,
 				source.sourceEndSeconds
 			);
-			const subtitleItemId = addGeneratedSubtitleItem(
-				item.id,
-				words,
-				source,
-				this.dependencies.getCanvas?.()
-			);
+			const subtitleItemId = captions
+				? addGeneratedSubtitleItem(item.id, words, source, this.dependencies.getCanvas?.())
+				: null;
 			const coverage = storedTranscriptCoverage(transcript, window);
 			this.recordCoverage(item.id, coverage);
 			return { sourceItemId: item.id, subtitleItemId, coverage };
 		}
-		return this.enqueueUncached(item, media, source, selection, key);
+		return this.enqueueUncached(item, media, source, selection, key, captions);
 	}
 
 	private clearPendingClipEnqueue(itemId: string, promise: Promise<TranscriptionResult>): void {
@@ -515,7 +523,8 @@ export class TranscriptionService {
 		media: MediaMetadata,
 		source: TranscriptionSourceSnapshot,
 		selection: TranscriptionSelection,
-		key: string
+		key: string,
+		captions: boolean
 	): Promise<TranscriptionResult> {
 		const currentTarget = this.targetByItemId.get(item.id);
 		if (currentTarget) {
@@ -536,7 +545,7 @@ export class TranscriptionService {
 			);
 			this.jobsByRequestKey.set(key, job);
 		}
-		const target = this.createTarget(job, item, source);
+		const target = this.createTarget(job, item, source, captions);
 		if (isNewJob) {
 			this.pending.push(job);
 			void this.drain();
@@ -666,7 +675,8 @@ export class TranscriptionService {
 	private createTarget(
 		job: QueuedTranscriptionJob,
 		item: TimelineItem,
-		source: TranscriptionSourceSnapshot
+		source: TranscriptionSourceSnapshot,
+		captions: boolean
 	): TranscriptionTarget {
 		let resolve!: (result: TranscriptionResult) => void;
 		let reject!: (error: Error) => void;
@@ -680,6 +690,7 @@ export class TranscriptionService {
 			id,
 			item: $state.snapshot(item),
 			source,
+			captions,
 			taskId,
 			taskRevision: 0,
 			promise,
@@ -893,12 +904,14 @@ export class TranscriptionService {
 					start: target.source.sourceStartSeconds,
 					end: target.source.sourceEndSeconds
 				};
-				const subtitleItemId = addGeneratedSubtitleItem(
-					target.item.id,
-					sourceWordsForWindow(mediaWords, targetWindow.start, targetWindow.end),
-					target.source,
-					this.dependencies.getCanvas?.()
-				);
+				const subtitleItemId = target.captions
+					? addGeneratedSubtitleItem(
+							target.item.id,
+							wordsInSourceWindow(mediaWords, targetWindow.start, targetWindow.end),
+							target.source,
+							this.dependencies.getCanvas?.()
+						)
+					: null;
 				const coverage = speech
 					? transcriptCoverage({
 							speechRanges: intersectSourceRanges(speech, [targetWindow]),

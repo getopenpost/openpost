@@ -11,7 +11,7 @@ import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { updateItemProperties } from '../timeline/actions/items';
 import TextSection from './inspector/text-section.svelte';
-import SubtitlePropertiesPanel from './subtitle-properties-panel.svelte';
+import CaptionStyleControls from './speech/caption-style-controls.svelte';
 import CornerPinPropertiesPanel from './corner-pin-properties-panel.svelte';
 
 afterEach(() => {
@@ -133,10 +133,9 @@ it('keeps the text menu and corner-pin section usable while locked edit controls
 		.element(text.getByRole('menuitem', { name: m.video_editor_text_browse_styles() }))
 		.toBeVisible();
 	await userEvent.keyboard('{Escape}');
-	const caption = await render(SubtitlePropertiesPanel, {
-		item: timelineStore.itemById.get('caption')!,
-		canvasWidth: 1920,
-		canvasHeight: 1080,
+	const caption = await render(CaptionStyleControls, {
+		layers: [timelineStore.itemById.get('caption')!],
+		variant: 'inspector',
 		onedit
 	});
 	await expect
@@ -165,10 +164,9 @@ it('keeps the text menu and corner-pin section usable while locked edit controls
 
 it('edits unlocked caption bold through the control and preserves Undo, Redo and saved reload', async () => {
 	const project = fixture();
-	const screen = await render(SubtitlePropertiesPanel, {
-		item: timelineStore.itemById.get('caption')!,
-		canvasWidth: 1920,
-		canvasHeight: 1080,
+	const screen = await render(CaptionStyleControls, {
+		layers: [timelineStore.itemById.get('caption')!],
+		variant: 'inspector',
 		onedit: vi.fn()
 	});
 	const bold = screen.getByRole('button', {

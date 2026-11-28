@@ -32,9 +32,9 @@ export type LeftPanel =
 	| 'effects'
 	| 'transitions'
 	| 'elements'
-	| 'transcript'
+	| 'speech'
 	| 'ai';
-export type LeftRailGroup = 'media' | 'text' | 'transcript' | 'effects' | 'elements';
+export type LeftRailGroup = 'media' | 'text' | 'speech' | 'effects' | 'elements';
 export type MobileEditPane = 'assets' | 'program' | 'tools';
 export type PersistedPanelSize =
 	| 'motionPanelWidth'
@@ -49,12 +49,16 @@ export const ALL_LEFT_PANELS: readonly LeftPanel[] = [
 	'effects',
 	'transitions',
 	'elements',
-	'transcript',
+	'speech',
 	'ai'
 ];
 
-/** Panels remembered by older projects, before Elements became one gallery and Library left the rail. */
+/**
+ * Panels remembered by older projects, before Elements became one gallery, Library left the rail
+ * and Speech replaced Captions.
+ */
 const RETIRED_LEFT_PANELS = new Map<string, LeftPanel>([
+	['transcript', 'speech'],
 	['shapes', 'elements'],
 	['backgrounds', 'elements'],
 	['stickers', 'elements'],
@@ -66,7 +70,7 @@ const RETIRED_LEFT_PANELS = new Map<string, LeftPanel>([
 const DEFAULT_LEFT_GROUP_PANELS = {
 	media: 'media',
 	text: 'text',
-	transcript: 'transcript',
+	speech: 'speech',
 	effects: 'effects',
 	elements: 'elements'
 } satisfies Record<LeftRailGroup, LeftPanel>;

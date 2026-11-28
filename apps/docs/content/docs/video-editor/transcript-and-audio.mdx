@@ -6,9 +6,21 @@ icon: Captions
 
 ## Transcribe speech
 
-Select a source clip and start transcription. It runs on your device. Parakeet is the default on supported WebGPU devices. Whisper Tiny, Base, Small, and Large v3 Turbo are also available. The chosen model downloads the first time you use it and remains cached until you remove it in **Models** or clear site data.
+Open **Speech** in the left rail. Choose **This clip** for the selected clip or **Whole timeline** for every clip, then select **Transcribe**. Transcription runs on your device. Whisper Base is the default; **Model and language** in the panel menu offers Parakeet on supported WebGPU devices and the larger Whisper models. A model downloads the first time you use it, and the panel shows its size before that. Models stay cached until you remove them in **Models** or clear site data. You can also import an SRT or VTT file from the same menu.
 
-Read the transcript before editing from it. Correct a word to update its timed caption. Select words to stage matching media ranges, review the strikethrough, then apply the cut once. Silence and filler-word suggestions show how much time they would remove before you accept them.
+If part of the speech has no text, the panel says how many seconds are missing and offers to transcribe again with a larger model.
+
+## Edit by text
+
+The script shows the transcript in paragraphs with timestamps. Click a word to move the playhead there. Drag across words, Shift-click, or double-click a word to select, then choose **Delete** (it shows how long the cut is), **Correct**, **Add as text**, or **Copy**. Typing over a selection corrects the text without cutting the video. Deleted words stay in the script struck through; click them to put the cut back.
+
+## Clean up speech
+
+The **Fillers**, **Pauses**, and **Repeats** chips count what the panel found. Turn a chip on to highlight its suggestions in the script, then remove them in one step. Pauses are shortened to 0.3 s rather than removed. Pauses come from quiet audio between words, so speech the transcript missed is never cut. **Review** lists every suggestion with a sensitivity slider and a preview for each one. Every cleanup is one step that **Undo** reverses.
+
+## Add captions
+
+Turn on **Captions** at the bottom of the Speech panel to show the transcript on the video. Captions follow the transcript, so corrections and cuts update them, and turning them off keeps the transcript. Pick a style, the words per line, the number of lines, and an optional karaoke highlight. Vertical videos start with a bold style placed clear of the TikTok, Reels, and Shorts buttons; turn on **Safe area** to see those zones in the preview. Select the caption layer on the timeline to change its font, size, and colors in the inspector.
 
 ## Choose the caption output
 

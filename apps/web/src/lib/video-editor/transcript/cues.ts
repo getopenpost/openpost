@@ -18,6 +18,8 @@ export interface TranscriptWord {
 export interface CueBuildOptions {
 	fps: number;
 	maxCharsPerLine?: number;
+	/** At most this many words on one line; no limit by default. */
+	maxWordsPerLine?: number;
 	maxLines?: number;
 	maxDurationSeconds?: number;
 }
@@ -26,16 +28,19 @@ const DEFAULT_MAX_CHARS_PER_LINE = 32;
 const DEFAULT_MAX_LINES = 2;
 const DEFAULT_MAX_DURATION_SECONDS = 5;
 
-function wrapWords(words: string[], maxCharsPerLine: number): string[] {
+function wrapWords(words: string[], maxCharsPerLine: number, maxWordsPerLine: number): string[] {
 	const lines: string[] = [];
 	let current = '';
+	let count = 0;
 	for (const word of words) {
 		const candidate = current ? `${current} ${word}` : word;
-		if (candidate.length > maxCharsPerLine && current) {
+		if (current && (candidate.length > maxCharsPerLine || count >= maxWordsPerLine)) {
 			lines.push(current);
 			current = word;
+			count = 1;
 		} else {
 			current = candidate;
+			count += 1;
 		}
 	}
 	if (current) lines.push(current);
@@ -47,6 +52,7 @@ export function buildCuesFromWords(
 	options: CueBuildOptions
 ): SubtitleCue[] {
 	const maxChars = options.maxCharsPerLine ?? DEFAULT_MAX_CHARS_PER_LINE;
+	const maxWords = options.maxWordsPerLine ?? Number.POSITIVE_INFINITY;
 	const maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
 	const maxDuration = options.maxDurationSeconds ?? DEFAULT_MAX_DURATION_SECONDS;
 	const { fps } = options;
@@ -60,7 +66,8 @@ export function buildCuesFromWords(
 		const last = batch[batch.length - 1]!;
 		const lines = wrapWords(
 			batch.map((word) => word.text),
-			maxChars
+			maxChars,
+			maxWords
 		);
 		cues.push({
 			id: crypto.randomUUID(),
@@ -88,7 +95,8 @@ export function buildCuesFromWords(
 			const first = batch[0]!;
 			const spansTooLong = word.endSeconds - first.startSeconds > maxDuration;
 			const exceedsLineLimit =
-				wrapWords([...batch.map((entry) => entry.text), word.text], maxChars).length > maxLines;
+				wrapWords([...batch.map((entry) => entry.text), word.text], maxChars, maxWords).length >
+				maxLines;
 			if (spansTooLong || exceedsLineLimit) flush();
 		}
 		batch.push(word);

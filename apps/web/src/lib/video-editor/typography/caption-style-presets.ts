@@ -1,4 +1,8 @@
-/** Named caption recipes and canvas-relative layout from FreeCut (MIT). */
+/**
+ * Named caption recipes and canvas-relative layout, adapted from FreeCut (MIT). Font sizes follow
+ * the shorter canvas side. Vertical canvases use each preset's portrait layout, which keeps the
+ * text between the TikTok, Reels and Shorts top bar, action column and caption band.
+ */
 
 import type { ItemTransform, TextStyleFields, TimelineItem } from '../project/types';
 
@@ -13,16 +17,22 @@ export interface CaptionStylePatch extends TextStyleFields {
 	transform?: ItemTransform;
 }
 
+interface CaptionLayout {
+	/** Of the shorter canvas side. */
+	fontSizeRatio: number;
+	/** Offset of the box centre from the canvas centre, of the canvas height. */
+	yRatio: number;
+	widthRatio: number;
+	heightRatio: number;
+}
+
 export interface CaptionStylePreset {
 	id: CaptionStylePresetId;
 	label: string;
 	style: TextStyleFields;
-	layout: {
-		fontSizeRatio: number;
-		yRatio: number;
-		widthRatio: number;
-		heightRatio: number;
-	};
+	layout: CaptionLayout;
+	/** Taller-than-wide canvases: centred just below the middle, clear of the platform UI. */
+	portrait: CaptionLayout;
 }
 
 export const CAPTION_STYLE_PRESETS = [
@@ -58,6 +68,12 @@ export const CAPTION_STYLE_PRESETS = [
 			yRatio: 0.36,
 			widthRatio: 0.7,
 			heightRatio: 0.16
+		},
+		portrait: {
+			fontSizeRatio: 0.05,
+			yRatio: 0.15,
+			widthRatio: 0.7,
+			heightRatio: 0.12
 		}
 	},
 	{
@@ -92,6 +108,12 @@ export const CAPTION_STYLE_PRESETS = [
 			yRatio: 0.34,
 			widthRatio: 0.85,
 			heightRatio: 0.18
+		},
+		portrait: {
+			fontSizeRatio: 0.055,
+			yRatio: 0.15,
+			widthRatio: 0.7,
+			heightRatio: 0.13
 		}
 	},
 	{
@@ -126,6 +148,12 @@ export const CAPTION_STYLE_PRESETS = [
 			yRatio: 0.38,
 			widthRatio: 0.85,
 			heightRatio: 0.18
+		},
+		portrait: {
+			fontSizeRatio: 0.06,
+			yRatio: 0.15,
+			widthRatio: 0.7,
+			heightRatio: 0.13
 		}
 	},
 	{
@@ -155,6 +183,12 @@ export const CAPTION_STYLE_PRESETS = [
 			yRatio: 0.34,
 			widthRatio: 0.85,
 			heightRatio: 0.16
+		},
+		portrait: {
+			fontSizeRatio: 0.055,
+			yRatio: 0.15,
+			widthRatio: 0.7,
+			heightRatio: 0.12
 		}
 	},
 	{
@@ -189,11 +223,42 @@ export const CAPTION_STYLE_PRESETS = [
 			yRatio: 0,
 			widthRatio: 0.9,
 			heightRatio: 0.22
+		},
+		portrait: {
+			fontSizeRatio: 0.075,
+			yRatio: 0.13,
+			widthRatio: 0.7,
+			heightRatio: 0.14
 		}
 	}
 ] as const satisfies readonly CaptionStylePreset[];
 
 export const DEFAULT_CAPTION_STYLE_PRESET_ID: CaptionStylePresetId = 'netflix';
+/** Vertical video starts bold and large, the way short-form captions read. */
+export const VERTICAL_CAPTION_STYLE_PRESET_ID: CaptionStylePresetId = 'tiktok';
+
+export function isPortraitCanvas(canvasWidth: number, canvasHeight: number): boolean {
+	return canvasHeight > canvasWidth;
+}
+
+/** The preset new captions use: the editor default, or the vertical style on vertical canvases. */
+export function defaultCaptionStylePresetFor(
+	canvasWidth: number,
+	canvasHeight: number,
+	landscapeDefault: CaptionStylePresetId
+): CaptionStylePresetId {
+	return isPortraitCanvas(canvasWidth, canvasHeight)
+		? VERTICAL_CAPTION_STYLE_PRESET_ID
+		: landscapeDefault;
+}
+
+/** Vertical captions read best a few words at a time. */
+export function defaultCaptionCueLayout(
+	canvasWidth: number,
+	canvasHeight: number
+): { wordsPerLine?: number; maxLines?: number } {
+	return isPortraitCanvas(canvasWidth, canvasHeight) ? { wordsPerLine: 3, maxLines: 2 } : {};
+}
 
 export function captionStylePresetById(id: CaptionStylePresetId): CaptionStylePreset {
 	return (
@@ -208,16 +273,17 @@ export function resolveCaptionStylePatch(
 	canvasHeight: number,
 	baseTransform?: ItemTransform
 ): CaptionStylePatch {
+	const layout = isPortraitCanvas(canvasWidth, canvasHeight) ? preset.portrait : preset.layout;
 	return {
 		...preset.style,
 		fontAssetId: undefined,
-		fontSize: Math.max(8, Math.round(canvasHeight * preset.layout.fontSizeRatio)),
+		fontSize: Math.max(8, Math.round(Math.min(canvasWidth, canvasHeight) * layout.fontSizeRatio)),
 		transform: {
 			...baseTransform,
 			x: baseTransform?.x ?? 0,
-			y: Math.round(canvasHeight * preset.layout.yRatio),
-			width: Math.round(canvasWidth * preset.layout.widthRatio),
-			height: Math.round(canvasHeight * preset.layout.heightRatio),
+			y: Math.round(canvasHeight * layout.yRatio),
+			width: Math.round(canvasWidth * layout.widthRatio),
+			height: Math.round(canvasHeight * layout.heightRatio),
 			rotation: baseTransform?.rotation ?? 0,
 			opacity: baseTransform?.opacity ?? 1
 		}

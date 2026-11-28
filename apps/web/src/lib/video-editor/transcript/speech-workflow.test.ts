@@ -1,0 +1,237 @@
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { createDefaultTracks } from '../project/defaults';
+import { editorCommands } from '../commands/registry';
+import { speechCommands } from '../commands/speech-commands';
+import type { EditorCommandArguments, EditorCommandResult } from '../commands/types';
+import { commandHistory } from '../timeline/commands/command-store.svelte';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { addGeneratedSubtitleItem } from './transcribe-action';
+import { timelineTranscript } from './timeline-transcript.svelte';
+import { deletedWordGaps } from './deleted-words';
+import {
+	removeTranscriptItemRanges,
+	restoreRemovedSourceRange
+} from '../timeline/actions/range-removal';
+import { speechCleanupCandidates, cleanupCutRange } from './speech-cleanup-candidates';
+import {
+	CAPTION_STYLE_PRESETS,
+	defaultCaptionStylePresetFor,
+	resolveCaptionStylePatch
+} from '../typography/caption-style-presets';
+
+const FPS = 30;
+
+let unregister: () => void;
+beforeAll(() => {
+	unregister = editorCommands.register(speechCommands);
+});
+afterAll(() => unregister());
+
+function run(id: string, args: EditorCommandArguments = {}): Promise<EditorCommandResult> {
+	return editorCommands.invoke(id, args);
+}
+
+/** A 12 s talking clip whose words come from its caption layer (no stored transcript). */
+function talk(words: Array<[string, number, number]>) {
+	timelineStore.setAll({
+		fps: FPS,
+		tracks: createDefaultTracks(),
+		items: [
+			{
+				id: 'talk',
+				type: 'video',
+				trackId: 'track-video-main',
+				mediaId: 'talk-media',
+				label: 'Talk',
+				from: 0,
+				durationInFrames: 12 * FPS,
+				sourceFps: FPS,
+				sourceStart: 0,
+				sourceEnd: 12 * FPS
+			}
+		]
+	});
+	if (words.length)
+		addGeneratedSubtitleItem(
+			'talk',
+			words.map(([text, startSeconds, endSeconds]) => ({ text, startSeconds, endSeconds }))
+		);
+	commandHistory.clearHistory();
+}
+
+const clipDuration = () => timelineStore.itemById.get('talk')?.durationInFrames;
+
+beforeEach(() => {
+	timelineStore.__resetForTesting();
+	commandHistory.clearHistory();
+});
+
+afterEach(() => {
+	timelineStore.__resetForTesting();
+});
+
+it('removes every filler as one undoable edit and reports the seconds removed', async () => {
+	talk([
+		['So', 0.2, 0.5],
+		['um', 0.6, 1.1],
+		['this', 1.2, 1.5],
+		['is', 1.6, 1.8],
+		['uh', 1.9, 2.4],
+		['great', 2.5, 3]
+	]);
+	const result = await run('speech.removeFillers');
+	expect(result).toMatchObject({ ok: true, undoable: true });
+	expect(timelineTranscript().map((word) => word.text)).toEqual(['So', 'this', 'is', 'great']);
+	// Two fillers of 0.5 s each plus the padding kept around them.
+	expect('removedSeconds' in result && result.removedSeconds).toBeGreaterThan(0.9);
+	expect(clipDuration()).toBeLessThan(12 * FPS);
+	commandHistory.undo();
+	expect(clipDuration()).toBe(12 * FPS);
+	expect(timelineTranscript()).toHaveLength(6);
+});
+
+it('finds words a cut skipped and puts the whole range back in one step', () => {
+	talk([]);
+	const words = [
+		['Keep', 0.2, 0.6],
+		['these', 0.7, 1.1],
+		['drop', 1.5, 1.9],
+		['that', 2, 2.4],
+		['and', 3, 3.3]
+	].map(([text, startSeconds, endSeconds]) => ({
+		text: String(text),
+		startSeconds: Number(startSeconds),
+		endSeconds: Number(endSeconds)
+	}));
+	const byMedia = new Map([['talk-media', words]]);
+	removeTranscriptItemRanges({ talk: [{ start: 1.4, end: 2.5 }] });
+	const shortened = timelineStore.items.reduce((sum, item) => sum + item.durationInFrames, 0);
+	expect(shortened).toBe(12 * FPS - 33);
+	const [gap] = deletedWordGaps(timelineStore.items, byMedia, FPS);
+	expect(gap?.words.map((word) => word.text)).toEqual(['drop', 'that']);
+	expect(restoreRemovedSourceRange(gap!.leftItemId, gap!.rightItemId)).toMatchObject({
+		frames: 33
+	});
+	expect(timelineStore.items.reduce((sum, item) => sum + item.durationInFrames, 0)).toBe(12 * FPS);
+	expect(deletedWordGaps(timelineStore.items, byMedia, FPS)).toEqual([]);
+	commandHistory.undo();
+	expect(timelineStore.items.reduce((sum, item) => sum + item.durationInFrames, 0)).toBe(shortened);
+});
+
+it('suggests pauses only where the audio is quiet and shortens them to 0.3 s', () => {
+	talk([
+		['First', 0.2, 0.8],
+		['line', 0.9, 1.4],
+		['second', 4, 4.6],
+		['line', 4.7, 5.2],
+		['third', 8, 8.5]
+	]);
+	const words = timelineTranscript();
+	const candidates = speechCleanupCandidates({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		fps: FPS,
+		words,
+		// Quiet between the first two lines; the second gap has speech the transcript missed.
+		quietRanges: () => [{ start: 1.5, end: 3.9 }],
+		sensitivity: 'balanced'
+	});
+	expect(candidates.pause).toHaveLength(1);
+	const pause = candidates.pause[0]!;
+	expect(pause.start).toBeCloseTo(1.5, 2);
+	expect(pause.end).toBeCloseTo(3.9, 2);
+	const cut = cleanupCutRange(pause)!;
+	expect(cut.end - cut.start).toBeCloseTo(pause.end - pause.start - 0.3, 5);
+	const unknown = speechCleanupCandidates({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		fps: FPS,
+		words,
+		quietRanges: () => undefined,
+		sensitivity: 'balanced'
+	});
+	expect(unknown).toMatchObject({ pause: [], pausesPending: true });
+});
+
+it('suggests a repeated start without picking a take', () => {
+	talk(
+		'we built this tool to we built this tool to help founders ship faster'
+			.split(' ')
+			.map((text, index): [string, number, number] => [
+				text,
+				index * 0.4 + (index >= 5 ? 0.6 : 0),
+				index * 0.4 + 0.3 + (index >= 5 ? 0.6 : 0)
+			])
+	);
+	const candidates = speechCleanupCandidates({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		fps: FPS,
+		words: timelineTranscript(),
+		quietRanges: () => [],
+		sensitivity: 'balanced'
+	});
+	expect(candidates.repeat).toHaveLength(1);
+	expect(candidates.repeat[0]!.text).toBe('we built this tool to');
+	expect(candidates.repeat[0]!.wordIds).toHaveLength(5);
+});
+
+it('suggests a sentence said again after a short aside, without a pause before the retake', () => {
+	const text =
+		'You need to post every single week. Actually, let me say that again, you need to post every single week, no matter what.';
+	let time = 0;
+	talk(
+		text.split(' ').map((word): [string, number, number] => {
+			const timing: [string, number, number] = [word, time, time + 0.3];
+			time += 0.4;
+			return timing;
+		})
+	);
+	const { repeat } = speechCleanupCandidates({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		fps: FPS,
+		words: timelineTranscript(),
+		quietRanges: () => [],
+		sensitivity: 'balanced'
+	});
+	expect(repeat.map((candidate) => candidate.text)).toEqual([
+		'You need to post every single week.'
+	]);
+});
+
+it('re-lays out caption cues by words per line and turns on karaoke', async () => {
+	talk([
+		['one', 0.1, 0.3],
+		['two', 0.4, 0.6],
+		['three', 0.7, 0.9],
+		['four', 1, 1.2],
+		['five', 1.3, 1.5]
+	]);
+	expect(await run('captions.style', { wordsPerLine: 2, maxLines: 1 })).toMatchObject({ ok: true });
+	const caption = timelineStore.items.find((item) => item.type === 'subtitle')!;
+	expect(caption.cues?.map((cue) => cue.text)).toEqual(['one two', 'three four', 'five']);
+	expect(await run('captions.style', { highlight: 'karaoke' })).toMatchObject({ ok: true });
+	expect(timelineStore.itemById.get(caption.id)?.captionHighlightMode).toBe('karaoke');
+	commandHistory.undo();
+	expect(timelineStore.itemById.get(caption.id)?.captionHighlightMode).toBeUndefined();
+});
+
+it('places vertical captions clear of the TikTok, Reels and Shorts interface', () => {
+	expect(defaultCaptionStylePresetFor(1080, 1920, 'netflix')).toBe('tiktok');
+	expect(defaultCaptionStylePresetFor(1920, 1080, 'youtube')).toBe('youtube');
+	for (const preset of CAPTION_STYLE_PRESETS) {
+		const {
+			y = 0,
+			width = 0,
+			height = 0
+		} = resolveCaptionStylePatch(preset, 1080, 1920).transform ?? {};
+		const top = 960 + y - height / 2;
+		const bottom = 960 + y + height / 2;
+		const right = 540 + width / 2;
+		// Bottom caption band starts at 78 %, the top bar ends at 10 %, actions start at 86 %.
+		expect(bottom).toBeLessThanOrEqual(1920 * 0.78);
+		expect(top).toBeGreaterThanOrEqual(1920 * 0.1);
+		expect(right).toBeLessThanOrEqual(1080 * 0.86);
+	}
+});

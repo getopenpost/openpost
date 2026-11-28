@@ -92,6 +92,7 @@
 	import PreviewAudioLayer from './preview-audio-layer.svelte';
 	import PreviewMixEntryLayer from './preview-mix-entry-layer.svelte';
 	import OnCanvasTools from './on-canvas-tools.svelte';
+	import SafeAreaOverlay from './safe-area-overlay.svelte';
 	import GroupOnCanvasTools from './group-on-canvas-tools.svelte';
 	import SpatialEffectPointOverlay from './spatial-effect-point-overlay.svelte';
 	import { previewPlaybackSettings } from '$lib/video-editor/preview/playback-settings.svelte';
@@ -1632,6 +1633,9 @@
 									{onedit}
 								/>
 							{/if}
+						{/if}
+						{#if previewPlaybackSettings.safeArea}
+							<SafeAreaOverlay {canvasWidth} {canvasHeight} />
 						{/if}
 						{#if colorPreviewStore.activePicker}
 							<button

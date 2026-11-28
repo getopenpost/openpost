@@ -30,7 +30,6 @@
 		timeline: m.video_editor_layout_preset_timeline
 	} satisfies Record<LayoutPreset, () => string>;
 
-
 	// Inline rename -----------------------------------------------------------------
 
 	let titleTrigger = $state<HTMLButtonElement | null>(null);
@@ -136,7 +135,6 @@
 					{@render commandItem('project.duplicate', m.video_editor_menu_duplicate())}
 					{@render commandItem('project.exportFile', m.video_editor_menu_export_file())}
 					{@render commandItem('project.sendToOpenPost', m.video_editor_send_to_openpost())}
-					{@render commandItem('speech.cleanup', m.recording_cleanup_action())}
 					<DropdownMenu.Separator />
 					<DropdownMenu.Group>
 						<DropdownMenu.GroupHeading class="text-xs font-normal text-[var(--video-editor-muted)]"

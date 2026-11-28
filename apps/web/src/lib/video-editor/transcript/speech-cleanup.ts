@@ -43,7 +43,12 @@ export interface FillerRemovalSettings {
 	maxPhraseFillerMs: number;
 }
 
-export type FillerRemovalPresetId = 'conservative' | 'balanced' | 'aggressive';
+/** One sensitivity drives fillers and pauses: Conservative suggests least. */
+export const CLEANUP_SENSITIVITIES = ['conservative', 'balanced', 'aggressive'] as const;
+export type CleanupSensitivity = (typeof CLEANUP_SENSITIVITIES)[number];
+export type FillerRemovalPresetId = CleanupSensitivity;
+/** Pauses come from audio levels or from the local speech model. */
+export type CleanupPauseMethod = 'signal' | 'speech';
 
 export const DEFAULT_FILLER_REMOVAL_SETTINGS: FillerRemovalSettings = {
 	fillerWords: [...SIMPLE_FILLERS],
@@ -85,14 +90,6 @@ export interface FillerRange extends SourceRange {
 	mediaId: string;
 	text: string;
 	words: TranscriptSourceWord[];
-	audioConfidence?: FillerAudioConfidence;
-}
-
-export interface FillerAudioConfidence {
-	level: 'high' | 'medium' | 'low' | 'unknown';
-	fillerScore: number;
-	nonFillerScore: number;
-	label: string;
 }
 
 export type FillerRangesByMediaId = Record<string, FillerRange[]>;

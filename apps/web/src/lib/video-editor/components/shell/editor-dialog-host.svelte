@@ -35,17 +35,6 @@
 	}
 </script>
 
-{#if dialogs.loaded('speechCleanup')}
-	{#await import('../speech-cleanup-dialog.svelte') then { default: SpeechCleanupDialog }}
-		<SpeechCleanupDialog
-			bind:open={() => dialogs.speechCleanupOpen, (open) => dialogs.setSpeechCleanupOpen(open)}
-			itemIds={dialogs.speechCleanupItemIds}
-			initialMode={dialogs.speechCleanupMode}
-			onapplied={shell.onSpeechCleanupApplied}
-		/>
-	{/await}
-{/if}
-
 {#if dialogs.loaded('settings')}
 	{#await import('../editor-settings-dialog.svelte') then { default: EditorSettingsDialog }}
 		<EditorSettingsDialog bind:open={dialogs.settingsOpen} />

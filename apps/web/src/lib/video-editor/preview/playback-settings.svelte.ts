@@ -8,6 +8,7 @@ interface StoredPlaybackSettings {
 	muted?: boolean;
 	audioSkimmingEnabled?: boolean;
 	previewQuality?: 'auto' | 'full';
+	safeArea?: boolean;
 }
 
 function readStored(): StoredPlaybackSettings {
@@ -26,7 +27,9 @@ function readStored(): StoredPlaybackSettings {
 			audioSkimmingEnabled:
 				'audioSkimmingEnabled' in parsed && typeof parsed.audioSkimmingEnabled === 'boolean'
 					? parsed.audioSkimmingEnabled
-					: undefined
+					: undefined,
+			safeArea:
+				'safeArea' in parsed && typeof parsed.safeArea === 'boolean' ? parsed.safeArea : undefined
 		};
 	} catch {
 		return {};
@@ -39,7 +42,8 @@ const state = $state({
 	volume: clampMonitorVolume(stored.volume ?? 1),
 	muted: stored.muted ?? false,
 	audioSkimmingEnabled: stored.audioSkimmingEnabled ?? true,
-	previewQuality: stored.previewQuality ?? 'auto'
+	previewQuality: stored.previewQuality ?? 'auto',
+	safeArea: stored.safeArea ?? false
 });
 
 function persist(): void {
@@ -50,7 +54,8 @@ function persist(): void {
 			volume: state.volume,
 			muted: state.muted,
 			audioSkimmingEnabled: state.audioSkimmingEnabled,
-			previewQuality: state.previewQuality
+			previewQuality: state.previewQuality,
+			safeArea: state.safeArea
 		})
 	);
 }
@@ -70,6 +75,14 @@ export const previewPlaybackSettings = {
 	},
 	get previewQuality(): 'auto' | 'full' {
 		return state.previewQuality;
+	},
+	/** Draws the social platform UI zones (or title-safe margins) over the preview. */
+	get safeArea(): boolean {
+		return state.safeArea;
+	},
+	setSafeArea(on: boolean): void {
+		state.safeArea = on;
+		persist();
 	},
 	setZoom(value: number): void {
 		state.zoom = normalizePreviewZoom(value);

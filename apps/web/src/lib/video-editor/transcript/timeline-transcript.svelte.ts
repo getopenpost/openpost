@@ -8,25 +8,36 @@
  * on another device keep working.
  */
 import type { TimelineItem } from '../project/types';
-import type { RangeRemovalResult } from '../timeline/actions/range-removal';
+import {
+	removeTranscriptItemRanges,
+	restoreRemovedSourceRange,
+	type RangeRemovalResult
+} from '../timeline/actions/range-removal';
+import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { SourceRange } from '../timeline/source-range';
 import type { TranscriptWord } from './cues';
+import { deletedWordGaps, type DeletedWordGap } from './deleted-words';
 import {
 	captionDerivedSourceWords,
 	correctSourceWords,
 	mergeSourceRanges,
 	subtractSourceRanges,
 	timelineTranscriptWords,
+	wordsInSourceWindow,
 	type TranscriptSourceWord
 } from './source-transcript-model';
-import { applyTranscriptTargetRangeRemoval } from './speech-cleanup-actions';
 import { resolveTranscriptCaptionTiming } from './caption-source-mapping';
-import { resyncTranscriptCaptions } from './transcribe-action';
+import {
+	addGeneratedSubtitleItem,
+	resyncTranscriptCaptions,
+	transcriptionSourceWindow
+} from './transcribe-action';
 import { buildTranscriptSelectionRanges } from './transcript-edit-model';
 import { transcriptionService } from './transcription-service.svelte';
 
 export type { TranscriptSourceWord } from './source-transcript-model';
+export type { DeletedWordGap } from './deleted-words';
 
 function clipMediaIds(items: readonly TimelineItem[]): Set<string> {
 	const ids = new Set<string>();
@@ -137,7 +148,70 @@ export async function correctTranscript(
 	return true;
 }
 
+/**
+ * Store the words of media that only has them in caption layers as its transcript, so the
+ * layers can go without losing the text (older projects, or a project opened on another device).
+ */
+export async function keepCaptionWordsAsTranscript(mediaIds: Iterable<string>): Promise<void> {
+	const items = timelineStore.items;
+	const fps = timelineStore.fps;
+	const derived = captionDerivedSourceWords(items, fps);
+	for (const mediaId of new Set(mediaIds)) {
+		const words = derived.get(mediaId);
+		if (transcriptionService.storedTranscript(mediaId) || !words?.length) continue;
+		await transcriptionService.saveCorrectedWords(
+			mediaId,
+			words,
+			captionWindows(items, mediaId, fps)
+		);
+	}
+}
+
 /** Cut the media under the selected words from every linked track, as one undo step. */
 export function removeTranscriptWords(words: readonly TranscriptSourceWord[]): RangeRemovalResult {
-	return applyTranscriptTargetRangeRemoval(buildTranscriptSelectionRanges(words));
+	return removeTranscriptItemRanges(
+		Object.fromEntries(
+			Object.entries(buildTranscriptSelectionRanges(words)).map(([id, target]) => [
+				id,
+				target.ranges
+			])
+		)
+	);
+}
+
+/** Words cut out between back-to-back pieces of a recording, in timeline order. Reactive. */
+export function timelineDeletedWordGaps(): DeletedWordGap[] {
+	const items = timelineStore.items;
+	const fps = timelineStore.fps;
+	return deletedWordGaps(items, transcriptWordsByMedia(items, fps), fps);
+}
+
+/**
+ * Put deleted words back: the skipped source range returns between its two pieces and the
+ * captions of the grown piece are rebuilt from the transcript. One undo step.
+ */
+export function restoreDeletedWords(
+	gap: Pick<DeletedWordGap, 'leftItemId' | 'rightItemId'>
+): boolean {
+	return execute('RESTORE_TRANSCRIPT_RANGE', () => {
+		const restored = restoreRemovedSourceRange(gap.leftItemId, gap.rightItemId);
+		if (!restored) return false;
+		const items = timelineStore.items;
+		const wordsByMedia = transcriptWordsByMedia(items, timelineStore.fps);
+		const grown = new Set(restored.extendedIds);
+		for (const caption of items) {
+			const source = caption.captionSource;
+			if (caption.type !== 'subtitle' || source?.type !== 'transcript' || !grown.has(source.clipId))
+				continue;
+			const clip = timelineStore.itemById.get(source.clipId);
+			const words = clip?.mediaId ? wordsByMedia.get(clip.mediaId) : undefined;
+			if (!clip || !words) continue;
+			const window = transcriptionSourceWindow(clip);
+			addGeneratedSubtitleItem(
+				clip.id,
+				wordsInSourceWindow(words, window.sourceStartSeconds, window.sourceEndSeconds)
+			);
+		}
+		return true;
+	});
 }

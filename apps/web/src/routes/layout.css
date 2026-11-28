@@ -132,6 +132,12 @@
 	--video-editor-clip-label: oklch(0.2 0.01 50);
 	--video-editor-record: oklch(0.58 0.21 27);
 
+	/* Caption style previews sit on a dark frame in both schemes, like video. */
+	--video-editor-caption-frame: oklch(0.2 0.006 55);
+	/* Social safe-area overlay: platform UI zones drawn over the preview. */
+	--video-editor-safe-zone: oklch(0.62 0.17 25 / 0.28);
+	--video-editor-safe-zone-border: oklch(0.72 0.17 25 / 0.85);
+
 	/* Scopes are measuring instruments: additive traces read on a dark field
 	   in both schemes, as in grading suites. */
 	--video-editor-scope-bg: oklch(0.12 0.004 55);

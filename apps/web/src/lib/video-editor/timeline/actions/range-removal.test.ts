@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { commandHistory } from '../commands/command-store.svelte';
-import { removeSilenceFromItems, removeTranscriptItemRanges } from './range-removal';
+import { removeTranscriptItemRanges } from './range-removal';
 import type { TimelineItem, TimelineTrack } from '$lib/video-editor/project/types';
 
 function mediaClip(overrides: Partial<TimelineItem> = {}): TimelineItem {
@@ -21,11 +21,11 @@ function mediaClip(overrides: Partial<TimelineItem> = {}): TimelineItem {
 	};
 }
 
-function silenceRanges(ranges: Array<[number, number]>) {
-	return { 'media-1': ranges.map(([start, end]) => ({ start, end })) } as const;
+function clipRanges(id: string, ranges: Array<[number, number]>) {
+	return { [id]: ranges.map(([start, end]) => ({ start, end })) };
 }
 
-describe('removeSilenceFromItems', () => {
+describe('removeTranscriptItemRanges', () => {
 	beforeEach(() => {
 		timelineStore.__resetForTesting();
 		commandHistory.clearHistory();
@@ -86,7 +86,7 @@ describe('removeSilenceFromItems', () => {
 		timelineStore._setItems([clip]);
 
 		// Silence from source second 1 to 2 (frames 30..60).
-		const result = removeSilenceFromItems([clip.id], silenceRanges([[1, 2]]));
+		const result = removeTranscriptItemRanges(clipRanges(clip.id, [[1, 2]]));
 
 		expect(result.splitCount).toBe(2);
 		expect(result.removedItemCount).toBe(1);
@@ -115,7 +115,7 @@ describe('removeSilenceFromItems', () => {
 		});
 		timelineStore._setItems([video, audio]);
 
-		const result = removeSilenceFromItems([video.id], silenceRanges([[1, 2]]));
+		const result = removeTranscriptItemRanges(clipRanges(video.id, [[1, 2]]));
 		// Video splits in two and loses one segment; the linked audio twin is
 		// split too and its covered segment removed with the video's.
 		expect(result.splitCount).toBeGreaterThanOrEqual(2);
@@ -150,12 +150,12 @@ describe('removeSilenceFromItems', () => {
 			}
 		]);
 		timelineStore._setItems([unlocked, locked]);
-		const result = removeSilenceFromItems(['unlocked', 'locked'], {
-			'media-1': [
+		const result = removeTranscriptItemRanges({
+			unlocked: [
 				{ start: 1, end: 2 },
 				{ start: 5, end: 6 }
 			],
-			'locked-media': [{ start: 1, end: 2 }]
+			locked: [{ start: 1, end: 2 }]
 		});
 		expect(result.removedRangeCount).toBe(1);
 		expect(timelineStore.itemById.get('locked')).toEqual(locked);
@@ -202,7 +202,7 @@ describe('removeSilenceFromItems', () => {
 		});
 		timelineStore._setItems([clip, music]);
 
-		removeSilenceFromItems([clip.id], silenceRanges([[1, 2]]));
+		removeTranscriptItemRanges(clipRanges(clip.id, [[1, 2]]));
 
 		expect(
 			timelineStore.items
@@ -253,7 +253,7 @@ it('preserves locked linked audio when most of its shared source is cut', () => 
 		}
 	]);
 	timelineStore._setItems([video, audio]);
-	removeSilenceFromItems(['video'], silenceRanges([[0, 9]]));
+	removeTranscriptItemRanges(clipRanges('video', [[0, 9]]));
 	expect(timelineStore.itemById.get('audio')).toEqual(audio);
 	expect(timelineStore.items.filter((item) => item.type === 'video')).toHaveLength(1);
 	expect(timelineStore.items.find((item) => item.type === 'video')?.durationInFrames).toBe(30);
@@ -284,7 +284,7 @@ it('cuts linked audio from a separate source lineage even with sync-lock disable
 		}
 	]);
 	timelineStore._setItems([video, audio]);
-	removeSilenceFromItems(['video'], silenceRanges([[1, 2]]));
+	removeTranscriptItemRanges(clipRanges('video', [[1, 2]]));
 	expect(
 		timelineStore.items
 			.filter((item) => item.type === 'audio')

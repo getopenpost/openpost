@@ -144,7 +144,14 @@ export class EditorShell {
 		if (result.sound) emitEditorSound(result.sound, editorSession.clock.isPlaying);
 		if (result.ok) {
 			if (result.changed) editorSession.scheduleAutosave();
-			if (result.notice) showToast(result.notice, result.tone ?? 'success');
+			if (result.notice)
+				showToast(
+					result.notice,
+					result.tone ?? 'success',
+					result.undoable
+						? { actionLabel: m.video_editor_undo(), onAction: () => this.run('history.undo') }
+						: undefined
+				);
 			return;
 		}
 		if (!result.silent && result.message) showToast(result.message, result.tone ?? 'error');
@@ -381,21 +388,6 @@ export class EditorShell {
 		};
 		this.layout.leftPanel = 'ai';
 		this.layout.mobileEditPane = 'assets';
-	};
-
-	onSpeechCleanupApplied = (
-		removedCount: number,
-		appliedMode = this.dialogs.speechCleanupMode
-	): void => {
-		editorSession.scheduleAutosave();
-		showToast(
-			appliedMode === 'recording'
-				? m.recording_cleanup_applied()
-				: removedCount === 1
-					? m.video_editor_cleanup_done_one()
-					: m.video_editor_cleanup_done_many({ count: removedCount }),
-			'success'
-		);
 	};
 }
 

@@ -1,16 +1,24 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
-import { addGeneratedSubtitleItem } from '../transcript/transcribe-action';
-import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import { createDefaultTracks } from '../project/defaults';
 import { getWorkspaceRoot, setWorkspaceRoot } from '@openpost/editor-shared/workspace';
-import { commandHistory } from '../timeline/commands/command-store.svelte';
-import { mediaPool } from '../media/pool.svelte';
-import { transcriptionService } from '../transcript/transcription-service.svelte';
-import { getSourceTranscript } from '../workspace-fs/source-transcripts';
-import TranscriptPanel from './transcript-panel.svelte';
-import '../../../routes/layout.css';
+import { addGeneratedSubtitleItem } from '../../transcript/transcribe-action';
+import { timelineStore } from '../../timeline/stores/timeline-store.svelte';
+import { createDefaultTracks } from '../../project/defaults';
+import { commandHistory } from '../../timeline/commands/command-store.svelte';
+import { mediaPool } from '../../media/pool.svelte';
+import { transcriptionService } from '../../transcript/transcription-service.svelte';
+import { getSourceTranscript } from '../../workspace-fs/source-transcripts';
+import { editorCommands } from '../../commands/registry';
+import { speechCommands } from '../../commands/speech-commands';
+import SpeechScript from './speech-script.fixture.svelte';
+import '../../../../routes/layout.css';
+
+let unregister: () => void;
+beforeAll(() => {
+	unregister = editorCommands.register(speechCommands);
+});
+afterAll(() => unregister());
 
 function speech() {
 	timelineStore.setAll({
@@ -38,11 +46,12 @@ function speech() {
 	]);
 	commandHistory.clearHistory();
 }
-/** A local workspace folder so corrections can store the media's transcript. */
+
+/** A local workspace folder so the media's transcript can be stored. */
 async function withWorkspace(run: () => Promise<void>) {
 	const prior = getWorkspaceRoot();
 	const root = await navigator.storage.getDirectory();
-	const dir = `transcript-panel-${crypto.randomUUID()}`;
+	const dir = `speech-script-${crypto.randomUUID()}`;
 	setWorkspaceRoot(await root.getDirectoryHandle(dir, { create: true }));
 	mediaPool.upsert(
 		{
@@ -72,23 +81,31 @@ async function withWorkspace(run: () => Promise<void>) {
 	}
 }
 
+const videoFrames = () =>
+	timelineStore.items
+		.filter((item) => item.type === 'video')
+		.reduce((sum, item) => sum + item.durationInFrames, 0);
+
 afterEach(() => {
 	timelineStore.__resetForTesting();
 	commandHistory.clearHistory();
 	vi.restoreAllMocks();
 });
 
-it('reads and seeks words immediately, corrects text without cutting video, and adds a title at speech time', async () => {
+it('seeks on click, corrects by typing over a selection without cutting, and adds a title at speech time', async () => {
 	await withWorkspace(async () => {
 		speech();
-		const screen = await render(TranscriptPanel, { onedit: vi.fn() });
+		const screen = await render(SpeechScript, { onedit: vi.fn() });
 		await screen.getByRole('button', { name: 'world', exact: true }).click();
 		expect(timelineStore.currentFrame).toBe(339);
-		await screen.getByRole('button', { name: 'Correct transcript', exact: true }).click();
-		const input = screen.getByRole('textbox', { name: 'Caption line' });
-		await expect.element(input).toHaveValue('world');
+		// A click places the caret; it does not select.
+		await expect.element(screen.getByRole('toolbar')).not.toBeInTheDocument();
+		await screen.getByRole('button', { name: 'world', exact: true }).dblClick();
+		await userEvent.keyboard('e');
+		const input = screen.getByRole('textbox', { name: 'Correct' });
+		await expect.element(input).toHaveValue('e');
 		await input.fill('everyone');
-		await screen.getByRole('button', { name: 'Save correction' }).click();
+		await userEvent.keyboard('{Enter}');
 		await expect
 			.element(screen.getByRole('button', { name: 'everyone', exact: true }))
 			.toBeVisible();
@@ -102,8 +119,8 @@ it('reads and seeks words immediately, corrects text without cutting video, and 
 		expect(timelineStore.items.find((item) => item.type === 'subtitle')?.cues?.[0]?.text).toBe(
 			'Hello everyone again'
 		);
-		await screen.getByRole('button', { name: 'everyone', exact: true }).click();
-		await screen.getByRole('button', { name: 'Add text to timeline' }).click();
+		await screen.getByRole('button', { name: 'everyone', exact: true }).dblClick();
+		await screen.getByRole('button', { name: 'Add as text' }).click();
 		expect(timelineStore.items.find((item) => item.type === 'text')).toMatchObject({
 			text: 'everyone',
 			from: 339
@@ -111,44 +128,40 @@ it('reads and seeks words immediately, corrects text without cutting video, and 
 	});
 });
 
-it('keeps editing by text after the caption layer is deleted, and keeps caption styling on resync', async () => {
+it('keeps the transcript when captions are turned off, and shows cut words struck through to restore', async () => {
 	await withWorkspace(async () => {
 		speech();
-		const screen = await render(TranscriptPanel, { onedit: vi.fn() });
-		await screen.getByRole('button', { name: 'Hello', exact: true }).click();
-		await screen.getByRole('button', { name: 'Caption style', exact: true }).click();
-		await screen.getByRole('button', { name: 'Bold', exact: true }).click();
-		const caption = () => timelineStore.items.find((item) => item.type === 'subtitle');
-		expect(caption()?.cues?.[0]?.text).toBe('<b>Hello world again</b>');
-		// Styling is not a text edit: the layer still follows the transcript.
-		expect(caption()?.captionSource).not.toHaveProperty('detached');
-		await screen.getByRole('button', { name: 'Correct transcript', exact: true }).click();
-		await screen.getByRole('textbox', { name: 'Caption line' }).fill('Olá');
-		await screen.getByRole('button', { name: 'Save correction' }).click();
-		await expect.element(screen.getByRole('button', { name: 'Olá', exact: true })).toBeVisible();
-		expect(caption()?.cues?.[0]?.text).toBe('<b>Olá world again</b>');
-		timelineStore._removeItems([caption()!.id]);
-		await expect.element(screen.getByRole('button', { name: 'Olá', exact: true })).toBeVisible();
-		await screen.getByRole('button', { name: 'again', exact: true }).click();
-		await screen.getByRole('button', { name: 'Delete from video', exact: true }).click();
-		expect(timelineStore.itemById.get('speech')?.durationInFrames).toBeLessThan(180);
+		const screen = await render(SpeechScript, { onedit: vi.fn() });
+		expect(await editorCommands.invoke('captions.enable', { enabled: false })).toMatchObject({
+			ok: true,
+			count: 1
+		});
+		expect(timelineStore.items.some((item) => item.type === 'subtitle')).toBe(false);
+		await expect.element(screen.getByRole('button', { name: 'world', exact: true })).toBeVisible();
+		await screen.getByRole('button', { name: 'world', exact: true }).dblClick();
+		await screen.getByRole('button', { name: /^Delete/ }).click();
+		expect(videoFrames()).toBeLessThan(180);
+		const restore = screen.getByRole('button', { name: 'Restore: world' });
+		await expect.element(restore).toBeVisible();
+		await restore.click();
+		expect(videoFrames()).toBe(180);
+		await expect.element(screen.getByRole('button', { name: 'world', exact: true })).toBeVisible();
+		await expect
+			.element(screen.getByRole('button', { name: 'Restore: world' }))
+			.not.toBeInTheDocument();
 	});
 });
 
-it('deletes a selected spoken range immediately and restores it with undo', async () => {
+it('deletes a Shift-click selection with Delete and restores it with undo', async () => {
 	speech();
-	const screen = await render(TranscriptPanel, { onedit: vi.fn() });
+	const screen = await render(SpeechScript, { onedit: vi.fn() });
 	await screen.getByRole('button', { name: 'Hello', exact: true }).click();
 	await userEvent.keyboard('{Shift>}');
 	await screen.getByRole('button', { name: 'world', exact: true }).click();
 	await userEvent.keyboard('{/Shift}');
+	await expect.element(screen.getByRole('button', { name: /^Delete 1[.,]9 s$/ })).toBeVisible();
 	await userEvent.keyboard('{Delete}');
-	expect(
-		timelineStore.items
-			.filter((item) => item.type === 'video')
-			.reduce((sum, item) => sum + item.durationInFrames, 0)
-	).toBe(120);
-	await expect.element(screen.getByRole('status')).toHaveTextContent('Words cut: 2');
+	await expect.poll(videoFrames).toBe(120);
 	commandHistory.undo();
 	expect(timelineStore.itemById.get('speech')?.durationInFrames).toBe(180);
 	await expect.element(screen.getByRole('button', { name: 'world', exact: true })).toBeVisible();
@@ -158,11 +171,11 @@ it('cuts the displayed source instance and leaves a later duplicate intact', asy
 	speech();
 	const original = timelineStore.itemById.get('speech')!;
 	timelineStore._setItems([...timelineStore.items, { ...original, id: 'duplicate', from: 600 }]);
-	const screen = await render(TranscriptPanel, { onedit: vi.fn() });
+	const screen = await render(SpeechScript, { onedit: vi.fn() });
 	// Both instances play the same words; the first one shown belongs to the earlier clip.
-	await screen.getByRole('button', { name: 'Hello', exact: true }).first().click();
-	await screen.getByRole('button', { name: 'Delete from video', exact: true }).click();
-	expect(timelineStore.itemById.get('duplicate')?.durationInFrames).toBe(180);
+	await screen.getByRole('button', { name: 'Hello', exact: true }).first().dblClick();
+	await screen.getByRole('button', { name: /^Delete/ }).click();
+	await expect.poll(() => timelineStore.itemById.get('duplicate')?.durationInFrames).toBe(180);
 	expect(
 		timelineStore.items
 			.filter((item) => item.type === 'video' && item.id !== 'duplicate')
@@ -170,22 +183,13 @@ it('cuts the displayed source instance and leaves a later duplicate intact', asy
 	).toBe(150);
 });
 
-it('shows copied words only after the awaited clipboard write resolves', async () => {
+it('copies the selected words', async () => {
 	speech();
-	let finish!: () => void;
-	const write = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(
-		() =>
-			new Promise<void>((resolve) => {
-				finish = resolve;
-			})
-	);
-	const screen = await render(TranscriptPanel, { onedit: vi.fn() });
-	await screen.getByRole('button', { name: 'Hello', exact: true }).click();
+	const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+	const screen = await render(SpeechScript, { onedit: vi.fn() });
+	await screen.getByRole('button', { name: 'Hello', exact: true }).dblClick();
 	await userEvent.keyboard('{Control>}c{/Control}');
-	await expect.poll(() => write.mock.calls.length).toBe(1);
-	await expect.element(screen.getByRole('status')).not.toHaveTextContent('Words copied');
-	finish();
-	await expect.element(screen.getByRole('status')).toHaveTextContent('Words copied: 1');
+	await expect.poll(() => write.mock.calls[0]?.[0]).toBe('Hello');
 });
 
 it('renders a long transcript near the scroll position and still finds words outside it', async () => {
@@ -216,8 +220,7 @@ it('renders a long transcript near the scroll position and still finds words out
 			endSeconds: index + 0.8
 		}))
 	);
-	const screen = await render(TranscriptPanel, { onedit: vi.fn() });
-	screen.getByTestId('transcript-panel').element().setAttribute('style', 'height: 400px');
+	const screen = await render(SpeechScript, { onedit: vi.fn() });
 	await expect
 		.poll(() => document.querySelectorAll('[data-transcript-word]').length)
 		.toBeLessThan(wordCount / 2);

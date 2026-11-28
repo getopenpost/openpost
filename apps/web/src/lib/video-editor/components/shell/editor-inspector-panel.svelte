@@ -1,7 +1,7 @@
 <!--
 	Right editor column: the inspector (`InspectorPanel`) for the selected
 	clip, transition or project, with the column's resize and collapse
-	controls. Animate and Transcript tab panels load on first use.
+	controls. The Animate tab panel loads on first use.
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
@@ -18,7 +18,6 @@
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import InspectorPanel from '../inspector/inspector-panel.svelte';
-	import SelectedTranscriptionControls from './selected-transcription-controls.svelte';
 
 	const shell = getEditorShell();
 	const { layout, tasks } = shell;
@@ -183,29 +182,6 @@
 					{/await}
 				{/if}
 			{/if}
-		{/snippet}
-		{#snippet transcript()}
-			<SelectedTranscriptionControls />
-			<div class="mt-1"></div>
-			<div class="mt-1">
-				{#await import('../transcript-panel.svelte') then { default: TranscriptPanel }}
-					<TranscriptPanel
-						ontextinserted={shell.onTranscriptTextInserted}
-						itemIds={editorSelection.ids}
-						onedit={scheduleAutosave}
-					/>
-				{/await}
-			</div>
-			<Button
-				size="sm"
-				variant="outline"
-				class="mt-2 w-full [@media(pointer:coarse)]:min-h-11"
-				disabled={shell.dialogs.speechCleanupItemIds.length === 0}
-				onclick={() => shell.run('speech.cleanup')}
-			>
-				<ThemeIcon role="sparkles" class="size-3.5" />
-				{m.recording_cleanup_action()}
-			</Button>
 		{/snippet}
 	</InspectorPanel>
 </aside>

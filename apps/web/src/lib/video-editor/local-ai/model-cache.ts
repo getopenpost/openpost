@@ -20,7 +20,9 @@ export interface LocalModelCacheSummary {
 /** Storage of models the editor no longer offers, removed when Models is opened. */
 const RETIRED_OPFS_DIRECTORIES = ['nano-reader-browser-model-store'] as const;
 const RETIRED_CACHE_ENTRIES = [
-	{ cacheName: TRANSFORMERS_CACHE_NAME, fragments: ['/onnx-community/whisper-tiny_timestamped/'] }
+	{ cacheName: TRANSFORMERS_CACHE_NAME, fragments: ['/onnx-community/whisper-tiny_timestamped/'] },
+	// CLAP scored filler words for the old cleanup dialog; fillers now come from the transcript.
+	{ cacheName: TRANSFORMERS_CACHE_NAME, fragments: ['/xenova/clap-htsat-unfused/'] }
 ] as const;
 
 const OPERATION_TIMEOUT_MS = 1500;

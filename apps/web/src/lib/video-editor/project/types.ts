@@ -611,6 +611,9 @@ export interface TranscriptCaptionSource extends CaptionSourceBase {
 	 * transcript changes; attached ones are rebuilt from it.
 	 */
 	detached?: boolean;
+	/** Cue layout used when the layer is built from the transcript. */
+	wordsPerLine?: number;
+	maxLines?: number;
 }
 
 export interface SubtitleImportCaptionSource extends CaptionSourceBase {

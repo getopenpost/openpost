@@ -11,6 +11,7 @@ const PROTECTED_ICON_ROLES = [
   "editor-animation",
   "editor-backgrounds",
   "editor-captions",
+  "editor-speech",
   "editor-cut",
   "editor-effects",
   "editor-media",

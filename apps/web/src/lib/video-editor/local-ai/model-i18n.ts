@@ -6,8 +6,6 @@ export function localModelFeatureLabel(feature: LocalModelFeature): string {
 	switch (feature) {
 		case 'transcription':
 			return m.video_editor_model_feature_transcription();
-		case 'speech-cleanup':
-			return m.video_editor_model_feature_speech_cleanup();
 		case 'scene-descriptions':
 			return m.video_editor_model_feature_scene_descriptions();
 		case 'scene-search':

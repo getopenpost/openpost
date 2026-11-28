@@ -1,7 +1,7 @@
 /**
- * Range-removal machinery: convert source-second ranges (silence, filler
- * words, transcript selections) into split frames, remove the covered
- * segments, and ripple the remainder — all as one undo step.
+ * Range-removal machinery: convert source-second ranges of clips (transcript
+ * selections, fillers, pauses, repeated starts) into split frames, remove the
+ * covered segments, and ripple the remainder — all as one undo step.
  *
  * A post-split segment is removed when at least SILENCE_COVERAGE_THRESHOLD
  * of its source-time span is covered by a range. The threshold guards both
@@ -9,12 +9,14 @@
  *
  * Ported from FreeCut (MIT) - edit/range-removal-actions.ts, with locked-track,
  * transition, and sync-lock repair for OpenPost's multi-track timeline.
+ * Restoring a removed range (`restoreRemovedSourceRange`) is OpenPost's own.
  */
 
 import type { TimelineItem } from '$lib/video-editor/project/types';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { execute } from '../commands/command-store.svelte';
-import { sourceSecondsToTimelineFrame } from '../utils/media-item-frames';
+import { getMediaSourceFps, sourceSecondsToTimelineFrame } from '../utils/media-item-frames';
+import { timelineToSourceFrames } from '../utils/source-calculations';
 import { pruneInvalidTransitions } from './transitions.svelte';
 import {
 	normalizeRippleIntervals,
@@ -103,12 +105,12 @@ function applyRippleRemoval(
 	};
 }
 
-function removeTimelineRangesFromItems(
-	commandType: 'REMOVE_SILENCE' | 'REMOVE_FILLER_WORDS' | 'REMOVE_TRANSCRIPT_SELECTION',
-	itemIds: string[],
-	rangesByMediaId: Record<string, SourceRange[]>,
-	rangesByItemId?: ItemSourceRanges
-): RangeRemovalResult {
+/**
+ * Remove source ranges from clips and their linked tracks, as one undo step. Ranges are in
+ * source-media seconds of the clip they are keyed by.
+ */
+export function removeTranscriptItemRanges(rangesByItemId: ItemSourceRanges): RangeRemovalResult {
+	const itemIds = Object.keys(rangesByItemId);
 	if (itemIds.length === 0) {
 		return {
 			analyzedItemCount: 0,
@@ -118,7 +120,7 @@ function removeTimelineRangesFromItems(
 		};
 	}
 
-	return execute(commandType, () => {
+	return execute('REMOVE_TRANSCRIPT_SELECTION', () => {
 		const timelineFps = timelineStore.fps;
 		const initialItems = timelineStore.items;
 
@@ -129,7 +131,7 @@ function removeTimelineRangesFromItems(
 		);
 		const anchorIds = [...new Set(itemIds)];
 		const rangesForItem = (item: TimelineItem): readonly SourceRange[] =>
-			rangesByItemId?.[item.id] ?? (item.mediaId ? rangesByMediaId[item.mediaId] : undefined) ?? [];
+			rangesByItemId[item.id] ?? [];
 		const anchors = anchorIds
 			.map((id) => initialItems.find((item) => item.id === id))
 			.filter(
@@ -182,11 +184,10 @@ function removeTimelineRangesFromItems(
 					end: Math.min(anchor.from + anchor.durationInFrames, Math.max(first, second))
 				};
 				descriptor.timelineRanges.push(timelineRange);
-				const owner = rangesByItemId?.[anchor.id] ? anchor.id : anchor.mediaId;
 				reviewedRanges.push({
 					...timelineRange,
 					anchorId: anchor.id,
-					key: JSON.stringify([owner, range.start, range.end])
+					key: JSON.stringify([anchor.id, range.start, range.end])
 				});
 			}
 		}
@@ -339,25 +340,95 @@ function removeTimelineRangesFromItems(
 	});
 }
 
-export function removeSilenceFromItems(
-	itemIds: string[],
-	silenceRangesByMediaId: Record<string, SourceRange[]>
-): RangeRemovalResult {
-	return removeTimelineRangesFromItems('REMOVE_SILENCE', itemIds, silenceRangesByMediaId);
+export interface RestoredSourceRange {
+	/** Timeline frames the restored range adds. */
+	frames: number;
+	/** The pieces before the cut that now play the restored range. */
+	extendedIds: string[];
 }
 
-export function removeFillerWordsFromItems(
-	itemIds: string[],
-	fillerRangesByMediaId: Record<string, SourceRange[]>
-): RangeRemovalResult {
-	return removeTimelineRangesFromItems('REMOVE_FILLER_WORDS', itemIds, fillerRangesByMediaId);
-}
-
-export function removeTranscriptItemRanges(rangesByItemId: ItemSourceRanges): RangeRemovalResult {
-	return removeTimelineRangesFromItems(
-		'REMOVE_TRANSCRIPT_SELECTION',
-		Object.keys(rangesByItemId),
-		{},
-		rangesByItemId
+function sourceEndFrame(item: TimelineItem, timelineFps: number): number {
+	return (
+		item.sourceEnd ??
+		(item.sourceStart ?? 0) +
+			timelineToSourceFrames(
+				item.durationInFrames,
+				item.speed ?? 1,
+				timelineFps,
+				getMediaSourceFps(item, timelineFps)
+			)
 	);
+}
+
+/**
+ * Put back the source a cut skipped between two back-to-back pieces of one recording, as one
+ * undo step. The left piece and its linked companions grow over the skipped range, and
+ * everything after the cut on their tracks and on sync-locked tracks moves later, the way
+ * removal rippled them. Transcript captions of moved clips move with them; the transcript layer
+ * rebuilds the captions of the grown pieces.
+ */
+export function restoreRemovedSourceRange(
+	leftItemId: string,
+	rightItemId: string
+): RestoredSourceRange | null {
+	return execute('RESTORE_TRANSCRIPT_RANGE', () => {
+		const fps = timelineStore.fps;
+		const left = timelineStore.itemById.get(leftItemId);
+		const right = timelineStore.itemById.get(rightItemId);
+		if (!left || !right || left.mediaId !== right.mediaId) return null;
+		const boundary = left.from + left.durationInFrames;
+		if (right.from !== boundary) return null;
+		const sourceFps = getMediaSourceFps(left, fps);
+		const gapSeconds = ((right.sourceStart ?? 0) - sourceEndFrame(left, fps)) / sourceFps;
+		const frames = Math.round((gapSeconds * fps) / (left.speed ?? 1));
+		if (gapSeconds <= 0 || frames <= 0) return null;
+		const tracks = effectiveMediaTracks(timelineStore.tracks);
+		const locked = new Set(tracks.filter((track) => track.locked).map((track) => track.id));
+		const extended = (
+			left.linkedGroupId
+				? timelineStore.items.filter((item) => item.linkedGroupId === left.linkedGroupId)
+				: [left]
+		).filter(
+			(item) =>
+				(item.type === 'video' || item.type === 'audio') &&
+				item.mediaId === left.mediaId &&
+				item.from + item.durationInFrames === boundary &&
+				!locked.has(item.trackId)
+		);
+		if (!extended.some((item) => item.id === left.id)) return null;
+		const extendedIds = new Set(extended.map((item) => item.id));
+		const rippleTracks = new Set(extended.map((item) => item.trackId));
+		for (const track of tracks) if (isTrackSyncLockEnabled(track)) rippleTracks.add(track.id);
+		const shifted = new Set<string>();
+		const moves: Array<{ id: string; from: number }> = [];
+		for (const item of timelineStore.items) {
+			if (
+				extendedIds.has(item.id) ||
+				item.captionSource?.type === 'transcript' ||
+				!rippleTracks.has(item.trackId) ||
+				item.from < boundary
+			)
+				continue;
+			shifted.add(item.id);
+			moves.push({ id: item.id, from: item.from + frames });
+		}
+		for (const item of timelineStore.items) {
+			const source = item.captionSource;
+			if (source?.type === 'transcript' && shifted.has(source.clipId))
+				moves.push({ id: item.id, from: item.from + frames });
+		}
+		timelineStore._moveItems(moves);
+		timelineStore._updateItems(
+			extended.map((item) => ({
+				id: item.id,
+				patch: {
+					durationInFrames: item.durationInFrames + frames,
+					sourceEnd:
+						sourceEndFrame(item, fps) + Math.round(gapSeconds * getMediaSourceFps(item, fps))
+				}
+			}))
+		);
+		pruneInvalidTransitions();
+		return { frames, extendedIds: [...extendedIds] };
+	});
 }

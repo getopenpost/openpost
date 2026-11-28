@@ -1,6 +1,7 @@
 export const EDITOR_WORKSPACE_STORAGE_KEY = 'openpost-video-editor-workspace-v1';
 
-export const EDITOR_WORKSPACE_IDS = ['edit', 'color', 'motion'] as const;
+/** Pages the editor can show. A stored id that is no longer a page (the removed Motion page) opens Edit. */
+export const EDITOR_WORKSPACE_IDS = ['edit', 'color'] as const;
 
 export type EditorWorkspaceId = (typeof EDITOR_WORKSPACE_IDS)[number];
 

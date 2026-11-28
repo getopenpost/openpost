@@ -45,6 +45,7 @@
 	import InspectorHeader from './inspector-header.svelte';
 	import MaskSection from './mask-section.svelte';
 	import NoiseReductionSection from './noise-reduction-section.svelte';
+	import ParentSection from './parent-section.svelte';
 	import PitchSection from './pitch-section.svelte';
 	import ShapeSection from './shape-section.svelte';
 	import SpeedSection from './speed-section.svelte';
@@ -168,6 +169,8 @@
 			<AppearanceSection {items} {defaultOpen} {onedit} />
 		{:else if section.id === 'anchor'}
 			<AnchorSection {items} {defaultOpen} {onedit} />
+		{:else if section.id === 'parent'}
+			<ParentSection {items} {defaultOpen} {onedit} />
 		{:else if section.id === 'audio'}
 			<AudioSection
 				{items}

@@ -22,9 +22,9 @@
 		duplicateSequence,
 		renameSequence,
 		sequenceDeletionImpact,
-		sequenceDeletionImpactFor,
-		switchSequence
+		sequenceDeletionImpactFor
 	} from '$lib/video-editor/sequences/sequence-actions';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import {
 		compoundThumbnailService,
 		compoundThumbnailSignature
@@ -336,7 +336,7 @@
 			next.clear();
 			next.add(sequence.id);
 			clearMediaSelection();
-			openSequence(sequence.id);
+			void openSequence(sequence.id);
 		}
 		selectedSequenceIds = next;
 		sequenceSelectionAnchorId = sequence.id;
@@ -1018,13 +1018,9 @@
 		}
 	}
 
-	function openSequence(id: string): void {
-		sequenceStore.promoteToTab(id);
-		editorSession.pausePlayback();
-		if (!switchSequence(id)) return;
-		editorSession.syncTimelineClock();
-		onsequenceopen();
-		editorSession.scheduleAutosave();
+	async function openSequence(id: string): Promise<void> {
+		const result = await editorCommands.invoke('sequence.open', { compositionId: id });
+		if (result.ok) onsequenceopen();
 	}
 
 	function placeSequence(sequence: SubComposition): void {
@@ -1635,7 +1631,7 @@
 							{/snippet}
 						</ContextMenu.Trigger>
 						<ContextMenu.Content class="video-editor-theme w-48">
-							<ContextMenu.Item onclick={() => openSequence(sequence.id)}>
+							<ContextMenu.Item onclick={() => void openSequence(sequence.id)}>
 								<ProtectedIcon icon="editor-layers" class="size-4" />
 								{m.video_editor_sequence_open()}
 							</ContextMenu.Item>

@@ -4,13 +4,14 @@ import { normalizeTransitionPresentation } from '../transitions/presentation-ali
 import type {
 	Project,
 	ProjectTimeline,
+	SubComposition,
 	TimelineItem,
 	TimelineTrack,
 	TimelineTransition
 } from './types';
 import { migrateProjectEasings } from './easing-migration';
 
-export const CURRENT_SCHEMA_VERSION = 15;
+export const CURRENT_SCHEMA_VERSION = 16;
 
 export interface ProjectMigration {
 	version: number;
@@ -123,6 +124,33 @@ const CROP_KEYFRAME_PROPERTIES = [
 	'cropBottom',
 	'cropSoftness'
 ] as const;
+
+/** Before schema 16 a composition could open in the Motion page instead of the Edit timeline. */
+type LegacySubComposition = SubComposition & { editorKind?: 'sequence' | 'composite-2d' };
+
+function isLegacyMotionComposition(composition: SubComposition): boolean {
+	// SAFETY: documents older than schema 16 may still carry the removed optional field.
+	return (composition as LegacySubComposition).editorKind === 'composite-2d';
+}
+
+/**
+ * Every composition becomes an ordinary nested sequence. Canvas, background,
+ * duration and template fields carry over unchanged, so instances render the same.
+ */
+function openCompositionsAsSequences(project: Project): Project {
+	if (!project.timeline?.compositions) return project;
+	return {
+		...project,
+		timeline: {
+			...project.timeline,
+			compositions: project.timeline.compositions.map((composition) => {
+				// SAFETY: documents older than schema 16 may still carry the removed optional field.
+				const { editorKind: _editorKind, ...sequence } = composition as LegacySubComposition;
+				return sequence;
+			})
+		}
+	};
+}
 
 function recoverGeneratedMotionFill(item: TimelineItem): TimelineItem {
 	if (item.type !== 'video' || item.mediaId || item.compositionId) return item;
@@ -339,7 +367,7 @@ const PROJECT_MIGRATIONS: ReadonlyMap<number, ProjectMigration> = new Map([
 					timeline: {
 						...project.timeline,
 						compositions: project.timeline.compositions.map((composition) =>
-							composition.editorKind === 'composite-2d'
+							isLegacyMotionComposition(composition)
 								? {
 										...composition,
 										items: composition.items.map(recoverGeneratedMotionFill)
@@ -442,6 +470,14 @@ const PROJECT_MIGRATIONS: ReadonlyMap<number, ProjectMigration> = new Map([
 			version: 15,
 			description: 'Store easing as named curves or custom curves with exact parameters',
 			migrate: migrateProjectEasings
+		}
+	],
+	[
+		16,
+		{
+			version: 16,
+			description: 'Open Motion compositions as nested sequences in the Edit timeline',
+			migrate: openCompositionsAsSequences
 		}
 	]
 ]);

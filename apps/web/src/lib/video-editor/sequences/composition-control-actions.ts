@@ -19,7 +19,7 @@ export interface AddCompositionControlInput {
 
 function source(compositionId: string) {
 	const composition = sequenceStore.compositionById.get(compositionId);
-	if (!composition || composition.editorKind !== 'composite-2d') return null;
+	if (!composition) return null;
 	return {
 		composition,
 		items:

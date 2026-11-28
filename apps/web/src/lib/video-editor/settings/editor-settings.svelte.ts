@@ -69,7 +69,6 @@ export interface EditorSettingsValue {
 	mediaLibraryItemSize: number;
 	/** Media panel, inspector and timeline sizes as fractions per window width bucket. */
 	panelFractions: StoredPanelFractions;
-	motionPanelWidth: number;
 	sourceMonitorWidth: number;
 	scopesPanelWidth: number;
 	colorDockHeight: number;
@@ -107,7 +106,6 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettingsValue = {
 	mediaLibraryViewMode: 'grid',
 	mediaLibraryItemSize: 2,
 	panelFractions: {},
-	motionPanelWidth: 340,
 	sourceMonitorWidth: 480,
 	scopesPanelWidth: 360,
 	colorDockHeight: 440,
@@ -269,7 +267,6 @@ export function normalizeEditorSettings(value: JsonValue): EditorSettingsValue {
 		mediaLibraryViewMode: normalizeMediaLibraryViewMode(record.mediaLibraryViewMode),
 		mediaLibraryItemSize: clampMediaLibraryItemSize(record.mediaLibraryItemSize),
 		panelFractions: storedPanelFractionsSchema.parse(record.panelFractions ?? {}),
-		motionPanelWidth: clampLayoutSize(record.motionPanelWidth, 340, 300, 520),
 		sourceMonitorWidth: clampLayoutSize(record.sourceMonitorWidth, 480, 300, 720),
 		scopesPanelWidth: clampLayoutSize(record.scopesPanelWidth, 360, 280, 600),
 		colorDockHeight: clampLayoutSize(record.colorDockHeight, 440, 360, 720),
@@ -388,9 +385,6 @@ export function createEditorSettingsStore(storage: SettingsStorage | null = brow
 		},
 		get panelFractions(): StoredPanelFractions {
 			return state.panelFractions;
-		},
-		get motionPanelWidth(): number {
-			return state.motionPanelWidth;
 		},
 		get sourceMonitorWidth(): number {
 			return state.sourceMonitorWidth;

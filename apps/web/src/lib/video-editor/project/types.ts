@@ -976,7 +976,7 @@ export interface SubComposition {
 	reusableHold?: { start: number; end: number };
 	id: string;
 	name: string;
-	editorKind?: 'sequence' | 'composite-2d';
+	/** Template fields: layer properties each instance of this sequence can override. */
 	compositionControls?: CompositionControlSchema;
 	items: TimelineItem[];
 	tracks: TimelineTrack[];

@@ -66,6 +66,7 @@ const SECTION_FIELDS = {
 	mask: ['isMask', 'maskType', 'maskFeather', 'maskOpacity', 'maskInvert'],
 	'text-layout': ['spanLayout'],
 	anchor: ['transform'],
+	parent: ['transformParent'],
 	'corner-pin': ['cornerPin'],
 	'fade-shapes': /^(audio|video)Fade|^fade(In|Out)$/
 } satisfies Record<InspectorSectionId, FieldRule>;
@@ -222,7 +223,6 @@ export function videoSequenceSummaries(): Record<string, unknown>[] {
 		...sequenceStore.compositions.map((composition) => ({
 			id: composition.id,
 			name: composition.name,
-			kind: composition.editorKind ?? 'sequence',
 			width: composition.width,
 			height: composition.height,
 			fps: composition.fps,

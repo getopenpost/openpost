@@ -34,11 +34,8 @@ function ok() {
 }
 
 export function createShellCommands(shell: EditorShell) {
-	const { layout, dialogs, tasks, motion } = shell;
-	const workspace = (
-		id: 'edit' | 'color' | 'motion',
-		shortcut: 'WORKSPACE_EDIT' | 'WORKSPACE_COLOR' | 'WORKSPACE_MOTION'
-	) =>
+	const { layout, dialogs, tasks } = shell;
+	const workspace = (id: 'edit' | 'color', shortcut: 'WORKSPACE_EDIT' | 'WORKSPACE_COLOR') =>
 		defineEditorCommand({
 			id: `workspace.${id}`,
 			agent: false,
@@ -48,7 +45,7 @@ export function createShellCommands(shell: EditorShell) {
 			allowControls: true,
 			args: noArgs,
 			run: () => {
-				motion.changeWorkspace(id);
+				shell.changeWorkspace(id);
 				return ok();
 			}
 		});
@@ -195,7 +192,6 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		workspace('edit', 'WORKSPACE_EDIT'),
 		workspace('color', 'WORKSPACE_COLOR'),
-		workspace('motion', 'WORKSPACE_MOTION'),
 		defineEditorCommand({
 			id: 'workspace.exitPage',
 			agent: false,
@@ -204,12 +200,12 @@ export function createShellCommands(shell: EditorShell) {
 			keys: ['escape'],
 			target: 'text',
 			args: noArgs,
-			// Escape leaves the Color and Motion pages when nothing closer handles it.
+			// Escape leaves the Color page when nothing closer handles it.
 			enabled: () =>
 				(editorWorkspace.current !== 'edit' && !dialogs.modalOpen) ||
 				m.video_editor_command_reason_unavailable(),
 			run: () => {
-				motion.changeWorkspace('edit');
+				shell.changeWorkspace('edit');
 				return ok();
 			}
 		}),
@@ -426,7 +422,7 @@ export function createShellCommands(shell: EditorShell) {
 			// null opens the main sequence.
 			args: z.object({ sequenceId: z.string().min(1).nullable() }),
 			run: (_ctx, args) =>
-				shell.switchSequence(args.sequenceId)
+				shell.showSequence(args.sequenceId)
 					? ok()
 					: commandFailure('missing', m.video_editor_command_reason_unavailable())
 		}),
@@ -450,7 +446,7 @@ export function createShellCommands(shell: EditorShell) {
 			scope: 'timeline',
 			args: z.object({ sequenceId: z.string().min(1) }),
 			run: (_ctx, args) => {
-				if (sequenceStore.activeSequenceId === args.sequenceId) shell.switchSequence(null);
+				if (sequenceStore.activeSequenceId === args.sequenceId) shell.showSequence(null);
 				sequenceStore.closeTab(args.sequenceId);
 				return { ok: true as const, changed: true };
 			}
@@ -463,10 +459,23 @@ export function createShellCommands(shell: EditorShell) {
 				'Open a nested sequence or composition by id as a timeline tab; later batches edit it. sequence.switch shows the main sequence.',
 			exclusive: true,
 			args: z.object({ compositionId: z.string().min(1) }),
-			run: (_ctx, args) => {
-				motion.openSequence(args.compositionId);
-				return ok();
-			}
+			// Opening promotes the sequence to a tab, which the project saves.
+			run: (_ctx, args) =>
+				shell.openSequence(args.compositionId)
+					? { ok: true as const, changed: true }
+					: commandFailure('missing', m.video_editor_command_reason_unavailable())
+		}),
+		defineEditorCommand({
+			id: 'sequence.returnToParent',
+			label: m.video_editor_sequence_back,
+			scope: 'timeline',
+			args: noArgs,
+			enabled: () =>
+				shell.parentSequenceIds.length > 0 || m.video_editor_command_reason_unavailable(),
+			run: () =>
+				shell.returnToParentSequence()
+					? ok()
+					: commandFailure('missing', m.video_editor_command_reason_unavailable())
 		}),
 		defineEditorCommand({
 			id: 'speech.openPanel',

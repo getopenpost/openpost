@@ -22,6 +22,7 @@
 	import { LAYOUT_PRESETS, type LayoutPreset } from '$lib/video-editor/shell/panel-sizing';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import RenderQueueController from '../render-queue-controller.svelte';
+	import RenderQueuePanel from '../render-queue-panel.svelte';
 	import EditorStatusChip from './editor-status-chip.svelte';
 
 	const shell = getEditorShell();
@@ -153,7 +154,9 @@
 					{@render commandItem('speech.cleanup', m.recording_cleanup_action())}
 					<DropdownMenu.Separator />
 					<DropdownMenu.Group>
-						<DropdownMenu.GroupHeading>{m.video_editor_menu_view()}</DropdownMenu.GroupHeading>
+						<DropdownMenu.GroupHeading class="text-xs font-normal text-[var(--video-editor-muted)]"
+							>{m.video_editor_menu_view()}</DropdownMenu.GroupHeading
+						>
 						<DropdownMenu.CheckboxItem
 							checked={editorWorkspace.current === 'color'}
 							onCheckedChange={(checked) =>
@@ -212,7 +215,7 @@
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 		{/if}
-		{#if project}
+		{#if project || editorSession.saveError}
 			<EditorStatusChip />
 		{/if}
 	{/snippet}
@@ -265,11 +268,15 @@
 			{/key}
 		{/if}
 		<!--
-			Export slot: the one filled header action. The export agent's Export
-			button (badge plus previous exports popover) replaces this button and
-			keeps calling the `project.export` command.
+			Export slot: the one filled header action. The export batch's Export
+			button (running-export badge plus previous exports popover) replaces
+			this button and the interim queue trigger, and keeps calling the
+			`project.export` command.
 		-->
-		<div class="ms-1 flex items-center" data-export-slot>
+		<div class="ms-1 flex items-center gap-1" data-export-slot>
+			{#if project}
+				<RenderQueuePanel projectId={project.id} compactTrigger />
+			{/if}
 			<Button
 				size="sm"
 				variant="default"

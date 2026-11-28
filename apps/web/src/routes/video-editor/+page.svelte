@@ -15,7 +15,7 @@
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import type { BundleProgress } from '@openpost/editor-shared/project-bundle';
 	import { onPermissionLost } from '@openpost/editor-shared/workspace';
-	import { onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import NewVideoDialog from '$lib/video-editor/components/new-video-dialog.svelte';
 	import ProjectList, {
 		type ProjectListActions
@@ -30,6 +30,7 @@
 	import { importProjectBundle } from '$lib/video-editor/project-bundle/bundle-import';
 	import { importProjectSnapshotFile } from '$lib/video-editor/project-bundle/snapshot-service';
 	import { importLocalProjectToCloud } from '$lib/video-editor/cloud/import-local-project';
+	import { readCloudProjectPoster } from '$lib/video-editor/cloud/project-poster-cache';
 	import type { CloudVideoProjectSummary } from '$lib/video-editor/cloud/project-repository';
 	import {
 		isCloudProjectAvailableOffline,
@@ -58,6 +59,7 @@
 	} from '$lib/video-editor/project/project-presets';
 	import { permanentlyDeleteProject } from '$lib/video-editor/project/project-trash';
 	import { createWorkspaceProjectCatalog } from '$lib/video-editor/project/workspace-project-catalog.svelte';
+	import { releaseLocalVideoProjectThumbnails } from '$lib/video-editor/project/workspace-project-catalog';
 	import {
 		DEFAULT_TRASH_TTL_MS,
 		listTrashedProjects,
@@ -99,6 +101,7 @@
 	let cloudTrash = $state.raw<CloudVideoProjectSummary[]>([]);
 	let cloudOfflineIds = $state.raw<string[]>([]);
 	let cloudDetails = $state.raw<Record<string, CloudDetails>>({});
+	let cloudPosterUrls = $state.raw<Record<string, string>>({});
 	let cloudLoading = $state(false);
 	let cloudError = $state('');
 	let cloudGeneration = 0;
@@ -128,6 +131,7 @@
 			storage: 'cloud' as const,
 			name: project.name,
 			updatedAt: Date.parse(project.updatedAt) || 0,
+			thumbnailUrl: cloudPosterUrls[project.id],
 			offline: cloudOfflineIds.includes(project.id),
 			syncStatus: project.syncStatus,
 			...cloudDetails[project.id]
@@ -176,6 +180,8 @@
 		if (!id) {
 			cloudProjects = [];
 			cloudTrash = [];
+			releaseLocalVideoProjectThumbnails(cloudPosterUrls);
+			cloudPosterUrls = {};
 			return;
 		}
 		cloudLoading = true;
@@ -213,6 +219,7 @@
 		).then((ids) => {
 			if (current()) cloudOfflineIds = ids.filter((value) => value !== null);
 		});
+		void loadCloudPosters(current, id, projects);
 		const repository = cloudProjectRepository(id);
 		const missing = projects.filter(
 			(project) => cloudDetails[project.id]?.revision !== project.updatedAt
@@ -244,6 +251,31 @@
 			};
 		}
 	}
+
+	/** Cloud posters are kept in this browser; projects never opened here show the placeholder. */
+	async function loadCloudPosters(
+		current: () => boolean,
+		id: string,
+		projects: CloudVideoProjectSummary[]
+	): Promise<void> {
+		const posters = await Promise.all(
+			projects.map(
+				async (project) => [project.id, await readCloudProjectPoster(id, project.id)] as const
+			)
+		);
+		const next: Record<string, string> = {};
+		for (const [projectId, poster] of posters) {
+			if (poster) next[projectId] = URL.createObjectURL(poster);
+		}
+		if (!current()) {
+			releaseLocalVideoProjectThumbnails(next);
+			return;
+		}
+		releaseLocalVideoProjectThumbnails(cloudPosterUrls);
+		cloudPosterUrls = next;
+	}
+
+	onDestroy(() => releaseLocalVideoProjectThumbnails(cloudPosterUrls));
 
 	async function loadLocalTrash(sweepExpired = false): Promise<void> {
 		if (gate.state !== 'ready') return;

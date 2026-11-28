@@ -24,6 +24,7 @@
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import PropertyKeyframeButton from '../property-keyframe-button.svelte';
+	import ClipSourceTrackRow from '../clip-source-track-row.svelte';
 
 	let {
 		items,
@@ -114,6 +115,7 @@
 
 <Section id="inspector.audio" label={m.video_editor_property_audio()} {summary} {defaultOpen}>
 	<div class="flex flex-col px-2.5" data-testid="clip-audio-core-section">
+		<ClipSourceTrackRow {items} />
 		<NumberControl
 			label={m.video_editor_clip_volume()}
 			disabled={locked}

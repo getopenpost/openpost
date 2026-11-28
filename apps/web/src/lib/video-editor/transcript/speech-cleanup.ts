@@ -1,4 +1,4 @@
-import type { SubtitleCue, TimelineItem } from '../project/types';
+import type { TimelineItem } from '../project/types';
 import type { SourceRange } from '../timeline/actions/range-removal';
 import {
 	getItemSourceSpanSeconds,
@@ -8,7 +8,6 @@ import {
 	captionFramesToSourceRange,
 	resolveTranscriptCaptionTiming
 } from './caption-source-mapping';
-import { buildCueText, getCueFormatFlags, parseSubtitleCueText } from './subtitle-cue-format';
 
 const SIMPLE_FILLERS = [
 	'ah',
@@ -424,23 +423,4 @@ export function detectTranscriptSilenceRanges(
 		if (merged.length > 0) result[mediaId] = merged;
 	}
 	return result;
-}
-
-export function cueWithoutWords(
-	cue: SubtitleCue,
-	removedWordIds: ReadonlySet<string>
-): SubtitleCue | null {
-	const words = cue.words?.filter((word) => !removedWordIds.has(word.id));
-	if (!words || words.length === 0) return null;
-	return {
-		...cue,
-		words,
-		text: buildCueText(
-			words.map((word) => word.text).join(' '),
-			getCueFormatFlags(parseSubtitleCueText(cue.text)),
-			cue.text
-		),
-		startFrame: words[0]!.startFrame,
-		endFrame: words.at(-1)!.endFrame
-	};
 }

@@ -73,21 +73,3 @@ export function captionFramesToSourceRange(
 		end: timing.sourceStartSeconds + (endFrame * timing.playbackSpeed) / Math.max(1, timelineFps)
 	};
 }
-
-export function sourceRangeToCaptionFrames(
-	range: SourceRange,
-	timing: ResolvedTranscriptCaptionTiming,
-	timelineFps: number,
-	durationInFrames: number
-): CaptionFrameRange {
-	const first = timing.isReversed
-		? ((timing.sourceEndSeconds - range.end) * timelineFps) / timing.playbackSpeed
-		: ((range.start - timing.sourceStartSeconds) * timelineFps) / timing.playbackSpeed;
-	const second = timing.isReversed
-		? ((timing.sourceEndSeconds - range.start) * timelineFps) / timing.playbackSpeed
-		: ((range.end - timing.sourceStartSeconds) * timelineFps) / timing.playbackSpeed;
-	return {
-		start: Math.max(0, Math.min(durationInFrames, Math.round(Math.min(first, second)))),
-		end: Math.max(0, Math.min(durationInFrames, Math.round(Math.max(first, second))))
-	};
-}

@@ -60,23 +60,6 @@ export function activePositionKeyframes(item: TimelineItem): readonly VectorKeyf
 	return activeVectorKeyframes(item, 'position');
 }
 
-export function vectorKeyframeByFrame(
-	item: TimelineItem,
-	property: VectorKeyframeProperty,
-	relativeFrame: number
-): VectorKeyframe | undefined {
-	return activeVectorKeyframes(item, property)?.find(
-		(keyframe) => keyframe.frame === relativeFrame
-	);
-}
-
-export function positionKeyframeByFrame(
-	item: TimelineItem,
-	relativeFrame: number
-): VectorKeyframe | undefined {
-	return vectorKeyframeByFrame(item, 'position', relativeFrame);
-}
-
 export function promoteVectorKeyframes(
 	item: TimelineItem,
 	property: VectorKeyframeProperty,

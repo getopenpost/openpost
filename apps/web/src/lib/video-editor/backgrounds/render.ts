@@ -8,8 +8,6 @@ export interface BackgroundGpuAdapter {
 	dispose(): void;
 }
 
-export type BackgroundGpuRenderer = BackgroundGpuAdapter;
-
 export const GPU_BACKGROUND_PIXEL_THRESHOLD = 256 * 256;
 
 // -- Color helpers (deterministic, no external deps) --
@@ -183,127 +181,6 @@ export function renderBackgroundCpu(
 		}
 	}
 	ctx.restore();
-}
-
-// -- Reference CPU path (mathematically clear, per-pixel hard-step, shares exact pixel-space math with GPU) --
-// Used only in parity tests, not hot path
-export function renderBackgroundCpuReference(
-	ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
-	background: ProceduralBackground,
-	width: number,
-	height: number
-): void {
-	const bg = clampBackground(background);
-	if (bg.kind === 'shader') throw new Error('Shader backgrounds require the shader renderer.');
-	const w = Math.max(1, Math.round(width));
-	const h = Math.max(1, Math.round(height));
-	ctx.clearRect(0, 0, w, h);
-	if (bg.kind === 'mesh-gradient') {
-		// Use fround to emulate 32-bit float like GPU
-		const imageData = ctx.getImageData(0, 0, w, h);
-		const data = imageData.data;
-		for (let y = 0; y < h; y++) {
-			for (let x = 0; x < w; x++) {
-				const u0 = w > 1 ? Math.fround((x + 0.5) / w) : 0.5;
-				const v0 = h > 1 ? Math.fround((y + 0.5) / h) : 0.5;
-				const cx = Math.fround(0.5 + bg.offsetX);
-				const cy = Math.fround(0.5 + bg.offsetY);
-				const rad = Math.fround((bg.rotation * Math.PI) / 180);
-				const cs = Math.fround(Math.cos(rad));
-				const sn = Math.fround(Math.sin(rad));
-				const dx = Math.fround((u0 - cx) / bg.scale);
-				const dy = Math.fround((v0 - cy) / bg.scale);
-				const rx = Math.fround(dx * cs - dy * sn + cx);
-				const ry = Math.fround(dx * sn + dy * cs + cy);
-				const cu = Math.min(1, Math.max(0, rx));
-				const cv = Math.min(1, Math.max(0, ry));
-				const hex = bilinearMeshColor(bg.colors, cu, cv, bg.smoothness);
-				const [r, g, b] = hexToRgb(hex);
-				const idx = (y * w + x) * 4;
-				data[idx] = r;
-				data[idx + 1] = g;
-				data[idx + 2] = b;
-				data[idx + 3] = 255;
-			}
-		}
-		ctx.putImageData(imageData, 0, 0);
-		return;
-	}
-	const { tile, stroke, radius, stripeWidth } = patternMetrics(bg.density);
-	const rad = Math.fround((bg.rotation * Math.PI) / 180);
-	const cs = Math.fround(Math.cos(rad));
-	const sn = Math.fround(Math.sin(rad));
-	const fgAlpha = Math.min(1, Math.max(0, bg.foregroundOpacity));
-	const [bgR, bgG, bgB] = hexToRgb(bg.background);
-	const [fgR, fgG, fgB] = hexToRgb(bg.foreground);
-	const centerX = Math.fround(w * 0.5);
-	const centerY = Math.fround(h * 0.5);
-	const offsetCenterX = Math.fround(w * (0.5 + bg.offsetX));
-	const offsetCenterY = Math.fround(h * (0.5 + bg.offsetY));
-	const scale = Math.fround(bg.scale);
-	const imageData = ctx.getImageData(0, 0, w, h);
-	const data = imageData.data;
-	for (let y = 0; y < h; y++) {
-		for (let x = 0; x < w; x++) {
-			const cX = Math.fround(x + 0.5 - offsetCenterX);
-			const cY = Math.fround(y + 0.5 - offsetCenterY);
-			const rcX = Math.fround((cX * cs + cY * sn) / scale + centerX);
-			const rcY = Math.fround((-cX * sn + cY * cs) / scale + centerY);
-			let useFg = false;
-			if (fgAlpha > 0) {
-				switch (bg.pattern) {
-					case 'dots': {
-						const qX = Math.floor(Math.fround(rcX / tile));
-						const qY = Math.floor(Math.fround(rcY / tile));
-						const cellX = Math.fround(rcX - qX * tile);
-						const cellY = Math.fround(rcY - qY * tile);
-						const dx = Math.fround(cellX - tile * 0.5);
-						const dy = Math.fround(cellY - tile * 0.5);
-						const dist = Math.fround(Math.hypot(dx, dy));
-						if (dist < radius) useFg = true;
-						break;
-					}
-					case 'grid': {
-						const qX = Math.floor(Math.fround(rcX / tile));
-						const qY = Math.floor(Math.fround(rcY / tile));
-						const cellX = Math.fround(rcX - qX * tile);
-						const cellY = Math.fround(rcY - qY * tile);
-						const distX = Math.fround(Math.min(cellX, tile - cellX));
-						const distY = Math.fround(Math.min(cellY, tile - cellY));
-						if (distX < Math.fround(stroke * 0.5) || distY < Math.fround(stroke * 0.5))
-							useFg = true;
-						break;
-					}
-					case 'stripes': {
-						const qX = Math.floor(Math.fround(rcX / tile));
-						const cellX = Math.fround(rcX - qX * tile);
-						if (cellX < stripeWidth) useFg = true;
-						break;
-					}
-					case 'checker': {
-						const fx = Math.floor(rcX / tile);
-						const fy = Math.floor(rcY / tile);
-						if ((fx + fy) % 2 === 0) useFg = true;
-						break;
-					}
-				}
-			}
-			const idx = (y * w + x) * 4;
-			if (useFg && fgAlpha > 0) {
-				const a = fgAlpha;
-				data[idx] = Math.round(bgR * (1 - a) + fgR * a);
-				data[idx + 1] = Math.round(bgG * (1 - a) + fgG * a);
-				data[idx + 2] = Math.round(bgB * (1 - a) + fgB * a);
-				data[idx + 3] = 255;
-			} else {
-				data[idx] = bgR;
-				data[idx + 1] = bgG;
-				data[idx + 2] = bgB;
-				data[idx + 3] = 255;
-			}
-		}
-	}
-	ctx.putImageData(imageData, 0, 0);
 }
 
 // -- GPU path: owned WebGL2 context/canvas, exact CPU parity, no per-frame allocations --
@@ -675,26 +552,4 @@ export function createBackgroundGpuRenderer(): BackgroundGpuAdapter | null {
 			gl.getExtension('WEBGL_lose_context')?.loseContext();
 		}
 	};
-}
-
-// High-level helper retained for compatibility (not used by compositor hot path)
-export function renderBackground(
-	ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
-	background: ProceduralBackground,
-	width: number,
-	height: number,
-	gpuRenderer?: BackgroundGpuAdapter | null
-): boolean {
-	const w = Math.max(1, Math.round(width));
-	const h = Math.max(1, Math.round(height));
-	if (gpuRenderer && w * h >= GPU_BACKGROUND_PIXEL_THRESHOLD) {
-		const ok = gpuRenderer.render(background, w, h);
-		if (ok) {
-			ctx.clearRect(0, 0, w, h);
-			ctx.drawImage(gpuRenderer.canvas, 0, 0);
-			return true;
-		}
-	}
-	renderBackgroundCpu(ctx, background, w, h);
-	return false;
 }

@@ -50,7 +50,6 @@ export const GROUP_TRANSFORM_PROPERTIES = [
 	'anchorY',
 	'rotation'
 ] as const;
-export type GroupTransformProperty = (typeof GROUP_TRANSFORM_PROPERTIES)[number];
 export interface GroupTransformValues {
 	x?: number;
 	y?: number;

@@ -20,7 +20,6 @@ function createClipWorker(): Worker {
 const log = createLogger('ClipProvider');
 
 export const CLIP_MODEL_ID = 'Xenova/clip-vit-base-patch32';
-export const CLIP_EMBEDDING_DIM = 512;
 
 const INIT_TIMEOUT_MS = 120_000;
 

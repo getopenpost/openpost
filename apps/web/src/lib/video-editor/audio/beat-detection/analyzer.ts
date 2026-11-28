@@ -249,7 +249,3 @@ export class BeatAnalyzer {
 		return Math.max(0, Math.round(timeSeconds * fps));
 	}
 }
-
-export function createBeatAnalyzer(config?: Partial<BeatDetectionConfig>): BeatAnalyzer {
-	return new BeatAnalyzer(config);
-}

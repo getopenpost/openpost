@@ -152,40 +152,6 @@ const SUPERTONIC_TTS_SUPPORTED_LANGUAGE_CODES = [
 type SupertonicLanguageCode = (typeof SUPERTONIC_TTS_SUPPORTED_LANGUAGE_CODES)[number];
 export type SupertonicTtsLanguageSelection = 'auto' | SupertonicLanguageCode;
 
-export const SUPERTONIC_TTS_SUPPORTED_LANGUAGES = [
-	'English',
-	'Korean',
-	'Japanese',
-	'Arabic',
-	'Bulgarian',
-	'Czech',
-	'Danish',
-	'German',
-	'Greek',
-	'Spanish',
-	'Estonian',
-	'Finnish',
-	'French',
-	'Hindi',
-	'Croatian',
-	'Hungarian',
-	'Indonesian',
-	'Italian',
-	'Lithuanian',
-	'Latvian',
-	'Dutch',
-	'Polish',
-	'Portuguese',
-	'Romanian',
-	'Russian',
-	'Slovak',
-	'Slovenian',
-	'Swedish',
-	'Turkish',
-	'Ukrainian',
-	'Vietnamese'
-] as const;
-
 export const SUPERTONIC_TTS_LANGUAGE_OPTIONS: Array<{
 	value: SupertonicTtsLanguageSelection;
 	label: string;

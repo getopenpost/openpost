@@ -14,17 +14,6 @@ export interface WorkspaceProjectSnapshot {
 	thumbnailUrls: Record<string, string>;
 }
 
-export function filterLocalVideoProjects(projects: Project[], query: string): Project[] {
-	const normalizedQuery = query.trim().toLocaleLowerCase();
-	return projects
-		.filter(
-			(project) =>
-				!normalizedQuery ||
-				`${project.name} ${project.description}`.toLocaleLowerCase().includes(normalizedQuery)
-		)
-		.sort((left, right) => right.updatedAt - left.updatedAt);
-}
-
 export function releaseLocalVideoProjectThumbnails(
 	thumbnailUrls: Readonly<Record<string, string>>,
 	revokeObjectURL: (url: string) => void = (url) => URL.revokeObjectURL(url)

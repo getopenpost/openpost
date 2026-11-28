@@ -1,4 +1,1 @@
-export {
-	EditorHistory as ImageEditorHistory,
-	type EditorCommand as ImageEditorCommand
-} from '$lib/editor-history';
+export { EditorHistory as ImageEditorHistory } from '$lib/editor-history';

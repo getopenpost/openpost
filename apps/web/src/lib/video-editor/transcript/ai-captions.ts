@@ -27,24 +27,6 @@ import {
 	resolveCaptionStylePatch
 } from '../typography/caption-style-presets';
 
-export interface AiCaptionSourceWindow extends TranscriptionSourceWindow {
-	playbackSpeed: number;
-	isReversed: boolean;
-}
-
-export function aiCaptionSourceWindow(
-	item: TimelineItem,
-	timelineFps = timelineStore.fps
-): AiCaptionSourceWindow {
-	const window = transcriptionSourceWindow(item, timelineFps);
-	const speed = item.speed && item.speed > 0 ? item.speed : 1;
-	return {
-		...window,
-		playbackSpeed: speed,
-		isReversed: item.isReversed === true
-	};
-}
-
 export function buildAiCaptionCues(
 	scenes: readonly MediaScene[],
 	clip: TimelineItem,
@@ -238,16 +220,4 @@ export function addAiCaptionSubtitleItem(
 		timelineStore._setItems(nextItems);
 		return id;
 	}) as string;
-}
-
-export function removeAiCaptionsForClip(clipId: string): boolean {
-	const matches = timelineStore.items.filter(
-		(item) => item.captionSource?.type === 'ai-captions' && item.captionSource.clipId === clipId
-	);
-	if (matches.length === 0) return false;
-	const ids = new Set(matches.map((item) => item.id));
-	execute('REMOVE_AI_CAPTIONS', () => {
-		timelineStore._setItems(timelineStore.items.filter((item) => !ids.has(item.id)));
-	});
-	return true;
 }

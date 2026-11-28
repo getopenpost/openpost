@@ -348,9 +348,3 @@ function isWorkerConstructionOrCloneError(error: unknown): boolean {
 }
 
 export const beatDetectionService = new BeatDetectionService();
-
-export function createBeatDetectionService(
-	dependencies?: Partial<BeatDetectionDependencies>
-): BeatDetectionService {
-	return new BeatDetectionService(dependencies);
-}

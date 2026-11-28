@@ -98,11 +98,6 @@ export class ScopeRenderer {
 		this.kb = kb;
 	}
 
-	setRange(min: number, max: number) {
-		this.rangeMin = min;
-		this.rangeMax = max;
-	}
-
 	private ensureTexture(w: number, h: number) {
 		this.assertAvailable();
 		if (this.srcTexture && this.srcW === w && this.srcH === h) return;

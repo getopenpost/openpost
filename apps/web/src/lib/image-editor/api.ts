@@ -328,24 +328,6 @@ export async function restoreImageEditorDesign(workspaceID: string, id: string):
 	await reconcileImageEditorDesign(session, workspaceID, id);
 }
 
-export async function toggleImageEditorDesignFavorite(
-	workspaceID: string,
-	id: string
-): Promise<boolean> {
-	const session = captureQueryMutationSession();
-	const { data, error, response } = await client.PATCH('/image-editor/designs/{id}/favorite', {
-		params: { path: { id } }
-	});
-	settleImageEditorMutation(session, response);
-	if (error || !data)
-		throw new Error(problemMessage(error, 'Could not update the design favorite.'));
-	await reconcileImageEditorDesign(session, workspaceID, id, {
-		updateSummary: (current) =>
-			current.id === id ? { ...current, is_favorite: data.is_favorite } : current
-	});
-	return data.is_favorite;
-}
-
 export async function createImageEditorTemplate(input: {
 	workspace_id: string;
 	name: string;

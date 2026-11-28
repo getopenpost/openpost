@@ -24,12 +24,6 @@ export function seekDriftExceeded(
 	return Math.abs(currentTime - targetTime) > toleranceSeconds;
 }
 
-export function supportsVideoFrameCallback(video: {
-	requestVideoFrameCallback?: HTMLVideoElement['requestVideoFrameCallback'];
-}): boolean {
-	return typeof video.requestVideoFrameCallback === 'function';
-}
-
 interface SeekSchedulerOptions {
 	minIntervalMs?: number;
 	now?: () => number;
@@ -77,14 +71,6 @@ export class SeekScheduler {
 		if (this.timerHandle === null) {
 			this.timerHandle = this.schedule(() => this.flush(), this.minIntervalMs - elapsed);
 		}
-	}
-
-	/** Apply immediately regardless of the window; drops any pending target. */
-	requestImmediate(target: number): void {
-		if (this.detached) return;
-		this.clearTimer();
-		this.pendingTarget = null;
-		this.applyNow(target);
 	}
 
 	/** Apply the latest coalesced target now, if one is pending. */

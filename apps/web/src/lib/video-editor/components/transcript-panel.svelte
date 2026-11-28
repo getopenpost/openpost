@@ -32,7 +32,11 @@
 		type PointerGestureSessionHost
 	} from '../timeline/pointer-gesture-session';
 	import { formatTimelinePreviewTimecode } from '../preview/timeline-preview-scrub';
+	import { buildVirtualRowLayout, queryVirtualRowLayout } from '../timeline/virtual-row-window';
 	import type { TranscriptSourceWord } from '../transcript/speech-cleanup';
+	import type { TimelineItem } from '../project/types';
+	import { sameItems } from '../preview/stable-list';
+	import { createActiveWordLookup } from '../transcript/active-word';
 
 	let {
 		onedit,
@@ -64,13 +68,33 @@
 	let status = $state('');
 	let gestures: PointerGestureSessionHost | null = null;
 	let unregisterCommands: (() => void) | undefined;
+	// Only caption items and the clips they follow feed the document. Keeping
+	// that list stable means unrelated edits (moving music, trimming b-roll)
+	// do not rebuild every word.
+	let previousDocumentItems: TimelineItem[] = [];
+	const documentItems = $derived.by(() => {
+		const next: TimelineItem[] = [];
+		const sources = new Set<TimelineItem>();
+		for (const item of timelineStore.items) {
+			if (item.type !== 'subtitle') continue;
+			next.push(item);
+			const source = item.captionSource
+				? timelineStore.itemById.get(item.captionSource.clipId)
+				: undefined;
+			if (source && source.type !== 'subtitle') sources.add(source);
+		}
+		next.push(...sources);
+		previousDocumentItems = sameItems(previousDocumentItems, next);
+		return previousDocumentItems;
+	});
 	const words = $derived(
 		transcriptDocument(
-			timelineStore.items,
+			documentItems,
 			timelineStore.fps,
 			scope === 'selection' && itemIds.length ? itemIds : undefined
 		)
 	);
+	const activeWordAt = $derived(createActiveWordLookup(words));
 	const anchor = $derived(words.findIndex((word) => word.id === anchorId));
 	const focus = $derived(words.findIndex((word) => word.id === focusId));
 	const selected = $derived(
@@ -119,12 +143,9 @@
 			)
 		)
 	);
-	const activeIndex = $derived(
-		words.findIndex(
-			(word) =>
-				timelineStore.currentFrame >= word.startFrame && timelineStore.currentFrame < word.endFrame
-		)
-	);
+	// Parked playhead: updates a few times per second while playing.
+	const activeIndex = $derived(activeWordAt(timelineStore.currentFrame));
+	const MAX_PARAGRAPH_WORDS = 120;
 	const paragraphs = $derived.by(() => {
 		const groups: number[][] = [];
 		words.forEach((word, index) => {
@@ -134,13 +155,131 @@
 				!previous ||
 				previous.itemId !== word.itemId ||
 				word.startFrame - previous.endFrame >= timelineStore.fps ||
-				(group && group.length >= 40 && /[.!?]$/.test(previous.text))
+				(group && group.length >= 40 && /[.!?]$/.test(previous.text)) ||
+				// Unpunctuated speech still breaks into paragraphs so long
+				// transcripts can render only the paragraphs near the view.
+				(group && group.length >= MAX_PARAGRAPH_WORDS)
 			)
 				groups.push([index]);
 			else group?.push(index);
 		});
 		return groups;
 	});
+
+	// Long transcripts render only the paragraphs near the visible scroll
+	// window; the rest are reserved as measured (or estimated) space.
+	const VIRTUALIZE_MIN_WORDS = 400;
+	const PARAGRAPH_OVERSCAN_PX = 1200;
+	let paragraphList = $state<HTMLDivElement>();
+	let panelWidth = $state(0);
+	let scrollWindow = $state({ top: 0, height: 0 });
+	let paragraphHeights = $state.raw(new Map<string, number>());
+	let scroller: HTMLElement | null = null;
+	const virtualized = $derived(words.length >= VIRTUALIZE_MIN_WORDS);
+	const paragraphKeys = $derived(paragraphs.map((paragraph) => words[paragraph[0]!]!.id));
+	const estimatedParagraphHeight = $derived.by(() => {
+		const wordsPerParagraph = words.length / Math.max(1, paragraphs.length);
+		const lines = Math.ceil((wordsPerParagraph * 52) / Math.max(160, panelWidth - 24));
+		return 20 + 20 + lines * 32;
+	});
+	const paragraphWindow = $derived.by(() => {
+		if (!virtualized) {
+			return { startIndex: 0, endIndex: paragraphs.length, beforeSize: 0, afterSize: 0 };
+		}
+		const layout = buildVirtualRowLayout(paragraphKeys, paragraphHeights, estimatedParagraphHeight);
+		return queryVirtualRowLayout(
+			layout,
+			scrollWindow.top,
+			scrollWindow.height || 800,
+			PARAGRAPH_OVERSCAN_PX
+		);
+	});
+	const visibleParagraphs = $derived(
+		paragraphs.slice(paragraphWindow.startIndex, paragraphWindow.endIndex)
+	);
+
+	function findScroller(): HTMLElement | null {
+		let candidate: HTMLElement | null = panel;
+		while (candidate && !/(auto|scroll)/.test(getComputedStyle(candidate).overflowY))
+			candidate = candidate.parentElement;
+		return candidate;
+	}
+
+	function updateScrollWindow(): void {
+		if (!scroller || !paragraphList) return;
+		const top = scroller.getBoundingClientRect().top - paragraphList.getBoundingClientRect().top;
+		const height = scroller.clientHeight;
+		if (scrollWindow.top !== top || scrollWindow.height !== height) scrollWindow = { top, height };
+	}
+
+	$effect(() => {
+		if (!virtualized || !paragraphList) return;
+		scroller = findScroller();
+		const target = scroller;
+		if (!target) return;
+		let frame = 0;
+		const schedule = () => {
+			if (frame) return;
+			frame = requestAnimationFrame(() => {
+				frame = 0;
+				updateScrollWindow();
+			});
+		};
+		updateScrollWindow();
+		target.addEventListener('scroll', schedule, { passive: true });
+		const observer = new ResizeObserver(schedule);
+		observer.observe(target);
+		return () => {
+			cancelAnimationFrame(frame);
+			target.removeEventListener('scroll', schedule);
+			observer.disconnect();
+		};
+	});
+
+	let paragraphObserver: ResizeObserver | null = null;
+
+	function rememberParagraphHeights(entries: ResizeObserverEntry[]): void {
+		let next: Map<string, number> | null = null;
+		for (const entry of entries) {
+			if (!(entry.target instanceof HTMLElement)) continue;
+			const key = entry.target.dataset.transcriptParagraph;
+			const height = entry.target.offsetHeight;
+			if (!key || !height || paragraphHeights.get(key) === height) continue;
+			next ??= new Map(paragraphHeights);
+			next.set(key, height);
+		}
+		if (next) paragraphHeights = next;
+	}
+
+	function measureParagraph(node: HTMLElement) {
+		paragraphObserver ??= new ResizeObserver(rememberParagraphHeights);
+		paragraphObserver.observe(node);
+		return { destroy: () => paragraphObserver?.unobserve(node) };
+	}
+
+	function paragraphIndexOf(wordIndex: number): number {
+		let low = 0;
+		let high = paragraphs.length - 1;
+		while (low < high) {
+			const middle = (low + high + 1) >>> 1;
+			if (paragraphs[middle]![0]! <= wordIndex) low = middle;
+			else high = middle - 1;
+		}
+		return low;
+	}
+
+	/** Bring an unrendered paragraph into the window before scrolling to one of its words. */
+	function revealParagraph(wordIndex: number): void {
+		if (!virtualized || !scroller || !paragraphList) return;
+		const index = paragraphIndexOf(wordIndex);
+		if (index >= paragraphWindow.startIndex && index < paragraphWindow.endIndex) return;
+		const layout = buildVirtualRowLayout(paragraphKeys, paragraphHeights, estimatedParagraphHeight);
+		const listTop = paragraphList.getBoundingClientRect().top;
+		const scrollerTop = scroller.getBoundingClientRect().top;
+		scroller.scrollTop +=
+			listTop + (layout.offsets[index] ?? 0) - scrollerTop - scroller.clientHeight / 3;
+		updateScrollWindow();
+	}
 
 	onMount(() => {
 		gestures = createBrowserPointerGestureSessionHost();
@@ -152,6 +291,7 @@
 		});
 	});
 	onDestroy(() => {
+		paragraphObserver?.disconnect();
 		gestures?.destroy();
 		stopDragSelection();
 		unregisterCommands?.();
@@ -163,6 +303,7 @@
 		if (autoScroll && activeIndex >= 0 && !drafts && !dragging) scrollToWord(activeIndex);
 	});
 	function scrollToWord(index: number) {
+		revealParagraph(index);
 		void tick().then(() =>
 			panel
 				?.querySelector<HTMLElement>(`[data-transcript-word="${index}"]`)
@@ -420,6 +561,7 @@
 <div
 	bind:this={panel}
 	bind:clientHeight={panelHeight}
+	bind:clientWidth={panelWidth}
 	class="video-editor-theme transcript-document flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-2 [&>*]:shrink-0"
 	role="region"
 	aria-label={m.video_editor_transcript()}
@@ -524,10 +666,17 @@
 		<p class="text-xs leading-relaxed text-muted-foreground">
 			{m.video_editor_transcript_read_help()}
 		</p>
-		<div class="space-y-5 pb-4" data-testid="transcript-text">
-			{#each paragraphs as paragraph (words[paragraph[0]!]!.id)}
+		<div class="pb-4" data-testid="transcript-text" bind:this={paragraphList}>
+			{#if paragraphWindow.beforeSize > 0}
+				<div style:height="{paragraphWindow.beforeSize}px" aria-hidden="true"></div>
+			{/if}
+			{#each visibleParagraphs as paragraph (words[paragraph[0]!]!.id)}
 				{@const first = words[paragraph[0]!]!}
-				<div>
+				<div
+					class={paragraph[0] === 0 ? '' : 'pt-5'}
+					data-transcript-paragraph={first.id}
+					use:measureParagraph
+				>
 					<button
 						type="button"
 						class="mb-1 text-[11px] text-muted-foreground tabular-nums hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11"
@@ -539,6 +688,10 @@
 						{#each paragraph as index (words[index]!.id)}
 							{@const word = words[index]!}
 							{@const previous = words[index - 1]}
+							{@const inSelection =
+								anchor >= 0 && index >= Math.min(anchor, focus) && index <= Math.max(anchor, focus)}
+							{@const active = activeIndex === index}
+							{@const matched = matchedIndices.has(index)}
 							{#if showPauses && previous && previous.itemId === word.itemId && word.startFrame - previous.endFrame >= timelineStore.fps / 2}
 								<span
 									class="mx-1 inline-block rounded bg-muted px-1.5 text-xs text-muted-foreground"
@@ -554,14 +707,10 @@
 								type="button"
 								class="transcript-word -mx-0.5 rounded-sm px-0.5 text-start focus-visible:outline-2 focus-visible:outline-ring"
 								data-transcript-word={index}
-								data-selected={anchor >= 0 &&
-									index >= Math.min(anchor, focus) &&
-									index <= Math.max(anchor, focus)}
-								data-active={activeIndex === index}
-								data-match={matchedIndices.has(index)}
-								aria-pressed={anchor >= 0 &&
-									index >= Math.min(anchor, focus) &&
-									index <= Math.max(anchor, focus)}
+								data-selected={inSelection}
+								data-active={active}
+								data-match={matched}
+								aria-pressed={inSelection}
 								onpointerdown={(event) => startSelection(index, event)}
 								onclick={(event) => {
 									if (event.detail === 0) selectWord(index, event.shiftKey);
@@ -573,6 +722,9 @@
 					</p>
 				</div>
 			{/each}
+			{#if paragraphWindow.afterSize > 0}
+				<div style:height="{paragraphWindow.afterSize}px" aria-hidden="true"></div>
+			{/if}
 		</div>
 	{/if}
 	{#if selected.length}

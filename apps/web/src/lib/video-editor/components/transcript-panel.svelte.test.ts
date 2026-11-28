@@ -222,3 +222,45 @@ it('shows copied words only after the awaited clipboard write resolves', async (
 	finish();
 	await expect.element(screen.getByRole('status')).toHaveTextContent('Words copied: 1');
 });
+
+it('renders a long transcript near the scroll position and still finds words outside it', async () => {
+	const wordCount = 1200;
+	timelineStore.setAll({
+		fps: 30,
+		tracks: createDefaultTracks(),
+		items: [
+			{
+				id: 'talk',
+				type: 'video',
+				trackId: 'track-video-main',
+				mediaId: 'talk-media',
+				label: 'Talk',
+				from: 0,
+				durationInFrames: 30 * wordCount,
+				sourceFps: 30,
+				sourceStart: 0,
+				sourceEnd: 30 * wordCount
+			}
+		]
+	});
+	addGeneratedSubtitleItem(
+		'talk',
+		Array.from({ length: wordCount }, (_, index) => ({
+			text: `w${index}`,
+			startSeconds: index,
+			endSeconds: index + 0.8
+		}))
+	);
+	const screen = await render(TranscriptPanel, { onedit: vi.fn() });
+	screen.getByTestId('transcript-panel').element().setAttribute('style', 'height: 400px');
+	await expect
+		.poll(() => document.querySelectorAll('[data-transcript-word]').length)
+		.toBeLessThan(wordCount / 2);
+	expect(document.querySelector('[data-transcript-word="1150"]')).toBeNull();
+
+	const search = screen.getByRole('searchbox', { name: 'Search transcript' });
+	await search.fill('w1150');
+	await userEvent.keyboard('{Enter}');
+	await expect.element(screen.getByRole('button', { name: 'w1150', exact: true })).toBeInViewport();
+	expect(timelineStore.currentFrame).toBe(1150 * 30);
+});

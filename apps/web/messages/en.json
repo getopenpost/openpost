@@ -4484,6 +4484,7 @@
 	"video_editor_menu_clip": "Clip",
 	"video_editor_menu_audio": "Audio",
 	"video_editor_menu_arrange": "Arrange",
+	"video_editor_split": "Split at playhead",
 	"video_editor_menu_duplicate": "Duplicate",
 	"video_editor_menu_unreverse": "Play forward",
 	"video_editor_tool_select": "Select",

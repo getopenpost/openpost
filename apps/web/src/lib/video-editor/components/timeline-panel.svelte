@@ -88,6 +88,8 @@
 	import { FILMSTRIP_OVERSCAN_PX, TimelineMediaTiles } from './timeline-media-tiles.svelte';
 	import { TimelineMarkerControls } from './timeline-markers.svelte';
 	import { TimelineAudioVolume } from './timeline-audio-volume.svelte';
+	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+	import { keyframeFramesForItem } from '$lib/video-editor/timeline/actions/keyframe-cuts';
 	import { createTimelineAudioSkimController } from '$lib/video-editor/audio/audio-skim-controller.svelte';
 	import {
 		formatTimelinePreviewTimecode,
@@ -364,7 +366,6 @@
 		mixerOpen = !mixerOpen;
 		onmixerlayoutchange(mixerOpen, mixerHeight);
 	}
-
 
 	function resizeMixer(value: number): void {
 		mixerHeight = value;
@@ -1490,7 +1491,7 @@
 	}
 
 	function snapTargetsFor(ids: string[]): SnapTarget[] {
-		return buildSnapTargets({
+		const targets = buildSnapTargets({
 			items: timelineStore.items,
 			tracks: timelineStore.tracks,
 			transitions: transitionsStore.list,
@@ -1501,6 +1502,21 @@
 			zoomLevel: zoom,
 			excludeItemIds: ids
 		});
+		if (!editorSession.snapCutsToKeyframes) return targets;
+		// Edges of the dragged clips snap to their own source keyframes.
+		return [
+			...targets,
+			...ids.flatMap((id) => {
+				const item = timelineStore.itemById.get(id);
+				return item?.mediaId
+					? keyframeFramesForItem(item, mediaPool.get(item.mediaId), fps).map((frame) => ({
+							frame,
+							type: 'keyframe' as const,
+							itemId: id
+						}))
+					: [];
+			})
+		];
 	}
 
 	function findRollingNeighbor(item: TimelineItem, kind: TimelineDragKind): TimelineItem | null {
@@ -3382,9 +3398,7 @@
 
 	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
 		{#if selectedMarker || mixerOpen}
-			<div
-				class="max-h-1/2 shrink-0 overflow-y-auto {mixerOpen ? 'min-h-24' : 'min-h-9'}"
-			>
+			<div class="max-h-1/2 shrink-0 overflow-y-auto {mixerOpen ? 'min-h-24' : 'min-h-9'}">
 				{#if selectedMarker}
 					<div
 						class="flex min-h-9 max-w-full items-center gap-2 overflow-x-auto border-t border-[var(--video-editor-border)] px-3 py-1 text-xs"
@@ -3538,7 +3552,6 @@
 						<AudioMixerPanel />
 					</div>
 				{/if}
-
 			</div>
 		{/if}
 
@@ -3893,7 +3906,7 @@
 									{#if !track.isGroup}<div
 											class="absolute inset-x-0 bottom-0 z-50 h-2 cursor-row-resize touch-none bg-transparent focus-visible:bg-[color-mix(in_oklch,var(--video-editor-accent)_25%,transparent)] focus-visible:outline-none [@media(pointer:coarse)]:hidden"
 											role="slider"
-											tabindex="0"
+											tabindex="-1"
 											aria-orientation="vertical"
 											aria-label={m.video_editor_track_resize({ name: track.name })}
 											aria-valuemin={MIN_TRACK_HEIGHT}

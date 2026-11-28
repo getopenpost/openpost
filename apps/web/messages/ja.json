@@ -4368,6 +4368,7 @@
 	"video_editor_menu_clip": "クリップ",
 	"video_editor_menu_audio": "オーディオ",
 	"video_editor_menu_arrange": "配置",
+	"video_editor_split": "再生ヘッド位置で分割",
 	"video_editor_menu_duplicate": "複製",
 	"video_editor_menu_unreverse": "順再生に戻す",
 	"video_editor_tool_select": "選択",

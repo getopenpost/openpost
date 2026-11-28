@@ -4454,6 +4454,7 @@
 	"video_editor_menu_clip": "Клип",
 	"video_editor_menu_audio": "Звук",
 	"video_editor_menu_arrange": "Упорядочить",
+	"video_editor_split": "Разрезать у курсора",
 	"video_editor_menu_duplicate": "Дублировать",
 	"video_editor_menu_unreverse": "Воспроизводить вперёд",
 	"video_editor_tool_select": "Выделение",

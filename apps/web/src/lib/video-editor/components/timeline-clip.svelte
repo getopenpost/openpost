@@ -44,6 +44,8 @@
 	import FilmstripTile from './filmstrip-tile.svelte';
 	import TimelineFadeHandles from './timeline-fade-handles.svelte';
 	import TimelineLinkedSyncBadge from './timeline-linked-sync-badge.svelte';
+	import TimelineKeyframeTicks from './timeline-keyframe-ticks.svelte';
+	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import type { TimelineMediaTiles } from './timeline-media-tiles.svelte';
 	import type { TimelineAudioVolume } from './timeline-audio-volume.svelte';
 	import type { TimelineDropTargets } from './timeline-drop-targets.svelte';
@@ -155,6 +157,10 @@
 	);
 	// Combined clips split their body: filmstrip on top, sound in a bottom band.
 	const waveformBand = $derived(waveform !== null && filmstripTiles !== null);
+	/** Keyframe ticks need about 40 px per second before they read as marks, not texture. */
+	const showKeyframeTicks = $derived(
+		item.type === 'video' && editorSession.snapCutsToKeyframes && pxPerFrame * fps >= 40
+	);
 	const volumeDb = $derived(item.type === 'audio' ? audio.audioVolumeDb(displayItem) : 0);
 
 	let intent = $state<SmartTrimIntent>(null);
@@ -277,12 +283,15 @@
 		? 'border-[var(--video-editor-accent)] ring-1 ring-[var(--video-editor-accent)]'
 		: 'border-transparent'} {keyboardMoving
 		? 'outline-2 outline-offset-1 outline-[var(--video-editor-focus)] outline-dashed'
-		: ''} {ghost ? 'z-[60] opacity-90 shadow-lg' : ''} {trackLocked ? 'opacity-75' : ''}"
+		: ''} {ghost ? 'z-[60] opacity-90 shadow-lg' : ''} {trackLocked
+		? 'opacity-75'
+		: ''} {item.disabled ? 'opacity-40 saturate-0' : ''}"
 	style:left="{left}px"
 	style:width="{width}px"
 	style:background={fill}
 	style:transform={ghost ? `translate(${ghost.x}px, ${ghost.y}px)` : undefined}
 	data-timeline-item-id={item.id}
+	data-clip-disabled={item.disabled ? '' : undefined}
 	data-editor-shortcuts-enabled
 	use:observe={item.id}
 	ondragenter={(event) => drops.previewCatalogDrop(event, item.id)}
@@ -362,6 +371,9 @@
 		{/if}
 	</div>
 
+	{#if showKeyframeTicks}
+		<TimelineKeyframeTicks item={displayItem} {fps} {pxPerFrame} />
+	{/if}
 	{#if dimmed}
 		<div class="clip-dither pointer-events-none absolute inset-0 z-20" aria-hidden="true"></div>
 	{/if}

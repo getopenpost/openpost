@@ -4363,6 +4363,7 @@
 	"video_editor_menu_clip": "Clip",
 	"video_editor_menu_audio": "Audio",
 	"video_editor_menu_arrange": "Anordnen",
+	"video_editor_split": "Am Abspielkopf teilen",
 	"video_editor_menu_duplicate": "Duplizieren",
 	"video_editor_menu_unreverse": "Vorwärts abspielen",
 	"video_editor_tool_select": "Auswahl",

@@ -4368,6 +4368,7 @@
 	"video_editor_menu_clip": "클립",
 	"video_editor_menu_audio": "오디오",
 	"video_editor_menu_arrange": "정렬",
+	"video_editor_split": "재생 헤드에서 분할",
 	"video_editor_menu_duplicate": "복제",
 	"video_editor_menu_unreverse": "정방향 재생",
 	"video_editor_tool_select": "선택",

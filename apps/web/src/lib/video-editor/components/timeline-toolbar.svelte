@@ -25,6 +25,7 @@
 	import { timelineZoomToSlider } from '$lib/video-editor/timeline/zoom';
 	import { canCreateTrackGroup } from '$lib/video-editor/timeline/actions/tracks';
 	import type { TimelineMarker } from '$lib/video-editor/project/types';
+	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import MarkerListPopover from './marker-list-popover.svelte';
 	import SequenceSwitcher from './sequence-switcher.svelte';
 
@@ -139,6 +140,13 @@
 	const escapeLabel = $derived(formatShortcutBinding('escape'));
 	const chipText = $derived(hint ?? toolHintText);
 	const zoomPercent = $derived(Math.round(zoom * 100));
+	const cutListFormats = $derived([
+		['csv-timecode', m.video_editor_cut_list_format_csv_timecode()],
+		['csv-seconds', m.video_editor_cut_list_format_csv_seconds()],
+		['tsv-timecode', m.video_editor_cut_list_format_tsv()],
+		['chapters', m.video_editor_cut_list_format_chapters()],
+		['srt', m.video_editor_cut_list_format_srt()]
+	] as const);
 
 	const iconButton =
 		'inline-flex size-7 shrink-0 items-center justify-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:size-11';
@@ -424,6 +432,37 @@
 					>
 						{m.video_editor_settings_show_waveforms()}
 					</DropdownMenu.CheckboxItem>
+					<DropdownMenu.CheckboxItem
+						checked={editorSession.snapCutsToKeyframes}
+						onCheckedChange={() => run('snapping.toggleKeyframeCuts')}
+					>
+						{m.video_editor_snap_cuts_command()}
+					</DropdownMenu.CheckboxItem>
+				</DropdownMenu.Group>
+				<DropdownMenu.Separator />
+				<DropdownMenu.Group data-timeline-menu-cut-list>
+					<DropdownMenu.Item
+						disabled={timelineStore.inPoint === null || timelineStore.outPoint === null}
+						onclick={() => run('range.extract')}
+					>
+						{m.video_editor_shortcuts_command_extract()}
+						<DropdownMenu.Shortcut>{shortcut('EXTRACT_IN_OUT')}</DropdownMenu.Shortcut>
+					</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={() => run('cutList.import')}>
+						{m.video_editor_cut_list_import()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Sub>
+						<DropdownMenu.SubTrigger disabled={timelineStore.items.length === 0}>
+							{m.video_editor_cut_list_export()}
+						</DropdownMenu.SubTrigger>
+						<DropdownMenu.SubContent class="video-editor-theme w-52">
+							{#each cutListFormats as [format, label] (format)}
+								<DropdownMenu.Item onclick={() => run('cutList.export', { format })}>
+									{label}
+								</DropdownMenu.Item>
+							{/each}
+						</DropdownMenu.SubContent>
+					</DropdownMenu.Sub>
 				</DropdownMenu.Group>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>

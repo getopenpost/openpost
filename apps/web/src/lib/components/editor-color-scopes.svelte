@@ -47,8 +47,15 @@
 	let {
 		itemId,
 		sample = null,
-		embedded = false
-	}: { itemId: string | null; sample?: ScopeSample | null; embedded?: boolean } = $props();
+		embedded = false,
+		ongpureadychange
+	}: {
+		itemId: string | null;
+		sample?: ScopeSample | null;
+		embedded?: boolean;
+		/** Tells the sample producer whether WebGPU renders the samples (no CPU readback needed). */
+		ongpureadychange?: (ready: boolean) => void;
+	} = $props();
 	let gpuCanvas = $state<HTMLCanvasElement | null>(null);
 	let cpuCanvas = $state<HTMLCanvasElement | null>(null);
 	let gridCanvases = $state<Array<HTMLCanvasElement | null>>(SCOPE_OPTIONS.map(() => null));
@@ -76,6 +83,11 @@
 		return value !== null && SCOPE_OPTIONS.some((candidate) => candidate === value);
 	}
 
+	function setGpuReady(ready: boolean): void {
+		gpuReady = ready;
+		ongpureadychange?.(ready);
+	}
+
 	onMount(() => {
 		try {
 			const saved = localStorage.getItem(SCOPE_STORAGE_KEY);
@@ -100,7 +112,7 @@
 			gpuFailure = message;
 			lostRenderer.destroy();
 			renderer = null;
-			gpuReady = false;
+			setGpuReady(false);
 		}).then((nextRenderer) => {
 			clearTimeout(setupTimer);
 			if (setupTimedOut) {
@@ -118,7 +130,7 @@
 				return;
 			}
 			renderer = nextRenderer;
-			gpuReady = nextRenderer?.available === true;
+			setGpuReady(nextRenderer?.available === true);
 		});
 		return () => {
 			disposed = true;
@@ -126,6 +138,7 @@
 			clearCpuRenderTimer();
 			created?.destroy();
 			renderer = null;
+			ongpureadychange?.(false);
 		};
 	});
 
@@ -247,7 +260,7 @@
 				gpuFailure = error instanceof Error ? error.message : 'WebGPU scope rendering failed';
 				renderer.destroy();
 				renderer = null;
-				gpuReady = false;
+				setGpuReady(false);
 			}
 		}
 		const image = readScopeImage(sample);
@@ -305,7 +318,7 @@
 				gpuFailure = error instanceof Error ? error.message : 'WebGPU scope rendering failed';
 				renderer.destroy();
 				renderer = null;
-				gpuReady = false;
+				setGpuReady(false);
 			}
 		}
 		const image = readScopeImage(sample);

@@ -30,7 +30,7 @@ let gradeClipboard = $state<GradeEffectSnapshot[] | null>(null);
 let frameCaptureItemId = $state<string | null>(null);
 let frameCaptureResolver: ((image: ImageData | null) => void) | null = null;
 let frameCaptureTimeout: ReturnType<typeof setTimeout> | null = null;
-let effectDraft = $state<ColorEffectDraft | null>(null);
+let effectDraft = $state.raw<ColorEffectDraft | null>(null);
 let scopeSampleItemId = $state<string | null>(null);
 
 function cloneGrade(grade: readonly GradeEffectSnapshot[]): GradeEffectSnapshot[] {

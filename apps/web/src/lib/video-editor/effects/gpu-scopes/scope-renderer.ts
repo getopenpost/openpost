@@ -115,7 +115,7 @@ export class ScopeRenderer {
 	}
 
 	/** Near-zero-copy: GPU-accelerated transfer from canvas (avoids getImageData CPU readback) */
-	uploadFromCanvas(source: OffscreenCanvas | HTMLCanvasElement) {
+	uploadFromCanvas(source: OffscreenCanvas | HTMLCanvasElement | ImageBitmap) {
 		const w = source.width;
 		const h = source.height;
 		if (w < 2 || h < 2) return;

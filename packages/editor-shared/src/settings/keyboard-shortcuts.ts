@@ -40,9 +40,7 @@ export const DEFAULT_EDITOR_SHORTCUTS = {
 	// 10 px with Mod). COLLISION RESOLUTION: on the timeline these bindings move
 	// selected *visual* items on the canvas and never nudge frames; timeline-only
 	// kinds (audio/adjustment/controller) keep the frame path (Shift = x10 frames)
-	// and bare arrows always stay on the frame path. COMPOSITION_NUDGE_*_FAST
-	// reuses Shift+Arrow inside the composition surface only, where the timeline
-	// panel never has focus, so the keystrokes do not collide in practice.
+	// and bare arrows always stay on the frame path.
 	NUDGE_LEFT: 'shift+left',
 	NUDGE_RIGHT: 'shift+right',
 	NUDGE_UP: 'shift+up',
@@ -54,15 +52,7 @@ export const DEFAULT_EDITOR_SHORTCUTS = {
 	COPY: 'mod+c',
 	CUT: 'mod+x',
 	PASTE: 'mod+v',
-	COMPOSITION_DUPLICATE: 'mod+d',
 	COMPOSITION_SELECT_ALL: 'mod+a',
-	COMPOSITION_GROUP: 'mod+g',
-	COMPOSITION_NUDGE_LEFT: 'left',
-	COMPOSITION_NUDGE_RIGHT: 'right',
-	COMPOSITION_NUDGE_LEFT_FAST: 'shift+left',
-	COMPOSITION_NUDGE_RIGHT_FAST: 'shift+right',
-	COMPOSITION_REORDER_UP: 'alt+up',
-	COMPOSITION_REORDER_DOWN: 'alt+down',
 	TRACK_RENAME: 'f2',
 	TRACK_MOVE_UP: 'alt+up',
 	TRACK_MOVE_DOWN: 'alt+down',
@@ -93,7 +83,6 @@ export const DEFAULT_EDITOR_SHORTCUTS = {
 	TOGGLE_THEATER_MODE: 't',
 	WORKSPACE_EDIT: 'alt+1',
 	WORKSPACE_COLOR: 'alt+2',
-	WORKSPACE_MOTION: 'alt+3',
 	ADD_MARKER: 'm',
 	REMOVE_MARKER: 'shift+m',
 	PREVIOUS_MARKER: 'bracketleft',
@@ -171,15 +160,7 @@ export const EDITOR_SHORTCUT_DEFINITIONS: readonly EditorShortcutDefinition[] = 
 	{ id: 'COPY', section: 'editing' },
 	{ id: 'CUT', section: 'editing' },
 	{ id: 'PASTE', section: 'editing' },
-	{ id: 'COMPOSITION_DUPLICATE', section: 'editing' },
 	{ id: 'COMPOSITION_SELECT_ALL', section: 'editing' },
-	{ id: 'COMPOSITION_GROUP', section: 'editing' },
-	{ id: 'COMPOSITION_NUDGE_LEFT', section: 'timeline' },
-	{ id: 'COMPOSITION_NUDGE_RIGHT', section: 'timeline' },
-	{ id: 'COMPOSITION_NUDGE_LEFT_FAST', section: 'timeline' },
-	{ id: 'COMPOSITION_NUDGE_RIGHT_FAST', section: 'timeline' },
-	{ id: 'COMPOSITION_REORDER_UP', section: 'timeline' },
-	{ id: 'COMPOSITION_REORDER_DOWN', section: 'timeline' },
 	{ id: 'TRACK_RENAME', section: 'timeline' },
 	{ id: 'TRACK_MOVE_UP', section: 'timeline' },
 	{ id: 'TRACK_MOVE_DOWN', section: 'timeline' },
@@ -232,8 +213,7 @@ export const EDITOR_SHORTCUT_DEFINITIONS: readonly EditorShortcutDefinition[] = 
 	{ id: 'OPEN_SCENE_BROWSER', section: 'project' },
 	{ id: 'TOGGLE_PERFORMANCE_OVERLAY', section: 'project' },
 	{ id: 'WORKSPACE_EDIT', section: 'project' },
-	{ id: 'WORKSPACE_COLOR', section: 'project' },
-	{ id: 'WORKSPACE_MOTION', section: 'project' }
+	{ id: 'WORKSPACE_COLOR', section: 'project' }
 ] as const;
 
 export interface EditorShortcutGroup {

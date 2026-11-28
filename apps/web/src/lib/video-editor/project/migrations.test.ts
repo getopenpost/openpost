@@ -216,4 +216,29 @@ describe('project migration registry', () => {
 			gpuEffect('n', 'gpu-gaussian-blur', { radius: 50 })
 		]);
 	});
+
+	it('opens Motion compositions as nested sequences that render the same', () => {
+		const project = createBlankProject();
+		project.schemaVersion = 15;
+		const motionScene = {
+			id: 'scene',
+			name: 'Lower third',
+			editorKind: 'composite-2d',
+			items: [],
+			tracks: [],
+			transitions: [],
+			fps: 25,
+			width: 1080,
+			height: 1920,
+			durationInFrames: 125,
+			backgroundColor: '#00000000',
+			compositionControls: { version: 1 as const, controls: [] }
+		};
+		project.timeline!.compositions = [motionScene];
+
+		const migrated = getMigrationsToApply(15, 16)[0]!.migrate(project);
+
+		const { editorKind: _removed, ...sequence } = motionScene;
+		expect(migrated.timeline!.compositions).toEqual([sequence]);
+	});
 });

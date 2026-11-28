@@ -149,14 +149,6 @@
 							<DropdownMenu.Shortcut>{shortcut('WORKSPACE_COLOR')}</DropdownMenu.Shortcut>
 						</DropdownMenu.CheckboxItem>
 						<DropdownMenu.CheckboxItem
-							checked={editorWorkspace.current === 'motion'}
-							onCheckedChange={(checked) =>
-								shell.run(checked ? 'workspace.motion' : 'workspace.edit')}
-						>
-							<span class="flex-1">{m.video_editor_menu_motion_page()}</span>
-							<DropdownMenu.Shortcut>{shortcut('WORKSPACE_MOTION')}</DropdownMenu.Shortcut>
-						</DropdownMenu.CheckboxItem>
-						<DropdownMenu.CheckboxItem
 							checked={layout.leftSidebarFullColumn}
 							onCheckedChange={() => shell.run('view.expandLeftColumn')}
 						>

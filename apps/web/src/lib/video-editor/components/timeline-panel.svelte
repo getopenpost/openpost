@@ -4048,6 +4048,9 @@
 							>{formatShortcutBinding(keyboardShortcuts.bindings.PASTE)}</ContextMenu.Shortcut
 						>
 					</ContextMenu.Item>
+					<ContextMenu.Item onclick={() => void editorCommands.invoke('clip.addController')}>
+						{m.video_editor_motion_add_controller()}
+					</ContextMenu.Item>
 					<ContextMenu.Separator />
 					<ContextMenu.Item
 						onclick={() => void editorCommands.invoke('track.add', { kind: 'video' })}

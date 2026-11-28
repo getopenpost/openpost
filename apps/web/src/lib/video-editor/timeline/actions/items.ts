@@ -183,13 +183,28 @@ export function addTextTemplateItem(
 }
 
 /** Add a non-rendering transform controller that can parent visual layers. */
+/**
+ * Adds an invisible controller spanning the sequence on the top visual track.
+ * Clips parented to it follow its position, scale and rotation.
+ */
 export function addTransformController(label: string): string {
 	return execute('ADD_TRANSFORM_CONTROLLER', () => {
-		const topVisualTrack = effectiveMediaTracks(timelineStore.tracks)
-			.filter((track) => track.kind !== 'audio' && !track.locked)
-			.toSorted((left, right) => left.order - right.order)[0];
-		if (!topVisualTrack) throw new Error('An unlocked visual track is required.');
-
+		if (
+			!effectiveMediaTracks(timelineStore.tracks).some(
+				(track) => track.kind !== 'audio' && !track.locked
+			)
+		) {
+			throw new Error('An unlocked visual track is required.');
+		}
+		const durationInFrames = Math.max(timelineStore.fps, timelineStore.maxItemEndFrame);
+		const track = ensureOpenTrackForRange({
+			kind: 'video',
+			itemType: 'controller',
+			stacking: 'top',
+			from: 0,
+			durationInFrames,
+			label
+		});
 		const id = crypto.randomUUID();
 		const size = Math.max(
 			80,
@@ -197,9 +212,9 @@ export function addTransformController(label: string): string {
 		);
 		timelineStore._addItem({
 			id,
-			trackId: topVisualTrack.id,
+			trackId: track.id,
 			from: 0,
-			durationInFrames: Math.max(timelineStore.fps, timelineStore.maxItemEndFrame),
+			durationInFrames,
 			label,
 			type: 'controller',
 			transform: {

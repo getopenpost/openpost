@@ -1,8 +1,8 @@
 /*
  * Editor layout state: rail panels, sidebar collapse and docking, theater
  * mode, phone panes and every persisted panel size. The media panel,
- * inspector and timeline are proportional (`panel-sizing.ts`); the Color and
- * Motion pages keep pixel sizes. FreeCut (MIT, Copyright (c) 2025 FreeCut)
+ * inspector and timeline are proportional (`panel-sizing.ts`); the Color page
+ * and source monitor keep pixel sizes. FreeCut (MIT, Copyright (c) 2025 FreeCut)
  * keeps sidebar visibility and full-height docking independent; CSS
  * placement keeps every panel mounted.
  */
@@ -36,11 +36,7 @@ export type LeftPanel =
 	| 'ai';
 export type LeftRailGroup = 'media' | 'text' | 'speech' | 'effects' | 'elements';
 export type MobileEditPane = 'assets' | 'program' | 'tools';
-export type PersistedPanelSize =
-	| 'motionPanelWidth'
-	| 'sourceMonitorWidth'
-	| 'scopesPanelWidth'
-	| 'colorDockHeight';
+export type PersistedPanelSize = 'sourceMonitorWidth' | 'scopesPanelWidth' | 'colorDockHeight';
 
 export const ALL_LEFT_PANELS: readonly LeftPanel[] = [
 	'media',
@@ -91,7 +87,7 @@ export function leftGroupForPanel(panel: LeftPanel): LeftRailGroup | 'ai' {
 /** The rail beside the media panel (Tailwind `w-11`). */
 const RAIL_PIXELS = 44;
 const MINIMUM_PROGRAM_WIDTH = 360;
-const MINIMUM_MOTION_PREVIEW_WIDTH = 480;
+const MINIMUM_SCOPES_PREVIEW_WIDTH = 480;
 const HEADER_HEIGHT = 48;
 const MINIMUM_TIMELINE_TRACKS_HEIGHT = 220;
 const MINIMUM_COLOR_PROGRAM_HEIGHT = 280;
@@ -135,7 +131,6 @@ export class EditorLayout {
 
 	/** Stored fractions plus any in-progress drag, per width bucket. */
 	panelFractions = $state.raw<StoredPanelFractions>(editorSettings.panelFractions);
-	motionPanelWidth = $state(editorSettings.motionPanelWidth);
 	sourceMonitorWidth = $state(editorSettings.sourceMonitorWidth);
 	scopesPanelWidth = $state(editorSettings.scopesPanelWidth);
 	colorDockHeight = $state(editorSettings.colorDockHeight);
@@ -211,9 +206,6 @@ export class EditorLayout {
 		}) ?? null
 	);
 
-	readonly motionPanelMaximum = $derived(
-		Math.max(300, Math.min(520, this.viewportWidth - MINIMUM_MOTION_PREVIEW_WIDTH))
-	);
 	readonly sourceMonitorMaximum = $derived(
 		Math.max(
 			300,
@@ -227,7 +219,7 @@ export class EditorLayout {
 		)
 	);
 	readonly scopesPanelMaximum = $derived(
-		Math.max(280, Math.min(600, this.viewportWidth - MINIMUM_MOTION_PREVIEW_WIDTH))
+		Math.max(280, Math.min(600, this.viewportWidth - MINIMUM_SCOPES_PREVIEW_WIDTH))
 	);
 	readonly timelinePanelMaximum = $derived(this.#panels.timelineBounds.max);
 	readonly timelinePanelMinimum = $derived(
@@ -246,9 +238,6 @@ export class EditorLayout {
 	);
 	readonly colorDockMinimum = $derived(Math.min(360, this.colorDockMaximum));
 	readonly colorDockDefault = $derived(Math.min(440, this.colorDockMaximum));
-	readonly effectiveMotionPanelWidth = $derived(
-		Math.min(this.motionPanelWidth, this.motionPanelMaximum)
-	);
 	readonly effectiveSourceMonitorWidth = $derived(
 		Math.min(this.sourceMonitorWidth, this.sourceMonitorMaximum)
 	);

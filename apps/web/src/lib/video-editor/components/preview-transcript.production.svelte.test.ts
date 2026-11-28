@@ -21,7 +21,10 @@ import '../../../routes/layout.css';
 const nextPaint = () =>
 	new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 function saveSnapshot() {
-	editorSession.project = { ...editorSession.project!, timeline: sequenceStore.projectTimeline() };
+	editorSession.project = {
+		...editorSession.project!,
+		timeline: sequenceStore.projectTimeline()
+	};
 }
 // Svelte development array instrumentation hides this transient incomplete-list failure.
 // The root test task also runs this file with NODE_ENV=production.
@@ -96,11 +99,15 @@ it('keeps the preview mounted while splitting and removing clips in a duplicated
 		}
 	];
 	Object.assign(items[0], { linkedGroupId: 'g', originId: 'i0' });
-	Object.assign(items[1], { linkedGroupId: 'g', originId: 'i0', mediaId: 'm0' });
+	Object.assign(items[1], {
+		linkedGroupId: 'g',
+		originId: 'i0',
+		mediaId: 'm0'
+	});
 	Object.assign(items[6], {
 		type: 'subtitle',
 		captionSource: {
-			type: 'ai-captions',
+			type: 'transcript',
 			clipId: 'i3',
 			mediaId: 'm3',
 			sourceStartSeconds: 0,

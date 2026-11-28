@@ -13,7 +13,6 @@
 
 import { Anime4kUpscaler } from '../upscale/anime4k-upscaler';
 import { canUpscale, upscaledSize } from '../upscale/upscale-size';
-import type { UpscaleVariant } from '../upscale/upscale-variant';
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { planarRgbToRgba, rgbaToPlanarRgb } from '../planar-rgb';
 import { RenderProgress } from '../render-progress';
@@ -48,7 +47,6 @@ export interface UpscaleRequest {
 	sourceMimeType?: string;
 	/** Only a hint, for the ETA before the first frame decodes. The true rate is measured. */
 	sourceFps: number;
-	variant: UpscaleVariant;
 }
 
 export interface UpscaleCancelRequest {
@@ -94,8 +92,8 @@ export type UpscaleWorkerResponse =
 const jobs = new CancellationRegistry();
 const scratch = new OpfsScratch(UPSCALE_TMP_DIR);
 
-/** Compiled sessions survive across jobs, keyed by variant — each session costs ~500ms. */
-const upscalers = new Map<UpscaleVariant, Anime4kUpscaler>();
+/** Compiled sessions survive across jobs — each session costs ~500ms. */
+let upscaler: Anime4kUpscaler | null = null;
 
 const loadMediabunny = async () => import('mediabunny');
 
@@ -116,13 +114,9 @@ function assertEncodableOutput(width: number, height: number): void {
 	}
 }
 
-/** Warm the session for this variant. Sessions are per (variant, resolution) and cached. */
-async function ensureUpscaler(variant: UpscaleVariant): Promise<Anime4kUpscaler> {
-	let upscaler = upscalers.get(variant);
-	if (!upscaler) {
-		upscaler = new Anime4kUpscaler(variant);
-		upscalers.set(variant, upscaler);
-	}
+/** Warm the model. Sessions are per resolution and cached. */
+async function ensureUpscaler(): Promise<Anime4kUpscaler> {
+	upscaler ??= new Anime4kUpscaler();
 	await upscaler.ready();
 	return upscaler;
 }
@@ -150,11 +144,11 @@ async function setupRender(
 }
 
 async function upscale(request: UpscaleRequest): Promise<void> {
-	const { jobId, variant, sourceFps } = request;
+	const { jobId, sourceFps } = request;
 
 	const mb = await loadMediabunny();
 
-	const model = await ensureUpscaler(variant);
+	const model = await ensureUpscaler();
 	jobs.throwIfCancelled(jobId);
 	post({ type: 'progress', jobId, stage: 'preparing', progress: 0 });
 
@@ -252,7 +246,6 @@ async function upscale(request: UpscaleRequest): Promise<void> {
 		await output.finalize();
 
 		const result: UpscaleResult = {
-			variant,
 			width: out.width,
 			height: out.height,
 			sourceWidth,
@@ -264,7 +257,6 @@ async function upscale(request: UpscaleRequest): Promise<void> {
 
 		logger.info('Upscale complete', {
 			jobId,
-			variant,
 			width: out.width,
 			height: out.height,
 			frames: frameCount,

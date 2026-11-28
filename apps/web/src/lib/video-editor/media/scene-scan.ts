@@ -85,10 +85,12 @@ async function captureVerificationPairs(
 
 /** Verification refines cuts only when its model is already on this device. */
 async function verificationModelCached(): Promise<boolean> {
-	const { LOCAL_MODEL_CACHE_DEFINITIONS, inspectLocalModelCache } =
-		await import('../local-ai/model-cache');
-	const definition = LOCAL_MODEL_CACHE_DEFINITIONS.find((entry) => entry.id === 'scene-captions');
-	return definition ? (await inspectLocalModelCache(definition)).downloaded : false;
+	const [{ inspectLocalModelCache }, { localModel }] = await Promise.all([
+		import('../local-ai/model-cache'),
+		import('../local-ai/model-manifest')
+	]);
+	const entry = localModel('scene-captions');
+	return entry ? (await inspectLocalModelCache(entry)).downloaded : false;
 }
 
 async function scanAdaptiveSceneCuts(

@@ -22,6 +22,12 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { EditorDialogs } from './editor-dialogs.svelte';
 import { m } from '$lib/paraglide/messages';
 import { isAbortError, toUserMessage, UserFacingError } from '../errors';
+import { showToast } from '$lib/toast';
+import {
+	CAPTION_FILE_EXTENSIONS,
+	captionFileFrameForClip,
+	importCaptionFile
+} from '../transcript/caption-files';
 
 export interface MediaImportEnvironment {
 	readonly projectId: string;
@@ -100,16 +106,66 @@ export class MediaImportController {
 				? await importCloudProjectAssetsFromPicker({
 						projectId,
 						repository: this.#repository(workspaceId),
-						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
+						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision,
+						onCaptionFile: this.importCaptionFile
 					})
 				: await importFromPicker({
 						projectId,
 						storageMode: 'copy',
-						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
+						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision,
+						onCaptionFile: this.importCaptionFile
 					});
 		if (importedIds.length > 0) this.showMediaPanel();
 		return importedIds;
 	}
+
+	/**
+	 * Adds an SRT or WebVTT file as a caption layer. It starts at the selected clip's first source
+	 * frame, else at the sequence start.
+	 */
+	importCaptionFile = async (file: File): Promise<void> => {
+		const selected = editorSelection.itemId
+			? timelineStore.itemById.get(editorSelection.itemId)
+			: undefined;
+		try {
+			const id = importCaptionFile(await file.text(), {
+				fileName: file.name,
+				atFrame:
+					selected && (selected.type === 'video' || selected.type === 'audio')
+						? captionFileFrameForClip(selected, timelineStore.fps)
+						: 0
+			});
+			editorSession.scheduleAutosave();
+			showToast(
+				m.video_editor_subtitle_inserted({
+					count: timelineStore.itemById.get(id)?.cues?.length ?? 0
+				}),
+				'success'
+			);
+		} catch (error) {
+			if (!isAbortError(error))
+				showToast(toUserMessage(error, m.video_editor_subtitle_import_failed()), 'error');
+		}
+	};
+
+	/** Picks one SRT or WebVTT file and adds it as a caption layer. */
+	importCaptionsFromPicker = async (): Promise<void> => {
+		try {
+			const handles = await window.showOpenFilePicker?.({
+				types: [
+					{
+						description: m.video_editor_export_subtitles(),
+						accept: { 'text/plain': [...CAPTION_FILE_EXTENSIONS] }
+					}
+				],
+				multiple: false
+			});
+			if (handles?.[0]) await this.importCaptionFile(await handles[0].getFile());
+		} catch (error) {
+			if (!isAbortError(error))
+				showToast(toUserMessage(error, m.video_editor_subtitle_import_failed()), 'error');
+		}
+	};
 
 	/** Imports the Composer video named by `?source=media:<id>` once per project. */
 	importRequestedSource(targetId: string): void {

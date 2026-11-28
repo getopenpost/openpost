@@ -1,6 +1,6 @@
 import type { Project, ProjectTimeline, TimelineItem, TimelineTrack } from './types';
 
-export const CURRENT_SCHEMA_VERSION = 11;
+export const CURRENT_SCHEMA_VERSION = 12;
 
 export interface ProjectMigration {
 	version: number;
@@ -121,6 +121,31 @@ function migrateCropKeyframesToPixels(
 		}
 		return changed ? { ...item, keyframes } : item;
 	});
+}
+
+/**
+ * Scene-description caption layers are no longer generated or kept in sync with their clip.
+ * Their clip-local cue frames become sequence frames so the text stays where it was.
+ */
+function detachSceneCaptionLayer(item: TimelineItem): TimelineItem {
+	// SAFETY: 'ai-captions' left the CaptionSource union with this migration; saved projects can still hold it.
+	const source = item.captionSource as { type: string } | undefined;
+	if (source?.type !== 'ai-captions') return item;
+	const shift = (frame: number) => frame + item.from;
+	const { captionSource: _removed, ...rest } = item;
+	return {
+		...rest,
+		cues: item.cues?.map((cue) => ({
+			...cue,
+			startFrame: shift(cue.startFrame),
+			endFrame: shift(cue.endFrame),
+			words: cue.words?.map((word) => ({
+				...word,
+				startFrame: shift(word.startFrame),
+				endFrame: shift(word.endFrame)
+			}))
+		}))
+	};
 }
 
 /**
@@ -259,7 +284,10 @@ const PROJECT_MIGRATIONS: ReadonlyMap<number, ProjectMigration> = new Map([
 						...project.timeline,
 						compositions: project.timeline.compositions.map((composition) =>
 							composition.editorKind === 'composite-2d'
-								? { ...composition, items: composition.items.map(recoverGeneratedMotionFill) }
+								? {
+										...composition,
+										items: composition.items.map(recoverGeneratedMotionFill)
+									}
 								: composition
 						)
 					}
@@ -282,6 +310,27 @@ const PROJECT_MIGRATIONS: ReadonlyMap<number, ProjectMigration> = new Map([
 						compositions: project.timeline.compositions?.map((composition) => ({
 							...composition,
 							items: persistCompositionAudioOwnership(composition.items)
+						}))
+					}
+				};
+			}
+		}
+	],
+	[
+		12,
+		{
+			version: 12,
+			description: 'Detach scene-description caption layers into plain subtitles',
+			migrate: (project) => {
+				if (!project.timeline) return project;
+				return {
+					...project,
+					timeline: {
+						...project.timeline,
+						items: project.timeline.items.map(detachSceneCaptionLayer),
+						compositions: project.timeline.compositions?.map((composition) => ({
+							...composition,
+							items: composition.items.map(detachSceneCaptionLayer)
 						}))
 					}
 				};

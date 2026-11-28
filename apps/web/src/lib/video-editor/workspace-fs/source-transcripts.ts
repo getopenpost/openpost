@@ -1,5 +1,7 @@
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { TranscriptWord } from '../transcript/cues';
+import type { SourceRange } from '../timeline/source-range';
+import { normalizeTranscriptWords } from '../transcript/source-transcript-model';
 import type {
 	TranscriptionModel,
 	TranscriptionQuantization,
@@ -71,6 +73,13 @@ export interface SourceTranscript {
 	language?: string;
 	quantization: TranscriptionQuantization;
 	words: TranscriptWord[];
+	/** Source windows that were transcribed. Absent in older files, which cover the whole media. */
+	coveredRanges?: SourceRange[];
+	/**
+	 * Speech the audio signal detected inside the covered windows. Coverage checks compare it
+	 * with the words. Absent when the signal could not be analyzed.
+	 */
+	speechRanges?: SourceRange[];
 	createdAt: number;
 	updatedAt: number;
 }
@@ -80,6 +89,8 @@ export interface SaveSourceTranscriptInput {
 	selection: TranscriptionSelection;
 	resolvedModel: TranscriptionModel;
 	words: TranscriptWord[];
+	coveredRanges?: SourceRange[];
+	speechRanges?: SourceRange[];
 	createdAt?: number;
 	storage?: SourceTranscriptStorage;
 	signal?: AbortSignal;
@@ -120,7 +131,9 @@ export async function getSourceTranscript(
 			sourceTranscriptPath(mediaId)
 		);
 		assertSourceTranscriptStorageCurrent(storage);
-		return transcript?.schemaVersion === 1 && transcript.mediaId === mediaId ? transcript : null;
+		return transcript?.schemaVersion === 1 && transcript.mediaId === mediaId
+			? { ...transcript, words: normalizeTranscriptWords(transcript.words) }
+			: null;
 	} catch (error) {
 		if (error instanceof WorkspaceFileCorruptError) return null;
 		throw error;
@@ -144,7 +157,9 @@ export async function saveSourceTranscript(
 		resolvedModel: input.resolvedModel,
 		language: input.selection.language,
 		quantization: input.selection.quantization,
-		words: input.words.map((word) => ({ ...word })),
+		words: normalizeTranscriptWords(input.words),
+		...(input.coveredRanges && { coveredRanges: input.coveredRanges }),
+		...(input.speechRanges && { speechRanges: input.speechRanges }),
 		createdAt: input.createdAt ?? previous?.createdAt ?? now,
 		updatedAt: now
 	};

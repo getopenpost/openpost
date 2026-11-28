@@ -9,17 +9,16 @@
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 	import { addTextItemAtFrame, setCurrentFrame } from '../timeline/actions/items';
-	import { execute } from '../timeline/commands/command-store.svelte';
 	import { transcriptDocument, selectedTranscriptCues } from '../transcript/transcript-document';
-	import { correctedCueWords } from '../transcript/caption-correction';
 	import {
-		buildCueText,
-		getCueFormatFlags,
-		parseSubtitleCueText
-	} from '../transcript/subtitle-cue-format';
+		correctTranscript,
+		loadTimelineTranscripts,
+		removeTranscriptWords,
+		transcriptWordsByMedia
+	} from '../transcript/timeline-transcript.svelte';
+	import { transcriptionService } from '../transcript/transcription-service.svelte';
+	import { toUserMessage } from '../errors';
 	import { findTranscriptWordMatches } from '../transcript/fuzzy-search';
-	import { buildTranscriptSelectionRanges } from '../transcript/transcript-edit-model';
-	import { applyTranscriptTargetRangeRemoval } from '../transcript/speech-cleanup-actions';
 	import { buildTranscriptClipboardItems } from '../transcript/transcript-clipboard';
 	import { editorCommands } from '../commands/registry';
 	import { defineEditorCommand } from '../commands/types';
@@ -33,19 +32,22 @@
 	} from '../timeline/pointer-gesture-session';
 	import { formatTimelinePreviewTimecode } from '../preview/timeline-preview-scrub';
 	import { buildVirtualRowLayout, queryVirtualRowLayout } from '../timeline/virtual-row-window';
-	import type { TranscriptSourceWord } from '../transcript/speech-cleanup';
 	import type { TimelineItem } from '../project/types';
 	import { sameItems } from '../preview/stable-list';
 	import { createActiveWordLookup } from '../transcript/active-word';
+	import { timelineTranscriptWords } from '../transcript/source-transcript-model';
 
 	let {
 		onedit,
 		ontextinserted,
 		itemIds = [],
-		showHeading = true
+		showHeading = true,
+		onimportcaptions
 	}: {
 		onedit: () => void;
 		ontextinserted?: (itemId: string) => void;
+		/** Offered in the empty state: SRT and WebVTT files become a caption layer. */
+		onimportcaptions?: () => void;
 		itemIds?: string[];
 		showHeading?: boolean;
 	} = $props();
@@ -64,34 +66,57 @@
 	let autoScroll = $state(true);
 	let showPauses = $state(false);
 	let settingsOpen = $state(false);
-	let drafts = $state<Record<string, string> | null>(null);
+	let draft = $state<string | null>(null);
+	let correcting = $state(false);
 	let status = $state('');
 	let gestures: PointerGestureSessionHost | null = null;
 	let unregisterCommands: (() => void) | undefined;
-	// Only caption items and the clips they follow feed the document. Keeping
-	// that list stable means unrelated edits (moving music, trimming b-roll)
+	// Only clips with a transcript and the caption layers made from transcripts feed the
+	// document. Keeping that list stable means unrelated edits (moving music, trimming b-roll)
 	// do not rebuild every word.
 	let previousDocumentItems: TimelineItem[] = [];
 	const documentItems = $derived.by(() => {
 		const next: TimelineItem[] = [];
-		const sources = new Set<TimelineItem>();
+		const captionClipIds = new Set<string>();
 		for (const item of timelineStore.items) {
-			if (item.type !== 'subtitle') continue;
+			if (item.type !== 'subtitle' || item.captionSource?.type !== 'transcript') continue;
 			next.push(item);
-			const source = item.captionSource
-				? timelineStore.itemById.get(item.captionSource.clipId)
-				: undefined;
-			if (source && source.type !== 'subtitle') sources.add(source);
+			captionClipIds.add(item.captionSource.clipId);
 		}
-		next.push(...sources);
+		for (const item of timelineStore.items) {
+			if ((item.type !== 'video' && item.type !== 'audio') || !item.mediaId) continue;
+			if (captionClipIds.has(item.id) || transcriptionService.storedTranscript(item.mediaId))
+				next.push(item);
+		}
 		previousDocumentItems = sameItems(previousDocumentItems, next);
 		return previousDocumentItems;
 	});
 	const words = $derived(
 		transcriptDocument(
-			documentItems,
-			timelineStore.fps,
-			scope === 'selection' && itemIds.length ? itemIds : undefined
+			timelineTranscriptWords(
+				documentItems,
+				transcriptWordsByMedia(documentItems, timelineStore.fps),
+				timelineStore.fps,
+				scope === 'selection' && itemIds.length ? itemIds : undefined
+			)
+		)
+	);
+	// Stored transcripts load per media file; the key changes only when media joins the timeline.
+	const timelineMediaKey = $derived(
+		[...new Set(timelineStore.items.flatMap((item) => (item.mediaId ? [item.mediaId] : [])))]
+			.toSorted()
+			.join('|')
+	);
+	$effect(() => {
+		if (timelineMediaKey) void loadTimelineTranscripts();
+	});
+	/** Speech the audio has but the transcript lacks, per media file, in source seconds. */
+	const missingSpeechByMedia = $derived(
+		new Map(
+			[...new Set(words.map((word) => word.source.mediaId))].map((mediaId) => [
+				mediaId,
+				transcriptionService.mediaCoverage(mediaId)?.missingRanges ?? []
+			])
 		)
 	);
 	const activeWordAt = $derived(createActiveWordLookup(words));
@@ -100,9 +125,7 @@
 	const selected = $derived(
 		anchor < 0 || focus < 0 ? [] : words.slice(Math.min(anchor, focus), Math.max(anchor, focus) + 1)
 	);
-	const sourceWords = $derived(
-		selected.map((word) => word.source).filter((word): word is TranscriptSourceWord => !!word)
-	);
+	const sourceWords = $derived(selected.map((word) => word.source));
 	const selectedCues = $derived(selectedTranscriptCues(selected, timelineStore.items));
 	const lockedTracks = $derived(
 		new Set(
@@ -112,15 +135,15 @@
 		)
 	);
 	const canCorrect = $derived(
+		sourceWords.length > 0 && sourceWords.every((word) => word.mediaId === sourceWords[0]?.mediaId)
+	);
+	const canEditCues = $derived(
 		selectedCues.length > 0 && selectedCues.every(({ item }) => !lockedTracks.has(item.trackId))
 	);
 	const canCut = $derived(
 		selected.length > 0 &&
-			sourceWords.length === selected.length &&
 			sourceWords.every((word) => {
-				const source = word.sourceItemId
-					? timelineStore.itemById.get(word.sourceItemId)
-					: undefined;
+				const source = timelineStore.itemById.get(word.sourceItemId);
 				return source && !lockedTracks.has(source.trackId);
 			})
 	);
@@ -300,7 +323,7 @@
 		if ((anchorId && anchor < 0) || (focusId && focus < 0)) clearSelection();
 	});
 	$effect(() => {
-		if (autoScroll && activeIndex >= 0 && !drafts && !dragging) scrollToWord(activeIndex);
+		if (autoScroll && activeIndex >= 0 && draft === null && !dragging) scrollToWord(activeIndex);
 	});
 	function scrollToWord(index: number) {
 		revealParagraph(index);
@@ -313,13 +336,13 @@
 	function clearSelection() {
 		anchorId = null;
 		focusId = null;
-		drafts = null;
+		draft = null;
 	}
 	function selectWord(index: number, extend = false) {
 		if (!words[index]) return;
 		if (!extend || anchor < 0) anchorId = words[index]!.id;
 		focusId = words[index]!.id;
-		drafts = null;
+		draft = null;
 		setCurrentFrame(words[index].startFrame);
 	}
 	function stopDragSelection() {
@@ -405,7 +428,7 @@
 		if (!canCut) return;
 		const count = selected.length;
 		const retainedLockedCaptions = selectedCues.some(({ item }) => lockedTracks.has(item.trackId));
-		const result = applyTranscriptTargetRangeRemoval(buildTranscriptSelectionRanges(sourceWords));
+		const result = removeTranscriptWords(sourceWords);
 		if (!result.removedItemCount) return;
 		status = m.video_editor_transcript_cut_words({ count });
 		if (retainedLockedCaptions) status += ` ${m.video_editor_transcript_cut_locked_captions()}`;
@@ -434,43 +457,22 @@
 			});
 	}
 	function beginCorrection() {
-		drafts = Object.fromEntries(
-			selectedCues.map(({ item, cue }) => [
-				`${item.id}:${cue.id}`,
-				parseSubtitleCueText(cue.text).plainText
-			])
-		);
+		draft = selected.map((word) => word.text).join(' ');
 		void tick().then(() => panel.querySelector<HTMLTextAreaElement>('textarea')?.focus());
 	}
-	function saveCorrection() {
-		if (!drafts || !canCorrect) return;
-		const changes = drafts;
-		execute('EDIT_CUE', () =>
-			timelineStore._updateItems(
-				timelineStore.items
-					.filter((item) => selectedCues.some((entry) => entry.item.id === item.id))
-					.map((item) => ({
-						id: item.id,
-						patch: {
-							cues: item.cues?.map((cue) => {
-								const next = changes[`${item.id}:${cue.id}`];
-								if (next === undefined) return cue;
-								return {
-									...cue,
-									text: buildCueText(
-										next,
-										getCueFormatFlags(parseSubtitleCueText(cue.text)),
-										cue.text
-									),
-									words: correctedCueWords(cue, next)
-								};
-							})
-						}
-					}))
-			)
-		);
-		drafts = null;
-		onedit();
+	async function saveCorrection() {
+		if (draft === null || !draft.trim() || !canCorrect || correcting) return;
+		correcting = true;
+		try {
+			if (await correctTranscript(sourceWords, draft)) {
+				draft = null;
+				onedit();
+			}
+		} catch (error) {
+			status = toUserMessage(error, m.video_editor_transcript_correct_failed());
+		} finally {
+			correcting = false;
+		}
 	}
 	function addText() {
 		if (!canAddText) return;
@@ -659,9 +661,14 @@
 		</div>
 	{/if}
 	{#if !words.length}
-		<p class="py-8 text-center text-sm text-muted-foreground">
-			{m.video_editor_transcript_empty()}
-		</p>
+		<div class="flex flex-col items-center gap-2 py-8 text-center">
+			<p class="text-sm text-muted-foreground">{m.video_editor_transcript_empty()}</p>
+			{#if onimportcaptions}
+				<Button size="sm" variant="ghost" onclick={onimportcaptions}
+					>{m.video_editor_import_captions()}</Button
+				>
+			{/if}
+		</div>
 	{:else}
 		<p class="text-xs leading-relaxed text-muted-foreground">
 			{m.video_editor_transcript_read_help()}
@@ -693,14 +700,19 @@
 							{@const active = activeIndex === index}
 							{@const matched = matchedIndices.has(index)}
 							{#if showPauses && previous && previous.itemId === word.itemId && word.startFrame - previous.endFrame >= timelineStore.fps / 2}
+								{@const gapSeconds = (word.startFrame - previous.endFrame) / timelineStore.fps}
+								{@const untranscribed = (missingSpeechByMedia.get(word.source.mediaId) ?? []).some(
+									(range) => range.start < word.source.start && range.end > previous.source.end
+								)}
 								<span
-									class="mx-1 inline-block rounded bg-muted px-1.5 text-xs text-muted-foreground"
-									aria-label={m.video_editor_transcript_pause({
-										duration: ((word.startFrame - previous.endFrame) / timelineStore.fps).toFixed(1)
-									})}
-									>{m.video_editor_transcript_pause({
-										duration: ((word.startFrame - previous.endFrame) / timelineStore.fps).toFixed(1)
-									})}</span
+									class="mx-1 inline-block rounded px-1.5 text-xs {untranscribed
+										? 'bg-warning text-warning-foreground'
+										: 'bg-muted text-muted-foreground'}"
+									>{untranscribed
+										? m.video_editor_transcript_untranscribed_speech({
+												duration: gapSeconds.toFixed(1)
+											})
+										: m.video_editor_transcript_pause({ duration: gapSeconds.toFixed(1) })}</span
 								>
 							{/if}
 							<button
@@ -766,37 +778,32 @@
 				{m.video_editor_transcript_cut_unavailable()}
 			</p>{/if}
 	{/if}
-	{#if drafts}
+	{#if draft !== null}
 		<form
 			class="space-y-2 rounded-md border border-border p-3"
 			onsubmit={(event) => {
 				event.preventDefault();
-				saveCorrection();
+				void saveCorrection();
 			}}
 		>
 			<p class="text-xs text-muted-foreground">
 				{m.video_editor_transcript_correct_help()}
 			</p>
-			{#each selectedCues as { item, cue } (`${item.id}:${cue.id}`)}
-				<Textarea
-					aria-label={m.video_editor_transcript_line()}
-					class="min-h-20 text-sm"
-					bind:value={drafts[`${item.id}:${cue.id}`]}
-				/>
-			{/each}
+			<Textarea
+				aria-label={m.video_editor_transcript_line()}
+				class="min-h-20 text-sm"
+				bind:value={draft}
+			/>
 			<div class="flex flex-wrap gap-2">
-				<Button
-					type="submit"
-					size="sm"
-					disabled={Object.values(drafts).some((text) => !text.trim())}
+				<Button type="submit" size="sm" disabled={!draft.trim() || correcting}
 					>{m.video_editor_transcript_save_correction()}</Button
-				><Button size="sm" variant="ghost" onclick={() => (drafts = null)}
+				><Button size="sm" variant="ghost" onclick={() => (draft = null)}
 					>{m.common_cancel()}</Button
 				>
 			</div>
 		</form>
 	{/if}
-	{#if canCorrect && !drafts}<TranscriptCueDetails entries={selectedCues} {onedit} />{/if}
+	{#if canEditCues && draft === null}<TranscriptCueDetails entries={selectedCues} {onedit} />{/if}
 	<p class="text-xs text-muted-foreground" role="status">{status}</p>
 </div>
 

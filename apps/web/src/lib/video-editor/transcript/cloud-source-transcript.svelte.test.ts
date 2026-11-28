@@ -33,7 +33,7 @@ const media: MediaMetadata = {
 	hasAudio: true
 };
 const words = [{ text: 'Hello', startSeconds: 0.1, endSeconds: 0.6 }];
-const selection = { model: 'whisper-tiny', quantization: 'q8' } as const;
+const selection = { model: 'whisper-base', quantization: 'q8' } as const;
 
 afterEach(() => {
 	editorSession.stopAutosaveTimers();
@@ -169,7 +169,10 @@ it('isolates persisted transcripts by account and Workspace and keeps local fold
 			'New scope'
 		);
 		expect(transcribe).toHaveBeenCalledTimes(1);
-		expect(await service.hydrateSourceTranscript(media.id)).toBeNull();
+		// The clip's pass belongs to this Workspace's transcript of the media, not the other one.
+		expect(
+			(await service.hydrateSourceTranscript(media.id))?.words.map((word) => word.text)
+		).toEqual(['New scope']);
 		activeWorkspace = workspace;
 		expect((await service.hydrateSourceTranscript(media.id))?.words).toEqual(words);
 		expect(

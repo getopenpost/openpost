@@ -26,11 +26,29 @@ import type {
 import {
 	addGeneratedSubtitleItem,
 	captureTranscriptionSource,
+	resyncTranscriptCaptions,
 	transcribeSource,
 	type GeneratedCaptionCanvas,
 	type TranscriptionSourceSnapshot
 } from './transcribe-action';
 import { isTranscriptionOutOfMemoryError } from './transcription-errors';
+import { DEFAULT_TRANSCRIPTION_MODEL } from './engine/models';
+import { analyzeAudioBlob } from '@openpost/editor-shared/audio';
+import type { SourceRange } from '../timeline/source-range';
+import {
+	coversWindow,
+	intersectSourceRanges,
+	mergeSourceRanges,
+	mergeTranscriptWindow,
+	normalizeTranscriptWords,
+	subtractSourceRanges
+} from './source-transcript-model';
+import {
+	speechInWindow,
+	storedTranscriptCoverage,
+	transcriptCoverage,
+	type TranscriptCoverage
+} from './speech-coverage';
 import { editorSession } from '../editor.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 
@@ -50,6 +68,8 @@ export interface TranscriptionJobView {
 export interface TranscriptionResult {
 	sourceItemId: string;
 	subtitleItemId: string;
+	/** How much detected speech has words. Null when the audio could not be analyzed. */
+	coverage: TranscriptCoverage | null;
 }
 
 export interface TranscriptionServiceDependencies {
@@ -60,6 +80,23 @@ export interface TranscriptionServiceDependencies {
 	deleteSourceTranscript: typeof deleteSourceTranscript;
 	getCanvas?: () => GeneratedCaptionCanvas;
 	getStorage?: () => SourceTranscriptStorage;
+	/** Quiet ranges of the media's audio signal, in source seconds. */
+	detectQuietRanges?: (file: Blob, signal: AbortSignal) => Promise<SourceRange[]>;
+}
+
+/** Audio-level analysis shared with cleanup: quiet means below speech level for 0.4 s or more. */
+function detectQuietRanges(file: Blob, signal: AbortSignal): Promise<SourceRange[]> {
+	return analyzeAudioBlob(file, {
+		mode: 'signal',
+		autoThresholds: true,
+		minSilenceMs: 400,
+		minAudioMs: 80,
+		paddingStartMs: 0,
+		paddingEndMs: 0,
+		smoothingMs: 50,
+		windowMs: 20,
+		signal
+	});
 }
 
 interface TranscriptionTarget {
@@ -110,7 +147,8 @@ const DEFAULT_DEPENDENCIES: TranscriptionServiceDependencies = {
 	getCanvas: () => ({
 		width: sequenceStore.activeWidth ?? editorSession.project?.metadata.width ?? 1920,
 		height: sequenceStore.activeHeight ?? editorSession.project?.metadata.height ?? 1080
-	})
+	}),
+	detectQuietRanges
 };
 
 function requestKey(
@@ -169,6 +207,7 @@ export class TranscriptionService {
 	private active: QueuedTranscriptionJob | null = null;
 	private storage: SourceTranscriptStorage | null = null;
 	private failures = $state<Record<string, string>>({});
+	private coverageByItem = $state<Record<string, TranscriptCoverage>>({});
 	private resetting = false;
 	private resetGeneration = 0;
 	private state = $state<Record<string, TranscriptionJobView>>({});
@@ -190,6 +229,62 @@ export class TranscriptionService {
 
 	errorForItem(itemId: string): string | undefined {
 		return this.failures[itemId];
+	}
+
+	/** The last transcription of this clip, when detected speech is missing from its text. */
+	incompleteCoverageForItem(itemId: string): TranscriptCoverage | undefined {
+		return this.coverageByItem[itemId];
+	}
+
+	/** Words of a media file's stored transcript, once loaded. Reactive. */
+	storedTranscript(mediaId: string): SourceTranscript | undefined {
+		const state = this.sourceTranscriptState[mediaId];
+		return state?.status === 'ready' ? state.transcript : undefined;
+	}
+
+	/** Coverage of the whole stored transcript of a media file, or null when unknown. */
+	mediaCoverage(mediaId: string): TranscriptCoverage | null {
+		const transcript = this.storedTranscript(mediaId);
+		const media = mediaPool.get(mediaId);
+		if (!transcript || !media) return null;
+		return storedTranscriptCoverage(transcript, { start: 0, end: Math.max(0, media.duration) });
+	}
+
+	/**
+	 * Replace a media file's words after a text correction. A transcript rebuilt from captions
+	 * passes the caption windows it covers; a stored transcript keeps its own.
+	 */
+	async saveCorrectedWords(
+		mediaId: string,
+		words: TranscriptWord[],
+		derivedCoverage: SourceRange[] = []
+	): Promise<SourceTranscript> {
+		const media = mediaPool.get(mediaId);
+		if (!media) throw new UserFacingError(m.video_editor_transcribe_select_media());
+		const storage = this.captureStorage();
+		const generation = this.resetGeneration;
+		const current = this.storedTranscript(mediaId) ?? (await this.loadSourceTranscript(media));
+		const transcript = await this.dependencies.saveSourceTranscript({
+			media,
+			selection: current
+				? {
+						model: current.model,
+						language: current.language,
+						quantization: current.quantization
+					}
+				: { model: DEFAULT_TRANSCRIPTION_MODEL, quantization: 'hybrid' },
+			resolvedModel: current?.resolvedModel ?? DEFAULT_TRANSCRIPTION_MODEL,
+			words,
+			coveredRanges: current
+				? (current.coveredRanges ?? [{ start: 0, end: Math.max(0, media.duration) }])
+				: derivedCoverage,
+			speechRanges: current?.speechRanges,
+			createdAt: current?.createdAt,
+			storage
+		});
+		if (generation === this.resetGeneration)
+			this.sourceTranscriptState[mediaId] = { status: 'ready', transcript };
+		return transcript;
 	}
 
 	queuePosition(viewId: string): number | null {
@@ -242,6 +337,7 @@ export class TranscriptionService {
 		}
 
 		delete this.failures[itemId];
+		delete this.coverageByItem[itemId];
 		const generation = this.resetGeneration;
 		const promise = this.enqueueAfterSourceCheck(item, media, source, selection, key, generation);
 		this.pendingClipEnqueues.set(itemId, { requestKey: key, promise });
@@ -350,6 +446,7 @@ export class TranscriptionService {
 
 	reset(): void {
 		this.failures = {};
+		this.coverageByItem = {};
 		this.resetting = true;
 		this.resetGeneration += 1;
 		for (const job of [...this.pending])
@@ -375,10 +472,12 @@ export class TranscriptionService {
 	): Promise<TranscriptionResult> {
 		const transcript = await this.loadSourceTranscript(media);
 		if (generation !== this.resetGeneration) throw abortError('Transcription cancelled');
+		const window = { start: source.sourceStartSeconds, end: source.sourceEndSeconds };
 		if (
 			transcript &&
 			sourceTranscriptMatchesMedia(transcript, media) &&
-			sourceTranscriptMatchesSelection(transcript, selection)
+			sourceTranscriptMatchesSelection(transcript, selection) &&
+			coversWindow(transcript.coveredRanges ?? [{ start: 0, end: Infinity }], window)
 		) {
 			const words = sourceWordsForWindow(
 				transcript.words,
@@ -391,7 +490,9 @@ export class TranscriptionService {
 				source,
 				this.dependencies.getCanvas?.()
 			);
-			return { sourceItemId: item.id, subtitleItemId };
+			const coverage = storedTranscriptCoverage(transcript, window);
+			this.recordCoverage(item.id, coverage);
+			return { sourceItemId: item.id, subtitleItemId, coverage };
 		}
 		return this.enqueueUncached(item, media, source, selection, key);
 	}
@@ -671,7 +772,20 @@ export class TranscriptionService {
 				words = await run('whisper-small');
 			}
 			if (job.controller.signal.aborted) throw abortError('Transcription cancelled');
-			await this.finishJob(job, undefined, words);
+			const window = { start: job.sourceStartSeconds, end: job.sourceEndSeconds };
+			let speech: SourceRange[] | null = null;
+			try {
+				const quiet = await (this.dependencies.detectQuietRanges ?? detectQuietRanges)(
+					file,
+					job.controller.signal
+				);
+				speech = speechInWindow(window, quiet);
+			} catch (error) {
+				// Coverage is a check, not a step the transcript depends on.
+				if (isAbortError(error)) throw error;
+			}
+			if (job.controller.signal.aborted) throw abortError('Transcription cancelled');
+			await this.finishJob(job, undefined, normalizeTranscriptWords(words), speech);
 		} catch (error) {
 			await this.finishJob(job, error instanceof Error ? error : new Error(String(error)));
 		}
@@ -728,55 +842,66 @@ export class TranscriptionService {
 	private async finishJob(
 		job: QueuedTranscriptionJob,
 		error?: Error,
-		words?: TranscriptWord[]
+		windowWords?: TranscriptWord[],
+		speech: SourceRange[] | null = null
 	): Promise<void> {
 		if (this.jobsByRequestKey.get(job.requestKey)?.id !== job.id) return;
 		this.jobsByRequestKey.delete(job.requestKey);
 		let resultError = error;
 		let sourceTranscript: SourceTranscript | undefined;
-		if (!resultError && (!words || words.length === 0)) {
+		if (!resultError && (!windowWords || windowWords.length === 0)) {
 			resultError = new UserFacingError(m.video_editor_transcribe_no_result());
 		}
-		if (!resultError && words && job.sourceTarget) {
+		const window = { start: job.sourceStartSeconds, end: job.sourceEndSeconds };
+		// Engines time words from the start of the decoded window; transcripts use media time.
+		const words = (windowWords ?? []).map((word) => ({
+			...word,
+			startSeconds: word.startSeconds + window.start,
+			endSeconds: word.endSeconds + window.start
+		}));
+		let mediaWords = words;
+		if (!resultError) {
 			try {
-				const generation = this.resetGeneration;
-				sourceTranscript = await this.dependencies.saveSourceTranscript({
-					media: job.media,
-					selection: job.selection,
-					resolvedModel: job.fallback?.model ?? job.selection.model,
-					words,
-					storage: job.storage,
-					signal: job.controller.signal
-				});
-				if (generation !== this.resetGeneration || job.controller.signal.aborted)
-					throw abortError('Transcription cancelled');
-				this.sourceTranscriptState[job.media.id] = {
-					status: 'ready',
-					transcript: sourceTranscript
-				};
+				sourceTranscript = await this.saveWindow(job, window, words, speech);
+				mediaWords = sourceTranscript.words;
 			} catch (saveError) {
-				resultError = saveError instanceof Error ? saveError : new Error(String(saveError));
+				// The source transcript is the result of a media job. A clip job still gets its
+				// captions from this pass when the transcript store is unavailable.
+				if (job.sourceTarget || isAbortError(saveError)) {
+					resultError = saveError instanceof Error ? saveError : new Error(String(saveError));
+				}
 			}
 		}
 		for (const target of [...job.targets.values()]) {
-			if (resultError || !words) {
-				this.settleTarget(
-					job,
-					target,
-					resultError ?? new UserFacingError(m.video_editor_transcribe_no_result())
-				);
+			if (resultError) {
+				this.settleTarget(job, target, resultError);
 				continue;
 			}
 			try {
+				const targetWindow = {
+					start: target.source.sourceStartSeconds,
+					end: target.source.sourceEndSeconds
+				};
 				const subtitleItemId = addGeneratedSubtitleItem(
 					target.item.id,
-					words,
+					sourceWordsForWindow(mediaWords, targetWindow.start, targetWindow.end),
 					target.source,
 					this.dependencies.getCanvas?.()
 				);
+				const coverage = speech
+					? transcriptCoverage({
+							speechRanges: intersectSourceRanges(speech, [targetWindow]),
+							wordRanges: words.map((word) => ({
+								start: word.startSeconds,
+								end: word.endSeconds
+							}))
+						})
+					: null;
+				this.recordCoverage(target.item.id, coverage);
 				this.settleTarget(job, target, undefined, {
 					sourceItemId: target.item.id,
-					subtitleItemId
+					subtitleItemId,
+					coverage
 				});
 			} catch (targetError) {
 				this.settleTarget(
@@ -787,10 +912,62 @@ export class TranscriptionService {
 			}
 		}
 		if (job.sourceTarget) {
+			// Caption layers of this media derive from its transcript; rebuild them from the new pass.
+			if (sourceTranscript && !resultError && !this.resetting)
+				resyncTranscriptCaptions(job.media.id, sourceTranscript.words);
 			this.settleSourceTarget(job, job.sourceTarget, resultError, sourceTranscript);
 		}
 		if (this.active?.id === job.id) this.active = null;
 		if (!this.resetting) void this.drain();
+	}
+
+	/** Merge one transcribed window into the media's stored transcript. */
+	private async saveWindow(
+		job: QueuedTranscriptionJob,
+		window: SourceRange,
+		words: TranscriptWord[],
+		speech: SourceRange[] | null
+	): Promise<SourceTranscript> {
+		const generation = this.resetGeneration;
+		const stored = await this.dependencies.getSourceTranscript(job.media.id, job.storage);
+		const existing = stored && sourceTranscriptMatchesMedia(stored, job.media) ? stored : null;
+		const merged = mergeTranscriptWindow(
+			{
+				words: existing?.words ?? [],
+				coveredRanges: existing
+					? (existing.coveredRanges ?? [{ start: 0, end: Math.max(0, job.media.duration) }])
+					: []
+			},
+			window,
+			words
+		);
+		const otherSpeech = existing?.speechRanges
+			? subtractSourceRanges(existing.speechRanges, [window])
+			: undefined;
+		const speechRanges =
+			speech || otherSpeech
+				? mergeSourceRanges([...(otherSpeech ?? []), ...(speech ?? [])])
+				: undefined;
+		const transcript = await this.dependencies.saveSourceTranscript({
+			media: job.media,
+			selection: job.selection,
+			resolvedModel: job.fallback?.model ?? job.selection.model,
+			words: merged.words,
+			coveredRanges: merged.coveredRanges,
+			speechRanges,
+			createdAt: existing?.createdAt,
+			storage: job.storage,
+			signal: job.controller.signal
+		});
+		if (generation !== this.resetGeneration || job.controller.signal.aborted)
+			throw abortError('Transcription cancelled');
+		this.sourceTranscriptState[job.media.id] = { status: 'ready', transcript };
+		return transcript;
+	}
+
+	private recordCoverage(itemId: string, coverage: TranscriptCoverage | null): void {
+		if (coverage && !coverage.complete) this.coverageByItem[itemId] = coverage;
+		else delete this.coverageByItem[itemId];
 	}
 
 	private settleSourceTarget(

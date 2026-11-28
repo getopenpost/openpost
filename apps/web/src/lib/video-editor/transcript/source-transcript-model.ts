@@ -1,0 +1,298 @@
+/**
+ * The transcript belongs to source media. Words are stored per media file in source seconds
+ * (`workspace-fs/source-transcripts.ts`) and mapped through each clip's trim, speed and direction
+ * to timeline frames here. Every transcript consumer (the transcript view, edit-by-text cuts,
+ * cleanup, caption generation and agents) reads words through `timelineTranscriptWords`, so a
+ * project without captions still edits by text, and deleting captions never loses the text.
+ *
+ * Pure functions only: the reactive facade is `timeline-transcript.svelte.ts`.
+ */
+import type { TimelineItem } from '../project/types';
+import type { SourceRange } from '../timeline/source-range';
+import {
+	getItemSourceSpanSeconds,
+	sourceSecondsToTimelineFrame
+} from '../timeline/utils/media-item-frames';
+import {
+	captionFramesToSourceRange,
+	resolveTranscriptCaptionTiming
+} from './caption-source-mapping';
+import type { TranscriptWord } from './cues';
+
+/** One transcript word placed on the timeline through the clip that plays it. */
+export interface TranscriptSourceWord {
+	/** Stable for the same clip and source word while neither changes. */
+	id: string;
+	mediaId: string;
+	/** The audio or video clip whose trim maps this word to the timeline. */
+	sourceItemId: string;
+	text: string;
+	/** Source-media seconds. */
+	start: number;
+	end: number;
+	timelineStartFrame: number;
+	timelineEndFrame: number;
+}
+
+/** Media id to its words in source seconds, sorted by start. */
+export type SourceWordsByMedia = ReadonlyMap<string, readonly TranscriptWord[]>;
+
+const MERGE_EPSILON_SECONDS = 1e-6;
+
+/** Whisper emits words with a leading space. Stored text is trimmed and never empty. */
+export function normalizeTranscriptWords(words: readonly TranscriptWord[]): TranscriptWord[] {
+	return words
+		.map((word) => ({ ...word, text: word.text.replace(/\s+/g, ' ').trim() }))
+		.filter(
+			(word) =>
+				word.text &&
+				Number.isFinite(word.startSeconds) &&
+				Number.isFinite(word.endSeconds) &&
+				word.endSeconds > word.startSeconds
+		)
+		.toSorted((left, right) => left.startSeconds - right.startSeconds);
+}
+
+export function mergeSourceRanges(ranges: readonly SourceRange[], joinGap = 0): SourceRange[] {
+	const merged: SourceRange[] = [];
+	for (const range of ranges.toSorted((left, right) => left.start - right.start)) {
+		if (!(range.end > range.start)) continue;
+		const previous = merged.at(-1);
+		if (previous && range.start <= previous.end + joinGap)
+			previous.end = Math.max(previous.end, range.end);
+		else merged.push({ start: range.start, end: range.end });
+	}
+	return merged;
+}
+
+/** Parts of `ranges` not covered by `remove`. Both inputs may be unsorted. */
+export function subtractSourceRanges(
+	ranges: readonly SourceRange[],
+	remove: readonly SourceRange[]
+): SourceRange[] {
+	const cuts = mergeSourceRanges(remove);
+	const result: SourceRange[] = [];
+	for (const range of mergeSourceRanges(ranges)) {
+		let cursor = range.start;
+		for (const cut of cuts) {
+			if (cut.end <= cursor || cut.start >= range.end) continue;
+			if (cut.start > cursor) result.push({ start: cursor, end: cut.start });
+			cursor = Math.max(cursor, cut.end);
+		}
+		if (range.end > cursor) result.push({ start: cursor, end: range.end });
+	}
+	return result;
+}
+
+export function intersectSourceRanges(
+	left: readonly SourceRange[],
+	right: readonly SourceRange[]
+): SourceRange[] {
+	const a = mergeSourceRanges(left);
+	const b = mergeSourceRanges(right);
+	const result: SourceRange[] = [];
+	let i = 0;
+	let j = 0;
+	while (i < a.length && j < b.length) {
+		const start = Math.max(a[i]!.start, b[j]!.start);
+		const end = Math.min(a[i]!.end, b[j]!.end);
+		if (end > start) result.push({ start, end });
+		if (a[i]!.end < b[j]!.end) i += 1;
+		else j += 1;
+	}
+	return result;
+}
+
+export function totalSeconds(ranges: readonly SourceRange[]): number {
+	return mergeSourceRanges(ranges).reduce((sum, range) => sum + range.end - range.start, 0);
+}
+
+/** Whether every part of `window` was transcribed. */
+export function coversWindow(covered: readonly SourceRange[], window: SourceRange): boolean {
+	return (
+		subtractSourceRanges([window], covered).reduce(
+			(sum, range) => sum + range.end - range.start,
+			0
+		) <= MERGE_EPSILON_SECONDS
+	);
+}
+
+export interface MergedTranscript {
+	words: TranscriptWord[];
+	coveredRanges: SourceRange[];
+}
+
+/**
+ * Replace the words inside a freshly transcribed window and keep the rest of the media's
+ * transcript. A word straddling the window edge belongs to the new pass.
+ */
+export function mergeTranscriptWindow(
+	existing: { words: readonly TranscriptWord[]; coveredRanges: readonly SourceRange[] },
+	window: SourceRange,
+	words: readonly TranscriptWord[]
+): MergedTranscript {
+	const kept = existing.words.filter(
+		(word) => word.endSeconds <= window.start || word.startSeconds >= window.end
+	);
+	return {
+		words: normalizeTranscriptWords([...kept, ...words]),
+		coveredRanges: mergeSourceRanges([...existing.coveredRanges, window], MERGE_EPSILON_SECONDS)
+	};
+}
+
+function isTranscribableClip(item: TimelineItem): boolean {
+	return (item.type === 'video' || item.type === 'audio') && Boolean(item.mediaId);
+}
+
+/**
+ * Words of every clip in scope, in timeline order. Linked video and audio halves of the same
+ * recording produce each word once, through the first of them. `scope` holds clip ids; caption
+ * items in scope select their source clip.
+ */
+export function timelineTranscriptWords(
+	items: readonly TimelineItem[],
+	wordsByMedia: SourceWordsByMedia,
+	timelineFps: number,
+	scope?: readonly string[]
+): TranscriptSourceWord[] {
+	const scoped = scope ? scopeClipIds(items, scope) : null;
+	const seen = new Set<string>();
+	const words: TranscriptSourceWord[] = [];
+	for (const item of items) {
+		if (!isTranscribableClip(item) || (scoped && !scoped.has(item.id))) continue;
+		const mediaWords = wordsByMedia.get(item.mediaId!);
+		const span = getItemSourceSpanSeconds(item, timelineFps);
+		if (!mediaWords?.length || !span) continue;
+		for (const word of mediaWords) {
+			const start = Math.max(span.start, word.startSeconds);
+			const end = Math.min(span.end, word.endSeconds);
+			if (end <= start) continue;
+			const first = sourceSecondsToTimelineFrame(item, start, timelineFps);
+			const second = sourceSecondsToTimelineFrame(item, end, timelineFps);
+			const timelineStartFrame = Math.max(item.from, Math.min(first, second));
+			const timelineEndFrame = Math.min(
+				item.from + item.durationInFrames,
+				Math.max(timelineStartFrame + 1, Math.max(first, second))
+			);
+			if (timelineEndFrame <= timelineStartFrame) continue;
+			const key = `${item.mediaId}:${timelineStartFrame}:${timelineEndFrame}:${word.text}`;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			words.push({
+				id: `${item.id}:${Math.round(word.startSeconds * 1000)}`,
+				mediaId: item.mediaId!,
+				sourceItemId: item.id,
+				text: word.text,
+				start,
+				end,
+				timelineStartFrame,
+				timelineEndFrame
+			});
+		}
+	}
+	return words.toSorted(
+		(left, right) =>
+			left.timelineStartFrame - right.timelineStartFrame ||
+			left.timelineEndFrame - right.timelineEndFrame ||
+			left.start - right.start
+	);
+}
+
+function scopeClipIds(items: readonly TimelineItem[], scope: readonly string[]): Set<string> {
+	const requested = new Set(scope);
+	const result = new Set<string>();
+	for (const item of items) {
+		if (!requested.has(item.id)) continue;
+		result.add(
+			item.type === 'subtitle' && item.captionSource?.type === 'transcript'
+				? item.captionSource.clipId
+				: item.id
+		);
+	}
+	return result;
+}
+
+/**
+ * Words for media that has no stored transcript, rebuilt from its transcript caption items.
+ * Projects made before transcripts belonged to source media, and cloud projects opened on
+ * another device, keep editing by text this way.
+ */
+export function captionDerivedSourceWords(
+	items: readonly TimelineItem[],
+	timelineFps: number
+): Map<string, TranscriptWord[]> {
+	const byMedia = new Map<string, TranscriptWord[]>();
+	const byId = new Map(items.map((item) => [item.id, item]));
+	for (const caption of items) {
+		const source = caption.captionSource;
+		if (caption.type !== 'subtitle' || source?.type !== 'transcript' || !source.mediaId) continue;
+		const clip =
+			byId.get(source.clipId) ?? items.find((item) => item.originId === source.clipId) ?? null;
+		const timing = resolveTranscriptCaptionTiming(source, clip, timelineFps);
+		const words = byMedia.get(source.mediaId) ?? [];
+		for (const cue of caption.cues ?? []) {
+			for (const word of cue.words ?? []) {
+				const range = captionFramesToSourceRange(
+					word.startFrame,
+					word.endFrame,
+					timing,
+					timelineFps
+				);
+				words.push({ text: word.text, startSeconds: range.start, endSeconds: range.end });
+			}
+		}
+		byMedia.set(source.mediaId, words);
+	}
+	for (const [mediaId, words] of byMedia) {
+		const seen = new Set<string>();
+		byMedia.set(
+			mediaId,
+			normalizeTranscriptWords(words).filter((word) => {
+				const key = `${word.startSeconds.toFixed(3)}:${word.text}`;
+				if (seen.has(key)) return false;
+				seen.add(key);
+				return true;
+			})
+		);
+	}
+	return byMedia;
+}
+
+/**
+ * Replace the selected words with corrected text. Timing survives when the word count is
+ * unchanged; otherwise the new words share the selected span evenly. Media is never cut.
+ */
+export function correctSourceWords(
+	words: readonly TranscriptWord[],
+	selection: SourceRange,
+	text: string
+): TranscriptWord[] {
+	const inside = (word: TranscriptWord) =>
+		word.startSeconds < selection.end - MERGE_EPSILON_SECONDS &&
+		word.endSeconds > selection.start + MERGE_EPSILON_SECONDS;
+	const selected = words.filter(inside);
+	if (selected.length === 0) return [...words];
+	const tokens = text.trim() ? text.trim().split(/\s+/) : [];
+	const start = Math.min(...selected.map((word) => word.startSeconds));
+	const end = Math.max(...selected.map((word) => word.endSeconds));
+	const replacement =
+		tokens.length === selected.length
+			? selected.map((word, index) => ({ ...word, text: tokens[index]! }))
+			: tokens.map((token, index) => ({
+					text: token,
+					startSeconds: start + ((end - start) * index) / tokens.length,
+					endSeconds: start + ((end - start) * (index + 1)) / tokens.length
+				}));
+	return normalizeTranscriptWords([...words.filter((word) => !inside(word)), ...replacement]);
+}
+
+/** Source ranges the words of one media occupy, merged across short joins. */
+export function transcriptSpeechRanges(
+	words: readonly TranscriptWord[],
+	joinGapSeconds = 0.04
+): SourceRange[] {
+	return mergeSourceRanges(
+		words.map((word) => ({ start: word.startSeconds, end: word.endSeconds })),
+		joinGapSeconds
+	);
+}

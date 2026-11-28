@@ -9,6 +9,7 @@
  * Adapted from FreeCut (MIT) media-library import, trimmed to v1.
  */
 
+import { CAPTION_FILE_EXTENSIONS, captionFileFormat } from '../transcript/srt';
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { requireWorkspaceRoot } from '@openpost/editor-shared/workspace';
 import { writeBlob, writeJsonAtomic } from '@openpost/editor-shared/workspace';
@@ -57,6 +58,8 @@ export interface ImportOptions {
 	attribution?: MediaAttribution;
 	tags?: string[];
 	onUnsupportedAudio?: (request: UnsupportedAudioImportRequest) => Promise<'import' | 'cancel'>;
+	/** SRT and WebVTT files are captions, not media: the picker hands them here instead. */
+	onCaptionFile?: (file: File) => Promise<void>;
 }
 
 export interface UnsupportedAudioImportRequest {
@@ -598,7 +601,8 @@ export async function importFromPicker(options: ImportOptions): Promise<string[]
 					'audio/*': ['.mp3', '.wav', '.m4a', '.aac', '.ogg'],
 					'image/*': ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'],
 					'application/json': ['.json'],
-					'application/zip': ['.lottie']
+					'application/zip': ['.lottie'],
+					...(options.onCaptionFile && { 'text/plain': [...CAPTION_FILE_EXTENSIONS] })
 				}
 			}
 		]
@@ -606,6 +610,10 @@ export async function importFromPicker(options: ImportOptions): Promise<string[]
 	if (!handles || handles.length === 0) return [];
 	const ids: string[] = [];
 	for (const handle of handles) {
+		if (options.onCaptionFile && captionFileFormat(handle.name)) {
+			await options.onCaptionFile(await handle.getFile());
+			continue;
+		}
 		try {
 			ids.push(await importFile(handle, options));
 		} catch (error) {

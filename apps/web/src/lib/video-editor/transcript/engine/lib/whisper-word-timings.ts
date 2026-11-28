@@ -68,7 +68,7 @@ export function resolveWhisperWordTimings(
 
 		previousEnd = end;
 		const word: EngineTranscriptWord = {
-			text: rawWord.text,
+			text: rawWord.text.trim(),
 			start: start + chunkTimestamp,
 			end: end + chunkTimestamp
 		};

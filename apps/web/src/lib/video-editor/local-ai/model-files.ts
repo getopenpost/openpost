@@ -1,4 +1,4 @@
-export const ONNX_MODEL_CACHE_NAME = 'openpost-onnx-models-v1';
+import { ONNX_MODEL_CACHE_NAME } from './model-manifest';
 
 type ProgressCallback = (received: number, total: number, fromCache: boolean) => void;
 

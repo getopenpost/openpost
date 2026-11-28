@@ -16,7 +16,7 @@ function browserStorage(): TtsPreferenceStorage | null {
 }
 
 function isLocalTtsEngine(value: string | null): value is LocalTtsEngine {
-	return value === 'kokoro' || value === 'moss' || value === 'supertonic';
+	return value === 'kokoro' || value === 'supertonic';
 }
 
 export function getStoredLocalTtsEngine(

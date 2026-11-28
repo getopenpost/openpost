@@ -1,5 +1,3 @@
-import type { UpscaleVariant } from './upscale-variant';
-
 /**
  * Upscaling renders a new video from an existing one: same duration, same frame rate, twice the
  * width and height, with the extra pixels reconstructed by Anime4K. The result is imported into
@@ -29,7 +27,6 @@ export function upscaleTmpPath(jobId: string): string {
 }
 
 export interface UpscaleResult {
-	variant: UpscaleVariant;
 	width: number;
 	height: number;
 	sourceWidth: number;

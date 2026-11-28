@@ -1,8 +1,4 @@
-import type {
-	AiCaptionsCaptionSource,
-	TimelineItem,
-	TranscriptCaptionSource
-} from '../project/types';
+import type { TimelineItem, TranscriptCaptionSource } from '../project/types';
 import type { SourceRange } from '../timeline/source-range';
 
 export interface ResolvedTranscriptCaptionTiming {
@@ -17,15 +13,22 @@ export interface CaptionFrameRange {
 	end: number;
 }
 
+/** A direct cue edit detaches a transcript caption layer so later transcript changes keep it. */
+export function detachedCaptionPatch(
+	item: TimelineItem
+): Pick<TimelineItem, 'captionSource'> | null {
+	return item.captionSource?.type === 'transcript' && !item.captionSource.detached
+		? { captionSource: { ...item.captionSource, detached: true } }
+		: null;
+}
+
 /** Generated cues use clip-local frames; imported subtitle files use sequence frames. */
 export function captionTimelineOffset(item: TimelineItem): number {
-	return item.captionSource?.type === 'transcript' || item.captionSource?.type === 'ai-captions'
-		? item.from
-		: 0;
+	return item.captionSource?.type === 'transcript' ? item.from : 0;
 }
 
 export function resolveTranscriptCaptionTiming(
-	source: TranscriptCaptionSource | AiCaptionsCaptionSource,
+	source: TranscriptCaptionSource,
 	sourceItem: TimelineItem | null | undefined,
 	timelineFps: number
 ): ResolvedTranscriptCaptionTiming {

@@ -64,7 +64,8 @@ import { transcriptionService } from '$lib/video-editor/transcript/transcription
 import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
 import { addEffect, updateEffect, removeEffect } from '$lib/video-editor/timeline/actions/effects';
 import { EFFECT_DEFINITIONS, type CssFilterType } from '$lib/video-editor/effects/types';
-import { addSubtitleItemFromSrt } from '$lib/video-editor/transcript/captions';
+import { importCaptionFile } from '$lib/video-editor/transcript/caption-files';
+import { detachedCaptionPatch } from '$lib/video-editor/transcript/caption-source-mapping';
 import { renderVideoExport } from '$lib/video-editor/media/render-execution';
 import { sendToOpenPost } from '$lib/video-editor/send-to-openpost';
 import { cancelEditorExport, editorExportStatus, startEditorExport } from './export-jobs';
@@ -658,7 +659,7 @@ function applyAction(action: AgentAction): string[] {
 			const content = exactString(valueObject(action).srt, 'srt');
 			if (content.length > 16_000) invalid('srt must be at most 16000 characters');
 			try {
-				return [addSubtitleItemFromSrt(content)];
+				return [importCaptionFile(content)];
 			} catch (error) {
 				return invalid(error instanceof Error ? error.message : 'Could not import captions');
 			}
@@ -675,6 +676,7 @@ function applyAction(action: AgentAction): string[] {
 			if (cue.text === text) return [id, cueID];
 			if (
 				!updateItemProperties(id, {
+					...detachedCaptionPatch(current),
 					cues: current.cues.map((cue) => (cue.id === cueID ? { ...cue, text } : cue))
 				})
 			)

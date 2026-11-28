@@ -17,7 +17,6 @@
 	import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions.svelte';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
-	import { aiCaptionService } from '$lib/video-editor/transcript/ai-caption-service.svelte';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import EditInspectorTabs from '../edit-inspector-tabs.svelte';
 	import { resolveEditInspectorTabs } from '../edit-inspector-tabs';
@@ -66,7 +65,6 @@
 	const activeTab = $derived(
 		tabs.includes(shell.editInspectorTab) ? shell.editInspectorTab : (tabs[0] ?? 'properties')
 	);
-	const aiCaptionJob = $derived(itemId ? aiCaptionService.jobForItem(itemId) : undefined);
 	const heading = $derived.by(() => {
 		if (editorSelection.transitionId) return m.video_editor_transition();
 		if (editorSelection.itemIds.length > 1)
@@ -273,23 +271,7 @@
 			{/await}
 		{:else if itemId && activeTab === 'transcript' && isMedia}
 			<SelectedTranscriptionControls />
-			<div class="mt-1">
-				{#await import('../ai-caption-controls.svelte') then { default: AiCaptionControls }}
-					<AiCaptionControls
-						canGenerate={isMedia}
-						busy={aiCaptionJob !== undefined}
-						status={aiCaptionJob?.status}
-						queuePosition={aiCaptionJob ? aiCaptionService.queuePosition(aiCaptionJob.id) : null}
-						queueTotal={aiCaptionService.jobs.length}
-						progress={aiCaptionJob?.progress ?? null}
-						error={tasks.aiCaptionError}
-						onstart={() => shell.run('clip.aiCaptions')}
-						oncancel={() => {
-							if (itemId) aiCaptionService.cancelForItem(itemId);
-						}}
-					/>
-				{/await}
-			</div>
+			<div class="mt-1"></div>
 			<div class="mt-1">
 				{#await import('../transcript-panel.svelte') then { default: TranscriptPanel }}
 					<TranscriptPanel

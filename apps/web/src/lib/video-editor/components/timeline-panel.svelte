@@ -253,7 +253,6 @@
 	import TimelineNavigator from './timeline-navigator.svelte';
 	import AudioMixerPanel from './audio-mixer-panel.svelte';
 	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
-	import BeatDetectionPanel from '$lib/video-editor/audio/beat-detection/beat-detection-panel.svelte';
 	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
 	import BentoLayoutDialog from './bento-layout-dialog.svelte';
 	import ClearKeyframesDialog from './clear-keyframes-dialog.svelte';
@@ -290,7 +289,6 @@
 		freezeFramePending = false,
 		sceneScanPending = false,
 		transcriptionPendingItemIds = [],
-		aiCaptionPendingItemIds = [],
 		canvasWidth = 1920,
 		canvasHeight = 1080,
 		projectId = null,
@@ -306,7 +304,6 @@
 		freezeFramePending?: boolean;
 		sceneScanPending?: boolean;
 		transcriptionPendingItemIds?: readonly string[];
-		aiCaptionPendingItemIds?: readonly string[];
 		canvasWidth?: number;
 		canvasHeight?: number;
 		projectId?: string | null;
@@ -365,7 +362,6 @@
 	let clearKeyframesDialogOpen = $state(false);
 	let mixerOpen = $state(false);
 	let mixerHeight = $state(editorSettings.audioMixerHeight);
-	let beatPanelOpen = $state(false);
 	let keyframesOpen = $state(false);
 	let keyframesPanel = $state<{
 		addKeyframeAtPlayhead: (property: KeyframeProperty) => void;
@@ -414,15 +410,7 @@
 
 	function toggleMixer(): void {
 		mixerOpen = !mixerOpen;
-		if (mixerOpen) beatPanelOpen = false;
 		onmixerlayoutchange(mixerOpen, mixerHeight);
-	}
-
-	function toggleBeatPanel(): void {
-		beatPanelOpen = !beatPanelOpen;
-		if (!beatPanelOpen || !mixerOpen) return;
-		mixerOpen = false;
-		onmixerlayoutchange(false, mixerHeight);
 	}
 
 	function resizeMixer(value: number): void {
@@ -3500,18 +3488,6 @@
 				variant="ghost"
 				size="icon"
 				class="size-7 rounded data-[active=true]:bg-[var(--video-editor-selection)] data-[active=true]:text-[var(--video-editor-selection-text)]"
-				data-active={beatPanelOpen}
-				aria-pressed={beatPanelOpen}
-				aria-label={m.video_editor_beat_panel_title()}
-				title={m.video_editor_beat_panel_title()}
-				onclick={toggleBeatPanel}
-			>
-				<ThemeIcon role="audio" class="size-3.5" />
-			</Button>
-			<Button
-				variant="ghost"
-				size="icon"
-				class="size-7 rounded data-[active=true]:bg-[var(--video-editor-selection)] data-[active=true]:text-[var(--video-editor-selection-text)]"
 				data-active={mixerOpen}
 				aria-pressed={mixerOpen}
 				aria-label={m.video_editor_mixer_toggle()}
@@ -3618,12 +3594,8 @@
 	/>
 
 	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
-		{#if selectedMarker || mixerOpen || beatPanelOpen}
-			<div
-				class="max-h-1/2 shrink-0 overflow-y-auto {mixerOpen || beatPanelOpen
-					? 'min-h-24'
-					: 'min-h-9'}"
-			>
+		{#if selectedMarker || mixerOpen}
+			<div class="max-h-1/2 shrink-0 overflow-y-auto {mixerOpen ? 'min-h-24' : 'min-h-9'}">
 				{#if selectedMarker}
 					<div
 						class="flex min-h-9 max-w-full items-center gap-2 overflow-x-auto border-t border-[var(--video-editor-border)] px-3 py-1 text-xs"
@@ -3776,10 +3748,6 @@
 						/>
 						<AudioMixerPanel />
 					</div>
-				{/if}
-
-				{#if beatPanelOpen}
-					<BeatDetectionPanel bind:selectedItemId />
 				{/if}
 			</div>
 		{/if}
@@ -4506,7 +4474,6 @@
 						{freezeFramePending}
 						{sceneScanPending}
 						{transcriptionPendingItemIds}
-						{aiCaptionPendingItemIds}
 						{onedit}
 						onconsolidatecaptions={consolidateSelection}
 						onjoinitems={joinSelectionItems}

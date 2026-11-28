@@ -81,7 +81,7 @@ export function synchronizeTranscriptCaptionsAfterSplit(
 		if (
 			item.type !== 'subtitle' ||
 			lockedTrackIds.has(item.trackId) ||
-			(sourceType !== 'transcript' && sourceType !== 'ai-captions') ||
+			sourceType !== 'transcript' ||
 			item.captionSource?.clipId !== leftSource.id ||
 			!item.cues
 		) {
@@ -95,7 +95,7 @@ export function synchronizeTranscriptCaptionsAfterSplit(
 			sourceEnd: Math.max(leftSource.sourceEnd ?? 0, rightSource.sourceEnd ?? 0)
 		};
 		const source = item.captionSource;
-		if (!source || (source.type !== 'transcript' && source.type !== 'ai-captions')) continue;
+		if (source?.type !== 'transcript') continue;
 		const timing = resolveTranscriptCaptionTiming(source, originalSource, timelineFps);
 		for (const fragment of [leftSource, rightSource]) {
 			const start = Math.max(item.from, fragment.from);
@@ -152,11 +152,23 @@ export function trimClipCaptions(
 			: undefined;
 		if (cues?.length === 0) return [];
 		let captionSource = source;
-		if (source.type === 'transcript' || source.type === 'ai-captions') {
+		if (source.type === 'transcript') {
 			const timing = resolveTranscriptCaptionTiming(source, original, fps);
 			const range = captionFramesToSourceRange(offset, end - item.from, timing, fps);
-			captionSource = { ...source, sourceStartSeconds: range.start, sourceEndSeconds: range.end };
+			captionSource = {
+				...source,
+				sourceStartSeconds: range.start,
+				sourceEndSeconds: range.end
+			};
 		}
-		return [{ ...item, from: start, durationInFrames: end - start, cues, captionSource }];
+		return [
+			{
+				...item,
+				from: start,
+				durationInFrames: end - start,
+				cues,
+				captionSource
+			}
+		];
 	});
 }

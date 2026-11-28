@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearLocalModelCache, type LocalModelCacheDefinition } from './model-cache';
+import { clearLocalModelCache } from './model-cache';
+import type { LocalModelEntry } from './model-manifest';
 import { localAiRuntimeRegistry } from './runtime-registry';
 
 function requestUrl(request: RequestInfo | URL): string {
@@ -118,12 +119,17 @@ describe('local model cache', () => {
 			)
 		);
 		const definition = {
-			id: 'test-runtime',
-			label: 'Test runtime',
-			description: 'Test runtime cache.',
-			cacheName: 'transformers-cache',
-			matchPathFragments: ['/openpost/test-runtime/']
-		} satisfies LocalModelCacheDefinition;
+			id: 'test-model',
+			name: 'Test model',
+			feature: 'voice',
+			runtimeId: 'test-runtime',
+			storage: {
+				kind: 'cache',
+				cacheName: 'transformers-cache',
+				matchPathFragments: ['/openpost/test-runtime/']
+			},
+			downloadBytes: { webgpu: 64, wasm: 64 }
+		} satisfies LocalModelEntry;
 
 		await expect(
 			Promise.all([clearLocalModelCache(definition), clearLocalModelCache(definition)])

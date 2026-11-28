@@ -1,6 +1,6 @@
 /*
  * Long-running clip tasks started from the editor: freeze frames, scene
- * splits, transcription and AI captions. Each returns a command result; the
+ * splits, transcription, Enhance and beat actions. Each returns a command result; the
  * command presenter turns it into feedback.
  */
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
@@ -16,7 +16,8 @@ import { editorSettings } from '../settings/editor-settings.svelte';
 import { splitClipAtScenes } from '../timeline/actions/scene-split';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
-import { aiCaptionService } from '../transcript/ai-caption-service.svelte';
+import { runClipEnhance, type ClipEnhanceAction } from '../media/processing/clip-enhance';
+import { runBeatClipAction, type BeatClipAction } from '../audio/beat-detection/beat-clip-actions';
 import { transcriptionService } from '../transcript/transcription-service.svelte';
 import { commandFailure, type EditorCommandResult } from '../commands/types';
 import type { EditorDialogs } from './editor-dialogs.svelte';
@@ -29,7 +30,6 @@ export interface EditorTaskEnvironment {
 export class EditorTasks {
 	freezingItemId = $state<string | null>(null);
 	scanningScenes = $state(false);
-	aiCaptionError = $state<string | null>(null);
 	#sceneScan: AbortController | null = null;
 	readonly env: EditorTaskEnvironment;
 	readonly dialogs: EditorDialogs;
@@ -126,7 +126,17 @@ export class EditorTasks {
 		if (media.audioCodecSupported === false)
 			return commandFailure('unsupported-audio', m.video_editor_unsupported_audio_title());
 		try {
-			await transcriptionService.enqueue(itemId, selection);
+			const result = await transcriptionService.enqueue(itemId, selection);
+			// Missing speech is never reported as success; the controls show the same notice.
+			if (result.coverage && !result.coverage.complete)
+				return {
+					ok: true,
+					changed: true,
+					notice: m.video_editor_transcript_missing_speech({
+						seconds: Math.round(result.coverage.missingSeconds)
+					}),
+					tone: 'info'
+				};
 			return {
 				ok: true,
 				changed: true,
@@ -148,21 +158,32 @@ export class EditorTasks {
 		});
 	}
 
-	async aiCaptions(itemId: string): Promise<EditorCommandResult> {
-		this.aiCaptionError = null;
+	/** Runs an Enhance entry on clips: voice treatment, or an enhanced render the clip moves onto. */
+	async enhance(
+		action: Exclude<ClipEnhanceAction, 'split-scenes'>,
+		itemIds: string[]
+	): Promise<EditorCommandResult> {
+		if (!this.env.projectId) return commandFailure('missing', 'missing', { silent: true });
 		try {
-			await aiCaptionService.enqueue(itemId);
-			return {
-				ok: true,
-				changed: true,
-				notice: m.video_editor_ai_captions_done(),
-				tone: 'success'
-			};
+			const notice = await runClipEnhance(action, itemIds, {
+				projectId: this.env.projectId,
+				importAsset: this.env.importAsset
+			});
+			return { ok: true, changed: true, notice, tone: 'success' };
 		} catch (error) {
 			if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
-			// The captions panel shows this next to its Generate action, so no toast.
-			this.aiCaptionError = toUserMessage(error, m.video_editor_ai_captions_failed());
-			return commandFailure('failed', this.aiCaptionError, { silent: true });
+			return commandFailure('failed', toUserMessage(error, m.video_editor_enhance_failed()));
+		}
+	}
+
+	/** Detect beats, cut on beats or sync other clips to the beats of a music clip. */
+	async beats(action: BeatClipAction, itemId: string): Promise<EditorCommandResult> {
+		try {
+			const notice = await runBeatClipAction(itemId, action);
+			return { ok: true, changed: action !== 'detect', notice, tone: 'success' };
+		} catch (error) {
+			if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
+			return commandFailure('failed', toUserMessage(error, m.video_editor_beat_failed()));
 		}
 	}
 

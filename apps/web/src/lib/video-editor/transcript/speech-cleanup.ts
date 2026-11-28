@@ -1,13 +1,7 @@
-import type { TimelineItem } from '../project/types';
 import type { SourceRange } from '../timeline/actions/range-removal';
-import {
-	getItemSourceSpanSeconds,
-	sourceSecondsToTimelineFrame
-} from '../timeline/utils/media-item-frames';
-import {
-	captionFramesToSourceRange,
-	resolveTranscriptCaptionTiming
-} from './caption-source-mapping';
+import type { TranscriptSourceWord } from './source-transcript-model';
+
+export type { TranscriptSourceWord } from './source-transcript-model';
 
 const SIMPLE_FILLERS = [
 	'ah',
@@ -86,20 +80,6 @@ export const FILLER_REMOVAL_PRESETS: Array<{
 	}
 ];
 
-export interface TranscriptSourceWord {
-	id: string;
-	mediaId: string;
-	sourceItemId?: string;
-	subtitleItemId: string;
-	cueId: string;
-	wordId: string;
-	text: string;
-	start: number;
-	end: number;
-	timelineStartFrame?: number;
-	timelineEndFrame?: number;
-}
-
 export interface FillerRange extends SourceRange {
 	id: string;
 	mediaId: string;
@@ -137,128 +117,6 @@ function canonicalFillerWord(text: string): string {
 
 function normalizePhrase(text: string): string[] {
 	return text.split(/\s+/).map(normalizeWord).filter(Boolean);
-}
-
-function sourceItemForCaption(items: readonly TimelineItem[], clipId: string): TimelineItem | null {
-	return (
-		items.find((item) => item.id === clipId) ??
-		items.find((item) => item.originId === clipId) ??
-		null
-	);
-}
-
-function selectedMediaSpans(
-	items: readonly TimelineItem[],
-	itemIds: readonly string[],
-	timelineFps: number
-): Map<string, SourceRange[]> {
-	const selected = new Set(itemIds);
-	const spans = new Map<string, SourceRange[]>();
-	for (const item of items) {
-		if (!selected.has(item.id) || (item.type !== 'video' && item.type !== 'audio') || !item.mediaId)
-			continue;
-		const span = getItemSourceSpanSeconds(item, timelineFps);
-		if (!span) continue;
-		const current = spans.get(item.mediaId) ?? [];
-		current.push(span);
-		spans.set(item.mediaId, current);
-	}
-	return spans;
-}
-
-function selectedMediaItems(
-	items: readonly TimelineItem[],
-	itemIds: readonly string[]
-): Map<string, TimelineItem[]> {
-	const selected = new Set(itemIds);
-	const byMediaId = new Map<string, TimelineItem[]>();
-	for (const item of items) {
-		if (!selected.has(item.id) || (item.type !== 'video' && item.type !== 'audio') || !item.mediaId)
-			continue;
-		const candidates = byMediaId.get(item.mediaId) ?? [];
-		candidates.push(item);
-		byMediaId.set(item.mediaId, candidates);
-	}
-	for (const candidates of byMediaId.values()) {
-		candidates.sort(
-			(left, right) => Number(left.type !== 'video') - Number(right.type !== 'video')
-		);
-	}
-	return byMediaId;
-}
-
-function overlapsSelectedSpan(word: SourceRange, spans: readonly SourceRange[]): boolean {
-	return spans.some((span) => word.start < span.end && word.end > span.start);
-}
-
-/** Resolve caption-relative word frames back to stable source-media seconds. */
-export function collectTranscriptSourceWords(
-	items: readonly TimelineItem[],
-	itemIds: readonly string[],
-	timelineFps: number
-): TranscriptSourceWord[] {
-	const selectedItemsByMediaId = selectedMediaItems(items, itemIds);
-	if (selectedItemsByMediaId.size === 0) return [];
-	const words: TranscriptSourceWord[] = [];
-	const seen = new Set<string>();
-
-	for (const subtitle of items) {
-		const captionSource = subtitle.captionSource;
-		if (
-			subtitle.type !== 'subtitle' ||
-			captionSource?.type !== 'transcript' ||
-			!selectedItemsByMediaId.has(captionSource.mediaId)
-		)
-			continue;
-		const source = sourceItemForCaption(items, captionSource.clipId);
-		const timing = resolveTranscriptCaptionTiming(captionSource, source, timelineFps);
-
-		for (const cue of subtitle.cues ?? []) {
-			for (const word of cue.words ?? []) {
-				const { start, end } = captionFramesToSourceRange(
-					word.startFrame,
-					word.endFrame,
-					timing,
-					timelineFps
-				);
-				if (end <= start) continue;
-				for (const selectedItem of selectedItemsByMediaId.get(captionSource.mediaId) ?? []) {
-					const span = getItemSourceSpanSeconds(selectedItem, timelineFps);
-					if (!span || !overlapsSelectedSpan({ start, end }, [span])) continue;
-					const firstBoundary = sourceSecondsToTimelineFrame(selectedItem, start, timelineFps);
-					const secondBoundary = sourceSecondsToTimelineFrame(selectedItem, end, timelineFps);
-					const timelineStartFrame = Math.min(firstBoundary, secondBoundary);
-					const timelineEndFrame = Math.max(
-						timelineStartFrame + 1,
-						Math.max(firstBoundary, secondBoundary)
-					);
-					const key = `${captionSource.mediaId}:${timelineStartFrame}:${timelineEndFrame}:${normalizeWord(word.text)}`;
-					if (seen.has(key)) continue;
-					seen.add(key);
-					words.push({
-						id: `${selectedItem.id}:${subtitle.id}:${cue.id}:${word.id}`,
-						mediaId: captionSource.mediaId,
-						sourceItemId: selectedItem.id,
-						subtitleItemId: subtitle.id,
-						cueId: cue.id,
-						wordId: word.id,
-						text: word.text,
-						start,
-						end,
-						timelineStartFrame,
-						timelineEndFrame
-					});
-				}
-			}
-		}
-	}
-
-	return words.toSorted(
-		(left, right) =>
-			(left.timelineStartFrame ?? 0) - (right.timelineStartFrame ?? 0) ||
-			(left.timelineEndFrame ?? 0) - (right.timelineEndFrame ?? 0) ||
-			left.start - right.start
-	);
 }
 
 function phraseMatchLength(
@@ -355,71 +213,6 @@ export function detectFillerRanges(
 			index += length - 1;
 		}
 		const merged = mergeCloseRanges(ranges);
-		if (merged.length > 0) result[mediaId] = merged;
-	}
-	return result;
-}
-
-export interface TranscriptSilenceSettings {
-	minSilenceMs: number;
-	paddingStartMs: number;
-	paddingEndMs: number;
-}
-
-function mergedRanges(ranges: readonly SourceRange[], joinGapSeconds = 0): SourceRange[] {
-	const merged: SourceRange[] = [];
-	for (const range of ranges.toSorted((left, right) => left.start - right.start)) {
-		if (range.end <= range.start) continue;
-		const previous = merged.at(-1);
-		if (previous && range.start <= previous.end + joinGapSeconds)
-			previous.end = Math.max(previous.end, range.end);
-		else merged.push({ ...range });
-	}
-	return merged;
-}
-
-/** Find transcript gaps inside the selected source windows without touching the timeline. */
-export function detectTranscriptSilenceRanges(
-	items: readonly TimelineItem[],
-	itemIds: readonly string[],
-	timelineFps: number,
-	settings: TranscriptSilenceSettings
-) {
-	const spansByMediaId = selectedMediaSpans(items, itemIds, timelineFps);
-	const words = collectTranscriptSourceWords(items, itemIds, timelineFps);
-	const wordsByMediaId = new Map<string, SourceRange[]>();
-	for (const word of words) {
-		const ranges = wordsByMediaId.get(word.mediaId) ?? [];
-		ranges.push({ start: word.start, end: word.end });
-		wordsByMediaId.set(word.mediaId, ranges);
-	}
-	const minSilence = Math.max(0, settings.minSilenceMs) / 1000;
-	const keepAfterSpeech = Math.max(0, settings.paddingStartMs) / 1000;
-	const keepBeforeSpeech = Math.max(0, settings.paddingEndMs) / 1000;
-	const result: Record<string, SourceRange[]> = {};
-
-	for (const [mediaId, spans] of spansByMediaId) {
-		const speech = mergedRanges(wordsByMediaId.get(mediaId) ?? [], 0.04);
-		// No timed speech for a media file is not evidence that all of it is silent.
-		if (speech.length === 0) continue;
-		const gaps: SourceRange[] = [];
-		for (const span of spans) {
-			const overlapping = speech.filter(
-				(range) => range.end > span.start && range.start < span.end
-			);
-			let cursor = span.start;
-			for (const spoken of overlapping) {
-				const start = cursor + keepAfterSpeech;
-				const end = Math.min(span.end, spoken.start) - keepBeforeSpeech;
-				if (end - start >= minSilence) gaps.push({ start, end });
-				cursor = Math.max(cursor, spoken.end);
-			}
-			const trailingStart = cursor + keepAfterSpeech;
-			const trailingEnd = span.end - keepBeforeSpeech;
-			if (trailingEnd - trailingStart >= minSilence)
-				gaps.push({ start: trailingStart, end: trailingEnd });
-		}
-		const merged = mergedRanges(gaps);
 		if (merged.length > 0) result[mediaId] = merged;
 	}
 	return result;

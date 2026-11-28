@@ -1,5 +1,5 @@
 import { createLogger } from '@openpost/editor-shared/workspace';
-import { fetchOnnxModelBytes, fetchOnnxModelText } from '../../transcript/engine/onnx-model-cache';
+import { fetchOnnxModelBytes, fetchOnnxModelText } from '../model-files';
 import { sanitizeAiOutputFileNameSegment } from '../output-file-name';
 import type { GeneratedAudio, LocalGenerationProgress } from '../types';
 import { localAiRuntimeRegistry } from '../runtime-registry';

@@ -3,7 +3,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import * as Select from '$lib/components/ui/select';
 	import { recordingAnalysisItemIds } from '../transcript/recording-review';
-	import { collectTranscriptSourceWords } from '../transcript/speech-cleanup';
+	import { timelineTranscript } from '../transcript/timeline-transcript.svelte';
 	import { findLinkedAudioCompanion } from '../audio/transition-crossfade';
 	import { mediaPool } from '../media/pool.svelte';
 	import { timelineStore } from '../timeline/stores/timeline-store.svelte';
@@ -35,7 +35,7 @@
 				media.audioCodecSupported !== false &&
 				!item.audioDetached &&
 				!isTrackEffectivelyLocked(item.trackId, timelineStore.tracks) &&
-				collectTranscriptSourceWords(timelineStore.items, [item.id], timelineStore.fps).length === 0
+				timelineTranscript([item.id]).length === 0
 			);
 		});
 	});
@@ -83,7 +83,6 @@
 			{busy}
 			status={job?.status}
 			progress={job?.progress ?? null}
-			backend={job?.backend ?? null}
 			fallback={job?.fallback ?? null}
 			queuePosition={job ? transcriptionService.queuePosition(job.id) : null}
 			queueTotal={transcriptionService.jobs.length}

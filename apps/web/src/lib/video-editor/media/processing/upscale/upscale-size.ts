@@ -1,4 +1,5 @@
-import { UPSCALE_FACTOR } from './upscale-variant';
+/** The only factor this network implements. It is a 2x pixel shuffle; there is no 4x variant. */
+const UPSCALE_FACTOR = 2;
 
 /**
  * Ceilings on the *output* of an upscale, not the input.

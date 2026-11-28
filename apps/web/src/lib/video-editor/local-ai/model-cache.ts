@@ -1,20 +1,14 @@
-import { ONNX_MODEL_CACHE_NAME } from '../transcript/engine/onnx-model-cache';
-import { clearMossModelStorage, inspectMossModelStorage } from './tts/moss-model-storage';
+/**
+ * One cache API over the storage backends local models use: Cache Storage buckets
+ * (transformers.js and `model-files.ts`) and the ACE-Step asset store. Editor settings > Models
+ * reads and removes models only through this module, with entries from `model-manifest.ts`.
+ */
 import { aceStepMusicService, inspectMusicGenerationSupport } from './music/ace-step-service';
+import { LOCAL_MODELS, TRANSFORMERS_CACHE_NAME, type LocalModelEntry } from './model-manifest';
 import { unloadLocalAiRuntime } from './runtime-registry';
 
-export const TRANSFORMERS_CACHE_NAME = 'transformers-cache';
-
-export interface LocalModelCacheDefinition {
-	id: string;
-	label: string;
-	description: string;
-	cacheName?: string;
-	matchPathFragments: string[];
-	storage?: 'cache' | 'moss-opfs' | 'ace-step';
-}
-
-export interface LocalModelCacheSummary extends LocalModelCacheDefinition {
+export interface LocalModelCacheSummary {
+	entry: LocalModelEntry;
 	supported: boolean;
 	downloaded: boolean;
 	entryCount: number;
@@ -23,81 +17,11 @@ export interface LocalModelCacheSummary extends LocalModelCacheDefinition {
 	inspectionState: 'ready' | 'timed-out' | 'error';
 }
 
-export const LOCAL_MODEL_CACHE_DEFINITIONS: LocalModelCacheDefinition[] = [
-	{
-		id: 'whisper',
-		label: 'Whisper',
-		description: 'Speech recognition models and tokenizers.',
-		cacheName: TRANSFORMERS_CACHE_NAME,
-		matchPathFragments: ['/onnx-community/whisper-']
-	},
-	{
-		id: 'parakeet',
-		label: 'Parakeet',
-		description: 'Speech recognition encoder, decoder and vocabulary.',
-		cacheName: ONNX_MODEL_CACHE_NAME,
-		matchPathFragments: [
-			'/parakeet-tdt-0.6b-v3-smoothquant-onnx/',
-			'/parakeet-tdt-0.6b-v3-optimized-onnx/'
-		]
-	},
-	{
-		id: 'rife-interpolation',
-		label: 'Frame interpolation',
-		description: 'RIFE motion model for creating higher-frame-rate video.',
-		cacheName: ONNX_MODEL_CACHE_NAME,
-		matchPathFragments: ['/rife_fp32_timestep/']
-	},
-	{
-		id: 'scene-captions',
-		label: 'Scene captions',
-		description: 'LFM visual caption model.',
-		cacheName: TRANSFORMERS_CACHE_NAME,
-		matchPathFragments: ['/lfm2.5-vl-450m-onnx/']
-	},
-	{
-		id: 'semantic-search',
-		label: 'Semantic search',
-		description: 'MiniLM text embedding model.',
-		cacheName: TRANSFORMERS_CACHE_NAME,
-		matchPathFragments: ['/all-minilm-l6-v2/']
-	},
-	{
-		id: 'visual-search',
-		label: 'Visual search',
-		description: 'CLIP text and image embedding models.',
-		cacheName: TRANSFORMERS_CACHE_NAME,
-		matchPathFragments: ['/clip-vit-base-patch32/']
-	},
-	{
-		id: 'kokoro-tts',
-		label: 'Kokoro voices',
-		description: 'Local voice model and tokenizer.',
-		cacheName: TRANSFORMERS_CACHE_NAME,
-		matchPathFragments: ['/kokoro-82m-v1.0-onnx/']
-	},
-	{
-		id: 'supertonic-tts',
-		label: 'Supertonic voices',
-		description: 'Local voice models and styles.',
-		cacheName: ONNX_MODEL_CACHE_NAME,
-		matchPathFragments: ['/supertonic-3/']
-	},
-	{
-		id: 'moss-tts',
-		label: 'MOSS voices',
-		description: 'Multilingual voice and audio-tokenizer models.',
-		matchPathFragments: [],
-		storage: 'moss-opfs'
-	},
-	{
-		id: 'ace-step-music',
-		label: 'ACE-Step music',
-		description: 'Local music generation graphs, weights, tokenizers and VAE.',
-		matchPathFragments: [],
-		storage: 'ace-step'
-	}
-];
+/** Storage of models the editor no longer offers, removed when Models is opened. */
+const RETIRED_OPFS_DIRECTORIES = ['nano-reader-browser-model-store'] as const;
+const RETIRED_CACHE_ENTRIES = [
+	{ cacheName: TRANSFORMERS_CACHE_NAME, fragments: ['/onnx-community/whisper-tiny_timestamped/'] }
+] as const;
 
 const OPERATION_TIMEOUT_MS = 1500;
 const MATCH_TIMEOUT_MS = 150;
@@ -125,18 +49,18 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs = OPERATION_TIMEOUT
 	}
 }
 
-function matches(definition: LocalModelCacheDefinition, request: Request): boolean {
+function matches(fragments: readonly string[], request: Request): boolean {
 	const url = request.url.toLowerCase();
-	return definition.matchPathFragments.some((fragment) => url.includes(fragment));
+	return fragments.some((fragment) => url.includes(fragment));
 }
 
 function unavailable(
-	definition: LocalModelCacheDefinition,
+	entry: LocalModelEntry,
 	state: LocalModelCacheSummary['inspectionState'],
 	supported = true
 ): LocalModelCacheSummary {
 	return {
-		...definition,
+		entry,
 		supported,
 		downloaded: false,
 		entryCount: 0,
@@ -146,17 +70,33 @@ function unavailable(
 	};
 }
 
+async function cachedRequests(
+	cacheName: string,
+	fragments: readonly string[]
+): Promise<{ cache: Cache; requests: Request[] } | null> {
+	const storage = cacheStorage();
+	if (!storage) return null;
+	const names = await withTimeout(storage.keys());
+	if (!names.includes(cacheName)) return null;
+	const cache = await withTimeout(storage.open(cacheName));
+	const requests = (await withTimeout(cache.keys())).filter((request) =>
+		matches(fragments, request)
+	);
+	return { cache, requests };
+}
+
 export async function inspectLocalModelCache(
-	definition: LocalModelCacheDefinition
+	entry: LocalModelEntry
 ): Promise<LocalModelCacheSummary> {
-	if (definition.storage === 'ace-step') {
+	const storage = entry.storage;
+	if (storage.kind === 'ace-step') {
 		try {
 			const [support, inventory] = await Promise.all([
 				inspectMusicGenerationSupport(),
 				aceStepMusicService.inspectCache()
 			]);
 			return {
-				...definition,
+				entry,
 				supported: support.supported,
 				downloaded: inventory.storedBytes > 0,
 				entryCount: inventory.models.reduce(
@@ -168,35 +108,16 @@ export async function inspectLocalModelCache(
 				inspectionState: 'ready'
 			};
 		} catch {
-			return unavailable(definition, 'error');
+			return unavailable(entry, 'error');
 		}
 	}
-	if (definition.storage === 'moss-opfs') {
-		try {
-			const summary = await inspectMossModelStorage();
-			return {
-				...definition,
-				...summary,
-				inspectionState: 'ready'
-			};
-		} catch {
-			return unavailable(definition, 'error');
-		}
-	}
-	const storage = cacheStorage();
-	if (!storage) return unavailable(definition, 'error', false);
-	if (!definition.cacheName) return unavailable(definition, 'error', false);
+	if (!cacheStorage()) return unavailable(entry, 'error', false);
 	try {
-		const names = await withTimeout(storage.keys());
-		if (!names.includes(definition.cacheName)) return unavailable(definition, 'ready');
-		const cache = await withTimeout(storage.open(definition.cacheName));
-		const requests = (await withTimeout(cache.keys())).filter((request) =>
-			matches(definition, request)
-		);
-		if (requests.length === 0) return unavailable(definition, 'ready');
+		const found = await cachedRequests(storage.cacheName, storage.matchPathFragments);
+		if (!found || found.requests.length === 0) return unavailable(entry, 'ready');
 		const sizes = await Promise.allSettled(
-			requests.map(async (request) => {
-				const response = await withTimeout(cache.match(request), MATCH_TIMEOUT_MS);
+			found.requests.map(async (request) => {
+				const response = await withTimeout(found.cache.match(request), MATCH_TIMEOUT_MS);
 				const raw = response?.headers.get('content-length');
 				const size = raw ? Number(raw) : Number.NaN;
 				return Number.isFinite(size) && size >= 0 ? size : null;
@@ -211,49 +132,38 @@ export async function inspectLocalModelCache(
 			}
 		}
 		return {
-			...definition,
+			entry,
 			supported: true,
 			downloaded: true,
-			entryCount: requests.length,
+			entryCount: found.requests.length,
 			totalBytes,
 			sizeStatus:
-				measured === 0 ? 'unavailable' : measured === requests.length ? 'exact' : 'partial',
+				measured === 0 ? 'unavailable' : measured === found.requests.length ? 'exact' : 'partial',
 			inspectionState: 'ready'
 		};
 	} catch (error) {
 		return unavailable(
-			definition,
+			entry,
 			error instanceof Error && error.message.includes('timed out') ? 'timed-out' : 'error'
 		);
 	}
 }
 
 export function inspectAllLocalModelCaches(): Promise<LocalModelCacheSummary[]> {
-	return Promise.all(LOCAL_MODEL_CACHE_DEFINITIONS.map(inspectLocalModelCache));
+	void removeRetiredModelStorage();
+	return Promise.all(LOCAL_MODELS.map(inspectLocalModelCache));
 }
 
 const clearOperations = new Map<string, Promise<boolean>>();
 
-async function performClearLocalModelCache(
-	definition: LocalModelCacheDefinition
-): Promise<boolean> {
-	if (definition.storage === 'ace-step') return aceStepMusicService.clearCache();
-	if (definition.storage === 'moss-opfs') {
-		await unloadLocalAiRuntime(definition.id);
-		return clearMossModelStorage();
-	}
-	await unloadLocalAiRuntime(definition.id);
-	const storage = cacheStorage();
-	if (!storage) return false;
-	if (!definition.cacheName) return false;
-	const names = await withTimeout(storage.keys());
-	if (!names.includes(definition.cacheName)) return false;
-	const cache = await withTimeout(storage.open(definition.cacheName));
-	const requests = (await withTimeout(cache.keys())).filter((request) =>
-		matches(definition, request)
-	);
+async function performClearLocalModelCache(entry: LocalModelEntry): Promise<boolean> {
+	const storage = entry.storage;
+	if (storage.kind === 'ace-step') return aceStepMusicService.clearCache();
+	await unloadLocalAiRuntime(entry.runtimeId);
+	const found = await cachedRequests(storage.cacheName, storage.matchPathFragments);
+	if (!found) return false;
 	const removed = await Promise.allSettled(
-		requests.map((request) => withTimeout(cache.delete(request), MATCH_TIMEOUT_MS))
+		found.requests.map((request) => withTimeout(found.cache.delete(request), MATCH_TIMEOUT_MS))
 	);
 	const failures = removed.filter(
 		(result): result is PromiseRejectedResult => result.status === 'rejected'
@@ -267,12 +177,30 @@ async function performClearLocalModelCache(
 	return removed.some((result) => result.status === 'fulfilled' && result.value);
 }
 
-export function clearLocalModelCache(definition: LocalModelCacheDefinition): Promise<boolean> {
-	const existing = clearOperations.get(definition.id);
+/** Remove one model's files. Concurrent calls for the same model share one removal. */
+export function clearLocalModelCache(entry: LocalModelEntry): Promise<boolean> {
+	const existing = clearOperations.get(entry.id);
 	if (existing) return existing;
-	const operation = performClearLocalModelCache(definition).finally(() => {
-		if (clearOperations.get(definition.id) === operation) clearOperations.delete(definition.id);
+	const operation = performClearLocalModelCache(entry).finally(() => {
+		if (clearOperations.get(entry.id) === operation) clearOperations.delete(entry.id);
 	});
-	clearOperations.set(definition.id, operation);
+	clearOperations.set(entry.id, operation);
 	return operation;
+}
+
+/** Free the space held by models from earlier versions that no feature can use any more. */
+async function removeRetiredModelStorage(): Promise<void> {
+	for (const retired of RETIRED_CACHE_ENTRIES) {
+		const found = await cachedRequests(retired.cacheName, retired.fragments).catch(() => null);
+		await Promise.allSettled(found?.requests.map((request) => found.cache.delete(request)) ?? []);
+	}
+	try {
+		const root = await navigator.storage?.getDirectory?.();
+		if (!root) return;
+		for (const name of RETIRED_OPFS_DIRECTORIES) {
+			await root.removeEntry(name, { recursive: true }).catch(() => undefined);
+		}
+	} catch {
+		// Blocked site storage holds nothing to free.
+	}
 }

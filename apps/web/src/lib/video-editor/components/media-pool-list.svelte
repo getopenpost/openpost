@@ -66,13 +66,6 @@
 		requestMediaSourceAccess
 	} from '$lib/video-editor/media/media-source-recovery';
 	import type { SubComposition } from '$lib/video-editor/project/types';
-	import { upscaleService } from '$lib/video-editor/media/processing/upscale/upscale-service.svelte';
-	import type { UpscaleVariant } from '$lib/video-editor/media/processing/upscale/upscale-variant';
-	import { frameInterpolationService } from '$lib/video-editor/media/processing/interpolation/frame-interpolation-service.svelte';
-	import {
-		SUPPORTED_INTERPOLATION_FACTORS,
-		type InterpolationFactor
-	} from '$lib/video-editor/media/processing/interpolation/interpolation-factor';
 	import { mediaTaskId, mediaTasks } from '$lib/video-editor/media/media-tasks.svelte';
 	import {
 		cachedProxy,
@@ -674,26 +667,6 @@
 		return mediaProxy(media.id) ? m.video_editor_proxy_remove() : m.video_editor_proxy_generate();
 	}
 
-	function upscaleActionLabel(media: MediaMetadata): string {
-		if (mediaProcessing(media.id)) {
-			return m.video_editor_media_tool_busy({ tool: m.video_editor_media_upscale() });
-		}
-		if (!upscaleService.canUpscaleMedia(media)) {
-			return m.video_editor_media_upscale_too_large();
-		}
-		return m.video_editor_media_upscale();
-	}
-
-	function interpolationActionLabel(media: MediaMetadata): string {
-		if (mediaProcessing(media.id)) {
-			return m.video_editor_media_tool_busy({ tool: m.video_editor_media_interpolate() });
-		}
-		if (!frameInterpolationService.canInterpolateMedia(media)) {
-			return m.video_editor_media_interpolate_unknown_fps();
-		}
-		return m.video_editor_media_interpolate();
-	}
-
 	// oxlint-disable-next-line anti-slop/no-unknown-parameters -- caught exceptions are untyped; toUserMessage narrows them.
 	function processFailure(media: MediaMetadata, error: unknown): void {
 		if (isAbortError(error)) return;
@@ -701,37 +674,6 @@
 			toUserMessage(error, m.video_editor_media_process_failed({ name: media.fileName })),
 			'error'
 		);
-	}
-
-	async function upscaleMedia(media: MediaMetadata, variant: UpscaleVariant): Promise<void> {
-		try {
-			const generated = await upscaleService.generate(
-				media,
-				projectId,
-				variant,
-				importProjectAsset
-			);
-			showToast(m.video_editor_media_upscale_done({ name: generated.fileName }), 'success');
-		} catch (error) {
-			processFailure(media, error);
-		}
-	}
-
-	async function interpolateMedia(
-		media: MediaMetadata,
-		factor: InterpolationFactor
-	): Promise<void> {
-		try {
-			const generated = await frameInterpolationService.generate(
-				media,
-				projectId,
-				factor,
-				importProjectAsset
-			);
-			showToast(m.video_editor_media_interpolate_done({ name: generated.fileName }), 'success');
-		} catch (error) {
-			processFailure(media, error);
-		}
 	}
 
 	function sceneAnalysisLabel(media: MediaMetadata): string {
@@ -1786,57 +1728,6 @@
 														{proxyActionLabel(entry.media)}
 													</DropdownMenu.Item>
 												{/if}
-												{#if canTranscribeSource(entry.media) || canExtractEmbeddedSubtitles(entry.media) || isSceneAnalyzableMedia(entry.media) || canGenerateProxy(entry.media)}
-													<DropdownMenu.Separator />
-												{/if}
-												<DropdownMenu.Sub>
-													<DropdownMenu.SubTrigger
-														disabled={Boolean(issue) ||
-															!upscaleService.canUpscaleMedia(entry.media) ||
-															mediaProcessing(id)}
-														aria-label={upscaleActionLabel(entry.media)}
-														title={upscaleActionLabel(entry.media)}
-													>
-														<ProtectedIcon icon="editor-upscale" class="size-4" />
-														{m.video_editor_media_upscale()}
-													</DropdownMenu.SubTrigger>
-													<DropdownMenu.SubContent class="video-editor-theme w-44">
-														<DropdownMenu.Item
-															onclick={() => upscaleMedia(entry.media, 'liveAction')}
-														>
-															{m.video_editor_media_upscale_live_action()}
-														</DropdownMenu.Item>
-														<DropdownMenu.Item
-															onclick={() => upscaleMedia(entry.media, 'animation')}
-														>
-															{m.video_editor_media_upscale_animation()}
-														</DropdownMenu.Item>
-														<DropdownMenu.Item onclick={() => upscaleMedia(entry.media, 'threeD')}>
-															{m.video_editor_media_upscale_3d()}
-														</DropdownMenu.Item>
-													</DropdownMenu.SubContent>
-												</DropdownMenu.Sub>
-												<DropdownMenu.Sub>
-													<DropdownMenu.SubTrigger
-														disabled={Boolean(issue) ||
-															!frameInterpolationService.canInterpolateMedia(entry.media) ||
-															mediaProcessing(id)}
-														aria-label={interpolationActionLabel(entry.media)}
-														title={interpolationActionLabel(entry.media)}
-													>
-														<ProtectedIcon icon="editor-speed" class="size-4" />
-														{m.video_editor_media_interpolate()}
-													</DropdownMenu.SubTrigger>
-													<DropdownMenu.SubContent class="video-editor-theme w-32">
-														{#each SUPPORTED_INTERPOLATION_FACTORS as factor}
-															<DropdownMenu.Item
-																onclick={() => interpolateMedia(entry.media, factor)}
-															>
-																{factor}x
-															</DropdownMenu.Item>
-														{/each}
-													</DropdownMenu.SubContent>
-												</DropdownMenu.Sub>
 												<DropdownMenu.Separator />
 												<DropdownMenu.Item
 													variant="destructive"
@@ -1989,49 +1880,6 @@
 										{proxyActionLabel(entry.media)}
 									</ContextMenu.Item>
 								{/if}
-								<ContextMenu.Separator />
-								<ContextMenu.Sub>
-									<ContextMenu.SubTrigger
-										disabled={Boolean(issue) ||
-											!upscaleService.canUpscaleMedia(entry.media) ||
-											mediaProcessing(id)}
-										aria-label={upscaleActionLabel(entry.media)}
-										title={upscaleActionLabel(entry.media)}
-									>
-										<ProtectedIcon icon="editor-upscale" class="size-4" />
-										{m.video_editor_media_upscale()}
-									</ContextMenu.SubTrigger>
-									<ContextMenu.SubContent class="video-editor-theme w-44">
-										<ContextMenu.Item onclick={() => upscaleMedia(entry.media, 'liveAction')}>
-											{m.video_editor_media_upscale_live_action()}
-										</ContextMenu.Item>
-										<ContextMenu.Item onclick={() => upscaleMedia(entry.media, 'animation')}>
-											{m.video_editor_media_upscale_animation()}
-										</ContextMenu.Item>
-										<ContextMenu.Item onclick={() => upscaleMedia(entry.media, 'threeD')}>
-											{m.video_editor_media_upscale_3d()}
-										</ContextMenu.Item>
-									</ContextMenu.SubContent>
-								</ContextMenu.Sub>
-								<ContextMenu.Sub>
-									<ContextMenu.SubTrigger
-										disabled={Boolean(issue) ||
-											!frameInterpolationService.canInterpolateMedia(entry.media) ||
-											mediaProcessing(id)}
-										aria-label={interpolationActionLabel(entry.media)}
-										title={interpolationActionLabel(entry.media)}
-									>
-										<ProtectedIcon icon="editor-speed" class="size-4" />
-										{m.video_editor_media_interpolate()}
-									</ContextMenu.SubTrigger>
-									<ContextMenu.SubContent class="video-editor-theme w-32">
-										{#each SUPPORTED_INTERPOLATION_FACTORS as factor}
-											<ContextMenu.Item onclick={() => interpolateMedia(entry.media, factor)}>
-												{factor}x
-											</ContextMenu.Item>
-										{/each}
-									</ContextMenu.SubContent>
-								</ContextMenu.Sub>
 								<ContextMenu.Separator />
 								<ContextMenu.Item
 									variant="destructive"

@@ -1,7 +1,12 @@
 {
 	"$schema": "../../node_modules/oxlint/configuration_schema.json",
 	"plugins": ["typescript", "unicorn"],
-	"jsPlugins": [{ "name": "anti-slop", "specifier": "../../scripts/oxlint/anti-slop/index.ts" }],
+	"jsPlugins": [
+		{
+			"name": "anti-slop",
+			"specifier": "../../scripts/oxlint/anti-slop/index.ts"
+		}
+	],
 	"categories": {
 		"correctness": "off"
 	},
@@ -12,7 +17,6 @@
 	},
 	"ignorePatterns": [
 		"**/node_modules",
-		"static/moss-tts/**",
 		"**/.output",
 		"**/.vercel",
 		"**/.netlify",

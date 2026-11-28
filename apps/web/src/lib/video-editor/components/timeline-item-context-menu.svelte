@@ -25,6 +25,7 @@
 	import type { TimelineItem } from '$lib/video-editor/project/types';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import type { EditorCommandArguments } from '$lib/video-editor/commands/types';
+	import { clipEnhanceAvailability } from '$lib/video-editor/media/processing/clip-enhance';
 
 	let {
 		itemIds,
@@ -40,7 +41,6 @@
 		freezeFramePending,
 		sceneScanPending,
 		transcriptionPendingItemIds,
-		aiCaptionPendingItemIds,
 		onedit,
 		onconsolidatecaptions,
 		onjoinitems,
@@ -64,7 +64,6 @@
 		freezeFramePending: boolean;
 		sceneScanPending: boolean;
 		transcriptionPendingItemIds: readonly string[];
-		aiCaptionPendingItemIds: readonly string[];
 		onedit: () => void;
 		onconsolidatecaptions: () => void;
 		onjoinitems: (itemIds: string[]) => void;
@@ -81,21 +80,11 @@
 		primaryItem?.mediaId ? mediaPool.get(primaryItem.mediaId) : undefined
 	);
 	const transcriptionPendingSet = $derived(new Set(transcriptionPendingItemIds));
-	const aiCaptionPendingSet = $derived(new Set(aiCaptionPendingItemIds));
 	const hasTranscriptCaptions = $derived(
 		primaryItem
 			? timelineStore.items.some(
 					(item) =>
 						item.captionSource?.type === 'transcript' &&
-						item.captionSource.clipId === primaryItem.id
-				)
-			: false
-	);
-	const hasAiCaptions = $derived(
-		primaryItem
-			? timelineStore.items.some(
-					(item) =>
-						item.captionSource?.type === 'ai-captions' &&
 						item.captionSource.clipId === primaryItem.id
 				)
 			: false
@@ -162,6 +151,20 @@
 				(item.type === 'video' || item.type === 'audio') &&
 				!isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)
 		)
+	);
+	const enhance = $derived(primaryItem ? clipEnhanceAvailability(primaryItem.id) : null);
+	const canEnhance = $derived(
+		Boolean(enhance && (enhance.voice || enhance.video) && mediaItemsEditable)
+	);
+	/** Standalone audio, such as a music bed: not the sound of a video clip. */
+	const isMusicClip = $derived(
+		primaryItem?.type === 'audio' &&
+			!timelineStore.items.some(
+				(item) =>
+					item.type === 'video' &&
+					item.linkedGroupId !== undefined &&
+					item.linkedGroupId === primaryItem.linkedGroupId
+			)
 	);
 	const joinableNeighbors = $derived.by(() => {
 		if (!primaryItem || isTrackEffectivelyLocked(primaryItem.trackId, timelineStore.tracks)) {
@@ -261,15 +264,6 @@
 							: m.video_editor_clip_reverse_off()}
 					</ContextMenu.Shortcut>
 				</ContextMenu.Item>
-				{#if primaryItem?.type === 'video'}
-					<ContextMenu.Item
-						disabled={sceneScanPending ||
-							isTrackEffectivelyLocked(primaryItem.trackId, timelineStore.tracks)}
-						onclick={() => run('clip.splitScenes', { itemId: primaryItem.id })}
-					>
-						{m.video_editor_scene_split()}
-					</ContextMenu.Item>
-				{/if}
 				<ContextMenu.Separator />
 				<ContextMenu.Item
 					onclick={() => run('speech.cleanup', { mode: 'fillers', itemIds: mediaItemIds })}
@@ -303,16 +297,6 @@
 										? m.video_editor_captions_regenerate()
 										: m.video_editor_captions_generate()}
 							</ContextMenu.Item>
-							<ContextMenu.Item
-								disabled={aiCaptionPendingSet.has(primaryItem.id)}
-								onclick={() => run('clip.aiCaptions', { itemId: primaryItem.id })}
-							>
-								{aiCaptionPendingSet.has(primaryItem.id)
-									? m.video_editor_ai_scene_captions_updating()
-									: hasAiCaptions
-										? m.video_editor_ai_scene_captions_refresh()
-										: m.video_editor_ai_scene_captions_generate()}
-							</ContextMenu.Item>
 						{/if}
 						{#if canExtractSubtitles}
 							<ContextMenu.Item
@@ -342,6 +326,60 @@
 					</ContextMenu.Item>
 				{/if}
 			{/if}
+		</ContextMenu.SubContent>
+	</ContextMenu.Sub>
+{/if}
+{#if primaryItem && enhance && canEnhance}
+	<ContextMenu.Sub>
+		<ContextMenu.SubTrigger>{m.video_editor_enhance()}</ContextMenu.SubTrigger>
+		<ContextMenu.SubContent class="video-editor-theme w-56">
+			{#if enhance.voice}
+				<ContextMenu.Item onclick={() => run('clip.cleanVoice', { itemIds: mediaItemIds })}>
+					{m.video_editor_enhance_clean_voice()}
+				</ContextMenu.Item>
+				<ContextMenu.Item onclick={() => run('clip.removeNoise', { itemIds: mediaItemIds })}>
+					{m.video_editor_enhance_remove_noise()}
+				</ContextMenu.Item>
+			{/if}
+			{#if enhance.video}
+				{#if enhance.voice}<ContextMenu.Separator />{/if}
+				<ContextMenu.Item
+					disabled={sceneScanPending}
+					onclick={() => run('clip.splitScenes', { itemId: primaryItem.id })}
+				>
+					{m.video_editor_enhance_split_scenes()}
+				</ContextMenu.Item>
+				<ContextMenu.Item
+					disabled={!enhance.upscale || enhance.busy}
+					title={enhance.upscale ? undefined : m.video_editor_media_upscale_too_large()}
+					onclick={() => run('clip.upscale', { itemIds: [primaryItem.id] })}
+				>
+					{m.video_editor_enhance_upscale()}
+				</ContextMenu.Item>
+				<ContextMenu.Item
+					disabled={!enhance.smoothMotion || enhance.busy}
+					title={enhance.smoothMotion ? undefined : m.video_editor_media_interpolate_unknown_fps()}
+					onclick={() => run('clip.smoothMotion', { itemIds: [primaryItem.id] })}
+				>
+					{m.video_editor_enhance_smooth_motion()}
+				</ContextMenu.Item>
+			{/if}
+		</ContextMenu.SubContent>
+	</ContextMenu.Sub>
+{/if}
+{#if primaryItem && isMusicClip && mediaItemsEditable}
+	<ContextMenu.Sub>
+		<ContextMenu.SubTrigger>{m.video_editor_beats()}</ContextMenu.SubTrigger>
+		<ContextMenu.SubContent class="video-editor-theme w-56">
+			<ContextMenu.Item onclick={() => run('music.detectBeats', { itemId: primaryItem.id })}>
+				{m.video_editor_beats_detect()}
+			</ContextMenu.Item>
+			<ContextMenu.Item onclick={() => run('music.cutOnBeats', { itemId: primaryItem.id })}>
+				{m.video_editor_beats_cut()}
+			</ContextMenu.Item>
+			<ContextMenu.Item onclick={() => run('music.syncToBeats', { itemId: primaryItem.id })}>
+				{m.video_editor_beats_sync()}
+			</ContextMenu.Item>
 		</ContextMenu.SubContent>
 	</ContextMenu.Sub>
 {/if}

@@ -61,7 +61,6 @@
 	let transcribeOpen = $state(untrack(() => words.length === 0));
 	let error = $state('');
 	let progress = $state<TranscribeProgress | null>(null);
-	let backend = $state<'webgpu' | 'wasm' | null>(null);
 	let fallback = $state<ResolvedTranscriptionEngine | null>(null);
 	let controller: AbortController | null = null;
 	const canTranscribe = $derived(
@@ -108,7 +107,6 @@
 				audioTrackIndex: trackIndex,
 				signal: request.signal,
 				onProgress: (event) => (progress = event),
-				onRuntimeInfo: (info) => (backend = info.backend ?? null),
 				onFallback: (value) => (fallback = value)
 			});
 			const transcript = await job.collect();
@@ -197,7 +195,6 @@
 			{canTranscribe}
 			busy={busy || disabled}
 			{progress}
-			{backend}
 			{fallback}
 			onstart={transcribe}
 			oncancel={cancel}

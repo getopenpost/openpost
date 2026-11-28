@@ -101,13 +101,11 @@
 	import { emitEditorSound } from '$lib/video-editor/sounds/editor-sounds';
 	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
 	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
-	import {
-		createShortcutMatcher,
-		formatShortcutBinding,
-		type EditorShortcutId
-	} from '@openpost/editor-shared/settings';
+	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { defineEditorCommand } from '$lib/video-editor/commands/types';
+	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
 	import { type KeyframeEditorMode } from '$lib/video-editor/timeline/keyframe-shortcuts';
-	import TimelineKeyframesPanel from './timeline-keyframes-panel.svelte';
 	import { isAnimatedImageMedia } from '$lib/video-editor/media/animated-image-plan';
 	import {
 		FILMSTRIP_OVERSCAN_PX,
@@ -285,26 +283,6 @@
 	let {
 		onedit,
 		ontransitionbreak = () => {},
-		onopencomposition = () => {},
-		onfreezeframe = () => {},
-		onreverseitems = () => {},
-		onsplitscenes = () => {},
-		ontranscribecaptions = () => {},
-		onaicaptions = () => {},
-		onextractsubtitles = () => {},
-		onopenspeechcleanup = () => {},
-		oncreatevoice = () => {},
-		oncreatecompound = () => {},
-		ondissolvecompound = () => {},
-		oncopygrade = () => {},
-		onpastegrade = () => {},
-		oncopyselection = () => false,
-		oncutselection = () => false,
-		onpasteat = () => false,
-		onsplitselection = () => {},
-		onaddcrossfade = () => {},
-		ondeleteselection = () => {},
-		onrippledeleteselection = () => {},
 		onmixerlayoutchange = () => {},
 		mixerMaximum = 420,
 		freezeFramePending = false,
@@ -321,26 +299,6 @@
 	}: {
 		onedit: () => void;
 		ontransitionbreak?: (count: number) => void;
-		onopencomposition?: (compositionId: string) => void;
-		onfreezeframe?: (itemId: string) => void;
-		onreverseitems?: (itemIds: string[], isReversed: boolean) => void;
-		onsplitscenes?: (itemId: string) => void;
-		ontranscribecaptions?: (itemId: string) => void;
-		onaicaptions?: (itemId: string) => void;
-		onextractsubtitles?: (itemId: string) => void;
-		onopenspeechcleanup?: (mode: 'fillers' | 'silence', itemIds: string[]) => void;
-		oncreatevoice?: (itemId: string, text: string) => void;
-		oncreatecompound?: (itemIds: string[]) => void;
-		ondissolvecompound?: (itemId: string) => void;
-		oncopygrade?: (itemId: string) => void;
-		onpastegrade?: (itemIds: string[]) => void;
-		oncopyselection?: () => boolean;
-		oncutselection?: () => boolean;
-		onpasteat?: (frame: number, trackId: string | null) => boolean;
-		onsplitselection?: () => void;
-		onaddcrossfade?: () => void;
-		ondeleteselection?: () => void;
-		onrippledeleteselection?: () => void;
 		onmixerlayoutchange?: (open: boolean, height: number) => void;
 		mixerMaximum?: number;
 		freezeFramePending?: boolean;
@@ -393,10 +351,6 @@
 	let keyframesOpen = $state(false);
 	let keyframesPanel = $state<{
 		addKeyframeAtPlayhead: (property: KeyframeProperty) => void;
-		handleKeyframeEditorShortcut: (
-			event: KeyboardEvent,
-			matches: (...ids: EditorShortcutId[]) => boolean
-		) => boolean;
 		fitActiveKeyframeView: () => void;
 		setPendingKeyframeProperty: (value: string) => void;
 		setKeyframeEditorMode: (value: string) => void;
@@ -1173,7 +1127,10 @@
 	function pasteAtContextSpace(): void {
 		const target = timelineContextTarget;
 		if (target?.kind !== 'space') return;
-		onpasteat(target.frame, target.trackId);
+		void editorCommands.invoke('clipboard.paste', {
+			frame: target.frame,
+			trackId: target.trackId
+		});
 	}
 
 	function seekAndSkim(clientX: number): void {
@@ -1701,13 +1658,44 @@
 		onedit();
 	}
 
-	function onPanelKeydown(event: KeyboardEvent): void {
-		if (drops.handleAccessibleMediaPlacementKey(event)) return;
-		const matches = createShortcutMatcher(event, keyboardShortcuts.bindings);
-		if (!matches) return;
-		if (keyframesPanel?.handleKeyframeEditorShortcut(event, matches) ?? false) return;
-		if (matches('COMPOSITION_SELECT_ALL')) {
-			event.preventDefault();
+	function panelCommand(
+		id: string,
+		shortcuts: EditorShortcutId[],
+		run: (shortcut: EditorShortcutId) => void
+	) {
+		return defineEditorCommand({
+			id: `timeline.${id}`,
+			label: shortcutCommandLabels[shortcuts[0]!],
+			scope: 'timeline',
+			shortcuts,
+			repeat: true,
+			run: (ctx) => {
+				if (ctx.shortcut) run(ctx.shortcut);
+				return { ok: true };
+			}
+		});
+	}
+
+	function toolCommand(tool: AdvancedEditTool, shortcut: EditorShortcutId) {
+		return panelCommand(`tool.${tool}`, [shortcut], () => toggleEditTool(tool));
+	}
+
+	// Keyboard placement of a dragged-in media request owns its keys until it commits.
+	const placementCommand = defineEditorCommand({
+		id: 'timeline.placeMedia',
+		label: m.video_editor_timeline,
+		scope: 'timeline',
+		keys: ['escape', 'enter', 'up', 'down', 'left', 'right', 'shift+left', 'shift+right'],
+		target: 'any',
+		repeat: true,
+		run: (ctx) => {
+			if (ctx.event) drops.handleAccessibleMediaPlacementKey(ctx.event);
+			return { ok: true };
+		}
+	});
+
+	const panelCommands = [
+		panelCommand('selectAll', ['COMPOSITION_SELECT_ALL'], () => {
 			selectedItemIds = timelineStore.items
 				.filter(
 					(item) =>
@@ -1717,74 +1705,38 @@
 				.map((item) => item.id);
 			selectedItemId = selectedItemIds.at(-1) ?? null;
 			selectedTransitionId = null;
-			return;
-		}
-		if (matches('ZOOM_IN')) {
-			event.preventDefault();
-			zoomBy(TIMELINE_ZOOM_STEP);
-			return;
-		}
-		if (matches('ZOOM_OUT')) {
-			event.preventDefault();
-			zoomBy(1 / TIMELINE_ZOOM_STEP);
-			return;
-		}
-		if (matches('ZOOM_TO_100_ALT')) {
-			event.preventDefault();
-			zoomTo100();
-			return;
-		}
-		if (matches('ZOOM_TO_FIT', 'ZOOM_TO_100')) {
-			event.preventDefault();
-			if (matches('ZOOM_TO_100')) zoomTo100();
-			else zoomToFit();
-			return;
-		}
-		if (matches('LINK_AUDIO_VIDEO')) {
-			event.preventDefault();
-			linkSelection();
-		} else if (matches('UNLINK_AUDIO_VIDEO')) {
-			event.preventDefault();
-			unlinkSelection();
-		} else if (matches('JOIN_ITEMS')) {
-			event.preventDefault();
-			joinSelection();
-		} else if (matches('CLEAR_KEYFRAMES')) {
-			event.preventDefault();
-			openClearKeyframesDialog();
-		} else if (matches('SPLIT_AT_CURSOR')) {
-			event.preventDefault();
-			splitHoveredTimelineItem();
-		} else if (matches('RAZOR_TOOL')) {
-			event.preventDefault();
-			toggleEditTool('razor');
-		} else if (matches('RATE_STRETCH_TOOL')) {
-			event.preventDefault();
-			toggleEditTool('rate-stretch');
-		} else if (matches('SLIP_TOOL')) {
-			event.preventDefault();
-			toggleEditTool('slip');
-		} else if (matches('SLIDE_TOOL')) {
-			event.preventDefault();
-			toggleEditTool('slide');
-		} else if (matches('SELECTION_TOOL')) {
-			event.preventDefault();
+		}),
+		panelCommand('zoomIn', ['ZOOM_IN'], () => zoomBy(TIMELINE_ZOOM_STEP)),
+		panelCommand('zoomOut', ['ZOOM_OUT'], () => zoomBy(1 / TIMELINE_ZOOM_STEP)),
+		panelCommand('zoomTo100', ['ZOOM_TO_100', 'ZOOM_TO_100_ALT'], () => zoomTo100()),
+		panelCommand('zoomToFit', ['ZOOM_TO_FIT'], () => zoomToFit()),
+		panelCommand('link', ['LINK_AUDIO_VIDEO'], () => linkSelection()),
+		panelCommand('unlink', ['UNLINK_AUDIO_VIDEO'], () => unlinkSelection()),
+		panelCommand('join', ['JOIN_ITEMS'], () => joinSelection()),
+		panelCommand('clearKeyframes', ['CLEAR_KEYFRAMES'], () => openClearKeyframesDialog()),
+		panelCommand('splitAtCursor', ['SPLIT_AT_CURSOR'], () => splitHoveredTimelineItem()),
+		toolCommand('razor', 'RAZOR_TOOL'),
+		toolCommand('rate-stretch', 'RATE_STRETCH_TOOL'),
+		toolCommand('slip', 'SLIP_TOOL'),
+		toolCommand('slide', 'SLIDE_TOOL'),
+		panelCommand('tool.selection', ['SELECTION_TOOL'], () => {
 			activeEditTool = null;
 			editPreviewStore.clear();
-		} else if (matches('PREVIOUS_SNAP_POINT', 'NEXT_SNAP_POINT')) {
-			event.preventDefault();
+		}),
+		panelCommand('editPoint', ['PREVIOUS_SNAP_POINT', 'NEXT_SNAP_POINT'], (shortcut) => {
 			const points = timelineNavigationSnapPoints({
 				items: timelineStore.items,
 				tracks: timelineStore.tracks,
 				transitions: transitionsStore.list,
 				markers: timelineStore.markers
 			});
-			const frame = matches('NEXT_SNAP_POINT')
-				? points.find((point) => point > timelineStore.currentFrame)
-				: points.findLast((point) => point < timelineStore.currentFrame);
+			const frame =
+				shortcut === 'NEXT_SNAP_POINT'
+					? points.find((point) => point > timelineStore.currentFrame)
+					: points.findLast((point) => point < timelineStore.currentFrame);
 			if (frame !== undefined) setCurrentFrame(frame);
-		}
-	}
+		})
+	];
 
 	function isRateStretchKind(kind: TimelineDragKind): boolean {
 		return kind === 'rate-stretch' || kind === 'rate-stretch-start' || kind === 'rate-stretch-end';
@@ -3200,6 +3152,16 @@
 		{ value: 'split', label: m.video_editor_keyframe_view_split() }
 	]);
 
+	onMount(() =>
+		editorCommands.register([placementCommand], {
+			surface: {
+				scope: 'timeline',
+				isActive: () => mediaPlacement.request !== null && drops.mediaDropPreview !== null
+			}
+		})
+	);
+	onMount(() => editorCommands.register(panelCommands));
+
 	onMount(() => {
 		if (!scrollContainer) return;
 		scrollContainer.scrollLeft = timelineStore.scrollPosition;
@@ -3241,8 +3203,6 @@
 		if (trimItemToPlayhead(selectedItem.id, edge)) onedit();
 	}
 </script>
-
-<svelte:window onkeydown={onPanelKeydown} />
 
 <div class="flex size-full min-h-0 flex-col">
 	<div
@@ -3399,7 +3359,8 @@
 						</DropdownMenu.Item>
 						<DropdownMenu.Item
 							disabled={!canFreezeSelectedItem || freezeFramePending}
-							onclick={() => onfreezeframe(selectedItem.id)}
+							onclick={() =>
+								void editorCommands.invoke('clip.freezeFrame', { itemId: selectedItem.id })}
 						>
 							{m.video_editor_freeze_frame()}
 						</DropdownMenu.Item>
@@ -4111,7 +4072,9 @@
 													ondblclick={(event) => {
 														if (!item.compositionId) return;
 														event.stopPropagation();
-														onopencomposition(item.compositionId);
+														void editorCommands.invoke('sequence.open', {
+															compositionId: item.compositionId
+														});
 													}}
 													onkeydown={(event) =>
 														handleTimelineItemKeydown(event, item, activeEditTool)}
@@ -4393,23 +4356,25 @@
 
 							<!-- Keyframe dopesheet for the selected clip -->
 							{#if selectedItem && keyframesOpen}
-								<TimelineKeyframesPanel
-									bind:this={keyframesPanel}
-									{selectedItem}
-									{keyframesOpen}
-									bind:selectedKeyframe
-									bind:keyframeEditorMode
-									bind:pendingKeyframeProperty
-									{availableKeyframeProperties}
-									{keyframeLabel}
-									{pxPerFrame}
-									{timelineWidth}
-									{timelineX}
-									{scrollContainer}
-									trackHeaderWidth={TRACK_HEADER_WIDTH}
-									{setCurrentFrame}
-									{onedit}
-								/>
+								{#await import('./timeline-keyframes-panel.svelte') then { default: TimelineKeyframesPanel }}
+									<TimelineKeyframesPanel
+										bind:this={keyframesPanel}
+										{selectedItem}
+										{keyframesOpen}
+										bind:selectedKeyframe
+										bind:keyframeEditorMode
+										bind:pendingKeyframeProperty
+										{availableKeyframeProperties}
+										{keyframeLabel}
+										{pxPerFrame}
+										{timelineWidth}
+										{timelineX}
+										{scrollContainer}
+										trackHeaderWidth={TRACK_HEADER_WIDTH}
+										{setCurrentFrame}
+										{onedit}
+									/>
+								{/await}
 							{/if}
 
 							{#if activeSnapTarget}
@@ -4493,25 +4458,6 @@
 						{transcriptionPendingItemIds}
 						{aiCaptionPendingItemIds}
 						{onedit}
-						{onopencomposition}
-						{ondissolvecompound}
-						{oncreatecompound}
-						{onreverseitems}
-						{onsplitscenes}
-						{onopenspeechcleanup}
-						{oncreatevoice}
-						{ontranscribecaptions}
-						{onaicaptions}
-						{onextractsubtitles}
-						{oncopygrade}
-						{onpastegrade}
-						{onfreezeframe}
-						{onaddcrossfade}
-						{oncutselection}
-						{oncopyselection}
-						{onsplitselection}
-						{ondeleteselection}
-						{onrippledeleteselection}
 						onconsolidatecaptions={consolidateSelection}
 						onjoinitems={joinSelectionItems}
 						onjoinselection={joinSelection}

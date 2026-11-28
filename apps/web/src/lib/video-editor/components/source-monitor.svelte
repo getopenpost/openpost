@@ -18,12 +18,10 @@
 		SourceEditError,
 		type SourcePatchTarget
 	} from '$lib/video-editor/source-monitor/source-edit';
-	import {
-		editorShortcutTargetIsDisabled,
-		eventMatchesShortcut,
-		formatShortcutBinding,
-		handleGlobalPlayPauseShortcut
-	} from '@openpost/editor-shared/settings';
+	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { defineEditorCommand } from '$lib/video-editor/commands/types';
+	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
 	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
 	import { isAc3AudioCodec } from '@openpost/editor-shared/media';
 	import {
@@ -261,8 +259,21 @@
 	});
 
 	onMount(() => {
-		window.addEventListener('keydown', handleKeydown, { capture: true });
-		return () => window.removeEventListener('keydown', handleKeydown, { capture: true });
+		const unregisterLocal = editorCommands.register(localCommands, {
+			surface: {
+				scope: 'source',
+				isActive: (event) =>
+					!!monitorElement &&
+					((event.target instanceof Node && monitorElement.contains(event.target)) ||
+						monitorElement.matches(':hover') ||
+						sourceHoverStore.isActive)
+			}
+		});
+		const unregisterEdits = editorCommands.register(editCommands);
+		return () => {
+			unregisterLocal();
+			unregisterEdits();
+		};
 	});
 
 	$effect(() => {
@@ -634,86 +645,52 @@
 		return m.video_editor_source_edit_failed();
 	}
 
-	function handleKeydown(event: KeyboardEvent): void {
-		if (event.repeat) return;
-		if (!(event.target instanceof HTMLElement)) return;
-		const target = event.target;
-		const bindings = keyboardShortcuts.bindings;
-		const isInsertEdit = eventMatchesShortcut(event, bindings.INSERT_EDIT);
-		const isOverwriteEdit = eventMatchesShortcut(event, bindings.OVERWRITE_EDIT);
-		const isShuttleForward = eventMatchesShortcut(event, bindings.SHUTTLE_FORWARD);
-		const isShuttleReverse = eventMatchesShortcut(event, bindings.SHUTTLE_REVERSE);
-		const isShuttlePause = eventMatchesShortcut(event, bindings.SHUTTLE_PAUSE);
-		const isGlobalEditShortcut = isInsertEdit || isOverwriteEdit;
-		const isShuttleShortcut = isShuttleForward || isShuttleReverse || isShuttlePause;
-		const isLocal =
-			!!monitorElement &&
-			(monitorElement.contains(target) ||
-				monitorElement.matches(':hover') ||
-				sourceHoverStore.isActive);
-		if (
-			isLocal &&
-			handleGlobalPlayPauseShortcut(event, bindings.PLAY_PAUSE, () => void togglePlayback())
-		) {
-			return;
-		}
-		// Focused controls must receive their own keys after this capture listener returns.
-		if (editorShortcutTargetIsDisabled(event.target)) return;
-		if (!isGlobalEditShortcut && !isLocal && !isShuttleShortcut) return;
-		if (isLocal && isShuttleShortcut) {
-			if (isShuttlePause) {
-				if (!playing) return;
-				event.preventDefault();
-				event.stopPropagation();
-				event.stopImmediatePropagation();
-				pause();
-				return;
+	function sourceCommand(
+		id: string,
+		shortcut: EditorShortcutId,
+		run: () => void,
+		enabled?: () => true | string
+	) {
+		return defineEditorCommand({
+			id: `source.${id}`,
+			label: shortcutCommandLabels[shortcut],
+			scope: 'source',
+			shortcuts: [shortcut],
+			phase: 'capture',
+			enabled,
+			run: () => {
+				run();
+				return { ok: true };
 			}
-			if (isShuttleForward) {
-				event.preventDefault();
-				event.stopPropagation();
-				event.stopImmediatePropagation();
-				shuttleForward();
-				return;
-			}
-			if (isShuttleReverse) {
-				event.preventDefault();
-				event.stopPropagation();
-				event.stopImmediatePropagation();
-				shuttleReverse();
-				return;
-			}
-		}
-		if (!isGlobalEditShortcut && !isLocal) return;
-		if (eventMatchesShortcut(event, bindings.CLEAR_IN_OUT)) {
-			clearMarks();
-		} else if (eventMatchesShortcut(event, bindings.MARK_IN)) {
-			markIn();
-		} else if (eventMatchesShortcut(event, bindings.MARK_OUT)) {
-			markOut();
-		} else if (isInsertEdit) {
-			edit('insert');
-		} else if (isOverwriteEdit) {
-			edit('overwrite');
-		} else if (eventMatchesShortcut(event, bindings.PREVIOUS_FRAME)) {
-			pause();
-			seek(currentFrame - 1);
-		} else if (eventMatchesShortcut(event, bindings.NEXT_FRAME)) {
-			pause();
-			seek(currentFrame + 1);
-		} else if (eventMatchesShortcut(event, bindings.GO_TO_START)) {
-			pause();
-			seek(0);
-		} else if (eventMatchesShortcut(event, bindings.GO_TO_END)) {
-			pause();
-			seek(durationFrames - 1);
-		} else {
-			return;
-		}
-		event.preventDefault();
-		event.stopPropagation();
-		event.stopImmediatePropagation();
+		});
 	}
+
+	function seekPaused(frame: number): void {
+		pause();
+		seek(frame);
+	}
+
+	// Playback, marks and frame steps act on the source while it is hovered or focused.
+	const localCommands = [
+		sourceCommand('togglePlayback', 'PLAY_PAUSE', () => void togglePlayback()),
+		sourceCommand('pause', 'SHUTTLE_PAUSE', pause, () =>
+			playing ? true : m.video_editor_command_reason_not_playing()
+		),
+		sourceCommand('shuttleForward', 'SHUTTLE_FORWARD', shuttleForward),
+		sourceCommand('shuttleReverse', 'SHUTTLE_REVERSE', shuttleReverse),
+		sourceCommand('clearMarks', 'CLEAR_IN_OUT', clearMarks),
+		sourceCommand('markIn', 'MARK_IN', markIn),
+		sourceCommand('markOut', 'MARK_OUT', markOut),
+		sourceCommand('previousFrame', 'PREVIOUS_FRAME', () => seekPaused(currentFrame - 1)),
+		sourceCommand('nextFrame', 'NEXT_FRAME', () => seekPaused(currentFrame + 1)),
+		sourceCommand('start', 'GO_TO_START', () => seekPaused(0)),
+		sourceCommand('end', 'GO_TO_END', () => seekPaused(durationFrames - 1))
+	];
+	// Insert and overwrite edits apply from anywhere while the source monitor is open.
+	const editCommands = [
+		sourceCommand('insert', 'INSERT_EDIT', () => edit('insert')),
+		sourceCommand('overwrite', 'OVERWRITE_EDIT', () => edit('overwrite'))
+	];
 </script>
 
 <section

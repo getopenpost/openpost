@@ -28,6 +28,8 @@
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
 	import AudioEqPanel from './audio-eq-panel.svelte';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { defineEditorCommand } from '$lib/video-editor/commands/types';
 	import type { AudioEqSettings } from '$lib/video-editor/audio/types';
 	import {
 		appendResolvedAudioEqSources,
@@ -366,21 +368,26 @@
 		paintMeter('master', masterState, now);
 	}
 
-	function windowKeydown(event: KeyboardEvent): void {
-		if (event.key !== 'Escape') return;
-		if (eqTarget && !gesture) {
-			event.preventDefault();
-			eqTarget = null;
-			return;
+	// Escape closes the EQ popover, or cancels a fader drag wherever focus is.
+	const cancelCommand = defineEditorCommand({
+		id: 'mixer.cancel',
+		label: m.common_cancel,
+		scope: 'timeline',
+		keys: ['escape'],
+		target: 'any',
+		enabled: () => gesture !== null || eqTarget !== null || m.common_cancel(),
+		run: () => {
+			if (gesture) cancelFader();
+			else eqTarget = null;
+			return { ok: true };
 		}
-		if (!gesture) return;
-		event.preventDefault();
-		cancelFader();
-	}
+	});
 
 	onMount(() => {
+		const unregister = editorCommands.register([cancelCommand]);
 		setMixerMaster(timelineStore.masterVolumeDb, timelineStore.masterMuted);
 		meterAnimationFrame = requestAnimationFrame(meterFrame);
+		return unregister;
 	});
 
 	onDestroy(() => {
@@ -388,8 +395,6 @@
 		if (meterAnimationFrame !== null) cancelAnimationFrame(meterAnimationFrame);
 	});
 </script>
-
-<svelte:window onkeydown={windowKeydown} />
 
 <section
 	bind:this={root}

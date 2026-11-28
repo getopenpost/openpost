@@ -1,0 +1,64 @@
+<!-- Phone pane switcher for the Edit workspace, hidden from the lg breakpoint. -->
+<script lang="ts">
+	import { m } from '$lib/paraglide/messages';
+	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
+	import {
+		leftGroupForPanel,
+		type LeftRailGroup
+	} from '$lib/video-editor/shell/editor-layout.svelte';
+	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
+
+	const { layout } = getEditorShell();
+	const groups: { group: LeftRailGroup; icon: ProtectedIconRole; label: () => string }[] = [
+		{ group: 'media', icon: 'editor-media', label: m.video_editor_tool_media },
+		{ group: 'text', icon: 'editor-text', label: m.video_editor_tool_text },
+		{ group: 'effects', icon: 'editor-effects', label: m.video_editor_effects }
+	];
+	const buttonClass =
+		'flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded px-1 text-[10px] text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:bg-navigation-active [&.active]:text-navigation-active-foreground';
+</script>
+
+<nav
+	class="relative z-30 flex shrink-0 items-stretch gap-0.5 border-t border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-1 pt-1 lg:hidden"
+	aria-label={m.video_editor_mobile_panels()}
+>
+	{#each groups as entry (entry.group)}
+		{@const active =
+			layout.mobileEditPane === 'assets' && leftGroupForPanel(layout.leftPanel) === entry.group}
+		<button
+			type="button"
+			class:active
+			class={buttonClass}
+			aria-controls="video-editor-assets-panel"
+			aria-pressed={active}
+			onclick={() => {
+				layout.mobileEditPane = 'assets';
+				layout.openLeftGroup(entry.group);
+			}}
+		>
+			<ProtectedIcon icon={entry.icon} class="size-4" />
+			{entry.label()}
+		</button>
+	{/each}
+	<button
+		type="button"
+		class:active={layout.mobileEditPane === 'tools'}
+		class={buttonClass}
+		aria-controls="video-editor-tools-panel"
+		aria-pressed={layout.mobileEditPane === 'tools'}
+		onclick={() => (layout.mobileEditPane = 'tools')}
+	>
+		<ThemeIcon role="settings" class="size-4" />
+		{m.video_editor_inspector()}
+	</button>
+	<button
+		type="button"
+		class:active={layout.mobileEditPane === 'program'}
+		class={buttonClass}
+		aria-pressed={layout.mobileEditPane === 'program'}
+		onclick={() => (layout.mobileEditPane = 'program')}
+	>
+		<ProtectedIcon icon="editor-transitions" class="size-4" />
+		{m.video_editor_timeline()}
+	</button>
+</nav>

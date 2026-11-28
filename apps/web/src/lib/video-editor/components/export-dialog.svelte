@@ -4,7 +4,7 @@
 	import { canEncodeVideo, type VideoCodec } from 'mediabunny';
 	import { m } from '$lib/paraglide/messages';
 	import { formatBytes as formatByteSize } from '$lib/byte-size';
-	import { Button, type ButtonVariant } from '$lib/components/ui/button';
+	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -46,7 +46,6 @@
 		matchExportPreset,
 		type ExportPresetId
 	} from '../export/export-presets';
-	import RenderQueuePanel from './render-queue-panel.svelte';
 	import ExportChapters from './export-chapters.svelte';
 	import { captureSnapshot } from '../timeline/commands/snapshot.svelte';
 	import { sequenceStore } from '../sequences/sequence-store.svelte';
@@ -90,13 +89,6 @@
 
 	let {
 		project,
-		disabled,
-		compactTrigger = false,
-		triggerClass = 'w-full',
-		triggerLabel,
-		responsiveTrigger = false,
-		compactQueueTrigger = false,
-		triggerVariant = 'secondary',
 		ondone,
 		onerror,
 		probeCodec = canEncodeVideo,
@@ -105,13 +97,6 @@
 		renderSequence = renderImageSequenceExport
 	}: {
 		project: Project | null;
-		disabled?: boolean;
-		compactTrigger?: boolean;
-		triggerClass?: string;
-		triggerLabel?: string;
-		responsiveTrigger?: boolean;
-		compactQueueTrigger?: boolean;
-		triggerVariant?: ButtonVariant;
 		ondone: (result: RenderExportResult) => void;
 		onerror: (error: Error) => void;
 		probeCodec?: typeof canEncodeVideo;
@@ -792,29 +777,6 @@
 	});
 </script>
 
-{#if project}
-	<RenderQueuePanel projectId={project.id} compactTrigger={compactQueueTrigger} />
-{/if}
-<Button
-	size="sm"
-	variant={triggerVariant}
-	class={triggerClass}
-	{disabled}
-	aria-label={triggerLabel ?? m.video_editor_export_render()}
-	onclick={openExportDialog}
->
-	{#if responsiveTrigger}
-		<ThemeIcon role="download" />
-		<span class="hidden sm:inline">{triggerLabel ?? m.video_editor_export_title()}</span>
-	{:else if triggerLabel}
-		{triggerLabel}
-	{:else if compactTrigger}
-		<span class="lg:hidden">{m.video_editor_export_title()}</span>
-		<span class="hidden lg:inline">{m.video_editor_export_render()}</span>
-	{:else}
-		{m.video_editor_export_render()}
-	{/if}
-</Button>
 <Dialog.Root bind:open>
 	<Dialog.Content
 		class="video-editor-theme !flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-xl border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-0 text-[var(--video-editor-text)] shadow-2xl sm:max-w-md"

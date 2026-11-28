@@ -1,0 +1,128 @@
+import type { ZodType } from 'zod';
+import type { EditorShortcutId } from '@openpost/editor-shared/settings';
+import type { InterfaceSoundToken } from '$lib/stores/sound-preferences.svelte';
+
+/**
+ * The editor surface a command acts on. Global commands follow the program
+ * timeline and preview; surface scopes (source monitor, keyframes, transcript)
+ * act on the surface that is focused or hovered when they are registered with
+ * a surface.
+ */
+export type EditorCommandScope =
+	| 'global'
+	| 'timeline'
+	| 'preview'
+	| 'source'
+	| 'keyframes'
+	| 'transcript';
+
+/** Arguments a menu or agent passes to a command; its schema parses them. */
+export type EditorCommandArgumentValue =
+	| string
+	| number
+	| boolean
+	| null
+	| undefined
+	| readonly string[]
+	| EditorCommandArguments;
+export interface EditorCommandArguments {
+	readonly [name: string]: EditorCommandArgumentValue;
+}
+
+export type EditorCommandSource = 'keyboard' | 'menu' | 'agent';
+
+export interface EditorCommandContext {
+	source: EditorCommandSource;
+	/** The keyboard event that matched, for keyboard invocations. */
+	event?: KeyboardEvent;
+	/** The rebindable shortcut that matched. */
+	shortcut?: EditorShortcutId;
+	/** The fixed key binding that matched. */
+	key?: string;
+}
+
+export type EditorCommandTone = 'success' | 'info' | 'error';
+
+/** Feedback the presenter applies after a UI invocation. Agents ignore it. */
+export interface EditorCommandFeedback {
+	notice?: string;
+	tone?: EditorCommandTone;
+	sound?: InterfaceSoundToken;
+	/** The command authored a project change, so the session schedules autosave. */
+	changed?: boolean;
+}
+
+export type EditorCommandSuccess<T extends object = object> = {
+	ok: true;
+} & EditorCommandFeedback &
+	T;
+
+export interface EditorCommandFailure {
+	ok: false;
+	code: string;
+	message: string;
+	tone?: Exclude<EditorCommandTone, 'success'>;
+	/** The failure is expected (cancelled, nothing to do) and needs no notice. */
+	silent?: boolean;
+	sound?: InterfaceSoundToken;
+	/** The target the failure is about, when it concerns one item. */
+	itemId?: string;
+}
+
+export type EditorCommandResult<T extends object = object> =
+	| EditorCommandSuccess<T>
+	| EditorCommandFailure;
+
+/**
+ * How the keyboard dispatcher treats the event target:
+ * - `editor`: the shared editor rule (`editorShortcutTargetIsDisabled`), so text
+ *   entry, owned surfaces and, unless `allowControls`, focused controls win.
+ * - `text`: only text entry wins; used by surfaces that own their keys.
+ * - `any`: gesture cancels that apply wherever focus is.
+ */
+export type EditorCommandTargetPolicy = 'editor' | 'text' | 'any';
+
+export interface EditorCommand<
+	A = Record<string, never>,
+	Res extends EditorCommandResult = EditorCommandResult
+> {
+	id: string;
+	label: () => string;
+	scope: EditorCommandScope;
+	/** Rebindable shortcuts from the editor shortcut store. */
+	shortcuts?: readonly EditorShortcutId[];
+	/** Fixed key bindings that users cannot rebind, in shortcut binding syntax. */
+	keys?: readonly string[];
+	/** Capture-phase commands win over focused element handlers. */
+	phase?: 'capture' | 'bubble';
+	target?: EditorCommandTargetPolicy;
+	allowControls?: boolean;
+	/** Key repeat keeps running the command (nudges, word navigation, zoom). */
+	repeat?: boolean;
+	/** Validates arguments from menus and agents. Keyboard invocations pass `{}`. */
+	args?: ZodType<A>;
+	/** `true` when the command can run, otherwise a translated reason. */
+	enabled?: (ctx: EditorCommandContext, args: A) => true | string;
+	run: (ctx: EditorCommandContext, args: A) => Res | Promise<Res>;
+}
+
+/** A focused or hovered editor surface that owns the commands registered with it. */
+export interface EditorCommandSurface {
+	scope: EditorCommandScope;
+	isActive: (event: KeyboardEvent) => boolean;
+}
+
+export function commandFailure(
+	code: string,
+	message: string,
+	options: Pick<EditorCommandFailure, 'tone' | 'silent' | 'sound'> = {}
+): EditorCommandFailure {
+	return { ok: false, code, message, ...options };
+}
+
+/** Identity helper that infers a command's argument and result types. */
+export function defineEditorCommand<A, Res extends EditorCommandResult>(
+	command: EditorCommand<A, Res>
+): EditorCommand<A, Res> {
+	return command;
+}

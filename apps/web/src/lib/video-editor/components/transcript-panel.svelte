@@ -21,7 +21,9 @@
 	import { buildTranscriptSelectionRanges } from '../transcript/transcript-edit-model';
 	import { applyTranscriptTargetRangeRemoval } from '../transcript/speech-cleanup-actions';
 	import { buildTranscriptClipboardItems } from '../transcript/transcript-clipboard';
-	import { registerTranscriptCopyHandler } from '../transcript/transcript-copy-bridge';
+	import { editorCommands } from '../commands/registry';
+	import { defineEditorCommand } from '../commands/types';
+	import { shortcutCommandLabels } from '../commands/shortcut-labels';
 	import { itemClipboardStore } from '../timeline/stores/item-clipboard-store.svelte';
 	import { snapshotTimelineState } from '../timeline/utils/state-snapshot.svelte';
 	import { effectiveMediaTracks } from '../timeline/utils/track-groups';
@@ -61,7 +63,7 @@
 	let drafts = $state<Record<string, string> | null>(null);
 	let status = $state('');
 	let gestures: PointerGestureSessionHost | null = null;
-	let unregisterCopy: (() => void) | undefined;
+	let unregisterCommands: (() => void) | undefined;
 	const words = $derived(
 		transcriptDocument(
 			timelineStore.items,
@@ -142,15 +144,17 @@
 
 	onMount(() => {
 		gestures = createBrowserPointerGestureSessionHost();
-		unregisterCopy = registerTranscriptCopyHandler({
-			isActive: () => !!panel?.contains(document.activeElement) && selected.length > 0 && !drafts,
-			copy: (cut) => copyWords(cut)
+		unregisterCommands = editorCommands.register(transcriptCommands, {
+			surface: {
+				scope: 'transcript',
+				isActive: (event) => event.target instanceof Node && !!panel?.contains(event.target)
+			}
 		});
 	});
 	onDestroy(() => {
 		gestures?.destroy();
 		stopDragSelection();
-		unregisterCopy?.();
+		unregisterCommands?.();
 	});
 	$effect(() => {
 		if ((anchorId && anchor < 0) || (focusId && focus < 0)) clearSelection();
@@ -349,38 +353,69 @@
 		setCurrentFrame(words[span.start]!.startFrame);
 		scrollToWord(span.start);
 	}
-	function onKeydown(event: KeyboardEvent) {
-		if (!(event.target instanceof Node) || !panel?.contains(event.target)) return;
-		if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
-			return;
-		if ((event.metaKey || event.ctrlKey) && ['c', 'x', 'a'].includes(event.key.toLowerCase())) {
-			event.preventDefault();
-			event.stopPropagation();
-			if (event.key.toLowerCase() === 'a') {
-				anchorId = words[0]?.id ?? null;
-				focusId = words.at(-1)?.id ?? null;
-			} else void copyWords(event.key.toLowerCase() === 'x');
-		} else if (event.key === 'Delete' || event.key === 'Backspace') {
-			event.preventDefault();
-			event.stopPropagation();
-			deleteVideo();
-		} else if (event.key === 'Escape') {
-			event.stopPropagation();
-			clearSelection();
-		} else if (['ArrowLeft', 'ArrowRight'].includes(event.key)) {
-			event.preventDefault();
-			event.stopPropagation();
-			const index = Math.max(
-				0,
-				Math.min(words.length - 1, focus + (event.key === 'ArrowRight' ? 1 : -1))
-			);
-			selectWord(index, event.shiftKey);
-			scrollToWord(index);
-		}
+	function stepWord(direction: -1 | 1, extend: boolean) {
+		const index = Math.max(0, Math.min(words.length - 1, focus + direction));
+		selectWord(index, extend);
+		scrollToWord(index);
 	}
-</script>
 
-<svelte:window onkeydown={onKeydown} />
+	function transcriptCommand(
+		id: string,
+		label: () => string,
+		keys: string[],
+		run: (shortcut: string | undefined) => void,
+		repeat = false
+	) {
+		return defineEditorCommand({
+			id: `transcript.${id}`,
+			label,
+			scope: 'transcript',
+			keys,
+			target: 'text',
+			repeat,
+			run: (ctx) => {
+				run(ctx.key);
+				return { ok: true };
+			}
+		});
+	}
+
+	// The transcript owns these keys while focus is inside it.
+	const transcriptCommands = [
+		transcriptCommand('copy', m.common_copy, ['mod+c'], () => void copyWords(false)),
+		transcriptCommand('cut', shortcutCommandLabels.CUT, ['mod+x'], () => void copyWords(true)),
+		transcriptCommand('selectAll', m.image_editor_select_all, ['mod+a'], () => {
+			anchorId = words[0]?.id ?? null;
+			focusId = words.at(-1)?.id ?? null;
+		}),
+		transcriptCommand(
+			'deleteWords',
+			m.video_editor_transcript_delete_video,
+			['delete', 'backspace'],
+			deleteVideo
+		),
+		transcriptCommand(
+			'clearSelection',
+			m.video_editor_command_clear_selection,
+			['escape'],
+			clearSelection
+		),
+		transcriptCommand(
+			'previousWord',
+			m.video_editor_command_previous_word,
+			['left', 'shift+left'],
+			(shortcut) => stepWord(-1, shortcut === 'shift+left'),
+			true
+		),
+		transcriptCommand(
+			'nextWord',
+			m.video_editor_command_next_word,
+			['right', 'shift+right'],
+			(shortcut) => stepWord(1, shortcut === 'shift+right'),
+			true
+		)
+	];
+</script>
 
 <div
 	bind:this={panel}

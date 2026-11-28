@@ -28,6 +28,7 @@
 		type KeyboardLayoutApi
 	} from '$lib/video-editor/settings/keyboard-layout';
 	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
+	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
 
 	type Filter = 'all' | 'custom' | 'conflicts' | 'unassigned';
 	type Feedback = { tone: 'success' | 'error'; text: string };
@@ -109,111 +110,6 @@
 		});
 	}
 
-	const commandLabels = {
-		PLAY_PAUSE: m.video_editor_shortcuts_command_play_pause,
-		PREVIOUS_FRAME: m.video_editor_shortcuts_command_previous_frame,
-		NEXT_FRAME: m.video_editor_shortcuts_command_next_frame,
-		GO_TO_START: m.video_editor_shortcuts_command_go_to_start,
-		GO_TO_END: m.video_editor_shortcuts_command_go_to_end,
-		PREVIOUS_SNAP_POINT: m.video_editor_shortcuts_command_previous_edit_point,
-		NEXT_SNAP_POINT: m.video_editor_shortcuts_command_next_edit_point,
-		SHUTTLE_REVERSE: m.video_editor_shortcuts_command_shuttle_reverse,
-		SHUTTLE_PAUSE: m.video_editor_shortcuts_command_shuttle_pause,
-		SHUTTLE_FORWARD: m.video_editor_shortcuts_command_shuttle_forward,
-		MARK_IN: m.video_editor_mark_in,
-		MARK_OUT: m.video_editor_mark_out,
-		CLEAR_IN_OUT: m.video_editor_source_clear_marks,
-		QUICK_CUT_ADD_SEGMENT: m.quick_cut_add_segment,
-		QUICK_CUT_TOGGLE_LOOP: m.quick_cut_loop_label,
-		INSERT_EDIT: m.video_editor_source_insert,
-		OVERWRITE_EDIT: m.video_editor_source_overwrite,
-		SPLIT_AT_PLAYHEAD: m.video_editor_shortcuts_command_split,
-		SPLIT_AT_PLAYHEAD_ALT: m.video_editor_shortcuts_command_split_alt,
-		SPLIT_AT_CURSOR: m.video_editor_shortcuts_command_split_cursor,
-		JOIN_ITEMS: m.video_editor_shortcuts_command_join,
-		CLEAR_KEYFRAMES: m.video_editor_shortcuts_command_clear_keyframes,
-		DELETE_SELECTED: m.video_editor_shortcuts_command_delete,
-		DELETE_SELECTED_ALT: m.video_editor_shortcuts_command_delete_alt,
-		RIPPLE_DELETE: m.video_editor_shortcuts_command_ripple_delete,
-		RIPPLE_DELETE_ALT: m.video_editor_shortcuts_command_ripple_delete_alt,
-		FREEZE_FRAME: m.video_editor_shortcuts_command_freeze,
-		LINK_AUDIO_VIDEO: m.video_editor_shortcuts_command_link,
-		UNLINK_AUDIO_VIDEO: m.video_editor_shortcuts_command_unlink,
-		TOGGLE_LINKED_SELECTION: m.video_editor_shortcuts_command_linked_selection,
-		NUDGE_LEFT: m.video_editor_shortcuts_command_nudge_left,
-		NUDGE_RIGHT: m.video_editor_shortcuts_command_nudge_right,
-		NUDGE_UP: m.video_editor_shortcuts_command_nudge_up,
-		NUDGE_DOWN: m.video_editor_shortcuts_command_nudge_down,
-		NUDGE_LEFT_LARGE: m.video_editor_shortcuts_command_nudge_left_large,
-		NUDGE_RIGHT_LARGE: m.video_editor_shortcuts_command_nudge_right_large,
-		NUDGE_UP_LARGE: m.video_editor_shortcuts_command_nudge_up_large,
-		NUDGE_DOWN_LARGE: m.video_editor_shortcuts_command_nudge_down_large,
-		COPY: m.video_editor_shortcuts_command_copy,
-		CUT: m.video_editor_shortcuts_command_cut,
-		PASTE: m.video_editor_shortcuts_command_paste,
-		COMPOSITION_DUPLICATE: m.video_editor_composition_timeline_duplicate,
-		COMPOSITION_SELECT_ALL: m.image_editor_select_all,
-		COMPOSITION_GROUP: m.video_editor_composition_timeline_group,
-		COMPOSITION_NUDGE_LEFT: m.video_editor_shortcuts_command_composition_nudge_left,
-		COMPOSITION_NUDGE_RIGHT: m.video_editor_shortcuts_command_composition_nudge_right,
-		COMPOSITION_NUDGE_LEFT_FAST: m.video_editor_shortcuts_command_composition_nudge_left_fast,
-		COMPOSITION_NUDGE_RIGHT_FAST: m.video_editor_shortcuts_command_composition_nudge_right_fast,
-		COMPOSITION_REORDER_UP: m.video_editor_shortcuts_command_composition_reorder_up,
-		COMPOSITION_REORDER_DOWN: m.video_editor_shortcuts_command_composition_reorder_down,
-		TRACK_RENAME: m.video_editor_shortcuts_command_track_rename,
-		TRACK_MOVE_UP: m.video_editor_shortcuts_command_track_move_up,
-		TRACK_MOVE_DOWN: m.video_editor_shortcuts_command_track_move_down,
-		UNDO: m.video_editor_shortcuts_command_undo,
-		REDO: m.video_editor_shortcuts_command_redo,
-		GRAPH_SELECT_ALL: m.video_editor_shortcuts_command_graph_select_all,
-		GRAPH_CLEAR_SELECTION: m.video_editor_shortcuts_command_graph_clear_selection,
-		GRAPH_NUDGE_LEFT: m.video_editor_shortcuts_command_graph_nudge_left,
-		GRAPH_NUDGE_RIGHT: m.video_editor_shortcuts_command_graph_nudge_right,
-		GRAPH_NUDGE_UP: m.video_editor_shortcuts_command_graph_nudge_up,
-		GRAPH_NUDGE_DOWN: m.video_editor_shortcuts_command_graph_nudge_down,
-		GRAPH_NUDGE_LEFT_FAST: m.video_editor_shortcuts_command_graph_nudge_left_fast,
-		GRAPH_NUDGE_RIGHT_FAST: m.video_editor_shortcuts_command_graph_nudge_right_fast,
-		GRAPH_NUDGE_UP_FAST: m.video_editor_shortcuts_command_graph_nudge_up_fast,
-		GRAPH_NUDGE_DOWN_FAST: m.video_editor_shortcuts_command_graph_nudge_down_fast,
-		KEYFRAME_EDITOR_GRAPH: m.video_editor_shortcuts_command_keyframe_graph,
-		KEYFRAME_EDITOR_DOPESHEET: m.video_editor_shortcuts_command_keyframe_dopesheet,
-		KEYFRAME_EDITOR_SPLIT: m.video_editor_shortcuts_command_keyframe_split,
-		EDIT_KEYFRAME_ADD: m.video_editor_shortcuts_command_keyframe_add,
-		KEYFRAME_PREVIOUS: m.video_editor_shortcuts_command_keyframe_previous,
-		KEYFRAME_NEXT: m.video_editor_shortcuts_command_keyframe_next,
-		KEYFRAME_TOGGLE_AUTO: m.video_editor_shortcuts_command_keyframe_auto,
-		KEYFRAME_FIT: m.video_editor_shortcuts_command_keyframe_fit,
-		ZOOM_IN: m.video_editor_shortcuts_command_zoom_in,
-		ZOOM_OUT: m.video_editor_shortcuts_command_zoom_out,
-		ZOOM_TO_FIT: m.video_editor_shortcuts_command_zoom_fit,
-		ZOOM_TO_100: m.video_editor_shortcuts_command_zoom_100,
-		ZOOM_TO_100_ALT: m.video_editor_shortcuts_command_zoom_100_alt,
-		RATE_STRETCH_TOOL: m.video_editor_shortcuts_command_rate_stretch,
-		RAZOR_TOOL: m.video_editor_shortcuts_command_razor_tool,
-		SELECTION_TOOL: m.video_editor_shortcuts_command_selection_tool,
-		SLIP_TOOL: m.video_editor_shortcuts_command_slip_tool,
-		SLIDE_TOOL: m.video_editor_shortcuts_command_slide_tool,
-		SAVE: m.video_editor_shortcuts_command_save,
-		EXPORT: m.video_editor_shortcuts_command_export,
-		OPEN_SETTINGS: m.video_editor_shortcuts_command_settings,
-		OPEN_SCENE_BROWSER: m.video_editor_shortcuts_command_open_scene_browser,
-		TOGGLE_PERFORMANCE_OVERLAY: m.video_editor_shortcuts_command_performance_overlay,
-		TOGGLE_SNAP: m.video_editor_shortcuts_command_snap,
-		TOGGLE_CANVAS_SNAP: m.video_editor_shortcuts_command_canvas_snap,
-		TOGGLE_LEFT_SIDEBAR: m.video_editor_shortcuts_command_toggle_left_sidebar,
-		TOGGLE_RIGHT_SIDEBAR: m.video_editor_shortcuts_command_toggle_right_sidebar,
-		EXPAND_LEFT_SIDEBAR: m.video_editor_shortcuts_command_expand_left_column,
-		EXPAND_RIGHT_SIDEBAR: m.video_editor_shortcuts_command_expand_right_column,
-		TOGGLE_THEATER_MODE: m.video_editor_shortcuts_command_theater_mode,
-		WORKSPACE_EDIT: m.video_editor_shortcuts_command_workspace_edit,
-		WORKSPACE_COLOR: m.video_editor_shortcuts_command_workspace_color,
-		WORKSPACE_MOTION: m.video_editor_shortcuts_command_workspace_motion,
-		ADD_MARKER: m.video_editor_shortcuts_command_add_marker,
-		REMOVE_MARKER: m.video_editor_shortcuts_command_remove_marker,
-		PREVIOUS_MARKER: m.video_editor_shortcuts_command_previous_marker,
-		NEXT_MARKER: m.video_editor_shortcuts_command_next_marker
-	} satisfies Record<EditorShortcutId, () => string>;
-
 	const sectionLabels = {
 		playback: m.video_editor_shortcuts_section_playback,
 		editing: m.video_editor_shortcuts_section_editing,
@@ -255,7 +151,7 @@
 	}
 
 	function keyboardKeyAriaLabel(token: string): string {
-		const commands = commandsForToken(token).map((id) => commandLabels[id]());
+		const commands = commandsForToken(token).map((id) => shortcutCommandLabels[id]());
 		return commands.length > 0
 			? `${keyboardKeyLabel(token)}: ${commands.join(', ')}`
 			: keyboardKeyLabel(token);
@@ -283,7 +179,7 @@
 				return false;
 			if (!query) return true;
 			return [
-				commandLabels[id](),
+				shortcutCommandLabels[id](),
 				sectionLabels[definition.section](),
 				formatBinding(keyboardShortcuts.bindings[id]),
 				formatBinding(keyboardShortcuts.defaultBinding(id))
@@ -494,7 +390,7 @@
 					{#each pendingImport.conflicts as conflict (formatBinding(conflict.binding))}
 						<p>
 							{formatBinding(conflict.binding)}:
-							{conflict.ids.map((id) => commandLabels[id]()).join(', ')}
+							{conflict.ids.map((id) => shortcutCommandLabels[id]()).join(', ')}
 						</p>
 					{/each}
 				</div>
@@ -504,7 +400,7 @@
 			>
 				{#each pendingImport.changes as change (change.id)}
 					<div class="flex min-w-0 items-center justify-between gap-3 text-xs">
-						<span class="min-w-0 flex-1 truncate">{commandLabels[change.id]()}</span>
+						<span class="min-w-0 flex-1 truncate">{shortcutCommandLabels[change.id]()}</span>
 						<span class="shrink-0 text-[var(--video-editor-muted)] tabular-nums">
 							<span class="line-through">{formatBinding(change.from)}</span>
 							<span aria-hidden="true"> → </span>
@@ -605,7 +501,7 @@
 			aria-label={m.video_editor_shortcuts_change()}
 		>
 			<p class="text-sm font-medium">
-				{m.video_editor_shortcuts_listening({ command: commandLabels[captureId]() })}
+				{m.video_editor_shortcuts_listening({ command: shortcutCommandLabels[captureId]() })}
 			</p>
 			<p class="mt-0.5 text-xs text-[var(--video-editor-muted)]">
 				{m.video_editor_shortcuts_listening_hint()}
@@ -619,7 +515,7 @@
 				{#if captureConflicts.length > 0}
 					<p class="mt-1 text-xs text-warning-foreground" role="alert">
 						{m.video_editor_shortcuts_conflict({
-							command: captureConflicts.map((id) => commandLabels[id]()).join(', ')
+							command: captureConflicts.map((id) => shortcutCommandLabels[id]()).join(', ')
 						})}
 					</p>
 				{/if}
@@ -679,11 +575,11 @@
 					<div
 						class="flex flex-col gap-3 px-3 py-3 lg:flex-row lg:items-start"
 						role="group"
-						aria-label={commandLabels[group.primaryId]()}
+						aria-label={shortcutCommandLabels[group.primaryId]()}
 					>
 						<div class="min-w-0 lg:w-48 lg:shrink-0">
 							<div class="flex flex-wrap items-center gap-1.5">
-								<span class="text-sm">{commandLabels[group.primaryId]()}</span>
+								<span class="text-sm">{shortcutCommandLabels[group.primaryId]()}</span>
 								{#if ids.some((id) => id in keyboardShortcuts.overrides)}
 									<span
 										class="rounded border border-[var(--video-editor-focus)]/40 px-1.5 py-0.5 text-xs text-[var(--video-editor-focus)] uppercase"

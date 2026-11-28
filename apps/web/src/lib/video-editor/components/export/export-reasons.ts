@@ -54,14 +54,14 @@ export function formatEstimate(value: number): string {
 	});
 }
 
+/** `HH:MM:SS:FF`, the editor's timecode. */
 export function formatTimecode(frame: number, fps: number): string {
 	const total = Math.max(0, frame) / Math.max(1, fps);
 	const hours = Math.floor(total / 3600);
 	const minutes = Math.floor((total % 3600) / 60);
 	const secs = Math.floor(total % 60);
 	const frames = Math.floor(Math.max(0, frame) % Math.max(1, Math.round(fps)));
-	const clock = `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-	return `${hours > 0 ? `${hours}:` : ''}${clock}:${String(frames).padStart(2, '0')}`;
+	return [hours, minutes, secs, frames].map((part) => String(part).padStart(2, '0')).join(':');
 }
 
 function itemName(id: string | undefined, context: ReasonContext): string {

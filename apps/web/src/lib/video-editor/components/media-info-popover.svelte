@@ -10,6 +10,9 @@
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
 	import { ProtectedIcon } from '$lib/themes/icons';
 
+	import { mediaStreams } from '$lib/video-editor/media/stream-catalog';
+	import { streamLabel } from '$lib/video-editor/media/stream-label';
+
 	let { media }: { media: MediaMetadata } = $props();
 
 	const rows = $derived([
@@ -86,6 +89,16 @@
 				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_media_info_tags()}</dt>
 				<dd class="min-w-0 text-end font-medium break-words">{media.tags.join(', ')}</dd>
 			{/if}
+			{#await mediaStreams(media) then streams}
+				{#if streams.length > 1}
+					<dt class="text-[var(--video-editor-muted)]">{m.video_editor_media_info_tracks()}</dt>
+					<dd class="min-w-0 text-end font-medium break-words" data-media-streams>
+						{#each streams as stream (`${stream.kind}:${stream.index}`)}
+							<span class="block">{streamLabel(stream)}</span>
+						{/each}
+					</dd>
+				{/if}
+			{/await}
 			{#if media.attribution}
 				<dt class="text-[var(--video-editor-muted)]">
 					{m.video_editor_media_info_attribution()}

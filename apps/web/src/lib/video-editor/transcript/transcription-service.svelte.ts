@@ -128,6 +128,8 @@ interface QueuedTranscriptionJob {
 	selection: TranscriptionSelection;
 	sourceStartSeconds: number;
 	sourceEndSeconds: number;
+	/** Audio stream the clip plays; the primary stream when absent. */
+	audioStreamIndex?: number;
 	controller: AbortController;
 	status: Extract<TranscriptionJobStatus, 'queued' | 'running'>;
 	progress: TranscribeProgress | null;
@@ -155,10 +157,12 @@ function requestKey(
 	mediaId: string,
 	sourceStartSeconds: number,
 	sourceEndSeconds: number,
-	selection: TranscriptionSelection
+	selection: TranscriptionSelection,
+	audioStreamIndex?: number
 ): string {
 	return JSON.stringify([
 		mediaId,
+		audioStreamIndex ?? null,
 		sourceStartSeconds,
 		sourceEndSeconds,
 		selection.model,
@@ -321,7 +325,8 @@ export class TranscriptionService {
 			source.mediaId,
 			source.sourceStartSeconds,
 			source.sourceEndSeconds,
-			selection
+			selection,
+			item.audioStreamIndex
 		);
 		const currentTarget = this.targetByItemId.get(itemId);
 		if (currentTarget) {
@@ -473,7 +478,9 @@ export class TranscriptionService {
 		const transcript = await this.loadSourceTranscript(media);
 		if (generation !== this.resetGeneration) throw abortError('Transcription cancelled');
 		const window = { start: source.sourceStartSeconds, end: source.sourceEndSeconds };
+		// The saved source transcript is of the primary audio stream.
 		if (
+			item.audioStreamIndex === undefined &&
 			transcript &&
 			sourceTranscriptMatchesMedia(transcript, media) &&
 			sourceTranscriptMatchesSelection(transcript, selection) &&
@@ -524,7 +531,8 @@ export class TranscriptionService {
 				selection,
 				source.sourceStartSeconds,
 				source.sourceEndSeconds,
-				key
+				key,
+				item.audioStreamIndex
 			);
 			this.jobsByRequestKey.set(key, job);
 		}
@@ -559,7 +567,8 @@ export class TranscriptionService {
 		selection: TranscriptionSelection,
 		sourceStartSeconds: number,
 		sourceEndSeconds: number,
-		key: string
+		key: string,
+		audioStreamIndex?: number
 	): QueuedTranscriptionJob {
 		return {
 			id: crypto.randomUUID(),
@@ -569,6 +578,7 @@ export class TranscriptionService {
 			selection,
 			sourceStartSeconds,
 			sourceEndSeconds,
+			audioStreamIndex,
 			controller: new AbortController(),
 			status: 'queued',
 			progress: null,
@@ -737,6 +747,7 @@ export class TranscriptionService {
 					model,
 					sourceStartSeconds: job.sourceStartSeconds,
 					sourceEndSeconds: job.sourceEndSeconds,
+					audioTrackIndex: job.audioStreamIndex,
 					signal: job.controller.signal,
 					onProgress: (progress) => this.publishProgress(job, progress),
 					onRuntimeInfo: (runtime) => {

@@ -111,7 +111,8 @@ async function decodeSourceSlice(
 	blob: Blob,
 	startSeconds: number,
 	endSeconds: number,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	audioStreamIndex?: number
 ): Promise<DecodedAudioChunk> {
 	throwIfAborted(signal, 'Export cancelled.');
 	const input = new Input({
@@ -120,7 +121,10 @@ async function decodeSourceSlice(
 	});
 	let sink: AudioSampleSink | null = null;
 	try {
-		const track = await input.getPrimaryAudioTrack();
+		const track =
+			audioStreamIndex === undefined
+				? await input.getPrimaryAudioTrack()
+				: ((await input.getAudioTracks())[audioStreamIndex] ?? null);
 		if (!track) throw new Error('The clip has no audio track.');
 		await ensureAc3DecoderForCodec(track.codec);
 		sink = new AudioSampleSink(track);
@@ -383,7 +387,14 @@ async function* streamEntryAudio(
 				for (let i = 0; i < samples.length; i++)
 					samples[i] = timerToneSample(chunkStart + i / MIX_SAMPLE_RATE, entry.toneFrequency);
 				decoded = { channels: [samples], sampleRate: MIX_SAMPLE_RATE };
-			} else decoded = await decodeSourceSlice(blob!, chunkStart, chunkEnd, signal);
+			} else
+				decoded = await decodeSourceSlice(
+					blob!,
+					chunkStart,
+					chunkEnd,
+					signal,
+					entry.audioStreamIndex
+				);
 		} catch (error) {
 			if (isAbortError(error)) throw error;
 			throw new Error('A timeline clip could not be decoded.', {

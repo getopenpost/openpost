@@ -77,3 +77,13 @@ export function setClipsDisabled(input: {
 	);
 	return { ok: true, itemIds: ids, disabled };
 }
+
+/** Play another audio stream of the clips' source file, as one undo entry. */
+export function setAudioStream(
+	itemIds: readonly string[],
+	audioStreamIndex: number | undefined
+): void {
+	execute('SET_AUDIO_STREAM', () =>
+		timelineStore._updateItems(itemIds.map((id) => ({ id, patch: { audioStreamIndex } })))
+	);
+}

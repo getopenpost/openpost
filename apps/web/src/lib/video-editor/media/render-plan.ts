@@ -252,6 +252,7 @@ function planSequenceMixdown(
 			duckStartSeconds,
 			duckEndSeconds,
 			itemId: item.id,
+			audioStreamIndex: item.audioStreamIndex,
 			mediaId: item.mediaId,
 			trackId: track.id,
 			whenSeconds: startFrame / fps,

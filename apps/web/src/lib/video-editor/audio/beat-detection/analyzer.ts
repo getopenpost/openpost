@@ -29,6 +29,15 @@ function rmsWindow(samples: Float32Array, start: number, size: number): number {
 	return count > 0 ? Math.sqrt(sum / count) : 0;
 }
 
+const SMOOTHING_RADIUS = 2;
+
+/** Lowest value in the `span` entries before `index`. */
+function minBefore(values: Float32Array, index: number, span: number): number {
+	let low = values[index] ?? 0;
+	for (let j = Math.max(0, index - span); j < index; j++) low = Math.min(low, values[j] ?? 0);
+	return low;
+}
+
 function smoothArray(input: Float32Array, radius: number): Float32Array {
 	const out = new Float32Array(input.length);
 	for (let i = 0; i < input.length; i++) {
@@ -117,9 +126,13 @@ export class BeatAnalyzer {
 			if (i % 512 === 0) await yieldToMain(signal);
 		}
 		abortIfNeeded(signal);
-		const smoothed = smoothArray(energies, 2);
+		const smoothed = smoothArray(energies, SMOOTHING_RADIUS);
 		const thresholds = await this.calculateAdaptiveThreshold(smoothed, sensitivity, signal);
 		const minFramesBetweenOnsets = Math.floor((sampleRate / hopSize) * 0.1);
+		// Overlapping windows and smoothing spread one attack over several frames,
+		// so the rise is measured from the lowest energy across that span, not
+		// from the previous frame (which is nearly level at the peak itself).
+		const attackFrames = Math.ceil(windowSize / hopSize) + 2 * SMOOTHING_RADIUS;
 		const onsets: number[] = [];
 		let lastOnsetFrame = -minFramesBetweenOnsets * 2;
 		for (let i = 1; i < smoothed.length - 1; i++) {
@@ -129,7 +142,7 @@ export class BeatAnalyzer {
 			const localThreshold = thresholds[i] ?? 0;
 			const isLocalMax = current > prev && current >= next;
 			const isAboveThreshold = current > localThreshold;
-			const hasRise = current - prev > localThreshold * 0.3;
+			const hasRise = current - minBefore(smoothed, i, attackFrames) > localThreshold * 0.3;
 			const notTooClose = i - lastOnsetFrame >= minFramesBetweenOnsets;
 			if (isLocalMax && isAboveThreshold && hasRise && notTooClose) {
 				onsets.push((i * hopSize) / sampleRate);

@@ -8,6 +8,7 @@
 	let {
 		ref = $bindable(null),
 		sideOffset = 4,
+		collisionPadding = 8,
 		align = 'start',
 		preventScroll = false,
 		portalProps,
@@ -28,6 +29,7 @@
 		bind:ref
 		data-slot="dropdown-menu-content"
 		{sideOffset}
+		{collisionPadding}
 		{align}
 		{preventScroll}
 		onOpenAutoFocus={handleOpenAutoFocus}

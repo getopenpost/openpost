@@ -9,10 +9,10 @@ import type { TimelineItem, TimelineTrack } from '../../project/types';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
-import { trackRangeIsOpen } from '../track-occupancy';
-import { effectiveMediaTracks } from '../utils/track-groups';
+import { ensureOpenTrackForRange } from './track-placement';
 
 export interface InsertMediaOptions {
+	/** Start the placement rule here instead of the targeted track. */
 	preferredTrackId?: string;
 	/** Require this exact track. Invalid or occupied targets throw without changing state. */
 	exactTrackId?: string;
@@ -24,67 +24,6 @@ function itemKind(media: MediaMetadata): TimelineItem['type'] {
 	if (media.tags.includes('lottie')) return 'lottie';
 	if (media.tags.includes('image')) return 'image';
 	return 'video';
-}
-
-function trackIsOpen(
-	trackId: string,
-	from: number,
-	durationInFrames: number,
-	itemType: TimelineItem['type']
-): boolean {
-	return trackRangeIsOpen(timelineStore.items, trackId, from, durationInFrames, itemType);
-}
-
-function newTrack(kind: 'video' | 'audio', label: string): TimelineTrack {
-	const orders = timelineStore.tracks.map((track) => track.order);
-	const names = new Set(timelineStore.tracks.map((track) => track.name));
-	let suffix = 1;
-	let name = label;
-	while (names.has(name)) name = `${label} ${++suffix}`;
-	return {
-		id: crypto.randomUUID(),
-		name,
-		kind,
-		height: kind === 'video' ? 96 : 72,
-		locked: false,
-		syncLock: true,
-		visible: true,
-		muted: false,
-		solo: false,
-		volume: 1,
-		order:
-			kind === 'video'
-				? (orders.length > 0 ? Math.min(...orders) : 0) - 1
-				: (orders.length > 0 ? Math.max(...orders) : -1) + 1
-	};
-}
-
-function targetTrack(
-	kind: 'video' | 'audio',
-	itemType: TimelineItem['type'],
-	from: number,
-	end: number,
-	preferredTrackId?: string
-): TimelineTrack {
-	const tracks = effectiveMediaTracks(timelineStore.tracks);
-	const durationInFrames = Math.max(1, end - from);
-	const preferred = preferredTrackId
-		? tracks.find((track) => track.id === preferredTrackId)
-		: undefined;
-	if (
-		preferred?.kind === kind &&
-		!preferred.locked &&
-		trackIsOpen(preferred.id, from, durationInFrames, itemType)
-	) {
-		return preferred;
-	}
-	const open = tracks
-		.filter((track) => track.kind === kind && !track.locked && track.visible !== false)
-		.toSorted((left, right) =>
-			kind === 'video' ? left.order - right.order : right.order - left.order
-		)
-		.find((track) => trackIsOpen(track.id, from, durationInFrames, itemType));
-	return open ?? newTrack(kind, kind === 'video' ? 'Overlay' : 'Audio');
 }
 
 /** A timeline clip that plays `media` from its start, fitted inside the canvas. */
@@ -173,10 +112,13 @@ export function insertMediaAtFrame(
 			if (!exactTrack) throw new Error('Exact media placement rejected: missing-track');
 			track = exactTrack;
 		} else {
-			track = targetTrack(trackKind, type, from, from + durationInFrames, options.preferredTrackId);
-		}
-		if (!timelineStore.tracks.some((candidate) => candidate.id === track.id)) {
-			timelineStore._setTracks([...timelineStore.tracks, track]);
+			track = ensureOpenTrackForRange({
+				kind: trackKind,
+				itemType: type,
+				from,
+				durationInFrames,
+				preferredTrackId: options.preferredTrackId
+			});
 		}
 		const canvasWidth =
 			sequenceStore.activeSequence?.width ?? editorSession.project?.metadata.width ?? 1920;
@@ -204,13 +146,5 @@ export function insertMediaAtPlayhead(
 }
 
 export function insertMediaAtSequenceEnd(media: MediaMetadata): string {
-	const kind = mediaTimelineKind(media);
-	const track = effectiveMediaTracks(timelineStore.tracks)
-		.filter(
-			(candidate) => candidate.kind === kind && !candidate.locked && candidate.visible !== false
-		)
-		.toSorted((left, right) => left.order - right.order);
-	return insertMediaAtFrame(media, timelineStore.maxItemEndFrame, {
-		preferredTrackId: kind === 'video' ? track.at(-1)?.id : track[0]?.id
-	});
+	return insertMediaAtFrame(media, timelineStore.maxItemEndFrame);
 }

@@ -5,7 +5,14 @@ import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { execute } from '../timeline/commands/command-store.svelte';
 import { pruneInvalidTransitions } from '../timeline/actions/transitions.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import { effectiveMediaTracks } from '../timeline/utils/track-groups';
+import { nextTrackName } from '../timeline/actions/track-placement';
+import { trackTargets } from '../timeline/stores/track-target-store.svelte';
+import { DEFAULT_AUDIO_TRACK_HEIGHT, DEFAULT_VIDEO_TRACK_HEIGHT } from '../timeline/track-resize';
+import {
+	effectiveMediaTracks,
+	isAudioTrack,
+	isTrackEffectivelyLocked
+} from '../timeline/utils/track-groups';
 
 export type SourcePatchTarget = 'auto' | 'create' | string;
 
@@ -44,27 +51,13 @@ function mediaKind(media: MediaMetadata): 'video' | 'audio' | 'image' | 'lottie'
 	return 'video';
 }
 
-function tracksOfKind(kind: 'video' | 'audio'): TimelineTrack[] {
-	return effectiveMediaTracks(timelineStore.tracks).filter((track) =>
-		kind === 'audio' ? track.kind === 'audio' : track.kind !== 'audio'
-	);
-}
-
-function availableTracks(kind: 'video' | 'audio'): TimelineTrack[] {
-	return tracksOfKind(kind)
-		.filter((track) => track.visible !== false)
-		.toSorted((left, right) => left.order - right.order);
-}
-
 function createTrack(kind: 'video' | 'audio', name?: string): TimelineTrack {
-	const sameKind = tracksOfKind(kind);
 	const orders = timelineStore.tracks.map((track) => track.order);
 	const track: TimelineTrack = {
 		id: crypto.randomUUID(),
-		name:
-			name ?? (kind === 'audio' ? `Audio ${sameKind.length + 1}` : `Video ${sameKind.length + 1}`),
+		name: name ?? nextTrackName(timelineStore.tracks, kind),
 		kind,
-		height: kind === 'audio' ? 72 : 96,
+		height: kind === 'audio' ? DEFAULT_AUDIO_TRACK_HEIGHT : DEFAULT_VIDEO_TRACK_HEIGHT,
 		locked: false,
 		syncLock: true,
 		visible: true,
@@ -80,6 +73,10 @@ function createTrack(kind: 'video' | 'audio', name?: string): TimelineTrack {
 	return track;
 }
 
+/**
+ * Resolves a patch: an explicit track, a new track, or (Auto) the track
+ * targeted in the track headers, which defaults to V1 and A1.
+ */
 function resolveTrack(
 	kind: 'video' | 'audio',
 	target: SourcePatchTarget,
@@ -87,16 +84,20 @@ function resolveTrack(
 ): TimelineTrack {
 	if (target !== 'auto' && target !== 'create') {
 		const track = timelineStore.tracks.find((candidate) => candidate.id === target);
-		if (!track || (kind === 'audio' ? track.kind !== 'audio' : track.kind === 'audio')) {
+		if (!track || track.isGroup || isAudioTrack(track) !== (kind === 'audio')) {
 			throw new SourceEditError('target-invalid');
 		}
-		if (track.locked) throw new SourceEditError('target-locked');
+		if (isTrackEffectivelyLocked(track.id, timelineStore.tracks)) {
+			throw new SourceEditError('target-locked');
+		}
 		return track;
 	}
-	if (target !== 'create') {
-		const tracks = availableTracks(kind).filter((track) => !track.locked);
-		const automatic = kind === 'audio' ? tracks[0] : tracks.at(-1);
-		if (automatic) return automatic;
+	if (target === 'auto') {
+		const targetId = trackTargets.resolve(timelineStore.tracks, kind);
+		const track = effectiveMediaTracks(timelineStore.tracks).find(
+			(candidate) => candidate.id === targetId
+		);
+		if (track && !track.locked && track.visible !== false) return track;
 	}
 	return createTrack(kind, name);
 }
@@ -134,7 +135,6 @@ function buildItems(
 	const sourceWidth = request.media.width || canvasWidth;
 	const sourceHeight = request.media.height || canvasHeight;
 	const fitScale = Math.min(canvasWidth / sourceWidth, canvasHeight / sourceHeight);
-	const linkedGroupId = videoTrack && audioTrack ? crypto.randomUUID() : undefined;
 	const items: TimelineItem[] = [];
 
 	if (videoTrack && kind !== 'audio') {
@@ -147,14 +147,14 @@ function buildItems(
 			label: request.media.fileName,
 			type,
 			mediaId: request.media.id,
-			linkedGroupId,
 			sourceStart: kind === 'image' ? undefined : inFrame,
 			sourceEnd: kind === 'image' ? undefined : outFrame,
 			sourceDuration,
 			sourceFps: kind === 'image' ? undefined : nativeFps,
 			sourceWidth,
 			sourceHeight,
-			volume: kind === 'video' && !audioTrack ? 0 : undefined,
+			// Video keeps its sound embedded; an unpatched audio side plays nothing.
+			audioDetached: kind === 'video' && !request.audioEnabled ? true : undefined,
 			transform: {
 				x: 0,
 				y: 0,
@@ -171,7 +171,7 @@ function buildItems(
 		});
 	}
 
-	if (audioTrack && (kind === 'audio' || (kind === 'video' && request.media.audioCodec))) {
+	if (audioTrack) {
 		items.push({
 			id: crypto.randomUUID(),
 			trackId: audioTrack.id,
@@ -180,7 +180,6 @@ function buildItems(
 			label: request.media.fileName,
 			type: 'audio',
 			mediaId: request.media.id,
-			linkedGroupId,
 			sourceStart: inFrame,
 			sourceEnd: outFrame,
 			sourceDuration,
@@ -257,9 +256,12 @@ export function applySourceEdit(request: SourceEditRequest): SourceEditResult {
 		const videoTrack = canUseVideo
 			? resolveTrack('video', request.videoTarget, request.createdVideoTrackName)
 			: null;
-		const audioTrack = canUseAudio
-			? resolveTrack('audio', request.audioTarget, request.createdAudioTrackName)
-			: null;
+		// One clip model: a video clip carries its audio, as Place does. Only an
+		// audio-only patch, or audio media, lands on an audio track.
+		const audioTrack =
+			canUseAudio && !(canUseVideo && kind === 'video')
+				? resolveTrack('audio', request.audioTarget, request.createdAudioTrackName)
+				: null;
 		const built = buildItems(request, videoTrack, audioTrack);
 		if (built.items.length === 0) throw new SourceEditError('empty-range');
 		if (request.mode === 'insert') insertItems(built.items, built.durationInFrames);

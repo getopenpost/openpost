@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { createDefaultTracks, createEmptyTimeline } from '../project/defaults';
+import { createEmptyTimeline } from '../project/defaults';
+import { layeredTestTracks } from '../timeline/layered-tracks.fixture';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { nestSequence } from './sequence-actions';
@@ -11,7 +12,7 @@ it('extends a rest block hold while retaining entrance, exit, sound length and o
 	commandHistory.clearHistory();
 	sequenceStore.reset();
 	timelineStore.__resetForTesting();
-	const tracks = createDefaultTracks();
+	const tracks = layeredTestTracks();
 	const items: TimelineItem[] = [
 		{
 			id: 'title',

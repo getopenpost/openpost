@@ -1,4 +1,6 @@
 import type { TimelineItem, TimelineItemKind, TimelineTrack } from '../project/types';
+import { stackedMediaTracks } from './utils/track-groups';
+import { DEFAULT_AUDIO_TRACK_HEIGHT, DEFAULT_VIDEO_TRACK_HEIGHT } from './track-resize';
 
 export type TimelineOccupancyItem = Pick<
 	TimelineItem,
@@ -44,7 +46,15 @@ export interface OpenTrackPlan {
 	created: boolean;
 }
 
-/** Choose an unlocked compatible track, or describe a new outer track without mutating state. */
+/**
+ * The one placement rule for clicks, drags, source edits, paste and agent
+ * inserts: start on the targeted track (or V1, the bottom visual track, and
+ * A1, the top audio track) and stack outward only while the range is
+ * occupied, visual upward and audio downward. When every candidate is taken,
+ * describe a new track beyond the outermost one. `stacking: 'top'` keeps
+ * titles and captions above every occupied visual layer; `stacking: 'bottom'`
+ * keeps backgrounds below them.
+ */
 export function planOpenTrackForRange(options: {
 	tracks: readonly TimelineTrack[];
 	items: readonly TimelineOccupancyItem[];
@@ -59,24 +69,24 @@ export function planOpenTrackForRange(options: {
 	createId: () => string;
 }): OpenTrackPlan {
 	const ignoredItemIds = options.ignoredItemIds ?? new Set<string>();
-	const compatible = options.tracks
+	const sameKind = stackedMediaTracks(options.tracks).filter(
+		(track) => (track.kind === 'audio') === (options.kind === 'audio')
+	);
+	// Outward order: visual tracks from V1 upward, audio tracks from A1 downward.
+	const outward = options.kind === 'audio' ? sameKind : sameKind.toReversed();
+	const preferredIndex = options.preferredTrackId
+		? outward.findIndex((track) => track.id === options.preferredTrackId)
+		: -1;
+	const startIndex =
+		options.stacking === 'top' && options.kind === 'video' && preferredIndex < 0
+			? 0
+			: Math.max(0, preferredIndex);
+	const candidates = outward
+		.slice(startIndex)
 		.filter(
-			(track) =>
-				!track.isGroup &&
-				track.kind === options.kind &&
-				!track.locked &&
-				(track.visible !== false || track.id === options.preferredTrackId)
-		)
-		.toSorted((left, right) => {
-			if (options.kind === 'audio') return right.order - left.order;
-			return options.stacking === 'bottom' ? right.order - left.order : left.order - right.order;
-		});
-	const preferred = options.preferredTrackId
-		? compatible.find((track) => track.id === options.preferredTrackId)
-		: undefined;
-	const candidates = preferred
-		? [preferred, ...compatible.filter((track) => track.id !== preferred.id)]
-		: compatible;
+			(track) => !track.locked && (track.visible !== false || track.id === options.preferredTrackId)
+		);
+	const preferred = preferredIndex >= 0 ? outward[preferredIndex] : undefined;
 	const occupiedOrders =
 		options.stacking && options.kind === 'video'
 			? options.tracks
@@ -94,6 +104,24 @@ export function planOpenTrackForRange(options: {
 					)
 					.map((track) => track.order)
 			: [];
+	// Audio may overlap on a track, but placement prefers a free audio range.
+	const rangeIsFree = (trackId: string) =>
+		options.itemType === 'audio'
+			? options.items.every(
+					(item) =>
+						item.trackId !== trackId ||
+						ignoredItemIds.has(item.id) ||
+						item.type !== 'audio' ||
+						!timelineRangesOverlap(options, item)
+				)
+			: trackRangeIsOpen(
+					options.items,
+					trackId,
+					options.from,
+					options.durationInFrames,
+					options.itemType,
+					ignoredItemIds
+				);
 	const open = candidates.find(
 		(track) =>
 			(track.id === preferred?.id ||
@@ -101,14 +129,7 @@ export function planOpenTrackForRange(options: {
 				(options.stacking === 'top'
 					? track.order < Math.min(...occupiedOrders)
 					: track.order > Math.max(...occupiedOrders))) &&
-			trackRangeIsOpen(
-				options.items,
-				track.id,
-				options.from,
-				options.durationInFrames,
-				options.itemType,
-				ignoredItemIds
-			)
+			rangeIsFree(track.id)
 	);
 	if (open) return { track: open, created: false };
 
@@ -119,7 +140,7 @@ export function planOpenTrackForRange(options: {
 			id: options.createId(),
 			name: options.label,
 			kind: options.kind,
-			height: options.kind === 'video' ? 96 : 72,
+			height: options.kind === 'video' ? DEFAULT_VIDEO_TRACK_HEIGHT : DEFAULT_AUDIO_TRACK_HEIGHT,
 			locked: false,
 			syncLock: true,
 			visible: true,

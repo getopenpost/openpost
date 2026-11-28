@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createDefaultTracks } from '$lib/video-editor/project/defaults';
+import { layeredTestTracks } from '../layered-tracks.fixture';
 import type { TimelineItem } from '$lib/video-editor/project/types';
 import { commandHistory } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
@@ -52,7 +52,7 @@ function lockTrack(trackId: string): void {
 
 beforeEach(() => {
 	timelineStore.__resetForTesting();
-	timelineStore._setTracks(createDefaultTracks());
+	timelineStore._setTracks(layeredTestTracks());
 	commandHistory.clearHistory();
 });
 

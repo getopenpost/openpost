@@ -1,10 +1,11 @@
 import { beforeEach, expect, it } from 'vitest';
-import { createEmptyTimeline, createDefaultTracks } from '../project/defaults';
+import { createEmptyTimeline } from '../project/defaults';
+import { layeredTestTracks } from '../timeline/layered-tracks.fixture';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { sequenceStore } from './sequence-store.svelte';
 import { nestSequence, nestSequenceOnExactTracks } from './sequence-actions';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
-const tracks = createDefaultTracks();
+const tracks = layeredTestTracks();
 beforeEach(() => {
 	commandHistory.clearHistory();
 	sequenceStore.reset();

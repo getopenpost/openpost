@@ -5,20 +5,44 @@ import { timelineStore } from '../stores/timeline-store.svelte';
 import { expandSelectionWithLinkedItems } from '../utils/linked-items';
 import { snapshotTimelineState } from '../utils/state-snapshot.svelte';
 import type { TimelineActionResult } from './clip-edits';
+import { executeAtomic } from '../commands/command-store.svelte';
+import { ensureOpenTrackForRange } from './track-placement';
+
+/**
+ * A clipboard from one track pastes by the placement rule: the track the
+ * caller names, else the targeted track, stacking outward when the range at
+ * the playhead is occupied. Multi-track clipboards keep their tracks.
+ */
+function pasteTrackId(activeTrackId: string | null): string | null {
+	const clipboard = itemClipboardStore.items;
+	if (new Set(clipboard.map((item) => item.trackId)).size !== 1) return activeTrackId;
+	const first = clipboard[0]!;
+	const start = Math.min(...clipboard.map((item) => item.from));
+	const end = Math.max(...clipboard.map((item) => item.from + item.durationInFrames));
+	return ensureOpenTrackForRange({
+		kind: first.type === 'audio' ? 'audio' : 'video',
+		itemType: first.type,
+		from: timelineStore.currentFrame,
+		durationInFrames: Math.max(1, end - start),
+		preferredTrackId: activeTrackId ?? undefined
+	}).id;
+}
 
 function pasteTimelineItemClipboard(activeTrackId: string | null): string[] {
 	if (!itemClipboardStore.hasItems) return [];
-	const items = planTimelineClipboardPaste({
-		clipboard: itemClipboardStore.items.map((item) => snapshotTimelineState(item)),
-		currentFrame: timelineStore.currentFrame,
-		existingItems: timelineStore.items,
-		tracks: timelineStore.tracks,
-		activeTrackId
+	return executeAtomic('PASTE_ITEMS', () => {
+		const items = planTimelineClipboardPaste({
+			clipboard: itemClipboardStore.items.map((item) => snapshotTimelineState(item)),
+			currentFrame: timelineStore.currentFrame,
+			existingItems: timelineStore.items,
+			tracks: timelineStore.tracks,
+			activeTrackId: pasteTrackId(activeTrackId)
+		});
+		if (items.length === 0) return [];
+		addItems(items);
+		if (itemClipboardStore.operation === 'cut') itemClipboardStore.clear();
+		return items.map((item) => item.id);
 	});
-	if (items.length === 0) return [];
-	addItems(items);
-	if (itemClipboardStore.operation === 'cut') itemClipboardStore.clear();
-	return items.map((item) => item.id);
 }
 
 /** Copies clips to the timeline clipboard; `cut` also removes the clips it copied. */

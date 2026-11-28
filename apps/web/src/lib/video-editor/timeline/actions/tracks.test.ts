@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createDefaultTracks } from '../../project/defaults';
+import { layeredTestTracks } from '../layered-tracks.fixture';
 import { commandHistory } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import {
@@ -14,7 +14,7 @@ import {
 describe('timeline track actions', () => {
 	beforeEach(() => {
 		timelineStore.__resetForTesting();
-		timelineStore._setTracks(createDefaultTracks());
+		timelineStore._setTracks(layeredTestTracks());
 		commandHistory.clearHistory();
 	});
 
@@ -23,11 +23,9 @@ describe('timeline track actions', () => {
 		const audioId = addTrack('audio', 'Audio 2');
 		const video = timelineStore.tracks.find((track) => track.id === videoId)!;
 		const audio = timelineStore.tracks.find((track) => track.id === audioId)!;
-		expect(video.order).toBeLessThan(
-			Math.min(...createDefaultTracks().map((track) => track.order))
-		);
+		expect(video.order).toBeLessThan(Math.min(...layeredTestTracks().map((track) => track.order)));
 		expect(audio.order).toBeGreaterThan(
-			Math.max(...createDefaultTracks().map((track) => track.order))
+			Math.max(...layeredTestTracks().map((track) => track.order))
 		);
 		expect(commandHistory.undoStack).toHaveLength(2);
 		commandHistory.undo();

@@ -674,8 +674,10 @@ function applyAction(action: AgentAction): string[] {
 			if (!media)
 				throw new EditorAgentOperationError('missing_source', `Media ${mediaID} is unavailable`);
 			const frame = exactInteger(value.frame, 'frame');
-			const trackID = exactString(value.track_id, 'track_id');
-			return [insertMediaAtFrame(media, frame, { exactTrackId: trackID })];
+			// Without a track the placement rule chooses one, as for every UI insert.
+			const trackID =
+				value.track_id === undefined ? undefined : exactString(value.track_id, 'track_id');
+			return [insertMediaAtFrame(media, frame, trackID ? { exactTrackId: trackID } : {})];
 		}
 		case 'text.add': {
 			const value = valueObject(action);

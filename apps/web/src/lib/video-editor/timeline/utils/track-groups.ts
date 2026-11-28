@@ -70,6 +70,40 @@ export function visibleTrackRows(tracks: readonly TimelineTrack[]): TimelineTrac
 	return rows;
 }
 
+/**
+ * Media tracks from top to bottom as the timeline stacks them, with grouped
+ * tracks in place whether or not their group is collapsed.
+ */
+export function stackedMediaTracks(tracks: readonly TimelineTrack[]): TimelineTrack[] {
+	const sorted = [...tracks].sort((left, right) => left.order - right.order);
+	const groupIds = new Set(sorted.filter(isTrackGroup).map((track) => track.id));
+	const rows: TimelineTrack[] = [];
+	for (const track of sorted) {
+		if (track.parentTrackId && groupIds.has(track.parentTrackId)) continue;
+		if (isTrackGroup(track)) rows.push(...trackChildren(sorted, track.id));
+		else rows.push(track);
+	}
+	return rows;
+}
+
+export function isAudioTrack(track: Pick<TimelineTrack, 'kind'>): boolean {
+	return track.kind === 'audio';
+}
+
+/**
+ * Track numbers follow stacking, as in every NLE: V1 is the bottom visual
+ * track and numbers grow upward; A1 is the top audio track and numbers grow
+ * downward.
+ */
+export function trackBadges(tracks: readonly TimelineTrack[]): Map<string, string> {
+	const stacked = stackedMediaTracks(tracks);
+	const badges = new Map<string, string>();
+	const visual = stacked.filter((track) => !isAudioTrack(track)).reverse();
+	visual.forEach((track, index) => badges.set(track.id, `V${index + 1}`));
+	stacked.filter(isAudioTrack).forEach((track, index) => badges.set(track.id, `A${index + 1}`));
+	return badges;
+}
+
 /** Repair invalid, nested, or orphaned hierarchy without dropping media. */
 export function normalizeTrackGroups(tracks: readonly TimelineTrack[]): TimelineTrack[] {
 	const groups = new Set(tracks.filter(isTrackGroup).map((track) => track.id));

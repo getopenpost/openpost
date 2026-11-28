@@ -1,0 +1,162 @@
+# Video Editor overhaul
+
+Status: approved by the owner on 2026-11-28. This spec is the contract for the Video Editor overhaul. It supersedes `docs/specs/freecut-parity-audit.md` (deleted) and the separate-editor parts of `docs/specs/video-editors-rebuild.md`. FreeCut compatibility is no longer a goal. FreeCut, Resolve, Premiere, VEGAS and Final Cut are references to learn from, not targets to match.
+
+The owner wants one fast, calm editor that a solo founder can use without being overwhelmed, and that AI agents can drive at volume. Every decision below serves those two users.
+
+## Principles
+
+1. **One editor.** Quick Cut merges into the Video Editor. There is one timeline implementation, one keyframe editor, one gallery, one control row and one export flow.
+2. **Calm by default, power on demand.** The default screen shows media, preview, inspector and timeline, with one filled action (Export). Expert surfaces (Color page, keyframe editor, mixer) open in place when asked for and close with Esc.
+3. **The same action layer for everyone.** Every edit is a registered command with an id, label, shortcut, scope, `enabled` reason and `run`. Menus, toolbar buttons, shortcuts, the inspector and agent operations (MCP and the built-in Assistant) all call the registry. No surface reimplements an edit.
+4. **Fast is a feature.** The playhead never drives deep reactive updates. Scrubbing always shows frames. Panels mount lazily. Performance budgets below are acceptance criteria, not goals.
+5. **Feedback sits next to its cause.** Errors and warnings appear inline at the control, clip, media card or dialog that produced them. Toasts are only for completed actions, bottom right above the inspector, with Undo when it applies. Users never see raw exception text.
+6. **Prune what does not serve solo founders or agents.** See the prune list. When in doubt, remove the surface and keep the capability only if an agent or a common workflow needs it.
+
+## Layout
+
+```
++---------------------------------------------------------------------------------------+
+| <  Title v   [status chip]                                     Undo Redo   [Export v] |
++----+--------------+----------------------------------------------+--------------------+
+|rail| Panel        |                                              | Inspector          |
+|    | (fraction,   |              Program preview                 | (fraction,         |
+|    |  260-420)    |      transport  |< < > >|  timecode   Fit     |  280-400)          |
++----+--------------+----------------------------------------------+--------------------+
+| Timeline toolbar (one row)                                                           |
+| V2 ...                                                                                |
+| V1 ...                                                                                |
+| A1 ...                                                                                |
++---------------------------------------------------------------------------------------+
+```
+
+- **Header.** Back, project title (opens the project menu: rename, project settings, version history, duplicate, export project file, send to OpenPost, keyboard shortcuts `?`, editor settings, feedback), one status chip (save state, background tasks with progress, agent presence only when an agent is attached), Undo, Redo, Export. No other header buttons. The 22-row "More actions" menu goes away.
+- **Pages.** Edit is the editor. The Color page opens from the inspector ("Open color page"), the project menu or Alt+2, and returns with Esc or "Back to edit". The Motion workspace is removed as a page: compositions open as nested sequence tabs in the Edit timeline, edited with the same tracks and the shared keyframe editor.
+- **Rail.** Media, Text, Captions, Effects (Effects and Transitions as two tabs), Elements (one scrolling gallery with section chips: Shapes, Backgrounds, Stickers, Animations, Timers). The Assistant sits at the bottom. Library is not a destination; favourites and saved items appear as a filter and a section inside each gallery. Clicking the active rail item collapses the panel.
+- **Sizing.** Side panels and timeline height are stored as fractions per width bucket (`<1366`, `1366-1919`, `>=1920`) with min and max pixel bounds. At 1280x800 the preview stays at least 40% of the window width. Nothing in the header, transport or timeline toolbar hides behind an overflow menu at 1280 wide or more.
+- **New projects** start with V1 and A1. V1 is the bottom video track, numbers grow upward for video and downward for audio, as in every NLE.
+
+## Shared components (editor kit)
+
+All editor surfaces use these. Build them in `apps/web/src/lib/components/editor-density/` (extend what exists) and theme them only with editor tokens, never literal colors.
+
+- **Control row (28px):** sentence-case label (13px editor density, truncates with tooltip), optional slider, scrub field with unit inside (drag the label or field to scrub; arrows step; Shift x10; Alt x0.1; Enter commits; Esc cancels), keyframe diamond only for animatable values, reset arrow shown only when the value differs from its default. Enums of up to 4 options use a segmented control, longer ones a select. Booleans use a switch at the right edge. Colors use the shared color picker with brand colors first.
+- **One undo entry per gesture.** Live preview while dragging, one commit on release.
+- **Section:** sentence-case header, collapsible, remembers its state per section id, does not mount children while collapsed. One-line summary when collapsed ("Brightness +0.2, Vignette").
+- **Tabs:** one underline tab idiom. A segmented control only for two or three views of the same data.
+- **Popover and menu:** portalled to the body with collision flipping. Never clipped by a scroll container. Esc closes and restores focus.
+- **Gallery:** one component for every browser (effects, transitions, text styles, motion presets, shapes, backgrounds, stickers, Lottie, timers, stock, scenes, library). Search, one filter popover, poster thumbnails, one live preview on hover or focus (on the selected clip's frame when possible), favourite star, keyboard navigation, virtualization over 200 items, skeleton, empty state with one action, inline error with Retry. Click applies to the selection when the asset supports it, otherwise inserts at the playhead on the first free track; drag inserts at the drop point. The tooltip says which.
+- **Inline notice, empty state, status chip:** as in `docs/specs/calm-ux.md`.
+- **Errors module:** one `toUserMessage(error, context)` with translated messages. One `isAbortError`. No `err instanceof Error ? err.message` in UI code.
+
+## Inspector
+
+- Header: type icon, editable name, visibility toggle, overflow (copy attributes, paste attributes, reset all, save as style, delete).
+- Tabs only where they answer a different question: **Edit** (default), **Animate**, **Captions** (speech media only). Effects is a section inside Edit, not a tab.
+- One `inspectorSections(item, selection)` manifest returns ordered sections with tier `essential | more | advanced`. Essentials are open, More collapsed with a summary, Advanced is one drawer. The agent `item_inspect` operation reads the same manifest.
+- Multi-selection writes every compatible item and shows "Showing settings shared by N clips". Values that differ show "Mixed".
+- **Enhance voice:** one switch plus Strength on speech audio. It applies the voice EQ preset, compressor, noise reduction and loudness normalization (-14 LUFS integrated, -1 dBTP limiter). The detailed EQ and effects stay under More.
+- Every video track that carries audio gets a mixer strip.
+
+## Timeline
+
+- One toolbar row: sequence switcher, tools (Select V, Blade C, "Trim tools" for Slip Y, Slide U, Rate stretch R), split, ripple delete, snap, linked selection, markers, then right-aligned beat markers, mixer, keyframes, zoom out, slider, zoom in, Fit. The active tool shows a hint chip ("Blade: click a clip to cut. Esc").
+- Smart trim zones (FreeCut `smart-trim-zones.ts`, MIT): pointer position on a clip edge chooses trim, ripple or roll without switching tools.
+- Track header: V1/A1 badge (click toggles target for place, paste and source edits), editable name, always-visible state icons (eye or mute, solo, lock), dimmed and dithered clips when hidden or muted, "..." menu for height, add, delete, group. No bare clip counts.
+- One placement rule for click, drag, source monitor and agent inserts: targeted track first, then V1 for video, stacking upward only when the range is occupied.
+- Left and Right step one frame unless a clip is focused for keyboard moving (explicit mode with a visible hint).
+- The first placement zooms to fit. Fit is one click.
+- Waveforms draw in the audio half of a combined clip, never over the filmstrip.
+- Scrubbing uses the single-flight scrubber (`preview/video-scrubber.ts`): at most one seek in flight, always render the latest requested frame.
+
+## Keyframes and motion
+
+- One `KeyframeEditor` (sheet, graph, split) used by Edit, Color and nested compositions. One store, one easing picker, theme tokens only.
+- Easing vocabulary: 12 named curves (Linear, Hold, Smooth, Ease in, Ease out, Snappy, Anticipate, Overshoot, Gentle spring, Bouncy spring, Snappy spring, Wobbly spring), "Custom curve" and saved curves. The easing popover is a portalled 4x3 thumbnail grid. Agents use the same names.
+- Motion presets and text motion presets stay. Published controls become **Template fields** and get first-class agent operations.
+
+## Color page
+
+Viewer with a resizable scopes column; a full-width clip navigator (tiles sized by duration, graded thumbnails, scrubbable playhead, markers); one dock header (target, labelled palette tabs, Copy grade, Paste grade, Looks, Keyframes toggle); dock body with controls on the left and the shared keyframe editor on the right when toggled. No scrolling at 1440x900. Scopes never read back the preview on the main thread when GPU scopes are active. Grade thumbnails render on commit, not per drag.
+
+## Export
+
+- Export opens one 720px dialog (single column under 640px):
+  - Header: "Export" and a sequence picker when there is more than one sequence.
+  - A full-width path banner, recomputed live: "Instant export · no re-encoding · about 0.4 s"; "Instant video · audio re-encoded because of the music track"; or "Full render · about 12 s" with up to three reasons, each with a one-click fix (Snap cuts to keyframes, Close gap, Use source size, Show on timeline).
+  - Left column: type `Video | Audio | Frames`, a range card (whole timeline, In/Out, selected clips) and a file name field.
+  - Right column: outcome presets (Best quality, Recommended, Small file, plus Vertical on vertical canvases; "Same as source" when instant applies) and "Change format" (container, codec named H.264/HEVC/VP9/AV1 with availability, quality, resolution). A captions row (Burn in, SRT file, Embedded track, Off) appears only when captions exist; chapters only when markers exist.
+  - A preflight checklist below the left column.
+  - Footer: Close, "Use in a post" (exports then uploads to Workspace Media), Export (primary, queues and closes).
+  - Progress continues in a header pill. The success toast offers Download, Use in a post and Open. Previous exports and the queue live in a header popover, not a second header button. Audio encoders are probed in preflight, so a format that cannot encode (MP3 today) is never offered as ready.
+- **Instant export** (merged Quick Cut engine): when the timeline is a sequence of unmodified cuts from compatible sources, copy packets instead of re-encoding. The eligibility rules, smart cut constraints and verification gate are in "Instant export" below. Exports always say which path ran and record it.
+- Agents get the same preflight and options (`export_preflight`, options on `export_start`, `destination: "workspace_media"`, `render_path` in results).
+
+## Instant export
+
+Evaluated per export range. Every failed rule yields a blocker with an item id and plain-language reason, shown in the export card and returned to agents.
+
+The planner lives in `apps/web/src/lib/video-editor/export/instant-plan.ts` and returns `{ kind: 'instant' | 'instant-video' | 'render', parts, blockers }` with typed blockers `{ code, itemIds, frame?, fix? }`. `render-export.ts` executes the plan it is given, so the dialog and the renderer never disagree. Packet copy streams to the export target (no in-memory 2 GB limit). The full design is in the export audit recorded with this overhaul.
+
+1. Output gates: output size, fps and codec match the sources (the format defaults to "Same as source" when instant applies); subtitles are off, sidecar or embedded (never burned); master volume 0 dB; no bus EQ or loudness normalization.
+2. Layout: exactly one visible, unmuted visual track has clips in the range, end to end without gaps (a gap is a blocker with the fix "Close gap"); every clip is a video item; consecutive clips contiguous in the same source merge into one packet range. Text, image, shape, adjustment, Lottie, timer, sticker or background items are blockers naming the item. Audio from another file (a music bed) or slipped audio does not block the video: the plan becomes `instant-video` and only audio is encoded. A disabled clip (new timeline flag, Shift+E) is skipped and does not break eligibility.
+3. Unmodified clips: speed 1 without ramps or reverse, identity transform, no crop, corner pin, fades, effects, blend, keyframes, motion presets or text motion; audio at unity without EQ, pitch, effects or fades; no transitions.
+4. Cross-clip compatibility: same codec, coded size, fps, rotation, color tags and decoder configuration (identical avcC/hvcC/AV1 config bytes) across sources; same audio track layout, codec, rate and channels.
+5. Boundaries: a cut on a keyframe is copied. A cut off a keyframe is copied from the previous keyframe only when the user chose "Fast cuts (may start up to N s early)"; otherwise it requires a correct smart cut or a full render. Smart cut is allowed only when the re-encoded head carries in-band parameter sets compatible with the copied tail (H.264/HEVC `avc3`/`hev1` style with the source SPS/PPS re-sent before the copied keyframe, or VP8/VP9 where keyframes are self-contained) and passes the decode verification gate. Until then it stays disabled.
+6. Reporting: "Instant (copied)", "Instant with 3 smart cuts (0.4 s re-encoded)" or "Full render: reason". Audio keeps its source codec (never silently Opus in MP4).
+7. Verification gate: CI decodes every instant output with ffmpeg (`-v error -f null`) and asserts the frame count for H.264 MP4 with B-frames, VP9 WebM, a non-keyframe cut and a multi-source join.
+
+## Quick Cut merge
+
+`/quick-cut` redirects to `/video-editor/new?preset=quick-trim`, which imports the chosen files back to back, opens Edit with "Snap cuts to keyframes" on and exports instantly by default. `/video-editor/new` no longer asks "Quick cuts or a full edit?".
+
+Moves into the editor:
+
+- Multi-stream selection: the media info popover lists tracks; the clip inspector's Audio section gets a "Source track" select (`item.audioStreamIndex`, `videoStreamIndex`) that rendering, waveforms and transcription read.
+- Cut lists: timeline menu "Import cut list…" and "Export cut list…" (CSV seconds, CSV timecodes, TSV, chapters, SRT), one module with the existing chapters export.
+- "Extract In/Out" command (`'`), the one-key Quick Cut gesture.
+- "Snap cuts to keyframes" snapping option, with keyframe ticks on clips when zoomed in.
+- Frame capture as PNG, JPEG or clipboard from the preview context menu.
+- "Find clips…" on a media item: the repurpose review opens in a side sheet; accepted clips become sequences in the project, or separate projects.
+- The lossless engine (above).
+
+Deleted: the route, Quick Cut's waveform, timeline viewport, segment list, transcript cut and cleanup panels, shortcuts and the `QUICK_CUT_*` shortcut ids, `quick_cut_*` strings, the chooser and the broken `smart-cut.ts` (until rewritten). Existing Quick Cut projects, local and cloud, convert once on open into an editor project (sources to media, enabled segments to clips on V1, disabled segments to disabled clips, markers, transcripts and stream choice carried over). The original document is kept hidden for one release.
+
+## Speech
+
+One speech workflow on clips with speech: transcribe, edit by text, clean up (fillers, pauses, retakes), caption. The Captions rail panel owns the transcript, cleanup entry and caption styles; the inspector's Captions tab shows the selected clip's part. "Clean up recording" leaves the header. Cleanup review follows Descript: each suggestion can be removed or ignored, removed words stay restorable inline, and one summary shows the time saved.
+
+## Agents
+
+- MCP tools are generated from the command registry with the same ids, argument schemas and enablement reasons. Agents can express everything the UI can, including keyframes, easing, motion presets, template fields, color grades and looks, GPU effects, EQ, Enhance voice, ducking, noise reduction, crop, track state, markers, in/out, sequences, project create and canvas.
+- Transcript-driven operations: read transcript with word timings, remove words or ranges across linked tracks, remove fillers and pauses with the same review model, generate and style captions including karaoke.
+- Batches: up to 50 actions per call with references to items created earlier in the same batch (`$1.id`). One history entry per batch.
+- Exports reach Workspace Media and return a media id for publishing.
+- Relay latency under 150 ms for a trivial read (long polling or a push channel instead of short polling).
+- `editor_reference` becomes paged and searchable. Schema errors name the failing field. Track stacking order is explicit in `timeline_inspect`.
+
+## Performance budgets
+
+Measured on the production build on an M-series Mac with hardware decoding, Chrome stable:
+
+- Editor route: first project interactive under 1.5 s warm cache. Dialogs, the Color page, AI panels, the recorder, the keyframe editor and every gallery load on demand.
+- Playback 1080p30: no inspector, transcript or gallery component updates per frame; main-thread scripting under 4 ms per frame.
+- Scrub: at least 20 rendered frames per second while dragging over 1080p H.264, and at least 10 over 4K.
+- Timeline with 300 clips: select under 16 ms, drag pointermove handler under 4 ms, zoom and scroll without long tasks over 50 ms.
+- Inspector slider drag: under 4 ms script per move with 300 clips in the project.
+
+Svelte rules: `$state.raw` for collections replaced wholesale (timeline items, tracks, keyframes, transcript words); `$derived` for derivations, never `$effect` to sync state; keyed `{#each}`; no work in template expressions that scales with item count; a separate fast playhead signal for the playhead line, timecode and preview, and a parked frame (about 4 Hz while playing) for everything else.
+
+## Prune list
+
+Removed: FreeCut project compatibility; stale on-device assistant (Gemma) code; the main-thread histogram scene detector and its menu choice; CSS "Basic" effects (migrated to their GPU equivalents); expressions; property links; live behaviours and Bake; "Retime 0.9x"; the easings.dev catalogue and the second bezier preset list (replaced by the 12 named curves); redundant transitions (9 iris variants collapse into Iris with a shape option; the browser shows about 12 curated transitions with "Show all"); the Motion workspace page (compositions open as nested sequences); voices that imitate real people; unused strings; dead symbols.
+
+Kept and improved: motion presets, text motion, template fields, scene search, transcription, captions, cleanup, beat sync, local voice and music generation, upscale and frame interpolation (moved into the media card's "Enhance" menu), stickers, Lottie (fix blank thumbnails), stock, timers.
+
+## Work plan
+
+Each batch is one concern, one or more focused commits, its scoped gate, and a visual check against the real editor at 1280x800, 1440x900 and 1920x1080 in light and dark.
+
+1. Foundations, in parallel: prune; P0 fixes; editor kit, tokens and errors module; playhead decoupling, raw timeline state and scrubber; route split and command registry; instant export engine.
+2. Surfaces, in parallel on top of the foundations: shell and header; timeline toolbar, track headers and placement; inspector and rail galleries; keyframe editor and color page; export card and Quick Cut merge; speech workflow; agent operations from the registry; feature prunes.
+3. Integration: consistency pass, full browser suite, performance budgets measured, docs and changelog.

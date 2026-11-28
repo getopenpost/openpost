@@ -19,20 +19,20 @@ Product copy calls these posts and variants. `Publication` and `Rendition` remai
 
 Load only the branch the task needs:
 
-| Task                                                                    | Read or use                                                                                         |
-| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Substantial, ambiguous, or multi-ticket work                            | `agent-workflow`; the OpenPost Vikunja project for the current spec, priority, and execution state  |
-| Product scope, public copy, provider support, or capability claims      | `README.md` for current public claims and readiness; `PRODUCT.md` for purpose, terms, and scope     |
-| UI, visual, or user-facing copy changes                                 | `docs/specs/calm-ux.md`, `ux-consistency`, `DESIGN.md`; add `impeccable` for design critique        |
-| Public documentation structure, prose, examples, or images              | `documentation` and `unslop`; preserve complete tasks, useful images, and old routes                |
-| Public SEO, search discovery, or agent access audits                    | `openpost-seo`; verify live findings against the marketing and documentation source owners          |
-| Interaction sounds                                                      | `cuelume`                                                                                           |
-| Repository ownership or an unfamiliar seam                              | `docs/agents/repository-map.md`, then confirm its paths and symbols with `rg`                       |
-| Go HTTP or OpenAPI work                                                 | `huma`; for TypeScript consumers, also use `openapi-typescript`                                     |
-| Server-state reads, cache keys, invalidation, or loading boundaries     | `docs/specs/server-state-query-migration.md`                                                        |
-| Deployment, runtime configuration, release workflows, or revision proof | `docs/agents/deployable-inventory.md`                                                               |
-| n8n or SDK package release or package-only recovery                     | `docs/agents/n8n-package-release.md`, `docs/agents/sdk-package-release.md`                          |
-| Video Editor, Quick Cut, or Recorder                                    | `docs/specs/video-editors-rebuild.md` and the relevant rows in `docs/specs/freecut-parity-audit.md` |
+| Task                                                                    | Read or use                                                                                        |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Substantial, ambiguous, or multi-ticket work                            | `agent-workflow`; the OpenPost Vikunja project for the current spec, priority, and execution state |
+| Product scope, public copy, provider support, or capability claims      | `README.md` for current public claims and readiness; `PRODUCT.md` for purpose, terms, and scope    |
+| UI, visual, or user-facing copy changes                                 | `docs/specs/calm-ux.md`, `ux-consistency`, `DESIGN.md`; add `impeccable` for design critique       |
+| Public documentation structure, prose, examples, or images              | `documentation` and `unslop`; preserve complete tasks, useful images, and old routes               |
+| Public SEO, search discovery, or agent access audits                    | `openpost-seo`; verify live findings against the marketing and documentation source owners         |
+| Interaction sounds                                                      | `cuelume`                                                                                          |
+| Repository ownership or an unfamiliar seam                              | `docs/agents/repository-map.md`, then confirm its paths and symbols with `rg`                      |
+| Go HTTP or OpenAPI work                                                 | `huma`; for TypeScript consumers, also use `openapi-typescript`                                    |
+| Server-state reads, cache keys, invalidation, or loading boundaries     | `docs/specs/server-state-query-migration.md`                                                       |
+| Deployment, runtime configuration, release workflows, or revision proof | `docs/agents/deployable-inventory.md`                                                              |
+| n8n or SDK package release or package-only recovery                     | `docs/agents/n8n-package-release.md`, `docs/agents/sdk-package-release.md`                         |
+| Video Editor, Quick Cut, or Recorder                                    | `docs/specs/video-editor-overhaul.md` first, then `docs/specs/video-editors-rebuild.md`            |
 
 For reference implementations, read `docs/references/README.md` before inspecting a checkout. Use `postiz` or `shoutrrr` for publishing and durable automation, `miniPaint` for the Image Editor, and the named video references for recording or editing. Keep reference checkouts shallow and Git-ignored. Audit source and license before porting code; OpenPost's architecture, security, accessibility, provider rules, and product language remain authoritative.
 

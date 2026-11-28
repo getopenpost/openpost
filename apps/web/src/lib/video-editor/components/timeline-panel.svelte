@@ -280,7 +280,6 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
-	import type { SceneScanMode } from '$lib/video-editor/media/scene-scan';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 	import { showToast } from '$lib/toast';
 	let {
@@ -325,7 +324,7 @@
 		onopencomposition?: (compositionId: string) => void;
 		onfreezeframe?: (itemId: string) => void;
 		onreverseitems?: (itemIds: string[], isReversed: boolean) => void;
-		onsplitscenes?: (itemId: string, mode: SceneScanMode) => void;
+		onsplitscenes?: (itemId: string) => void;
 		ontranscribecaptions?: (itemId: string) => void;
 		onaicaptions?: (itemId: string) => void;
 		onextractsubtitles?: (itemId: string) => void;

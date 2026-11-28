@@ -182,6 +182,24 @@ class CommandHistory {
 		this.contextHistory.delete(context);
 	}
 
+	/**
+	 * Adds payload to the newest undo entry when it is not `previous`, so the
+	 * author of an edit (an agent request) can find its entry after later
+	 * undo and redo. Returns whether an entry was tagged.
+	 */
+	tagLatest(
+		previous: CommandEntry | undefined,
+		payload: Record<string, CommandPayloadValue>
+	): boolean {
+		const entry = this.undoStack.at(-1);
+		if (!entry || entry === previous) return false;
+		this.undoStack = [
+			...this.undoStack.slice(0, -1),
+			{ ...entry, command: { ...entry.command, payload: { ...entry.command.payload, ...payload } } }
+		];
+		return true;
+	}
+
 	getLastCommandType(): string | null {
 		return this.undoStack[this.undoStack.length - 1]?.command.type ?? null;
 	}

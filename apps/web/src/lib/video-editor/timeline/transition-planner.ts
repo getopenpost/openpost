@@ -6,7 +6,21 @@ import type {
 	TransitionBezierPoints,
 	TransitionTiming
 } from '../project/types';
-import { cubicBezier, easeIn, easeInOut, easeOut } from './easing';
+import { cubicBezier } from './easing';
+
+// Transition timing keeps its own quadratic curves; keyframe easing uses the
+// named-curve vocabulary in `./easing`.
+function easeIn(progress: number): number {
+	return progress * progress;
+}
+
+function easeOut(progress: number): number {
+	return progress * (2 - progress);
+}
+
+function easeInOut(progress: number): number {
+	return progress < 0.5 ? 2 * progress * progress : -1 + (4 - 2 * progress) * progress;
+}
 import {
 	getAvailableSourceFrames,
 	getSourceProperties,

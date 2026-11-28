@@ -104,7 +104,7 @@
 						item.id,
 						patch,
 						timelineStore.currentFrame,
-						(property) => autoKeyframeStore.isEnabled(item.id, property),
+						() => autoKeyframeStore.recording,
 						'UPDATE_TEXT_STYLE'
 					) || changed;
 			}

@@ -314,7 +314,10 @@
 			<ThemeIcon role="controls" class="size-3.5" />
 		</button>
 		<!-- Disabled buttons do not show titles, so the wrapper carries the reason. -->
-		<span title={keyframesDisabledReason ?? m.video_editor_keyframes()}>
+		<span
+			title={keyframesDisabledReason ??
+				titled(m.video_editor_keyframes(), 'TOGGLE_KEYFRAME_EDITOR')}
+		>
 			<button
 				type="button"
 				class={iconButton}

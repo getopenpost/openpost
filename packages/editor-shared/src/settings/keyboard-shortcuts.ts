@@ -115,7 +115,8 @@ export const DEFAULT_EDITOR_SHORTCUTS = {
 	KEYFRAME_PREVIOUS: 'alt+bracketleft',
 	KEYFRAME_NEXT: 'alt+bracketright',
 	KEYFRAME_TOGGLE_AUTO: 'a',
-	KEYFRAME_FIT: 'f'
+	KEYFRAME_FIT: 'f',
+	TOGGLE_KEYFRAME_EDITOR: 'shift+k'
 } as const;
 
 export type EditorShortcutId = keyof typeof DEFAULT_EDITOR_SHORTCUTS;
@@ -202,6 +203,7 @@ export const EDITOR_SHORTCUT_DEFINITIONS: readonly EditorShortcutDefinition[] = 
 	{ id: 'KEYFRAME_NEXT', section: 'editing' },
 	{ id: 'KEYFRAME_TOGGLE_AUTO', section: 'editing' },
 	{ id: 'KEYFRAME_FIT', section: 'editing' },
+	{ id: 'TOGGLE_KEYFRAME_EDITOR', section: 'editing' },
 	{ id: 'ZOOM_IN', section: 'timeline' },
 	{ id: 'ZOOM_OUT', section: 'timeline' },
 	{ id: 'ZOOM_TO_FIT', section: 'timeline' },

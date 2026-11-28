@@ -1050,8 +1050,11 @@
 			const property = rawProperty as KeyframeProperty;
 			committedValues[property] = value;
 		}
-		const committed = setAnimatedProperties(selectedItemId, frame, committedValues, (property) =>
-			autoKeyframeStore.isEnabled(selectedItemId ?? '', property)
+		const committed = setAnimatedProperties(
+			selectedItemId,
+			frame,
+			committedValues,
+			() => autoKeyframeStore.recording
 		);
 		if (!committed) showToast(m.video_editor_keyframe_transition_blocked(), 'error');
 		return committed;
@@ -1180,8 +1183,7 @@
 				(activeVectorKeyframes(item, 'scale') ||
 					item.keyframes?.width ||
 					item.keyframes?.height ||
-					autoKeyframeStore.isEnabled(itemId, 'width') ||
-					autoKeyframeStore.isEnabled(itemId, 'height'))
+					autoKeyframeStore.recording)
 			);
 			planned.push({
 				itemId,
@@ -1198,7 +1200,7 @@
 						frame,
 						values,
 						(property) =>
-							autoKeyframeStore.isEnabled(itemId, property) ||
+							autoKeyframeStore.recording ||
 							(forceTextFrameScope && GROUP_TEXT_ANIMATED_PROPERTY_SET.has(property))
 					)
 				)

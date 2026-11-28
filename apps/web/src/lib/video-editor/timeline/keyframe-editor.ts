@@ -9,7 +9,7 @@ import type {
 	SpatialBezierTangents,
 	TimelineItem
 } from '$lib/video-editor/project/types';
-import { applyEasingConfig } from './easing';
+import { evaluateEasing } from './easing';
 import { activeVectorKeyframes, vectorPropertyForComponent } from './vector-keyframes';
 import { parseEffectKeyframeProperty } from '$lib/video-editor/effects/effect-keyframes';
 import { getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
@@ -279,11 +279,10 @@ export function curvePath(
 ): string {
 	const first = graphPoint(start.frame, start.value, viewport);
 	const last = graphPoint(end.frame, end.value, viewport);
-	const config = start.easingConfig ?? { type: start.easing };
 	const points: string[] = [];
 	for (let index = 0; index <= samples; index++) {
 		const progress = index / samples;
-		const eased = applyEasingConfig(progress, config);
+		const eased = evaluateEasing(progress, start.easing, start.easingConfig);
 		const x = first.x + progress * (last.x - first.x);
 		const y = first.y + eased * (last.y - first.y);
 		points.push(`${index === 0 ? 'M' : 'L'} ${x.toFixed(2)},${y.toFixed(2)}`);

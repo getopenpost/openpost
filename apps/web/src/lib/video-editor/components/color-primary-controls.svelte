@@ -14,7 +14,6 @@
 	import type { GpuNumberParamSchema } from '$lib/video-editor/effects/gpu/types';
 	import type { GpuEffect } from '$lib/video-editor/effects/types';
 	import {
-		effectKeyframeValue,
 		getGpuEffectKeyframeProperty,
 		resolveAnimatedEffectsAt
 	} from '$lib/video-editor/effects/effect-keyframes';
@@ -24,48 +23,52 @@
 	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
 	import { resolveEditableColorTargetIds } from '$lib/video-editor/effects/color-targets';
 	import {
-		removeKeyframe,
-		setAnimatedGpuEffectParamsOnItems,
-		setKeyframe
+		removeKeyframes,
+		setAnimatedGpuEffectParamsOnItems
 	} from '$lib/video-editor/timeline/actions/keyframes';
+	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
+	import type { KeyframeProperty } from '$lib/video-editor/project/types';
+	import PropertyKeyControl from './keyframe-editor/property-key-control.svelte';
 	import ColorEffectHeader from './color-effect-header.svelte';
 	import { ScrubField } from '$lib/components/editor-density';
-	import {
-		EDITOR_COLOR_PRIMARY_BOTTOM_PARAMETERS,
-		EDITOR_COLOR_PRIMARY_TOP_PARAMETERS,
-		EDITOR_COLOR_WHEELS
-	} from '$lib/editor-color-grade/controls';
+	import { EDITOR_COLOR_WHEELS } from '$lib/editor-color-grade/controls';
 
 	const EFFECT_ID = 'gpu-color-wheels';
-	// Sidebar-style slider rows ported from FreeCut (MIT)
-	// `gpu-wheels-panel.tsx` PRIMARY_PARAMS / TONAL_PARAMS: exact numeric control
-	// with per-parameter keyframes for params the dock wheels only expose as
-	// chips (or not at all: exposure, blackPoint, whitePoint).
-	const PRIMARY_SLIDER_PARAMS = [
-		'exposure',
+	/** The six balance fields always shown, then the rest behind More. */
+	const MAIN_PARAMETERS = [
+		'temperature',
+		'tint',
 		'contrast',
 		'pivot',
-		'lift',
-		'gamma',
-		'gain',
-		'offset',
+		'saturation',
+		'exposure'
+	] as const;
+	const MORE_PARAMETERS = [
+		'midDetail',
+		'colorBoost',
+		'shadows',
+		'highlights',
+		'hue',
+		'lumMix',
 		'blackPoint',
 		'whitePoint'
 	] as const;
-	const BALANCE_SLIDER_PARAMS = ['temperature', 'tint', 'saturation'] as const;
-	const MAX_DOCK_WHEEL_SIZE = 200;
-	const MIN_DOCK_WHEEL_SIZE = 48;
-	const DOCK_WHEEL_EXTRAS_PX = 76;
+	const MAX_DOCK_WHEEL_SIZE = 168;
+	const MIN_DOCK_WHEEL_SIZE = 72;
+	/** Header, value row and thumb wheel around each wheel. */
+	const DOCK_WHEEL_EXTRAS_PX = 72;
 	const defaults = getGpuEffectDefaultParams(EFFECT_ID);
 	const definition = getGpuEffect(EFFECT_ID)!;
 
 	const wheelDescriptors = EDITOR_COLOR_WHEELS;
 	const channelIndices = [0, 1, 2] as const;
-	const channelLabels = ['Red', 'Green', 'Blue'] as const;
-	const channelAccents = ['bg-red-500', 'bg-green-500', 'bg-blue-500'] as const;
+	const channelLabels = [
+		m.video_editor_color_channel_red,
+		m.video_editor_color_channel_green,
+		m.video_editor_color_channel_blue
+	] as const;
+	const channelNames = ['red', 'green', 'blue'] as const;
 
-	const topParameters = EDITOR_COLOR_PRIMARY_TOP_PARAMETERS;
-	const bottomParameters = EDITOR_COLOR_PRIMARY_BOTTOM_PARAMETERS;
 	const parameterDisplays = {
 		temperature: { scale: 40, bias: 0, step: 10, decimals: 1 },
 		tint: { scale: 1, bias: 0, step: 0.1, decimals: 2 },
@@ -76,6 +79,9 @@
 		shadows: { scale: 1, bias: 0, step: 0.5, decimals: 2 },
 		highlights: { scale: 1, bias: 0, step: 0.5, decimals: 2 },
 		saturation: { scale: 0.5, bias: 50, step: 0.5, decimals: 2 },
+		exposure: { scale: 1, bias: 0, step: 0.05, decimals: 2 },
+		blackPoint: { scale: 1, bias: 0, step: 0.005, decimals: 3 },
+		whitePoint: { scale: 1, bias: 0, step: 0.005, decimals: 3 },
 		hue: { scale: 1, bias: 0, step: 0.5, decimals: 2 },
 		lumMix: { scale: 1, bias: 0, step: 0.5, decimals: 2 }
 	} satisfies Record<string, { scale: number; bias: number; step: number; decimals: number }>;
@@ -98,7 +104,6 @@
 		onedit,
 		onautobalance,
 		onpick,
-		forceAutoKey = false,
 		compact = false
 	}: {
 		itemId: string | null;
@@ -106,22 +111,10 @@
 		onedit: () => void;
 		onautobalance?: () => void;
 		onpick?: (kind: ColorPickerKind) => void;
-		forceAutoKey?: boolean;
 		compact?: boolean;
 	} = $props();
 
-	let showPrimaries = $state(false);
-	let showBalance = $state(false);
-	const primariesChanged = $derived(
-		PRIMARY_SLIDER_PARAMS.filter(
-			(name) => !Object.is(parameterValue(name), Number(defaults[name] ?? 0))
-		).length
-	);
-	const balanceChanged = $derived(
-		BALANCE_SLIDER_PARAMS.filter(
-			(name) => !Object.is(parameterValue(name), Number(defaults[name] ?? 0))
-		).length
-	);
+	let showMore = $state(false);
 	let wheelDrafts = $state<Record<string, { hue: number; amount: number }>>({});
 	let parameterDrafts = $state<Record<string, number>>({});
 	let wheelGrid: HTMLDivElement | null = $state(null);
@@ -134,23 +127,14 @@
 		const updateSize = () => {
 			if (!wheelGrid) return;
 			const styles = getComputedStyle(wheelGrid);
-			const paddingX =
-				(Number.parseFloat(styles.paddingLeft) || 0) +
-				(Number.parseFloat(styles.paddingRight) || 0);
-			const paddingY =
-				(Number.parseFloat(styles.paddingTop) || 0) +
-				(Number.parseFloat(styles.paddingBottom) || 0);
-			const availableWidth = wheelGrid.clientWidth - paddingX;
-			const columns = availableWidth >= 640 ? wheelDescriptors.length : 2;
-			const rows = Math.ceil(wheelDescriptors.length / columns);
 			const columnGap = Number.parseFloat(styles.columnGap) || 0;
-			const rowGap = Number.parseFloat(styles.rowGap) || 0;
-			const slotWidth = (availableWidth - columnGap * (columns - 1)) / columns;
-			const slotHeight =
-				(wheelGrid.clientHeight - paddingY - rowGap * (rows - 1)) / rows - DOCK_WHEEL_EXTRAS_PX;
+			const slotWidth =
+				(wheelGrid.clientWidth - columnGap * (wheelDescriptors.length - 1)) /
+				wheelDescriptors.length;
+			const slotHeight = wheelGrid.clientHeight - DOCK_WHEEL_EXTRAS_PX;
 			wheelSize = Math.max(
 				MIN_DOCK_WHEEL_SIZE,
-				Math.min(MAX_DOCK_WHEEL_SIZE, Math.floor(Math.min(slotWidth, slotHeight)))
+				Math.min(MAX_DOCK_WHEEL_SIZE, Math.floor(Math.min(slotWidth - 8, slotHeight)))
 			);
 		};
 		updateSize();
@@ -284,7 +268,7 @@
 				EFFECT_ID,
 				timelineStore.currentFrame,
 				updates,
-				(id, property) => forceAutoKey || autoKeyframeStore.isEnabled(id, property)
+				() => autoKeyframeStore.recording
 			)
 		)
 			onedit();
@@ -354,65 +338,65 @@
 		commitParameter(name, Number(defaults[name] ?? 0));
 	}
 
-	function sliderDecimals(name: string): number {
-		const step = Number(schema(name)?.step ?? 1);
-		if (step >= 1) return 0;
-		if (step >= 0.01) return 2;
-		return 3;
+	const relativeFrame = $derived(
+		item
+			? Math.max(0, Math.min(item.durationInFrames - 1, timelineStore.currentFrame - item.from))
+			: 0
+	);
+	const playheadInsideItem = $derived(
+		item !== undefined &&
+			timelineStore.currentFrame >= item.from &&
+			timelineStore.currentFrame < item.from + item.durationInFrames
+	);
+
+	function keyProperties(names: readonly string[]): KeyframeProperty[] {
+		if (!wheelEffect) return [];
+		return names.flatMap((name) => {
+			const property = getGpuEffectKeyframeProperty(wheelEffect, name);
+			return property ? [property] : [];
+		});
 	}
 
-	function sliderRelativeFrame(): number | null {
-		if (
-			!item ||
-			timelineStore.currentFrame < item.from ||
-			timelineStore.currentFrame >= item.from + item.durationInFrames
-		) {
-			return null;
-		}
-		return timelineStore.currentFrame - item.from;
+	/** Item-relative key frames shared by a control's parameters, ascending. */
+	function keyFrames(names: readonly string[]): number[] {
+		const frames = new Set<number>();
+		for (const property of keyProperties(names))
+			for (const frame of item?.keyframes?.[property]?.frames ?? []) frames.add(frame);
+		return [...frames].sort((left, right) => left - right);
 	}
 
-	function sliderKeyframe(name: string): {
-		autoEnabled: boolean;
-		hasTrack: boolean;
-		atCurrentFrame: boolean;
-		canKeyframe: boolean;
-	} | null {
-		// Keyframe lanes are keyed by stored effect id, so the auto/diamond
-		// controls only exist once the wheels instance exists. Slider commits
-		// below still create the instance (and honor auto-key) when missing.
-		if (!itemId || !item || !wheelEffect) return null;
-		const property = getGpuEffectKeyframeProperty(wheelEffect, name);
-		if (!property) return null;
-		const relativeFrame = sliderRelativeFrame();
-		const track = item.keyframes?.[property];
-		return {
-			autoEnabled: forceAutoKey || autoKeyframeStore.isEnabled(itemId, property),
-			hasTrack: Boolean(track?.frames.length),
-			atCurrentFrame: relativeFrame !== null && Boolean(track?.frames.includes(relativeFrame)),
-			canKeyframe: relativeFrame !== null
-		};
-	}
-
-	function toggleSliderAutoKey(name: string): void {
-		if (!itemId || !wheelEffect) return;
-		const property = getGpuEffectKeyframeProperty(wheelEffect, name);
-		if (!property) return;
-		autoKeyframeStore.toggle(itemId, property);
-	}
-
-	function toggleSliderKeyframe(name: string): void {
-		if (!itemId || !item || !wheelEffect) return;
-		const property = getGpuEffectKeyframeProperty(wheelEffect, name);
-		const relativeFrame = sliderRelativeFrame();
-		if (!property || relativeFrame === null) return;
-		const track = item.keyframes?.[property];
-		if (track?.frames.includes(relativeFrame)) {
-			if (removeKeyframe(itemId, property, relativeFrame)) onedit();
+	/** Add keys for every parameter of a control at the playhead, or remove them. */
+	function toggleKeys(names: readonly string[]): void {
+		if (!itemId || !item || !playheadInsideItem) return;
+		const onKey = keyFrames(names).includes(relativeFrame);
+		if (onKey) {
+			const refs = keyProperties(names).flatMap((property) =>
+				item.keyframes?.[property]?.frames.includes(relativeFrame)
+					? [{ property, frame: relativeFrame }]
+					: []
+			);
+			if (removeKeyframes(itemId, refs)) onedit();
 			return;
 		}
-		const encoded = effectKeyframeValue(wheelEffect, name, parameterValue(name));
-		if (encoded !== null && setKeyframe(itemId, property, relativeFrame, encoded)) onedit();
+		const values = Object.fromEntries(names.map((name) => [name, parameterValue(name)]));
+		if (
+			setAnimatedGpuEffectParamsOnItems(
+				targetItemIds,
+				EFFECT_ID,
+				timelineStore.currentFrame,
+				values,
+				() => true
+			)
+		)
+			onedit();
+	}
+
+	function seekKey(frame: number): void {
+		if (item) setCurrentFrame(item.from + frame);
+	}
+
+	function wheelNames(descriptor: (typeof wheelDescriptors)[number]): string[] {
+		return [descriptor.level, descriptor.hue, descriptor.amount];
 	}
 
 	function normalizeLevel(name: string, value: number): number {
@@ -517,109 +501,57 @@
 </script>
 
 <section
-	class="flex h-full min-h-0 flex-col overflow-y-auto"
+	class="primaries flex h-full min-h-0 flex-col overflow-hidden"
 	aria-label={gpuEffectLabel(definition)}
+	data-color-primaries
 >
-	{#snippet sliderRow(name: string)}
+	{#snippet field(name: string)}
 		{@const param = schema(name)}
-		{@const keyframe = sliderKeyframe(name)}
-		{@const keyframeLabel = `${gpuEffectLabel(definition)}: ${label(name)}`}
+		{@const display = parameterDisplay(name)}
+		{@const range = parameterDisplayRange(name)}
 		{#if param}
-			<label class="flex items-center gap-1.5 text-xs">
-				<span
-					class="w-20 shrink-0 truncate text-[var(--video-editor-muted)]"
-					title={gpuParamLabel(param)}
-				>
-					{gpuParamLabel(param)}
-				</span>
-				<Slider
-					disabled={!controlsEnabled}
-					class="min-w-0 flex-1"
-					min={Number(param.min)}
-					max={Number(param.max)}
-					step={Number(param.step)}
-					value={parameterValue(name)}
-					ariaLabel={`${gpuEffectLabel(definition)}: ${gpuParamLabel(param)}`}
-					onValueChange={(next) => updateParameter(name, next)}
-					onValueCommit={(next) => commitParameter(name, next)}
-					onValueCancel={() => cancelParameter(name)}
-					onKeydown={(event) => event.stopPropagation()}
-				/>
+			<div class="field" data-color-field={name}>
+				<div class="field-head">
+					<span class="field-label" title={gpuParamLabel(param)}>{gpuParamLabel(param)}</span>
+					<PropertyKeyControl
+						label={gpuParamLabel(param)}
+						frames={keyFrames([name])}
+						currentFrame={relativeFrame}
+						disabled={!controlsEnabled || !playheadInsideItem}
+						collapseNav
+						ontoggle={() => toggleKeys([name])}
+						onseek={seekKey}
+					/>
+					{#if parameterIsMixed(name) || !Object.is(parameterValue(name), Number(defaults[name] ?? 0))}
+						<button
+							type="button"
+							class="reset"
+							disabled={!controlsEnabled}
+							title={m.video_editor_color_reset_parameter({ parameter: gpuParamLabel(param) })}
+							aria-label={m.video_editor_color_reset_parameter({
+								parameter: gpuParamLabel(param)
+							})}
+							onclick={() => resetParameter(name)}
+						>
+							<ThemeIcon role="undo" class="size-3" />
+						</button>
+					{/if}
+				</div>
 				<ScrubField
+					boxed
 					disabled={!controlsEnabled}
-					ariaLabel={`${gpuEffectLabel(definition)}: ${gpuParamLabel(param)}`}
-					value={parameterValue(name)}
-					min={Number(param.min)}
-					max={Number(param.max)}
-					step={Number(param.step)}
-					precision={sliderDecimals(name)}
-					valueWidth="3rem"
-					class="h-[var(--editor-22,22px)] shrink-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-1 text-end text-[10px] text-[var(--video-editor-muted)] tabular-nums outline-none"
-					onValueChange={(next) => updateParameter(name, next)}
-					onValueCommit={(next) => commitParameter(name, next)}
+					ariaLabel={gpuParamLabel(param)}
+					value={displayParameter(name)}
+					min={range.min}
+					max={range.max}
+					step={display.step}
+					precision={display.decimals}
+					placeholder={m.image_editor_mixed_value()}
+					onValueChange={(next) => updateParameter(name, parameterFromDisplay(name, next))}
+					onValueCommit={(next) => commitParameter(name, parameterFromDisplay(name, next))}
 					onValueCancel={() => cancelParameter(name)}
 				/>
-				{#if keyframe}
-					<button
-						type="button"
-						disabled={!controlsEnabled}
-						class={`flex size-5 shrink-0 items-center justify-center rounded text-[10px] font-semibold hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] ${keyframe.autoEnabled ? 'bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]' : ''}`}
-						aria-pressed={keyframe.autoEnabled}
-						aria-label={keyframe.autoEnabled
-							? m.video_editor_effects_auto_key_disable({
-									parameter: keyframeLabel
-								})
-							: m.video_editor_effects_auto_key_enable({
-									parameter: keyframeLabel
-								})}
-						title={keyframe.autoEnabled
-							? m.video_editor_effects_auto_key_disable({
-									parameter: keyframeLabel
-								})
-							: m.video_editor_effects_auto_key_enable({
-									parameter: keyframeLabel
-								})}
-						onclick={() => toggleSliderAutoKey(name)}>A</button
-					>
-					<button
-						type="button"
-						disabled={!controlsEnabled || !keyframe.canKeyframe}
-						class={`flex size-5 shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-35 ${keyframe.hasTrack ? 'text-[var(--video-editor-primary)]' : ''}`}
-						aria-label={keyframe.atCurrentFrame
-							? m.video_editor_effects_keyframe_remove({
-									parameter: keyframeLabel
-								})
-							: m.video_editor_effects_keyframe_add({
-									parameter: keyframeLabel
-								})}
-						title={keyframe.atCurrentFrame
-							? m.video_editor_effects_keyframe_remove({
-									parameter: keyframeLabel
-								})
-							: m.video_editor_effects_keyframe_add({
-									parameter: keyframeLabel
-								})}
-						onclick={() => toggleSliderKeyframe(name)}
-					>
-						<span
-							class="block size-2 rotate-45 border {keyframe.atCurrentFrame ? 'bg-current' : ''}"
-							aria-hidden="true"
-						></span>
-					</button>
-				{/if}
-				<button
-					type="button"
-					class="parameter-reset"
-					disabled={!controlsEnabled ||
-						(!parameterIsMixed(name) &&
-							Object.is(parameterValue(name), Number(defaults[name] ?? 0)))}
-					title={`Reset ${gpuParamLabel(param)}`}
-					aria-label={`Reset ${gpuParamLabel(param)}`}
-					onclick={() => resetParameter(name)}
-				>
-					<ThemeIcon role="undo" class="size-2.5" />
-				</button>
-			</label>
+			</div>
 		{/if}
 	{/snippet}
 
@@ -628,31 +560,25 @@
 		{itemIds}
 		effectId={EFFECT_ID}
 		label={gpuEffectLabel(definition)}
-		badge="PRIMARIES"
 		{onedit}
 		{compact}
 	/>
 
-	<div
-		class="order-3 grid shrink-0 grid-cols-[auto_repeat(5,minmax(0,1fr))] items-center gap-x-1 border-b border-[var(--video-editor-border)] px-2 py-1.5 2xl:gap-x-3 2xl:px-4"
-	>
-		<div class="flex items-center gap-0.5 pe-1">
+	<div class="wheel-row">
+		<div class="tool-strip" role="group" aria-label={m.video_editor_color_balance()}>
 			<button
 				type="button"
-				class="parameter-tool"
+				class="tool"
 				disabled={!itemId || !onautobalance || !controlsEnabled}
 				title={m.video_editor_color_auto_balance()}
 				aria-label={m.video_editor_color_auto_balance()}
 				onclick={() => onautobalance?.()}
 			>
-				<span
-					class="flex size-3.5 items-center justify-center rounded-full border border-current text-[8px] leading-none font-semibold"
-					>A</span
-				>
+				<span class="auto-badge">A</span>
 			</button>
 			<button
 				type="button"
-				class="parameter-tool"
+				class="tool"
 				disabled={!itemId || !onpick || !controlsEnabled}
 				title={m.video_editor_color_pick_white_balance()}
 				aria-label={m.video_editor_color_pick_white_balance()}
@@ -662,7 +588,7 @@
 			</button>
 			<button
 				type="button"
-				class="parameter-tool"
+				class="tool"
 				disabled={!itemId || !onpick || !controlsEnabled}
 				title={m.video_editor_color_pick_black_point()}
 				aria-label={m.video_editor_color_pick_black_point()}
@@ -670,14 +596,12 @@
 			>
 				<span class="relative">
 					<ProtectedIcon icon="editor-eyedropper" class="size-3.5" />
-					<span
-						class="absolute -end-0.5 -bottom-0.5 size-1.5 rounded-full border border-zinc-500 bg-black"
-					></span>
+					<span class="pick-dot pick-dot-black"></span>
 				</span>
 			</button>
 			<button
 				type="button"
-				class="parameter-tool"
+				class="tool"
 				disabled={!itemId || !onpick || !controlsEnabled}
 				title={m.video_editor_color_pick_white_point()}
 				aria-label={m.video_editor_color_pick_white_point()}
@@ -685,120 +609,70 @@
 			>
 				<span class="relative">
 					<ProtectedIcon icon="editor-eyedropper" class="size-3.5" />
-					<span
-						class="absolute -end-0.5 -bottom-0.5 size-1.5 rounded-full border border-zinc-600 bg-white"
-					></span>
+					<span class="pick-dot pick-dot-white"></span>
 				</span>
 			</button>
 		</div>
-		{#each topParameters as name (name)}
-			{@const param = schema(name)}
-			{@const display = parameterDisplay(name)}
-			{@const range = parameterDisplayRange(name)}
-			{#if param}
-				<div class="parameter-control">
-					<span class="parameter-label" title={gpuParamLabel(param)}>{gpuParamLabel(param)}</span>
-					<span class="flex min-w-0 flex-col items-center">
-						<ScrubField
-							disabled={!controlsEnabled}
-							ariaLabel={gpuParamLabel(param)}
-							value={displayParameter(name)}
-							min={range.min}
-							max={range.max}
-							step={display.step}
-							precision={display.decimals}
-							valueWidth="100%"
-							class="parameter-chip"
-							placeholder={m.image_editor_mixed_value()}
-							onValueChange={(next) => updateParameter(name, parameterFromDisplay(name, next))}
-							onValueCommit={(next) => commitParameter(name, parameterFromDisplay(name, next))}
-							onValueCancel={() => cancelParameter(name)}
+		<div bind:this={wheelGrid} class="wheels">
+			{#each wheelDescriptors as descriptor (descriptor.hue)}
+				{@const value = wheelValue(descriptor)}
+				{@const levelSchema = schema(descriptor.level)}
+				{@const levelRange = displayRange(descriptor)}
+				{@const channels = displayedChannels(descriptor)}
+				<div class="wheel-cell" data-color-wheel={descriptor.level}>
+					<div class="wheel-head">
+						<span class="wheel-label">{label(descriptor.level)}</span>
+						<PropertyKeyControl
+							label={label(descriptor.level)}
+							frames={keyFrames(wheelNames(descriptor))}
+							currentFrame={relativeFrame}
+							disabled={!controlsEnabled || !playheadInsideItem}
+							collapseNav
+							ontoggle={() => toggleKeys(wheelNames(descriptor))}
+							onseek={seekKey}
 						/>
-						<span
-							class="parameter-accent {parameterAccentByName.get(name) ?? 'tonal'}"
-							aria-hidden="true"
-						></span>
-					</span>
-					<button
-						type="button"
-						class="parameter-reset"
-						disabled={!controlsEnabled ||
-							(!parameterIsMixed(name) &&
-								Object.is(parameterValue(name), Number(defaults[name] ?? 0)))}
-						title={`Reset ${gpuParamLabel(param)}`}
-						aria-label={`Reset ${gpuParamLabel(param)}`}
-						onclick={() => resetParameter(name)}
-					>
-						<ThemeIcon role="undo" class="size-2.5" />
-					</button>
-				</div>
-			{/if}
-		{/each}
-	</div>
-
-	<div
-		bind:this={wheelGrid}
-		class="order-2 grid min-h-[330px] flex-1 shrink-0 grid-cols-2 items-center gap-1.5 overflow-hidden px-3 py-2 sm:min-h-[216px] sm:grid-cols-4 2xl:gap-7 2xl:px-6 2xl:py-3"
-	>
-		{#each wheelDescriptors as descriptor (descriptor.hue)}
-			{@const value = wheelValue(descriptor)}
-			{@const levelSchema = schema(descriptor.level)}
-			{@const levelRange = displayRange(descriptor)}
-			{@const channels = displayedChannels(descriptor)}
-			<div class="flex min-h-0 min-w-0 flex-col items-center gap-1.5">
-				<div class="flex h-5 items-center justify-center gap-1">
-					<span class="truncate text-[10px] font-semibold">{label(descriptor.level)}</span>
-					<button
-						type="button"
-						disabled={!controlsEnabled}
-						class="flex size-5 items-center justify-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-						aria-label={`Reset ${label(descriptor.level)}`}
-						title={`Reset ${label(descriptor.level)}`}
-						onclick={() => resetWheel(descriptor)}
-					>
-						<ThemeIcon role="undo" class="size-3" />
-					</button>
-				</div>
-				<div
-					class="relative shrink-0"
-					style:width={`${wheelSize}px`}
-					style:height={`${wheelSize}px`}
-				>
-					<EditorColorWheel
-						label={label(descriptor.level)}
-						{value}
-						disabled={!controlsEnabled}
-						mixed={wheelIsMixed(descriptor)}
-						ringFill={ringFill(descriptor)}
-						ringFrom={descriptor.ring.fromDeg}
-						onpreview={(next) => {
-							wheelDrafts[descriptor.hue] = next;
-							preview({ [descriptor.hue]: next.hue, [descriptor.amount]: next.amount });
-						}}
-						oncommit={(next) => {
-							commit({ [descriptor.hue]: next.hue, [descriptor.amount]: next.amount });
-							delete wheelDrafts[descriptor.hue];
-						}}
-						oncancel={() => {
-							delete wheelDrafts[descriptor.hue];
-							const previewTargetItemId = draftTargetItemIds[0];
-							if (previewTargetItemId) colorPreviewStore.clearEffectDraft(previewTargetItemId);
-							draftSourceItemId = null;
-							draftTargetItemIds = [];
-						}}
-					/>
-				</div>
-				{#if levelSchema}
-					<div
-						class="grid w-full gap-px px-0.5 2xl:gap-1 2xl:px-1 {descriptor.masterChip
-							? 'grid-cols-4'
-							: 'grid-cols-3'}"
-					>
-						{#if descriptor.masterChip}
-							<span class="flex min-w-0 flex-col items-center">
+						{#if wheelNames(descriptor).some((name) => !Object.is(parameterValue(name), Number(defaults[name] ?? 0)))}
+							<button
+								type="button"
+								class="reset"
+								disabled={!controlsEnabled}
+								aria-label={m.video_editor_color_reset_parameter({
+									parameter: label(descriptor.level)
+								})}
+								title={m.video_editor_color_reset_parameter({
+									parameter: label(descriptor.level)
+								})}
+								onclick={() => resetWheel(descriptor)}
+							>
+								<ThemeIcon role="undo" class="size-3" />
+							</button>
+						{/if}
+					</div>
+					<div class="relative shrink-0" style:width="{wheelSize}px" style:height="{wheelSize}px">
+						<EditorColorWheel
+							label={label(descriptor.level)}
+							{value}
+							disabled={!controlsEnabled}
+							mixed={wheelIsMixed(descriptor)}
+							ringFill={ringFill(descriptor)}
+							ringFrom={descriptor.ring.fromDeg}
+							onpreview={(next) => {
+								wheelDrafts[descriptor.hue] = next;
+								preview({ [descriptor.hue]: next.hue, [descriptor.amount]: next.amount });
+							}}
+							oncommit={(next) => {
+								commit({ [descriptor.hue]: next.hue, [descriptor.amount]: next.amount });
+								delete wheelDrafts[descriptor.hue];
+							}}
+							oncancel={() => cancelChannel(descriptor)}
+						/>
+					</div>
+					{#if levelSchema}
+						<div class="wheel-values" style:width="{Math.max(wheelSize, 132)}px">
+							{#if descriptor.masterChip}
 								<ScrubField
 									disabled={!controlsEnabled}
-									ariaLabel={`${label(descriptor.level)} master`}
+									ariaLabel={m.video_editor_color_wheel_master({ wheel: label(descriptor.level) })}
 									value={displayLevel(descriptor)}
 									min={levelRange.min}
 									max={levelRange.max}
@@ -813,323 +687,288 @@
 										commitParameter(descriptor.level, levelFromDisplay(descriptor, next))}
 									onValueCancel={() => cancelParameter(descriptor.level)}
 								/>
-								<span class="mt-0.5 h-0.5 w-5 rounded-full bg-zinc-200"></span>
-							</span>
-						{/if}
-						{#each channelIndices as channelIndex (channelIndex)}
-							<span class="flex min-w-0 flex-col items-center">
+							{/if}
+							{#each channelIndices as channelIndex (channelIndex)}
 								<ScrubField
 									disabled={!controlsEnabled}
-									ariaLabel={`${label(descriptor.level)} ${channelLabels[channelIndex]}`}
+									ariaLabel={m.video_editor_color_wheel_channel({
+										wheel: label(descriptor.level),
+										channel: channelLabels[channelIndex]()
+									})}
 									value={wheelIsMixed(descriptor) ? null : channels[channelIndex]}
 									min={levelRange.min - descriptor.display.scale}
 									max={levelRange.max + descriptor.display.scale}
 									step={descriptor.display.step}
 									precision={descriptor.display.decimals}
 									valueWidth="100%"
-									class="wheel-chip"
+									class="wheel-chip wheel-chip-{channelNames[channelIndex]}"
 									placeholder={m.image_editor_mixed_value()}
 									onValueChange={(next) => updateChannel(descriptor, channelIndex, next, 'live')}
 									onValueCommit={(next) => updateChannel(descriptor, channelIndex, next, 'commit')}
 									onValueCancel={() => cancelChannel(descriptor)}
 								/>
-								<span class="mt-0.5 h-0.5 w-5 rounded-full {channelAccents[channelIndex]}"></span>
-							</span>
-						{/each}
-					</div>
-					<Slider
-						disabled={!controlsEnabled}
-						class="wheel-thumb [&_[data-slot=slider-thumb]]:shadow-none"
-						min={levelRange.min}
-						max={levelRange.max}
-						step={descriptor.display.step}
-						value={displayLevel(descriptor) ?? descriptor.display.bias}
-						ariaValueText={parameterIsMixed(descriptor.level)
-							? m.image_editor_mixed_value()
-							: undefined}
-						ariaLabel={`${label(descriptor.level)} thumb wheel`}
-						onValueChange={(nextValue) =>
-							updateParameter(descriptor.level, levelFromDisplay(descriptor, nextValue))}
-						onValueCommit={(nextValue) =>
-							commitParameter(descriptor.level, levelFromDisplay(descriptor, nextValue))}
-						onValueCancel={() => cancelParameter(descriptor.level)}
-						onKeydown={(event) => event.stopPropagation()}
-					/>
-				{/if}
-			</div>
-		{/each}
-	</div>
-
-	<div
-		class="order-3 grid shrink-0 grid-cols-6 items-center gap-x-1 border-t border-[var(--video-editor-border)] px-2 py-1.5 2xl:gap-x-3 2xl:px-4"
-	>
-		{#each bottomParameters as name (name)}
-			{@const param = schema(name)}
-			{@const display = parameterDisplay(name)}
-			{@const range = parameterDisplayRange(name)}
-			{#if param}
-				<div class="parameter-control">
-					<span class="parameter-label" title={gpuParamLabel(param)}>{gpuParamLabel(param)}</span>
-					<span class="flex min-w-0 flex-col items-center">
-						<ScrubField
-							disabled={!controlsEnabled}
-							ariaLabel={gpuParamLabel(param)}
-							value={displayParameter(name)}
-							min={range.min}
-							max={range.max}
-							step={display.step}
-							precision={display.decimals}
-							valueWidth="100%"
-							class="parameter-chip"
-							placeholder={m.image_editor_mixed_value()}
-							onValueChange={(next) => updateParameter(name, parameterFromDisplay(name, next))}
-							onValueCommit={(next) => commitParameter(name, parameterFromDisplay(name, next))}
-							onValueCancel={() => cancelParameter(name)}
-						/>
-						<span
-							class="parameter-accent {parameterAccentByName.get(name) ?? 'tonal'}"
-							aria-hidden="true"
-						></span>
-					</span>
-					<button
-						type="button"
-						class="parameter-reset"
-						disabled={!controlsEnabled ||
-							(!parameterIsMixed(name) &&
-								Object.is(parameterValue(name), Number(defaults[name] ?? 0)))}
-						title={`Reset ${gpuParamLabel(param)}`}
-						aria-label={`Reset ${gpuParamLabel(param)}`}
-						onclick={() => resetParameter(name)}
-					>
-						<ThemeIcon role="undo" class="size-2.5" />
-					</button>
+							{/each}
+						</div>
+						<div style:width="{Math.max(wheelSize, 132)}px" class="max-w-full">
+							<Slider
+								disabled={!controlsEnabled}
+								class="wheel-thumb [&_[data-slot=slider-thumb]]:shadow-none"
+								min={levelRange.min}
+								max={levelRange.max}
+								step={descriptor.display.step}
+								value={displayLevel(descriptor) ?? descriptor.display.bias}
+								ariaValueText={parameterIsMixed(descriptor.level)
+									? m.image_editor_mixed_value()
+									: undefined}
+								ariaLabel={m.video_editor_color_wheel_master({ wheel: label(descriptor.level) })}
+								onValueChange={(nextValue) =>
+									updateParameter(descriptor.level, levelFromDisplay(descriptor, nextValue))}
+								onValueCommit={(nextValue) =>
+									commitParameter(descriptor.level, levelFromDisplay(descriptor, nextValue))}
+								onValueCancel={() => cancelParameter(descriptor.level)}
+								onKeydown={(event) => event.stopPropagation()}
+							/>
+						</div>
+					{/if}
 				</div>
-			{/if}
-		{/each}
+			{/each}
+		</div>
 	</div>
 
-	<div class="order-4 shrink-0 border-t border-[var(--video-editor-border)]">
+	<div class="fields" data-color-fields>
+		{#each MAIN_PARAMETERS as name (name)}
+			{@render field(name)}
+		{/each}
 		<button
 			type="button"
-			class="flex h-[var(--editor-22,22px)] w-full items-center justify-between px-2 text-[10px] font-semibold tracking-wide text-[var(--video-editor-muted)] uppercase hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-			aria-expanded={showPrimaries}
-			onclick={() => (showPrimaries = !showPrimaries)}
+			class="more"
+			aria-expanded={showMore}
+			onclick={() => (showMore = !showMore)}
+			data-color-more
 		>
-			{m.video_editor_color_primaries()}
-			<span class="flex items-center gap-1.5">
-				{#if primariesChanged > 0}
-					<span class="font-normal normal-case tabular-nums">· {primariesChanged}</span>
-				{/if}
-				<span aria-hidden="true">{showPrimaries ? '−' : '+'}</span>
-			</span>
+			{showMore ? m.video_editor_color_fewer() : m.video_editor_color_more()}
+			<ThemeIcon role={showMore ? 'chevron-up' : 'chevron-down'} class="size-3" />
 		</button>
-		{#if showPrimaries}
-			<div class="flex flex-col gap-1 px-2 pb-2">
-				{#each PRIMARY_SLIDER_PARAMS as name (name)}
-					{@render sliderRow(name)}
-				{/each}
-			</div>
-		{/if}
-		<button
-			type="button"
-			class="flex h-[var(--editor-22,22px)] w-full items-center justify-between border-t border-[var(--video-editor-border)] px-2 text-[10px] font-semibold tracking-wide text-[var(--video-editor-muted)] uppercase hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-			aria-expanded={showBalance}
-			onclick={() => (showBalance = !showBalance)}
-		>
-			{m.video_editor_color_balance_heading()}
-			<span class="flex items-center gap-1.5">
-				{#if balanceChanged > 0}
-					<span class="font-normal normal-case tabular-nums">· {balanceChanged}</span>
-				{/if}
-				<span aria-hidden="true">{showBalance ? '−' : '+'}</span>
-			</span>
-		</button>
-		{#if showBalance}
-			<div class="flex flex-col gap-1 px-2 pb-2">
-				{#each BALANCE_SLIDER_PARAMS as name (name)}
-					{@render sliderRow(name)}
-				{/each}
-			</div>
-		{/if}
 	</div>
+	{#if showMore}
+		<div class="fields fields-more" data-color-fields-more>
+			{#each MORE_PARAMETERS as name (name)}
+				{@render field(name)}
+			{/each}
+		</div>
+	{/if}
 </section>
 
 <style>
-	.parameter-tool {
+	.wheel-row {
 		display: flex;
-		height: 1.5rem;
-		width: 1.5rem;
-		align-items: center;
-		justify-content: center;
+		min-height: 0;
+		flex: 1;
+		gap: 0.25rem;
+		padding: 0.375rem 0.5rem 0.25rem;
+	}
+	.tool-strip {
+		display: flex;
+		flex-direction: column;
+		gap: 0.125rem;
+		padding-top: 1.5rem;
+	}
+	.tool {
+		display: grid;
+		width: 1.75rem;
+		height: 1.75rem;
+		place-items: center;
+		border-radius: 0.25rem;
 		color: var(--video-editor-muted);
 	}
-
-	.parameter-tool:hover:not(:disabled),
-	.parameter-reset:hover:not(:disabled) {
+	.auto-badge {
+		display: grid;
+		width: 1rem;
+		height: 1rem;
+		place-items: center;
+		border-radius: 999px;
+		border: 1px solid currentColor;
+		font-size: 10px;
+		font-weight: 600;
+		line-height: 1;
+	}
+	.pick-dot {
+		position: absolute;
+		inset-inline-end: -0.125rem;
+		bottom: -0.125rem;
+		width: 0.375rem;
+		height: 0.375rem;
+		border-radius: 999px;
+		border: 1px solid var(--video-editor-muted);
+	}
+	.pick-dot-black {
+		background: var(--video-editor-scope-bg);
+	}
+	.pick-dot-white {
+		background: var(--video-editor-scope-trace);
+	}
+	.wheels {
+		display: grid;
+		min-width: 0;
+		min-height: 0;
+		flex: 1;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		column-gap: 0.75rem;
+	}
+	.wheel-cell {
+		display: flex;
+		min-width: 0;
+		min-height: 0;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.wheel-head {
+		display: flex;
+		height: 1.375rem;
+		align-items: center;
+		gap: 0.125rem;
+	}
+	.wheel-label {
+		font-size: 12px;
+		font-weight: 600;
+		margin-inline-end: 0.125rem;
+	}
+	.wheel-values {
+		display: grid;
+		max-width: 100%;
+		grid-auto-columns: minmax(0, 1fr);
+		grid-auto-flow: column;
+		gap: 0.125rem;
+	}
+	.fields {
+		display: grid;
+		flex-shrink: 0;
+		grid-template-columns: repeat(6, minmax(0, 1fr)) auto;
+		align-items: end;
+		gap: 0.25rem 0.625rem;
+		border-top: 1px solid var(--video-editor-border);
+		padding: 0.375rem 0.625rem 0.5rem;
+	}
+	.fields-more {
+		grid-template-columns: repeat(8, minmax(0, 1fr));
+	}
+	.field {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		gap: 0.125rem;
+	}
+	.field-head {
+		display: flex;
+		min-width: 0;
+		align-items: center;
+	}
+	.field-label {
+		min-width: 0;
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 12px;
+		color: var(--video-editor-muted);
+	}
+	.reset {
+		display: grid;
+		width: 1.25rem;
+		height: 1.25rem;
+		flex-shrink: 0;
+		place-items: center;
+		border-radius: 0.25rem;
+		color: var(--video-editor-muted);
+	}
+	.more {
+		display: inline-flex;
+		height: 1.75rem;
+		align-items: center;
+		gap: 0.25rem;
+		border-radius: 0.25rem;
+		padding-inline: 0.5rem;
+		font-size: 12px;
+		color: var(--video-editor-muted);
+	}
+	.tool:hover:not(:disabled),
+	.reset:hover:not(:disabled),
+	.more:hover {
 		background: var(--video-editor-control-hover);
 		color: var(--video-editor-text);
 	}
-
-	.parameter-tool:focus-visible,
-	.parameter-reset:focus-visible {
+	.tool:focus-visible,
+	.reset:focus-visible,
+	.more:focus-visible {
 		outline: 2px solid var(--video-editor-focus);
 		outline-offset: 1px;
 	}
-
-	.parameter-tool:disabled,
-	.parameter-reset:disabled {
+	.tool:disabled,
+	.reset:disabled {
 		cursor: not-allowed;
-		opacity: 0.35;
-	}
-
-	.parameter-control {
-		display: grid;
-		min-width: 0;
-		grid-template-columns: minmax(0, 1fr) 1rem;
-		align-items: center;
-		column-gap: 0.125rem;
-	}
-
-	.parameter-label {
-		grid-column: 1 / -1;
-		min-width: 0;
-		overflow: hidden;
-		color: var(--video-editor-muted);
-		font-size: 0.5rem;
-		text-align: center;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.parameter-reset {
-		display: flex;
-		height: 1rem;
-		width: 1rem;
-		flex-shrink: 0;
-		align-items: center;
-		justify-content: center;
-		color: var(--video-editor-muted);
-	}
-
-	:global(.parameter-chip) {
-		height: 1.5rem;
-		width: 100%;
-		min-width: 0;
-		border: 1px solid var(--video-editor-border);
-		border-radius: 2px;
-		background: var(--video-editor-field);
-		padding-inline: 0.125rem;
-		color: var(--video-editor-field-text);
-		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-		font-size: 0.625rem;
-		font-variant-numeric: tabular-nums;
-		text-align: center;
-		outline: none;
-	}
-
-	:global(.parameter-chip:focus-visible) {
-		border-color: var(--video-editor-focus-border);
-		box-shadow: 0 0 0 1px color-mix(in oklch, var(--video-editor-focus) 55%, transparent);
-	}
-
-	.parameter-accent {
-		margin-top: 0.125rem;
-		height: 0.125rem;
-		width: 2rem;
-		border-radius: 999px;
-		background: linear-gradient(90deg, #d4d4d8, #ef4444, #3b82f6);
-	}
-
-	.parameter-accent.neutral {
-		background: linear-gradient(90deg, #e4e4e7, #71717a, #18181b);
-	}
-
-	.parameter-accent.hue {
-		background: linear-gradient(90deg, #22d3ee, #d946ef, #fcd34d);
-	}
-
-	.parameter-accent.rgb {
-		background: linear-gradient(90deg, #ef4444, #22c55e, #3b82f6);
-	}
-
-	@media (min-width: 1536px) {
-		.parameter-control {
-			grid-template-columns: minmax(3.75rem, 1fr) 3.75rem 1rem;
-		}
-
-		.parameter-label {
-			grid-column: auto;
-			font-size: 0.625rem;
-			text-align: right;
-		}
+		opacity: 0.3;
 	}
 
 	:global(.wheel-chip) {
-		height: 1.25rem;
+		height: 1.375rem;
 		width: 100%;
 		min-width: 0;
 		border: 1px solid var(--video-editor-border);
-		border-radius: 2px;
+		border-radius: 0.25rem;
 		background: var(--video-editor-field);
 		padding-inline: 0;
 		color: var(--video-editor-field-text);
-		font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-		font-size: 0.5rem;
+		font-size: 12px;
 		font-variant-numeric: tabular-nums;
 		text-align: center;
 		outline: none;
 	}
-
+	:global(.wheel-chip-red) {
+		box-shadow: inset 0 -2px 0 var(--video-editor-scope-red);
+	}
+	:global(.wheel-chip-green) {
+		box-shadow: inset 0 -2px 0 var(--video-editor-scope-green);
+	}
+	:global(.wheel-chip-blue) {
+		box-shadow: inset 0 -2px 0 var(--video-editor-scope-blue);
+	}
 	:global(.wheel-chip:focus-visible) {
 		border-color: var(--video-editor-focus-border);
-		box-shadow: 0 0 0 1px color-mix(in oklch, var(--video-editor-focus) 55%, transparent);
 	}
 
 	:global(.wheel-thumb) {
-		margin-top: 0.125rem;
-		height: 0.65rem;
-		width: 100%;
+		height: 0.75rem;
+		max-width: 100%;
 		cursor: ew-resize;
 	}
-
 	:global(.wheel-thumb [data-slot='slider-track']) {
-		height: 0.65rem;
-		border: 1px solid rgb(0 0 0 / 80%);
+		height: 0.625rem;
+		border: 1px solid var(--video-editor-border);
 		border-radius: 999px;
 		background: repeating-linear-gradient(
 			90deg,
-			rgb(255 255 255 / 22%) 0 1px,
-			rgb(0 0 0 / 65%) 1px 5px
+			var(--video-editor-grid-strong) 0 1px,
+			var(--video-editor-control) 1px 5px
 		);
 	}
-
 	:global(.wheel-thumb [data-slot='slider-range']) {
 		background: transparent;
 	}
-
 	:global(.wheel-thumb [data-slot='slider-thumb']) {
-		border: 0;
-		background: transparent;
+		border: 1px solid var(--video-editor-border);
+		background: var(--video-editor-text);
 		box-shadow: none;
-	}
-
-	:global(.wheel-thumb [data-slot='slider-thumb'])::after {
-		display: block;
-		height: 0.7rem;
-		width: 0.7rem;
-		border: 1px solid rgb(0 0 0 / 80%);
-		border-radius: 999px;
-		background: rgb(228 228 231);
 	}
 
 	@media (pointer: coarse) {
 		:global(.wheel-thumb) {
 			height: 2.75rem;
 		}
-
-		:global([data-editor-protected='color-wheel']) {
-			min-width: 4.5rem;
-			min-height: 4.5rem;
+		.tool,
+		.reset {
+			min-width: 2.75rem;
+			min-height: 2.75rem;
 		}
 	}
 </style>

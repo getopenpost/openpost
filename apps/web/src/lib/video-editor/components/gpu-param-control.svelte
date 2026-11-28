@@ -40,11 +40,9 @@
 		/** Live preview of this parameter while dragging; null clears it. */
 		ondraft?: (params: GpuParamValues | null) => void;
 		keyframe?: {
-			autoEnabled: boolean;
 			hasTrack: boolean;
 			atCurrentFrame: boolean;
 			canKeyframe: boolean;
-			onToggleAuto: () => void;
 			onToggleKeyframe: () => void;
 		};
 	} = $props();
@@ -87,18 +85,6 @@
 {#snippet keyframeControls()}
 	{#if keyframe}
 		<span class="flex items-center">
-			<button
-				type="button"
-				class={`grid size-[22px] shrink-0 place-items-center rounded text-[10px] font-semibold hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] ${keyframe.autoEnabled ? 'bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]' : 'text-[var(--video-editor-muted)]'}`}
-				aria-pressed={keyframe.autoEnabled}
-				aria-label={keyframe.autoEnabled
-					? m.video_editor_effects_auto_key_disable({ parameter: keyframeLabel })
-					: m.video_editor_effects_auto_key_enable({ parameter: keyframeLabel })}
-				title={keyframe.autoEnabled
-					? m.video_editor_effects_auto_key_disable({ parameter: keyframeLabel })
-					: m.video_editor_effects_auto_key_enable({ parameter: keyframeLabel })}
-				onclick={keyframe.onToggleAuto}>A</button
-			>
 			<button
 				type="button"
 				class={`grid size-[22px] shrink-0 place-items-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-35 ${keyframe.hasTrack ? 'text-[var(--video-editor-primary)]' : 'text-[var(--video-editor-muted)]'}`}

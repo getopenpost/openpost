@@ -43,7 +43,6 @@
 	} from '$lib/video-editor/timeline/pointer-gesture-session';
 	import {
 		buildTimelineItemRangeIndex,
-		fitKeyframeSpanToViewport,
 		queryTimelineItemRange
 	} from '$lib/video-editor/timeline/timeline-viewport';
 	import {
@@ -59,16 +58,7 @@
 	import { editorKeyframes, keyframeIdentity } from '$lib/video-editor/timeline/keyframe-editor';
 	import { activeVectorKeyframes } from '$lib/video-editor/timeline/vector-keyframes';
 	import { keyframeSelectionStore } from '$lib/video-editor/timeline/stores/keyframe-selection-store.svelte';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
-	import {
-		adjacentKeyframe,
-		keyframeShortcutScopeActive,
-		type KeyframeEditorMode
-	} from '$lib/video-editor/timeline/keyframe-shortcuts';
-	import {
-		setKeyframeEasings,
-		updateKeyframes
-	} from '$lib/video-editor/timeline/actions/keyframes';
+	import { updateKeyframes } from '$lib/video-editor/timeline/actions/keyframes';
 	import {
 		getTextMotionTimelineBands,
 		getMaxOffsetFrames
@@ -118,9 +108,9 @@
 		TimelineTrack
 	} from '$lib/video-editor/project/types';
 	import { getCompositionControlSourceValue } from '$lib/video-editor/sequences/composition-controls';
-	import type { EasingType, KeyframeProperty } from '$lib/video-editor/project/types';
-	import KeyframeDopesheet from '$lib/video-editor/components/keyframe-dopesheet.svelte';
-	import KeyframeValueGraph from '$lib/video-editor/components/keyframe-value-graph.svelte';
+	import type { KeyframeProperty } from '$lib/video-editor/project/types';
+	import KeyframeEditor from '$lib/video-editor/components/keyframe-editor/keyframe-editor.svelte';
+	import { itemKeyframeRows } from '$lib/video-editor/components/keyframe-editor/keyframe-rows';
 	import { getAnimatablePropertiesForItem } from '$lib/video-editor/timeline/animated-properties';
 	import { removeMotionLayerFromItems } from '$lib/video-editor/timeline/actions/motion-layers';
 	import { removeMotionModifierFromItems } from '$lib/video-editor/timeline/actions/motion-modifiers';
@@ -143,7 +133,6 @@
 	import {
 		isBlendMode,
 		isDirectLinkableProperty,
-		isEasingType,
 		isLayerRow,
 		isTextMotionPresetId,
 		motionRowKey
@@ -298,14 +287,6 @@
 	let newCompositionDefaults = $state<{ fps: number; durationInFrames: number } | null>(null);
 	let editingNameId: string | null = $state(null);
 	let editingNameValue = $state('');
-	let inlineKeyframeWidth = $state(320);
-	const sheetLabelWidth = $derived(Math.min(180, Math.max(120, inlineKeyframeWidth * 0.45)));
-	function sheetScale(item: TimelineItem): number {
-		return Math.max(
-			0.001,
-			(inlineKeyframeWidth - sheetLabelWidth - 16) / Math.max(1, item.durationInFrames - 1)
-		);
-	}
 	let expandedLayerIds = $state<Set<string>>(new Set());
 	let expandedGroupIds = $state<Set<string>>(new Set());
 	let filterText = $state('');
@@ -315,11 +296,6 @@
 		| { kind: 'group'; trackId: string; itemIds: string[] };
 	let compositionContextTarget: CompositionContextTarget | null = $state(null);
 	let previewFrame: number | null = $state(null);
-	let keyframeEditorModes = $state<Partial<Record<string, KeyframeEditorMode>>>({});
-	let keyframeShortcutPointerItemId: string | null = $state(null);
-	let keyframeGraphFitRequest = $state(0);
-	let activeKeyframeProperties = $state<Partial<Record<string, KeyframeProperty>>>({});
-	let selectedEasing: string = $state('linear');
 	let linkPickSource: { itemId: string; property: string } | null = $state(null);
 	const ROW_H = 34;
 	const VECTOR_H = 20;
@@ -603,79 +579,6 @@
 		const level = clampTimelineZoom(targetPxPerFrame / 4);
 		timelineStore._setZoomLevel(level);
 		status = m.video_editor_composition_timeline_fit();
-	}
-	function activeKeyframeProperty(item: TimelineItem): KeyframeProperty {
-		const available = getAnimatablePropertiesForItem(item);
-		const preferred = activeKeyframeProperties[item.id];
-		return (
-			(preferred && available.includes(preferred) ? preferred : undefined) ??
-			available.find((property) => editorKeyframes(item, property).length > 0) ??
-			available[0] ??
-			'x'
-		);
-	}
-	function setActiveKeyframeProperty(itemId: string, property: KeyframeProperty): void {
-		activeKeyframeProperties = { ...activeKeyframeProperties, [itemId]: property };
-	}
-	function keyframeEditorMode(itemId: string): KeyframeEditorMode {
-		return keyframeEditorModes[itemId] ?? 'dopesheet';
-	}
-	function setKeyframeEditorMode(itemId: string, mode: KeyframeEditorMode): void {
-		keyframeEditorModes = { ...keyframeEditorModes, [itemId]: mode };
-	}
-	function fitMotionKeyframes(item: TimelineItem, property: KeyframeProperty): void {
-		if (!scrollEl) return;
-		const { level, targetScrollLeft } = fitKeyframeSpanToViewport({
-			frames: editorKeyframes(item, property).map((keyframe) => item.from + keyframe.frame),
-			fallbackFrom: item.from,
-			fallbackTo: item.from + item.durationInFrames - 1,
-			fps,
-			availableWidth: Math.max(1, scrollEl.clientWidth - 50),
-			scrollBase: 0
-		});
-		timelineStore._setZoomLevel(level);
-		queueMicrotask(() => {
-			if (scrollEl) scrollEl.scrollLeft = targetScrollLeft;
-		});
-	}
-	function shortcutKeyframeItem(event: KeyboardEvent): TimelineItem | undefined {
-		const targetId =
-			event.target instanceof HTMLElement
-				? event.target.closest<HTMLElement>('[data-keyframe-shortcuts]')?.dataset.keyframeShortcuts
-				: undefined;
-		const itemId = targetId ?? keyframeShortcutPointerItemId;
-		return itemId ? timelineStore.itemById.get(itemId) : undefined;
-	}
-	function handleKeyframeShortcut(
-		event: KeyboardEvent,
-		matches: (...ids: EditorShortcutId[]) => boolean
-	): boolean {
-		if (!keyframeShortcutScopeActive(event.target, keyframeShortcutPointerItemId !== null)) {
-			return false;
-		}
-		const item = shortcutKeyframeItem(event);
-		if (!item) return false;
-		const property = activeKeyframeProperty(item);
-		const mode = keyframeEditorMode(item.id);
-		let handled = true;
-		if (matches('KEYFRAME_EDITOR_GRAPH')) setKeyframeEditorMode(item.id, 'graph');
-		else if (matches('KEYFRAME_EDITOR_DOPESHEET')) setKeyframeEditorMode(item.id, 'dopesheet');
-		else if (matches('KEYFRAME_EDITOR_SPLIT')) setKeyframeEditorMode(item.id, 'split');
-		else if (matches('KEYFRAME_PREVIOUS', 'KEYFRAME_NEXT')) {
-			const keyframe = adjacentKeyframe(
-				editorKeyframes(item, property),
-				timelineStore.currentFrame - item.from,
-				matches('KEYFRAME_PREVIOUS') ? 'previous' : 'next'
-			);
-			if (keyframe) seekTo(item.from + keyframe.frame);
-		} else if (matches('KEYFRAME_TOGGLE_AUTO')) {
-			autoKeyframeStore.toggle(item.id, property);
-		} else if (matches('KEYFRAME_FIT')) {
-			if (mode !== 'graph') fitMotionKeyframes(item, property);
-			if (mode !== 'dopesheet') keyframeGraphFitRequest += 1;
-		} else handled = false;
-		if (handled) event.preventDefault();
-		return handled;
 	}
 	function updateCompositionTiming(
 		patch: { fps?: number; durationInFrames?: number },
@@ -1598,7 +1501,6 @@
 	function handleKeydown(event: KeyboardEvent): void {
 		const matches = createShortcutMatcher(event, keyboardShortcuts.bindings);
 		if (!matches) return;
-		if (handleKeyframeShortcut(event, matches)) return;
 		handleCompositionShortcut(event, matches);
 	}
 	function handleCompositionShortcut(
@@ -1768,15 +1670,6 @@
 		'COMPOSITION_REORDER_UP',
 		'COMPOSITION_REORDER_DOWN'
 	];
-	const KEYFRAME_SHORTCUTS: EditorShortcutId[] = [
-		'KEYFRAME_EDITOR_GRAPH',
-		'KEYFRAME_EDITOR_DOPESHEET',
-		'KEYFRAME_EDITOR_SPLIT',
-		'KEYFRAME_PREVIOUS',
-		'KEYFRAME_NEXT',
-		'KEYFRAME_TOGGLE_AUTO',
-		'KEYFRAME_FIT'
-	];
 	onMount(() => {
 		const unregisterLayers = editorCommands.register(
 			[
@@ -1801,29 +1694,6 @@
 				}
 			}
 		);
-		const unregisterKeyframes = editorCommands.register(
-			[
-				defineEditorCommand({
-					id: 'composition.keyframes',
-					label: shortcutCommandLabels.KEYFRAME_EDITOR_SPLIT,
-					scope: 'keyframes',
-					shortcuts: KEYFRAME_SHORTCUTS,
-					repeat: true,
-					run: (ctx) => {
-						if (ctx.event) handleKeyframeShortcut(ctx.event, matchesShortcut(ctx.shortcut));
-						return { ok: true };
-					}
-				})
-			],
-			{
-				surface: {
-					scope: 'keyframes',
-					isActive: (event) =>
-						keyframeShortcutScopeActive(event.target, keyframeShortcutPointerItemId !== null) &&
-						shortcutKeyframeItem(event) !== undefined
-				}
-			}
-		);
 		const unregisterEscape = editorCommands.register([
 			defineEditorCommand({
 				id: 'composition.escape',
@@ -1839,7 +1709,6 @@
 		]);
 		return () => {
 			unregisterLayers();
-			unregisterKeyframes();
 			unregisterEscape();
 		};
 	});
@@ -2864,196 +2733,16 @@
 													role="group"
 													aria-label={m.video_editor_keyframe_view()}
 													data-testid={`inline-props-${item.id}`}
-													data-keyframe-shortcuts={item.id}
-													onpointerenter={() => (keyframeShortcutPointerItemId = item.id)}
-													onpointerleave={() => {
-														if (keyframeShortcutPointerItemId === item.id) {
-															keyframeShortcutPointerItemId = null;
-														}
-													}}
 												>
-													<div class="inline-props-toolbar">
-														<span class="inline-label"
-															>{m.video_editor_composition_timeline_inline_props()}</span
-														>
-														<div
-															class="dopesheet-mode-row"
-															data-testid={`dopesheet-mode-${item.id}`}
-														>
-															<button
-																type="button"
-																class="mode-btn"
-																class:active={keyframeEditorMode(item.id) === 'dopesheet'}
-																aria-pressed={keyframeEditorMode(item.id) === 'dopesheet'}
-																onclick={() => setKeyframeEditorMode(item.id, 'dopesheet')}
-																data-testid={`mode-lanes-${item.id}`}
-																>{m.video_editor_keyframe_view_dopesheet()}</button
-															>
-															<button
-																type="button"
-																class="mode-btn"
-																class:active={keyframeEditorMode(item.id) === 'graph'}
-																aria-pressed={keyframeEditorMode(item.id) === 'graph'}
-																onclick={() => setKeyframeEditorMode(item.id, 'graph')}
-																data-testid={`mode-graph-${item.id}`}
-																>{m.video_editor_composition_timeline_graph()}</button
-															>
-															<button
-																type="button"
-																class="mode-btn"
-																class:active={keyframeEditorMode(item.id) === 'split'}
-																aria-pressed={keyframeEditorMode(item.id) === 'split'}
-																onclick={() => setKeyframeEditorMode(item.id, 'split')}
-																data-testid={`mode-split-${item.id}`}
-																>{m.video_editor_keyframe_view_split()}</button
-															>
-															<button
-																type="button"
-																class="mode-btn"
-																class:active={autoKeyframeStore.isEnabled(
-																	item.id,
-																	activeKeyframeProperty(item)
-																)}
-																aria-pressed={autoKeyframeStore.isEnabled(
-																	item.id,
-																	activeKeyframeProperty(item)
-																)}
-																aria-label={m.video_editor_property_auto_key({
-																	property: activeKeyframeProperty(item)
-																})}
-																onclick={() =>
-																	autoKeyframeStore.toggle(item.id, activeKeyframeProperty(item))}
-																>A</button
-															>
-															<div class="easing-picker" data-testid={`easing-picker-${item.id}`}>
-																<span>{m.video_editor_keyframe_easing()}</span>
-																<Select.Root
-																	type="single"
-																	value={selectedEasing}
-																	onValueChange={(v) => {
-																		if (!isEasingType(v)) return;
-																		selectedEasing = v;
-																		const sel = keyframeSelectionStore.forItem(item.id);
-																		if (sel.size === 0) return;
-																		const props = getAnimatablePropertiesForItem(item);
-																		const updates: Array<{
-																			property: KeyframeProperty;
-																			frame: number;
-																			easing: EasingType;
-																		}> = [];
-																		for (const prop of props) {
-																			for (const kf of editorKeyframes(item, prop)) {
-																				if (!sel.has(keyframeIdentity(kf))) continue;
-																				updates.push({
-																					property: prop,
-																					frame: kf.frame,
-																					easing: v
-																				});
-																			}
-																		}
-																		if (setKeyframeEasings(item.id, updates)) onedit();
-																	}}
-																>
-																	<Select.Trigger
-																		class="h-[25px] min-w-24 px-2"
-																		aria-label={m.video_editor_keyframe_easing()}
-																		data-testid={`easing-select-${item.id}`}
-																	>
-																		<span class="truncate">
-																			{selectedEasing === 'linear'
-																				? m.video_editor_keyframe_easing_linear()
-																				: selectedEasing === 'ease-in'
-																					? m.video_editor_keyframe_easing_in()
-																					: selectedEasing === 'ease-out'
-																						? m.video_editor_keyframe_easing_out()
-																						: m.video_editor_keyframe_easing_in_out()}
-																		</span>
-																	</Select.Trigger>
-																	<Select.Content>
-																		<Select.Item value="linear"
-																			>{m.video_editor_keyframe_easing_linear()}</Select.Item
-																		>
-																		<Select.Item value="ease-in"
-																			>{m.video_editor_keyframe_easing_in()}</Select.Item
-																		>
-																		<Select.Item value="ease-out"
-																			>{m.video_editor_keyframe_easing_out()}</Select.Item
-																		>
-																		<Select.Item value="ease-in-out"
-																			>{m.video_editor_keyframe_easing_in_out()}</Select.Item
-																		>
-																	</Select.Content>
-																</Select.Root>
-															</div>
-															<button
-																type="button"
-																class="retime-btn"
-																aria-label={m.video_editor_composition_timeline_retime()}
-																title={m.video_editor_composition_timeline_retime_hint()}
-																onclick={() => {
-																	const sel = new Set(keyframeSelectionStore.forItem(item.id));
-																	if (sel.size < 2) return;
-																	const props = getAnimatablePropertiesForItem(item);
-																	const selected: {
-																		ref: ReturnType<typeof editorKeyframes>[number];
-																		prop: KeyframeProperty;
-																	}[] = [];
-																	for (const prop of props)
-																		for (const kf of editorKeyframes(item, prop))
-																			if (sel.has(keyframeIdentity(kf)))
-																				selected.push({ ref: kf, prop });
-																	if (selected.length < 2) return;
-																	const min = Math.min(...selected.map((s) => s.ref.frame));
-																	const max = Math.max(...selected.map((s) => s.ref.frame));
-																	const span = max - min || 1;
-																	const factor = 0.9;
-																	const edits: Parameters<typeof updateKeyframes>[1][number][] = [];
-																	for (const s of selected) {
-																		const t = (s.ref.frame - min) / span;
-																		const newFrame = Math.round(min + t * span * factor);
-																		if (newFrame !== s.ref.frame) {
-																			edits.push({
-																				ref: s.ref,
-																				frame: newFrame,
-																				value: s.ref.value
-																			});
-																		}
-																	}
-																	if (updateKeyframes(item.id, edits)) onedit();
-																}}
-																data-testid={`retime-batch-${item.id}`}
-																>{m.video_editor_composition_timeline_retime()}</button
-															>
-														</div>
-													</div>
-													<div class="inline-props-views" bind:clientWidth={inlineKeyframeWidth}>
-														{#if keyframeEditorMode(item.id) !== 'graph'}
-															<KeyframeDopesheet
-																{item}
-																availableProperties={getAnimatablePropertiesForItem(item)}
-																currentFrame={previewFrame ?? timelineStore.currentFrame}
-																pixelsPerFrame={sheetScale(item)}
-																timelineWidth={inlineKeyframeWidth}
-																timelineX={(frame) =>
-																	sheetLabelWidth + 8 + (frame - item.from) * sheetScale(item)}
-																propertyColumnWidth={sheetLabelWidth}
-																presentation="side"
-																onscrub={seekTo}
-																onactiveproperty={(property) =>
-																	setActiveKeyframeProperty(item.id, property)}
-																{onedit}
-															/>
-														{/if}
-														{#if keyframeEditorMode(item.id) !== 'dopesheet'}
-															<KeyframeValueGraph
-																{item}
-																property={activeKeyframeProperty(item)}
-																currentFrame={previewFrame ?? timelineStore.currentFrame}
-																onscrub={seekTo}
-																{onedit}
-																fitRequest={keyframeGraphFitRequest}
-															/>
-														{/if}
+													<div class="inline-props-editor">
+														<KeyframeEditor
+															host="composition"
+															{item}
+															rows={itemKeyframeRows(item, getAnimatablePropertiesForItem(item))}
+															propertyColumnWidth={148}
+															onscrub={seekTo}
+															{onedit}
+														/>
 													</div>
 												</div>
 												{#if item.motionLayers && item.motionLayers.length > 0}
@@ -3953,38 +3642,12 @@
 		font-size: 0.62rem;
 		color: var(--video-editor-muted);
 	}
-	.inline-props-toolbar,
-	.dopesheet-mode-row {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-	}
-	.inline-props-toolbar {
-		flex-wrap: wrap;
-	}
-	.dopesheet-mode-row {
-		min-width: 0;
-		flex: 1 1 auto;
-		flex-wrap: wrap;
-	}
-	.inline-props-views {
-		display: grid;
-		min-width: 0;
-		width: 100%;
-		overflow-x: auto;
-	}
-	.inline-props-views > :global(*) {
+	.inline-props-editor {
 		height: 240px;
-		min-height: 0;
-	}
-	.inline-props-views :global([data-keyframe-value-graph]) {
-		min-width: min(20rem, 100%);
-		width: 100%;
-	}
-	.inline-label {
-		flex: 0 0 auto;
-		font-weight: 600;
-		color: var(--video-editor-text);
+		min-width: 0;
+		overflow: hidden;
+		border-radius: 0.25rem;
+		border: 1px solid var(--video-editor-border);
 	}
 	.text-band-lane {
 		position: absolute;

@@ -34,8 +34,19 @@ import { captureSnapshot, restoreSnapshot } from '../commands/snapshot.svelte';
 import type { TimelineSnapshot } from '../commands/types';
 import { isFrameInTransitionRegion } from '../edit-constraints';
 import { transitionsStore } from './transitions-store.svelte';
-import { legacyKeyframeId, trackEntryAt, type KeyframeRef } from '../keyframe-editor';
+import {
+	editorKeyframes,
+	keyframeIdentity,
+	legacyKeyframeId,
+	trackEntryAt,
+	type EditorKeyframe,
+	type KeyframeRef
+} from '../keyframe-editor';
+import { buildDopesheetRetimePreview, type BlockedFrameRange } from '../keyframe-dopesheet';
+import { buildScaleRetimePreview } from '../keyframe-scale-retime';
+import { calculateTransitionPortions } from '../transition-planner';
 import { keyframeValueAt } from '../keyframe-value';
+import { easingConfigFor } from '../easing';
 import {
 	activeVectorKeyframes,
 	activePositionKeyframes,
@@ -208,19 +219,8 @@ export function setAnimatedProperty(
 		const track = item.keyframes?.[property];
 		const vector = vectorProxyForItem(item, property);
 		const hasVector = vector ? Boolean(activeVectorKeyframes(item, vector.property)) : false;
-		// FreeCut parity (`getVectorAutoKeyframeOperation` + VECTOR_AUTO_KEY_ALIASES):
-		// auto-key on either scalar axis starts the coupled lane, so enabling auto-key
-		// on `y` and editing `x` promotes the position lane instead of writing a base value.
-		// SAFETY: VECTOR_COMPONENTS pairs are scalar track names, all members of KeyframeProperty.
-		const siblingAliasEnabled = vector
-			? autoKeyframeStore.isEnabled(
-					itemId,
-					(vector.axis === 'x'
-						? VECTOR_COMPONENTS[vector.property][1]
-						: VECTOR_COMPONENTS[vector.property][0]) as KeyframeProperty
-				)
-			: false;
-		if (vector && (hasVector || track || autoKeyEnabled || siblingAliasEnabled)) {
+		// Record mode on either scalar axis starts the coupled vector lane.
+		if (vector && (hasVector || track || autoKeyEnabled || autoKeyframeStore.recording)) {
 			if (!frameIsInsideItem) return false;
 			if (!canWriteKeyframe(item, relativeFrame)) return false;
 			item = vectorItemWithDimensions(item, vector.property);
@@ -605,8 +605,10 @@ export function setKeyframeEasing(
 	property: KeyframeProperty,
 	frame: number,
 	easing: EasingType,
-	easingConfig?: EasingConfig
+	customConfig?: EasingConfig
 ): boolean {
+	// Named curves are defined once in the vocabulary; only custom curves store parameters.
+	const easingConfig = easingConfigFor(easing, customConfig);
 	return execute('SET_KEYFRAME_EASING', () => {
 		const item = editableKeyframeItem(itemId);
 		const vector = item ? activeVectorProxy(item, property) : null;
@@ -683,7 +685,7 @@ export function setKeyframeEasings(
 				if (index < 0) return false;
 				const keyframe = next[index];
 				if (!keyframe) return false;
-				const clonedConfig = update.easingConfig ? cloneEasingConfig(update.easingConfig) : null;
+				const clonedConfig = easingConfigFor(update.easing, update.easingConfig) ?? null;
 				const updated: VectorKeyframe = { ...keyframe, easing: update.easing };
 				if (clonedConfig) updated.easingConfig = clonedConfig;
 				else delete updated.easingConfig;
@@ -710,7 +712,8 @@ export function setKeyframeEasings(
 				if (index === -1) return false;
 				const nextTrack = withCompleteMetadata(track, update.property);
 				nextTrack.easings[index] = update.easing;
-				nextTrack.easingConfigs[index] = update.easingConfig ?? null;
+				nextTrack.easingConfigs[index] =
+					easingConfigFor(update.easing, update.easingConfig) ?? null;
 				scalarKeyframes[update.property] = nextTrack;
 			}
 			vectorPatches.keyframes = scalarKeyframes;
@@ -838,6 +841,102 @@ export function updateKeyframes(itemId: string, edits: readonly KeyframeEdit[]):
 		timelineStore._updateItems([{ id: itemId, patch }]);
 		return true;
 	});
+}
+
+/** Item-relative frame ranges covered by transitions, where keys cannot be written. */
+export function keyframeBlockedRanges(item: TimelineItem): BlockedFrameRange[] {
+	return transitionsStore.list.flatMap((transition) => {
+		const { leftPortion, rightPortion } = calculateTransitionPortions(
+			transition.durationInFrames,
+			transition.alignment
+		);
+		if (transition.fromItemId === item.id && leftPortion > 0) {
+			return [{ start: item.durationInFrames - leftPortion, end: item.durationInFrames }];
+		}
+		if (transition.toItemId === item.id && rightPortion > 0) {
+			return [{ start: 0, end: rightPortion }];
+		}
+		return [];
+	});
+}
+
+/** Every key of every animatable property on the item, in property order. */
+export function itemEditorKeyframes(item: TimelineItem): EditorKeyframe[] {
+	return getAnimatablePropertiesForItem(item).flatMap((property) =>
+		editorKeyframes(item, property)
+	);
+}
+
+export interface KeyframeRetimeOptions {
+	/** Properties whose keys stay put. */
+	lockedProperties?: ReadonlySet<KeyframeProperty>;
+}
+
+function commitRetime(
+	itemId: string,
+	keyframes: readonly EditorKeyframe[],
+	frames: ReadonlyMap<string, number>
+): boolean {
+	const edits = keyframes.flatMap((keyframe) => {
+		const frame = frames.get(keyframeIdentity(keyframe));
+		return frame === undefined || frame === keyframe.frame
+			? []
+			: [{ ref: keyframe, frame, value: keyframe.value }];
+	});
+	return edits.length > 0 && updateKeyframes(itemId, edits);
+}
+
+/**
+ * Move the selected keys by one shared frame delta, stopping at neighbouring
+ * keys, the clip edges and transitions. Returns the applied delta, or null
+ * when nothing moved.
+ */
+export function moveKeyframes(
+	itemId: string,
+	ids: ReadonlySet<string>,
+	deltaFrames: number,
+	options: KeyframeRetimeOptions = {}
+): number | null {
+	const item = editableKeyframeItem(itemId);
+	if (!item) return null;
+	const keyframes = itemEditorKeyframes(item);
+	const preview = buildDopesheetRetimePreview({
+		keyframes,
+		selectionIds: ids,
+		lockedProperties: options.lockedProperties ?? new Set(),
+		requestedDeltaFrames: deltaFrames,
+		totalFrames: item.durationInFrames,
+		blockedRanges: keyframeBlockedRanges(item)
+	});
+	if (preview.appliedDeltaFrames === 0) return null;
+	return commitRetime(itemId, keyframes, preview.frames) ? preview.appliedDeltaFrames : null;
+}
+
+/**
+ * Stretch or compress the timing of the selected keys around `anchorFrame`
+ * (item-relative). Values and easing are kept. Returns the applied scale, or
+ * null when nothing moved.
+ */
+export function scaleKeyframes(
+	itemId: string,
+	ids: ReadonlySet<string>,
+	anchorFrame: number,
+	scale: number,
+	options: KeyframeRetimeOptions = {}
+): number | null {
+	const item = editableKeyframeItem(itemId);
+	if (!item) return null;
+	const keyframes = itemEditorKeyframes(item);
+	const preview = buildScaleRetimePreview({
+		keyframes,
+		selectionIds: ids,
+		lockedProperties: options.lockedProperties ?? new Set(),
+		anchorFrame,
+		requestedScale: scale,
+		totalFrames: item.durationInFrames,
+		blockedRanges: keyframeBlockedRanges(item)
+	});
+	return commitRetime(itemId, keyframes, preview.frames) ? preview.appliedScale : null;
 }
 
 /** Duplicate keyframes to explicit graph targets, preserving their easing. */

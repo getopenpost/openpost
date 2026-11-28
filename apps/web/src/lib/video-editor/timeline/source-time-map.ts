@@ -1,5 +1,5 @@
-import type { EasingType, SpeedRampPoint, TimelineItem } from '../project/types';
-import { applyEasing } from './easing';
+import type { EasingConfig, EasingType, SpeedRampPoint, TimelineItem } from '../project/types';
+import { evaluateEasing } from './easing';
 import { MAX_SPEED, MIN_SPEED } from './utils/source-calculations';
 
 interface SpeedSegment {
@@ -8,6 +8,7 @@ interface SpeedSegment {
 	startSpeed: number;
 	endSpeed: number;
 	easing: EasingType;
+	easingConfig?: EasingConfig;
 	elapsedAtStart: number;
 	elapsedAtEnd: number;
 }
@@ -61,7 +62,8 @@ function rampSignature(item: TimelineItem, timelineFps: number): string {
 			point.id,
 			point.sourceFrame,
 			point.speed,
-			point.easing
+			point.easing,
+			JSON.stringify(point.easingConfig ?? null)
 		])
 	].join(':');
 }
@@ -69,7 +71,7 @@ function rampSignature(item: TimelineItem, timelineFps: number): string {
 function speedAt(segment: SpeedSegment, sourceFrame: number): number {
 	if (segment.easing === 'hold' || segment.end <= segment.start) return segment.startSpeed;
 	const progress = (sourceFrame - segment.start) / (segment.end - segment.start);
-	const eased = applyEasing(progress, segment.easing);
+	const eased = evaluateEasing(progress, segment.easing, segment.easingConfig);
 	return clampSpeed(segment.startSpeed + (segment.endSpeed - segment.startSpeed) * eased);
 }
 
@@ -172,6 +174,7 @@ function compileSourceTimeMap(item: TimelineItem, timelineFps: number): Compiled
 			startSpeed: point.speed,
 			endSpeed: nextPoint.speed,
 			easing: point.easing,
+			easingConfig: point.easingConfig,
 			elapsedAtStart: elapsed,
 			elapsedAtEnd: elapsed
 		};

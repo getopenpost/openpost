@@ -124,8 +124,11 @@
 		executeAtomic(command, () => {
 			for (const item of items) {
 				changed =
-					setAnimatedProperties(item.id, timelineStore.currentFrame, values(item), (property) =>
-						autoKeyframeStore.isEnabled(item.id, property)
+					setAnimatedProperties(
+						item.id,
+						timelineStore.currentFrame,
+						values(item),
+						() => autoKeyframeStore.recording
 					) || changed;
 			}
 		});

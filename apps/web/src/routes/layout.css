@@ -109,6 +109,12 @@
 	--video-editor-curve-muted: color-mix(in oklch, var(--editor-muted) 55%, transparent);
 	--video-editor-handle: var(--editor-text);
 
+	/* Easing families on segment bars and curve thumbnails. */
+	--video-editor-easing-linear: color-mix(in oklch, var(--editor-muted) 70%, transparent);
+	--video-editor-easing-hold: var(--editor-muted);
+	--video-editor-easing-ease: var(--editor-focus);
+	--video-editor-easing-custom: var(--video-editor-accent-strong);
+
 	/* Floating labels and tooltips drawn over the canvas or timeline. */
 	--video-editor-overlay: color-mix(in oklch, var(--editor-panel) 94%, transparent);
 	--video-editor-overlay-border: var(--editor-border);
@@ -131,6 +137,7 @@
 	--video-editor-clip-composition: oklch(0.72 0.07 255);
 	--video-editor-clip-label: oklch(0.2 0.01 50);
 	--video-editor-record: oklch(0.58 0.21 27);
+	--video-editor-easing-spring: oklch(0.58 0.14 160);
 
 	/* Caption style previews sit on a dark frame in both schemes, like video. */
 	--video-editor-caption-frame: oklch(0.2 0.006 55);
@@ -161,6 +168,7 @@
 	--video-editor-clip-composition: oklch(0.42 0.07 255);
 	--video-editor-clip-label: oklch(0.96 0.004 85);
 	--video-editor-record: oklch(0.66 0.21 27);
+	--video-editor-easing-spring: oklch(0.74 0.13 160);
 }
 
 :is(.editor-protected-surface, [data-editor-protected]) {

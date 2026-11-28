@@ -1,11 +1,11 @@
 /**
- * Framework-free proportional (scale) retime planning for dope-sheet selections.
+ * Framework-free proportional (scale) retime planning for keyframe selections.
  *
  * While `keyframe-dopesheet.ts` moves selections by one shared delta, this module
  * stretches or compresses them around an anchor frame: each movable keyframe maps
  * to `anchor + (frame - anchor) * scale`, preserving easing and values because
- * only frames change. FreeCut parity: `keyframe-timing-strip` edge drags that
- * scale a multi-key selection in time (MIT; ported math, Svelte UI here).
+ * only frames change. The keyframe editor drives it with Alt-drag on a selected
+ * key. Adapted from FreeCut (MIT), keyframe timing-strip scaling math.
  */
 
 import type { KeyframeProperty } from '$lib/video-editor/project/types';
@@ -18,28 +18,6 @@ export interface ScaleRetimePreview {
 }
 
 const BISECTION_STEPS = 32;
-
-/**
- * Convert a timing-strip edge drag into a requested scale factor.
- * `anchorFrame` is the held edge, `farFrame` the dragged edge before the
- * gesture and `farFrameNew` after it. Returns 1 when the span is degenerate.
- */
-export function scaleRatioFromEdge({
-	anchorFrame,
-	farFrame,
-	farFrameNew
-}: {
-	anchorFrame: number;
-	farFrame: number;
-	farFrameNew: number;
-}): number {
-	const span = farFrame - anchorFrame;
-	if (!Number.isFinite(span) || span === 0) return 1;
-	const next = farFrameNew - anchorFrame;
-	const ratio = next / span;
-	if (!Number.isFinite(ratio) || ratio <= 0) return 1;
-	return Math.max(0.02, Math.min(50, ratio));
-}
 
 export function buildScaleRetimePreview({
 	keyframes,

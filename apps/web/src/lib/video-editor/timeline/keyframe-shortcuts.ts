@@ -1,7 +1,5 @@
 import type { EditorKeyframe } from './keyframe-editor';
 
-export type KeyframeEditorMode = 'graph' | 'dopesheet' | 'split';
-
 export function adjacentKeyframe(
 	keyframes: readonly EditorKeyframe[],
 	currentFrame: number,

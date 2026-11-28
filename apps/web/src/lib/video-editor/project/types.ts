@@ -261,19 +261,26 @@ export interface SpeedRampPoint {
 	speed: number;
 	/** Interpolation from this anchor to the next anchor. */
 	easing: EasingType;
+	easingConfig?: EasingConfig;
 }
 
-/**
- * Ported from FreeCut (MIT) - types/keyframe.ts.
- */
-export type EasingType =
+/** The twelve named easing curves, defined in `timeline/easing.ts`. */
+export type NamedEasing =
 	| 'linear'
+	| 'hold'
+	| 'smooth'
 	| 'ease-in'
 	| 'ease-out'
-	| 'ease-in-out'
-	| 'hold'
-	| 'cubic-bezier'
-	| 'spring';
+	| 'snappy'
+	| 'anticipate'
+	| 'overshoot'
+	| 'gentle-spring'
+	| 'bouncy-spring'
+	| 'snappy-spring'
+	| 'wobbly-spring';
+
+/** A named curve, a custom bezier (`cubic-bezier`) or a custom spring (`spring`). */
+export type EasingType = NamedEasing | 'cubic-bezier' | 'spring';
 
 export interface BezierControlPoints {
 	x1: number;
@@ -288,8 +295,9 @@ export interface SpringParameters {
 	mass: number;
 }
 
+/** Parameters of a custom curve. Named curves carry no config. */
 export interface EasingConfig {
-	type: EasingType;
+	type: 'cubic-bezier' | 'spring';
 	bezier?: BezierControlPoints;
 	spring?: SpringParameters;
 }

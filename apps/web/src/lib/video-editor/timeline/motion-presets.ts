@@ -1,11 +1,5 @@
 import type { EasingConfig, EasingType } from '$lib/video-editor/project/types';
-import {
-	animationWindowFrames as windowFrames,
-	clamp,
-	EASE_IN_SOFT,
-	EASE_OUT_SOFT,
-	SPRING_SETTLE
-} from './animation-easing';
+import { animationWindowFrames as windowFrames, clamp } from './animation-easing';
 
 export type MotionPresetCategory = 'entrance' | 'exit' | 'emphasis';
 export type MotionPresetProperty = 'x' | 'y' | 'scaleX' | 'scaleY' | 'rotation' | 'opacity';
@@ -86,14 +80,6 @@ export interface MotionPreset {
 	build: (context: MotionPresetBuildContext) => MotionPresetKeyframePayload[];
 }
 
-const OVERSHOOT: EasingConfig = {
-	type: 'cubic-bezier',
-	bezier: { x1: 0.34, y1: 1.56, x2: 0.64, y2: 1 }
-};
-const BOUNCE: EasingConfig = {
-	type: 'cubic-bezier',
-	bezier: { x1: 0.2, y1: 1.5, x2: 0.4, y2: 1 }
-};
 const ENTRANCE_SECONDS = 0.5;
 const EMPHASIS_SECONDS = 0.6;
 
@@ -129,10 +115,10 @@ function entrancePair(
 	endFrame: number,
 	offset: number,
 	rest: number,
-	config: EasingConfig
+	easing: EasingType
 ): MotionPresetKeyframePayload[] {
 	return [
-		keyframe(property, startFrame, offset, 'cubic-bezier', config),
+		keyframe(property, startFrame, offset, easing),
 		keyframe(property, endFrame, rest, 'linear')
 	];
 }
@@ -145,7 +131,7 @@ function exitPair(
 	offset: number
 ): MotionPresetKeyframePayload[] {
 	return [
-		keyframe(property, startFrame, rest, 'cubic-bezier', EASE_IN_SOFT),
+		keyframe(property, startFrame, rest, 'ease-in'),
 		keyframe(property, endFrame, offset, 'linear')
 	];
 }
@@ -190,7 +176,7 @@ export const MOTION_PRESETS: MotionPreset[] = [
 		properties: ['opacity'],
 		build: (context) =>
 			buildEntrance(context, (start, end) =>
-				entrancePair('opacity', start, end, 0, context.anchor.opacity, EASE_OUT_SOFT)
+				entrancePair('opacity', start, end, 0, context.anchor.opacity, 'snappy')
 			)
 	},
 	{
@@ -207,9 +193,9 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.x - slideTravel(context.frameWidth),
 					context.anchor.x,
-					SPRING_SETTLE
+					'snappy-spring'
 				),
-				...entrancePair('opacity', start, end, 0, context.anchor.opacity, EASE_OUT_SOFT)
+				...entrancePair('opacity', start, end, 0, context.anchor.opacity, 'snappy')
 			])
 	},
 	{
@@ -226,9 +212,9 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.x + slideTravel(context.frameWidth),
 					context.anchor.x,
-					SPRING_SETTLE
+					'snappy-spring'
 				),
-				...entrancePair('opacity', start, end, 0, context.anchor.opacity, EASE_OUT_SOFT)
+				...entrancePair('opacity', start, end, 0, context.anchor.opacity, 'snappy')
 			])
 	},
 	{
@@ -245,9 +231,9 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.y + slideTravel(context.frameHeight),
 					context.anchor.y,
-					SPRING_SETTLE
+					'snappy-spring'
 				),
-				...entrancePair('opacity', start, end, 0, context.anchor.opacity, EASE_OUT_SOFT)
+				...entrancePair('opacity', start, end, 0, context.anchor.opacity, 'snappy')
 			])
 	},
 	{
@@ -264,9 +250,9 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.y - slideTravel(context.frameHeight),
 					context.anchor.y,
-					SPRING_SETTLE
+					'snappy-spring'
 				),
-				...entrancePair('opacity', start, end, 0, context.anchor.opacity, EASE_OUT_SOFT)
+				...entrancePair('opacity', start, end, 0, context.anchor.opacity, 'snappy')
 			])
 	},
 	{
@@ -283,7 +269,7 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.scaleX * 0.6,
 					context.anchor.scaleX,
-					OVERSHOOT
+					'overshoot'
 				),
 				...entrancePair(
 					'scaleY',
@@ -291,9 +277,9 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.scaleY * 0.6,
 					context.anchor.scaleY,
-					OVERSHOOT
+					'overshoot'
 				),
-				...entrancePair('opacity', start, end, 0, context.anchor.opacity, EASE_OUT_SOFT)
+				...entrancePair('opacity', start, end, 0, context.anchor.opacity, 'snappy')
 			])
 	},
 	{
@@ -310,7 +296,7 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.scaleX * 1.4,
 					context.anchor.scaleX,
-					EASE_OUT_SOFT
+					'snappy'
 				),
 				...entrancePair(
 					'scaleY',
@@ -318,9 +304,9 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.scaleY * 1.4,
 					context.anchor.scaleY,
-					EASE_OUT_SOFT
+					'snappy'
 				),
-				...entrancePair('opacity', start, end, 0, context.anchor.opacity, EASE_OUT_SOFT)
+				...entrancePair('opacity', start, end, 0, context.anchor.opacity, 'snappy')
 			])
 	},
 	{
@@ -337,7 +323,7 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.rotation - 180,
 					context.anchor.rotation,
-					SPRING_SETTLE
+					'snappy-spring'
 				),
 				...entrancePair(
 					'scaleX',
@@ -345,7 +331,7 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.scaleX * 0.8,
 					context.anchor.scaleX,
-					SPRING_SETTLE
+					'snappy-spring'
 				),
 				...entrancePair(
 					'scaleY',
@@ -353,9 +339,9 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.scaleY * 0.8,
 					context.anchor.scaleY,
-					SPRING_SETTLE
+					'snappy-spring'
 				),
-				...entrancePair('opacity', start, end, 0, context.anchor.opacity, EASE_OUT_SOFT)
+				...entrancePair('opacity', start, end, 0, context.anchor.opacity, 'snappy')
 			])
 	},
 	{
@@ -372,9 +358,9 @@ export const MOTION_PRESETS: MotionPreset[] = [
 					end,
 					context.anchor.y - slideTravel(context.frameHeight) * 0.6,
 					context.anchor.y,
-					BOUNCE
+					'overshoot'
 				),
-				...entrancePair('opacity', start, end, 0, context.anchor.opacity, EASE_OUT_SOFT)
+				...entrancePair('opacity', start, end, 0, context.anchor.opacity, 'snappy')
 			])
 	},
 	{
@@ -493,10 +479,10 @@ export const MOTION_PRESETS: MotionPreset[] = [
 		build: (context) =>
 			buildEmphasis(context, (start, middle, end) => [
 				keyframe('scaleX', start, context.anchor.scaleX, 'ease-out'),
-				keyframe('scaleX', middle, context.anchor.scaleX * 1.15, 'ease-in-out'),
+				keyframe('scaleX', middle, context.anchor.scaleX * 1.15, 'smooth'),
 				keyframe('scaleX', end, context.anchor.scaleX, 'ease-in'),
 				keyframe('scaleY', start, context.anchor.scaleY, 'ease-out'),
-				keyframe('scaleY', middle, context.anchor.scaleY * 1.15, 'ease-in-out'),
+				keyframe('scaleY', middle, context.anchor.scaleY * 1.15, 'smooth'),
 				keyframe('scaleY', end, context.anchor.scaleY, 'ease-in')
 			])
 	},
@@ -516,7 +502,7 @@ export const MOTION_PRESETS: MotionPreset[] = [
 				const decay = 1 - index / 6;
 				const value =
 					context.anchor.x + (index % 2 === 0 ? 0 : amplitude) * decay * (index % 4 < 2 ? 1 : -1);
-				payloads.push(keyframe('x', frame, value, 'ease-in-out'));
+				payloads.push(keyframe('x', frame, value, 'smooth'));
 			}
 			payloads.push(keyframe('x', length, context.anchor.x, 'linear'));
 			return payloads;
@@ -531,14 +517,9 @@ export const MOTION_PRESETS: MotionPreset[] = [
 		build: (context) =>
 			buildEmphasis(context, (start, middle, end) => [
 				keyframe('rotation', start, context.anchor.rotation, 'ease-out'),
-				keyframe('rotation', Math.round(middle / 2), context.anchor.rotation + 8, 'ease-in-out'),
-				keyframe('rotation', middle, context.anchor.rotation - 8, 'ease-in-out'),
-				keyframe(
-					'rotation',
-					Math.round((middle + end) / 2),
-					context.anchor.rotation + 4,
-					'ease-in-out'
-				),
+				keyframe('rotation', Math.round(middle / 2), context.anchor.rotation + 8, 'smooth'),
+				keyframe('rotation', middle, context.anchor.rotation - 8, 'smooth'),
+				keyframe('rotation', Math.round((middle + end) / 2), context.anchor.rotation + 4, 'smooth'),
 				keyframe('rotation', end, context.anchor.rotation, 'ease-in')
 			])
 	},
@@ -551,7 +532,7 @@ export const MOTION_PRESETS: MotionPreset[] = [
 		build: (context) =>
 			buildEmphasis(context, (start, middle, end) => [
 				keyframe('opacity', start, context.anchor.opacity, 'ease-out'),
-				keyframe('opacity', middle, context.anchor.opacity * 0.15, 'ease-in-out'),
+				keyframe('opacity', middle, context.anchor.opacity * 0.15, 'smooth'),
 				keyframe('opacity', end, context.anchor.opacity, 'ease-in')
 			])
 	}

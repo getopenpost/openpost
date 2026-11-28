@@ -1,7 +1,7 @@
 /** Perceptual OKLCH color keyframes. Ported from FreeCut (MIT). */
 
 import type { KeyframeTrack } from '$lib/video-editor/project/types';
-import { applyEasing, applyEasingConfig } from './easing';
+import { evaluateEasing } from './easing';
 import { keyframeSegmentEnd } from './keyframe-search';
 
 export const MIN_PACKED_COLOR = 0;
@@ -193,10 +193,11 @@ export function interpolateColorTrackToHex(
 	const previousFrame = track.frames[index - 1];
 	const nextFrame = track.frames[index];
 	const progress = (frame - previousFrame) / Math.max(1, nextFrame - previousFrame);
-	const config = track.easingConfigs?.[index - 1] ?? undefined;
-	const eased = config
-		? applyEasingConfig(progress, config)
-		: applyEasing(progress, track.easings?.[index - 1] ?? 'linear');
+	const eased = evaluateEasing(
+		progress,
+		track.easings?.[index - 1],
+		track.easingConfigs?.[index - 1]
+	);
 	return keyframeValueToHexColor(
 		interpolateOklch(track.values[index - 1] ?? baseValue, track.values[index] ?? baseValue, eased)
 	);

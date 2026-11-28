@@ -42,6 +42,17 @@ export const COLOR_PALETTES = [
 ] as const;
 export type ColorPalette = (typeof COLOR_PALETTES)[number];
 
+export const KEYFRAME_EDITOR_VIEWS = ['sheet', 'graph', 'split'] as const;
+export type KeyframeEditorView = (typeof KEYFRAME_EDITOR_VIEWS)[number];
+/** Surfaces that host the keyframe editor; each remembers its own view. */
+export type KeyframeEditorHost = 'edit' | 'color' | 'composition';
+// A type alias (not an interface) so the settings record stays assignable to JSON.
+export type KeyframeEditorViews = {
+	edit: KeyframeEditorView;
+	color: KeyframeEditorView;
+	composition: KeyframeEditorView;
+};
+
 // Persisted layout-dock flags port FreeCut's MIT-licensed editor layout
 // (Copyright (c) 2025 FreeCut): per-device sidebar open state and full-column
 // expansion. Theater mode is OpenPost-specific.
@@ -65,6 +76,9 @@ export interface EditorSettingsValue {
 	colorPalette: ColorPalette;
 	colorScopesVisible: boolean | null;
 	colorKeyframesVisible: boolean;
+	colorKeyframeColumnWidth: number;
+	keyframeSheetHeight: number;
+	keyframeViews: KeyframeEditorViews;
 	audioMixerHeight: number;
 	defaultTranscriptionModel: TranscriptionModel;
 	defaultTranscriptionLanguage: string;
@@ -100,6 +114,9 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettingsValue = {
 	colorPalette: 'primaries',
 	colorScopesVisible: null,
 	colorKeyframesVisible: false,
+	colorKeyframeColumnWidth: 460,
+	keyframeSheetHeight: 240,
+	keyframeViews: { edit: 'sheet', color: 'sheet', composition: 'sheet' },
 	audioMixerHeight: 224,
 	defaultTranscriptionModel: DEFAULT_TRANSCRIPTION_MODEL,
 	defaultTranscriptionLanguage: '',
@@ -165,6 +182,23 @@ function normalizeLayoutFlag(value: JsonValue | undefined, fallback: boolean): b
 
 function normalizeColorPalette(value: JsonValue | undefined): ColorPalette {
 	return COLOR_PALETTES.find((palette) => palette === value) ?? 'primaries';
+}
+
+function normalizeKeyframeView(
+	value: JsonValue | undefined,
+	fallback: KeyframeEditorView
+): KeyframeEditorView {
+	return KEYFRAME_EDITOR_VIEWS.find((view) => view === value) ?? fallback;
+}
+
+function normalizeKeyframeViews(value: JsonValue | undefined): KeyframeEditorViews {
+	const record = value !== undefined && isJsonRecord(value) ? value : {};
+	const fallback = DEFAULT_EDITOR_SETTINGS.keyframeViews;
+	return {
+		edit: normalizeKeyframeView(record.edit, fallback.edit),
+		color: normalizeKeyframeView(record.color, fallback.color),
+		composition: normalizeKeyframeView(record.composition, fallback.composition)
+	};
 }
 
 function isCaptionStylePresetId(value: JsonValue | undefined): value is CaptionStylePresetId {
@@ -243,6 +277,9 @@ export function normalizeEditorSettings(value: JsonValue): EditorSettingsValue {
 		colorScopesVisible:
 			typeof record.colorScopesVisible === 'boolean' ? record.colorScopesVisible : null,
 		colorKeyframesVisible: normalizeLayoutFlag(record.colorKeyframesVisible, false),
+		colorKeyframeColumnWidth: clampLayoutSize(record.colorKeyframeColumnWidth, 460, 360, 640),
+		keyframeSheetHeight: clampLayoutSize(record.keyframeSheetHeight, 240, 160, 520),
+		keyframeViews: normalizeKeyframeViews(record.keyframeViews),
 		audioMixerHeight: clampLayoutSize(record.audioMixerHeight, 224, 160, 420),
 		defaultTranscriptionModel: isTranscriptionModel(record.defaultTranscriptionModel)
 			? record.defaultTranscriptionModel

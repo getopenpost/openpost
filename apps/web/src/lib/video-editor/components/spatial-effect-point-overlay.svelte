@@ -193,7 +193,7 @@
 			sourceItem.id,
 			frame,
 			{ [xProperty]: point.x, [yProperty]: point.y },
-			(property: KeyframeProperty) => autoKeyframeStore.isEnabled(sourceItem.id, property)
+			() => autoKeyframeStore.recording
 		);
 	}
 

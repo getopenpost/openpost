@@ -5,6 +5,7 @@
 	import { gpuEffectLabel } from '$lib/video-editor/effects/gpu/i18n';
 	import { getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
 	import type { TimelineItem } from '$lib/video-editor/project/types';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
 
 	let {
 		items,
@@ -19,6 +20,7 @@
 	} = $props();
 
 	const primary = $derived(items.find((item) => item.id === primaryId) ?? items[0]);
+	const gradable = $derived(primary !== undefined && primary.type !== 'audio');
 	const summary = $derived.by(() => {
 		const effects = primary?.effects ?? [];
 		if (effects.length === 0) return undefined;
@@ -32,6 +34,16 @@
 
 <Section id="inspector.effects" label={m.video_editor_effects()} {summary} {defaultOpen}>
 	<div class="px-1">
+		{#if gradable}
+			<button
+				type="button"
+				class="mb-1 flex h-7 w-full items-center justify-center rounded border border-[var(--video-editor-border)] text-[12px] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+				onclick={() => void editorCommands.invoke('workspace.color')}
+				data-open-color-page
+			>
+				{m.video_editor_open_color_page()}
+			</button>
+		{/if}
 		{#await import('../effects-panel.svelte') then { default: EffectsPanel }}
 			<EffectsPanel
 				itemId={primary?.id ?? null}

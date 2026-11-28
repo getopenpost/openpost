@@ -11,7 +11,7 @@ import type {
 	VectorKeyframe,
 	VectorKeyframeProperty
 } from '$lib/video-editor/project/types';
-import { applyEasing, applyEasingConfig } from './easing';
+import { evaluateEasing } from './easing';
 import { keyframeSegmentEnd } from './keyframe-search';
 
 export interface PositionPromotion {
@@ -169,9 +169,7 @@ export function interpolateVector(
 	const end = keyframes[index];
 	const start = keyframes[index - 1];
 	const progress = (frame - start.frame) / Math.max(1, end.frame - start.frame);
-	const eased = start.easingConfig
-		? applyEasingConfig(progress, start.easingConfig)
-		: applyEasing(progress, start.easing);
+	const eased = evaluateEasing(progress, start.easing, start.easingConfig);
 	return interpolatePositionSegment(start, end, eased);
 }
 
@@ -412,10 +410,11 @@ function interpolateScalarTrack(
 	const endFrame = track.frames[index] ?? 0;
 	const startFrame = track.frames[index - 1] ?? 0;
 	const progress = (frame - startFrame) / Math.max(1, endFrame - startFrame);
-	const config = track.easingConfigs?.[index - 1] ?? undefined;
-	const eased = config
-		? applyEasingConfig(progress, config)
-		: applyEasing(progress, track.easings?.[index - 1] ?? 'linear');
+	const eased = evaluateEasing(
+		progress,
+		track.easings?.[index - 1],
+		track.easingConfigs?.[index - 1]
+	);
 	const start = track.values[index - 1] ?? fallback;
 	const end = track.values[index] ?? start;
 	return start + eased * (end - start);

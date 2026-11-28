@@ -77,6 +77,7 @@ export const shortcutCommandLabels = {
 	KEYFRAME_NEXT: m.video_editor_shortcuts_command_keyframe_next,
 	KEYFRAME_TOGGLE_AUTO: m.video_editor_shortcuts_command_keyframe_auto,
 	KEYFRAME_FIT: m.video_editor_shortcuts_command_keyframe_fit,
+	TOGGLE_KEYFRAME_EDITOR: m.video_editor_shortcuts_command_keyframe_editor,
 	ZOOM_IN: m.video_editor_shortcuts_command_zoom_in,
 	ZOOM_OUT: m.video_editor_shortcuts_command_zoom_out,
 	ZOOM_TO_FIT: m.video_editor_shortcuts_command_zoom_fit,

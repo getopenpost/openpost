@@ -1,6 +1,5 @@
 import type {
 	DirectLinkableProperty,
-	EasingType,
 	KeyframeProperty,
 	TextMotionPresetId
 } from '$lib/video-editor/project/types';
@@ -45,11 +44,6 @@ function isKeyframeProperty(value: string): value is KeyframeProperty {
 		value === 'opacity' ||
 		value === 'scaleX' ||
 		value === 'scaleY'
-	);
-}
-export function isEasingType(value: string): value is EasingType {
-	return (
-		value === 'linear' || value === 'ease-in' || value === 'ease-out' || value === 'ease-in-out'
 	);
 }
 

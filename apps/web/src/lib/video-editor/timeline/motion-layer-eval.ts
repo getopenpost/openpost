@@ -119,7 +119,7 @@ export function getActiveMotionLayerChannels(
 	return [...channels];
 }
 
-import { applyEasing, applyEasingConfig } from './easing';
+import { evaluateEasing } from './easing';
 
 function interpolateLayerValue(
 	keyframes: readonly MotionLayerKeyframe[],
@@ -138,9 +138,7 @@ function interpolateLayerValue(
 		const span = right.frame - left.frame;
 		if (span <= 0) return right.value;
 		const progress = (frame - left.frame) / span;
-		const eased = left.easingConfig
-			? applyEasingConfig(progress, left.easingConfig)
-			: applyEasing(progress, left.easing);
+		const eased = evaluateEasing(progress, left.easing, left.easingConfig);
 		return left.value + eased * (right.value - left.value);
 	}
 	return keyframes[last].value;

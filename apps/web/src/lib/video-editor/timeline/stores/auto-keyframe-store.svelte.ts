@@ -1,25 +1,20 @@
-/** Per-item, per-property auto-key state. Ported from FreeCut (MIT). */
-import type { KeyframeProperty } from '$lib/video-editor/project/types';
-
-let enabled = $state(new Set<string>());
-
-function key(itemId: string, property: KeyframeProperty): string {
-	return `${itemId}:${property}`;
-}
+/**
+ * Auto-key (record) mode. One switch for the whole editor: while it is on,
+ * changing any animatable value writes a key at the playhead, as the
+ * After Effects stopwatch or Resolve's auto-key do. The keyframe editor's
+ * Record button and its shortcut drive it.
+ */
+let recording = $state(false);
 
 export const autoKeyframeStore = {
-	isEnabled(itemId: string, property: KeyframeProperty): boolean {
-		return enabled.has(key(itemId, property));
+	get recording(): boolean {
+		return recording;
 	},
-	toggle(itemId: string, property: KeyframeProperty): boolean {
-		const id = key(itemId, property);
-		const next = new Set(enabled);
-		if (next.has(id)) next.delete(id);
-		else next.add(id);
-		enabled = next;
-		return next.has(id);
+	toggle(): boolean {
+		recording = !recording;
+		return recording;
 	},
 	reset(): void {
-		enabled = new Set();
+		recording = false;
 	}
 };

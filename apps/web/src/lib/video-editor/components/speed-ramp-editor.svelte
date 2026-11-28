@@ -10,7 +10,8 @@
 		removeItemsSpeedPoint,
 		updateItemsSpeedPoint
 	} from '$lib/video-editor/timeline/actions/items';
-	import { applyEasing } from '$lib/video-editor/timeline/easing';
+	import { evaluateEasing, isNamedEasing, NAMED_EASINGS } from '$lib/video-editor/timeline/easing';
+	import { easingLabel } from './keyframe-editor/easing-labels';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { ThemeIcon } from '$lib/themes/icons';
 
@@ -48,15 +49,17 @@
 			timelineStore.currentFrame >= item.from &&
 			timelineStore.currentFrame <= item.from + item.durationInFrames
 	);
-	const easingOptions: AppSelectOption[] = [
-		{ value: 'linear' as const, label: m.video_editor_keyframe_easing_linear() },
-		{ value: 'hold' as const, label: m.video_editor_keyframe_easing_hold() },
-		{ value: 'ease-in' as const, label: m.video_editor_keyframe_easing_in() },
-		{ value: 'ease-out' as const, label: m.video_editor_keyframe_easing_out() },
-		{ value: 'ease-in-out' as const, label: m.video_editor_keyframe_easing_in_out() },
-		{ value: 'cubic-bezier' as const, label: m.video_editor_keyframe_easing_bezier() },
-		{ value: 'spring' as const, label: m.video_editor_keyframe_easing_spring() }
-	];
+	const namedEasingOptions: AppSelectOption[] = NAMED_EASINGS.map((entry) => ({
+		value: entry.id,
+		label: easingLabel(entry.id)
+	}));
+
+	/** Named curves, plus the point's own custom curve when it has one. */
+	function easingOptionsFor(point: SpeedRampPoint): AppSelectOption[] {
+		return isNamedEasing(point.easing)
+			? namedEasingOptions
+			: [...namedEasingOptions, { value: point.easing, label: easingLabel(point.easing) }];
+	}
 
 	function pointLabel(index: number): string {
 		return `${m.video_editor_clip_speed()} ${index + 1}`;
@@ -194,7 +197,7 @@
 			for (let sample = 0; sample <= 12; sample += 1) {
 				if (index > 0 && sample === 0) continue;
 				const progress = sample / 12;
-				const eased = applyEasing(progress, point.easing);
+				const eased = evaluateEasing(progress, point.easing, point.easingConfig);
 				const sourceFrame = point.sourceFrame + (next.sourceFrame - point.sourceFrame) * progress;
 				const speed = point.speed + (next.speed - point.speed) * eased;
 				commands.push(
@@ -324,12 +327,14 @@
 					</div>
 					<AppSelect
 						value={point.easing}
-						options={easingOptions}
+						options={easingOptionsFor(point)}
 						ariaLabel={m.video_editor_keyframe_graph_segment_easing({
 							frame: point.sourceFrame
 						})}
 						class="h-[var(--editor-22,22px)] min-w-0 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-1 text-[9px] text-[var(--video-editor-field-text)] outline-none focus:border-[var(--video-editor-focus-border)]"
-						onValueChange={(value) => updatePoint(point.id, { easing: value as EasingType })}
+						onValueChange={(value) => {
+							if (isNamedEasing(value)) updatePoint(point.id, { easing: value });
+						}}
 					/>
 					<button
 						type="button"

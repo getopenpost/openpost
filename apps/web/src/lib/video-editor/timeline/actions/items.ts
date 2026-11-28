@@ -1298,11 +1298,14 @@ export function updateItemsSpeedPoint(
 			nextEasing === currentPoint.easing
 		)
 			continue;
-		const speedRamp = current.map((point) =>
-			point.id === pointId
-				? { ...point, sourceFrame: nextSourceFrame, speed: nextSpeed, easing: nextEasing }
-				: point
-		);
+		const speedRamp = current.map((point): SpeedRampPoint => {
+			if (point.id !== pointId) return point;
+			const moved = { ...point, sourceFrame: nextSourceFrame, speed: nextSpeed };
+			if (nextEasing === point.easing) return moved;
+			// A named curve replaces any custom curve parameters.
+			const { easingConfig: _custom, ...rest } = moved;
+			return { ...rest, easing: nextEasing };
+		});
 		updates.push({
 			id: candidate.id,
 			patch: speedRampUpdate(candidate, speedRamp)

@@ -45,11 +45,9 @@
 		ondraft: (params: GpuParamValues | null) => void;
 		keyframe: (paramName: string) =>
 			| {
-					autoEnabled: boolean;
 					hasTrack: boolean;
 					atCurrentFrame: boolean;
 					canKeyframe: boolean;
-					onToggleAuto: () => void;
 					onToggleKeyframe: () => void;
 			  }
 			| undefined;

@@ -1,0 +1,149 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createDefaultTracks } from '$lib/video-editor/project/defaults';
+import type { TimelineItem } from '$lib/video-editor/project/types';
+import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+import { commandHistory } from '../commands/command-store.svelte';
+import { itemClipboardStore } from '../stores/item-clipboard-store.svelte';
+import { timelineStore } from '../stores/timeline-store.svelte';
+import { createCompound, dissolveCompound } from './compound';
+import { copyTimelineItems, pasteTimelineItems } from './item-clipboard';
+import {
+	addCrossfadeAfter,
+	applyTransitionAtClip,
+	setTransitionPresentation
+} from './transition-edits';
+import { transitionsStore } from './transitions-store.svelte';
+
+function clip(id: string, from: number, overrides: Partial<TimelineItem> = {}): TimelineItem {
+	return {
+		id,
+		trackId: 'track-video-main',
+		from,
+		durationInFrames: 60,
+		label: id,
+		type: 'video',
+		mediaId: 'media',
+		sourceStart: 30,
+		sourceEnd: 90,
+		sourceDuration: 300,
+		sourceFps: 30,
+		...overrides
+	};
+}
+
+beforeEach(() => {
+	timelineStore.__resetForTesting();
+	timelineStore._setTracks(createDefaultTracks());
+	transitionsStore.clear();
+	itemClipboardStore.clear();
+	commandHistory.clearHistory();
+});
+
+describe('transition edits', () => {
+	it('adds a crossfade to the next touching clip', () => {
+		timelineStore._setItems([clip('left', 0), clip('right', 60)]);
+		const result = addCrossfadeAfter({ itemId: 'left' });
+		expect(result.ok).toBe(true);
+		expect(transitionsStore.list).toHaveLength(1);
+		expect(transitionsStore.list[0]).toMatchObject({
+			fromItemId: 'left',
+			toItemId: 'right'
+		});
+	});
+
+	it('reports a missing neighbour instead of adding a transition', () => {
+		timelineStore._setItems([clip('only', 0)]);
+		expect(addCrossfadeAfter({ itemId: 'only' })).toEqual({
+			ok: false,
+			code: 'no-neighbor'
+		});
+		expect(transitionsStore.list).toHaveLength(0);
+	});
+
+	it('restyles the transition at a clip edge instead of adding a second one', () => {
+		timelineStore._setItems([clip('left', 0), clip('right', 60)]);
+		const first = applyTransitionAtClip({
+			itemId: 'left',
+			presentation: 'fade'
+		});
+		const second = applyTransitionAtClip({
+			itemId: 'left',
+			presentation: 'wipe',
+			direction: 'from-right'
+		});
+		expect(first.ok && second.ok && second.transitionId).toBe(first.ok && first.transitionId);
+		expect(transitionsStore.list).toHaveLength(1);
+		expect(transitionsStore.list[0]?.presentation).toBe('wipe');
+	});
+
+	it('refuses to restyle a transition on a locked track', () => {
+		timelineStore._setItems([clip('left', 0), clip('right', 60)]);
+		const added = addCrossfadeAfter({ itemId: 'left' });
+		timelineStore._setTracks(
+			timelineStore.tracks.map((track) =>
+				track.id === 'track-video-main' ? { ...track, locked: true } : track
+			)
+		);
+		expect(
+			setTransitionPresentation({
+				transitionId: added.ok ? added.transitionId : '',
+				presentation: 'wipe'
+			})
+		).toEqual({ ok: false, code: 'locked' });
+	});
+});
+
+describe('compound clips', () => {
+	it('nests clips into a compound and dissolves it back', () => {
+		timelineStore._setItems([clip('a', 0), clip('b', 60)]);
+		const created = createCompound({ itemIds: ['a', 'b'], name: 'Compound' });
+		expect(created.ok).toBe(true);
+		if (!created.ok) return;
+		expect(sequenceStore.compositionById.has(created.compositionId)).toBe(true);
+		expect(timelineStore.items.map((item) => item.id)).toEqual(created.wrapperIds);
+		const dissolved = dissolveCompound({ itemId: created.wrapperIds[0]! });
+		expect(dissolved.ok && dissolved.restored).toHaveLength(2);
+		expect(timelineStore.items.every((item) => item.type === 'video')).toBe(true);
+	});
+
+	it('reports a clip that is not a compound', () => {
+		timelineStore._setItems([clip('a', 0)]);
+		expect(dissolveCompound({ itemId: 'a' })).toEqual({
+			ok: false,
+			code: 'not-compound'
+		});
+		expect(createCompound({ itemIds: [], name: 'Compound' })).toEqual({
+			ok: false,
+			code: 'nothing-selected'
+		});
+	});
+});
+
+describe('timeline clipboard', () => {
+	it('cuts clips and pastes them at the playhead', () => {
+		timelineStore._setItems([clip('a', 0)]);
+		expect(copyTimelineItems({ itemIds: ['a'], cut: true, includeLinked: false })).toEqual({
+			ok: true,
+			copied: 1
+		});
+		expect(timelineStore.items).toHaveLength(0);
+		const pasted = pasteTimelineItems({ frame: 90, trackId: null });
+		expect(pasted.ok && pasted.pasted).toHaveLength(1);
+		expect(timelineStore.items[0]?.from).toBe(90);
+		expect(pasteTimelineItems({ frame: 0, trackId: null })).toEqual({
+			ok: false,
+			code: 'empty'
+		});
+	});
+
+	it('copies without removing and reports an empty selection', () => {
+		timelineStore._setItems([clip('a', 0)]);
+		expect(copyTimelineItems({ itemIds: [], cut: false, includeLinked: false })).toEqual({
+			ok: false,
+			code: 'nothing-selected'
+		});
+		expect(copyTimelineItems({ itemIds: ['a'], cut: false, includeLinked: false }).ok).toBe(true);
+		expect(timelineStore.items).toHaveLength(1);
+		expect(itemClipboardStore.hasItems).toBe(true);
+	});
+});

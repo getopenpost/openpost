@@ -31,6 +31,9 @@
 	} from '$lib/video-editor/timeline/keyframe-shortcuts';
 	import { fitKeyframeSpanToViewport } from '$lib/video-editor/timeline/timeline-viewport';
 	import type { EditorShortcutId } from '@openpost/editor-shared/settings';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { defineEditorCommand } from '$lib/video-editor/commands/types';
+	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
 	import type {
 		EasingConfig,
 		EasingType,
@@ -282,40 +285,70 @@
 		if (keyframeEditorMode !== 'dopesheet') keyframeGraphFitRequest += 1;
 	}
 
-	export function handleKeyframeEditorShortcut(
-		event: KeyboardEvent,
-		matches: (...ids: EditorShortcutId[]) => boolean
-	): boolean {
-		if (
-			!keyframesOpen ||
-			!selectedItem ||
-			!keyframeShortcutScopeActive(event.target, keyframeShortcutPointerInside)
-		)
-			return false;
-		let handled = true;
-		if (matches('KEYFRAME_EDITOR_GRAPH')) keyframeEditorMode = 'graph';
-		else if (matches('KEYFRAME_EDITOR_DOPESHEET')) keyframeEditorMode = 'dopesheet';
-		else if (matches('KEYFRAME_EDITOR_SPLIT')) keyframeEditorMode = 'split';
-		else if (matches('EDIT_KEYFRAME_ADD')) addKeyframeAtPlayhead(pendingKeyframeProperty);
-		else if (matches('KEYFRAME_PREVIOUS', 'KEYFRAME_NEXT')) {
+	function runKeyframeShortcut(shortcut: EditorShortcutId): void {
+		if (!selectedItem) return;
+		if (shortcut === 'KEYFRAME_EDITOR_GRAPH') keyframeEditorMode = 'graph';
+		else if (shortcut === 'KEYFRAME_EDITOR_DOPESHEET') keyframeEditorMode = 'dopesheet';
+		else if (shortcut === 'KEYFRAME_EDITOR_SPLIT') keyframeEditorMode = 'split';
+		else if (shortcut === 'EDIT_KEYFRAME_ADD') addKeyframeAtPlayhead(pendingKeyframeProperty);
+		else if (shortcut === 'KEYFRAME_PREVIOUS' || shortcut === 'KEYFRAME_NEXT') {
 			const keyframe = adjacentKeyframe(
 				pendingEditorKeyframes,
 				timelineStore.currentFrame - selectedItem.from,
-				matches('KEYFRAME_PREVIOUS') ? 'previous' : 'next'
+				shortcut === 'KEYFRAME_PREVIOUS' ? 'previous' : 'next'
 			);
 			if (keyframe) {
 				selectedKeyframe = { property: keyframe.property, frame: keyframe.frame };
 				setCurrentFrame(selectedItem.from + keyframe.frame);
 			}
-		} else if (matches('KEYFRAME_TOGGLE_AUTO')) {
-			if (!availableKeyframeProperties.includes(pendingKeyframeProperty)) return false;
+		} else if (shortcut === 'KEYFRAME_TOGGLE_AUTO') {
 			const enabled = autoKeyframeStore.toggle(selectedItem.id, pendingKeyframeProperty);
 			emitEditorSound(enabled ? 'toggleOn' : 'toggleOff', editorSession.clock.isPlaying);
-		} else if (matches('KEYFRAME_FIT')) fitActiveKeyframeView();
-		else handled = false;
-		if (handled) event.preventDefault();
-		return handled;
+		} else if (shortcut === 'KEYFRAME_FIT') fitActiveKeyframeView();
 	}
+
+	// The keyframe editor owns its keys while the pointer or focus is inside it.
+	const keyframeCommand = defineEditorCommand({
+		id: 'keyframes.editor',
+		label: shortcutCommandLabels.EDIT_KEYFRAME_ADD,
+		scope: 'keyframes',
+		shortcuts: [
+			'KEYFRAME_EDITOR_GRAPH',
+			'KEYFRAME_EDITOR_DOPESHEET',
+			'KEYFRAME_EDITOR_SPLIT',
+			'EDIT_KEYFRAME_ADD',
+			'KEYFRAME_PREVIOUS',
+			'KEYFRAME_NEXT',
+			'KEYFRAME_TOGGLE_AUTO',
+			'KEYFRAME_FIT'
+		],
+		repeat: true,
+		enabled: (ctx) => {
+			if (!keyframesOpen || !selectedItem) return m.video_editor_command_reason_select_clip();
+			// K pauses playback first (shuttle), as J/K/L muscle memory expects.
+			if (ctx.shortcut === 'EDIT_KEYFRAME_ADD' && editorSession.clock.isPlaying)
+				return m.video_editor_command_reason_unavailable();
+			if (
+				ctx.shortcut === 'KEYFRAME_TOGGLE_AUTO' &&
+				!availableKeyframeProperties.includes(pendingKeyframeProperty)
+			)
+				return m.video_editor_command_reason_unavailable();
+			return true;
+		},
+		run: (ctx) => {
+			if (ctx.shortcut) runKeyframeShortcut(ctx.shortcut);
+			return { ok: true };
+		}
+	});
+	onMount(() =>
+		editorCommands.register([keyframeCommand], {
+			surface: {
+				scope: 'keyframes',
+				isActive: (event) =>
+					keyframeShortcutScopeActive(event.target, keyframeShortcutPointerInside)
+			}
+		})
+	);
 
 	function applyBezierPreset(value: string): void {
 		const preset = BEZIER_PRESETS.find((candidate) => candidate.value === value);

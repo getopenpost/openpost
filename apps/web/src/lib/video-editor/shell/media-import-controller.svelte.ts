@@ -1,0 +1,183 @@
+/*
+ * Media import orchestration for the open editor project: the file picker,
+ * Cloud project assets, a Composer video handed over in the URL and the
+ * unsupported-audio decision.
+ */
+import { goto } from '$app/navigation';
+import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
+import { CloudVideoProjectRepository } from '../cloud/project-repository';
+import {
+	importCloudProjectAssetFile,
+	importCloudProjectAssetsFromPicker
+} from '../cloud/import-project-assets';
+import { editorSession } from '../editor.svelte';
+import { editorSelection } from '../editor-selection.svelte';
+import { importFromPicker } from '../media/import.svelte';
+import { mediaPool } from '../media/pool.svelte';
+import type { ProjectMediaDeleteResult } from '../media/project-media-delete';
+import { loadWorkspaceMediaFile } from '../media/workspace-source';
+import type { Project } from '../project/types';
+import { insertMediaAtFrame } from '../timeline/actions/insert-media';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import type { EditorDialogs } from './editor-dialogs.svelte';
+import { m } from '$lib/paraglide/messages';
+import { isAbortError, toUserMessage, UserFacingError } from '../errors';
+
+export interface MediaImportEnvironment {
+	readonly projectId: string;
+	readonly cloudStorage: boolean;
+	readonly workspaceId: string | undefined;
+	readonly url: URL;
+}
+
+export class MediaImportController {
+	sourceImportBusy = $state(false);
+	sourceImportError = $state('');
+	#sourceImportKey = '';
+	readonly env: MediaImportEnvironment;
+	readonly dialogs: EditorDialogs;
+	/** Shows the Media panel, where imported clips and import failures appear. */
+	readonly showMediaPanel: () => void;
+
+	constructor(env: MediaImportEnvironment, dialogs: EditorDialogs, showMediaPanel: () => void) {
+		this.env = env;
+		this.dialogs = dialogs;
+		this.showMediaPanel = showMediaPanel;
+	}
+
+	#repository(workspaceId: string) {
+		return new CloudVideoProjectRepository<Project>(workspaceId);
+	}
+
+	/** Imports into Cloud project storage; undefined for local projects. */
+	get projectAssetImporter(): ProjectAssetImporter | undefined {
+		return this.env.cloudStorage ? this.importCloudProjectAsset : undefined;
+	}
+
+	importCloudProjectAsset: ProjectAssetImporter = async (file, options) => {
+		const workspaceId = this.env.workspaceId;
+		if (!workspaceId) {
+			throw new Error('Open this Cloud project from a Workspace, then try adding the asset again.');
+		}
+		try {
+			return await importCloudProjectAssetFile({
+				projectId: options.projectId,
+				repository: this.#repository(workspaceId),
+				file,
+				tags: options.tags,
+				attribution: options.attribution,
+				duration: options.duration,
+				width: options.width,
+				height: options.height,
+				capture: options.capture,
+				onUnsupportedAudio: options.onUnsupportedAudio
+			});
+		} catch (error) {
+			if (error instanceof Error && error.message.startsWith('Workspace root is not set')) {
+				throw new UserFacingError(m.video_editor_cloud_asset_save_failed(), { cause: error });
+			}
+			throw error;
+		}
+	};
+
+	deleteCloudProjectMedia = async (
+		targetProjectId: string,
+		stableMediaId: string
+	): Promise<ProjectMediaDeleteResult> => {
+		const workspaceId = this.env.workspaceId;
+		if (!workspaceId) throw new Error('Open this Cloud project from a Workspace, then try again.');
+		await this.#repository(workspaceId).deleteAssetForMedia(targetProjectId, stableMediaId);
+		return { deletedWorkspaceBytes: true, remainingProjectIds: [] };
+	};
+
+	/** Opens the file picker and imports into the project's storage. Returns imported ids. */
+	async importFromPicker(): Promise<string[]> {
+		const projectId = this.env.projectId;
+		if (!projectId) return [];
+		const workspaceId = this.env.workspaceId ?? '';
+		const importedIds =
+			this.env.cloudStorage && workspaceId
+				? await importCloudProjectAssetsFromPicker({
+						projectId,
+						repository: this.#repository(workspaceId),
+						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
+					})
+				: await importFromPicker({
+						projectId,
+						storageMode: 'copy',
+						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
+					});
+		if (importedIds.length > 0) this.showMediaPanel();
+		return importedIds;
+	}
+
+	/** Imports the Composer video named by `?source=media:<id>` once per project. */
+	importRequestedSource(targetId: string): void {
+		const source = this.env.url.searchParams.get('source');
+		const workspaceId = this.env.workspaceId;
+		if (!this.env.cloudStorage || !workspaceId || !source?.startsWith('media:')) return;
+		const key = `${targetId}:${source}`;
+		if (this.#sourceImportKey === key) return;
+		this.#sourceImportKey = key;
+		void this.importComposerVideo(targetId, workspaceId, source.slice(6));
+	}
+
+	retryRequestedSource(): void {
+		const source = this.env.url.searchParams.get('source');
+		const workspaceId = this.env.workspaceId;
+		if (source?.startsWith('media:') && workspaceId)
+			void this.importComposerVideo(this.env.projectId, workspaceId, source.slice(6));
+	}
+
+	async importComposerVideo(
+		targetId: string,
+		workspaceId: string,
+		workspaceMediaId: string
+	): Promise<void> {
+		this.sourceImportBusy = true;
+		this.sourceImportError = '';
+		const isCurrent = () =>
+			this.env.projectId === targetId && editorSession.project?.id === targetId;
+		try {
+			const sourceTag = `workspace-media:${workspaceMediaId}`;
+			let media = mediaPool.mediaList.find((candidate) => candidate.tags?.includes(sourceTag));
+			if (!media) {
+				const file = await loadWorkspaceMediaFile(workspaceId, workspaceMediaId);
+				if (!isCurrent()) return;
+				media =
+					(await importCloudProjectAssetFile({
+						projectId: targetId,
+						repository: this.#repository(workspaceId),
+						file,
+						isCurrent,
+						tags: [sourceTag],
+						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
+					})) ?? undefined;
+			}
+			if (!media || !isCurrent()) return;
+			const mediaId = media.id;
+			const itemId =
+				timelineStore.items.find((item) => item.mediaId === mediaId)?.id ??
+				insertMediaAtFrame(media, 0);
+			editorSelection.selectItem(itemId);
+			editorSession.scheduleAutosave();
+			await editorSession.flushAutosave();
+			if (!isCurrent()) return;
+			const url = new URL(this.env.url);
+			url.searchParams.delete('source');
+			await goto(`${url.pathname}${url.search}`, {
+				replaceState: true,
+				noScroll: true,
+				keepFocus: true
+			});
+		} catch (error) {
+			if (isCurrent() && !isAbortError(error)) {
+				this.sourceImportError = toUserMessage(error, m.video_editor_source_import_failed());
+				// The failure sits in the Media panel, where the clip would have appeared.
+				this.showMediaPanel();
+			}
+		} finally {
+			if (isCurrent()) this.sourceImportBusy = false;
+		}
+	}
+}

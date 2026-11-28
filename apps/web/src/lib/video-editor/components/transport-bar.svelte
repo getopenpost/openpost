@@ -181,7 +181,7 @@
 >
 	<div class="flex shrink-0 items-center gap-1">
 		<Button
-			class="hidden @min-[800px]/program:inline-flex"
+			class="hidden @min-[520px]/program:inline-flex"
 			size="icon-xs"
 			variant="ghost"
 			disabled={timelineStore.seekLocked}
@@ -191,7 +191,7 @@
 			<ProtectedIcon icon="editor-skip-back" />
 		</Button>
 		<Button
-			class="hidden @min-[800px]/program:inline-flex"
+			class="hidden @min-[520px]/program:inline-flex"
 			size="icon-xs"
 			variant="ghost"
 			disabled={timelineStore.seekLocked}
@@ -216,7 +216,7 @@
 			{#if playing}<ProtectedIcon icon="pause" />{:else}<ProtectedIcon icon="play" />{/if}
 		</Button>
 		<Button
-			class="hidden @min-[800px]/program:inline-flex"
+			class="hidden @min-[520px]/program:inline-flex"
 			size="icon-xs"
 			variant="ghost"
 			disabled={timelineStore.seekLocked}
@@ -226,7 +226,7 @@
 			<ProtectedIcon icon="editor-stop" />
 		</Button>
 		<Button
-			class="hidden @min-[800px]/program:inline-flex"
+			class="hidden @min-[520px]/program:inline-flex"
 			size="icon-xs"
 			variant="ghost"
 			disabled={timelineStore.seekLocked}
@@ -313,8 +313,8 @@
 						{...props}
 						size="icon-xs"
 						variant="ghost"
-						aria-label={m.image_editor_more_actions()}
-						title={m.image_editor_more_actions()}
+						aria-label={m.video_editor_preview_options()}
+						title={m.video_editor_preview_options()}
 					>
 						<ThemeIcon role="more-horizontal" />
 					</Button>
@@ -448,7 +448,7 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<Button
-			class="hidden @min-[800px]/program:inline-flex"
+			class="hidden @min-[520px]/program:inline-flex"
 			size="icon-xs"
 			variant="ghost"
 			aria-label={m.video_editor_preview_zoom_out()}
@@ -487,7 +487,7 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<Button
-			class="hidden @min-[800px]/program:inline-flex"
+			class="hidden @min-[520px]/program:inline-flex"
 			size="icon-xs"
 			variant="ghost"
 			aria-label={m.video_editor_preview_zoom_in()}
@@ -509,7 +509,7 @@
 		<Button
 			size="icon-xs"
 			variant={theaterActive ? 'secondary' : 'ghost'}
-			class="hidden @min-[800px]/program:inline-flex"
+			class="hidden @min-[520px]/program:inline-flex"
 			aria-label={theaterActive
 				? m.video_editor_exit_theater_mode()
 				: m.video_editor_enter_theater_mode()}
@@ -524,7 +524,7 @@
 </div>
 
 <style>
-	@container program (max-width: 799px) {
+	@container program (max-width: 519px) {
 		[data-video-transport][data-voiceover-active='true'] .voiceover-secondary {
 			display: none;
 		}

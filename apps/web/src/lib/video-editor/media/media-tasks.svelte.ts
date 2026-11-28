@@ -11,7 +11,9 @@ export type MediaTaskKind =
 	| 'music-generation'
 	| 'reverse-conform'
 	| 'upscale'
-	| 'frame-interpolation';
+	| 'frame-interpolation'
+	| 'project-export'
+	| 'send-to-openpost';
 
 export type MediaTaskStatus = 'queued' | 'running' | 'cancelling';
 

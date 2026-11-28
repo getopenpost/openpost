@@ -14,6 +14,7 @@ import {
 	DEFAULT_CAPTION_STYLE_PRESET_ID,
 	type CaptionStylePresetId
 } from '../typography/caption-style-presets';
+import { storedPanelFractionsSchema, type StoredPanelFractions } from '../shell/panel-sizing';
 
 const STORAGE_KEY = 'openpost-video-editor-settings-v1';
 
@@ -50,12 +51,11 @@ export interface EditorSettingsValue {
 	extractFilmstrips: boolean;
 	mediaLibraryViewMode: MediaLibraryViewMode;
 	mediaLibraryItemSize: number;
-	assetBrowserWidth: number;
-	inspectorPanelWidth: number;
+	/** Media panel, inspector and timeline sizes as fractions per window width bucket. */
+	panelFractions: StoredPanelFractions;
 	motionPanelWidth: number;
 	sourceMonitorWidth: number;
 	scopesPanelWidth: number;
-	timelineHeight: number;
 	colorDockHeight: number;
 	colorPalette: ColorPalette;
 	colorScopesVisible: boolean | null;
@@ -83,12 +83,10 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettingsValue = {
 	extractFilmstrips: true,
 	mediaLibraryViewMode: 'grid',
 	mediaLibraryItemSize: 2,
-	assetBrowserWidth: 336,
-	inspectorPanelWidth: 320,
+	panelFractions: {},
 	motionPanelWidth: 340,
 	sourceMonitorWidth: 480,
 	scopesPanelWidth: 360,
-	timelineHeight: 260,
 	colorDockHeight: 440,
 	colorPalette: 'primaries',
 	colorScopesVisible: null,
@@ -225,12 +223,10 @@ export function normalizeEditorSettings(value: JsonValue): EditorSettingsValue {
 				: DEFAULT_EDITOR_SETTINGS.extractFilmstrips,
 		mediaLibraryViewMode: normalizeMediaLibraryViewMode(record.mediaLibraryViewMode),
 		mediaLibraryItemSize: clampMediaLibraryItemSize(record.mediaLibraryItemSize),
-		assetBrowserWidth: clampLayoutSize(record.assetBrowserWidth, 336, 300, 480),
-		inspectorPanelWidth: clampLayoutSize(record.inspectorPanelWidth, 320, 280, 520),
+		panelFractions: storedPanelFractionsSchema.parse(record.panelFractions ?? {}),
 		motionPanelWidth: clampLayoutSize(record.motionPanelWidth, 340, 300, 520),
 		sourceMonitorWidth: clampLayoutSize(record.sourceMonitorWidth, 480, 300, 720),
 		scopesPanelWidth: clampLayoutSize(record.scopesPanelWidth, 360, 280, 600),
-		timelineHeight: clampLayoutSize(record.timelineHeight, 260, 180, 620),
 		colorDockHeight: clampLayoutSize(record.colorDockHeight, 440, 360, 720),
 		colorPalette: normalizeColorPalette(record.colorPalette),
 		colorScopesVisible:
@@ -335,11 +331,8 @@ export function createEditorSettingsStore(storage: SettingsStorage | null = brow
 		get mediaLibraryItemSize(): number {
 			return state.mediaLibraryItemSize;
 		},
-		get assetBrowserWidth(): number {
-			return state.assetBrowserWidth;
-		},
-		get inspectorPanelWidth(): number {
-			return state.inspectorPanelWidth;
+		get panelFractions(): StoredPanelFractions {
+			return state.panelFractions;
 		},
 		get motionPanelWidth(): number {
 			return state.motionPanelWidth;
@@ -349,9 +342,6 @@ export function createEditorSettingsStore(storage: SettingsStorage | null = brow
 		},
 		get scopesPanelWidth(): number {
 			return state.scopesPanelWidth;
-		},
-		get timelineHeight(): number {
-			return state.timelineHeight;
 		},
 		get colorDockHeight(): number {
 			return state.colorDockHeight;

@@ -420,10 +420,6 @@
 	const timelineMediaIds = $derived(
 		new Set(timelineStore.items.flatMap((item) => (item.mediaId ? [item.mediaId] : [])))
 	);
-	const preparingProxy = $derived.by(() => {
-		const entry = Object.entries(proxyProgress).find(([, progress]) => progress < 1);
-		return entry ? { mediaId: entry[0], progress: entry[1] } : null;
-	});
 	const diagnosticSnapshot = $derived(previewDiagnostics.snapshot);
 	const diagnosticClip = $derived(selectedItem?.type === 'video' ? selectedItem : undefined);
 
@@ -1489,20 +1485,6 @@
 						{#if isPlaying && editorSession.transportMode === 'shuttle'}
 							<div class="absolute start-2 top-2 z-30">
 								<ShuttleIndicator active={isPlaying} playbackRate={shuttleRate} />
-							</div>
-						{/if}
-						{#if preparingProxy}
-							<div
-								class="absolute bottom-2 left-1/2 z-40 flex h-6 max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1.5 truncate rounded border border-white/10 bg-black/75 px-2 text-[10px] whitespace-nowrap text-white shadow-lg backdrop-blur"
-								role="status"
-								aria-live="polite"
-								data-proxy-progress
-							>
-								<span
-									class="size-1.5 animate-pulse rounded-full bg-sky-400 motion-reduce:animate-none"
-								></span>
-								{m.video_editor_proxy_preparing()}
-								<span class="tabular-nums">{Math.round(preparingProxy.progress * 100)}%</span>
 							</div>
 						{/if}
 						{#if needsStackedComposition}

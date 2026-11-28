@@ -52,6 +52,22 @@
 	{/await}
 {/if}
 
+{#if dialogs.loaded('shortcuts')}
+	{#await import('../keyboard-shortcuts-dialog.svelte') then { default: KeyboardShortcutsDialog }}
+		<KeyboardShortcutsDialog bind:open={dialogs.shortcutsOpen} />
+	{/await}
+{/if}
+
+{#if dialogs.loaded('projectSettings')}
+	{#await import('../project-settings-dialog.svelte') then { default: ProjectSettingsDialog }}
+		<ProjectSettingsDialog
+			bind:open={dialogs.projectSettingsOpen}
+			target={{ kind: 'open' }}
+			onsaved={shell.scheduleAutosave}
+		/>
+	{/await}
+{/if}
+
 {#if dialogs.loaded('history') && shell.env.cloudStorage && workspaceCtx.currentWorkspace}
 	{#await import('../cloud-project-history.svelte') then { default: CloudProjectHistory }}
 		<CloudProjectHistory

@@ -1,5 +1,16 @@
 export type PanelResizeEdge = 'left' | 'right' | 'top' | 'bottom';
 
+/**
+ * Handles are placed with logical insets, so `right` means the inline end.
+ * Pointer and arrow-key math is physical; right-to-left layouts swap sides.
+ */
+export function physicalPanelEdge(edge: PanelResizeEdge, rightToLeft: boolean): PanelResizeEdge {
+	if (!rightToLeft) return edge;
+	if (edge === 'right') return 'left';
+	if (edge === 'left') return 'right';
+	return edge;
+}
+
 export function clampPanelResize(value: number, minimum: number, maximum: number): number {
 	return Math.round(Math.min(maximum, Math.max(minimum, value)));
 }

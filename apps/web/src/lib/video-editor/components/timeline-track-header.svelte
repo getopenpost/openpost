@@ -409,7 +409,7 @@
 								aria-valuemax={MAX_TRACK_HEIGHT}
 								aria-valuenow={track.height}
 								aria-valuetext={formatTrackHeightText(track.height)}
-								class="{menuItemClass} hidden min-h-11 cursor-ns-resize touch-none [@media(pointer:coarse)]:flex"
+								class="{menuItemClass} flex cursor-ns-resize touch-none [@media(pointer:coarse)]:min-h-11"
 								title={m.video_editor_track_resize_hint()}
 								onpointerdown={onheightpointerdown}
 								onkeydown={onheightkeydown}

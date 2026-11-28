@@ -5,6 +5,7 @@
  * command results. Components read it from context.
  */
 import { getContext, setContext, tick } from 'svelte';
+import { goto } from '$app/navigation';
 import { m } from '$lib/paraglide/messages';
 import { resolveAppPath } from '$lib/app-path';
 import { showToast } from '$lib/toast';
@@ -14,6 +15,8 @@ import { editorSelection } from '../editor-selection.svelte';
 import { editorCommands } from '../commands/registry';
 import type { EditorCommandArguments, EditorCommandResult } from '../commands/types';
 import type { TextVoiceRequest } from '../local-ai/types';
+import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
+import { duplicateProject, exportProjectFile } from '../project/project-operations';
 import { shuttleScrubResume } from '../preview/shuttle-scrub-resume.svelte';
 import { createSequence, duplicateSequence, switchSequence } from '../sequences/sequence-actions';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
@@ -32,6 +35,7 @@ import type { Project } from '../project/types';
 import { EditorDialogs } from './editor-dialogs.svelte';
 import { EditorLayout } from './editor-layout.svelte';
 import { EditorTasks } from './editor-tasks.svelte';
+import { EditorAgentPresence } from './agent-presence.svelte';
 import { MediaImportController } from './media-import-controller.svelte';
 import { MotionWorkspace } from './motion-workspace.svelte';
 
@@ -45,6 +49,13 @@ export interface EditorShellEnvironment {
 
 const SHELL_CONTEXT = Symbol('video-editor-shell');
 
+/** A background task that failed, listed in the status chip until dismissed. */
+export interface EditorTaskFailure {
+	id: string;
+	label: string;
+	message: string;
+}
+
 export class EditorShell {
 	readonly env: EditorShellEnvironment;
 	readonly layout = new EditorLayout();
@@ -52,11 +63,14 @@ export class EditorShell {
 	readonly imports: MediaImportController;
 	readonly tasks: EditorTasks;
 	readonly motion: MotionWorkspace;
+	readonly agent = new EditorAgentPresence();
+	taskFailures = $state.raw<EditorTaskFailure[]>([]);
+	/** The project title in the header is an inline name field while true. */
+	renaming = $state(false);
 	colorGradeScope = $state<'clip' | 'sequence'>('clip');
 	editInspectorTab = $state<EditInspectorTab>('properties');
 	textVoiceRequest = $state<TextVoiceRequest | null>(null);
 	sending = $state(false);
-	sentExport = $state<{ composerHref: string } | null>(null);
 	#tabSelectionMemory = new Map<string, string[]>();
 	#lastTabSelectionKey = tabSelectionKey(sequenceStore.activeSequenceId);
 
@@ -195,6 +209,77 @@ export class EditorShell {
 
 	// Project ------------------------------------------------------------------
 
+	get #storageRef() {
+		return {
+			projectId: this.env.projectId,
+			storage: this.env.cloudStorage ? ('cloud' as const) : ('local' as const),
+			workspaceId: this.env.workspaceId ?? ''
+		};
+	}
+
+	#reportFailure(label: string, message: string): void {
+		this.taskFailures = [
+			...this.taskFailures.slice(-4),
+			{ id: crypto.randomUUID(), label, message }
+		];
+	}
+
+	dismissFailure(id: string): void {
+		this.taskFailures = this.taskFailures.filter((failure) => failure.id !== id);
+	}
+
+	/** Saves, then copies the project in the same storage; a toast opens the copy. */
+	async duplicate(): Promise<void> {
+		const project = this.env.project;
+		if (!project) return;
+		try {
+			await editorSession.saveNow();
+			const copy = await duplicateProject(this.#storageRef);
+			const query = this.env.cloudStorage ? '?storage=cloud' : '';
+			showToast(m.video_editor_duplicate_done({ name: copy.name }), 'success', {
+				actionLabel: m.video_editor_duplicate_open(),
+				onAction: () => void goto(resolveAppPath(`/video-editor/${copy.projectId}${query}`))
+			});
+		} catch (error) {
+			showToast(toUserMessage(error, m.video_editor_duplicate_failed()), 'error');
+		}
+	}
+
+	/** Saves the project as a project file; progress and Cancel live in the status chip. */
+	async exportProjectFile(): Promise<void> {
+		const project = this.env.project;
+		if (!project) return;
+		const taskId = mediaTaskId('project-export', project.id);
+		if (mediaTasks.get(taskId)) return;
+		const controller = new AbortController();
+		const revision = mediaTasks.start({
+			id: taskId,
+			kind: 'project-export',
+			label: project.name,
+			progress: 0,
+			onCancel: () => controller.abort()
+		});
+		try {
+			await editorSession.saveNow();
+			await exportProjectFile({
+				...this.#storageRef,
+				name: project.name,
+				signal: controller.signal,
+				onProgress: (progress) =>
+					mediaTasks.update(taskId, { progress: progress.percent / 100 }, revision)
+			});
+			showToast(m.video_editor_project_bundle_exported({ name: project.name }), 'success');
+		} catch (error) {
+			if (!isAbortError(error))
+				this.#reportFailure(
+					m.video_editor_task_project_export(),
+					toUserMessage(error, m.video_editor_project_export_failed())
+				);
+		} finally {
+			mediaTasks.finish(taskId, revision);
+		}
+	}
+
 	save(): void {
 		if (!this.env.project) return;
 		void editorSession.saveNow().catch(() => showToast(m.video_editor_save_failed(), 'error'));
@@ -230,7 +315,12 @@ export class EditorShell {
 		const workspaceId = this.env.workspaceId;
 		if (!workspaceId || !this.env.project) return;
 		this.sending = true;
-		this.sentExport = null;
+		const taskId = mediaTaskId('send-to-openpost', this.env.project.id);
+		const revision = mediaTasks.start({
+			id: taskId,
+			kind: 'send-to-openpost',
+			label: this.env.project.name
+		});
 		try {
 			editorSession.pausePlayback();
 			await editorSession.saveNow();
@@ -252,13 +342,19 @@ export class EditorShell {
 				blob: result.blob,
 				fileName: result.fileName
 			});
-			this.sentExport = {
-				composerHref: this.#composerMediaHref(workspaceId, uploaded.mediaId)
-			};
-			showToast(m.video_editor_sent(), 'success');
+			const composerHref = this.#composerMediaHref(workspaceId, uploaded.mediaId);
+			showToast(m.video_editor_sent(), 'success', {
+				actionLabel: m.video_editor_open_composer(),
+				onAction: () => void goto(composerHref)
+			});
 		} catch (err) {
-			if (!isAbortError(err)) showToast(toUserMessage(err, m.video_editor_send_failed()), 'error');
+			if (!isAbortError(err))
+				this.#reportFailure(
+					m.video_editor_task_sending(),
+					toUserMessage(err, m.video_editor_send_failed())
+				);
 		} finally {
+			mediaTasks.finish(taskId, revision);
 			this.sending = false;
 		}
 	}

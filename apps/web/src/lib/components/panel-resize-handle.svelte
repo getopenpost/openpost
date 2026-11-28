@@ -3,8 +3,13 @@
 		clampPanelResize,
 		panelSizeFromArrowKey,
 		panelSizeFromPointerDelta,
+		physicalPanelEdge,
 		type PanelResizeEdge
 	} from './panel-resize';
+
+	function edgeFor(node: Element): PanelResizeEdge {
+		return physicalPanelEdge(edge, getComputedStyle(node).direction === 'rtl');
+	}
 
 	let {
 		edge,
@@ -50,13 +55,14 @@
 		const startX = event.clientX;
 		const startY = event.clientY;
 		const startSize = value;
+		const physicalEdge = edgeFor(handle);
 		let latestSize = startSize;
 		handle.setPointerCapture(pointerId);
 
 		const move = (moveEvent: PointerEvent): void => {
 			latestSize = panelSizeFromPointerDelta(
 				startSize,
-				edge,
+				physicalEdge,
 				moveEvent.clientX - startX,
 				moveEvent.clientY - startY,
 				minimum,
@@ -77,7 +83,14 @@
 	}
 
 	function resizeFromKeyboard(event: KeyboardEvent): void {
-		const next = panelSizeFromArrowKey(value, edge, event.key, minimum, maximum);
+		if (!(event.currentTarget instanceof Element)) return;
+		const next = panelSizeFromArrowKey(
+			value,
+			edgeFor(event.currentTarget),
+			event.key,
+			minimum,
+			maximum
+		);
 		if (next === null) return;
 		event.preventDefault();
 		onresize(next);

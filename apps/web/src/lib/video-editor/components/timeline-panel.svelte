@@ -4387,7 +4387,7 @@
 									{#if !track.isGroup}<div
 											class="absolute inset-x-0 bottom-0 z-50 h-2 cursor-row-resize touch-none bg-transparent focus-visible:bg-[color-mix(in_oklch,var(--video-editor-accent)_25%,transparent)] focus-visible:outline-none [@media(pointer:coarse)]:hidden"
 											role="slider"
-											tabindex="0"
+											tabindex="-1"
 											aria-orientation="vertical"
 											aria-label={m.video_editor_track_resize({ name: track.name })}
 											aria-valuemin={MIN_TRACK_HEIGHT}

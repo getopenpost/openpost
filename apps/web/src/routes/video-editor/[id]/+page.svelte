@@ -8,6 +8,7 @@
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
+	import { getLocale, getTextDirection } from '$lib/paraglide/runtime';
 	import { page } from '$app/state';
 	import { Button } from '$lib/components/ui/button';
 	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
@@ -108,7 +109,6 @@
 
 	// Agent relay -----------------------------------------------------------------
 
-	let agentStatus = $state<'connected' | 'disconnected' | 'working'>('disconnected');
 	let agentSessionId = $state<string | null>(null);
 	$effect(() => {
 		const workspaceID = workspaceCtx.currentWorkspace?.id;
@@ -127,7 +127,7 @@
 				});
 			},
 			onSession: (sessionID) => (agentSessionId = sessionID),
-			onStatus: (status) => (agentStatus = status)
+			onStatus: shell.agent.onRelayStatus
 		});
 	});
 
@@ -150,6 +150,7 @@
 
 	// Editor toasts sit at the bottom right above the inspector, never over the timeline.
 	const EDITOR_TOASTER_ID = 'video-editor';
+	const rightToLeft = getTextDirection(getLocale()) === 'rtl';
 	const TOAST_GAP_PX = 12;
 	onMount(() => {
 		layout.measureViewport();
@@ -253,7 +254,10 @@
 		if (target) editorSelection.selectItem(target.id);
 	});
 
-	$effect(() => () => tasks.dispose());
+	$effect(() => () => {
+		tasks.dispose();
+		shell.agent.dispose();
+	});
 </script>
 
 <svelte:head>
@@ -262,16 +266,20 @@
 
 <svelte:window onresize={() => layout.measureViewport()} />
 
+<!-- Panels follow the document direction; time-based surfaces (timeline,
+	ruler, transport, preview) stay left to right, as in every NLE. -->
 <div
-	dir="ltr"
 	class="video-editor-theme flex h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
-	data-agent-status={agentStatus}
+	data-agent-status={shell.agent.state}
 >
-	<EditorTopBar {agentStatus} />
+	<EditorTopBar />
 	<Toaster
 		id={EDITOR_TOASTER_ID}
-		position="bottom-right"
-		offset={{ bottom: layout.effectiveTimelineHeight + TOAST_GAP_PX, right: TOAST_GAP_PX }}
+		position={rightToLeft ? 'bottom-left' : 'bottom-right'}
+		offset={{
+			bottom: layout.effectiveTimelineHeight + TOAST_GAP_PX,
+			[rightToLeft ? 'left' : 'right']: TOAST_GAP_PX
+		}}
 		richColors
 		closeButton
 	/>
@@ -296,8 +304,6 @@
 		{#key projectId}
 			<div
 				id="editor-workspace-panel"
-				role="tabpanel"
-				aria-label={m.video_editor_workspaces()}
 				data-workspace={activeWorkspace}
 				class="flex min-h-0 flex-1 flex-col"
 			>
@@ -319,7 +325,7 @@
 							: 'flex-row'}"
 					>
 						{#if activeWorkspace === 'edit'}
-							<EditorAssetsPanel {agentStatus} {agentSessionId} />
+							<EditorAssetsPanel {agentSessionId} />
 						{/if}
 
 						<div
@@ -369,6 +375,7 @@
 								{/if}
 								<section
 									id="video-editor-program-panel"
+									dir="ltr"
 									data-video-preview
 									class="fullscreen:h-screen fullscreen:w-screen @container/program relative flex min-w-0 flex-1 flex-col bg-[var(--video-editor-canvas)]"
 								>
@@ -510,6 +517,7 @@
 					{/if}
 					{#if activeWorkspace !== 'color' && !(activeWorkspace === 'motion' && !motion.activeComposition)}
 						<footer
+							dir="ltr"
 							class="relative flex shrink-0 flex-col overflow-hidden border-t border-[var(--video-editor-border)] bg-[var(--video-editor-canvas)] {activeWorkspace ===
 							'edit'
 								? `h-[36dvh] lg:row-start-2 lg:h-auto ${layout.leftFullColumn ? 'lg:col-start-2' : 'lg:col-start-1'} ${layout.rightFullColumn ? 'lg:col-end-3' : 'lg:col-end-4'}`
@@ -520,8 +528,8 @@
 								value={layout.effectiveTimelineHeight}
 								minimum={layout.timelinePanelMinimum}
 								maximum={layout.timelinePanelMaximum}
-								defaultValue={260}
-								label={m.video_editor_timeline()}
+								defaultValue={layout.panelDefaults.timeline}
+								label={m.video_editor_resize_timeline()}
 								class="!top-0 [@media(pointer:coarse)]:!top-0"
 								onresize={(value) => layout.resizeTimeline(value)}
 								oncommit={(value) => layout.persistTimeline(value)}

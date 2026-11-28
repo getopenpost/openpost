@@ -10,6 +10,8 @@ import { editorSelection } from '../editor-selection.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { EditorShell } from '../shell/editor-shell.svelte';
+import { LAYOUT_PRESETS } from '../shell/panel-sizing';
+import { editorWorkspace } from '../workspaces/editor-workspace.svelte';
 import { shortcutCommandLabels as labels } from './shortcut-labels';
 import { commandFailure, defineEditorCommand } from './types';
 
@@ -39,6 +41,7 @@ export function createShellCommands(shell: EditorShell) {
 			label: labels[shortcut],
 			scope: 'global',
 			shortcuts: [shortcut],
+			allowControls: true,
 			args: noArgs,
 			run: () => {
 				motion.changeWorkspace(id);
@@ -56,6 +59,50 @@ export function createShellCommands(shell: EditorShell) {
 			args: noArgs,
 			run: () => {
 				shell.save();
+				return ok();
+			}
+		}),
+		defineEditorCommand({
+			id: 'project.rename',
+			label: m.common_rename,
+			scope: 'global',
+			args: noArgs,
+			enabled: () => shell.env.project !== null || m.video_editor_command_reason_unavailable(),
+			run: () => {
+				shell.renaming = true;
+				return ok();
+			}
+		}),
+		defineEditorCommand({
+			id: 'project.settings',
+			label: m.video_editor_menu_project_settings,
+			scope: 'global',
+			args: noArgs,
+			enabled: () => shell.env.project !== null || m.video_editor_command_reason_unavailable(),
+			run: () => {
+				dialogs.openProjectSettings();
+				return ok();
+			}
+		}),
+		defineEditorCommand({
+			id: 'project.duplicate',
+			label: m.video_editor_menu_duplicate,
+			scope: 'global',
+			args: noArgs,
+			enabled: () => shell.env.project !== null || m.video_editor_command_reason_unavailable(),
+			run: async () => {
+				await shell.duplicate();
+				return ok();
+			}
+		}),
+		defineEditorCommand({
+			id: 'project.exportFile',
+			label: m.video_editor_menu_export_file,
+			scope: 'global',
+			args: noArgs,
+			enabled: () => shell.env.project !== null || m.video_editor_command_reason_unavailable(),
+			run: () => {
+				void shell.exportProjectFile();
 				return ok();
 			}
 		}),
@@ -90,7 +137,7 @@ export function createShellCommands(shell: EditorShell) {
 			label: m.video_editor_history,
 			scope: 'global',
 			args: noArgs,
-			enabled: () => shell.env.cloudStorage || m.video_editor_command_reason_unavailable(),
+			enabled: () => shell.env.cloudStorage || m.video_editor_command_reason_cloud_only(),
 			run: () => {
 				dialogs.openHistory();
 				return ok();
@@ -108,6 +155,18 @@ export function createShellCommands(shell: EditorShell) {
 			}
 		}),
 		defineEditorCommand({
+			id: 'editor.shortcuts',
+			label: labels.SHOW_SHORTCUTS,
+			scope: 'global',
+			shortcuts: ['SHOW_SHORTCUTS'],
+			allowControls: true,
+			args: noArgs,
+			run: () => {
+				dialogs.openShortcuts();
+				return ok();
+			}
+		}),
+		defineEditorCommand({
 			id: 'editor.feedback',
 			label: m.feedback_open,
 			scope: 'global',
@@ -120,6 +179,22 @@ export function createShellCommands(shell: EditorShell) {
 		workspace('edit', 'WORKSPACE_EDIT'),
 		workspace('color', 'WORKSPACE_COLOR'),
 		workspace('motion', 'WORKSPACE_MOTION'),
+		defineEditorCommand({
+			id: 'workspace.exitPage',
+			label: m.video_editor_back_to_edit,
+			scope: 'global',
+			keys: ['escape'],
+			target: 'text',
+			args: noArgs,
+			// Escape leaves the Color and Motion pages when nothing closer handles it.
+			enabled: () =>
+				(editorWorkspace.current !== 'edit' && !dialogs.modalOpen) ||
+				m.video_editor_command_reason_unavailable(),
+			run: () => {
+				motion.changeWorkspace('edit');
+				return ok();
+			}
+		}),
 		defineEditorCommand({
 			id: 'view.exitTheater',
 			label: labels.TOGGLE_THEATER_MODE,
@@ -188,6 +263,26 @@ export function createShellCommands(shell: EditorShell) {
 			args: noArgs,
 			run: () => {
 				layout.toggleFullColumn('right');
+				return ok();
+			}
+		}),
+		defineEditorCommand({
+			id: 'view.layoutPreset',
+			label: m.video_editor_menu_layout_presets,
+			scope: 'global',
+			args: z.object({ preset: z.enum(LAYOUT_PRESETS) }),
+			run: (_ctx, args) => {
+				layout.applyLayoutPreset(args.preset);
+				return ok();
+			}
+		}),
+		defineEditorCommand({
+			id: 'view.resetLayout',
+			label: m.video_editor_menu_reset_layout,
+			scope: 'global',
+			args: noArgs,
+			run: () => {
+				layout.resetLayout();
 				return ok();
 			}
 		}),

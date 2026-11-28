@@ -4,7 +4,10 @@
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { getLocale, getTextDirection } from '$lib/paraglide/runtime';
 	import { Button } from '$lib/components/ui/button';
+	import { EditorTabs } from '$lib/components/editor-density';
+	import { List as TabsList, Trigger as TabsTrigger } from '$lib/components/ui/tabs';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
@@ -21,14 +24,11 @@
 	} from '$lib/video-editor/shell/editor-layout.svelte';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import MediaPoolList from '../media-pool-list.svelte';
-	import MediaTaskProgress from '../media-task-progress.svelte';
 	import SelectedTranscriptionControls from './selected-transcription-controls.svelte';
 
 	let {
-		agentStatus,
 		agentSessionId
 	}: {
-		agentStatus: 'connected' | 'disconnected' | 'working';
 		agentSessionId: string | null;
 	} = $props();
 
@@ -37,6 +37,8 @@
 		| { iconKind: 'theme'; icon: ThemeIconRole }
 	);
 	type GroupTab = { panel: LeftPanel; label: string; view?: 'project' | 'scenes' };
+	// Rail tooltips open toward the panel, which mirrors in right-to-left locales.
+	const tooltipSide = getTextDirection(getLocale()) === 'rtl' ? 'left' : 'right';
 
 	const shell = getEditorShell();
 	const { layout } = shell;
@@ -78,7 +80,7 @@
 		{ value: 'library', label: m.video_editor_library(), iconKind: 'theme', icon: 'favorite' }
 	]);
 	const utilityOptions = $derived<RailOption<'ai'>[]>([
-		{ value: 'ai', label: m.video_editor_local_ai(), iconKind: 'theme', icon: 'sparkles' }
+		{ value: 'ai', label: m.video_editor_rail_assistant(), iconKind: 'theme', icon: 'sparkles' }
 	]);
 	const allOptions = $derived<RailOption<LeftRailGroup | 'ai'>[]>([
 		...railOptions,
@@ -87,7 +89,7 @@
 	const activeGroup = $derived(leftGroupForPanel(layout.leftPanel));
 	const heading = $derived(
 		activeGroup === 'ai'
-			? m.video_editor_local_ai()
+			? m.video_editor_rail_assistant()
 			: (railOptions.find((option) => option.value === activeGroup)?.label ??
 					m.video_editor_assets())
 	);
@@ -130,13 +132,14 @@
 			: null
 	);
 
-	function groupTabActive(tab: GroupTab): boolean {
-		if (tab.panel === 'media')
-			return layout.leftPanel === 'media' && layout.mediaPanelView === (tab.view ?? 'project');
-		return layout.leftPanel === tab.panel;
-	}
+	const groupTabKey = (tab: GroupTab): string => tab.view ?? tab.panel;
+	const activeGroupTab = $derived(
+		layout.leftPanel === 'media' ? layout.mediaPanelView : layout.leftPanel
+	);
 
-	function openGroupTab(tab: GroupTab): void {
+	function openGroupTab(key: string): void {
+		const tab = groupTabs.find((candidate) => groupTabKey(candidate) === key);
+		if (!tab) return;
 		if (tab.panel === 'media') layout.mediaPanelView = tab.view ?? 'project';
 		layout.openLeftPanel(tab.panel);
 	}
@@ -191,17 +194,6 @@
 	{/if}
 {/snippet}
 
-{#snippet agentDot(className: string)}
-	<span
-		class="absolute {className} size-1.5 rounded-full bg-[var(--video-editor-focus)] {agentStatus ===
-		'working'
-			? 'motion-safe:animate-pulse'
-			: ''}"
-		aria-hidden="true"
-		data-agent-dot
-	></span>
-{/snippet}
-
 <aside
 	id="video-editor-assets-panel"
 	class="relative h-auto min-h-0 w-full min-w-0 flex-1 flex-col border-b border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] lg:col-start-1 lg:row-start-1 {layout.leftFullColumn
@@ -250,7 +242,7 @@
 									</Button>
 								{/snippet}
 							</Tooltip.Trigger>
-							<Tooltip.Content side="right">{option.label}</Tooltip.Content>
+							<Tooltip.Content side={tooltipSide}>{option.label}</Tooltip.Content>
 						</Tooltip.Root>
 					{/each}
 				</div>
@@ -278,11 +270,10 @@
 										onkeydown={(event) => moveFocus(event, option.value, 'vertical')}
 									>
 										{@render railIcon(option)}
-										{#if agentStatus !== 'disconnected'}{@render agentDot('end-1 top-1')}{/if}
 									</Button>
 								{/snippet}
 							</Tooltip.Trigger>
-							<Tooltip.Content side="right">{option.label}</Tooltip.Content>
+							<Tooltip.Content side={tooltipSide}>{option.label}</Tooltip.Content>
 						</Tooltip.Root>
 					{/each}
 				</div>
@@ -351,41 +342,23 @@
 					>
 						{@render railIcon(option, 'size-3.5')}
 						{option.label}
-						{#if option.value === 'ai' && agentStatus !== 'disconnected'}
-							{@render agentDot('end-0.5 top-0.5')}
-						{/if}
 					</button>
 				{/each}
 			</div>
 			{#if groupTabs.length > 1}
-				<div
-					class="flex shrink-0 items-stretch gap-1 overflow-x-auto border-b border-[var(--video-editor-border)] px-2"
-					role="tablist"
-					aria-label={heading}
+				<EditorTabs
+					value={activeGroupTab}
+					onValueChange={openGroupTab}
+					class="shrink-0 border-b border-[var(--video-editor-border)]"
 				>
-					{#each groupTabs as tab (tab.label)}
-						<button
-							type="button"
-							class="relative flex min-h-8 shrink-0 items-center gap-1.5 px-2 text-xs {groupTabActive(
-								tab
-							)
-								? 'text-[var(--video-editor-text)]'
-								: 'text-[var(--video-editor-muted)]'} focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-							role="tab"
-							data-left-group-tab={tab.view ?? tab.panel}
-							aria-selected={groupTabActive(tab)}
-							onclick={() => openGroupTab(tab)}
-						>
-							{tab.label}
-							{#if groupTabActive(tab)}
-								<span
-									class="absolute inset-x-1 -bottom-px h-0.5 rounded-full bg-navigation-active"
-									aria-hidden="true"
-								></span>
-							{/if}
-						</button>
-					{/each}
-				</div>
+					<TabsList aria-label={heading}>
+						{#each groupTabs as tab (groupTabKey(tab))}
+							<TabsTrigger value={groupTabKey(tab)} data-left-group-tab={groupTabKey(tab)}>
+								{tab.label}
+							</TabsTrigger>
+						{/each}
+					</TabsList>
+				</EditorTabs>
 			{/if}
 			<div
 				id="video-editor-left-tool-panel"
@@ -541,19 +514,18 @@
 					{/await}
 				{/if}
 			</div>
-			<MediaTaskProgress />
 		</div>
 	</div>
 	{#if !layout.leftSidebarRail}
 		<PanelResizeHandle
 			edge="right"
-			value={layout.effectiveAssetBrowserWidth}
-			minimum={300}
-			maximum={layout.assetBrowserMaximum}
-			defaultValue={336}
-			label={m.video_editor_assets()}
-			onresize={(value) => (layout.assetBrowserWidth = value)}
-			oncommit={(value) => layout.persistPanelSize('assetBrowserWidth', value)}
+			value={layout.assetsPanelWidth}
+			minimum={layout.assetsPanelBounds.min}
+			maximum={layout.assetsPanelBounds.max}
+			defaultValue={layout.panelDefaults.assets}
+			label={m.video_editor_resize_media_panel()}
+			onresize={(value) => layout.resizePanel('assets', value)}
+			oncommit={(value) => layout.commitPanel('assets', value)}
 		/>
 	{/if}
 </aside>

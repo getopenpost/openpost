@@ -84,7 +84,7 @@
 	{#if voiceoverRecorder.status === 'idle' || voiceoverRecorder.status === 'requesting'}
 		<div
 			class="shrink-0 items-center gap-0.5 {voiceoverRecorder.status === 'idle'
-				? 'hidden @min-[800px]/program:flex'
+				? 'hidden @min-[520px]/program:flex'
 				: 'flex'}"
 			data-voiceover-control
 		>

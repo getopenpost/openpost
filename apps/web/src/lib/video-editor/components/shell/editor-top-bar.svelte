@@ -1,61 +1,39 @@
 <!--
-	Editor project bar: back link, project details, workspace tabs, save state,
-	history, the project menu and Export. Menu entries run editor commands by id;
-	the export dialog loads on first use.
+	Editor header: back, the project title as the project menu, one status
+	chip, Undo, Redo and Export. Menu entries run editor commands by id, so a
+	disabled entry shows the command's reason. The export dialog loads on
+	first use.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
-	import EditorTitleInput from '$lib/components/editor-title-input.svelte';
 	import EditorHeader from '$lib/components/editor-header.svelte';
-	import SaveIndicator from '$lib/components/save-indicator.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Popover from '$lib/components/ui/popover';
 	import { ThemeIcon } from '$lib/themes/icons';
-	import EditorWorkspaceTabs from '$lib/components/editor-workspace-tabs.svelte';
+	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
 	import { showToast } from '$lib/toast';
 	import { toUserMessage } from '$lib/video-editor/errors';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { mediaRecovery } from '$lib/video-editor/media/media-recovery.svelte';
-	import { formatMediaDuration } from '$lib/video-editor/media/library-view';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
 	import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { editorWorkspace } from '$lib/video-editor/workspaces/editor-workspace.svelte';
+	import { LAYOUT_PRESETS, type LayoutPreset } from '$lib/video-editor/shell/panel-sizing';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import RenderQueueController from '../render-queue-controller.svelte';
-	import RenderQueuePanel from '../render-queue-panel.svelte';
-
-	let {
-		agentStatus
-	}: {
-		agentStatus: 'connected' | 'disconnected' | 'working';
-	} = $props();
+	import EditorStatusChip from './editor-status-chip.svelte';
 
 	const shell = getEditorShell();
 	const { layout, dialogs } = shell;
 	const project = $derived(shell.env.project);
 	const renderProject = $derived(shell.renderTarget);
 	const loadExportDialog = () => import('../export-dialog.svelte');
-
-	const projectSummary = $derived.by(() => {
-		if (!renderProject) return '';
-		return m.video_editor_project_summary({
-			width: renderProject.metadata.width,
-			height: renderProject.metadata.height,
-			fps: renderProject.metadata.fps,
-			duration: formatMediaDuration(
-				sequenceStore.activeDurationInFrames / renderProject.metadata.fps
-			),
-			clips: timelineStore.items.length,
-			media: mediaPool.mediaList.length,
-			issues: mediaRecovery.issueCount
-		});
-	});
+	const presetLabels = {
+		balanced: m.video_editor_layout_preset_balanced,
+		preview: m.video_editor_layout_preset_preview,
+		timeline: m.video_editor_layout_preset_timeline
+	} satisfies Record<LayoutPreset, () => string>;
 
 	let exportDialog = $state<{ openExportDialog(): void }>();
 	let handledExportRequest = 0;
@@ -67,7 +45,57 @@
 		handledExportRequest = request;
 		untrack(() => dialog.openExportDialog());
 	});
+
+	// Inline rename -----------------------------------------------------------------
+
+	let titleTrigger = $state<HTMLButtonElement | null>(null);
+
+	/** Starts the inline name field from the current name, selected. */
+	function startRename(node: HTMLInputElement): void {
+		node.value = project?.name ?? '';
+		// The closing menu restores focus first; take it back on the next frame.
+		requestAnimationFrame(() => {
+			node.focus();
+			node.select();
+		});
+	}
+
+	function finishRename(input: HTMLInputElement, commit: boolean): void {
+		if (!shell.renaming) return;
+		const name = input.value.trim();
+		if (commit && name && name !== project?.name) editorSession.renameProject(name);
+		shell.renaming = false;
+		requestAnimationFrame(() => titleTrigger?.focus());
+	}
+
+	// Commands ---------------------------------------------------------------------
+
+	function enabled(id: string): true | string {
+		const command = editorCommands.get(id);
+		if (!command) return m.video_editor_command_reason_unavailable();
+		return command.enabled?.({ source: 'menu' }, {}) ?? true;
+	}
+
+	function shortcut(id: EditorShortcutId): string {
+		const binding = keyboardShortcuts.bindings[id];
+		return binding ? formatShortcutBinding(binding) : '';
+	}
 </script>
+
+{#snippet commandItem(id: string, label: string, shortcutId?: EditorShortcutId)}
+	{@const state = enabled(id)}
+	<DropdownMenu.Item
+		disabled={state !== true}
+		title={state === true ? undefined : state}
+		data-command={id}
+		onSelect={() => shell.run(id)}
+	>
+		<span class="min-w-0 flex-1 truncate">{label}</span>
+		{#if shortcutId && shortcut(shortcutId)}
+			<DropdownMenu.Shortcut>{shortcut(shortcutId)}</DropdownMenu.Shortcut>
+		{/if}
+	</DropdownMenu.Item>
+{/snippet}
 
 <EditorHeader>
 	{#snippet identity()}
@@ -78,121 +106,131 @@
 		>
 			<ThemeIcon role="chevron-left" class="size-5" />
 		</a>
-		{#if project}
-			<Popover.Root>
-				<Popover.Trigger>
+		{#if project && shell.renaming}
+			<input
+				use:startRename
+				class="h-8 w-56 min-w-0 rounded-md border border-[var(--video-editor-border)] bg-transparent px-2 text-sm font-medium text-[var(--video-editor-text)] outline-none focus-visible:border-[var(--video-editor-focus)]"
+				aria-label={m.video_editor_project_name()}
+				dir="auto"
+				onkeydown={(event) => {
+					if (event.key === 'Enter') {
+						// Keep Enter from activating the title button that replaces the field.
+						event.preventDefault();
+						finishRename(event.currentTarget, true);
+					} else if (event.key === 'Escape') {
+						event.preventDefault();
+						event.stopPropagation();
+						finishRename(event.currentTarget, false);
+					}
+				}}
+				onblur={(event) => finishRename(event.currentTarget, true)}
+			/>
+		{:else if project}
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
 						<Button
 							{...props}
+							bind:ref={titleTrigger}
 							variant="ghost"
 							size="sm"
-							class="hidden h-8 max-w-16 min-w-0 truncate px-2 text-sm font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control)] md:inline-flex md:max-w-48"
-							title={m.video_editor_project_details()}
-							data-project-details
+							class="h-8 max-w-64 min-w-0 gap-1 px-2 text-sm font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control)]"
+							aria-label={`${m.video_editor_project_menu()}: ${project.name}`}
+							data-project-menu
 						>
-							{project.name}
+							<span class="truncate" dir="auto">{project.name}</span>
+							<ThemeIcon role="chevron-down" class="size-3.5 shrink-0 opacity-70" />
 						</Button>
 					{/snippet}
-				</Popover.Trigger>
-				<Popover.Content side="bottom" align="start" class="video-editor-theme w-64">
-					<EditorTitleInput
-						value={project.name}
-						ariaLabel={m.video_editor_project_name()}
-						class="mb-2 w-full"
-						onchange={(value) => editorSession.renameProject(value)}
-					/>
-					{#if projectSummary}
-						<p
-							class="text-xs leading-relaxed text-[var(--video-editor-text)] tabular-nums"
-							data-project-summary
-							title={projectSummary}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content class="video-editor-theme w-64" align="start">
+					{@render commandItem('project.rename', m.common_rename())}
+					{@render commandItem('project.settings', m.video_editor_menu_project_settings())}
+					{@render commandItem('project.history', m.video_editor_history())}
+					{@render commandItem('project.duplicate', m.video_editor_menu_duplicate())}
+					{@render commandItem('project.exportFile', m.video_editor_menu_export_file())}
+					{@render commandItem('project.sendToOpenPost', m.video_editor_send_to_openpost())}
+					{@render commandItem('speech.cleanup', m.recording_cleanup_action())}
+					<DropdownMenu.Separator />
+					<DropdownMenu.Group>
+						<DropdownMenu.GroupHeading>{m.video_editor_menu_view()}</DropdownMenu.GroupHeading>
+						<DropdownMenu.CheckboxItem
+							checked={editorWorkspace.current === 'color'}
+							onCheckedChange={(checked) =>
+								shell.run(checked ? 'workspace.color' : 'workspace.edit')}
 						>
-							{projectSummary}
-						</p>
-					{/if}
-				</Popover.Content>
-			</Popover.Root>
+							<span class="flex-1">{m.video_editor_menu_color_page()}</span>
+							<DropdownMenu.Shortcut>{shortcut('WORKSPACE_COLOR')}</DropdownMenu.Shortcut>
+						</DropdownMenu.CheckboxItem>
+						<DropdownMenu.CheckboxItem
+							checked={editorWorkspace.current === 'motion'}
+							onCheckedChange={(checked) =>
+								shell.run(checked ? 'workspace.motion' : 'workspace.edit')}
+						>
+							<span class="flex-1">{m.video_editor_menu_motion_page()}</span>
+							<DropdownMenu.Shortcut>{shortcut('WORKSPACE_MOTION')}</DropdownMenu.Shortcut>
+						</DropdownMenu.CheckboxItem>
+						<DropdownMenu.CheckboxItem
+							checked={layout.leftSidebarFullColumn}
+							onCheckedChange={() => shell.run('view.expandLeftColumn')}
+						>
+							{m.video_editor_menu_media_full_height()}
+						</DropdownMenu.CheckboxItem>
+						<DropdownMenu.CheckboxItem
+							checked={layout.rightSidebarFullColumn}
+							onCheckedChange={() => shell.run('view.expandRightColumn')}
+						>
+							{m.video_editor_menu_inspector_full_height()}
+						</DropdownMenu.CheckboxItem>
+						<DropdownMenu.Sub>
+							<DropdownMenu.SubTrigger
+								>{m.video_editor_menu_layout_presets()}</DropdownMenu.SubTrigger
+							>
+							<DropdownMenu.SubContent class="video-editor-theme w-48">
+								<DropdownMenu.RadioGroup
+									value={layout.activePreset ?? ''}
+									onValueChange={(preset) => shell.run('view.layoutPreset', { preset })}
+								>
+									{#each LAYOUT_PRESETS as preset (preset)}
+										<DropdownMenu.RadioItem value={preset}
+											>{presetLabels[preset]()}</DropdownMenu.RadioItem
+										>
+									{/each}
+								</DropdownMenu.RadioGroup>
+							</DropdownMenu.SubContent>
+						</DropdownMenu.Sub>
+						{@render commandItem('view.resetLayout', m.video_editor_menu_reset_layout())}
+					</DropdownMenu.Group>
+					<DropdownMenu.Separator />
+					{@render commandItem(
+						'editor.shortcuts',
+						m.video_editor_menu_keyboard_shortcuts(),
+						'SHOW_SHORTCUTS'
+					)}
+					{@render commandItem('editor.settings', m.video_editor_settings_title(), 'OPEN_SETTINGS')}
+					{@render commandItem('editor.feedback', m.feedback_open())}
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+		{/if}
+		{#if project}
+			<EditorStatusChip />
 		{/if}
 	{/snippet}
 	{#snippet workspaces()}
-		<div>
-			<EditorWorkspaceTabs
-				value={editorWorkspace.current}
-				options={[
-					{
-						id: 'edit',
-						label: m.video_editor_workspace_edit(),
-						emblem: { kind: 'protected', role: 'editor-cut' }
-					},
-					{
-						id: 'color',
-						label: m.video_editor_workspace_color(),
-						emblem: { kind: 'theme', role: 'appearance' }
-					},
-					{
-						id: 'motion',
-						label: m.video_editor_workspace_motion(),
-						emblem: { kind: 'protected', role: 'editor-layers' }
-					}
-				]}
-				ariaLabel={m.video_editor_workspaces()}
-				idPrefix="editor-workspace-tab"
-				panelId="editor-workspace-panel"
-				onvaluechange={(workspace) => shell.run(`workspace.${workspace}`)}
-			/>
-		</div>
+		{#if editorWorkspace.current !== 'edit'}
+			<Button
+				variant="outline"
+				size="sm"
+				class="h-7 gap-1.5 px-2.5 text-xs"
+				title={`${m.video_editor_back_to_edit()} (Esc)`}
+				onclick={() => shell.run('workspace.edit')}
+			>
+				<ThemeIcon role="arrow-left" class="size-3.5" />
+				{m.video_editor_back_to_edit()}
+			</Button>
+		{/if}
 	{/snippet}
 	{#snippet actions()}
-		<Button
-			variant="outline"
-			size="sm"
-			class="hidden size-8 xl:inline-flex 2xl:w-auto 2xl:px-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-			aria-label={m.recording_cleanup_action()}
-			title={m.recording_cleanup_action()}
-			disabled={dialogs.speechCleanupItemIds.length === 0}
-			onclick={() => shell.run('speech.cleanup')}
-		>
-			<ThemeIcon role="sparkles" class="size-3.5" />
-			<span class="hidden 2xl:inline">{m.recording_cleanup_action()}</span>
-		</Button>
-		{#if agentStatus !== 'disconnected'}
-			<span class="sr-only" role="status"
-				>{agentStatus === 'working'
-					? m.editor_agent_status_working()
-					: m.editor_agent_status_connected()}</span
-			>
-		{/if}
-		{#if editorSession.saveError}
-			<Button
-				type="button"
-				variant="ghost"
-				size="icon-xs"
-				class="h-7 text-destructive hover:text-destructive lg:w-auto lg:px-2"
-				aria-label={editorSession.saveConflict
-					? m.video_editor_conflict_title()
-					: `${m.video_editor_save_failed()}. ${m.common_retry()}`}
-				title={editorSession.saveError}
-				onclick={() =>
-					editorSession.saveConflict ? dialogs.openHistory() : void shell.retrySave()}
-			>
-				<ThemeIcon role="refresh" class="size-3.5" />
-				<span class="hidden lg:inline">
-					{editorSession.saveConflict
-						? m.video_editor_conflict_title()
-						: `${m.video_editor_save_failed()}. ${m.common_retry()}`}
-				</span>
-			</Button>
-		{:else}
-			<SaveIndicator
-				saving={editorSession.saving}
-				saved={Boolean(project && !timelineStore.isDirty && !editorSession.projectDirty)}
-				savingLabel={m.video_editor_saving()}
-				savedLabel={shell.env.cloudStorage
-					? m.video_editor_saved_cloud()
-					: m.image_editor_public_saved_device()}
-				class="max-sm:px-0"
-			/>
-		{/if}
 		<Button
 			type="button"
 			variant="ghost"
@@ -200,7 +238,7 @@
 			class="hidden sm:inline-flex"
 			disabled={!commandHistory.canUndo}
 			aria-label={m.video_editor_undo()}
-			title={m.video_editor_undo()}
+			title={`${m.video_editor_undo()} (${shortcut('UNDO')})`}
 			onclick={() => shell.run('history.undo')}
 		>
 			<ThemeIcon role="undo" />
@@ -212,18 +250,11 @@
 			class="hidden sm:inline-flex"
 			disabled={!commandHistory.canRedo}
 			aria-label={m.video_editor_redo()}
-			title={m.video_editor_redo()}
+			title={`${m.video_editor_redo()} (${shortcut('REDO')})`}
 			onclick={() => shell.run('history.redo')}
 		>
 			<ThemeIcon role="redo" />
 		</Button>
-		{#if project}
-			<div class="hidden 2xl:block">
-				{#await import('../preview-diagnostics-panel.svelte') then { default: PreviewDiagnosticsPanel }}
-					<PreviewDiagnosticsPanel />
-				{/await}
-			</div>
-		{/if}
 		{#if renderProject}
 			{#key renderProject.id}
 				<RenderQueueController
@@ -233,149 +264,27 @@
 				/>
 			{/key}
 		{/if}
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger>
-				{#snippet child({ props })}
-					<Button
-						{...props}
-						type="button"
-						disabled={!project}
-						variant="ghost"
-						size="icon-xs"
-						aria-label={m.image_editor_more_actions()}
-					>
-						<ThemeIcon role="more-horizontal" />
-					</Button>
-				{/snippet}
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content class="video-editor-theme w-52" align="end">
-				<EditorTitleInput
-					value={project?.name ?? ''}
-					ariaLabel={m.video_editor_project_name()}
-					class="mb-1 w-full"
-					disabled={!project}
-					onchange={(value) => editorSession.renameProject(value)}
-					onkeydown={(event) => {
-						if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation();
-					}}
-				/>
-				<DropdownMenu.Item onclick={() => shell.run('project.save')}
-					>{m.common_save()}</DropdownMenu.Item
-				>
-				<DropdownMenu.Item
-					disabled={!commandHistory.canUndo}
-					onSelect={() => shell.run('history.undo')}
-				>
-					{m.video_editor_undo()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					disabled={!commandHistory.canRedo}
-					onSelect={() => shell.run('history.redo')}
-				>
-					{m.video_editor_redo()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item onclick={() => shell.run('editor.feedback')}>
-					{m.feedback_open()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					disabled={dialogs.speechCleanupItemIds.length === 0}
-					onclick={() => shell.run('speech.cleanup')}
-				>
-					{m.recording_cleanup_action()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item onclick={() => shell.run('text.add')}>
-					{m.video_editor_add_text()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={() => shell.run('adjustment.add')}>
-					{m.video_editor_add_adjustment_layer()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Separator />
-				<DropdownMenu.Label>{m.video_editor_sequences()}</DropdownMenu.Label>
-				<DropdownMenu.Item onclick={() => shell.run('sequence.create')}>
-					{m.video_editor_new_sequence()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					disabled={!sequenceStore.activeSequence}
-					onclick={() => shell.run('sequence.duplicate')}
-				>
-					{m.video_editor_sequence_duplicate()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Separator />
-				<DropdownMenu.Label>{m.image_editor_view()}</DropdownMenu.Label>
-				<DropdownMenu.Item
-					data-layout-toggle="expand-column-left"
-					onclick={() => shell.run('view.expandLeftColumn')}
-				>
-					{layout.leftSidebarFullColumn
-						? m.video_editor_restore_panel_layout()
-						: m.video_editor_expand_assets_column()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					data-layout-toggle="expand-column-right"
-					onclick={() => shell.run('view.expandRightColumn')}
-				>
-					{layout.rightSidebarFullColumn
-						? m.video_editor_restore_panel_layout()
-						: m.video_editor_expand_tools_column()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={() => shell.run('workspace.edit')}>
-					{m.video_editor_workspace_edit()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={() => shell.run('workspace.color')}>
-					{m.video_editor_workspace_color()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={() => shell.run('workspace.motion')}>
-					{m.video_editor_workspace_motion()}
-				</DropdownMenu.Item>
-				{#if shell.env.cloudStorage}
-					<DropdownMenu.Item onclick={() => shell.run('project.history')}>
-						{m.video_editor_history()}
-					</DropdownMenu.Item>
-				{/if}
-				<DropdownMenu.Item disabled={!project} onclick={() => shell.run('project.export')}>
-					{m.common_export()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					disabled={shell.sending ||
-						timelineStore.items.length === 0 ||
-						!workspaceCtx.currentWorkspace}
-					onclick={() => shell.run('project.sendToOpenPost')}
-				>
-					{m.video_editor_send_to_openpost()}
-				</DropdownMenu.Item>
-				{#if shell.sentExport}
-					<DropdownMenu.Separator />
-					<DropdownMenu.Item
-						onclick={() => shell.sentExport && void goto(shell.sentExport.composerHref)}
-					>
-						{m.video_editor_open_composer()}
-					</DropdownMenu.Item>
-				{/if}
-				<DropdownMenu.Separator />
-				<DropdownMenu.Label>{m.image_editor_help()}</DropdownMenu.Label>
-				<DropdownMenu.Item onclick={() => shell.run('editor.settings')}>
-					{m.video_editor_settings_title()}
-				</DropdownMenu.Item>
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
-		{#if project}
-			<RenderQueuePanel projectId={project.id} compactTrigger />
-		{/if}
-		<Button
-			size="sm"
-			variant="default"
-			class="size-8 px-0 sm:h-8 sm:w-auto sm:min-w-0 sm:px-2.5 [@media(pointer:coarse)]:size-9"
-			disabled={!project}
-			aria-label={m.common_export()}
-			onpointerenter={() => void loadExportDialog()}
-			onfocus={() => void loadExportDialog()}
-			onclick={() => shell.run('project.export')}
-		>
-			<ThemeIcon role="download" />
-			<span class="hidden sm:inline">{m.common_export()}</span>
-		</Button>
+		<!--
+			Export slot: the one filled header action. The export agent's Export
+			button (badge plus previous exports popover) replaces this button and
+			keeps calling the `project.export` command.
+		-->
+		<div class="ms-1 flex items-center" data-export-slot>
+			<Button
+				size="sm"
+				variant="default"
+				class="size-8 px-0 sm:h-8 sm:w-auto sm:min-w-0 sm:px-2.5 [@media(pointer:coarse)]:size-9"
+				disabled={!project}
+				aria-label={m.common_export()}
+				title={`${m.common_export()} (${shortcut('EXPORT')})`}
+				onpointerenter={() => void loadExportDialog()}
+				onfocus={() => void loadExportDialog()}
+				onclick={() => shell.run('project.export')}
+			>
+				<ThemeIcon role="download" />
+				<span class="hidden sm:inline">{m.common_export()}</span>
+			</Button>
+		</div>
 		{#if dialogs.loaded('export')}
 			{#await loadExportDialog() then { default: ExportDialog }}
 				<ExportDialog

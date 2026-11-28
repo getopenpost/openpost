@@ -16,15 +16,7 @@ const GRAPHIC_SHAPE_SYMBOLS = new Set([
   "shapeSlotKind",
   "tool_shape",
   "updateVisualShapeStyle",
-  "video_editor_add_shape",
-  "video_editor_shape_arrow",
-  "video_editor_shape_click_pulse",
-  "video_editor_shape_ellipse",
-  "video_editor_shape_highlight",
   "video_editor_shape_kind",
-  "video_editor_shape_progress",
-  "video_editor_shape_rectangle",
-  "video_editor_shape_redaction",
 ]);
 
 function containsForbiddenSymbolName(name: string): boolean {

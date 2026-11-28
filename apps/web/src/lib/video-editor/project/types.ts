@@ -730,6 +730,10 @@ export interface TimelineItem
 	sourceEnd?: number;
 	sourceDuration?: number;
 	sourceFps?: number;
+	/** Which of the source file's audio streams this clip plays; absent means the primary one. */
+	audioStreamIndex?: number;
+	/** Which of the source file's video streams this clip shows; absent means the primary one. */
+	videoStreamIndex?: number;
 	speed?: number;
 	/** Source-anchored speed curve shared by preview, audio, transcript edits, and export. */
 	speedRamp?: SpeedRampPoint[];
@@ -1007,6 +1011,8 @@ export interface Project {
 	schemaFamily?: 'openpost';
 	thumbnailId?: string;
 	metadata: ProjectResolution;
+	/** Splits and trims of video clips snap to source keyframes, so exports can copy packets. */
+	snapCutsToKeyframes?: boolean;
 	timeline?: ProjectTimeline;
 	/** Saved animation recipes that travel with this project document. */
 	animationPresets?: AnimationPreset[];

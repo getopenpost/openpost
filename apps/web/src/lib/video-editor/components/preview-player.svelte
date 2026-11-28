@@ -1401,7 +1401,12 @@
 	}
 
 	function setCanvasContextOpen(open: boolean): void {
-		canvasContextOpen = open && canvasContextLayers.length > 0;
+		canvasContextOpen = open && timelineStore.items.length > 0;
+	}
+
+	function runFrameCommand(id: string, args: Record<string, string> = {}): void {
+		canvasContextOpen = false;
+		void editorCommands.invoke(id, args);
 	}
 
 	function selectCanvasContextLayer(itemId: string): void {
@@ -1684,6 +1689,18 @@
 					{/if}
 				</ContextMenu.Item>
 			{/each}
+			{#if canvasContextLayers.length > 0}
+				<ContextMenu.Separator />
+			{/if}
+			<ContextMenu.Item onclick={() => runFrameCommand('preview.saveFrame', { format: 'png' })}>
+				{m.video_editor_save_frame_png()}
+			</ContextMenu.Item>
+			<ContextMenu.Item onclick={() => runFrameCommand('preview.saveFrame', { format: 'jpeg' })}>
+				{m.video_editor_save_frame_jpeg()}
+			</ContextMenu.Item>
+			<ContextMenu.Item onclick={() => runFrameCommand('preview.copyFrame')}>
+				{m.video_editor_copy_frame()}
+			</ContextMenu.Item>
 		</ContextMenu.Content>
 	</ContextMenu.Root>
 	{#each activeAudioItems as item (item.id)}

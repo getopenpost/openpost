@@ -113,6 +113,12 @@
 	{/await}
 {/if}
 
+{#if dialogs.loaded('findClips')}
+	{#await import('../find-clips-sheet.svelte') then { default: FindClipsSheet }}
+		<FindClipsSheet media={dialogs.findClipsMedia} bind:open={dialogs.findClipsOpen} />
+	{/await}
+{/if}
+
 {#if dialogs.loaded('unsupportedAudio')}
 	{#await import('../unsupported-audio-import-dialog.svelte') then { default: UnsupportedAudioImportDialog }}
 		<UnsupportedAudioImportDialog

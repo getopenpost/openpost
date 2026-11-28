@@ -577,6 +577,9 @@
 					</DropdownMenu.Item>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
+			<Button href="/video-editor/new?preset=quick-trim" variant="outline">
+				{m.video_editor_quick_trim_title()}
+			</Button>
 			<Button onclick={() => openNewVideo(null)}>
 				<ThemeIcon role="add" class="size-4" />
 				{m.video_editor_new_video()}

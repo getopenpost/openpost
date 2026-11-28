@@ -1,7 +1,7 @@
 <!--
 	Inspector header for a clip selection: type icon, editable name, the
 	enable switch, and one overflow menu (copy and paste attributes, reset all,
-	save as style, delete).
+	save as style, template fields inside a nested sequence, delete).
 -->
 <script lang="ts">
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -19,6 +19,16 @@
 	import { hasCopiedItemAttributes } from '$lib/video-editor/timeline/actions/item-attributes';
 	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
 	import { targetsLocked } from '$lib/video-editor/inspector/inspector-gestures';
+	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+	import {
+		getCompositionControlCandidates,
+		type CompositionControlCandidate
+	} from '$lib/video-editor/sequences/composition-controls';
+	import {
+		addCompositionControl,
+		removeCompositionControl
+	} from '$lib/video-editor/sequences/composition-control-actions';
+	import { defaultTemplateFieldName, templateFieldPropertyLabel } from './template-field-labels';
 
 	let {
 		items,
@@ -70,6 +80,33 @@
 	});
 
 	const ids = $derived(items.map((item) => item.id));
+
+	// Inside a nested sequence, a layer's text and colors can become template
+	// fields that each instance of the sequence overrides.
+	const nestedSequence = $derived(sequenceStore.activeSequence);
+	const templateCandidates = $derived(
+		nestedSequence && !multiple ? getCompositionControlCandidates([primary]) : []
+	);
+	const exposedFields = $derived(
+		new Map(
+			(nestedSequence?.compositionControls?.controls ?? [])
+				.filter((control) => control.targetItemId === primary.id)
+				.map((control) => [control.property, control.id])
+		)
+	);
+
+	function toggleTemplateField(candidate: CompositionControlCandidate, expose: boolean): void {
+		if (!nestedSequence) return;
+		const existing = exposedFields.get(candidate.property);
+		const changed = expose
+			? !existing &&
+				addCompositionControl(nestedSequence.id, {
+					...candidate,
+					name: defaultTemplateFieldName(candidate)
+				}) !== null
+			: existing !== undefined && removeCompositionControl(nestedSequence.id, existing);
+		if (changed) onedit();
+	}
 
 	/** Header actions run through the command registry (undo, notices and autosave). */
 	function run(id: string, args: EditorCommandArguments): void {
@@ -208,6 +245,23 @@
 			<DropdownMenu.Item disabled={!canSaveStyle || saving} onclick={() => void saveStyle()}>
 				{m.video_editor_inspector_save_style()}
 			</DropdownMenu.Item>
+			{#if templateCandidates.length > 0}
+				<DropdownMenu.Sub>
+					<DropdownMenu.SubTrigger disabled={locked}>
+						{m.video_editor_template_field_menu()}
+					</DropdownMenu.SubTrigger>
+					<DropdownMenu.SubContent class="video-editor-theme w-48">
+						{#each templateCandidates as candidate (candidate.property)}
+							<DropdownMenu.CheckboxItem
+								checked={exposedFields.has(candidate.property)}
+								onCheckedChange={(checked) => toggleTemplateField(candidate, checked)}
+							>
+								{templateFieldPropertyLabel(candidate.property)}
+							</DropdownMenu.CheckboxItem>
+						{/each}
+					</DropdownMenu.SubContent>
+				</DropdownMenu.Sub>
+			{/if}
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item
 				variant="destructive"

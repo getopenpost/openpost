@@ -35,7 +35,10 @@
 		if (editorSelection.itemIds.length > 1)
 			return m.video_editor_items_selected({ count: editorSelection.itemIds.length });
 		if (item) return item.label.trim() || m.video_editor_clip();
-		return shell.env.project?.name.trim() || m.video_editor_shortcuts_section_project();
+		return (
+			sequenceStore.activeSequence?.name ??
+			(shell.env.project?.name.trim() || m.video_editor_shortcuts_section_project())
+		);
 	});
 </script>
 

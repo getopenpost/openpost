@@ -21,6 +21,7 @@
 		tooltip,
 		disabled = false,
 		modified = false,
+		overridden = false,
 		resetLabel,
 		affordances = true,
 		labelAttachment,
@@ -38,6 +39,11 @@
 		disabled?: boolean;
 		/** Shows the reset arrow; pass true when the value differs from its default. */
 		modified?: boolean;
+		/**
+		 * Marks a per-instance override (a template field changed on one nested
+		 * sequence instance) with an accent dot before the label.
+		 */
+		overridden?: boolean;
 		resetLabel?: string;
 		/** Reserve the keyframe and reset slots (false puts the control at the edge). */
 		affordances?: boolean;
@@ -71,7 +77,11 @@
 			labelAttachment && !disabled && 'cursor-ew-resize touch-none select-none'
 		)}
 		title={tooltip ?? label}
-		{@attach labelAttachment}>{label}</span
+		{@attach labelAttachment}
+		>{#if overridden}<span
+				class="me-1 inline-block size-1.5 rounded-full bg-[var(--video-editor-accent)] align-middle"
+				aria-hidden="true"
+			></span><span class="sr-only">{m.editor_control_overridden()}</span>{/if}{label}</span
 	>
 	<!-- The control and its affordances wrap under the label together. -->
 	<div

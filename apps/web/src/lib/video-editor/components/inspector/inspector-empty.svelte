@@ -1,4 +1,7 @@
-<!-- Nothing selected: what this project is, and the one change people make here (its format). -->
+<!--
+	Nothing selected: what this sequence is, the one change people make here (its
+	format) and, inside a nested sequence, its template fields.
+-->
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
 	import { m } from '$lib/paraglide/messages';
@@ -81,4 +84,11 @@
 			onclick={() => (changingFormat = true)}>{m.video_editor_inspector_change_format()}</Button
 		>
 	</section>
+	{#if sequenceStore.activeSequenceId}
+		<div class="-mx-2 mt-2">
+			{#await import('./template-fields-section.svelte') then { default: TemplateFieldsSection }}
+				<TemplateFieldsSection {onedit} />
+			{/await}
+		</div>
+	{/if}
 {/if}

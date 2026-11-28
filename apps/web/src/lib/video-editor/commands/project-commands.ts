@@ -199,7 +199,7 @@ const placeTemplateCommand = defineEditorCommand({
 
 const setTemplateFieldsCommand = defineEditorCommand({
 	id: 'template.setFields',
-	label: m.video_editor_motion_overrides_title,
+	label: m.video_editor_template_fields,
 	scope: 'timeline',
 	description:
 		"Set template field values on an inserted template item, keyed by field name or control id. Pass reset: true to restore every field to the template's own value first.",

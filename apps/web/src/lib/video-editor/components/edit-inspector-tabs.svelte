@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { EditorTabs } from '$lib/components/editor-density';
+	import { List as TabsList, Trigger as TabsTrigger } from '$lib/components/ui/tabs';
 	import { m } from '$lib/paraglide/messages';
 	import type { EditInspectorTab } from './edit-inspector-tabs';
 
@@ -25,51 +27,22 @@
 		}
 	}
 
-	function select(tab: EditInspectorTab): void {
+	function select(next: string): void {
+		const tab = tabs.find((candidate) => candidate === next);
+		if (!tab || tab === value) return;
 		value = tab;
 		onchange(tab);
 	}
-
-	function moveFocus(
-		event: KeyboardEvent & { currentTarget: HTMLButtonElement },
-		current: EditInspectorTab
-	): void {
-		const currentIndex = tabs.indexOf(current);
-		let nextIndex: number | null = null;
-		if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
-		if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
-		if (event.key === 'Home') nextIndex = 0;
-		if (event.key === 'End') nextIndex = tabs.length - 1;
-		if (nextIndex === null) return;
-
-		const next = tabs[nextIndex];
-		if (!next) return;
-		event.preventDefault();
-		const tablist = event.currentTarget.parentElement;
-		select(next);
-		requestAnimationFrame(() => {
-			tablist?.querySelector<HTMLButtonElement>(`[data-edit-inspector-tab="${next}"]`)?.focus();
-		});
-	}
 </script>
 
-<div
-	class="flex shrink-0 gap-1 overflow-x-auto border-t border-b border-border bg-card px-2 py-1"
-	role="tablist"
-	aria-label={m.video_editor_inspector()}
+<EditorTabs
+	{value}
+	onValueChange={select}
+	class="shrink-0 border-t border-[var(--video-editor-border)]"
 >
-	{#each tabs as tab (tab)}
-		<button
-			type="button"
-			role="tab"
-			tabindex={value === tab ? 0 : -1}
-			data-edit-inspector-tab={tab}
-			aria-selected={value === tab}
-			class="min-h-11 shrink-0 rounded px-2.5 text-xs text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring aria-selected:bg-selection aria-selected:text-selection-foreground lg:min-h-[25px] [@media(pointer:coarse)]:min-h-11"
-			onclick={() => select(tab)}
-			onkeydown={(event) => moveFocus(event, tab)}
-		>
-			{label(tab)}
-		</button>
-	{/each}
-</div>
+	<TabsList aria-label={m.video_editor_inspector()}>
+		{#each tabs as tab (tab)}
+			<TabsTrigger value={tab} data-edit-inspector-tab={tab}>{label(tab)}</TabsTrigger>
+		{/each}
+	</TabsList>
+</EditorTabs>

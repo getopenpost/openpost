@@ -14,16 +14,24 @@
 		property,
 		label,
 		onedit
-	}: { items: TimelineItem[]; property: KeyframeProperty; label: string; onedit: () => void } =
-		$props();
-	const keys = $derived(items.map((item) => editorKeyframes(item, property)));
+	}: {
+		items: TimelineItem[];
+		/** One property, or several keyed together as one value (Position X and Y). */
+		property: KeyframeProperty | KeyframeProperty[];
+		label: string;
+		onedit: () => void;
+	} = $props();
+	const properties = $derived(Array.isArray(property) ? property : [property]);
+	const keys = $derived(items.map((item) => properties.map((name) => editorKeyframes(item, name))));
 	const atPlayhead = $derived(
 		items.length > 0 &&
 			items.every((item, index) =>
-				keys[index].some((key) => key.frame === timelineStore.currentFrame - item.from)
+				keys[index].every((track) =>
+					track.some((key) => key.frame === timelineStore.currentFrame - item.from)
+				)
 			)
 	);
-	const animated = $derived(keys.some((track) => track.length > 0));
+	const animated = $derived(keys.some((tracks) => tracks.some((track) => track.length > 0)));
 	const editable = $derived(
 		items.length > 0 && items.every((item) => canSetKeyframeAt(item.id, timelineStore.currentFrame))
 	);
@@ -40,18 +48,20 @@
 		executeAtomic('TOGGLE_PROPERTY_KEYFRAME', () => {
 			for (const item of items) {
 				const frame = timelineStore.currentFrame - item.from;
-				changed =
-					(remove
-						? removeKeyframe(item.id, property, frame)
-						: setKeyframe(
-								item.id,
-								property,
-								frame,
-								keyframeValueAt(item, property, timelineStore.currentFrame, {
-									width: sequenceStore.activeWidth,
-									height: sequenceStore.activeHeight
-								})
-							)) || changed;
+				for (const name of properties) {
+					changed =
+						(remove
+							? removeKeyframe(item.id, name, frame)
+							: setKeyframe(
+									item.id,
+									name,
+									frame,
+									keyframeValueAt(item, name, timelineStore.currentFrame, {
+										width: sequenceStore.activeWidth,
+										height: sequenceStore.activeHeight
+									})
+								)) || changed;
+				}
 			}
 		});
 		if (changed) onedit();

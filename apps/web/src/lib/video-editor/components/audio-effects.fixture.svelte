@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 	import AudioEffectsPanel from './audio-effects-panel.svelte';
-	let { focusAfterOrder = false }: { focusAfterOrder?: boolean } = $props();
+	let {
+		focusAfterOrder = false,
+		onedit = () => {}
+	}: { focusAfterOrder?: boolean; onedit?: () => void } = $props();
 	let elsewhere = $state<HTMLButtonElement>();
 	let previousOrder: string | undefined;
 	const item = $derived(timelineStore.itemById.get('audio'));
@@ -13,5 +16,5 @@
 	});
 </script>
 
-{#if item}<AudioEffectsPanel {item} open />{/if}
+{#if item}<AudioEffectsPanel {item} defaultOpen {onedit} />{/if}
 <button bind:this={elsewhere} type="button">Elsewhere</button>

@@ -176,6 +176,7 @@
 		createTrackPushGesturePlan,
 		resolveTrackPush,
 		trackPushGapBefore,
+		trackPushGapsByItemId,
 		type TrackPushGesturePlan
 	} from '$lib/video-editor/timeline/track-push';
 	import {
@@ -261,7 +262,7 @@
 	import {
 		canLinkSelection,
 		expandSelectionWithLinkedItems,
-		getLinkedSyncOffsetFrames,
+		getLinkedSyncOffsetsById,
 		getSynchronizedLinkedItems,
 		getSynchronizedLinkedSelection
 	} from '$lib/video-editor/timeline/utils/linked-items';
@@ -321,9 +322,25 @@
 	);
 	let timelineViewport = $state({ scrollLeft: 0, width: 0 });
 	let timelineViewportAnimationFrame: number | null = null;
-	let visibleTimelineItemIds = $state<Set<string>>(new Set());
+	let visibleTimelineItemIds = $state.raw<Set<string>>(new Set());
+	let hiddenTimelineItemIds: string[] = [];
+
+	/** Batch clip unmounts (zoom out, scroll) into one visibility update. */
+	function forgetVisibleTimelineItem(itemId: string): void {
+		if (hiddenTimelineItemIds.length === 0) {
+			queueMicrotask(() => {
+				const ids = hiddenTimelineItemIds;
+				hiddenTimelineItemIds = [];
+				if (!ids.some((id) => visibleTimelineItemIds.has(id))) return;
+				const next = new Set(visibleTimelineItemIds);
+				for (const id of ids) next.delete(id);
+				visibleTimelineItemIds = next;
+			});
+		}
+		hiddenTimelineItemIds.push(itemId);
+	}
 	let timelineItemObserver: IntersectionObserver | null = null;
-	let selectedTrackIds = $state<string[]>([]);
+	let selectedTrackIds = $state.raw<string[]>([]);
 	const replacesGroupNames = $derived(
 		timelineStore.tracks.some((track) => {
 			if (!track.isGroup) return false;
@@ -450,7 +467,7 @@
 	});
 
 	$effect(() => {
-		const itemIds = new Set(timelineStore.items.map((item) => item.id));
+		const itemIds = timelineStore.itemById;
 		tiles.pruneWaveformRenderCache(itemIds);
 		const existingIds = selectedItemIds.filter((id) => itemIds.has(id));
 		if (existingIds.length !== selectedItemIds.length) selectedItemIds = existingIds;
@@ -523,8 +540,8 @@
 		}
 		return latest;
 	});
-	let syncLockPreviewById = $state<Record<string, SyncLockPreviewUpdate>>({});
-	let breakingTransitionPreviewIds = $state<string[]>([]);
+	let syncLockPreviewById = $state.raw<Record<string, SyncLockPreviewUpdate>>({});
+	let breakingTransitionPreviewIds = $state.raw<string[]>([]);
 	let transitionResize = $state<{
 		id: string;
 		handle: 'left' | 'right';
@@ -623,9 +640,7 @@
 		return {
 			destroy: () => {
 				timelineItemObserver?.unobserve(node);
-				const next = new Set(visibleTimelineItemIds);
-				next.delete(itemId);
-				visibleTimelineItemIds = next;
+				forgetVisibleTimelineItem(itemId);
 			}
 		};
 	}
@@ -645,6 +660,10 @@
 	const zoom = $derived(timelineStore.zoomLevel);
 	const pxPerFrame = $derived(timelinePixelsPerFrame(zoom));
 	const playheadX = $derived(timelineX(playhead.frame));
+	const selectedItemIdSet = $derived(new Set(selectedItemIds));
+	const sortedMarkers = $derived(
+		timelineStore.markers.toSorted((left, right) => left.frame - right.frame)
+	);
 	const DRAG_THRESHOLD_PIXELS = 5;
 	const EMPTY_TIMELINE_ITEM_RANGE_INDEX = buildTimelineItemRangeIndex([]);
 	const timelineWidth = $derived(
@@ -659,17 +678,28 @@
 		string,
 		ReturnType<typeof buildTimelineDensityBuckets>
 	> | null = null;
-	let dragPromotedItemIds = $state<string[]>([]);
+	let dragPromotedItemIds = $state.raw<string[]>([]);
+	const EMPTY_TRACK_ITEMS: readonly TimelineItem[] = [];
+	// The store keeps a track's item list identity while its items are
+	// unchanged, so these per-track structures rebuild only for edited tracks.
+	const rangeIndexByList = new WeakMap<readonly TimelineItem[], TimelineItemRangeIndex>();
+	const densityBucketsByIndex = new WeakMap<
+		TimelineItemRangeIndex,
+		ReturnType<typeof buildTimelineDensityBuckets>
+	>();
 	const timelineItemRangeIndexes = $derived.by(() => {
 		if (timelineIndexesFrozen && frozenTimelineItemRangeIndexes) {
 			return frozenTimelineItemRangeIndexes;
 		}
 		const indexes = new Map<string, TimelineItemRangeIndex>();
 		for (const track of mediaTracks(timelineStore.tracks)) {
-			indexes.set(
-				track.id,
-				buildTimelineItemRangeIndex(timelineStore.itemsByTrackId.get(track.id) ?? [])
-			);
+			const list = timelineStore.itemsByTrackId.get(track.id) ?? EMPTY_TRACK_ITEMS;
+			let index = rangeIndexByList.get(list);
+			if (!index) {
+				index = buildTimelineItemRangeIndex(list);
+				rangeIndexByList.set(list, index);
+			}
+			indexes.set(track.id, index);
 		}
 		return indexes;
 	});
@@ -680,7 +710,12 @@
 		const buckets = new Map<string, ReturnType<typeof buildTimelineDensityBuckets>>();
 		for (const [trackId, index] of timelineItemRangeIndexes) {
 			if (index.items.length >= DENSE_TIMELINE_TRACK_ITEM_THRESHOLD) {
-				buckets.set(trackId, buildTimelineDensityBuckets(index.items));
+				let trackBuckets = densityBucketsByIndex.get(index);
+				if (!trackBuckets) {
+					trackBuckets = buildTimelineDensityBuckets(index.items);
+					densityBucketsByIndex.set(index, trackBuckets);
+				}
+				buckets.set(trackId, trackBuckets);
 			}
 		}
 		return buckets;
@@ -839,10 +874,12 @@
 		};
 	}
 
+	const linkedSyncOffsetsById = $derived(getLinkedSyncOffsetsById(timelineStore.items, fps));
+
 	function linkedSyncOffset(item: TimelineItem): number | null {
 		if (item.type !== 'video' && item.type !== 'audio' && item.type !== 'composition') return null;
 		if (timelineStore.linkedSelectionEnabled && drag) return null;
-		return getLinkedSyncOffsetFrames(timelineStore.items, item.id, fps);
+		return linkedSyncOffsetsById.get(item.id) ?? null;
 	}
 
 	function timelineItemAriaLabel(item: TimelineItem, syncOffsetFrames: number | null): string {
@@ -1468,8 +1505,14 @@
 		return effectiveMediaTracks(timelineStore.tracks).find((track) => track.id === item.trackId);
 	}
 
+	// Only the track push tool shows availability; skip the per-item gaps otherwise.
+	const trackPushGaps = $derived(
+		activeEditTool === 'track-push' ? trackPushGapsByItemId(timelineStore.items) : null
+	);
+
 	function trackPushAvailability(item: TimelineItem): 'ready' | 'no-gap' | 'locked' {
-		if (trackPushGapBefore(item, timelineStore.items) <= 0) return 'no-gap';
+		const gap = trackPushGaps?.get(item.id) ?? trackPushGapBefore(item, timelineStore.items);
+		if (gap <= 0) return 'no-gap';
 		if (latestLockedItemFrame >= item.from) return 'locked';
 		return 'ready';
 	}
@@ -3827,7 +3870,7 @@
 								role="group"
 								aria-label={m.video_editor_markers_lane()}
 							>
-								{#each [...timelineStore.markers].sort((left, right) => left.frame - right.frame) as marker (marker.id)}
+								{#each sortedMarkers as marker (marker.id)}
 									<button
 										type="button"
 										class="pointer-events-auto absolute top-0 flex h-6 w-5 -translate-x-1/2 cursor-grab items-start justify-center pt-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-accent-strong)] active:cursor-grabbing [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
@@ -3994,14 +4037,14 @@
 									{/if}
 									{#each renderPlan.nativeItems as item (item.id)}
 										{@const displayItem = previewedItem(item)}
-										{@const pushAvailability = trackPushAvailability(item)}
+										{@const pushAvailability =
+											activeEditTool === 'track-push' ? trackPushAvailability(item) : 'ready'}
+										{@const itemSelected = selectedItemIdSet.has(item.id)}
 										{@const syncOffsetFrames = linkedSyncOffset(item)}
 										{#if !syncLockPreviewById[item.id]?.hidden}
 											<!-- svelte-ignore a11y_no_static_element_interactions -->
 											<div
-												class="group/timeline-item @container absolute top-1 h-[calc(100%-8px)] touch-none rounded-sm border text-start {selectedItemIds.includes(
-													item.id
-												)
+												class="group/timeline-item @container absolute top-1 h-[calc(100%-8px)] touch-none rounded-sm border text-start {itemSelected
 													? 'border-[var(--video-editor-accent)] ring-1 ring-[var(--video-editor-accent)]'
 													: 'border-transparent'} {resolvedTrack.locked ? 'opacity-75' : ''}"
 												style={clipStyle(displayItem)}
@@ -4060,7 +4103,7 @@
 																: activeEditTool === 'slip' || activeEditTool === 'slide'
 																	? 'cursor-move'
 																	: 'cursor-grab active:cursor-grabbing'}"
-													aria-pressed={selectedItemIds.includes(item.id)}
+													aria-pressed={itemSelected}
 													aria-label={activeEditTool === 'track-push'
 														? `${item.label}. ${m.video_editor_track_push_handle()}`
 														: timelineItemAriaLabel(item, syncOffsetFrames)}
@@ -4166,12 +4209,12 @@
 												</button>
 												<TimelineFadeHandles
 													{item}
-													selected={selectedItemIds.includes(item.id)}
+													selected={itemSelected}
 													trackLocked={isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)}
 													{activeEditTool}
 													{onedit}
 												/>
-												{#if displayItem.type === 'audio' && selectedItemIds.includes(item.id) && activeEditTool === null}
+												{#if displayItem.type === 'audio' && itemSelected && activeEditTool === null}
 													{@const volumeDb = audio.audioVolumeDb(displayItem)}
 													<button
 														type="button"

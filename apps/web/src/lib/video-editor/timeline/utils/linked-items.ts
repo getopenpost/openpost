@@ -108,8 +108,48 @@ export function getLinkedSyncOffsetFrames(
 ): number | null {
 	const anchor = items.find((item) => item.id === itemId);
 	if (!anchor) return null;
+	return rankedLinkedSyncOffset(anchor, linkedSyncCandidates(items, anchor), timelineFps);
+}
+
+/**
+ * `getLinkedSyncOffsetFrames` for every linked video, audio and compound
+ * clip, grouping once instead of scanning all items per clip. Items without
+ * drift are absent.
+ */
+export function getLinkedSyncOffsetsById(
+	items: TimelineItem[],
+	timelineFps: number
+): Map<string, number> {
+	const byGroup = new Map<string, TimelineItem[]>();
+	for (const item of items) {
+		if (!item.linkedGroupId) continue;
+		const group = byGroup.get(item.linkedGroupId);
+		if (group) group.push(item);
+		else byGroup.set(item.linkedGroupId, [item]);
+	}
+	const offsets = new Map<string, number>();
+	for (const group of byGroup.values()) {
+		if (group.length < 2) continue;
+		for (const anchor of group) {
+			if (anchor.type !== 'video' && anchor.type !== 'audio' && anchor.type !== 'composition')
+				continue;
+			const targetTypes = anchor.type === 'audio' ? ['video', 'composition'] : ['audio'];
+			const candidates = group.filter(
+				(item) => item.id !== anchor.id && targetTypes.includes(item.type)
+			);
+			const offset = rankedLinkedSyncOffset(anchor, candidates, timelineFps);
+			if (offset !== null) offsets.set(anchor.id, offset);
+		}
+	}
+	return offsets;
+}
+
+function rankedLinkedSyncOffset(
+	anchor: TimelineItem,
+	candidates: TimelineItem[],
+	timelineFps: number
+): number | null {
 	const safeTimelineFps = Number.isFinite(timelineFps) && timelineFps > 0 ? timelineFps : 30;
-	const candidates = linkedSyncCandidates(items, anchor);
 	if (candidates.length === 0) return null;
 
 	const ranked = candidates

@@ -160,8 +160,12 @@ inside a candidate range before making a precise claim.
 `video_edit` and `image_edit` require `project_id`, `expected_revision`, a
 stable `request_id`, and typed actions. Retry an identical request with the
 same key after a lost reply. A changed request with that key is rejected.
-Each short batch commits as one undoable change. Edits run in the open browser
-and appear in its existing timeline or canvas.
+Each batch commits as one undoable change. Edits run in the open browser
+and appear in its existing timeline or canvas. Video actions run the editor's
+registered commands (`editor_reference` with `kind: "command"` lists them with
+JSON Schema arguments), up to 50 per batch, with `$1.id`-style references to
+earlier results. `project_create` and `project_open` move one tab through many
+projects; see `docs/specs/editor-agent-mcp.md`.
 `export_start` renders the active Video Editor sequence as MP4 or WebM into
 the Video Project's export storage, or one Image Editor page as PNG, JPEG, or
 WebP into Workspace Media. Pass the exact current authored revision and a

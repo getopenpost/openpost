@@ -4480,6 +4480,8 @@
 	"video_editor_track_clip_count": "{name} · 片段：{count}",
 	"video_editor_track_sync_lock_off": "同步锁已关闭：波纹编辑不会影响此轨道",
 	"video_editor_track_sync_lock_label": "同步锁",
+	"video_editor_sync_lock_ripple_cut": "同时从 {name} 中移除了 {seconds} 秒（同步锁定）",
+	"video_editor_sync_lock_ripple_cut_many": "同时从同步锁定轨道上的 {count} 个片段中移除了 {seconds} 秒",
 	"video_editor_zoom_fit_short": "适应",
 	"video_editor_timeline_options": "时间线选项",
 	"video_editor_media_placement_new_track": "按 Enter 将其放到新轨道上。",

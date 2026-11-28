@@ -4480,6 +4480,8 @@
 	"video_editor_track_clip_count": "{name} · klip: {count}",
 	"video_editor_track_sync_lock_off": "Eşitleme kilidi kapalı: dalga düzenlemeleri bu parçaya dokunmaz",
 	"video_editor_track_sync_lock_label": "Eşitleme kilidi",
+	"video_editor_sync_lock_ripple_cut": "{name} öğesinden de {seconds} sn kaldırıldı (eşitleme kilidi)",
+	"video_editor_sync_lock_ripple_cut_many": "Eşitleme kilitli izlerdeki {count} klipten de {seconds} sn kaldırıldı",
 	"video_editor_zoom_fit_short": "Sığdır",
 	"video_editor_timeline_options": "Zaman çizelgesi seçenekleri",
 	"video_editor_media_placement_new_track": "Enter onu yeni bir parçaya yerleştirir.",

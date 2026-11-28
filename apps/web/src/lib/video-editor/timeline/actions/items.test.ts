@@ -121,7 +121,7 @@ describe('timeline delete actions', () => {
 		timelineStore._setItems([clip({ id: 'locked' })]);
 
 		expect(removeItems(['locked'])).toEqual([]);
-		expect(rippleDeleteItems(['locked'])).toEqual([]);
+		expect(rippleDeleteItems(['locked']).removed).toEqual([]);
 		expect(timelineStore.itemById.has('locked')).toBe(true);
 		expect(commandHistory.canUndo).toBe(false);
 	});
@@ -142,7 +142,7 @@ describe('timeline delete actions', () => {
 			})
 		]);
 
-		const removedIds = rippleDeleteItems(['remove'], false);
+		const { removed: removedIds } = rippleDeleteItems(['remove'], false);
 		expect(removedIds).toContain('remove');
 		expect(timelineStore.itemById.get('after')?.from).toBe(30);
 		expect(

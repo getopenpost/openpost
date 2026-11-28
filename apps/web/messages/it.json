@@ -4587,6 +4587,8 @@
 	"video_editor_track_clip_count": "{name} · clip: {count}",
 	"video_editor_track_sync_lock_off": "Blocco sincronia disattivato: le modifiche ripple non toccano questa traccia",
 	"video_editor_track_sync_lock_label": "Blocco sincronia",
+	"video_editor_sync_lock_ripple_cut": "Rimossi anche {seconds} s da {name} (blocco sincronia)",
+	"video_editor_sync_lock_ripple_cut_many": "Rimossi anche {seconds} s da {count} clip su tracce con blocco sincronia",
 	"video_editor_zoom_fit_short": "Adatta",
 	"video_editor_timeline_options": "Opzioni timeline",
 	"video_editor_media_placement_new_track": "Invio lo posiziona su una nuova traccia.",

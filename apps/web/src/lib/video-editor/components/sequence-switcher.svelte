@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Input } from '$lib/components/ui/input';
 	import { m } from '$lib/paraglide/messages';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
@@ -60,10 +61,10 @@
 	aria-label={m.video_editor_sequences()}
 >
 	{#if renaming}
-		<input
-			bind:this={renameInput}
+		<Input
+			bind:ref={renameInput}
 			bind:value={renaming.draft}
-			class="h-7 w-32 rounded border border-[var(--video-editor-focus-border)] bg-[var(--video-editor-field)] px-2 text-xs text-[var(--video-editor-field-text)] outline-none"
+			class="h-7 w-32 rounded border-[var(--video-editor-focus-border)] bg-[var(--video-editor-field)] px-2 py-0 text-xs text-[var(--video-editor-field-text)] md:text-xs"
 			aria-label={m.common_rename()}
 			onblur={() => finishRename(true)}
 			onkeydown={(event) => {

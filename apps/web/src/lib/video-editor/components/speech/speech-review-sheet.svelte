@@ -10,7 +10,7 @@
 	import * as Popover from '$lib/components/ui/popover';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import { ControlRow, SegmentedRow } from '$lib/components/editor-density';
-	import Slider from '$lib/components/editor-density/slider.svelte';
+	import { EditorSlider as Slider } from '$lib/components/editor-density';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { editorCommands } from '../../commands/registry';
 	import { editorSession } from '../../editor.svelte';

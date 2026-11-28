@@ -8,6 +8,7 @@
 	import * as Popover from '$lib/components/ui/popover';
 	import { ScrubField } from '$lib/components/editor-density';
 	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
+	import { Input } from '$lib/components/ui/input';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
 	import type {
@@ -344,8 +345,8 @@
 							/>
 						{/each}
 						<div class="col-span-2 mt-1 flex gap-1">
-							<input
-								class="h-7 min-w-0 flex-1 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 text-[12px] text-[var(--video-editor-field-text)] outline-none focus:border-[var(--video-editor-focus-border)]"
+							<Input
+								class="h-7 min-w-0 flex-1 rounded border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-2 py-0 text-[12px] text-[var(--video-editor-field-text)] shadow-none focus-visible:border-[var(--video-editor-focus-border)] focus-visible:ring-0 md:text-[12px]"
 								placeholder={suggestedCustomPresetName(saved)}
 								aria-label={m.video_editor_easing_save_name()}
 								bind:value={saveName}

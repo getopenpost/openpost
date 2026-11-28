@@ -2233,10 +2233,23 @@
 		if (!drag) return;
 		const completed = drag;
 		if (completed.rafId !== null) cancelAnimationFrame(completed.rafId);
+		// A move only touches the items it moved, so it knows whether it changed
+		// anything without comparing whole snapshots.
+		const moved =
+			completed.kind === 'move'
+				? pendingMoves.filter((move) => {
+						const original = completed.originalById.get(move.id);
+						return (
+							original !== undefined &&
+							(original.from !== move.from ||
+								(move.trackId !== undefined && move.trackId !== original.trackId))
+						);
+					})
+				: [];
 		if (cancelled) {
 			restoreSnapshot(completed.beforeSnapshot);
 		} else if (completed.activated && completed.kind === 'move') {
-			if (pendingMoves.length > 0) timelineStore._moveItems(pendingMoves);
+			if (moved.length > 0) timelineStore._moveItems(moved);
 		} else if (completed.activated) {
 			timelineStore._commitPreviewItems();
 		}
@@ -2289,7 +2302,9 @@
 		if (
 			!cancelled &&
 			completed.activated &&
-			!snapshotsEqual(completed.beforeSnapshot, captureSnapshot())
+			(completed.kind === 'move'
+				? moved.length > 0 || transitionsStore.list !== completed.beforeSnapshot.transitions
+				: !snapshotsEqual(completed.beforeSnapshot, captureSnapshot()))
 		) {
 			commandHistory.addUndoEntry(
 				{
@@ -2830,9 +2845,8 @@
 	}
 
 	function changeTimelineZoomFromSlider(position: number): void {
-		// Bits UI normalizes an externally supplied value to the nearest step and
-		// reports it through onValueChange. Ignore that sub-step echo so buttons,
-		// wheel input, and restored project zoom remain exact.
+		// The range snaps to its step; ignore sub-step echoes so buttons, wheel
+		// input and restored project zoom remain exact.
 		if (Math.abs(position - timelineZoomToSlider(zoom)) <= 0.000_51) return;
 		applyTimelineZoom(timelineSliderToZoom(position), playheadAnchor());
 	}

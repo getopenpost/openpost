@@ -31,7 +31,8 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          # The current tip, not the trigger commit: a queued run must not judge a stale main.
+          ref: main
           token: ${{ steps.app-token.outputs.token }}
       - uses: ./.github/actions/setup
         with:

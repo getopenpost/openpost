@@ -24,6 +24,7 @@ import {
 	type Target,
 	type VideoCodec
 } from 'mediabunny';
+import { abortError, throwIfAborted } from '@openpost/editor-shared/abort';
 import { createOutputFormat, type ExportContainer } from './container-formats';
 import { copyContainerMetadata, readTrackMetadata } from './container-metadata';
 import { decoderConfigKey } from './instant-sources';
@@ -99,14 +100,6 @@ const REORDER_LOOKAHEAD = 16;
 /** Interleave tracks within this many output seconds so muxers flush as they go. */
 const INTERLEAVE_WINDOW_SECONDS = 1;
 const COMMON_FRAME_RATES = [24000 / 1001, 24, 25, 30000 / 1001, 30, 48, 50, 60000 / 1001, 60];
-
-function abortError(): DOMException {
-	return new DOMException('Export cancelled.', 'AbortError');
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-	if (signal?.aborted) throw abortError();
-}
 
 /** Snap a measured rate to the broadcast rate it approximates, so MP4 gets a clean timescale. */
 export function canonicalFrameRate(fps: number): number {
@@ -477,7 +470,7 @@ export async function copyPackets(request: PacketCopyRequest): Promise<PacketCop
 		};
 	} catch (error) {
 		if (output.state === 'started') await output.cancel().catch(() => undefined);
-		if (request.signal?.aborted) throw abortError();
+		if (request.signal?.aborted) throw abortError('Export cancelled.');
 		throw error;
 	} finally {
 		request.signal?.removeEventListener('abort', onAbort);

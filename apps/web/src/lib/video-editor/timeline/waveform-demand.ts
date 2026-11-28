@@ -1,3 +1,4 @@
+import { waveformKey } from '../media/waveform-key';
 import type { TimelineItem } from '../project/types';
 import { queryTimelineItemRange, type TimelineItemRangeIndex } from './timeline-viewport';
 
@@ -55,14 +56,15 @@ export function planTimelineWaveformDemand(input: WaveformDemandInput): string[]
 		const ahead = movingRight ? start >= visibleEnd : end <= visibleStart;
 		const band = visible ? 0 : ahead ? 1 : 2;
 		const distance = Math.abs((start + end) / 2 - viewportCenter);
-		const candidate = { mediaId: item.mediaId, band, distance };
-		const current = bestByMediaId.get(item.mediaId);
+		const key = waveformKey(item.mediaId, item.audioStreamIndex);
+		const candidate = { mediaId: key, band, distance };
+		const current = bestByMediaId.get(key);
 		if (
 			!current ||
 			candidate.band < current.band ||
 			(candidate.band === current.band && candidate.distance < current.distance)
 		) {
-			bestByMediaId.set(item.mediaId, candidate);
+			bestByMediaId.set(key, candidate);
 		}
 	}
 

@@ -13,7 +13,7 @@ import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { captureSnapshot } from '../timeline/commands/snapshot.svelte';
 import { canCloseGapAtPosition, closeGapAtPosition } from '../timeline/actions/items';
-import { extractRange, setClipsDisabled } from '../timeline/actions/cut-edits';
+import { extractRange, setAudioStream, setClipsDisabled } from '../timeline/actions/cut-edits';
 import { applyKeyframeCuts, snapFrameToKeyframe } from '../timeline/actions/keyframe-cuts';
 import { insertSourceRanges } from '../timeline/actions/source-ranges';
 import { effectiveMediaTracks } from '../timeline/utils/track-groups';
@@ -406,7 +406,27 @@ const copyFrameCommand = defineEditorCommand({
 	}
 });
 
+const sourceTrackCommand = defineEditorCommand({
+	id: 'clip.sourceTrack',
+	label: m.video_editor_source_track,
+	scope: 'timeline',
+	args: z.object({
+		itemIds: ids.min(1),
+		/** Index among the file's audio streams; null plays the primary stream. */
+		audioStreamIndex: z.number().int().nonnegative().max(64).nullable()
+	}),
+	run: (_ctx, args) => {
+		const items = args.itemIds.map((id) => timelineStore.itemById.get(id));
+		const missing = args.itemIds.find((_, index) => !items[index]);
+		if (missing)
+			return { ...commandFailure('missing', 'missing', { silent: true }), itemId: missing };
+		setAudioStream(args.itemIds, args.audioStreamIndex ?? undefined);
+		return { ok: true, changed: true, itemIds: args.itemIds };
+	}
+});
+
 export const cutCommands = [
+	sourceTrackCommand,
 	extractInOutCommand,
 	toggleDisabledCommand,
 	snapCutsCommand,

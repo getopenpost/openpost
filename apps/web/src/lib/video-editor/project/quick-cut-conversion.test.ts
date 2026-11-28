@@ -6,7 +6,7 @@ import {
 	quickCutSeed
 } from './quick-cut-conversion';
 
-function document(overrides: Record<string, unknown> = {}) {
+function document(overrides: { removeMarkedRanges?: boolean } = {}) {
 	return parseQuickCutDocument({
 		version: 1,
 		id: 'qc-1',

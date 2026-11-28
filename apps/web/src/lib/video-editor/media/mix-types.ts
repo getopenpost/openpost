@@ -17,6 +17,8 @@ export interface MixEntry {
 	duckTrackAliases?: string[];
 	itemId: string;
 	mediaId: string;
+	/** Audio stream of the source file to play; the primary stream when absent. */
+	audioStreamIndex?: number;
 	/** Root mixer track used by preview channel strips. */
 	trackId?: string;
 	/** Timeline seconds where playback starts in the mixdown. */

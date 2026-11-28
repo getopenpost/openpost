@@ -161,7 +161,7 @@
 		>
 			{#if rendering}
 				<span
-					class="relative h-1.5 w-10 overflow-hidden rounded-full bg-[var(--video-editor-control)]"
+					class="relative h-1.5 w-10 overflow-hidden rounded-full bg-[var(--video-editor-border)]"
 					aria-hidden="true"
 				>
 					<span

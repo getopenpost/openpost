@@ -305,6 +305,7 @@ function untimed(item: TimelineItem): boolean {
 function unmodifiedVideo(item: TimelineItem, media: MediaMetadata): boolean {
 	return (
 		untimed(item) &&
+		item.videoStreamIndex === undefined &&
 		neutralTransform(item, media) &&
 		neutralCrop(item) &&
 		!item.cornerPin &&
@@ -328,6 +329,8 @@ function isEqActive(settings: AudioEqSettings | null | undefined): boolean {
 function unmodifiedAudio(item: TimelineItem, track: TimelineTrack): boolean {
 	return (
 		untimed(item) &&
+		// Sources are probed on their primary stream; another stream is re-encoded from the mix.
+		item.audioStreamIndex === undefined &&
 		closeTo((item.volume ?? 1) * (track.volume ?? 1), 1) &&
 		!isAudioPitchShiftActive(getAudioPitchShiftSemitones(item)) &&
 		!appendResolvedAudioEqSources(undefined, getAudioEqSettings(item)).some(isAudioEqStageActive) &&

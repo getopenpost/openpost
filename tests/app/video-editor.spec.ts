@@ -97,16 +97,6 @@ async function renameProject(page: Page, name: string): Promise<void> {
   await title.press("Enter");
 }
 
-/** Switches to the Color or Motion page from the project menu's View group. */
-async function openEditorPage(page: Page, name: "Color" | "Motion"): Promise<void> {
-  await projectMenu(page).click();
-  await page.getByRole("menuitemcheckbox", { name: `${name} page`, exact: true }).click();
-}
-
-async function backToEdit(page: Page): Promise<void> {
-  await page.getByRole("banner").getByRole("button", { name: "Back to edit", exact: true }).click();
-}
-
 /** Opens the Text rail panel when it is not already open, then adds a text clip. */
 async function addTextItem(page: Page): Promise<void> {
   const textTab = page
@@ -154,11 +144,11 @@ test.describe("video editor", () => {
           id: string,
           name: string,
           items: Array<ReturnType<typeof textItem>>,
-          editorKind = "sequence",
+          legacy: Record<string, string> = {},
         ) => ({
           id,
           name,
-          editorKind,
+          ...legacy,
           items,
           tracks,
           transitions: [],
@@ -201,11 +191,13 @@ test.describe("video editor", () => {
               "switch-proof-motion",
               "Existing motion",
               [textItem("switch-proof-motion-item", "Motion slate")],
-              "composite-2d",
+              // A schema 15 Motion composition; schema 16 opens it as a nested sequence.
+              { editorKind: "composite-2d" },
             ),
           ],
           topLevelSequenceIds: ["switch-proof-alpha", "switch-proof-beta"],
         };
+        project.schemaVersion = 15;
         const writable = await handle.createWritable();
         await writable.write(JSON.stringify(project));
         await writable.close();
@@ -289,13 +281,12 @@ test.describe("video editor", () => {
     await expect(page.locator('[data-timeline-item-id="switch-proof-alpha-item"]')).toBeVisible();
     await page.reload();
     await expect(page.locator('[data-timeline-item-id="switch-proof-alpha-item"]')).toBeVisible();
-    await openEditorPage(page, "Motion");
-    await expect(page.getByTestId("composition-layer-switch-proof-motion-item")).toBeVisible();
+    await page.getByRole("button", { name: "Open sequence: Existing motion", exact: true }).click();
+    await expect(page.locator('[data-timeline-item-id="switch-proof-motion-item"]')).toBeVisible();
     await page.reload();
-    await expect(page.getByTestId("composition-layer-switch-proof-motion-item")).toBeVisible();
-    await backToEdit(page);
-    await expect(page.locator('[data-timeline-item-id="switch-proof-alpha-item"]')).toBeVisible();
-    await page.getByRole("button", { name: "Main", exact: true }).click();
+    await expect(page.locator('[data-timeline-item-id="switch-proof-motion-item"]')).toBeVisible();
+    await page.getByRole("button", { name: "Sequences: Existing motion" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Main", exact: true }).click();
     await page.reload();
     await expect(page.locator('[data-timeline-item-id="switch-proof-main"]')).toBeVisible();
   });

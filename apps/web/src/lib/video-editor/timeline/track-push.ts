@@ -35,6 +35,38 @@ export function trackPushGapBefore(anchor: TimelineItem, items: readonly Timelin
 }
 
 /**
+ * Measure `trackPushGapBefore` for every item at once: one sort per track
+ * instead of a full scan per clip.
+ */
+export function trackPushGapsByItemId(items: readonly TimelineItem[]): Map<string, number> {
+	const byTrack = new Map<string, TimelineItem[]>();
+	for (const item of items) {
+		const list = byTrack.get(item.trackId);
+		if (list) list.push(item);
+		else byTrack.set(item.trackId, [item]);
+	}
+	const gaps = new Map<string, number>();
+	for (const list of byTrack.values()) {
+		list.sort((left, right) => left.from - right.from);
+		let previousEnd = 0;
+		let index = 0;
+		while (index < list.length) {
+			const from = list[index]!.from;
+			let groupEnd = index;
+			while (groupEnd < list.length && list[groupEnd]!.from === from) {
+				gaps.set(list[groupEnd]!.id, Math.max(0, from - previousEnd));
+				groupEnd++;
+			}
+			for (let member = index; member < groupEnd; member++) {
+				previousEnd = Math.max(previousEnd, list[member]!.from + list[member]!.durationInFrames);
+			}
+			index = groupEnd;
+		}
+	}
+	return gaps;
+}
+
+/**
  * Capture the stable participants and left clamp for one track push gesture.
  * Every item whose start is at or after the cut moves, including items on
  * hidden tracks. Any effective lock blocks the full edit so timing stays in

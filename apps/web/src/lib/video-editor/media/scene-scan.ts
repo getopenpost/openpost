@@ -1,17 +1,12 @@
 /**
- * Scene scanning: decode a media file's video track at ~4 fps into a small
- * canvas grid, build per-sample frame histograms, and report detected cuts
- * as source-frame positions.
- *
- * Ported from FreeCut (MIT) — scene-sampling concept (histogram comparison
- * over sparsely decoded frames), retargeted to mediabunny + OpenPost's
- * FrameHistogram detection core.
+ * Scene scanning: find scene-cut candidates with the adaptive worker
+ * detector, confirm them with local frame-pair verification when it is
+ * available, and report the cuts as source-frame positions.
  */
 
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import { ensureProResDecoderForCodec } from './prores-decoder';
 import { resolveMediaBlob } from './import.svelte';
-import { detectSceneCuts, type FrameHistogram } from './scene-detection';
 import { detectAdaptiveSceneCuts } from './scene-search/scene-analysis-client';
 import type { SceneAnalysisProgress } from './scene-search/types';
 import {
@@ -19,20 +14,12 @@ import {
 	type CaptionModelProgress,
 	type SceneCutFramePair
 } from './scene-search/ai/caption-provider';
-import {
-	SCENE_GRID_HEIGHT,
-	SCENE_GRID_WIDTH,
-	SCENE_SAMPLE_INTERVAL_SECONDS,
-	rgbHistogram
-} from './scene-math';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { createLogger } from '@openpost/editor-shared/workspace';
 
 const FALLBACK_FPS = 30;
 const VERIFICATION_MAX_EDGE = 480;
 const logger = createLogger('SceneScan');
-
-export type SceneScanMode = 'fast' | 'adaptive-lfm';
 
 export interface SceneScanProgress {
 	stage: SceneAnalysisProgress['stage'] | CaptionModelProgress['stage'];
@@ -44,7 +31,6 @@ export interface SceneScanProgress {
 export interface SceneScanOptions {
 	/** Source fps of the timeline item using this media; falls back to media.fps. */
 	sourceFps?: number;
-	mode?: SceneScanMode;
 	signal?: AbortSignal;
 	onProgress?: (progress: SceneScanProgress) => void;
 }
@@ -102,6 +88,14 @@ async function captureVerificationPairs(
 	}
 }
 
+/** Verification refines cuts only when its model is already on this device. */
+async function verificationModelCached(): Promise<boolean> {
+	const { LOCAL_MODEL_CACHE_DEFINITIONS, inspectLocalModelCache } =
+		await import('../local-ai/model-cache');
+	const definition = LOCAL_MODEL_CACHE_DEFINITIONS.find((entry) => entry.id === 'scene-captions');
+	return definition ? (await inspectLocalModelCache(definition)).downloaded : false;
+}
+
 async function scanAdaptiveSceneCuts(
 	media: MediaMetadata,
 	sourceFps: number,
@@ -114,6 +108,9 @@ async function scanAdaptiveSceneCuts(
 	if (candidates.length === 0) return [];
 	const cutTimes = candidates.map((cut) => cut.time);
 	try {
+		if (!(await verificationModelCached())) {
+			return cutTimes.map((time) => Math.round(time * sourceFps));
+		}
 		const pairs = await captureVerificationPairs(media, cutTimes, sourceFps, options.signal);
 		const decisions = await sceneCaptionProvider.verifySceneCuts(pairs, {
 			signal: options.signal,
@@ -130,9 +127,8 @@ async function scanAdaptiveSceneCuts(
 }
 
 /**
- * Decode sampled frames and return scene-cut positions in the media's own
- * source frames. Callers map these onto a specific item with
- * `cutFramesForItem` before splitting.
+ * Return scene-cut positions in the media's own source frames. Callers map
+ * these onto a specific item with `cutFramesForItem` before splitting.
  */
 export async function scanSceneCuts(
 	media: MediaMetadata,
@@ -144,52 +140,5 @@ export async function scanSceneCuts(
 			: media.fps > 0
 				? media.fps
 				: FALLBACK_FPS;
-	if (options.mode === 'adaptive-lfm') {
-		return scanAdaptiveSceneCuts(media, effectiveFps, options);
-	}
-
-	const blob = await resolveMediaBlob(media);
-	const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
-	try {
-		const track = await input.getPrimaryVideoTrack();
-		if (!track) throw new Error(`No video track in ${media.fileName}`);
-		await ensureProResDecoderForCodec(track.codec);
-		const duration = await track.computeDuration();
-		if (!(duration > 0)) return [];
-
-		const sink = new CanvasSink(track, {
-			width: SCENE_GRID_WIDTH,
-			height: SCENE_GRID_HEIGHT,
-			fit: 'fill'
-		});
-		const timestamps: number[] = [];
-		for (let time = 0; time < duration; time += SCENE_SAMPLE_INTERVAL_SECONDS) {
-			timestamps.push(time);
-		}
-
-		const histograms: FrameHistogram[] = [];
-		let completed = 0;
-		for await (const wrapped of sink.canvasesAtTimestamps(timestamps)) {
-			if (options.signal?.aborted) throw abortError(options.signal);
-			completed += 1;
-			options.onProgress?.({
-				stage: 'detecting',
-				percent: Math.round((completed / timestamps.length) * 100),
-				completed,
-				total: timestamps.length
-			});
-			if (!wrapped) continue;
-			const context = wrapped.canvas.getContext('2d');
-			if (!context || wrapped.canvas.width < 1 || wrapped.canvas.height < 1) continue;
-			const { data } = context.getImageData(0, 0, wrapped.canvas.width, wrapped.canvas.height);
-			histograms.push({
-				timeSeconds: wrapped.timestamp,
-				buckets: rgbHistogram(data, wrapped.canvas.width, wrapped.canvas.height)
-			});
-		}
-
-		return detectSceneCuts(histograms).map((cut) => Math.round(cut.timeSeconds * effectiveFps));
-	} finally {
-		input.dispose?.();
-	}
+	return scanAdaptiveSceneCuts(media, effectiveFps, options);
 }

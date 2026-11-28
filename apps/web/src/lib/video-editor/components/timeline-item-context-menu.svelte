@@ -23,7 +23,6 @@
 	import { canDetachAudio } from '../timeline/actions/detach-audio';
 	import type { CaptionConsolidationOptions } from '$lib/video-editor/timeline/actions/captions';
 	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import type { SceneScanMode } from '$lib/video-editor/media/scene-scan';
 
 	let {
 		itemIds,
@@ -88,7 +87,7 @@
 		ondissolvecompound: (itemId: string) => void;
 		oncreatecompound: (itemIds: string[]) => void;
 		onreverseitems: (itemIds: string[], isReversed: boolean) => void;
-		onsplitscenes: (itemId: string, mode: SceneScanMode) => void;
+		onsplitscenes: (itemId: string) => void;
 		onopenspeechcleanup: (mode: 'fillers' | 'silence', itemIds: string[]) => void;
 		oncreatevoice: (itemId: string, text: string) => void;
 		ontranscribecaptions: (itemId: string) => void;
@@ -288,27 +287,13 @@
 					</ContextMenu.Shortcut>
 				</ContextMenu.Item>
 				{#if primaryItem?.type === 'video'}
-					<ContextMenu.Sub>
-						<ContextMenu.SubTrigger
-							disabled={sceneScanPending ||
-								isTrackEffectivelyLocked(primaryItem.trackId, timelineStore.tracks)}
-						>
-							{m.video_editor_scene_split()}
-						</ContextMenu.SubTrigger>
-						<ContextMenu.SubContent class="video-editor-theme w-52">
-							<ContextMenu.Item onclick={() => onsplitscenes(primaryItem.id, 'fast')}>
-								{m.video_editor_scene_split_fast()}
-								<ContextMenu.Shortcut>4 fps</ContextMenu.Shortcut>
-							</ContextMenu.Item>
-							<ContextMenu.Item
-								title={m.video_editor_scene_split_adaptive_help()}
-								onclick={() => onsplitscenes(primaryItem.id, 'adaptive-lfm')}
-							>
-								{m.video_editor_scene_split_adaptive()}
-								<ContextMenu.Shortcut>{m.video_editor_local()}</ContextMenu.Shortcut>
-							</ContextMenu.Item>
-						</ContextMenu.SubContent>
-					</ContextMenu.Sub>
+					<ContextMenu.Item
+						disabled={sceneScanPending ||
+							isTrackEffectivelyLocked(primaryItem.trackId, timelineStore.tracks)}
+						onclick={() => onsplitscenes(primaryItem.id)}
+					>
+						{m.video_editor_scene_split()}
+					</ContextMenu.Item>
 				{/if}
 				<ContextMenu.Separator />
 				<ContextMenu.Item onclick={() => onopenspeechcleanup('fillers', mediaItemIds)}>

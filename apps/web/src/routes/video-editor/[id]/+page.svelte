@@ -48,7 +48,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		setItemsReversed
 	} from '$lib/video-editor/timeline/actions/items';
 	import { markerAfter, markerBefore } from '$lib/video-editor/timeline/markers';
-	import { scanSceneCuts, type SceneScanMode } from '$lib/video-editor/media/scene-scan';
+	import { scanSceneCuts } from '$lib/video-editor/media/scene-scan';
 	import { cutFramesForItem } from '$lib/video-editor/media/scene-math';
 	import { insertFreezeFrame } from '$lib/video-editor/media/insert-freeze-frame.svelte';
 	import {
@@ -2197,10 +2197,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 	let scanningScenes = $state(false);
 	let sceneScanController: AbortController | null = null;
-	async function handleAutoSplitScenes(
-		itemId: string | null = selectedItemId,
-		mode: SceneScanMode = 'fast'
-	): Promise<void> {
+	async function handleAutoSplitScenes(itemId: string | null = selectedItemId): Promise<void> {
 		if (!itemId) return;
 		const item = timelineStore.itemById.get(itemId);
 		const media = item?.mediaId ? mediaPool.get(item.mediaId) : undefined;
@@ -2214,7 +2211,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			const sourceFps = item.sourceFps && item.sourceFps > 0 ? item.sourceFps : media.fps;
 			const cutFrames = await scanSceneCuts(media, {
 				sourceFps,
-				mode,
 				signal: controller.signal
 			});
 			if (controller.signal.aborted) return;
@@ -3479,24 +3475,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 														{m.video_editor_split()}
 													</DropdownMenu.Item>
 													{#if selectedIsVideo}
-														<DropdownMenu.Sub>
-															<DropdownMenu.SubTrigger
-																disabled={scanningScenes || selectedTrackLocked}
-																>{m.video_editor_scene_split()}</DropdownMenu.SubTrigger
-															>
-															<DropdownMenu.SubContent class="video-editor-theme">
-																<DropdownMenu.Item
-																	onclick={() => void handleAutoSplitScenes(selectedItemId, 'fast')}
-																	>{m.video_editor_scene_split_fast()}</DropdownMenu.Item
-																>
-																<DropdownMenu.Item
-																	title={m.video_editor_scene_split_adaptive_help()}
-																	onclick={() =>
-																		void handleAutoSplitScenes(selectedItemId, 'adaptive-lfm')}
-																	>{m.video_editor_scene_split_adaptive()}</DropdownMenu.Item
-																>
-															</DropdownMenu.SubContent>
-														</DropdownMenu.Sub>
+														<DropdownMenu.Item
+															disabled={scanningScenes || selectedTrackLocked}
+															onclick={() => void handleAutoSplitScenes(selectedItemId)}
+														>
+															{m.video_editor_scene_split()}
+														</DropdownMenu.Item>
 													{/if}
 													<DropdownMenu.Item onclick={handleAddCrossfade}>
 														{m.video_editor_crossfade()}
@@ -3768,7 +3752,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 												onedit={() => editorSession.scheduleAutosave()}
 												onfreezeframe={(itemId) => void handleFreezeFrame(itemId)}
 												onreverseitems={handleReverseItems}
-												onsplitscenes={(itemId, mode) => void handleAutoSplitScenes(itemId, mode)}
+												onsplitscenes={(itemId) => void handleAutoSplitScenes(itemId)}
 												ontranscribecaptions={handleDefaultCaptions}
 												onaicaptions={(itemId) => void handleAiCaptions(itemId)}
 												onextractsubtitles={openEmbeddedSubtitlesForItem}

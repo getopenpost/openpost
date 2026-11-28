@@ -56,9 +56,9 @@ export function layoutBucket(viewportWidth: number): LayoutBucket {
 
 const PRESET_FRACTIONS = {
 	balanced: {
-		compact: { assets: 0.2, inspector: 0.22, timeline: 0.42 },
-		standard: { assets: 0.2, inspector: 0.21, timeline: 0.4 },
-		wide: { assets: 0.17, inspector: 0.165, timeline: 0.4 }
+		compact: { assets: 0.2, inspector: 0.25, timeline: 0.42 },
+		standard: { assets: 0.2, inspector: 0.22, timeline: 0.4 },
+		wide: { assets: 0.17, inspector: 0.17, timeline: 0.4 }
 	},
 	preview: {
 		compact: { assets: 0.19, inspector: 0.2, timeline: 0.36 },
@@ -66,16 +66,16 @@ const PRESET_FRACTIONS = {
 		wide: { assets: 0.15, inspector: 0.15, timeline: 0.32 }
 	},
 	timeline: {
-		compact: { assets: 0.2, inspector: 0.22, timeline: 0.55 },
-		standard: { assets: 0.2, inspector: 0.21, timeline: 0.55 },
-		wide: { assets: 0.17, inspector: 0.165, timeline: 0.55 }
+		compact: { assets: 0.2, inspector: 0.25, timeline: 0.55 },
+		standard: { assets: 0.2, inspector: 0.22, timeline: 0.55 },
+		wide: { assets: 0.17, inspector: 0.17, timeline: 0.55 }
 	}
 } satisfies Record<LayoutPreset, Record<LayoutBucket, PanelFractions>>;
 
 const PIXEL_BOUNDS = {
 	compact: {
 		assets: { min: 260, max: 360 },
-		inspector: { min: 280, max: 340 }
+		inspector: { min: 280, max: 360 }
 	},
 	standard: {
 		assets: { min: 260, max: 420 },

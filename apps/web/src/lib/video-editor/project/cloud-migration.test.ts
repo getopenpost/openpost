@@ -102,3 +102,27 @@ it('keeps a migrated Cloud edit usable through offline save failure and revision
 	expect(editorSession.projectDirty).toBe(false);
 	expect(save).toHaveBeenCalledTimes(3);
 });
+
+it('opens a current Cloud project with nothing left to save', async () => {
+	const stored = createBlankProject('Current Cloud project');
+	const cloud: CloudVideoProject<Project> = {
+		id: stored.id,
+		workspaceId: 'current-workspace',
+		name: stored.name,
+		headRevision: 3,
+		document: structuredClone(stored),
+		syncStatus: 'synced',
+		attentionReason: '',
+		trashedAt: '',
+		updatedAt: ''
+	};
+	vi.spyOn(CloudVideoProjectRepository.prototype, 'get').mockResolvedValue(cloud);
+	vi.spyOn(CloudVideoProjectRepository.prototype, 'listMedia').mockResolvedValue([]);
+	const save = vi.spyOn(CloudVideoProjectRepository.prototype, 'save');
+	await editorSession.load(stored.id, cloud.workspaceId);
+	expect(editorSession.loadError).toBe('');
+	expect(timelineStore.isDirty).toBe(false);
+	expect(editorSession.projectDirty).toBe(false);
+	await editorSession.flushAutosave();
+	expect(save).not.toHaveBeenCalled();
+});

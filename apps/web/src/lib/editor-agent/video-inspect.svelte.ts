@@ -1,0 +1,240 @@
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-unknown-returns -- Agent inspection returns JSON records shaped for the MCP contract. */
+/*
+ * Agent reads of the Video Editor: one item through the inspector section
+ * manifest, the transcript with word timings, and the project's sequences
+ * with their template fields. Reads never move the playhead or selection.
+ */
+import {
+	inspectorSections,
+	type InspectorSectionId
+} from '$lib/video-editor/inspector/inspector-sections';
+import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+import type { TimelineItem } from '$lib/video-editor/project/types';
+import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+import {
+	getAnimatablePropertiesForItem,
+	resolveAnimatedItemAt
+} from '$lib/video-editor/timeline/animated-properties';
+import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
+import {
+	loadTimelineTranscripts,
+	timelineTranscript
+} from '$lib/video-editor/transcript/timeline-transcript.svelte';
+import { EditorAgentOperationError } from './browser-relay';
+
+type FieldRule = readonly (keyof TimelineItem)[] | RegExp;
+
+/** The item fields each inspector section edits, in agent-readable units. */
+const SECTION_FIELDS = {
+	text: ['text', 'textSpans', 'fontFamily', 'fontSize', 'fontWeight', 'color', 'textAlign'],
+	captions: [
+		'captionSource',
+		'fontFamily',
+		'fontSize',
+		'color',
+		'captionHighlightMode',
+		'karaokeActiveColor',
+		'karaokeActiveBackground'
+	],
+	shape: [
+		'shapeType',
+		'fillEnabled',
+		'fillColor',
+		'strokeEnabled',
+		'strokeColor',
+		'strokeWidth',
+		'shapeCornerRadius'
+	],
+	background: ['background'],
+	timer: ['timer'],
+	composition: ['compositionId', 'compositionControlOverrides'],
+	frame: ['transform'],
+	appearance: ['blendMode', 'disabled'],
+	audio: ['volume', 'audioFadeIn', 'audioFadeOut', 'audioEnhanceVoice', 'audioStreamIndex'],
+	lottie: /^lottie/,
+	'animated-image': ['speed'],
+	effects: ['effects'],
+	'text-box': ['textLayoutSize'],
+	crop: ['crop'],
+	speed: ['speed', 'isReversed', 'speedRamp'],
+	eq: /^audioEq/,
+	'audio-effects': ['audioEffects'],
+	'noise-reduction': ['audioNoiseReductionEnabled', 'audioNoiseReductionAmount'],
+	ducking: ['audioDucking'],
+	pitch: /^audioPitch/,
+	mask: ['isMask', 'maskType', 'maskFeather', 'maskOpacity', 'maskInvert'],
+	'text-layout': ['spanLayout'],
+	anchor: ['transform'],
+	'corner-pin': ['cornerPin'],
+	'fade-shapes': /^(audio|video)Fade|^fade(In|Out)$/
+} satisfies Record<InspectorSectionId, FieldRule>;
+
+/** Commands that write each section, so an agent can go from a read to an edit. */
+const SECTION_COMMANDS = new Map<InspectorSectionId, readonly string[]>([
+	['text', ['text.set', 'text.style']],
+	['captions', ['captions.style']],
+	['composition', ['template.setFields']],
+	['frame', ['item.transform', 'keyframes.add', 'keyframes.setEasing']],
+	['appearance', ['clip.setEnabled', 'keyframes.add']],
+	['audio', ['audio.gain', 'audio.fade', 'audio.enhanceVoice']],
+	[
+		'effects',
+		['effect.add', 'effect.set', 'effect.remove', 'color.adjust', 'color.look', 'color.lut']
+	],
+	['crop', ['item.crop']],
+	['speed', ['clip.speed', 'clip.reverse']],
+	['eq', ['audio.eq']],
+	['noise-reduction', ['audio.noiseReduction']],
+	['ducking', ['audio.ducking']]
+]);
+
+function sectionValues(item: TimelineItem, rule: FieldRule) {
+	const wanted = (key: string) =>
+		rule instanceof RegExp ? rule.test(key) : rule.some((field) => field === key);
+	return Object.fromEntries(
+		Object.entries(item).flatMap(([key, value]) =>
+			value !== undefined && wanted(key) ? [[key, $state.snapshot(value)]] : []
+		)
+	);
+}
+
+function hasAudio(item: TimelineItem): boolean {
+	return !item.mediaId || mediaPool.get(item.mediaId)?.hasAudio !== false;
+}
+
+/** One item as the inspector shows it: ordered sections with tier, targets and values at `frame`. */
+export function inspectVideoItem(itemId: string, frame?: number) {
+	const item = timelineStore.itemById.get(itemId);
+	if (!item)
+		throw new EditorAgentOperationError('missing_target', `Timeline item ${itemId} does not exist`);
+	const at = Math.min(
+		Math.max(frame ?? timelineStore.currentFrame, item.from),
+		item.from + item.durationInFrames - 1
+	);
+	const resolved = resolveAnimatedItemAt(item, at);
+	const composition = item.compositionId
+		? sequenceStore.compositionById.get(item.compositionId)
+		: undefined;
+	return {
+		item_id: item.id,
+		type: item.type,
+		label: item.label,
+		track_id: item.trackId,
+		from_frame: item.from,
+		duration_frames: item.durationInFrames,
+		media_id: item.mediaId ?? null,
+		locked: isTrackEffectivelyLocked(item.trackId, timelineStore.tracks),
+		values_at_frame: at,
+		sections: inspectorSections(item, {
+			items: [item],
+			sequenceItems: timelineStore.items,
+			hasAudio
+		}).map((section) => ({
+			id: section.id,
+			tier: section.tier,
+			target_ids: section.targetIds,
+			values: sectionValues(
+				section.targetIds[0] === item.id
+					? resolved
+					: (timelineStore.itemById.get(section.targetIds[0]!) ?? resolved),
+				SECTION_FIELDS[section.id]
+			),
+			commands: SECTION_COMMANDS.get(section.id) ?? []
+		})),
+		template_fields:
+			composition?.compositionControls?.controls.map((control) => ({
+				id: control.id,
+				name: control.name,
+				kind: control.kind,
+				default_value: control.defaultValue,
+				value: item.compositionControlOverrides?.[control.id] ?? control.defaultValue
+			})) ?? [],
+		animatable_properties: getAnimatablePropertiesForItem(item),
+		keyframes: Object.fromEntries(
+			Object.entries(item.keyframes ?? {}).flatMap(([property, track]) =>
+				track?.frames.length
+					? [
+							[
+								property,
+								track.frames.map((local, index) => ({
+									frame: item.from + local,
+									value: track.values[index],
+									easing: track.easings?.[index] ?? 'linear'
+								}))
+							]
+						]
+					: []
+			)
+		)
+	};
+}
+
+/** A page of transcript words in timeline order, with source seconds and sequence frames. */
+export async function inspectVideoTranscript(args: {
+	itemId?: string;
+	offset: number;
+	limit: number;
+}): Promise<Record<string, unknown>> {
+	if (args.itemId && !timelineStore.itemById.has(args.itemId))
+		throw new EditorAgentOperationError(
+			'missing_target',
+			`Timeline item ${args.itemId} does not exist`
+		);
+	await loadTimelineTranscripts();
+	const words = timelineTranscript(args.itemId ? [args.itemId] : undefined);
+	return {
+		sequence_id: sequenceStore.activeSequenceId ?? 'root',
+		fps: timelineStore.fps,
+		word_count: words.length,
+		offset: args.offset,
+		has_more: args.offset + args.limit < words.length,
+		words: words.slice(args.offset, args.offset + args.limit).map((word) => ({
+			id: word.id,
+			text: word.text,
+			item_id: word.sourceItemId,
+			media_id: word.mediaId,
+			source_start_seconds: word.start,
+			source_end_seconds: word.end,
+			timeline_start_frame: word.timelineStartFrame,
+			timeline_end_frame: word.timelineEndFrame
+		})),
+		cleanup:
+			'speech.suggestCleanup lists filler, pause and repeat candidates; speech.cleanup removes chosen ones',
+		untranscribed:
+			'Clips without words have no transcript yet; run speech.transcribe or media_analyze.'
+	};
+}
+
+/** Every sequence of the project, the active one marked, with published template fields. */
+export function videoSequenceSummaries(): Record<string, unknown>[] {
+	const active = sequenceStore.activeSequenceId ?? 'root';
+	const root = sequenceStore.rootResolution;
+	return [
+		{
+			id: 'root',
+			name: 'Main',
+			width: root.width,
+			height: root.height,
+			fps: root.fps,
+			active: active === 'root'
+		},
+		...sequenceStore.compositions.map((composition) => ({
+			id: composition.id,
+			name: composition.name,
+			kind: composition.editorKind ?? 'sequence',
+			width: composition.width,
+			height: composition.height,
+			fps: composition.fps,
+			duration_frames: composition.durationInFrames,
+			active: active === composition.id,
+			template_fields:
+				composition.compositionControls?.controls.map((control) => ({
+					id: control.id,
+					name: control.name,
+					kind: control.kind,
+					default_value: control.defaultValue
+				})) ?? []
+		}))
+	];
+}

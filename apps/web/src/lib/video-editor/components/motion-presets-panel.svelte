@@ -1212,13 +1212,13 @@
 	.live-heading > span,
 	.active-dot {
 		border-radius: 999px;
-		background: oklch(0.62 0.12 230 / 0.14);
+		background: var(--video-editor-accent-soft);
 		padding: 0.12rem 0.35rem;
 		font-size: 0.5rem;
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
-		color: oklch(0.75 0.11 230);
+		color: var(--video-editor-accent-strong);
 	}
 	.live-grid {
 		grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1393,13 +1393,13 @@
 		place-items: center;
 		overflow: hidden;
 		border-radius: 0.28rem;
-		background: oklch(0.135 0.012 55);
+		background: var(--video-editor-graph-bg);
 	}
 	.motion-origin {
 		position: absolute;
 		width: 0.25rem;
 		height: 0.25rem;
-		border: 1px solid oklch(0.58 0.035 58);
+		border: 1px solid var(--video-editor-muted);
 		border-radius: 50%;
 		opacity: 0.55;
 	}
@@ -1409,8 +1409,8 @@
 		width: 0.8rem;
 		height: 0.8rem;
 		border-radius: 0.18rem;
-		background: oklch(0.68 0.15 45);
-		box-shadow: 0 0 0 1px oklch(0.84 0.09 55 / 0.22);
+		background: var(--video-editor-accent);
+		box-shadow: 0 0 0 1px var(--video-editor-accent-soft);
 	}
 	.preset-tile[data-kind='fade']:hover .motion-glyph,
 	.preset-tile[data-kind='fade']:focus-visible .motion-glyph {

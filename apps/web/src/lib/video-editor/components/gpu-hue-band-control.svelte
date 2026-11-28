@@ -143,13 +143,13 @@
 		style:right={`${geometry.softRightPct}%`}
 	></span>
 	<span
-		class="absolute inset-y-0 border-x border-white/60 bg-white/20 shadow-[0_0_0_1px_rgba(0,0,0,0.35)]"
+		class="absolute inset-y-0 border-x border-white/60 bg-white/20 shadow-[0_0_0_1px_var(--video-editor-shadow)]"
 		aria-hidden="true"
 		style:left={`${geometry.coreLeftPct}%`}
 		style:right={`${geometry.coreRightPct}%`}
 	></span>
 	<span
-		class="absolute top-0 h-full w-px bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.65)]"
+		class="absolute top-0 h-full w-px bg-white shadow-[0_0_0_1px_var(--video-editor-shadow)]"
 		aria-hidden="true"
 		style:left={`${geometry.centerPct}%`}
 	></span>

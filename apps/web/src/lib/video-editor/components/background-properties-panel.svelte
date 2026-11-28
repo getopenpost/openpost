@@ -1,15 +1,16 @@
+<!-- Background: preset, colours and pattern or shader parameters. Backgrounds fill the frame and have no transform. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
-	import ColorPicker from '$lib/components/color-picker.svelte';
-	import { Slider } from '$lib/components/ui/slider';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { HintButton } from '$lib/components/editor-density';
-	import type {
-		TimelineItem,
-		KeyframeProperty,
-		BackgroundPatternKind
-	} from '$lib/video-editor/project/types';
+	import {
+		ColorRow,
+		HintButton,
+		NumberControl,
+		Section,
+		SegmentedRow,
+		SelectRow
+	} from '$lib/components/editor-density';
+	import type { KeyframeProperty, TimelineItem } from '$lib/video-editor/project/types';
 	import {
 		setBackground,
 		updateBackground,
@@ -23,12 +24,15 @@
 	import { BACKGROUND_PRESETS } from '$lib/video-editor/backgrounds/presets';
 	import { clampBackground } from '../backgrounds/types';
 	import { shaderBackgroundSupport } from '../backgrounds/shader-support.svelte';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
+	import { animatedPropertyGesture } from '$lib/video-editor/inspector/inspector-gestures';
 	import { resolvePreExpressionItemAt } from '../timeline/animated-properties';
-	import { setAnimatedProperty } from '$lib/video-editor/timeline/actions/keyframes';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 
-	let { item: sourceItem, onedit }: { item: TimelineItem; onedit: () => void } = $props();
+	let {
+		item: sourceItem,
+		defaultOpen = true,
+		onedit
+	}: { item: TimelineItem; defaultOpen?: boolean; onedit: () => void } = $props();
 	const item = $derived(
 		resolvePreExpressionItemAt(
 			timelineStore.itemById.get(sourceItem.id) ?? sourceItem,
@@ -36,266 +40,193 @@
 		)
 	);
 	const bg = $derived(item.background!);
+	const preset = $derived(
+		BACKGROUND_PRESETS.find(
+			(candidate) =>
+				JSON.stringify(clampBackground(candidate.background)) ===
+				JSON.stringify(clampBackground(bg))
+		)?.id ?? null
+	);
+
 	onMount(() => {
 		shaderBackgroundSupport.check();
 	});
 
-	function commitNumeric(property: KeyframeProperty, value: number): void {
-		if (
-			setAnimatedProperty(
-				item.id,
-				property,
-				timelineStore.currentFrame,
-				value,
-				autoKeyframeStore.isEnabled(item.id, property)
-			)
-		)
-			onedit();
+	function edited(changed: boolean): void {
+		if (changed) onedit();
 	}
 
 	function applyPreset(id: string): void {
-		const preset = BACKGROUND_PRESETS.find((p) => p.id === id);
-		if (!preset) return;
+		const next = BACKGROUND_PRESETS.find((candidate) => candidate.id === id);
+		if (!next) return;
 		if (
-			preset.background.kind === 'shader' &&
+			next.background.kind === 'shader' &&
 			(!shaderBackgroundSupport.check() ||
-				!shaderBackgroundSupport.isAvailable(preset.background.shader))
+				!shaderBackgroundSupport.isAvailable(next.background.shader))
 		)
 			return;
-		setBackground(item.id, preset.background);
-		onedit();
+		edited(setBackground(item.id, next.background));
 	}
+
+	const targets = { items: () => [sourceItem], onedit: () => onedit() };
+	// SAFETY: the entries below cover every background keyframe property listed in the type.
+	const gestures = Object.fromEntries(
+		(
+			[
+				'backgroundSmoothness',
+				'backgroundDensity',
+				'backgroundForegroundOpacity',
+				'backgroundRotation',
+				'backgroundScale',
+				'backgroundOffsetX',
+				'backgroundOffsetY'
+			] as const
+		).map((property) => [
+			property,
+			animatedPropertyGesture(targets, (value) => ({ [property]: value }))
+		])
+	) as Record<KeyframeProperty & `background${string}`, ReturnType<typeof animatedPropertyGesture>>;
+
+	function setMeshColor(index: number, value: string): void {
+		if (bg.kind !== 'mesh-gradient') return;
+		const next: [string, string, string, string] = [
+			bg.colors[0] ?? '#000000',
+			bg.colors[1] ?? '#000000',
+			bg.colors[2] ?? '#000000',
+			bg.colors[3] ?? '#000000'
+		];
+		next[index] = value;
+		edited(updateBackgroundColors(item.id, next));
+	}
+
+	const offsetRange = $derived(bg.kind === 'shader' ? 1 : 0.5);
 </script>
 
-<section
-	class="flex flex-col gap-3 rounded-[10px] border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-2.5"
-	aria-label={m.video_editor_background_inspector()}
->
-	<div class="flex items-center gap-1">
-		<h3 class="flex-1 text-xs font-medium text-[var(--video-editor-muted)]">
-			{m.video_editor_backgrounds_title()}
-		</h3>
-		<HintButton
-			label={m.video_editor_background_hint()}
-			hint={m.video_editor_background_hint()}
-			class="text-[var(--video-editor-muted)] hover:text-[var(--video-editor-ink)]"
+<Section id="inspector.background" label={m.video_editor_backgrounds_title()} {defaultOpen}>
+	{#snippet actions()}
+		<HintButton label={m.video_editor_background_hint()} hint={m.video_editor_background_hint()} />
+	{/snippet}
+	<div class="flex flex-col px-2.5" aria-label={m.video_editor_background_inspector()} role="group">
+		<SelectRow
+			label={m.video_editor_background_preset()}
+			value={preset}
+			options={BACKGROUND_PRESETS.map((candidate) => ({
+				value: candidate.id,
+				label: presetLabel(candidate.id),
+				disabled:
+					candidate.background.kind === 'shader' &&
+					!shaderBackgroundSupport.isAvailable(candidate.background.shader)
+			}))}
+			onchange={applyPreset}
 		/>
-	</div>
-
-	<AppSelect
-		value={BACKGROUND_PRESETS.find(
-			(preset) =>
-				JSON.stringify(clampBackground(preset.background)) === JSON.stringify(clampBackground(bg))
-		)?.id ?? ''}
-		placeholder={m.video_editor_gpu_option_custom()}
-		options={BACKGROUND_PRESETS.map((preset) => ({
-			value: preset.id,
-			label: presetLabel(preset.id),
-			disabled:
-				preset.background.kind === 'shader' &&
-				!shaderBackgroundSupport.isAvailable(preset.background.shader)
-		}))}
-		ariaLabel={m.video_editor_background_preset()}
-		onValueChange={applyPreset}
-	/>
-
-	{#if bg.kind === 'shader'}
-		<ShaderBackgroundControls
-			background={bg}
-			onchange={(patch) => {
-				updateBackground(item.id, patch);
-				onedit();
-			}}
-		/>
-	{:else if bg.kind === 'mesh-gradient'}
-		<div class="grid grid-cols-2 gap-1.5 max-[360px]:grid-cols-1">
-			{#each [0, 1, 2, 3] as idx (idx)}
-				<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-muted)]">
-					{m.video_editor_background_color_label({ index: idx + 1 })}
-					<ColorPicker
-						value={bg.colors[idx] ?? '#000000'}
-						label={m.video_editor_background_color_label({ index: idx + 1 })}
-						live={false}
-						onChange={(value) => {
-							const next: [string, string, string, string] = [
-								bg.colors[0] ?? '#000000',
-								bg.colors[1] ?? '#000000',
-								bg.colors[2] ?? '#000000',
-								bg.colors[3] ?? '#000000'
-							];
-							next[idx] = value;
-							updateBackgroundColors(item.id, next);
-							onedit();
-						}}
-					/>
-				</label>
+		{#if bg.kind === 'shader'}
+			<ShaderBackgroundControls
+				background={bg}
+				onchange={(patch) => edited(updateBackground(item.id, patch))}
+			/>
+		{:else if bg.kind === 'mesh-gradient'}
+			{#each [0, 1, 2, 3] as index (index)}
+				<ColorRow
+					label={m.video_editor_background_color_label({ index: index + 1 })}
+					value={bg.colors[index] ?? '#000000'}
+					oncommit={(next) => setMeshColor(index, next)}
+				/>
 			{/each}
-		</div>
-
-		<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-muted)]">
-			<span class="flex justify-between"
-				><span>{m.video_editor_background_smoothness()}</span><span class="tabular-nums"
-					>{bg.smoothness.toFixed(2)}</span
-				></span
-			>
-			<Slider
+			<NumberControl
+				label={m.video_editor_background_smoothness()}
 				value={bg.smoothness}
 				min={0}
 				max={1}
 				step={0.01}
-				ariaLabel={m.video_editor_background_smoothness()}
-				onValueCommit={(v) => commitNumeric('backgroundSmoothness', v)}
+				displayScale={100}
+				unit="%"
+				{...gestures.backgroundSmoothness}
 			/>
-		</label>
-	{:else}
-		<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-muted)]">
-			{m.video_editor_background_pattern_kind()}
-			<AppSelect
-				class="mt-0.5 h-[25px] w-full text-[11px]"
+		{:else}
+			<SegmentedRow
+				label={m.video_editor_background_pattern_kind()}
 				value={bg.pattern}
 				options={[
 					{ value: 'dots', label: m.video_editor_background_pattern_dots() },
 					{ value: 'grid', label: m.video_editor_background_pattern_grid() },
-					{
-						value: 'stripes',
-						label: m.video_editor_background_pattern_stripes()
-					},
-					{
-						value: 'checker',
-						label: m.video_editor_background_pattern_checker()
-					}
+					{ value: 'stripes', label: m.video_editor_background_pattern_stripes() },
+					{ value: 'checker', label: m.video_editor_background_pattern_checker() }
 				]}
-				ariaLabel={m.video_editor_background_pattern_kind()}
-				onValueChange={(v) => {
-					if (v === 'dots' || v === 'grid' || v === 'stripes' || v === 'checker') {
-						updateBackgroundPatternKind(item.id, v);
-						onedit();
-					}
-				}}
+				onchange={(next) => edited(updateBackgroundPatternKind(item.id, next))}
 			/>
-		</label>
-		<div class="grid grid-cols-2 gap-1.5 max-[360px]:grid-cols-1">
-			<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-muted)]">
-				{m.video_editor_background_foreground()}
-				<ColorPicker
-					value={bg.foreground}
-					label={m.video_editor_background_foreground()}
-					live={false}
-					onChange={(value) => {
-						updateBackgroundForeground(item.id, value);
-						onedit();
-					}}
-				/>
-			</label>
-			<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-muted)]">
-				{m.video_editor_background_background_color()}
-				<ColorPicker
-					value={bg.background}
-					label={m.video_editor_background_background_color()}
-					live={false}
-					onChange={(value) => {
-						updateBackgroundBackgroundColor(item.id, value);
-						onedit();
-					}}
-				/>
-			</label>
-		</div>
-
-		<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-muted)]">
-			<span class="flex justify-between"
-				><span>{m.video_editor_background_density()}</span><span class="tabular-nums"
-					>{bg.density.toFixed(2)}</span
-				></span
-			>
-			<Slider
+			<ColorRow
+				label={m.video_editor_background_foreground()}
+				value={bg.foreground}
+				oncommit={(next) => edited(updateBackgroundForeground(item.id, next))}
+			/>
+			<ColorRow
+				label={m.video_editor_background_background_color()}
+				value={bg.background}
+				oncommit={(next) => edited(updateBackgroundBackgroundColor(item.id, next))}
+			/>
+			<NumberControl
+				label={m.video_editor_background_density()}
 				value={bg.density}
 				min={0.05}
 				max={1}
 				step={0.01}
-				ariaLabel={m.video_editor_background_density()}
-				onValueCommit={(v) => commitNumeric('backgroundDensity', v)}
+				displayScale={100}
+				unit="%"
+				{...gestures.backgroundDensity}
 			/>
-		</label>
-		<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-muted)]">
-			<span class="flex justify-between"
-				><span>{m.video_editor_background_fg_opacity()}</span><span class="tabular-nums"
-					>{Math.round(bg.foregroundOpacity * 100)}%</span
-				></span
-			>
-			<Slider
+			<NumberControl
+				label={m.video_editor_background_fg_opacity()}
 				value={bg.foregroundOpacity}
+				defaultValue={1}
 				min={0}
 				max={1}
 				step={0.01}
-				ariaLabel={m.video_editor_background_fg_opacity()}
-				onValueCommit={(v) => commitNumeric('backgroundForegroundOpacity', v)}
+				displayScale={100}
+				unit="%"
+				{...gestures.backgroundForegroundOpacity}
 			/>
-		</label>
-	{/if}
-
-	<div class="grid grid-cols-2 gap-1.5 max-[360px]:grid-cols-1">
-		<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-muted)]">
-			<span class="flex justify-between"
-				><span>{m.video_editor_background_rotation()}</span><span class="tabular-nums"
-					>{Math.round(bg.rotation)}°</span
-				></span
-			>
-			<Slider
-				value={bg.rotation}
-				min={-360}
-				max={360}
-				step={1}
-				ariaLabel={m.video_editor_background_rotation()}
-				onValueCommit={(v) => commitNumeric('backgroundRotation', v)}
-			/>
-		</label>
-		<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-muted)]">
-			<span class="flex justify-between"
-				><span>{m.video_editor_background_scale()}</span><span class="tabular-nums"
-					>{bg.scale.toFixed(2)}×</span
-				></span
-			>
-			<Slider
-				value={bg.scale}
-				min={0.25}
-				max={4}
-				step={0.01}
-				ariaLabel={m.video_editor_background_scale()}
-				onValueCommit={(v) => commitNumeric('backgroundScale', v)}
-			/>
-		</label>
+		{/if}
+		<NumberControl
+			label={m.video_editor_background_rotation()}
+			value={bg.rotation}
+			defaultValue={0}
+			min={-360}
+			max={360}
+			step={1}
+			unit="°"
+			{...gestures.backgroundRotation}
+		/>
+		<NumberControl
+			label={m.video_editor_background_scale()}
+			value={bg.scale}
+			defaultValue={1}
+			min={0.25}
+			max={4}
+			step={0.01}
+			unit="×"
+			{...gestures.backgroundScale}
+		/>
+		<NumberControl
+			label={m.video_editor_background_offset_x()}
+			value={bg.offsetX}
+			defaultValue={0}
+			min={-offsetRange}
+			max={offsetRange}
+			step={0.01}
+			displayScale={100}
+			unit="%"
+			{...gestures.backgroundOffsetX}
+		/>
+		<NumberControl
+			label={m.video_editor_background_offset_y()}
+			value={bg.offsetY}
+			defaultValue={0}
+			min={-offsetRange}
+			max={offsetRange}
+			step={0.01}
+			displayScale={100}
+			unit="%"
+			{...gestures.backgroundOffsetY}
+		/>
 	</div>
-
-	<div class="grid grid-cols-2 gap-1.5 max-[360px]:grid-cols-1">
-		<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-muted)]">
-			<span class="flex justify-between"
-				><span>{m.video_editor_background_offset_x()}</span><span class="tabular-nums"
-					>{bg.offsetX.toFixed(2)}</span
-				></span
-			>
-			<Slider
-				value={bg.offsetX}
-				min={bg.kind === 'shader' ? -1 : -0.5}
-				max={bg.kind === 'shader' ? 1 : 0.5}
-				step={0.01}
-				ariaLabel={m.video_editor_background_offset_x()}
-				onValueCommit={(v) => commitNumeric('backgroundOffsetX', v)}
-			/>
-		</label>
-		<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-muted)]">
-			<span class="flex justify-between"
-				><span>{m.video_editor_background_offset_y()}</span><span class="tabular-nums"
-					>{bg.offsetY.toFixed(2)}</span
-				></span
-			>
-			<Slider
-				value={bg.offsetY}
-				min={bg.kind === 'shader' ? -1 : -0.5}
-				max={bg.kind === 'shader' ? 1 : 0.5}
-				step={0.01}
-				ariaLabel={m.video_editor_background_offset_y()}
-				onValueCommit={(v) => commitNumeric('backgroundOffsetY', v)}
-			/>
-		</label>
-	</div>
-</section>
+</Section>

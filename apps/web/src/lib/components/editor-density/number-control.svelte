@@ -49,6 +49,7 @@
 		disabled = false,
 		describedBy,
 		resetLabel,
+		tooltip,
 		class: className = '',
 		onbegin,
 		oninput,
@@ -80,6 +81,8 @@
 		disabled?: boolean;
 		describedBy?: string;
 		resetLabel?: string;
+		/** Label tooltip when the label alone is not enough (defaults to the label). */
+		tooltip?: string;
 		class?: string;
 		/** Gesture start: snapshot state for undo. */
 		onbegin?: () => void;
@@ -140,6 +143,7 @@
 
 <ControlRow
 	{label}
+	{tooltip}
 	{disabled}
 	{modified}
 	{resetLabel}

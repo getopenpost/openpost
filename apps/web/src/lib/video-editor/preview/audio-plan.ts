@@ -37,7 +37,7 @@ export function planPreviewAudioLayers(input: PreviewAudioPlanInput): PreviewAud
 		else linkedAudioByGroup.set(item.linkedGroupId, [item]);
 	}
 	for (const item of items) {
-		if (item.type !== 'video' && item.type !== 'audio') continue;
+		if ((item.type !== 'video' && item.type !== 'audio') || item.disabled) continue;
 		const owner = resolveAudioOwner({
 			item,
 			tracks,

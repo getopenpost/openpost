@@ -24,6 +24,7 @@
 		resetLabel,
 		affordances = true,
 		labelAttachment,
+		fieldsMinWidth,
 		class: className = '',
 		onreset,
 		keyframe,
@@ -42,6 +43,11 @@
 		affordances?: boolean;
 		/** Makes the label a scrub handle (NumberControl passes its scrub gesture). */
 		labelAttachment?: Attachment<HTMLElement>;
+		/**
+		 * Smallest width the control needs (paired X/Y or W/H fields). When the
+		 * row is narrower, the control and its affordances move under the label.
+		 */
+		fieldsMinWidth?: string;
 		class?: string;
 		onreset?: () => void;
 		/** Keyframe diamond for animatable values (e.g. PropertyKeyframeButton). */
@@ -53,6 +59,7 @@
 <div
 	class={cn(
 		'flex min-h-7 min-w-0 items-center gap-1.5 text-xs [@media(pointer:coarse)]:min-h-11',
+		fieldsMinWidth && 'flex-wrap gap-y-0.5 py-0.5',
 		className
 	)}
 	data-editor-control-row
@@ -66,29 +73,37 @@
 		title={tooltip ?? label}
 		{@attach labelAttachment}>{label}</span
 	>
-	<div class="flex min-w-0 flex-1 items-center gap-1">
-		{@render children()}
+	<!-- The control and its affordances wrap under the label together. -->
+	<div
+		class="flex min-w-0 flex-1 items-center gap-1.5"
+		style:min-width={fieldsMinWidth && affordances
+			? `calc(${fieldsMinWidth} + 3.5rem)`
+			: fieldsMinWidth}
+	>
+		<div class="flex min-w-0 flex-1 items-center gap-1">
+			{@render children()}
+		</div>
+		{#if affordances}
+			<span
+				class="flex h-[22px] min-w-[22px] shrink-0 items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+			>
+				{#if keyframe}{@render keyframe()}{/if}
+			</span>
+			<span class="grid size-[22px] shrink-0 place-items-center [@media(pointer:coarse)]:size-11">
+				{#if modified && onreset}
+					<button
+						type="button"
+						{disabled}
+						class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+						aria-label={resetLabel ?? m.editor_control_reset({ name: label })}
+						title={resetLabel ?? m.editor_control_reset({ name: label })}
+						data-editor-control-reset
+						onclick={onreset}
+					>
+						<ThemeIcon role="undo" class="size-3.5" />
+					</button>
+				{/if}
+			</span>
+		{/if}
 	</div>
-	{#if affordances}
-		<span
-			class="flex h-[22px] min-w-[22px] shrink-0 items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
-		>
-			{#if keyframe}{@render keyframe()}{/if}
-		</span>
-		<span class="grid size-[22px] shrink-0 place-items-center [@media(pointer:coarse)]:size-11">
-			{#if modified && onreset}
-				<button
-					type="button"
-					{disabled}
-					class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-					aria-label={resetLabel ?? m.editor_control_reset({ name: label })}
-					title={resetLabel ?? m.editor_control_reset({ name: label })}
-					data-editor-control-reset
-					onclick={onreset}
-				>
-					<ThemeIcon role="undo" class="size-3.5" />
-				</button>
-			{/if}
-		</span>
-	{/if}
 </div>

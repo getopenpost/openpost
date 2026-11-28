@@ -25,7 +25,25 @@ export interface PropertyGestureOptions {
  */
 export function createPropertyGesture(options: PropertyGestureOptions): ControlGestureCallbacks {
 	let before: TimelineSnapshot | null = null;
+	// Live writes coalesce to one per animation frame: pointers can report
+	// several moves per frame, and each write fans out through the timeline.
+	let pending: number | null = null;
+	let frame: number | null = null;
 	const enabled = () => options.enabled?.() ?? true;
+
+	function dropPending(): void {
+		if (frame !== null) cancelAnimationFrame(frame);
+		frame = null;
+		pending = null;
+	}
+
+	function flush(): void {
+		frame = null;
+		if (pending === null || !before) return;
+		const value = pending;
+		pending = null;
+		options.write(value, 'input');
+	}
 
 	return {
 		onbegin() {
@@ -35,9 +53,11 @@ export function createPropertyGesture(options: PropertyGestureOptions): ControlG
 		oninput(value) {
 			if (!enabled()) return;
 			before ??= captureSnapshot();
-			options.write(value, 'input');
+			pending = value;
+			frame ??= requestAnimationFrame(flush);
 		},
 		oncommit(value) {
+			dropPending();
 			if (!enabled()) {
 				before = null;
 				return;
@@ -48,6 +68,7 @@ export function createPropertyGesture(options: PropertyGestureOptions): ControlG
 			if (commandHistory.addUndoEntry(options.command(), start)) options.onedit?.();
 		},
 		oncancel() {
+			dropPending();
 			if (!before) return;
 			const start = before;
 			before = null;

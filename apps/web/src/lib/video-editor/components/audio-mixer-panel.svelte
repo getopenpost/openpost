@@ -27,17 +27,19 @@
 	} from '$lib/video-editor/audio/mixer-utils';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
-	import AudioEqPanel from './audio-eq-panel.svelte';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { defineEditorCommand } from '$lib/video-editor/commands/types';
 	import type { AudioEqSettings } from '$lib/video-editor/audio/types';
+	import { eqTargetsEqual } from '$lib/video-editor/audio/eq-target';
+	import { eqWindow } from '$lib/video-editor/audio/eq-window.svelte';
+	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+	import type { TimelineItem } from '$lib/video-editor/project/types';
 	import {
 		appendResolvedAudioEqSources,
 		isAudioEqStageActive
 	} from '$lib/video-editor/audio/audio-eq';
 
 	type FaderTarget = { kind: 'track'; trackId: string } | { kind: 'master' };
-	type EqTarget = { kind: 'track'; trackId: string } | { kind: 'master' };
 	interface FaderGesture {
 		target: FaderTarget;
 		pointerId: number;
@@ -56,17 +58,38 @@
 	let faderAnimationFrame: number | null = null;
 	let meterAnimationFrame: number | null = null;
 	let lastMeterPaint = 0;
-	let eqTarget = $state<EqTarget | null>(null);
 	const meterStates = new Map<string, MeterBallistics>();
 
-	const audioTracks = $derived(
-		timelineStore.tracks.filter(
-			(track) =>
-				!track.isGroup &&
-				(track.kind === 'audio' ||
-					(track.kind === undefined &&
-						timelineStore.items.some((item) => item.trackId === track.id && item.type === 'audio')))
+	const companionKey = (item: TimelineItem) =>
+		`${item.mediaId}:${item.linkedGroupId}:${item.from}:${item.durationInFrames}`;
+	// Linked audio companions play a video's sound on their own track.
+	const companions = $derived(
+		new Set(
+			timelineStore.items
+				.filter((item) => item.type === 'audio' && item.linkedGroupId)
+				.map(companionKey)
 		)
+	);
+
+	/** A clip that plays sound on its own track. */
+	function carriesAudio(item: TimelineItem): boolean {
+		if (item.disabled) return false;
+		if (item.type === 'audio') return true;
+		if (item.type !== 'video' || item.audioDetached || !item.mediaId) return false;
+		if (item.linkedGroupId && companions.has(companionKey(item))) return false;
+		return mediaPool.get(item.mediaId)?.hasAudio !== false;
+	}
+
+	// Every track that carries audio gets a strip, so the voice in a video is mixable too.
+	const audioTracks = $derived(
+		timelineStore.tracks
+			.filter(
+				(track) =>
+					!track.isGroup &&
+					(track.kind === 'audio' ||
+						(timelineStore.itemsByTrackId.get(track.id) ?? []).some(carriesAudio))
+			)
+			.toSorted((left, right) => left.order - right.order)
 	);
 
 	function targetDb(target: FaderTarget): number {
@@ -290,43 +313,12 @@
 		return appendResolvedAudioEqSources(undefined, settings).some(isAudioEqStageActive);
 	}
 
-	function updateTrackEq(trackId: string, settings: AudioEqSettings): void {
-		const track = timelineStore.tracks.find((candidate) => candidate.id === trackId);
-		if (!track || isTrackEffectivelyLocked(trackId, timelineStore.tracks)) return;
-		commandHistory.execute({ type: 'UPDATE_TRACK_EQ', payload: { trackId } }, () =>
-			timelineStore._setTracks(
-				timelineStore.tracks.map((candidate) =>
-					candidate.id === trackId ? { ...candidate, audioEq: { ...settings } } : candidate
-				)
-			)
-		);
+	function toggleEq(target: { kind: 'track'; trackId: string } | { kind: 'master' }): void {
+		eqWindow.toggle(target);
 	}
 
-	function updateMasterEq(settings: AudioEqSettings): void {
-		commandHistory.execute({ type: 'UPDATE_MASTER_EQ' }, () =>
-			timelineStore._setBusAudioEq(settings)
-		);
-	}
-
-	function eqTitle(target: EqTarget): string {
-		if (target.kind === 'master') {
-			return `${m.video_editor_mixer_master()} ${m.video_editor_audio_eq_title()}`;
-		}
-		const name = timelineStore.tracks.find((track) => track.id === target.trackId)?.name ?? '';
-		return `${name} ${m.video_editor_audio_eq_title()}`.trim();
-	}
-
-	function eqOwnerName(target: EqTarget): string {
-		if (target.kind === 'master') return m.video_editor_mixer_master();
-		return timelineStore.tracks.find((track) => track.id === target.trackId)?.name ?? '';
-	}
-
-	function toggleEq(target: EqTarget): void {
-		const sameTarget =
-			eqTarget?.kind === target.kind &&
-			(target.kind === 'master' ||
-				(eqTarget.kind === 'track' && eqTarget.trackId === target.trackId));
-		eqTarget = sameTarget ? null : target;
+	function eqOpen(target: { kind: 'track'; trackId: string } | { kind: 'master' }): boolean {
+		return eqTargetsEqual(eqWindow.target, target);
 	}
 
 	function paintMeter(key: string, state: MeterBallistics, now: number): void {
@@ -368,17 +360,16 @@
 		paintMeter('master', masterState, now);
 	}
 
-	// Escape closes the EQ popover, or cancels a fader drag wherever focus is.
+	// Escape cancels a fader drag wherever focus is (the EQ window owns its own Escape).
 	const cancelCommand = defineEditorCommand({
 		id: 'mixer.cancel',
 		label: m.common_cancel,
 		scope: 'timeline',
 		keys: ['escape'],
 		target: 'any',
-		enabled: () => gesture !== null || eqTarget !== null || m.common_cancel(),
+		enabled: () => gesture !== null || m.common_cancel(),
 		run: () => {
-			if (gesture) cancelFader();
-			else eqTarget = null;
+			cancelFader();
 			return { ok: true };
 		}
 	});
@@ -453,8 +444,7 @@
 						type="button"
 						class="channel-button px-1"
 						data-active={eqIsActive(track.audioEq)}
-						aria-expanded={eqTarget?.kind === 'track' && eqTarget.trackId === track.id}
-						aria-controls="mixer-eq-panel"
+						aria-pressed={eqOpen({ kind: 'track', trackId: track.id })}
 						aria-label={`${m.video_editor_audio_eq_title()}: ${track.name}`}
 						disabled={locked}
 						onclick={() => toggleEq({ kind: 'track', trackId: track.id })}>EQ</button
@@ -510,7 +500,7 @@
 		{/each}
 
 		<div class="channel-strip master-strip" data-mixer-master>
-			<div class="truncate text-[10px] font-semibold tracking-wide uppercase">
+			<div class="truncate text-[10px] font-semibold">
 				{m.video_editor_mixer_master()}
 			</div>
 			<div class="grid grid-cols-2 gap-1">
@@ -528,8 +518,7 @@
 					type="button"
 					class="channel-button px-1"
 					data-active={eqIsActive(timelineStore.busAudioEq)}
-					aria-expanded={eqTarget?.kind === 'master'}
-					aria-controls="mixer-eq-panel"
+					aria-pressed={eqOpen({ kind: 'master' })}
 					aria-label={`${m.video_editor_audio_eq_title()}: ${m.video_editor_mixer_master()}`}
 					onclick={() => toggleEq({ kind: 'master' })}>EQ</button
 				>
@@ -583,46 +572,6 @@
 			</div>
 		</div>
 	</div>
-
-	{#if eqTarget}
-		{@const target = eqTarget}
-		<aside
-			id="mixer-eq-panel"
-			class="absolute inset-y-0 end-0 z-20 w-full max-w-xs overflow-y-auto border-s border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-2 shadow-2xl"
-			aria-label={eqTitle(target)}
-			data-mixer-eq-panel
-		>
-			<div class="mb-2 flex min-h-[25px] items-center justify-between gap-2">
-				<h3 class="truncate text-xs font-semibold text-[var(--video-editor-text)]">
-					{eqOwnerName(target)}
-				</h3>
-				<button
-					type="button"
-					class="grid size-6 shrink-0 place-items-center rounded-md border border-[var(--video-editor-border)] text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-9"
-					aria-label={m.common_close()}
-					onclick={() => (eqTarget = null)}
-				>
-					<ThemeIcon role="close" class="size-4" />
-				</button>
-			</div>
-			{#if target.kind === 'master'}
-				<AudioEqPanel
-					settings={timelineStore.busAudioEq}
-					onsettingschange={updateMasterEq}
-					hideHeader
-				/>
-			{:else}
-				{@const eqTrack = timelineStore.tracks.find((track) => track.id === target.trackId)}
-				{#if eqTrack}
-					<AudioEqPanel
-						settings={eqTrack.audioEq}
-						onsettingschange={(settings) => updateTrackEq(eqTrack.id, settings)}
-						hideHeader
-					/>
-				{/if}
-			{/if}
-		</aside>
-	{/if}
 </section>
 
 <style>

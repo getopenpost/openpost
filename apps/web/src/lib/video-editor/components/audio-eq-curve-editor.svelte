@@ -30,6 +30,7 @@
 	let {
 		settings,
 		disabled = false,
+		class: className = 'h-44',
 		onbegin = () => {},
 		onlive,
 		oncommit,
@@ -37,6 +38,8 @@
 	}: {
 		settings: ResolvedAudioEqSettings;
 		disabled?: boolean;
+		/** Height of the graph (the window editor makes it taller). */
+		class?: string;
 		onbegin?: () => void;
 		onlive: (patch: Partial<AudioEqSettings>) => void;
 		oncommit: (patch: Partial<AudioEqSettings>) => void;
@@ -380,7 +383,7 @@
 
 <div
 	bind:this={root}
-	class={`relative h-44 w-full touch-none overflow-hidden rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-graph-bg)] select-none ${disabled ? 'opacity-60' : 'cursor-move'}`}
+	class={`relative ${className} w-full touch-none overflow-hidden rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-graph-bg)] select-none ${disabled ? 'opacity-60' : 'cursor-move'}`}
 	data-eq-curve-root
 	data-editor-protected="audio-eq-curve"
 	role="group"

@@ -4,7 +4,7 @@ description: Change the look of a clip and animate visual layers.
 icon: WandSparkles
 ---
 
-Select a clip, then open **Color**, **Motion**, or **Effects** for the change you want to make.
+Select a clip, then open **Color**, the inspector's **Animate** tab, or **Effects** for the change you want to make.
 
 ## Adjust color
 
@@ -16,14 +16,24 @@ Copy a grade between clips or save it as a preset. Use one sequence grade for a 
 
 ## Animate a layer
 
-Open **Motion** to animate text, shapes, images, video, or supported effects:
+Animate text, shapes, images, video, or supported effects in the Edit timeline:
 
-1. Create or open a composition.
-2. Set a keyframe for the property you want to change.
-3. Move the playhead and change the value to create the next keyframe.
-4. Play the range. Use the Dope Sheet to change timing or Graph view to adjust easing.
+1. Select a clip. In the inspector's **Animate** tab, apply an entrance, exit, or emphasis preset, or set a keyframe with a property's diamond.
+2. Move the playhead and change the value to create the next keyframe.
+3. Open **Keyframes** in the timeline toolbar to change timing in the sheet or easing in the graph.
+4. Play the range.
 
 For example, place a title off screen at its first position keyframe. Move one second forward and place it where it should stop. Play the entrance and adjust its timing.
+
+## Build an animated scene
+
+To animate several layers together, such as a lower third or an end card, select them and choose **Nest selection** from the clip menu (or **Animated scene** in the Animate tab). The layers move into their own sequence and one clip takes their place. Double-click the clip to open the sequence in the timeline; its layers are tracks you edit with the same tools and keyframes. Use the **Back to** link in the sequence switcher to return.
+
+Right-click an empty part of the timeline and choose **Add controller** to add an invisible layer that other layers can follow. Set a layer's parent under **Advanced** in the inspector.
+
+### Template fields
+
+Make a scene reusable by exposing the values that change each time. Inside the scene, select a text or shape layer and choose **⋯ > Template field** in the inspector header, then pick the text, text color, fill color, or stroke color. Select the scene's clip in the parent sequence to change its template fields for that clip only. An orange dot marks a changed field; reset one field or **Reset all overrides** to return to the scene's values.
 
 ## Add effects or transitions
 

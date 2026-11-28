@@ -135,9 +135,32 @@ describe('deleteClips', () => {
 		expect(result).toEqual({
 			ok: true,
 			removed: ['first'],
-			shifted: ['second']
+			shifted: ['second'],
+			syncLockCuts: []
 		});
 		expect(timelineStore.itemById.get('second')?.from).toBe(0);
+	});
+
+	it('ripple delete reports what it cut from clips on sync-locked tracks', () => {
+		timelineStore._setItems([
+			clip({ id: 'first', trackId: 'track-video-overlay', from: 30, durationInFrames: 18 }),
+			clip({
+				id: 'music',
+				type: 'audio',
+				trackId: 'track-audio',
+				label: 'music-120bpm.wav',
+				durationInFrames: 300,
+				sourceEnd: 300
+			})
+		]);
+		const result = deleteClips({ itemIds: ['first'], ripple: true, includeLinked: false });
+
+		expect(result).toMatchObject({
+			ok: true,
+			syncLockCuts: [{ itemId: 'music', label: 'music-120bpm.wav', frames: 18 }]
+		});
+		const music = timelineStore.items.filter((item) => item.trackId === 'track-audio');
+		expect(music.reduce((sum, item) => sum + item.durationInFrames, 0)).toBe(282);
 	});
 
 	it('lift delete keeps later clips in place', () => {
@@ -145,7 +168,8 @@ describe('deleteClips', () => {
 		expect(deleteClips({ itemIds: ['first'], ripple: false, includeLinked: false })).toEqual({
 			ok: true,
 			removed: ['first'],
-			shifted: []
+			shifted: [],
+			syncLockCuts: []
 		});
 		expect(timelineStore.itemById.get('second')?.from).toBe(60);
 	});

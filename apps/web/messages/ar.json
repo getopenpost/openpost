@@ -4596,6 +4596,8 @@
 	"video_editor_track_clip_count": "{name} · المقاطع: {count}",
 	"video_editor_track_sync_lock_off": "قفل المزامنة متوقف: التعديلات المتتابعة لا تغيّر هذا المسار",
 	"video_editor_track_sync_lock_label": "قفل المزامنة",
+	"video_editor_sync_lock_ripple_cut": "أُزيلت أيضًا {seconds} ث من {name} (قفل المزامنة)",
+	"video_editor_sync_lock_ripple_cut_many": "أُزيلت أيضًا {seconds} ث من {count} مقاطع على مسارات مقفلة المزامنة",
 	"video_editor_zoom_fit_short": "ملاءمة",
 	"video_editor_timeline_options": "خيارات المخطط الزمني",
 	"video_editor_media_placement_new_track": "يضعه Enter على مسار جديد.",

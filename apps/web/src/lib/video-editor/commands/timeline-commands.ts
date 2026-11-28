@@ -4,6 +4,8 @@
  * their arguments to the selection and playhead; agents pass explicit ids.
  */
 import { z } from 'zod';
+import { formatNumber } from '$lib/components/editor-density/scrub-math';
+import { getLocaleTag } from '$lib/i18n';
 import { m } from '$lib/paraglide/messages';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
@@ -48,6 +50,7 @@ import { createCompound, dissolveCompound } from '../timeline/actions/compound';
 import { normalizeTransitionPresentation } from '../transitions';
 import { copyTimelineItems, pasteTimelineItems } from '../timeline/actions/item-clipboard';
 import { removeTransition } from '../timeline/actions/transitions.svelte';
+import type { SyncLockCut } from '../timeline/actions/sync-lock-ripple';
 import {
 	addCrossfadeAfter,
 	applyTransitionAtClip,
@@ -421,9 +424,22 @@ function deleteCommand(id: string, ripple: boolean) {
 			});
 			if (!result.ok) return commandFailure(result.code, result.code, { silent: true });
 			updateSelection(ctx, () => editorSelection.selectItems([], null));
-			return { ...result, changed: true, sound: 'delete' as const };
+			const success = { ...result, changed: true, sound: 'delete' as const };
+			const notice = syncLockCutNotice(result.syncLockCuts);
+			if (!notice) return success;
+			return { ...success, notice, tone: 'info' as const, undoable: true };
 		}
 	});
+}
+
+/** Names what a ripple cut from clips on other, sync-locked tracks (TL-09). */
+function syncLockCutNotice(cuts: readonly SyncLockCut[]): string | undefined {
+	if (cuts.length === 0) return undefined;
+	const frames = cuts.reduce((sum, cut) => sum + cut.frames, 0);
+	const seconds = formatNumber(frames / Math.max(1, timelineStore.fps), 1, getLocaleTag());
+	return cuts.length === 1
+		? m.video_editor_sync_lock_ripple_cut({ seconds, name: cuts[0]!.label })
+		: m.video_editor_sync_lock_ripple_cut_many({ seconds, count: cuts.length });
 }
 
 export const deleteClipsCommand = deleteCommand('clip.delete', false);

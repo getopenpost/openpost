@@ -4566,6 +4566,8 @@
 	"video_editor_track_clip_count": "{name} · клипов: {count}",
 	"video_editor_track_sync_lock_off": "Синхроблокировка выключена: монтаж со сдвигом не затрагивает эту дорожку",
 	"video_editor_track_sync_lock_label": "Синхроблокировка",
+	"video_editor_sync_lock_ripple_cut": "Также удалено {seconds} с из {name} (блокировка синхронизации)",
+	"video_editor_sync_lock_ripple_cut_many": "Также удалено {seconds} с из клипов на дорожках с блокировкой синхронизации: {count}",
 	"video_editor_zoom_fit_short": "Вместить",
 	"video_editor_timeline_options": "Параметры таймлайна",
 	"video_editor_media_placement_new_track": "Enter разместит его на новой дорожке.",

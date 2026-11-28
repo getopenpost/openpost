@@ -21,6 +21,7 @@ import {
 } from './items';
 import { setAnimatedProperties } from './keyframes';
 import { trimItemToFrame } from './trim-playhead';
+import type { SyncLockCut } from './sync-lock-ripple';
 
 export type TimelineActionResult<T extends object, C extends string> =
 	| ({ ok: true } & T)
@@ -98,18 +99,21 @@ export function deleteClips(input: {
 	itemIds: readonly string[];
 	ripple: boolean;
 	includeLinked: boolean;
-}): TimelineActionResult<{ removed: string[]; shifted: string[] }, 'nothing-removed'> {
+}): TimelineActionResult<
+	{ removed: string[]; shifted: string[]; syncLockCuts: SyncLockCut[] },
+	'nothing-removed'
+> {
 	const before = new Map(timelineStore.items.map((item) => [item.id, item.from]));
-	const removed = input.ripple
+	const { removed, syncLockCuts } = input.ripple
 		? rippleDeleteItems([...input.itemIds], input.includeLinked)
-		: removeItems([...input.itemIds], input.includeLinked);
+		: { removed: removeItems([...input.itemIds], input.includeLinked), syncLockCuts: [] };
 	if (removed.length === 0) return { ok: false, code: 'nothing-removed' };
 	const shifted = input.ripple
 		? timelineStore.items
 				.filter((item) => before.has(item.id) && before.get(item.id) !== item.from)
 				.map((item) => item.id)
 		: [];
-	return { ok: true, removed, shifted };
+	return { ok: true, removed, shifted, syncLockCuts };
 }
 
 export type MoveClipFailure =

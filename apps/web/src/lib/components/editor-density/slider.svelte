@@ -56,7 +56,15 @@
 	const ratio = $derived(max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0);
 
 	type Gesture =
-		| { kind: 'pointer'; pointerId: number; grabOffset: number; last: number }
+		| {
+				kind: 'pointer';
+				pointerId: number;
+				/** Geometry read once per press, so moves never force style or layout. */
+				rect: DOMRect;
+				rtl: boolean;
+				grabOffset: number;
+				last: number;
+		  }
 		| { kind: 'keyboard'; last: number };
 	let gesture: Gesture | null = null;
 
@@ -72,15 +80,14 @@
 	}
 
 	/** Pointer x in the slider's reading direction (mirrored in RTL). */
-	function readingX(element: HTMLElement, rect: DOMRect, clientX: number): number {
-		return isRtl(element) ? rect.left + rect.right - clientX : clientX;
+	function readingX(rect: DOMRect, rtl: boolean, clientX: number): number {
+		return rtl ? rect.left + rect.right - clientX : clientX;
 	}
 
-	function valueAt(element: HTMLElement, clientX: number, grabOffset: number): number {
-		const rect = element.getBoundingClientRect();
+	function valueAt(rect: DOMRect, rtl: boolean, clientX: number, grabOffset: number): number {
 		return sliderValueFromPointer(
 			{
-				clientX: readingX(element, rect, clientX) - grabOffset,
+				clientX: readingX(rect, rtl, clientX) - grabOffset,
 				trackLeft: rect.left,
 				trackWidth: rect.width,
 				thumbWidthPx: THUMB_PX
@@ -116,7 +123,8 @@
 		event.stopPropagation();
 		node.focus({ preventScroll: true });
 		const rect = node.getBoundingClientRect();
-		const x = readingX(node, rect, event.clientX);
+		const rtl = isRtl(node);
+		const x = readingX(rect, rtl, event.clientX);
 		const thumbCenter = rect.left + THUMB_PX / 2 + ratio * (rect.width - THUMB_PX);
 		const grabOffset = Math.abs(x - thumbCenter) <= THUMB_PX / 2 ? x - thumbCenter : 0;
 		try {
@@ -125,13 +133,13 @@
 			// Capture is best-effort; the press still lands and commits.
 		}
 		onbegin?.();
-		gesture = { kind: 'pointer', pointerId: event.pointerId, grabOffset, last: value };
-		input(valueAt(node, event.clientX, grabOffset));
+		gesture = { kind: 'pointer', pointerId: event.pointerId, rect, rtl, grabOffset, last: value };
+		input(valueAt(rect, rtl, event.clientX, grabOffset));
 	}
 
 	function handlePointerMove(event: PointerEvent): void {
-		if (!node || gesture?.kind !== 'pointer' || event.pointerId !== gesture.pointerId) return;
-		input(valueAt(node, event.clientX, gesture.grabOffset));
+		if (gesture?.kind !== 'pointer' || event.pointerId !== gesture.pointerId) return;
+		input(valueAt(gesture.rect, gesture.rtl, event.clientX, gesture.grabOffset));
 	}
 
 	function handlePointerUp(event: PointerEvent): void {

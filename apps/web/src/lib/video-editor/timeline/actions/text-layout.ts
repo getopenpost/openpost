@@ -21,7 +21,7 @@ import {
 	type TextCanvasSize,
 	type TextStylePresetCopy
 } from '../../typography/text-style-presets';
-import { buildTextItemLabelFromText } from '../../typography/text-item-spans';
+import { buildTextItemLabelFromText, textContentPatch } from '../../typography/text-item-spans';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
@@ -100,6 +100,17 @@ function saveCurrentLayout(item: TimelineItem): TextLayoutDrafts {
 
 function commitTextPatch(itemId: string, commandType: string, patch: Partial<TimelineItem>): void {
 	updateItemProperties(itemId, patch, commandType);
+}
+
+/** Replace a text item's copy as one edit. Styled spans keep their styles and order. */
+export function setTextContent(
+	itemId: string,
+	text: string,
+	commandType = 'UPDATE_TEXT_CONTENT'
+): boolean {
+	const item = editableTextItem(itemId);
+	if (!item) return false;
+	return updateItemProperties(itemId, textContentPatch(item, text), commandType);
 }
 
 export function setTextItemLayout(itemId: string, layout: TextLayoutMode): boolean {

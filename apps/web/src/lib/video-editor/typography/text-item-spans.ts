@@ -40,3 +40,15 @@ export function replaceTextSpanCopy(spans: readonly TextSpan[], text: string): T
 		text: index === spans.length - 1 ? lines.slice(index).join('\n') : (lines[index] ?? '')
 	}));
 }
+
+/**
+ * Item fields for new copy. Styled spans keep their styles because the renderer
+ * draws spans, not `text`, whenever they exist.
+ */
+export function textContentPatch(
+	item: TextSource,
+	text: string
+): Pick<TimelineItem, 'text' | 'textSpans' | 'label'> {
+	const textSpans = item.textSpans?.length ? replaceTextSpanCopy(item.textSpans, text) : undefined;
+	return { text, textSpans, label: buildTextItemLabelFromText(text) };
+}

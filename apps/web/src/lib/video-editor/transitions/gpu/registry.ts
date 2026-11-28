@@ -8,7 +8,6 @@ import {
 	additiveDissolve,
 	blurDissolve,
 	dipToColorDissolve,
-	nonAdditiveDissolve,
 	smoothCut
 } from './transitions/dissolve-variants';
 import { sparkles } from './transitions/sparkles';
@@ -37,7 +36,6 @@ register(dissolve);
 register(additiveDissolve);
 register(blurDissolve);
 register(dipToColorDissolve);
-register(nonAdditiveDissolve);
 register(smoothCut);
 register(sparkles);
 register(glitch);

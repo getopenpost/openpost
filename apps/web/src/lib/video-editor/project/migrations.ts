@@ -1,11 +1,31 @@
-import type { Project, ProjectTimeline, TimelineItem, TimelineTrack } from './types';
+import { legacyCssEffectToGpu, type LegacyCssEffectType } from '../effects/legacy-css-effects';
+import type { ItemEffect } from '../effects/types';
+import { normalizeTransitionPresentation } from '../transitions/presentation-aliases';
+import type {
+	Project,
+	ProjectTimeline,
+	TimelineItem,
+	TimelineTrack,
+	TimelineTransition
+} from './types';
 
-export const CURRENT_SCHEMA_VERSION = 12;
+export const CURRENT_SCHEMA_VERSION = 14;
 
 export interface ProjectMigration {
 	version: number;
 	description: string;
 	migrate(project: Project): Project;
+}
+
+function collapseTransitionVariant(transition: TimelineTransition): TimelineTransition {
+	if (!transition.presentation) return transition;
+	const { presentation, properties } = normalizeTransitionPresentation(
+		transition.presentation,
+		transition.properties
+	);
+	return presentation === transition.presentation
+		? transition
+		: { ...transition, presentation, properties };
 }
 
 function renumberTracks(tracks: TimelineTrack[]): TimelineTrack[] {
@@ -36,6 +56,41 @@ function persistCompositionAudioOwnership(items: TimelineItem[]): TimelineItem[]
 				(!item.linkedGroupId || candidate.linkedGroupId === item.linkedGroupId)
 		);
 		return { ...item, audioDetached: companion };
+	});
+}
+
+interface StoredCssEffect {
+	id: string;
+	enabled: boolean;
+	type: LegacyCssEffectType;
+	amount?: number;
+}
+
+// CSS-filter effects stored `{ type, amount }`; the GPU model is the only one now.
+function convertLegacyCssEffects(effects: ItemEffect[] | undefined): ItemEffect[] | undefined {
+	if (!effects) return effects;
+	let changed = false;
+	// SAFETY: Stored projects predating schema 12 hold CSS-shaped effects the current type no longer names; `type` is checked before any CSS field is read.
+	const stored = effects as ReadonlyArray<ItemEffect | StoredCssEffect>;
+	const converted = stored.map((effect): ItemEffect => {
+		if (effect.type === 'gpu') return effect;
+		changed = true;
+		const target = legacyCssEffectToGpu(effect.type, effect.amount ?? 0);
+		return {
+			type: 'gpu',
+			id: effect.id,
+			enabled: effect.enabled && target.enabled,
+			effectId: target.effectId,
+			params: target.params
+		} satisfies ItemEffect;
+	});
+	return changed ? converted : effects;
+}
+
+function migrateLegacyCssEffects(items: TimelineItem[]): TimelineItem[] {
+	return items.map((item) => {
+		const effects = convertLegacyCssEffects(item.effects);
+		return effects === item.effects ? item : { ...item, effects };
 	});
 }
 
@@ -331,6 +386,49 @@ const PROJECT_MIGRATIONS: ReadonlyMap<number, ProjectMigration> = new Map([
 						compositions: project.timeline.compositions?.map((composition) => ({
 							...composition,
 							items: composition.items.map(detachSceneCaptionLayer)
+						}))
+					}
+				};
+			}
+		}
+	],
+	[
+		13,
+		{
+			version: 13,
+			description: 'Convert CSS-filter effects to GPU effects',
+			migrate: (project) => ({
+				...project,
+				timeline: project.timeline && {
+					...project.timeline,
+					items: migrateLegacyCssEffects(project.timeline.items),
+					compositions: project.timeline.compositions?.map((composition) => ({
+						...composition,
+						items: migrateLegacyCssEffects(composition.items)
+					}))
+				},
+				animationPresets: project.animationPresets?.map((preset) => ({
+					...preset,
+					effects: convertLegacyCssEffects(preset.effects) ?? []
+				}))
+			})
+		}
+	],
+	[
+		14,
+		{
+			version: 14,
+			description: 'Collapse the Iris and Shape transition variants into one transition each',
+			migrate: (project) => {
+				if (!project.timeline) return project;
+				return {
+					...project,
+					timeline: {
+						...project.timeline,
+						transitions: project.timeline.transitions?.map(collapseTransitionVariant),
+						compositions: project.timeline.compositions?.map((composition) => ({
+							...composition,
+							transitions: (composition.transitions ?? []).map(collapseTransitionVariant)
 						}))
 					}
 				};

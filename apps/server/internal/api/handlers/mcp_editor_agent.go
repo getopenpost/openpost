@@ -315,6 +315,7 @@ func editorAgentEditFields(actions []any, maxActions int) map[string]any {
 
 func videoAgentActions() []any {
 	frame := map[string]any{"type": "integer", "minimum": 0}
+	effectParams := map[string]any{"type": "object", "description": "Effect params by name, validated against the effect's definition (number ranges, select options, #rrggbb colors). Omitted params keep their defaults or current values.", "additionalProperties": map[string]any{"type": []string{"number", "string", "boolean"}}}
 	keyFrame := map[string]any{"type": "integer", "minimum": 0, "description": "Timeline frame where already-animated properties receive a key. Defaults to the playhead; unanimated properties change for the whole item."}
 	return []any{
 		editorAgentAction("media.insert", false, map[string]any{"media_id": map[string]any{"type": "string", "minLength": 1}, "frame": frame, "track_id": map[string]any{"type": "string", "minLength": 1}}, "media_id", "frame", "track_id"),
@@ -324,8 +325,8 @@ func videoAgentActions() []any {
 		editorAgentAction("marker.add", false, map[string]any{"frame": frame}, "frame"),
 		editorAgentAction("captions.import_srt", false, map[string]any{"srt": map[string]any{"type": "string", "minLength": 1, "maxLength": 16000}}, "srt"),
 		editorAgentAction("caption.set", true, map[string]any{"cue_id": map[string]any{"type": "string", "minLength": 1}, "text": map[string]any{"type": "string", "minLength": 1}}, "cue_id", "text"),
-		editorAgentAction("effect.add", true, map[string]any{"kind": map[string]any{"type": "string", "enum": []string{"brightness", "contrast", "saturation", "hue-rotate", "sepia", "grayscale", "invert", "blur"}}}, "kind"),
-		editorAgentAction("effect.set", true, map[string]any{"effect_id": map[string]any{"type": "string", "minLength": 1}, "amount": map[string]any{"type": "number"}, "enabled": map[string]any{"type": "boolean"}}, "effect_id"),
+		editorAgentAction("effect.add", true, map[string]any{"kind": map[string]any{"type": "string", "minLength": 1, "description": "GPU effect id such as gpu-brightness, gpu-contrast, gpu-saturation, gpu-hue-shift, gpu-sepia, gpu-grayscale, gpu-invert or gpu-gaussian-blur; an unknown id is rejected with the full list. The old names brightness, contrast, saturation, hue-rotate, sepia, grayscale, invert and blur still work and map to those effects."}, "params": effectParams}, "kind"),
+		editorAgentAction("effect.set", true, map[string]any{"effect_id": map[string]any{"type": "string", "minLength": 1}, "params": effectParams, "enabled": map[string]any{"type": "boolean"}}, "effect_id"),
 		editorAgentAction("effect.remove", true, map[string]any{"effect_id": map[string]any{"type": "string", "minLength": 1}}, "effect_id"),
 		editorAgentAction("text.set", true, map[string]any{"text": map[string]any{"type": "string", "minLength": 1}}, "text"),
 		editorAgentAction("text.style", true, map[string]any{"font_family": map[string]any{"type": "string", "minLength": 1, "maxLength": 128}, "font_asset_id": map[string]any{"type": "string", "minLength": 1, "maxLength": 200}, "color": map[string]any{"type": "string", "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"}, "font_size": map[string]any{"type": "number", "minimum": 1, "maximum": 1000}, "align": map[string]any{"type": "string", "enum": []string{"left", "center", "right"}}, "frame": keyFrame}),

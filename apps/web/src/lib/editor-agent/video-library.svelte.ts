@@ -41,14 +41,13 @@ export async function videoLibraryRecord(entry: LibraryEntry, inspect = false) {
 			: recipe.kind === 'effects'
 				? {
 						...recipe,
-						effects: recipe.effects.map((effect) =>
-							effect.kind === 'gpu'
-								? {
-										...effect,
-										params: { ...getGpuEffectDefaultParams(effect.effectId), ...effect.params }
-									}
-								: effect
-						)
+						effects: recipe.effects.map((effect) => ({
+							...effect,
+							params: {
+								...getGpuEffectDefaultParams(effect.effectId),
+								...effect.params
+							}
+						}))
 					}
 				: recipe;
 	return {
@@ -59,7 +58,10 @@ export async function videoLibraryRecord(entry: LibraryEntry, inspect = false) {
 		favorite: entry.favorite,
 		device_local: Boolean(selection),
 		available: dependencies.every((entry) => entry.available),
-		version: await editorAuthoredRevision({ content, slots: entry.slots ?? [] }),
+		version: await editorAuthoredRevision({
+			content,
+			slots: entry.slots ?? []
+		}),
 		dependencies,
 		slots: entry.slots ?? [],
 		recipe: inspect ? content : undefined

@@ -10,13 +10,7 @@
  * with OpenPost's snapshot-undo action pattern from keyframes.ts.
  */
 
-import type {
-	CssFilterType,
-	GpuEffect,
-	ItemEffect,
-	ItemType
-} from '$lib/video-editor/effects/types';
-import { EFFECT_DEFINITIONS } from '$lib/video-editor/effects/types';
+import type { GpuEffect, ItemEffect } from '$lib/video-editor/effects/types';
 import {
 	defaultGpuParams,
 	normalizeGpuParam,
@@ -40,42 +34,48 @@ function editableEffectItem(itemId: string): TimelineItem | undefined {
 	return item && isColorGradeTargetEditable(item, timelineStore.tracks) ? item : undefined;
 }
 
-/** Append a new enabled effect with its default amount. One undoable step. */
-export function addEffect(itemId: string, type: CssFilterType): boolean {
-	return execute('ADD_EFFECT', () => {
+/** Append one GPU effect (registry defaults merged with `params`) and return its id. One undoable step. */
+export function addEffect(
+	itemId: string,
+	effectId: string,
+	params?: Record<string, GpuParamValue>
+): string | null {
+	let added: string | null = null;
+	execute('ADD_EFFECT', () => {
 		const item = editableEffectItem(itemId);
 		if (!item) return false;
-		const definition = EFFECT_DEFINITIONS.find((entry) => entry.type === type);
-		if (!definition) return false;
-		const next: ItemEffect = {
-			id: crypto.randomUUID(),
-			type,
-			amount: definition.defaultAmount,
-			enabled: true
-		};
+		const next = createEffectFromTemplate({ kind: 'gpu', effectId, params });
+		if (!next) return false;
 		timelineStore._updateItems([
 			{ id: itemId, patch: { effects: [...(item.effects ?? []), next] } }
 		]);
+		added = next.id;
 		return true;
 	});
+	return added;
 }
 
-/** Patch one CSS-filter effect's amount/enabled flag in place. One undoable step. */
+/** Patch one effect's params and/or enabled flag in place. One undoable step. */
 export function updateEffect(
 	itemId: string,
 	effectId: string,
-	patch: { amount?: number; enabled?: boolean }
+	patch: { params?: Record<string, GpuParamValue>; enabled?: boolean }
 ): boolean {
 	return execute('UPDATE_EFFECT', () => {
 		const effects = editableEffectItem(itemId)?.effects;
 		const index = effects?.findIndex((effect) => effect.id === effectId) ?? -1;
 		if (!effects || index === -1) return false;
 		const current = effects[index];
-		if (!current || current.type === 'gpu') return false;
-		const nextEffect: ItemEffect = { ...current, ...patch };
-		if (nextEffect.amount === current.amount && nextEffect.enabled === current.enabled) {
-			return false;
-		}
+		if (!current) return false;
+		const nextEffect: ItemEffect = {
+			...current,
+			params: { ...current.params, ...patch.params },
+			enabled: patch.enabled ?? current.enabled
+		};
+		const paramsChanged = Object.entries(patch.params ?? {}).some(
+			([name, value]) => current.params[name] !== value
+		);
+		if (!paramsChanged && nextEffect.enabled === current.enabled) return false;
 		timelineStore._updateItems([
 			{
 				id: itemId,
@@ -145,7 +145,7 @@ export function setGpuEffectParam(
 		const index = effects?.findIndex((effect) => effect.id === effectId) ?? -1;
 		if (!effects || index === -1) return false;
 		const current = effects[index];
-		if (!current || current.type !== 'gpu') return false;
+		if (!current) return false;
 		const definition = getGpuEffect(current.effectId);
 		const schemaParam = definition?.schema.find((entry) => entry.name === paramName);
 		if (!definition || !schemaParam) return false;
@@ -210,7 +210,7 @@ export function setGpuEffectData(
 		const index = effects?.findIndex((effect) => effect.id === effectId) ?? -1;
 		if (!effects || index === -1) return false;
 		const current = effects[index];
-		if (!current || current.type !== 'gpu') return false;
+		if (!current) return false;
 		const next: GpuEffect = {
 			...current,
 			params: { ...current.params, ...params }
@@ -250,12 +250,11 @@ interface MappedEffectTarget {
 }
 
 function effectsAreCompatible(display: ItemEffect, target: ItemEffect): boolean {
-	if (display.type !== target.type) return false;
-	return display.type !== 'gpu' || (target.type === 'gpu' && display.effectId === target.effectId);
+	return display.effectId === target.effectId;
 }
 
 function isHiddenGpuEffect(effect: ItemEffect, hiddenGpuEffectIds: ReadonlySet<string>): boolean {
-	return effect.type === 'gpu' && hiddenGpuEffectIds.has(effect.effectId);
+	return hiddenGpuEffectIds.has(effect.effectId);
 }
 
 function mappedEffectTargets(
@@ -294,8 +293,8 @@ export function getCompatibleGpuEffectIds(
 	itemIds: readonly string[],
 	displayEffectId: string
 ): string[] {
-	return mappedEffectTargets(displayItemId, itemIds, displayEffectId).flatMap((target) =>
-		target.effect.type === 'gpu' ? [target.effect.id] : []
+	return mappedEffectTargets(displayItemId, itemIds, displayEffectId).map(
+		(target) => target.effect.id
 	);
 }
 
@@ -306,14 +305,8 @@ export function setGpuEffectDataOnItems(
 	effectId: string,
 	params: Record<string, GpuParamValue>
 ): boolean {
-	const targets = mappedEffectTargets(displayItemId, itemIds, effectId).filter(
-		(target): target is MappedEffectTarget & { effect: GpuEffect } => {
-			const effect = target.effect;
-			return (
-				effect.type === 'gpu' &&
-				Object.entries(params).some(([name, value]) => effect.params[name] !== value)
-			);
-		}
+	const targets = mappedEffectTargets(displayItemId, itemIds, effectId).filter((target) =>
+		Object.entries(params).some(([name, value]) => target.effect.params[name] !== value)
 	);
 	if (targets.length === 0) return false;
 	return execute(
@@ -337,12 +330,6 @@ export function setGpuEffectDataOnItems(
 }
 
 export function isEffectAtDefaults(effect: ItemEffect): boolean {
-	if (effect.type !== 'gpu') {
-		return (
-			EFFECT_DEFINITIONS.find((definition) => definition.type === effect.type)?.defaultAmount ===
-			effect.amount
-		);
-	}
 	const defaults = defaultGpuParams(getGpuEffect(effect.effectId)?.schema ?? []);
 	const keys = new Set([...Object.keys(defaults), ...Object.keys(effect.params)]);
 	return [...keys].every((key) => Object.is(effect.params[key], defaults[key]));
@@ -462,18 +449,10 @@ export function resetEffectOnItems(
 	return execute('RESET_EFFECT', () => {
 		timelineStore._updateItems(
 			targets.map((target) => {
-				const effect: ItemEffect =
-					target.effect.type === 'gpu'
-						? {
-								...target.effect,
-								params: defaultGpuParams(getGpuEffect(target.effect.effectId)?.schema ?? [])
-							}
-						: {
-								...target.effect,
-								amount:
-									EFFECT_DEFINITIONS.find((definition) => definition.type === target.effect.type)
-										?.defaultAmount ?? target.effect.amount
-							};
+				const effect: ItemEffect = {
+					...target.effect,
+					params: defaultGpuParams(getGpuEffect(target.effect.effectId)?.schema ?? [])
+				};
 				return {
 					id: target.itemId,
 					patch: { effects: replaceAt(target.effects, target.index, effect) }
@@ -516,20 +495,6 @@ function replaceAt(effects: ItemEffect[], index: number, next: ItemEffect): Item
 }
 
 function createEffectFromTemplate(template: EffectTemplate): ItemEffect | null {
-	if (template.kind === 'css') {
-		const definition = EFFECT_DEFINITIONS.find((entry) => entry.type === template.effectType);
-		if (!definition) return null;
-		const requested = template.amount ?? definition.defaultAmount;
-		const amount = Number.isFinite(requested)
-			? Math.min(definition.max, Math.max(definition.min, requested))
-			: definition.defaultAmount;
-		return {
-			id: crypto.randomUUID(),
-			type: definition.type,
-			amount,
-			enabled: template.enabled ?? true
-		};
-	}
 	const definition = getGpuEffect(template.effectId);
 	if (!definition) return null;
 	const params = {

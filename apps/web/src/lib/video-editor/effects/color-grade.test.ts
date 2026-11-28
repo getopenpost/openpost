@@ -16,7 +16,7 @@ function grade(id: string, effectId = 'gpu-color-wheels'): ItemEffect {
 describe('color grade stacks', () => {
 	it('replaces color effects in place and preserves non-grade effects', () => {
 		const current: ItemEffect[] = [
-			{ id: 'css', type: 'blur', amount: 2, enabled: true },
+			grade('keep', 'gpu-vignette'),
 			grade('old-wheels'),
 			{
 				id: 'blur',
@@ -41,7 +41,7 @@ describe('color grade stacks', () => {
 			() => `new-${++id}`
 		);
 
-		expect(next.map((effect) => effect.id)).toEqual(['css', 'new-1', 'new-2', 'blur']);
+		expect(next.map((effect) => effect.id)).toEqual(['keep', 'new-1', 'new-2', 'blur']);
 		expect(snapshotColorGrade(next)).toEqual([
 			{ effectId: 'gpu-color-wheels', params: { gain: 1.4 }, enabled: true },
 			{
@@ -50,12 +50,12 @@ describe('color grade stacks', () => {
 				enabled: false
 			}
 		]);
-		expect(withoutColorGradeEffects(next).map((effect) => effect.id)).toEqual(['css', 'blur']);
+		expect(withoutColorGradeEffects(next).map((effect) => effect.id)).toEqual(['keep', 'blur']);
 	});
 
 	it('applies a saved grade preset FreeCut-style: strips grade, appends fresh enabled entries', () => {
 		const current: ItemEffect[] = [
-			{ id: 'css', type: 'blur', amount: 2, enabled: true },
+			grade('keep', 'gpu-vignette'),
 			grade('old-wheels'),
 			{
 				id: 'blur',
@@ -79,7 +79,7 @@ describe('color grade stacks', () => {
 
 		// Non-grade effects keep their order; old grade entries are gone; the
 		// preset grade is appended with fresh ids and forced enabled.
-		expect(next.map((effect) => effect.id)).toEqual(['css', 'blur', 'preset-1']);
+		expect(next.map((effect) => effect.id)).toEqual(['keep', 'blur', 'preset-1']);
 		const applied = next[2];
 		expect(applied?.type).toBe('gpu');
 		if (applied?.type !== 'gpu') throw new Error('expected applied gpu effect');

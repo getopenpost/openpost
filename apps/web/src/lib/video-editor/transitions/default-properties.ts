@@ -7,7 +7,7 @@ export function defaultTransitionProperties(
 	const properties: Record<string, TransitionPropertyValue> = {};
 	for (const parameter of definition.parameters ?? []) {
 		const value = parameter.defaultValue;
-		properties[parameter.key] = typeof value === 'number' ? value : [value[0], value[1], value[2]];
+		properties[parameter.key] = Array.isArray(value) ? [value[0], value[1], value[2]] : value;
 	}
 	return properties;
 }

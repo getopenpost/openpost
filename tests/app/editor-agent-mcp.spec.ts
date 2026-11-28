@@ -628,7 +628,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
       {
         kind: "effect.add",
         target_id: edit.request.result.changed_ids[0],
-        value: { kind: "brightness" },
+        value: { kind: "gpu-brightness", params: { amount: 0.1 } },
       },
     ],
   });
@@ -644,7 +644,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
   });
   expect(
     titleWithEffect.request.result.items[0].effects.some(
-      (entry: { type: string }) => entry.type === "brightness",
+      (entry: { effectId: string }) => entry.effectId === "gpu-brightness",
     ),
   ).toBe(true);
   const captions = await mcpTool(request, token, "timeline_inspect", {

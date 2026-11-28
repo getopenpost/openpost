@@ -30,7 +30,13 @@ describe('cloneProjectDocument', () => {
 			originId: 'lineage',
 			linkedGroupId: 'pair',
 			effects: [
-				{ id: 'effect', type: 'brightness', enabled: true, amount: 1.2 },
+				{
+					id: 'effect',
+					type: 'gpu',
+					effectId: 'gpu-brightness',
+					enabled: true,
+					params: { amount: 0.1 }
+				},
 				{
 					id: 'gpu-effect',
 					type: 'gpu',
@@ -174,7 +180,7 @@ describe('cloneProjectDocument', () => {
 		expect(clonedSource.originId).toBe(clonedFollower.originId);
 		expect(clonedSource.effects?.[0]?.id).not.toBe('effect');
 		expect(clonedSource.keyframes?.opacity?.ids).not.toEqual(['key']);
-		const clonedEffect = clonedSource.effects?.find((effect) => effect.type === 'gpu');
+		const clonedEffect = clonedSource.effects?.find((effect) => effect.effectId === 'gpu-contrast');
 		const clonedEffectProperty = Object.keys(clonedSource.keyframes ?? {}).find((property) =>
 			property.startsWith('effect:')
 		);

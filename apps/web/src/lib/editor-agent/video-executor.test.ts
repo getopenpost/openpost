@@ -42,7 +42,16 @@ function load(items: TimelineItem[]): void {
 interface EditAction {
 	kind: string;
 	target_id: string;
-	value: { text?: string; x?: number; font_size?: number; frame?: number };
+	value: {
+		text?: string;
+		x?: number;
+		font_size?: number;
+		frame?: number;
+		kind?: string;
+		effect_id?: string;
+		params?: Record<string, number | string | boolean>;
+		enabled?: boolean;
+	};
 }
 
 async function edit(actions: EditAction[]): ReturnType<typeof handleVideoAgentRequest> {
@@ -73,14 +82,22 @@ beforeEach(() => {
 		createdAt: 0,
 		updatedAt: 0,
 		duration: 2,
-		metadata: { width: 1920, height: 1080, fps: 30, backgroundColor: '#000000' },
+		metadata: {
+			width: 1920,
+			height: 1080,
+			fps: 30,
+			backgroundColor: '#000000'
+		},
 		timeline: { tracks: [track], items: [] }
 	} satisfies Project;
 	editorSession.loading = false;
 });
 
 it('text.set replaces the copy a styled two-line preset renders', async () => {
-	const preset = buildTextStylePresetTemplate('lower-third', { width: 1920, height: 1080 });
+	const preset = buildTextStylePresetTemplate('lower-third', {
+		width: 1920,
+		height: 1080
+	});
 	load([textItem({ ...preset })]);
 	const styles = current().textSpans!.map(({ text: _text, ...style }) => style);
 	expect(getTextItemSpans(current()).map((span) => span.text)).toEqual([
@@ -89,7 +106,11 @@ it('text.set replaces the copy a styled two-line preset renders', async () => {
 	]);
 
 	const result = await edit([
-		{ kind: 'text.set', target_id: 'title', value: { text: 'Rodrigo Dias\nEngineer' } }
+		{
+			kind: 'text.set',
+			target_id: 'title',
+			value: { text: 'Rodrigo Dias\nEngineer' }
+		}
 	]);
 
 	expect(result.status).toBe('committed');
@@ -108,7 +129,13 @@ it('item.transform keys a keyframed position instead of a hidden static value', 
 		})
 	]);
 
-	await edit([{ kind: 'item.transform', target_id: 'title', value: { x: 900, frame: 15 } }]);
+	await edit([
+		{
+			kind: 'item.transform',
+			target_id: 'title',
+			value: { x: 900, frame: 15 }
+		}
+	]);
 
 	expect(resolvePreExpressionItemAt(current(), 15).transform?.x).toBe(900);
 	expect(resolvePreExpressionItemAt(current(), 0).transform?.x).toBe(100);
@@ -116,11 +143,86 @@ it('item.transform keys a keyframed position instead of a hidden static value', 
 
 it('text.style keys a keyframed font size at the requested frame', async () => {
 	load([
-		textItem({ fontSize: 40, keyframes: { fontSize: { frames: [0, 30], values: [40, 80] } } })
+		textItem({
+			fontSize: 40,
+			keyframes: { fontSize: { frames: [0, 30], values: [40, 80] } }
+		})
 	]);
 
-	await edit([{ kind: 'text.style', target_id: 'title', value: { font_size: 120, frame: 30 } }]);
+	await edit([
+		{
+			kind: 'text.style',
+			target_id: 'title',
+			value: { font_size: 120, frame: 30 }
+		}
+	]);
 
 	expect(resolvePreExpressionItemAt(current(), 30).fontSize).toBe(120);
 	expect(resolvePreExpressionItemAt(current(), 0).fontSize).toBe(40);
+});
+
+it('effect.add and effect.set author GPU effects with params validated by the registry', async () => {
+	load([textItem({})]);
+
+	const added = await edit([
+		{
+			kind: 'effect.add',
+			target_id: 'title',
+			value: { kind: 'gpu-gaussian-blur', params: { radius: 24 } }
+		}
+	]);
+	expect(added.status).toBe('committed');
+	const [blur] = current().effects!;
+	expect(blur).toMatchObject({
+		type: 'gpu',
+		effectId: 'gpu-gaussian-blur',
+		enabled: true
+	});
+	expect(blur!.params.radius).toBe(24);
+
+	const updated = await edit([
+		{
+			kind: 'effect.set',
+			target_id: 'title',
+			value: { effect_id: blur!.id, params: { radius: 8 }, enabled: false }
+		}
+	]);
+	expect(updated.status).toBe('committed');
+	expect(current().effects![0]).toMatchObject({ id: blur!.id, enabled: false });
+	expect(current().effects![0]!.params.radius).toBe(8);
+
+	// gpu-gaussian-blur radius is declared 0..50 and has no param named strength.
+	const invalidParams: Record<string, number>[] = [{ radius: 51 }, { strength: 1 }];
+	for (const params of invalidParams) {
+		await expect(
+			edit([
+				{
+					kind: 'effect.set',
+					target_id: 'title',
+					value: { effect_id: blur!.id, params }
+				}
+			])
+		).rejects.toThrow();
+	}
+	expect(current().effects![0]!.params.radius).toBe(8);
+});
+
+it('effect.add maps the retired CSS names to their GPU effects', async () => {
+	load([textItem({})]);
+
+	await edit([
+		{ kind: 'effect.add', target_id: 'title', value: { kind: 'hue-rotate' } },
+		{ kind: 'effect.add', target_id: 'title', value: { kind: 'blur' } }
+	]);
+
+	// The old defaults were 45 degrees (a 0.125 turn) and a 4px blur (radius = 3 * sigma).
+	const [hue, blur] = current().effects!;
+	expect(hue).toMatchObject({
+		effectId: 'gpu-hue-shift',
+		params: { shift: 0.125 }
+	});
+	expect(blur).toMatchObject({
+		effectId: 'gpu-gaussian-blur',
+		params: { radius: 12 }
+	});
 });

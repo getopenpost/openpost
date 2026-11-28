@@ -81,11 +81,7 @@ export async function videoEditorDemo(page: Page) {
       hold: 1200,
       run: async () => {
         await assets.getByRole("tab", { name: "Elements", exact: true }).click();
-        await page
-          .getByRole("tablist", { name: "Elements", exact: true })
-          .getByRole("tab", { name: "Backgrounds", exact: true })
-          .click();
-        await page.getByRole("searchbox", { name: "Search backgrounds" }).fill("Sunset mesh");
+        await page.getByRole("searchbox", { name: "Search elements" }).fill("Sunset mesh");
         await page.getByRole("button", { name: "Sunset mesh", exact: true }).click();
         await trimEnd("Sunset mesh", 60);
         await seek(0);
@@ -190,9 +186,9 @@ export async function videoEditorDemo(page: Page) {
         await assets.getByRole("tab", { name: "Effects", exact: true }).click();
         await page
           .getByRole("tablist", { name: "Effects", exact: true })
-          .getByRole("tab", { name: "Transition", exact: true })
+          .getByRole("tab", { name: "Transitions", exact: true })
           .click();
-        await page.getByRole("button", { name: "Cross dissolve", exact: true }).click();
+        await page.getByRole("button", { name: "Fade", exact: true }).click();
         await expect(page.locator("[data-transition-id]")).toHaveCount(1);
         await seek(165);
       },
@@ -209,10 +205,10 @@ export async function videoEditorDemo(page: Page) {
           .click();
         const search = page.getByRole("searchbox", { name: "Search effects", exact: true });
         await search.fill("Vignette");
-        await page.locator('[data-effect-catalog-id="gpu-vignette"]').click();
+        await page.locator('[data-gallery-item="gpu-vignette"]').click();
         await page.waitForTimeout(300);
         await search.fill("Glow");
-        await page.locator('[data-effect-catalog-id="gpu-glow"]').click();
+        await page.locator('[data-gallery-item="gpu-glow"]').click();
         await seek(115);
       },
     },

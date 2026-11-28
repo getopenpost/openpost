@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
 	import * as Popover from '$lib/components/ui/popover';
 	import { m } from '$lib/paraglide/messages';
 	import {
@@ -8,12 +7,16 @@
 		formatMediaDuration
 	} from '$lib/video-editor/media/library-view';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
-	import { ProtectedIcon } from '$lib/themes/icons';
 
 	import { mediaStreams } from '$lib/video-editor/media/stream-catalog';
 	import { streamLabel } from '$lib/video-editor/media/stream-label';
 
-	let { media }: { media: MediaMetadata } = $props();
+	/** Media details, opened from a media card's menu and anchored to that card. */
+	let {
+		media,
+		open = $bindable(false),
+		anchor
+	}: { media: MediaMetadata; open?: boolean; anchor: HTMLElement | null } = $props();
 
 	const rows = $derived([
 		{ label: m.video_editor_media_info_type(), value: media.mimeType || m.common_none() },
@@ -56,24 +59,10 @@
 	]);
 </script>
 
-<Popover.Root>
-	<Popover.Trigger>
-		{#snippet child({ props })}
-			<Button
-				{...props}
-				type="button"
-				variant="ghost"
-				size="icon-xs"
-				class="text-muted-foreground opacity-70 hover:bg-accent hover:text-accent-foreground hover:opacity-100 focus:opacity-100"
-				aria-label={`${m.video_editor_media_info()}: ${media.fileName}`}
-				title={m.video_editor_media_info()}
-			>
-				<ProtectedIcon icon="info" class="size-3.5" />
-			</Button>
-		{/snippet}
-	</Popover.Trigger>
+<Popover.Root bind:open>
 	<Popover.Content
-		align="end"
+		customAnchor={anchor}
+		align="start"
 		side="bottom"
 		class="video-editor-theme max-h-[min(80vh,32rem)] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto border-border bg-popover p-3 text-popover-foreground"
 	>

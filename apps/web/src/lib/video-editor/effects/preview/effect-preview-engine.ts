@@ -12,7 +12,6 @@ import {
 	type GpuParamValues,
 	type GpuShaderDefinition
 } from '../gpu/types';
-import { EFFECT_DEFINITIONS, effectUnit, type CssFilterType } from '../types';
 import type { EffectTemplate } from '../../timeline/effect-drop';
 
 export const EFFECT_PREVIEW_WIDTH = 160;
@@ -29,7 +28,6 @@ interface PreviewPipeline {
 let pipeline: PreviewPipeline | null = null;
 let pipelinePromise: Promise<PreviewPipeline | null> | null = null;
 const samplePromises = new Map<string, Promise<HTMLCanvasElement | OffscreenCanvas | null>>();
-let cssPreviewCanvas: HTMLCanvasElement | OffscreenCanvas | null = null;
 const posterCache = new Map<string, EffectPreviewFrame>();
 
 interface PosterJob {
@@ -51,7 +49,7 @@ const POSTERS_PER_FRAME = 1;
 
 export interface EffectPreviewFrame {
 	canvas: HTMLCanvasElement | OffscreenCanvas;
-	mode: 'gpu' | 'css' | 'fallback';
+	mode: 'gpu' | 'fallback';
 }
 
 function createCanvas(width: number, height: number): HTMLCanvasElement | OffscreenCanvas | null {
@@ -107,10 +105,8 @@ async function renderPosterJob(job: PosterJob): Promise<EffectPreviewFrame | nul
 	if (cached) return cached;
 	const sample = await getEffectPreviewSample(job.effects);
 	if (!sample || activePosterWaiters(job).length === 0) return null;
-	if (job.effects.some((effect) => effect.kind === 'gpu')) {
-		await ensureEffectPreviewPipeline();
-		if (activePosterWaiters(job).length === 0) return null;
-	}
+	await ensureEffectPreviewPipeline();
+	if (activePosterWaiters(job).length === 0) return null;
 	const rendered = renderEffectPreviewFrame(sample, job.effects, 1);
 	const canvas = clonePreviewCanvas(rendered.canvas);
 	if (!canvas) return null;
@@ -197,9 +193,7 @@ function getReadyEffectPreviewPipeline(): PreviewPipeline | null {
 export function getEffectPreviewSample(
 	effects: readonly EffectTemplate[] = []
 ): Promise<HTMLCanvasElement | OffscreenCanvas | null> {
-	const source = effects.some(
-		(effect) => effect.kind === 'gpu' && getGpuEffect(effect.effectId)?.preview?.sample === 'logo'
-	)
+	const source = effects.some((effect) => getGpuEffect(effect.effectId)?.preview?.sample === 'logo')
 		? LOGO_SAMPLE_URL
 		: SAMPLE_URL;
 	const cached = samplePromises.get(source);
@@ -228,10 +222,45 @@ export function getEffectPreviewSample(
 	return samplePromise;
 }
 
+/**
+ * The live preview sample on the user's own footage: the selected clip's poster
+ * cropped to the preview frame. Effects that need a transparent logo keep the
+ * bundled sample.
+ */
+export async function getClipPreviewSample(
+	effects: readonly EffectTemplate[],
+	poster: ImageBitmap | null
+): Promise<HTMLCanvasElement | OffscreenCanvas | null> {
+	const needsLogo = effects.some(
+		(effect) => getGpuEffect(effect.effectId)?.preview?.sample === 'logo'
+	);
+	if (!poster || needsLogo) return getEffectPreviewSample(effects);
+	const canvas = createCanvas(EFFECT_PREVIEW_WIDTH, EFFECT_PREVIEW_HEIGHT);
+	const context = canvas?.getContext('2d');
+	if (!canvas || !context) return getEffectPreviewSample(effects);
+	const scale = Math.max(
+		EFFECT_PREVIEW_WIDTH / poster.width,
+		EFFECT_PREVIEW_HEIGHT / poster.height
+	);
+	const width = poster.width * scale;
+	const height = poster.height * scale;
+	context.drawImage(
+		poster,
+		(EFFECT_PREVIEW_WIDTH - width) / 2,
+		(EFFECT_PREVIEW_HEIGHT - height) / 2,
+		width,
+		height
+	);
+	return canvas;
+}
+
 /** Push neutral defaults toward a useful poster value without leaving the declared range. */
 export function getShowcaseParams(definition: GpuShaderDefinition): GpuParamValues {
 	if (definition.preview)
-		return { ...defaultGpuParams(definition.schema), ...definition.preview.params };
+		return {
+			...defaultGpuParams(definition.schema),
+			...definition.preview.params
+		};
 	return Object.fromEntries(
 		definition.schema.map((param) => {
 			if (!param.type || param.type === 'number') {
@@ -270,12 +299,6 @@ export function blendGpuPreviewParams(
 	};
 }
 
-export function cssPreviewFilter(type: CssFilterType, amount: number, strength = 1): string {
-	const neutral = type === 'brightness' || type === 'contrast' || type === 'saturation' ? 1 : 0;
-	const blended = neutral + (amount - neutral) * strength;
-	return `${type}(${blended}${effectUnit(type)})`;
-}
-
 function renderGpuEffectPreview(
 	sample: TexImageSource,
 	effects: readonly { effectId: string; target: GpuParamValues }[],
@@ -297,7 +320,7 @@ function renderGpuEffectPreview(
 	return rendered ? ready.canvas : null;
 }
 
-/** Render a CSS/GPU stack using the same GPU-first, CSS-second order as playback and export. */
+/** Render a GPU stack through the same compositor as playback and export. */
 export function renderEffectPreviewFrame(
 	sample: HTMLCanvasElement | OffscreenCanvas,
 	effects: readonly EffectTemplate[],
@@ -305,9 +328,7 @@ export function renderEffectPreviewFrame(
 	time = 0
 ): EffectPreviewFrame {
 	const enabled = effects.filter((effect) => effect.enabled !== false);
-	const cssEffects = enabled.filter((effect) => effect.kind === 'css');
 	const gpuEffects = enabled.flatMap((effect) => {
-		if (effect.kind !== 'gpu') return [];
 		const definition = getGpuEffect(effect.effectId);
 		if (!definition) return [];
 		return [
@@ -327,27 +348,6 @@ export function renderEffectPreviewFrame(
 			gpuRendered = true;
 		}
 	}
-	if (cssEffects.length > 0) {
-		cssPreviewCanvas ??= createCanvas(EFFECT_PREVIEW_WIDTH, EFFECT_PREVIEW_HEIGHT);
-		const context = cssPreviewCanvas?.getContext('2d');
-		if (cssPreviewCanvas && context) {
-			context.clearRect(0, 0, EFFECT_PREVIEW_WIDTH, EFFECT_PREVIEW_HEIGHT);
-			context.save();
-			context.filter = cssEffects
-				.map((effect) => {
-					const fallback = EFFECT_DEFINITIONS.find(
-						(entry) => entry.type === effect.effectType
-					)?.defaultAmount;
-					return cssPreviewFilter(effect.effectType, effect.amount ?? fallback ?? 0, strength);
-				})
-				.join(' ');
-			context.drawImage(source, 0, 0, EFFECT_PREVIEW_WIDTH, EFFECT_PREVIEW_HEIGHT);
-			context.restore();
-			source = cssPreviewCanvas;
-		}
-	}
-
 	if (gpuRendered) return { canvas: source, mode: 'gpu' };
-	if (cssEffects.length > 0 && source !== sample) return { canvas: source, mode: 'css' };
 	return { canvas: sample, mode: 'fallback' };
 }

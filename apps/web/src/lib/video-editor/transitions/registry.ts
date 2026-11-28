@@ -44,6 +44,9 @@ export interface TransitionRenderer {
 
 	/** GPU transition ID for WebGPU-accelerated rendering via TransitionPipeline */
 	gpuTransitionId?: string;
+
+	/** Whether the GPU transition can render these properties; otherwise the canvas renderer runs. */
+	usesGpu?(properties?: Record<string, unknown>): boolean;
 }
 
 /**

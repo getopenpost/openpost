@@ -34,6 +34,7 @@ import {
 	purgeCloudVideoProjectOfflineData,
 	readOfflineCloudProject
 } from './offline-project-cache';
+import { purgeCloudProjectPosters } from './project-poster-cache';
 
 const OUTBOX_DATABASE = 'openpost-video-project-sync';
 const OUTBOX_STORE = 'state';
@@ -67,6 +68,7 @@ export function purgeCloudVideoProjectDeviceData(): void {
 	localStorage.removeItem(DEVICE_KEY);
 	indexedDB.deleteDatabase(OUTBOX_DATABASE);
 	purgeCloudVideoProjectOfflineData();
+	purgeCloudProjectPosters();
 }
 
 import type { CloudVideoProject } from './types';
@@ -502,7 +504,7 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 					remoteThumbnailUrl: item.thumbnail_url || item.poster_thumbnail_url || undefined,
 					offlineUrl: offlineMediaURL(this.workspaceId, id, asset.stable_media_id),
 					contentHash: asset.sha256 || undefined,
-					fileName: asset.original_filename,
+					fileName: item.original_filename || asset.original_filename,
 					fileSize,
 					mimeType,
 					duration,
@@ -565,6 +567,23 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 				refetchType: 'none'
 			})
 		]);
+	}
+
+	/** Renames the Workspace media behind a project asset; the extension stays. */
+	async renameMedia(id: string, stableMediaId: string, fileName: string): Promise<void> {
+		const asset = (await this.listAssets(id)).find(
+			(candidate) => candidate.stable_media_id === stableMediaId
+		);
+		if (!asset?.media_id) throw new Error('Could not find the Cloud Video Project asset');
+		const { error } = await client.PATCH('/media/{id}', {
+			params: { path: { id: asset.media_id } },
+			body: { original_filename: fileName }
+		});
+		if (error) throw new Error('Could not rename the Cloud Video Project media');
+		await queryClient.invalidateQueries({
+			queryKey: mediaQueryKeys.all(this.workspaceId),
+			refetchType: 'none'
+		});
 	}
 
 	async reserveAsset(

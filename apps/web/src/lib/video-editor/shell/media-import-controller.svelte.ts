@@ -96,6 +96,14 @@ export class MediaImportController {
 		return { deletedWorkspaceBytes: true, remainingProjectIds: [] };
 	};
 
+	renameCloudProjectMedia = async (stableMediaId: string, fileName: string): Promise<void> => {
+		const workspaceId = this.env.workspaceId;
+		const projectId = this.env.projectId;
+		if (!workspaceId || !projectId)
+			throw new Error('Open this Cloud project from a Workspace, then try again.');
+		await this.#repository(workspaceId).renameMedia(projectId, stableMediaId, fileName);
+	};
+
 	/** Opens the file picker and imports into the project's storage. Returns imported ids. */
 	async importFromPicker(): Promise<string[]> {
 		const projectId = this.env.projectId;

@@ -19,7 +19,10 @@
 	import { getMaxTransitionDuration } from '$lib/video-editor/timeline/transition-planner';
 	import { transitionRegistry } from '$lib/video-editor/transitions';
 	import { defaultTransitionProperties } from '$lib/video-editor/transitions/default-properties';
-	import { localizedTransitionLabel } from '$lib/video-editor/transitions/labels';
+	import {
+		localizedTransitionLabel,
+		localizedTransitionOptionLabel
+	} from '$lib/video-editor/transitions/labels';
 	import type {
 		TransitionCategory,
 		TransitionDefinition,
@@ -67,7 +70,6 @@
 		Chroma: m.video_editor_transition_parameter_chroma,
 		Color: m.video_editor_transition_parameter_color,
 		Density: m.video_editor_transition_parameter_density,
-		Dim: m.video_editor_transition_parameter_dim,
 		Exposure: m.video_editor_transition_parameter_exposure,
 		'Gate Width': m.video_editor_transition_parameter_gate_width,
 		Glow: m.video_editor_transition_parameter_glow,
@@ -78,6 +80,7 @@
 		Roll: m.video_editor_transition_parameter_roll,
 		Scale: m.video_editor_transition_parameter_scale,
 		Shake: m.video_editor_transition_parameter_shake,
+		Shape: m.video_editor_transition_parameter_shape,
 		Shine: m.video_editor_transition_parameter_shine,
 		Size: m.video_editor_transition_parameter_size,
 		Slip: m.video_editor_transition_parameter_slip,
@@ -162,6 +165,20 @@
 	): void {
 		if (!transition) return;
 		commit({ properties: { ...transition.properties, [parameter.key]: value } });
+	}
+
+	function parameterVisible(parameter: TransitionParameterDefinition): boolean {
+		const condition = parameter.visibleWhen;
+		if (!condition) return true;
+		const controller = definition?.parameters?.find((candidate) => candidate.key === condition.key);
+		return controller !== undefined && String(propertyValue(controller)) === condition.value;
+	}
+
+	function parameterOptions(parameter: TransitionParameterDefinition) {
+		return (parameter.options ?? []).map((option) => ({
+			value: option.value,
+			label: localizedTransitionOptionLabel(option.value, option.label)
+		}));
 	}
 
 	function rgbToHex(value: TransitionPropertyValue): string {
@@ -298,8 +315,16 @@
 		{/if}
 		{#if definition.parameters?.length}
 			<div class="mt-1 flex flex-col border-t border-[var(--video-editor-border)] pt-1">
-				{#each definition.parameters as parameter (parameter.key)}
-					{#if parameter.type === 'color'}
+				{#each definition.parameters.filter(parameterVisible) as parameter (parameter.key)}
+					{#if parameter.type === 'select'}
+						<SelectRow
+							label={parameterLabel(parameter)}
+							value={String(propertyValue(parameter))}
+							options={parameterOptions(parameter)}
+							defaultValue={String(parameter.defaultValue)}
+							onchange={(value) => setProperty(parameter, value)}
+						/>
+					{:else if parameter.type === 'color'}
 						<ColorRow
 							label={parameterLabel(parameter)}
 							value={rgbToHex(propertyValue(parameter))}

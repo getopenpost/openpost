@@ -25,6 +25,8 @@
 	} from '$lib/video-editor/shell/editor-layout.svelte';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import MediaPoolList from '../media-pool-list.svelte';
+	import EmptyState from '$lib/components/empty-state.svelte';
+	import { stockAvailability } from '$lib/video-editor/media/stock-availability.svelte';
 	import SelectedTranscriptionControls from './selected-transcription-controls.svelte';
 
 	let {
@@ -77,8 +79,7 @@
 			label: m.video_editor_tool_elements(),
 			iconKind: 'protected',
 			icon: 'editor-shapes'
-		},
-		{ value: 'library', label: m.video_editor_library(), iconKind: 'theme', icon: 'favorite' }
+		}
 	]);
 	const utilityOptions = $derived<RailOption<'ai'>[]>([
 		{ value: 'ai', label: m.video_editor_rail_assistant(), iconKind: 'theme', icon: 'sparkles' }
@@ -100,21 +101,15 @@
 				return [
 					{ panel: 'media', view: 'project', label: m.video_editor_media_tab() },
 					{ panel: 'media', view: 'scenes', label: m.video_editor_scenes() },
-					{ panel: 'stock', label: m.video_editor_stock_assets() }
+					// Stock appears only when this instance has a stock provider.
+					...(stockAvailability.configured || layout.leftPanel === 'stock'
+						? [{ panel: 'stock' as const, label: m.video_editor_stock_assets() }]
+						: [])
 				];
 			case 'effects':
 				return [
 					{ panel: 'effects', label: m.video_editor_effects() },
-					{ panel: 'transitions', label: m.video_editor_transition() }
-				];
-			case 'elements':
-				return [
-					// oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- This generated message names geometric drawing elements, not an object structure.
-					{ panel: 'shapes', label: m.video_editor_shapes() },
-					{ panel: 'backgrounds', label: m.video_editor_backgrounds_title() },
-					{ panel: 'stickers', label: m.video_editor_stickers() },
-					{ panel: 'lottie', label: m.video_editor_animations() },
-					{ panel: 'timers', label: m.video_editor_timers() }
+					{ panel: 'transitions', label: m.video_editor_transitions() }
 				];
 			default:
 				return [];
@@ -132,6 +127,11 @@
 			? editorSelection.itemId
 			: null
 	);
+
+	$effect(() => {
+		// Ask once, when Media first opens, whether a stock provider exists.
+		if (activeGroup === 'media') stockAvailability.check();
+	});
 
 	const groupTabKey = (tab: GroupTab): string => tab.view ?? tab.panel;
 	const activeGroupTab = $derived(
@@ -373,13 +373,26 @@
 						hidden={layout.leftPanel !== 'stock'}
 						inert={layout.leftPanel !== 'stock'}
 					>
-						{#await import('../stock-browser-panel.svelte') then { default: StockBrowserPanel }}
-							<StockBrowserPanel
-								{projectId}
-								oninserted={shell.selectInserted}
-								importProjectAsset={importAsset}
-							/>
-						{/await}
+						{#if stockAvailability.configured === false}
+							<div class="p-2">
+								<EmptyState
+									themeIconRole="image"
+									title={m.stock_media_unavailable()}
+									description={m.video_editor_stock_not_configured()}
+									variant="muted"
+									size="sm"
+									headingLevel={3}
+								/>
+							</div>
+						{:else}
+							{#await import('../stock-browser-panel.svelte') then { default: StockBrowserPanel }}
+								<StockBrowserPanel
+									{projectId}
+									oninserted={shell.selectInserted}
+									importProjectAsset={importAsset}
+								/>
+							{/await}
+						{/if}
 					</div>
 				{/if}
 				{#if layout.assistantPanelMounted}
@@ -428,6 +441,9 @@
 							? shell.imports.deleteCloudProjectMedia
 							: undefined}
 						onUnsupportedAudio={shell.dialogs.requestUnsupportedAudioDecision}
+						renameCloudMedia={shell.env.cloudStorage
+							? shell.imports.renameCloudProjectMedia
+							: undefined}
 						onsequenceopen={shell.syncTabSelection}
 						onsourceopen={(mediaId) => layout.openSourceMonitor(mediaId)}
 						onextractsubtitles={(media) => shell.dialogs.openEmbeddedSubtitles(media)}
@@ -441,66 +457,29 @@
 						<SceneBrowserPanel />
 					{/await}
 				{:else if layout.leftPanel === 'text'}
-					{#await import('../text-template-browser.svelte') then { default: TextTemplateBrowser }}
-						<TextTemplateBrowser
+					{#await import('../text-gallery.svelte') then { default: TextGallery }}
+						<TextGallery
 							{importAsset}
 							selectedTextItemId={selectedTextId}
 							onapplied={scheduleAutosave}
 							oninserted={shell.selectInserted}
 						/>
 					{/await}
-				{:else if layout.leftPanel === 'library'}
-					{#await import('../reusable-library.svelte') then { default: ReusableLibrary }}
-						<ReusableLibrary
-							ontransition={applyTransition}
-							{selectedIds}
-							oninserted={(ids) => {
-								editorSelection.selectItems(ids);
-								scheduleAutosave();
-							}}
-							onedit={scheduleAutosave}
-							{importAsset}
-						/>
-					{/await}
-				{:else if layout.leftPanel === 'timers'}
-					{#await import('../timer-browser.svelte') then { default: TimerBrowser }}
-						<TimerBrowser oninserted={shell.selectInserted} {importAsset} />
-					{/await}
-				{:else if layout.leftPanel === 'shapes'}
-					{#await import('../shape-panel.svelte') then { default: ShapePanel }}
-						<ShapePanel oninserted={shell.selectInserted} />
-					{/await}
-				{:else if layout.leftPanel === 'backgrounds'}
-					{#await import('../background-panel.svelte') then { default: BackgroundPanel }}
-						<BackgroundPanel oninserted={shell.selectInserted} />
-					{/await}
-				{:else if layout.leftPanel === 'stickers'}
-					{#await import('../sticker-browser-panel.svelte') then { default: StickerBrowserPanel }}
-						<StickerBrowserPanel
-							{projectId}
-							oninserted={shell.selectInserted}
-							importProjectAsset={importAsset}
-						/>
+				{:else if layout.leftPanel === 'elements'}
+					{#await import('../elements-gallery.svelte') then { default: ElementsGallery }}
+						<ElementsGallery {projectId} oninserted={shell.selectInserted} {importAsset} />
 					{/await}
 				{:else if layout.leftPanel === 'effects'}
-					{#await import('../effect-browser-panel.svelte') then { default: EffectBrowserPanel }}
-						<EffectBrowserPanel
+					{#await import('../effects-gallery.svelte') then { default: EffectsGallery }}
+						<EffectsGallery
 							selectedItemIds={selectedIds}
 							oninserted={shell.selectInserted}
 							onedit={onEffectEdit}
 						/>
 					{/await}
 				{:else if layout.leftPanel === 'transitions'}
-					{#await import('../transition-browser-panel.svelte') then { default: TransitionBrowserPanel }}
-						<TransitionBrowserPanel onapply={applyTransition} />
-					{/await}
-				{:else if layout.leftPanel === 'lottie'}
-					{#await import('../lottie-browser-panel.svelte') then { default: LottieBrowserPanel }}
-						<LottieBrowserPanel
-							{projectId}
-							oninserted={shell.selectInserted}
-							importProjectAsset={importAsset}
-						/>
+					{#await import('../transitions-gallery.svelte') then { default: TransitionsGallery }}
+						<TransitionsGallery onapply={applyTransition} />
 					{/await}
 				{:else if layout.leftPanel === 'transcript'}
 					{#if editorSelection.itemId && selectedIsMedia}

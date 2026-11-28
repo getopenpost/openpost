@@ -26,20 +26,15 @@ import {
 } from './panel-sizing';
 
 export type LeftPanel =
-	| 'library'
-	| 'timers'
 	| 'media'
 	| 'stock'
 	| 'text'
-	| 'shapes'
-	| 'backgrounds'
-	| 'stickers'
 	| 'effects'
 	| 'transitions'
-	| 'lottie'
+	| 'elements'
 	| 'transcript'
 	| 'ai';
-export type LeftRailGroup = 'media' | 'text' | 'transcript' | 'effects' | 'elements' | 'library';
+export type LeftRailGroup = 'media' | 'text' | 'transcript' | 'effects' | 'elements';
 export type MobileEditPane = 'assets' | 'program' | 'tools';
 export type PersistedPanelSize =
 	| 'motionPanelWidth'
@@ -48,28 +43,32 @@ export type PersistedPanelSize =
 	| 'colorDockHeight';
 
 export const ALL_LEFT_PANELS: readonly LeftPanel[] = [
-	'library',
-	'timers',
 	'media',
 	'stock',
 	'text',
-	'shapes',
-	'backgrounds',
-	'stickers',
 	'effects',
 	'transitions',
-	'lottie',
+	'elements',
 	'transcript',
 	'ai'
 ];
+
+/** Panels remembered by older projects, before Elements became one gallery and Library left the rail. */
+const RETIRED_LEFT_PANELS = new Map<string, LeftPanel>([
+	['shapes', 'elements'],
+	['backgrounds', 'elements'],
+	['stickers', 'elements'],
+	['lottie', 'elements'],
+	['timers', 'elements'],
+	['library', 'media']
+]);
 
 const DEFAULT_LEFT_GROUP_PANELS = {
 	media: 'media',
 	text: 'text',
 	transcript: 'transcript',
 	effects: 'effects',
-	elements: 'shapes',
-	library: 'library'
+	elements: 'elements'
 } satisfies Record<LeftRailGroup, LeftPanel>;
 
 export function leftGroupForPanel(panel: LeftPanel): LeftRailGroup | 'ai' {
@@ -78,12 +77,6 @@ export function leftGroupForPanel(panel: LeftPanel): LeftRailGroup | 'ai' {
 			return 'media';
 		case 'transitions':
 			return 'effects';
-		case 'shapes':
-		case 'backgrounds':
-		case 'stickers':
-		case 'lottie':
-		case 'timers':
-			return 'elements';
 		case 'ai':
 			return 'ai';
 		default:
@@ -426,7 +419,9 @@ export class EditorLayout {
 
 	/** Restores the remembered rail panel for a freshly opened project. */
 	restoreLeftPanel(panel: string | null | undefined): void {
-		const restored = ALL_LEFT_PANELS.find((candidate) => candidate === panel);
+		const restored =
+			ALL_LEFT_PANELS.find((candidate) => candidate === panel) ??
+			(panel ? RETIRED_LEFT_PANELS.get(panel) : undefined);
 		if (!restored) {
 			this.leftPanel = 'media';
 			return;

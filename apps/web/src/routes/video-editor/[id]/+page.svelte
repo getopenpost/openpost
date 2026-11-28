@@ -10,6 +10,8 @@
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale, getTextDirection } from '$lib/paraglide/runtime';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { resolveAppPath } from '$lib/app-path';
 	import { Button } from '$lib/components/ui/button';
 	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
 	import { ProtectedIcon } from '$lib/themes/icons';
@@ -27,6 +29,8 @@
 	import { speechCommands } from '$lib/video-editor/commands/speech-commands';
 	import { inspectorCommands } from '$lib/video-editor/commands/inspector-commands';
 	import { keyframeCommands } from '$lib/video-editor/commands/keyframe-commands';
+	import { lookCommands } from '$lib/video-editor/commands/look-commands';
+	import { projectCommands } from '$lib/video-editor/commands/project-commands';
 	import { createShellCommands } from '$lib/video-editor/commands/shell-commands';
 	import { EditorShell, setEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import { provideEditorBrandKit } from '$lib/video-editor/shell/editor-brand-kit.svelte';
@@ -112,20 +116,39 @@
 	// Agent relay -----------------------------------------------------------------
 
 	let agentSessionId = $state<string | null>(null);
+	// The relay reconnects only when the open project changes, not on every project edit:
+	// a reconnect would interrupt the request the editor is working on.
+	const agentProjectID = $derived(displayedProject?.id ?? '');
 	$effect(() => {
 		const workspaceID = workspaceCtx.currentWorkspace?.id;
-		const connectedProjectID = displayedProject?.id ?? '';
+		const connectedProjectID = agentProjectID;
 		if (!workspaceID || !connectedProjectID) return;
+		const storage = untrack(() => (cloudStorage ? 'cloud' : 'local'));
 		return connectEditorAgent({
 			workspaceID,
 			projectID: connectedProjectID,
 			kind: 'video',
+			storage,
+			state: async () => {
+				const { videoAgentRevision } = await import('$lib/editor-agent/video-revision.svelte');
+				return {
+					projectName: editorSession.project?.name ?? '',
+					revision: editorSession.loading ? undefined : await videoAgentRevision()
+				};
+			},
 			handle: async (request) => {
 				const { handleVideoAgentRequest } = await import('$lib/editor-agent/video-executor.svelte');
 				return handleVideoAgentRequest(request, {
 					revealItem: (itemID) => editorSelection.selectItem(itemID),
 					importAsset: shell.imports.projectAssetImporter,
-					workspaceID
+					workspaceID,
+					storage,
+					openProject: (projectID, target) =>
+						void goto(
+							resolveAppPath(
+								`/video-editor/${encodeURIComponent(projectID)}${target === 'cloud' ? '?storage=cloud' : ''}`
+							)
+						)
 				});
 			},
 			onSession: (sessionID) => (agentSessionId = sessionID),
@@ -146,7 +169,9 @@
 				...cutCommands,
 				...speechCommands,
 				...inspectorCommands,
-				...keyframeCommands
+				...keyframeCommands,
+				...projectCommands,
+				...lookCommands
 			])
 		);
 		return () => {

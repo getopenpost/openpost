@@ -143,12 +143,15 @@ func (h *MCPHandler) callEditorPersonalization(ctx context.Context, workspaceID,
 func mcpEditorLibraryTool(name string) mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	mode := mcpOperationQuery
-	description := "Search the connected editor's libraries and brand kit. Returns at most 30 relevant candidates with exact IDs, content versions, favorites, dependencies and compatibility. Device-local recipes are available only on this device. Favorites are candidates, never mandatory."
+	description := "Search the connected editor's libraries and brand kit. Returns a page of candidates (30 by default; offset and limit page further, has_more and entry_count report the rest) with exact IDs, content versions, favorites, dependencies and compatibility. Device-local recipes are available only on this device. Favorites are candidates, never mandatory."
 	required := []string{"session_id"}
 	switch name {
 	case "library_search":
-		fields["query"] = map[string]any{"type": "string", "maxLength": 200}
+		fields["query"] = map[string]any{"type": "string", "maxLength": 200, "description": "Every word must appear in the name, collection, kind or id."}
+		fields["kind"] = map[string]any{"type": "string", "minLength": 1, "maxLength": 40, "description": "Only entries of this recipe kind, such as text, effect, transition, selection or timer."}
 		fields["favorites_only"] = map[string]any{"type": "boolean"}
+		fields["offset"] = map[string]any{"type": "integer", "minimum": 0}
+		fields["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
 	case "library_inspect":
 		description = "Inspect an exact library record, recipe, explicit slots and dependencies before applying. Never infer placeholders. Readable text and source meaning take precedence over template fit."
 		fields["entry_id"] = map[string]any{"type": "string", "minLength": 1}

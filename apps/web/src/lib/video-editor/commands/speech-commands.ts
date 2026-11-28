@@ -173,6 +173,8 @@ export const speechCommands = [
 			startSeconds: z.number().nonnegative().optional(),
 			endSeconds: z.number().positive().optional()
 		}),
+		// Agents may cut before any panel has loaded the transcripts.
+		prepare: () => loadTimelineTranscripts(),
 		enabled: (_ctx, args) => needsWords(args),
 		run: (_ctx, args) => {
 			const words = findSpeechWords(scopeWords(args), args);

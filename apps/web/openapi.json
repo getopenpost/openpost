@@ -7316,6 +7316,22 @@
 						"minLength": 1,
 						"type": "string"
 					},
+					"project_name": {
+						"maxLength": 200,
+						"type": "string"
+					},
+					"revision": {
+						"maxLength": 128,
+						"type": "string"
+					},
+					"storage": {
+						"enum": ["local", "cloud"],
+						"type": "string"
+					},
+					"tab_id": {
+						"maxLength": 100,
+						"type": "string"
+					},
 					"workspace_id": {
 						"minLength": 1,
 						"type": "string"
@@ -7358,7 +7374,10 @@
 						"type": "string"
 					},
 					"error": {},
-					"result": {}
+					"result": {},
+					"state": {
+						"$ref": "#/components/schemas/StateStruct"
+					}
 				},
 				"required": ["epoch", "result", "error"],
 				"type": "object"
@@ -21988,11 +22007,24 @@
 					"id": {
 						"type": "string"
 					},
+					"last_activity_at": {
+						"format": "date-time",
+						"type": ["string", "null"]
+					},
 					"last_seen_at": {
 						"format": "date-time",
 						"type": "string"
 					},
 					"project_id": {
+						"type": "string"
+					},
+					"project_name": {
+						"type": "string"
+					},
+					"revision": {
+						"type": "string"
+					},
+					"storage": {
 						"type": "string"
 					},
 					"workspace_id": {
@@ -22004,9 +22036,13 @@
 					"workspace_id",
 					"project_id",
 					"editor_kind",
+					"project_name",
+					"storage",
+					"revision",
 					"created_at",
 					"last_seen_at",
-					"expires_at"
+					"expires_at",
+					"last_activity_at"
 				],
 				"type": "object"
 			},
@@ -22797,6 +22833,20 @@
 					}
 				},
 				"required": ["claimed"],
+				"type": "object"
+			},
+			"StateStruct": {
+				"additionalProperties": false,
+				"properties": {
+					"project_name": {
+						"maxLength": 200,
+						"type": "string"
+					},
+					"revision": {
+						"maxLength": 128,
+						"type": "string"
+					}
+				},
 				"type": "object"
 			},
 			"Status": {
@@ -40107,6 +40157,17 @@
 						"required": true,
 						"schema": {
 							"type": "string"
+						}
+					},
+					{
+						"description": "Hold the poll open up to this many milliseconds (0-25000, larger values clamp) until a request is queued.",
+						"explode": false,
+						"in": "query",
+						"name": "wait_ms",
+						"schema": {
+							"description": "Hold the poll open up to this many milliseconds (0-25000, larger values clamp) until a request is queued.",
+							"format": "int64",
+							"type": "integer"
 						}
 					}
 				],

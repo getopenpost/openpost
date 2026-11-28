@@ -116,8 +116,9 @@ export interface EditorCommand<
 	/** One sentence for agents: what the command changes and how its arguments apply. */
 	description?: string;
 	/**
-	 * The command must be the only action of an agent batch, because `run`
-	 * returns a Promise or switches the active sequence. It records its own history.
+	 * The command must be the only action of an agent batch: it switches the
+	 * active sequence, or `run` returns a Promise without being declared
+	 * `async` (an `async run` counts as exclusive already). It records its own history.
 	 */
 	exclusive?: boolean;
 	/**

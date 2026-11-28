@@ -824,3 +824,166 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
     ),
   ).toBe(false);
 });
+
+test("MCP drives editor commands in batches and moves one tab across projects", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const auth = await registerUser(request, `editor-agent-volume-${randomUUID()}@example.com`);
+  const workspace = (await createWorkspace(request, auth.token, "Video volume")) as { id: string };
+  const tokenResponse = await request.post("/api/v1/api-tokens", {
+    headers: { Authorization: `Bearer ${auth.token}` },
+    data: { name: "Editor agent", scope: "mcp:full", workspace_id: workspace.id },
+  });
+  expect(tokenResponse.ok()).toBeTruthy();
+  const token = ((await tokenResponse.json()) as { token: string }).token;
+  await authenticatePage(page, auth.token);
+  await page.goto("/video-editor");
+  await page.getByRole("button", { name: "New video", exact: true }).click();
+  const newVideo = page.getByRole("dialog", { name: "New video" });
+  await newVideo.getByRole("radio", { name: "OpenPost cloud" }).check();
+  await newVideo.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.locator("[data-project-menu]")).toBeVisible({ timeout: 30_000 });
+  const projectId = new URL(page.url()).pathname.split("/").at(-1)!;
+
+  let session: Record<string, any> | undefined;
+  await expect
+    .poll(async () => {
+      const listed = await mcpTool(request, token, "editor_sessions", {
+        workspace_id: workspace.id,
+      });
+      session = listed.sessions.find(
+        (entry: { project_id: string }) => entry.project_id === projectId,
+      );
+      return session?.revision;
+    })
+    .toBeTruthy();
+  expect(session).toMatchObject({ storage: "cloud", project_name: expect.any(String) });
+  expect(session).not.toHaveProperty("tab_id");
+  const scope = { workspace_id: workspace.id, session_id: session!.id };
+
+  // A trivial read rides the long-poll relay instead of half-second short polling.
+  const timings: number[] = [];
+  for (let index = 0; index < 8; index += 1) {
+    const started = performance.now();
+    const context = await mcpTool(request, token, "editor_context", scope);
+    timings.push(performance.now() - started);
+    expect(context.request.status).toBe("completed");
+  }
+  const median = timings.toSorted((left, right) => left - right)[timings.length / 2]!;
+  console.log(`editor_context round trips (ms): ${timings.map(Math.round).join(", ")}`);
+  expect(median).toBeLessThan(400);
+
+  const commands = await mcpTool(request, token, "editor_reference", {
+    ...scope,
+    editor_kind: "video",
+    kind: "command",
+    query: "track",
+  });
+  const trackSet = commands.request.result.commands.find(
+    (entry: { id: string }) => entry.id === "track.set",
+  );
+  expect(trackSet.args_schema.properties.locked).toEqual({ type: "boolean" });
+  const guide = await mcpTool(request, token, "editor_reference", {
+    workspace_id: workspace.id,
+    editor_kind: "video",
+    kind: "guide",
+  });
+  expect(guide.entries.map((entry: { name: string }) => entry.name)).toContain("batches");
+
+  const before = await mcpTool(request, token, "editor_context", scope);
+  const batch = await mcpTool(request, token, "video_edit", {
+    ...scope,
+    project_id: projectId,
+    expected_revision: before.request.result.revision,
+    request_id: randomUUID(),
+    actions: [
+      { kind: "text.add", ref: "title", value: { text: "Batch title", frame: 0 } },
+      { kind: "marker.set", args: { frame: 15, label: "Hook" } },
+      {
+        kind: "keyframes.add",
+        args: { itemId: "$title.id", property: "opacity", frame: 10, value: 0.4 },
+      },
+      {
+        kind: "keyframes.setEasing",
+        args: { itemId: "$title.id", keys: [{ property: "opacity", frame: 10 }], easing: "smooth" },
+      },
+      { kind: "motion.applyPreset", args: { itemIds: ["$1.id"], presetId: "fade-in" } },
+    ],
+  });
+  expect(batch.request.status, JSON.stringify(batch.request.error)).toBe("completed");
+  expect(batch.request.result.status).toBe("committed");
+  const titleId = batch.request.result.results[0].id;
+  expect(batch.request.result.results[3].segments).toBe(1);
+  await expect(page.getByText("Batch title", { exact: true }).first()).toBeVisible();
+
+  const invalid = await mcpTool(request, token, "video_edit", {
+    ...scope,
+    project_id: projectId,
+    expected_revision: batch.request.result.after_revision,
+    request_id: randomUUID(),
+    actions: [{ kind: "motion.applyPreset", args: { itemIds: [titleId], presetId: "spin" } }],
+  });
+  expect(invalid.request.status).toBe("failed");
+  expect(invalid.request.error.message).toContain("actions[0].args.presetId");
+
+  const inspected = await mcpTool(request, token, "item_inspect", { ...scope, item_id: titleId });
+  expect(inspected.request.result.sections[0].id).toBe("text");
+  expect(inspected.request.result.keyframes.opacity).toBeDefined();
+  const timeline = await mcpTool(request, token, "timeline_inspect", scope);
+  expect(timeline.request.result.stacking).toContain("top to bottom");
+  expect(timeline.request.result.tracks[0]).toHaveProperty("label");
+
+  // A human undo in the editor is reflected in the agent history.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const history = await mcpTool(request, token, "editor_history_inspect", scope);
+      return history.request.result.latest_agent_change?.undone;
+    })
+    .toBe(true);
+
+  // One tab works through several projects with the same session.
+  const created = await mcpTool(request, token, "project_create", {
+    ...scope,
+    request_id: randomUUID(),
+    name: "Vertical clip",
+    width: 1080,
+    height: 1920,
+  });
+  expect(created.request.status, JSON.stringify(created.request.error)).toBe("completed");
+  const verticalId = created.request.result.project_id;
+  await expect
+    .poll(
+      async () => {
+        const context = await mcpTool(request, token, "editor_context", scope);
+        return context.request.status === "completed"
+          ? `${context.request.result.project_id}:${context.request.result.canvas.width}x${context.request.result.canvas.height}`
+          : context.request.status;
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(`${verticalId}:1080x1920`);
+  const reopened = await mcpTool(request, token, "project_open", {
+    ...scope,
+    request_id: randomUUID(),
+    project_id: projectId,
+  });
+  expect(reopened.request.result.status).toBe("opening");
+  await expect
+    .poll(
+      async () => {
+        const context = await mcpTool(request, token, "editor_context", scope);
+        return context.request.result?.project_id ?? context.request.status;
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(projectId);
+  const sessions = await mcpTool(request, token, "editor_sessions", {
+    workspace_id: workspace.id,
+  });
+  expect(
+    sessions.sessions.filter((entry: { id: string }) => entry.id === session!.id),
+  ).toHaveLength(1);
+});

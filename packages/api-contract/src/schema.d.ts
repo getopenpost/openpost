@@ -10009,6 +10009,11 @@ export interface components {
             /** @enum {string} */
             editor_kind: "video" | "image";
             project_id: string;
+            project_name?: string;
+            revision?: string;
+            /** @enum {string} */
+            storage?: "local" | "cloud";
+            tab_id?: string;
             workspace_id: string;
         };
         EditorAgentRegisterOutputBody: {
@@ -10031,6 +10036,7 @@ export interface components {
             epoch: string;
             error: unknown;
             result: unknown;
+            state?: components["schemas"]["StateStruct"];
         };
         EditorAssistantInputBody: {
             /**
@@ -16122,8 +16128,13 @@ export interface components {
             expires_at: string;
             id: string;
             /** Format: date-time */
+            last_activity_at: string | null;
+            /** Format: date-time */
             last_seen_at: string;
             project_id: string;
+            project_name: string;
+            revision: string;
+            storage: string;
             workspace_id: string;
         };
         SetConversationStateInputBody: {
@@ -16456,6 +16467,10 @@ export interface components {
             readonly $schema?: string;
             /** @description Whether this request recorded the Workspace's first meaningful composition */
             claimed: boolean;
+        };
+        StateStruct: {
+            project_name?: string;
+            revision?: string;
         };
         Status: {
             /**
@@ -27753,6 +27768,8 @@ export interface operations {
         parameters: {
             query: {
                 epoch: string;
+                /** @description Hold the poll open up to this many milliseconds (0-25000, larger values clamp) until a request is queued. */
+                wait_ms?: number;
             };
             header?: never;
             path: {

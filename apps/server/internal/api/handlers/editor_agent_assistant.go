@@ -173,9 +173,9 @@ func editorAssistantAllowedOperation(kind, operation string) bool {
 }
 
 func editorAgentOperationNames(kind string) []string {
-	names := []string{"editor_context", "editor_reveal", "preview_render", "export_start", "export_status", "export_cancel", "editor_history_inspect", "editor_history_undo", "editor_history_redo", "editor_work_status", "editor_work_cancel", "library_search", "library_inspect", "library_apply", "library_save", "style_capture", "style_preview", "style_list", "style_inspect", "style_save", "preferences_get", "preferences_set", "preferences_remove", "style_archive"}
+	names := []string{"editor_context", "editor_reference", "editor_reveal", "preview_render", "export_start", "export_status", "export_cancel", "editor_history_inspect", "editor_history_undo", "editor_history_redo", "editor_work_status", "editor_work_cancel", "library_search", "library_inspect", "library_apply", "library_save", "style_capture", "style_preview", "style_list", "style_inspect", "style_save", "preferences_get", "preferences_set", "preferences_remove", "style_archive"}
 	if kind == "video" {
-		return append(names, "timeline_inspect", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "video_edit", "preview_audio", "export_preflight")
+		return append(names, "timeline_inspect", "item_inspect", "transcript_inspect", "project_list", "project_create", "project_open", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "video_edit", "preview_audio", "export_preflight")
 	}
 	return append(names, "image_inspect", "image_edit")
 }

@@ -2,11 +2,13 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { editorSelection } from '../editor-selection.svelte';
 import Fixture from './timeline-selection.fixture.svelte';
 import '../../../routes/layout.css';
 
 beforeEach(async () => {
 	await page.viewport(1168, 600);
+	editorSelection.clear();
 	timelineStore.__resetForTesting();
 	timelineStore._setSnapEnabled(false);
 	timelineStore._setScrollPosition(0);
@@ -56,15 +58,19 @@ it.each([320, 390, 1168].flatMap((width) => [false, true].map((dark) => ({ width
 				.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
 				?.closest('button')
 		).toBe(clip);
-		for (const name of ['Trim clip start', 'Trim clip end']) {
-			const handle = screen.getByRole('button', { name, exact: true }).element();
-			const bounds = handle.getBoundingClientRect();
-			expect(
-				document
-					.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)
-					?.closest('button')
-			).toBe(handle);
+		// The pointer trims from the clip body: each edge resolves a smart trim zone.
+		for (const [x, intent] of [
+			[rect.left + 1, 'trim-start'],
+			[rect.right - 1, 'trim-end']
+		] as const) {
+			clip.dispatchEvent(
+				new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: rect.top + 2 })
+			);
+			await expect
+				.poll(() => document.querySelector('[data-smart-trim]')?.getAttribute('data-smart-trim'))
+				.toBe(intent);
 		}
+		clip.dispatchEvent(new PointerEvent('pointerleave'));
 		await page.screenshot({
 			path: `__screenshots__/timeline-center-${width}-${dark}.png`
 		});
@@ -123,7 +129,11 @@ it('preserves a group through drag preview and cancellation, then commits it tog
 	pointer('pointerdown', clip, 0);
 	pointer('pointermove', window, 8);
 	await new Promise(requestAnimationFrame);
-	expect(timelineStore.items[0]!.from).toBeGreaterThan(0);
+	// The drag draws a ghost; the timeline changes only on release.
+	expect(clip.closest<HTMLElement>('[data-timeline-item-id]')?.style.transform).toMatch(
+		/^translate\(\d/
+	);
+	expect(timelineStore.items[0]!.from).toBe(0);
 	expect(onedit).not.toHaveBeenCalled();
 	window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 	pointer('pointerup', window, 8);

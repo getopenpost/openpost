@@ -22,15 +22,26 @@ interface PreviewAudioLayer {
 }
 
 /** Resolve ownership and source handles when the timeline changes, before frame selection. */
+const NO_ITEMS: TimelineItem[] = [];
+
 export function planPreviewAudioLayers(input: PreviewAudioPlanInput): PreviewAudioLayer[] {
 	const { items, tracks, transitions, itemById, fps, busAudioEq, mediaEntry } = input;
 	const layers: PreviewAudioLayer[] = [];
+	// A linked audio companion shares the clip's group; look it up per group
+	// instead of scanning every item for every clip.
+	const linkedAudioByGroup = new Map<string, TimelineItem[]>();
+	for (const item of items) {
+		if (item.type !== 'audio' || !item.linkedGroupId) continue;
+		const group = linkedAudioByGroup.get(item.linkedGroupId);
+		if (group) group.push(item);
+		else linkedAudioByGroup.set(item.linkedGroupId, [item]);
+	}
 	for (const item of items) {
 		if (item.type !== 'video' && item.type !== 'audio') continue;
 		const owner = resolveAudioOwner({
 			item,
 			tracks,
-			allItems: items,
+			allItems: (item.linkedGroupId && linkedAudioByGroup.get(item.linkedGroupId)) || NO_ITEMS,
 			mediaEntry: item.mediaId ? mediaEntry(item.mediaId) : undefined,
 			usesSeparateProxyAudio: false,
 			usesProcessedAudio: requiresProcessedPreviewAudioForTimeline(item, tracks, busAudioEq)

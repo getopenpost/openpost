@@ -7,6 +7,7 @@
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { m } from '$lib/paraglide/messages';
 	import { showToast } from '$lib/toast';
@@ -536,12 +537,12 @@
 			{#if gate.state === 'ready'}<WorkspaceIndicator {gate} />{/if}
 		{/snippet}
 		{#snippet actions()}
-			<input
-				bind:this={importInput}
+			<Input
+				bind:ref={importInput}
 				type="file"
 				accept="application/json,.json,.openpost.json,application/zip,.zip,.openpost.zip"
 				class="sr-only"
-				tabindex="-1"
+				tabindex={-1}
 				aria-hidden="true"
 				onchange={(event) => void importFile(event)}
 			/>

@@ -8,6 +8,7 @@
 	import { untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
 	import EditorHeader from '$lib/components/editor-header.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { ThemeIcon } from '$lib/themes/icons';
@@ -52,7 +53,8 @@
 	let titleTrigger = $state<HTMLButtonElement | null>(null);
 
 	/** Starts the inline name field from the current name, selected. */
-	function startRename(node: HTMLInputElement): void {
+	function startRename(node: HTMLElement): void {
+		if (!(node instanceof HTMLInputElement)) return;
 		node.value = project?.name ?? '';
 		// The closing menu restores focus first; take it back on the next frame.
 		requestAnimationFrame(() => {
@@ -108,9 +110,9 @@
 			<ThemeIcon role="chevron-left" class="size-5" />
 		</a>
 		{#if project && shell.renaming}
-			<input
-				use:startRename
-				class="h-8 w-56 min-w-0 rounded-md border border-[var(--video-editor-border)] bg-transparent px-2 text-sm font-medium text-[var(--video-editor-text)] outline-none focus-visible:border-[var(--video-editor-focus)]"
+			<Input
+				{@attach startRename}
+				class="h-8 w-56 px-2 text-sm font-medium md:text-sm"
 				aria-label={m.video_editor_project_name()}
 				dir="auto"
 				onkeydown={(event) => {

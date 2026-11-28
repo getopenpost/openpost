@@ -51,6 +51,7 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           BOT_SLUG: ${{ steps.app-token.outputs.app-slug }}
         run: |
+          [[ "$BOT_SLUG" == "openpost-bot" ]] || { echo "::error::OpenPost bot credentials are required"; exit 1; }
           branch="chore/mobile-expo-sdk"
           existing_pr="$(gh pr list --head "$branch" --base main --state open --json url --jq '.[0].url // empty')"
           if ! git status --porcelain -- apps/mobile/package.json apps/mobile/bun.lock | grep -q .; then
@@ -60,7 +61,6 @@ jobs:
             fi
             exit 0
           fi
-          [[ "$BOT_SLUG" == "openpost-bot" ]] || { echo "::error::OpenPost bot credentials are required"; exit 1; }
           bot_id="$(gh api "users/${BOT_SLUG}[bot]" --jq .id)"
           [[ "$bot_id" =~ ^[0-9]+$ ]] || exit 1
           git config user.name "${BOT_SLUG}[bot]"

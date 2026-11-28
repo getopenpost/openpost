@@ -8,6 +8,7 @@ import { ui } from '$lib/stores/ui.svelte';
 import { isAbortError, toUserMessage } from '../errors';
 import { editorSelection } from '../editor-selection.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { renameSequence } from '../sequences/sequence-actions';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { EditorShell } from '../shell/editor-shell.svelte';
 import { LAYOUT_PRESETS } from '../shell/panel-sizing';
@@ -348,6 +349,40 @@ export function createShellCommands(shell: EditorShell) {
 			run: () => {
 				shell.duplicateActiveSequence();
 				return ok();
+			}
+		}),
+		defineEditorCommand({
+			id: 'sequence.switch',
+			label: m.video_editor_sequence_open,
+			scope: 'timeline',
+			// null opens the main sequence.
+			args: z.object({ sequenceId: z.string().min(1).nullable() }),
+			run: (_ctx, args) =>
+				shell.switchSequence(args.sequenceId)
+					? ok()
+					: commandFailure('missing', m.video_editor_command_reason_unavailable())
+		}),
+		defineEditorCommand({
+			id: 'sequence.rename',
+			label: m.common_rename,
+			scope: 'timeline',
+			args: z.object({ sequenceId: z.string().min(1), name: z.string().min(1) }),
+			run: (_ctx, args) =>
+				renameSequence(args.sequenceId, args.name)
+					? { ok: true as const, changed: true }
+					: commandFailure('unchanged', m.video_editor_command_reason_unavailable(), {
+							silent: true
+						})
+		}),
+		defineEditorCommand({
+			id: 'sequence.close',
+			label: m.video_editor_sequence_close,
+			scope: 'timeline',
+			args: z.object({ sequenceId: z.string().min(1) }),
+			run: (_ctx, args) => {
+				if (sequenceStore.activeSequenceId === args.sequenceId) shell.switchSequence(null);
+				sequenceStore.closeTab(args.sequenceId);
+				return { ok: true as const, changed: true };
 			}
 		}),
 		defineEditorCommand({

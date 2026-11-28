@@ -1247,9 +1247,12 @@
 		repeat: true,
 		enabled: (ctx) => {
 			const target = ctx.event?.target;
+			// Shift+Arrow steps ten frames unless the preview has focus.
 			if (
 				canvasContextDisabled ||
-				(target instanceof HTMLElement && target.closest('[data-composition-shortcuts]'))
+				!(target instanceof HTMLElement) ||
+				!target.closest('[data-editor-protected="preview"]') ||
+				target.closest('[data-composition-shortcuts]')
 			)
 				return m.video_editor_command_reason_unavailable();
 			return nudgeItems().length > 0 || m.video_editor_command_reason_select_clip();

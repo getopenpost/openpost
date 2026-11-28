@@ -4,7 +4,8 @@
 	import { m } from '$lib/paraglide/messages';
 	import { formatTimelinePreviewTimecode } from '$lib/video-editor/preview/timeline-preview-scrub';
 	import { clearAllMarkers, removeMarker } from '$lib/video-editor/timeline/actions/items';
-	import { markerDisplayName } from '$lib/video-editor/timeline/markers';
+	import { markerAfter, markerBefore, markerDisplayName } from '$lib/video-editor/timeline/markers';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import type { TimelineMarker } from '$lib/video-editor/project/types';
 	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
@@ -58,7 +59,7 @@
 				aria-label={m.video_editor_marker_list_count({ count: timelineStore.markers.length })}
 				title={m.video_editor_marker_list()}
 			>
-				<ThemeIcon role="layout" class="size-3.5" />
+				<ThemeIcon role="menu" class="size-3.5" />
 				{#if timelineStore.markers.length > 0}
 					<span
 						class="absolute -end-0.5 -top-0.5 min-w-3.5 rounded-full bg-selection px-0.5 text-center text-[8px] leading-3.5 font-semibold text-selection-foreground"
@@ -82,7 +83,32 @@
 					{m.video_editor_marker_list_count({ count: timelineStore.markers.length })}
 				</p>
 			</div>
-			<ProtectedIcon icon="editor-marker" class="size-4 text-[var(--timeline-playhead)]" />
+			<div class="flex items-center gap-0.5">
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon"
+					class="size-7 rounded [@media(pointer:coarse)]:size-11"
+					aria-label={m.video_editor_previous_marker()}
+					title={m.video_editor_previous_marker()}
+					disabled={!markerBefore(timelineStore.markers, timelineStore.currentFrame)}
+					onclick={() => void editorCommands.invoke('marker.previous')}
+				>
+					<ThemeIcon role="chevron-left" class="size-3.5" />
+				</Button>
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon"
+					class="size-7 rounded [@media(pointer:coarse)]:size-11"
+					aria-label={m.video_editor_next_marker()}
+					title={m.video_editor_next_marker()}
+					disabled={!markerAfter(timelineStore.markers, timelineStore.currentFrame)}
+					onclick={() => void editorCommands.invoke('marker.next')}
+				>
+					<ThemeIcon role="chevron-right" class="size-3.5" />
+				</Button>
+			</div>
 		</div>
 
 		{#if sortedMarkers.length === 0}

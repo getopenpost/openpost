@@ -6,6 +6,7 @@
 	import type { SubtitleCue, SubtitleWord, TimelineItem } from '../project/types';
 	import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 	import { execute } from '../timeline/commands/command-store.svelte';
+	import { detachedCaptionPatch } from '../transcript/caption-source-mapping';
 	import {
 		correctedCueTimingPatch,
 		captionTimingBounds,
@@ -75,12 +76,14 @@
 		}
 		timingFeedback = { ...timingFeedback, [`${item.id}:${cue.id}`]: '' };
 	}
-	function replaceCue(item: TimelineItem, cueId: string, next: SubtitleCue | null) {
+	/** Text, timing and deletion edits detach the layer from the transcript; styling does not. */
+	function replaceCue(item: TimelineItem, cueId: string, next: SubtitleCue | null, detach = true) {
 		execute('EDIT_CUE', () =>
 			timelineStore._updateItems([
 				{
 					id: item.id,
 					patch: {
+						...(detach ? detachedCaptionPatch(item) : null),
 						cues: item.cues?.flatMap((cue) => (cue.id !== cueId ? [cue] : next ? [next] : []))
 					}
 				}
@@ -142,8 +145,12 @@
 							aria-label={format.label()}
 							aria-pressed={flags[format.key]}
 							onclick={() =>
-								replaceCue(item, cue.id, { ...cue, text: toggleCueFormat(cue.text, format.key) })}
-							>{format.text}</Button
+								replaceCue(
+									item,
+									cue.id,
+									{ ...cue, text: toggleCueFormat(cue.text, format.key) },
+									false
+								)}>{format.text}</Button
 						>
 					{/each}
 					<Button size="sm" variant="ghost" onclick={() => replaceCue(item, cue.id, null)}

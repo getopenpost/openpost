@@ -6,7 +6,6 @@
 	import * as Select from '$lib/components/ui/select';
 	import { Slider } from '$lib/components/ui/slider';
 	import { Textarea } from '$lib/components/ui/textarea';
-	import LocalModelCacheControl from '$lib/video-editor/components/local-model-cache-control.svelte';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import {
@@ -100,9 +99,7 @@
 	const engineDescription = $derived(
 		engine === 'kokoro'
 			? m.video_editor_local_ai_kokoro_description()
-			: engine === 'moss'
-				? m.video_editor_local_ai_moss_description()
-				: m.video_editor_local_ai_supertonic_description()
+			: m.video_editor_local_ai_supertonic_description()
 	);
 
 	$effect(() => {
@@ -509,11 +506,7 @@
 						<div
 							class="mb-0.5 flex items-center justify-between text-[9px] text-[var(--video-editor-muted)]"
 						>
-							<span
-								>{stageLabel(progress.stage)}{progress.backend
-									? ` · ${progress.backend.toUpperCase()}`
-									: ''}</span
-							>
+							<span>{stageLabel(progress.stage)}</span>
 							{#if progress.progress !== null}<span>{Math.round(progress.progress * 100)}%</span
 								>{/if}
 						</div>
@@ -552,7 +545,6 @@
 						/>{/if}
 					{generating ? m.video_editor_local_ai_cancel() : m.video_editor_local_ai_generate()}
 				</Button>
-				<LocalModelCacheControl disabled={generating} />
 			</div>
 
 			<div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">

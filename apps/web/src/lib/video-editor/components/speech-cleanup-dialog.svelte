@@ -23,11 +23,14 @@
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
 	import type { SourceRange } from '$lib/video-editor/timeline/actions/range-removal';
-	import { sourceSecondsToTimelineFrame } from '$lib/video-editor/timeline/utils/media-item-frames';
 	import {
-		collectTranscriptSourceWords,
+		getItemSourceSpanSeconds,
+		sourceSecondsToTimelineFrame
+	} from '$lib/video-editor/timeline/utils/media-item-frames';
+	import { detectPauseCandidates } from '$lib/video-editor/transcript/speech-coverage';
+	import { timelineTranscript } from '$lib/video-editor/transcript/timeline-transcript.svelte';
+	import {
 		detectFillerRanges,
-		detectTranscriptSilenceRanges,
 		FILLER_REMOVAL_PRESETS,
 		type FillerRange,
 		type FillerRemovalPresetId,
@@ -47,7 +50,7 @@
 	} from '$lib/video-editor/transcript/filler-audio-confidence';
 
 	type CleanupMode = 'recording' | 'fillers' | 'silence';
-	type SilenceMode = 'signal' | 'speech' | 'transcript';
+	type SilenceMode = 'signal' | 'speech';
 	type ReviewRange = {
 		id: string;
 		mediaId: string;
@@ -133,9 +136,7 @@
 				)
 			: selectedRanges.reduce((sum, range) => sum + Math.max(0, range.end - range.start), 0)
 	);
-	const hasTimedTranscript = $derived(
-		collectTranscriptSourceWords(timelineStore.items, itemIds, timelineStore.fps).length > 0
-	);
+	const hasTimedTranscript = $derived(timelineTranscript(itemIds).length > 0);
 	const reviewIsCurrent = $derived(
 		reviewSignature === cleanupSettingsSignature() &&
 			(mode !== 'recording' ||
@@ -273,7 +274,7 @@
 		analyzing = true;
 		progress = 0;
 		analysisError = '';
-		const words = collectTranscriptSourceWords(timelineStore.items, itemIds, timelineStore.fps);
+		const words = timelineTranscript(itemIds);
 		analyzedCount = itemIds.length;
 		failedCount = 0;
 		if (words.length === 0) {
@@ -356,34 +357,6 @@
 	async function analyzeSilence(): Promise<void> {
 		cancelAnalysis();
 		analysisError = '';
-		if (silenceMode === 'transcript') {
-			const byMedia = detectTranscriptSilenceRanges(
-				timelineStore.items,
-				itemIds,
-				timelineStore.fps,
-				{
-					minSilenceMs,
-					paddingStartMs,
-					paddingEndMs
-				}
-			);
-			selectAll(
-				Object.entries(byMedia).flatMap(([mediaId, ranges]) =>
-					ranges.map((range, index) => ({
-						id: `silence:${mediaId}:${range.start}:${range.end}:${index}`,
-						mediaId,
-						start: range.start,
-						end: range.end,
-						label: m.video_editor_cleanup_silence_range()
-					}))
-				)
-			);
-			analyzedCount = itemIds.length;
-			failedCount = 0;
-			reviewSignature = cleanupSettingsSignature();
-			return;
-		}
-
 		abortController?.abort();
 		const controller = new AbortController();
 		abortController = controller;
@@ -406,9 +379,23 @@
 				windowMs: 20
 			});
 			if (controller.signal.aborted) return;
+			const words = timelineTranscript(itemIds);
 			selectAll(
-				Object.entries(result.rangesByMediaId).flatMap(([mediaId, ranges]) =>
-					ranges.map((range, index) => ({
+				Object.entries(result.rangesByMediaId).flatMap(([mediaId, quietRanges]) =>
+					// Transcript gaps never become pauses alone, but timed words veto quiet audio.
+					detectPauseCandidates({
+						quietRanges,
+						wordRanges: words.filter((word) => word.mediaId === mediaId),
+						spans: itemIds.flatMap((id) => {
+							const item = timelineStore.itemById.get(id);
+							const span =
+								item?.mediaId === mediaId
+									? getItemSourceSpanSeconds(item, timelineStore.fps)
+									: null;
+							return span ? [span] : [];
+						}),
+						settings: { minSilenceMs, paddingStartMs, paddingEndMs }
+					}).pauses.map((range, index) => ({
 						id: `silence:${mediaId}:${range.start}:${range.end}:${index}`,
 						mediaId,
 						start: range.start,
@@ -746,20 +733,12 @@
 								>
 									{m.editor_cleanup_speech()}
 								</Button>
-								<Button
-									type="button"
-									variant={silenceMode === 'transcript' ? 'secondary' : 'ghost'}
-									class="h-8 text-xs"
-									disabled={!hasTimedTranscript}
-									onclick={() => switchSilenceMode('transcript')}
-									>{m.video_editor_cleanup_transcript_gaps()}</Button
-								>
 							</div>
-							{#if silenceMode !== 'transcript'}<p class="text-xs text-muted-foreground">
-									{silenceMode === 'speech'
-										? m.editor_cleanup_speech_hint()
-										: m.editor_cleanup_signal_hint()}
-								</p>{/if}
+							<p class="text-xs text-muted-foreground">
+								{silenceMode === 'speech'
+									? m.editor_cleanup_speech_hint()
+									: m.editor_cleanup_signal_hint()}
+							</p>
 							<div class="grid gap-3 sm:grid-cols-3">
 								<label class="text-[11px] text-[var(--video-editor-muted)]">
 									{m.video_editor_cleanup_min_silence()}

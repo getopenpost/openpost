@@ -38,7 +38,6 @@
 		colorSelectionSpansFrame
 	} from '$lib/video-editor/timeline/color-playhead-selection';
 	import { transcriptionService } from '$lib/video-editor/transcript/transcription-service.svelte';
-	import { aiCaptionService } from '$lib/video-editor/transcript/ai-caption-service.svelte';
 	import { mediaTasks } from '$lib/video-editor/media/media-tasks.svelte';
 	import { previewPlaybackSettings } from '$lib/video-editor/preview/playback-settings.svelte';
 	import { voiceoverRecorder } from '$lib/video-editor/recorder/voiceover-recorder.svelte';
@@ -105,7 +104,6 @@
 				: null
 	);
 	const transcriptionPendingItemIds = $derived(transcriptionService.jobs.map((job) => job.itemId));
-	const aiCaptionPendingItemIds = $derived(aiCaptionService.jobs.map((job) => job.itemId));
 
 	// Agent relay -----------------------------------------------------------------
 
@@ -162,7 +160,6 @@
 		previewPlaybackSettings.resetZoom();
 		return () => {
 			transcriptionService.reset();
-			aiCaptionService.reset();
 			mediaTasks.reset();
 		};
 	});
@@ -556,7 +553,6 @@
 											freezeFramePending={tasks.freezingItemId !== null}
 											sceneScanPending={tasks.scanningScenes}
 											{transcriptionPendingItemIds}
-											{aiCaptionPendingItemIds}
 											canvasWidth={shell.renderTarget?.metadata.width ?? 1920}
 											canvasHeight={shell.renderTarget?.metadata.height ?? 1080}
 											{projectId}

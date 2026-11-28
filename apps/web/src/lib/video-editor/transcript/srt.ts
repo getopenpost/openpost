@@ -1,8 +1,18 @@
 /**
- * SRT parsing and serialization for caption import and export sidecars.
- * VTT shares the timestamp grammar minus the counter/index line; the parser
- * accepts both and the writer emits SRT.
+ * SRT and WebVTT parsing and serialization for caption import and export sidecars.
+ * VTT shares the timestamp grammar minus the counter/index line; the parser accepts both.
  */
+
+export type CaptionFileFormat = 'srt' | 'vtt';
+
+export const CAPTION_FILE_EXTENSIONS = ['.srt', '.vtt'] as const;
+
+export function captionFileFormat(fileName: string): CaptionFileFormat | null {
+	const name = fileName.toLowerCase();
+	if (name.endsWith('.srt')) return 'srt';
+	if (name.endsWith('.vtt')) return 'vtt';
+	return null;
+}
 
 export interface SrtCue {
 	startSeconds: number;
@@ -67,4 +77,20 @@ export function formatSrt(
 				`${index + 1}\n${formatTimestamp(cue.startSeconds)} --> ${formatTimestamp(cue.endSeconds)}\n${cue.text}`
 		)
 		.join('\n\n');
+}
+
+function formatVttTime(secondsValue: number): string {
+	return formatTimestamp(secondsValue).replace(',', '.');
+}
+
+export function formatVtt(
+	cues: Array<{ startSeconds: number; endSeconds: number; text: string }>
+): string {
+	const body = cues
+		.map(
+			(cue) =>
+				`${formatVttTime(cue.startSeconds)} --> ${formatVttTime(cue.endSeconds)}\n${cue.text}`
+		)
+		.join('\n\n');
+	return `WEBVTT\n\n${body}\n`;
 }

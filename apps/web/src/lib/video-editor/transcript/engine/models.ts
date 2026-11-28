@@ -4,7 +4,9 @@ import type {
 	TranscriptionQuantization
 } from '@openpost/editor-shared/transcript';
 
-export const DEFAULT_TRANSCRIPTION_MODEL: TranscriptionModel = 'parakeet-tdt-v3';
+// Whisper Base is the smallest model whose coverage holds up on ordinary speech (Tiny's
+// quantized decoder ended a 30 s window after two seconds of words). It downloads 80 to 210 MB.
+export const DEFAULT_TRANSCRIPTION_MODEL: TranscriptionModel = 'whisper-base';
 export const PARAKEET_FALLBACK_MODEL: TranscriptionModel = 'whisper-base';
 
 export const TRANSCRIPTION_MODEL_OPTIONS = [
@@ -30,12 +32,6 @@ export const TRANSCRIPTION_MODEL_OPTIONS = [
 		value: 'whisper-large',
 		label: 'Whisper Large v3 Turbo',
 		description: 'Highest quality and highest memory use.',
-		license: 'MIT'
-	},
-	{
-		value: 'whisper-tiny',
-		label: 'Whisper Tiny',
-		description: 'Smallest download for quick drafts.',
 		license: 'MIT'
 	}
 ] as const satisfies ReadonlyArray<{

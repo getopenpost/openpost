@@ -60,7 +60,7 @@ import {
 	sequenceColorGradeEffectsAtFrame,
 	type AdjustmentLayerScope
 } from '../effects/adjustment-layers';
-import { subtitleSidecarSrt, subtitleWebVtt } from '../transcript/subtitle-export';
+import { exportCaptionFile } from '../transcript/caption-files';
 import {
 	frameToSourceSeconds,
 	applyMixEntryGain,
@@ -926,7 +926,7 @@ export async function renderMultiTrackVideoArtifact(
 	try {
 		await output.start();
 		if (subtitleSource) {
-			await subtitleSource.add(subtitleWebVtt(items, fps, startFrame, endFrame));
+			await subtitleSource.add(exportCaptionFile(items, fps, 'vtt', startFrame, endFrame));
 			subtitleSource.close();
 		}
 	} catch (error) {
@@ -1020,9 +1020,10 @@ function sidecarFor(
 	startFrame: number,
 	endFrame: number
 ): RenderedExportArtifact['sidecar'] {
-	const srt = subtitleSidecarSrt(
+	const srt = exportCaptionFile(
 		project.timeline?.items ?? [],
 		project.metadata.fps,
+		'srt',
 		startFrame,
 		endFrame
 	);
@@ -1158,7 +1159,7 @@ async function executeInstantPlan(
 			frameRate: plan.frameRate,
 			subtitles:
 				plan.subtitleMode === 'embedded'
-					? subtitleWebVtt(items, fps, plan.startFrame, plan.endFrame)
+					? exportCaptionFile(items, fps, 'vtt', plan.startFrame, plan.endFrame)
 					: undefined,
 			signal: options.signal,
 			onProgress: (progress) =>

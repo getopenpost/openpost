@@ -8,7 +8,6 @@
 	import { SliderRow } from '$lib/components/editor-density';
 	import { Textarea } from '$lib/components/ui/textarea';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import LocalModelCacheControl from './local-model-cache-control.svelte';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import {
 		clearActiveMediaDrag,
@@ -17,9 +16,11 @@
 	} from '$lib/video-editor/media/media-drag';
 	import {
 		ACE_STEP_HIGH_DOWNLOAD_BYTES,
+		ACE_STEP_STANDARD_DOWNLOAD_BYTES
+	} from '$lib/video-editor/local-ai/model-manifest';
+	import {
 		ACE_STEP_MAX_DURATION_SECONDS,
 		ACE_STEP_MIN_DURATION_SECONDS,
-		ACE_STEP_STANDARD_DOWNLOAD_BYTES,
 		generateLocalMusic,
 		inspectMusicGenerationStorage,
 		inspectMusicGenerationSupport,
@@ -465,7 +466,6 @@
 				/>{/if}
 			{generating ? m.video_editor_local_music_cancel() : m.video_editor_local_music_generate()}
 		</Button>
-		<LocalModelCacheControl disabled={generating} />
 	</div>
 
 	<div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">

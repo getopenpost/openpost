@@ -287,11 +287,7 @@ function linkedGroupsWithinTracks(trackIds: readonly string[]): Set<string> {
 type CaptionRippleMode = 'track' | 'source';
 
 function followsSource(item: TimelineItem, mode: CaptionRippleMode): boolean {
-	return (
-		mode === 'source' &&
-		item.type === 'subtitle' &&
-		(item.captionSource?.type === 'transcript' || item.captionSource?.type === 'ai-captions')
-	);
+	return mode === 'source' && item.type === 'subtitle' && item.captionSource?.type === 'transcript';
 }
 
 function removeItemsOnTrackInterval(

@@ -8,7 +8,7 @@
  */
 
 import { UserFacingError } from '$lib/video-editor/errors';
-import type { TimelineItem } from '../project/types';
+import type { SubtitleCue, TimelineItem } from '../project/types';
 import { m } from '$lib/paraglide/messages';
 import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
@@ -18,6 +18,7 @@ import {
 	resolveCaptionStylePatch
 } from '../typography/caption-style-presets';
 import { buildCuesFromWords, type TranscriptWord } from './cues';
+import { buildCueText, getCueFormatFlags, parseSubtitleCueText } from './subtitle-cue-format';
 import { BrowserTranscriber } from './engine/transcriber';
 import type { TranscribeOptions } from '@openpost/editor-shared/transcript';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
@@ -116,6 +117,102 @@ export async function transcribeSource(
 	);
 }
 
+/**
+ * Caption cues for a clip from words timed relative to its transcription window. Cue frames
+ * are clip-local and follow the clip's speed and direction.
+ */
+export function transcriptCaptionCues(
+	source: TimelineItem,
+	words: readonly TranscriptWord[],
+	timelineFps = timelineStore.fps
+): SubtitleCue[] {
+	const speed = source.speed && source.speed > 0 ? source.speed : 1;
+	const { sourceStartSeconds, sourceEndSeconds } = transcriptionSourceWindow(source, timelineFps);
+	const cueWords = source.isReversed
+		? words
+				.map((word) => ({
+					...word,
+					startSeconds: Math.max(0, sourceEndSeconds - sourceStartSeconds - word.endSeconds),
+					endSeconds: Math.max(0, sourceEndSeconds - sourceStartSeconds - word.startSeconds)
+				}))
+				.toSorted((left, right) => left.startSeconds - right.startSeconds)
+		: [...words];
+	return buildCuesFromWords(cueWords, { fps: timelineFps / speed });
+}
+
+/** Rebuilt cues keep the bold, italic, underline and alignment of the cue they overlap most. */
+function carryCueFormatting(previous: readonly SubtitleCue[], next: SubtitleCue[]): SubtitleCue[] {
+	if (previous.length === 0) return next;
+	return next.map((cue) => {
+		let best: SubtitleCue | undefined;
+		let bestOverlap = 0;
+		for (const old of previous) {
+			const overlap =
+				Math.min(old.endFrame, cue.endFrame) - Math.max(old.startFrame, cue.startFrame);
+			if (overlap > bestOverlap) {
+				best = old;
+				bestOverlap = overlap;
+			}
+		}
+		const source = best ?? previous[0]!;
+		return {
+			...cue,
+			text: buildCueText(
+				cue.text,
+				getCueFormatFlags(parseSubtitleCueText(source.text)),
+				source.text
+			)
+		};
+	});
+}
+
+/**
+ * Captions derive from the transcript: after the words of a media file change, rebuild the cue
+ * text of every caption layer generated from it, keeping each layer's style and placement.
+ * Layers whose text the user edited directly are detached and keep their cues.
+ */
+export function resyncTranscriptCaptions(
+	mediaId: string,
+	mediaWords: readonly TranscriptWord[]
+): number {
+	const targets = timelineStore.items.filter(
+		(item) =>
+			item.type === 'subtitle' &&
+			item.captionSource?.type === 'transcript' &&
+			item.captionSource.mediaId === mediaId &&
+			item.captionSource.detached !== true &&
+			!isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)
+	);
+	const updates = targets.flatMap((caption) => {
+		const captionSource = caption.captionSource;
+		if (captionSource?.type !== 'transcript') return [];
+		const source = timelineStore.itemById.get(captionSource.clipId);
+		if (!source) return [];
+		const { sourceStartSeconds, sourceEndSeconds } = transcriptionSourceWindow(source);
+		const words = mediaWords
+			.filter(
+				(word) => word.endSeconds > sourceStartSeconds && word.startSeconds < sourceEndSeconds
+			)
+			.map((word) => ({
+				...word,
+				startSeconds: Math.max(0, word.startSeconds - sourceStartSeconds),
+				endSeconds: Math.min(sourceEndSeconds, word.endSeconds) - sourceStartSeconds
+			}))
+			.filter((word) => word.endSeconds > word.startSeconds);
+		return [
+			{
+				id: caption.id,
+				patch: {
+					cues: carryCueFormatting(caption.cues ?? [], transcriptCaptionCues(source, words))
+				}
+			}
+		];
+	});
+	if (updates.length === 0) return 0;
+	execute('SYNC_TRANSCRIPT_CAPTIONS', () => timelineStore._updateItems(updates));
+	return updates.length;
+}
+
 /** Create or replace the generated subtitle item for one exact clip source window. */
 export interface GeneratedCaptionCanvas {
 	width: number;
@@ -135,19 +232,9 @@ export function addGeneratedSubtitleItem(
 		if (expectedSource && !sourceStillMatches(source, expectedSource)) {
 			throw new UserFacingError(m.video_editor_transcribe_source_changed());
 		}
-		const fps = timelineStore.fps;
 		const speed = source.speed && source.speed > 0 ? source.speed : 1;
 		const { sourceStartSeconds, sourceEndSeconds } = transcriptionSourceWindow(source);
-		const cueWords = source.isReversed
-			? words
-					.map((word) => ({
-						...word,
-						startSeconds: Math.max(0, sourceEndSeconds - sourceStartSeconds - word.endSeconds),
-						endSeconds: Math.max(0, sourceEndSeconds - sourceStartSeconds - word.startSeconds)
-					}))
-					.toSorted((left, right) => left.startSeconds - right.startSeconds)
-			: words;
-		const cues = buildCuesFromWords(cueWords, { fps: fps / speed });
+		const cues = transcriptCaptionCues(source, words);
 		if (cues.length === 0) throw new Error('Transcription produced no words');
 		const matches = timelineStore.items.filter(
 			(item) => item.captionSource?.type === 'transcript' && item.captionSource.clipId === source.id

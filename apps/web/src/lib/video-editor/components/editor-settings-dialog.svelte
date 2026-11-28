@@ -50,7 +50,7 @@
 		transcriptionModelUiLabel,
 		transcriptionQuantizationUiLabel
 	} from '$lib/video-editor/transcript/engine/model-i18n';
-	import LocalModelCacheControl from './local-model-cache-control.svelte';
+	import LocalModelsList from './local-models-list.svelte';
 	import { previewEditorSound } from '$lib/video-editor/sounds/editor-sounds';
 	import {
 		CAPTION_STYLE_PRESETS,
@@ -705,7 +705,7 @@
 									m.video_editor_settings_local_models_description()
 								)}
 								<div class="mt-2">
-									<LocalModelCacheControl />
+									<LocalModelsList />
 								</div>
 							</div>
 						</div>

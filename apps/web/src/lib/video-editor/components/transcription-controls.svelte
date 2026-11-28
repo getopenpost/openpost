@@ -1,26 +1,30 @@
 <script lang="ts">
-	import { Disclosure as EditorDisclosure, HintButton } from '$lib/components/editor-density';
+	import { Disclosure as EditorDisclosure } from '$lib/components/editor-density';
+	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { formatBytes as formatByteSize } from '$lib/byte-size';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import * as Select from '$lib/components/ui/select';
-	import LocalModelCacheControl from './local-model-cache-control.svelte';
 	import {
+		resolveTranscriptionEngine,
 		TRANSCRIPTION_LANGUAGE_OPTIONS,
 		TRANSCRIPTION_MODEL_OPTIONS,
 		TRANSCRIPTION_QUANTIZATION_OPTIONS
 	} from '$lib/video-editor/transcript/engine/models';
+	import {
+		preferredModelBackend,
+		transcriptionDownloadBytes,
+		transcriptionModelEntry
+	} from '$lib/video-editor/local-ai/model-manifest';
+	import { inspectLocalModelCache } from '$lib/video-editor/local-ai/model-cache';
+	import { modelDownloadNote } from '$lib/video-editor/local-ai/model-i18n';
+	import type { TranscriptCoverage } from '$lib/video-editor/transcript/speech-coverage';
 	import {
 		transcriptionLanguageUiLabel,
 		transcriptionModelUiDescription,
 		transcriptionModelUiLabel,
 		transcriptionQuantizationUiLabel
 	} from '$lib/video-editor/transcript/engine/model-i18n';
-	import {
-		estimateParakeetRuntimeBytes,
-		estimateTranscriptionModelBytes,
-		formatModelBytes
-	} from '$lib/video-editor/transcript/engine/runtime-estimates';
 	import type {
 		ResolvedTranscriptionEngine,
 		TranscribeProgress,
@@ -39,23 +43,24 @@
 		queuePosition,
 		queueTotal,
 		progress,
-		backend,
 		fallback,
 		onstart,
 		oncancel,
 		startLabel,
-		error
+		error,
+		coverage
 	}: {
 		hasTranscript?: boolean;
 		startLabel?: string;
 		error?: string;
+		/** Set when the last pass left detected speech without text. */
+		coverage?: TranscriptCoverage;
 		canTranscribe: boolean;
 		busy: boolean;
 		status?: TranscriptionJobStatus;
 		queuePosition?: number | null;
 		queueTotal?: number;
 		progress: TranscribeProgress | null;
-		backend: 'webgpu' | 'wasm' | null;
 		fallback: ResolvedTranscriptionEngine | null;
 		onstart: (selection: TranscriptionSelection) => void;
 		oncancel: () => void;
@@ -74,11 +79,22 @@
 		return formatByteSize(bytes, { base: 'iec' }) ?? '—';
 	}
 
-	const modelDownloadSize = $derived(
-		model === 'parakeet-tdt-v3'
-			? formatModelBytes(estimateParakeetRuntimeBytes('webgpu'))
-			: formatModelBytes(estimateTranscriptionModelBytes(model, quantization))
+	// Size the engine that will actually run: Parakeet falls back to Whisper Base without WebGPU.
+	const resolvedModel = $derived(resolveTranscriptionEngine(model, language || undefined).model);
+	const downloadNote = $derived(
+		modelDownloadNote(
+			transcriptionDownloadBytes(resolvedModel, quantization, preferredModelBackend())
+		)
 	);
+	let downloadedModels = $state.raw<ReadonlySet<string>>(new Set());
+	const needsDownload = $derived(!downloadedModels.has(transcriptionModelEntry(resolvedModel).id));
+	$effect(() => {
+		const entry = transcriptionModelEntry(resolvedModel);
+		if (downloadedModels.has(entry.id)) return;
+		void inspectLocalModelCache(entry).then((summary) => {
+			if (summary.downloaded) downloadedModels = new Set([...downloadedModels, entry.id]);
+		});
+	});
 
 	function stageLabel(value: TranscribeProgress): string {
 		if (value.stage === 'downloading') return m.video_editor_transcribe_downloading();
@@ -155,7 +171,7 @@
 		{#if busy && progress}
 			<div class="col-span-2" aria-live="polite">
 				<div class="mb-0.5 flex items-center justify-between text-[9px] text-muted-foreground">
-					<span>{stageLabel(progress)}{backend ? ` · ${backend.toUpperCase()}` : ''}</span>
+					<span>{stageLabel(progress)}</span>
 					<span>
 						{Math.round(progress.progress * 100)}%
 						{#if progress.receivedBytes != null && progress.totalBytes}
@@ -187,16 +203,23 @@
 		>
 			{busy ? m.video_editor_transcribe_cancel() : (startLabel ?? m.video_editor_transcribe())}
 		</Button>
-		<div class="col-span-2 flex items-center gap-1 text-xs text-muted-foreground">
-			<span>{m.video_editor_transcribe_model_size({ size: modelDownloadSize })}</span>
-			<HintButton label={m.video_editor_models_consent()} hint={m.video_editor_models_consent()} />
-		</div>
+		{#if coverage && !busy}
+			<InlineNotice
+				class="col-span-2"
+				tone="warning"
+				size="compact"
+				message={m.video_editor_transcript_missing_speech({
+					seconds: Math.round(coverage.missingSeconds)
+				})}
+			/>
+		{/if}
+		{#if needsDownload && !busy}
+			<p class="col-span-2 text-xs text-muted-foreground">{downloadNote}</p>
+		{/if}
 		<EditorDisclosure label={m.video_editor_advanced()} class="col-span-2">
 			<div class="grid grid-cols-2 gap-2">
 				<div class="col-span-2 text-[10px] text-muted-foreground">
-					<label
-						for={`${controlId}-model`}
-						title={`${transcriptionModelUiDescription(model)} ${m.video_editor_transcribe_model_size({ size: modelDownloadSize })}`}
+					<label for={`${controlId}-model`} title={transcriptionModelUiDescription(model)}
 						>{m.video_editor_transcribe_model()}</label
 					>
 					<Select.Root type="single" bind:value={model} disabled={busy}>
@@ -240,7 +263,6 @@
 					</Select.Root>
 				</div>
 			</div>
-			<LocalModelCacheControl />
 		</EditorDisclosure>
 	</div>
 {/snippet}

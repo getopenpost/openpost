@@ -26,7 +26,11 @@ import {
 	getSynchronizedLinkedCounterpartPair
 } from '../utils/linked-items';
 import { pruneInvalidTransitions, pruneOrphanedTransitions } from './transitions.svelte';
-import { propagateRemovedIntervalsToSyncLockedTracks } from './sync-lock-ripple';
+import {
+	propagateRemovedIntervalsToSyncLockedTracks,
+	syncLockCutsForRemovedIntervals,
+	type SyncLockCut
+} from './sync-lock-ripple';
 import { isTrackSyncLockEnabled } from '../utils/track-sync-lock';
 import { transitionsStore } from './transitions-store.svelte';
 import { snapshotTimelineState } from '../utils/state-snapshot.svelte';
@@ -746,14 +750,20 @@ export function trimItemEnd(id: string, newEnd: number, newSourceEnd?: number): 
 	});
 }
 
+/** Removed ids and what the ripple cut from clips on other, sync-locked tracks. */
+export interface RippleDeleteResult {
+	removed: string[];
+	syncLockCuts: SyncLockCut[];
+}
+
 /** Ripple delete selected ranges and close them across edited and sync-locked tracks. */
 export function rippleDeleteItems(
 	ids: string[],
 	expandLinked = timelineStore.linkedSelectionEnabled
-): string[] {
+): RippleDeleteResult {
 	const items = timelineStore.items;
 	const deletableIds = deletableItemIds(ids, expandLinked);
-	if (deletableIds.length === 0) return [];
+	if (deletableIds.length === 0) return { removed: [], syncLockCuts: [] };
 	const idsToDelete = new Set(deletableIds);
 	const removedItems = items.filter((item) => idsToDelete.has(item.id));
 	const remainingItems = items.filter((item) => !idsToDelete.has(item.id));
@@ -816,8 +826,14 @@ export function rippleDeleteItems(
 	const coveredSet = new Set(coveredExpanded);
 	const directRemoveIds = [...new Set([...deletableIds, ...coveredExpanded])];
 	const safeUpdates = updates.filter((update) => !coveredSet.has(update.id));
+	const syncLockCuts = syncLockCutsForRemovedIntervals({
+		items,
+		tracks: timelineStore.tracks,
+		editedTrackIds,
+		intervals: removedIntervals
+	});
 
-	return execute('RIPPLE_DELETE', () => {
+	const removed = execute('RIPPLE_DELETE', () => {
 		timelineStore._removeItems(directRemoveIds);
 		if (safeUpdates.length > 0) timelineStore._moveItems(safeUpdates);
 		const syncLockResult = propagateRemovedIntervalsToSyncLockedTracks({
@@ -827,6 +843,7 @@ export function rippleDeleteItems(
 		pruneInvalidTransitions();
 		return [...new Set([...directRemoveIds, ...syncLockResult.removedIds])];
 	});
+	return { removed, syncLockCuts: removed.length > 0 ? syncLockCuts : [] };
 }
 
 interface ResolvedTrackGapClosePlan extends TrackGapClosePlan {

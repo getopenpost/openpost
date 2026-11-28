@@ -37,7 +37,7 @@ export function extractRange(input: {
 					!isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)
 			)
 			.map((item) => item.id);
-		removed = inside.length > 0 ? rippleDeleteItems(inside, true) : [];
+		removed = inside.length > 0 ? rippleDeleteItems(inside, true).removed : [];
 		if (removed.length > 0) {
 			timelineStore._setInPoint(null);
 			timelineStore._setOutPoint(null);

@@ -4596,6 +4596,8 @@
 	"video_editor_track_clip_count": "{name} · clips: {count}",
 	"video_editor_track_sync_lock_off": "Sync lock is off: ripple edits leave this track alone",
 	"video_editor_track_sync_lock_label": "Sync lock",
+	"video_editor_sync_lock_ripple_cut": "Also removed {seconds} s from {name} (sync lock)",
+	"video_editor_sync_lock_ripple_cut_many": "Also removed {seconds} s from {count} clips on sync-locked tracks",
 	"video_editor_zoom_fit_short": "Fit",
 	"video_editor_timeline_options": "Timeline options",
 	"video_editor_media_placement_new_track": "Enter places it on a new track.",

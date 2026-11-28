@@ -4480,6 +4480,8 @@
 	"video_editor_track_clip_count": "{name} · 클립: {count}",
 	"video_editor_track_sync_lock_off": "동기화 잠금 꺼짐: 리플 편집이 이 트랙을 바꾸지 않습니다",
 	"video_editor_track_sync_lock_label": "동기화 잠금",
+	"video_editor_sync_lock_ripple_cut": "{name}에서도 {seconds}초를 제거했습니다 (동기화 잠금)",
+	"video_editor_sync_lock_ripple_cut_many": "동기화 잠금 트랙의 클립 {count}개에서도 {seconds}초를 제거했습니다",
 	"video_editor_zoom_fit_short": "맞춤",
 	"video_editor_timeline_options": "타임라인 옵션",
 	"video_editor_media_placement_new_track": "Enter를 누르면 새 트랙에 배치합니다.",

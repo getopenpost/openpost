@@ -4480,6 +4480,8 @@
 	"video_editor_track_clip_count": "{name}・クリップ：{count}",
 	"video_editor_track_sync_lock_off": "同期ロックはオフ：リップル編集はこのトラックに影響しません",
 	"video_editor_track_sync_lock_label": "同期ロック",
+	"video_editor_sync_lock_ripple_cut": "{name} からも {seconds} 秒を削除しました（同期ロック）",
+	"video_editor_sync_lock_ripple_cut_many": "同期ロックされたトラックの {count} 件のクリップからも {seconds} 秒を削除しました",
 	"video_editor_zoom_fit_short": "全体",
 	"video_editor_timeline_options": "タイムラインのオプション",
 	"video_editor_media_placement_new_track": "Enter で新しいトラックに配置します。",

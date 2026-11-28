@@ -4480,6 +4480,8 @@
 	"video_editor_track_clip_count": "{name} · clips: {count}",
 	"video_editor_track_sync_lock_off": "Bloqueo de sincronía desactivado: las ediciones en cadena no afectan a esta pista",
 	"video_editor_track_sync_lock_label": "Bloqueo de sincronía",
+	"video_editor_sync_lock_ripple_cut": "También se eliminaron {seconds} s de {name} (bloqueo de sincronía)",
+	"video_editor_sync_lock_ripple_cut_many": "También se eliminaron {seconds} s de {count} clips en pistas con bloqueo de sincronía",
 	"video_editor_zoom_fit_short": "Ajustar",
 	"video_editor_timeline_options": "Opciones de la línea de tiempo",
 	"video_editor_media_placement_new_track": "Intro lo coloca en una pista nueva.",

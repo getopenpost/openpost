@@ -4589,6 +4589,8 @@
 	"video_editor_track_clip_count": "{name} · clipes: {count}",
 	"video_editor_track_sync_lock_off": "Bloqueio de sincronia desligado: edições em cadeia não alteram esta faixa",
 	"video_editor_track_sync_lock_label": "Bloqueio de sincronia",
+	"video_editor_sync_lock_ripple_cut": "Também foram removidos {seconds} s de {name} (bloqueio de sincronia)",
+	"video_editor_sync_lock_ripple_cut_many": "Também foram removidos {seconds} s de {count} clipes em faixas com bloqueio de sincronia",
 	"video_editor_zoom_fit_short": "Ajustar",
 	"video_editor_timeline_options": "Opções da linha do tempo",
 	"video_editor_media_placement_new_track": "Enter o coloca em uma nova faixa.",

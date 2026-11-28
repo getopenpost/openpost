@@ -4475,6 +4475,8 @@
 	"video_editor_track_clip_count": "{name} · Clips: {count}",
 	"video_editor_track_sync_lock_off": "Sync-Sperre ist aus: Ripple-Bearbeitungen lassen diese Spur unverändert",
 	"video_editor_track_sync_lock_label": "Sync-Sperre",
+	"video_editor_sync_lock_ripple_cut": "Außerdem {seconds} s aus {name} entfernt (Sync-Sperre)",
+	"video_editor_sync_lock_ripple_cut_many": "Außerdem {seconds} s aus {count} Clips auf Spuren mit Sync-Sperre entfernt",
 	"video_editor_zoom_fit_short": "Einpassen",
 	"video_editor_timeline_options": "Zeitleistenoptionen",
 	"video_editor_media_placement_new_track": "Eingabe platziert es auf einer neuen Spur.",

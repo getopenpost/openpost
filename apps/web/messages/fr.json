@@ -4480,6 +4480,8 @@
 	"video_editor_track_clip_count": "{name} · clips : {count}",
 	"video_editor_track_sync_lock_off": "Verrou de synchro désactivé : les montages avec propagation ignorent cette piste",
 	"video_editor_track_sync_lock_label": "Verrou de synchro",
+	"video_editor_sync_lock_ripple_cut": "{seconds} s également retirées de {name} (verrou de synchro)",
+	"video_editor_sync_lock_ripple_cut_many": "{seconds} s également retirées de {count} clips sur des pistes verrouillées en synchro",
 	"video_editor_zoom_fit_short": "Ajuster",
 	"video_editor_timeline_options": "Options de la timeline",
 	"video_editor_media_placement_new_track": "Entrée le place sur une nouvelle piste.",

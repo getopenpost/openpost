@@ -99,7 +99,7 @@
 				{#if voiceoverRecorder.status === 'requesting'}
 					<ProtectedIcon icon="loading" class="size-3.5 animate-spin motion-reduce:animate-none" />
 				{:else}
-					<ProtectedIcon icon="editor-record" class="size-3.5 text-red-400" />
+					<ProtectedIcon icon="editor-voiceover" class="size-3.5" />
 				{/if}
 			</Button>
 			<Popover.Root bind:open={settingsOpen}>
@@ -218,7 +218,7 @@
 		</div>
 	{:else}
 		<div
-			class="flex shrink-0 items-center gap-1 rounded-md bg-red-500/10 px-1"
+			class="flex shrink-0 items-center gap-1 rounded-md bg-[color-mix(in_oklch,var(--video-editor-danger)_10%,transparent)] px-1"
 			role="group"
 			aria-label={m.video_editor_voiceover_active()}
 			data-voiceover-control
@@ -272,7 +272,7 @@
 					aria-label={m.video_editor_voiceover_stop()}
 					onclick={() => void voiceoverRecorder.stop(projectId, m.video_editor_voiceover_track())}
 				>
-					<ProtectedIcon icon="editor-stop" class="text-red-400" />
+					<ProtectedIcon icon="editor-stop" class="text-[var(--video-editor-danger)]" />
 				</Button>
 				<Button
 					size="icon-xs"

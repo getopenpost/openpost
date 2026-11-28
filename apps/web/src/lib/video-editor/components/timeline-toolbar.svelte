@@ -154,7 +154,7 @@
 	// Toggles read as on with an accent icon on a soft wash, quieter than the tool fill.
 	const toggleButton = iconButton.replace(
 		'aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)]',
-		'aria-pressed:bg-[var(--video-editor-accent-soft)] aria-pressed:text-[var(--video-editor-accent-strong)]'
+		'aria-pressed:bg-[var(--video-editor-accent-faint)] aria-pressed:text-[var(--video-editor-accent)]'
 	);
 	const separator = 'mx-1 h-4 w-px shrink-0 bg-[var(--video-editor-border)]';
 </script>

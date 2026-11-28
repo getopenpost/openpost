@@ -43,7 +43,7 @@ func TestHostedEditorAssistantHTTPUsesPaidToolLoopAndAccountsUsage(t *testing.T)
 	t.Parallel()
 	db := workflowHandlerDB(t)
 	relay := editoragent.NewRelay(db)
-	session, err := relay.Register(t.Context(), "ws", "user", "project", "video")
+	session, err := relay.Register(t.Context(), "ws", "user", editoragent.RegisterInput{ProjectID: "project", EditorKind: "video"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestHostedEditorAssistantHTTPUsesPaidToolLoopAndAccountsUsage(t *testing.T)
 				browserResult <- browserCtx.Err()
 				return
 			case <-ticker.C:
-				request, leaseErr := relay.LeaseNext(browserCtx, session.ID, "user", session.Epoch)
+				request, leaseErr := relay.LeaseNext(browserCtx, session.ID, "user", session.Epoch, 0)
 				if leaseErr != nil {
 					browserResult <- leaseErr
 					return
@@ -72,7 +72,7 @@ func TestHostedEditorAssistantHTTPUsesPaidToolLoopAndAccountsUsage(t *testing.T)
 					browserResult <- fmt.Errorf("browser received %q instead of preview_audio", request.Operation)
 					return
 				}
-				browserResult <- relay.Respond(browserCtx, session.ID, "user", session.Epoch, request.ID, json.RawMessage(`{"revision":"current","audio_base64":"UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA="}`), json.RawMessage(`{}`))
+				browserResult <- relay.Respond(browserCtx, session.ID, "user", session.Epoch, request.ID, json.RawMessage(`{"revision":"current","audio_base64":"UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA="}`), json.RawMessage(`{}`), nil)
 				return
 			}
 		}
@@ -141,7 +141,7 @@ func TestHostedAssistantCanInspectCompletedEditorRequest(t *testing.T) {
 	t.Parallel()
 	db := workflowHandlerDB(t)
 	relay := editoragent.NewRelay(db)
-	session, err := relay.Register(t.Context(), "ws", "user", "project", "video")
+	session, err := relay.Register(t.Context(), "ws", "user", editoragent.RegisterInput{ProjectID: "project", EditorKind: "video"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,10 +149,10 @@ func TestHostedAssistantCanInspectCompletedEditorRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := relay.LeaseNext(t.Context(), session.ID, "user", session.Epoch); err != nil {
+	if _, err := relay.LeaseNext(t.Context(), session.ID, "user", session.Epoch, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := relay.Respond(t.Context(), session.ID, "user", session.Epoch, request.ID, json.RawMessage(`{"status":"committed"}`), json.RawMessage(`{}`)); err != nil {
+	if err := relay.Respond(t.Context(), session.ID, "user", session.Epoch, request.ID, json.RawMessage(`{"status":"committed"}`), json.RawMessage(`{}`), nil); err != nil {
 		t.Fatal(err)
 	}
 	handler := &EditorAgentAssistantHandler{db: db}

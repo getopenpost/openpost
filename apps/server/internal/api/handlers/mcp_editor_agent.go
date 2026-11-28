@@ -473,7 +473,10 @@ func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation 
 				mine = append(mine, session)
 			}
 		}
-		return editorAgentToolResult(map[string]any{"sessions": mine}), nil
+		return editorAgentToolResult(map[string]any{
+			"sessions": mine,
+			"note":     "A session is listed while its browser tab is open and polling. Use project_open to switch the tab to another project.",
+		}), nil
 	case "editor_work_status", "editor_work_cancel":
 		requestID, _ := args["request_id"].(string)
 		var request *editoragent.Request
@@ -583,11 +586,12 @@ func callConnectedEditorTool(ctx context.Context, relay *editoragent.Relay, work
 		return nil, editorAgentMCPError(err)
 	}
 	if request.Status == "queued" || request.Status == "leased" || request.Status == "cancel_requested" {
-		request, err = relay.Wait(ctx, request.ID, workspaceID, userID, 12*time.Second)
+		requestID := request.ID
+		request, err = relay.Wait(ctx, requestID, workspaceID, userID, 12*time.Second)
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				cancelCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-				_, _ = relay.Cancel(cancelCtx, request.ID, workspaceID, userID)
+				_, _ = relay.Cancel(cancelCtx, requestID, workspaceID, userID)
 				cancel()
 			}
 			return nil, editorAgentMCPError(err)

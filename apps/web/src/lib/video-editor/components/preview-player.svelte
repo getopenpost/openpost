@@ -47,12 +47,10 @@
 	} from '$lib/video-editor/project/types';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import {
-		editorShortcutTargetIsDisabled,
-		eventMatchesShortcut,
-		type EditorShortcutId
-	} from '@openpost/editor-shared/settings';
+	import type { EditorShortcutId } from '@openpost/editor-shared/settings';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { defineEditorCommand } from '$lib/video-editor/commands/types';
+	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
 	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
@@ -1189,31 +1187,18 @@
 		return committed;
 	}
 
-	function visualNudgeDelta(event: KeyboardEvent): { x: number; y: number } | null {
-		const bindings = keyboardShortcuts.bindings;
-		const matches = (id: EditorShortcutId) => eventMatchesShortcut(event, bindings[id]);
-		if (matches('NUDGE_LEFT_LARGE')) return { x: -10, y: 0 };
-		if (matches('NUDGE_RIGHT_LARGE')) return { x: 10, y: 0 };
-		if (matches('NUDGE_UP_LARGE')) return { x: 0, y: -10 };
-		if (matches('NUDGE_DOWN_LARGE')) return { x: 0, y: 10 };
-		if (matches('NUDGE_LEFT')) return { x: -1, y: 0 };
-		if (matches('NUDGE_RIGHT')) return { x: 1, y: 0 };
-		if (matches('NUDGE_UP')) return { x: 0, y: -1 };
-		if (matches('NUDGE_DOWN')) return { x: 0, y: 1 };
-		return null;
-	}
+	const NUDGE_DELTAS = new Map<EditorShortcutId, { x: number; y: number }>([
+		['NUDGE_LEFT_LARGE', { x: -10, y: 0 }],
+		['NUDGE_RIGHT_LARGE', { x: 10, y: 0 }],
+		['NUDGE_UP_LARGE', { x: 0, y: -10 }],
+		['NUDGE_DOWN_LARGE', { x: 0, y: 10 }],
+		['NUDGE_LEFT', { x: -1, y: 0 }],
+		['NUDGE_RIGHT', { x: 1, y: 0 }],
+		['NUDGE_UP', { x: 0, y: -1 }],
+		['NUDGE_DOWN', { x: 0, y: 1 }]
+	]);
 
-	function handleVisualNudgeShortcut(event: KeyboardEvent): void {
-		if (
-			event.defaultPrevented ||
-			editorShortcutTargetIsDisabled(event.target) ||
-			(event.target instanceof HTMLElement &&
-				Boolean(event.target.closest('[data-composition-shortcuts]'))) ||
-			canvasContextDisabled
-		)
-			return;
-		const delta = visualNudgeDelta(event);
-		if (!delta) return;
+	function nudgeItems(): TimelineItem[] {
 		const selectedIds = new Set(selectedItemIds);
 		if (selectedItemId) selectedIds.add(selectedItemId);
 		const items = timelineStore.items.filter(
@@ -1225,12 +1210,37 @@
 				timelineStore.currentFrame >= item.from &&
 				timelineStore.currentFrame < item.from + item.durationInFrames
 		);
-		if (
-			items.length === 0 ||
-			items.some((item) => isTrackEffectivelyLocked(item.trackId, timelineStore.tracks))
-		)
-			return;
-		event.preventDefault();
+		return items.some((item) => isTrackEffectivelyLocked(item.trackId, timelineStore.tracks))
+			? []
+			: items;
+	}
+
+	// Canvas-pixel nudge of the selected visual items (Shift+Arrow, x10 with Mod).
+	const nudgeCommand = defineEditorCommand({
+		id: 'preview.nudge',
+		label: shortcutCommandLabels.NUDGE_RIGHT,
+		scope: 'preview',
+		shortcuts: [...NUDGE_DELTAS.keys()],
+		repeat: true,
+		enabled: (ctx) => {
+			const target = ctx.event?.target;
+			if (
+				canvasContextDisabled ||
+				(target instanceof HTMLElement && target.closest('[data-composition-shortcuts]'))
+			)
+				return m.video_editor_command_reason_unavailable();
+			return nudgeItems().length > 0 || m.video_editor_command_reason_select_clip();
+		},
+		run: (ctx) => {
+			const delta = ctx.shortcut ? NUDGE_DELTAS.get(ctx.shortcut) : undefined;
+			const items = nudgeItems();
+			if (delta && items.length > 0) nudgeSelection(items, delta);
+			return { ok: true };
+		}
+	});
+	$effect(() => editorCommands.register([nudgeCommand]));
+
+	function nudgeSelection(items: TimelineItem[], delta: { x: number; y: number }): void {
 		if (items.length === 1) {
 			const transform = resolvedTransformForItem(
 				resolveAnimatedItemAt(items[0]!, timelineStore.currentFrame, motionContext),
@@ -1409,8 +1419,6 @@
 		if (needsStackedComposition) scheduleStackFrame();
 	});
 </script>
-
-<svelte:window onkeydown={handleVisualNudgeShortcut} />
 
 <div
 	class="editor-protected-surface fullscreen:p-6 [container-type:size] flex min-h-0 flex-1 overflow-auto bg-[var(--canvas-pasteboard)] p-2 sm:p-2 xl:p-3"

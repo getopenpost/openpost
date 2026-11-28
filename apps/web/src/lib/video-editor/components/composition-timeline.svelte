@@ -19,6 +19,9 @@
 		type EditorShortcutId
 	} from '@openpost/editor-shared/settings';
 	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { defineEditorCommand } from '$lib/video-editor/commands/types';
+	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
 	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
 	import { canCreateTrackGroup, createTrackGroup } from '$lib/video-editor/timeline/actions/tracks';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
@@ -1595,11 +1598,12 @@
 		const matches = createShortcutMatcher(event, keyboardShortcuts.bindings);
 		if (!matches) return;
 		if (handleKeyframeShortcut(event, matches)) return;
-		if (
-			event.key !== 'Escape' &&
-			!(event.target instanceof HTMLElement && event.target.closest('[data-composition-shortcuts]'))
-		)
-			return;
+		handleCompositionShortcut(event, matches);
+	}
+	function handleCompositionShortcut(
+		event: KeyboardEvent,
+		matches: (...ids: EditorShortcutId[]) => boolean
+	): void {
 		if (event.key === 'Escape') {
 			let handled = false;
 			if (pointerGestures && pointerGestures.activePointerId !== null) {
@@ -1743,6 +1747,101 @@
 			onedit();
 		}
 	}
+	function matchesShortcut(shortcut: string | undefined) {
+		return (...ids: EditorShortcutId[]) => ids.some((id) => id === shortcut);
+	}
+	const COMPOSITION_SHORTCUTS: EditorShortcutId[] = [
+		'DELETE_SELECTED',
+		'DELETE_SELECTED_ALT',
+		'RIPPLE_DELETE',
+		'RIPPLE_DELETE_ALT',
+		'COPY',
+		'PASTE',
+		'COMPOSITION_DUPLICATE',
+		'COMPOSITION_SELECT_ALL',
+		'COMPOSITION_GROUP',
+		'COMPOSITION_NUDGE_LEFT',
+		'COMPOSITION_NUDGE_RIGHT',
+		'COMPOSITION_NUDGE_LEFT_FAST',
+		'COMPOSITION_NUDGE_RIGHT_FAST',
+		'COMPOSITION_REORDER_UP',
+		'COMPOSITION_REORDER_DOWN'
+	];
+	const KEYFRAME_SHORTCUTS: EditorShortcutId[] = [
+		'KEYFRAME_EDITOR_GRAPH',
+		'KEYFRAME_EDITOR_DOPESHEET',
+		'KEYFRAME_EDITOR_SPLIT',
+		'KEYFRAME_PREVIOUS',
+		'KEYFRAME_NEXT',
+		'KEYFRAME_TOGGLE_AUTO',
+		'KEYFRAME_FIT'
+	];
+	onMount(() => {
+		const unregisterLayers = editorCommands.register(
+			[
+				defineEditorCommand({
+					id: 'composition.layers',
+					label: m.video_editor_composition_timeline_layers,
+					scope: 'timeline',
+					shortcuts: COMPOSITION_SHORTCUTS,
+					repeat: true,
+					run: (ctx) => {
+						if (ctx.event) handleCompositionShortcut(ctx.event, matchesShortcut(ctx.shortcut));
+						return { ok: true };
+					}
+				})
+			],
+			{
+				surface: {
+					scope: 'timeline',
+					isActive: (event) =>
+						event.target instanceof HTMLElement &&
+						event.target.closest('[data-composition-shortcuts]') !== null
+				}
+			}
+		);
+		const unregisterKeyframes = editorCommands.register(
+			[
+				defineEditorCommand({
+					id: 'composition.keyframes',
+					label: shortcutCommandLabels.KEYFRAME_EDITOR_SPLIT,
+					scope: 'keyframes',
+					shortcuts: KEYFRAME_SHORTCUTS,
+					repeat: true,
+					run: (ctx) => {
+						if (ctx.event) handleKeyframeShortcut(ctx.event, matchesShortcut(ctx.shortcut));
+						return { ok: true };
+					}
+				})
+			],
+			{
+				surface: {
+					scope: 'keyframes',
+					isActive: (event) =>
+						keyframeShortcutScopeActive(event.target, keyframeShortcutPointerItemId !== null) &&
+						shortcutKeyframeItem(event) !== undefined
+				}
+			}
+		);
+		const unregisterEscape = editorCommands.register([
+			defineEditorCommand({
+				id: 'composition.escape',
+				label: m.video_editor_command_clear_selection,
+				scope: 'timeline',
+				keys: ['escape'],
+				allowControls: true,
+				run: (ctx) => {
+					if (ctx.event) handleCompositionShortcut(ctx.event, matchesShortcut(ctx.shortcut));
+					return { ok: true };
+				}
+			})
+		]);
+		return () => {
+			unregisterLayers();
+			unregisterKeyframes();
+			unregisterEscape();
+		};
+	});
 	function handleTimelineKeydown(event: KeyboardEvent): void {
 		handleKeydown(event);
 		event.stopPropagation();
@@ -2180,8 +2279,6 @@
 		return off;
 	});
 </script>
-
-<svelte:window onkeydown={handleKeydown} />
 
 {#if isComposite && composition}
 	<section

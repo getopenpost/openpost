@@ -769,34 +769,3 @@ export function handleGlobalPlayPauseShortcut(
 	onToggle();
 	return true;
 }
-
-function sceneBrowserShortcutTargetIsDisabled(target: EventTarget | null): boolean {
-	return (
-		target instanceof HTMLElement &&
-		(target.isContentEditable ||
-			Boolean(
-				target.closest(
-					'input, textarea, select, [contenteditable="true"], [data-editor-shortcuts-disabled]'
-				)
-			))
-	);
-}
-
-export function handleOpenSceneBrowserShortcut(
-	event: KeyboardEvent,
-	binding: string,
-	onOpen: () => void
-): boolean {
-	if (
-		event.repeat ||
-		event.defaultPrevented ||
-		!eventMatchesShortcut(event, binding) ||
-		sceneBrowserShortcutTargetIsDisabled(event.target)
-	)
-		return false;
-	event.preventDefault();
-	event.stopPropagation();
-	event.stopImmediatePropagation();
-	onOpen();
-	return true;
-}

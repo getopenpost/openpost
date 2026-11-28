@@ -1,0 +1,221 @@
+/* oxlint-disable anti-slop/no-unknown-parameters -- Menu and agent arguments arrive unparsed; each command's zod schema parses them here before `run`. */
+/*
+ * One command registry and one keyboard dispatcher for the Video Editor.
+ * Menus, toolbar buttons, shortcuts and the agent executor invoke the same
+ * command objects; components contribute surface commands while mounted.
+ */
+import {
+	editorShortcutTargetIsDisabled,
+	eventMatchesShortcut,
+	type EditorShortcutBindingMap
+} from '@openpost/editor-shared/settings';
+import { keyboardShortcuts } from '../settings/keyboard-shortcuts.svelte';
+import type {
+	EditorCommand,
+	EditorCommandContext,
+	EditorCommandFailure,
+	EditorCommandResult,
+	EditorCommandSurface
+} from './types';
+
+// The registry stores heterogeneous commands; arguments are validated by each
+// command's own schema before `run` sees them.
+// oxlint-disable-next-line typescript/no-explicit-any -- heterogeneous command storage
+type AnyEditorCommand = EditorCommand<any, EditorCommandResult>;
+
+interface Registration {
+	command: AnyEditorCommand;
+	surface?: EditorCommandSurface;
+}
+
+export type EditorCommandPresenter = (
+	command: AnyEditorCommand,
+	result: EditorCommandResult,
+	ctx: EditorCommandContext
+) => void;
+
+const TEXT_ENTRY_SELECTOR =
+	'input, textarea, select, [contenteditable="true"], [data-editor-shortcuts-disabled]';
+
+function isTextEntry(target: EventTarget | null): boolean {
+	if (!(target instanceof Element)) return false;
+	if (target instanceof HTMLElement && target.isContentEditable) return true;
+	return target.closest(TEXT_ENTRY_SELECTOR) !== null;
+}
+
+function targetAllows(command: AnyEditorCommand, target: EventTarget | null): boolean {
+	switch (command.target ?? 'editor') {
+		case 'any':
+			return true;
+		case 'text':
+			return !isTextEntry(target);
+		default:
+			return !editorShortcutTargetIsDisabled(target, {
+				allowControls: command.allowControls === true
+			});
+	}
+}
+
+function matchedBinding(
+	command: AnyEditorCommand,
+	event: KeyboardEvent,
+	bindings: EditorShortcutBindingMap
+): Pick<EditorCommandContext, 'shortcut' | 'key'> | null {
+	const shortcut = command.shortcuts?.find((id) => eventMatchesShortcut(event, bindings[id]));
+	if (shortcut) return { shortcut };
+	const key = command.keys?.find((binding) => eventMatchesShortcut(event, binding));
+	return key ? { key } : null;
+}
+
+/** Resolves the arguments for an invocation, or the validation failure. */
+function parseArgs<A>(
+	command: EditorCommand<A, EditorCommandResult>,
+	args: unknown
+): { ok: true; value: A } | { ok: false; message: string } {
+	if (!command.args) {
+		// SAFETY: commands without a schema take no arguments, so the empty record is their whole input.
+		return { ok: true, value: (args ?? {}) as A };
+	}
+	const parsed = command.args.safeParse(args ?? {});
+	if (parsed.success) return { ok: true, value: parsed.data };
+	const issue = parsed.error.issues[0];
+	const path = issue?.path.join('.') ?? '';
+	return {
+		ok: false,
+		message: path ? `${path}: ${issue?.message}` : (issue?.message ?? '')
+	};
+}
+
+/**
+ * Checks `enabled` and runs a command with validated arguments. Synchronous
+ * commands return their result directly, so atomic agent batches can run them.
+ */
+export function invokeEditorCommand<A, Res extends EditorCommandResult>(
+	command: EditorCommand<A, Res>,
+	args: unknown,
+	ctx: EditorCommandContext
+): Res | EditorCommandFailure | Promise<Res | EditorCommandFailure> {
+	const parsed = parseArgs(command, args);
+	if (!parsed.ok) return { ok: false, code: 'invalid_arguments', message: parsed.message };
+	const enabled = command.enabled?.(ctx, parsed.value) ?? true;
+	if (enabled !== true) return { ok: false, code: 'disabled', message: enabled, silent: true };
+	return command.run(ctx, parsed.value);
+}
+
+export class EditorCommandRegistry {
+	#registrations: Registration[] = [];
+	#presenter: EditorCommandPresenter | null = null;
+	#listening = false;
+	readonly #bindings: () => EditorShortcutBindingMap;
+	readonly #onCapture = (event: KeyboardEvent) =>
+		this.dispatchKeydown(event, 'capture', this.#bindings());
+	readonly #onBubble = (event: KeyboardEvent) =>
+		this.dispatchKeydown(event, 'bubble', this.#bindings());
+
+	constructor(bindings: () => EditorShortcutBindingMap = () => keyboardShortcuts.bindings) {
+		this.#bindings = bindings;
+	}
+
+	/**
+	 * Adds commands, optionally owned by a surface, until the returned cleanup
+	 * runs. The registry listens for keys on the window while any command is
+	 * registered, so it is the editor's only keyboard dispatcher.
+	 */
+	register(
+		commands: readonly AnyEditorCommand[],
+		options: { surface?: EditorCommandSurface } = {}
+	): () => void {
+		const added: Registration[] = commands.map((command) => ({
+			command,
+			surface: options.surface
+		}));
+		this.#registrations = [...this.#registrations, ...added];
+		this.#listen(true);
+		return () => {
+			this.#registrations = this.#registrations.filter((entry) => !added.includes(entry));
+			if (this.#registrations.length === 0) this.#listen(false);
+		};
+	}
+
+	#listen(on: boolean): void {
+		const target = globalThis.window;
+		if (!target || this.#listening === on) return;
+		this.#listening = on;
+		if (on) {
+			target.addEventListener('keydown', this.#onCapture, true);
+			target.addEventListener('keydown', this.#onBubble);
+		} else {
+			target.removeEventListener('keydown', this.#onCapture, true);
+			target.removeEventListener('keydown', this.#onBubble);
+		}
+	}
+
+	/** Sets how UI invocations report results (toasts, sounds, autosave). */
+	setPresenter(presenter: EditorCommandPresenter | null): void {
+		this.#presenter = presenter;
+	}
+
+	get(id: string): AnyEditorCommand | undefined {
+		return this.#registrations.find((entry) => entry.command.id === id)?.command;
+	}
+
+	/** Runs a command from a menu or button and presents its result. */
+	async invoke(id: string, args: unknown = {}): Promise<EditorCommandResult> {
+		const command = this.get(id);
+		if (!command) return { ok: false, code: 'unknown_command', message: id, silent: true };
+		const ctx: EditorCommandContext = { source: 'menu' };
+		const result = await invokeEditorCommand(command, args, ctx);
+		this.#presenter?.(command, result, ctx);
+		return result;
+	}
+
+	/**
+	 * Runs the first matching, enabled command for a keydown. Commands of an
+	 * active surface win over ambient commands; within a group, registration
+	 * order decides. Returns whether the event was consumed.
+	 */
+	dispatchKeydown(
+		event: KeyboardEvent,
+		phase: 'capture' | 'bubble',
+		bindings: EditorShortcutBindingMap
+	): boolean {
+		if (event.defaultPrevented) return false;
+		const surfaceActive = new Map<EditorCommandSurface, boolean>();
+		const active = (surface: EditorCommandSurface): boolean => {
+			let value = surfaceActive.get(surface);
+			if (value === undefined) {
+				value = surface.isActive(event);
+				surfaceActive.set(surface, value);
+			}
+			return value;
+		};
+		const candidates = this.#registrations.filter(
+			(entry) => (entry.command.phase ?? 'bubble') === phase
+		);
+		const ordered = [
+			...candidates.filter((entry) => entry.surface),
+			...candidates.filter((entry) => !entry.surface)
+		];
+		for (const { command, surface } of ordered) {
+			if (event.repeat && command.repeat !== true) continue;
+			const binding = matchedBinding(command, event, bindings);
+			if (!binding) continue;
+			if (!targetAllows(command, event.target)) continue;
+			if (surface && !active(surface)) continue;
+			const ctx: EditorCommandContext = { source: 'keyboard', event, ...binding };
+			const parsed = parseArgs(command, {});
+			if (!parsed.ok || (command.enabled?.(ctx, parsed.value) ?? true) !== true) continue;
+			// Capture-phase commands keep the key from focused element handlers.
+			event.preventDefault();
+			event.stopPropagation();
+			Promise.resolve(command.run(ctx, parsed.value)).then(
+				(result) => this.#presenter?.(command, result, ctx),
+				(error: unknown) => console.error(`Editor command ${command.id} failed`, error)
+			);
+			return true;
+		}
+		return false;
+	}
+}
+
+export const editorCommands = new EditorCommandRegistry();

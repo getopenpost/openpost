@@ -23,6 +23,8 @@
 	import { canDetachAudio } from '../timeline/actions/detach-audio';
 	import type { CaptionConsolidationOptions } from '$lib/video-editor/timeline/actions/captions';
 	import type { TimelineItem } from '$lib/video-editor/project/types';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import type { EditorCommandArguments } from '$lib/video-editor/commands/types';
 
 	let {
 		itemIds,
@@ -40,25 +42,6 @@
 		transcriptionPendingItemIds,
 		aiCaptionPendingItemIds,
 		onedit,
-		onopencomposition,
-		ondissolvecompound,
-		oncreatecompound,
-		onreverseitems,
-		onsplitscenes,
-		onopenspeechcleanup,
-		oncreatevoice,
-		ontranscribecaptions,
-		onaicaptions,
-		onextractsubtitles,
-		oncopygrade,
-		onpastegrade,
-		onfreezeframe,
-		onaddcrossfade,
-		oncutselection,
-		oncopyselection,
-		onsplitselection,
-		ondeleteselection,
-		onrippledeleteselection,
 		onconsolidatecaptions,
 		onjoinitems,
 		onjoinselection,
@@ -83,25 +66,6 @@
 		transcriptionPendingItemIds: readonly string[];
 		aiCaptionPendingItemIds: readonly string[];
 		onedit: () => void;
-		onopencomposition: (compositionId: string) => void;
-		ondissolvecompound: (itemId: string) => void;
-		oncreatecompound: (itemIds: string[]) => void;
-		onreverseitems: (itemIds: string[], isReversed: boolean) => void;
-		onsplitscenes: (itemId: string) => void;
-		onopenspeechcleanup: (mode: 'fillers' | 'silence', itemIds: string[]) => void;
-		oncreatevoice: (itemId: string, text: string) => void;
-		ontranscribecaptions: (itemId: string) => void;
-		onaicaptions: (itemId: string) => void;
-		onextractsubtitles: (itemId: string) => void;
-		oncopygrade: (itemId: string) => void;
-		onpastegrade: (itemIds: string[]) => void;
-		onfreezeframe: (itemId: string) => void;
-		onaddcrossfade: () => void;
-		oncutselection: () => boolean;
-		oncopyselection: () => boolean;
-		onsplitselection: () => void;
-		ondeleteselection: () => void;
-		onrippledeleteselection: () => void;
 		onconsolidatecaptions: () => void;
 		onjoinitems: (itemIds: string[]) => void;
 		onjoinselection: () => void;
@@ -225,6 +189,10 @@
 		)
 	);
 
+	function run(id: string, args: EditorCommandArguments = {}): void {
+		void editorCommands.invoke(id, args);
+	}
+
 	function trimToPlayhead(edge: 'start' | 'end'): void {
 		if (!primaryItem) return;
 		if (trimItemToPlayhead(primaryItem.id, edge)) onedit();
@@ -239,19 +207,22 @@
 	<ContextMenu.Item
 		onclick={() => {
 			if (primaryItem?.compositionId) {
-				onopencomposition(primaryItem.compositionId);
+				run('sequence.open', { compositionId: primaryItem.compositionId });
 			}
 		}}
 	>
 		{m.video_editor_sequence_open()}
 	</ContextMenu.Item>
-	<ContextMenu.Item disabled={!itemsAllEditable} onclick={() => ondissolvecompound(primaryItem.id)}>
+	<ContextMenu.Item
+		disabled={!itemsAllEditable}
+		onclick={() => run('clip.dissolveCompound', { itemId: primaryItem.id })}
+	>
 		{m.video_editor_dissolve_compound()}
 	</ContextMenu.Item>
 {:else if primaryItem}
 	<ContextMenu.Item
 		disabled={!itemsAllEditable}
-		onclick={() => oncreatecompound(items.map((item) => item.id))}
+		onclick={() => run('clip.createCompound', { itemIds: items.map((item) => item.id) })}
 	>
 		{m.video_editor_create_compound()}
 	</ContextMenu.Item>
@@ -277,7 +248,11 @@
 			{#if primaryItem?.type === 'video' || primaryItem?.type === 'audio'}
 				<ContextMenu.Item
 					disabled={!mediaItemsEditable}
-					onclick={() => onreverseitems(mediaItemIds, primaryItem?.isReversed !== true)}
+					onclick={() =>
+						run('clip.reverse', {
+							itemIds: mediaItemIds,
+							reversed: primaryItem?.isReversed !== true
+						})}
 				>
 					{m.video_editor_clip_reverse()}
 					<ContextMenu.Shortcut>
@@ -290,20 +265,26 @@
 					<ContextMenu.Item
 						disabled={sceneScanPending ||
 							isTrackEffectivelyLocked(primaryItem.trackId, timelineStore.tracks)}
-						onclick={() => onsplitscenes(primaryItem.id)}
+						onclick={() => run('clip.splitScenes', { itemId: primaryItem.id })}
 					>
 						{m.video_editor_scene_split()}
 					</ContextMenu.Item>
 				{/if}
 				<ContextMenu.Separator />
-				<ContextMenu.Item onclick={() => onopenspeechcleanup('fillers', mediaItemIds)}>
+				<ContextMenu.Item
+					onclick={() => run('speech.cleanup', { mode: 'fillers', itemIds: mediaItemIds })}
+				>
 					{m.video_editor_cleanup_fillers_short()}
 				</ContextMenu.Item>
-				<ContextMenu.Item onclick={() => onopenspeechcleanup('silence', mediaItemIds)}>
+				<ContextMenu.Item
+					onclick={() => run('speech.cleanup', { mode: 'silence', itemIds: mediaItemIds })}
+				>
 					{m.video_editor_cleanup_silence_short()}
 				</ContextMenu.Item>
 			{:else if primaryItem?.type === 'text' && voiceText}
-				<ContextMenu.Item onclick={() => oncreatevoice(primaryItem.id, voiceText)}>
+				<ContextMenu.Item
+					onclick={() => run('text.createVoice', { itemId: primaryItem.id, text: voiceText })}
+				>
 					{m.video_editor_text_create_voice()}
 				</ContextMenu.Item>
 			{/if}
@@ -314,7 +295,7 @@
 						{#if canManageCaptions}
 							<ContextMenu.Item
 								disabled={transcriptionPendingSet.has(primaryItem.id)}
-								onclick={() => ontranscribecaptions(primaryItem.id)}
+								onclick={() => run('clip.transcribe', { itemId: primaryItem.id })}
 							>
 								{transcriptionPendingSet.has(primaryItem.id)
 									? m.video_editor_captions_updating()
@@ -324,7 +305,7 @@
 							</ContextMenu.Item>
 							<ContextMenu.Item
 								disabled={aiCaptionPendingSet.has(primaryItem.id)}
-								onclick={() => onaicaptions(primaryItem.id)}
+								onclick={() => run('clip.aiCaptions', { itemId: primaryItem.id })}
 							>
 								{aiCaptionPendingSet.has(primaryItem.id)
 									? m.video_editor_ai_scene_captions_updating()
@@ -334,7 +315,9 @@
 							</ContextMenu.Item>
 						{/if}
 						{#if canExtractSubtitles}
-							<ContextMenu.Item onclick={() => onextractsubtitles(primaryItem.id)}>
+							<ContextMenu.Item
+								onclick={() => run('clip.extractSubtitles', { itemId: primaryItem.id })}
+							>
 								{m.video_editor_extract_embedded_subtitles()}
 							</ContextMenu.Item>
 						{/if}
@@ -349,12 +332,12 @@
 			{#if hasGradeActions}
 				{#if hasPrimaryEditTools}<ContextMenu.Separator />{/if}
 				{#if gradeSourceItem}
-					<ContextMenu.Item onclick={() => oncopygrade(gradeSourceItem.id)}>
+					<ContextMenu.Item onclick={() => run('grade.copy', { itemId: gradeSourceItem.id })}>
 						{m.video_editor_color_copy_grade()}
 					</ContextMenu.Item>
 				{/if}
 				{#if colorPreviewStore.gradeClipboard?.length && gradeTargetItemIds.length > 0}
-					<ContextMenu.Item onclick={() => onpastegrade(gradeTargetItemIds)}>
+					<ContextMenu.Item onclick={() => run('grade.paste', { itemIds: gradeTargetItemIds })}>
 						{m.video_editor_color_paste_grade()}
 					</ContextMenu.Item>
 				{/if}
@@ -366,7 +349,7 @@
 	<ContextMenu.Item
 		disabled={!canFreeze || freezeFramePending}
 		onclick={() => {
-			if (primaryItem) onfreezeframe(primaryItem.id);
+			if (primaryItem) run('clip.freezeFrame', { itemId: primaryItem.id });
 		}}
 	>
 		{m.video_editor_freeze_frame()}
@@ -406,7 +389,10 @@
 		>
 	</ContextMenu.Item>
 {/if}
-<ContextMenu.Item disabled={!crossfadeAvailable} onclick={onaddcrossfade}>
+<ContextMenu.Item
+	disabled={!crossfadeAvailable}
+	onclick={() => run('transition.addCrossfade', { itemId: primaryId })}
+>
 	{m.video_editor_crossfade()}
 </ContextMenu.Item>
 {#if bentoAvailable}
@@ -423,20 +409,20 @@
 	</ContextMenu.Item>
 {/if}
 {#if hasClipActions}<ContextMenu.Separator />{/if}
-<ContextMenu.Item onclick={() => oncutselection()}>
+<ContextMenu.Item onclick={() => run('clipboard.cut', { itemIds })}>
 	{m.video_editor_shortcuts_command_cut()}
 	<ContextMenu.Shortcut
 		>{formatShortcutBinding(keyboardShortcuts.bindings.CUT)}</ContextMenu.Shortcut
 	>
 </ContextMenu.Item>
-<ContextMenu.Item onclick={() => oncopyselection()}>
+<ContextMenu.Item onclick={() => run('clipboard.copy', { itemIds })}>
 	{m.common_copy()}
 	<ContextMenu.Shortcut
 		>{formatShortcutBinding(keyboardShortcuts.bindings.COPY)}</ContextMenu.Shortcut
 	>
 </ContextMenu.Item>
 <ContextMenu.Separator />
-<ContextMenu.Item disabled={!itemsEditable} onclick={onsplitselection}>
+<ContextMenu.Item disabled={!itemsEditable} onclick={() => run('clip.split')}>
 	{m.video_editor_shortcuts_command_split()}
 	<ContextMenu.Shortcut
 		>{[
@@ -460,13 +446,21 @@
 	>
 {/if}
 <ContextMenu.Separator />
-<ContextMenu.Item variant="destructive" disabled={!itemsEditable} onclick={ondeleteselection}>
+<ContextMenu.Item
+	variant="destructive"
+	disabled={!itemsEditable}
+	onclick={() => run('clip.delete')}
+>
 	{m.video_editor_delete_leave_gap()}
 	<ContextMenu.Shortcut
 		>{formatShortcutBinding(keyboardShortcuts.bindings.DELETE_SELECTED)}</ContextMenu.Shortcut
 	>
 </ContextMenu.Item>
-<ContextMenu.Item variant="destructive" disabled={!itemsEditable} onclick={onrippledeleteselection}>
+<ContextMenu.Item
+	variant="destructive"
+	disabled={!itemsEditable}
+	onclick={() => run('clip.rippleDelete')}
+>
 	{m.video_editor_ripple_delete()}
 	<ContextMenu.Shortcut
 		>{formatShortcutBinding(keyboardShortcuts.bindings.RIPPLE_DELETE)}</ContextMenu.Shortcut

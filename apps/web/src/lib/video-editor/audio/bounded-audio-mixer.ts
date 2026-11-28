@@ -118,7 +118,6 @@ async function decodeSourceSlice(
 	blob: Blob,
 	startSeconds: number,
 	endSeconds: number,
-	sourceFrameDuration: number,
 	signal?: AbortSignal
 ): Promise<DecodedAudioChunk> {
 	throwIfAborted(signal);
@@ -186,17 +185,12 @@ async function decodeSourceSlice(
 				sample.close();
 			}
 		}
-		// Only pad the verified natural EOF remainder of one timeline frame. A decode
-		// failure or a materially short source must still fail the export.
+		// Recordings often end their audio a few frames before their video. Past the
+		// audio track's end, the requested window is silence, not a failed export.
 		let paddingFrames = 0;
-		if (sourceFrameDuration > 0 && decodedEnd < end) {
+		if (decodedEnd < end) {
 			const sourceEnd = await track.computeDuration();
-			const remainder = end - sourceEnd;
-			if (
-				remainder > 0 &&
-				remainder <= sourceFrameDuration + 1 / sampleRate &&
-				decodedEnd >= sourceEnd - 1 / sampleRate
-			) {
+			if (end > sourceEnd && decodedEnd >= sourceEnd - 1 / sampleRate) {
 				paddingFrames = Math.max(
 					0,
 					Math.ceil(samplePosition(end, sampleRate)) -
@@ -219,6 +213,10 @@ async function decodeSourceSlice(
 	} finally {
 		input.dispose?.();
 	}
+}
+
+function silence(frames: number): Float32Array[] {
+	return Array.from({ length: MIX_CHANNELS }, () => new Float32Array(frames));
 }
 
 function reverseChannels(channels: Float32Array[]): Float32Array[] {
@@ -392,14 +390,7 @@ async function* streamEntryAudio(
 				for (let i = 0; i < samples.length; i++)
 					samples[i] = timerToneSample(chunkStart + i / MIX_SAMPLE_RATE, entry.toneFrequency);
 				decoded = { channels: [samples], sampleRate: MIX_SAMPLE_RATE };
-			} else
-				decoded = await decodeSourceSlice(
-					blob!,
-					chunkStart,
-					chunkEnd,
-					entry.sourceFrameDuration ?? 0,
-					signal
-				);
+			} else decoded = await decodeSourceSlice(blob!, chunkStart, chunkEnd, signal);
 		} catch (error) {
 			if (isAbortError(error)) throw error;
 			throw new Error('A timeline clip could not be decoded.', {
@@ -474,8 +465,10 @@ async function* streamEntryAudio(
 		yield mapped;
 		if (sourceFinished) break;
 	}
+	// Processing latency or a source that stops early leaves a short remainder.
+	// Fill it with silence so later clips and effect tails stay on their samples.
 	if (emittedFrames < targetFrames) {
-		throw new Error('A timeline clip ended before its planned audio duration.');
+		yield silence(targetFrames - emittedFrames);
 	}
 	const tailSeconds = getAudioEffectTailSeconds(entry.audioEffects);
 	if (tailSeconds > 0.001 && effectChain && !effectChain.isEmpty() && sampleRate !== 0) {
@@ -520,10 +513,11 @@ class EntryAudioReader {
 	private async read(frames: number, copy: boolean): Promise<Float32Array[]> {
 		while (this.availableFrames < frames) {
 			const next = await this.iterator.next();
-			if (next.done) throw new Error('A timeline clip ended before its planned audio duration.');
-			const chunkFrames = next.value[0]?.length ?? 0;
+			// An effect tail can drain short; the rest of its span is silence.
+			const channels = next.done ? silence(frames - this.availableFrames) : next.value;
+			const chunkFrames = channels[0]?.length ?? 0;
 			if (chunkFrames === 0) continue;
-			this.chunks.push({ channels: next.value, frameOffset: 0 });
+			this.chunks.push({ channels, frameOffset: 0 });
 			this.availableFrames += chunkFrames;
 		}
 		const output = copy

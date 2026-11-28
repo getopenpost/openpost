@@ -1,11 +1,9 @@
 <!--
 	Editor header: back, the project title as the project menu, one status
 	chip, Undo, Redo and Export. Menu entries run editor commands by id, so a
-	disabled entry shows the command's reason. The export dialog loads on
-	first use.
+	disabled entry shows the command's reason. Export lives in ExportButton.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -13,8 +11,6 @@
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
-	import { showToast } from '$lib/toast';
-	import { toUserMessage } from '$lib/video-editor/errors';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
@@ -22,31 +18,18 @@
 	import { editorWorkspace } from '$lib/video-editor/workspaces/editor-workspace.svelte';
 	import { LAYOUT_PRESETS, type LayoutPreset } from '$lib/video-editor/shell/panel-sizing';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
-	import RenderQueueController from '../render-queue-controller.svelte';
-	import RenderQueuePanel from '../render-queue-panel.svelte';
+	import ExportButton from './export-button.svelte';
 	import EditorStatusChip from './editor-status-chip.svelte';
 
 	const shell = getEditorShell();
 	const { layout, dialogs } = shell;
 	const project = $derived(shell.env.project);
-	const renderProject = $derived(shell.renderTarget);
-	const loadExportDialog = () => import('../export-dialog.svelte');
 	const presetLabels = {
 		balanced: m.video_editor_layout_preset_balanced,
 		preview: m.video_editor_layout_preset_preview,
 		timeline: m.video_editor_layout_preset_timeline
 	} satisfies Record<LayoutPreset, () => string>;
 
-	let exportDialog = $state<{ openExportDialog(): void }>();
-	let handledExportRequest = 0;
-	// The dialog module loads on the first request; open it once it has mounted.
-	$effect(() => {
-		const request = dialogs.exportRequest;
-		const dialog = exportDialog;
-		if (!dialog || request === handledExportRequest) return;
-		handledExportRequest = request;
-		untrack(() => dialog.openExportDialog());
-	});
 
 	// Inline rename -----------------------------------------------------------------
 
@@ -260,51 +243,12 @@
 		>
 			<ThemeIcon role="redo" />
 		</Button>
-		{#if renderProject}
-			{#key renderProject.id}
-				<RenderQueueController
-					projectId={renderProject.id}
-					onerror={(error) =>
-						showToast(toUserMessage(error, m.video_editor_export_failed()), 'error')}
-				/>
-			{/key}
-		{/if}
 		<!--
-			Export slot: the one filled header action. The export batch's Export
-			button (running-export badge plus previous exports popover) replaces
-			this button and the interim queue trigger, and keeps calling the
-			`project.export` command.
+			Export slot: the one filled header action, with the running-export pill
+			and the queue and previous exports popover.
 		-->
-		<div class="ms-1 flex items-center gap-1" data-export-slot>
-			{#if project}
-				<RenderQueuePanel projectId={project.id} compactTrigger />
-			{/if}
-			<Button
-				size="sm"
-				variant="default"
-				class="size-8 px-0 sm:h-8 sm:w-auto sm:min-w-0 sm:px-2.5 [@media(pointer:coarse)]:size-9"
-				disabled={!project}
-				aria-label={m.common_export()}
-				title={`${m.common_export()} (${shortcut('EXPORT')})`}
-				onpointerenter={() => void loadExportDialog()}
-				onfocus={() => void loadExportDialog()}
-				onclick={() => shell.run('project.export')}
-			>
-				<ThemeIcon role="download" />
-				<span class="hidden sm:inline">{m.common_export()}</span>
-			</Button>
+		<div class="ms-1 flex items-center" data-export-slot>
+			<ExportButton />
 		</div>
-		{#if dialogs.loaded('export')}
-			{#await loadExportDialog() then { default: ExportDialog }}
-				<ExportDialog
-					bind:this={exportDialog}
-					{project}
-					ondone={(result) =>
-						showToast(m.video_editor_export_done({ name: result.fileName }), 'success')}
-					onerror={(error) =>
-						showToast(toUserMessage(error, m.video_editor_export_failed()), 'error')}
-				/>
-			{/await}
-		{/if}
 	{/snippet}
 </EditorHeader>

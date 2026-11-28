@@ -18,6 +18,7 @@ export type EditorDialogId =
 	| 'recording'
 	| 'speechCleanup'
 	| 'embeddedSubtitles'
+	| 'findClips'
 	| 'unsupportedAudio';
 
 function isSpeechMedia(id: string): boolean {
@@ -35,9 +36,13 @@ export class EditorDialogs {
 	speechCleanupMode = $state<SpeechCleanupMode>('recording');
 	embeddedSubtitlesOpen = $state(false);
 	embeddedSubtitleMedia = $state.raw<MediaMetadata | null>(null);
+	findClipsOpen = $state(false);
+	findClipsMedia = $state.raw<MediaMetadata | null>(null);
 	unsupportedAudioRequest = $state.raw<UnsupportedAudioImportRequest | null>(null);
 	/** Increments to ask the export dialog to open; the dialog loads on first request. */
 	exportRequest = $state(0);
+	/** `post` opens the export dialog to send the result to a post. */
+	exportIntent = $state<'download' | 'post'>('download');
 	#loaded = $state<Partial<Record<EditorDialogId, true>>>({});
 	#speechCleanupTargetIds = $state.raw<string[] | null>(null);
 	#unsupportedAudioResolve: ((decision: 'import' | 'cancel') => void) | null = null;
@@ -62,8 +67,9 @@ export class EditorDialogs {
 		if (!this.#loaded[id]) this.#loaded = { ...this.#loaded, [id]: true };
 	}
 
-	openExport(): void {
+	openExport(intent: 'download' | 'post' = 'download'): void {
 		this.#load('export');
+		this.exportIntent = intent;
 		this.exportRequest += 1;
 	}
 
@@ -109,6 +115,12 @@ export class EditorDialogs {
 		this.#load('embeddedSubtitles');
 		this.embeddedSubtitleMedia = media;
 		this.embeddedSubtitlesOpen = true;
+	}
+
+	openFindClips(media: MediaMetadata): void {
+		this.#load('findClips');
+		this.findClipsMedia = media;
+		this.findClipsOpen = true;
 	}
 
 	/** True when a modal surface should keep Escape for itself. */

@@ -125,10 +125,11 @@ export function createShellCommands(shell: EditorShell) {
 			scope: 'global',
 			args: noArgs,
 			enabled: () =>
-				(!shell.sending && timelineStore.items.length > 0 && shell.env.workspaceId !== undefined) ||
+				(timelineStore.items.length > 0 && shell.env.workspaceId !== undefined) ||
 				m.video_editor_command_reason_unavailable(),
 			run: () => {
-				void shell.sendToOpenPost();
+				// One path to a post: the export dialog with its settings, then the upload.
+				dialogs.openExport('post');
 				return ok();
 			}
 		}),

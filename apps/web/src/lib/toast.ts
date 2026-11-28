@@ -1,3 +1,4 @@
+import type { Component, ComponentProps } from 'svelte';
 import { toast, type ExternalToast } from 'svelte-sonner';
 
 export type ToastTone = 'neutral' | 'success' | 'error' | 'info' | 'warning';
@@ -48,6 +49,25 @@ export function showToast(
 				: tone === 'warning'
 					? toast.warning(message, data)
 					: toast(message, data);
+}
+
+/**
+ * A toast that renders its own content, for results with more than one action.
+ * The component receives `toastId` so its buttons can dismiss it.
+ */
+export function showCustomToast<Props extends { toastId: string }>(
+	component: Component<Props>,
+	props: Props,
+	options?: { duration?: number }
+) {
+	const componentProps: ComponentProps<Component<Props>> = props;
+	const data: ExternalToast<Component<Props>> = {
+		id: props.toastId,
+		componentProps
+	};
+	if (scopedToasterId !== undefined) data.toasterId = scopedToasterId;
+	if (options?.duration !== undefined) data.duration = options.duration;
+	return toast.custom(component, data);
 }
 
 export function dismissToast(id?: string | number): void {

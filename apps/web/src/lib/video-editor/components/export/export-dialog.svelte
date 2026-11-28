@@ -1,0 +1,945 @@
+<!--
+	Export dialog: the path banner with its fixes, what to export (type, range,
+	file name), how (outcome presets, format), a preflight checklist, and the
+	two destinations. Export queues a frozen snapshot and closes; progress
+	continues in the header.
+-->
+<script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { canEncodeVideo, type VideoCodec } from 'mediabunny';
+	import { m } from '$lib/paraglide/messages';
+	import { Button } from '$lib/components/ui/button';
+	import * as Dialog from '$lib/components/ui/dialog';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Input } from '$lib/components/ui/input';
+	import AppSelect from '$lib/components/app-select.svelte';
+	import { Disclosure, SelectRow, SegmentedRow, StatusLine } from '$lib/components/editor-density';
+	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
+	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { ThemeIcon } from '$lib/themes/icons';
+	import { toUserMessage } from '$lib/video-editor/errors';
+	import type { Project } from '$lib/video-editor/project/types';
+	import { supportedExportVideoCodecs } from '$lib/video-editor/media/render-export';
+	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+	import { assessExportPreflight } from '$lib/video-editor/media/export-preflight';
+	import {
+		canEncodeWebP,
+		getDirectoryPickerAvailable,
+		pickSequenceDirectory
+	} from '$lib/video-editor/media/image-sequence-export';
+	import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
+	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
+	import { planInstantExport, type InstantSourceInfo } from '../../export/instant-plan';
+	import { probeInstantSources } from '../../export/instant-sources';
+	import { audioCodecToEncode, probeAudioEncoder, referencedMedia } from '../../export/export-plan';
+	import {
+		containerForSource,
+		isVideoContainer,
+		type VideoContainer
+	} from '../../export/container-formats';
+	import {
+		estimateExportSeconds,
+		exportReasons,
+		type ExportReason
+	} from '../../export/export-fixes';
+	import {
+		exportOutcomes,
+		matchOutcome,
+		outcomeSettings,
+		type ExportOutcomeContext,
+		type ExportOutcomeId,
+		type ExportPresetSelection
+	} from '../../export/export-presets';
+	import {
+		buildRenderQueueJob,
+		buildSegmentRenderQueueJobs,
+		rangesFromFixedDuration,
+		rangesFromMarkers,
+		type RenderQueueRange
+	} from '../../export/render-queue-job';
+	import { renderQueueStore, type RenderQueueJob } from '../../export/render-queue-store';
+	import { sequenceDirectoryHandles } from '../../export/render-queue-runner';
+	import { captureSnapshot } from '../../timeline/commands/snapshot.svelte';
+	import { sequenceStore } from '../../sequences/sequence-store.svelte';
+	import {
+		createExportableSequences,
+		type ExportableSequence
+	} from '../../export/exportable-sequences';
+	import ExportChapters from '../export-chapters.svelte';
+	import ExportPathBanner from './export-path-banner.svelte';
+	import ExportRangeCard, { type ExportRangeMode } from './export-range-card.svelte';
+	import ExportPreflightList from './export-preflight-list.svelte';
+	import { codecLabel, reasonFix, type ReasonContext } from './export-reasons';
+
+	type ExportKind = 'video' | 'audio' | 'frames';
+	type AudioFormat = 'mp3' | 'aac' | 'wav';
+	type FramesFormat = 'png-sequence' | 'jpeg-sequence' | 'webp-sequence';
+	type Quality = 'draft' | 'standard' | 'high';
+	type SubtitleMode = 'none' | 'burn' | 'sidecar' | 'embedded';
+
+	let {
+		project,
+		probeCodec = canEncodeVideo
+	}: {
+		project: Project | null;
+		probeCodec?: typeof canEncodeVideo;
+	} = $props();
+
+	const shell = getEditorShell();
+
+	let open = $state(false);
+	let intent = $state<'download' | 'post'>('download');
+	let exportableSequences = $state.raw<ExportableSequence[]>([]);
+	let selectedSequenceId = $state<string | null>(null);
+	let kind = $state<ExportKind>('video');
+	let audioFormat = $state<AudioFormat>('aac');
+	let framesFormat = $state<FramesFormat>('png-sequence');
+	/** Settings the person chose; until then they follow the default outcome. */
+	let manual = $state<ExportPresetSelection | null>(null);
+	let rangeMode = $state<ExportRangeMode>('all');
+	let fileName = $state('');
+	let subtitleMode = $state<SubtitleMode>('burn');
+	let sequenceDestination = $state<'zip' | 'directory'>('zip');
+	let formatOpen = $state(false);
+	let codecSupport = $state<Partial<Record<VideoCodec, boolean>>>({});
+	let audioEncoderSupport = $state<Record<string, boolean>>({});
+	let webpSupported = $state<boolean | undefined>(undefined);
+	let instantSources = $state.raw<ReadonlyMap<string, InstantSourceInfo> | null>(null);
+	let busyFix = $state<number | null>(null);
+	let submitError = $state('');
+	let destroyed = false;
+	let codecProbeVersion = 0;
+
+	const selectedSequence = $derived(
+		exportableSequences.find(({ id }) => id === selectedSequenceId) ?? exportableSequences[0]
+	);
+	const isActiveSequence = $derived(
+		(selectedSequence?.id ?? null) === sequenceStore.activeSequenceId
+	);
+	const exportProject = $derived(selectedSequence?.project ?? project);
+	const timeline = $derived(exportProject?.timeline);
+	const fps = $derived(exportProject?.metadata.fps ?? 30);
+	const canvas = $derived({
+		width: exportProject?.metadata.width ?? 1920,
+		height: exportProject?.metadata.height ?? 1080
+	});
+	const hasInOut = $derived(timeline?.inPoint !== undefined && timeline?.outPoint !== undefined);
+	const selectedItems = $derived(
+		isActiveSequence
+			? (timeline?.items ?? []).filter((item) => editorSelection.ids.includes(item.id))
+			: []
+	);
+	const range = $derived.by(() => {
+		if (rangeMode === 'inout' && hasInOut)
+			return { startFrame: timeline!.inPoint!, endFrame: timeline!.outPoint! };
+		if (rangeMode === 'selection' && selectedItems.length > 0)
+			return {
+				startFrame: Math.min(...selectedItems.map((item) => item.from)),
+				endFrame: Math.max(...selectedItems.map((item) => item.from + item.durationInFrames))
+			};
+		return { startFrame: 0, endFrame: selectedSequence?.durationInFrames ?? 0 };
+	});
+	const output = $derived.by(() => {
+		if (resolution === 'source' || kind === 'audio') return canvas;
+		const [width, height] = resolution.split('x').map(Number);
+		return { width: width || canvas.width, height: height || canvas.height };
+	});
+	const hasCaptions = $derived(
+		(timeline?.items ?? []).some(
+			(item) =>
+				item.type === 'subtitle' &&
+				!item.disabled &&
+				item.from < range.endFrame &&
+				item.from + item.durationInFrames > range.startFrame
+		)
+	);
+	const effectiveSubtitles = $derived<SubtitleMode>(hasCaptions ? subtitleMode : 'none');
+	const hasChapters = $derived(
+		(timeline?.markers ?? []).some((marker) => !marker.kind && marker.label?.trim())
+	);
+
+	// Instant export: probe the referenced sources once per open dialog.
+	const exportMedia = $derived(
+		open && exportProject ? referencedMedia(exportProject, mediaPool.mediaList) : []
+	);
+	$effect(() => {
+		const media = exportMedia;
+		if (!open) return;
+		let current = true;
+		void probeInstantSources(media).then(
+			(sources) => {
+				if (current && !destroyed) instantSources = sources;
+			},
+			() => {
+				if (current && !destroyed) instantSources = new Map();
+			}
+		);
+		return () => {
+			current = false;
+		};
+	});
+
+	/** Container and codec of the sources when copying them would work. */
+	const sourceOutcome = $derived.by((): ExportOutcomeContext['source'] => {
+		if (!exportProject || !instantSources) return undefined;
+		const firstVideo = (timeline?.items ?? []).find(
+			(item) => item.type === 'video' && item.mediaId
+		);
+		const media = firstVideo?.mediaId ? mediaPool.get(firstVideo.mediaId) : undefined;
+		const stream = firstVideo?.mediaId ? instantSources.get(firstVideo.mediaId)?.video : undefined;
+		if (!media || !stream) return undefined;
+		const container = containerForSource(media.mimeType, media.fileName);
+		const sourceFormat: VideoContainer = isVideoContainer(container) ? container : 'mp4';
+		const plan = planInstantExport({
+			project: exportProject,
+			media: mediaPool.mediaList,
+			sources: instantSources,
+			settings: {
+				format: sourceFormat,
+				codec: stream.codec,
+				width: canvas.width,
+				height: canvas.height,
+				range,
+				subtitleMode: hasCaptions ? 'sidecar' : 'none'
+			}
+		});
+		const blockersBesideCuts = plan.blockers.filter(
+			(blocker) => blocker.code !== 'keyframe' && blocker.code !== 'out-point'
+		);
+		// Offer "Same as source" when only cuts stand in the way: the banner fixes those.
+		return plan.kind !== 'render' || blockersBesideCuts.length === 0
+			? { format: sourceFormat, codec: stream.codec }
+			: undefined;
+	});
+	const outcomeContext = $derived<ExportOutcomeContext>({
+		width: canvas.width,
+		height: canvas.height,
+		source: sourceOutcome
+	});
+	const outcomes = $derived(exportOutcomes(outcomeContext));
+	// Until the person chooses, settings follow the sources: instant when it can be.
+	const videoSettings = $derived(
+		manual ?? outcomeSettings(sourceOutcome ? 'source' : 'recommended', outcomeContext)
+	);
+	const videoFormat = $derived(videoSettings.format);
+	const codec = $derived(videoSettings.codec);
+	const quality = $derived<Quality>(videoSettings.quality);
+	const resolution = $derived(videoSettings.resolution);
+	const format = $derived(
+		kind === 'video' ? videoFormat : kind === 'audio' ? audioFormat : framesFormat
+	);
+	const activeOutcome = $derived(
+		kind === 'video'
+			? matchOutcome({ format: videoFormat, codec, quality, resolution }, outcomeContext)
+			: null
+	);
+	const codecs = $derived(kind === 'video' ? supportedExportVideoCodecs(videoFormat) : []);
+	$effect(() => {
+		if (kind !== 'video' || !open) return;
+		const requestFormat = videoFormat;
+		const size = output;
+		const candidates = supportedExportVideoCodecs(requestFormat);
+		const version = ++codecProbeVersion;
+		void Promise.all(
+			candidates.map(async (candidate) => [candidate, await probeCodec(candidate, size)] as const)
+		).then((results) => {
+			if (destroyed || version !== codecProbeVersion) return;
+			codecSupport = Object.fromEntries(results);
+		});
+	});
+	$effect(() => {
+		if (framesFormat === 'webp-sequence' && kind === 'frames' && webpSupported === undefined)
+			void canEncodeWebP().then((supported) => {
+				if (!destroyed) webpSupported = supported;
+			});
+	});
+
+	const plan = $derived.by(() => {
+		if (!exportProject || !instantSources || kind === 'frames') return undefined;
+		return planInstantExport({
+			project: exportProject,
+			media: mediaPool.mediaList,
+			sources: instantSources,
+			settings: {
+				format,
+				codec: kind === 'video' ? codec : undefined,
+				width: output.width,
+				height: output.height,
+				range,
+				subtitleMode: effectiveSubtitles
+			}
+		});
+	});
+	const audioCodecNeeded = $derived(kind === 'frames' ? null : audioCodecToEncode(format, plan));
+	$effect(() => {
+		for (const candidate of ['mp3', 'aac', 'opus'] as const) {
+			if (!open || audioEncoderSupport[candidate] !== undefined) continue;
+			void probeAudioEncoder(candidate).then((supported) => {
+				if (!destroyed) audioEncoderSupport = { ...audioEncoderSupport, [candidate]: supported };
+			});
+		}
+	});
+	const jpegQuality = $derived(quality === 'draft' ? 0.7 : quality === 'high' ? 0.98 : 0.92);
+	const preflight = $derived(
+		assessExportPreflight({
+			settings: {
+				format,
+				codec: kind === 'video' ? codec : undefined,
+				quality,
+				width: output.width,
+				height: output.height,
+				subtitleMode: effectiveSubtitles,
+				range,
+				jpegQuality: kind === 'frames' && framesFormat !== 'png-sequence' ? jpegQuality : undefined
+			},
+			fps,
+			projectWidth: canvas.width,
+			projectHeight: canvas.height,
+			items: timeline?.items ?? [],
+			tracks: timeline?.tracks ?? [],
+			transitions: timeline?.transitions ?? [],
+			codecSupported: kind === 'video' ? codecSupport[codec] : true,
+			audioEncoderSupported: audioCodecNeeded ? audioEncoderSupport[audioCodecNeeded] : true,
+			webpSupported,
+			mediaStatuses: Object.fromEntries(
+				mediaPool.order.map((id) => [id, mediaPool.entry(id)?.status])
+			),
+			media: mediaPool.mediaList,
+			hasRenderableBackground: selectedSequence?.hasRenderableBackground,
+			workerAvailable: typeof Worker !== 'undefined',
+			offlineAudioContextAvailable: 'OfflineAudioContext' in globalThis,
+			plan,
+			streamingOutputAvailable: Boolean(globalThis.navigator?.storage?.getDirectory)
+		})
+	);
+	const reasons = $derived(plan ? exportReasons(plan) : []);
+	const estimateSeconds = $derived(
+		estimateExportSeconds({
+			kind: plan?.kind ?? 'render',
+			estimatedBytes: preflight.estimatedFileSizeBytes,
+			durationSeconds: preflight.range.frameCount / Math.max(1, fps),
+			width: output.width,
+			height: output.height,
+			fps
+		})
+	);
+	const reasonContext = $derived<ReasonContext>({
+		fps,
+		item: (id) => timeline?.items.find((item) => item.id === id),
+		width: output.width,
+		height: output.height,
+		format
+	});
+	const canPost = $derived(Boolean(shell.env.workspaceId) && kind !== 'frames');
+	const outputExtension = $derived(
+		kind === 'frames' ? 'zip' : kind === 'audio' ? audioFormat : videoFormat
+	);
+
+	function outcomeLabel(id: ExportOutcomeId): string {
+		switch (id) {
+			case 'source':
+				return m.video_editor_export_outcome_source();
+			case 'best':
+				return m.video_editor_export_outcome_best();
+			case 'recommended':
+				return m.video_editor_export_outcome_recommended();
+			case 'small':
+				return m.video_editor_export_outcome_small();
+			case 'vertical':
+				return m.video_editor_export_outcome_vertical();
+		}
+	}
+
+	function outcomeDescription(id: ExportOutcomeId): string {
+		switch (id) {
+			case 'source':
+				return m.video_editor_export_outcome_source_hint();
+			case 'best':
+				return m.video_editor_export_outcome_best_hint();
+			case 'recommended':
+				return m.video_editor_export_outcome_recommended_hint();
+			case 'small':
+				return m.video_editor_export_outcome_small_hint();
+			case 'vertical':
+				return m.video_editor_export_outcome_vertical_hint();
+		}
+	}
+
+	function update(patch: Partial<ExportPresetSelection>): void {
+		manual = { ...videoSettings, ...patch };
+	}
+
+	function chooseOutcome(id: ExportOutcomeId): void {
+		manual = outcomeSettings(id, outcomeContext);
+	}
+
+	function setVideoFormat(value: string): void {
+		if (!isVideoContainer(value)) return;
+		const available = supportedExportVideoCodecs(value);
+		update({
+			format: value,
+			codec: available.includes(codec) ? codec : value === 'webm' ? 'vp9' : 'avc'
+		});
+	}
+
+	function setCodec(value: string): void {
+		const next = codecs.find((candidate) => candidate === value);
+		if (next) update({ codec: next });
+	}
+
+	function setQuality(value: string): void {
+		if (value === 'draft' || value === 'standard' || value === 'high') update({ quality: value });
+	}
+
+	function setResolution(value: string): void {
+		update({ resolution: value });
+	}
+
+	function setKind(value: ExportKind): void {
+		kind = value;
+		submitError = '';
+	}
+
+	const resolutionOptions = $derived([
+		{
+			value: 'source',
+			label: m.video_editor_export_resolution_source({
+				size: `${canvas.width} × ${canvas.height}`
+			})
+		},
+		...(canvas.height > canvas.width
+			? [
+					{ value: '1080x1920', label: '1080 × 1920' },
+					{ value: '720x1280', label: '720 × 1280' }
+				]
+			: [
+					{ value: '1920x1080', label: '1920 × 1080' },
+					{ value: '1280x720', label: '1280 × 720' },
+					{ value: '854x480', label: '854 × 480' }
+				]),
+		...(resolution !== 'source' &&
+		!['1080x1920', '720x1280', '1920x1080', '1280x720', '854x480'].includes(resolution)
+			? [{ value: resolution, label: resolution.replace('x', ' × ') }]
+			: [])
+	]);
+
+	function sequenceProjects(): ExportableSequence[] {
+		if (!project) return [];
+		return createExportableSequences(
+			$state.snapshot(project),
+			captureSnapshot(),
+			sequenceStore.activeSequenceId
+		);
+	}
+
+	export function openExportDialog(nextIntent: 'download' | 'post' = 'download'): void {
+		if (!project) return;
+		intent = nextIntent;
+		exportableSequences = sequenceProjects();
+		selectedSequenceId = sequenceStore.activeSequenceId;
+		const sequence = exportableSequences.find(({ id }) => id === selectedSequenceId);
+		fileName = sequence?.name ?? project.name;
+		rangeMode = 'all';
+		submitError = '';
+		busyFix = null;
+		if (nextIntent === 'post' && kind === 'frames') kind = 'video';
+		open = true;
+	}
+
+	function selectSequence(value: string): void {
+		selectedSequenceId = value === '__main__' ? null : value;
+		fileName = selectedSequence?.name ?? fileName;
+		rangeMode = 'all';
+		instantSources = null;
+	}
+
+	/** Timeline fixes change the project: refresh the frozen copy the dialog plans from. */
+	function refresh(): void {
+		const id = selectedSequenceId;
+		exportableSequences = sequenceProjects();
+		selectedSequenceId = id;
+	}
+
+	async function applyFix(reason: ExportReason, index: number): Promise<void> {
+		const fix = reasonFix(reason, reasonContext);
+		if (!fix || busyFix !== null) return;
+		if (reason.kind === 'cuts') {
+			if (!isActiveSequence) return;
+			busyFix = index;
+			try {
+				await editorCommands.invoke('cuts.snapToKeyframes', { cuts: reason.cuts });
+				refresh();
+			} finally {
+				busyFix = null;
+			}
+			return;
+		}
+		const blocker = reason.blocker;
+		const detail = blocker.fix;
+		switch (detail?.kind) {
+			case 'close-gap':
+				busyFix = index;
+				try {
+					await editorCommands.invoke('gap.close', { frame: detail.frame });
+					refresh();
+				} finally {
+					busyFix = null;
+				}
+				return;
+			case 'use-source-size':
+				setResolution('source');
+				return;
+			case 'use-source-codec':
+				setCodec(detail.codec);
+				return;
+			case 'use-container':
+				setVideoFormat(detail.format);
+				return;
+			case 'use-sidecar-captions':
+				subtitleMode = 'sidecar';
+				return;
+			case 'show-on-timeline': {
+				if (!isActiveSequence) return;
+				editorSelection.selectItems(detail.itemIds);
+				if (blocker.frame !== undefined) setCurrentFrame(blocker.frame);
+				open = false;
+				return;
+			}
+		}
+	}
+
+	function safeFileName(): string {
+		const trimmed = fileName.trim().replace(/\.[a-z0-9]{2,4}$/iu, '');
+		return trimmed || selectedSequence?.name || project?.name || m.common_export();
+	}
+
+	function queueSettings() {
+		return {
+			format,
+			codec: kind === 'video' ? codec : undefined,
+			quality,
+			width: output.width,
+			height: output.height,
+			subtitleMode: effectiveSubtitles,
+			jpegQuality: kind === 'frames' && framesFormat !== 'png-sequence' ? jpegQuality : undefined
+		};
+	}
+
+	function jobOptions(target: Project) {
+		const snapshotTimeline = target.timeline;
+		return {
+			project: { ...target, name: safeFileName() },
+			settings: queueSettings(),
+			preflight,
+			tracks: snapshotTimeline?.tracks ?? [],
+			items: snapshotTimeline?.items ?? [],
+			transitions: snapshotTimeline?.transitions ?? [],
+			compositions: snapshotTimeline?.compositions ?? [],
+			masterVolumeDb: snapshotTimeline?.masterVolumeDb,
+			masterMuted: snapshotTimeline?.masterMuted,
+			busAudioEq: snapshotTimeline?.busAudioEq
+		};
+	}
+
+	function withDestination(jobs: RenderQueueJob[], destination: 'project' | 'post') {
+		return jobs.map((job) => ({
+			...job,
+			destination,
+			workspaceId: destination === 'post' ? shell.env.workspaceId : undefined
+		}));
+	}
+
+	async function submit(destination: 'project' | 'post'): Promise<void> {
+		if (!exportProject || !preflight.canExport) return;
+		submitError = '';
+		let directory: FileSystemDirectoryHandle | null = null;
+		if (kind === 'frames' && sequenceDestination === 'directory') {
+			try {
+				directory = await pickSequenceDirectory();
+			} catch (error) {
+				if (error instanceof DOMException && error.name === 'AbortError') return;
+			}
+			if (!directory) return;
+		}
+		try {
+			const jobs = withDestination([buildRenderQueueJob(jobOptions(exportProject))], destination);
+			if (directory) sequenceDirectoryHandles.set(jobs[0]!.id, directory);
+			renderQueueStore.enqueue(jobs);
+			open = false;
+		} catch (error) {
+			submitError = toUserMessage(error, m.video_editor_queue_add_failed());
+		}
+	}
+
+	function submitSegments(ranges: readonly RenderQueueRange[]): void {
+		if (!exportProject || !preflight.canExport) return;
+		if (ranges.length <= 1) {
+			submitError = m.video_editor_queue_no_markers();
+			return;
+		}
+		try {
+			const base = safeFileName();
+			const jobs = buildSegmentRenderQueueJobs({
+				...jobOptions(exportProject),
+				ranges,
+				name: (index) => `${base} - ${m.video_editor_queue_part({ number: index + 1 })}`
+			});
+			renderQueueStore.enqueue(withDestination(jobs, 'project'));
+			open = false;
+		} catch (error) {
+			submitError = toUserMessage(error, m.video_editor_queue_add_failed());
+		}
+	}
+
+	onDestroy(() => {
+		destroyed = true;
+		codecProbeVersion += 1;
+	});
+</script>
+
+<Dialog.Root bind:open>
+	<Dialog.Content
+		class="video-editor-theme !flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-xl border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-0 text-[var(--video-editor-text)] shadow-2xl sm:max-w-[720px]"
+		data-density="editor"
+		data-export-dialog
+	>
+		<header class="flex shrink-0 items-center gap-3 px-4 pe-12 pt-4 pb-3">
+			<Dialog.Title class="text-base font-semibold">{m.common_export()}</Dialog.Title>
+			{#if exportableSequences.length > 1}
+				<AppSelect
+					class="h-7 w-auto max-w-56 text-xs"
+					value={selectedSequenceId ?? '__main__'}
+					ariaLabel={m.video_editor_sequences()}
+					options={exportableSequences.map((sequence) => ({
+						value: sequence.id ?? '__main__',
+						label: sequence.id === null ? m.video_editor_main_sequence() : sequence.name
+					}))}
+					onValueChange={selectSequence}
+				/>
+			{/if}
+		</header>
+		<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+			{#if kind !== 'frames'}
+				<ExportPathBanner
+					{plan}
+					pending={preflight.pending && !plan}
+					seconds={estimateSeconds}
+					{reasons}
+					context={reasonContext}
+					{busyFix}
+					onfix={(reason, index) => void applyFix(reason, index)}
+				/>
+			{/if}
+			<div class="mt-4 grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
+				<div class="min-w-0 space-y-5">
+					<SegmentedControl
+						label={m.video_editor_export_type()}
+						value={kind}
+						options={[
+							{ value: 'video', label: m.video_editor_export_type_video() },
+							{ value: 'audio', label: m.video_editor_export_type_audio() },
+							{ value: 'frames', label: m.video_editor_export_type_frames() }
+						]}
+						onchange={setKind}
+					/>
+					<ExportRangeCard
+						mode={rangeMode}
+						{hasInOut}
+						hasSelection={selectedItems.length > 0}
+						{range}
+						{fps}
+						onchange={(mode) => (rangeMode = mode)}
+					/>
+					<label class="block">
+						<span class="text-xs font-medium">{m.video_editor_export_file_name()}</span>
+						<span class="mt-1.5 flex items-center gap-1.5">
+							<Input
+								class="h-8 min-w-0 flex-1 text-sm"
+								bind:value={fileName}
+								maxlength={120}
+								data-export-file-name
+							/>
+							<span class="shrink-0 text-xs text-[var(--video-editor-muted)]"
+								>.{outputExtension}</span
+							>
+						</span>
+					</label>
+					<ExportPreflightList
+						checks={preflight.checks}
+						{codec}
+						audioCodec={audioCodecNeeded}
+						{format}
+					/>
+				</div>
+				<div class="min-w-0 space-y-4">
+					{#if kind === 'video'}
+						<section aria-labelledby="export-outcome-label">
+							<h3 id="export-outcome-label" class="text-xs font-medium">
+								{m.video_editor_export_outcome_label()}
+							</h3>
+							<div
+								class="mt-2 grid grid-cols-2 gap-2"
+								role="radiogroup"
+								aria-labelledby="export-outcome-label"
+							>
+								{#each outcomes as outcome (outcome)}
+									<button
+										type="button"
+										role="radio"
+										aria-checked={activeOutcome === outcome}
+										data-export-outcome={outcome}
+										class={[
+											'min-h-14 rounded-lg border px-2.5 py-2 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
+											outcome === 'source' && 'col-span-2',
+											activeOutcome === outcome
+												? 'border-[var(--video-editor-focus-border)] bg-[var(--video-editor-accent-faint)]'
+												: 'border-[var(--video-editor-border)] hover:bg-[var(--video-editor-control-hover)]'
+										]}
+										onclick={() => chooseOutcome(outcome)}
+									>
+										<span class="block text-sm font-medium">{outcomeLabel(outcome)}</span>
+										<span class="mt-0.5 block text-xs text-[var(--video-editor-muted)]"
+											>{outcomeDescription(outcome)}</span
+										>
+									</button>
+								{/each}
+							</div>
+						</section>
+						<Disclosure
+							label={m.video_editor_export_change_format()}
+							summary={`${videoFormat.toUpperCase()} · ${codecLabel(codec)} · ${output.width}×${output.height}`}
+							bind:open={formatOpen}
+						>
+							<div class="space-y-1 pt-1">
+								<SelectRow
+									label={m.video_editor_export_container()}
+									value={videoFormat}
+									options={[
+										{ value: 'mp4', label: 'MP4' },
+										{ value: 'mov', label: 'MOV' },
+										{ value: 'webm', label: 'WebM' },
+										{ value: 'mkv', label: 'MKV' }
+									]}
+									onchange={setVideoFormat}
+								/>
+								<SelectRow
+									label={m.video_editor_export_codec()}
+									value={codec}
+									options={codecs.map((candidate) => ({
+										value: candidate,
+										label:
+											codecSupport[candidate] === false
+												? `${codecLabel(candidate)} ${m.video_editor_export_codec_unavailable()}`
+												: codecLabel(candidate),
+										disabled: codecSupport[candidate] === false
+									}))}
+									onchange={setCodec}
+								/>
+								<SegmentedRow
+									label={m.video_editor_export_quality()}
+									value={quality}
+									options={[
+										{ value: 'draft', label: m.video_editor_export_quality_draft() },
+										{ value: 'standard', label: m.video_editor_export_quality_standard() },
+										{ value: 'high', label: m.video_editor_export_quality_high() }
+									]}
+									onchange={setQuality}
+								/>
+								<SelectRow
+									label={m.video_editor_export_resolution()}
+									value={resolution}
+									options={resolutionOptions}
+									onchange={setResolution}
+								/>
+							</div>
+						</Disclosure>
+					{:else if kind === 'audio'}
+						<SelectRow
+							label={m.video_editor_export_container()}
+							value={audioFormat}
+							options={[
+								{ value: 'aac', label: 'AAC' },
+								{ value: 'wav', label: 'WAV' },
+								{
+									value: 'mp3',
+									label:
+										audioEncoderSupport.mp3 === false
+											? `MP3 ${m.video_editor_export_codec_unavailable()}`
+											: 'MP3',
+									disabled: audioEncoderSupport.mp3 !== true
+								}
+							]}
+							onchange={(value) => {
+								if (value === 'aac' || value === 'wav' || value === 'mp3') audioFormat = value;
+							}}
+						/>
+					{:else}
+						<SelectRow
+							label={m.video_editor_export_container()}
+							value={framesFormat}
+							options={[
+								{ value: 'png-sequence', label: m.video_editor_export_format_png_sequence() },
+								{ value: 'jpeg-sequence', label: m.video_editor_export_format_jpeg_sequence() },
+								{
+									value: 'webp-sequence',
+									label: m.video_editor_export_format_webp_sequence(),
+									disabled: webpSupported === false
+								}
+							]}
+							onchange={(value) => {
+								if (
+									value === 'png-sequence' ||
+									value === 'jpeg-sequence' ||
+									value === 'webp-sequence'
+								)
+									framesFormat = value;
+							}}
+						/>
+						{#if framesFormat !== 'png-sequence'}
+							<SegmentedRow
+								label={m.video_editor_export_jpeg_quality()}
+								value={quality}
+								options={[
+									{ value: 'draft', label: m.video_editor_export_quality_draft() },
+									{ value: 'standard', label: m.video_editor_export_quality_standard() },
+									{ value: 'high', label: m.video_editor_export_quality_high() }
+								]}
+								onchange={setQuality}
+							/>
+						{/if}
+						<SelectRow
+							label={m.video_editor_export_resolution()}
+							value={resolution}
+							options={resolutionOptions}
+							onchange={setResolution}
+						/>
+						{#if getDirectoryPickerAvailable()}
+							<SegmentedRow
+								label={m.video_editor_export_sequence_destination()}
+								value={sequenceDestination}
+								options={[
+									{ value: 'zip', label: m.video_editor_export_sequence_destination_zip() },
+									{
+										value: 'directory',
+										label: m.video_editor_export_sequence_destination_directory()
+									}
+								]}
+								onchange={(value) => (sequenceDestination = value)}
+							/>
+						{/if}
+						<StatusLine
+							segments={[
+								framesFormat === 'png-sequence' ? m.video_editor_export_sequence_alpha_hint() : '',
+								sequenceDestination === 'zip'
+									? m.video_editor_export_sequence_zip_hint()
+									: m.video_editor_export_sequence_directory_hint()
+							].filter(Boolean)}
+						/>
+					{/if}
+					{#if hasCaptions && kind === 'video'}
+						<SelectRow
+							label={m.video_editor_export_captions()}
+							value={subtitleMode}
+							options={[
+								{ value: 'burn', label: m.video_editor_export_captions_burn() },
+								{ value: 'sidecar', label: m.video_editor_export_captions_sidecar() },
+								{ value: 'embedded', label: m.video_editor_export_captions_embedded() },
+								{ value: 'none', label: m.video_editor_export_captions_off() }
+							]}
+							onchange={(value) => {
+								if (
+									value === 'burn' ||
+									value === 'sidecar' ||
+									value === 'embedded' ||
+									value === 'none'
+								)
+									subtitleMode = value;
+							}}
+						/>
+					{/if}
+					{#if hasChapters && kind !== 'frames' && exportProject}
+						{#key selectedSequenceId}
+							<ExportChapters markers={timeline?.markers ?? []} {fps} {range} />
+						{/key}
+					{/if}
+				</div>
+			</div>
+			{#if submitError}
+				<InlineNotice class="mt-4" tone="error" size="compact" message={submitError} />
+			{/if}
+		</div>
+		<footer
+			class="flex shrink-0 flex-col-reverse gap-2 border-t border-[var(--video-editor-border)] px-4 py-3 sm:flex-row sm:items-center"
+			data-export-actions
+		>
+			<Button variant="ghost" class="sm:me-auto" onclick={() => (open = false)}>
+				{m.common_close()}
+			</Button>
+			<Button
+				variant={intent === 'post' ? 'default' : 'outline'}
+				disabled={!canPost || !preflight.canExport}
+				title={canPost ? undefined : m.video_editor_export_post_unavailable()}
+				data-export-post
+				onclick={() => void submit('post')}
+			>
+				<ThemeIcon role="send" />
+				{m.video_editor_use_in_post()}
+			</Button>
+			<div class="flex">
+				<Button
+					class="flex-1 rounded-e-none"
+					variant={intent === 'post' ? 'outline' : 'default'}
+					disabled={!preflight.canExport}
+					data-export-submit
+					onclick={() => void submit('project')}
+				>
+					<ThemeIcon role="download" />
+					{m.common_export()}
+				</Button>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								class="rounded-s-none border-s border-s-[color-mix(in_oklab,currentColor_25%,transparent)] px-2"
+								variant={intent === 'post' ? 'outline' : 'default'}
+								disabled={!preflight.canExport || kind === 'frames'}
+								aria-label={m.video_editor_export_more()}
+							>
+								<ThemeIcon role="chevron-down" />
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="end" class="video-editor-theme min-w-56">
+						<DropdownMenu.Label>{m.video_editor_queue_segments()}</DropdownMenu.Label>
+						<DropdownMenu.Item
+							disabled={!hasChapters}
+							onclick={() =>
+								submitSegments(
+									rangesFromMarkers(timeline?.markers ?? [], range.startFrame, range.endFrame)
+								)}
+						>
+							{m.video_editor_queue_per_marker()}
+						</DropdownMenu.Item>
+						{#each [10, 30, 60] as seconds (seconds)}
+							<DropdownMenu.Item
+								onclick={() =>
+									submitSegments(
+										rangesFromFixedDuration(
+											range.startFrame,
+											range.endFrame,
+											Math.max(1, Math.round(seconds * fps))
+										)
+									)}
+							>
+								{m.video_editor_queue_fixed_seconds({ seconds })}
+							</DropdownMenu.Item>
+						{/each}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			</div>
+		</footer>
+	</Dialog.Content>
+</Dialog.Root>

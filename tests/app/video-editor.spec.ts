@@ -224,7 +224,7 @@ test.describe("video editor", () => {
 
     await openExportDialog(page);
     await expect(page.getByRole("dialog").getByText("MP4", { exact: true })).toBeVisible();
-    await page.getByRole("dialog").getByRole("button", { name: "Render now", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Export", exact: true }).click();
     await expect(page.getByText(`Saved ${projectName}.mp4.`)).toBeVisible({
       timeout: 60_000,
     });
@@ -245,6 +245,10 @@ test.describe("video editor", () => {
 
     await projectMenu(page).click();
     await page.getByRole("menuitem", { name: "Send to OpenPost" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Use in a post", exact: true })
+      .click();
     const openComposer = page.getByRole("button", { name: "Open composer" });
     await expect(openComposer).toBeVisible({
       timeout: 60_000,
@@ -458,7 +462,7 @@ test.describe("video editor repair", () => {
     ).toBeVisible();
     await expect(page.getByText("Save failed", { exact: false })).toHaveCount(0);
     await openExportDialog(page);
-    await page.getByRole("dialog").getByRole("button", { name: "Render now", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Export", exact: true }).click();
     await expect(
       page.getByText("Saved Text proof.mp4.", {
         exact: true,
@@ -674,7 +678,7 @@ test.describe("video editor shaders", () => {
       page.getByRole("button", { name: "Heatmap: Logo source", exact: true }),
     ).toHaveText("Dark areas");
     await openExportDialog(page);
-    await page.getByRole("dialog").getByRole("button", { name: "Render now", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Export", exact: true }).click();
     await expect(page.getByText("Saved Shader proof.mp4.", { exact: true })).toBeVisible({
       timeout: 60_000,
     });

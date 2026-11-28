@@ -19,19 +19,75 @@ export type QueueExecutionResult =
 			outputLabel: string;
 			fileSize: number;
 			result?: ExportPathReport;
+			/** Workspace Media id when the job was sent to a post. */
+			mediaId?: string;
 	  }
-	| { kind: 'directory'; savedPath: string; outputLabel: string; fileSize: number }
-	| { kind: 'external-directory'; savedPath: null; outputLabel: string; fileSize: number }
-	| { kind: 'download'; savedPath: null; outputLabel: string; fileSize: number };
+	| {
+			kind: 'directory';
+			savedPath: string;
+			outputLabel: string;
+			fileSize: number;
+	  }
+	| {
+			kind: 'external-directory';
+			savedPath: null;
+			outputLabel: string;
+			fileSize: number;
+	  }
+	| {
+			kind: 'download';
+			savedPath: null;
+			outputLabel: string;
+			fileSize: number;
+	  };
 
 export type RenderQueueExecutor = (
 	job: RenderQueueJob,
-	options: { signal: AbortSignal; onProgress: (progress: RenderExportProgress) => void }
+	options: {
+		signal: AbortSignal;
+		onProgress: (progress: RenderExportProgress) => void;
+	}
 ) => Promise<QueueExecutionResult>;
+
+/**
+ * Folders picked for image-sequence jobs in this session. A picked folder
+ * cannot be persisted, so a job restored after a reload writes a ZIP instead.
+ */
+export const sequenceDirectoryHandles = new Map<string, FileSystemDirectoryHandle>();
+
+/** Upload a finished file to Workspace Media when the job is for a post. */
+async function deliver(
+	job: RenderQueueJob,
+	artifact: RenderExportResult,
+	options: {
+		signal: AbortSignal;
+		onProgress: (progress: RenderExportProgress) => void;
+	}
+): Promise<string | undefined> {
+	if (job.destination !== 'post' || !job.workspaceId) return undefined;
+	const totalFrames = Math.max(0, job.settings.range.endFrame - job.settings.range.startFrame);
+	options.onProgress({
+		phase: 'uploading',
+		progress: 0.99,
+		framesDone: totalFrames,
+		totalFrames
+	});
+	const { sendToOpenPost } = await import('../send-to-openpost');
+	const uploaded = await sendToOpenPost({
+		workspaceId: job.workspaceId,
+		blob: artifact.blob,
+		fileName: artifact.fileName,
+		signal: options.signal
+	});
+	return uploaded.mediaId;
+}
 
 async function executeRenderJob(
 	job: RenderQueueJob,
-	options: { signal: AbortSignal; onProgress: (progress: RenderExportProgress) => void }
+	options: {
+		signal: AbortSignal;
+		onProgress: (progress: RenderExportProgress) => void;
+	}
 ): Promise<QueueExecutionResult> {
 	const { renderVideoExport, renderAudioExport, renderImageSequenceExport } =
 		await import('../media/render-execution');
@@ -54,7 +110,8 @@ async function executeRenderJob(
 			savedPath: artifact.relPath,
 			outputLabel: artifact.fileName,
 			fileSize: artifact.blob.size,
-			result: pathReport(artifact)
+			result: pathReport(artifact),
+			mediaId: await deliver(job, artifact, options)
 		};
 	}
 	if (
@@ -68,8 +125,10 @@ async function executeRenderJob(
 				: job.settings.format === 'webp-sequence'
 					? 'webp'
 					: 'jpeg';
+		const directory = sequenceDirectoryHandles.get(job.id);
 		const { result } = await renderImageSequenceExport({
 			project,
+			destination: directory ?? 'zip',
 			options: {
 				format,
 				width: job.settings.width,
@@ -139,7 +198,8 @@ async function executeRenderJob(
 		savedPath: artifact.relPath,
 		outputLabel: artifact.fileName,
 		fileSize: artifact.blob.size,
-		result: pathReport(artifact)
+		result: pathReport(artifact),
+		mediaId: await deliver(job, artifact, options)
 	};
 }
 
@@ -171,11 +231,6 @@ export class RenderQueueRunner {
 		const controller = this.#controllers.get(jobId);
 		if (controller) controller.abort();
 		else this.queue.cancel(jobId);
-	}
-
-	clearAll(): void {
-		for (const controller of this.#controllers.values()) controller.abort();
-		this.queue.clearAll();
 	}
 
 	#schedule(): void {
@@ -210,7 +265,8 @@ export class RenderQueueRunner {
 				savedPath: result.savedPath,
 				outputLabel: result.outputLabel,
 				fileSize: result.fileSize,
-				result: pathResult
+				result: pathResult,
+				mediaId: result.kind === 'artifact' ? result.mediaId : undefined
 			});
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') {
@@ -224,6 +280,7 @@ export class RenderQueueRunner {
 				this.queue.markFailed(job.id, error instanceof Error ? error.message : String(error));
 			}
 		} finally {
+			sequenceDirectoryHandles.delete(job.id);
 			this.#controllers.delete(job.id);
 			this.#running = false;
 			this.#schedule();

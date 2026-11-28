@@ -1,7 +1,7 @@
 /*
  * The editor shell controller: composes layout, dialogs, media import, clip
  * tasks and Motion navigation for one open editor route, owns project-level
- * operations (save, history, send to OpenPost, sequences) and presents
+ * operations (save, history, sequences) and presents
  * command results. Components read it from context.
  */
 import { getContext, setContext, tick } from 'svelte';
@@ -70,7 +70,6 @@ export class EditorShell {
 	colorGradeScope = $state<'clip' | 'sequence'>('clip');
 	editInspectorTab = $state<EditInspectorTab>('properties');
 	textVoiceRequest = $state<TextVoiceRequest | null>(null);
-	sending = $state(false);
 	#tabSelectionMemory = new Map<string, string[]>();
 	#lastTabSelectionKey = tabSelectionKey(sequenceStore.activeSequenceId);
 
@@ -299,7 +298,8 @@ export class EditorShell {
 		}
 	}
 
-	#composerMediaHref(workspaceId: string, mediaId: string): string {
+	/** The Composer, opened with an exported Workspace Media item attached. */
+	composerMediaHref(workspaceId: string, mediaId: string): string {
 		const query = new URLSearchParams({
 			workspace_id: workspaceId,
 			media_id: mediaId
@@ -309,54 +309,6 @@ export class EditorShell {
 			? `/publications/${encodeURIComponent(returnPublicationId)}`
 			: '/';
 		return resolveAppPath(`${path}?${query}`);
-	}
-
-	async sendToOpenPost(): Promise<void> {
-		const workspaceId = this.env.workspaceId;
-		if (!workspaceId || !this.env.project) return;
-		this.sending = true;
-		const taskId = mediaTaskId('send-to-openpost', this.env.project.id);
-		const revision = mediaTasks.start({
-			id: taskId,
-			kind: 'send-to-openpost',
-			label: this.env.project.name
-		});
-		try {
-			editorSession.pausePlayback();
-			await editorSession.saveNow();
-			const project = this.buildRenderProject();
-			if (!project) return;
-			const [{ renderVideoExport }, { sendToOpenPost }] = await Promise.all([
-				import('../media/render-execution'),
-				import('../send-to-openpost')
-			]);
-			const result = await renderVideoExport(project, {
-				format: 'mp4',
-				codec: 'avc',
-				width: project.metadata.width,
-				height: project.metadata.height,
-				subtitleMode: 'burn'
-			});
-			const uploaded = await sendToOpenPost({
-				workspaceId,
-				blob: result.blob,
-				fileName: result.fileName
-			});
-			const composerHref = this.#composerMediaHref(workspaceId, uploaded.mediaId);
-			showToast(m.video_editor_sent(), 'success', {
-				actionLabel: m.video_editor_open_composer(),
-				onAction: () => void goto(composerHref)
-			});
-		} catch (err) {
-			if (!isAbortError(err))
-				this.#reportFailure(
-					m.video_editor_task_sending(),
-					toUserMessage(err, m.video_editor_send_failed())
-				);
-		} finally {
-			mediaTasks.finish(taskId, revision);
-			this.sending = false;
-		}
 	}
 
 	createSequenceColorGrade = (): string | null => {

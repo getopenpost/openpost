@@ -10,7 +10,7 @@
 	import * as Popover from '$lib/components/ui/popover';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import { ControlRow, SegmentedRow } from '$lib/components/editor-density';
-	import SliderTrack from '$lib/components/editor-density/slider-track.svelte';
+	import Slider from '$lib/components/editor-density/slider.svelte';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { editorCommands } from '../../commands/registry';
 	import { editorSession } from '../../editor.svelte';
@@ -46,8 +46,11 @@
 	let pauseMode = $state<'shorten' | 'remove'>('shorten');
 	let applying = $state(false);
 
+	// The slider previews a drag here and saves the setting once on release.
+	let sensitivityDraft = $state<number | null>(null);
 	const sensitivityIndex = $derived(
-		Math.max(0, CLEANUP_SENSITIVITIES.indexOf(editorSettings.speechCleanupSensitivity))
+		sensitivityDraft ??
+			Math.max(0, CLEANUP_SENSITIVITIES.indexOf(editorSettings.speechCleanupSensitivity))
 	);
 	const pauseKeep = $derived(pauseMode === 'shorten' ? SHORTENED_PAUSE_SECONDS : 0);
 
@@ -182,7 +185,7 @@
 		</Sheet.Header>
 		<div class="shrink-0 border-b border-[var(--video-editor-border)] px-3 py-2">
 			<ControlRow label={m.video_editor_speech_sensitivity()} affordances={false}>
-				<SliderTrack
+				<Slider
 					class="min-w-0 flex-1"
 					label={m.video_editor_speech_sensitivity()}
 					value={sensitivityIndex}
@@ -190,11 +193,15 @@
 					max={CLEANUP_SENSITIVITIES.length - 1}
 					step={1}
 					valueText={sensitivityLabel(CLEANUP_SENSITIVITIES[sensitivityIndex]!)}
-					onValueCommit={(value) =>
+					oninput={(value) => (sensitivityDraft = value)}
+					oncancel={() => (sensitivityDraft = null)}
+					oncommit={(value) => {
+						sensitivityDraft = null;
 						editorSettings.set(
 							'speechCleanupSensitivity',
 							CLEANUP_SENSITIVITIES[Math.round(value)] ?? 'balanced'
-						)}
+						);
+					}}
 				/>
 				<span class="w-20 shrink-0 truncate text-end text-xs text-[var(--video-editor-muted)]"
 					>{sensitivityLabel(CLEANUP_SENSITIVITIES[sensitivityIndex]!)}</span

@@ -53,7 +53,7 @@
 	import PreviewPlayer from '$lib/video-editor/components/preview-player.svelte';
 	import TransportBar from '$lib/video-editor/components/transport-bar.svelte';
 	import TimelinePanel from '$lib/video-editor/components/timeline-panel.svelte';
-	import SequenceTabs from '$lib/video-editor/components/sequence-tabs.svelte';
+	import SequenceSwitcher from '$lib/video-editor/components/sequence-switcher.svelte';
 
 	const projectId = $derived(page.params.id ?? '');
 	const cloudStorage = $derived(page.url.searchParams.get('storage') === 'cloud');
@@ -355,9 +355,6 @@
 											{#await import('$lib/video-editor/components/source-monitor.svelte') then { default: SourceMonitor }}
 												<SourceMonitor
 													mediaId={layout.sourceMediaId}
-													preferredTrackId={editorSelection.itemId
-														? timelineStore.itemById.get(editorSelection.itemId)?.trackId
-														: undefined}
 													onclose={() => layout.closeSourceMonitor()}
 													onedit={shell.scheduleAutosave}
 													oninserted={(itemIds) => editorSelection.selectItems(itemIds)}
@@ -538,8 +535,13 @@
 								onresize={(value) => layout.resizeTimeline(value)}
 								oncommit={(value) => layout.persistTimeline(value)}
 							/>
-							{#if activeWorkspace === 'edit'}
-								<SequenceTabs onswitch={shell.syncTabSelection} onedit={shell.scheduleAutosave} />
+							{#if activeWorkspace === 'edit' && sequenceStore.activeSequence?.editorKind === 'composite-2d'}
+								<!-- The Edit timeline carries the switcher in its toolbar. -->
+								<div
+									class="flex h-9 shrink-0 items-center border-b border-[var(--video-editor-border)] px-2"
+								>
+									<SequenceSwitcher />
+								</div>
 							{/if}
 							<div class="flex min-h-0 flex-1 flex-col">
 								{#key sequenceStore.activeTimelineKey}

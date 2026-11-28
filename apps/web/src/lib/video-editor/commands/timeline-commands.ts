@@ -51,6 +51,7 @@ import { conformReversePreview } from '../media/reverse-conform-service';
 import { mediaPool } from '../media/pool.svelte';
 import { videoLibrary } from '../library/library-store.svelte';
 import { shortcutCommandLabels as labels } from './shortcut-labels';
+import { timelineToolCommands } from './track-commands';
 import { commandFailure, defineEditorCommand, type EditorCommandContext } from './types';
 
 const ids = z.array(z.string().min(1));
@@ -142,25 +143,44 @@ const shuttlePauseCommand = defineEditorCommand({
 function playheadCommand(
 	id: string,
 	shortcut: 'PREVIOUS_FRAME' | 'NEXT_FRAME' | 'GO_TO_START' | 'GO_TO_END',
-	target: () => number
+	target: (ctx: EditorCommandContext) => number,
+	keys?: readonly string[]
 ) {
 	return defineEditorCommand({
 		id,
 		label: labels[shortcut],
 		scope: 'preview',
 		shortcuts: [shortcut],
+		keys,
+		repeat: true,
 		args: noArgs,
-		enabled: () => sourceOwnsPlayback(),
-		run: () => {
-			setCurrentFrame(target());
+		enabled: (ctx) => {
+			// Shift+Arrow nudges selected visuals while the preview has focus.
+			if (ctx.key && previewHasFocus(ctx)) return m.video_editor_command_reason_unavailable();
+			return sourceOwnsPlayback();
+		},
+		run: (ctx) => {
+			setCurrentFrame(Math.max(0, target(ctx)));
 			return { ok: true };
 		}
 	});
 }
 
+function previewHasFocus(ctx: EditorCommandContext): boolean {
+	const target = ctx.event?.target;
+	return target instanceof Element && target.closest('[data-editor-protected="preview"]') !== null;
+}
+
+/** Left and Right step one frame, ten with Shift. */
+function frameStep(ctx: EditorCommandContext, direction: -1 | 1): number {
+	return timelineStore.currentFrame + direction * (ctx.key ? 10 : 1);
+}
+
 const playheadCommands = [
-	playheadCommand('playhead.previousFrame', 'PREVIOUS_FRAME', () => timelineStore.currentFrame - 1),
-	playheadCommand('playhead.nextFrame', 'NEXT_FRAME', () => timelineStore.currentFrame + 1),
+	playheadCommand('playhead.previousFrame', 'PREVIOUS_FRAME', (ctx) => frameStep(ctx, -1), [
+		'shift+left'
+	]),
+	playheadCommand('playhead.nextFrame', 'NEXT_FRAME', (ctx) => frameStep(ctx, 1), ['shift+right']),
 	playheadCommand('playhead.start', 'GO_TO_START', () => 0),
 	playheadCommand('playhead.end', 'GO_TO_END', () => timelineStore.maxItemEndFrame)
 ];
@@ -479,12 +499,10 @@ const pasteClipsCommand = defineEditorCommand({
 	}),
 	enabled: () => itemClipboardStore.hasItems || m.video_editor_command_reason_clipboard_empty(),
 	run: (ctx, args) => {
-		const selectedTrack = editorSelection.itemId
-			? (timelineStore.itemById.get(editorSelection.itemId)?.trackId ?? null)
-			: null;
+		// Without a track, the placement rule starts from the targeted track.
 		const result = pasteTimelineItems({
 			frame: args.frame ?? timelineStore.currentFrame,
-			trackId: args.trackId ?? selectedTrack
+			trackId: args.trackId ?? null
 		});
 		if (!result.ok)
 			return commandFailure(result.code, m.video_editor_command_reason_clipboard_empty(), {
@@ -862,5 +880,6 @@ export const timelineCommands = [
 	setClipSpeedCommand,
 	transformItemCommand,
 	setClipGainCommand,
-	setClipFadesCommand
+	setClipFadesCommand,
+	...timelineToolCommands
 ];

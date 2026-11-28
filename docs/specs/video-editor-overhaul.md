@@ -32,7 +32,7 @@ The owner wants one fast, calm editor that a solo founder can use without being 
 
 - **Header.** Back, project title (opens the project menu: rename, project settings, version history, duplicate, export project file, send to OpenPost, keyboard shortcuts `?`, editor settings, feedback), one status chip (save state, background tasks with progress, agent presence only when an agent is attached), Undo, Redo, Export. No other header buttons. The 22-row "More actions" menu goes away.
 - **Pages.** Edit is the editor. The Color page opens from the inspector ("Open color page"), the project menu or Alt+2, and returns with Esc or "Back to edit". The Motion workspace is removed as a page: compositions open as nested sequence tabs in the Edit timeline, edited with the same tracks and the shared keyframe editor.
-- **Rail.** Media, Text, Captions, Effects (Effects and Transitions as two tabs), Elements (one scrolling gallery with section chips: Shapes, Backgrounds, Stickers, Animations, Timers). The Assistant sits at the bottom. Library is not a destination; favourites and saved items appear as a filter and a section inside each gallery. Clicking the active rail item collapses the panel.
+- **Rail.** Media, Text, Speech, Effects (Effects and Transitions as two tabs), Elements (one scrolling gallery with section chips: Shapes, Backgrounds, Stickers, Animations, Timers). The Assistant sits at the bottom. Library is not a destination; favourites and saved items appear as a filter and a section inside each gallery. Clicking the active rail item collapses the panel.
 - **Sizing.** Side panels and timeline height are stored as fractions per width bucket (`<1366`, `1366-1919`, `>=1920`) with min and max pixel bounds. At 1280x800 the preview stays at least 40% of the window width. Nothing in the header, transport or timeline toolbar hides behind an overflow menu at 1280 wide or more.
 - **New projects** start with V1 and A1. V1 is the bottom video track, numbers grow upward for video and downward for audio, as in every NLE.
 
@@ -52,7 +52,7 @@ All editor surfaces use these. Build them in `apps/web/src/lib/components/editor
 ## Inspector
 
 - Header: type icon, editable name, visibility toggle, overflow (copy attributes, paste attributes, reset all, save as style, delete).
-- Tabs only where they answer a different question: **Edit** (default), **Animate**, **Captions** (speech media only). Effects is a section inside Edit, not a tab.
+- Two tabs: **Edit** (default) and **Animate**. Effects is a section inside Edit. Speech work happens in the Speech panel, not the inspector.
 - One `inspectorSections(item, selection)` manifest returns ordered sections with tier `essential | more | advanced`. Essentials are open, More collapsed with a summary, Advanced is one drawer. The agent `item_inspect` operation reads the same manifest.
 - Multi-selection writes every compatible item and shows "Showing settings shared by N clips". Values that differ show "Mixed".
 - **Enhance voice:** one switch plus Strength on speech audio. It applies the voice EQ preset, compressor, noise reduction and loudness normalization (-14 LUFS integrated, -1 dBTP limiter). The detailed EQ and effects stay under More.
@@ -124,7 +124,18 @@ Deleted: the route, Quick Cut's waveform, timeline viewport, segment list, trans
 
 ## Speech
 
-One speech workflow on clips with speech: transcribe, edit by text, clean up (fillers, pauses, retakes), caption. The Captions rail panel owns the transcript, cleanup entry and caption styles; the inspector's Captions tab shows the selected clip's part. "Clean up recording" leaves the header. Cleanup review follows Descript: each suggestion can be removed or ignored, removed words stay restorable inline, and one summary shows the time saved.
+One **Speech** rail panel replaces Captions (Descript's script view and Premiere's Text panel are the references):
+
+- Header: title, scope switch (This clip / Whole timeline), and a menu (transcribe again, model and language, import SRT/VTT, export SRT/VTT, copy text).
+- Empty state: "Transcribe" (primary), one line with the real download size the first time only ("Downloads 80 MB once. Media stays on this device."), and "Import SRT/VTT".
+- A coverage notice appears only when speech has no text ("18 s of speech has no text"), with a retry on a larger model. Transcription never reports success with missing coverage.
+- Cleanup chips under the header: Fillers N, Pauses N, Repeats N. Each chip highlights its candidates inline in the script and has Remove (one undoable edit, toast "Removed 7.4 s · Undo"). Pauses come from audio signal intersected with transcript gaps, never transcript gaps alone. "Shorten pauses to 0.3 s" is the default instead of removing pauses outright. A Review sheet groups suggestions with one sensitivity slider.
+- Script body: paragraphs per speaker turn or long pause, timestamps in the gutter, virtualized. Click a word to seek; select to get Delete (shows duration), Correct, Add as text, Copy. Deleted words stay visible struck through and can be restored.
+- Captions section at the bottom: On/Off, style preset gallery (default chosen by canvas aspect, with vertical presets clear of TikTok and Reels UI), words per line, karaoke highlight. A safe-area overlay is available in the preview. The caption layer derives from the transcript unless detached; selecting it shows the same style controls in the inspector.
+
+The transcript belongs to source clips (mapped through trims), not to caption items, so deleting captions never loses text editing. The header "Clean up recording" button and the inspector Transcript tab are removed. Agents get the same operations.
+
+**AI placement:** AI is a way of doing a task, not a destination. Speech features live in the Speech panel. Scene detection, scene descriptions and semantic search live in Media > Scenes with one Analyze action. Clip context menu > Enhance holds Clean voice, Remove background noise, Split at scene changes, Upscale and Smooth motion. Music clips get Detect beats, Cut on beats and Sync clips to beats. Voice and music generation live in one Generate entry (Media panel). Editor settings > Models is the only list of downloaded models (one manifest, real sizes, Remove, total). Every AI action uses the same grammar: a one-line size and consent note before the first download, progress in the status chip with Cancel, failures inline with Retry, no engine or quantization jargon. Whisper Tiny is not offered (coverage too poor).
 
 ## Agents
 
@@ -149,7 +160,7 @@ Svelte rules: `$state.raw` for collections replaced wholesale (timeline items, t
 
 ## Prune list
 
-Removed: FreeCut project compatibility; stale on-device assistant (Gemma) code; the main-thread histogram scene detector and its menu choice; CSS "Basic" effects (migrated to their GPU equivalents); expressions; property links; live behaviours and Bake; "Retime 0.9x"; the easings.dev catalogue and the second bezier preset list (replaced by the 12 named curves); redundant transitions (9 iris variants collapse into Iris with a shape option; the browser shows about 12 curated transitions with "Show all"); the Motion workspace page (compositions open as nested sequences); voices that imitate real people; unused strings; dead symbols.
+Removed: FreeCut project compatibility; stale on-device assistant (Gemma) code; the main-thread histogram scene detector and its menu choice; CSS "Basic" effects (migrated to their GPU equivalents); expressions; property links; live behaviours and Bake; "Retime 0.9x"; the easings.dev catalogue and the second bezier preset list (replaced by the 12 named curves); redundant transitions (9 iris variants collapse into Iris with a shape option; the browser shows about 12 curated transitions with "Show all"); the Motion workspace page (compositions open as nested sequences); voices that imitate real people; the MOSS voice engine (Kokoro and Supertonic remain); Anime4K "Animation" and "3D render" upscale variants; the AI scene captions subtitle layer (scene descriptions stay for search); the duplicate model download, cache and progress implementations (one manifest and one job queue); unused strings; dead symbols.
 
 Kept and improved: motion presets, text motion, template fields, scene search, transcription, captions, cleanup, beat sync, local voice and music generation, upscale and frame interpolation (moved into the media card's "Enhance" menu), stickers, Lottie (fix blank thumbnails), stock, timers.
 

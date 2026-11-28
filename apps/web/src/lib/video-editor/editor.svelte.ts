@@ -366,6 +366,21 @@ class EditorSession {
 		this.scheduleAutosave();
 	}
 
+	/** Splits and trims snap to source keyframes in this project; the Quick trim preset turns it on. */
+	get snapCutsToKeyframes(): boolean {
+		return this.projectState?.snapCutsToKeyframes === true;
+	}
+
+	setSnapCutsToKeyframes(enabled: boolean): void {
+		if (!this.projectState || this.snapCutsToKeyframes === enabled) return;
+		this.projectState = {
+			...this.projectState,
+			snapCutsToKeyframes: enabled || undefined
+		};
+		this.projectDirty = true;
+		this.scheduleAutosave();
+	}
+
 	renameProject(name: string): void {
 		if (!this.projectState || this.projectState.name === name) return;
 		this.projectState = { ...this.projectState, name };

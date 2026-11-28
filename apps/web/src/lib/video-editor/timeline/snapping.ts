@@ -18,7 +18,13 @@ export const BASE_SNAP_THRESHOLD_PIXELS = 8;
 export const MAX_SNAP_THRESHOLD_PIXELS = 12;
 export const MAX_SNAP_THRESHOLD_FRAMES = 120;
 
-export type SnapTargetType = 'grid' | 'item-start' | 'item-end' | 'playhead' | 'marker';
+export type SnapTargetType =
+	| 'grid'
+	| 'item-start'
+	| 'item-end'
+	| 'playhead'
+	| 'marker'
+	| 'keyframe';
 
 export interface SnapTarget {
 	frame: number;
@@ -66,6 +72,8 @@ export function generateGridSnapPoints(
 
 function targetPriority(target: SnapTarget): number {
 	switch (target.type) {
+		case 'keyframe':
+			return 5;
 		case 'item-start':
 		case 'item-end':
 			return 4;

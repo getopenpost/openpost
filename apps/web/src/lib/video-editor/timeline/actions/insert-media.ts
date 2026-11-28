@@ -87,6 +87,63 @@ function targetTrack(
 	return open ?? newTrack(kind, kind === 'video' ? 'Overlay' : 'Audio');
 }
 
+/** A timeline clip that plays `media` from its start, fitted inside the canvas. */
+export function mediaClipItem(
+	media: MediaMetadata,
+	options: {
+		trackId: string;
+		from: number;
+		durationInFrames: number;
+		fps: number;
+		canvas: { width: number; height: number };
+		label?: string;
+	}
+): TimelineItem {
+	const { fps, canvas, durationInFrames } = options;
+	const type = itemKind(media);
+	const sourceWidth = media.width || canvas.width;
+	const sourceHeight = media.height || canvas.height;
+	const canvasShare = media.tags.includes('sticker') ? 0.32 : 1;
+	const fitScale = Math.min(
+		(canvas.width * canvasShare) / sourceWidth,
+		(canvas.height * canvasShare) / sourceHeight
+	);
+	const sourceFps = media.fps > 0 ? media.fps : fps;
+	const sourceDuration = Math.max(
+		1,
+		Math.round(Math.max(media.duration, 1 / sourceFps) * sourceFps)
+	);
+	return {
+		id: crypto.randomUUID(),
+		trackId: options.trackId,
+		from: options.from,
+		durationInFrames,
+		label: options.label ?? media.fileName,
+		type,
+		mediaId: media.id,
+		sourceStart: 0,
+		sourceEnd: type === 'image' ? undefined : sourceDuration,
+		sourceDuration: type === 'image' ? durationInFrames : sourceDuration,
+		sourceFps: type === 'image' ? undefined : sourceFps,
+		sourceWidth: type === 'audio' ? undefined : sourceWidth,
+		sourceHeight: type === 'audio' ? undefined : sourceHeight,
+		transform:
+			type === 'audio'
+				? undefined
+				: {
+						x: 0,
+						y: 0,
+						width: Math.round(sourceWidth * fitScale),
+						height: Math.round(sourceHeight * fitScale),
+						rotation: 0
+					},
+		lottieTotalFrames: type === 'lottie' ? (media.lottieTotalFrames ?? 1) : undefined,
+		lottieFrameRate: type === 'lottie' ? media.fps || 30 : undefined,
+		lottieLoop: type === 'lottie' ? true : undefined,
+		lottieMarkers: type === 'lottie' ? media.lottieMarkers : undefined
+	};
+}
+
 /** Insert media at an exact timeline frame as one undoable item and optional track creation. */
 export function insertMediaAtFrame(
 	media: MediaMetadata,
@@ -125,48 +182,16 @@ export function insertMediaAtFrame(
 			sequenceStore.activeSequence?.width ?? editorSession.project?.metadata.width ?? 1920;
 		const canvasHeight =
 			sequenceStore.activeSequence?.height ?? editorSession.project?.metadata.height ?? 1080;
-		const sourceWidth = media.width || canvasWidth;
-		const sourceHeight = media.height || canvasHeight;
-		const canvasShare = media.tags.includes('sticker') ? 0.32 : 1;
-		const fitScale = Math.min(
-			(canvasWidth * canvasShare) / sourceWidth,
-			(canvasHeight * canvasShare) / sourceHeight
-		);
-		const sourceFps = media.fps > 0 ? media.fps : fps;
-		const sourceDuration = Math.max(
-			1,
-			Math.round(Math.max(media.duration, 1 / sourceFps) * sourceFps)
-		);
-		const id = crypto.randomUUID();
-		timelineStore._addItem({
-			id,
+		const item = mediaClipItem(media, {
 			trackId: track.id,
 			from,
 			durationInFrames,
-			label: options.label ?? media.fileName,
-			type,
-			mediaId: media.id,
-			sourceStart: 0,
-			sourceEnd: type === 'image' ? undefined : sourceDuration,
-			sourceDuration: type === 'image' ? durationInFrames : sourceDuration,
-			sourceFps: type === 'image' ? undefined : sourceFps,
-			sourceWidth: type === 'audio' ? undefined : sourceWidth,
-			sourceHeight: type === 'audio' ? undefined : sourceHeight,
-			transform:
-				type === 'audio'
-					? undefined
-					: {
-							x: 0,
-							y: 0,
-							width: Math.round(sourceWidth * fitScale),
-							height: Math.round(sourceHeight * fitScale),
-							rotation: 0
-						},
-			lottieTotalFrames: type === 'lottie' ? (media.lottieTotalFrames ?? 1) : undefined,
-			lottieFrameRate: type === 'lottie' ? media.fps || 30 : undefined,
-			lottieLoop: type === 'lottie' ? true : undefined,
-			lottieMarkers: type === 'lottie' ? media.lottieMarkers : undefined
+			fps,
+			canvas: { width: canvasWidth, height: canvasHeight },
+			label: options.label
 		});
+		timelineStore._addItem(item);
+		const id = item.id;
 		return id;
 	});
 }

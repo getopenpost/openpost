@@ -244,6 +244,22 @@
 		{m.video_editor_trim_end_playhead()}
 	</ContextMenu.Item>
 {/if}
+{#if primaryItem}
+	<ContextMenu.Item
+		disabled={!itemsAllEditable}
+		data-clip-toggle-disabled
+		onclick={() =>
+			run('clip.toggleDisabled', {
+				itemIds: items.map((item) => item.id),
+				disabled: primaryItem?.disabled !== true
+			})}
+	>
+		{primaryItem.disabled ? m.video_editor_clip_enable() : m.video_editor_clip_disable()}
+		<ContextMenu.Shortcut
+			>{formatShortcutBinding(keyboardShortcuts.bindings.TOGGLE_CLIP_ENABLED)}</ContextMenu.Shortcut
+		>
+	</ContextMenu.Item>
+{/if}
 {#if hasEditTools}
 	<ContextMenu.Sub>
 		<ContextMenu.SubTrigger>{m.video_editor_tools()}</ContextMenu.SubTrigger>

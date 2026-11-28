@@ -266,7 +266,7 @@ describe('project migration registry', () => {
 				x: { frames: [0, 30], values: [0, 300], easings: ['linear', 'linear'] }
 			}
 		});
-		const legacy: Record<'follower' | 'swaying', Partial<LegacyLiveMotionItem>> = {
+		const legacy = {
 			follower: {
 				propertyLinks: [
 					{
@@ -296,7 +296,7 @@ describe('project migration registry', () => {
 					}
 				]
 			}
-		};
+		} satisfies Record<'follower' | 'swaying', Partial<LegacyLiveMotionItem>>;
 		project.timeline!.items = [
 			leader,
 			shape('follower', legacy.follower),
@@ -326,10 +326,10 @@ describe('project migration registry', () => {
 		]);
 		// Sway: 4 degrees * amplitude * sin(2 pi * frequency * time).
 		for (const frame of [7, 20, 33]) {
-			expect(at('swaying', frame).rotation).toBeCloseTo(
-				4 * Math.sin(2 * Math.PI * 0.5 * (frame / fps)),
-				2
-			);
+			// Within the bake's 0.05 degree tolerance.
+			expect(
+				Math.abs(at('swaying', frame).rotation! - 4 * Math.sin(2 * Math.PI * 0.5 * (frame / fps)))
+			).toBeLessThanOrEqual(0.05);
 		}
 	});
 });

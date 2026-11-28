@@ -116,6 +116,8 @@
 	import { TimelineMarkerControls } from './timeline-markers.svelte';
 	import { TimelineAudioVolume } from './timeline-audio-volume.svelte';
 	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+	import { keyframeFramesForItem } from '$lib/video-editor/timeline/actions/keyframe-cuts';
+	import TimelineKeyframeTicks from './timeline-keyframe-ticks.svelte';
 	import { createTimelineAudioSkimController } from '$lib/video-editor/audio/audio-skim-controller.svelte';
 	import { previewPlaybackSettings } from '$lib/video-editor/preview/playback-settings.svelte';
 	import {
@@ -652,6 +654,15 @@
 	const sortedMarkers = $derived(
 		timelineStore.markers.toSorted((left, right) => left.frame - right.frame)
 	);
+	const cutListFormats = $derived([
+		['csv-timecode', m.video_editor_cut_list_format_csv_timecode()],
+		['csv-seconds', m.video_editor_cut_list_format_csv_seconds()],
+		['tsv-timecode', m.video_editor_cut_list_format_tsv()],
+		['chapters', m.video_editor_cut_list_format_chapters()],
+		['srt', m.video_editor_cut_list_format_srt()]
+	] as const);
+	/** Keyframe ticks need about 40 px per second before they read as marks, not texture. */
+	const showKeyframeTicks = $derived(editorSession.snapCutsToKeyframes && pxPerFrame * fps >= 40);
 	const DRAG_THRESHOLD_PIXELS = 5;
 	const EMPTY_TIMELINE_ITEM_RANGE_INDEX = buildTimelineItemRangeIndex([]);
 	const timelineWidth = $derived(
@@ -1513,7 +1524,7 @@
 	}
 
 	function snapTargetsFor(ids: string[]): SnapTarget[] {
-		return buildSnapTargets({
+		const targets = buildSnapTargets({
 			items: timelineStore.items,
 			tracks: timelineStore.tracks,
 			transitions: transitionsStore.list,
@@ -1524,6 +1535,21 @@
 			zoomLevel: zoom,
 			excludeItemIds: ids
 		});
+		if (!editorSession.snapCutsToKeyframes) return targets;
+		// Edges of the dragged clips snap to their own source keyframes.
+		return [
+			...targets,
+			...ids.flatMap((id) => {
+				const item = timelineStore.itemById.get(id);
+				return item?.mediaId
+					? keyframeFramesForItem(item, mediaPool.get(item.mediaId), fps).map((frame) => ({
+							frame,
+							type: 'keyframe' as const,
+							itemId: id
+						}))
+					: [];
+			})
+		];
 	}
 
 	function findRollingNeighbor(item: TimelineItem, kind: TimelineDragKind): TimelineItem | null {
@@ -3346,6 +3372,41 @@
 					>
 						{m.video_editor_linked_selection_enable()}
 					</DropdownMenu.CheckboxItem>
+					<DropdownMenu.CheckboxItem
+						checked={editorSession.snapCutsToKeyframes}
+						onCheckedChange={() => void editorCommands.invoke('snapping.toggleKeyframeCuts')}
+					>
+						{m.video_editor_snap_cuts_command()}
+					</DropdownMenu.CheckboxItem>
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item
+						disabled={timelineStore.inPoint === null || timelineStore.outPoint === null}
+						onclick={() => void editorCommands.invoke('range.extract')}
+					>
+						{m.video_editor_shortcuts_command_extract()}
+						<DropdownMenu.Shortcut
+							>{formatShortcutBinding(
+								keyboardShortcuts.bindings.EXTRACT_IN_OUT
+							)}</DropdownMenu.Shortcut
+						>
+					</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={() => void editorCommands.invoke('cutList.import')}>
+						{m.video_editor_cut_list_import()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Sub>
+						<DropdownMenu.SubTrigger disabled={timelineStore.items.length === 0}>
+							{m.video_editor_cut_list_export()}
+						</DropdownMenu.SubTrigger>
+						<DropdownMenu.SubContent class="video-editor-theme w-52">
+							{#each cutListFormats as [format, label] (format)}
+								<DropdownMenu.Item
+									onclick={() => void editorCommands.invoke('cutList.export', { format })}
+								>
+									{label}
+								</DropdownMenu.Item>
+							{/each}
+						</DropdownMenu.SubContent>
+					</DropdownMenu.Sub>
 					<DropdownMenu.Separator />
 					{#each [['razor', m.video_editor_shortcuts_command_razor_tool()], ['slip', m.video_editor_slip()], ['slide', m.video_editor_slide()], ['rate-stretch', m.video_editor_rate_stretch()], ['track-push', m.video_editor_track_push()]] as tool}
 						<DropdownMenu.CheckboxItem
@@ -4019,9 +4080,12 @@
 											<div
 												class="group/timeline-item @container absolute top-1 h-[calc(100%-8px)] touch-none rounded-sm border text-start {itemSelected
 													? 'border-[var(--video-editor-accent)] ring-1 ring-[var(--video-editor-accent)]'
-													: 'border-transparent'} {resolvedTrack.locked ? 'opacity-75' : ''}"
+													: 'border-transparent'} {resolvedTrack.locked
+													? 'opacity-75'
+													: ''} {item.disabled ? 'opacity-40 saturate-0' : ''}"
 												style={clipStyle(displayItem)}
 												data-timeline-item-id={item.id}
+												data-clip-disabled={item.disabled ? '' : undefined}
 												data-editor-shortcuts-enabled
 												use:observeTimelineItem={item.id}
 												ondragenter={(event) => drops.previewCatalogDrop(event, item.id)}
@@ -4038,6 +4102,9 @@
 														data-transition-drop-preview
 														data-transition-edge={drops.transitionDropPreview.edge}
 													></div>
+												{/if}
+												{#if showKeyframeTicks && item.type === 'video'}
+													<TimelineKeyframeTicks item={displayItem} {fps} {pxPerFrame} />
 												{/if}
 												{#if drops.effectDropTargetIds.includes(item.id)}
 													<div

@@ -107,6 +107,7 @@
 		onsequenceopen = () => undefined,
 		onsourceopen = () => undefined,
 		onextractsubtitles = () => undefined,
+		onfindclips,
 		onimport,
 		onrecord = undefined,
 		onstock = undefined,
@@ -122,6 +123,8 @@
 		onsequenceopen?: () => void;
 		onsourceopen?: (mediaId: string) => void;
 		onextractsubtitles?: (media: MediaMetadata) => void;
+		/** Opens "Find clips…" for a video or audio item. */
+		onfindclips?: (media: MediaMetadata) => void;
 		onimport?: () => void;
 		onrecord?: () => void;
 		onstock?: () => void;
@@ -1682,6 +1685,16 @@
 															{m.video_editor_source_transcript_delete()}
 														</DropdownMenu.Item>
 													{/if}
+												{/if}
+												{#if onfindclips && canTranscribeSource(entry.media)}
+													<DropdownMenu.Item
+														disabled={Boolean(issue)}
+														data-find-clips-action
+														onclick={() => onfindclips(entry.media)}
+													>
+														<ThemeIcon role="sparkles" class="size-4" />
+														{m.video_editor_find_clips_action()}
+													</DropdownMenu.Item>
 												{/if}
 												{#if canExtractEmbeddedSubtitles(entry.media)}
 													<DropdownMenu.Item

@@ -430,6 +430,7 @@
 						onsequenceopen={shell.syncTabSelection}
 						onsourceopen={(mediaId) => layout.openSourceMonitor(mediaId)}
 						onextractsubtitles={(media) => shell.dialogs.openEmbeddedSubtitles(media)}
+						onfindclips={(media) => shell.dialogs.openFindClips(media)}
 						onimport={() => shell.run('media.import')}
 						onrecord={() => shell.run('media.record')}
 						importProjectAsset={importAsset}

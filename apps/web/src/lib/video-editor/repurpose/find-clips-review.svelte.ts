@@ -15,21 +15,44 @@ import {
 import {
 	repurposeSourceKey,
 	repurposeSourceSnapshot,
-	validateRepurposeCandidates
-} from './repurpose-source';
-import {
-	createRepurposeProjects,
-	type RepurposeProjectResult,
-	type RepurposeCreationProgress
-} from './repurpose-projects';
-import type { QuickCutSource } from './types';
+	validateRepurposeCandidates,
+	type FindClipsSource
+} from './find-clips-source';
 
-export interface RepurposeReviewContext {
+export interface FindClipsChoice {
+	id: string;
+	title: string;
+	start: number;
+	end: number;
+}
+
+export interface FindClipsCreation {
+	completed: number;
+	total: number;
+	fraction?: number;
+}
+
+/** What an accepted clip became: a sequence in this project or a separate project. */
+export interface FindClipsResult {
+	candidateId: string;
+	kind: 'sequence' | 'project';
+	id: string;
+	name: string;
+}
+
+export interface FindClipsContext {
 	actorId: string;
 	workspaceId: string;
 	projectId: string;
-	source: QuickCutSource;
+	source: FindClipsSource;
 	storage: 'cloud' | 'local';
+	/** Turn accepted clips into sequences or projects, reporting each one as it is made. */
+	create: (input: {
+		choices: FindClipsChoice[];
+		signal: AbortSignal;
+		onProgress: (progress: FindClipsCreation) => void;
+		onCreated: (result: FindClipsResult) => void;
+	}) => Promise<void>;
 }
 export interface ReviewedClip extends RepurposeCandidate {
 	selected: boolean;
@@ -53,31 +76,30 @@ const receiptSchema = z.object({
 		.array(
 			z.object({
 				candidateId: z.string().min(1).max(128),
-				projectId: z.string().uuid(),
-				name: z.string().max(100),
-				storage: z.enum(['cloud', 'local'])
+				kind: z.enum(['sequence', 'project']),
+				id: z.string().min(1).max(128),
+				name: z.string().max(100)
 			})
 		)
 		.max(3)
 		.default([])
 });
 
-export function createRepurposeReview(getContext: () => RepurposeReviewContext) {
+export function createFindClipsReview(getContext: () => FindClipsContext) {
 	let result = $state<RepurposeSuggestions | null>(null);
 	let candidates = $state<ReviewedClip[]>([]);
 	let snapshot = $state<RepurposeRequest['source'] | null>(null);
 	let busy = $state(false);
 	let creating = $state(false);
-	let creationProgress = $state<RepurposeCreationProgress | null>(null);
+	let creationProgress = $state<FindClipsCreation | null>(null);
 	let error = $state('');
-	let warning = $state('');
 	let stale = $state(false);
-	let created = $state<RepurposeProjectResult[]>([]);
+	let created = $state<FindClipsResult[]>([]);
 	let request: AbortController | null = null;
 	let lifetime = 0;
 	let operationVersion = 0;
 	let restoredChoices: z.infer<typeof receiptSchema>['choices'] = [];
-	const contextKey = (context: RepurposeReviewContext) =>
+	const contextKey = (context: FindClipsContext) =>
 		JSON.stringify([
 			context.actorId,
 			context.workspaceId,
@@ -85,9 +107,8 @@ export function createRepurposeReview(getContext: () => RepurposeReviewContext) 
 			context.source.id,
 			context.storage
 		]);
-	const storageKey = (context: RepurposeReviewContext) =>
-		`openpost:repurpose:${contextKey(context)}`;
-	function remember(context: RepurposeReviewContext, value: RepurposeSuggestions) {
+	const storageKey = (context: FindClipsContext) => `openpost:repurpose:${contextKey(context)}`;
+	function remember(context: FindClipsContext, value: RepurposeSuggestions) {
 		try {
 			localStorage.setItem(
 				storageKey(context),
@@ -107,7 +128,7 @@ export function createRepurposeReview(getContext: () => RepurposeReviewContext) 
 			/* Review still works when storage is unavailable. */
 		}
 	}
-	function clearRemembered(context: RepurposeReviewContext) {
+	function clearRemembered(context: FindClipsContext) {
 		try {
 			localStorage.removeItem(storageKey(context));
 		} catch {
@@ -267,8 +288,7 @@ export function createRepurposeReview(getContext: () => RepurposeReviewContext) 
 		});
 	}
 	function mediaAvailable(): boolean {
-		const source = getContext().source;
-		if (source.file || source.handle) return true;
+		if (getContext().source.file) return true;
 		error = m.repurpose_source_missing();
 		return false;
 	}
@@ -277,7 +297,6 @@ export function createRepurposeReview(getContext: () => RepurposeReviewContext) 
 		candidates = [];
 		restoredChoices = [];
 		created = [];
-		warning = '';
 		result = null;
 		await run((source, captured) => {
 			const input: RepurposeRequest = {
@@ -407,18 +426,11 @@ export function createRepurposeReview(getContext: () => RepurposeReviewContext) 
 				(candidate) =>
 					candidate.selected && !created.some((item) => item.candidateId === candidate.id)
 			);
-			await createRepurposeProjects({
-				source: captured.context.source,
+			await captured.context.create({
 				choices,
-				storage: captured.context.storage,
-				workspaceId: captured.context.workspaceId,
 				signal: controller.signal,
-				isCurrent: captured.current,
 				onProgress: (progress) => {
 					if (captured.current()) creationProgress = progress;
-				},
-				onWarning: (message) => {
-					if (captured.current()) warning = message;
 				},
 				onCreated: (item) => {
 					created = [...created, item];
@@ -456,9 +468,6 @@ export function createRepurposeReview(getContext: () => RepurposeReviewContext) 
 		},
 		get creationProgress() {
 			return creationProgress;
-		},
-		get warning() {
-			return warning;
 		},
 		get error() {
 			return error;

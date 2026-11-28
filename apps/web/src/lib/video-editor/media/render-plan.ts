@@ -881,6 +881,7 @@ export function paintOrder(
 	const trackById = new Map(resolvedTracks.map((track) => [track.id, track]));
 	return items
 		.filter((item) => {
+			if (item.disabled) return false;
 			const track = trackById.get(item.trackId);
 			return track !== undefined && track.visible !== false;
 		})

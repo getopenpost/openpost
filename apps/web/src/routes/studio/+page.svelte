@@ -10,7 +10,7 @@
 		href:
 			| '/image-editor'
 			| '/video-editor'
-			| '/quick-cut'
+			| '/video-editor/new?preset=quick-trim'
 			| '/record'
 			| '/templates'
 			| '/voice-profiles'
@@ -34,10 +34,10 @@
 			description: m.studio_description_video()
 		},
 		{
-			href: '/quick-cut',
+			href: '/video-editor/new?preset=quick-trim',
 			icon: 'editors',
-			title: m.quick_cut_title(),
-			description: m.studio_description_quick_cut()
+			title: m.video_editor_quick_trim_title(),
+			description: m.studio_description_quick_trim()
 		},
 		{
 			href: '/record',

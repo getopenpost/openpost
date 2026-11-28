@@ -4,7 +4,7 @@
 	import { Textarea } from '$lib/components/ui/textarea';
 	import { writeClipboardText } from '$lib/clipboard';
 	import { showToast } from '$lib/toast';
-	import { chaptersFromMarkers } from '../export/chapters';
+	import { chaptersFromMarkers } from '../export/cut-list';
 	import type { TimelineMarker } from '../project/types';
 
 	let {

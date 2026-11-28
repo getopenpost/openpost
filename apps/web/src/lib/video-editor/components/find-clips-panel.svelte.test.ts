@@ -2,16 +2,14 @@ import '../../../routes/layout.css';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
-import RepurposePanel from './RepurposePanel.svelte';
-import type { prepareRepurposePreview } from '../repurpose-preview';
-import { type RepurposeReviewContext } from '../repurpose-review.svelte';
+import FindClipsPanel from './find-clips-panel.svelte';
+import type { FindClipsContext } from '../repurpose/find-clips-review.svelte';
 
 const api = vi.hoisted(() => ({
 	request: vi.fn(),
 	read: vi.fn(),
 	change: vi.fn(),
-	create: vi.fn(),
-	preview: vi.fn()
+	create: vi.fn()
 }));
 // Deterministic responses exercise stale network completion through the real review controller.
 // oxlint-disable-next-line anti-slop/no-module-mocking
@@ -20,43 +18,21 @@ vi.mock('$lib/query/repurpose', () => ({
 	readRepurposeSuggestions: api.read,
 	changeRepurposeSuggestions: api.change
 }));
-// Project storage has its own real OPFS and route coverage; this boundary observes explicit admission.
-// oxlint-disable-next-line anti-slop/no-module-mocking
-vi.mock('../repurpose-projects', () => ({
-	createRepurposeProjects: api.create
-}));
-// Control a late media completion without adding a test-only injection prop to the product.
-// oxlint-disable-next-line anti-slop/no-module-mocking
-vi.mock('../repurpose-preview', () => ({
-	prepareRepurposePreview: api.preview
-}));
 
-function context(): RepurposeReviewContext {
+function context(): FindClipsContext {
 	return {
 		actorId: 'person',
 		workspaceId: 'workspace',
 		projectId: 'original',
 		storage: 'cloud',
+		create: api.create,
 		source: {
 			id: 'source',
 			name: 'launch.mp4',
 			file: new File(['media'], 'launch.mp4'),
 			size: 10,
-			mimeType: 'video/mp4',
 			duration: 20,
-			width: 640,
-			height: 360,
-			videoCodec: 'avc',
-			audioCodec: 'aac',
-			sampleRate: 48000,
-			channels: 1,
-			rotation: 0,
-			fps: 30,
-			keyframeTimestamps: [],
-			keyframeState: 'unknown',
-			videoStreams: [],
-			audioStreams: [{ index: 1, codec: 'aac', sampleRate: 48000, channels: 1 }],
-			selectedAudioTrackIndices: [1],
+			hasVideo: true,
 			transcript: {
 				audioTrackIndex: 1,
 				words: [
@@ -69,6 +45,7 @@ function context(): RepurposeReviewContext {
 		}
 	};
 }
+
 function ready(
 	request: { source: { id: string; revision: string } },
 	candidates = [
@@ -113,8 +90,8 @@ beforeEach(() => {
 
 test('reviews, adjusts and excludes candidates before explicitly creating independent projects', async () => {
 	const current = context();
-	const screen = await render(RepurposePanel, {
-		props: { context: current, onsave: vi.fn(), onback: vi.fn() }
+	const screen = await render(FindClipsPanel, {
+		props: { context: current, onopen: vi.fn() }
 	});
 	await screen.getByRole('button', { name: 'Find clips', exact: true }).click();
 	await expect
@@ -134,8 +111,8 @@ test('reviews, adjusts and excludes candidates before explicitly creating indepe
 
 test('invalidates ready review when the transcript changes and restores only matching receipts', async () => {
 	const current = context();
-	const screen = await render(RepurposePanel, {
-		props: { context: current, onsave: vi.fn(), onback: vi.fn() }
+	const screen = await render(FindClipsPanel, {
+		props: { context: current, onopen: vi.fn() }
 	});
 	await screen.getByRole('button', { name: 'Find clips', exact: true }).click();
 	await expect
@@ -167,8 +144,8 @@ test('a late AI receipt cannot populate a different workspace', async () => {
 			})
 	);
 	const current = context();
-	const screen = await render(RepurposePanel, {
-		props: { context: current, onsave: vi.fn(), onback: vi.fn() }
+	const screen = await render(FindClipsPanel, {
+		props: { context: current, onopen: vi.fn() }
 	});
 	await screen.getByRole('button', { name: 'Find clips', exact: true }).click();
 	await expect.poll(() => api.request.mock.calls.length).toBe(1);
@@ -198,8 +175,8 @@ test('a delayed cancellation cannot replace a newer completed search', async () 
 				finishCancel = resolve;
 			})
 	);
-	const screen = await render(RepurposePanel, {
-		props: { context: context(), onsave: vi.fn(), onback: vi.fn() }
+	const screen = await render(FindClipsPanel, {
+		props: { context: context(), onopen: vi.fn() }
 	});
 	await screen.getByRole('button', { name: 'Find clips', exact: true }).click();
 	await screen.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -230,13 +207,13 @@ test('reopening retains completed clip links and only creates remaining candidat
 	api.create.mockImplementation(async (input) =>
 		input.onCreated({
 			candidateId: 'a',
-			projectId: '67e0ea31-7157-4c61-8aa5-9f36c7bec6f3',
-			name: 'Useful lesson',
-			storage: 'cloud'
+			kind: 'project',
+			id: '67e0ea31-7157-4c61-8aa5-9f36c7bec6f3',
+			name: 'Useful lesson'
 		})
 	);
-	const screen = await render(RepurposePanel, {
-		props: { context: current, onsave: vi.fn(), onback: vi.fn() }
+	const screen = await render(FindClipsPanel, {
+		props: { context: current, onopen: vi.fn() }
 	});
 	await screen.getByRole('button', { name: 'Find clips', exact: true }).click();
 	await screen.getByRole('textbox', { name: 'Start', exact: true }).fill('0');
@@ -246,8 +223,8 @@ test('reopening retains completed clip links and only creates remaining candidat
 	await expect.element(screen.getByRole('link', { name: 'Open clip project' })).toBeVisible();
 	api.read.mockResolvedValue(ready(api.request.mock.calls[0]![0]));
 	await screen.unmount();
-	const reopened = await render(RepurposePanel, {
-		props: { context: current, onsave: vi.fn(), onback: vi.fn() }
+	const reopened = await render(FindClipsPanel, {
+		props: { context: current, onopen: vi.fn() }
 	});
 	await expect.element(reopened.getByRole('link', { name: 'Open clip project' })).toBeVisible();
 	await expect
@@ -262,7 +239,7 @@ test('reopening retains completed clip links and only creates remaining candidat
 	);
 	await expect
 		.element(reopened.getByRole('textbox', { name: 'Start', exact: true }))
-		.toHaveValue('00:00.00');
+		.toHaveValue('0:00.0');
 	await expect
 		.element(
 			reopened.getByRole('checkbox', {

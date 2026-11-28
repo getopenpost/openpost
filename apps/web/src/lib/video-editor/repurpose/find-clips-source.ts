@@ -1,53 +1,54 @@
+/* The media item "Find clips…" reviews: its identity, file and transcript words. */
 import type { RepurposeCandidate, RepurposeRequest } from '$lib/query/repurpose';
-import { getSelectedAudioStreams } from './model';
-import type { QuickCutSource } from './types';
 
-export function repurposeAudioTrack(source: QuickCutSource): number | undefined {
-	const streams = getSelectedAudioStreams(source);
-	return (
-		streams.find((stream) => stream.index === source.transcript?.audioTrackIndex)?.index ??
-		streams[0]?.index
-	);
+export interface FindClipsSource {
+	id: string;
+	name: string;
+	size: number;
+	lastModified?: number;
+	contentHash?: string;
+	duration: number;
+	hasVideo: boolean;
+	file: File | null;
+	/** Words of the audio stream the clip plays, in source seconds. */
+	transcript?: {
+		audioTrackIndex: number;
+		words: Array<{ text: string; start: number; end: number }>;
+	};
 }
 
-export function repurposeSourceKey(source: QuickCutSource): string {
+export function repurposeSourceKey(source: FindClipsSource): string {
 	return JSON.stringify({
 		id: source.id,
-		fingerprint: source.contentFingerprint,
+		hash: source.contentHash,
 		size: source.size,
 		lastModified: source.lastModified,
 		duration: source.duration,
-		videoTrack: source.selectedVideoTrackIndex,
-		audioTracks: source.selectedAudioTrackIndices,
 		transcript: source.transcript
 	});
 }
 
 export async function repurposeSourceSnapshot(
-	source: QuickCutSource
+	source: FindClipsSource
 ): Promise<RepurposeRequest['source']> {
-	const key = repurposeSourceKey(source);
-	const id = source.id;
-	const duration = source.duration;
-	const track = repurposeAudioTrack(source);
 	const transcript = source.transcript;
-	if (track === undefined || transcript?.audioTrackIndex !== track || !transcript.words.length) {
-		throw new Error('A source transcript is required.');
-	}
-	const words = transcript.words.map(({ text, start, end }) => ({
-		text,
-		start,
-		end
-	}));
-	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+	if (!transcript?.words.length) throw new Error('A source transcript is required.');
+	const digest = await crypto.subtle.digest(
+		'SHA-256',
+		new TextEncoder().encode(repurposeSourceKey(source))
+	);
 	return {
-		id,
+		id: source.id,
 		revision: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join(
 			''
 		),
-		audio_track_index: track,
-		duration,
-		words
+		audio_track_index: transcript.audioTrackIndex,
+		duration: source.duration,
+		words: transcript.words.map(({ text, start, end }) => ({
+			text,
+			start,
+			end
+		}))
 	};
 }
 

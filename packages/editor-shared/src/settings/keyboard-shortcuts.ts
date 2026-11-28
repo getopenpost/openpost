@@ -19,8 +19,7 @@ export const DEFAULT_EDITOR_SHORTCUTS = {
 	MARK_IN: 'i',
 	MARK_OUT: 'o',
 	CLEAR_IN_OUT: 'alt+x',
-	QUICK_CUT_ADD_SEGMENT: 'enter',
-	QUICK_CUT_TOGGLE_LOOP: 'alt+l',
+	EXTRACT_IN_OUT: 'quote',
 	INSERT_EDIT: 'comma',
 	OVERWRITE_EDIT: 'period',
 	SPLIT_AT_PLAYHEAD: 'alt+c',
@@ -33,6 +32,7 @@ export const DEFAULT_EDITOR_SHORTCUTS = {
 	RIPPLE_DELETE: 'delete',
 	RIPPLE_DELETE_ALT: 'mod+delete',
 	FREEZE_FRAME: 'shift+f',
+	TOGGLE_CLIP_ENABLED: 'shift+e',
 	LINK_AUDIO_VIDEO: 'mod+alt+l',
 	UNLINK_AUDIO_VIDEO: 'alt+shift+l',
 	TOGGLE_LINKED_SELECTION: 'shift+l',
@@ -142,8 +142,7 @@ export const EDITOR_SHORTCUT_DEFINITIONS: readonly EditorShortcutDefinition[] = 
 	{ id: 'MARK_IN', section: 'editing' },
 	{ id: 'MARK_OUT', section: 'editing' },
 	{ id: 'CLEAR_IN_OUT', section: 'editing' },
-	{ id: 'QUICK_CUT_ADD_SEGMENT', section: 'editing' },
-	{ id: 'QUICK_CUT_TOGGLE_LOOP', section: 'playback' },
+	{ id: 'EXTRACT_IN_OUT', section: 'editing' },
 	{ id: 'INSERT_EDIT', section: 'editing' },
 	{ id: 'OVERWRITE_EDIT', section: 'editing' },
 	{ id: 'SPLIT_AT_PLAYHEAD', section: 'editing' },
@@ -156,6 +155,7 @@ export const EDITOR_SHORTCUT_DEFINITIONS: readonly EditorShortcutDefinition[] = 
 	{ id: 'RIPPLE_DELETE', section: 'editing' },
 	{ id: 'RIPPLE_DELETE_ALT', section: 'editing' },
 	{ id: 'FREEZE_FRAME', section: 'editing' },
+	{ id: 'TOGGLE_CLIP_ENABLED', section: 'editing' },
 	{ id: 'LINK_AUDIO_VIDEO', section: 'editing' },
 	{ id: 'UNLINK_AUDIO_VIDEO', section: 'editing' },
 	{ id: 'TOGGLE_LINKED_SELECTION', section: 'editing' },
@@ -428,7 +428,10 @@ export function sanitizeShortcutOverrides(
 }
 
 export function resolveEditorShortcuts(overrides: EditorShortcutOverrideMap = {}) {
-	return { ...DEFAULT_EDITOR_SHORTCUTS, ...sanitizeShortcutOverrides(overrides) };
+	return {
+		...DEFAULT_EDITOR_SHORTCUTS,
+		...sanitizeShortcutOverrides(overrides)
+	};
 }
 
 export function shortcutPrimaryToken(event: ShortcutEventData): string | null {
@@ -496,17 +499,9 @@ export function findShortcutConflicts(
 	);
 }
 
-type ShortcutConflictScope =
-	| 'editor'
-	| 'quick-cut'
-	| 'composition'
-	| 'graph'
-	| 'keyframe'
-	| 'track'
-	| 'canvas';
+type ShortcutConflictScope = 'editor' | 'composition' | 'graph' | 'keyframe' | 'track' | 'canvas';
 
 function shortcutConflictScope(id: EditorShortcutId): ShortcutConflictScope {
-	if (id.startsWith('QUICK_CUT_')) return 'quick-cut';
 	if (id.startsWith('COMPOSITION_')) return 'composition';
 	if (id.startsWith('GRAPH_')) return 'graph';
 	if (id.startsWith('KEYFRAME_') || id === 'EDIT_KEYFRAME_ADD') return 'keyframe';

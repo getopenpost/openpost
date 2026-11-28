@@ -31,7 +31,7 @@ const workspaceRoutes = [
   "/settings?tab=security",
   "/video-editor",
   "/image-editor",
-  "/quick-cut",
+  "/video-editor/new?preset=quick-trim",
 ];
 
 async function expectNoHorizontalOverflow(page: Page, route: string) {

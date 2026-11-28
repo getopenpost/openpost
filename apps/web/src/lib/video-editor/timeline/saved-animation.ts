@@ -8,7 +8,6 @@ import type {
 	EasingConfig,
 	KeyframeProperty,
 	KeyframeTrack,
-	MotionModifier,
 	TimelineItem,
 	VectorKeyframe
 } from '$lib/video-editor/project/types';
@@ -40,9 +39,6 @@ export function captureAnimationFromItem(
 		const keyframes = activeVectorKeyframes(item, property);
 		return keyframes ? [{ property, keyframes: keyframes.map(cloneVectorKeyframe) }] : [];
 	});
-	const motionModifiers = (item.motionModifiers ?? [])
-		.filter((modifier) => modifier.enabled && modifier.amplitude > 0)
-		.map(cloneMotionModifier);
 	const motionLayers = (item.motionLayers ?? [])
 		.filter((layer) => layer.enabled && layer.tracks.some((track) => track.keyframes.length > 0))
 		.map((layer) => cloneMotionAnimationLayer(layer));
@@ -51,7 +47,6 @@ export function captureAnimationFromItem(
 	if (
 		scalarProperties.length === 0 &&
 		vectorProperties.length === 0 &&
-		motionModifiers.length === 0 &&
 		motionLayers.length === 0 &&
 		!textMotion
 	) {
@@ -84,7 +79,6 @@ export function captureAnimationFromItem(
 		properties,
 		...(normalizedVectors.length > 0 && { vectorProperties: normalizedVectors }),
 		effects: carriedEffects(item, properties),
-		...(motionModifiers.length > 0 && { motionModifiers }),
 		...(motionLayers.length > 0 && { motionLayers }),
 		...(textMotion && { textMotion }),
 		sourceDurationInFrames: item.durationInFrames,
@@ -178,13 +172,6 @@ function carriedEffects(
 		.map((effect) =>
 			effect.type === 'gpu' ? { ...effect, params: { ...effect.params } } : { ...effect }
 		);
-}
-
-function cloneMotionModifier(modifier: MotionModifier): MotionModifier {
-	return {
-		...modifier,
-		...(modifier.channelGains && { channelGains: { ...modifier.channelGains } })
-	};
 }
 
 function cloneVectorKeyframe(keyframe: VectorKeyframe): AnimationPresetVectorKeyframe {

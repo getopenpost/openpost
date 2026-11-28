@@ -30,13 +30,7 @@ function scalarHolds(frames: number[], values: number[], from: number, to: numbe
 function hasQuietMotion(item: TimelineItem, start: number, end: number): boolean {
 	const from = start - item.from;
 	const to = end - item.from;
-	if (
-		item.textMotion ||
-		item.type === 'lottie' ||
-		item.type === 'subtitle' ||
-		item.propertyLinks?.length
-	)
-		return false;
+	if (item.textMotion || item.type === 'lottie' || item.type === 'subtitle') return false;
 	if (
 		Object.values(item.keyframes ?? {}).some(
 			(track) => track && !scalarHolds(track.frames, track.values, from, to)
@@ -106,9 +100,7 @@ export function reusableBlockHold(
 					item.type === 'video' ||
 					item.type === 'audio' ||
 					!hasQuietMotion(item, start, end) ||
-					item.compositionId ||
-					item.motionModifiers?.length ||
-					item.expressions?.length
+					item.compositionId
 			)
 		)
 			continue;

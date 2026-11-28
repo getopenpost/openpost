@@ -48,7 +48,6 @@ export async function captureLibrarySelection(
 	timeline.items = items.map((item) => ({
 		...item,
 		from: item.from - start,
-		propertyLinks: item.propertyLinks?.filter((link) => selected.has(link.sourceItemId)),
 		transformParent:
 			item.transformParent?.parentItemId && !selected.has(item.transformParent.parentItemId)
 				? detachedTransformParentBinding(item)

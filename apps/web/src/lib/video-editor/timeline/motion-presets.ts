@@ -38,17 +38,7 @@ export interface ResolvedMotionTransform {
 }
 
 export interface MotionThumbnail {
-	kind:
-		| 'fade'
-		| 'slide'
-		| 'scale'
-		| 'spin'
-		| 'bounce'
-		| 'pulse'
-		| 'shake'
-		| 'wobble'
-		| 'drift'
-		| 'micro-shake';
+	kind: 'fade' | 'slide' | 'scale' | 'spin' | 'bounce' | 'pulse' | 'shake' | 'wobble';
 	angle?: number;
 	direction?: 1 | -1;
 	/** Animated glyphs loop while the panel hovers them (ported from FreeCut (MIT)). */

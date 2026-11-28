@@ -10,7 +10,7 @@ import type {
 	TimelineTransition
 } from '../project/types';
 import { commandHistory, execute, executeAtomic } from '../timeline/commands/command-store.svelte';
-import { clonePropertyRuntime } from '../timeline/actions/property-runtime';
+import { cloneTransformParent } from '../timeline/clone-transform-parent';
 import { ensureOpenTrackForRange } from '../timeline/actions/track-placement';
 import {
 	detachedTransformParentBinding,
@@ -356,18 +356,12 @@ export function createCompoundClip(itemIds: string[], name = 'Compound Clip'): s
 			backgroundColor: TRANSPARENT_SEQUENCE_BACKGROUND,
 			items: selected.map((item) => {
 				const snapshot = snapshotTimelineState(item);
-				const propertyLinks = snapshot.propertyLinks?.filter((link) =>
-					selectedItemIds.has(link.sourceItemId)
-				);
 				const externalParent =
 					snapshot.transformParent?.parentItemId &&
 					!selectedItemIds.has(snapshot.transformParent.parentItemId);
 				return {
 					...snapshot,
 					from: item.from - minFrom,
-					...(snapshot.propertyLinks && {
-						propertyLinks: propertyLinks?.length ? propertyLinks : undefined
-					}),
 					...(externalParent && {
 						transformParent: detachedTransformParentBinding(item)
 					})
@@ -653,7 +647,7 @@ export function dissolveCompoundClip(wrapperId: string): string[] {
 		});
 		const restored = mappedItems.map((item) => ({
 			...item,
-			...clonePropertyRuntime(item, idMap)
+			...cloneTransformParent(item, idMap)
 		}));
 		timelineStore._setTracks(tracks);
 		timelineStore._setItems([

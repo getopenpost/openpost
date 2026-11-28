@@ -72,7 +72,6 @@
 		resolvedTransformForItem
 	} from '$lib/video-editor/timeline/animated-properties';
 	import { worldToLocalTransform } from '$lib/video-editor/timeline/transform-parenting';
-	import { removeMotionModifiers } from '$lib/video-editor/timeline/motion-modifier-eval';
 	import { removeMotionAnimationLayers } from '$lib/video-editor/timeline/motion-layer-eval';
 	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
 	import {
@@ -1082,8 +1081,7 @@
 		const item = timelineStore.itemById.get(itemId);
 		const hasParent = Boolean(item?.transformParent);
 		const hasLayers = (item?.motionLayers?.length ?? 0) > 0;
-		const hasModifiers = (item?.motionModifiers?.length ?? 0) > 0;
-		if (!hasParent && !hasLayers && !hasModifiers) return values;
+		if (!hasParent && !hasLayers) return values;
 		const context = motionContext;
 		const world = resolvedTransformForItem(
 			resolveAnimatedItemAt(item!, frame, context),
@@ -1123,17 +1121,6 @@
 					return worldToLocalTransform(world, item!.transformParent!, parentWorld);
 				})()
 			: world;
-		if (hasModifiers) {
-			local = {
-				...local,
-				...removeMotionModifiers(local, item!.motionModifiers, {
-					frame: frame - item!.from,
-					fps: timelineStore.fps,
-					frameWidth: canvasWidth,
-					frameHeight: canvasHeight
-				})
-			};
-		}
 		if (hasLayers) {
 			local = {
 				...local,

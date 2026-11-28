@@ -16,12 +16,7 @@ function itemAnimates(item: TimelineItem): boolean {
 	if (item.vectorKeyframes && Object.values(item.vectorKeyframes).some((keys) => keys?.length)) {
 		return true;
 	}
-	return Boolean(
-		item.motionLayers?.length ||
-		item.motionModifiers?.length ||
-		item.propertyLinks?.some((link) => link.enabled) ||
-		item.expressions?.some((expression) => expression.enabled)
-	);
+	return Boolean(item.motionLayers?.length);
 }
 
 export interface InspectorResolveContext {

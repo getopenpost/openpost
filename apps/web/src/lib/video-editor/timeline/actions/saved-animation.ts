@@ -7,7 +7,6 @@ import type {
 	ItemKeyframes,
 	KeyframeProperty,
 	KeyframeTrack,
-	MotionModifier,
 	TimelineItem,
 	VectorKeyframe
 } from '$lib/video-editor/project/types';
@@ -98,11 +97,7 @@ export function applySavedAnimation(
 		return { ok: false, reason: 'transition-blocked' };
 	}
 	const changed = prepared.filter(
-		(entry) =>
-			entry.writtenKeyframes > 0 ||
-			entry.addedEffects > 0 ||
-			entry.patch.motionModifiers ||
-			entry.patch.textMotion
+		(entry) => entry.writtenKeyframes > 0 || entry.addedEffects > 0 || entry.patch.textMotion
 	);
 	if (changed.length === 0) return { ok: false, reason: 'no-change' };
 
@@ -185,13 +180,6 @@ function prepareSavedAnimation(
 		}
 	}
 
-	const incomingModifiers = (options.preset.motionModifiers ?? []).map(freshModifier);
-	const motionModifiers =
-		incomingModifiers.length > 0
-			? options.mode === 'replace'
-				? incomingModifiers
-				: mergeModifiers(item.motionModifiers, incomingModifiers)
-			: item.motionModifiers;
 	const textMotion = options.preset.textMotion
 		? options.mode === 'replace'
 			? cloneTextMotion(options.preset.textMotion)
@@ -211,7 +199,6 @@ function prepareSavedAnimation(
 			...(effectMapping.effects.length !== (item.effects ?? []).length && {
 				effects: effectMapping.effects
 			}),
-			...(incomingModifiers.length > 0 && { motionModifiers }),
 			...(options.preset.textMotion && { textMotion })
 		},
 		writtenKeyframes,
@@ -401,22 +388,6 @@ function uniqueItems(itemIds: readonly string[]): TimelineItem[] {
 		const item = timelineStore.itemById.get(id);
 		return item ? [item] : [];
 	});
-}
-
-function mergeModifiers(
-	existing: readonly MotionModifier[] | undefined,
-	incoming: readonly MotionModifier[]
-): MotionModifier[] {
-	const incomingTypes = new Set(incoming.map((modifier) => modifier.type));
-	return [...(existing ?? []).filter((modifier) => !incomingTypes.has(modifier.type)), ...incoming];
-}
-
-function freshModifier(modifier: MotionModifier): MotionModifier {
-	return {
-		...modifier,
-		id: crypto.randomUUID(),
-		...(modifier.channelGains && { channelGains: { ...modifier.channelGains } })
-	};
 }
 
 function cloneVectorKeyframe(keyframe: VectorKeyframe): VectorKeyframe {

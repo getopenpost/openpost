@@ -295,10 +295,7 @@ function untimed(item: TimelineItem): boolean {
 		!item.isReversed &&
 		!item.keyframes &&
 		!item.vectorKeyframes &&
-		!item.motionModifiers?.some((modifier) => modifier.enabled) &&
-		!item.motionLayers?.length &&
-		!item.propertyLinks?.length &&
-		!item.expressions?.length
+		!item.motionLayers?.length
 	);
 }
 

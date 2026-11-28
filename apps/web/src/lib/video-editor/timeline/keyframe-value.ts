@@ -4,16 +4,16 @@ import { TEXT_DEFAULTS } from '../typography/text-style';
 import { cropPropertyValuePixels, cropSourceDimensions } from '../media/crop-properties';
 import { effectPropertyBaseValue, isEffectKeyframeProperty } from '../effects/effect-keyframes';
 import { isPathVertexKeyframeProperty, pathVertexPropertyValue } from './path-vertex-keyframes';
-import { resolvePreExpressionItemAt } from './animated-properties';
+import { resolveKeyframedItemAt } from './animated-properties';
 
-/** Capture the authored value before expressions and additive motion, in the lane's units. */
+/** Capture the authored value before additive motion layers, in the lane's units. */
 export function keyframeValueAt(
 	item: TimelineItem,
 	property: KeyframeProperty,
 	absoluteFrame: number,
 	canvas = { width: DEFAULT_PROJECT_WIDTH, height: DEFAULT_PROJECT_HEIGHT }
 ): number {
-	const resolved = resolvePreExpressionItemAt(item, absoluteFrame);
+	const resolved = resolveKeyframedItemAt(item, absoluteFrame);
 	if (isEffectKeyframeProperty(property)) return effectPropertyBaseValue(resolved, property) ?? 0;
 	if (isPathVertexKeyframeProperty(property))
 		return pathVertexPropertyValue(resolved.pathVertices, property) ?? 0;

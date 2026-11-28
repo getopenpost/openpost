@@ -1,9 +1,4 @@
-import type {
-	DirectLinkableProperty,
-	TimelineItem,
-	TransformParentBinding,
-	TransformReference
-} from '../project/types';
+import type { TimelineItem, TransformParentBinding, TransformReference } from '../project/types';
 
 interface AffineMatrix {
 	a: number;
@@ -195,41 +190,6 @@ export function wouldCreateTransformParentCycle(
 		const current = getItem(currentId);
 		const parentId = current?.transformParent?.parentItemId;
 		if (parentId) pending.push(parentId);
-		for (const link of current?.propertyLinks ?? []) {
-			if (link.enabled) pending.push(link.sourceItemId);
-		}
 	}
 	return false;
-}
-
-const INHERITED_PROPERTIES = new Set<DirectLinkableProperty>([
-	'position',
-	'scale',
-	'x',
-	'y',
-	'width',
-	'height',
-	'rotation'
-]);
-
-export function hasRedundantTransformParentLink(
-	childItemId: string,
-	parentItemId: string,
-	getItem: (itemId: string) => TimelineItem | undefined
-): boolean {
-	const parentIds = new Set<string>();
-	const visited = new Set<string>();
-	let currentId: string | undefined = parentItemId;
-	while (currentId) {
-		if (visited.has(currentId)) break;
-		visited.add(currentId);
-		parentIds.add(currentId);
-		currentId = getItem(currentId)?.transformParent?.parentItemId;
-	}
-	return (getItem(childItemId)?.propertyLinks ?? []).some(
-		(link) =>
-			link.enabled &&
-			INHERITED_PROPERTIES.has(link.targetProperty) &&
-			parentIds.has(link.sourceItemId)
-	);
 }

@@ -1,11 +1,6 @@
-import type {
-	MotionModifier,
-	MotionModifierChannel,
-	MotionModifierChannelGains,
-	MotionModifierType
-} from '$lib/video-editor/project/types';
-import type { MotionGeneratorSettings } from './motion-generator';
-import type { ResolvedMotionTransform } from './motion-presets';
+/** Evaluators for the live behaviours that schema 16 bakes into keyframes. */
+import type { ResolvedMotionTransform } from '../../timeline/motion-presets';
+import type { MotionModifier, MotionModifierChannel, MotionModifierType } from './types';
 
 const TWO_PI = Math.PI * 2;
 
@@ -25,32 +20,20 @@ const MODIFIER_CHANNELS = {
 	spin: ['rotation']
 } satisfies Record<MotionModifierType, readonly MotionModifierChannel[]>;
 
-export interface MotionModifierEvalContext {
+interface MotionModifierEvalContext {
 	frame: number;
 	fps: number;
 	frameWidth: number;
 	frameHeight: number;
 }
 
-export interface MotionContribution {
+interface MotionContribution {
 	dx: number;
 	dy: number;
 	dRotation: number;
 	dOpacity: number;
 	scaleX: number;
 	scaleY: number;
-}
-
-export interface MotionModifierSettingsUpdate {
-	intensityScale?: number;
-	durationScale?: number;
-	channelGains?: MotionModifierChannelGains;
-}
-
-export interface ResolvedMotionModifierSettings {
-	intensityScale: number;
-	durationScale: number;
-	channelGains: MotionModifierChannelGains;
 }
 
 const ZERO_CONTRIBUTION: MotionContribution = {
@@ -75,10 +58,6 @@ function channelGain(modifier: MotionModifier, channel: MotionModifierChannel): 
 
 export function getActiveMotionModifierChannels(modifier: MotionModifier): MotionModifierChannel[] {
 	return MODIFIER_CHANNELS[modifier.type].filter((channel) => channelGain(modifier, channel) > 0);
-}
-
-function defaultChannelGains(type: MotionModifierType): MotionModifierChannelGains {
-	return Object.fromEntries(MODIFIER_CHANNELS[type].map((channel) => [channel, 1]));
 }
 
 function hashNoise(seed: number): number {
@@ -195,7 +174,7 @@ function evaluateOne(
 	}
 }
 
-export function evaluateMotionModifiers(
+function evaluateMotionModifiers(
 	modifiers: readonly MotionModifier[] | undefined,
 	context: MotionModifierEvalContext
 ): MotionContribution {
@@ -230,84 +209,5 @@ export function applyMotionModifiers(
 		scaleX: (resolved.scaleX ?? 1) * contribution.scaleX,
 		scaleY: (resolved.scaleY ?? 1) * contribution.scaleY,
 		opacity: clamp(resolved.opacity + contribution.dOpacity, 0, 1)
-	};
-}
-
-export function createMotionModifier(
-	type: MotionModifierType,
-	settings: MotionGeneratorSettings,
-	itemIndex = 0
-): MotionModifier {
-	const durationScale = clamp(settings.durationScale, 0.25, 3);
-	return {
-		version: 2,
-		id: crypto.randomUUID(),
-		type,
-		enabled: true,
-		amplitude: clamp(settings.intensityScale, 0, 2),
-		frequency: BASE_FREQUENCY_HZ[type] / durationScale,
-		phaseFrames: Math.max(0, settings.staggerFrames) * Math.max(0, itemIndex),
-		seed: itemIndex + 1,
-		channelGains: defaultChannelGains(type)
-	};
-}
-
-export function getMotionModifierSettings(
-	modifier: MotionModifier
-): ResolvedMotionModifierSettings {
-	const base = BASE_FREQUENCY_HZ[modifier.type];
-	const durationScale =
-		base > 0 && modifier.frequency > 0 ? clamp(base / modifier.frequency, 0.25, 3) : 1;
-	return {
-		intensityScale: clamp(modifier.amplitude, 0, 2),
-		durationScale,
-		channelGains: Object.fromEntries(
-			MODIFIER_CHANNELS[modifier.type].map((channel) => [channel, channelGain(modifier, channel)])
-		)
-	};
-}
-
-export function updateMotionModifierSettings(
-	modifier: MotionModifier,
-	settings: MotionModifierSettingsUpdate
-): MotionModifier {
-	const next: MotionModifier = { ...modifier, version: 2 };
-	if (settings.intensityScale !== undefined) {
-		next.amplitude = clamp(settings.intensityScale, 0, 2);
-	}
-	if (settings.durationScale !== undefined) {
-		next.frequency = BASE_FREQUENCY_HZ[modifier.type] / clamp(settings.durationScale, 0.25, 3);
-	}
-	if (settings.channelGains) {
-		next.channelGains = {
-			...defaultChannelGains(modifier.type),
-			...modifier.channelGains,
-			...settings.channelGains
-		};
-	}
-	return next;
-}
-
-export function removeMotionModifiers(
-	resolved: ResolvedMotionTransform,
-	modifiers: readonly MotionModifier[] | undefined,
-	context: MotionModifierEvalContext
-): ResolvedMotionTransform {
-	if (!modifiers || modifiers.length === 0) return resolved;
-	const contribution = evaluateMotionModifiers(modifiers, context);
-	return {
-		...resolved,
-		x: resolved.x - contribution.dx,
-		y: resolved.y - contribution.dy,
-		rotation: resolved.rotation - contribution.dRotation,
-		scaleX:
-			contribution.scaleX === 0
-				? (resolved.scaleX ?? 1)
-				: (resolved.scaleX ?? 1) / contribution.scaleX,
-		scaleY:
-			contribution.scaleY === 0
-				? (resolved.scaleY ?? 1)
-				: (resolved.scaleY ?? 1) / contribution.scaleY,
-		opacity: clamp(resolved.opacity - contribution.dOpacity, 0, 1)
 	};
 }

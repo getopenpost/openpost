@@ -78,13 +78,6 @@ function mapped(value: string | undefined, ids: ReadonlyMap<string, string>): st
 	return value ? (ids.get(value) ?? value) : undefined;
 }
 
-function remapExpression(source: string, itemIds: ReadonlyMap<string, string>): string {
-	return source.replace(/prop\(\s*(["'])([^"']+)\1/g, (match, quote: string, itemId: string) => {
-		const replacement = itemIds.get(itemId);
-		return replacement ? `prop(${quote}${replacement}${quote}` : match;
-	});
-}
-
 function remapMarker(marker: TimelineMarker, createId: () => string): TimelineMarker {
 	return { ...marker, id: createId() };
 }
@@ -177,28 +170,10 @@ function remapItem(
 				})
 			}))
 		}),
-		...(item.propertyLinks && {
-			propertyLinks: item.propertyLinks.map((link) => ({
-				...link,
-				sourceItemId: mapped(link.sourceItemId, maps.item) ?? link.sourceItemId
-			}))
-		}),
-		...(item.expressions && {
-			expressions: item.expressions.map((expression) => ({
-				...expression,
-				source: remapExpression(expression.source, maps.item)
-			}))
-		}),
 		...(item.effects && {
 			effects: item.effects.map((effect) => ({
 				...effect,
 				id: effectIds.get(effect.id) ?? createId()
-			}))
-		}),
-		...(item.motionModifiers && {
-			motionModifiers: item.motionModifiers.map((modifier) => ({
-				...modifier,
-				id: createId()
 			}))
 		}),
 		...(item.motionLayers && {
@@ -310,10 +285,6 @@ function remapPreset(
 		effects: preset.effects.map((effect) => ({
 			...effect,
 			id: effectIds.get(effect.id) ?? createId()
-		})),
-		motionModifiers: preset.motionModifiers?.map((modifier) => ({
-			...modifier,
-			id: createId()
 		})),
 		motionLayers: preset.motionLayers?.map((layer) => ({
 			...layer,

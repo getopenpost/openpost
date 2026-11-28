@@ -1,23 +1,24 @@
-import type {
-	DirectLinkableProperty,
-	ScalarLinkableProperty,
-	ShapeLinkableProperty,
-	TimelineItem,
-	Vector2
-} from '../project/types';
+/** Link and expression resolution that schema 16 bakes into keyframes. */
+import type { TimelineItem, Vector2 } from '../types';
 import {
 	areDirectLinkPropertiesCompatible,
 	evaluatePropertyExpression,
 	isExpressionValueCompatible,
 	type ExpressionValue,
 	type PropertyExpressionResult
-} from './property-expression';
+} from './expression';
+import type {
+	DirectLinkableProperty,
+	LegacyLiveMotionItem,
+	ScalarLinkableProperty,
+	ShapeLinkableProperty
+} from './types';
 
 export interface PropertyRuntimeContext {
 	absoluteFrame: number;
 	fps: number;
-	items: readonly TimelineItem[];
-	itemById?: ReadonlyMap<string, TimelineItem>;
+	items: readonly LegacyLiveMotionItem[];
+	itemById?: ReadonlyMap<string, LegacyLiveMotionItem>;
 	resolvePreExpressionItem: (item: TimelineItem, absoluteFrame: number) => TimelineItem;
 }
 
@@ -25,7 +26,7 @@ interface PropertyRuntimeState {
 	linkedCache: Map<string, ExpressionValue>;
 	expressionCache: Map<string, PropertyExpressionResult>;
 	active: Set<string>;
-	itemsById: ReadonlyMap<string, TimelineItem>;
+	itemsById: ReadonlyMap<string, LegacyLiveMotionItem>;
 }
 
 const SCALAR_PROPERTIES: readonly ScalarLinkableProperty[] = [
@@ -64,23 +65,8 @@ function isShapeLinkableProperty(
 	return property in SHAPE_LINKABLE_DEFAULTS;
 }
 
-export function doDirectLinkTargetsConflict(
-	left: DirectLinkableProperty,
-	right: DirectLinkableProperty
-): boolean {
-	if (left === right) return true;
-	return (
-		(left === 'position' && (right === 'x' || right === 'y')) ||
-		(right === 'position' && (left === 'x' || left === 'y')) ||
-		(left === 'scale' && (right === 'width' || right === 'height')) ||
-		(right === 'scale' && (left === 'width' || left === 'height')) ||
-		(left === 'anchor' && (right === 'anchorX' || right === 'anchorY')) ||
-		(right === 'anchor' && (left === 'anchorX' || left === 'anchorY'))
-	);
-}
-
 export function resolveItemPropertyRuntime(
-	item: TimelineItem,
+	item: LegacyLiveMotionItem,
 	preExpressionItem: TimelineItem,
 	context: PropertyRuntimeContext
 ): TimelineItem {
@@ -122,32 +108,6 @@ export function resolveItemPropertyRuntime(
 		}
 	}
 	return resolved;
-}
-
-export function evaluateItemPropertyExpression(
-	item: TimelineItem,
-	property: DirectLinkableProperty,
-	context: PropertyRuntimeContext
-): PropertyExpressionResult {
-	const itemsById = new Map(context.items.map((candidate) => [candidate.id, candidate]));
-	itemsById.set(item.id, item);
-	const state: PropertyRuntimeState = {
-		linkedCache: new Map(),
-		expressionCache: new Map(),
-		active: new Set(),
-		itemsById
-	};
-	const preItem = context.resolvePreExpressionItem(item, context.absoluteFrame);
-	const preValue = propertyValue(preItem, property, item);
-	const postLink = resolveLinkedValue(
-		item.id,
-		property,
-		preValue,
-		context.absoluteFrame,
-		context,
-		state
-	);
-	return resolveExpressionValue(item.id, property, postLink, context.absoluteFrame, context, state);
 }
 
 function resolveCompleteValue(

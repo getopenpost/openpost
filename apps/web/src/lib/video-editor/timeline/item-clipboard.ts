@@ -1,5 +1,5 @@
 import type { TimelineItem, TimelineTrack } from '../project/types';
-import { clonePropertyRuntime } from './property-runtime-clone';
+import { cloneTransformParent } from './clone-transform-parent';
 
 export function copyTimelineItems(items: readonly TimelineItem[]): TimelineItem[] {
 	if (items.length === 0) return [];
@@ -120,7 +120,7 @@ export function planTimelineClipboardPaste({
 		}
 		return {
 			...structuredClone(item),
-			...clonePropertyRuntime(item, newIdByOldId),
+			...cloneTransformParent(item, newIdByOldId),
 			id,
 			originId: id,
 			trackId,

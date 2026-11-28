@@ -107,30 +107,6 @@ export interface TransformParentBinding {
 	childWorldReference: TransformReference;
 }
 
-export type MotionModifierType = 'float-drift' | 'breath-pulse' | 'micro-shake' | 'sway' | 'spin';
-export type MotionModifierChannel =
-	| 'x'
-	| 'y'
-	| 'width'
-	| 'height'
-	| 'scaleX'
-	| 'scaleY'
-	| 'rotation'
-	| 'opacity';
-export type MotionModifierChannelGains = Partial<Record<MotionModifierChannel, number>>;
-
-export interface MotionModifier {
-	version?: 2;
-	id: string;
-	type: MotionModifierType;
-	enabled: boolean;
-	amplitude: number;
-	frequency: number;
-	phaseFrames: number;
-	seed: number;
-	channelGains?: MotionModifierChannelGains;
-}
-
 export type MotionLayerBlendMode = 'add' | 'multiply';
 
 export const TRANSFORM_ANIMATABLE_PROPERTIES = [
@@ -406,43 +382,7 @@ export interface KeyframeTrack {
 /** Per-property keyframe tracks stored on a timeline item. */
 export type ItemKeyframes = Partial<Record<KeyframeProperty, KeyframeTrack>>;
 
-export type ShapeLinkableProperty =
-	| 'trimPathStart'
-	| 'trimPathEnd'
-	| 'trimPathOffset'
-	| 'taperStartWidth'
-	| 'taperEndWidth'
-	| 'taperStartLength'
-	| 'taperEndLength';
-export type ScalarLinkableProperty =
-	| 'x'
-	| 'y'
-	| 'width'
-	| 'height'
-	| 'anchorX'
-	| 'anchorY'
-	| 'rotation'
-	| 'opacity'
-	| 'cornerRadius'
-	| ShapeLinkableProperty;
 export type VectorKeyframeProperty = 'position' | 'scale' | 'anchor';
-export type DirectLinkableProperty = ScalarLinkableProperty | VectorKeyframeProperty;
-
-export interface DirectPropertyLink {
-	type: 'link';
-	targetProperty: DirectLinkableProperty;
-	sourceItemId: string;
-	sourceProperty: DirectLinkableProperty;
-	enabled: boolean;
-	timeOffsetFrames: number;
-}
-
-export interface PropertyExpression {
-	type: 'expression';
-	targetProperty: DirectLinkableProperty;
-	source: string;
-	enabled: boolean;
-}
 
 export const COMPOSITION_CONTROLS_VERSION = 1 as const;
 export type CompositionControlProperty =
@@ -521,7 +461,6 @@ export interface AnimationPreset {
 	properties: AnimationPresetProperty[];
 	vectorProperties?: AnimationPresetVectorProperty[];
 	effects: import('../effects/types').ItemEffect[];
-	motionModifiers?: MotionModifier[];
 	motionLayers?: MotionAnimationLayer[];
 	textMotion?: TextMotionSpec;
 	sourceDurationInFrames: number;
@@ -869,14 +808,8 @@ export interface TimelineItem
 	vectorKeyframes?: ItemVectorKeyframes;
 	animationVersion?: 2;
 	separatedVectorProperties?: VectorKeyframeProperty[];
-	/** Small deterministic live-motion records evaluated during preview and export. */
-	motionModifiers?: MotionModifier[];
-	/** Named additive animation layers evaluated after base keyframes and before modifiers. */
+	/** Named additive animation layers (applied motion presets) evaluated after base keyframes. */
 	motionLayers?: MotionAnimationLayer[];
-	/** Same-sequence property followers evaluated after keyframes. */
-	propertyLinks?: DirectPropertyLink[];
-	/** Sandboxed property expressions evaluated after direct links. */
-	expressions?: PropertyExpression[];
 	/** Independent per-unit text animation slots evaluated in preview and export. */
 	textMotion?: TextMotionSpec;
 

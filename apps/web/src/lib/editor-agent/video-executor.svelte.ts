@@ -1,11 +1,7 @@
 /* oxlint-disable anti-slop/no-shape-in-symbol-names, anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-known-value-widening, anti-slop/require-safety-comment-for-type-assertion -- This browser executor validates the MCP JSON operation payload and returns editor-specific evidence with the existing timeline action owners. */
 import { editorSession } from '$lib/video-editor/editor.svelte';
 import { projectFontAssets } from '$lib/video-editor/typography/project-font-assets';
-import type {
-	KeyframeProperty,
-	TextStyleFields,
-	TimelineItem
-} from '$lib/video-editor/project/types';
+import type { TextStyleFields, TimelineItem } from '$lib/video-editor/project/types';
 import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions.svelte';
 import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
@@ -17,27 +13,31 @@ import {
 	addTextItemAtFrame,
 	addShapeItem,
 	addMarker,
-	moveItems,
-	removeItems,
-	rippleDeleteItems,
-	duplicateItems,
-	splitItemsAtFrame,
-	updateItemProperties,
-	setItemsVolume
+	setCurrentFrame,
+	updateItemProperties
 } from '$lib/video-editor/timeline/actions/items';
 import { insertMediaAtFrame } from '$lib/video-editor/timeline/actions/insert-media';
-import {
-	setAnimatedProperties,
-	setItemProperties
-} from '$lib/video-editor/timeline/actions/keyframes';
+import { setItemProperties } from '$lib/video-editor/timeline/actions/keyframes';
 import { setTextContent } from '$lib/video-editor/timeline/actions/text-layout';
 import { textContentPatch } from '$lib/video-editor/typography/text-item-spans';
 import { addTrack, renameTrack } from '$lib/video-editor/timeline/actions/tracks';
-import { trimItemToFrame } from '$lib/video-editor/timeline/actions/trim-playhead';
-import { setCurrentFrame, setItemSpeed } from '$lib/video-editor/timeline/actions/items';
 import { addTransition } from '$lib/video-editor/timeline/actions/transitions.svelte';
 import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
-import { updatesIntroduceExclusiveTrackOverlap } from '$lib/video-editor/timeline/track-occupancy';
+import type { ItemTransformPatch } from '$lib/video-editor/timeline/actions/clip-edits';
+import { invokeEditorCommand } from '$lib/video-editor/commands/registry';
+import type { EditorCommand, EditorCommandResult } from '$lib/video-editor/commands/types';
+import {
+	deleteClipsCommand,
+	duplicateClipsCommand,
+	moveClipCommand,
+	rippleDeleteClipsCommand,
+	setClipFadesCommand,
+	setClipGainCommand,
+	setClipSpeedCommand,
+	splitCommand,
+	transformItemCommand,
+	trimClipCommand
+} from '$lib/video-editor/commands/timeline-commands';
 import {
 	EditorAgentOperationError,
 	editorAuthoredRevision,
@@ -49,7 +49,6 @@ import {
 	sourceTranscriptMatchesMedia
 } from '$lib/video-editor/workspace-fs/source-transcripts';
 import { sourceFrameToTimelineOffset } from '$lib/video-editor/timeline/source-time-map';
-import { expandSelectionWithLinkedItems } from '$lib/video-editor/timeline/utils/linked-items';
 import { captureSnapshot } from '$lib/video-editor/timeline/commands/snapshot.svelte';
 import { createExportableSequences } from '$lib/video-editor/export/exportable-sequences';
 import {
@@ -101,7 +100,11 @@ interface AgentChange {
 let latestAgentChange: AgentChange | null = null;
 const analysisJobs = new Map<
 	string,
-	{ projectID: string; status: 'running' | 'completed' | 'failed' | 'cancelled'; error?: string }
+	{
+		projectID: string;
+		status: 'running' | 'completed' | 'failed' | 'cancelled';
+		error?: string;
+	}
 >();
 const cancelledSceneJobs = new Set<string>();
 
@@ -227,7 +230,11 @@ async function searchSourceSpeech(
 			...timelineStore.items.map((item) => item.mediaId).filter((id): id is string => Boolean(id))
 		])
 	];
-	const coverage: Array<{ media_id: string; status: string; word_count?: number }> = [];
+	const coverage: Array<{
+		media_id: string;
+		status: string;
+		word_count?: number;
+	}> = [];
 	const matches: Array<Record<string, unknown>> = [];
 	for (const mediaID of mediaIDs) {
 		const media = mediaPool.get(mediaID);
@@ -308,7 +315,13 @@ async function searchSourceSpeech(
 		}
 		if (matches.length >= 50) break;
 	}
-	return { revision, query, matches, truncated: matches.length >= 50, coverage };
+	return {
+		revision,
+		query,
+		matches,
+		truncated: matches.length >= 50,
+		coverage
+	};
 }
 
 async function inspectSource(
@@ -362,7 +375,10 @@ async function renderSourceFrame(
 	if (media.mimeType.startsWith('image/')) {
 		frame = blob;
 	} else {
-		const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+		const input = new Input({
+			source: new BlobSource(blob),
+			formats: ALL_FORMATS
+		});
 		try {
 			const track = await input.getPrimaryVideoTrack();
 			if (!track)
@@ -489,7 +505,10 @@ async function renderSourceStoryboard(
 					status: decoded ? 'decoded' : 'unavailable'
 				});
 			}
-			const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.78 });
+			const blob = await canvas.convertToBlob({
+				type: 'image/jpeg',
+				quality: 0.78
+			});
 			return {
 				media_id: mediaID,
 				revision,
@@ -513,7 +532,11 @@ async function sourceAnalysisStatus(mediaID: string): Promise<Record<string, unk
 	if (!media)
 		throw new EditorAgentOperationError('missing_source', `Media ${mediaID} is unavailable`);
 	if (!media.mimeType.startsWith('audio/') && !media.mimeType.startsWith('video/'))
-		return { media_id: mediaID, status: 'unsupported', reason: 'Source has no audio stream' };
+		return {
+			media_id: mediaID,
+			status: 'unsupported',
+			reason: 'Source has no audio stream'
+		};
 	const transcript = await getSourceTranscript(mediaID);
 	const current = analysisJobs.get(mediaID);
 	return {
@@ -544,6 +567,29 @@ function item(targetID: string) {
 	if (isTrackEffectivelyLocked(found.trackId, timelineStore.tracks))
 		throw new EditorAgentOperationError('locked', `Timeline item ${targetID} is locked`);
 	return found;
+}
+
+/**
+ * Runs an editor command for the agent and maps its failure codes to the
+ * operation errors of the MCP contract. Edit commands are synchronous, so
+ * they run inside the atomic batch.
+ */
+function runCommand<A, Res extends EditorCommandResult>(
+	command: EditorCommand<A, Res>,
+	args: NoInfer<A>,
+	messages: Partial<Record<string, string>>
+): Extract<Res, { ok: true }> {
+	const result = invokeEditorCommand(command, args, { source: 'agent' });
+	if (result instanceof Promise) throw new Error(`${command.id} must run synchronously`);
+	if (result.ok) return result as Extract<Res, { ok: true }>;
+	const target = result.itemId ?? '';
+	if (result.code === 'missing')
+		invalid(`Timeline item ${target} does not exist in the active sequence`);
+	if (result.code === 'locked')
+		throw new EditorAgentOperationError('locked', `Timeline item ${target} is locked`);
+	if (result.code === 'occupied')
+		throw new EditorAgentOperationError('occupied', 'Destination range is occupied');
+	invalid(messages[result.code] ?? result.message);
 }
 
 function applyAction(action: AgentAction): string[] {
@@ -755,12 +801,10 @@ function applyAction(action: AgentAction): string[] {
 		}
 		case 'item.transform': {
 			const id = exactString(targetID, 'target_id');
-			const current = item(id);
-			if (current.type === 'audio') invalid('Audio items have no visual transform');
-			if (current.transformParent) invalid('Parented items require the Motion transform controls');
+			item(id);
 			const value = valueObject(action);
 			const frame = keyFrame(value);
-			const values: Partial<Record<KeyframeProperty, number>> = {};
+			const transform: ItemTransformPatch = {};
 			for (const key of ['x', 'y', 'width', 'height', 'rotation', 'opacity'] as const) {
 				const number = value[key];
 				if (number === undefined) continue;
@@ -769,34 +813,35 @@ function applyAction(action: AgentAction): string[] {
 				if ((key === 'width' || key === 'height') && number <= 0)
 					invalid(`${key} must be positive`);
 				if (key === 'opacity' && (number < 0 || number > 1)) invalid('opacity must be from 0 to 1');
-				values[key] = number;
+				transform[key] = number;
 			}
-			if (!Object.keys(values).length) invalid('No transform fields were provided');
-			if (!setAnimatedProperties(id, frame, values, () => false))
-				invalid(`Could not transform ${id} at frame ${frame}`);
+			runCommand(
+				transformItemCommand,
+				{ itemId: id, frame, transform },
+				{
+					'no-visual': 'Audio items have no visual transform',
+					parented: 'Parented items require the Motion transform controls',
+					empty: 'No transform fields were provided',
+					rejected: `Could not transform ${id} at frame ${frame}`
+				}
+			);
 			return [id];
 		}
-		case 'clip.remove': {
-			const id = exactString(targetID, 'target_id');
-			item(id);
-			const value = valueObject(action);
-			if (typeof value.include_linked !== 'boolean') invalid('include_linked must be explicit');
-			const removed = removeItems([id], value.include_linked);
-			if (!removed.includes(id)) invalid(`Could not remove ${id}`);
-			return removed;
-		}
+		case 'clip.remove':
 		case 'clip.ripple_remove': {
 			const id = exactString(targetID, 'target_id');
 			item(id);
 			const value = valueObject(action);
 			if (typeof value.include_linked !== 'boolean') invalid('include_linked must be explicit');
-			const before = new Map(timelineStore.items.map((entry) => [entry.id, entry.from]));
-			const removed = rippleDeleteItems([id], value.include_linked);
-			if (!removed.includes(id)) invalid(`Could not ripple remove ${id}`);
-			const shifted = timelineStore.items
-				.filter((entry) => before.has(entry.id) && before.get(entry.id) !== entry.from)
-				.map((entry) => entry.id);
-			return [...removed, ...shifted];
+			const ripple = action.kind === 'clip.ripple_remove';
+			const failure = ripple ? `Could not ripple remove ${id}` : `Could not remove ${id}`;
+			const result = runCommand(
+				ripple ? rippleDeleteClipsCommand : deleteClipsCommand,
+				{ itemIds: [id], includeLinked: value.include_linked },
+				{ 'nothing-removed': failure }
+			);
+			if (!result.removed.includes(id)) invalid(failure);
+			return [...result.removed, ...result.shifted];
 		}
 		case 'track.add': {
 			const value = valueObject(action);
@@ -821,73 +866,62 @@ function applyAction(action: AgentAction): string[] {
 			if (typeof value.include_linked !== 'boolean') invalid('include_linked must be explicit');
 			if (value.placement !== 'after' && value.placement !== 'above')
 				invalid('placement must be after or above');
-			const targets = value.include_linked
-				? expandSelectionWithLinkedItems(timelineStore.items, [id])
-				: [id];
-			for (const target of targets) item(target);
-			const created = duplicateItems(targets, { placement: value.placement });
-			if (created.length !== targets.length) invalid(`Could not duplicate ${id}`);
-			return created;
+			return runCommand(
+				duplicateClipsCommand,
+				{
+					itemIds: [id],
+					includeLinked: value.include_linked,
+					placement: value.placement
+				},
+				{ rejected: `Could not duplicate ${id}` }
+			).created;
 		}
 		case 'clip.split': {
 			const id = exactString(targetID, 'target_id');
-			const targets = expandSelectionWithLinkedItems(timelineStore.items, [id]);
-			for (const target of targets) item(target);
-			const current = item(id);
+			item(id);
 			const frame = exactInteger(valueObject(action).frame, 'frame');
-			if (frame <= current.from || frame >= current.from + current.durationInFrames)
-				invalid('Split frame is outside the clip interior');
-			if (
-				targets.some((target) => {
-					const companion = timelineStore.itemById.get(target)!;
-					return frame <= companion.from || frame >= companion.from + companion.durationInFrames;
-				})
-			)
-				invalid('Split frame is outside a linked companion');
-			const result = splitItemsAtFrame(frame, targets);
-			if (targets.some((target) => !result.left.includes(target)))
-				invalid('Could not split every linked item');
+			const result = runCommand(
+				splitCommand,
+				{ itemIds: [id], frame, includeLinked: true, exact: true },
+				{
+					'outside-clip': 'Split frame is outside the clip interior',
+					'outside-linked': 'Split frame is outside a linked companion',
+					incomplete: 'Could not split every linked item',
+					'nothing-split': 'Could not split every linked item'
+				}
+			);
 			return [...result.left, ...result.right];
 		}
 		case 'clip.move': {
 			const id = exactString(targetID, 'target_id');
-			const current = item(id);
+			item(id);
 			const value = valueObject(action);
 			const frame = exactInteger(value.frame, 'frame');
 			const trackID = exactString(value.track_id, 'track_id');
-			const track = timelineStore.tracks.find((candidate) => candidate.id === trackID);
-			if (!track || track.isGroup || isTrackEffectivelyLocked(trackID, timelineStore.tracks))
-				invalid('Destination track is missing or locked');
-			if (
-				(track.kind === 'audio' && current.type !== 'audio') ||
-				(track.kind !== 'audio' && current.type === 'audio')
-			)
-				invalid('Destination track is incompatible with the item');
-			const delta = frame - current.from;
-			const targets = expandSelectionWithLinkedItems(timelineStore.items, [id]);
-			const moves = targets.map((target) => {
-				const companion = item(target);
-				const from = companion.from + delta;
-				if (from < 0) invalid('A linked item would move before frame zero');
-				return { id: target, from, trackId: target === id ? trackID : companion.trackId };
-			});
-			if (
-				updatesIntroduceExclusiveTrackOverlap(
-					timelineStore.items,
-					moves.map((move) => ({ id: move.id, patch: { from: move.from, trackId: move.trackId } }))
-				)
-			)
-				throw new EditorAgentOperationError('occupied', 'Destination range is occupied');
-			moveItems(moves);
-			return targets;
+			return runCommand(
+				moveClipCommand,
+				{ itemId: id, frame, trackId: trackID },
+				{
+					'track-unavailable': 'Destination track is missing or locked',
+					'track-incompatible': 'Destination track is incompatible with the item',
+					'before-start': 'A linked item would move before frame zero'
+				}
+			).moved;
 		}
 		case 'clip.trim_start':
 		case 'clip.trim_end': {
 			const id = exactString(targetID, 'target_id');
 			item(id);
 			const frame = exactInteger(valueObject(action).frame, 'frame');
-			if (!trimItemToFrame(id, action.kind === 'clip.trim_start' ? 'start' : 'end', frame))
-				invalid(`Could not trim ${id} to frame ${frame}`);
+			runCommand(
+				trimClipCommand,
+				{
+					itemId: id,
+					edge: action.kind === 'clip.trim_start' ? 'start' : 'end',
+					frame
+				},
+				{ rejected: `Could not trim ${id} to frame ${frame}` }
+			);
 			return [id];
 		}
 		case 'clip.speed': {
@@ -896,47 +930,63 @@ function applyAction(action: AgentAction): string[] {
 			const rate = valueObject(action).rate;
 			if (typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0 || rate > 16)
 				invalid('rate must be greater than zero and at most 16');
-			if (!setItemSpeed(id, rate)) invalid(`Could not change speed for ${id}`);
+			const failure = `Could not change speed for ${id}`;
+			runCommand(
+				setClipSpeedCommand,
+				{ itemId: id, rate },
+				{ unsupported: failure, rejected: failure }
+			);
 			return [id];
 		}
 		case 'audio.gain': {
 			const id = exactString(targetID, 'target_id');
-			const current = item(id);
-			if (current.type !== 'audio' && current.type !== 'video') invalid(`${id} has no audio gain`);
+			item(id);
 			const gain = valueObject(action).gain;
 			if (typeof gain !== 'number' || !Number.isFinite(gain) || gain < 0 || gain > 1)
 				invalid('gain must be a number from 0 to 1');
-			const result = setItemsVolume([id], gain);
-			if (result.locked || !result.changed) invalid(`Could not change gain for ${id}`);
+			runCommand(
+				setClipGainCommand,
+				{ itemId: id, gain },
+				{
+					'no-audio': `${id} has no audio gain`,
+					rejected: `Could not change gain for ${id}`
+				}
+			);
 			return [id];
 		}
 		case 'audio.fade':
 		case 'visual.fade': {
 			const id = exactString(targetID, 'target_id');
 			const current = item(id);
-			const audio = action.kind === 'audio.fade';
-			if (
-				audio &&
-				((current.type !== 'audio' && current.type !== 'video') || current.audioDetached)
-			)
-				invalid(`${id} has no embedded audio to fade`);
-			if (!audio && current.type === 'audio') invalid(`${id} has no visual output to fade`);
 			const value = valueObject(action);
 			const fadeIn = value.fade_in_seconds;
 			const fadeOut = value.fade_out_seconds;
 			const maxSeconds = current.durationInFrames / timelineStore.fps;
+			const tooLong = `Fade durations must be nonnegative and fit within ${maxSeconds} seconds`;
 			if (
 				typeof fadeIn !== 'number' ||
 				typeof fadeOut !== 'number' ||
 				!Number.isFinite(fadeIn) ||
 				!Number.isFinite(fadeOut) ||
 				fadeIn < 0 ||
-				fadeOut < 0 ||
-				fadeIn + fadeOut > maxSeconds
+				fadeOut < 0
 			)
-				invalid(`Fade durations must be nonnegative and fit within ${maxSeconds} seconds`);
-			const patch = audio ? { audioFadeIn: fadeIn, audioFadeOut: fadeOut } : { fadeIn, fadeOut };
-			if (!updateItemProperties(id, patch)) invalid(`Could not fade ${id}`);
+				invalid(tooLong);
+			runCommand(
+				setClipFadesCommand,
+				{
+					itemId: id,
+					kind: action.kind === 'audio.fade' ? 'audio' : 'visual',
+					fadeInSeconds: fadeIn,
+					fadeOutSeconds: fadeOut
+				},
+				{
+					'no-audio': `${id} has no embedded audio to fade`,
+					'no-visual': `${id} has no visual output to fade`,
+					'too-long': tooLong,
+					rejected: `Could not fade ${id}`
+				}
+			);
 			return [id];
 		}
 		case 'transition.add': {
@@ -1009,7 +1059,11 @@ export async function handleVideoAgentRequest(
 					commandHistory.redoStack.at(-1)?.command.type === change.commandType
 				),
 				latest_agent_change: change
-					? { before_revision: change.before, after_revision: change.after, undone: change.undone }
+					? {
+							before_revision: change.before,
+							after_revision: change.after,
+							undone: change.undone
+						}
 					: null
 			};
 		}
@@ -1086,7 +1140,10 @@ export async function handleVideoAgentRequest(
 						);
 						Object.assign(item, patch);
 						if (item.textSpans)
-							item.textSpans = item.textSpans.map((span) => ({ ...span, ...patch }));
+							item.textSpans = item.textSpans.map((span) => ({
+								...span,
+								...patch
+							}));
 					}
 				}
 			}
@@ -1483,7 +1540,9 @@ export async function handleVideoAgentRequest(
 			const slots = entry.slots ?? [];
 			if (Object.keys(fills).some((name) => !slots.some((slot) => slot.name === name)))
 				invalid('Unknown template slot');
-			const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+			const segmenter = new Intl.Segmenter(undefined, {
+				granularity: 'grapheme'
+			});
 			for (const slot of slots) {
 				const text = fills[slot.name];
 				if (!text?.trim() || Array.from(segmenter.segment(text)).length > slot.max_characters)
@@ -1790,7 +1849,11 @@ export async function handleVideoAgentRequest(
 				);
 			const existing = await currentSceneAnalysis(mediaID);
 			if (existing?.captionModel && existing.scenes.every((scene) => scene.text.trim()))
-				return { media_id: mediaID, status: 'completed', ...sceneSummary(existing) };
+				return {
+					media_id: mediaID,
+					status: 'completed',
+					...sceneSummary(existing)
+				};
 			if (!sceneBrowser.progress(mediaID)) {
 				const key = sceneJobKey(mediaID);
 				cancelledSceneJobs.delete(key);
@@ -1840,7 +1903,10 @@ export async function handleVideoAgentRequest(
 				cancelledSceneJobs.add(sceneJobKey(mediaID));
 				sceneBrowser.cancel(mediaID);
 			}
-			return { media_id: mediaID, status: running ? 'cancel_requested' : 'no_change' };
+			return {
+				media_id: mediaID,
+				status: running ? 'cancel_requested' : 'no_change'
+			};
 		}
 		case 'scene_inspect': {
 			const mediaID = exactString(request.arguments.media_id, 'media_id');
@@ -1853,7 +1919,12 @@ export async function handleVideoAgentRequest(
 			if (limit < 1 || limit > 100) invalid('limit must be from 1 to 100');
 			const analysis = await currentSceneAnalysis(mediaID);
 			if (!analysis)
-				return { media_id: mediaID, status: 'unavailable', scenes: [], coverage: 'not_analyzed' };
+				return {
+					media_id: mediaID,
+					status: 'unavailable',
+					scenes: [],
+					coverage: 'not_analyzed'
+				};
 			return {
 				media_id: mediaID,
 				status: 'available',

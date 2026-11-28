@@ -786,6 +786,7 @@ export const transformItemCommand = defineEditorCommand({
 	scope: 'preview',
 	args: z.object({
 		itemId: z.string().min(1),
+		frame: frame.optional(),
 		transform: z.object({
 			x: z.number().finite().optional(),
 			y: z.number().finite().optional(),
@@ -796,7 +797,7 @@ export const transformItemCommand = defineEditorCommand({
 		})
 	}),
 	run: (_ctx, args) => {
-		const result = transformItem(args);
+		const result = transformItem({ ...args, frame: args.frame ?? timelineStore.currentFrame });
 		return result.ok ? { ...result, changed: true } : targetFailure(result);
 	}
 });

@@ -252,11 +252,11 @@ describe('single-clip edits', () => {
 
 	it('transforms only the listed fields of a visual item', () => {
 		timelineStore._setItems([clip({ id: 'a', transform: { x: 1, y: 2, opacity: 1 } })]);
-		expect(transformItem({ itemId: 'a', transform: {} })).toEqual({
+		expect(transformItem({ itemId: 'a', frame: 0, transform: {} })).toEqual({
 			ok: false,
 			code: 'empty'
 		});
-		expect(transformItem({ itemId: 'a', transform: { x: 50 } })).toEqual({
+		expect(transformItem({ itemId: 'a', frame: 0, transform: { x: 50 } })).toEqual({
 			ok: true,
 			changed: ['a']
 		});

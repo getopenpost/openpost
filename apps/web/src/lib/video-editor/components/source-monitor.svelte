@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
 	import { formatTimelinePreviewTimecode } from '../preview/timeline-preview-scrub';
+	import { createVideoScrubber } from '../preview/video-scrubber';
 	import { onDestroy, onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
@@ -359,11 +360,29 @@
 		return Math.max(0, Math.min(Math.round(frame), durationFrames - 1));
 	}
 
+	// Paused scrubs keep one seek in flight and land on the latest frame.
+	let scrubber: ReturnType<typeof createVideoScrubber> | null = null;
+	$effect(() => {
+		const element = mediaElement;
+		if (!element) return;
+		const next = createVideoScrubber(element);
+		scrubber = next;
+		return () => {
+			next.destroy();
+			if (scrubber === next) scrubber = null;
+		};
+	});
+
 	function seek(frame: number, updateMedia = true): void {
 		currentFrame = clampFrame(frame);
 		if (updateMedia && mediaElement) {
 			const time = currentFrame / sourceFps;
-			if (Math.abs(mediaElement.currentTime - time) > 0.01) mediaElement.currentTime = time;
+			if (playing || !scrubber) {
+				scrubber?.cancel();
+				if (Math.abs(mediaElement.currentTime - time) > 0.01) mediaElement.currentTime = time;
+			} else if (Math.abs(mediaElement.currentTime - time) > 0.01 || scrubber.pending) {
+				scrubber.seek(time);
+			}
 			if (proxyAudioElement && Math.abs(proxyAudioElement.currentTime - time) > 0.04) {
 				proxyAudioElement.currentTime = time;
 			}

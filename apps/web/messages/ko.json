@@ -4374,7 +4374,6 @@
 	"video_editor_repeat_gap": "간격, 초",
 	"video_editor_repeat_end": "종료 경계(초, 선택 사항)",
 	"video_editor_repeat_preview": "{count}개 항목 추가. 종료: {end}초.",
-	"video_editor_menu_duplicate": "복제",
 	"video_editor_menu_unreverse": "정방향 재생",
 	"video_editor_tool_select": "선택",
 	"video_editor_tool_blade": "자르기",

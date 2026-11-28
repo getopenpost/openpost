@@ -235,6 +235,7 @@ class EditorSession {
 				logger.warn(`Could not restore ${this.missingFontAssetIds.length} project font asset(s)`);
 			}
 			await mediaRecovery.scan(media, timelineStore.items);
+			this.requestPoster(project);
 			this.configurePeriodicAutosave();
 			if (migration?.migrated) {
 				this.projectDirty = true;
@@ -408,6 +409,24 @@ class EditorSession {
 		return this.saveLoop;
 	}
 
+	/** Keeps the start page poster current; it renders at idle time and only when its content changed. */
+	private requestPoster(project: Project): void {
+		const projectId = this.projectId;
+		const workspaceId = this.cloudWorkspaceId;
+		if (!projectId) return;
+		void import('./project/project-poster-runtime')
+			.then((poster) =>
+				poster.requestProjectPoster(
+					workspaceId
+						? poster.cloudProjectPosterTarget(workspaceId, projectId)
+						: poster.localProjectPosterTarget(projectId),
+					project,
+					{ busy: () => this.isPlaying }
+				)
+			)
+			.catch((error) => logger.warn('could not request the project poster', error));
+	}
+
 	private async drainSaves(): Promise<void> {
 		while (this.saveRequested) {
 			this.saveRequested = false;
@@ -438,8 +457,10 @@ class EditorSession {
 					};
 					await this.cloudRepository.save(this.cloudProject, nextProject);
 					this.project = nextProject;
+					this.requestPoster(nextProject);
 				} else {
 					await updateProject(projectId, updates);
+					this.requestPoster({ ...project, ...updates, id: projectId });
 				}
 				this.saveError = '';
 				this.saveConflict = false;

@@ -133,7 +133,7 @@
 						/>
 					</label>
 					<div
-						class="h-1.5 overflow-hidden rounded-full bg-[oklch(0.24_0.01_55)]"
+						class="h-1.5 overflow-hidden rounded-full bg-[var(--video-editor-control)]"
 						role="meter"
 						aria-label={m.video_editor_voiceover_input_level()}
 						aria-valuemin="0"
@@ -142,8 +142,8 @@
 					>
 						<div
 							class="h-full rounded-full transition-[width] duration-75 {meterWidth > 85
-								? 'bg-red-400'
-								: 'bg-[oklch(0.72_0.14_45)]'}"
+								? 'bg-[var(--video-editor-danger)]'
+								: 'bg-[var(--video-editor-accent-strong)]'}"
 							style:width={`${meterWidth}%`}
 						></div>
 					</div>
@@ -224,7 +224,8 @@
 			data-voiceover-control
 		>
 			<span
-				class="size-2 rounded-full bg-red-400 {voiceoverRecorder.status === 'recording'
+				class="size-2 rounded-full bg-[var(--video-editor-danger)] {voiceoverRecorder.status ===
+				'recording'
 					? 'animate-pulse motion-reduce:animate-none'
 					: ''}"
 				aria-hidden="true"
@@ -239,12 +240,12 @@
 				</span>
 			{:else}
 				<div
-					class="hidden h-1.5 w-10 overflow-hidden rounded-full bg-[oklch(0.24_0.01_55)] sm:block"
+					class="hidden h-1.5 w-10 overflow-hidden rounded-full bg-[var(--video-editor-control)] sm:block"
 				>
 					<div
 						class="h-full rounded-full {meterWidth > 85
-							? 'bg-red-400'
-							: 'bg-[oklch(0.72_0.14_45)]'}"
+							? 'bg-[var(--video-editor-danger)]'
+							: 'bg-[var(--video-editor-accent-strong)]'}"
 						style:width={`${meterWidth}%`}
 					></div>
 				</div>

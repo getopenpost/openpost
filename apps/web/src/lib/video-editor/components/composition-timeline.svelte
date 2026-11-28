@@ -3453,8 +3453,8 @@
 		top: 4px;
 		bottom: 4px;
 		border-radius: 0.22rem;
-		background: oklch(0.62 0.12 45 / 0.22);
-		border: 1px solid oklch(0.66 0.14 45 / 0.35);
+		background: color-mix(in oklch, var(--video-editor-accent) 22%, transparent);
+		border: 1px solid color-mix(in oklch, var(--video-editor-accent) 35%, transparent);
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -3478,8 +3478,8 @@
 		width: 10px;
 		margin-left: -5px;
 		border-radius: 0.22rem;
-		border: 1px solid oklch(0.66 0.14 45);
-		background: oklch(0.72 0.12 45);
+		border: 1px solid var(--video-editor-accent);
+		background: var(--video-editor-accent-strong);
 		cursor: col-resize;
 		min-height: 44px;
 		min-width: 12px;
@@ -3627,10 +3627,10 @@
 	}
 	.layer-row.selected {
 		background: var(--video-editor-control);
-		border-color: oklch(0.66 0.14 45 / 0.5);
+		border-color: color-mix(in oklch, var(--video-editor-accent) 50%, transparent);
 	}
 	.layer-row.pickTarget {
-		border-color: oklch(0.62 0.14 230);
+		border-color: color-mix(in oklch, var(--video-editor-clip-video) 55%, var(--video-editor-text));
 		background: var(--video-editor-control);
 	}
 	.layer-row.controller {
@@ -3757,7 +3757,7 @@
 		flex: 1;
 		height: 28px;
 		border-radius: 0.25rem;
-		border: 1px solid oklch(0.66 0.14 45);
+		border: 1px solid var(--video-editor-accent);
 		background: var(--video-editor-control);
 		color: inherit;
 		padding: 0 0.35rem;
@@ -3799,7 +3799,7 @@
 		height: 10px;
 		margin-left: -5px;
 		transform: rotate(45deg);
-		background: oklch(0.76 0.14 45);
+		background: var(--video-editor-accent-strong);
 		border: 1px solid var(--video-editor-panel);
 		cursor: grab;
 		min-width: 12px;
@@ -3809,15 +3809,15 @@
 		cursor: grabbing;
 	}
 	.vector-key.selected {
-		background: oklch(0.88 0.16 45);
-		box-shadow: 0 0 0 2px oklch(0.66 0.14 45 / 0.4);
+		background: var(--video-editor-accent-strong);
+		box-shadow: 0 0 0 2px color-mix(in oklch, var(--video-editor-accent) 40%, transparent);
 	}
 	.vector-key:focus-visible {
 		outline: 2px solid var(--video-editor-focus);
 		outline-offset: 2px;
 	}
 	.vector-key-secondary {
-		background: oklch(0.62 0.12 230);
+		background: color-mix(in oklch, var(--video-editor-clip-video) 55%, var(--video-editor-text));
 		top: 5px;
 	}
 	.text-band-row {
@@ -3903,8 +3903,17 @@
 		gap: 0.25rem;
 		padding: 0 0.35rem;
 		border-radius: 0.22rem;
-		background: oklch(0.45 0.12 230 / 0.28);
-		border: 1px solid oklch(0.55 0.12 230 / 0.6);
+		background: color-mix(
+			in oklch,
+			color-mix(in oklch, var(--video-editor-clip-video) 55%, var(--video-editor-text)) 28%,
+			transparent
+		);
+		border: 1px solid
+			color-mix(
+				in oklch,
+				color-mix(in oklch, var(--video-editor-clip-video) 55%, var(--video-editor-text)) 60%,
+				transparent
+			);
 		color: var(--video-editor-text);
 		font-size: 0.58rem;
 		cursor: grab;
@@ -3932,7 +3941,11 @@
 		width: 10px;
 		margin-left: -5px;
 		border: 0;
-		background: oklch(0.72 0.12 230 / 0.9);
+		background: color-mix(
+			in oklch,
+			color-mix(in oklch, var(--video-editor-clip-video) 55%, var(--video-editor-text)) 90%,
+			transparent
+		);
 		border-radius: 2px;
 		cursor: ew-resize;
 		min-width: 12px;
@@ -3990,9 +4003,9 @@
 		cursor: grabbing;
 	}
 	.layer-bar.selected {
-		border-color: oklch(0.66 0.14 45);
+		border-color: var(--video-editor-accent);
 		background: var(--video-editor-border);
-		box-shadow: 0 0 0 2px oklch(0.66 0.14 45 / 0.22);
+		box-shadow: 0 0 0 2px color-mix(in oklch, var(--video-editor-accent) 22%, transparent);
 	}
 	.layer-bar:focus-visible {
 		outline: 2px solid var(--video-editor-focus);
@@ -4008,13 +4021,13 @@
 		top: 0;
 		bottom: 0;
 		width: 2px;
-		background: oklch(0.66 0.14 45 / 0.9);
+		background: color-mix(in oklch, var(--video-editor-playhead) 90%, transparent);
 		pointer-events: none;
 	}
 	.bars-playhead.ghost {
-		background: oklch(0.66 0.14 45 / 0.5);
+		background: color-mix(in oklch, var(--video-editor-playhead) 50%, transparent);
 		width: 1px;
-		border-left: 1px dashed oklch(0.66 0.14 45);
+		border-left: 1px dashed var(--video-editor-playhead);
 	}
 	.composition-timeline :global(.timing-input) {
 		width: 48px;
@@ -4045,8 +4058,17 @@
 		align-items: center;
 		height: 18px;
 		border-radius: 0.2rem;
-		border: 1px solid oklch(0.55 0.12 230 / 0.5);
-		background: oklch(0.45 0.12 230 / 0.18);
+		border: 1px solid
+			color-mix(
+				in oklch,
+				color-mix(in oklch, var(--video-editor-clip-video) 55%, var(--video-editor-text)) 50%,
+				transparent
+			);
+		background: color-mix(
+			in oklch,
+			color-mix(in oklch, var(--video-editor-clip-video) 55%, var(--video-editor-text)) 18%,
+			transparent
+		);
 		color: inherit;
 		font-size: 0.58rem;
 		padding: 0 0.3rem;
@@ -4087,7 +4109,7 @@
 		cursor: pointer;
 	}
 	.link-pick-btn[aria-pressed='true'] {
-		border-color: oklch(0.66 0.14 45);
+		border-color: var(--video-editor-accent);
 		background: var(--video-editor-border);
 	}
 	.link-pick-btn:focus-visible {
@@ -4132,26 +4154,26 @@
 		top: 8px;
 		bottom: 8px;
 		width: 2px;
-		background: oklch(0.55 0.15 150);
+		background: var(--video-editor-accent-strong);
 		pointer-events: none;
 	}
 	.drop-ghost.invalid {
-		background: oklch(0.6 0.18 25);
+		background: var(--video-editor-danger);
 	}
 	.snap-guide {
 		position: absolute;
 		top: 0;
 		bottom: 0;
 		width: 1px;
-		background: oklch(0.76 0.14 45);
+		background: var(--video-editor-accent-strong);
 		box-shadow: 0 0 0 1px color-mix(in oklch, var(--video-editor-panel) 75%, transparent);
 		pointer-events: none;
 		z-index: 12;
 	}
 	.marquee {
 		position: absolute;
-		border: 1px solid oklch(0.66 0.14 45);
-		background: oklch(0.66 0.14 45 / 0.15);
+		border: 1px solid var(--video-editor-accent);
+		background: color-mix(in oklch, var(--video-editor-accent) 15%, transparent);
 		pointer-events: none;
 		border-radius: 0.15rem;
 	}

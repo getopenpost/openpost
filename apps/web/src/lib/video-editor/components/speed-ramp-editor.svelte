@@ -229,7 +229,7 @@
 	{/if}
 	{#if points.length > 0}
 		<div
-			class="relative h-32 rounded border border-white/7 bg-black/16"
+			class="relative h-32 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-graph-bg)]"
 			role="group"
 			aria-label={m.video_editor_clip_speed()}
 		>
@@ -241,11 +241,11 @@
 					data-editor-protected="speed-curve"
 					aria-hidden="true"
 				>
-					<path d="M 0 50 H 200" stroke="currentColor" class="text-white/8" />
+					<path d="M 0 50 H 200" stroke="currentColor" class="text-[var(--video-editor-grid)]" />
 					<path
 						d={curvePath()}
 						fill="none"
-						stroke="oklch(0.72 0.15 50)"
+						style="stroke: var(--video-editor-curve)"
 						stroke-width="1.75"
 						vector-effect="non-scaling-stroke"
 					/>
@@ -266,7 +266,7 @@
 						onkeydown={(event) => pointKey(point, event)}
 					>
 						<span
-							class="size-1.5 rounded-full border border-[oklch(0.16_0.01_50)] bg-[oklch(0.8_0.13_55)]"
+							class="size-1.5 rounded-full border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-keyframe)]"
 						></span>
 					</button>
 				{/each}

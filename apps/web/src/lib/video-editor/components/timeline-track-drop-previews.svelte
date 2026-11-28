@@ -54,7 +54,7 @@
 				preview: drops.effectAdjustmentDropPreview,
 				type: 'adjustment',
 				marker: 'data-effect-adjustment-drop-preview',
-				tone: 'border-[oklch(0.72_0.14_45)] bg-[oklch(0.3_0.08_45_/_0.84)]'
+				tone: 'border-[var(--video-editor-accent-strong)] bg-[var(--video-editor-clip-adjustment)]'
 			}
 		].filter(
 			(entry): entry is typeof entry & { preview: TimelineTrackDropPreview } =>
@@ -65,7 +65,7 @@
 
 {#if drops.sceneDropPreview?.trackId === trackId}
 	<div
-		class="pointer-events-none absolute top-1 z-20 h-[calc(100%-8px)] overflow-hidden rounded-sm border border-dashed border-[oklch(0.72_0.13_45)] bg-[oklch(0.4_0.04_250_/_0.78)] px-2 py-1 text-xs text-white shadow-lg"
+		class="pointer-events-none absolute top-1 z-20 h-[calc(100%-8px)] overflow-hidden rounded-sm border border-dashed border-[var(--video-editor-accent-strong)] bg-[var(--video-editor-clip-video)] px-2 py-1 text-xs text-[var(--video-editor-clip-label)] shadow-lg"
 		style={clipStyle({
 			from: drops.sceneDropPreview.from,
 			durationInFrames: drops.sceneDropPreview.durationInFrames,
@@ -81,7 +81,7 @@
 {/if}
 {#each placeholders as { preview, type, marker, tone } (marker)}
 	<div
-		class="pointer-events-none absolute top-1 z-20 flex h-[calc(100%-8px)] items-center overflow-hidden rounded-sm border border-dashed px-2 py-1 text-xs text-white shadow-lg {tone}"
+		class="pointer-events-none absolute top-1 z-20 flex h-[calc(100%-8px)] items-center overflow-hidden rounded-sm border border-dashed px-2 py-1 text-xs text-[var(--video-editor-clip-label)] shadow-lg {tone}"
 		style={clipStyle({ from: preview.from, durationInFrames: preview.durationInFrames, type })}
 		{...{ [marker]: '' }}
 	>
@@ -90,9 +90,9 @@
 {/each}
 {#if media && (media.trackId === trackId || media.secondaryTrackId === trackId)}
 	<div
-		class="pointer-events-none absolute top-1 z-20 flex h-[calc(100%-8px)] items-center overflow-hidden rounded-sm border border-dashed px-2 py-1 text-xs text-white shadow-lg {media.valid
-			? 'border-[oklch(0.72_0.14_145)] bg-[oklch(0.32_0.09_145_/_0.86)]'
-			: 'border-red-400 bg-red-500/25'}"
+		class="pointer-events-none absolute top-1 z-20 flex h-[calc(100%-8px)] items-center overflow-hidden rounded-sm border border-dashed px-2 py-1 text-xs text-[var(--video-editor-clip-label)] shadow-lg {media.valid
+			? 'border-[var(--video-editor-accent-strong)] bg-[color-mix(in_oklch,var(--video-editor-accent)_30%,transparent)]'
+			: 'border-[var(--video-editor-danger)] bg-[color-mix(in_oklch,var(--video-editor-danger)_25%,transparent)]'}"
 		style={`left:${timelineX(media.from)}px;width:${frameToPx(media.durationInFrames)}px`}
 		data-media-drop-preview
 		data-valid={String(media.valid)}

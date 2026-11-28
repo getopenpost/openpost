@@ -83,15 +83,15 @@
 	function bucketColor(item: TimelineItem): string {
 		switch (item.type) {
 			case 'audio':
-				return 'bg-[oklch(0.62_0.11_145_/_0.5)]';
+				return 'bg-[color-mix(in_oklch,var(--video-editor-clip-audio)_50%,transparent)]';
 			case 'text':
 			case 'subtitle':
-				return 'bg-[oklch(0.7_0.12_85_/_0.52)]';
+				return 'bg-[color-mix(in_oklch,var(--video-editor-clip-text)_52%,transparent)]';
 			case 'image':
 			case 'shape':
-				return 'bg-[oklch(0.65_0.12_300_/_0.5)]';
+				return 'bg-[color-mix(in_oklch,var(--video-editor-clip-image)_50%,transparent)]';
 			default:
-				return 'bg-[oklch(0.66_0.12_45_/_0.5)]';
+				return 'bg-[color-mix(in_oklch,var(--video-editor-clip-video)_50%,transparent)]';
 		}
 	}
 

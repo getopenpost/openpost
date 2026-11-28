@@ -859,14 +859,14 @@
 
 	function clipStyle(item: { from: number; durationInFrames: number; type: string }): string {
 		const palette: ClipPalette = {
-			video: 'oklch(0.4 0.04 250)',
-			audio: 'oklch(0.35 0.03 300)',
-			image: 'oklch(0.45 0.05 250)',
-			text: 'oklch(0.55 0.02 290)',
-			subtitle: 'oklch(0.55 0.02 290)',
-			shape: 'oklch(0.5 0.12 45)',
-			adjustment: 'oklch(0.48 0.09 45)',
-			composition: 'oklch(0.42 0.07 255)'
+			video: 'var(--video-editor-clip-video)',
+			audio: 'var(--video-editor-clip-audio)',
+			image: 'var(--video-editor-clip-image)',
+			text: 'var(--video-editor-clip-text)',
+			subtitle: 'var(--video-editor-clip-subtitle)',
+			shape: 'var(--video-editor-clip-shape)',
+			adjustment: 'var(--video-editor-clip-adjustment)',
+			composition: 'var(--video-editor-clip-composition)'
 		};
 		// SAFETY: item.type values are exactly the ClipPalette keys.
 		const fill = palette[item.type as keyof ClipPalette] ?? palette.video;
@@ -3676,7 +3676,7 @@
 										aria-label={m.video_editor_marker_color()}
 									>
 										<span
-											class="size-4 rounded-full border border-black/30"
+											class="size-4 rounded-full border border-[var(--video-editor-border)]"
 											style={`background:${selectedMarker.color}`}
 										></span>
 									</Button>
@@ -3706,15 +3706,15 @@
 									{#each MARKER_PRESET_COLORS as color, index (color)}
 										<button
 											type="button"
-											class="grid size-6 place-items-center rounded focus-visible:outline-2 focus-visible:outline-[oklch(0.66_0.14_45)] [@media(pointer:coarse)]:size-11"
+											class="grid size-6 place-items-center rounded focus-visible:outline-2 focus-visible:outline-[var(--video-editor-accent)] [@media(pointer:coarse)]:size-11"
 											aria-label={m.video_editor_marker_color_choice({ number: index + 1 })}
 											aria-pressed={selectedMarker.color.toLowerCase() === color.toLowerCase()}
 											onclick={() => markers.commitMarkerPatch(selectedMarker, { color })}
 										>
 											<span
-												class="size-4 rounded-full border border-black/30 {selectedMarker.color.toLowerCase() ===
+												class="size-4 rounded-full border border-[var(--video-editor-border)] {selectedMarker.color.toLowerCase() ===
 												color.toLowerCase()
-													? 'ring-2 ring-white/80'
+													? 'ring-2 ring-[var(--video-editor-text)]'
 													: ''}"
 												style={`background:${color}`}
 											></span>
@@ -3800,7 +3800,7 @@
 					>
 						{#if mediaPlacement.request || rejectedMove}
 							<div
-								class="pointer-events-none absolute start-2 end-2 top-1 z-[70] w-auto rounded-md border border-[oklch(0.38_0.015_55)] bg-[oklch(0.17_0.01_55_/_0.96)] px-3 py-1.5 text-xs text-white shadow-xl sm:end-auto sm:left-1/2 sm:w-max sm:max-w-[calc(100%-1rem)] sm:-translate-x-1/2"
+								class="pointer-events-none absolute start-2 end-2 top-1 z-[70] w-auto rounded-md border border-[var(--video-editor-overlay-border)] bg-[var(--video-editor-overlay)] px-3 py-1.5 text-xs text-[var(--video-editor-overlay-text)] shadow-xl sm:end-auto sm:left-1/2 sm:w-max sm:max-w-[calc(100%-1rem)] sm:-translate-x-1/2"
 								role="status"
 								aria-live="polite"
 								data-media-placement-status
@@ -3810,7 +3810,7 @@
 										mediaPlacement.request?.payload.label ??
 										''}</span
 								>
-								<span class="ms-1 text-[oklch(0.7_0.015_55)]">
+								<span class="ms-1 text-[var(--video-editor-overlay-muted)]">
 									{rejectedMove
 										? m.video_editor_media_placement_unavailable()
 										: !drops.mediaDropPreview
@@ -3824,7 +3824,7 @@
 						<div class="relative select-none" style="width:{timelineWidth}px">
 							{#if marquee?.active}
 								<div
-									class="pointer-events-none absolute z-50 border border-[oklch(0.72_0.14_45)] bg-[oklch(0.66_0.14_45_/_0.16)]"
+									class="pointer-events-none absolute z-50 border border-[var(--video-editor-accent-strong)] bg-[var(--video-editor-accent-soft)]"
 									style={marqueeStyle()}
 									data-timeline-marquee
 								></div>
@@ -3867,7 +3867,7 @@
 								{#each [...timelineStore.markers].sort((left, right) => left.frame - right.frame) as marker (marker.id)}
 									<button
 										type="button"
-										class="pointer-events-auto absolute top-0 flex h-6 w-5 -translate-x-1/2 cursor-grab items-start justify-center pt-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white active:cursor-grabbing [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+										class="pointer-events-auto absolute top-0 flex h-6 w-5 -translate-x-1/2 cursor-grab items-start justify-center pt-0.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-accent-strong)] active:cursor-grabbing [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
 										style="left:{timelineX(marker.frame)}px"
 										aria-label={`${markers.markerName(marker)}, ${m.video_editor_marker_frame_value({ frame: marker.frame })}`}
 										aria-pressed={timelineStore.selectedMarkerId === marker.id}
@@ -3889,7 +3889,7 @@
 										<span
 											class="block h-0 w-0 border-s-[6px] border-e-[6px] border-s-transparent border-e-transparent drop-shadow-sm {timelineStore.selectedMarkerId ===
 											marker.id
-												? 'drop-shadow-[0_0_2px_white]'
+												? 'drop-shadow-[0_0_2px_var(--video-editor-text)]'
 												: ''}"
 											style={`border-top:10px solid ${marker.color}`}
 										></span>
@@ -4039,7 +4039,7 @@
 												class="group/timeline-item @container absolute top-1 h-[calc(100%-8px)] touch-none rounded-sm border text-start {selectedItemIds.includes(
 													item.id
 												)
-													? 'border-[oklch(0.66_0.14_45)] ring-1 ring-[oklch(0.66_0.14_45)]'
+													? 'border-[var(--video-editor-accent)] ring-1 ring-[var(--video-editor-accent)]'
 													: 'border-transparent'} {resolvedTrack.locked ? 'opacity-75' : ''}"
 												style={clipStyle(displayItem)}
 												data-timeline-item-id={item.id}
@@ -4052,7 +4052,7 @@
 											>
 												{#if drops.transitionDropPreview?.hoveredItemId === item.id}
 													<div
-														class="pointer-events-none absolute inset-y-0 z-40 w-1/3 border border-dashed border-[oklch(0.72_0.14_45)] bg-[oklch(0.66_0.14_45_/_0.2)] {drops
+														class="pointer-events-none absolute inset-y-0 z-40 w-1/3 border border-dashed border-[var(--video-editor-accent-strong)] bg-[var(--video-editor-accent-soft)] {drops
 															.transitionDropPreview.edge === 'left'
 															? 'start-0 rounded-s-sm'
 															: 'end-0 rounded-e-sm'}"
@@ -4062,7 +4062,7 @@
 												{/if}
 												{#if drops.effectDropTargetIds.includes(item.id)}
 													<div
-														class="pointer-events-none absolute inset-0 z-40 rounded-sm border border-dashed border-[oklch(0.66_0.14_45_/_0.95)] bg-[oklch(0.66_0.14_45_/_0.16)] shadow-[inset_0_0_0_1px_oklch(0.66_0.14_45_/_0.35)]"
+														class="pointer-events-none absolute inset-0 z-40 rounded-sm border border-dashed border-[var(--video-editor-accent)] bg-[var(--video-editor-accent-soft)] shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--video-editor-accent)_35%,transparent)]"
 														data-effect-drop-preview
 													>
 														{#if drops.effectDropHoveredItemId === item.id}
@@ -4074,7 +4074,7 @@
 														{/if}
 														{#if drops.effectDropHoveredItemId === item.id && drops.effectDropTargetIds.length > 1}
 															<span
-																class="absolute end-1 top-1 rounded-full bg-[oklch(0.66_0.14_45)] px-1.5 py-0.5 text-xs font-medium text-[oklch(0.16_0.008_55)]"
+																class="absolute end-1 top-1 rounded-full bg-[var(--video-editor-accent)] px-1.5 py-0.5 text-xs font-medium text-[var(--video-editor-accent-text)]"
 															>
 																{m.video_editor_effects_drop_count({
 																	count: drops.effectDropTargetIds.length
@@ -4172,14 +4172,15 @@
 																<polyline
 																	points={waveform.points}
 																	fill="none"
-																	stroke="oklch(0.85 0.03 120)"
+																	stroke-opacity="0.85"
+																	style="stroke: var(--video-editor-clip-label)"
 																	stroke-width="0.6"
 																/>
 															</svg>
 														{/if}
 													{/if}
 													<span
-														class="relative z-10 min-w-0 flex-1 truncate px-2 text-xs text-white/90"
+														class="relative z-10 min-w-0 flex-1 truncate px-2 text-xs text-[var(--video-editor-clip-label)]"
 														>{item.label}</span
 													>
 													{#if syncOffsetFrames !== null}
@@ -4191,7 +4192,7 @@
 													{/if}
 													{#if item.isReversed}
 														<span
-															class="relative z-10 me-2 rounded bg-black/55 px-1 py-0.5 text-xs font-semibold text-white/85"
+															class="relative z-10 me-2 rounded bg-[var(--video-editor-overlay)] px-1 py-0.5 text-xs font-semibold text-[var(--video-editor-overlay-text)]"
 															title={m.video_editor_clip_reverse()}
 														>
 															{m.video_editor_clip_reverse_badge()}
@@ -4210,7 +4211,7 @@
 													<button
 														type="button"
 														role="slider"
-														class="absolute inset-x-0 z-30 h-3 -translate-y-1/2 cursor-ns-resize touch-none rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white [@media(pointer:coarse)]:h-11"
+														class="absolute inset-x-0 z-30 h-3 -translate-y-1/2 cursor-ns-resize touch-none rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-clip-label)] [@media(pointer:coarse)]:h-11"
 														style="top:{audioVolumeLinePercent(volumeDb)}%"
 														aria-label={`${m.video_editor_clip_volume()}: ${formatAudioVolumeDb(volumeDb)}`}
 														aria-valuemin={AUDIO_VOLUME_DB_MIN}
@@ -4226,11 +4227,11 @@
 														}}
 													>
 														<span
-															class="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-white/75 shadow-[0_0_0_1px_rgb(0_0_0_/_0.25)]"
+															class="pointer-events-none absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[color-mix(in_oklch,var(--video-editor-clip-label)_75%,transparent)] shadow-[0_0_0_1px_color-mix(in_oklch,var(--video-editor-keyframe-outline)_25%,transparent)]"
 														></span>
 														{#if audio.audioVolumeDrag?.itemId === item.id}
 															<span
-																class="pointer-events-none absolute end-1 bottom-full mb-1 rounded bg-black/90 px-1.5 py-0.5 font-mono text-xs text-white shadow-lg"
+																class="pointer-events-none absolute end-1 bottom-full mb-1 rounded bg-[var(--video-editor-overlay)] px-1.5 py-0.5 font-mono text-xs text-[var(--video-editor-overlay-text)] shadow-lg"
 																data-audio-volume-readout
 															>
 																{formatAudioVolumeDb(volumeDb)}
@@ -4240,12 +4241,12 @@
 												{/if}
 												<button
 													type="button"
-													class="absolute inset-y-0 start-0 z-20 w-3 max-w-[25%] min-w-0! cursor-ew-resize opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white @max-[8px]:pointer-events-none [@media(pointer:coarse)]:w-11 {activeEditTool ===
+													class="absolute inset-y-0 start-0 z-20 w-3 max-w-[25%] min-w-0! cursor-ew-resize opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-clip-label)] @max-[8px]:pointer-events-none [@media(pointer:coarse)]:w-11 {activeEditTool ===
 													'track-push'
 														? pushAvailability === 'ready'
 															? 'bg-cyan-400/45 hover:bg-cyan-300/70'
-															: 'cursor-not-allowed bg-white/10'
-														: 'bg-white/15 hover:bg-white/40'}"
+															: 'cursor-not-allowed bg-[color-mix(in_oklch,var(--video-editor-clip-label)_10%,transparent)]'
+														: 'bg-[color-mix(in_oklch,var(--video-editor-clip-label)_15%,transparent)] hover:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_40%,transparent)]'}"
 													aria-label={activeEditTool === 'track-push'
 														? m.video_editor_track_push_handle()
 														: activeEditTool === 'rate-stretch'
@@ -4281,7 +4282,7 @@
 												></button>
 												<button
 													type="button"
-													class="absolute inset-y-0 end-0 z-20 w-3 max-w-[25%] min-w-0! cursor-ew-resize bg-white/15 opacity-0 group-hover:opacity-100 hover:bg-white/40 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white @max-[8px]:pointer-events-none [@media(pointer:coarse)]:w-11"
+													class="absolute inset-y-0 end-0 z-20 w-3 max-w-[25%] min-w-0! cursor-ew-resize bg-[color-mix(in_oklch,var(--video-editor-clip-label)_15%,transparent)] opacity-0 group-hover:opacity-100 hover:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_40%,transparent)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-clip-label)] @max-[8px]:pointer-events-none [@media(pointer:coarse)]:w-11"
 													aria-label={activeEditTool === 'rate-stretch'
 														? m.video_editor_rate_stretch()
 														: m.video_editor_trim_end()}
@@ -4309,10 +4310,10 @@
 										{#if geometry && !breakingTransitionPreviewIds.includes(transition.id)}
 											<!-- svelte-ignore a11y_no_static_element_interactions -->
 											<div
-												class="group absolute top-1 z-30 flex h-[calc(100%-8px)] items-start justify-center rounded-sm border bg-[repeating-linear-gradient(135deg,oklch(0.66_0.14_45_/_0.2)_0_4px,transparent_4px_8px)] {selectedTransitionId ===
+												class="group absolute top-1 z-30 flex h-[calc(100%-8px)] items-start justify-center rounded-sm border bg-[repeating-linear-gradient(135deg,var(--video-editor-accent-soft)_0_4px,transparent_4px_8px)] {selectedTransitionId ===
 												transition.id
-													? 'border-[oklch(0.82_0.16_65)] ring-2 ring-[oklch(0.66_0.14_45_/_0.48)]'
-													: 'border-[oklch(0.76_0.14_45_/_0.7)]'}"
+													? 'border-[var(--video-editor-accent-strong)] ring-2 ring-[color-mix(in_oklch,var(--video-editor-accent)_48%,transparent)]'
+													: 'border-[color-mix(in_oklch,var(--video-editor-accent)_70%,transparent)]'}"
 												style="left:{geometry.left}px;width:{geometry.width}px"
 												data-transition-id={transition.id}
 												ondragenter={(event) =>
@@ -4325,18 +4326,18 @@
 											>
 												{#if drops.transitionBridgeDropPreviewId === transition.id}
 													<div
-														class="pointer-events-none absolute inset-0 z-30 rounded-sm border border-dashed border-[oklch(0.88_0.17_65)] bg-[oklch(0.66_0.14_45_/_0.28)]"
+														class="pointer-events-none absolute inset-0 z-30 rounded-sm border border-dashed border-[var(--video-editor-accent-strong)] bg-[color-mix(in_oklch,var(--video-editor-accent)_28%,transparent)]"
 														data-transition-bridge-drop-preview
 													></div>
 												{/if}
 												<button
 													type="button"
-													class="absolute inset-0 overflow-hidden rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[oklch(0.82_0.16_65)]"
+													class="absolute inset-0 overflow-hidden rounded-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-accent-strong)]"
 													aria-label={m.video_editor_transition()}
 													onclick={() => selectTransition(transition.id)}
 												>
 													<span
-														class="mt-0.5 inline-block max-w-[calc(100%-8px)] truncate rounded bg-[oklch(0.16_0.008_55_/_0.88)] px-1 text-xs font-medium whitespace-nowrap text-[oklch(0.88_0.09_65)]"
+														class="mt-0.5 inline-block max-w-[calc(100%-8px)] truncate rounded bg-[var(--video-editor-panel)] px-1 text-xs font-medium whitespace-nowrap text-[var(--video-editor-accent-strong)]"
 													>
 														{localizedTransitionLabel(
 															transition.presentation ??
@@ -4349,7 +4350,7 @@
 												</button>
 												<button
 													type="button"
-													class="absolute inset-y-0 -start-3 z-20 w-6 cursor-ew-resize touch-none rounded-s-sm opacity-0 group-hover:opacity-100 hover:bg-white/25 hover:opacity-100 focus-visible:bg-white/25 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white [@media(pointer:coarse)]:-start-[22px] [@media(pointer:coarse)]:w-11"
+													class="absolute inset-y-0 -start-3 z-20 w-6 cursor-ew-resize touch-none rounded-s-sm opacity-0 group-hover:opacity-100 hover:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] hover:opacity-100 focus-visible:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-clip-label)] [@media(pointer:coarse)]:-start-[22px] [@media(pointer:coarse)]:w-11"
 													aria-label={m.video_editor_transition_resize_start()}
 													title={m.video_editor_transition_resize_keyboard()}
 													onkeydown={(event) =>
@@ -4359,7 +4360,7 @@
 												></button>
 												<button
 													type="button"
-													class="absolute inset-y-0 -end-3 z-20 w-6 cursor-ew-resize touch-none rounded-e-sm opacity-0 group-hover:opacity-100 hover:bg-white/25 hover:opacity-100 focus-visible:bg-white/25 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-white [@media(pointer:coarse)]:-end-[22px] [@media(pointer:coarse)]:w-11"
+													class="absolute inset-y-0 -end-3 z-20 w-6 cursor-ew-resize touch-none rounded-e-sm opacity-0 group-hover:opacity-100 hover:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] hover:opacity-100 focus-visible:bg-[color-mix(in_oklch,var(--video-editor-clip-label)_25%,transparent)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-clip-label)] [@media(pointer:coarse)]:-end-[22px] [@media(pointer:coarse)]:w-11"
 													aria-label={m.video_editor_transition_resize_end()}
 													title={m.video_editor_transition_resize_keyboard()}
 													onkeydown={(event) =>
@@ -4371,7 +4372,7 @@
 										{/if}
 									{/each}
 									{#if !track.isGroup}<div
-											class="absolute inset-x-0 bottom-0 z-50 h-2 cursor-row-resize touch-none bg-transparent focus-visible:bg-[oklch(0.66_0.14_45_/_0.25)] focus-visible:outline-none [@media(pointer:coarse)]:hidden"
+											class="absolute inset-x-0 bottom-0 z-50 h-2 cursor-row-resize touch-none bg-transparent focus-visible:bg-[color-mix(in_oklch,var(--video-editor-accent)_25%,transparent)] focus-visible:outline-none [@media(pointer:coarse)]:hidden"
 											role="slider"
 											tabindex="0"
 											aria-orientation="vertical"
@@ -4413,12 +4414,12 @@
 
 							{#if activeSnapTarget}
 								<div
-									class="pointer-events-none absolute top-0 bottom-0 z-40 w-px bg-[oklch(0.76_0.14_45)]"
+									class="pointer-events-none absolute top-0 bottom-0 z-40 w-px bg-[var(--video-editor-accent-strong)]"
 									style="left:{timelineX(activeSnapTarget.frame)}px"
 									data-snap-guideline={activeSnapTarget.type}
 								>
 									<span
-										class="absolute start-1 top-6 rounded border border-[oklch(0.48_0.11_45)] bg-[oklch(0.18_0.015_55)] px-1.5 py-0.5 font-mono text-[9px] whitespace-nowrap text-[oklch(0.88_0.09_65)]"
+										class="absolute start-1 top-6 rounded border border-[var(--video-editor-accent)] bg-[var(--video-editor-panel)] px-1.5 py-0.5 font-mono text-[9px] whitespace-nowrap text-[var(--video-editor-accent-strong)]"
 									>
 										{m.video_editor_snapped_to({
 											time: tickLabel(activeSnapTarget.frame)
@@ -4429,16 +4430,16 @@
 
 							{#if $timelinePreviewScrub.frame !== null && timelineX($timelinePreviewScrub.frame) >= timelineViewport.scrollLeft + TRACK_HEADER_WIDTH}
 								<div
-									class="pointer-events-none absolute top-0 bottom-0 z-40 w-px bg-white/65"
+									class="pointer-events-none absolute top-0 bottom-0 z-40 w-px bg-[color-mix(in_oklch,var(--video-editor-text)_65%,transparent)]"
 									style="left:{timelineX($timelinePreviewScrub.frame)}px"
 									data-timeline-preview-scrubber
 									aria-hidden="true"
 								>
 									<span
-										class="absolute top-1 left-1/2 size-2.5 -translate-x-1/2 rotate-45 rounded-[2px] border border-black/70 bg-white"
+										class="absolute top-1 left-1/2 size-2.5 -translate-x-1/2 rotate-45 rounded-[2px] border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-text)]"
 									></span>
 									<span
-										class="absolute start-1 top-6 rounded border border-white/20 bg-black/85 px-1.5 py-0.5 font-mono text-[10px] whitespace-nowrap text-white shadow-sm"
+										class="absolute start-1 top-6 rounded border border-[var(--video-editor-overlay-border)] bg-[var(--video-editor-overlay)] px-1.5 py-0.5 font-mono text-[10px] whitespace-nowrap text-[var(--video-editor-overlay-text)] shadow-sm"
 										style:transform={`translateX(min(0px, calc(${timelineViewport.scrollLeft + timelineViewport.width - timelineX($timelinePreviewScrub.frame) - 8}px - 100%)))`}
 										data-timeline-preview-timecode
 									>
@@ -4450,14 +4451,14 @@
 							<!-- Playhead -->
 							{#if timelineX(timelineStore.currentFrame) >= timelineViewport.scrollLeft + TRACK_HEADER_WIDTH}
 								<div
-									class="pointer-events-none absolute top-0 bottom-0 z-30 w-px bg-[oklch(0.66_0.14_45)]"
+									class="pointer-events-none absolute top-0 bottom-0 z-30 w-px bg-[var(--video-editor-playhead)]"
 									style="left:{timelineX(timelineStore.currentFrame)}px"
 								></div>
 							{/if}
 							<!-- In/out range shade -->
 							{#if timelineStore.inPoint !== null && timelineStore.outPoint !== null}
 								<div
-									class="pointer-events-none absolute top-6 bottom-0 z-10 bg-[oklch(0.66_0.14_45_/_0.08)]"
+									class="pointer-events-none absolute top-6 bottom-0 z-10 bg-[var(--video-editor-accent-faint)]"
 									style="left:{timelineX(timelineStore.inPoint)}px;width:{frameToPx(
 										(timelineStore.outPoint ?? 0) - (timelineStore.inPoint ?? 0)
 									)}px"
@@ -4534,7 +4535,7 @@
 									onclick={() => markers.commitMarkerPatch(contextMarker, { color })}
 								>
 									<span
-										class="size-3 rounded-full border border-black/30"
+										class="size-3 rounded-full border border-[var(--video-editor-border)]"
 										style={`background:${color}`}
 									></span>
 									{m.video_editor_marker_color_choice({ number: index + 1 })}

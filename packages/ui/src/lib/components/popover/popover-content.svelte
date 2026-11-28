@@ -8,6 +8,7 @@
 		class: className,
 		align = 'center',
 		sideOffset = 4,
+		collisionPadding = 8,
 		onOpenAutoFocus,
 		...restProps
 	}: PopoverPrimitive.ContentProps = $props();
@@ -22,6 +23,7 @@
 		data-slot="popover-content"
 		{align}
 		{sideOffset}
+		{collisionPadding}
 		onOpenAutoFocus={handleOpenAutoFocus}
 		class={cn(
 			'z-50 w-72 rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-lg outline-none',

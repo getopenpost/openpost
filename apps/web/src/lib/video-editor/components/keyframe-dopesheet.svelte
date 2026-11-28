@@ -85,7 +85,11 @@
 	let initializedFilter = false;
 	let searchQuery = $state('');
 	let hiddenGroups = $state<Set<DopesheetPropertyGroup>>(new Set());
-	let segmentMenu = $state<{ property: KeyframeProperty; fromFrame: number } | null>(null);
+	let segmentMenu = $state<{
+		property: KeyframeProperty;
+		fromFrame: number;
+		anchor: HTMLElement;
+	} | null>(null);
 	let lockedProperties = $state<Set<KeyframeProperty>>(new Set());
 	let anchors = $state<Partial<Record<KeyframeProperty, string>>>({});
 	let previewFrames = $state<Map<string, number> | null>(null);
@@ -333,8 +337,6 @@
 
 	function startMarquee(event: PointerEvent): void {
 		if (event.button !== 0 || !root) return;
-		if (event.target instanceof Element && event.target.closest('[data-segment-easing-popover]'))
-			return;
 		event.preventDefault();
 		const mode: MarqueeMode = event.shiftKey
 			? 'add'
@@ -508,11 +510,15 @@
 		previewFrames = null;
 	}
 
-	function toggleSegmentMenu(property: KeyframeProperty, fromFrame: number): void {
+	function toggleSegmentMenu(
+		property: KeyframeProperty,
+		fromFrame: number,
+		anchor: EventTarget | null
+	): void {
 		if (segmentMenu?.property === property && segmentMenu.fromFrame === fromFrame) {
 			segmentMenu = null;
-		} else {
-			segmentMenu = { property, fromFrame };
+		} else if (anchor instanceof HTMLElement) {
+			segmentMenu = { property, fromFrame, anchor };
 		}
 	}
 
@@ -544,7 +550,7 @@
 		if (event.key !== 'Enter' && event.key !== ' ') return;
 		event.preventDefault();
 		event.stopPropagation();
-		toggleSegmentMenu(property, fromFrame);
+		toggleSegmentMenu(property, fromFrame, event.currentTarget);
 	}
 
 	function nearestSnap(value: number, targets: readonly number[], threshold: number): number {
@@ -741,26 +747,26 @@
 				role="region"
 				aria-label={m.video_editor_keyframe_sheet_aria()}
 				tabindex="0"
-				class="relative flex h-full min-h-0 flex-col bg-[oklch(0.145_0.008_55)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[oklch(0.66_0.14_45)] {presentation ===
+				class="relative flex h-full min-h-0 flex-col bg-[var(--video-editor-canvas)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--video-editor-accent)] {presentation ===
 				'side'
 					? ''
-					: 'border-t border-[oklch(0.25_0.015_55)]'}"
+					: 'border-t border-[var(--video-editor-border)]'}"
 				style="width:{timelineWidth}px"
 				onkeydown={onKeyDown}
 				oncontextmenucapture={prepareContextMenu}
 			>
 				<div
-					class="z-30 flex h-[25px] shrink-0 items-center gap-1 overflow-x-auto border-b border-[oklch(0.25_0.015_55)] bg-[oklch(0.16_0.008_55_/_0.97)] px-1.5 text-[10px] {presentation ===
+					class="z-30 flex h-[25px] shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-1.5 text-[10px] {presentation ===
 					'side'
 						? 'w-full'
 						: 'sticky start-0 w-fit min-w-[720px] border-e'}"
 				>
-					<span class="me-1 font-medium tracking-wide text-[oklch(0.72_0.02_55)] uppercase">
+					<span class="me-1 font-medium tracking-wide text-[var(--video-editor-muted)] uppercase">
 						{m.video_editor_keyframe_sheet_title()}
 					</span>
 					<button
 						type="button"
-						class="rounded border border-[oklch(0.28_0.012_55)] px-1.5 py-0.5 data-[active=true]:bg-[oklch(0.66_0.14_45_/_0.18)] data-[active=true]:text-[oklch(0.82_0.12_55)]"
+						class="rounded border border-[var(--video-editor-border)] px-1.5 py-0.5 data-[active=true]:bg-[var(--video-editor-accent-soft)] data-[active=true]:text-[var(--video-editor-accent-strong)]"
 						data-active={showKeyframedOnly}
 						aria-pressed={showKeyframedOnly}
 						onclick={() => (showKeyframedOnly = !showKeyframedOnly)}
@@ -768,7 +774,7 @@
 					>
 					<Input
 						type="search"
-						class="h-[var(--editor-22,22px)] w-28 rounded border border-[oklch(0.3_0.012_55)] bg-[oklch(0.2_0.008_55)] px-1.5 text-xs shadow-none"
+						class="h-[var(--editor-22,22px)] w-28 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-1.5 text-xs shadow-none"
 						bind:value={searchQuery}
 						placeholder={m.video_editor_keyframe_sheet_search()}
 						aria-label={m.video_editor_keyframe_sheet_search()}
@@ -777,14 +783,14 @@
 					<ToolbarGroup>
 						<button
 							type="button"
-							class="grid size-[22px] shrink-0 place-items-center rounded hover:bg-[oklch(0.25_0.012_55)] disabled:opacity-35 [@media(pointer:coarse)]:size-11"
+							class="grid size-[22px] shrink-0 place-items-center rounded hover:bg-[var(--video-editor-control-hover)] disabled:opacity-35 [@media(pointer:coarse)]:size-11"
 							aria-label={m.video_editor_keyframe_sheet_copy()}
 							disabled={selectedIds.size === 0}
 							onclick={() => copySelection()}><ThemeIcon role="copy" class="size-3" /></button
 						>
 						<button
 							type="button"
-							class="grid size-[22px] shrink-0 place-items-center rounded hover:bg-[oklch(0.25_0.012_55)] disabled:opacity-35 [@media(pointer:coarse)]:size-11"
+							class="grid size-[22px] shrink-0 place-items-center rounded hover:bg-[var(--video-editor-control-hover)] disabled:opacity-35 [@media(pointer:coarse)]:size-11"
 							aria-label={m.video_editor_keyframe_sheet_cut()}
 							disabled={selectedIds.size === 0}
 							onclick={() => copySelection(true)}
@@ -792,7 +798,7 @@
 						>
 						<button
 							type="button"
-							class="grid size-[22px] shrink-0 place-items-center rounded hover:bg-[oklch(0.25_0.012_55)] disabled:opacity-35 [@media(pointer:coarse)]:size-11"
+							class="grid size-[22px] shrink-0 place-items-center rounded hover:bg-[var(--video-editor-control-hover)] disabled:opacity-35 [@media(pointer:coarse)]:size-11"
 							aria-label={keyframeSelectionStore.isCut
 								? m.video_editor_keyframe_sheet_move_clipboard()
 								: m.video_editor_keyframe_sheet_paste()}
@@ -801,7 +807,7 @@
 						>
 					</ToolbarGroup>
 					{#if keyframeSelectionStore.isCut && keyframeSelectionStore.clipboard}
-						<span class="font-medium text-[oklch(0.78_0.14_65)] uppercase">
+						<span class="font-medium text-[var(--video-editor-accent-strong)] uppercase">
 							{m.video_editor_keyframe_sheet_cut_badge()}
 						</span>
 					{/if}
@@ -811,14 +817,14 @@
 							type="number"
 							min={0}
 							max={item.durationInFrames - 1}
-							class="h-[var(--editor-22,22px)] w-14 rounded border border-[oklch(0.3_0.012_55)] bg-[oklch(0.2_0.008_55)] px-1 font-mono text-xs shadow-none disabled:opacity-45"
+							class="h-[var(--editor-22,22px)] w-14 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-1 font-mono text-xs shadow-none disabled:opacity-45"
 							value={selectedFrame ?? ''}
 							placeholder={selectedIds.size > 1 ? m.video_editor_keyframe_sheet_mixed() : '-'}
 							disabled={selectedFrame === undefined}
 							onchange={commitSelectedFrame}
 						/>
 					</label>
-					<span class="font-mono text-[9px] text-[oklch(0.58_0.014_55)]">
+					<span class="font-mono text-[9px] text-[var(--video-editor-muted)]">
 						{m.video_editor_keyframe_sheet_selected({ count: selectedIds.size })}
 					</span>
 				</div>
@@ -836,12 +842,12 @@
 				{/if}
 				{#if presentation === 'side'}
 					<div
-						class="grid h-[var(--editor-22,22px)] shrink-0 border-b border-white/10 bg-[oklch(0.155_0.008_55)] text-[8px] tracking-wider text-white/35 uppercase"
+						class="grid h-[var(--editor-22,22px)] shrink-0 border-b border-[var(--video-editor-grid)] bg-[var(--video-editor-canvas)] text-[8px] tracking-wider text-[var(--video-editor-ruler-text)] uppercase"
 						style="grid-template-columns:{propertyColumnWidth}px minmax(0, 1fr)"
 						data-keyframe-side-ruler
 					>
 						<span class="flex items-center px-2">{m.video_editor_keyframe_property()}</span>
-						<div class="relative border-s border-white/8">
+						<div class="relative border-s border-[var(--video-editor-grid)]">
 							<span class="absolute start-2 top-1">0</span>
 							<span class="absolute top-1 left-1/2 -translate-x-1/2"
 								>{Math.round((item.durationInFrames - 1) / 2)}</span
@@ -867,13 +873,13 @@
 					{/if}
 					{#each groupedRows as { group, properties, hidden } (group)}
 						<div
-							class="flex h-[var(--editor-22,22px)] shrink-0 items-center gap-1 border-b border-[oklch(0.28_0.015_55)] bg-[oklch(0.17_0.008_55)] px-1.5"
+							class="flex h-[var(--editor-22,22px)] shrink-0 items-center gap-1 border-b border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-1.5"
 							data-dopesheet-group={group}
 							data-group-hidden={hidden}
 						>
 							<button
 								type="button"
-								class="rounded p-0.5 text-[oklch(0.62_0.015_55)] hover:bg-[oklch(0.25_0.012_55)] hover:text-[oklch(0.82_0.02_55)]"
+								class="rounded p-0.5 text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)]"
 								aria-label={hidden
 									? m.video_editor_keyframe_sheet_group_show({ group: groupLabel(group) })
 									: m.video_editor_keyframe_sheet_group_hide({ group: groupLabel(group) })}
@@ -887,7 +893,7 @@
 							>
 							<button
 								type="button"
-								class="rounded p-0.5 text-[oklch(0.62_0.015_55)] hover:bg-[oklch(0.25_0.012_55)] hover:text-[oklch(0.82_0.02_55)]"
+								class="rounded p-0.5 text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)]"
 								aria-label={groupLocked(properties)
 									? m.video_editor_keyframe_sheet_group_unlock({ group: groupLabel(group) })
 									: m.video_editor_keyframe_sheet_group_lock({ group: groupLabel(group) })}
@@ -897,10 +903,10 @@
 								><ThemeIcon role="lock" class="size-3" /></button
 							>
 							<span
-								class="text-[9px] font-medium tracking-wide text-[oklch(0.66_0.015_55)] uppercase"
+								class="text-[9px] font-medium tracking-wide text-[var(--video-editor-muted)] uppercase"
 								>{groupLabel(group)}</span
 							>
-							<span class="font-mono text-[9px] text-[oklch(0.58_0.014_55)]"
+							<span class="font-mono text-[9px] text-[var(--video-editor-muted)]"
 								>{properties.length}</span
 							>
 						</div>
@@ -911,17 +917,17 @@
 									aria-label={m.video_editor_keyframe_sheet_row({
 										property: propertyLabel(property)
 									})}
-									class="relative border-b border-[oklch(0.22_0.01_50)] last:border-b-0"
+									class="relative border-b border-[var(--video-editor-border)] last:border-b-0"
 									style="height:{ROW_HEIGHT}px"
 								>
 									<div
-										class="sticky start-0 z-20 flex h-full items-center gap-1 border-e border-[oklch(0.25_0.015_55)] bg-[oklch(0.16_0.008_55_/_0.97)] px-1.5"
+										class="sticky start-0 z-20 flex h-full items-center gap-1 border-e border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-1.5"
 										style="width:{propertyColumnWidth}px"
 										data-marquee-ignore
 									>
 										<button
 											type="button"
-											class="rounded p-0.5 text-[oklch(0.62_0.015_55)] hover:bg-[oklch(0.25_0.012_55)] hover:text-[oklch(0.82_0.02_55)]"
+											class="rounded p-0.5 text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)]"
 											aria-label={lockedProperties.has(property)
 												? m.video_editor_keyframe_sheet_unlock({
 														property: propertyLabel(property)
@@ -932,20 +938,23 @@
 											onclick={() => toggleLock(property)}
 										>
 											{#if lockedProperties.has(property)}
-												<ThemeIcon role="lock" class="size-3 text-[oklch(0.78_0.15_45)]" />
+												<ThemeIcon
+													role="lock"
+													class="size-3 text-[var(--video-editor-accent-strong)]"
+												/>
 											{:else}
 												<ThemeIcon role="lock" class="size-3 opacity-40" />
 											{/if}
 										</button>
 										<button
 											type="button"
-											class="min-w-0 flex-1 truncate text-start text-[9px] text-[oklch(0.66_0.015_55)] uppercase hover:text-[oklch(0.85_0.02_55)]"
+											class="min-w-0 flex-1 truncate text-start text-[9px] text-[var(--video-editor-muted)] uppercase hover:text-[var(--video-editor-text)]"
 											onpointerdown={(event) => event.stopPropagation()}
 											onclick={() => onactiveproperty(property)}>{propertyLabel(property)}</button
 										>
 										<button
 											type="button"
-											class="rounded p-0.5 text-[oklch(0.62_0.015_55)] hover:bg-[oklch(0.25_0.012_55)] hover:text-[oklch(0.82_0.02_55)] disabled:opacity-35"
+											class="rounded p-0.5 text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] disabled:opacity-35"
 											aria-label={m.video_editor_keyframe_sheet_add({
 												property: propertyLabel(property)
 											})}
@@ -957,7 +966,7 @@
 									</div>
 									{#each blockedRanges as blocked, index (`${blocked.start}:${blocked.end}:${index}`)}
 										<div
-											class="pointer-events-none absolute top-0 h-full bg-[repeating-linear-gradient(135deg,oklch(0.66_0.14_45_/_0.18)_0_3px,transparent_3px_6px)]"
+											class="pointer-events-none absolute top-0 h-full bg-[repeating-linear-gradient(135deg,var(--video-editor-accent-soft)_0_3px,transparent_3px_6px)]"
 											style="left:{timelineX(item.from + blocked.start)}px;width:{Math.max(
 												1,
 												(blocked.end - blocked.start) * pixelsPerFrame
@@ -974,7 +983,7 @@
 												: (previewFrame ?? keyframe.frame)}
 										<button
 											type="button"
-											class="absolute top-1/2 z-10 size-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-[oklch(0.12_0.01_55)] bg-[oklch(0.72_0.02_55)] shadow-sm disabled:cursor-not-allowed disabled:opacity-45 data-[selected=true]:bg-[oklch(0.76_0.14_45)] data-[selected=true]:shadow-[0_0_0_2px_oklch(0.66_0.14_45_/_0.3)]"
+											class="absolute top-1/2 z-10 size-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-keyframe-idle)] shadow-sm disabled:cursor-not-allowed disabled:opacity-45 data-[selected=true]:bg-[var(--video-editor-keyframe-selected)] data-[selected=true]:shadow-[0_0_0_2px_color-mix(in_oklch,var(--video-editor-accent)_30%,transparent)]"
 											style="left:{timelineX(item.from + displayFrame)}px"
 											aria-label={m.video_editor_keyframe_sheet_point({
 												property: propertyLabel(property),
@@ -989,7 +998,7 @@
 										></button>
 										{#if drag?.kind === 'keyframe' && drag.duplicate && previewFrame !== undefined}
 											<div
-												class="pointer-events-none absolute top-1/2 z-20 size-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-dashed border-[oklch(0.88_0.14_65)] bg-[oklch(0.66_0.14_45_/_0.45)]"
+												class="pointer-events-none absolute top-1/2 z-20 size-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-dashed border-[var(--video-editor-accent-strong)] bg-[color-mix(in_oklch,var(--video-editor-accent)_45%,transparent)]"
 												style="left:{timelineX(item.from + previewFrame)}px"
 												data-dopesheet-duplicate-preview
 											></div>
@@ -1001,7 +1010,7 @@
 										{#if segWidth >= 14}
 											<button
 												type="button"
-												class="absolute top-1/2 z-[5] h-2.5 -translate-y-1/2 rounded-full bg-[oklch(0.72_0.02_55_/_0.22)] hover:bg-[oklch(0.66_0.14_45_/_0.55)] focus-visible:outline-2 focus-visible:outline-[oklch(0.66_0.14_45)] data-[open=true]:bg-[oklch(0.66_0.14_45_/_0.55)]"
+												class="absolute top-1/2 z-[5] h-2.5 -translate-y-1/2 rounded-full bg-[color-mix(in_oklch,var(--video-editor-muted)_22%,transparent)] hover:bg-[color-mix(in_oklch,var(--video-editor-accent)_55%,transparent)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-accent)] data-[open=true]:bg-[color-mix(in_oklch,var(--video-editor-accent)_55%,transparent)]"
 												style="left:{segLeft + 7}px;width:{Math.max(4, segWidth - 14)}px"
 												aria-label={m.video_editor_keyframe_sheet_segment_easing({
 													property: propertyLabel(property),
@@ -1016,7 +1025,7 @@
 												data-segment-easing={span.fromFrame}
 												onpointerdown={(event) => {
 													event.stopPropagation();
-													toggleSegmentMenu(property, span.fromFrame);
+													toggleSegmentMenu(property, span.fromFrame, event.currentTarget);
 												}}
 												onkeydown={(event) => onSegmentKeyDown(property, span.fromFrame, event)}
 											></button>
@@ -1033,12 +1042,11 @@
 										)}
 										{#if menuSpan && menuKeyframe}
 											<KeyframeSegmentEasingPopover
+												anchor={menu.anchor}
 												keyframe={menuKeyframe}
 												endFrame={menuSpan.toFrame}
 												{property}
 												selectedFrames={[menuSpan.fromFrame]}
-												leftPx={timelineX(item.from + menuSpan.fromFrame)}
-												maxLeftPx={timelineWidth}
 												onchange={applySegmentEasing}
 												onclose={closeSegmentMenu}
 											/>
@@ -1051,13 +1059,13 @@
 				</div>
 				{#if marquee}
 					<div
-						class="pointer-events-none absolute z-40 border border-[oklch(0.76_0.14_45)] bg-[oklch(0.66_0.14_45_/_0.14)]"
+						class="pointer-events-none absolute z-40 border border-[var(--video-editor-accent-strong)] bg-[var(--video-editor-accent-soft)]"
 						style="left:{marquee.left}px;top:{marquee.top}px;width:{marquee.width}px;height:{marquee.height}px"
 						data-dopesheet-marquee
 					></div>
 				{/if}
 				<p
-					class="min-h-[22px] shrink-0 truncate px-1.5 font-mono text-[9px] text-[oklch(0.62_0.015_55)] empty:hidden"
+					class="min-h-[22px] shrink-0 truncate px-1.5 font-mono text-[9px] text-[var(--video-editor-muted)] empty:hidden"
 					aria-live="polite"
 				>
 					{status}

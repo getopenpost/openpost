@@ -498,7 +498,7 @@
 					{/if}
 					{#if grade?.treatment.hasGrade}
 						<span
-							class="pointer-events-none absolute end-1 top-1 flex h-1.5 w-6 overflow-hidden rounded-full border border-black/45 shadow-sm"
+							class="pointer-events-none absolute end-1 top-1 flex h-1.5 w-6 overflow-hidden rounded-full border border-[var(--video-editor-keyframe-outline)] shadow-sm"
 							aria-hidden="true"
 							data-color-grade-indicator
 						>
@@ -548,7 +548,7 @@
 						{@const rangeStart = timelineStore.inPoint ?? 0}
 						{@const rangeEnd = timelineStore.outPoint ?? maxFrame}
 						<div
-							class="absolute inset-y-[4px] rounded-sm bg-orange-400/45 ring-1 ring-orange-300/60"
+							class="absolute inset-y-[4px] rounded-sm bg-[var(--video-editor-range-fill)] ring-1 ring-[var(--video-editor-range-border)]"
 							style={`left:${frameRatio(rangeStart) * 100}%;width:${Math.max(0.2, (frameRatio(rangeEnd) - frameRatio(rangeStart)) * 100)}%`}
 							data-color-timeline-range
 						></div>
@@ -588,8 +588,8 @@
 										class="absolute min-w-4 overflow-hidden rounded-[2px] border text-start transition-colors {selectedIds.has(
 											item.id
 										)
-											? 'z-10 border-orange-500 bg-orange-500/20 shadow-[0_0_0_1px_rgba(249,115,22,0.45)]'
-											: 'border-sky-500/70 bg-sky-500/45 hover:border-sky-300'}"
+											? 'z-10 border-[var(--video-editor-accent)] bg-[var(--video-editor-accent-soft)] shadow-[0_0_0_1px_color-mix(in_oklch,var(--video-editor-accent)_45%,transparent)]'
+											: 'border-[color-mix(in_oklch,var(--video-editor-clip-video)_70%,transparent)] bg-[color-mix(in_oklch,var(--video-editor-clip-video)_45%,transparent)] hover:border-[var(--video-editor-clip-video)]'}"
 										style={`left:${frameRatio(item.from) * 100}%;width:${Math.max(0.6, colorTimelineRatio(item.durationInFrames, maxFrame) * 100)}%;top:${miniClipTop()}px;height:${miniClipHeight()}px`}
 										aria-label={item.label}
 										aria-pressed={selectedIds.has(item.id)}
@@ -619,7 +619,7 @@
 						data-color-timeline-marker={marker.id}
 					>
 						<span
-							class="absolute top-0 left-1/2 size-2.5 -translate-x-1/2 rotate-45 rounded-[1px] border border-black/70"
+							class="absolute top-0 left-1/2 size-2.5 -translate-x-1/2 rotate-45 rounded-[1px] border border-[var(--video-editor-keyframe-outline)]"
 							style={`background:${marker.color}`}
 						></span>
 						<span
@@ -629,7 +629,7 @@
 					</button>
 				{/each}
 				<div
-					class="pointer-events-auto absolute top-0 bottom-0 z-30 w-11 -translate-x-1/2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-orange-300"
+					class="pointer-events-auto absolute top-0 bottom-0 z-30 w-11 -translate-x-1/2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--video-editor-accent-strong)]"
 					style={`left:${frameRatio(displayFrame) * 100}%`}
 					role="slider"
 					tabindex="0"
@@ -643,10 +643,10 @@
 					data-color-timeline-playhead
 				>
 					<span
-						class="absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-orange-300 shadow-[0_0_5px_oklch(0.8_0.13_65_/_0.8)]"
+						class="absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-[var(--video-editor-playhead)] shadow-[0_0_5px_color-mix(in_oklch,var(--video-editor-playhead)_80%,transparent)]"
 					></span>
 					<span
-						class="absolute top-0 left-1/2 size-2.5 -translate-x-1/2 rotate-45 rounded-[2px] border border-black/70 bg-orange-300"
+						class="absolute top-0 left-1/2 size-2.5 -translate-x-1/2 rotate-45 rounded-[2px] border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-playhead)]"
 					></span>
 				</div>
 			</div>

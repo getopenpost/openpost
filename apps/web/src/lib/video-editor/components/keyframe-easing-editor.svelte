@@ -249,11 +249,11 @@
 </script>
 
 <div
-	class="mx-2 mb-2 rounded-md border border-[oklch(0.28_0.015_55)] bg-[oklch(0.18_0.01_50)] p-2 shadow-lg"
+	class="mx-2 mb-2 rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-2 shadow-lg"
 	data-segment-menu
 >
 	<div class="mb-2 flex flex-wrap items-center gap-1">
-		<span class="me-auto text-[10px] font-medium text-[oklch(0.72_0.02_55)]">
+		<span class="me-auto text-[10px] font-medium text-[var(--video-editor-muted)]">
 			{m.video_editor_keyframe_graph_segment()} · {keyframe.frame} → {endFrame}
 		</span>
 		<Button variant="ghost" size="sm" class="h-6 min-h-6 px-2 text-[10px]" onclick={close}
@@ -263,10 +263,10 @@
 	<div class="flex flex-wrap gap-1">
 		{#each [{ value: 'linear' as const, label: m.video_editor_keyframe_easing_linear() }, { value: 'ease-in' as const, label: m.video_editor_keyframe_easing_in() }, { value: 'ease-out' as const, label: m.video_editor_keyframe_easing_out() }, { value: 'ease-in-out' as const, label: m.video_editor_keyframe_easing_in_out() }, { value: 'hold' as const, label: m.video_editor_keyframe_easing_hold() }, { value: 'cubic-bezier' as const, label: m.video_editor_keyframe_easing_bezier() }, { value: 'spring' as const, label: m.video_editor_keyframe_easing_spring() }] as option}
 			<button
-				class="rounded px-2 py-1 text-[10px] font-medium focus-visible:ring-2 focus-visible:ring-[oklch(0.85_0.15_45/0.5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[oklch(0.85_0.15_45)] {activeEasing ===
+				class="rounded px-2 py-1 text-[10px] font-medium focus-visible:ring-2 focus-visible:ring-[color-mix(in_oklch,var(--video-editor-accent)_50%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-accent-strong)] {activeEasing ===
 				option.value
-					? 'bg-[oklch(0.66_0.14_45)] text-white'
-					: 'bg-[oklch(0.25_0.01_50)] text-[oklch(0.88_0.02_55)] hover:bg-[oklch(0.32_0.02_55)] hover:text-white'}"
+					? 'bg-[var(--video-editor-accent)] text-[var(--video-editor-accent-text)]'
+					: 'bg-[var(--video-editor-control-hover)] text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)]'}"
 				aria-pressed={activeEasing === option.value}
 				onclick={() => selectEasing(option.value)}>{option.label}</button
 			>
@@ -277,17 +277,17 @@
 		<div class="mt-2 flex flex-wrap gap-1">
 			{#each [{ value: 'all' as const, label: m.video_editor_keyframe_sheet_filter_all() }, { value: 'in' as const, label: m.video_editor_keyframe_easing_in() }, { value: 'out' as const, label: m.video_editor_keyframe_easing_out() }, { value: 'inout' as const, label: m.video_editor_keyframe_easing_in_out() }] as filter}
 				<button
-					class="rounded px-1.5 py-1 text-[9px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[oklch(0.85_0.15_45)] {direction ===
+					class="rounded px-1.5 py-1 text-[9px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-accent-strong)] {direction ===
 					filter.value
-						? 'bg-[oklch(0.45_0.02_55)] text-white'
-						: 'bg-[oklch(0.22_0.01_50)] text-[oklch(0.78_0.02_55)] hover:bg-[oklch(0.32_0.02_55)]'}"
+						? 'bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]'
+						: 'bg-[var(--video-editor-control)] text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)]'}"
 					onclick={() => (direction = filter.value)}>{filter.label}</button
 				>
 			{/each}
 			<button
-				class="ms-auto rounded px-1.5 py-1 text-[9px] focus-visible:outline-2 focus-visible:outline-[oklch(0.85_0.15_45)] {showAllEasing
-					? 'bg-[oklch(0.45_0.02_55)] text-white'
-					: 'bg-[oklch(0.22_0.01_50)] text-[oklch(0.78_0.02_55)]'}"
+				class="ms-auto rounded px-1.5 py-1 text-[9px] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-accent-strong)] {showAllEasing
+					? 'bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]'
+					: 'bg-[var(--video-editor-control)] text-[var(--video-editor-text)]'}"
 				onclick={() => (showAllEasing = !showAllEasing)}
 				>{showAllEasing ? m.video_editor_keyframe_graph_close() : m.media_show_all()}</button
 			>
@@ -295,7 +295,7 @@
 		<div class="mt-2 flex flex-wrap gap-1">
 			{#each visibleEasingPresets as preset}
 				<button
-					class="rounded border border-[oklch(0.28_0.015_55)] bg-[oklch(0.22_0.01_50)] px-1.5 py-1 text-[9px] text-[oklch(0.88_0.02_55)] hover:bg-[oklch(0.32_0.02_55)] focus-visible:ring-2 focus-visible:ring-[oklch(0.85_0.15_45/0.5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[oklch(0.85_0.15_45)]"
+					class="rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-1.5 py-1 text-[9px] text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:ring-2 focus-visible:ring-[color-mix(in_oklch,var(--video-editor-accent)_50%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-accent-strong)]"
 					title={preset.name}
 					onclick={() => applyPreset(preset)}>{preset.name}</button
 				>
@@ -304,7 +304,7 @@
 		{@const draft = bezierGesture?.draft ?? keyframe.easingConfig?.bezier ?? DEFAULT_BEZIER_POINTS}
 		<div class="mt-2 grid grid-cols-2 gap-2" data-bezier-gesture>
 			{#each [{ key: 'x1' as const, min: 0, max: 1 }, { key: 'y1' as const, min: -2, max: 3 }, { key: 'x2' as const, min: 0, max: 1 }, { key: 'y2' as const, min: -2, max: 3 }] as field}
-				<label class="flex flex-col gap-1 text-[10px] text-[oklch(0.78_0.02_55)]">
+				<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-text)]">
 					<span>{field.key}</span>
 					<Input
 						type="number"
@@ -312,7 +312,7 @@
 						max={field.max}
 						step={0.01}
 						value={draft[field.key]}
-						class="w-full rounded border border-[oklch(0.28_0.015_55)] bg-[oklch(0.22_0.01_50)] px-1 py-1 text-[10px] text-white"
+						class="w-full rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-1 py-1 text-[10px] text-[var(--video-editor-text)]"
 						oninput={(event) => previewBezier(field.key, Number(event.currentTarget.value))}
 						onchange={commitBezier}
 						onpointercancel={cancelBezier}
@@ -334,7 +334,7 @@
 		<div class="mt-2 flex flex-wrap gap-1">
 			{#each SPRING_PRESETS as preset}
 				<button
-					class="rounded border border-[oklch(0.28_0.015_55)] bg-[oklch(0.22_0.01_50)] px-1.5 py-1 text-[9px] text-[oklch(0.88_0.02_55)] hover:bg-[oklch(0.32_0.02_55)] focus-visible:ring-2 focus-visible:ring-[oklch(0.85_0.15_45/0.5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[oklch(0.85_0.15_45)]"
+					class="rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-1.5 py-1 text-[9px] text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:ring-2 focus-visible:ring-[color-mix(in_oklch,var(--video-editor-accent)_50%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-accent-strong)]"
 					title={preset.name}
 					onclick={() => applyPreset(preset)}>{preset.name}</button
 				>
@@ -343,7 +343,7 @@
 		{@const draft = springGesture?.draft ?? keyframe.easingConfig?.spring ?? DEFAULT_SPRING_PARAMS}
 		<div class="mt-2 grid grid-cols-3 gap-2" data-spring-gesture>
 			{#each [{ key: 'tension' as const, label: m.video_editor_keyframe_graph_tension(), min: 1, max: 1000, step: 1 }, { key: 'friction' as const, label: m.video_editor_keyframe_graph_friction(), min: 1, max: 100, step: 1 }, { key: 'mass' as const, label: m.video_editor_keyframe_graph_mass(), min: 0.1, max: 10, step: 0.1 }] as field}
-				<label class="flex flex-col gap-1 text-[10px] text-[oklch(0.78_0.02_55)]">
+				<label class="flex flex-col gap-1 text-[10px] text-[var(--video-editor-text)]">
 					{field.label}
 					<Slider
 						min={field.min}
@@ -365,21 +365,21 @@
 	{/if}
 
 	{#if customPresets.length > 0}
-		<div class="mt-3 border-t border-[oklch(0.28_0.015_55)] pt-2">
-			<span class="mb-1 block text-[10px] font-medium text-[oklch(0.88_0.02_55)]"
+		<div class="mt-3 border-t border-[var(--video-editor-border)] pt-2">
+			<span class="mb-1 block text-[10px] font-medium text-[var(--video-editor-text)]"
 				>{m.video_editor_keyframe_custom_presets()}</span
 			>
 			<div class="flex flex-wrap gap-1">
 				{#each customPresets as preset (preset.name)}
 					<div
-						class="flex items-center gap-1 rounded border border-[oklch(0.28_0.015_55)] bg-[oklch(0.22_0.01_50)] px-1.5 py-1"
+						class="flex items-center gap-1 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-1.5 py-1"
 					>
 						<button
-							class="text-[9px] text-[oklch(0.88_0.02_55)] hover:text-white focus-visible:ring-1 focus-visible:ring-[oklch(0.85_0.15_45)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[oklch(0.85_0.15_45)]"
+							class="text-[9px] text-[var(--video-editor-text)] hover:text-[var(--video-editor-text)] focus-visible:ring-1 focus-visible:ring-[var(--video-editor-accent-strong)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-accent-strong)]"
 							onclick={() => applyPreset(preset)}>{preset.name}</button
 						>
 						<button
-							class="rounded bg-[oklch(0.32_0.02_55)] px-1 py-0.5 text-[8px] font-medium text-[oklch(0.95_0.02_55)] hover:bg-[oklch(0.85_0.15_45)] hover:text-white focus-visible:ring-1 focus-visible:ring-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[oklch(0.85_0.15_45)]"
+							class="rounded bg-[var(--video-editor-control-hover)] px-1 py-0.5 text-[8px] font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-accent-strong)] hover:text-[var(--video-editor-accent-text)] focus-visible:ring-1 focus-visible:ring-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-accent-strong)]"
 							aria-label={`${m.video_editor_keyframe_preset_delete()} ${preset.name}`}
 							onclick={() => deletePreset(preset.name)}
 							>{m.video_editor_keyframe_preset_delete()}</button
@@ -392,13 +392,13 @@
 
 	{#if currentConfig}
 		<div class="mt-2 flex flex-wrap items-end gap-2">
-			<label class="min-w-32 flex-1 text-[10px] text-[oklch(0.78_0.02_55)]">
+			<label class="min-w-32 flex-1 text-[10px] text-[var(--video-editor-text)]">
 				<span class="mb-1 block">{m.video_editor_keyframe_preset_name()}</span>
 				<Input
 					data-testid="segment-preset-name"
 					bind:value={customPresetName}
 					placeholder={suggestedCustomPresetName(customPresets)}
-					class="h-[var(--editor-22,22px)] w-full rounded border border-[oklch(0.28_0.015_55)] bg-[oklch(0.22_0.01_50)] px-2 text-[10px] text-white placeholder:text-[oklch(0.58_0.014_55)]"
+					class="h-[var(--editor-22,22px)] w-full rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 text-[10px] text-[var(--video-editor-text)] placeholder:text-[var(--video-editor-muted)]"
 					onkeydown={(event) => {
 						if (event.key === 'Enter') savePreset();
 					}}
@@ -406,11 +406,11 @@
 			</label>
 			<button
 				data-testid="segment-preset-save"
-				class="h-[var(--editor-22,22px)] rounded bg-[oklch(0.66_0.14_45)] px-2 text-[10px] font-medium text-white hover:bg-[oklch(0.72_0.16_45)] focus-visible:ring-2 focus-visible:ring-[oklch(0.85_0.15_45/0.5)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[oklch(0.85_0.15_45)]"
+				class="h-[var(--editor-22,22px)] rounded bg-[var(--video-editor-accent)] px-2 text-[10px] font-medium text-[var(--video-editor-accent-text)] hover:bg-[var(--video-editor-accent-strong)] focus-visible:ring-2 focus-visible:ring-[color-mix(in_oklch,var(--video-editor-accent)_50%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-accent-strong)]"
 				onclick={savePreset}>{m.video_editor_keyframe_preset_save()}</button
 			>
 			{#if presetSaveError}
-				<span class="text-[9px] font-medium text-[oklch(0.85_0.25_25)]" role="alert"
+				<span class="text-[9px] font-medium text-[var(--video-editor-danger)]" role="alert"
 					>{presetSaveError}</span
 				>
 			{/if}

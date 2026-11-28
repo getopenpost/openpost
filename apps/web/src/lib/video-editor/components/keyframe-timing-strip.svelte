@@ -106,19 +106,19 @@
 </script>
 
 <div
-	class="relative h-[25px] shrink-0 border-b border-[oklch(0.25_0.015_55)] bg-[oklch(0.15_0.008_55)]"
+	class="relative h-[25px] shrink-0 border-b border-[var(--video-editor-border)] bg-[var(--video-editor-canvas)]"
 	role="region"
 	aria-label={m.video_editor_keyframe_sheet_scale_strip_label()}
 	data-timing-strip
 >
 	<div
-		class="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-[oklch(0.66_0.14_45_/_0.35)]"
+		class="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-[color-mix(in_oklch,var(--video-editor-accent)_35%,transparent)]"
 		style="left:{leftPx}px;width:{Math.max(2, rightPx - leftPx)}px"
 		data-timing-strip-span
 	></div>
 	<button
 		type="button"
-		class="absolute top-1/2 z-10 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-sm border border-[oklch(0.66_0.14_45)] bg-[oklch(0.2_0.008_55)] py-1 text-[8px] leading-none text-[oklch(0.82_0.12_55)] hover:bg-[oklch(0.66_0.14_45_/_0.35)] focus-visible:outline-2 focus-visible:outline-[oklch(0.66_0.14_45)] disabled:cursor-not-allowed disabled:opacity-45"
+		class="absolute top-1/2 z-10 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-sm border border-[var(--video-editor-accent)] bg-[var(--video-editor-control)] py-1 text-[8px] leading-none text-[var(--video-editor-accent-strong)] hover:bg-[color-mix(in_oklch,var(--video-editor-accent)_35%,transparent)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-accent)] disabled:cursor-not-allowed disabled:opacity-45"
 		style="left:{leftPx}px"
 		aria-label={m.video_editor_keyframe_sheet_scale_start()}
 		data-scale-handle="start"
@@ -130,7 +130,7 @@
 	>
 	<button
 		type="button"
-		class="absolute top-1/2 z-10 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-sm border border-[oklch(0.66_0.14_45)] bg-[oklch(0.2_0.008_55)] py-1 text-[8px] leading-none text-[oklch(0.82_0.12_55)] hover:bg-[oklch(0.66_0.14_45_/_0.35)] focus-visible:outline-2 focus-visible:outline-[oklch(0.66_0.14_45)] disabled:cursor-not-allowed disabled:opacity-45"
+		class="absolute top-1/2 z-10 w-3 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-sm border border-[var(--video-editor-accent)] bg-[var(--video-editor-control)] py-1 text-[8px] leading-none text-[var(--video-editor-accent-strong)] hover:bg-[color-mix(in_oklch,var(--video-editor-accent)_35%,transparent)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-accent)] disabled:cursor-not-allowed disabled:opacity-45"
 		style="left:{rightPx}px"
 		aria-label={m.video_editor_keyframe_sheet_scale_end()}
 		data-scale-handle="end"

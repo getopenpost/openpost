@@ -10,6 +10,8 @@ import type {
 	TimelineTransition
 } from './types';
 import { migrateProjectEasings } from './easing-migration';
+import { bakeLiveMotion } from './legacy-live-motion/bake';
+import type { LegacyLiveMotionItem } from './legacy-live-motion/types';
 
 export const CURRENT_SCHEMA_VERSION = 16;
 
@@ -149,6 +151,35 @@ function openCompositionsAsSequences(project: Project): Project {
 				return sequence;
 			})
 		}
+	};
+}
+
+/**
+ * Behaviours, property links and expressions became keyframes over each clip's
+ * range, sampled with the evaluators that rendered them. Saved animations keep
+ * their keyframes and motion layers; their behaviours have no keyframe form.
+ */
+function bakeProjectLiveMotion(project: Project): Project {
+	const timeline = project.timeline;
+	return {
+		...project,
+		...(timeline && {
+			timeline: {
+				...timeline,
+				items: bakeLiveMotion(timeline.items, project.metadata),
+				compositions: timeline.compositions?.map((composition) => ({
+					...composition,
+					items: bakeLiveMotion(composition.items, composition)
+				}))
+			}
+		}),
+		animationPresets: project.animationPresets?.map((preset) => {
+			// SAFETY: presets saved before schema 16 may still carry the removed behaviours field.
+			const { motionModifiers: _behaviours, ...rest } = preset as typeof preset & {
+				motionModifiers?: LegacyLiveMotionItem['motionModifiers'];
+			};
+			return rest;
+		})
 	};
 }
 
@@ -476,8 +507,9 @@ const PROJECT_MIGRATIONS: ReadonlyMap<number, ProjectMigration> = new Map([
 		16,
 		{
 			version: 16,
-			description: 'Open Motion compositions as nested sequences in the Edit timeline',
-			migrate: openCompositionsAsSequences
+			description:
+				'Open Motion compositions as nested sequences and bake live motion into keyframes',
+			migrate: (project) => bakeProjectLiveMotion(openCompositionsAsSequences(project))
 		}
 	]
 ]);

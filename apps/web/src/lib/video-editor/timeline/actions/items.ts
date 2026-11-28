@@ -35,7 +35,7 @@ import { isTrackSyncLockEnabled } from '../utils/track-sync-lock';
 import { transitionsStore } from './transitions-store.svelte';
 import { snapshotTimelineState } from '../utils/state-snapshot.svelte';
 import { canJoinMultipleItems, joinedTimelineItem } from '../join-items';
-import { clonePropertyRuntime } from './property-runtime';
+import { cloneTransformParent } from '../clone-transform-parent';
 import { hasPathVertexKeyframes } from '../path-vertex-keyframes';
 import { effectiveMediaTracks, isTrackEffectivelyLocked } from '../utils/track-groups';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
@@ -593,7 +593,7 @@ export function duplicateItems(
 			}
 			duplicates.push({
 				...snapshotTimelineState(item),
-				...clonePropertyRuntime(item, duplicateIdBySourceId),
+				...cloneTransformParent(item, duplicateIdBySourceId),
 				id: duplicateId,
 				originId: item.originId ?? item.id,
 				linkedGroupId: item.linkedGroupId ? linkedGroups.get(item.linkedGroupId) : undefined,

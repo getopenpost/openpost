@@ -1,4 +1,6 @@
-import type { DirectLinkableProperty, Vector2 } from '../project/types';
+/** The sandboxed expression language that schema 16 bakes into keyframes. */
+import type { Vector2 } from '../types';
+import type { DirectLinkableProperty } from './types';
 
 export type ExpressionValue = number | Vector2;
 
@@ -36,7 +38,7 @@ type BuiltinEvaluator = (
 const MAX_SOURCE_LENGTH = 2048;
 const MAX_TOKENS = 512;
 const MAX_DEPTH = 64;
-const LINKABLE_PROPERTIES = new Set<DirectLinkableProperty>([
+const LINKABLE_PROPERTIES = new Set<string>([
 	'x',
 	'y',
 	'width',
@@ -58,12 +60,11 @@ const LINKABLE_PROPERTIES = new Set<DirectLinkableProperty>([
 	'anchor'
 ]);
 
-export function isDirectLinkableProperty(property: string): property is DirectLinkableProperty {
-	// SAFETY: Set.has only compares the string against the closed domain above.
-	return LINKABLE_PROPERTIES.has(property as DirectLinkableProperty);
+function isDirectLinkableProperty(property: string): property is DirectLinkableProperty {
+	return LINKABLE_PROPERTIES.has(property);
 }
 
-export function isVectorLinkableProperty(
+function isVectorLinkableProperty(
 	property: DirectLinkableProperty
 ): property is 'position' | 'scale' | 'anchor' {
 	return property === 'position' || property === 'scale' || property === 'anchor';

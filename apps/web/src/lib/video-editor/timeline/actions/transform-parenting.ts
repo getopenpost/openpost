@@ -11,7 +11,6 @@ import { isTrackEffectivelyLocked } from '../utils/track-groups';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import {
 	createTransformParentBinding,
-	hasRedundantTransformParentLink,
 	wouldCreateTransformParentCycle,
 	type ResolvedTransform
 } from '../transform-parenting';
@@ -28,8 +27,7 @@ export type SetTransformParentResult =
 				| 'unsupported-parent'
 				| 'self'
 				| 'already-parented'
-				| 'cycle'
-				| 'duplicate-transform';
+				| 'cycle';
 	  };
 
 function canParticipate(item: TimelineItem): boolean {
@@ -91,13 +89,6 @@ export function setTransformParent(
 		)
 	) {
 		return { ok: false, reason: 'cycle' };
-	}
-	if (
-		hasRedundantTransformParentLink(child.id, parent.id, (itemId) =>
-			timelineStore.itemById.get(itemId)
-		)
-	) {
-		return { ok: false, reason: 'duplicate-transform' };
 	}
 
 	const transformParent = parentBinding(child, parent);

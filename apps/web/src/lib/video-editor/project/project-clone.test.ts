@@ -114,25 +114,7 @@ describe('cloneProjectDocument', () => {
 					height: 50,
 					rotation: 0
 				}
-			},
-			propertyLinks: [
-				{
-					type: 'link',
-					targetProperty: 'x',
-					sourceItemId: 'source',
-					sourceProperty: 'x',
-					enabled: true,
-					timeOffsetFrames: 0
-				}
-			],
-			expressions: [
-				{
-					type: 'expression',
-					targetProperty: 'y',
-					source: 'value + prop("source", "y")',
-					enabled: true
-				}
-			]
+			}
 		};
 		project.timeline!.items = [source, follower];
 		project.timeline!.transitions = [
@@ -188,9 +170,7 @@ describe('cloneProjectDocument', () => {
 			clonedEffect?.id
 		);
 		expect(clonedSource.vectorKeyframes?.position?.[0]?.id).not.toBe('vector-key');
-		expect(clonedFollower.propertyLinks?.[0]?.sourceItemId).toBe(clonedSource.id);
 		expect(clonedFollower.transformParent?.parentItemId).toBe(clonedSource.id);
-		expect(clonedFollower.expressions?.[0]?.source).toContain(`"${clonedSource.id}"`);
 		expect(clone.timeline!.transitions?.[0]).toMatchObject({
 			fromItemId: clonedSource.id,
 			toItemId: clonedFollower.id

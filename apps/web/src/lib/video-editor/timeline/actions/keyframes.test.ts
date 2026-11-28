@@ -9,7 +9,7 @@ import { timelineStore } from '../stores/timeline-store.svelte';
 import { keyframeSelectionStore } from '../stores/keyframe-selection-store.svelte';
 import { transitionsStore } from './transitions-store.svelte';
 import { editorKeyframes, keyframeIdentity } from '../keyframe-editor';
-import { resolvePreExpressionItemAt } from '../animated-properties';
+import { resolveKeyframedItemAt } from '../animated-properties';
 import { createDefaultTracks } from '../../project/defaults';
 import {
 	beginAnimatedPropertyEdit,
@@ -110,7 +110,7 @@ describe('setKeyframe', () => {
 				)
 			).toHaveLength(2);
 			expect(editorKeyframes(getItem('a'), property).map((key) => key.frame)).toEqual([10, 40]);
-			expect(resolvePreExpressionItemAt(getItem('a'), 40).transform).toMatchObject(
+			expect(resolveKeyframedItemAt(getItem('a'), 40).transform).toMatchObject(
 				property === 'width' ? { width: 300, height: 60 } : { anchorX: 30, anchorY: 30 }
 			);
 			commandHistory.undo();

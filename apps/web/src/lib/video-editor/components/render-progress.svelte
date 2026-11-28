@@ -30,6 +30,8 @@
 				return m.video_editor_export_phase_encoding();
 			case 'finalizing':
 				return m.video_editor_export_phase_finalizing();
+			case 'uploading':
+				return m.video_editor_export_phase_uploading();
 		}
 	}
 

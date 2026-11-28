@@ -35,6 +35,7 @@ export function renderQueuePersistenceSignature(
 			savedPath: job.savedPath,
 			outputLabel: job.outputLabel,
 			fileSize: job.fileSize,
+			mediaId: job.mediaId,
 			error: job.error,
 			startedAt: job.startedAt,
 			finishedAt: job.finishedAt

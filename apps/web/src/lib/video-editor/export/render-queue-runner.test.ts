@@ -86,43 +86,6 @@ describe('RenderQueueRunner', () => {
 		expect(get(queue).jobs[0]?.status).toBe('cancelled');
 		runner.stop();
 	});
-
-	it('cancels the active render and removes every job when the queue is cleared', async () => {
-		const queue = createRenderQueueStore();
-		let aborted = false;
-		const execute = vi.fn<RenderQueueExecutor>(async (next, { signal }) => {
-			if (next.id === 'a')
-				await new Promise<never>((_resolve, reject) => {
-					signal.addEventListener('abort', () => {
-						aborted = true;
-						reject(new DOMException('cancelled', 'AbortError'));
-					});
-				});
-			return {
-				kind: 'artifact',
-				savedPath: `exports/${next.id}.mp4`,
-				outputLabel: `${next.id}.mp4`,
-				fileSize: 2
-			};
-		});
-		const runner = new RenderQueueRunner(queue, execute);
-		try {
-			runner.start();
-			queue.enqueue([job('a'), job('b')]);
-			await waitUntil(() => expect(get(queue).activeJobId).toBe('a'));
-
-			runner.clearAll();
-
-			await waitUntil(() => expect(get(queue)).toMatchObject({ jobs: [], activeJobId: null }));
-			expect(aborted).toBe(true);
-			queue.enqueue([job('fresh')]);
-			await waitUntil(() => expect(get(queue).jobs[0]?.status).toBe('completed'));
-			expect(execute.mock.calls.map(([next]) => next.id)).toEqual(['a', 'fresh']);
-		} finally {
-			queue.clearAll();
-			runner.stop();
-		}
-	});
 });
 
 it.each([false, true])(

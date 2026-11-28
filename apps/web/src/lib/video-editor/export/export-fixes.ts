@@ -1,0 +1,154 @@
+/**
+ * What stands between an export and the instant path, in the order a person
+ * should fix it: the reasons the export dialog lists under its path banner and
+ * the one-click fixes agents receive from `export_preflight`.
+ */
+
+import type { InstantBlocker, InstantPlan, SnapOption } from './instant-plan';
+
+/** One clip edge moved to a clean cut: a keyframe for an in-point, a decode-order cut for an out-point. */
+export interface KeyframeCut {
+	itemId: string;
+	edge: 'start' | 'end';
+	/** Source time the edge moves to. */
+	sourceSeconds: number;
+	/** Signed timeline frames the edge moves by; positive moves it later in the source. */
+	deltaFrames: number;
+	deltaSeconds: number;
+}
+
+export type ExportReason =
+	| {
+			kind: 'cuts';
+			/** Every cut that blocks the instant path, with the snap that fixes it. */
+			cuts: KeyframeCut[];
+			itemIds: string[];
+			/** Net timeline change in seconds when every cut snaps. */
+			deltaSeconds: number;
+			frame?: number;
+	  }
+	| { kind: 'blocker'; blocker: InstantBlocker };
+
+const CUT_CODES = new Set<InstantBlocker['code']>(['keyframe', 'out-point']);
+
+/** Codes a person can act on come first; facts about the device or sources come last. */
+const PRIORITY = new Map<InstantBlocker['code'], number>([
+	['gap', 1],
+	['output-size', 2],
+	['video-codec', 2],
+	['container', 2],
+	['captions-burn', 2],
+	['captions-embed', 2],
+	['canvas-size', 3],
+	['overlay', 4],
+	['transition', 4],
+	['edited-video', 4],
+	['multiple-tracks', 4],
+	['frame-rate', 5],
+	['source-mismatch', 6]
+]);
+
+function priority(code: InstantBlocker['code']): number {
+	return PRIORITY.get(code) ?? 5;
+}
+
+function nearer(previous?: SnapOption, next?: SnapOption): SnapOption | undefined {
+	if (!previous) return next;
+	if (!next) return previous;
+	return Math.abs(next.deltaSeconds) < Math.abs(previous.deltaSeconds) ? next : previous;
+}
+
+/**
+ * The snap for every cut that blocks the instant path, choosing the nearer clean
+ * cut so the edit changes as little as possible.
+ */
+export function keyframeCutsFor(blockers: readonly InstantBlocker[]): KeyframeCut[] {
+	const cuts = new Map<string, KeyframeCut>();
+	for (const blocker of blockers) {
+		const fix = blocker.fix;
+		if (!CUT_CODES.has(blocker.code) || fix?.kind !== 'snap-cut') continue;
+		const option = nearer(fix.previous, fix.next);
+		if (!option) continue;
+		cuts.set(`${fix.itemId}:${fix.edge}`, {
+			itemId: fix.itemId,
+			edge: fix.edge,
+			sourceSeconds: option.sourceSeconds,
+			deltaFrames: option.deltaFrames,
+			deltaSeconds: option.deltaSeconds
+		});
+	}
+	return [...cuts.values()];
+}
+
+/** Net change in output length when the cuts snap: start edges move against the clip. */
+export function keyframeCutsDeltaSeconds(cuts: readonly KeyframeCut[]): number {
+	return cuts.reduce(
+		(sum, cut) => sum + (cut.edge === 'start' ? -cut.deltaSeconds : cut.deltaSeconds),
+		0
+	);
+}
+
+/**
+ * Up to `limit` reasons an export renders instead of copying, most actionable
+ * first. Cuts between keyframes collapse into one reason with one snap fix.
+ */
+export function exportReasons(plan: InstantPlan, limit = 3): ExportReason[] {
+	if (plan.kind !== 'render') return [];
+	const reasons: ExportReason[] = [];
+	const cutBlockers = plan.blockers.filter((blocker) => CUT_CODES.has(blocker.code));
+	const cuts = keyframeCutsFor(cutBlockers);
+	const seen = new Set<string>();
+	const rest = plan.blockers
+		.filter((blocker) => !CUT_CODES.has(blocker.code))
+		.filter((blocker) => {
+			// One reason per code and fix kind; overlays stay separate so each names its item.
+			const key =
+				blocker.code === 'overlay' ? `overlay:${blocker.itemIds.join(',')}` : blocker.code;
+			if (seen.has(key)) return false;
+			seen.add(key);
+			return true;
+		})
+		.toSorted((left, right) => priority(left.code) - priority(right.code));
+	const actionable = rest.filter((blocker) => priority(blocker.code) <= 3);
+	reasons.push(...actionable.map((blocker) => ({ kind: 'blocker' as const, blocker })));
+	if (cuts.length > 0) {
+		reasons.push({
+			kind: 'cuts',
+			cuts,
+			itemIds: [...new Set(cutBlockers.flatMap((blocker) => blocker.itemIds))],
+			deltaSeconds: keyframeCutsDeltaSeconds(cuts),
+			frame: cutBlockers.map((blocker) => blocker.frame).find((frame) => frame !== undefined)
+		});
+	} else if (cutBlockers.length > 0) {
+		reasons.push({ kind: 'blocker', blocker: cutBlockers[0]! });
+	}
+	reasons.push(
+		...rest
+			.filter((blocker) => !actionable.includes(blocker))
+			.map((blocker) => ({ kind: 'blocker' as const, blocker }))
+	);
+	return reasons.slice(0, limit);
+}
+
+/**
+ * Seconds an export is likely to take on this device: packet copy is bound by
+ * storage throughput, a render by frames encoded.
+ */
+export function estimateExportSeconds(input: {
+	kind: InstantPlan['kind'];
+	estimatedBytes: number;
+	durationSeconds: number;
+	width: number;
+	height: number;
+	fps: number;
+}): number {
+	if (input.kind === 'instant') return 0.2 + input.estimatedBytes / 150_000_000;
+	// Audio encodes faster than real time by a wide margin.
+	const audioSeconds = input.durationSeconds / 40;
+	if (input.kind === 'instant-video')
+		return 0.3 + input.estimatedBytes / 150_000_000 + audioSeconds;
+	const megapixels = Math.max(0.1, (input.width * input.height) / 1_000_000);
+	// About 120 frames per second at 1080p with hardware encoding, scaling with pixel count.
+	const framesPerSecond = 250 / megapixels;
+	return 1 + (input.durationSeconds * Math.max(1, input.fps)) / framesPerSecond + audioSeconds;
+}

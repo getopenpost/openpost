@@ -344,7 +344,10 @@ export class TimelineFrameRenderer {
 		this.transitions = prepareTransitionBlends(project.timeline?.transitions ?? [], this.itemsById);
 	}
 
-	private async openVideoTrack(mediaId: string): Promise<InputVideoTrack | null> {
+	private async openVideoTrack(
+		mediaId: string,
+		videoStreamIndex?: number
+	): Promise<InputVideoTrack | null> {
 		const media = mediaPool.get(mediaId);
 		if (!media) return null;
 		const blob = await resolveMediaBlob(media);
@@ -353,7 +356,10 @@ export class TimelineFrameRenderer {
 			formats: ALL_FORMATS
 		});
 		this.inputs.push(input);
-		const videoTrack = await input.getPrimaryVideoTrack();
+		const videoTrack =
+			videoStreamIndex === undefined
+				? await input.getPrimaryVideoTrack()
+				: ((await input.getVideoTracks())[videoStreamIndex] ?? null);
 		if (!videoTrack) return null;
 		await ensureProResDecoderForCodec(videoTrack.codec);
 		return videoTrack;
@@ -363,10 +369,13 @@ export class TimelineFrameRenderer {
 		const mediaId = item.mediaId;
 		if (!mediaId) return null;
 		this.activeDecoders.add(item.id);
-		let track = this.videoTracks.get(mediaId);
+		// One decoder track per media stream: clips may show different video streams of a file.
+		const trackKey =
+			item.videoStreamIndex === undefined ? mediaId : `${mediaId}~v${item.videoStreamIndex}`;
+		let track = this.videoTracks.get(trackKey);
 		if (!track) {
-			track = this.openVideoTrack(mediaId);
-			this.videoTracks.set(mediaId, track);
+			track = this.openVideoTrack(mediaId, item.videoStreamIndex);
+			this.videoTracks.set(trackKey, track);
 		}
 		const videoTrack = await track;
 		if (!videoTrack) return null;

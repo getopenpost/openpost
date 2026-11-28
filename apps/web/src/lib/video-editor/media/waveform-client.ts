@@ -12,6 +12,7 @@ import type { WaveformData } from '@openpost/editor-shared/media';
 import type { WaveformWorkerResponse } from './waveform-worker';
 import { SizedAccessedMemoryCache } from '@openpost/editor-shared/media';
 import { loadWaveform, saveWaveform } from './waveform-persistence';
+import { parseWaveformKey, waveformKey } from './waveform-key';
 import { removeOpfsEntry } from './opfs-cache';
 import { mediaTaskId, mediaTasks } from './media-tasks.svelte';
 
@@ -58,23 +59,27 @@ export function subscribeWaveform(
 	};
 }
 
-export function cachedWaveform(mediaId: string): WaveformData | null {
-	return cache.get(mediaId)?.data ?? null;
+export function cachedWaveform(key: string): WaveformData | null {
+	return cache.get(key)?.data ?? null;
 }
 
-export async function getWaveform(media: MediaMetadata): Promise<WaveformData> {
-	const existing = cache.get(media.id);
+export async function getWaveform(
+	media: MediaMetadata,
+	audioStreamIndex?: number
+): Promise<WaveformData> {
+	const key = waveformKey(media.id, audioStreamIndex);
+	const existing = cache.get(key);
 	if (existing?.data?.isComplete) return existing.data;
-	const pending = inflight.get(media.id);
+	const pending = inflight.get(key);
 	if (pending) return pending;
 	if (existing && !existing.data) {
 		throw new Error(existing.error ?? 'Waveform unavailable');
 	}
 	const version = cacheVersions.get(media.id) ?? 0;
-	const promise = loadOrDecode(media, version);
-	inflight.set(media.id, promise);
+	const promise = loadOrDecode(media, key, version);
+	inflight.set(key, promise);
 	const clearInflight = () => {
-		if (inflight.get(media.id) === promise) inflight.delete(media.id);
+		if (inflight.get(key) === promise) inflight.delete(key);
 	};
 	void promise.then(clearInflight, clearInflight);
 	return promise;
@@ -84,42 +89,47 @@ function cacheIsCurrent(mediaId: string, version: number): boolean {
 	return (cacheVersions.get(mediaId) ?? 0) === version;
 }
 
-async function loadOrDecode(media: MediaMetadata, version: number): Promise<WaveformData> {
-	const persisted = await loadWaveform(media.id);
+async function loadOrDecode(
+	media: MediaMetadata,
+	key: string,
+	version: number
+): Promise<WaveformData> {
+	const persisted = await loadWaveform(key);
 	if (persisted) {
 		if (cacheIsCurrent(media.id, version)) {
-			publish(media.id, persisted);
+			publish(key, persisted);
 		}
 		return persisted;
 	}
-	const decoded = await decode(media, version);
+	const decoded = await decode(media, key, version);
 	if (cacheIsCurrent(media.id, version)) {
-		void queueWaveformPersistence(media.id, version, decoded);
+		void queueWaveformPersistence(key, media.id, version, decoded);
 	}
 	return decoded;
 }
 
 function queueWaveformPersistence(
+	key: string,
 	mediaId: string,
 	version: number,
 	data: WaveformData
 ): Promise<void> {
-	const pending = pendingPersistence.get(mediaId) ?? Promise.resolve();
+	const pending = pendingPersistence.get(key) ?? Promise.resolve();
 	const next = pending
 		.catch(() => undefined)
 		.then(async () => {
 			if (!cacheIsCurrent(mediaId, version)) return;
-			await saveWaveform(mediaId, data);
+			await saveWaveform(key, data);
 		})
 		.catch(() => undefined);
-	pendingPersistence.set(mediaId, next);
+	pendingPersistence.set(key, next);
 	void next.then(() => {
-		if (pendingPersistence.get(mediaId) === next) pendingPersistence.delete(mediaId);
+		if (pendingPersistence.get(key) === next) pendingPersistence.delete(key);
 	});
 	return next;
 }
 
-async function decode(media: MediaMetadata, version: number): Promise<WaveformData> {
+async function decode(media: MediaMetadata, key: string, version: number): Promise<WaveformData> {
 	const taskId = mediaTaskId('waveform', media.id);
 	const worker = new Worker(new URL('./waveform-worker.ts', import.meta.url), {
 		type: 'module'
@@ -168,7 +178,7 @@ async function decode(media: MediaMetadata, version: number): Promise<WaveformDa
 						loadedSamples: 0,
 						isComplete: false
 					};
-					if (cacheIsCurrent(media.id, version)) publish(media.id, data);
+					if (cacheIsCurrent(media.id, version)) publish(key, data);
 					return;
 				}
 				if (message.type === 'chunk') {
@@ -178,7 +188,7 @@ async function decode(media: MediaMetadata, version: number): Promise<WaveformDa
 						...data,
 						loadedSamples: Math.max(data.loadedSamples, message.startIndex + message.peaks.length)
 					};
-					if (cacheIsCurrent(media.id, version)) publish(media.id, data);
+					if (cacheIsCurrent(media.id, version)) publish(key, data);
 					return;
 				}
 				if (message.type === 'complete') {
@@ -192,13 +202,13 @@ async function decode(media: MediaMetadata, version: number): Promise<WaveformDa
 						isComplete: true
 					};
 					if (cacheIsCurrent(media.id, version)) {
-						publish(media.id, data);
+						publish(key, data);
 					}
 					resolve(data);
 					return;
 				}
 				if (cacheIsCurrent(media.id, version)) {
-					cache.add(media.id, {
+					cache.add(key, {
 						data: null,
 						error: message.message || 'decode failed',
 						sizeBytes: 0,
@@ -212,13 +222,14 @@ async function decode(media: MediaMetadata, version: number): Promise<WaveformDa
 				type: 'generate',
 				requestId,
 				file,
-				samplesPerSecond: SAMPLES_PER_SECOND
+				samplesPerSecond: SAMPLES_PER_SECOND,
+				trackIndex: parseWaveformKey(key).audioStreamIndex
 			});
 		});
 	} catch (error) {
 		const wasCancelled = error instanceof Error && error.name === 'AbortError';
 		if (!wasCancelled && cacheIsCurrent(media.id, version)) {
-			cache.add(media.id, {
+			cache.add(key, {
 				data: null,
 				error: error instanceof Error ? error.message : String(error),
 				sizeBytes: 0,

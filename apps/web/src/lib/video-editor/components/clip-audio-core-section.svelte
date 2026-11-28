@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PropertyKeyframeButton from './property-keyframe-button.svelte';
+	import ClipSourceTrackRow from './clip-source-track-row.svelte';
 	import { NumberControl, Section } from '$lib/components/editor-density';
 	import { m } from '$lib/paraglide/messages';
 	import {
@@ -127,6 +128,7 @@
 	<div class="flex flex-col" data-testid="clip-audio-core-section">
 		<Section id="inspector.audio" label={m.video_editor_property_audio()}>
 			<div class="flex flex-col px-2.5">
+				<ClipSourceTrackRow items={audioItems} />
 				<NumberControl
 					label={m.video_editor_clip_volume()}
 					value={mixedValue((item) => linearGainToDb(resolvedVolume(item)))}

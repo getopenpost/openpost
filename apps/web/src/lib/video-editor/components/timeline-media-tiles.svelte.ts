@@ -7,6 +7,7 @@ import {
 	subscribeWaveform
 } from '$lib/video-editor/media/waveform-client';
 import type { WaveformData } from '$lib/video-editor/media/waveform-client';
+import { parseWaveformKey, waveformKey } from '$lib/video-editor/media/waveform-key';
 import { planTimelineWaveformDemand } from '$lib/video-editor/timeline/waveform-demand';
 import {
 	TIMELINE_WAVEFORM_HEIGHT,
@@ -128,7 +129,8 @@ export class TimelineMediaTiles {
 		}
 
 		for (const mediaId of mediaIds) {
-			const media = mediaPool.get(mediaId);
+			const { mediaId: baseId, audioStreamIndex } = parseWaveformKey(mediaId);
+			const media = mediaPool.get(baseId);
 			const hasAudio =
 				media?.audioCodecSupported !== false &&
 				(media?.tags.includes('audio') || Boolean(media?.audioCodec));
@@ -140,7 +142,7 @@ export class TimelineMediaTiles {
 					this.waveforms[mediaId] = { data, failed: false };
 				})
 			);
-			void getWaveform(media)
+			void getWaveform(media, audioStreamIndex)
 				.then((data) => {
 					if (!this.waveformUnsubscribers.has(mediaId)) return;
 					this.waveforms[mediaId] = { data, failed: false };
@@ -158,8 +160,9 @@ export class TimelineMediaTiles {
 		clipWidthPx: number;
 	} | null {
 		if (!item.mediaId) return null;
-		const entry = this.waveforms[item.mediaId];
-		const data = entry?.data ?? cachedWaveform(item.mediaId);
+		const key = waveformKey(item.mediaId, item.audioStreamIndex);
+		const entry = this.waveforms[key];
+		const data = entry?.data ?? cachedWaveform(key);
 		if (!data) return null;
 		const sourceFps = item.sourceFps && item.sourceFps > 0 ? item.sourceFps : this.input.fps();
 		const sourceStart = item.sourceStart ?? 0;

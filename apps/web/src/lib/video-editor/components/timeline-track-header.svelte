@@ -9,6 +9,7 @@
 	import { tick } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Input } from '$lib/components/ui/input';
 	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
 	import type { TimelineTrack } from '$lib/video-editor/project/types';
 	import { eventMatchesShortcut, formatShortcutAriaKey } from '@openpost/editor-shared/settings';
@@ -64,6 +65,17 @@
 	} = $props();
 
 	const audio = $derived(track.kind === 'audio');
+	// "V1 Visual 1" says the same thing twice: a default name that matches the
+	// badge stays for screen readers only, and a renamed track shows its name.
+	const badgeNumber = $derived(badge ? Number(badge.slice(1)) : Number.NaN);
+	const defaultName = $derived(
+		Number.isInteger(badgeNumber)
+			? audio
+				? m.video_editor_track_audio_name({ number: badgeNumber })
+				: m.video_editor_track_video_name({ number: badgeNumber })
+			: null
+	);
+	const showName = $derived(track.name !== defaultName);
 	const syncLockOn = $derived(isTrackSyncLockActive(track));
 	let editingName = $state(false);
 	let nameDraft = $state('');
@@ -172,10 +184,10 @@
 
 	<div class="flex min-w-0 flex-1 items-center">
 		{#if editingName}
-			<input
-				bind:this={nameInput}
+			<Input
+				bind:ref={nameInput}
 				bind:value={nameDraft}
-				class="h-5 w-full min-w-0 rounded border border-[var(--video-editor-focus-border)] bg-[var(--video-editor-field)] px-1 text-[11px] text-[var(--video-editor-field-text)] outline-none"
+				class="h-5 rounded border-[var(--video-editor-focus-border)] bg-[var(--video-editor-field)] px-1 py-0 text-[11px] text-[var(--video-editor-field-text)] md:text-[11px]"
 				aria-label={m.video_editor_track_rename()}
 				onblur={() => finishRename(true)}
 				onkeydown={(event) => {
@@ -187,7 +199,7 @@
 			<button
 				type="button"
 				dir="auto"
-				class="min-w-0 flex-1 cursor-grab touch-none truncate rounded-sm px-0.5 text-start text-[11px] font-medium text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] active:cursor-grabbing [@media(pointer:coarse)]:min-h-11"
+				class="min-h-5 min-w-0 flex-1 cursor-grab touch-none truncate rounded-sm px-0.5 text-start text-[11px] font-medium text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] active:cursor-grabbing [@media(pointer:coarse)]:min-h-11"
 				aria-pressed={selected}
 				aria-keyshortcuts={nameAriaKeyShortcuts || undefined}
 				data-track-primary-control
@@ -197,7 +209,7 @@
 				ondblclick={startRename}
 				onkeydown={nameKeydown}
 			>
-				{track.name}
+				{#if showName}{track.name}{:else}<span class="sr-only">{track.name}</span>{/if}
 			</button>
 		{/if}
 	</div>

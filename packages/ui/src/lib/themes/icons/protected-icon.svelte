@@ -14,6 +14,7 @@
 	import VolumeXIcon from '@lucide/svelte/icons/volume-x';
 	import Volume1Icon from '@lucide/svelte/icons/volume-1';
 	import Volume2Icon from '@lucide/svelte/icons/volume-2';
+	import MicIcon from '@lucide/svelte/icons/mic';
 
 	import AlignCenterHorizontalIcon from '@lucide/svelte/icons/align-center-horizontal';
 	import AlignCenterVerticalIcon from '@lucide/svelte/icons/align-center-vertical';
@@ -117,6 +118,7 @@
 			'editor-media': ImagesIcon,
 			'editor-move': MoveIcon,
 			'editor-record': VideoIcon,
+			'editor-voiceover': MicIcon,
 			'editor-scenes': ClapperboardIcon,
 			'editor-shapes': ShapesIcon,
 			'editor-shape-rectangle': RectangleHorizontalIcon,

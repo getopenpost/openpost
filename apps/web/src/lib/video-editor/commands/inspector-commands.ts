@@ -44,6 +44,7 @@ function attributesResult(result: ItemAttributesResult, notice?: string) {
 
 const copyAttributesCommand = defineEditorCommand({
 	id: 'clip.copyAttributes',
+	agent: false,
 	label: m.video_editor_inspector_copy_attributes,
 	scope: 'timeline',
 	args: z.object({ itemId: z.string().min(1).optional() }),
@@ -59,6 +60,7 @@ const copyAttributesCommand = defineEditorCommand({
 
 const pasteAttributesCommand = defineEditorCommand({
 	id: 'clip.pasteAttributes',
+	agent: false,
 	label: m.video_editor_inspector_paste_attributes,
 	scope: 'timeline',
 	args: z.object({ itemIds }),

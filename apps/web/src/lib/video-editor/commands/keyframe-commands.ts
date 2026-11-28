@@ -184,6 +184,7 @@ const addCommand = defineEditorCommand({
 
 const toggleSheetCommand = defineEditorCommand({
 	id: 'keyframes.toggleEditor',
+	agent: false,
 	label: shortcutCommandLabels.TOGGLE_KEYFRAME_EDITOR,
 	scope: 'global',
 	shortcuts: ['TOGGLE_KEYFRAME_EDITOR'],

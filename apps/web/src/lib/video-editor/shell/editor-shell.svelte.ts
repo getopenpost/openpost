@@ -201,15 +201,19 @@ export class EditorShell {
 		return true;
 	};
 
-	createSequence(): void {
-		if (this.switchSequence(createSequence())) editorSession.scheduleAutosave();
+	/** Creates a sequence, opens it and returns its id. */
+	createSequence(name?: string): string {
+		const id = createSequence(name);
+		if (this.switchSequence(id)) editorSession.scheduleAutosave();
+		return id;
 	}
 
-	duplicateActiveSequence(): void {
-		const active = sequenceStore.activeSequence;
-		if (!active) return;
-		const duplicateId = duplicateSequence(active.id);
+	/** Duplicates a sequence (default: the open one), opens the copy and returns its id. */
+	duplicateSequence(sourceId = sequenceStore.activeSequence?.id, name?: string): string | null {
+		if (!sourceId) return null;
+		const duplicateId = duplicateSequence(sourceId, name);
 		if (duplicateId && this.switchSequence(duplicateId)) editorSession.scheduleAutosave();
+		return duplicateId;
 	}
 
 	// Project ------------------------------------------------------------------

@@ -146,3 +146,66 @@ it.each(['resolve', 'reject'])(
 		expect(await cachedProxy(source.id)!.text()).toBe('fresh');
 	}
 );
+
+interface MemoryDirectory {
+	getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<MemoryDirectory>;
+	getFileHandle(
+		name: string,
+		options?: { create?: boolean }
+	): Promise<{
+		getFile(): Promise<File>;
+		createWritable(): Promise<{ write(blob: Blob): Promise<void>; close(): Promise<void> }>;
+	}>;
+	removeEntry(name: string): Promise<void>;
+}
+
+/** Minimal in-memory Origin Private File System for the proxy cache. */
+function memoryDirectory(): MemoryDirectory {
+	const directories = new Map<string, MemoryDirectory>();
+	const files = new Map<string, Blob>();
+	return {
+		async getDirectoryHandle(name, options) {
+			let directory = directories.get(name);
+			if (!directory) {
+				if (!options?.create) throw new DOMException('missing', 'NotFoundError');
+				directory = memoryDirectory();
+				directories.set(name, directory);
+			}
+			return directory;
+		},
+		async getFileHandle(name, options) {
+			if (!files.has(name) && !options?.create) throw new DOMException('missing', 'NotFoundError');
+			return {
+				getFile: async () => new File([files.get(name) ?? new Blob()], name),
+				createWritable: async () => {
+					const parts: Blob[] = [];
+					return {
+						write: async (blob) => void parts.push(blob),
+						close: async () => void files.set(name, new Blob(parts))
+					};
+				}
+			};
+		},
+		async removeEntry(name) {
+			directories.delete(name);
+			files.delete(name);
+		}
+	};
+}
+
+it('reuses a proxy encoded in an earlier session instead of encoding again', async () => {
+	const root = memoryDirectory();
+	vi.stubGlobal('navigator', { storage: { getDirectory: async () => root } });
+	const source = media();
+	const first = observe(getAutomaticProxy(source));
+	(await decoder(0)).reply({ type: 'complete', blob: new Blob(['persisted proxy']) });
+	expect(await (await first).blob!.text()).toBe('persisted proxy');
+
+	vi.resetModules();
+	const reopened = await import('./proxy-client');
+	await vi.waitFor(async () => {
+		const restored = await reopened.getAutomaticProxy(source);
+		expect(await restored.text()).toBe('persisted proxy');
+	});
+	expect(ControlledWorker.instances).toHaveLength(1);
+});

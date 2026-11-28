@@ -7,12 +7,7 @@
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
-	import type {
-		AnimationPreset,
-		MotionModifierChannel,
-		MotionModifierType
-	} from '$lib/video-editor/project/types';
-	import type { TimelineSnapshot } from '$lib/video-editor/timeline/commands/types';
+	import type { AnimationPreset } from '$lib/video-editor/project/types';
 	import {
 		applyMotionPreset,
 		canApplyMotionPreset
@@ -24,26 +19,6 @@
 		type MotionPresetCategory,
 		type MotionPresetId
 	} from '$lib/video-editor/timeline/motion-presets';
-	import {
-		MOTION_MODULATORS,
-		motionModulatorScalesBox,
-		type MotionModulator
-	} from '$lib/video-editor/timeline/motion-modulators';
-	import { isTextLikeItem } from '$lib/video-editor/timeline/actions/motion-presets';
-	import {
-		createMotionModifier,
-		getMotionModifierSettings,
-		updateMotionModifierSettings,
-		type MotionModifierSettingsUpdate
-	} from '$lib/video-editor/timeline/motion-modifier-eval';
-	import {
-		applyMotionModifierToItems,
-		bakeMotionToKeyframes,
-		beginMotionModifierEdit,
-		commitMotionModifierEdit,
-		removeMotionModifierFromItems,
-		updateMotionModifiersLive
-	} from '$lib/video-editor/timeline/actions/motion-modifiers';
 	import {
 		applyMotionPresetAsLayers,
 		removeMotionLayerFromItems,
@@ -90,9 +65,6 @@
 	const intensityScale = $derived(application.settings.intensityScale);
 	const staggerFrames = $derived(application.settings.staggerFrames);
 	let status = $state('');
-	let modifierEditSnapshot = $state<TimelineSnapshot | null>(null);
-	let modifierEditType = $state<MotionModifierType | null>(null);
-	let bakeConfirmationOpen = $state(false);
 	let searchQuery = $state('');
 	let compatibleOnly = $state(false);
 
@@ -118,26 +90,12 @@
 		}
 		return [...map.values()].toSorted((a, b) => a.name.localeCompare(b.name));
 	});
-	const liveMotionItemCount = $derived(
-		selectedItems.filter((item) => item.motionModifiers?.some((modifier) => modifier.enabled))
-			.length
-	);
 	const generatedApplications = $derived(animationKeyframeApplications(selectedAppliedItems));
 	const manualSummary = $derived(manualKeyframeSummary(selectedAppliedItems));
-	const activeModifiers = $derived(() => {
-		const types = new Set<MotionModifierType>();
-		for (const item of selectedItems) {
-			for (const modifier of item.motionModifiers ?? []) {
-				if (modifier.enabled) types.add(modifier.type);
-			}
-		}
-		return MOTION_MODULATORS.filter((modulator) => types.has(modulator.id));
-	});
 	const hasAppliedAnimation = $derived(
 		generatedApplications.length > 0 ||
 			manualSummary.keyframeCount > 0 ||
-			additiveLayers().length > 0 ||
-			activeModifiers().length > 0
+			additiveLayers().length > 0
 	);
 	const selectedIsMotionClip = $derived(
 		selectedItems.length === 1 && Boolean(selectedItems[0]?.compositionId)
@@ -174,23 +132,6 @@
 		exit: m.video_editor_motion_exit(),
 		emphasis: m.video_editor_motion_emphasis()
 	});
-	const modulatorLabels = $derived<Record<MotionModifierType, string>>({
-		'float-drift': m.video_editor_motion_float_drift(),
-		sway: m.video_editor_motion_sway(),
-		'breath-pulse': m.video_editor_motion_breath_pulse(),
-		spin: m.video_editor_motion_live_spin(),
-		'micro-shake': m.video_editor_motion_micro_shake()
-	});
-	const channelLabels = $derived<Record<MotionModifierChannel, string>>({
-		x: m.video_editor_motion_channel_x(),
-		y: m.video_editor_motion_channel_y(),
-		width: m.video_editor_motion_channel_width(),
-		height: m.video_editor_motion_channel_height(),
-		scaleX: `${m.video_editor_expression_scale()} X`,
-		scaleY: `${m.video_editor_expression_scale()} Y`,
-		rotation: m.video_editor_motion_channel_rotation(),
-		opacity: m.video_editor_motion_channel_opacity()
-	});
 
 	function presetsFor(category: MotionPresetCategory): MotionPreset[] {
 		const query = searchQuery.trim().toLocaleLowerCase();
@@ -202,128 +143,12 @@
 		);
 	}
 
-	function visibleModulators(): MotionModulator[] {
-		const query = searchQuery.trim().toLocaleLowerCase();
-		return MOTION_MODULATORS.filter(
-			(modulator) =>
-				(!query || modulatorLabels[modulator.id].toLocaleLowerCase().includes(query)) &&
-				(!compatibleOnly || modulatorReason(modulator) === null)
-		);
-	}
-
 	function disabledReason(preset: MotionPreset): string | null {
 		if (selectedItems.length === 0) return m.video_editor_motion_select_clip();
 		if (selectedItems.some((item) => !canApplyMotionPreset(item, preset))) {
 			return m.video_editor_motion_incompatible();
 		}
 		return null;
-	}
-
-	function modulatorReason(modulator: MotionModulator): string | null {
-		if (selectedItems.length === 0) return m.video_editor_motion_select_clip();
-		if (
-			selectedItems.some(
-				(item) =>
-					!['video', 'image', 'lottie', 'text', 'subtitle', 'shape', 'composition'].includes(
-						item.type
-					)
-			)
-		) {
-			return m.video_editor_motion_incompatible();
-		}
-		if (motionModulatorScalesBox(modulator) && selectedItems.some((item) => isTextLikeItem(item))) {
-			return m.video_editor_motion_incompatible();
-		}
-		return null;
-	}
-
-	function modifierActiveOnEveryItem(type: MotionModifierType): boolean {
-		return (
-			selectedItems.length > 0 &&
-			selectedItems.every((item) =>
-				item.motionModifiers?.some((modifier) => modifier.type === type && modifier.enabled)
-			)
-		);
-	}
-
-	function toggleModulator(modulator: MotionModulator): void {
-		const reason = modulatorReason(modulator);
-		if (reason) {
-			status = reason;
-			return;
-		}
-		if (modifierActiveOnEveryItem(modulator.id)) {
-			const removed = removeMotionModifierFromItems(selectedIds, modulator.id);
-			if (removed > 0) {
-				status = m.video_editor_motion_live_removed({ name: modulatorLabels[modulator.id] });
-				onedit();
-			}
-			return;
-		}
-		const applied = applyMotionModifierToItems(
-			selectedItems.map((item, index) => ({
-				itemId: item.id,
-				modifier: createMotionModifier(
-					modulator.id,
-					{ durationScale, intensityScale, staggerFrames },
-					index
-				)
-			}))
-		);
-		if (applied > 0) {
-			status = m.video_editor_motion_live_applied({
-				name: modulatorLabels[modulator.id],
-				count: String(applied)
-			});
-			onedit();
-		}
-	}
-
-	function currentModifierSettings(type: MotionModifierType) {
-		const modifier = selectedItems
-			.flatMap((item) => item.motionModifiers ?? [])
-			.find((entry) => entry.type === type && entry.enabled);
-		return modifier ? getMotionModifierSettings(modifier) : null;
-	}
-
-	function modifierAssignments(type: MotionModifierType, update: MotionModifierSettingsUpdate) {
-		return selectedItems.flatMap((item) => {
-			const modifier = item.motionModifiers?.find((entry) => entry.type === type && entry.enabled);
-			return modifier
-				? [{ itemId: item.id, modifier: updateMotionModifierSettings(modifier, update) }]
-				: [];
-		});
-	}
-
-	function liveModifierEdit(type: MotionModifierType, update: MotionModifierSettingsUpdate): void {
-		const assignments = modifierAssignments(type, update);
-		if (assignments.length === 0) return;
-		if (!modifierEditSnapshot || modifierEditType !== type) {
-			modifierEditSnapshot = beginMotionModifierEdit();
-			modifierEditType = type;
-		}
-		updateMotionModifiersLive(assignments);
-	}
-
-	function commitModifierEdit(
-		type: MotionModifierType,
-		update: MotionModifierSettingsUpdate
-	): void {
-		const assignments = modifierAssignments(type, update);
-		if (assignments.length === 0) return;
-		if (modifierEditSnapshot && modifierEditType === type) {
-			updateMotionModifiersLive(assignments);
-			commitMotionModifierEdit(
-				modifierEditSnapshot,
-				type,
-				assignments.map((assignment) => assignment.itemId)
-			);
-		} else {
-			applyMotionModifierToItems(assignments);
-		}
-		modifierEditSnapshot = null;
-		modifierEditType = null;
-		onedit();
 	}
 
 	function applyPreset(preset: MotionPreset): void {
@@ -423,23 +248,6 @@
 			count: String(result.keyframesRemoved)
 		});
 		onedit();
-	}
-
-	function confirmBake(): void {
-		const result = bakeMotionToKeyframes({ itemIds: selectedIds, fps, frameWidth, frameHeight });
-		bakeConfirmationOpen = false;
-		if (result.ok) {
-			status = m.video_editor_motion_bake_success({
-				count: String(result.bakedItems),
-				keyframes: String(result.writtenKeyframes)
-			});
-			onedit();
-			return;
-		}
-		status =
-			result.reason === 'transition-blocked'
-				? m.video_editor_motion_bake_transition_blocked()
-				: m.video_editor_motion_bake_no_change();
 	}
 
 	function trimAnimation(): void {
@@ -600,23 +408,6 @@
 						</button>
 					</div>
 				{/each}
-				{#each activeModifiers() as modulator (modulator.id)}
-					<div class="applied-row">
-						<div>
-							<strong>{modulatorLabels[modulator.id]}</strong>
-							<span>{m.video_editor_motion_live_badge()}</span>
-						</div>
-						<button
-							type="button"
-							aria-label={m.video_editor_motion_live_remove_named({
-								name: modulatorLabels[modulator.id]
-							})}
-							onclick={() => toggleModulator(modulator)}
-						>
-							{m.video_editor_motion_live_remove()}
-						</button>
-					</div>
-				{/each}
 			</div>
 		</section>
 	{/if}
@@ -734,142 +525,8 @@
 			{/if}
 		{/each}
 	</div>
-	{#if MOTION_PRESET_CATEGORIES.every((category) => presetsFor(category).length === 0) && visibleModulators().length === 0}
+	{#if MOTION_PRESET_CATEGORIES.every((category) => presetsFor(category).length === 0)}
 		<p class="motion-no-results">{m.video_editor_motion_no_results()}</p>
-	{/if}
-
-	{#if visibleModulators().length > 0 || activeModifiers().length > 0}
-		<section class="live-library" aria-labelledby="live-motion-title">
-			<div class="live-heading">
-				<div>
-					<h3 id="live-motion-title">{m.video_editor_motion_live_title()}</h3>
-					<p>{m.video_editor_motion_live_description()}</p>
-				</div>
-				<span>{m.video_editor_motion_live_badge()}</span>
-			</div>
-			<div class="preset-grid live-grid">
-				{#each visibleModulators() as modulator (modulator.id)}
-					{@const reason = modulatorReason(modulator)}
-					{@const active = modifierActiveOnEveryItem(modulator.id)}
-					<button
-						type="button"
-						class="preset-tile live-tile"
-						class:active
-						disabled={reason !== null}
-						aria-pressed={active}
-						aria-label={active
-							? m.video_editor_motion_live_remove_named({ name: modulatorLabels[modulator.id] })
-							: m.video_editor_motion_live_apply_named({ name: modulatorLabels[modulator.id] })}
-						title={reason ??
-							(active
-								? m.video_editor_motion_live_click_remove()
-								: m.video_editor_motion_live_click_apply())}
-						data-kind={modulator.thumbnail.kind}
-						data-loop={modulator.thumbnail.loop ?? true}
-						onclick={() => toggleModulator(modulator)}
-					>
-						<span class="thumbnail" aria-hidden="true">
-							<span class="motion-glyph"></span>
-							<span class="motion-origin"></span>
-						</span>
-						<span>{modulatorLabels[modulator.id]}</span>
-						{#if active}<span class="active-dot">{m.video_editor_motion_live_badge()}</span>{/if}
-					</button>
-				{/each}
-			</div>
-
-			{#each MOTION_MODULATORS.filter( (modulator) => modifierActiveOnEveryItem(modulator.id) ) as modulator (modulator.id)}
-				{@const settings = currentModifierSettings(modulator.id)}
-				{#if settings}
-					<div class="live-editor">
-						<div class="live-editor-heading">
-							<strong>{modulatorLabels[modulator.id]}</strong>
-							<button type="button" onclick={() => toggleModulator(modulator)}>
-								{m.video_editor_motion_live_remove()}
-							</button>
-						</div>
-						<div class="generator-controls live-controls">
-							<SliderRow
-								label={m.video_editor_motion_intensity()}
-								value={settings.intensityScale}
-								min={0}
-								max={2}
-								step={0.05}
-								precision={0}
-								displayScale={100}
-								suffix="%"
-								onValueChange={(value) => liveModifierEdit(modulator.id, { intensityScale: value })}
-								onValueCommit={(value) =>
-									commitModifierEdit(modulator.id, { intensityScale: value })}
-							/>
-							<SliderRow
-								label={m.video_editor_motion_duration()}
-								value={settings.durationScale}
-								min={0.25}
-								max={3}
-								step={0.05}
-								precision={0}
-								displayScale={100}
-								suffix="%"
-								onValueChange={(value) => liveModifierEdit(modulator.id, { durationScale: value })}
-								onValueCommit={(value) =>
-									commitModifierEdit(modulator.id, { durationScale: value })}
-							/>
-							{#each modulator.properties as channel}
-								<SliderRow
-									label={channelLabels[channel]}
-									value={settings.channelGains[channel] ?? 1}
-									min={0}
-									max={2}
-									step={0.05}
-									precision={0}
-									displayScale={100}
-									suffix="%"
-									onValueChange={(value) =>
-										liveModifierEdit(modulator.id, { channelGains: { [channel]: value } })}
-									onValueCommit={(value) =>
-										commitModifierEdit(modulator.id, { channelGains: { [channel]: value } })}
-								/>
-							{/each}
-						</div>
-					</div>
-				{/if}
-			{/each}
-
-			{#if liveMotionItemCount > 0}
-				<div class="motion-utility" data-kind="bake">
-					<div>
-						<strong>{m.video_editor_motion_bake_title()}</strong>
-						<p>{m.video_editor_motion_bake_description({ count: String(liveMotionItemCount) })}</p>
-					</div>
-					{#if bakeConfirmationOpen}
-						<div
-							class="confirmation"
-							role="group"
-							aria-label={m.video_editor_motion_bake_confirm_title()}
-						>
-							<p>{m.video_editor_motion_bake_confirm_description()}</p>
-							<div>
-								<button
-									type="button"
-									class="secondary"
-									onclick={() => (bakeConfirmationOpen = false)}
-								>
-									{m.video_editor_motion_bake_cancel()}
-								</button>
-								<button type="button" class="primary" onclick={confirmBake}>
-									{m.video_editor_motion_bake_confirm()}
-								</button>
-							</div>
-						</div>
-					{:else}
-						<button type="button" class="primary" onclick={() => (bakeConfirmationOpen = true)}>
-							{m.video_editor_motion_bake_action()}
-						</button>
-					{/if}
-				</div>
-			{/if}
-		</section>
 	{/if}
 
 	{#if parkedKeyframeCount > 0}
@@ -1079,7 +736,6 @@
 		padding: 0.3rem 0.4rem;
 		background: var(--video-editor-panel);
 	}
-	.applied-row > div,
 	.applied-row > label,
 	.applied-row-content {
 		display: flex;
@@ -1097,7 +753,6 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.applied-row div > span,
 	.applied-row-content > span {
 		font-size: 0.5rem;
 		color: var(--video-editor-muted);
@@ -1180,94 +835,6 @@
 		gap: 0.8rem;
 		margin-top: 0.8rem;
 	}
-	.live-library {
-		margin-top: 0.9rem;
-		border-top: 1px solid var(--video-editor-border);
-		padding-top: 0.75rem;
-	}
-	.live-heading {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin-bottom: 0.5rem;
-	}
-	.live-heading h3 {
-		font-size: 0.65rem;
-		font-weight: 700;
-		color: var(--video-editor-text);
-	}
-	.live-heading p {
-		margin-top: 0.15rem;
-		font-size: 0.5625rem;
-		line-height: 1.35;
-		color: var(--video-editor-muted);
-	}
-	.live-heading > span,
-	.active-dot {
-		border-radius: 999px;
-		background: var(--video-editor-accent-soft);
-		padding: 0.12rem 0.35rem;
-		font-size: 0.5rem;
-		font-weight: 700;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
-		color: var(--video-editor-accent-strong);
-	}
-	.live-grid {
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-	}
-	.live-tile {
-		position: relative;
-		min-height: 4.6rem;
-		padding-inline: 0.2rem;
-	}
-	.live-tile.active {
-		border-color: var(--video-editor-focus-border);
-		background: var(--video-editor-selection);
-		color: var(--video-editor-selection-text);
-	}
-	.active-dot {
-		position: absolute;
-		top: 0.18rem;
-		right: 0.18rem;
-		width: 0.35rem;
-		height: 0.35rem;
-		overflow: hidden;
-		padding: 0;
-		color: transparent;
-	}
-	.live-editor {
-		margin-top: 0.45rem;
-		border: 1px solid var(--video-editor-border);
-		border-radius: 0.45rem;
-		padding: 0.5rem;
-		background: color-mix(in oklch, var(--video-editor-panel) 70%, transparent);
-	}
-	.live-editor-heading {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		font-size: 0.625rem;
-		color: var(--video-editor-text);
-	}
-	.live-editor-heading button {
-		border: 0;
-		background: transparent;
-		color: var(--video-editor-danger);
-		font-size: 0.5625rem;
-		cursor: pointer;
-	}
-	.live-editor-heading button:hover {
-		color: var(--video-editor-danger);
-	}
-	.live-controls {
-		margin-top: 0.45rem;
-		border: 0;
-		padding: 0;
-		background: transparent;
-	}
 	.motion-utility {
 		display: grid;
 		gap: 0.5rem;
@@ -1295,11 +862,6 @@
 		font-weight: 700;
 		cursor: pointer;
 	}
-	.motion-utility button.primary {
-		border: 1px solid var(--video-editor-primary);
-		background: var(--video-editor-primary);
-		color: var(--video-editor-primary-text);
-	}
 	.motion-utility button.secondary {
 		border: 1px solid var(--video-editor-border);
 		background: var(--video-editor-control);
@@ -1311,17 +873,6 @@
 	.motion-utility button:focus-visible {
 		outline: 2px solid var(--video-editor-focus);
 		outline-offset: 2px;
-	}
-	.confirmation {
-		display: grid;
-		gap: 0.45rem;
-		border-top: 1px solid var(--video-editor-border);
-		padding-top: 0.5rem;
-	}
-	.confirmation > div {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 0.4rem;
 	}
 	.trim-utility {
 		margin-top: 0.75rem;
@@ -1448,14 +999,6 @@
 	.preset-tile[data-kind='wobble']:focus-visible .motion-glyph {
 		animation: ve-motion-wobble 620ms ease-in-out infinite;
 	}
-	.preset-tile[data-kind='drift']:hover .motion-glyph,
-	.preset-tile[data-kind='drift']:focus-visible .motion-glyph {
-		animation: ve-motion-drift 1.4s ease-in-out infinite;
-	}
-	.preset-tile[data-kind='micro-shake']:hover .motion-glyph,
-	.preset-tile[data-kind='micro-shake']:focus-visible .motion-glyph {
-		animation: ve-motion-micro-shake 180ms steps(2, jump-none) infinite;
-	}
 	.preset-tile-wrap {
 		display: grid;
 		gap: 0.25rem;
@@ -1497,9 +1040,6 @@
 	@media (max-width: 360px) {
 		.preset-grid {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-		.live-grid {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
 		}
 	}
 	.motion-status {
@@ -1619,24 +1159,6 @@
 		}
 		65% {
 			transform: rotate(-8deg);
-		}
-	}
-	@keyframes ve-motion-drift {
-		0%,
-		100% {
-			transform: translate(-0.35rem, 0.2rem) rotate(-3deg);
-		}
-		50% {
-			transform: translate(0.4rem, -0.25rem) rotate(3deg);
-		}
-	}
-	@keyframes ve-motion-micro-shake {
-		0%,
-		100% {
-			transform: translate(-0.1rem, 0.08rem) rotate(-1deg);
-		}
-		50% {
-			transform: translate(0.12rem, -0.1rem) rotate(1deg);
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

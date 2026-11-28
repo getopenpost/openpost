@@ -4,8 +4,7 @@ import type {
 	AnimationPresetKeyframe,
 	AnimationPresetVectorKeyframe,
 	EasingConfig,
-	MotionAnimationLayer,
-	MotionModifier
+	MotionAnimationLayer
 } from './types';
 import type { ItemEffect } from '../effects/types';
 
@@ -30,9 +29,6 @@ export function cloneAnimationPreset(preset: AnimationPreset): AnimationPreset {
 			}))
 		}),
 		effects: preset.effects.map(cloneEffect),
-		...(preset.motionModifiers && {
-			motionModifiers: preset.motionModifiers.map(cloneMotionModifier)
-		}),
 		...(preset.motionLayers && {
 			motionLayers: preset.motionLayers.map(cloneMotionLayer)
 		}),
@@ -81,13 +77,6 @@ function cloneEasingConfig(config: EasingConfig): EasingConfig {
 		...config,
 		...(config.bezier && { bezier: { ...config.bezier } }),
 		...(config.spring && { spring: { ...config.spring } })
-	};
-}
-
-function cloneMotionModifier(modifier: MotionModifier): MotionModifier {
-	return {
-		...modifier,
-		...(modifier.channelGains && { channelGains: { ...modifier.channelGains } })
 	};
 }
 

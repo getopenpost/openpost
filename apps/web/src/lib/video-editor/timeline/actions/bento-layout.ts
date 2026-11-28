@@ -1,9 +1,4 @@
-import type {
-	DirectLinkableProperty,
-	TimelineItem,
-	VectorKeyframeProperty
-} from '../../project/types';
-import { getActiveMotionModifierChannels } from '../motion-modifier-eval';
+import type { TimelineItem, VectorKeyframeProperty } from '../../project/types';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { effectiveMediaTracks } from '../utils/track-groups';
@@ -17,11 +12,6 @@ import { transitionsStore } from './transitions-store.svelte';
 
 const CONTROLLED_SCALARS = ['x', 'y', 'width', 'height', 'anchorX', 'anchorY', 'rotation'] as const;
 const CONTROLLED_VECTORS = ['position', 'scale', 'anchor'] as const;
-const CONTROLLED_LINK_TARGETS = new Set<DirectLinkableProperty>([
-	...CONTROLLED_SCALARS,
-	...CONTROLLED_VECTORS
-]);
-const CONTROLLED_MOTION_CHANNELS = new Set(['x', 'y', 'width', 'height', 'rotation']);
 
 function isBentoVisual(item: TimelineItem): boolean {
 	return item.type !== 'audio' && item.type !== 'adjustment';
@@ -72,27 +62,13 @@ function clearControlledTransformDrivers(item: TimelineItem): Partial<TimelineIt
 	const separatedVectorProperties = item.separatedVectorProperties?.filter(
 		(property) => !CONTROLLED_VECTORS.includes(property)
 	);
-	const propertyLinks = item.propertyLinks?.filter(
-		(link) => !CONTROLLED_LINK_TARGETS.has(link.targetProperty)
-	);
-	const expressions = item.expressions?.filter(
-		(expression) => !CONTROLLED_LINK_TARGETS.has(expression.targetProperty)
-	);
-	const motionModifiers = item.motionModifiers?.filter((modifier) =>
-		getActiveMotionModifierChannels(modifier).every(
-			(channel) => !CONTROLLED_MOTION_CHANNELS.has(channel)
-		)
-	);
 	return {
 		keyframes: Object.keys(keyframes).length > 0 ? keyframes : undefined,
 		vectorKeyframes: Object.keys(vectorKeyframes).length > 0 ? vectorKeyframes : undefined,
 		separatedVectorProperties:
 			separatedVectorProperties && separatedVectorProperties.length > 0
 				? separatedVectorProperties
-				: undefined,
-		propertyLinks: propertyLinks && propertyLinks.length > 0 ? propertyLinks : undefined,
-		expressions: expressions && expressions.length > 0 ? expressions : undefined,
-		motionModifiers: motionModifiers && motionModifiers.length > 0 ? motionModifiers : undefined
+				: undefined
 	};
 }
 

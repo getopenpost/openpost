@@ -25,7 +25,7 @@
 	import { clampBackground } from '../backgrounds/types';
 	import { shaderBackgroundSupport } from '../backgrounds/shader-support.svelte';
 	import { animatedPropertyGesture } from '$lib/video-editor/inspector/inspector-gestures';
-	import { resolvePreExpressionItemAt } from '../timeline/animated-properties';
+	import { resolveKeyframedItemAt } from '../timeline/animated-properties';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 
 	let {
@@ -34,7 +34,7 @@
 		onedit
 	}: { item: TimelineItem; defaultOpen?: boolean; onedit: () => void } = $props();
 	const item = $derived(
-		resolvePreExpressionItemAt(
+		resolveKeyframedItemAt(
 			timelineStore.itemById.get(sourceItem.id) ?? sourceItem,
 			timelineStore.currentFrame
 		)

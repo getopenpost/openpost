@@ -6,7 +6,6 @@
 	 */
 	import { m } from '$lib/paraglide/messages';
 	import { ThemeIcon } from '$lib/themes/icons';
-	import * as Popover from '$lib/components/ui/popover';
 	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
@@ -16,7 +15,6 @@
 	import KeyframeEditor from './keyframe-editor/keyframe-editor.svelte';
 	import { itemKeyframeRows } from './keyframe-editor/keyframe-rows';
 	import { keyframeSheet } from '$lib/video-editor/timeline/stores/keyframe-sheet-store.svelte';
-	import PropertyRuntimePanel from './property-runtime-panel.svelte';
 
 	let {
 		item,
@@ -93,27 +91,6 @@
 		{onedit}
 	>
 		{#snippet toolbarEnd()}
-			<Popover.Root>
-				<Popover.Trigger
-					class="inline-flex h-6 shrink-0 items-center rounded px-1.5 text-[12px] text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-				>
-					{m.video_editor_expression_title()}
-				</Popover.Trigger>
-				<Popover.Content
-					side="top"
-					align="end"
-					class="video-editor-theme max-h-[min(70vh,36rem)] w-[26rem] overflow-y-auto border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-0 text-[var(--video-editor-text)]"
-				>
-					<PropertyRuntimePanel
-						{item}
-						items={timelineStore.items}
-						availableProperties={properties}
-						currentFrame={timelineStore.currentFrame}
-						fps={timelineStore.fps}
-						{onedit}
-					/>
-				</Popover.Content>
-			</Popover.Root>
 			<button
 				type="button"
 				class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"

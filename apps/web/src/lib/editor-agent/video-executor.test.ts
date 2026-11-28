@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { editorSession } from '$lib/video-editor/editor.svelte';
 import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
 import type { Project, TimelineItem, TimelineTrack } from '$lib/video-editor/project/types';
-import { resolvePreExpressionItemAt } from '$lib/video-editor/timeline/animated-properties';
+import { resolveKeyframedItemAt } from '$lib/video-editor/timeline/animated-properties';
 import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions.svelte';
 import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
 import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
@@ -160,8 +160,8 @@ it('item.transform keys a keyframed position instead of a hidden static value', 
 		}
 	]);
 
-	expect(resolvePreExpressionItemAt(current(), 15).transform?.x).toBe(900);
-	expect(resolvePreExpressionItemAt(current(), 0).transform?.x).toBe(100);
+	expect(resolveKeyframedItemAt(current(), 15).transform?.x).toBe(900);
+	expect(resolveKeyframedItemAt(current(), 0).transform?.x).toBe(100);
 });
 
 it('text.style keys a keyframed font size at the requested frame', async () => {
@@ -180,8 +180,8 @@ it('text.style keys a keyframed font size at the requested frame', async () => {
 		}
 	]);
 
-	expect(resolvePreExpressionItemAt(current(), 30).fontSize).toBe(120);
-	expect(resolvePreExpressionItemAt(current(), 0).fontSize).toBe(40);
+	expect(resolveKeyframedItemAt(current(), 30).fontSize).toBe(120);
+	expect(resolveKeyframedItemAt(current(), 0).fontSize).toBe(40);
 });
 
 it('effect.add and effect.set author GPU effects with params validated by the registry', async () => {

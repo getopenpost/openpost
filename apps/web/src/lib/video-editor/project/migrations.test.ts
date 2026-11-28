@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CURRENT_SCHEMA_VERSION, getMigrationsToApply } from './migrations';
 import { createBlankProject } from './defaults';
+import { resolveAnimatedItemAt } from '../timeline/animated-properties';
+import type { TimelineItem } from './types';
+import type { LegacyLiveMotionItem } from './legacy-live-motion/types';
 
 describe('project migration registry', () => {
 	it('fails closed when a target version has no migration', () => {
@@ -240,5 +243,93 @@ describe('project migration registry', () => {
 
 		const { editorKind: _removed, ...sequence } = motionScene;
 		expect(migrated.timeline!.compositions).toEqual([sequence]);
+	});
+
+	it('bakes expressions, property links and live behaviours into keyframes that render the same', () => {
+		const project = createBlankProject();
+		project.schemaVersion = 15;
+		const fps = project.metadata.fps;
+		const trackId = project.timeline!.tracks[0]!.id;
+		const shape = (id: string, extra: Partial<LegacyLiveMotionItem>): TimelineItem => ({
+			id,
+			type: 'shape',
+			shapeType: 'rectangle',
+			label: id,
+			trackId,
+			from: 0,
+			durationInFrames: 60,
+			transform: { x: 0, y: 0, width: 200, height: 100, rotation: 0, opacity: 1 },
+			...extra
+		});
+		const leader = shape('leader', {
+			keyframes: {
+				x: { frames: [0, 30], values: [0, 300], easings: ['linear', 'linear'] }
+			}
+		});
+		const legacy: Record<'follower' | 'swaying', Partial<LegacyLiveMotionItem>> = {
+			follower: {
+				propertyLinks: [
+					{
+						type: 'link',
+						targetProperty: 'x',
+						sourceItemId: 'leader',
+						sourceProperty: 'x',
+						enabled: true,
+						timeOffsetFrames: 0
+					}
+				],
+				expressions: [
+					{ type: 'expression', targetProperty: 'rotation', source: 'time * 20', enabled: true }
+				]
+			},
+			swaying: {
+				motionModifiers: [
+					{
+						version: 2,
+						id: 'sway',
+						type: 'sway',
+						enabled: true,
+						amplitude: 1,
+						frequency: 0.5,
+						phaseFrames: 0,
+						seed: 1
+					}
+				]
+			}
+		};
+		project.timeline!.items = [
+			leader,
+			shape('follower', legacy.follower),
+			shape('swaying', legacy.swaying)
+		];
+
+		const migrated = getMigrationsToApply(15, 16)[0]!.migrate(project);
+		const items = migrated.timeline!.items;
+		const at = (id: string, frame: number) =>
+			resolveAnimatedItemAt(
+				items.find((item) => item.id === id)!,
+				frame
+			).transform!;
+
+		for (const item of items) {
+			expect(item).not.toHaveProperty('propertyLinks');
+			expect(item).not.toHaveProperty('expressions');
+			expect(item).not.toHaveProperty('motionModifiers');
+		}
+		// The follower copies the leader's x (0 to 300 over 30 frames, then held).
+		expect(at('follower', 15).x).toBeCloseTo(150, 2);
+		expect(at('follower', 45).x).toBeCloseTo(300, 2);
+		// rotation = time * 20 degrees, a straight line, so two keys are enough.
+		expect(at('follower', 45).rotation).toBeCloseTo((45 / fps) * 20, 2);
+		expect(items.find((item) => item.id === 'follower')!.keyframes?.rotation?.frames).toEqual([
+			0, 59
+		]);
+		// Sway: 4 degrees * amplitude * sin(2 pi * frequency * time).
+		for (const frame of [7, 20, 33]) {
+			expect(at('swaying', frame).rotation).toBeCloseTo(
+				4 * Math.sin(2 * Math.PI * 0.5 * (frame / fps)),
+				2
+			);
+		}
 	});
 });

@@ -55,8 +55,7 @@
 		Boolean(
 			sourceItem &&
 			(Object.values(sourceItem.keyframes ?? {}).some((track) => Boolean(track?.frames.length)) ||
-				Object.values(sourceItem.vectorKeyframes ?? {}).some((track) => Boolean(track?.length)) ||
-				sourceItem.motionModifiers?.some((modifier) => modifier.enabled && modifier.amplitude > 0))
+				Object.values(sourceItem.vectorKeyframes ?? {}).some((track) => Boolean(track?.length)))
 		)
 	);
 	const filteredPresets = $derived(

@@ -4,7 +4,7 @@ import type {
 	ShapePathVertex,
 	TimelineItem
 } from '../../project/types';
-import { resolvePreExpressionItemAt } from '../animated-properties';
+import { resolveKeyframedItemAt } from '../animated-properties';
 import { execute } from '../commands/command-store.svelte';
 import {
 	changedPathVertexValues,
@@ -28,7 +28,7 @@ export function keyPathVerticesAtFrame(
 ): boolean {
 	const item = timelineStore.itemById.get(itemId);
 	if (!isPathItem(item)) return false;
-	const resolved = resolvePreExpressionItemAt(item, absoluteFrame);
+	const resolved = resolveKeyframedItemAt(item, absoluteFrame);
 	const vertices = resolved.pathVertices ?? item.pathVertices ?? [];
 	const selected =
 		vertexIndices === 'all' ? new Set(vertices.map((_, index) => index)) : new Set(vertexIndices);
@@ -53,7 +53,7 @@ export function commitPathGeometryAtFrame(
 	const item = timelineStore.itemById.get(itemId);
 	if (!isPathItem(item)) return 'topology';
 	const currentVertices =
-		resolvePreExpressionItemAt(item, absoluteFrame).pathVertices ?? item.pathVertices ?? [];
+		resolveKeyframedItemAt(item, absoluteFrame).pathVertices ?? item.pathVertices ?? [];
 	const pathIsAnimated = hasPathVertexKeyframes(item.keyframes);
 	if (pathIsAnimated && currentVertices.length !== nextVertices.length) return 'topology';
 	const changed = changedPathVertexValues(currentVertices, nextVertices);

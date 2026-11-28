@@ -1,5 +1,5 @@
 import type { TimelineItem, TimelineTrack, TimelineTransition } from '../project/types';
-import { clonePropertyRuntime } from './property-runtime-clone';
+import { cloneTransformParent } from './clone-transform-parent';
 import { isTrackEffectivelyLocked } from './utils/track-groups';
 
 export function planRepeatedItems(options: {
@@ -53,7 +53,7 @@ export function planRepeatedItems(options: {
 			const id = itemMap.get(item.id)!;
 			planned.push({
 				...structuredClone(item),
-				...clonePropertyRuntime(item, itemMap),
+				...cloneTransformParent(item, itemMap),
 				id,
 				originId: id,
 				from,

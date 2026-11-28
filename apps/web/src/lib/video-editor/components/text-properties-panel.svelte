@@ -10,31 +10,21 @@
 	import EditorFontPicker from '$lib/components/editor-font-picker.svelte';
 	import { Disclosure as EditorDisclosure } from '$lib/components/editor-density';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import type {
-		KeyframeProperty,
-		TextSpan,
-		TextStylePresetId,
-		TimelineItem
-	} from '../project/types';
+	import type { TextSpan, TextStylePresetId, TimelineItem } from '../project/types';
 	import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 	import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-	import {
-		resolvePreExpressionItemAt,
-		getAnimatablePropertiesForItem
-	} from '../timeline/animated-properties';
-	import { setAnimatedProperties } from '../timeline/actions/keyframes';
-	import { executeAtomic } from '../timeline/commands/command-store.svelte';
+	import { resolvePreExpressionItemAt } from '../timeline/animated-properties';
+	import { setItemProperties } from '../timeline/actions/keyframes';
 	import { autoKeyframeStore } from '../timeline/stores/auto-keyframe-store.svelte';
-	import { updateItemProperties } from '../timeline/actions/items';
 	import {
 		applyTextEffectPreset,
 		applyTextStylePreset,
+		setTextContent,
 		setTextItemLayout,
 		updateTextSpan,
 		type TextEffectPresetId
 	} from '../timeline/actions/text-layout';
 	import { getTextItemLayoutMode, type TextLayoutMode } from '../typography/text-layout-drafts';
-	import { buildTextItemLabelFromText } from '../typography/text-item-spans';
 	import { getTextItemPlainText } from '../typography/text-item-spans';
 	import { TEXT_STYLE_PRESETS } from '../typography/text-style-presets';
 	import { localizedTextStylePresetCopy } from '../typography/text-style-preset-copy';
@@ -123,35 +113,20 @@
 
 	function commitItem(patch: Partial<TimelineItem>): void {
 		if (locked) return;
-		const values: Partial<Record<KeyframeProperty, number>> = {};
-		const staticPatch = { ...patch };
-		for (const property of getAnimatablePropertiesForItem(sourceItem)) {
-			if (!(property in patch)) continue;
-			// SAFETY: the membership check excludes nested animation paths; every
-			// KeyframeProperty that is also a top-level TimelineItem field is numeric.
-			const field = property as Extract<KeyframeProperty, keyof TimelineItem>;
-			const value = patch[field];
-			if (value === undefined || !Number.isFinite(value)) continue;
-			values[property] = value;
-			delete staticPatch[field];
-		}
-		executeAtomic('UPDATE_TEXT_CONTENT', () => {
-			if (Object.keys(staticPatch).length)
-				updateItemProperties(activeItem.id, staticPatch, 'UPDATE_TEXT_CONTENT');
-			if (Object.keys(values).length)
-				setAnimatedProperties(activeItem.id, timelineStore.currentFrame, values, (property) =>
-					autoKeyframeStore.isEnabled(activeItem.id, property)
-				);
-		});
-		onedit();
+		if (
+			setItemProperties(
+				activeItem.id,
+				patch,
+				timelineStore.currentFrame,
+				(property) => autoKeyframeStore.isEnabled(activeItem.id, property),
+				'UPDATE_TEXT_CONTENT'
+			)
+		)
+			onedit();
 	}
 
 	function commitPlainText(value: string): void {
-		commitItem({
-			text: value,
-			textSpans: undefined,
-			label: buildTextItemLabelFromText(value)
-		});
+		if (setTextContent(activeItem.id, value)) onedit();
 	}
 
 	function commitSpan(index: number, patch: Partial<TextSpan>): void {
@@ -163,7 +138,7 @@
 	{#if activeItem.timer}<TimerProperties item={activeItem} {onedit} />{/if}
 	{#if activeItem.textSpans?.length}
 		<div class="space-y-2">
-			{#each activeItem.textSpans as span, index (`${index}:${span.text}`)}
+			{#each activeItem.textSpans as span, index (index)}
 				<div class="span-editor">
 					<label class="field-label block" for={`text-span-${activeItem.id}-${index}`}>
 						{spanLabel(index, activeItem.textSpans.length)}

@@ -291,6 +291,7 @@ func editorAgentEditFields(actions []any, maxActions int) map[string]any {
 
 func videoAgentActions() []any {
 	frame := map[string]any{"type": "integer", "minimum": 0}
+	keyFrame := map[string]any{"type": "integer", "minimum": 0, "description": "Timeline frame where already-animated properties receive a key. Defaults to the playhead; unanimated properties change for the whole item."}
 	return []any{
 		editorAgentAction("media.insert", false, map[string]any{"media_id": map[string]any{"type": "string", "minLength": 1}, "frame": frame, "track_id": map[string]any{"type": "string", "minLength": 1}}, "media_id", "frame", "track_id"),
 		editorAgentAction("text.add", false, map[string]any{"text": map[string]any{"type": "string", "minLength": 1}, "frame": frame, "track_id": map[string]any{"type": "string"}}, "text", "frame"),
@@ -303,8 +304,8 @@ func videoAgentActions() []any {
 		editorAgentAction("effect.set", true, map[string]any{"effect_id": map[string]any{"type": "string", "minLength": 1}, "amount": map[string]any{"type": "number"}, "enabled": map[string]any{"type": "boolean"}}, "effect_id"),
 		editorAgentAction("effect.remove", true, map[string]any{"effect_id": map[string]any{"type": "string", "minLength": 1}}, "effect_id"),
 		editorAgentAction("text.set", true, map[string]any{"text": map[string]any{"type": "string", "minLength": 1}}, "text"),
-		editorAgentAction("text.style", true, map[string]any{"font_family": map[string]any{"type": "string", "minLength": 1, "maxLength": 128}, "font_asset_id": map[string]any{"type": "string", "minLength": 1, "maxLength": 200}, "color": map[string]any{"type": "string", "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"}, "font_size": map[string]any{"type": "number", "minimum": 1, "maximum": 1000}, "align": map[string]any{"type": "string", "enum": []string{"left", "center", "right"}}}),
-		editorAgentAction("item.transform", true, map[string]any{"x": map[string]any{"type": "number"}, "y": map[string]any{"type": "number"}, "width": map[string]any{"type": "number", "exclusiveMinimum": 0}, "height": map[string]any{"type": "number", "exclusiveMinimum": 0}, "rotation": map[string]any{"type": "number"}, "opacity": map[string]any{"type": "number", "minimum": 0, "maximum": 1}}),
+		editorAgentAction("text.style", true, map[string]any{"font_family": map[string]any{"type": "string", "minLength": 1, "maxLength": 128}, "font_asset_id": map[string]any{"type": "string", "minLength": 1, "maxLength": 200}, "color": map[string]any{"type": "string", "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"}, "font_size": map[string]any{"type": "number", "minimum": 1, "maximum": 1000}, "align": map[string]any{"type": "string", "enum": []string{"left", "center", "right"}}, "frame": keyFrame}),
+		editorAgentAction("item.transform", true, map[string]any{"frame": keyFrame, "x": map[string]any{"type": "number"}, "y": map[string]any{"type": "number"}, "width": map[string]any{"type": "number", "exclusiveMinimum": 0}, "height": map[string]any{"type": "number", "exclusiveMinimum": 0}, "rotation": map[string]any{"type": "number"}, "opacity": map[string]any{"type": "number", "minimum": 0, "maximum": 1}}),
 		editorAgentAction("track.add", false, map[string]any{"name": map[string]any{"type": "string", "minLength": 1}, "kind": map[string]any{"type": "string", "enum": []string{"video", "audio"}}}, "name", "kind"),
 		editorAgentAction("track.rename", true, map[string]any{"name": map[string]any{"type": "string", "minLength": 1}}, "name"),
 		editorAgentAction("clip.remove", true, map[string]any{"include_linked": map[string]any{"type": "boolean"}}, "include_linked"),

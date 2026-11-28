@@ -21,7 +21,7 @@ export interface PropertyGestureOptions {
  * Inspector gesture on the timeline history: snapshot on begin, live writes
  * without history while dragging or typing, one undo entry and one autosave on
  * commit, exact restore on cancel. Pass the result to any editor-density
- * control (`NumberControl`, `SliderTrack`, `ScrubField` via its callbacks).
+ * control (`NumberControl`, `SliderRow`, `ScrubField` via its callbacks).
  */
 export function createPropertyGesture(options: PropertyGestureOptions): ControlGestureCallbacks {
 	let before: TimelineSnapshot | null = null;

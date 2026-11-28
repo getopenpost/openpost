@@ -95,8 +95,8 @@ it('records one undo entry and one autosave per parameter drag, from the slider 
 	const pan = () =>
 		timelineStore.itemById.get('audio')!.audioEffects?.find((effect) => effect.type === 'pan');
 	await screen.getByRole('button', { name: 'Pan', exact: true }).click();
-	const group = screen.getByRole('group', { name: 'Pan' }).element();
-	const track = group.querySelector('[data-slot="slider-track"]')!.getBoundingClientRect();
+	const slider = screen.getByRole('slider', { name: 'Pan' }).element();
+	const track = slider.getBoundingClientRect();
 	const y = track.top + track.height / 2;
 	const pointer = (type: string, target: EventTarget, x: number) =>
 		target.dispatchEvent(
@@ -112,11 +112,11 @@ it('records one undo entry and one autosave per parameter drag, from the slider 
 		);
 
 	const start = track.left + track.width / 2;
-	pointer('pointerdown', group, start);
+	pointer('pointerdown', slider, start);
 	for (let move = 1; move <= 12; move += 1) {
-		pointer('pointermove', group, start + ((track.right + 20 - start) * move) / 12);
+		pointer('pointermove', slider, start + ((track.right + 20 - start) * move) / 12);
 	}
-	pointer('pointerup', group, track.right + 20);
+	pointer('pointerup', slider, track.right + 20);
 
 	expect(pan()).toMatchObject({ pan: 1 });
 	expect(commandHistory.undoStack).toHaveLength(1);
@@ -125,7 +125,7 @@ it('records one undo entry and one autosave per parameter drag, from the slider 
 	expect(pan()).toMatchObject({ pan: -0.05 });
 
 	// Scrubbing the label: 4px per step, 40px is 10 steps of 0.05.
-	const label = group.closest('[data-editor-control-row]')!.querySelector('span')!;
+	const label = slider.closest('[data-editor-control-row]')!.querySelector('span')!;
 	pointer('pointerdown', label, 100);
 	for (let move = 1; move <= 8; move += 1) pointer('pointermove', label, 100 + move * 5);
 	pointer('pointerup', label, 140);

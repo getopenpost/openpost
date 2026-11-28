@@ -801,6 +801,10 @@
 		if (!captureRequested && !scopeCaptureDue(lastStackScopeAt, now, isPlaying)) return;
 		lastStackScopeAt = now;
 		const { width, height } = resolveScopeSampleSize(isPlaying);
+		if (scopeSamples.gpuReader && !captureRequested) {
+			scopeSamples.publishBitmap(sampleItemId, canvas, width, height);
+			return;
+		}
 		const sample = new OffscreenCanvas(width, height);
 		const context = sample.getContext('2d', {
 			willReadFrequently: captureRequested

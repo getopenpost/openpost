@@ -1371,6 +1371,10 @@
 		if (!scopeCaptureDue(lastScopeAt, now, playing)) return;
 		lastScopeAt = now;
 		const { width, height } = resolveScopeSampleSize(playing);
+		if (scopeSamples.gpuReader) {
+			scopeSamples.publishBitmap(item.id, source, width, height);
+			return;
+		}
 		const canvas = new OffscreenCanvas(width, height);
 		const context = canvas.getContext('2d');
 		if (!context) return;

@@ -4,4 +4,9 @@
 	let { itemId, embedded = false }: { itemId: string | null; embedded?: boolean } = $props();
 </script>
 
-<EditorColorScopes {itemId} {embedded} sample={scopeSamples.current} />
+<EditorColorScopes
+	{itemId}
+	{embedded}
+	sample={scopeSamples.current}
+	ongpureadychange={(ready) => scopeSamples.setGpuReader(ready)}
+/>

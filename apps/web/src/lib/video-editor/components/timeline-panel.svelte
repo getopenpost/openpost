@@ -313,6 +313,7 @@
 	} | null>(null);
 	let deleteGroupDialogOpen = $state(false);
 	let bentoLayoutOpen = $state(false);
+	let repeatOpen = $state(false);
 	let clearKeyframesDialogOpen = $state(false);
 	let mixerOpen = $state(false);
 	let mixerHeight = $state(editorSettings.audioMixerHeight);
@@ -3384,6 +3385,12 @@
 		onapplied={() => onedit()}
 	/>
 
+	{#if repeatOpen}
+		{#await import('./repeat-selection-dialog.svelte') then { default: RepeatSelectionDialog }}
+			<RepeatSelectionDialog bind:open={repeatOpen} itemIds={editorSelection.ids} />
+		{/await}
+	{/if}
+
 	<ClearKeyframesDialog
 		bind:open={clearKeyframesDialogOpen}
 		itemIds={editorSelection.itemIds}
@@ -4028,6 +4035,7 @@
 						onconsolidatecaptions={consolidateSelection}
 						onopenbento={() => (bentoLayoutOpen = true)}
 						onclearkeyframes={openClearKeyframesDialog}
+						onrepeat={() => (repeatOpen = true)}
 					/>
 				{:else if contextMarker}
 					<ContextMenu.Item onclick={() => markers.selectMarker(contextMarker)}>

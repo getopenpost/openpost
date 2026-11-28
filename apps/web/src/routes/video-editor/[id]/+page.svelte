@@ -556,9 +556,6 @@
 										{/await}
 									{:else}
 										<TimelinePanel
-											bind:selectedItemId={editorSelection.itemId}
-											bind:selectedItemIds={editorSelection.itemIds}
-											bind:selectedTransitionId={editorSelection.transitionId}
 											freezeFramePending={tasks.freezingItemId !== null}
 											sceneScanPending={tasks.scanningScenes}
 											{transcriptionPendingItemIds}

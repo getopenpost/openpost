@@ -13,7 +13,9 @@
 	import { getAutomaticProxy } from '$lib/video-editor/media/proxy-client';
 	import { LottieRenderer } from '$lib/video-editor/lottie/frame-provider';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { effectiveMediaTracks } from '$lib/video-editor/timeline/utils/track-groups';
+	import { effectiveMediaTracks, trackBadges } from '$lib/video-editor/timeline/utils/track-groups';
+	import { trackTargets } from '$lib/video-editor/timeline/stores/track-target-store.svelte';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import {
 		applySourceEdit,
 		SourceEditError,
@@ -40,18 +42,14 @@
 	} from '$lib/video-editor/audio/reverse-preview-audio';
 	import SourceAudioWaveform from './source-audio-waveform.svelte';
 	import { Slider } from '$lib/components/ui/slider';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import AppSelect from '$lib/components/app-select.svelte';
 
 	let {
 		mediaId,
-		preferredTrackId,
 		onclose,
 		onedit,
 		oninserted = () => undefined
 	}: {
 		mediaId: string;
-		preferredTrackId?: string;
 		onclose: () => void;
 		onedit: () => void;
 		oninserted?: (ids: string[]) => void;
@@ -79,26 +77,21 @@
 	);
 	const needsCustomAudio = $derived(hasAudio && isAc3AudioCodec(media?.audioCodec));
 	const destinationTracks = $derived(effectiveMediaTracks(timelineStore.tracks));
-	const videoTracks = $derived(
-		destinationTracks.filter((track) => track.kind !== 'audio' && !track.locked)
-	);
-	const audioTracks = $derived(
-		destinationTracks.filter((track) => track.kind === 'audio' && !track.locked)
-	);
-	const videoTargetOptions = $derived([
-		{ value: 'auto', label: m.video_editor_source_target_auto() },
-		...destinationTracks
-			.filter((track) => track.kind !== 'audio' && (!track.locked || track.id === videoTarget))
-			.map((track) => ({ value: track.id, label: track.name, disabled: track.locked })),
-		{ value: 'create', label: m.video_editor_source_target_create() }
-	]);
-	const audioTargetOptions = $derived([
-		{ value: 'auto', label: m.video_editor_source_target_auto() },
-		...destinationTracks
-			.filter((track) => track.kind === 'audio' && (!track.locked || track.id === audioTarget))
-			.map((track) => ({ value: track.id, label: track.name, disabled: track.locked })),
-		{ value: 'create', label: m.video_editor_source_target_create() }
-	]);
+	const badges = $derived(trackBadges(timelineStore.tracks));
+	/** Patches follow the targets in the track headers; "New track" is local to the next edit. */
+	function patchOptions(patchKind: 'video' | 'audio') {
+		return destinationTracks
+			.filter((track) => (track.kind === 'audio') === (patchKind === 'audio') && !track.locked)
+			.map((track) => ({ id: track.id, badge: badges.get(track.id) ?? '', name: track.name }))
+			.toSorted((left, right) =>
+				left.badge.localeCompare(right.badge, undefined, { numeric: true })
+			);
+	}
+	function patchLabel(patchKind: 'video' | 'audio', target: SourcePatchTarget): string {
+		if (target === 'create') return m.video_editor_source_target_create();
+		const id = trackTargets.resolve(timelineStore.tracks, patchKind);
+		return (id && badges.get(id)) || m.video_editor_source_target_create();
+	}
 
 	let sourceUrl = $state('');
 	let sourceAudioUrl = $state('');
@@ -154,9 +147,6 @@
 		marksActive = false;
 		videoEnabled = hasVideo;
 		audioEnabled = hasAudio;
-		const preferredTrack = timelineStore.tracks.find((track) => track.id === preferredTrackId);
-		if (preferredTrack?.kind === 'audio') audioTarget = preferredTrack.id;
-		else if (preferredTrack) videoTarget = preferredTrack.id;
 	});
 
 	$effect(() => {
@@ -257,6 +247,7 @@
 		lottieRenderer?.destroy();
 		sourceHoverStore.setHovered(false);
 		sourceHoverStore.setFocused(false);
+		sourceHoverStore.setActive(false);
 	});
 
 	onMount(() => {
@@ -271,9 +262,12 @@
 			}
 		});
 		const unregisterEdits = editorCommands.register(editCommands);
+		window.addEventListener('pointerdown', trackActiveMonitor, true);
 		return () => {
 			unregisterLocal();
 			unregisterEdits();
+			window.removeEventListener('pointerdown', trackActiveMonitor, true);
+			sourceHoverStore.setActive(false);
 		};
 	});
 
@@ -334,6 +328,39 @@
 			}
 		};
 	});
+
+	function trackActiveMonitor(event: PointerEvent): void {
+		sourceHoverStore.setActive(
+			event.target instanceof Node && monitorElement?.contains(event.target) === true
+		);
+	}
+
+	function frameFromStrip(clientX: number): number {
+		const rect = stripElement?.getBoundingClientRect();
+		if (!rect || rect.width <= 0) return currentFrame;
+		return Math.round(((clientX - rect.left) / rect.width) * durationFrames);
+	}
+
+	function setMark(edge: 'in' | 'out', frame: number): void {
+		if (edge === 'in') inPoint = Math.max(0, Math.min(frame, outPoint - 1));
+		else outPoint = Math.min(durationFrames, Math.max(frame, inPoint + 1));
+		marksActive = true;
+	}
+
+	function dragMark(event: PointerEvent, edge: 'in' | 'out'): void {
+		if (!(event.currentTarget instanceof HTMLElement)) return;
+		if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+		setMark(edge, frameFromStrip(event.clientX));
+		seek(edge === 'in' ? inPoint : Math.max(0, outPoint - 1));
+	}
+
+	function markKeydown(event: KeyboardEvent, edge: 'in' | 'out'): void {
+		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+		event.preventDefault();
+		event.stopPropagation();
+		const step = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 10 : 1);
+		setMark(edge, (edge === 'in' ? inPoint : outPoint) + step);
+	}
 
 	function handleSourceMouseEnter(): void {
 		sourceHoverStore.setHovered(true);
@@ -635,16 +662,18 @@
 				audioEnabled,
 				videoTarget,
 				audioTarget,
-				createdVideoTrackName: m.video_editor_track_video_name({ number: videoTracks.length + 1 }),
-				createdAudioTrackName: m.video_editor_track_audio_name({ number: audioTracks.length + 1 }),
 				mode: mode === 'append' ? 'insert' : mode
 			});
 			oninserted(result.itemIds);
 			onedit();
 			showToast(
 				mode === 'overwrite'
-					? m.video_editor_source_overwritten()
-					: m.video_editor_source_inserted(),
+					? marksActive
+						? m.video_editor_source_overwritten()
+						: m.video_editor_source_overwritten_clip()
+					: marksActive
+						? m.video_editor_source_inserted()
+						: m.video_editor_source_inserted_clip(),
 				'success'
 			);
 		} catch (error) {
@@ -676,6 +705,8 @@
 			scope: 'source',
 			shortcuts: [shortcut],
 			phase: 'capture',
+			// The monitor's own scrubber and buttons keep focus while marking.
+			target: 'text',
 			enabled,
 			run: () => {
 				run();
@@ -854,39 +885,37 @@
 					seek(value);
 				}}
 			/>
-		</div>
-
-		<div class="grid grid-cols-2 gap-2 text-[10px]">
-			<label class="flex items-center gap-1.5 text-muted-foreground">
-				<span class="w-4 font-semibold text-foreground">I</span>
-				<Slider
-					class="min-w-0 flex-1 accent-[var(--timeline-playhead)]"
-					min={0}
-					max={Math.max(0, outPoint - 1)}
-					value={inPoint}
-					ariaLabel={m.video_editor_source_in_point()}
-					onValueChange={(value) => {
-						inPoint = value;
-						marksActive = true;
-					}}
-				/>
-				<span class="w-9 text-end font-mono">{inPoint}f</span>
-			</label>
-			<label class="flex items-center gap-1.5 text-muted-foreground">
-				<span class="w-4 font-semibold text-foreground">O</span>
-				<Slider
-					class="min-w-0 flex-1 accent-[var(--timeline-playhead)]"
-					min={inPoint + 1}
-					max={durationFrames}
-					value={outPoint}
-					ariaLabel={m.video_editor_source_out_point()}
-					onValueChange={(value) => {
-						outPoint = value;
-						marksActive = true;
-					}}
-				/>
-				<span class="w-9 text-end font-mono">{outPoint}f</span>
-			</label>
+			{#if marksActive}
+				{#each ['in', 'out'] as const as edge (edge)}
+					{@const frame = edge === 'in' ? inPoint : outPoint}
+					<button
+						type="button"
+						role="slider"
+						class="absolute top-0 z-30 h-5 w-2.5 cursor-ew-resize touch-none border-y-2 border-[var(--timeline-selection)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)] {edge ===
+						'in'
+							? 'border-s-2'
+							: '-translate-x-full border-e-2'}"
+						style={`left:${(frame / durationFrames) * 100}%`}
+						aria-label={edge === 'in'
+							? m.video_editor_source_in_point()
+							: m.video_editor_source_out_point()}
+						aria-valuemin={edge === 'in' ? 0 : inPoint + 1}
+						aria-valuemax={edge === 'in' ? outPoint - 1 : durationFrames}
+						aria-valuenow={frame}
+						aria-valuetext={formatTimecode(frame)}
+						title={`${edge === 'in' ? m.video_editor_source_in_point() : m.video_editor_source_out_point()} · ${formatTimecode(frame)}`}
+						data-source-mark={edge}
+						onpointerdown={(event) => {
+							event.stopPropagation();
+							pause();
+							if (event.currentTarget instanceof HTMLElement)
+								event.currentTarget.setPointerCapture(event.pointerId);
+						}}
+						onpointermove={(event) => dragMark(event, edge)}
+						onkeydown={(event) => markKeydown(event, edge)}
+					></button>
+				{/each}
+			{/if}
 		</div>
 
 		<div class="flex flex-wrap items-center justify-center gap-1">
@@ -967,37 +996,76 @@
 			>
 		</div>
 
-		<div class="grid grid-cols-2 gap-2">
-			<div class:disabled={!hasVideo} class="patch-row">
-				<Checkbox
-					bind:checked={videoEnabled}
-					disabled={!hasVideo}
-					aria-label={m.video_editor_source_video()}
-				/>
-				<span class="patch-badge">V</span>
-				<AppSelect
-					bind:value={videoTarget}
-					options={videoTargetOptions}
-					disabled={!videoEnabled || !hasVideo}
-					ariaLabel={m.video_editor_source_video_target()}
-					class="h-7 min-w-0 flex-1 border-0 bg-transparent px-1 text-[10px] shadow-none"
-				/>
-			</div>
-			<div class:disabled={!hasAudio} class="patch-row">
-				<Checkbox
-					bind:checked={audioEnabled}
-					disabled={!hasAudio}
-					aria-label={m.video_editor_source_audio()}
-				/>
-				<span class="patch-badge">A</span>
-				<AppSelect
-					bind:value={audioTarget}
-					options={audioTargetOptions}
-					disabled={!audioEnabled || !hasAudio}
-					ariaLabel={m.video_editor_source_audio_target()}
-					class="h-7 min-w-0 flex-1 border-0 bg-transparent px-1 text-[10px] shadow-none"
-				/>
-			</div>
+		<div
+			class="flex flex-wrap items-center gap-1.5"
+			role="group"
+			aria-label={m.video_editor_source_patches()}
+		>
+			{#each [{ kind: 'video', on: videoEnabled, available: hasVideo, letter: 'V' }, { kind: 'audio', on: audioEnabled, available: hasAudio, letter: 'A' }] as const as patch (patch.kind)}
+				{@const target = patch.kind === 'video' ? videoTarget : audioTarget}
+				<div class="patch-chip" class:off={!patch.on || !patch.available}>
+					<button
+						type="button"
+						class="patch-toggle"
+						aria-pressed={patch.on && patch.available}
+						disabled={!patch.available}
+						aria-label={patch.kind === 'video'
+							? m.video_editor_source_video()
+							: m.video_editor_source_audio()}
+						title={patch.kind === 'video'
+							? m.video_editor_source_video()
+							: m.video_editor_source_audio()}
+						onclick={() => {
+							if (patch.kind === 'video') videoEnabled = !videoEnabled;
+							else audioEnabled = !audioEnabled;
+						}}>{patch.letter}</button
+					>
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger disabled={!patch.on || !patch.available}>
+							{#snippet child({ props })}
+								<button
+									{...props}
+									type="button"
+									class="patch-target"
+									aria-label={patch.kind === 'video'
+										? m.video_editor_source_video_target()
+										: m.video_editor_source_audio_target()}
+								>
+									<span aria-hidden="true">→</span>
+									{patchLabel(patch.kind, target)}
+									<ThemeIcon role="chevron-down" class="size-3" />
+								</button>
+							{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content class="video-editor-theme w-52" align="start">
+							{#each patchOptions(patch.kind) as option (option.id)}
+								<DropdownMenu.CheckboxItem
+									checked={target === 'auto' &&
+										trackTargets.resolve(timelineStore.tracks, patch.kind) === option.id}
+									onCheckedChange={() => {
+										trackTargets.set(patch.kind, option.id);
+										if (patch.kind === 'video') videoTarget = 'auto';
+										else audioTarget = 'auto';
+									}}
+								>
+									<span class="font-mono text-[10px] font-semibold">{option.badge}</span>
+									<span class="truncate">{option.name}</span>
+								</DropdownMenu.CheckboxItem>
+							{/each}
+							<DropdownMenu.Separator />
+							<DropdownMenu.CheckboxItem
+								checked={target === 'create'}
+								onCheckedChange={() => {
+									if (patch.kind === 'video') videoTarget = 'create';
+									else audioTarget = 'create';
+								}}
+							>
+								{m.video_editor_source_target_create()}
+							</DropdownMenu.CheckboxItem>
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+				</div>
+			{/each}
 		</div>
 
 		<div class="grid grid-cols-2 gap-2">
@@ -1084,26 +1152,53 @@
 	.transport-button:focus-visible,
 	.mark-button:focus-visible,
 	.edit-button:focus-visible,
-	.patch-row :global(button:focus-visible) {
+	.patch-toggle:focus-visible,
+	.patch-target:focus-visible {
 		outline: 2px solid var(--ring);
 		outline-offset: 1px;
 	}
-	.patch-row {
-		display: flex;
-		min-width: 0;
+	.patch-chip {
+		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
+		gap: 0.125rem;
 		border-radius: 0.35rem;
 		background: var(--muted);
-		padding: 0.3rem;
+		padding: 0.125rem;
+		font-size: 0.6875rem;
 	}
-	.patch-row.disabled {
-		opacity: 0.45;
+	.patch-chip.off {
+		opacity: 0.55;
 	}
-	.patch-badge {
-		font-size: 0.625rem;
+	.patch-toggle {
+		display: grid;
+		place-items: center;
+		width: 1.5rem;
+		height: 1.5rem;
+		border-radius: 0.25rem;
 		font-weight: 700;
+		color: var(--muted-foreground);
+	}
+	.patch-toggle[aria-pressed='true'] {
+		color: var(--action-primary-foreground);
+		background: var(--action-primary);
+	}
+	.patch-target {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		height: 1.5rem;
+		padding-inline: 0.375rem;
+		border-radius: 0.25rem;
+		font-family: var(--font-mono, monospace);
+		font-weight: 600;
 		color: var(--foreground);
+	}
+	.patch-target:hover:not(:disabled),
+	.patch-toggle:hover:not(:disabled) {
+		background: var(--action-ordinary-hover);
+	}
+	.patch-target:disabled {
+		color: var(--muted-foreground);
 	}
 	.edit-button {
 		display: flex;

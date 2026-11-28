@@ -58,6 +58,7 @@ import type { ResolvedAudioEqSettings } from '../audio/types';
 import type { AudioEffect } from '../audio/audio-effects';
 import { normalizeAudioEffects } from '../audio/audio-effects';
 import { mixerDbToGain } from '../audio/mixer-utils';
+import { itemLoudnessKey } from '../audio/loudness-key';
 import {
 	normalizeAudioDucking,
 	type AudioDuckingSettings,
@@ -65,7 +66,7 @@ import {
 	DUCKING_DEFAULT_RELEASE_SEC
 } from '../audio/audio-ducking';
 
-import type { GainPoint, MixEntry } from './mix-types';
+import type { GainPoint, MixEntry, MixEntryLoudness } from './mix-types';
 export type { MixEntry };
 
 export function masterBusGain(
@@ -284,6 +285,7 @@ function planSequenceMixdown(
 			),
 			audioEffects: normalizeAudioEffects(item.audioEffects),
 			noiseReduction: resolveNoiseReductionSettings(item),
+			loudness: mixEntryLoudness(item, track.audioEq, busAudioEq),
 			reversed: item.isReversed === true,
 			durationSeconds: (endFrame - startFrame) / fps,
 			gainPoints: previewGainPoints.map((point) => ({
@@ -296,6 +298,22 @@ function planSequenceMixdown(
 		});
 	}
 	return entries;
+}
+
+function mixEntryLoudness(
+	item: TimelineItem,
+	trackEq: AudioEqSettings | undefined,
+	busEq: AudioEqSettings | null | undefined
+): MixEntryLoudness | undefined {
+	const settings = item.audioLoudness;
+	if (!settings) return undefined;
+	const key = itemLoudnessKey(item, trackEq, busEq);
+	return {
+		targetLufs: settings.targetLufs,
+		ceilingDb: settings.ceilingDb,
+		measuredLufs: settings.measuredKey === key ? settings.measuredLufs : undefined,
+		key
+	};
 }
 
 function hasCompositionAudioCompanion(item: TimelineItem, items: TimelineItem[]): boolean {
@@ -495,6 +513,11 @@ export function planNestedMixdown(
 			}
 			entries.push({
 				...entry,
+				// The wrapper's EQ and timing change the chain; export measures it again.
+				loudness: entry.loudness && {
+					...entry.loudness,
+					measuredLufs: undefined
+				},
 				ducking: namespacedDucking,
 				duckStartSeconds,
 				duckEndSeconds,

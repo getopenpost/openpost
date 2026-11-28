@@ -838,6 +838,10 @@ export interface TimelineItem
 	audioFadeInCurveX?: number;
 	audioFadeOutCurveX?: number;
 	audioDucking?: AudioDuckingSettings;
+	/** Enhance voice is on at this strength; its chain lives in the EQ, rack, NR and loudness fields. */
+	audioEnhanceVoice?: import('../audio/types').AudioEnhanceVoiceSettings;
+	/** Loudness normalization after the effect rack, shared by preview and export. */
+	audioLoudness?: import('../audio/types').AudioLoudnessSettings;
 
 	// Video properties
 	videoFadeOffsets?: ClipFadeOffsets;

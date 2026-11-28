@@ -8,6 +8,14 @@ export interface GainPoint {
 	value: number;
 }
 
+export interface MixEntryLoudness {
+	targetLufs: number;
+	ceilingDb: number;
+	/** Stored measurement of this exact chain; export measures again when absent. */
+	measuredLufs?: number;
+	key: string;
+}
+
 /** One scheduled clip in the offline audio mixdown. */
 export interface MixEntry {
 	toneFrequency?: number;
@@ -40,6 +48,8 @@ export interface MixEntry {
 	audioEffects: AudioEffect[];
 	/** Per-clip noise reduction applied before time-stretch and EQ. */
 	noiseReduction?: ResolvedAudioNoiseReductionSettings;
+	/** Loudness normalization at the end of the clip chain (Enhance voice). */
+	loudness?: MixEntryLoudness;
 	/** Read the source window backward while keeping timeline time forward. */
 	reversed: boolean;
 	/** Real seconds this clip occupies in the mixdown. */

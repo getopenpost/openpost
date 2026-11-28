@@ -32,12 +32,14 @@
 		requiresProcessedPreviewAudioForTimeline
 	} from '$lib/video-editor/audio/preview-processing';
 	import { resolveNoiseReductionSettings } from '$lib/video-editor/audio/audio-noise-reduction';
+	import { loudnessNormalizationGainDb } from '$lib/video-editor/audio/loudness';
 	import { prepareNoiseReducedPreviewAudio } from '$lib/video-editor/audio/audio-noise-reduction-preview';
 	import {
 		createPreviewClipAudioGraph,
 		rampPreviewClipGain,
 		setPreviewClipEq,
 		setPreviewAudioEffects,
+		setPreviewClipLoudness,
 		type PreviewClipAudioGraph
 	} from '$lib/video-editor/audio/preview-audio-graph';
 	import { getAudioEffects } from '$lib/video-editor/audio/audio-effects';
@@ -114,6 +116,18 @@
 	);
 	const audioEffectsForPreview = $derived(getAudioEffects(item));
 	const noiseReductionSettings = $derived(resolveNoiseReductionSettings(item));
+	// The last measurement keeps preview close while a changed chain is measured again.
+	const previewLoudness = $derived(
+		item.audioLoudness
+			? {
+					gainDb: loudnessNormalizationGainDb(
+						item.audioLoudness.measuredLufs ?? Number.NaN,
+						item.audioLoudness.targetLufs
+					),
+					ceilingDb: item.audioLoudness.ceilingDb
+				}
+			: null
+	);
 	const processingSignature = $derived(
 		JSON.stringify({
 			speed: item.speed ?? 1,
@@ -383,6 +397,7 @@
 		const graph = createPreviewClipAudioGraph({
 			eqStageCount: Math.max(1, settings.eqStages.length),
 			effects: settings.effects,
+			loudness: untrack(() => previewLoudness),
 			outputNode: null
 		});
 		if (!graph) return;
@@ -472,6 +487,11 @@
 	$effect(() => {
 		void audioEffectsForPreview;
 		if (processedGraph) setPreviewAudioEffects(processedGraph, audioEffectsForPreview);
+	});
+
+	$effect(() => {
+		const loudness = previewLoudness;
+		if (processedGraph) setPreviewClipLoudness(processedGraph, loudness);
 	});
 
 	$effect(() => {

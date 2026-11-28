@@ -35,48 +35,96 @@ async function installLocalWorkspacePicker(page: Page): Promise<void> {
   });
 }
 
+const EDITOR_URL = /\/video-editor\/[0-9a-f-]+(\?storage=cloud)?$/u;
+
+/** The project title button, present once the editor has loaded. */
+function projectMenu(page: Page) {
+  return page.locator("[data-project-menu]");
+}
+
+/** Creates a project from the New video dialog and waits for the editor. */
+async function startNewVideo(
+  page: Page,
+  name: string,
+  options: {
+    storage: "cloud" | "local";
+    /** Signed-in workspaces choose where to save; anonymous editing is always local. */
+    signedIn?: boolean;
+    customSize?: { width: number; height: number };
+  },
+): Promise<void> {
+  if (new URL(page.url()).pathname !== "/video-editor") await page.goto("/video-editor");
+  await page.getByRole("button", { name: "New video", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "New video" });
+  await dialog.getByRole("textbox", { name: "Project name" }).fill(name);
+  if (options.signedIn || options.storage === "cloud") {
+    await dialog
+      .getByRole("radio", { name: options.storage === "local" ? "This device" : "OpenPost cloud" })
+      .check();
+  }
+  if (options.storage === "local") {
+    const chooseFolder = dialog.getByRole("button", { name: "Choose folder" });
+    if (await chooseFolder.isVisible()) await chooseFolder.click();
+  }
+  if (options.customSize) {
+    await dialog.getByRole("button", { name: "Custom", exact: true }).click();
+    await dialog
+      .getByRole("spinbutton", { name: "Width", exact: true })
+      .fill(String(options.customSize.width));
+    const height = dialog.getByRole("spinbutton", { name: "Height", exact: true });
+    await height.fill(String(options.customSize.height));
+    await height.press("Tab");
+  }
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page).toHaveURL(EDITOR_URL, { timeout: 30_000 });
+  await expect(projectMenu(page)).toBeVisible({ timeout: 30_000 });
+}
+
 async function createProject(
   page: Page,
   name: string,
-  options: { selectLocalProjects?: boolean } = {},
+  options: { signedIn?: boolean } = {},
 ): Promise<void> {
   await installLocalWorkspacePicker(page);
-  await page.goto("/video-editor");
-  if (options.selectLocalProjects) {
-    await page.getByRole("button", { name: "This device" }).click();
-  }
-  await page.getByRole("button", { name: "Choose folder" }).click();
-  const projects = page.getByRole("heading", { name: "Projects" });
-  const openEditor = page.getByRole("button", { name: "Open Video Editor", exact: true });
-  await expect(projects.or(openEditor).first()).toBeVisible();
-  if (await projects.isVisible()) {
-    await page.getByRole("button", { name: "Custom project" }).click();
-    await page.getByRole("textbox", { name: "Project name" }).fill(name);
-    await page.getByRole("button", { name: "Create", exact: true }).click();
-  } else {
-    await openEditor.click();
-  }
-  await expect(page).toHaveURL(/\/video-editor\/[0-9a-f-]+$/u);
-  await expect(page.getByRole("tablist", { name: "Editor workspaces" })).toBeVisible();
-  await page.locator("[data-project-details]").click();
-  const projectName = page.getByRole("textbox", { name: "Project name" });
-  if ((await projectName.inputValue()) !== name) {
-    await projectName.fill(name);
-    await projectName.press("Tab");
-  }
-  await page.keyboard.press("Escape");
+  await startNewVideo(page, name, { storage: "local", signedIn: options.signedIn });
+}
+
+async function renameProject(page: Page, name: string): Promise<void> {
+  await projectMenu(page).click();
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  const title = page.getByRole("textbox", { name: "Project name" });
+  await title.fill(name);
+  await title.press("Enter");
+}
+
+/** Switches to the Color or Motion page from the project menu's View group. */
+async function openEditorPage(page: Page, name: "Color" | "Motion"): Promise<void> {
+  await projectMenu(page).click();
+  await page.getByRole("menuitemcheckbox", { name: `${name} page`, exact: true }).click();
+}
+
+async function backToEdit(page: Page): Promise<void> {
+  await page.getByRole("banner").getByRole("button", { name: "Back to edit", exact: true }).click();
+}
+
+/** Opens the Text rail panel when it is not already open, then adds a text clip. */
+async function addTextItem(page: Page): Promise<void> {
+  const textTab = page
+    .getByRole("navigation", { name: "Assets", exact: true })
+    .getByRole("tab", { name: "Text", exact: true });
+  if ((await textTab.getAttribute("aria-selected")) !== "true") await textTab.click();
+  await page.getByRole("button", { name: "Add text", exact: true }).click();
+}
+
+function savedStatus(page: Page) {
+  return page.getByRole("banner").locator('[data-editor-status="saved"]');
+}
+
+async function openExportDialog(page: Page): Promise<void> {
+  await page.getByRole("banner").getByRole("button", { name: "Export", exact: true }).click();
 }
 
 test.describe("video editor", () => {
-  async function addTextItem(page: Page): Promise<void> {
-    await page.locator("header").getByRole("button", { name: "More actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Add text", exact: true }).click();
-  }
-
-  async function openHeaderMoreMenu(page: Page): Promise<void> {
-    await page.locator("header").getByRole("button", { name: "More actions" }).click();
-  }
-
   async function seedDistinctSequences(page: Page): Promise<void> {
     const projectId = new URL(page.url()).pathname.split("/").at(-1);
     if (!projectId) throw new Error("Video project id is missing from the editor URL");
@@ -165,9 +213,7 @@ test.describe("video editor", () => {
       { id: projectId },
     );
     await page.reload();
-    await expect(page.getByRole("tablist", { name: "Editor workspaces" })).toBeVisible({
-      timeout: 20_000,
-    });
+    await expect(projectMenu(page)).toBeVisible({ timeout: 20_000 });
   }
 
   test("Video Editor renders and saves an MP4 in the workspace", async ({ page }) => {
@@ -176,8 +222,7 @@ test.describe("video editor", () => {
     await createProject(page, projectName);
     await addTextItem(page);
 
-    await openHeaderMoreMenu(page);
-    await page.getByRole("menuitem", { name: "Export", exact: true }).click();
+    await openExportDialog(page);
     await expect(page.getByRole("dialog").getByText("MP4", { exact: true })).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "Render now", exact: true }).click();
     await expect(page.getByText(`Saved ${projectName}.mp4.`)).toBeVisible({
@@ -195,12 +240,12 @@ test.describe("video editor", () => {
     const auth = await registerUser(request, `video-editor-send-${unique}@example.com`);
     await createWorkspace(request, auth.token, "Video Editor send E2E");
     await authenticatePage(page, auth.token);
-    await createProject(page, "Composer send proof", { selectLocalProjects: true });
+    await createProject(page, "Composer send proof", { signedIn: true });
     await addTextItem(page);
 
-    await openHeaderMoreMenu(page);
+    await projectMenu(page).click();
     await page.getByRole("menuitem", { name: "Send to OpenPost" }).click();
-    const openComposer = page.getByRole("menuitem", { name: "Open composer" });
+    const openComposer = page.getByRole("button", { name: "Open composer" });
     await expect(openComposer).toBeVisible({
       timeout: 60_000,
     });
@@ -240,11 +285,11 @@ test.describe("video editor", () => {
     await expect(page.locator('[data-timeline-item-id="switch-proof-alpha-item"]')).toBeVisible();
     await page.reload();
     await expect(page.locator('[data-timeline-item-id="switch-proof-alpha-item"]')).toBeVisible();
-    await page.getByRole("tab", { name: "Motion", exact: true }).click();
+    await openEditorPage(page, "Motion");
     await expect(page.getByTestId("composition-layer-switch-proof-motion-item")).toBeVisible();
     await page.reload();
     await expect(page.getByTestId("composition-layer-switch-proof-motion-item")).toBeVisible();
-    await page.getByRole("tab", { name: "Edit", exact: true }).click();
+    await backToEdit(page);
     await expect(page.locator('[data-timeline-item-id="switch-proof-alpha-item"]')).toBeVisible();
     await page.getByRole("button", { name: "Main", exact: true }).click();
     await page.reload();
@@ -293,14 +338,9 @@ test.describe("video editor", () => {
     }
     await expect(page.locator("[data-timeline-item-id]")).toHaveCount(2);
     await page.keyboard.press("ControlOrMeta+s");
-    await expect(page.getByRole("banner").locator('[role="status"][data-state]')).toHaveAttribute(
-      "data-state",
-      "saved",
-    );
+    await expect(savedStatus(page)).toBeVisible({ timeout: 15_000 });
     await page.reload();
-    await expect(page.getByRole("tablist", { name: "Editor workspaces" })).toBeVisible({
-      timeout: 20_000,
-    });
+    await expect(projectMenu(page)).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("[data-timeline-item-id]")).toHaveCount(2);
     for (let index = 0; index < 4; index++)
       await page.getByRole("button", { name: "Zoom out", exact: true }).last().click();
@@ -331,11 +371,10 @@ test.describe("video editor panels", () => {
     await createProject(page, "Panel layout");
     const preview = page.locator("#video-editor-program-panel");
 
+    await projectMenu(page).click();
     await page
-      .getByRole("banner")
-      .getByRole("button", { name: "More actions", exact: true })
+      .getByRole("menuitemcheckbox", { name: "Inspector full height", exact: true })
       .click();
-    await page.locator('[data-layout-toggle="expand-column-right"]').click();
     await expect(preview).toBeVisible();
     const tools = await page.locator("#video-editor-tools-panel").boundingBox();
     const timeline = await page.locator("footer").boundingBox();
@@ -347,37 +386,13 @@ test.describe("video editor panels", () => {
 test.describe("video editor repair", () => {
   const CLOUD_SAVE_TIMEOUT_MS = 15_000;
 
-  async function expectProjectSummary(page: Page, expected: string | RegExp): Promise<void> {
-    const details = page.locator("[data-project-details]");
-    if (await details.isVisible()) {
-      await details.click();
-      await expect(page.locator("[data-project-summary]")).toContainText(expected);
-      await page.keyboard.press("Escape");
-      await expect(page.locator("[data-project-summary]")).toHaveCount(0);
-      return;
-    }
-    // Narrow headers hide the project title; the timeline carries the same clip count.
-    const expectedClips = Number(String(expected).match(/\d+/)?.[0] ?? "-1");
-    await expect(page.locator("[data-timeline-item-id]")).toHaveCount(expectedClips);
+  async function expectClipCount(page: Page, expected: number): Promise<void> {
+    await expect(page.locator("[data-timeline-item-id]")).toHaveCount(expected);
   }
 
   async function newProject(page: Page, name: string) {
-    if (new URL(page.url()).pathname !== "/video-editor") await page.goto("/video-editor");
-    await page.getByRole("button", { name: "Open Video Editor", exact: true }).click();
-    await page.locator("[data-project-details]").click();
-    const title = page.getByRole("textbox", { name: "Project name" });
-    await expect(title).toHaveValue("Untitled project");
-    await title.fill(name);
-    await title.press("Tab");
-    await page.keyboard.press("Escape");
-    await expect(page.locator('header [role="status"][data-state]')).toHaveAttribute(
-      "data-state",
-      "saved",
-      {
-        timeout: CLOUD_SAVE_TIMEOUT_MS,
-      },
-    );
-    await expect(page.getByRole("tablist", { name: "Editor workspaces" })).toBeVisible();
+    await startNewVideo(page, name, { storage: "cloud" });
+    await expect(savedStatus(page)).toBeVisible({ timeout: CLOUD_SAVE_TIMEOUT_MS });
   }
 
   test("cloud editing saves text, preserves spaces and reopens without a refresh", async ({
@@ -397,9 +412,10 @@ test.describe("video editor repair", () => {
     await newProject(page, "Text proof");
     const header = page.getByRole("banner");
     const controls = [
+      projectMenu(page),
+      header.locator("[data-editor-status]"),
       header.getByRole("button", { name: "Undo", exact: true }),
       header.getByRole("button", { name: "Redo", exact: true }),
-      header.getByRole("button", { name: "More actions", exact: true }),
       header.getByRole("button", { name: "Export", exact: true }),
     ];
     let previousRight = 0;
@@ -412,8 +428,7 @@ test.describe("video editor repair", () => {
     }
     await expect(header.getByRole("button").last()).toHaveAccessibleName("Export");
     const url = page.url();
-    await page.locator("header").getByRole("button", { name: "More actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Add text", exact: true }).click();
+    await addTextItem(page);
     await page
       .getByRole("toolbar", { name: "On-canvas editing tools" })
       .getByRole("button", { name: "Text", exact: true })
@@ -431,25 +446,18 @@ test.describe("video editor repair", () => {
       page.getByRole("img", { name: "A launch with spaces", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("ControlOrMeta+s");
-    await expect(page.locator('header [role="status"][data-state]')).toHaveAttribute(
-      "data-state",
-      "saved",
-      {
-        timeout: CLOUD_SAVE_TIMEOUT_MS,
-      },
-    );
+    await expect(savedStatus(page)).toBeVisible({ timeout: CLOUD_SAVE_TIMEOUT_MS });
     await page
       .locator("header")
       .getByRole("link", { name: /Video Editor/u })
       .click();
     await page.goto(url);
-    await expect(page.getByRole("tablist", { name: "Editor workspaces" })).toBeVisible();
+    await expect(projectMenu(page)).toBeVisible();
     await expect(
       page.getByRole("img", { name: "A launch with spaces", exact: true }),
     ).toBeVisible();
     await expect(page.getByText("Save failed", { exact: false })).toHaveCount(0);
-    await page.locator("header").getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Export", exact: true }).click();
+    await openExportDialog(page);
     await page.getByRole("dialog").getByRole("button", { name: "Render now", exact: true }).click();
     await expect(
       page.getByText("Saved Text proof.mp4.", {
@@ -465,9 +473,15 @@ test.describe("video editor repair", () => {
       .locator("header")
       .getByRole("link", { name: /Video Editor/u })
       .click();
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: "Text proof" })
+      .getByRole("button", { name: "Actions for Text proof", exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Move to trash", exact: true }).click();
+    await expect(page.getByRole("listitem").filter({ hasText: "Text proof" })).toHaveCount(0);
     await newProject(page, "Text proof");
-    await expectProjectSummary(page, "Clips: 0");
+    await expectClipCount(page, 0);
     expect(errors).toEqual([]);
   });
 
@@ -494,14 +508,11 @@ test.describe("video editor repair", () => {
       .getByRole("link", { name: /Video Editor/u })
       .click();
     await page
-      .getByRole("article")
+      .getByRole("listitem")
       .filter({ hasText: "Previous project" })
-      .getByRole("button", { name: "Open" })
+      .getByRole("button", { name: /^Previous project/u })
       .click();
-    await page.locator("[data-project-details]").click();
-    const title = page.getByRole("textbox", { name: "Project name" });
-    await expect(title).toHaveValue("Previous project");
-    await page.keyboard.press("Escape");
+    await expect(projectMenu(page)).toHaveAccessibleName("Project menu: Previous project");
 
     let releaseFailure!: () => void;
     const heldFailure = new Promise<void>((resolve) => (releaseFailure = resolve));
@@ -519,9 +530,7 @@ test.describe("video editor repair", () => {
       },
     );
 
-    await page.locator("[data-project-details]").click();
-    await title.fill("Recovered previous");
-    await page.keyboard.press("Escape");
+    await renameProject(page, "Recovered previous");
     await page
       .locator("header")
       .getByRole("link", { name: /Video Editor/u })
@@ -529,9 +538,9 @@ test.describe("video editor repair", () => {
     await started;
     try {
       await page
-        .getByRole("article")
+        .getByRole("listitem")
         .filter({ hasText: "Next project" })
-        .getByRole("button", { name: "Open" })
+        .getByRole("button", { name: /^Next project/u })
         .click();
       await expect(page).toHaveURL(nextURL);
     } finally {
@@ -540,16 +549,14 @@ test.describe("video editor repair", () => {
     await expect(
       page.getByText("Cloud Video Project save is waiting for a connection"),
     ).toBeVisible();
-    await expect(page.locator("[data-project-details]")).toHaveCount(0);
-    await page
-      .locator("header")
-      .getByRole("button", { name: /save failed.*try again/i })
-      .click();
-    await page.locator("[data-project-details]").click();
-    await expect(title).toHaveValue("Next project", { timeout: CLOUD_SAVE_TIMEOUT_MS });
+    await expect(projectMenu(page)).toHaveCount(0);
+    await page.locator('header [data-editor-status="error"]').click();
+    await page.getByRole("button", { name: "Try again", exact: true }).click();
+    await expect(projectMenu(page)).toHaveAccessibleName("Project menu: Next project", {
+      timeout: CLOUD_SAVE_TIMEOUT_MS,
+    });
     await page.goto(previousURL);
-    await page.locator("[data-project-details]").click();
-    await expect(title).toHaveValue("Recovered previous");
+    await expect(projectMenu(page)).toHaveAccessibleName("Project menu: Recovered previous");
   });
 });
 
@@ -577,33 +584,7 @@ test.describe("video editor shaders", () => {
         },
       });
     });
-    await page.goto("/video-editor");
-    await page.getByRole("button", { name: "Choose folder", exact: true }).click();
-    if (resolution) {
-      await page.getByRole("button", { name: "Custom project", exact: true }).click();
-      await page.getByRole("textbox", { name: "Project name", exact: true }).fill("Shader proof");
-      await page
-        .getByRole("button", {
-          name: "Custom Custom size Enter width, height and frame rate",
-          exact: true,
-        })
-        .click();
-      await page
-        .getByRole("spinbutton", { name: "Width", exact: true })
-        .fill(String(resolution.width));
-      await page
-        .getByRole("spinbutton", { name: "Height", exact: true })
-        .fill(String(resolution.height));
-      await page.getByRole("button", { name: "Create", exact: true }).click();
-    } else {
-      await page.getByRole("button", { name: "Open Video Editor", exact: true }).click();
-    }
-    await expect(page.getByRole("tablist", { name: "Editor workspaces" })).toBeVisible({
-      timeout: 15_000,
-    });
-    await page.locator("[data-project-details]").click();
-    await page.getByRole("textbox", { name: "Project name" }).fill("Shader proof");
-    await page.keyboard.press("Escape");
+    await startNewVideo(page, "Shader proof", { storage: "local", customSize: resolution });
     const backgroundsSearch = page.getByRole("searchbox", {
       name: "Search backgrounds",
       exact: true,
@@ -676,10 +657,7 @@ test.describe("video editor shaders", () => {
       )
       .toBeGreaterThan(100);
     await page.keyboard.press("ControlOrMeta+s");
-    await expect(page.getByRole("banner").locator('[role="status"][data-state]')).toHaveAttribute(
-      "data-state",
-      "saved",
-    );
+    await expect(savedStatus(page)).toBeVisible();
     const projectURL = page.url();
     await page.goto("/video-editor");
     await page.goto(projectURL);
@@ -695,8 +673,7 @@ test.describe("video editor shaders", () => {
     await expect(
       page.getByRole("button", { name: "Heatmap: Logo source", exact: true }),
     ).toHaveText("Dark areas");
-    await page.locator("header").getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: "Export", exact: true }).click();
+    await openExportDialog(page);
     await page.getByRole("dialog").getByRole("button", { name: "Render now", exact: true }).click();
     await expect(page.getByText("Saved Shader proof.mp4.", { exact: true })).toBeVisible({
       timeout: 60_000,
@@ -826,10 +803,7 @@ test.describe("video editor trim", () => {
       await append.click();
       await expect(clips).toHaveCount(3);
       await page.keyboard.press("ControlOrMeta+s");
-      await expect(page.getByRole("banner").locator('[role="status"][data-state]')).toHaveAttribute(
-        "data-state",
-        "saved",
-      );
+      await expect(savedStatus(page)).toBeVisible();
       await page.reload();
       await expect(clips).toHaveCount(3);
       expect(errors).toEqual([]);
@@ -857,9 +831,7 @@ test.describe("video editor visual tracks", () => {
       });
     });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto("/video-editor");
-    await page.getByRole("button", { name: "Choose folder", exact: true }).click();
-    await page.getByRole("button", { name: "Open Video Editor", exact: true }).click();
+    await startNewVideo(page, "Visual tracks", { storage: "local" });
     await page
       .getByRole("navigation", { name: "Assets", exact: true })
       .getByRole("tab", { name: "Elements", exact: true })
@@ -909,14 +881,9 @@ test.describe("video editor visual tracks", () => {
     await page.mouse.up();
     await expect(destination.locator("[data-timeline-item-id]")).toHaveCount(1);
     await page.keyboard.press("ControlOrMeta+s");
-    await expect(page.getByRole("banner").locator('[role="status"][data-state]')).toHaveAttribute(
-      "data-state",
-      "saved",
-    );
+    await expect(savedStatus(page)).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("tablist", { name: "Editor workspaces" })).toBeVisible({
-      timeout: 30_000,
-    });
+    await expect(projectMenu(page)).toBeVisible({ timeout: 30_000 });
     await expect(destination.locator("[data-timeline-item-id]")).toHaveCount(1);
     const backgroundsSearch = page.getByRole("searchbox", { name: "Search backgrounds" });
     if (!(await backgroundsSearch.isVisible())) {

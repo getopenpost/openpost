@@ -583,15 +583,18 @@ test.describe("product screenshot capture", () => {
         `video-timeline-detail-${captureScheme}.png`,
       );
 
-      const workspaceTabs = page.getByRole("tablist", { name: "Editor workspaces" });
+      const openEditorPage = async (name: "Color page" | "Motion page") => {
+        await page.locator("[data-project-menu]").click();
+        await page.getByRole("menuitemcheckbox", { name, exact: true }).click();
+      };
       const assetTabs = page.getByRole("tablist", { name: "Assets", exact: true });
 
-      await workspaceTabs.getByRole("tab", { name: "Color" }).click();
+      await openEditorPage("Color page");
       const colorWorkspace = page.getByRole("region", { name: "Color workspace" });
       await expect(colorWorkspace).toBeVisible();
       await capture(page, `video-color-${captureScheme}.png`, [colorWorkspace]);
 
-      await workspaceTabs.getByRole("tab", { name: "Motion" }).click();
+      await openEditorPage("Motion page");
       await page.getByRole("button", { name: "New composition", exact: true }).click();
       const compositionDialog = page.getByRole("dialog", { name: "New composition", exact: true });
       await compositionDialog
@@ -624,7 +627,7 @@ test.describe("product screenshot capture", () => {
         .toBe(true);
       await capture(page, `video-motion-${captureScheme}.png`, [motionPanel]);
 
-      await workspaceTabs.getByRole("tab", { name: "Edit" }).click();
+      await page.getByRole("button", { name: "Back to edit", exact: true }).click();
       await assetTabs.getByRole("tab", { name: "Effects", exact: true }).click();
       const effectsBrowser = page.locator(".effect-browser");
       await expect(effectsBrowser).toBeVisible();

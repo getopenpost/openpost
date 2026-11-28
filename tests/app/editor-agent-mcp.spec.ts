@@ -100,18 +100,27 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
   const token = ((await tokenResponse.json()) as { token: string }).token;
   await authenticatePage(page, auth.token);
   await page.goto("/video-editor");
-  await page.getByRole("button", { name: "Open Video Editor", exact: true }).click();
-  await expect(page.locator(".video-editor-theme")).toHaveAttribute(
-    "data-agent-status",
-    "connected",
-  );
+  await page.getByRole("button", { name: "New video", exact: true }).click();
+  const newVideo = page.getByRole("dialog", { name: "New video" });
+  await newVideo.getByRole("radio", { name: "OpenPost cloud" }).check();
+  await newVideo.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.locator("[data-project-menu]")).toBeVisible({ timeout: 30_000 });
   const projectId = new URL(page.url()).pathname.split("/").at(-1)!;
 
-  const sessions = await mcpTool(request, token, "editor_sessions", { workspace_id: workspace.id });
-  const session = sessions.sessions.find(
-    (entry: { project_id: string }) => entry.project_id === projectId,
-  );
-  expect(session?.id).toBeTruthy();
+  // The editor registers its relay session after it loads; no agent shows in the UI until it edits.
+  let session: { id: string; project_id: string } | undefined;
+  await expect
+    .poll(async () => {
+      const sessions = await mcpTool(request, token, "editor_sessions", {
+        workspace_id: workspace.id,
+      });
+      session = sessions.sessions.find(
+        (entry: { project_id: string }) => entry.project_id === projectId,
+      );
+      return session?.id;
+    })
+    .toBeTruthy();
+  if (!session) throw new Error("The editor session is missing");
   expect(session).not.toHaveProperty("epoch");
   const scope = { workspace_id: workspace.id, session_id: session.id };
   const library = await mcpTool(request, token, "media_library", scope);
@@ -335,7 +344,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
     .click();
   await page
     .getByRole("tablist", { name: "Assets", exact: true })
-    .getByRole("tab", { name: "Create", exact: true })
+    .getByRole("tab", { name: "Assistant", exact: true })
     .click();
   const preferencesButton = chat.getByRole("button", {
     name: "Preferences",
@@ -733,7 +742,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
     afterRipple.request.result.items.some((entry: { id: string }) => entry.id === duplicateID),
   ).toBe(false);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('[data-left-panel-tab="ai"]:visible [data-agent-dot]')).toBeVisible();
+  await expect(page.locator("[data-editor-status]")).toHaveAttribute("data-editor-status", "agent");
   const candidates = (await mcpTool(request, token, "library_search", scope)).request.result
     .entries;
   const foreignFavorite = candidates.find(
@@ -775,10 +784,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
     },
   );
   await page.reload();
-  await expect(page.locator(".video-editor-theme")).toHaveAttribute(
-    "data-agent-status",
-    "connected",
-  );
+  await expect(page.locator("[data-project-menu]")).toBeVisible({ timeout: 30_000 });
   await page
     .getByRole("navigation", { name: "Editor panels", exact: true })
     .getByRole("button", { name: "Media", exact: true })
@@ -786,9 +792,16 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
   await page.locator('[data-left-panel-tab="ai"]:visible').click();
   await chat.getByRole("button", { name: "Preferences", exact: true }).click();
   await expect(memory.getByText("Use simple captions", { exact: true })).toBeVisible();
-  const reconnected = (
-    await mcpTool(request, token, "editor_sessions", { workspace_id: workspace.id })
-  ).sessions.find((entry: { project_id: string }) => entry.project_id === projectId);
+  let reconnected: { id: string } | undefined;
+  await expect
+    .poll(async () => {
+      reconnected = (
+        await mcpTool(request, token, "editor_sessions", { workspace_id: workspace.id })
+      ).sessions.find((entry: { project_id: string }) => entry.project_id === projectId);
+      return reconnected?.id;
+    })
+    .toBeTruthy();
+  if (!reconnected) throw new Error("The reloaded editor session is missing");
   const personalFavorites = (
     await mcpTool(request, token, "library_search", {
       workspace_id: workspace.id,

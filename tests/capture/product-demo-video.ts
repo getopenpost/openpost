@@ -96,11 +96,8 @@ export async function videoEditorDemo(page: Page) {
       seconds: 4,
       hold: 1200,
       run: async () => {
-        await page
-          .getByRole("banner")
-          .getByRole("button", { name: "More actions", exact: true })
-          .click();
-        await page.getByRole("menuitem", { name: "Add text", exact: true }).click();
+        await assets.getByRole("tab", { name: "Text", exact: true }).click();
+        await page.getByRole("button", { name: "Add text", exact: true }).click();
         const inspector = page.locator("#video-editor-tools-panel");
         await inspector.locator("textarea").fill("STUDY SOS");
         await inspector.locator("textarea").press("Tab");
@@ -224,7 +221,8 @@ export async function videoEditorDemo(page: Page) {
       seconds: 5,
       hold: 1200,
       run: async () => {
-        await page.getByRole("tab", { name: "Color", exact: true }).click();
+        await page.locator("[data-project-menu]").click();
+        await page.getByRole("menuitemcheckbox", { name: "Color page", exact: true }).click();
         const wheel = page.getByRole("slider", { name: "Gain color wheel", exact: true });
         await expect(wheel).toBeVisible();
         const box = (await wheel.boundingBox())!;
@@ -245,7 +243,7 @@ export async function videoEditorDemo(page: Page) {
       seconds: 6,
       hold: 500,
       run: async () => {
-        await page.getByRole("tab", { name: "Edit", exact: true }).click();
+        await page.getByRole("button", { name: "Back to edit", exact: true }).click();
         await seek(0);
         await page.getByRole("button", { name: "Play", exact: true }).click();
         await page.waitForTimeout(5500);

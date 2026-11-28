@@ -1,0 +1,307 @@
+<script lang="ts">
+	/**
+	 * The editor slider: one focusable `role="slider"` element whose track,
+	 * range and thumb are drawn in CSS, so a full inspector mounts dozens of
+	 * them cheaply. The shared `Slider` (bits-ui) stays for the rest of the app.
+	 *
+	 * Pressing the track lands the thumb under the pointer, pressing the thumb
+	 * keeps the grab offset, and the drag continues under pointer capture.
+	 * Arrows step (Shift x10), Page Up/Down step x10, Home/End jump to the
+	 * ends; Left and Right follow the reading direction. Esc cancels.
+	 *
+	 * Gesture contract (`control-gesture.ts`): `onbegin` once, live `oninput`,
+	 * then exactly one `oncommit` (pointer release, key release, blur) or
+	 * `oncancel` (Esc, pointer cancel) per press or held key.
+	 */
+	import { cn } from '$lib/utils';
+	import { sliderValueFromPointer } from './slider-track-math';
+
+	let {
+		label,
+		value,
+		min,
+		max,
+		step,
+		disabled = false,
+		valueText,
+		describedBy,
+		class: className = '',
+		ondblclick,
+		onbegin,
+		oninput,
+		oncommit,
+		oncancel
+	}: {
+		label: string;
+		value: number;
+		min: number;
+		max: number;
+		step: number;
+		disabled?: boolean;
+		/** Announced value, e.g. "50 %". */
+		valueText?: string;
+		describedBy?: string;
+		class?: string;
+		ondblclick?: () => void;
+		onbegin?: () => void;
+		oninput?: (value: number) => void;
+		oncommit?: (value: number) => void;
+		oncancel?: () => void;
+	} = $props();
+
+	/** Visual thumb width in px; keep in sync with `--thumb` in the styles below. */
+	const THUMB_PX = 14;
+
+	let node = $state<HTMLDivElement>();
+	const ratio = $derived(max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0);
+
+	type Gesture =
+		| { kind: 'pointer'; pointerId: number; grabOffset: number; last: number }
+		| { kind: 'keyboard'; last: number };
+	let gesture: Gesture | null = null;
+
+	function quantize(next: number): number {
+		const stepped = step > 0 ? min + Math.round((next - min) / step) * step : next;
+		// Round off float noise from the step grid (0.1 + 0.2).
+		const clean = Number(stepped.toFixed(10));
+		return Math.min(max, Math.max(min, clean));
+	}
+
+	function isRtl(element: HTMLElement): boolean {
+		return getComputedStyle(element).direction === 'rtl';
+	}
+
+	/** Pointer x in the slider's reading direction (mirrored in RTL). */
+	function readingX(element: HTMLElement, rect: DOMRect, clientX: number): number {
+		return isRtl(element) ? rect.left + rect.right - clientX : clientX;
+	}
+
+	function valueAt(element: HTMLElement, clientX: number, grabOffset: number): number {
+		const rect = element.getBoundingClientRect();
+		return sliderValueFromPointer(
+			{
+				clientX: readingX(element, rect, clientX) - grabOffset,
+				trackLeft: rect.left,
+				trackWidth: rect.width,
+				thumbWidthPx: THUMB_PX
+			},
+			{ min, max, step }
+		);
+	}
+
+	function input(next: number): void {
+		if (!gesture || !Number.isFinite(next)) return;
+		if (next === gesture.last) return;
+		gesture.last = next;
+		oninput?.(next);
+	}
+
+	function commit(): void {
+		if (!gesture) return;
+		const last = gesture.last;
+		gesture = null;
+		oncommit?.(last);
+	}
+
+	function cancel(): void {
+		if (!gesture) return;
+		gesture = null;
+		oncancel?.();
+	}
+
+	function handlePointerDown(event: PointerEvent): void {
+		if (disabled || !event.isPrimary || gesture) return;
+		if (!node || (event.pointerType === 'mouse' && event.button !== 0)) return;
+		event.preventDefault();
+		event.stopPropagation();
+		node.focus({ preventScroll: true });
+		const rect = node.getBoundingClientRect();
+		const x = readingX(node, rect, event.clientX);
+		const thumbCenter = rect.left + THUMB_PX / 2 + ratio * (rect.width - THUMB_PX);
+		const grabOffset = Math.abs(x - thumbCenter) <= THUMB_PX / 2 ? x - thumbCenter : 0;
+		try {
+			node.setPointerCapture(event.pointerId);
+		} catch {
+			// Capture is best-effort; the press still lands and commits.
+		}
+		onbegin?.();
+		gesture = { kind: 'pointer', pointerId: event.pointerId, grabOffset, last: value };
+		input(valueAt(node, event.clientX, grabOffset));
+	}
+
+	function handlePointerMove(event: PointerEvent): void {
+		if (!node || gesture?.kind !== 'pointer' || event.pointerId !== gesture.pointerId) return;
+		input(valueAt(node, event.clientX, gesture.grabOffset));
+	}
+
+	function handlePointerUp(event: PointerEvent): void {
+		if (gesture?.kind !== 'pointer' || event.pointerId !== gesture.pointerId) return;
+		commit();
+	}
+
+	function handlePointerCancel(event: PointerEvent): void {
+		if (gesture?.kind !== 'pointer' || event.pointerId !== gesture.pointerId) return;
+		cancel();
+	}
+
+	function keyTarget(event: KeyboardEvent, from: number): number | null {
+		const big = step * 10;
+		const unit = event.shiftKey ? big : step;
+		const rtl = node ? isRtl(node) : false;
+		switch (event.key) {
+			case 'ArrowUp':
+				return from + unit;
+			case 'ArrowDown':
+				return from - unit;
+			case 'ArrowRight':
+				return rtl ? from - unit : from + unit;
+			case 'ArrowLeft':
+				return rtl ? from + unit : from - unit;
+			case 'PageUp':
+				return from + big;
+			case 'PageDown':
+				return from - big;
+			case 'Home':
+				return min;
+			case 'End':
+				return max;
+			default:
+				return null;
+		}
+	}
+
+	function handleKeydown(event: KeyboardEvent): void {
+		// Keys on a focused slider never reach timeline or editor shortcuts.
+		event.stopPropagation();
+		if (disabled) return;
+		if (event.key === 'Escape') {
+			if (gesture) {
+				event.preventDefault();
+				cancel();
+			}
+			return;
+		}
+		if (gesture?.kind === 'pointer') return;
+		const next = keyTarget(event, gesture?.last ?? value);
+		if (next === null) return;
+		event.preventDefault();
+		if (!gesture) {
+			onbegin?.();
+			gesture = { kind: 'keyboard', last: value };
+		}
+		input(quantize(next));
+	}
+
+	function handleKeyup(): void {
+		if (gesture?.kind === 'keyboard') commit();
+	}
+
+	function handleBlur(): void {
+		if (gesture?.kind === 'keyboard') commit();
+	}
+</script>
+
+<div
+	bind:this={node}
+	role="slider"
+	tabindex={disabled ? -1 : 0}
+	aria-label={label}
+	aria-valuemin={min}
+	aria-valuemax={max}
+	aria-valuenow={value}
+	aria-valuetext={valueText}
+	aria-describedby={describedBy}
+	aria-disabled={disabled || undefined}
+	title={label}
+	class={cn('editor-slider', className)}
+	style:--editor-slider-ratio={ratio}
+	data-editor-slider
+	onpointerdown={handlePointerDown}
+	onpointermove={handlePointerMove}
+	onpointerup={handlePointerUp}
+	onpointercancel={handlePointerCancel}
+	onlostpointercapture={handlePointerCancel}
+	onkeydown={handleKeydown}
+	onkeyup={handleKeyup}
+	onblur={handleBlur}
+	{ondblclick}
+></div>
+
+<style>
+	.editor-slider {
+		--thumb: 14px;
+		--track: 4px;
+		/* Thumb center along the track, in the reading direction. */
+		--center: calc(var(--thumb) / 2 + var(--editor-slider-ratio) * (100% - var(--thumb)));
+		position: relative;
+		min-inline-size: calc(var(--thumb) * 2);
+		block-size: var(--editor-22, 22px);
+		cursor: pointer;
+		touch-action: none;
+		user-select: none;
+		outline: none;
+	}
+
+	.editor-slider::before {
+		content: '';
+		position: absolute;
+		inset-inline: 0;
+		inset-block-start: calc(50% - var(--track) / 2);
+		block-size: var(--track);
+		border-radius: 9999px;
+		background: linear-gradient(
+			to right,
+			var(--video-editor-accent) var(--center),
+			var(--video-editor-border) var(--center)
+		);
+	}
+
+	.editor-slider:dir(rtl)::before {
+		background: linear-gradient(
+			to left,
+			var(--video-editor-accent) var(--center),
+			var(--video-editor-border) var(--center)
+		);
+	}
+
+	.editor-slider::after {
+		content: '';
+		position: absolute;
+		inset-block-start: calc(50% - var(--thumb) / 2);
+		inset-inline-start: calc(var(--editor-slider-ratio) * (100% - var(--thumb)));
+		box-sizing: border-box;
+		inline-size: var(--thumb);
+		block-size: var(--thumb);
+		border: 2px solid var(--video-editor-accent);
+		border-radius: 9999px;
+		background: var(--video-editor-canvas);
+		box-shadow: 0 1px 2px color-mix(in oklch, var(--video-editor-text) 18%, transparent);
+		transition: box-shadow 120ms;
+	}
+
+	.editor-slider:hover::after,
+	.editor-slider:focus-visible::after {
+		box-shadow: 0 0 0 4px color-mix(in oklch, var(--video-editor-focus) 40%, transparent);
+	}
+
+	.editor-slider[aria-disabled='true'] {
+		cursor: not-allowed;
+		opacity: 0.5;
+	}
+
+	.editor-slider[aria-disabled='true']::after {
+		box-shadow: none;
+	}
+
+	@media (pointer: coarse) {
+		.editor-slider {
+			block-size: 44px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.editor-slider::after {
+			transition: none;
+		}
+	}
+</style>

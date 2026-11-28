@@ -30,7 +30,7 @@
 	import ScrubField from './scrub-field.svelte';
 	import { scrubGesture } from './scrub-gesture';
 	import { decimalsForStep, formatNumber, parseNumber } from './scrub-math';
-	import SliderTrack from './slider-track.svelte';
+	import Slider from './slider.svelte';
 
 	let {
 		label,
@@ -153,7 +153,7 @@
 	class={className}
 >
 	{#if slider && min !== undefined && max !== undefined}
-		<SliderTrack
+		<Slider
 			{label}
 			value={shown ?? defaultValue ?? min}
 			{min}
@@ -165,9 +165,9 @@
 			class="flex-1"
 			ondblclick={reset}
 			onbegin={() => gesture.begin()}
-			onValueChange={(next) => gesture.input(next)}
-			onValueCommit={(next) => gesture.commit(next)}
-			onValueCancel={() => gesture.cancel()}
+			oninput={(next) => gesture.input(next)}
+			oncommit={(next) => gesture.commit(next)}
+			oncancel={() => gesture.cancel()}
 		/>
 	{/if}
 	<div

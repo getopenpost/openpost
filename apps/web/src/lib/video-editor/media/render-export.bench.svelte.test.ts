@@ -157,7 +157,7 @@ async function run(
 	const total = performance.now() - t0;
 	inst.restore();
 	const line =
-		`[bench] ${name}: method=${artifact.renderMethod} frames=${frames} total=${total.toFixed(0)}ms ` +
+		`[bench] ${name}: path=${artifact.renderPath} frames=${frames} total=${total.toFixed(0)}ms ` +
 		`fps=${((frames / total) * 1000).toFixed(1)} ms/frame=${(total / frames).toFixed(1)} ` +
 		`render(decode+composite)=${(inst.timing.render / frames).toFixed(1)} ` +
 		`encodeAddWait=${(inst.timing.add / frames).toFixed(1)} out=${(artifact.blob.size / 1e6).toFixed(1)}MB`;

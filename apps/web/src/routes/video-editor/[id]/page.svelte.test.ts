@@ -115,7 +115,8 @@ it.each([
 			await userEvent.keyboard('{Shift>}l{/Shift}');
 		expect(timelineStore.linkedSelectionEnabled).toBe(linked);
 		await title.click();
-		await screen.getByRole('button', { name: 'Create voice from text', exact: true }).click();
+		await screen.getByRole('button', { name: 'Text actions', exact: true }).click();
+		await screen.getByRole('menuitem', { name: 'Create voice from text', exact: true }).click();
 		if (!link) await screen.getByRole('button', { name: 'Use playhead', exact: true }).click();
 		await screen.getByRole('button', { name: 'Generate voiceover', exact: true }).click();
 		await screen
@@ -134,10 +135,13 @@ it.each([
 		} else expect(audio.linkedGroupId).toBeUndefined();
 		await expect.element(title).toHaveAttribute('aria-pressed', String(linked && link));
 		await screen
-			.getByRole('button', { name: /^controlled-voice\.wav\. Drag/ })
+			.getByRole('button', { name: /^controlled-voice\.wav\./ })
 			.element()
 			.focus();
+		// Enter starts keyboard move mode; the arrow moves the clip and Enter commits it.
+		await userEvent.keyboard('{Enter}');
 		await userEvent.keyboard('{ArrowRight}');
+		await userEvent.keyboard('{Enter}');
 		await expect.poll(() => timelineStore.itemById.get(audio.id)?.from).toBe(link ? 11 : 1);
 		expect(timelineStore.itemById.get('title')?.from).toBe(linked && link ? 11 : 10);
 		const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';

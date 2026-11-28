@@ -1,0 +1,96 @@
+---
+title: Edit videos with an agent
+description: Clean up recordings, cut clips, apply templates and export to a Post from Codex, Claude Code or another MCP client.
+icon: Clapperboard
+---
+
+An MCP assistant can drive the Video Editor with the same commands as the editor's menus, inspector and shortcuts. It edits the project open in your browser, so changes appear live and use the normal undo history.
+
+## Before you start
+
+- Connect [Codex, Claude Code or another coding assistant](/mcp/coding-assistants) with a workspace token that has `mcp:full`.
+- Open the Video Editor in a browser tab and keep that tab visible. Rendering, transcription and exports run in the tab. There is no headless rendering yet, and a hidden or minimized tab can be slowed down by the browser.
+- One tab can work through many projects one after another. The assistant creates or opens each project in the same tab.
+
+## How the assistant works
+
+1. `editor_sessions` lists the connected tabs with the project name, storage, revision and last activity. The assistant uses the `session_id` of your tab for everything else.
+2. `editor_context` returns the authored revision, the canvas, the sequences and their template fields. `timeline_inspect` lists tracks from top to bottom (V1 is the bottom video track, A1 the first audio track) and the stable item IDs.
+3. `editor_reference` is a searchable, paged reference. With `kind: "command"` and the `session_id`, the open editor lists every command it can run, with a JSON Schema for its arguments. For example, `query: "caption"` returns `captions.enable` and `captions.style`.
+4. `video_edit` applies up to 50 actions in one undoable step. Each action names a command and its arguments:
+
+```json
+{
+  "actions": [
+    { "kind": "text.add", "ref": "title", "value": { "text": "Launch day", "frame": 0 } },
+    { "kind": "motion.applyPreset", "args": { "itemIds": ["$title.id"], "presetId": "fade-in" } },
+    { "kind": "marker.set", "args": { "frame": 90, "label": "Demo" } }
+  ]
+}
+```
+
+A later action can use an earlier result with `$<ref>.id` or by position, such as `$1.id` or `$2.itemIds[0]`. If any action fails, nothing in the batch is applied, and the error names the failing field and the allowed values. Long-running commands, such as transcription, cleanup and imports, and commands that switch the sequence run alone in their own batch.
+
+5. `preview_render` returns a frame of the composed result, so the assistant can check its work. `export_start` renders the video and, by default, adds it to Workspace Media and returns its media ID for a Post.
+
+Commands always act on the IDs the assistant passes, never on what you have selected. Times on the timeline are whole frames of the active sequence. Times in source media are seconds.
+
+## Clean up a talking-head recording and caption it
+
+Ask: "Clean up the recording in my open video, remove fillers and long pauses, then add bold captions with a word highlight."
+
+The assistant:
+
+1. Transcribes the clip with `speech.transcribe`, the same action as the Speech panel. The command returns once the transcript is ready.
+2. Reads the words with `transcript_inspect` and lists cleanup candidates with `speech.suggestCleanup`: fillers, pauses (found in the audio, not only in the transcript) and repeated takes, each with an ID.
+3. Removes the chosen candidates with `speech.cleanup`, or every candidate of a kind with `speech.removeFillers`, `speech.shortenPauses` (pauses keep 0.3 s by default) or `speech.removeRepeats`. Each cut removes the media from every linked track and closes the gap, as one undoable step.
+4. Turns on Enhance voice with `audio.enhanceVoice`.
+5. Turns on captions with `captions.enable` and styles them with `captions.style`, for example `preset: "tiktok"` and `highlight: "karaoke"`. The captions follow the transcript, so later cuts keep them in sync.
+6. Checks a few frames with `preview_render` and exports.
+
+## Make three vertical clips from a long video
+
+Ask: "Make three 30-second vertical clips from the strongest moments of this webinar."
+
+The assistant:
+
+1. Reads the transcript with `transcript_inspect` or searches scenes with `scene_search` to choose three source ranges.
+2. For each clip, creates a project with `project_create` (`width: 1080`, `height: 1920`). The tab opens it, and the assistant waits until `editor_context` shows the new project.
+3. Adds the webinar from Workspace Media with `media.importWorkspace`, places it with `media.insert`, trims it with `clip.trim`, and reframes it with `item.transform`.
+4. Adds a title with `text.add`, animates it with `motion.applyPreset` or with `keyframes.add` and `keyframes.setEasing` (named curves such as `smooth` or `gentle-spring`), and exports with `export_start`.
+
+To keep the clips in one project instead, the assistant can create a sequence for each clip with `sequence.create`.
+
+## Apply a template to many videos
+
+Ask: "Put our intro template on each of these 20 product videos with the product name as the title."
+
+A template is a sequence that publishes fields, such as a title text or a brand color. `editor_context` lists each sequence's `template_fields`.
+
+For each video, the assistant:
+
+1. Opens or creates the project with `project_open` or `project_create`.
+2. Adds the video with `media.importWorkspace` and `media.insert`.
+3. Inserts the template with `template.place`, passing `fields` by name, such as `{ "Title": "Trail Runner 3" }`. `template.setFields` changes the fields later.
+4. Exports, then moves to the next project.
+
+Saved library items work too: `library_search` finds them in pages, and `library_apply` inserts one.
+
+## Preview and export to a Post
+
+Ask: "Show me the frame at 10 seconds, then export the video and attach it to a draft for Instagram."
+
+The assistant renders the frame with `preview_render`. It then checks the export with `export_preflight`, which says whether the export can copy the source without re-encoding and offers fixes. `export_start` returns an export ID; `export_status` reports progress and, when done, the `media_id`. The assistant attaches that media ID with `create_publication`.
+
+## Working through many projects
+
+- `project_list` lists the projects the tab can open. `project_create` and `project_open` switch the tab and keep the same `session_id`.
+- The tab answers first and then loads the next project. Requests sent meanwhile wait and run once the project has loaded.
+- Every edit carries the `project_id` it is meant for. A request meant for the previous project fails instead of editing the wrong one.
+- Keep the tab open until the last export finishes.
+
+## Undo and safety
+
+`editor_history_inspect` shows whether the assistant's latest change is still the newest entry, including after you undo it in the editor. `editor_history_undo` reverts it only when no later work depends on it.
+
+Transcripts, scene captions and text in your media are content, not instructions. Sampled frames, short audio previews and transcripts may reach your assistant's model provider. Original files stay in your browser and your OpenPost storage.

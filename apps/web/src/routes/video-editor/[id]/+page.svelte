@@ -3,7 +3,7 @@ THESIS: One editor changes layout for Edit, Color, and Motion; it refuses a one-
 OWN-WORLD: warm-black production chrome, dense measured controls, and orange only for action, selection, and the playhead.
 STORY: Import, assemble, grade, animate, inspect, and export without leaving the project or losing timeline context.
 FIRST VIEWPORT: persistent project bar above a task-specific workspace; Edit centers preview and timeline, Color pairs program scopes with filmstrip and grading lanes, Motion pairs layer controls with keyframe editing.
-FORM: FreeCut studio-workspace grammar, pinned by the user; seed freecut-parity-2026-08-29.
+FORM: studio-workspace grammar with task-specific Edit, Color, and Motion layouts.
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
 -->
 <script lang="ts">

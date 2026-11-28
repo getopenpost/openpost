@@ -307,7 +307,7 @@ export const DEFAULT_BEZIER_POINTS: BezierControlPoints = {
 	y2: 1
 };
 
-/** Stable effect-parameter lane, matching FreeCut's persisted property format. */
+/** Stable effect-parameter lane in the persisted keyframe map. */
 export type EffectKeyframeProperty = `effect:${string}:${string}:${string}`;
 
 export type PathVertexKeyframeComponent =
@@ -1005,7 +1005,7 @@ export interface Project {
 	 * Schema version for migrations. Projects without this field are version 1.
 	 */
 	schemaVersion?: number;
-	/** Distinguishes OpenPost's schema history from compatible foreign project formats. */
+	/** Identifies OpenPost's project schema history. */
 	schemaFamily?: 'openpost';
 	thumbnailId?: string;
 	metadata: ProjectResolution;

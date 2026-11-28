@@ -17,13 +17,14 @@ import { sequenceStore } from '../../sequences/sequence-store.svelte';
 import type { SequenceRegistrySnapshot } from '../../sequences/sequence-store.svelte';
 
 export function captureSnapshot(): TimelineSnapshot {
-	// Deep-copy items/tracks: snapshot consumers (export, agent previews) edit
-	// their copies, which must never reach the store's immutable items.
+	// The timeline collections are immutable (published wholesale, never
+	// mutated in place), so a snapshot shares them instead of deep-copying.
+	// Consumers that edit a snapshot copy it first (export, agent previews).
 	return {
-		items: $state.snapshot(timelineStore.items),
-		tracks: $state.snapshot(timelineStore.tracks),
-		transitions: $state.snapshot(transitionsStore.list),
-		markers: $state.snapshot(timelineStore.markers),
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		transitions: transitionsStore.list,
+		markers: timelineStore.markers,
 		inPoint: timelineStore.inPoint,
 		outPoint: timelineStore.outPoint,
 		fps: timelineStore.fps,
@@ -79,9 +80,9 @@ export function restoreSnapshot(
 }
 
 export function snapshotsEqual(a: TimelineSnapshot, b: TimelineSnapshot): boolean {
-	// Snapshots are deep copies (captureSnapshot clones), so equality is
-	// structural. Check scalars and small collections before serializing clips
-	// and nested sequences, so marker, track and master-bus edits can return early.
+	// Snapshots share the store's immutable collections, so an unchanged
+	// collection is the same array. Otherwise compare structurally, scalars and
+	// small collections first so marker, track and master-bus edits return early.
 	return (
 		a.inPoint === b.inPoint &&
 		a.outPoint === b.outPoint &&
@@ -92,10 +93,14 @@ export function snapshotsEqual(a: TimelineSnapshot, b: TimelineSnapshot): boolea
 		a.masterVolumeDb === b.masterVolumeDb &&
 		a.masterMuted === b.masterMuted &&
 		JSON.stringify(a.busAudioEq ?? null) === JSON.stringify(b.busAudioEq ?? null) &&
-		JSON.stringify(a.tracks) === JSON.stringify(b.tracks) &&
-		JSON.stringify(a.transitions) === JSON.stringify(b.transitions) &&
-		JSON.stringify(a.markers) === JSON.stringify(b.markers) &&
-		JSON.stringify(a.items) === JSON.stringify(b.items) &&
+		sameJson(a.tracks, b.tracks) &&
+		sameJson(a.transitions, b.transitions) &&
+		sameJson(a.markers, b.markers) &&
+		sameJson(a.items, b.items) &&
 		JSON.stringify(a.sequenceRegistry) === JSON.stringify(b.sequenceRegistry)
 	);
+}
+
+function sameJson<T extends readonly object[]>(a: T, b: T): boolean {
+	return a === b || JSON.stringify(a) === JSON.stringify(b);
 }

@@ -549,8 +549,8 @@
 											sceneScanPending={tasks.scanningScenes}
 											{transcriptionPendingItemIds}
 											{aiCaptionPendingItemIds}
-											canvasWidth={shell.renderProject?.metadata.width ?? 1920}
-											canvasHeight={shell.renderProject?.metadata.height ?? 1080}
+											canvasWidth={shell.renderTarget?.metadata.width ?? 1920}
+											canvasHeight={shell.renderTarget?.metadata.height ?? 1080}
 											{projectId}
 											importProjectAsset={shell.imports.projectAssetImporter}
 											onedit={shell.scheduleAutosave}

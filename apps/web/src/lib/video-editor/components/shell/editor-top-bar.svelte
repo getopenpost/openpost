@@ -39,7 +39,7 @@
 	const shell = getEditorShell();
 	const { layout, dialogs } = shell;
 	const project = $derived(shell.env.project);
-	const renderProject = $derived(shell.renderProject);
+	const renderProject = $derived(shell.renderTarget);
 	const loadExportDialog = () => import('../export-dialog.svelte');
 
 	const projectSummary = $derived.by(() => {

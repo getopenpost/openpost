@@ -2193,7 +2193,7 @@
 		if (completed.rafId !== null) cancelAnimationFrame(completed.rafId);
 		if (cancelled) {
 			restoreSnapshot(completed.beforeSnapshot);
-		} else {
+		} else if (completed.activated) {
 			timelineStore._commitPreviewItems();
 		}
 		if (!cancelled && completed.ripple) {
@@ -2239,7 +2239,12 @@
 		clearSyncLockPreview();
 		breakingTransitionPreviewIds = [];
 		editPreviewStore.clear();
-		if (!cancelled && !snapshotsEqual(completed.beforeSnapshot, captureSnapshot())) {
+		// A click that never crossed the drag threshold applied no edit.
+		if (
+			!cancelled &&
+			completed.activated &&
+			!snapshotsEqual(completed.beforeSnapshot, captureSnapshot())
+		) {
 			commandHistory.addUndoEntry(
 				{
 					type: commandTypeFor(completed.kind, completed.rollingNeighbor !== null, completed.ripple)

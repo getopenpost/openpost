@@ -845,6 +845,30 @@
       "source_refs": ["apps/web/src/lib/video-editor/components/new-video-form.svelte"]
     },
     {
+      "id": "cache-video-editor-cloud-posters",
+      "technology": "Cache Storage",
+      "owner": "OpenPost Video Editor",
+      "identifier_kind": "exact",
+      "identifier": "openpost-cloud-video-project-posters-v1",
+      "purpose": "Keeps poster frames of Cloud Video Projects for the project list on this device.",
+      "scope": "Application origin and the signed-in Workspace.",
+      "duration": "Until the project is deleted, the poster is replaced, or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/cloud/project-poster-cache.ts"]
+    },
+    {
+      "id": "local-video-editor-poster-signatures",
+      "technology": "localStorage",
+      "owner": "OpenPost Video Editor",
+      "identifier_kind": "prefix",
+      "identifier": "openpost:video-editor:poster:",
+      "purpose": "Records which project version each poster frame was made from, so posters are only regenerated after edits.",
+      "scope": "Application origin.",
+      "duration": "Until the project changes or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/project/project-poster-runtime.ts"]
+    },
+    {
       "id": "local-video-playback",
       "technology": "localStorage",
       "owner": "OpenPost Video Editor",

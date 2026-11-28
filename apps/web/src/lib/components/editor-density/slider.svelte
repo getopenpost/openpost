@@ -179,20 +179,23 @@
 	}
 
 	function handleKeydown(event: KeyboardEvent): void {
-		// Keys on a focused slider never reach timeline or editor shortcuts.
-		event.stopPropagation();
 		if (disabled) return;
 		if (event.key === 'Escape') {
 			if (gesture) {
+				// The Esc that cancels a gesture must not also close a panel.
 				event.preventDefault();
+				event.stopPropagation();
 				cancel();
 			}
 			return;
 		}
-		if (gesture?.kind === 'pointer') return;
+		if (gesture?.kind === 'pointer' || event.metaKey || event.ctrlKey || event.altKey) return;
 		const next = keyTarget(event, gesture?.last ?? value);
 		if (next === null) return;
+		// Slider keys never reach timeline shortcuts (arrows step frames there);
+		// everything else (Undo, Space) still does.
 		event.preventDefault();
+		event.stopPropagation();
 		if (!gesture) {
 			onbegin?.();
 			gesture = { kind: 'keyboard', last: value };

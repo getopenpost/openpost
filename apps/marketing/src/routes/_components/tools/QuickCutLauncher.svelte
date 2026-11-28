@@ -8,13 +8,13 @@
 	<Scissors size={32} aria-hidden="true" />
 	<h2>Open a video. Keep the parts you need.</h2>
 	<p>
-		Quick Cut has its own source list and cut ranges. No format preset, captions, or full timeline
-		to set up.
+		Quick trim opens your recordings back to back in the Video Editor, ready to cut on keyframes and
+		export without re-encoding.
 	</p>
 	<Button
 		size="lg"
-		href={`${appUrl}/quick-cut?utm_source=openpo.st&utm_medium=free-tool&utm_campaign=quick-cut`}
-		>Open Quick Cut <ArrowRight data-icon="inline-end" /></Button
+		href={`${appUrl}/video-editor/new?preset=quick-trim&utm_source=openpo.st&utm_medium=free-tool&utm_campaign=quick-cut`}
+		>Open Quick trim <ArrowRight data-icon="inline-end" /></Button
 	>
 	<small
 		>No account or watermark. Supported formats and exact cut points depend on your browser and

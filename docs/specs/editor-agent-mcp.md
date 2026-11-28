@@ -45,6 +45,7 @@ Tools use the existing MCP discovery, query and execute entry points. Large evid
 | `preferences_get`, `preferences_set`, `preferences_remove`                                         | Inspect and manage explicit scoped editing rules.                                   |
 | `editor_history_inspect`, `editor_history_undo`, `editor_history_redo`                             | Inspect and reverse the latest safe agent change.                                   |
 | `editor_work_status`, `editor_work_cancel`                                                         | Recover a request receipt or cancel pending work.                                   |
+| `export_preflight`                                                                                 | Plan a video export: its path, typed blockers and the fixes that make it instant.   |
 | `export_start`, `export_status`, `export_cancel`                                                   | Render the identified revision, inspect progress and obtain an export artifact.     |
 
 ### Frequent video actions
@@ -53,7 +54,9 @@ The typed batch supports media insertion, text, shapes, backgrounds, markers, SR
 
 Text actions share the inspector's timeline actions. `text.set` replaces the copy of each styled line and keeps its style, and a text slot fill does the same. `text.style` and `item.transform` write a key at `frame` (default: the playhead) for a property that is already animated. Otherwise the property changes for the whole item.
 
-Video `export_start` saves the render in the project's export storage and, by default (`destination: "workspace_media"`), uploads it to Workspace Media through the same path as **Send to OpenPost**. The completed job returns `media_id`, which `create_publication` can attach. `destination: "project"` skips the upload. Results report `render_path` (`instant` when source packets were copied, `instant-video` when only the audio was re-encoded, `render` otherwise), `reencoded_seconds`, `fallback_reason` when a planned instant export rendered instead, and `warnings`.
+Video `export_preflight` takes the same options as `export_start` (`format` mp4, mov, webm or mkv; `codec` avc, hevc, vp9 or av1; `quality`; `width` and `height`; `start_frame` and `end_frame`; `captions` burn, sidecar, embedded or none) and runs the export dialog's planner without exporting. It returns `render_path`, `can_export`, `estimated_bytes`, typed `blockers` (`code`, `item_ids`, `frame`, `detail`, `fix`), `audio_reencoded_because` and `fixes`. A fix names an editor command with arguments (`snap_cuts` runs `cuts.snapToKeyframes` and reports `delta_seconds`; `close_gap` runs `gap.close`) or `export_options` to pass to `export_start`. Agents apply fixes, check again, then export.
+
+Video `export_start` saves the render in the project's export storage and, by default (`destination: "workspace_media"`), uploads it to Workspace Media through the same path as the export dialog's **Use in a post**. The completed job returns `media_id`, which `create_publication` can attach. `destination: "project"` skips the upload. Results report `render_path` (`instant` when source packets were copied, `instant-video` when only the audio was re-encoded, `render` otherwise), `reencoded_seconds`, `fallback_reason` when a planned instant export rendered instead, and `warnings`.
 
 Media insertion uses a Project Asset already available to the open project. External media uploads use the existing authorized Media operations and the normal project import UI. Project creation/opening, advanced sequence authoring, arbitrary GPU parameters, masks and arbitrary script execution are not advertised as editor tools. Extend the typed catalog through the owning editor action when adding support.
 

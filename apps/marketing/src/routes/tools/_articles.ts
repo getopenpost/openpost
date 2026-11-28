@@ -485,7 +485,7 @@ const authoredArticles = {
 				title: 'Turn a recording into a finished video',
 				paragraphs: [
 					'A product demo or a helpful explanation does not need a separate production setup. Record your screen, camera, or microphone, then edit the footage in your browser. Remove a pause, cut a mistake, and keep the part that explains the idea.',
-					'Use Quick Cut for a simple trim, or the full Video Editor when you need several tracks, captions, transitions, color adjustments, and audio. The editor is in beta. Desktop Chrome or Edge gives you the full editing experience.'
+					'Use Quick trim for a simple trim, or the full Video Editor when you need several tracks, captions, transitions, color adjustments, and audio. The editor is in beta. Desktop Chrome or Edge gives you the full editing experience.'
 				]
 			},
 			{

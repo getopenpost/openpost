@@ -6,7 +6,7 @@ test("page options provide working document and assistant links", async ({ page 
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const [route, title] of [
     ["/docs/mcp/coding-assistants", "Coding assistants"],
-    ["/docs/video-editor/quick-cut-and-recorder", "Quick Cut and Recorder"],
+    ["/docs/video-editor/quick-cut-and-recorder", "Quick trim and Recorder"],
   ]) {
     await page.goto(route);
     const trigger = page.getByRole("button", { name: "Open page options" });
@@ -183,7 +183,7 @@ const sectionGuides = [
   ["/video-editor/color-motion-and-effects", "Color, motion, and effects"],
   ["/video-editor/transcript-and-audio", "Transcript, captions, and audio"],
   ["/video-editor/export-and-publish", "Export and publish"],
-  ["/video-editor/quick-cut-and-recorder", "Quick Cut and Recorder"],
+  ["/video-editor/quick-cut-and-recorder", "Quick trim and Recorder"],
   ["/video-editor/browser-and-recovery", "Browser support and recovery"],
 ] as const;
 

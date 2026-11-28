@@ -106,17 +106,17 @@ const guides: ToolGuides = {
 	},
 	'quick-cut': {
 		steps: [
-			'Open Quick Cut and choose a local video.',
-			'Mark the sections to keep and review the cut points.',
-			'Export your cut without adding a watermark.'
+			'Open Quick trim and choose one or more local videos.',
+			'Mark the parts to remove and extract them; cuts snap to keyframes.',
+			'Export your cut without re-encoding or adding a watermark.'
 		],
 		privacy:
-			'Quick Cut runs in the OpenPost app without requiring an account. Local projects and source files stay in browser storage. The tool explains browser and format limitations before export.',
+			'Quick trim runs in the OpenPost Video Editor without requiring an account. Local projects and source files stay in a folder you choose. The export explains whether it can skip re-encoding and why not.',
 		sections: [
 			{
-				title: 'Quick Cut or the full Video Editor?',
+				title: 'Quick trim or a full edit?',
 				paragraphs: [
-					'Use Quick Cut when you need to trim footage or assemble compatible sections without recompressing the video. It focuses on source clips and cut ranges.',
+					'Quick trim is the Video Editor set up for trimming: your recordings back to back, cuts snapping to keyframes, and an export that copies the original video instead of recompressing it.',
 					'Use the full Video Editor for captions, overlays, effects, and composed timelines. Stream-copy cuts depend on keyframes and format compatibility, so a lossless boundary may differ from the exact frame you selected. Review the exported result.'
 				]
 			}

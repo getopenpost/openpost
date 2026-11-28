@@ -17,6 +17,7 @@
 		label,
 		value,
 		defaultValue,
+		overridden = false,
 		brandColors,
 		disabled = false,
 		tooltip,
@@ -30,6 +31,8 @@
 		/** Hex color, e.g. "#ffcc00". */
 		value: string;
 		defaultValue?: string;
+		/** Marks a per-instance override, as in ControlRow. */
+		overridden?: boolean;
 		brandColors?: PickerProps['brandColors'];
 		disabled?: boolean;
 		tooltip?: string;
@@ -63,6 +66,7 @@
 	{tooltip}
 	{disabled}
 	{modified}
+	{overridden}
 	{keyframe}
 	class={className}
 	onreset={() => defaultValue !== undefined && commit(defaultValue)}

@@ -182,11 +182,18 @@
 		color: var(--video-editor-muted);
 	}
 	.value {
-		width: 4.75rem;
+		width: 4.25rem;
 		flex-shrink: 0;
 	}
 	[data-compact='true'] .value {
+		display: none;
 		width: 3.25rem;
+	}
+	/* The narrow Edit column shows a value only on the row being worked on. */
+	[data-compact='true']:hover .value,
+	[data-compact='true']:focus-within .value,
+	[data-compact='true'][data-active='true'] .value {
+		display: block;
 	}
 	[data-compact='true'] {
 		gap: 0.125rem;

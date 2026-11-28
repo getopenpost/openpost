@@ -10,7 +10,7 @@ const brotli = promisify(brotliCompress);
 const gzipFile = promisify(gzip);
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 export const defaultPublicDirectory = resolve(scriptDirectory, "../apps/web/build");
-const compressibleExtensions = new Set([".css", ".js", ".json", ".svg", ".webmanifest"]);
+const compressibleExtensions = new Set([".css", ".js", ".json", ".mjs", ".svg", ".webmanifest"]);
 const minimumBytes = 1024;
 
 async function filesBelow(directory) {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import { ThemeIcon } from '$lib/themes/icons';

@@ -6,7 +6,7 @@
  */
 import { m } from '$lib/paraglide/messages';
 import { showToast } from '$lib/toast';
-import { toUserMessage } from '$lib/video-editor/errors';
+import { toUserMessage } from '$lib/errors';
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { applyLibraryEntry } from '../../library/apply';
 import { videoLibrary } from '../../library/library-store.svelte';

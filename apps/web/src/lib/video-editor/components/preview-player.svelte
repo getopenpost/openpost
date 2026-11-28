@@ -33,7 +33,7 @@
 </script>
 
 <script lang="ts">
-	import { isAbortError } from '$lib/video-editor/errors';
+	import { isAbortError } from '$lib/errors';
 	import EditorColorMagnifier from '$lib/components/editor-color-magnifier.svelte';
 	import { onDestroy, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';

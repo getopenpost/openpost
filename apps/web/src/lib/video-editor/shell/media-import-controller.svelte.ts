@@ -21,7 +21,7 @@ import { insertMediaAtFrame } from '../timeline/actions/insert-media';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { EditorDialogs } from './editor-dialogs.svelte';
 import { m } from '$lib/paraglide/messages';
-import { isAbortError, toUserMessage, UserFacingError } from '../errors';
+import { isAbortError, toUserMessage, UserFacingError } from '$lib/errors';
 import { showToast } from '$lib/toast';
 import {
 	CAPTION_FILE_EXTENSIONS,

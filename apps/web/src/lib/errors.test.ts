@@ -67,6 +67,34 @@ describe('toUserMessage', () => {
 	});
 });
 
+describe('toUserMessage with API problem responses', () => {
+	it('keeps the server detail for validation and conflict statuses', () => {
+		const problem = {
+			status: 422,
+			title: 'Unprocessable Entity',
+			detail: 'Threads posts are limited to 500 characters.'
+		};
+
+		expect(toUserMessage(problem, CONTEXT)).toContain(
+			'Threads posts are limited to 500 characters.'
+		);
+		expect(toUserMessage(problem, CONTEXT)).toContain(CONTEXT);
+	});
+
+	it('maps other statuses to a generic reason without leaking the detail', () => {
+		const problem = {
+			status: 500,
+			title: 'Internal Server Error',
+			detail: 'pq: relation jobs does not exist'
+		};
+
+		const message = toUserMessage(problem, CONTEXT);
+
+		expect(message).not.toContain('pq:');
+		expect(message).not.toBe(CONTEXT);
+	});
+});
+
 describe('isAbortError', () => {
 	it('recognises cancellations and nothing else', () => {
 		const cancelledImport = new Error('Media import cancelled.');

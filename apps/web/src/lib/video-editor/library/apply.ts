@@ -1,4 +1,4 @@
-import { UserFacingError } from '$lib/video-editor/errors';
+import { UserFacingError } from '$lib/errors';
 import type { LibraryEntry } from './types';
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { applyLibraryTextStyle, insertLibrarySelection } from './selection';

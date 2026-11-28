@@ -5,7 +5,7 @@
 import type { MediaMetadata, ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { m } from '$lib/paraglide/messages';
 import type { TimelineItem } from '../../project/types';
-import { UserFacingError } from '../../errors';
+import { UserFacingError } from '$lib/errors';
 import { mediaPool } from '../pool.svelte';
 import { timelineStore } from '../../timeline/stores/timeline-store.svelte';
 import { replaceClipWithEnhancedMedia } from '../../timeline/actions/replace-clip-media';

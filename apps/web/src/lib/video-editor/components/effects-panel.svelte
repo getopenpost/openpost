@@ -3,7 +3,7 @@
 	Sliders draft locally and commit one undoable update on release.
 -->
 <script lang="ts">
-	import { isAbortError } from '$lib/video-editor/errors';
+	import { isAbortError } from '$lib/errors';
 	import { onDestroy, onMount } from 'svelte';
 	import { ContextMenu } from 'bits-ui';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';

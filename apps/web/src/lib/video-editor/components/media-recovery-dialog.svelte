@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
+	import { isAbortError, toUserMessage } from '$lib/errors';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { m } from '$lib/paraglide/messages';

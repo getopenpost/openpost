@@ -9,7 +9,7 @@
 import { z } from 'zod';
 import { m } from '$lib/paraglide/messages';
 import { writeClipboardText } from '$lib/clipboard';
-import { toUserMessage } from '../errors';
+import { toUserMessage } from '$lib/errors';
 import { editorSettings } from '../settings/editor-settings.svelte';
 import { downloadFile } from '../preview/frame-capture';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';

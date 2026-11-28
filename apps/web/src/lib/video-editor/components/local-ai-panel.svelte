@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
+	import { isAbortError, toUserMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import InlineNotice from '$lib/components/inline-notice.svelte';

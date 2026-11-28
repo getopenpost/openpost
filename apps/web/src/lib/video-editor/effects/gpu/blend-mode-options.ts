@@ -2,8 +2,25 @@ import type { AppSelectOption } from '$lib/components/app-select.svelte';
 import { m } from '$lib/paraglide/messages';
 import { BLEND_MODE_GROUPS, type BlendMode } from './blend-modes';
 
-/** Localized grouped options shared by every compositor blend picker. */
-export function getBlendModeOptions(): AppSelectOption[] {
+/** The modes a solo creator reaches for; other modes stay listed only while in use. */
+const COMMON_BLEND_MODES: ReadonlySet<BlendMode> = new Set([
+	'normal',
+	'multiply',
+	'screen',
+	'overlay',
+	'soft-light',
+	'darken',
+	'lighten',
+	'difference',
+	'color',
+	'luminosity'
+]);
+
+/**
+ * Localized options shared by every compositor blend picker, grouped under
+ * headings. `inUse` keeps uncommon modes that the selection already uses.
+ */
+export function getBlendModeOptions(inUse: readonly BlendMode[] = []): AppSelectOption[] {
 	const modeLabels = {
 		normal: m.video_editor_blend_normal(),
 		dissolve: m.video_editor_blend_dissolve(),
@@ -40,9 +57,12 @@ export function getBlendModeOptions(): AppSelectOption[] {
 		component: m.video_editor_blend_group_component()
 	} satisfies Record<(typeof BLEND_MODE_GROUPS)[number]['label'], string>;
 	return BLEND_MODE_GROUPS.flatMap((group) =>
-		group.modes.map((mode) => ({
-			value: mode,
-			label: `${groupLabels[group.label]}: ${modeLabels[mode]}`
-		}))
+		group.modes
+			.filter((mode) => COMMON_BLEND_MODES.has(mode) || inUse.includes(mode))
+			.map((mode) => ({
+				value: mode,
+				label: modeLabels[mode],
+				group: group.label === 'normal' ? undefined : groupLabels[group.label]
+			}))
 	);
 }

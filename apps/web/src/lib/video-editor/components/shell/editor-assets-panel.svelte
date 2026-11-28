@@ -3,6 +3,7 @@
 	ships with the editor; every other gallery loads when it is first opened.
 -->
 <script lang="ts">
+	import { inspectorView } from '$lib/video-editor/inspector/inspector-view.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale, getTextDirection } from '$lib/paraglide/runtime';
 	import { Button } from '$lib/components/ui/button';
@@ -181,7 +182,7 @@
 
 	function onEffectEdit(): void {
 		scheduleAutosave();
-		shell.editInspectorTab = 'effects';
+		inspectorView.revealSection('effects');
 		layout.showInspector();
 	}
 </script>

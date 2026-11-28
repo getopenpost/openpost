@@ -3,6 +3,8 @@
 		value: string;
 		label: string;
 		disabled?: boolean;
+		/** Options sharing a group render under one heading, in order. */
+		group?: string;
 	}
 </script>
 
@@ -40,7 +42,25 @@
 	const selectedLabel = $derived(
 		options.find((option) => option.value === value)?.label ?? placeholder
 	);
+	// Consecutive options with the same group become one Select.Group.
+	const groups = $derived.by(() => {
+		const result: Array<{ key: string; heading?: string; options: AppSelectOption[] }> = [];
+		for (const option of options) {
+			const last = result.at(-1);
+			if (last && last.heading === option.group) last.options.push(option);
+			else result.push({ key: option.value, heading: option.group, options: [option] });
+		}
+		return result;
+	});
 </script>
+
+{#snippet item(option: AppSelectOption)}
+	<Select.Item
+		value={option.value}
+		disabled={option.disabled}
+		aria-disabled={option.disabled || undefined}>{option.label}</Select.Item
+	>
+{/snippet}
 
 <Select.Root
 	type="single"
@@ -61,12 +81,15 @@
 		<span class="truncate">{selectedLabel}</span>
 	</Select.Trigger>
 	<Select.Content class={contentClass}>
-		{#each options as option (option.value)}
-			<Select.Item
-				value={option.value}
-				disabled={option.disabled}
-				aria-disabled={option.disabled || undefined}>{option.label}</Select.Item
-			>
+		{#each groups as group (group.key)}
+			{#if group.heading}
+				<Select.Group>
+					<Select.GroupHeading>{group.heading}</Select.GroupHeading>
+					{#each group.options as option (option.value)}{@render item(option)}{/each}
+				</Select.Group>
+			{:else}
+				{#each group.options as option (option.value)}{@render item(option)}{/each}
+			{/if}
 		{/each}
 	</Select.Content>
 </Select.Root>

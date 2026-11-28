@@ -1,7 +1,7 @@
 <!--
-	Right editor column: the inspector for the selected clip, transition or
-	project canvas. The clip menu runs editor commands by id; tabs other than
-	Properties load their panels on first use.
+	Right editor column: the inspector (`InspectorPanel`) for the selected
+	clip, transition or project, with the column's resize and collapse
+	controls. Animate and Transcript tab panels load on first use.
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
@@ -16,27 +16,13 @@
 	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
 	import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions.svelte';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
-	import EditInspectorTabs from '../edit-inspector-tabs.svelte';
-	import { resolveEditInspectorTabs } from '../edit-inspector-tabs';
-	import ClipPropertiesPanel from '../clip-properties-panel.svelte';
-	import ProjectCanvasPanel from '../project-canvas-panel.svelte';
+	import InspectorPanel from '../inspector/inspector-panel.svelte';
 	import SelectedTranscriptionControls from './selected-transcription-controls.svelte';
 
 	const shell = getEditorShell();
 	const { layout, tasks } = shell;
 	const scheduleAutosave = shell.scheduleAutosave;
-	const MOTION_TYPES = new Set([
-		'video',
-		'image',
-		'lottie',
-		'text',
-		'subtitle',
-		'shape',
-		'composition'
-	]);
-
 	const itemId = $derived(editorSelection.itemId);
 	const item = $derived(itemId ? timelineStore.itemById.get(itemId) : undefined);
 	const transition = $derived(
@@ -44,42 +30,14 @@
 			? transitionsStore.list.find((candidate) => candidate.id === editorSelection.transitionId)
 			: undefined
 	);
-	const supportsEffects = $derived(itemId !== null && item?.type !== 'audio');
-	const supportsMotion = $derived(itemId !== null && MOTION_TYPES.has(item?.type ?? ''));
-	const isMedia = $derived(item?.type === 'video' || item?.type === 'audio');
-	const isVideo = $derived(item?.type === 'video');
 	const isText = $derived(item?.type === 'text');
-	const isCompound = $derived(Boolean(item?.compositionId));
-	const trackLocked = $derived(
-		item ? isTrackEffectivelyLocked(item.trackId, timelineStore.tracks) : false
-	);
-	const tabs = $derived(
-		resolveEditInspectorTabs({
-			hasSelection: itemId !== null,
-			supportsMotion,
-			supportsEffects,
-			isMedia
-		})
-	);
-	// A tab that no longer applies to the selection falls back to the first one.
-	const activeTab = $derived(
-		tabs.includes(shell.editInspectorTab) ? shell.editInspectorTab : (tabs[0] ?? 'properties')
-	);
-	const heading = $derived.by(() => {
+	const headingText = $derived.by(() => {
 		if (editorSelection.transitionId) return m.video_editor_transition();
 		if (editorSelection.itemIds.length > 1)
 			return m.video_editor_items_selected({ count: editorSelection.itemIds.length });
 		if (item) return item.label.trim() || m.video_editor_clip();
 		return shell.env.project?.name.trim() || m.video_editor_shortcuts_section_project();
 	});
-
-	function resetScroll(node: HTMLElement, _key: string) {
-		return {
-			update() {
-				node.scrollTop = 0;
-			}
-		};
-	}
 </script>
 
 <aside
@@ -123,153 +81,110 @@
 			</Button>
 		</div>
 	{/if}
-	<div
-		class="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--video-editor-border)] px-2 {layout.rightSidebarRail
-			? 'lg:hidden'
-			: ''}"
+	<InspectorPanel
+		class={layout.rightSidebarRail ? 'lg:hidden' : ''}
+		{itemId}
+		itemIds={editorSelection.itemIds}
+		hasTransition={transition !== undefined}
+		onedit={scheduleAutosave}
+		oncreatevoice={shell.openTextVoice}
+		onbrowsetextstyles={() => layout.showLeftPanel('text')}
 	>
-		<h2 class="min-w-0 truncate text-sm font-medium text-[var(--video-editor-text)]">
-			{heading}
-		</h2>
-		<div class="hidden shrink-0 items-center gap-1 lg:flex">
-			<Button
-				size="icon-xs"
-				variant="ghost"
-				aria-label={m.video_editor_collapse_tools_panel()}
-				title={`${m.video_editor_collapse_tools_panel()} (${formatShortcutBinding(keyboardShortcuts.bindings.TOGGLE_RIGHT_SIDEBAR)})`}
-				aria-expanded={!layout.rightSidebarCollapsed}
-				aria-controls="video-editor-tools-panel"
-				data-layout-toggle="collapse-right"
-				onclick={() => layout.toggleRightSidebar()}
-			>
-				<ThemeIcon role="chevron-right" />
-			</Button>
-		</div>
-		{#if itemId || transition}
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button
-							{...props}
-							size="icon-xs"
-							variant="ghost"
-							aria-label={m.image_editor_more_actions()}
-						>
-							<ThemeIcon role="more-horizontal" />
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content class="video-editor-theme w-56" align="end">
-					{#if transition}
+		{#snippet heading()}
+			<h2 class="min-w-0 truncate text-sm font-medium text-[var(--video-editor-text)]">
+				{headingText}
+			</h2>
+		{/snippet}
+		{#snippet headerEnd()}
+			{#if transition}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								size="icon-xs"
+								variant="ghost"
+								aria-label={m.image_editor_more_actions()}
+							>
+								<ThemeIcon role="more-horizontal" />
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content class="video-editor-theme w-56" align="end">
 						<DropdownMenu.Item onclick={() => shell.run('transition.remove')}>
 							{m.video_editor_break_transition()}
 						</DropdownMenu.Item>
-					{:else}
-						<DropdownMenu.Item onclick={() => shell.run('clip.split')}>
-							{m.video_editor_split()}
-						</DropdownMenu.Item>
-						{#if isVideo}
-							<DropdownMenu.Item
-								disabled={tasks.scanningScenes || trackLocked}
-								onclick={() => shell.run('clip.splitScenes')}
-							>
-								{m.video_editor_scene_split()}
-							</DropdownMenu.Item>
-						{/if}
-						<DropdownMenu.Item onclick={() => shell.run('transition.addCrossfade')}>
-							{m.video_editor_crossfade()}
-						</DropdownMenu.Item>
-						<DropdownMenu.Item
-							onclick={() =>
-								shell.run(isCompound ? 'clip.dissolveCompound' : 'clip.createCompound')}
-						>
-							{isCompound ? m.video_editor_dissolve_compound() : m.video_editor_create_compound()}
-						</DropdownMenu.Item>
-						<DropdownMenu.Separator />
-						<DropdownMenu.Item variant="destructive" onclick={() => shell.run('clip.delete')}>
-							{m.video_editor_delete_leave_gap()}
-						</DropdownMenu.Item>
-						<DropdownMenu.Item variant="destructive" onclick={() => shell.run('clip.rippleDelete')}>
-							{m.video_editor_ripple_delete()}
-						</DropdownMenu.Item>
-					{/if}
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
-		{/if}
-	</div>
-	<div class="contents {layout.rightSidebarRail ? 'lg:hidden' : ''}">
-		{#if tabs.length > 0}
-			<EditInspectorTabs
-				{tabs}
-				bind:value={() => activeTab, (tab) => (shell.editInspectorTab = tab)}
-			/>
-		{/if}
-	</div>
-
-	{#if tasks.scanningScenes}
-		<div
-			role="status"
-			class="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1 text-xs text-muted-foreground {layout.rightSidebarRail
-				? 'lg:hidden'
-				: ''}"
-		>
-			<ProtectedIcon
-				icon="loading"
-				class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
-			/>
-			<span class="min-w-0 flex-1">{m.video_editor_scene_split()}</span>
-			<Button size="xs" variant="ghost" onclick={() => tasks.cancelSceneScan()}
-				>{m.common_cancel()}</Button
-			>
-		</div>
-	{/if}
-
-	<div
-		class="min-h-0 flex-1 overflow-y-auto p-2 {layout.rightSidebarRail ? 'lg:hidden' : ''}"
-		use:resetScroll={`${activeTab}:${item?.type ?? 'none'}`}
-	>
-		{#if transition}
-			{#await import('../transition-properties-panel.svelte') then { default: TransitionPropertiesPanel }}
-				<TransitionPropertiesPanel
-					transitionId={transition.id}
-					onedit={scheduleAutosave}
-					onremove={() => editorSelection.selectTransition(null)}
-				/>
-			{/await}
-		{:else if itemId && activeTab === 'properties'}
-			<ClipPropertiesPanel
-				{itemId}
-				itemIds={editorSelection.itemIds}
-				onedit={scheduleAutosave}
-				oncreatevoice={shell.openTextVoice}
-				onbrowsetextstyles={() => layout.showLeftPanel('text')}
-			/>
-		{:else if itemId && activeTab === 'motion' && supportsMotion}
-			{#await import('../motion-presets-panel.svelte') then { default: MotionPresetsPanel }}
-				<MotionPresetsPanel
-					{itemId}
-					itemIds={editorSelection.itemIds}
-					frameWidth={sequenceStore.activeWidth}
-					frameHeight={sequenceStore.activeHeight}
-					fps={timelineStore.fps}
-					animationPresets={editorSession.project?.animationPresets ?? []}
-					onsavepreset={(preset) => editorSession.saveAnimationPreset(preset)}
-					ondeletepreset={(presetId) => editorSession.deleteAnimationPreset(presetId)}
-					variant="edit"
-					onmotionclip={shell.motion.editMotionClip}
-					onedit={scheduleAutosave}
-				/>
-			{/await}
-			{#if isText}
-				{#await import('../text-motion-panel.svelte') then { default: TextMotionPanel }}
-					<TextMotionPanel {itemId} itemIds={editorSelection.itemIds} onedit={scheduleAutosave} />
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{/if}
+			<div class="hidden shrink-0 items-center gap-1 lg:flex">
+				<Button
+					size="icon-xs"
+					variant="ghost"
+					aria-label={m.video_editor_collapse_tools_panel()}
+					title={`${m.video_editor_collapse_tools_panel()} (${formatShortcutBinding(keyboardShortcuts.bindings.TOGGLE_RIGHT_SIDEBAR)})`}
+					aria-expanded={!layout.rightSidebarCollapsed}
+					aria-controls="video-editor-tools-panel"
+					data-layout-toggle="collapse-right"
+					onclick={() => layout.toggleRightSidebar()}
+				>
+					<ThemeIcon role="chevron-right" />
+				</Button>
+			</div>
+		{/snippet}
+		{#snippet status()}
+			{#if tasks.scanningScenes}
+				<div
+					role="status"
+					class="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1 text-xs text-muted-foreground"
+				>
+					<ProtectedIcon
+						icon="loading"
+						class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+					/>
+					<span class="min-w-0 flex-1">{m.video_editor_scene_split()}</span>
+					<Button size="xs" variant="ghost" onclick={() => tasks.cancelSceneScan()}
+						>{m.common_cancel()}</Button
+					>
+				</div>
+			{/if}
+		{/snippet}
+		{#snippet transitionProperties()}
+			{#if transition}
+				{#await import('../transition-properties-panel.svelte') then { default: TransitionPropertiesPanel }}
+					<TransitionPropertiesPanel
+						transitionId={transition.id}
+						onedit={scheduleAutosave}
+						onremove={() => editorSelection.selectTransition(null)}
+					/>
 				{/await}
 			{/if}
-		{:else if itemId && activeTab === 'effects' && supportsEffects}
-			{#await import('../effects-panel.svelte') then { default: EffectsPanel }}
-				<EffectsPanel {itemId} itemIds={editorSelection.itemIds} onedit={scheduleAutosave} />
-			{/await}
-		{:else if itemId && activeTab === 'transcript' && isMedia}
+		{/snippet}
+		{#snippet animate()}
+			{#if itemId}
+				{#await import('../motion-presets-panel.svelte') then { default: MotionPresetsPanel }}
+					<MotionPresetsPanel
+						{itemId}
+						itemIds={editorSelection.itemIds}
+						frameWidth={sequenceStore.activeWidth}
+						frameHeight={sequenceStore.activeHeight}
+						fps={timelineStore.fps}
+						animationPresets={editorSession.project?.animationPresets ?? []}
+						onsavepreset={(preset) => editorSession.saveAnimationPreset(preset)}
+						ondeletepreset={(presetId) => editorSession.deleteAnimationPreset(presetId)}
+						variant="edit"
+						onmotionclip={shell.motion.editMotionClip}
+						onedit={scheduleAutosave}
+					/>
+				{/await}
+				{#if isText}
+					{#await import('../text-motion-panel.svelte') then { default: TextMotionPanel }}
+						<TextMotionPanel {itemId} itemIds={editorSelection.itemIds} onedit={scheduleAutosave} />
+					{/await}
+				{/if}
+			{/if}
+		{/snippet}
+		{#snippet transcript()}
 			<SelectedTranscriptionControls />
 			<div class="mt-1"></div>
 			<div class="mt-1">
@@ -291,12 +206,6 @@
 				<ThemeIcon role="sparkles" class="size-3.5" />
 				{m.recording_cleanup_action()}
 			</Button>
-		{:else if sequenceStore.activeSequenceId === null}
-			<ProjectCanvasPanel onedit={scheduleAutosave} />
-		{:else}
-			<p class="px-1 py-3 text-sm text-[var(--video-editor-muted)]">
-				{m.video_editor_select_clip()}
-			</p>
-		{/if}
-	</div>
+		{/snippet}
+	</InspectorPanel>
 </aside>

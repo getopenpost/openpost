@@ -266,8 +266,9 @@
 		const frame = displayFrame;
 		const next = visualItems.filter(
 			(item) =>
-				(frame >= item.from && frame < item.from + item.durationInFrames) ||
-				activeTransitions.has(item.id)
+				!item.disabled &&
+				((frame >= item.from && frame < item.from + item.durationInFrames) ||
+					activeTransitions.has(item.id))
 		);
 		previousActiveItems = sameItems(previousActiveItems, next);
 		return previousActiveItems;

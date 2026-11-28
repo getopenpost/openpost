@@ -1,9 +1,16 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { HintButton } from '$lib/components/editor-density';
-	import ColorPicker from '$lib/components/color-picker.svelte';
-	import { Checkbox } from '$lib/components/ui/checkbox';
+	import {
+		ColorRow,
+		ControlRow,
+		HintButton,
+		NumberControl,
+		ScrubField,
+		Section,
+		SegmentedRow,
+		SelectRow,
+		SwitchRow
+	} from '$lib/components/editor-density';
 	import { Input } from '$lib/components/ui/input';
 	import type { TimelineItem } from '$lib/video-editor/project/types';
 	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
@@ -23,7 +30,11 @@
 		type LottieSlotValue
 	} from '$lib/video-editor/lottie/slots';
 
-	let { item, onedit }: { item: TimelineItem; onedit: () => void } = $props();
+	let {
+		item,
+		defaultOpen = true,
+		onedit
+	}: { item: TimelineItem; defaultOpen?: boolean; onedit: () => void } = $props();
 	const maxFrame = $derived(Math.max(0, (item.lottieTotalFrames ?? 1) - 1));
 	let textLayers = $state<LottieTextLayer[]>([]);
 	let colorLayers = $state<LottieColorLayer[]>([]);
@@ -33,7 +44,6 @@
 	let inspectorLoading = $state(false);
 	let inspectorError = $state(false);
 	let showOtherColors = $state(false);
-	let markerPick = $state('');
 	const colorGroups = $derived.by(() => {
 		const groups = new Map<
 			string,
@@ -100,8 +110,7 @@
 	});
 
 	function commit(patch: Partial<TimelineItem>): void {
-		updateItemProperties(item.id, patch, 'UPDATE_LOTTIE_PROPERTIES');
-		onedit();
+		if (updateItemProperties(item.id, patch, 'UPDATE_LOTTIE_PROPERTIES')) onedit();
 	}
 
 	function setNumber(
@@ -196,294 +205,202 @@
 	}
 </script>
 
-<section class="flex flex-col gap-2" aria-label={m.video_editor_lottie()}>
-	<div class="flex items-center justify-between gap-2">
-		<span class="inline-flex items-center gap-1">
-			<h3
-				class="text-[10px] font-semibold tracking-wider text-[var(--video-editor-muted)] uppercase"
+{#snippet subheading(label: string, resettable: boolean, reset: () => void)}
+	<div class="flex min-h-7 items-center justify-between gap-2 pt-1">
+		<h4 class="text-xs font-medium text-[var(--video-editor-muted)]">{label}</h4>
+		{#if resettable}
+			<button
+				type="button"
+				class="rounded px-1.5 py-0.5 text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+				onclick={reset}>{m.video_editor_lottie_reset()}</button
 			>
-				{m.video_editor_lottie()}
-			</h3>
-			<HintButton
-				label={m.video_editor_lottie_hint()}
-				hint={m.video_editor_lottie_hint()}
-				class="text-[var(--video-editor-muted)] hover:text-[var(--video-editor-ink)]"
-			/>
-		</span>
-		<span class="text-[9px] text-[var(--video-editor-muted)] tabular-nums">
-			{item.lottieTotalFrames ?? 1}f · {(item.lottieFrameRate ?? 30).toFixed(2)} fps
-		</span>
+		{/if}
 	</div>
-	{#if animations.length > 1 || themes.length > 0}
-		<div class="grid grid-cols-2 gap-1">
-			{#if animations.length > 1}
-				<label class="min-w-0 text-[10px] text-[var(--video-editor-muted)]">
-					{m.video_editor_lottie_animation()}
-					<AppSelect
-						class="mt-0.5 h-[25px] w-full text-[11px]"
-						value={item.lottieAnimationId ?? animations[0]?.id ?? ''}
-						options={animations.map((animation) => ({ value: animation.id, label: animation.id }))}
-						ariaLabel={m.video_editor_lottie_animation()}
-						onValueChange={(value) => setAnimation(value)}
-					/>
-				</label>
-			{/if}
-			{#if themes.length > 0}
-				<label class="min-w-0 text-[10px] text-[var(--video-editor-muted)]">
-					{m.video_editor_lottie_theme()}
-					<AppSelect
-						class="mt-0.5 h-[25px] w-full text-[11px]"
-						value={item.lottieThemeId ?? ''}
-						options={[
-							{ value: '', label: m.video_editor_lottie_theme_none() },
-							...themes.map((theme) => ({ value: theme, label: theme }))
-						]}
-						ariaLabel={m.video_editor_lottie_theme()}
-						onValueChange={(value) => commit({ lottieThemeId: value || undefined })}
-					/>
-				</label>
-			{/if}
-		</div>
-	{/if}
-	<div class="grid grid-cols-2 gap-1">
-		<label class="min-w-0 text-[10px] text-[var(--video-editor-muted)]">
-			{m.video_editor_lottie_speed()}
-			<Input
-				type="number"
-				min="0.05"
-				max="16"
-				step="0.05"
-				class="mt-0.5 h-[var(--editor-22,22px)] w-full rounded bg-[var(--video-editor-control)] px-1.5 text-[11px]"
-				value={item.speed ?? 1}
-				onchange={(event) => setNumber('speed', event.currentTarget.valueAsNumber)}
+{/snippet}
+
+{#snippet colorRows(groups: typeof colorGroups)}
+	{#each groups as group (group.original)}
+		<ColorRow
+			label={group.label}
+			value={item.lottieColorOverrides?.[group.keys[0]!] ?? group.original}
+			defaultValue={group.original}
+			oncommit={(value) => setColor(group.keys, group.original, value)}
+		/>
+	{/each}
+{/snippet}
+
+<Section
+	id="inspector.lottie"
+	label={m.video_editor_lottie()}
+	summary={`${item.lottieTotalFrames ?? 1}f · ${(item.lottieFrameRate ?? 30).toFixed(0)} fps`}
+	{defaultOpen}
+>
+	{#snippet actions()}
+		<HintButton label={m.video_editor_lottie_hint()} hint={m.video_editor_lottie_hint()} />
+	{/snippet}
+	<div class="flex flex-col px-2.5" aria-label={m.video_editor_lottie()} role="group">
+		{#if animations.length > 1}
+			<SelectRow
+				label={m.video_editor_lottie_animation()}
+				value={item.lottieAnimationId ?? animations[0]?.id ?? ''}
+				options={animations.map((animation) => ({ value: animation.id, label: animation.id }))}
+				onchange={setAnimation}
 			/>
-		</label>
-		<label class="min-w-0 text-[10px] text-[var(--video-editor-muted)]">
-			{m.video_editor_lottie_repeat_mode()}
-			<AppSelect
-				class="mt-0.5 h-[25px] w-full text-[11px]"
+		{/if}
+		{#if themes.length > 0}
+			<SelectRow
+				label={m.video_editor_lottie_theme()}
+				value={item.lottieThemeId ?? ''}
+				options={[
+					{ value: '', label: m.video_editor_lottie_theme_none() },
+					...themes.map((theme) => ({ value: theme, label: theme }))
+				]}
+				onchange={(value) => commit({ lottieThemeId: value || undefined })}
+			/>
+		{/if}
+		<NumberControl
+			label={m.video_editor_lottie_speed()}
+			value={item.speed ?? 1}
+			defaultValue={1}
+			min={0.05}
+			max={4}
+			step={0.05}
+			unit="×"
+			oncommit={(value) => setNumber('speed', value)}
+		/>
+		<SwitchRow
+			label={m.video_editor_lottie_repeat()}
+			checked={item.lottieLoop ?? true}
+			onchange={(checked) => commit({ lottieLoop: checked })}
+		/>
+		{#if item.lottieLoop ?? true}
+			<SegmentedRow
+				label={m.video_editor_lottie_repeat_mode()}
 				value={item.lottieLoopMode ?? 'loop'}
 				options={[
 					{ value: 'loop', label: m.video_editor_lottie_loop() },
 					{ value: 'pingpong', label: m.video_editor_lottie_ping_pong() }
 				]}
-				ariaLabel={m.video_editor_lottie_repeat_mode()}
-				onValueChange={(value) => commit({ lottieLoopMode: value as 'loop' | 'pingpong' })}
+				onchange={(value) => commit({ lottieLoopMode: value })}
 			/>
-		</label>
-	</div>
-	{#if item.lottieMarkers && item.lottieMarkers.length > 0}
-		<label class="min-w-0 text-[10px] text-[var(--video-editor-muted)]">
-			{m.video_editor_lottie_marker()}
-			<AppSelect
-				class="mt-0.5 h-[25px] w-full text-[11px]"
-				bind:value={markerPick}
-				options={[
-					{ value: '', label: m.video_editor_lottie_marker_choose() },
-					...(item.lottieMarkers ?? []).map((marker) => ({
-						value: marker.name,
-						label: marker.name
-					}))
-				]}
-				ariaLabel={m.video_editor_lottie_marker()}
-				onValueChange={(value) => useMarker(value)}
+		{/if}
+		<SwitchRow
+			label={m.video_editor_lottie_reverse()}
+			checked={item.lottieReversed ?? false}
+			onchange={(checked) => commit({ lottieReversed: checked })}
+		/>
+		{#if item.lottieMarkers && item.lottieMarkers.length > 0}
+			<SelectRow
+				label={m.video_editor_lottie_marker()}
+				value={null}
+				options={(item.lottieMarkers ?? []).map((marker) => ({
+					value: marker.name,
+					label: marker.name
+				}))}
+				onchange={useMarker}
 			/>
-		</label>
-	{/if}
-	<div class="grid grid-cols-2 gap-1">
-		<label class="min-w-0 text-[10px] text-[var(--video-editor-muted)]">
-			{m.video_editor_property_start()}
-			<Input
-				type="number"
-				min="0"
-				max={maxFrame}
-				step="1"
-				class="mt-0.5 h-[var(--editor-22,22px)] w-full rounded bg-[var(--video-editor-control)] px-1.5 text-[11px]"
-				value={item.lottieSegmentStart ?? 0}
-				onchange={(event) => setNumber('lottieSegmentStart', event.currentTarget.valueAsNumber)}
-			/>
-		</label>
-		<label class="min-w-0 text-[10px] text-[var(--video-editor-muted)]">
-			{m.video_editor_property_end()}
-			<Input
-				type="number"
-				min="0"
-				max={maxFrame}
-				step="1"
-				class="mt-0.5 h-[var(--editor-22,22px)] w-full rounded bg-[var(--video-editor-control)] px-1.5 text-[11px]"
-				value={item.lottieSegmentEnd ?? maxFrame}
-				onchange={(event) => setNumber('lottieSegmentEnd', event.currentTarget.valueAsNumber)}
-			/>
-		</label>
-	</div>
-	<div class="grid grid-cols-2 gap-1 rounded bg-[var(--video-editor-panel)] p-1.5">
-		<label class="flex min-h-7 items-center gap-2 text-[10px] text-[var(--video-editor-muted)]">
-			<Checkbox
-				checked={item.lottieLoop ?? true}
-				onCheckedChange={(checked) => commit({ lottieLoop: checked === true })}
-				aria-label={m.video_editor_lottie_repeat()}
-			/>
-			{m.video_editor_lottie_repeat()}
-		</label>
-		<label class="flex min-h-7 items-center gap-2 text-[10px] text-[var(--video-editor-muted)]">
-			<Checkbox
-				checked={item.lottieReversed ?? false}
-				onCheckedChange={(checked) => commit({ lottieReversed: checked === true })}
-				aria-label={m.video_editor_lottie_reverse()}
-			/>
-			{m.video_editor_lottie_reverse()}
-		</label>
-	</div>
-	{#if inspectorLoading}
-		<p class="text-[10px] text-[var(--video-editor-muted)]" role="status">
-			{m.video_editor_lottie_inspecting()}
-		</p>
-	{:else if inspectorError}
-		<p class="text-[10px] text-[oklch(0.7_0.14_28)]" role="alert">
-			{m.video_editor_lottie_inspector_error()}
-		</p>
-	{/if}
+		{/if}
+		<NumberControl
+			label={m.video_editor_property_start()}
+			value={item.lottieSegmentStart ?? 0}
+			defaultValue={0}
+			min={0}
+			max={maxFrame}
+			step={1}
+			unit="f"
+			oncommit={(value) => setNumber('lottieSegmentStart', value)}
+		/>
+		<NumberControl
+			label={m.video_editor_property_end()}
+			value={item.lottieSegmentEnd ?? maxFrame}
+			defaultValue={maxFrame}
+			min={0}
+			max={maxFrame}
+			step={1}
+			unit="f"
+			oncommit={(value) => setNumber('lottieSegmentEnd', value)}
+		/>
+		{#if inspectorLoading}
+			<p class="py-1 text-xs text-[var(--video-editor-muted)]" role="status">
+				{m.video_editor_lottie_inspecting()}
+			</p>
+		{:else if inspectorError}
+			<p class="py-1 text-xs text-[var(--video-editor-danger-text)]" role="alert">
+				{m.video_editor_lottie_inspector_error()}
+			</p>
+		{/if}
 
-	{#if textLayers.length > 0}
-		<div class="flex flex-col gap-1.5 border-t border-[var(--video-editor-border)] pt-2">
-			<div class="flex items-center justify-between gap-2">
-				<h4 class="text-[10px] font-medium text-[var(--video-editor-muted)]">
-					{m.video_editor_lottie_text_layers()}
-				</h4>
-				{#if item.lottieTextOverrides}
-					<button
-						type="button"
-						class="rounded px-1 text-[9px] text-[var(--video-editor-primary)] hover:bg-[var(--video-editor-control-hover)]"
-						onclick={() => commit({ lottieTextOverrides: undefined })}
-					>
-						{m.video_editor_lottie_reset()}
-					</button>
-				{/if}
-			</div>
+		{#if textLayers.length > 0}
+			{@render subheading(
+				m.video_editor_lottie_text_layers(),
+				Boolean(item.lottieTextOverrides),
+				() => commit({ lottieTextOverrides: undefined })
+			)}
 			{#each textLayers as layer (layer.key)}
-				<label class="min-w-0 text-[9px] text-[var(--video-editor-muted)]">
-					<span class="block truncate">{layer.label}</span>
+				<ControlRow label={layer.label} affordances={false}>
 					<Input
-						class="mt-0.5 h-[var(--editor-22,22px)] w-full rounded bg-[var(--video-editor-control)] px-1.5 text-[11px]"
+						class="h-[var(--editor-22,22px)] w-full min-w-0 rounded bg-[var(--video-editor-field)] px-1.5 text-xs text-[var(--video-editor-field-text)]"
+						aria-label={layer.label}
 						value={item.lottieTextOverrides?.[layer.key] ?? layer.text}
 						onchange={(event) => setText(layer, event.currentTarget.value)}
 					/>
-				</label>
+				</ControlRow>
 			{/each}
-		</div>
-	{/if}
+		{/if}
 
-	{#if colorGroups.length > 0}
-		<div class="flex flex-col gap-1.5 border-t border-[var(--video-editor-border)] pt-2">
-			<div class="flex items-center justify-between gap-2">
-				<h4 class="text-[10px] font-medium text-[var(--video-editor-muted)]">
-					{m.video_editor_lottie_colors()}
-				</h4>
-				{#if item.lottieColorOverrides}
-					<button
-						type="button"
-						class="rounded px-1 text-[9px] text-[var(--video-editor-primary)] hover:bg-[var(--video-editor-control-hover)]"
-						onclick={() => commit({ lottieColorOverrides: undefined })}
-					>
-						{m.video_editor_lottie_reset()}
-					</button>
-				{/if}
-			</div>
-			{#each namedColors.length > 0 ? namedColors : otherColors as group (group.original)}
-				<div
-					class="flex min-h-8 items-center justify-between gap-2 rounded bg-[var(--video-editor-panel)] px-1.5 text-[10px] text-[var(--video-editor-muted)]"
-				>
-					<span class="min-w-0 truncate">{group.label}</span>
-					<ColorPicker
-						label={group.label}
-						value={item.lottieColorOverrides?.[group.keys[0]!] ?? group.original}
-						variant="swatch"
-						live={false}
-						onChange={(value) => setColor(group.keys, group.original, value)}
-					/>
-				</div>
-			{/each}
+		{#if colorGroups.length > 0}
+			{@render subheading(m.video_editor_lottie_colors(), Boolean(item.lottieColorOverrides), () =>
+				commit({ lottieColorOverrides: undefined })
+			)}
+			{@render colorRows(namedColors.length > 0 ? namedColors : otherColors)}
 			{#if namedColors.length > 0 && otherColors.length > 0}
 				<button
 					type="button"
-					class="min-h-7 rounded px-1.5 text-start text-[10px] text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control)]"
+					class="min-h-7 rounded px-1 text-start text-xs text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
 					onclick={() => (showOtherColors = !showOtherColors)}
 				>
 					{showOtherColors
 						? m.video_editor_lottie_hide_other_colors()
 						: m.video_editor_lottie_show_other_colors({ count: otherColors.length })}
 				</button>
-				{#if showOtherColors}
-					{#each otherColors as group (group.original)}
-						<div
-							class="flex min-h-8 items-center justify-between gap-2 rounded bg-[var(--video-editor-panel)] px-1.5 text-[10px] text-[var(--video-editor-muted)]"
-						>
-							<span class="min-w-0 truncate">{group.label}</span>
-							<ColorPicker
-								label={group.label}
-								value={item.lottieColorOverrides?.[group.keys[0]!] ?? group.original}
-								variant="swatch"
-								live={false}
-								onChange={(value) => setColor(group.keys, group.original, value)}
-							/>
-						</div>
-					{/each}
-				{/if}
+				{#if showOtherColors}{@render colorRows(otherColors)}{/if}
 			{/if}
-		</div>
-	{/if}
+		{/if}
 
-	{#if valueSlots.length > 0}
-		<div class="flex flex-col gap-1.5 border-t border-[var(--video-editor-border)] pt-2">
-			<div class="flex items-center justify-between gap-2">
-				<h4 class="text-[10px] font-medium text-[var(--video-editor-muted)]">
-					{m.video_editor_lottie_properties()}
-				</h4>
-				{#if item.lottieSlotOverrides}
-					<button
-						type="button"
-						class="rounded px-1 text-[9px] text-[var(--video-editor-primary)] hover:bg-[var(--video-editor-control-hover)]"
-						onclick={() => commit({ lottieSlotOverrides: undefined })}
-					>
-						{m.video_editor_lottie_reset()}
-					</button>
-				{/if}
-			</div>
+		{#if valueSlots.length > 0}
+			{@render subheading(
+				m.video_editor_lottie_properties(),
+				Boolean(item.lottieSlotOverrides),
+				() => commit({ lottieSlotOverrides: undefined })
+			)}
 			{#each valueSlots as slot (slot.id)}
 				{@const current = item.lottieSlotOverrides?.[slot.id] ?? slot.value}
-				<label class="min-w-0 text-[9px] text-[var(--video-editor-muted)]">
-					<span class="block truncate">{slot.label}</span>
-					{#if slot.type === 'scalar'}
-						<Input
-							type="number"
-							step="0.1"
-							class="mt-0.5 h-[var(--editor-22,22px)] w-full rounded bg-[var(--video-editor-control)] px-1.5 text-[11px]"
-							value={typeof current === 'number' ? current : slot.value}
-							onchange={(event) => setSlot(slot, event.currentTarget.valueAsNumber)}
-						/>
-					{:else}
-						{@const vector = Array.isArray(current) ? current : slot.value}
-						<div class="mt-0.5 grid grid-cols-2 gap-1">
-							<Input
-								type="number"
-								step="0.1"
-								class="h-[var(--editor-22,22px)] w-full rounded bg-[var(--video-editor-control)] px-1.5 text-[11px]"
-								aria-label={`${slot.label} X`}
-								value={vector[0]}
-								onchange={(event) => setSlot(slot, [event.currentTarget.valueAsNumber, vector[1]])}
+				{#if slot.type === 'scalar'}
+					<NumberControl
+						label={slot.label}
+						value={typeof current === 'number' ? current : Number(slot.value)}
+						defaultValue={typeof slot.value === 'number' ? slot.value : undefined}
+						step={0.1}
+						oncommit={(value) => setSlot(slot, value)}
+					/>
+				{:else}
+					{@const vector = Array.isArray(current) ? current : (slot.value as [number, number])}
+					<ControlRow label={slot.label} fieldsMinWidth="8.5rem" affordances={false}>
+						{#each [0, 1] as axis (axis)}
+							<ScrubField
+								boxed
+								prefix={axis === 0 ? 'X' : 'Y'}
+								ariaLabel={`${slot.label} ${axis === 0 ? 'X' : 'Y'}`}
+								value={vector[axis] ?? 0}
+								step={0.1}
+								precision={1}
+								onValueCommit={(value) =>
+									setSlot(slot, axis === 0 ? [value, vector[1]] : [vector[0], value])}
 							/>
-							<Input
-								type="number"
-								step="0.1"
-								class="h-[var(--editor-22,22px)] w-full rounded bg-[var(--video-editor-control)] px-1.5 text-[11px]"
-								aria-label={`${slot.label} Y`}
-								value={vector[1]}
-								onchange={(event) => setSlot(slot, [vector[0], event.currentTarget.valueAsNumber])}
-							/>
-						</div>
-					{/if}
-				</label>
+						{/each}
+					</ControlRow>
+				{/if}
 			{/each}
-		</div>
-	{/if}
-</section>
+		{/if}
+	</div>
+</Section>

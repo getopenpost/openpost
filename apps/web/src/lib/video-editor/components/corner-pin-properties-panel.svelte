@@ -1,8 +1,7 @@
+<!-- Corner pin offsets per corner. Dragging the corners on the canvas edits the same values. -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { Input } from '$lib/components/ui/input';
-	import { Disclosure as EditorDisclosure, HintButton } from '$lib/components/editor-density';
+	import { ControlRow, HintButton, ScrubField, Section } from '$lib/components/editor-density';
 	import type { TimelineItem, TimelineItemCornerPin } from '$lib/video-editor/project/types';
 	import {
 		resolveCornerPinForSize,
@@ -14,18 +13,12 @@
 	import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
 
-	let { item, onedit }: { item: TimelineItem; onedit: () => void } = $props();
+	let {
+		item,
+		defaultOpen = false,
+		onedit
+	}: { item: TimelineItem; defaultOpen?: boolean; onedit: () => void } = $props();
 	const locked = $derived(isTrackEffectivelyLocked(item.trackId, timelineStore.tracks));
-	let open = $state(false);
-	let openItemId = $state('');
-	$effect(() => {
-		if (item.id !== openItemId) {
-			openItemId = item.id;
-			open = item.cornerPin !== undefined;
-		} else if (item.cornerPin !== undefined) {
-			open = true;
-		}
-	});
 	const width = $derived(Math.max(1, item.transform?.width ?? item.cornerPin?.referenceWidth ?? 1));
 	const height = $derived(
 		Math.max(1, item.transform?.height ?? item.cornerPin?.referenceHeight ?? 1)
@@ -37,11 +30,12 @@
 		bottomLeft: [0, 0]
 	};
 	const pin = $derived(resolveCornerPinForSize(item.cornerPin, width, height) ?? zero);
+	const AXES = [0, 1] as const;
 	const corners: Array<{ key: CornerPinKey; label: string }> = [
-		{ key: 'topLeft', label: 'TL' },
-		{ key: 'topRight', label: 'TR' },
-		{ key: 'bottomRight', label: 'BR' },
-		{ key: 'bottomLeft', label: 'BL' }
+		{ key: 'topLeft', label: m.video_editor_corner_pin_top_left() },
+		{ key: 'topRight', label: m.video_editor_corner_pin_top_right() },
+		{ key: 'bottomRight', label: m.video_editor_corner_pin_bottom_right() },
+		{ key: 'bottomLeft', label: m.video_editor_corner_pin_bottom_left() }
 	];
 
 	function commit(cornerPin: TimelineItemCornerPin | undefined): void {
@@ -56,63 +50,44 @@
 	}
 </script>
 
-{#snippet disclosureActions()}
-	<HintButton
-		label={`${m.video_editor_corner_pin()}: ${m.video_editor_corner_pin_hint()}`}
-		hint={m.video_editor_corner_pin_hint()}
-		class="text-[var(--video-editor-muted)] hover:text-[var(--video-editor-ink)]"
-	/>
-	{#if item.cornerPin}
-		<button
-			disabled={locked}
-			type="button"
-			class="flex size-[22px] items-center justify-center rounded-[4px] text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-			aria-label={m.video_editor_corner_pin_reset()}
-			title={m.video_editor_corner_pin_reset()}
-			onclick={() => commit(undefined)}
-			><ProtectedIcon icon="editor-rotate-left" class="size-3.5" /></button
-		>
-	{/if}
-{/snippet}
-
-<EditorDisclosure
+<Section
+	id="inspector.corner-pin"
 	label={m.video_editor_corner_pin()}
 	summary={item.cornerPin ? m.video_editor_modified() : undefined}
-	bind:open
-	actions={disclosureActions}
-	class="overflow-hidden rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)]"
+	{defaultOpen}
 >
-	<div class="flex flex-col gap-2 border-t border-[var(--video-editor-border)] p-2">
+	{#snippet actions()}
+		<HintButton
+			label={`${m.video_editor_corner_pin()}: ${m.video_editor_corner_pin_hint()}`}
+			hint={m.video_editor_corner_pin_hint()}
+		/>
+	{/snippet}
+	<div class="flex flex-col px-2.5">
 		{#each corners as corner (corner.key)}
-			<div
-				class="grid h-[25px] grid-cols-[1.5rem_1fr_1fr] items-center gap-1 [@media(pointer:coarse)]:h-11"
+			<ControlRow
+				label={corner.label}
+				disabled={locked}
+				fieldsMinWidth="8.5rem"
+				modified={pin[corner.key][0] !== 0 || pin[corner.key][1] !== 0}
+				onreset={() =>
+					commit(withCornerPinReferenceSize({ ...pin, [corner.key]: [0, 0] }, width, height))}
 			>
-				<span class="text-[10px] font-medium text-[var(--video-editor-text)]">{corner.label}</span>
-				<Input
-					disabled={locked}
-					type="number"
-					min="-2000"
-					max="2000"
-					step="1"
-					aria-label={`${corner.label} X`}
-					title={`${corner.label} X`}
-					class="h-[25px] w-full rounded bg-[var(--video-editor-field)] px-1.5 text-[11px] text-[var(--video-editor-field-text)] tabular-nums"
-					value={pin[corner.key][0]}
-					onchange={(event) => setCoordinate(corner.key, 0, event.currentTarget.valueAsNumber)}
-				/>
-				<Input
-					disabled={locked}
-					type="number"
-					min="-2000"
-					max="2000"
-					step="1"
-					aria-label={`${corner.label} Y`}
-					title={`${corner.label} Y`}
-					class="h-[25px] w-full rounded bg-[var(--video-editor-field)] px-1.5 text-[11px] text-[var(--video-editor-field-text)] tabular-nums"
-					value={pin[corner.key][1]}
-					onchange={(event) => setCoordinate(corner.key, 1, event.currentTarget.valueAsNumber)}
-				/>
-			</div>
+				{#each AXES as axis (axis)}
+					<ScrubField
+						boxed
+						prefix={axis === 0 ? 'X' : 'Y'}
+						disabled={locked}
+						ariaLabel={`${corner.label} ${axis === 0 ? 'X' : 'Y'}`}
+						value={pin[corner.key][axis]}
+						min={-2000}
+						max={2000}
+						step={1}
+						precision={0}
+						suffix="px"
+						onValueCommit={(value) => setCoordinate(corner.key, axis, value)}
+					/>
+				{/each}
+			</ControlRow>
 		{/each}
 	</div>
-</EditorDisclosure>
+</Section>

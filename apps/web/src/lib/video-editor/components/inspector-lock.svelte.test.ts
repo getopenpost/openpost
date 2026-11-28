@@ -10,7 +10,7 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { updateItemProperties } from '../timeline/actions/items';
-import TextPropertiesPanel from './text-properties-panel.svelte';
+import TextSection from './inspector/text-section.svelte';
 import SubtitlePropertiesPanel from './subtitle-properties-panel.svelte';
 import CornerPinPropertiesPanel from './corner-pin-properties-panel.svelte';
 
@@ -114,21 +114,25 @@ it.each(['track', 'group'])(
 	}
 );
 
-it('keeps text browsing and corner-pin disclosure usable while locked edit controls stay disabled', async () => {
+it('keeps the text menu and corner-pin section usable while locked edit controls stay disabled', async () => {
 	fixture();
 	timelineStore._setTracks(timelineStore.tracks.map((track) => ({ ...track, locked: true })));
 	const onedit = vi.fn();
-	const text = await render(TextPropertiesPanel, {
-		item: timelineStore.itemById.get('text')!,
-		onedit
+	const text = await render(TextSection, {
+		items: [timelineStore.itemById.get('text')!],
+		primaryId: 'text',
+		defaultOpen: true,
+		onedit,
+		onbrowsetextstyles: vi.fn()
 	});
 	await expect
 		.element(text.getByRole('textbox', { name: m.video_editor_tool_text() }))
 		.toBeDisabled();
-	await text.getByRole('button', { name: m.video_editor_text_browse_styles() }).click();
+	await text.getByRole('button', { name: m.video_editor_text_more_actions() }).click();
 	await expect
-		.element(text.getByRole('group', { name: m.video_editor_text_templates() }))
+		.element(text.getByRole('menuitem', { name: m.video_editor_text_browse_styles() }))
 		.toBeVisible();
+	await userEvent.keyboard('{Escape}');
 	const caption = await render(SubtitlePropertiesPanel, {
 		item: timelineStore.itemById.get('caption')!,
 		canvasWidth: 1920,
@@ -148,7 +152,14 @@ it('keeps text browsing and corner-pin disclosure usable while locked edit contr
 		onedit
 	});
 	await pin.getByRole('button', { name: m.video_editor_corner_pin(), exact: true }).click();
-	await expect.element(pin.getByRole('spinbutton', { name: 'TL X', exact: true })).toBeDisabled();
+	await expect
+		.element(
+			pin.getByRole('textbox', {
+				name: `${m.video_editor_corner_pin_top_left()} X`,
+				exact: true
+			})
+		)
+		.toBeDisabled();
 	expect(onedit).not.toHaveBeenCalled();
 });
 

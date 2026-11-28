@@ -64,21 +64,19 @@ afterEach(() => {
 	timelineStore.__resetForTesting();
 	commandHistory.clearHistory();
 });
-it('keeps keyboard move focus on the same effect through interior and boundary moves, history and cold persistence', async () => {
+it('reorders with the keyboard on the drag handle, one undo entry per move, and persists', async () => {
 	const project = fixture();
 	const screen = await render(Fixture);
-	await screen.getByRole('button', { name: 'Pan', exact: true }).click();
-	await screen.getByRole('button', { name: 'Move Pan down', exact: true }).element().focus();
-	await userEvent.keyboard('{Enter}');
+	const handle = screen.getByRole('button', {
+		name: 'Reorder Pan',
+		exact: true
+	});
+	handle.element().focus();
+	await userEvent.keyboard('{Control>}{ArrowDown}{/Control}');
 	expect(order()).toEqual(['compressor', 'pan', 'delay']);
-	await expect
-		.element(screen.getByRole('button', { name: 'Move Pan down', exact: true }))
-		.toHaveFocus();
-	await userEvent.keyboard('{Enter}');
+	await expect.element(handle).toHaveFocus();
+	await userEvent.keyboard('{Control>}{ArrowDown}{/Control}');
 	expect(order()).toEqual(['compressor', 'delay', 'pan']);
-	await expect
-		.element(screen.getByRole('button', { name: 'Move Pan up', exact: true }))
-		.toHaveFocus();
 	expect(commandHistory.undoStack).toHaveLength(2);
 	commandHistory.undo();
 	expect(order()).toEqual(['compressor', 'pan', 'delay']);

@@ -30,7 +30,7 @@ export interface InterfaceSoundSettings {
 }
 
 export const DEFAULT_INTERFACE_SOUND_SETTINGS: InterfaceSoundSettings = {
-	enabled: true,
+	enabled: false,
 	volume: 0.6,
 	theme: 'signature'
 };

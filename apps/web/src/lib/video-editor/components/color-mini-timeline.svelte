@@ -45,7 +45,6 @@
 		baseUrl: string | undefined;
 		effects: GpuRenderEffect[];
 		signature: string;
-		treatment: ColorGradeThumbnailTreatment;
 	}
 
 	let {
@@ -128,11 +127,11 @@
 			];
 		})
 	);
-	const gradeTileRequests = $derived.by(() => {
-		void colorPreviewStore.effectDraft;
-		return visualItems.map((item): GradeTileRequest => {
-			const effects = colorPreviewStore.applyEffectDraft(item.id, item.effects ?? []);
-			const gpuEffects = colorGradeTileEffects(effects);
+	// Baked GPU tiles follow committed grades only. A draft (wheel or slider
+	// drag) previews through the cheap CSS treatment until it is committed.
+	const gradeTileRequests = $derived.by(() =>
+		visualItems.map((item): GradeTileRequest => {
+			const gpuEffects = colorGradeTileEffects(item.effects ?? []);
 			const clipStart = clipStartRequests.find((request) => request.itemId === item.id);
 			const frames = clipStart ? startFrames[clipStart.media.id] : undefined;
 			const startFrame = clipStart
@@ -149,14 +148,25 @@
 				itemId: item.id,
 				baseUrl,
 				effects: gpuEffects,
-				signature: `${baseUrl ?? ''}|${JSON.stringify(gpuEffects)}`,
-				treatment: resolveColorGradeThumbnailTreatment(effects)
+				signature: `${baseUrl ?? ''}|${JSON.stringify(gpuEffects)}`
 			};
-		});
-	});
+		})
+	);
 	const gradeTileByItem = $derived(
 		Object.fromEntries(gradeTileRequests.map((request) => [request.itemId, request]))
 	);
+	const gradeTreatmentByItem = $derived.by(() => {
+		void colorPreviewStore.effectDraft;
+		return new Map<string, ColorGradeThumbnailTreatment>(
+			visualItems.map((item) => [
+				item.id,
+				resolveColorGradeThumbnailTreatment(
+					colorPreviewStore.applyEffectDraft(item.id, item.effects ?? [])
+				)
+			])
+		);
+	});
+	const draftItemIds = $derived(new Set(colorPreviewStore.effectDraft?.itemIds ?? []));
 
 	function itemsForTrack(track: TimelineTrack): TimelineItem[] {
 		return visualItems.filter((item) => item.trackId === track.id);
@@ -438,7 +448,8 @@
 	>
 		{#each visualItems as item, index (item.id)}
 			{@const grade = gradeTileByItem[item.id]}
-			{@const gradedUrl = gradedThumbnailUrls[item.id]}
+			{@const treatment = gradeTreatmentByItem.get(item.id)}
+			{@const gradedUrl = draftItemIds.has(item.id) ? undefined : gradedThumbnailUrls[item.id]}
 			<button
 				type="button"
 				class="group grid shrink-0 overflow-hidden rounded-[3px] border bg-[var(--timeline-track)] text-start shadow-sm transition-colors {compact
@@ -482,21 +493,19 @@
 							src={gradedUrl ?? grade?.baseUrl}
 							alt=""
 							class="size-full object-cover"
-							style:filter={!gradedUrl && grade?.treatment.hasGrade
-								? grade.treatment.filter
-								: undefined}
-							data-graded-thumbnail={grade?.treatment.hasGrade ? 'true' : undefined}
-							data-grade-source={gradedUrl ? 'gpu' : grade?.treatment.hasGrade ? 'css' : undefined}
+							style:filter={!gradedUrl && treatment?.hasGrade ? treatment.filter : undefined}
+							data-graded-thumbnail={treatment?.hasGrade ? 'true' : undefined}
+							data-grade-source={gradedUrl ? 'gpu' : treatment?.hasGrade ? 'css' : undefined}
 						/>
 					{/if}
-					{#if !gradedUrl && grade?.treatment.overlayBackground}
+					{#if !gradedUrl && treatment?.overlayBackground}
 						<span
 							class="pointer-events-none absolute inset-0 mix-blend-color"
-							style:background={grade.treatment.overlayBackground}
+							style:background={treatment.overlayBackground}
 							data-color-grade-overlay
 						></span>
 					{/if}
-					{#if grade?.treatment.hasGrade}
+					{#if treatment?.hasGrade}
 						<span
 							class="pointer-events-none absolute end-1 top-1 flex h-1.5 w-6 overflow-hidden rounded-full border border-[var(--video-editor-keyframe-outline)] shadow-sm"
 							aria-hidden="true"

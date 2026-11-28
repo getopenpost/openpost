@@ -1,4 +1,5 @@
-export type ScopeCanvasSource = HTMLCanvasElement | OffscreenCanvas;
+/** A downscaled frame for scopes. GPU scopes upload any of these without a CPU readback. */
+export type ScopeCanvasSource = HTMLCanvasElement | OffscreenCanvas | ImageBitmap;
 
 export const SEQUENCE_SCOPE_SAMPLE_ID = 'sequence-output';
 
@@ -44,7 +45,15 @@ export function readScopeImage(target: ScopeSample): ImageData | null {
 	const source = target.source;
 	if (!source) return null;
 	try {
-		// SAFETY: Both allowed source types expose a 2D context with getImageData.
+		if (!('getContext' in source)) {
+			const canvas = new OffscreenCanvas(source.width, source.height);
+			const context = canvas.getContext('2d', { willReadFrequently: true });
+			if (!context) return null;
+			context.drawImage(source, 0, 0);
+			target.image = context.getImageData(0, 0, source.width, source.height);
+			return target.image;
+		}
+		// SAFETY: Both remaining source types expose a 2D context with getImageData.
 		const context = source.getContext('2d', { willReadFrequently: true }) as
 			| CanvasRenderingContext2D
 			| OffscreenCanvasRenderingContext2D

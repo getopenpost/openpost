@@ -159,6 +159,28 @@ export class EditorCommandRegistry {
 		return this.#registrations.find((entry) => entry.command.id === id)?.command;
 	}
 
+	/**
+	 * Commands agents can run, one per id in registration order: ambient
+	 * commands with an argument schema that do not opt out. Surface commands
+	 * act on whatever is focused and schema-less commands are keyboard
+	 * gestures, so neither qualifies. Commands registered later (other panels,
+	 * new features) appear here without any agent-side change.
+	 */
+	agentCommands(): AnyEditorCommand[] {
+		const seen = new Set<string>();
+		const commands: AnyEditorCommand[] = [];
+		for (const { command, surface } of this.#registrations) {
+			if (surface || seen.has(command.id)) continue;
+			seen.add(command.id);
+			if (command.args && command.agent !== false) commands.push(command);
+		}
+		return commands;
+	}
+
+	agentCommand(id: string): AnyEditorCommand | undefined {
+		return this.agentCommands().find((command) => command.id === id);
+	}
+
 	/** Runs a command from a menu or button and presents its result. */
 	async invoke(id: string, args: unknown = {}): Promise<EditorCommandResult> {
 		const command = this.get(id);

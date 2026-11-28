@@ -90,6 +90,7 @@ function updateSelection(ctx: EditorCommandContext, apply: () => void): void {
 
 const togglePlaybackCommand = defineEditorCommand({
 	id: 'playback.toggle',
+	agent: false,
 	label: labels.PLAY_PAUSE,
 	scope: 'preview',
 	shortcuts: ['PLAY_PAUSE'],
@@ -111,6 +112,7 @@ const togglePlaybackCommand = defineEditorCommand({
 function shuttleCommand(id: string, shortcut: 'SHUTTLE_FORWARD' | 'SHUTTLE_REVERSE', rate: 1 | -1) {
 	return defineEditorCommand({
 		id,
+		agent: false,
 		label: labels[shortcut],
 		scope: 'preview',
 		shortcuts: [shortcut],
@@ -131,6 +133,7 @@ const shuttleReverseCommand = shuttleCommand('playback.shuttleReverse', 'SHUTTLE
 
 const shuttlePauseCommand = defineEditorCommand({
 	id: 'playback.pause',
+	agent: false,
 	label: labels.SHUTTLE_PAUSE,
 	scope: 'preview',
 	shortcuts: ['SHUTTLE_PAUSE'],
@@ -155,6 +158,7 @@ function playheadCommand(
 ) {
 	return defineEditorCommand({
 		id,
+		agent: false,
 		label: labels[shortcut],
 		scope: 'preview',
 		shortcuts: [shortcut],
@@ -196,6 +200,7 @@ const playheadCommands = [
 
 const addMarkerCommand = defineEditorCommand({
 	id: 'marker.toggle',
+	agent: false,
 	label: labels.ADD_MARKER,
 	scope: 'timeline',
 	shortcuts: ['ADD_MARKER'],
@@ -209,6 +214,7 @@ const addMarkerCommand = defineEditorCommand({
 /** Removes the selected marker; Delete lifts it before clips when one is selected. */
 const removeMarkerCommand = defineEditorCommand({
 	id: 'marker.remove',
+	agent: false,
 	label: labels.REMOVE_MARKER,
 	scope: 'timeline',
 	shortcuts: ['REMOVE_MARKER'],
@@ -230,6 +236,7 @@ function markerStepCommand(id: string, shortcut: 'PREVIOUS_MARKER' | 'NEXT_MARKE
 			: markerAfter(timelineStore.markers, timelineStore.currentFrame);
 	return defineEditorCommand({
 		id,
+		agent: false,
 		label: labels[shortcut],
 		scope: 'timeline',
 		shortcuts: [shortcut],
@@ -252,6 +259,7 @@ function rangeCommand(
 ) {
 	return defineEditorCommand({
 		id,
+		agent: false,
 		label: labels[shortcut],
 		scope: 'timeline',
 		shortcuts: [shortcut],
@@ -292,6 +300,7 @@ function toggleCommand(
 ) {
 	return defineEditorCommand({
 		id,
+		agent: false,
 		label: labels[shortcut],
 		scope,
 		shortcuts: [shortcut],
@@ -325,6 +334,7 @@ const toggleCommands = [
 
 const undoCommand = defineEditorCommand({
 	id: 'history.undo',
+	agent: false,
 	label: labels.UNDO,
 	scope: 'global',
 	shortcuts: ['UNDO'],
@@ -342,6 +352,7 @@ const undoCommand = defineEditorCommand({
 
 const redoCommand = defineEditorCommand({
 	id: 'history.redo',
+	agent: false,
 	label: labels.REDO,
 	scope: 'global',
 	shortcuts: ['REDO'],
@@ -451,6 +462,7 @@ const deleteSelectedMarkerCommand = defineEditorCommand({
 
 const copyClipsCommand = defineEditorCommand({
 	id: 'clipboard.copy',
+	agent: false,
 	label: labels.COPY,
 	scope: 'timeline',
 	shortcuts: ['COPY'],
@@ -473,6 +485,7 @@ const copyClipsCommand = defineEditorCommand({
 
 const cutClipsCommand = defineEditorCommand({
 	id: 'clipboard.cut',
+	agent: false,
 	label: labels.CUT,
 	scope: 'timeline',
 	shortcuts: ['CUT'],
@@ -497,6 +510,7 @@ const cutClipsCommand = defineEditorCommand({
 
 const pasteClipsCommand = defineEditorCommand({
 	id: 'clipboard.paste',
+	agent: false,
 	label: labels.PASTE,
 	scope: 'timeline',
 	shortcuts: ['PASTE'],
@@ -675,6 +689,7 @@ const applyTransitionCommand = defineEditorCommand({
 
 const copyGradeCommand = defineEditorCommand({
 	id: 'grade.copy',
+	agent: false,
 	label: m.video_editor_color_copy_grade,
 	scope: 'timeline',
 	args: z.object({ itemId: z.string().min(1).optional() }),
@@ -694,6 +709,7 @@ const copyGradeCommand = defineEditorCommand({
 
 const pasteGradeCommand = defineEditorCommand({
 	id: 'grade.paste',
+	agent: false,
 	label: m.video_editor_color_paste_grade,
 	scope: 'timeline',
 	args: selectionArgs,
@@ -713,6 +729,7 @@ const pasteGradeCommand = defineEditorCommand({
 
 const addTextCommand = defineEditorCommand({
 	id: 'text.add',
+	agent: false,
 	label: m.video_editor_add_text,
 	scope: 'timeline',
 	args: noArgs,

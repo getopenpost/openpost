@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { m } from '$lib/paraglide/messages';
 import { ui } from '$lib/stores/ui.svelte';
 import { isAbortError, toUserMessage } from '../errors';
+import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { renameSequence } from '../sequences/sequence-actions';
@@ -40,6 +41,7 @@ export function createShellCommands(shell: EditorShell) {
 	) =>
 		defineEditorCommand({
 			id: `workspace.${id}`,
+			agent: false,
 			label: labels[shortcut],
 			scope: 'global',
 			shortcuts: [shortcut],
@@ -54,6 +56,7 @@ export function createShellCommands(shell: EditorShell) {
 	return [
 		defineEditorCommand({
 			id: 'project.save',
+			agent: false,
 			label: labels.SAVE,
 			scope: 'global',
 			shortcuts: ['SAVE'],
@@ -68,15 +71,18 @@ export function createShellCommands(shell: EditorShell) {
 			id: 'project.rename',
 			label: m.common_rename,
 			scope: 'global',
-			args: noArgs,
+			description: 'Rename the open project. Without a name the header title becomes editable.',
+			args: z.object({ name: z.string().trim().min(1).max(200).optional() }),
 			enabled: () => shell.env.project !== null || m.video_editor_command_reason_unavailable(),
-			run: () => {
-				shell.renaming = true;
-				return ok();
+			run: (_ctx, args) => {
+				if (args.name === undefined) shell.renaming = true;
+				else editorSession.renameProject(args.name);
+				return { ok: true as const, changed: args.name !== undefined };
 			}
 		}),
 		defineEditorCommand({
 			id: 'project.settings',
+			agent: false,
 			label: m.video_editor_menu_project_settings,
 			scope: 'global',
 			args: noArgs,
@@ -88,6 +94,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'project.duplicate',
+			agent: false,
 			label: m.video_editor_menu_duplicate,
 			scope: 'global',
 			args: noArgs,
@@ -99,6 +106,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'project.exportFile',
+			agent: false,
 			label: m.video_editor_menu_export_file,
 			scope: 'global',
 			args: noArgs,
@@ -110,6 +118,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'project.export',
+			agent: false,
 			label: labels.EXPORT,
 			scope: 'global',
 			shortcuts: ['EXPORT'],
@@ -123,6 +132,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'project.sendToOpenPost',
+			agent: false,
 			label: m.video_editor_send_to_openpost,
 			scope: 'global',
 			args: noArgs,
@@ -137,6 +147,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'project.history',
+			agent: false,
 			label: m.video_editor_history,
 			scope: 'global',
 			args: noArgs,
@@ -148,6 +159,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'editor.settings',
+			agent: false,
 			label: labels.OPEN_SETTINGS,
 			scope: 'global',
 			shortcuts: ['OPEN_SETTINGS'],
@@ -159,6 +171,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'editor.shortcuts',
+			agent: false,
 			label: labels.SHOW_SHORTCUTS,
 			scope: 'global',
 			shortcuts: ['SHOW_SHORTCUTS'],
@@ -171,6 +184,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'editor.feedback',
+			agent: false,
 			label: m.feedback_open,
 			scope: 'global',
 			args: noArgs,
@@ -184,6 +198,7 @@ export function createShellCommands(shell: EditorShell) {
 		workspace('motion', 'WORKSPACE_MOTION'),
 		defineEditorCommand({
 			id: 'workspace.exitPage',
+			agent: false,
 			label: m.video_editor_back_to_edit,
 			scope: 'global',
 			keys: ['escape'],
@@ -200,6 +215,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'view.exitTheater',
+			agent: false,
 			label: labels.TOGGLE_THEATER_MODE,
 			scope: 'global',
 			keys: ['escape'],
@@ -216,6 +232,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'view.toggleTheater',
+			agent: false,
 			label: labels.TOGGLE_THEATER_MODE,
 			scope: 'global',
 			shortcuts: ['TOGGLE_THEATER_MODE'],
@@ -227,6 +244,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'view.toggleLeftSidebar',
+			agent: false,
 			label: labels.TOGGLE_LEFT_SIDEBAR,
 			scope: 'global',
 			shortcuts: ['TOGGLE_LEFT_SIDEBAR'],
@@ -238,6 +256,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'view.toggleRightSidebar',
+			agent: false,
 			label: labels.TOGGLE_RIGHT_SIDEBAR,
 			scope: 'global',
 			shortcuts: ['TOGGLE_RIGHT_SIDEBAR'],
@@ -249,6 +268,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'view.expandLeftColumn',
+			agent: false,
 			label: labels.EXPAND_LEFT_SIDEBAR,
 			scope: 'global',
 			shortcuts: ['EXPAND_LEFT_SIDEBAR'],
@@ -260,6 +280,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'view.expandRightColumn',
+			agent: false,
 			label: labels.EXPAND_RIGHT_SIDEBAR,
 			scope: 'global',
 			shortcuts: ['EXPAND_RIGHT_SIDEBAR'],
@@ -271,6 +292,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'view.layoutPreset',
+			agent: false,
 			label: m.video_editor_menu_layout_presets,
 			scope: 'global',
 			args: z.object({ preset: z.enum(LAYOUT_PRESETS) }),
@@ -281,6 +303,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'view.resetLayout',
+			agent: false,
 			label: m.video_editor_menu_reset_layout,
 			scope: 'global',
 			args: noArgs,
@@ -291,6 +314,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'media.openSceneBrowser',
+			agent: false,
 			label: labels.OPEN_SCENE_BROWSER,
 			scope: 'global',
 			shortcuts: ['OPEN_SCENE_BROWSER'],
@@ -304,6 +328,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'media.import',
+			agent: false,
 			label: m.video_editor_import_media,
 			scope: 'global',
 			args: noArgs,
@@ -321,7 +346,35 @@ export function createShellCommands(shell: EditorShell) {
 			}
 		}),
 		defineEditorCommand({
+			id: 'media.importWorkspace',
+			label: m.video_editor_import_media,
+			scope: 'global',
+			description:
+				'Add Workspace Media items (ids from list_media) to the project media. Reuses an item imported before. Returns mediaIds in the same order; place them with timeline.placeMedia or media.insert.',
+			exclusive: true,
+			args: z.object({ workspaceMediaIds: z.array(z.string().min(1)).min(1).max(20) }),
+			enabled: () =>
+				shell.env.workspaceId !== undefined || m.video_editor_command_reason_unavailable(),
+			run: async (_ctx, args) => {
+				const mediaIds: string[] = [];
+				try {
+					for (const id of args.workspaceMediaIds) {
+						const media = await shell.imports.importWorkspaceMedia(id);
+						if (!media) return commandFailure('project_changed', 'The open project changed');
+						mediaIds.push(media.id);
+					}
+				} catch (error) {
+					return commandFailure(
+						'failed',
+						toUserMessage(error, m.video_editor_source_import_failed())
+					);
+				}
+				return { ok: true as const, mediaIds, changed: true };
+			}
+		}),
+		defineEditorCommand({
 			id: 'media.record',
+			agent: false,
 			label: m.video_editor_record,
 			scope: 'global',
 			args: noArgs,
@@ -334,28 +387,42 @@ export function createShellCommands(shell: EditorShell) {
 			id: 'sequence.create',
 			label: m.video_editor_new_sequence,
 			scope: 'timeline',
-			args: noArgs,
-			run: () => {
-				shell.createSequence();
-				return ok();
+			description:
+				'Create an empty sequence and open it. Returns sequenceId; later batches edit the open sequence.',
+			exclusive: true,
+			args: z.object({ name: z.string().trim().min(1).max(200).optional() }),
+			run: (_ctx, args) => {
+				const sequenceId = shell.createSequence(args.name);
+				return { ok: true as const, sequenceId };
 			}
 		}),
 		defineEditorCommand({
 			id: 'sequence.duplicate',
 			label: m.video_editor_sequence_duplicate,
 			scope: 'timeline',
-			args: noArgs,
-			enabled: () =>
-				sequenceStore.activeSequence !== undefined || m.video_editor_command_reason_unavailable(),
-			run: () => {
-				shell.duplicateActiveSequence();
-				return ok();
+			description: 'Duplicate the open sequence (or sequenceId) and open the copy.',
+			exclusive: true,
+			args: z.object({
+				sequenceId: z.string().min(1).optional(),
+				name: z.string().trim().min(1).max(200).optional()
+			}),
+			enabled: (_ctx, args) =>
+				(args.sequenceId ?? sequenceStore.activeSequence?.id) !== undefined ||
+				m.video_editor_command_reason_unavailable(),
+			run: (_ctx, args) => {
+				const sequenceId = shell.duplicateSequence(args.sequenceId, args.name);
+				return sequenceId
+					? { ok: true as const, sequenceId }
+					: commandFailure('missing', m.video_editor_command_reason_unavailable());
 			}
 		}),
 		defineEditorCommand({
 			id: 'sequence.switch',
 			label: m.video_editor_sequence_open,
 			scope: 'timeline',
+			description:
+				'Show a sequence in the timeline; null shows the main sequence. Later batches edit it.',
+			exclusive: true,
 			// null opens the main sequence.
 			args: z.object({ sequenceId: z.string().min(1).nullable() }),
 			run: (_ctx, args) =>
@@ -367,6 +434,7 @@ export function createShellCommands(shell: EditorShell) {
 			id: 'sequence.rename',
 			label: m.common_rename,
 			scope: 'timeline',
+			description: 'Rename a sequence by id.',
 			args: z.object({ sequenceId: z.string().min(1), name: z.string().min(1) }),
 			run: (_ctx, args) =>
 				renameSequence(args.sequenceId, args.name)
@@ -377,6 +445,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'sequence.close',
+			agent: false,
 			label: m.video_editor_sequence_close,
 			scope: 'timeline',
 			args: z.object({ sequenceId: z.string().min(1) }),
@@ -390,6 +459,9 @@ export function createShellCommands(shell: EditorShell) {
 			id: 'sequence.open',
 			label: m.video_editor_sequence_open,
 			scope: 'timeline',
+			description:
+				'Open a nested sequence or composition by id as a timeline tab; later batches edit it. sequence.switch shows the main sequence.',
+			exclusive: true,
 			args: z.object({ compositionId: z.string().min(1) }),
 			run: (_ctx, args) => {
 				motion.openSequence(args.compositionId);
@@ -398,6 +470,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'speech.openPanel',
+			agent: false,
 			label: m.video_editor_speech_edit,
 			scope: 'global',
 			args: z.object({ itemIds: z.array(z.string().min(1)).min(1).optional() }),
@@ -412,6 +485,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'clip.freezeFrame',
+			exclusive: true,
 			label: labels.FREEZE_FRAME,
 			scope: 'timeline',
 			shortcuts: ['FREEZE_FRAME'],
@@ -428,6 +502,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'clip.splitScenes',
+			exclusive: true,
 			label: m.video_editor_scene_split,
 			scope: 'timeline',
 			args: itemArgs,
@@ -450,6 +525,7 @@ export function createShellCommands(shell: EditorShell) {
 				id,
 				label,
 				scope: 'timeline',
+				exclusive: true,
 				args: z.object({ itemIds: z.array(z.string().min(1)).min(1).optional() }),
 				enabled: (_ctx, args) => needsItem(args.itemIds?.[0]),
 				run: (_ctx, args) => {
@@ -471,6 +547,7 @@ export function createShellCommands(shell: EditorShell) {
 				id,
 				label,
 				scope: 'timeline',
+				exclusive: true,
 				args: itemArgs,
 				enabled: (_ctx, args) => needsItem(args.itemId),
 				run: (_ctx, args) => {
@@ -483,6 +560,7 @@ export function createShellCommands(shell: EditorShell) {
 		),
 		defineEditorCommand({
 			id: 'captions.import',
+			agent: false,
 			label: m.video_editor_import_captions,
 			scope: 'global',
 			args: noArgs,
@@ -493,6 +571,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'clip.extractSubtitles',
+			agent: false,
 			label: m.video_editor_extract_embedded_subtitles,
 			scope: 'timeline',
 			args: itemArgs,
@@ -505,6 +584,7 @@ export function createShellCommands(shell: EditorShell) {
 		}),
 		defineEditorCommand({
 			id: 'text.createVoice',
+			agent: false,
 			label: m.video_editor_text_create_voice,
 			scope: 'timeline',
 			args: z.object({ itemId: z.string().min(1), text: z.string().min(1) }),

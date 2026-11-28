@@ -4,7 +4,7 @@
  * unsupported-audio decision.
  */
 import { goto } from '$app/navigation';
-import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
+import type { MediaMetadata, ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { CloudVideoProjectRepository } from '../cloud/project-repository';
 import {
 	importCloudProjectAssetFile,
@@ -12,7 +12,7 @@ import {
 } from '../cloud/import-project-assets';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
-import { importFromPicker } from '../media/import.svelte';
+import { importCopiedFile, importFromPicker } from '../media/import.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import type { ProjectMediaDeleteResult } from '../media/project-media-delete';
 import { loadWorkspaceMediaFile } from '../media/workspace-source';
@@ -193,6 +193,46 @@ export class MediaImportController {
 			void this.importComposerVideo(this.env.projectId, workspaceId, source.slice(6));
 	}
 
+	/**
+	 * Adds a Workspace Media item to the open project's media, once: an item
+	 * imported before (tagged with its Workspace Media id) is reused. Cloud
+	 * projects store it as a project asset, local projects copy it into the
+	 * workspace folder. Resolves with the project media, or null when the
+	 * project changed meanwhile.
+	 */
+	async importWorkspaceMedia(
+		workspaceMediaId: string,
+		options: { workspaceId?: string; isCurrent?: () => boolean } = {}
+	): Promise<MediaMetadata | null> {
+		const targetId = this.env.projectId;
+		const workspaceId = options.workspaceId ?? this.env.workspaceId;
+		if (!workspaceId) throw new UserFacingError(m.video_editor_source_import_failed());
+		const isCurrent =
+			options.isCurrent ??
+			(() => this.env.projectId === targetId && editorSession.project?.id === targetId);
+		const sourceTag = `workspace-media:${workspaceMediaId}`;
+		const existing = mediaPool.mediaList.find((candidate) => candidate.tags?.includes(sourceTag));
+		if (existing) return existing;
+		const file = await loadWorkspaceMediaFile(workspaceId, workspaceMediaId);
+		if (!isCurrent()) return null;
+		if (this.env.cloudStorage) {
+			return importCloudProjectAssetFile({
+				projectId: targetId,
+				repository: this.#repository(workspaceId),
+				file,
+				isCurrent,
+				tags: [sourceTag],
+				onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
+			});
+		}
+		const mediaId = await importCopiedFile(file, {
+			projectId: targetId,
+			tags: [sourceTag],
+			onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
+		});
+		return mediaPool.get(mediaId) ?? null;
+	}
+
 	async importComposerVideo(
 		targetId: string,
 		workspaceId: string,
@@ -203,21 +243,7 @@ export class MediaImportController {
 		const isCurrent = () =>
 			this.env.projectId === targetId && editorSession.project?.id === targetId;
 		try {
-			const sourceTag = `workspace-media:${workspaceMediaId}`;
-			let media = mediaPool.mediaList.find((candidate) => candidate.tags?.includes(sourceTag));
-			if (!media) {
-				const file = await loadWorkspaceMediaFile(workspaceId, workspaceMediaId);
-				if (!isCurrent()) return;
-				media =
-					(await importCloudProjectAssetFile({
-						projectId: targetId,
-						repository: this.#repository(workspaceId),
-						file,
-						isCurrent,
-						tags: [sourceTag],
-						onUnsupportedAudio: this.dialogs.requestUnsupportedAudioDecision
-					})) ?? undefined;
-			}
+			const media = await this.importWorkspaceMedia(workspaceMediaId, { workspaceId, isCurrent });
 			if (!media || !isCurrent()) return;
 			const mediaId = media.id;
 			const itemId =

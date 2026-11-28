@@ -38,6 +38,7 @@ function toolCommand(
 ) {
 	return defineEditorCommand({
 		id,
+		agent: false,
 		label,
 		scope: 'timeline',
 		shortcuts: shortcut ? [shortcut] : undefined,
@@ -65,6 +66,7 @@ export const toolCommands = [
 	toolCommand('tool.trackPush', 'track-push', m.video_editor_tool_track_push),
 	defineEditorCommand({
 		id: 'tool.exit',
+		agent: false,
 		label: m.video_editor_tool_select,
 		scope: 'timeline',
 		keys: ['escape'],
@@ -80,6 +82,7 @@ export const toolCommands = [
 function viewToggle(id: string, label: () => string, toggle: () => boolean) {
 	return defineEditorCommand({
 		id,
+		agent: false,
 		label,
 		scope: 'timeline',
 		args: noArgs,
@@ -200,6 +203,7 @@ const setTrackCommand = defineEditorCommand({
 
 const trackHeightCommand = defineEditorCommand({
 	id: 'track.setHeight',
+	agent: false,
 	label: m.video_editor_track_height,
 	scope: 'timeline',
 	args: z.object({
@@ -217,6 +221,8 @@ const targetTrackCommand = defineEditorCommand({
 	id: 'track.target',
 	label: m.video_editor_track_target_action,
 	scope: 'timeline',
+	description:
+		'Toggle a track as the target for placing, pasting and source edits of its kind (video or audio).',
 	args: z.object({ trackId }),
 	run: (_ctx, args) => {
 		const track = findTrack(args.trackId);

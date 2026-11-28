@@ -106,6 +106,25 @@ export interface EditorCommand<
 	/** `true` when the command can run, otherwise a translated reason. */
 	enabled?: (ctx: EditorCommandContext, args: A) => true | string;
 	run: (ctx: EditorCommandContext, args: A) => Res | Promise<Res>;
+	/**
+	 * Whether agents (MCP `video_edit` and the Assistant) can run the command.
+	 * Ambient commands with an `args` schema are exposed unless they set
+	 * `false`; view, playback, dialog and file-picker commands opt out.
+	 * Surface and schema-less (keyboard gesture) commands are never exposed.
+	 */
+	agent?: boolean;
+	/** One sentence for agents: what the command changes and how its arguments apply. */
+	description?: string;
+	/**
+	 * The command must be the only action of an agent batch, because `run`
+	 * returns a Promise or switches the active sequence. It records its own history.
+	 */
+	exclusive?: boolean;
+	/**
+	 * Loads what `run` reads synchronously (transcripts, audio analysis) before
+	 * an agent batch starts. The batch passes the same parsed arguments to both.
+	 */
+	prepare?: (args: A) => Promise<void>;
 }
 
 /** A focused or hovered editor surface that owns the commands registered with it. */

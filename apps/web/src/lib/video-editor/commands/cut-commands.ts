@@ -175,6 +175,7 @@ const snapCutsCommand = defineEditorCommand({
 
 const toggleKeyframeSnapCommand = defineEditorCommand({
 	id: 'snapping.toggleKeyframeCuts',
+	agent: false,
 	label: m.video_editor_snap_cuts_command,
 	scope: 'timeline',
 	args: z.object({ enabled: z.boolean().optional() }),
@@ -261,6 +262,7 @@ async function pickCutListFile(): Promise<File | null> {
 
 const importCutListCommand = defineEditorCommand({
 	id: 'cutList.import',
+	exclusive: true,
 	label: m.video_editor_cut_list_import,
 	scope: 'timeline',
 	args: z.object({
@@ -329,6 +331,7 @@ function sourceRange(item: TimelineItem): CutRange {
 
 const exportCutListCommand = defineEditorCommand({
 	id: 'cutList.export',
+	agent: false,
 	label: m.video_editor_cut_list_export,
 	scope: 'timeline',
 	args: z.object({
@@ -362,6 +365,7 @@ function captureFrameNumber(): number {
 
 const saveFrameCommand = defineEditorCommand({
 	id: 'preview.saveFrame',
+	agent: false,
 	label: m.video_editor_save_frame,
 	scope: 'preview',
 	args: z.object({ format: z.enum(['png', 'jpeg']).default('png') }),
@@ -387,6 +391,7 @@ const saveFrameCommand = defineEditorCommand({
 
 const copyFrameCommand = defineEditorCommand({
 	id: 'preview.copyFrame',
+	agent: false,
 	label: m.video_editor_copy_frame,
 	scope: 'preview',
 	args: z.object({}),

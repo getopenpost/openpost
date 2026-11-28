@@ -101,7 +101,9 @@ it('generates, reopens and deletes a Cloud source transcript without a local fol
 			}
 		]);
 		const captions = await reopened.enqueue('clip', selection);
-		expect(timelineStore.itemById.get(captions.subtitleItemId)?.cues?.[0]?.text).toBe('Hello');
+		expect(timelineStore.itemById.get(captions.subtitleItemId ?? '')?.cues?.[0]?.text).toBe(
+			'Hello'
+		);
 		expect(commandHistory.canUndo).toBe(true);
 		expect(transcribe).toHaveBeenCalledTimes(1);
 		await reopened.deleteMediaTranscript(media.id);
@@ -165,7 +167,7 @@ it('isolates persisted transcripts by account and Workspace and keeps local fold
 			}
 		]);
 		const newCaption = await service.enqueue('clip', selection);
-		expect(timelineStore.itemById.get(newCaption.subtitleItemId)?.cues?.[0]?.text).toBe(
+		expect(timelineStore.itemById.get(newCaption.subtitleItemId ?? '')?.cues?.[0]?.text).toBe(
 			'New scope'
 		);
 		expect(transcribe).toHaveBeenCalledTimes(1);

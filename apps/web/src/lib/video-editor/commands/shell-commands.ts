@@ -13,6 +13,7 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { EditorShell } from '../shell/editor-shell.svelte';
 import { LAYOUT_PRESETS } from '../shell/panel-sizing';
 import { editorWorkspace } from '../workspaces/editor-workspace.svelte';
+import { speechPanel } from '../transcript/speech-workflow.svelte';
 import { shortcutCommandLabels as labels } from './shortcut-labels';
 import { commandFailure, defineEditorCommand } from './types';
 
@@ -396,17 +397,16 @@ export function createShellCommands(shell: EditorShell) {
 			}
 		}),
 		defineEditorCommand({
-			id: 'speech.cleanup',
-			label: m.recording_cleanup_action,
+			id: 'speech.openPanel',
+			label: m.video_editor_speech_edit,
 			scope: 'global',
-			args: z.object({
-				mode: z.enum(['recording', 'fillers', 'silence']).default('recording'),
-				itemIds: z.array(z.string().min(1)).optional()
-			}),
-			enabled: () =>
-				dialogs.speechCleanupItemIds.length > 0 || m.video_editor_command_reason_select_clip(),
+			args: z.object({ itemIds: z.array(z.string().min(1)).min(1).optional() }),
 			run: (_ctx, args) => {
-				dialogs.openSpeechCleanup(args.mode, args.itemIds ?? null);
+				if (args.itemIds) {
+					editorSelection.selectItems(args.itemIds);
+					speechPanel.scope = 'clip';
+				}
+				layout.showLeftPanel('speech');
 				return ok();
 			}
 		}),
@@ -436,18 +436,6 @@ export function createShellCommands(shell: EditorShell) {
 				const itemId = selectedItem(args.itemId);
 				if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
 				return tasks.splitScenes(itemId);
-			}
-		}),
-		defineEditorCommand({
-			id: 'clip.transcribe',
-			label: m.video_editor_captions_generate,
-			scope: 'timeline',
-			args: itemArgs,
-			enabled: (_ctx, args) => needsItem(args.itemId),
-			run: (_ctx, args) => {
-				const itemId = selectedItem(args.itemId);
-				if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
-				return tasks.transcribeWithDefaults(itemId);
 			}
 		}),
 		...(

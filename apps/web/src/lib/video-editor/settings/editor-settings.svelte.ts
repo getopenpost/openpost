@@ -1,4 +1,9 @@
 /* oxlint-disable anti-slop/no-runtime-typeof -- This module parses localStorage JSON at its I/O boundary and validates primitive JSON fields before domain use. */
+import {
+	CLEANUP_SENSITIVITIES,
+	type CleanupPauseMethod,
+	type CleanupSensitivity
+} from '../transcript/speech-cleanup';
 import type {
 	TranscriptionModel,
 	TranscriptionQuantization
@@ -66,6 +71,10 @@ export interface EditorSettingsValue {
 	defaultTranscriptionQuantization: TranscriptionQuantization;
 	captionSearchMode: CaptionSearchMode;
 	defaultCaptionStylePresetId: CaptionStylePresetId;
+	/** Speech cleanup: how eagerly fillers and pauses are suggested. */
+	speechCleanupSensitivity: CleanupSensitivity;
+	/** Speech cleanup: audio levels or the local speech model find pauses. */
+	speechCleanupMethod: CleanupPauseMethod;
 	leftSidebarCollapsed: boolean;
 	rightSidebarCollapsed: boolean;
 	leftSidebarFullColumn: boolean;
@@ -97,6 +106,8 @@ export const DEFAULT_EDITOR_SETTINGS: EditorSettingsValue = {
 	defaultTranscriptionQuantization: 'hybrid',
 	captionSearchMode: 'keyword',
 	defaultCaptionStylePresetId: DEFAULT_CAPTION_STYLE_PRESET_ID,
+	speechCleanupSensitivity: 'balanced',
+	speechCleanupMethod: 'signal',
 	leftSidebarCollapsed: false,
 	rightSidebarCollapsed: false,
 	leftSidebarFullColumn: true,
@@ -248,6 +259,13 @@ export function normalizeEditorSettings(value: JsonValue): EditorSettingsValue {
 			? record.captionSearchMode
 			: DEFAULT_EDITOR_SETTINGS.captionSearchMode,
 		defaultCaptionStylePresetId: normalizeCaptionStylePresetId(record.defaultCaptionStylePresetId),
+		speechCleanupSensitivity:
+			CLEANUP_SENSITIVITIES.find((value) => value === record.speechCleanupSensitivity) ??
+			DEFAULT_EDITOR_SETTINGS.speechCleanupSensitivity,
+		speechCleanupMethod:
+			record.speechCleanupMethod === 'speech'
+				? 'speech'
+				: DEFAULT_EDITOR_SETTINGS.speechCleanupMethod,
 		leftSidebarCollapsed: normalizeLayoutFlag(
 			record.leftSidebarCollapsed,
 			DEFAULT_EDITOR_SETTINGS.leftSidebarCollapsed
@@ -363,6 +381,12 @@ export function createEditorSettingsStore(storage: SettingsStorage | null = brow
 		},
 		get defaultCaptionStylePresetId(): CaptionStylePresetId {
 			return state.defaultCaptionStylePresetId;
+		},
+		get speechCleanupSensitivity(): CleanupSensitivity {
+			return state.speechCleanupSensitivity;
+		},
+		get speechCleanupMethod(): CleanupPauseMethod {
+			return state.speechCleanupMethod;
 		},
 		get leftSidebarCollapsed(): boolean {
 			return state.leftSidebarCollapsed;

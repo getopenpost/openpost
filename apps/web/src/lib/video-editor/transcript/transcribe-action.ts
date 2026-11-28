@@ -15,9 +15,12 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { editorSettings } from '../settings/editor-settings.svelte';
 import {
 	captionStylePresetById,
+	defaultCaptionCueLayout,
+	defaultCaptionStylePresetFor,
 	resolveCaptionStylePatch
 } from '../typography/caption-style-presets';
 import { buildCuesFromWords, type TranscriptWord } from './cues';
+import { wordsInSourceWindow } from './source-transcript-model';
 import { buildCueText, getCueFormatFlags, parseSubtitleCueText } from './subtitle-cue-format';
 import { BrowserTranscriber } from './engine/transcriber';
 import type { TranscribeOptions } from '@openpost/editor-shared/transcript';
@@ -117,6 +120,12 @@ export async function transcribeSource(
 	);
 }
 
+/** How many words a caption line and cue hold; unset values use the cue builder defaults. */
+export interface CaptionCueLayout {
+	wordsPerLine?: number;
+	maxLines?: number;
+}
+
 /**
  * Caption cues for a clip from words timed relative to its transcription window. Cue frames
  * are clip-local and follow the clip's speed and direction.
@@ -124,7 +133,8 @@ export async function transcribeSource(
 export function transcriptCaptionCues(
 	source: TimelineItem,
 	words: readonly TranscriptWord[],
-	timelineFps = timelineStore.fps
+	timelineFps = timelineStore.fps,
+	layout: CaptionCueLayout = {}
 ): SubtitleCue[] {
 	const speed = source.speed && source.speed > 0 ? source.speed : 1;
 	const { sourceStartSeconds, sourceEndSeconds } = transcriptionSourceWindow(source, timelineFps);
@@ -137,7 +147,11 @@ export function transcriptCaptionCues(
 				}))
 				.toSorted((left, right) => left.startSeconds - right.startSeconds)
 		: [...words];
-	return buildCuesFromWords(cueWords, { fps: timelineFps / speed });
+	return buildCuesFromWords(cueWords, {
+		fps: timelineFps / speed,
+		maxWordsPerLine: layout.wordsPerLine,
+		maxLines: layout.maxLines
+	});
 }
 
 /** Rebuilt cues keep the bold, italic, underline and alignment of the cue they overlap most. */
@@ -189,21 +203,15 @@ export function resyncTranscriptCaptions(
 		const source = timelineStore.itemById.get(captionSource.clipId);
 		if (!source) return [];
 		const { sourceStartSeconds, sourceEndSeconds } = transcriptionSourceWindow(source);
-		const words = mediaWords
-			.filter(
-				(word) => word.endSeconds > sourceStartSeconds && word.startSeconds < sourceEndSeconds
-			)
-			.map((word) => ({
-				...word,
-				startSeconds: Math.max(0, word.startSeconds - sourceStartSeconds),
-				endSeconds: Math.min(sourceEndSeconds, word.endSeconds) - sourceStartSeconds
-			}))
-			.filter((word) => word.endSeconds > word.startSeconds);
+		const words = wordsInSourceWindow(mediaWords, sourceStartSeconds, sourceEndSeconds);
 		return [
 			{
 				id: caption.id,
 				patch: {
-					cues: carryCueFormatting(caption.cues ?? [], transcriptCaptionCues(source, words))
+					cues: carryCueFormatting(
+						caption.cues ?? [],
+						transcriptCaptionCues(source, words, timelineStore.fps, captionSource)
+					)
 				}
 			}
 		];
@@ -234,11 +242,18 @@ export function addGeneratedSubtitleItem(
 		}
 		const speed = source.speed && source.speed > 0 ? source.speed : 1;
 		const { sourceStartSeconds, sourceEndSeconds } = transcriptionSourceWindow(source);
-		const cues = transcriptCaptionCues(source, words);
-		if (cues.length === 0) throw new Error('Transcription produced no words');
 		const matches = timelineStore.items.filter(
 			(item) => item.captionSource?.type === 'transcript' && item.captionSource.clipId === source.id
 		);
+		const resolvedCanvas =
+			canvas.width > 0 && canvas.height > 0 ? canvas : { width: 1920, height: 1080 };
+		const previousSource = matches[0]?.captionSource;
+		const layout: CaptionCueLayout =
+			previousSource?.type === 'transcript'
+				? { wordsPerLine: previousSource.wordsPerLine, maxLines: previousSource.maxLines }
+				: defaultCaptionCueLayout(resolvedCanvas.width, resolvedCanvas.height);
+		const cues = transcriptCaptionCues(source, words, timelineStore.fps, layout);
+		if (cues.length === 0) throw new Error('Transcription produced no words');
 		if (matches.some((item) => isTrackEffectivelyLocked(item.trackId, timelineStore.tracks))) {
 			throw new UserFacingError(m.video_editor_transcribe_unlock_existing());
 		}
@@ -253,7 +268,7 @@ export function addGeneratedSubtitleItem(
 			throw new UserFacingError(m.video_editor_transcribe_unlock_track());
 		}
 		const id = existing?.id ?? crypto.randomUUID();
-		const label = m.video_editor_transcribe();
+		const label = m.video_editor_speech_captions();
 		const targetTrack = ensureOpenTrackForRange({
 			kind: 'video',
 			itemType: 'subtitle',
@@ -263,12 +278,16 @@ export function addGeneratedSubtitleItem(
 			preferredTrackId: existing?.trackId,
 			ignoredItemIds: new Set(matches.map((item) => item.id))
 		});
-		const resolvedCanvas =
-			canvas.width > 0 && canvas.height > 0 ? canvas : { width: 1920, height: 1080 };
 		const style = existing
 			? {}
 			: resolveCaptionStylePatch(
-					captionStylePresetById(editorSettings.defaultCaptionStylePresetId),
+					captionStylePresetById(
+						defaultCaptionStylePresetFor(
+							resolvedCanvas.width,
+							resolvedCanvas.height,
+							editorSettings.defaultCaptionStylePresetId
+						)
+					),
 					resolvedCanvas.width,
 					resolvedCanvas.height
 				);
@@ -288,7 +307,9 @@ export function addGeneratedSubtitleItem(
 				sourceStartSeconds,
 				sourceEndSeconds,
 				playbackSpeed: speed,
-				isReversed: source.isReversed === true
+				isReversed: source.isReversed === true,
+				...(layout.wordsPerLine !== undefined && { wordsPerLine: layout.wordsPerLine }),
+				...(layout.maxLines !== undefined && { maxLines: layout.maxLines })
 			},
 			cues
 		} satisfies TimelineItem;

@@ -28,6 +28,7 @@
 	import BringToFrontIcon from '@lucide/svelte/icons/bring-to-front';
 	import BrushIcon from '@lucide/svelte/icons/brush';
 	import CaptionsIcon from '@lucide/svelte/icons/captions';
+	import AudioLinesIcon from '@lucide/svelte/icons/audio-lines';
 	import CircleIcon from '@lucide/svelte/icons/circle';
 	import CircleDashedIcon from '@lucide/svelte/icons/circle-dashed';
 	import ClapperboardIcon from '@lucide/svelte/icons/clapperboard';
@@ -110,6 +111,7 @@
 			'editor-animation': FilmIcon,
 			'editor-backgrounds': PanelsTopLeftIcon,
 			'editor-captions': CaptionsIcon,
+			'editor-speech': AudioLinesIcon,
 			'editor-cut': ScissorsIcon,
 			'editor-effects': WandSparklesIcon,
 			'editor-media': ImagesIcon,

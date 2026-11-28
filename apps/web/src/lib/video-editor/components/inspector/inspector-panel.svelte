@@ -10,7 +10,6 @@
 	import { m } from '$lib/paraglide/messages';
 	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
 	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { transcriptionService } from '$lib/video-editor/transcript/transcription-service.svelte';
 	import {
@@ -31,7 +30,7 @@
 	import CompositionControlOverrides from '../composition-control-overrides.svelte';
 	import CornerPinPropertiesPanel from '../corner-pin-properties-panel.svelte';
 	import LottiePropertiesPanel from '../lottie-properties-panel.svelte';
-	import SubtitlePropertiesPanel from '../subtitle-properties-panel.svelte';
+	import CaptionStyleControls from '../speech/caption-style-controls.svelte';
 	import TimerProperties from '../timer-properties.svelte';
 	import AnimatedImagePlaybackSection from '../animated-image-playback-section.svelte';
 	import AnchorSection from './anchor-section.svelte';
@@ -64,7 +63,6 @@
 		status,
 		transitionProperties,
 		animate,
-		transcript,
 		class: className = ''
 	}: {
 		itemId: string | null;
@@ -83,8 +81,6 @@
 		transitionProperties?: Snippet;
 		/** Animate tab content for the selection. */
 		animate?: Snippet;
-		/** Legacy Transcript tab for media clips; the Speech panel replaces it. */
-		transcript?: Snippet;
 		class?: string;
 	} = $props();
 
@@ -141,8 +137,6 @@
 		if (!primary) return [];
 		const next: InspectorTab[] = ['edit'];
 		if (animate && MOTION_TYPES.has(primary.type)) next.push('animate');
-		if (transcript && (primary.type === 'video' || primary.type === 'audio'))
-			next.push('transcript');
 		return next;
 	});
 	const activeTab = $derived(tabs.includes(inspectorView.tab) ? inspectorView.tab : 'edit');
@@ -236,14 +230,7 @@
 			<CompositionControlOverrides item={primary} {defaultOpen} {onedit} />
 		{:else if section.id === 'captions'}
 			<Section id="inspector.captions" label={m.video_editor_caption_style()} {defaultOpen}>
-				<div class="px-2.5">
-					<SubtitlePropertiesPanel
-						item={primary}
-						canvasWidth={sequenceStore.activeWidth}
-						canvasHeight={sequenceStore.activeHeight}
-						{onedit}
-					/>
-				</div>
+				<CaptionStyleControls layers={[primary]} variant="inspector" {onedit} />
 			</Section>
 		{/if}
 	{/if}
@@ -276,8 +263,6 @@
 			<div class="p-2">{@render transitionProperties()}</div>
 		{:else if primary && activeTab === 'animate' && animate}
 			<div class="p-2">{@render animate()}</div>
-		{:else if primary && activeTab === 'transcript' && transcript}
-			<div class="p-2">{@render transcript()}</div>
 		{:else if primary}
 			<div class="flex flex-col pb-4" role="group" aria-label={m.video_editor_clip_properties()}>
 				{#if selected.length > 1}

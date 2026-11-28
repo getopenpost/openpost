@@ -16,8 +16,6 @@
 		switch (tab) {
 			case 'animate':
 				return m.video_editor_inspector_animate();
-			case 'transcript':
-				return m.video_editor_transcript();
 			default:
 				return m.video_editor_inspector_edit();
 		}

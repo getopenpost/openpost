@@ -324,7 +324,12 @@
 				{#if canManageCaptions}
 					<ContextMenu.Item
 						disabled={transcriptionPendingSet.has(primaryItem.id)}
-						onclick={() => run('clip.transcribe', { itemId: primaryItem.id })}
+						onclick={() =>
+							run('speech.transcribe', {
+								itemIds: [primaryItem.id],
+								captions: true,
+								force: hasTranscriptCaptions
+							})}
 					>
 						{transcriptionPendingSet.has(primaryItem.id)
 							? m.video_editor_captions_updating()
@@ -370,15 +375,8 @@
 				{m.video_editor_detach_audio()}
 			</ContextMenu.Item>
 		{/if}
-		<ContextMenu.Item
-			onclick={() => run('speech.cleanup', { mode: 'fillers', itemIds: mediaItemIds })}
-		>
-			{m.video_editor_cleanup_fillers_short()}
-		</ContextMenu.Item>
-		<ContextMenu.Item
-			onclick={() => run('speech.cleanup', { mode: 'silence', itemIds: mediaItemIds })}
-		>
-			{m.video_editor_cleanup_silence_short()}
+		<ContextMenu.Item onclick={() => run('speech.openPanel', { itemIds: mediaItemIds })}>
+			{m.video_editor_speech_edit()}
 		</ContextMenu.Item>
 		{#if isMusicClip && mediaItemsEditable}
 			<ContextMenu.Sub>

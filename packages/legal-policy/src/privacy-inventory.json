@@ -850,7 +850,7 @@
       "owner": "OpenPost Video Editor",
       "identifier_kind": "exact",
       "identifier": "openpost-video-editor-playback",
-      "purpose": "Keeps the Video Editor preview zoom, monitor volume, and mute settings.",
+      "purpose": "Keeps the Video Editor preview zoom, monitor volume, mute and safe-area overlay settings.",
       "scope": "Application origin and current browser profile.",
       "duration": "Until the settings are replaced or site data is cleared.",
       "necessity": "functional",

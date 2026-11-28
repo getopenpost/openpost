@@ -24,6 +24,7 @@
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { timelineCommands } from '$lib/video-editor/commands/timeline-commands';
 	import { cutCommands } from '$lib/video-editor/commands/cut-commands';
+	import { speechCommands } from '$lib/video-editor/commands/speech-commands';
 	import { inspectorCommands } from '$lib/video-editor/commands/inspector-commands';
 	import { createShellCommands } from '$lib/video-editor/commands/shell-commands';
 	import { EditorShell, setEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
@@ -142,6 +143,7 @@
 				...createShellCommands(shell),
 				...timelineCommands,
 				...cutCommands,
+				...speechCommands,
 				...inspectorCommands
 			])
 		);

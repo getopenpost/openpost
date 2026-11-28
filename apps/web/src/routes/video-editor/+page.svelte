@@ -1,650 +1,499 @@
 <script lang="ts">
 	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
 	import { appBranding } from '$lib/app-branding.svelte';
-	import { projectPresetName } from '$lib/video-editor/project/preset-label';
 	import { goto } from '$app/navigation';
+	import { resolveAppPath } from '$lib/app-path';
 	import EditorStart from '$lib/components/editor-start.svelte';
-	import EditorFormatButton from '$lib/components/editor-format-button.svelte';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
-	import {
-		DEFAULT_PROJECT_CREATION_SETTINGS,
-		PROJECT_PRESETS
-	} from '$lib/video-editor/project/project-presets';
+	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import PageLoading from '$lib/components/page-loading.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { m } from '$lib/paraglide/messages';
 	import { showToast } from '$lib/toast';
-	import ProjectBrowser from '$lib/video-editor/components/project-browser.svelte';
-	import CloudProjectBrowser from '$lib/video-editor/components/cloud-project-browser.svelte';
-	import WorkspaceIndicator from '$lib/video-editor/components/workspace-indicator.svelte';
-	import WorkspaceGatePanel from '$lib/video-editor/components/workspace-gate-panel.svelte';
-	import { createWorkspaceGate } from '$lib/video-editor/gate/workspace-gate.svelte';
-	import { saveProjectBundle } from '$lib/video-editor/project-bundle/bundle-export';
-	import { importProjectBundle } from '$lib/video-editor/project-bundle/bundle-import';
+	import { ThemeIcon } from '$lib/themes/icons';
+	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import type { BundleProgress } from '@openpost/editor-shared/project-bundle';
-	import {
-		downloadProjectSnapshot,
-		importProjectSnapshotFile
-	} from '$lib/video-editor/project-bundle/snapshot-service';
-	import { duplicateProjectWithMedia } from '$lib/video-editor/project/project-operations';
-	import type { ProjectDetailsUpdate } from '$lib/video-editor/project/project-details';
-	import type { ProjectCreationSettings } from '$lib/video-editor/project/project-presets';
-	import { permanentlyDeleteProject } from '$lib/video-editor/project/project-trash';
-	import type { Project } from '$lib/video-editor/project/types';
-	import {
-		CloudVideoProjectRepository,
-		type CloudVideoProjectSummary
-	} from '$lib/video-editor/cloud/project-repository';
+	import { onPermissionLost } from '@openpost/editor-shared/workspace';
+	import { onMount, untrack } from 'svelte';
+	import NewVideoDialog from '$lib/video-editor/components/new-video-dialog.svelte';
+	import ProjectList, {
+		type ProjectListActions
+	} from '$lib/video-editor/components/project-list.svelte';
+	import ProjectTrashDialog, {
+		type TrashedProject
+	} from '$lib/video-editor/components/project-trash-dialog.svelte';
+	import type { ProjectSettingsTarget } from '$lib/video-editor/components/project-settings-dialog.svelte';
+	import WorkspaceGatePanel from '$lib/video-editor/components/workspace-gate-panel.svelte';
+	import WorkspaceIndicator from '$lib/video-editor/components/workspace-indicator.svelte';
+	import { createWorkspaceGate } from '$lib/video-editor/gate/workspace-gate.svelte';
+	import { importProjectBundle } from '$lib/video-editor/project-bundle/bundle-import';
+	import { importProjectSnapshotFile } from '$lib/video-editor/project-bundle/snapshot-service';
 	import { importLocalProjectToCloud } from '$lib/video-editor/cloud/import-local-project';
-	import { saveCloudProjectBundle } from '$lib/video-editor/cloud/export-project-bundle';
+	import type { CloudVideoProjectSummary } from '$lib/video-editor/cloud/project-repository';
 	import {
 		isCloudProjectAvailableOffline,
 		keepCloudProjectAvailableOffline,
 		removeCloudProjectOfflineCopy
 	} from '$lib/video-editor/cloud/offline-project-cache';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { projectPresetName } from '$lib/video-editor/project/preset-label';
+	import {
+		cloudProjectRepository,
+		duplicateProject,
+		exportProjectFile,
+		renameStoredProject,
+		restoreStoredProject,
+		trashStoredProject,
+		type StoredProjectRef
+	} from '$lib/video-editor/project/project-operations';
+	import {
+		projectEntryKey,
+		type ProjectListEntry,
+		type ProjectStorage
+	} from '$lib/video-editor/project/project-list';
+	import {
+		formatProjectAspectRatio,
+		PROJECT_PRESETS,
+		type ProjectCreationSettings
+	} from '$lib/video-editor/project/project-presets';
+	import { permanentlyDeleteProject } from '$lib/video-editor/project/project-trash';
 	import { createWorkspaceProjectCatalog } from '$lib/video-editor/project/workspace-project-catalog.svelte';
-	import { onPermissionLost } from '@openpost/editor-shared/workspace';
-	import { createProject, updateProject } from '$lib/video-editor/workspace-fs/projects';
 	import {
 		DEFAULT_TRASH_TTL_MS,
 		listTrashedProjects,
-		restoreProject,
-		softDeleteProject,
 		sweepTrashOlderThan,
 		type TrashedProjectEntry
 	} from '$lib/video-editor/workspace-fs/trash';
-	import { onMount, untrack } from 'svelte';
+
+	type OperationKind =
+		| 'duplicate'
+		| 'export'
+		| 'import'
+		| 'offline'
+		| 'move'
+		| 'rename'
+		| 'trash'
+		| 'restore'
+		| 'purge';
+
+	interface CloudDetails {
+		width: number;
+		height: number;
+		fps: number;
+		duration: number;
+		/** The summary revision these details were read from. */
+		revision: string;
+	}
 
 	const gate = createWorkspaceGate();
 	const projectCatalog = createWorkspaceProjectCatalog(gate);
-	let trashedProjects = $state.raw<TrashedProjectEntry[]>([]);
-	let trashError = $state('');
-	let trashBusyId = $state<string | null>(null);
-	let emptyingTrash = $state(false);
-	let creating = $state(false);
-	let importing = $state(false);
-	let duplicatingId = $state<string | null>(null);
-	let exportingId = $state<string | null>(null);
-	let exportingKind = $state<'json' | 'bundle' | null>(null);
+	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
+
+	/** The one running project operation; every other one waits for it. */
+	let operation = $state<{ kind: OperationKind; key: string } | null>(null);
 	let bundleProgress = $state<BundleProgress | null>(null);
-	let bundleOperation = $state<'import' | 'export' | null>(null);
 	let bundleController = $state<AbortController | null>(null);
-	let bundleCanceling = $state(false);
-	let trashLoadGeneration = 0;
-	let storageMode = $state<'cloud' | 'local'>('cloud');
-	let storageModeChosen = $state(false);
-	let cloudProjects = $state<CloudVideoProjectSummary[]>([]);
-	let cloudTrashedProjects = $state<CloudVideoProjectSummary[]>([]);
+
+	let localTrash = $state.raw<TrashedProjectEntry[]>([]);
+	let cloudProjects = $state.raw<CloudVideoProjectSummary[]>([]);
+	let cloudTrash = $state.raw<CloudVideoProjectSummary[]>([]);
+	let cloudOfflineIds = $state.raw<string[]>([]);
+	let cloudDetails = $state.raw<Record<string, CloudDetails>>({});
 	let cloudLoading = $state(false);
 	let cloudError = $state('');
-	let cloudCreating = $state(false);
-	let cloudImportingId = $state<string | null>(null);
-	let cloudExportingId = $state<string | null>(null);
-	let cloudOfflineProjectIds = $state<string[]>([]);
-	let cloudOfflineBusyId = $state<string | null>(null);
-	let cloudLoadGeneration = 0;
-	let cloudWorkspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
-	let cloudRepository = $derived(
-		cloudWorkspaceId ? new CloudVideoProjectRepository<Project>(cloudWorkspaceId) : null
+	let cloudGeneration = 0;
+	let trashGeneration = 0;
+
+	let newVideoOpen = $state(false);
+	let newVideoFormat = $state<ProjectCreationSettings | 'custom' | null>(null);
+	let settingsOpen = $state(false);
+	let settingsTarget = $state<ProjectSettingsTarget | null>(null);
+	let trashOpen = $state(false);
+	let importInput = $state<HTMLInputElement | null>(null);
+
+	const entries = $derived<ProjectListEntry[]>([
+		...projectCatalog.projects.map((project) => ({
+			id: project.id,
+			storage: 'local' as const,
+			name: project.name,
+			updatedAt: project.updatedAt,
+			width: project.metadata.width,
+			height: project.metadata.height,
+			fps: project.metadata.fps,
+			duration: project.duration,
+			thumbnailUrl: projectCatalog.thumbnailUrls[project.id]
+		})),
+		...cloudProjects.map((project) => ({
+			id: project.id,
+			storage: 'cloud' as const,
+			name: project.name,
+			updatedAt: Date.parse(project.updatedAt) || 0,
+			offline: cloudOfflineIds.includes(project.id),
+			syncStatus: project.syncStatus,
+			...cloudDetails[project.id]
+		}))
+	]);
+	const trashEntries = $derived<TrashedProject[]>(
+		[
+			...localTrash.map((entry) => ({
+				id: entry.id,
+				storage: 'local' as const,
+				name: entry.marker.originalName,
+				deletedAt: entry.marker.deletedAt
+			})),
+			...cloudTrash.map((project) => ({
+				id: project.id,
+				storage: 'cloud' as const,
+				name: project.name,
+				deletedAt: Date.parse(project.trashedAt) || 0
+			}))
+		].sort((left, right) => right.deletedAt - left.deletedAt)
+	);
+	const loading = $derived(
+		entries.length === 0 &&
+			(projectCatalog.loading || cloudLoading || (!workspaceId && gate.state === 'initializing'))
+	);
+	/** Local projects stay hidden until the folder is connected; say so when it matters. */
+	const showGate = $derived(
+		gate.state === 'reconnect' ||
+			(!workspaceId && (gate.state === 'pick' || gate.state === 'unavailable'))
 	);
 
+	function ref(entry: Pick<ProjectListEntry, 'id' | 'storage'>): StoredProjectRef {
+		return { projectId: entry.id, storage: entry.storage, workspaceId };
+	}
+
+	async function refresh(storage: ProjectStorage | 'all' = 'all'): Promise<void> {
+		await Promise.all([
+			storage !== 'cloud' ? Promise.all([projectCatalog.refresh(), loadLocalTrash()]) : null,
+			storage !== 'local' ? loadCloudProjects() : null
+		]);
+	}
+
 	async function loadCloudProjects(): Promise<void> {
-		const generation = ++cloudLoadGeneration;
-		const repository = cloudRepository;
-		if (!repository) {
+		const generation = ++cloudGeneration;
+		const id = workspaceId;
+		if (!id) {
 			cloudProjects = [];
-			cloudTrashedProjects = [];
+			cloudTrash = [];
 			return;
 		}
 		cloudLoading = true;
 		cloudError = '';
 		try {
-			const projects = await repository.listSummaries(true);
-			if (generation !== cloudLoadGeneration) return;
-			cloudProjects = projects.filter(
-				(project) => !project.trashedAt && project.schemaFamily !== 'quick-cut'
+			const projects = (await cloudProjectRepository(id).listSummaries(true)).filter(
+				(project) => project.schemaFamily !== 'quick-cut'
 			);
-			cloudTrashedProjects = projects.filter(
-				(project) => project.trashedAt && project.schemaFamily !== 'quick-cut'
-			);
-			cloudLoading = false;
-			void loadCloudOfflineProjectIds(generation, cloudWorkspaceId, cloudProjects);
-		} catch {
-			if (generation !== cloudLoadGeneration) return;
-			cloudError = m.video_editor_cloud_projects_load_failed();
+			if (generation !== cloudGeneration) return;
+			cloudProjects = projects.filter((project) => !project.trashedAt);
+			cloudTrash = projects.filter((project) => project.trashedAt);
+			void loadCloudExtras(generation, id, cloudProjects);
+		} catch (error) {
+			if (generation === cloudGeneration) {
+				cloudError = toUserMessage(error, m.video_editor_cloud_projects_load_failed());
+			}
 		} finally {
-			if (generation === cloudLoadGeneration) cloudLoading = false;
+			if (generation === cloudGeneration) cloudLoading = false;
 		}
 	}
 
-	async function loadCloudOfflineProjectIds(
+	/** Offline state and canvas details are enhancements; the list stays usable without them. */
+	async function loadCloudExtras(
 		generation: number,
-		workspaceId: string,
+		id: string,
 		projects: CloudVideoProjectSummary[]
 	): Promise<void> {
-		try {
-			const ids = (
-				await Promise.all(
-					projects.map(async (project) =>
-						(await isCloudProjectAvailableOffline(workspaceId, project.id)) ? project.id : null
-					)
-				)
-			).filter((id): id is string => id !== null);
-			if (generation === cloudLoadGeneration && workspaceId === cloudWorkspaceId) {
-				cloudOfflineProjectIds = ids;
-			}
-		} catch {
-			// Offline state is an enhancement. Cloud project loading remains usable if storage is blocked.
+		const current = (): boolean => generation === cloudGeneration && id === workspaceId;
+		void Promise.all(
+			projects.map(async (project) =>
+				(await isCloudProjectAvailableOffline(id, project.id).catch(() => false))
+					? project.id
+					: null
+			)
+		).then((ids) => {
+			if (current()) cloudOfflineIds = ids.filter((value) => value !== null);
+		});
+		const repository = cloudProjectRepository(id);
+		const missing = projects.filter(
+			(project) => cloudDetails[project.id]?.revision !== project.updatedAt
+		);
+		for (let index = 0; index < missing.length; index += 4) {
+			const batch = await Promise.all(
+				missing.slice(index, index + 4).map(async (project) => {
+					try {
+						const { document } = await repository.get(project.id);
+						return [
+							project.id,
+							{
+								width: document.metadata.width,
+								height: document.metadata.height,
+								fps: document.metadata.fps,
+								duration: document.duration,
+								revision: project.updatedAt
+							}
+						] as const;
+					} catch {
+						return null;
+					}
+				})
+			);
+			if (!current()) return;
+			cloudDetails = {
+				...cloudDetails,
+				...Object.fromEntries(batch.filter((entry) => entry !== null))
+			};
 		}
 	}
 
-	$effect(() => {
-		void cloudWorkspaceId;
-		if (!cloudWorkspaceId) storageMode = 'local';
-		else {
-			if (!storageModeChosen) storageMode = 'cloud';
-			untrack(() => void loadCloudProjects());
-		}
-	});
-
-	async function createCloudProject(
-		name: string,
-		settings: ProjectCreationSettings
-	): Promise<void> {
-		const repository = cloudRepository;
-		if (!repository || cloudCreating) return;
-		cloudCreating = true;
-		try {
-			const { createBlankProject } = await import('$lib/video-editor/project/defaults');
-			const project = createBlankProject(name, settings);
-			const created = await repository.create(project.name, project);
-			await goto(`/video-editor/${created.id}?storage=cloud`);
-		} catch (error) {
-			showToast(toUserMessage(error, m.video_editor_cloud_create_failed()), 'error');
-		} finally {
-			cloudCreating = false;
-		}
-	}
-
-	async function startProject(
-		settings: ProjectCreationSettings = DEFAULT_PROJECT_CREATION_SETTINGS
-	): Promise<void> {
-		if (creating || cloudCreating || gate.busy || importing || bundleOperation) return;
-		if (storageMode === 'cloud' && cloudRepository) {
-			await createCloudProject(m.video_editor_project_untitled(), settings);
-			return;
-		}
-		if (gate.state === 'pick') await gate.pickFolder();
-		else if (gate.state === 'reconnect') await gate.reconnect();
+	async function loadLocalTrash(sweepExpired = false): Promise<void> {
 		if (gate.state !== 'ready') return;
-		await handleCreateProject(m.video_editor_project_untitled(), settings);
-	}
-
-	async function openCloudProject(project: Pick<CloudVideoProjectSummary, 'id'>): Promise<void> {
-		await goto(`/video-editor/${project.id}?storage=cloud`);
-	}
-
-	async function importLocalProject(project: Project): Promise<void> {
-		const repository = cloudRepository;
-		if (!repository || cloudImportingId) return;
-		cloudImportingId = project.id;
-		try {
-			const imported = await importLocalProjectToCloud(project, repository);
-			await loadCloudProjects();
-			await openCloudProject(imported);
-		} catch (error) {
-			showToast(toUserMessage(error, m.video_editor_cloud_import_failed()), 'error');
-		} finally {
-			cloudImportingId = null;
-		}
-	}
-
-	async function trashCloudProject(project: CloudVideoProjectSummary): Promise<void> {
-		const repository = cloudRepository;
-		if (!repository) return;
-		try {
-			await repository.trash(project.id);
-			await removeCloudProjectOfflineCopy(repository.workspaceId, project.id);
-			await loadCloudProjects();
-			showToast(m.editors_delete_cloud_video_success(), 'success');
-		} catch {
-			showToast(m.editors_delete_cloud_video_failed(), 'error');
-		}
-	}
-
-	async function toggleCloudProjectOffline(project: CloudVideoProjectSummary): Promise<void> {
-		const repository = cloudRepository;
-		if (!repository || cloudOfflineBusyId) return;
-		cloudOfflineBusyId = project.id;
-		try {
-			if (cloudOfflineProjectIds.includes(project.id)) {
-				await removeCloudProjectOfflineCopy(repository.workspaceId, project.id);
-				cloudOfflineProjectIds = cloudOfflineProjectIds.filter((id) => id !== project.id);
-			} else {
-				await keepCloudProjectAvailableOffline(repository, project.id);
-				cloudOfflineProjectIds = [...cloudOfflineProjectIds, project.id];
-			}
-		} catch (error) {
-			showToast(toUserMessage(error, m.video_editor_offline_failed()), 'error');
-		} finally {
-			cloudOfflineBusyId = null;
-		}
-	}
-
-	async function restoreCloudProject(project: CloudVideoProjectSummary): Promise<void> {
-		const repository = cloudRepository;
-		if (!repository) return;
-		try {
-			await repository.restore(project.id);
-			await loadCloudProjects();
-			showToast(m.video_editor_project_restored({ name: project.name }), 'success');
-		} catch (error) {
-			showToast(toUserMessage(error, m.video_editor_project_restore_failed()), 'error');
-		}
-	}
-
-	async function loadTrash(sweepExpired = false): Promise<void> {
-		if (gate.state !== 'ready') return;
-		const generation = ++trashLoadGeneration;
-		trashError = '';
+		const generation = ++trashGeneration;
 		try {
 			if (sweepExpired) {
 				await sweepTrashOlderThan(DEFAULT_TRASH_TTL_MS, async (id) => {
 					await permanentlyDeleteProject(id);
 				});
 			}
-			const nextTrashedProjects = await listTrashedProjects();
-			if (generation === trashLoadGeneration) trashedProjects = nextTrashedProjects;
-		} catch (error) {
-			if (generation === trashLoadGeneration) {
-				trashError = toUserMessage(error, m.video_editor_trash_load_failed());
-			}
+			const next = await listTrashedProjects();
+			if (generation === trashGeneration) localTrash = next;
+		} catch {
+			// Trash is secondary; the project list stays usable when its markers cannot be read.
+			if (generation === trashGeneration) localTrash = [];
 		}
 	}
 
-	async function loadProjects(sweepExpired = false): Promise<void> {
-		await Promise.all([projectCatalog.refresh(), loadTrash(sweepExpired)]);
-	}
+	$effect(() => {
+		void workspaceId;
+		untrack(() => void loadCloudProjects());
+	});
 
 	$effect(() => {
 		const state = gate.state;
 		void gate.workspaceRevision;
-		if (state === 'ready') {
-			untrack(() => void loadTrash(true));
-		} else {
-			trashLoadGeneration += 1;
-			trashedProjects = [];
-			trashError = '';
+		if (state === 'ready') untrack(() => void loadLocalTrash(true));
+		else {
+			trashGeneration += 1;
+			localTrash = [];
 		}
 	});
 
-	onMount(() => {
-		const stopPermissionListener = onPermissionLost(() => {
+	onMount(() =>
+		onPermissionLost(() => {
 			showToast(m.video_editor_gate_permission_lost());
-		});
-		return () => {
-			trashLoadGeneration += 1;
-			stopPermissionListener();
-		};
-	});
+		})
+	);
 
-	async function openProject(project: Project): Promise<void> {
-		await goto(`/video-editor/${project.id}`);
-	}
-
-	async function handleCreateProject(
-		name: string,
-		settings: ProjectCreationSettings
-	): Promise<boolean> {
-		if (creating || importing || exportingId || bundleOperation) return false;
-		creating = true;
+	/** Run one project operation at a time and report failures in the user's words. */
+	async function run(
+		kind: OperationKind,
+		key: string,
+		fallback: string,
+		work: () => Promise<void>
+	): Promise<void> {
+		if (operation) return;
+		operation = { kind, key };
 		try {
-			const { createBlankProject } = await import('$lib/video-editor/project/defaults');
-			const project = createBlankProject(name || m.video_editor_project_untitled(), settings);
-			await createProject(project);
-			await loadProjects();
-			await openProject(project);
-			return true;
+			await work();
 		} catch (error) {
-			showToast(toUserMessage(error, m.video_editor_create_failed()), 'error');
-			return false;
+			if (!isAbortError(error)) showToast(toUserMessage(error, fallback), 'error');
 		} finally {
-			creating = false;
+			operation = null;
 		}
 	}
 
-	async function handleUpdateProject(
-		project: Project,
-		update: ProjectDetailsUpdate
-	): Promise<string | null> {
-		if (importing || duplicatingId || exportingId || bundleOperation) {
-			return m.video_editor_project_edit_busy();
-		}
-		try {
-			await updateProject(project.id, update);
-			await loadProjects();
-			showToast(m.video_editor_project_changes_saved(), 'success');
-			return null;
-		} catch (error) {
-			return toUserMessage(error, m.video_editor_project_update_failed());
-		}
+	function openNewVideo(format: ProjectCreationSettings | 'custom' | null): void {
+		newVideoFormat = format;
+		newVideoOpen = true;
 	}
 
-	async function handleDuplicate(project: Project): Promise<void> {
-		if (duplicatingId || importing || exportingId || bundleOperation) return;
-		duplicatingId = project.id;
+	function openProject(entry: Pick<ProjectListEntry, 'id' | 'storage'>): void {
+		void goto(
+			resolveAppPath(
+				entry.storage === 'cloud'
+					? `/video-editor/${entry.id}?storage=cloud`
+					: `/video-editor/${entry.id}`
+			)
+		);
+	}
+
+	async function restore(entry: Pick<ProjectListEntry, 'id' | 'storage' | 'name'>): Promise<void> {
+		await run(
+			'restore',
+			projectEntryKey(entry),
+			m.video_editor_project_restore_failed(),
+			async () => {
+				await restoreStoredProject(ref(entry));
+				await refresh(entry.storage);
+				showToast(m.video_editor_project_restored({ name: entry.name }), 'success');
+			}
+		);
+	}
+
+	async function withBundleProgress(
+		initial: BundleProgress,
+		work: (onProgress: (progress: BundleProgress) => void, signal: AbortSignal) => Promise<void>
+	): Promise<void> {
+		const controller = new AbortController();
+		bundleController = controller;
+		bundleProgress = initial;
 		try {
-			const duplicate = await duplicateProjectWithMedia(
-				project.id,
-				m.video_editor_project_copy_name({ name: project.name })
-			);
-			await loadProjects();
-			showToast(m.video_editor_project_duplicated({ name: duplicate.name }), 'success');
+			await work((progress) => (bundleProgress = progress), controller.signal);
 		} catch (error) {
-			showToast(toUserMessage(error, m.video_editor_project_duplicate_failed()), 'error');
+			if (isAbortError(error) && controller.signal.aborted) {
+				showToast(m.video_editor_project_bundle_canceled());
+				return;
+			}
+			throw error;
 		} finally {
-			duplicatingId = null;
-		}
-	}
-
-	async function handleDelete(project: Project): Promise<void> {
-		if (importing || duplicatingId || exportingId || bundleOperation) return;
-		try {
-			await softDeleteProject(project.id);
-			await loadProjects();
-			showToast(m.video_editor_project_moved_to_trash(), 'success', {
-				actionLabel: m.video_editor_project_restore(),
-				onAction: () => void handleRestore(project.id, project.name)
-			});
-		} catch (error) {
-			showToast(toUserMessage(error, m.video_editor_project_trash_failed()), 'error');
-		}
-	}
-
-	async function handleDeleteBatch(targets: Project[]): Promise<string[]> {
-		if (
-			targets.length === 0 ||
-			creating ||
-			importing ||
-			duplicatingId ||
-			exportingId ||
-			bundleOperation
-		) {
-			return targets.map((project) => project.id);
-		}
-		const moved: Project[] = [];
-		const failed: Project[] = [];
-		for (const project of targets) {
-			try {
-				await softDeleteProject(project.id);
-				moved.push(project);
-			} catch {
-				failed.push(project);
+			if (bundleController === controller) {
+				bundleController = null;
+				bundleProgress = null;
 			}
 		}
-		await loadProjects();
-		const undoMoved = (): void => {
-			void (async () => {
-				const restoreFailures: Project[] = [];
-				let restored = 0;
-				for (const project of moved) {
-					try {
-						await restoreProject(project.id);
-						restored += 1;
-					} catch {
-						restoreFailures.push(project);
-					}
+	}
+
+	const listActions: ProjectListActions = {
+		open: openProject,
+		rename: (entry, name) =>
+			run('rename', projectEntryKey(entry), m.video_editor_project_update_failed(), async () => {
+				await renameStoredProject(ref(entry), name);
+				await refresh(entry.storage);
+			}),
+		settings: (entry) => {
+			settingsTarget = { kind: 'stored', ...ref(entry) };
+			settingsOpen = true;
+		},
+		duplicate: (entry) =>
+			void run(
+				'duplicate',
+				projectEntryKey(entry),
+				m.video_editor_project_duplicate_failed(),
+				async () => {
+					const copy = await duplicateProject(ref(entry));
+					await refresh(entry.storage);
+					showToast(m.video_editor_project_duplicated({ name: copy.name }), 'success');
 				}
-				await loadProjects();
-				if (restoreFailures.length > 0) {
-					showToast(
-						m.video_editor_project_bulk_restore_partial({
-							restored,
-							names: restoreFailures.map((project) => project.name).join(', ')
-						}),
-						'warning'
-					);
+			),
+		toggleOffline: (entry) =>
+			void run('offline', projectEntryKey(entry), m.video_editor_offline_failed(), async () => {
+				if (entry.offline) {
+					await removeCloudProjectOfflineCopy(workspaceId, entry.id);
+					cloudOfflineIds = cloudOfflineIds.filter((id) => id !== entry.id);
 				} else {
-					showToast(m.video_editor_project_bulk_restored({ count: restored }), 'success');
+					await keepCloudProjectAvailableOffline(cloudProjectRepository(workspaceId), entry.id);
+					cloudOfflineIds = [...cloudOfflineIds, entry.id];
 				}
-			})().catch((error) =>
-				showToast(toUserMessage(error, m.video_editor_project_restore_failed()), 'error')
-			);
-		};
-		if (failed.length > 0) {
-			showToast(
-				m.video_editor_project_bulk_trash_partial({
-					moved: moved.length,
-					names: failed.map((project) => project.name).join(', ')
-				}),
-				'warning',
-				moved.length > 0
-					? {
-							actionLabel: m.video_editor_project_restore(),
-							onAction: undoMoved
-						}
-					: undefined
-			);
-			return failed.map((project) => project.id);
-		}
-		showToast(m.video_editor_project_bulk_moved_to_trash({ count: moved.length }), 'success', {
-			actionLabel: m.video_editor_project_restore(),
-			onAction: undoMoved
-		});
-		return [];
-	}
+			}),
+		exportFile: (entry) =>
+			void run('export', projectEntryKey(entry), m.video_editor_project_export_failed(), () =>
+				withBundleProgress({ stage: 'collecting', percent: 0 }, async (onProgress, signal) => {
+					await exportProjectFile({ ...ref(entry), name: entry.name, onProgress, signal });
+					showToast(m.video_editor_project_bundle_exported({ name: entry.name }), 'success');
+				})
+			),
+		moveToCloud: (entry) =>
+			void run('move', projectEntryKey(entry), m.video_editor_cloud_import_failed(), async () => {
+				const project = projectCatalog.projects.find((candidate) => candidate.id === entry.id);
+				if (!project || !workspaceId) return;
+				const moved = await importLocalProjectToCloud(project, cloudProjectRepository(workspaceId));
+				openProject({ id: moved.id, storage: 'cloud' });
+			}),
+		trash: (entry) =>
+			void run('trash', projectEntryKey(entry), m.video_editor_project_trash_failed(), async () => {
+				await trashStoredProject(ref(entry));
+				await refresh(entry.storage);
+				showToast(m.video_editor_project_moved_to_trash(), 'success', {
+					actionLabel: m.video_editor_undo(),
+					onAction: () => void restore(entry)
+				});
+			})
+	};
 
-	async function handleRestore(projectId: string, projectName: string): Promise<void> {
-		if (trashBusyId || emptyingTrash) return;
-		trashBusyId = projectId;
-		try {
-			await restoreProject(projectId);
-			await loadProjects();
-			showToast(m.video_editor_project_restored({ name: projectName }), 'success');
-		} catch (error) {
-			showToast(toUserMessage(error, m.video_editor_project_restore_failed()), 'error');
-		} finally {
-			trashBusyId = null;
-		}
-	}
-
-	async function handlePurge(entry: TrashedProjectEntry): Promise<void> {
-		if (trashBusyId || emptyingTrash) return;
-		trashBusyId = entry.id;
-		try {
+	async function purge(entry: TrashedProject): Promise<void> {
+		await run('purge', projectEntryKey(entry), m.video_editor_project_trash_failed(), async () => {
 			const result = await permanentlyDeleteProject(entry.id);
-			await loadProjects();
-			if (result.failedMediaIds.length > 0) {
-				showToast(
-					m.video_editor_project_media_cleanup_partial({
-						count: result.failedMediaIds.length
-					}),
-					'warning'
-				);
-			} else {
-				showToast(
-					m.video_editor_project_deleted_forever({
-						name: entry.marker.originalName
-					}),
-					'success'
-				);
-			}
-		} finally {
-			trashBusyId = null;
-		}
+			await refresh('local');
+			showToast(
+				result.failedMediaIds.length > 0
+					? m.video_editor_project_media_cleanup_partial({ count: result.failedMediaIds.length })
+					: m.video_editor_project_deleted_forever({ name: entry.name }),
+				result.failedMediaIds.length > 0 ? 'warning' : 'success'
+			);
+		});
 	}
 
-	async function handleEmptyTrash(): Promise<void> {
-		if (trashBusyId || emptyingTrash) return;
-		emptyingTrash = true;
-		const snapshot = [...trashedProjects];
-		let deleted = 0;
-		const failed: TrashedProjectEntry[] = [];
-		let mediaCleanupFailures = 0;
-		try {
-			for (const entry of snapshot) {
+	async function emptyLocalTrash(): Promise<void> {
+		await run('purge', 'trash', m.video_editor_project_trash_failed(), async () => {
+			const targets = localTrash;
+			const failed: string[] = [];
+			let mediaFailures = 0;
+			for (const entry of targets) {
 				try {
-					const result = await permanentlyDeleteProject(entry.id);
-					deleted += 1;
-					mediaCleanupFailures += result.failedMediaIds.length;
+					mediaFailures += (await permanentlyDeleteProject(entry.id)).failedMediaIds.length;
 				} catch {
-					failed.push(entry);
+					failed.push(entry.marker.originalName);
 				}
 			}
-			await loadProjects();
+			await refresh('local');
 			if (failed.length > 0) {
 				showToast(
 					m.video_editor_project_trash_partial({
-						deleted,
-						names: failed.map((entry) => entry.marker.originalName).join(', ')
+						deleted: targets.length - failed.length,
+						names: failed.join(', ')
 					}),
 					'warning'
 				);
-			} else if (mediaCleanupFailures > 0) {
+			} else if (mediaFailures > 0) {
 				showToast(
-					m.video_editor_project_media_cleanup_partial({
-						count: mediaCleanupFailures
-					}),
+					m.video_editor_project_media_cleanup_partial({ count: mediaFailures }),
 					'warning'
 				);
 			} else {
-				showToast(m.video_editor_project_trash_emptied({ count: deleted }), 'success');
+				showToast(m.video_editor_project_trash_emptied({ count: targets.length }), 'success');
 			}
-		} finally {
-			emptyingTrash = false;
-		}
+		});
 	}
 
-	async function handleImportJson(file: File): Promise<void> {
-		if (importing || exportingId || bundleOperation) return;
-		importing = true;
-		try {
+	async function importFile(event: Event & { currentTarget: HTMLInputElement }): Promise<void> {
+		const input = event.currentTarget;
+		const file = input.files?.[0];
+		input.value = '';
+		if (!file) return;
+		await run('import', 'import', m.video_editor_project_import_failed(), async () => {
+			if (/\.zip$/iu.test(file.name)) {
+				await withBundleProgress(
+					{ stage: 'validating', percent: 0 },
+					async (onProgress, signal) => {
+						const result = await importProjectBundle(file, { signal }, onProgress);
+						await refresh('local');
+						showToast(
+							m.video_editor_project_bundle_imported({
+								name: result.projectName,
+								imported: result.mediaImported,
+								reused: result.mediaReused
+							}),
+							'success'
+						);
+					}
+				);
+				return;
+			}
 			const result = await importProjectSnapshotFile(file);
-			await loadProjects();
-			if (result.unmatchedMedia.length > 0) {
-				showToast(
-					m.video_editor_project_imported_missing_media({
-						name: result.project.name,
-						count: result.unmatchedMedia.length
-					}),
-					'warning'
-				);
-			} else {
-				showToast(m.video_editor_project_imported({ name: result.project.name }), 'success');
-			}
-		} catch (error) {
-			showToast(toUserMessage(error, m.video_editor_project_import_failed()), 'error');
-		} finally {
-			importing = false;
-		}
-	}
-
-	async function handleImportBundle(file: File): Promise<void> {
-		if (importing || exportingId || bundleOperation) return;
-		const controller = new AbortController();
-		importing = true;
-		bundleOperation = 'import';
-		bundleController = controller;
-		bundleCanceling = false;
-		bundleProgress = { stage: 'validating', percent: 0 };
-		try {
-			const result = await importProjectBundle(
-				file,
-				{ signal: controller.signal },
-				(progress) => (bundleProgress = progress)
-			);
-			await loadProjects();
+			await refresh('local');
 			showToast(
-				m.video_editor_project_bundle_imported({
-					name: result.projectName,
-					imported: result.mediaImported,
-					reused: result.mediaReused
-				}),
-				'success'
+				result.unmatchedMedia.length > 0
+					? m.video_editor_project_imported_missing_media({
+							name: result.project.name,
+							count: result.unmatchedMedia.length
+						})
+					: m.video_editor_project_imported({ name: result.project.name }),
+				result.unmatchedMedia.length > 0 ? 'warning' : 'success'
 			);
-		} catch (error) {
-			if (isAbortError(error) && controller.signal.aborted) {
-				showToast(m.video_editor_project_bundle_canceled());
-			} else if (!isAbortError(error)) {
-				showToast(toUserMessage(error, m.video_editor_project_import_failed()), 'error');
-			}
-		} finally {
-			importing = false;
-			if (bundleController === controller) {
-				bundleController = null;
-				bundleCanceling = false;
-				bundleOperation = null;
-				bundleProgress = null;
-			}
-		}
+		});
 	}
 
-	async function handleExportJson(project: Project): Promise<void> {
-		if (exportingId || importing || bundleOperation) return;
-		exportingId = project.id;
-		exportingKind = 'json';
-		try {
-			await downloadProjectSnapshot(project.id);
-		} catch (error) {
-			showToast(toUserMessage(error, m.video_editor_project_export_failed()), 'error');
-		} finally {
-			exportingId = null;
-			exportingKind = null;
-		}
-	}
-
-	async function handleExportBundle(
-		project: Pick<Project, 'id' | 'name'>,
-		storage: 'local' | 'cloud'
-	): Promise<void> {
-		const repository = cloudRepository;
-		if (storage === 'cloud' && !repository) return;
-		if (exportingId || importing || bundleOperation) return;
-		const controller = new AbortController();
-		if (storage === 'cloud') cloudExportingId = project.id;
-		else exportingId = project.id;
-		exportingKind = 'bundle';
-		bundleOperation = 'export';
-		bundleController = controller;
-		bundleCanceling = false;
-		bundleProgress = { stage: 'collecting', percent: 0 };
-		try {
-			const onProgress = (progress: BundleProgress) => (bundleProgress = progress);
-			if (storage === 'cloud' && repository) {
-				await saveCloudProjectBundle(
-					repository,
-					project.id,
-					project.name,
-					onProgress,
-					controller.signal
-				);
-			} else {
-				await saveProjectBundle(project.id, project.name, onProgress, controller.signal);
-			}
-			showToast(m.video_editor_project_bundle_exported({ name: project.name }), 'success');
-		} catch (error) {
-			if (isAbortError(error) && controller.signal.aborted) {
-				showToast(m.video_editor_project_bundle_canceled());
-			} else if (!isAbortError(error)) {
-				showToast(toUserMessage(error, m.video_editor_project_export_failed()), 'error');
-			}
-		} finally {
-			cloudExportingId = null;
-			exportingId = null;
-			exportingKind = null;
-			if (bundleController === controller) {
-				bundleController = null;
-				bundleCanceling = false;
-				bundleOperation = null;
-				bundleProgress = null;
-			}
-		}
-	}
-
-	function handleCancelBundle(): void {
-		if (!bundleController || bundleController.signal.aborted) return;
-		bundleCanceling = true;
-		bundleController.abort();
+	function formatFrameStyle(width: number, height: number): string {
+		const scale = Math.min(3 / width, 2 / height);
+		return `width: ${width * scale}rem; height: ${height * scale}rem;`;
 	}
 </script>
 
@@ -682,125 +531,98 @@
 <div
 	class="video-editor-theme flex min-h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
 >
-	<EditorStart
-		title={m.editor_start_video_title()}
-		description={m.editor_start_video_description()}
-	>
+	<EditorStart title={m.editor_start_video_title()} description="">
 		{#snippet utility()}
-			{#if cloudWorkspaceId}
-				<span class="text-xs text-muted-foreground">{m.editor_storage_destination()}</span>
-				<div
-					class="flex rounded-lg border border-[var(--video-editor-border)] p-0.5"
-					role="group"
-					aria-label={m.editor_storage_destination()}
-				>
-					<Button
-						variant={storageMode === 'cloud' ? 'secondary' : 'ghost'}
-						size="xs"
-						aria-pressed={storageMode === 'cloud'}
-						onclick={() => {
-							storageModeChosen = true;
-							storageMode = 'cloud';
-						}}>{m.editor_storage_choice_cloud()}</Button
-					>
-					<Button
-						variant={storageMode === 'local' ? 'secondary' : 'ghost'}
-						size="xs"
-						aria-pressed={storageMode === 'local'}
-						onclick={() => {
-							storageModeChosen = true;
-							storageMode = 'local';
-						}}>{m.editor_storage_choice_local()}</Button
-					>
-				</div>
-			{/if}
-			{#if storageMode === 'local' && gate.state === 'ready'}
-				<WorkspaceIndicator {gate} />
-			{/if}
+			{#if gate.state === 'ready'}<WorkspaceIndicator {gate} />{/if}
 		{/snippet}
 		{#snippet actions()}
-			<Button href="/quick-cut" variant="outline">{m.video_editor_quick_choice_action()}</Button>
-			<Button
-				onclick={() => void startProject()}
-				disabled={creating ||
-					cloudCreating ||
-					gate.busy ||
-					importing ||
-					bundleOperation !== null ||
-					(storageMode === 'local' &&
-						(gate.state === 'initializing' || gate.state === 'unavailable'))}
-			>
-				{#if creating || cloudCreating || gate.busy}<ProtectedIcon
-						icon="loading"
-						class="animate-spin motion-reduce:animate-none"
-					/>{:else}<ThemeIcon role="add" />{/if}
-				{m.video_editor_full_choice()}
+			<input
+				bind:this={importInput}
+				type="file"
+				accept="application/json,.json,.openpost.json,application/zip,.zip,.openpost.zip"
+				class="sr-only"
+				tabindex="-1"
+				aria-hidden="true"
+				onchange={(event) => void importFile(event)}
+			/>
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							variant="ghost"
+							size="icon"
+							aria-label={m.video_editor_projects_more()}
+							title={m.video_editor_projects_more()}
+						>
+							<ThemeIcon role="more-horizontal" class="size-4" />
+						</Button>
+					{/snippet}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content class="video-editor-theme w-64" align="end">
+					<DropdownMenu.Item
+						disabled={gate.state !== 'ready' || operation !== null}
+						onclick={() => importInput?.click()}
+					>
+						<ThemeIcon role="upload" class="size-4" />
+						<span class="grid">
+							<span>{m.video_editor_project_import()}</span>
+							{#if gate.state !== 'ready'}
+								<span class="text-xs text-[var(--video-editor-muted)]"
+									>{m.video_editor_project_bundle_folder_required()}</span
+								>
+							{/if}
+						</span>
+					</DropdownMenu.Item>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+			<Button onclick={() => openNewVideo(null)}>
+				<ThemeIcon role="add" class="size-4" />
+				{m.video_editor_new_video()}
 			</Button>
 		{/snippet}
-		{#if (storageMode === 'cloud' && cloudRepository) || gate.state === 'pick' || gate.state === 'ready' || gate.state === 'reconnect'}
-			<section class="mb-8" aria-labelledby="video-formats-heading">
-				<h2 id="video-formats-heading" class="mb-3 text-base font-semibold">
-					{m.image_editor_choose_format()}
-				</h2>
-				<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-					{#each PROJECT_PRESETS.slice(0, 4) as preset (preset.id)}
-						<EditorFormatButton
-							label={projectPresetName(preset.id)}
-							width={preset.width}
-							height={preset.height}
-							disabled={creating ||
-								cloudCreating ||
-								gate.busy ||
-								importing ||
-								bundleOperation !== null}
-							onclick={() => void startProject(preset)}
-						/>
-					{/each}
-				</div>
-			</section>
-		{/if}
 
-		{#if bundleProgress && bundleOperation}
-			<div
-				class="mt-4 rounded-lg border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-3 py-2"
-				role="status"
-				aria-live="polite"
-			>
-				<div class="flex items-center justify-between gap-3 text-xs">
-					<span class="font-medium">
-						{bundleOperation === 'import'
-							? m.video_editor_project_bundle_importing()
-							: m.video_editor_project_bundle_exporting()}
-					</span>
-					<div class="flex items-center gap-2">
-						<span>{Math.round(bundleProgress.percent)}%</span>
-						<Button
-							variant="ghost"
-							size="xs"
-							disabled={bundleCanceling}
-							onclick={handleCancelBundle}
+		<section aria-label={m.video_editor_format()} class="mb-8">
+			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+				{#each PROJECT_PRESETS as preset (preset.id)}
+					<button type="button" class="format-tile" onclick={() => openNewVideo(preset)}>
+						<span class="format-tile-frame" aria-hidden="true">
+							<span style={formatFrameStyle(preset.width, preset.height)}></span>
+						</span>
+						<span class="text-sm font-medium">{projectPresetName(preset.id)}</span>
+						<span class="text-xs text-[var(--video-editor-muted)] tabular-nums"
+							>{formatProjectAspectRatio(preset.width, preset.height)}</span
 						>
-							{#if bundleCanceling}
-								<ProtectedIcon
-									icon="loading"
-									class="size-3.5 animate-spin motion-reduce:animate-none"
-								/>
-							{:else}
-								<ThemeIcon role="close" class="size-3.5" />
-							{/if}
-							{bundleCanceling
-								? m.video_editor_project_bundle_canceling()
-								: m.video_editor_project_bundle_cancel()}
-						</Button>
-					</div>
-				</div>
+					</button>
+				{/each}
+				<button type="button" class="format-tile" onclick={() => openNewVideo('custom')}>
+					<span class="format-tile-frame" aria-hidden="true">
+						<span class="grid place-items-center border-dashed" style={formatFrameStyle(4, 3)}>
+							<ThemeIcon role="add" class="size-4" />
+						</span>
+					</span>
+					<span class="text-sm font-medium">{m.video_editor_project_preset_custom()}</span>
+					<span class="text-xs text-[var(--video-editor-muted)]"
+						>{m.video_editor_project_preset_custom_size()}</span
+					>
+				</button>
+			</div>
+		</section>
+
+		{#if bundleProgress}
+			<div class="mb-4 flex items-center gap-3" role="status" aria-live="polite">
+				<span class="text-sm">
+					{operation?.kind === 'import'
+						? m.video_editor_project_bundle_importing()
+						: m.video_editor_project_bundle_exporting()}
+				</span>
 				<div
-					class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--video-editor-control)]"
+					class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--video-editor-control)]"
 					role="progressbar"
 					aria-valuemin="0"
 					aria-valuemax="100"
 					aria-valuenow={Math.round(bundleProgress.percent)}
-					aria-label={bundleOperation === 'import'
+					aria-label={operation?.kind === 'import'
 						? m.video_editor_project_bundle_importing()
 						: m.video_editor_project_bundle_exporting()}
 				>
@@ -809,80 +631,125 @@
 						style:width={`${Math.max(0, Math.min(100, bundleProgress.percent))}%`}
 					></div>
 				</div>
-				{#if bundleProgress.currentFile}
-					<p
-						class="mt-1 truncate text-xs text-[var(--video-editor-muted)]"
-						title={bundleProgress.currentFile}
-					>
-						{bundleProgress.currentFile}
-					</p>
-				{/if}
+				<span class="text-sm tabular-nums">{Math.round(bundleProgress.percent)}%</span>
+				<Button
+					variant="ghost"
+					size="sm"
+					disabled={!bundleController || bundleController.signal.aborted}
+					onclick={() => bundleController?.abort()}
+				>
+					{m.video_editor_project_bundle_cancel()}
+				</Button>
 			</div>
 		{/if}
 
-		{#if cloudRepository}
-			<CloudProjectBrowser
-				projects={cloudProjects}
-				trashedProjects={cloudTrashedProjects}
-				loading={cloudLoading}
-				error={cloudError}
-				localProjects={projectCatalog.projects}
-				importingId={cloudImportingId}
-				exportingId={cloudExportingId}
-				offlineProjectIds={cloudOfflineProjectIds}
-				offlineBusyId={cloudOfflineBusyId}
-				onopen={openCloudProject}
-				ontrash={trashCloudProject}
-				onrestore={restoreCloudProject}
-				onimportlocal={importLocalProject}
-				onexport={(project) => handleExportBundle(project, 'cloud')}
-				ontoggleoffline={toggleCloudProjectOffline}
-				onrefresh={loadCloudProjects}
-			/>
-		{/if}
-		<section class="mt-8 border-t pt-6" aria-label={m.video_editor_local_only()}>
-			<h2 class="mb-3 text-base font-semibold">{m.video_editor_local_only()}</h2>
-			{#if gate.state !== 'ready'}
-				<WorkspaceGatePanel {gate} variant="inline" />
-				<div class="mt-3 space-y-2">
-					<Button variant="outline" disabled aria-describedby="bundle-folder-required">
-						{m.video_editor_project_import_bundle()}
-					</Button>
-					<p id="bundle-folder-required" class="text-sm text-muted-foreground">
-						{m.video_editor_project_bundle_folder_required()}
-					</p>
-				</div>
-			{:else if gate.state === 'ready'}
-				<ProjectBrowser
-					projects={projectCatalog.projects}
-					thumbnailUrls={projectCatalog.thumbnailUrls}
-					{trashedProjects}
-					loading={projectCatalog.loading}
-					error={projectCatalog.error}
-					{trashError}
-					{trashBusyId}
-					{emptyingTrash}
-					{creating}
-					{importing}
-					{duplicatingId}
-					{exportingId}
-					{exportingKind}
-					{bundleOperation}
-					oncreate={handleCreateProject}
-					onimportjson={handleImportJson}
-					onimportbundle={handleImportBundle}
-					onopen={openProject}
-					onupdate={handleUpdateProject}
-					onduplicate={handleDuplicate}
-					onexportjson={handleExportJson}
-					onexportbundle={(project) => handleExportBundle(project, 'local')}
-					ondelete={handleDelete}
-					ondeletebatch={handleDeleteBatch}
-					onrestore={handleRestore}
-					onpurge={handlePurge}
-					onemptytrash={handleEmptyTrash}
+		<section aria-label={m.video_editor_projects_title()}>
+			{#if cloudError}
+				<InlineNotice tone="error" class="mb-4">
+					{cloudError}
+					<Button class="ms-2" variant="outline" size="sm" onclick={() => void loadCloudProjects()}
+						>{m.common_retry()}</Button
+					>
+				</InlineNotice>
+			{/if}
+			{#if projectCatalog.error}
+				<InlineNotice tone="error" class="mb-4"
+					>{m.video_editor_local_projects_load_failed()}</InlineNotice
+				>
+			{/if}
+			{#if loading}
+				<PageLoading label={m.editors_loading()} />
+			{:else if entries.length === 0}
+				<p class="py-10 text-center text-sm text-[var(--video-editor-muted)]">
+					{m.video_editor_projects_none()}
+				</p>
+			{:else}
+				<ProjectList
+					{entries}
+					busyKey={operation ? operation.key : null}
+					actions={workspaceId ? listActions : { ...listActions, moveToCloud: undefined }}
 				/>
+			{/if}
+
+			{#if showGate}
+				<div class="mt-6"><WorkspaceGatePanel {gate} variant="inline" /></div>
+			{/if}
+
+			{#if trashEntries.length > 0}
+				<button
+					type="button"
+					class="mt-4 inline-flex min-h-8 items-center gap-1.5 rounded-md text-sm text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+					onclick={() => (trashOpen = true)}
+				>
+					<ThemeIcon role="delete" class="size-4" />
+					{m.video_editor_project_trash_count({ count: trashEntries.length })}
+				</button>
 			{/if}
 		</section>
 	</EditorStart>
 </div>
+
+<NewVideoDialog bind:open={newVideoOpen} initialFormat={newVideoFormat} {gate} />
+
+{#if settingsTarget}
+	{#await import('$lib/video-editor/components/project-settings-dialog.svelte') then { default: ProjectSettingsDialog }}
+		<ProjectSettingsDialog
+			bind:open={settingsOpen}
+			target={settingsTarget}
+			onsaved={async () => {
+				if (settingsTarget?.kind === 'stored') await refresh(settingsTarget.storage);
+				showToast(m.video_editor_project_changes_saved(), 'success');
+			}}
+		/>
+	{/await}
+{/if}
+
+<ProjectTrashDialog
+	bind:open={trashOpen}
+	entries={trashEntries}
+	busyKey={operation ? operation.key : null}
+	onrestore={restore}
+	onpurge={purge}
+	onemptytrash={emptyLocalTrash}
+/>
+
+<style>
+	.format-tile {
+		display: flex;
+		min-width: 0;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.125rem;
+		border: 1px solid var(--video-editor-border);
+		border-radius: 0.75rem;
+		background: var(--video-editor-panel);
+		padding: 0.75rem;
+		text-align: start;
+		transition: border-color 160ms ease-out;
+	}
+	.format-tile:hover {
+		border-color: var(--video-editor-focus);
+	}
+	.format-tile:focus-visible {
+		outline: 2px solid var(--video-editor-focus);
+		outline-offset: 2px;
+	}
+	.format-tile-frame {
+		display: flex;
+		height: 2.5rem;
+		width: 3rem;
+		align-items: center;
+		justify-content: center;
+		margin-block-end: 0.5rem;
+	}
+	.format-tile-frame > span {
+		border: 1.5px solid currentColor;
+		border-radius: 3px;
+		opacity: 0.6;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.format-tile {
+			transition: none;
+		}
+	}
+</style>

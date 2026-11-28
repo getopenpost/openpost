@@ -22,7 +22,6 @@ export const ONNX_MODEL_CACHE_NAME = 'openpost-onnx-models-v1';
 
 export type LocalModelFeature =
 	| 'transcription'
-	| 'speech-cleanup'
 	| 'scene-descriptions'
 	| 'scene-search'
 	| 'visual-search'
@@ -164,19 +163,6 @@ export const LOCAL_MODELS: readonly LocalModelEntry[] = [
 			]
 		},
 		downloadBytes: { webgpu: parakeetBytes('webgpu'), wasm: parakeetBytes('wasm') }
-	},
-	{
-		// Xenova/clap-htsat-unfused, model_quantized.onnx plus tokenizer.
-		id: 'filler-audio-confidence',
-		name: 'CLAP',
-		feature: 'speech-cleanup',
-		runtimeId: 'filler-audio-confidence',
-		storage: {
-			kind: 'cache',
-			cacheName: TRANSFORMERS_CACHE_NAME,
-			matchPathFragments: ['/xenova/clap-htsat-unfused/']
-		},
-		downloadBytes: both(164_390_382)
 	},
 	{
 		// LiquidAI/LFM2.5-VL-450M-ONNX: fp16 vision and embeddings with shader-f16, fp32 without.

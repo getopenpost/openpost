@@ -4,11 +4,7 @@
  */
 import type { UnsupportedAudioImportRequest } from '../media/import.svelte';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import { editorSession } from '../editor.svelte';
-import { editorSelection } from '../editor-selection.svelte';
-import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 
-export type SpeechCleanupMode = 'recording' | 'fillers' | 'silence';
 export type EditorDialogId =
 	| 'export'
 	| 'settings'
@@ -16,15 +12,9 @@ export type EditorDialogId =
 	| 'projectSettings'
 	| 'history'
 	| 'recording'
-	| 'speechCleanup'
 	| 'embeddedSubtitles'
 	| 'findClips'
 	| 'unsupportedAudio';
-
-function isSpeechMedia(id: string): boolean {
-	const type = timelineStore.itemById.get(id)?.type;
-	return type === 'video' || type === 'audio';
-}
 
 export class EditorDialogs {
 	settingsOpen = $state(false);
@@ -32,8 +22,6 @@ export class EditorDialogs {
 	projectSettingsOpen = $state(false);
 	historyOpen = $state(false);
 	recordingOpen = $state(false);
-	speechCleanupOpen = $state(false);
-	speechCleanupMode = $state<SpeechCleanupMode>('recording');
 	embeddedSubtitlesOpen = $state(false);
 	embeddedSubtitleMedia = $state.raw<MediaMetadata | null>(null);
 	findClipsOpen = $state(false);
@@ -44,19 +32,7 @@ export class EditorDialogs {
 	/** `post` opens the export dialog to send the result to a post. */
 	exportIntent = $state<'download' | 'post'>('download');
 	#loaded = $state<Partial<Record<EditorDialogId, true>>>({});
-	#speechCleanupTargetIds = $state.raw<string[] | null>(null);
 	#unsupportedAudioResolve: ((decision: 'import' | 'cancel') => void) | null = null;
-
-	/** Media items the cleanup dialog works on: explicit targets, the selection, or every clip. */
-	readonly speechCleanupItemIds = $derived.by(() => {
-		const targets = (this.#speechCleanupTargetIds ?? []).filter(isSpeechMedia);
-		if (targets.length > 0) return targets;
-		const selected = editorSelection.ids.filter(isSpeechMedia);
-		if (selected.length > 0) return selected;
-		return timelineStore.items
-			.filter((item) => item.type === 'video' || item.type === 'audio')
-			.map((item) => item.id);
-	});
 
 	/** Whether a dialog's module has been requested and should stay mounted. */
 	loaded(id: EditorDialogId): boolean {
@@ -96,19 +72,6 @@ export class EditorDialogs {
 	openRecording(): void {
 		this.#load('recording');
 		this.recordingOpen = true;
-	}
-
-	openSpeechCleanup(mode: SpeechCleanupMode, itemIds: readonly string[] | null = null): void {
-		editorSession.pausePlayback();
-		this.#load('speechCleanup');
-		this.#speechCleanupTargetIds = itemIds ? [...itemIds] : null;
-		this.speechCleanupMode = mode;
-		this.speechCleanupOpen = true;
-	}
-
-	setSpeechCleanupOpen(open: boolean): void {
-		this.speechCleanupOpen = open;
-		if (!open) this.#speechCleanupTargetIds = null;
 	}
 
 	openEmbeddedSubtitles(media: MediaMetadata): void {

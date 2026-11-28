@@ -6,7 +6,7 @@
 import { rememberSectionOpen } from '$lib/components/editor-density/section-state';
 import type { InspectorSectionId } from './inspector-sections';
 
-export type InspectorTab = 'edit' | 'animate' | 'transcript';
+export type InspectorTab = 'edit' | 'animate';
 
 let tab = $state<InspectorTab>('edit');
 let reveal = $state.raw<{ id: InspectorSectionId; serial: number } | null>(null);

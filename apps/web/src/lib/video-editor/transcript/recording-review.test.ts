@@ -1,10 +1,6 @@
 import { expect, it } from 'vitest';
 import type { TimelineItem, TimelineTrack } from '../project/types';
-import {
-	protectRecordingRanges,
-	recordingReviewFingerprint,
-	recordingAnalysisItemIds
-} from './recording-review';
+import { protectRecordingRanges, recordingAnalysisItemIds } from './recording-review';
 
 const tracks: TimelineTrack[] = ['screen-track', 'camera-track'].map((id, order) => ({
 	id,
@@ -109,21 +105,4 @@ it('omits lexical cuts across audible sources and protects locked linked partici
 			pause('camera', 1, 2)
 		])
 	).toEqual([]);
-});
-
-it('invalidates review for in-place edits, locks, selection and frame rate changes', () => {
-	const items = [clip('screen')];
-	const localTracks = structuredClone(tracks);
-	const first = recordingReviewFingerprint(items, localTracks, ['screen'], 10);
-	expect(recordingReviewFingerprint(structuredClone(items), localTracks, ['screen'], 10)).toBe(
-		first
-	);
-	items[0]!.sourceStart = 10;
-	expect(recordingReviewFingerprint(items, localTracks, ['screen'], 10)).not.toBe(first);
-	const trimmed = recordingReviewFingerprint(items, localTracks, ['screen'], 10);
-	localTracks[0]!.locked = true;
-	expect(recordingReviewFingerprint(items, localTracks, ['screen'], 10)).not.toBe(trimmed);
-	const locked = recordingReviewFingerprint(items, localTracks, ['screen'], 10);
-	expect(recordingReviewFingerprint(items, localTracks, [], 10)).not.toBe(locked);
-	expect(recordingReviewFingerprint(items, localTracks, ['screen'], 30)).not.toBe(locked);
 });

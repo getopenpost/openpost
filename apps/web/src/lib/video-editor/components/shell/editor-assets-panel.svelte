@@ -27,7 +27,6 @@
 	import MediaPoolList from '../media-pool-list.svelte';
 	import EmptyState from '$lib/components/empty-state.svelte';
 	import { stockAvailability } from '$lib/video-editor/media/stock-availability.svelte';
-	import SelectedTranscriptionControls from './selected-transcription-controls.svelte';
 
 	let {
 		agentSessionId
@@ -63,10 +62,10 @@
 			icon: 'editor-text'
 		},
 		{
-			value: 'transcript',
-			label: m.video_editor_tool_captions(),
+			value: 'speech',
+			label: m.video_editor_tool_speech(),
 			iconKind: 'protected',
-			icon: 'editor-captions'
+			icon: 'editor-speech'
 		},
 		{
 			value: 'effects',
@@ -116,12 +115,6 @@
 		}
 	});
 	const selectedIds = $derived(editorSelection.ids);
-	const selectedIsMedia = $derived.by(() => {
-		const type = editorSelection.itemId
-			? timelineStore.itemById.get(editorSelection.itemId)?.type
-			: undefined;
-		return type === 'video' || type === 'audio';
-	});
 	const selectedTextId = $derived(
 		editorSelection.itemId && timelineStore.itemById.get(editorSelection.itemId)?.type === 'text'
 			? editorSelection.itemId
@@ -481,18 +474,9 @@
 					{#await import('../transitions-gallery.svelte') then { default: TransitionsGallery }}
 						<TransitionsGallery onapply={applyTransition} />
 					{/await}
-				{:else if layout.leftPanel === 'transcript'}
-					{#if editorSelection.itemId && selectedIsMedia}
-						<div class="shrink-0 p-1"><SelectedTranscriptionControls /></div>
-					{/if}
-					{#await import('../transcript-panel.svelte') then { default: TranscriptPanel }}
-						<TranscriptPanel
-							ontextinserted={shell.onTranscriptTextInserted}
-							itemIds={selectedIds}
-							showHeading={false}
-							onedit={scheduleAutosave}
-							onimportcaptions={() => void shell.imports.importCaptionsFromPicker()}
-						/>
+				{:else if layout.leftPanel === 'speech'}
+					{#await import('../speech/speech-panel.svelte') then { default: SpeechPanel }}
+						<SpeechPanel />
 					{/await}
 				{/if}
 			</div>

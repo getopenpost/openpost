@@ -1,0 +1,591 @@
+/**
+ * The Speech workflow behind the Speech panel and the `speech.*` and `captions.*` commands:
+ * which clips a scope covers, transcription, cleanup suggestions and cuts, captions derived
+ * from the transcript, and transcript files. The panel and agents call the same functions
+ * (through the command registry), so a person and an agent always get the same edit.
+ */
+import { getLocaleTag } from '$lib/i18n';
+import type {
+	TranscriptionModel,
+	TranscriptionSelection
+} from '@openpost/editor-shared/transcript';
+import { analyzeAudioBlob } from '@openpost/editor-shared/audio';
+import { m } from '$lib/paraglide/messages';
+import { editorSession } from '../editor.svelte';
+import { editorSelection } from '../editor-selection.svelte';
+import { isAbortError, toUserMessage } from '../errors';
+import { mediaPool } from '../media/pool.svelte';
+import { resolveMediaBlob } from '../media/resolve-media-blob';
+import type { TimelineItem } from '../project/types';
+import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { removeTranscriptItemRanges } from '../timeline/actions/range-removal';
+import { execute } from '../timeline/commands/command-store.svelte';
+import type { SourceRange } from '../timeline/source-range';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
+import {
+	captionStylePresetById,
+	resolveCaptionStylePatch,
+	type CaptionStylePresetId
+} from '../typography/caption-style-presets';
+import { buildCuesFromWords } from './cues';
+import { formatSrt, formatVtt, type CaptionFileFormat } from './srt';
+import { recordingAnalysisItemIds } from './recording-review';
+import {
+	cleanupCuts,
+	cleanupCutSeconds,
+	speechCleanupCandidates,
+	type CleanupPauseMethod,
+	type CleanupSensitivity,
+	type SpeechCleanupCandidate,
+	type SpeechCleanupCandidates
+} from './speech-cleanup-candidates';
+import { subtractSourceRanges, wordsInSourceWindow } from './source-transcript-model';
+import { DEFAULT_TRANSCRIPTION_MODEL } from './engine/models';
+import {
+	keepCaptionWordsAsTranscript,
+	loadTimelineTranscripts,
+	timelineTranscript,
+	transcriptWordsByMedia,
+	type TranscriptSourceWord
+} from './timeline-transcript.svelte';
+import {
+	addGeneratedSubtitleItem,
+	resyncTranscriptCaptions,
+	transcriptionSourceWindow
+} from './transcribe-action';
+import { transcriptionService, type TranscriptionJobView } from './transcription-service.svelte';
+
+export type SpeechScope = 'clip' | 'timeline';
+
+let scope = $state<SpeechScope>('timeline');
+
+/** The Speech panel's scope; the clip menu opens the panel on one clip. */
+export const speechPanel = {
+	get scope(): SpeechScope {
+		return scope;
+	},
+	set scope(next: SpeechScope) {
+		scope = next;
+	}
+};
+
+function isMediaClip(item: TimelineItem): boolean {
+	return (item.type === 'video' || item.type === 'audio') && Boolean(item.mediaId);
+}
+
+/**
+ * Media clips a scope covers. "This clip" is the selected clips (a selected caption layer
+ * stands for its clip); "Whole timeline" is every audio and video clip.
+ */
+export function speechScopeClipIds(
+	target: SpeechScope,
+	selectedIds: readonly string[] = editorSelection.ids,
+	items: readonly TimelineItem[] = timelineStore.items
+): string[] {
+	if (target === 'timeline') return items.filter(isMediaClip).map((item) => item.id);
+	const selected = new Set(selectedIds);
+	const ids = new Set<string>();
+	for (const item of items) {
+		if (!selected.has(item.id)) continue;
+		if (isMediaClip(item)) ids.add(item.id);
+		else if (item.type === 'subtitle' && item.captionSource?.type === 'transcript')
+			ids.add(item.captionSource.clipId);
+	}
+	return [...ids];
+}
+
+/** One clip per recording whose audio the browser can decode, in timeline order. */
+export function transcribableClipIds(clipIds: readonly string[]): string[] {
+	const items = timelineStore.items;
+	return recordingAnalysisItemIds(items, clipIds).filter((id) => {
+		const media = mediaPool.get(timelineStore.itemById.get(id)?.mediaId ?? '');
+		return media && media.hasAudio !== false && media.audioCodecSupported !== false;
+	});
+}
+
+/** Transcription jobs running or queued for clips in scope. Reactive. */
+export function speechTranscriptionJobs(clipIds: readonly string[]): TranscriptionJobView[] {
+	const ids = new Set(clipIds);
+	return transcriptionService.jobs.filter((job) => ids.has(job.itemId));
+}
+
+export function cancelSpeechTranscription(clipIds: readonly string[]): void {
+	for (const job of speechTranscriptionJobs(clipIds))
+		transcriptionService.cancelForItem(job.itemId);
+}
+
+const MODEL_LADDER: readonly TranscriptionModel[] = [
+	'whisper-base',
+	'whisper-small',
+	'whisper-large'
+];
+
+/** The next, larger Whisper model to retry with when speech is missing from the text. */
+export function largerTranscriptionModel(model: TranscriptionModel): TranscriptionModel | null {
+	const index = MODEL_LADDER.indexOf(model);
+	return index < 0 ? 'whisper-small' : (MODEL_LADDER[index + 1] ?? null);
+}
+
+/** Seconds of detected speech without words in the media of the clips in scope. Reactive. */
+export function missingSpeechSeconds(clipIds: readonly string[]): number {
+	const mediaIds = new Set(clipIds.flatMap((id) => timelineStore.itemById.get(id)?.mediaId ?? []));
+	let missing = 0;
+	for (const mediaId of mediaIds) {
+		const coverage = transcriptionService.mediaCoverage(mediaId);
+		if (coverage && !coverage.complete) missing += coverage.missingSeconds;
+	}
+	return missing;
+}
+
+/** The model a media file was transcribed with, for "transcribe with a larger model". */
+export function transcribedModel(clipIds: readonly string[]): TranscriptionModel {
+	for (const id of clipIds) {
+		const mediaId = timelineStore.itemById.get(id)?.mediaId;
+		const stored = mediaId ? transcriptionService.storedTranscript(mediaId) : undefined;
+		if (stored) return stored.model;
+	}
+	return DEFAULT_TRANSCRIPTION_MODEL;
+}
+
+/** Short transcript time: m:ss, or h:mm:ss past an hour. */
+export function formatSpeechTime(frame: number, fps = timelineStore.fps): string {
+	const total = Math.floor(frame / Math.max(1, fps));
+	const hours = Math.floor(total / 3600);
+	const minutes = Math.floor((total % 3600) / 60);
+	const seconds = String(total % 60).padStart(2, '0');
+	return hours > 0
+		? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`
+		: `${minutes}:${seconds}`;
+}
+
+export function formatSpeechSeconds(seconds: number): string {
+	return new Intl.NumberFormat(getLocaleTag(), {
+		minimumFractionDigits: 1,
+		maximumFractionDigits: 1
+	}).format(Math.max(0, seconds));
+}
+
+export type SpeechTranscribeOutcome =
+	| { ok: true; transcribed: number; missingSeconds: number }
+	| { ok: false; code: 'no-speech' | 'aborted' | 'failed'; message: string };
+
+/**
+ * Transcribe every clip in scope into its media's transcript. Captions are made only when
+ * asked for; clips already transcribed are skipped unless `force`.
+ */
+export async function transcribeSpeech(options: {
+	clipIds: readonly string[];
+	selection: TranscriptionSelection;
+	captions?: boolean;
+	force?: boolean;
+}): Promise<SpeechTranscribeOutcome> {
+	const ids = transcribableClipIds(options.clipIds);
+	if (ids.length === 0)
+		return { ok: false, code: 'no-speech', message: m.video_editor_speech_no_clips() };
+	const results = await Promise.allSettled(
+		ids.map((id) =>
+			transcriptionService.enqueue(id, options.selection, {
+				captions: options.captions === true,
+				force: options.force === true
+			})
+		)
+	);
+	let transcribed = 0;
+	let missingSeconds = 0;
+	let failure: PromiseRejectedResult | null = null;
+	let aborted = false;
+	for (const result of results) {
+		if (result.status === 'fulfilled') {
+			transcribed += 1;
+			if (result.value.coverage && !result.value.coverage.complete)
+				missingSeconds += result.value.coverage.missingSeconds;
+		} else if (isAbortError(result.reason)) aborted = true;
+		else failure ??= result;
+	}
+	if (transcribed > 0) editorSession.scheduleAutosave();
+	if (transcribed === 0 && failure)
+		return {
+			ok: false,
+			code: 'failed',
+			message: toUserMessage(failure.reason, m.video_editor_transcribe_failed())
+		};
+	if (transcribed === 0 && aborted) return { ok: false, code: 'aborted', message: 'aborted' };
+	return { ok: true, transcribed, missingSeconds };
+}
+
+// Pauses -------------------------------------------------------------------------------------
+
+/** Quiet audio per media file and pause method, from a decode the panel or a command asked for. */
+let analyzedQuiet = $state<Record<string, SourceRange[] | 'failed'>>({});
+const quietAnalyses = new Map<string, Promise<void>>();
+
+const quietKey = (mediaId: string, method: CleanupPauseMethod) => `${method}:${mediaId}`;
+
+/**
+ * Quiet source ranges of a media file, or undefined while unknown. Audio-level pauses reuse the
+ * speech the transcription pass measured, so they need no second decode. Reactive.
+ */
+export function quietRangesFor(
+	mediaId: string,
+	method: CleanupPauseMethod
+): SourceRange[] | undefined {
+	if (method === 'signal') {
+		const stored = transcriptionService.storedTranscript(mediaId);
+		if (stored?.speechRanges) {
+			const media = mediaPool.get(mediaId);
+			const covered = stored.coveredRanges ?? [
+				{ start: 0, end: Math.max(0, media?.duration ?? 0) }
+			];
+			return subtractSourceRanges(covered, stored.speechRanges);
+		}
+	}
+	const analyzed = analyzedQuiet[quietKey(mediaId, method)];
+	return Array.isArray(analyzed) ? analyzed : undefined;
+}
+
+/** Media whose quiet audio could not be measured. Reactive. */
+export function pauseAnalysisFailed(
+	mediaIds: Iterable<string>,
+	method: CleanupPauseMethod
+): boolean {
+	for (const mediaId of mediaIds)
+		if (analyzedQuiet[quietKey(mediaId, method)] === 'failed') return true;
+	return false;
+}
+
+/** Measure quiet audio for media that has none yet. Concurrent callers share one decode. */
+export async function analyzeQuietRanges(
+	mediaIds: Iterable<string>,
+	method: CleanupPauseMethod,
+	signal?: AbortSignal
+): Promise<void> {
+	const pending: Promise<void>[] = [];
+	for (const mediaId of new Set(mediaIds)) {
+		const key = quietKey(mediaId, method);
+		if (quietRangesFor(mediaId, method) || analyzedQuiet[key] === 'failed') continue;
+		let analysis = quietAnalyses.get(key);
+		if (!analysis) {
+			analysis = (async () => {
+				const media = mediaPool.get(mediaId);
+				if (!media) return;
+				try {
+					const ranges = await analyzeAudioBlob(await resolveMediaBlob(media), {
+						mode: method,
+						autoThresholds: true,
+						minSilenceMs: 400,
+						minAudioMs: 80,
+						paddingStartMs: 0,
+						paddingEndMs: 0,
+						smoothingMs: 50,
+						windowMs: 20,
+						signal
+					});
+					analyzedQuiet = { ...analyzedQuiet, [key]: ranges };
+				} catch (error) {
+					if (!isAbortError(error)) analyzedQuiet = { ...analyzedQuiet, [key]: 'failed' };
+				} finally {
+					quietAnalyses.delete(key);
+				}
+			})();
+			quietAnalyses.set(key, analysis);
+		}
+		pending.push(analysis);
+	}
+	await Promise.all(pending);
+}
+
+/** Clips of media with no audio track carry no speech and cannot veto a pause. */
+function audioView(items: readonly TimelineItem[]): TimelineItem[] {
+	return items.map((item) =>
+		item.mediaId && mediaPool.get(item.mediaId)?.hasAudio === false
+			? { ...item, audioDetached: true }
+			: item
+	);
+}
+
+/** Cleanup suggestions for timeline words. Reactive over the timeline and quiet audio. */
+export function speechCleanup(
+	words: readonly TranscriptSourceWord[],
+	sensitivity: CleanupSensitivity,
+	method: CleanupPauseMethod
+): SpeechCleanupCandidates {
+	return speechCleanupCandidates({
+		items: audioView(timelineStore.items),
+		tracks: timelineStore.tracks,
+		fps: timelineStore.fps,
+		words,
+		quietRanges: (mediaId) => quietRangesFor(mediaId, method),
+		sensitivity
+	});
+}
+
+export interface SpeechCutResult {
+	removedSeconds: number;
+	removedCount: number;
+}
+
+/**
+ * Cut every candidate as one undoable edit. Pauses keep `pauseKeepSeconds` of quiet; fillers
+ * and repeated starts go entirely.
+ */
+export function applySpeechCleanup(
+	candidates: readonly SpeechCleanupCandidate[],
+	pauseKeepSeconds?: number
+): SpeechCutResult {
+	const cuts = cleanupCuts(candidates, pauseKeepSeconds);
+	if (cuts.length === 0) return { removedSeconds: 0, removedCount: 0 };
+	const removedSeconds = cleanupCutSeconds(timelineStore.items, timelineStore.fps, cuts);
+	const ranges: Record<string, SourceRange[]> = {};
+	for (const cut of cuts)
+		(ranges[cut.sourceItemId] ??= []).push({ start: cut.start, end: cut.end });
+	const result = execute('CLEAN_UP_SPEECH', () => removeTranscriptItemRanges(ranges));
+	return result.removedItemCount > 0
+		? { removedSeconds, removedCount: result.removedRangeCount }
+		: { removedSeconds: 0, removedCount: 0 };
+}
+
+/** Timeline seconds a set of words plays for, counting overlaps once. */
+export function wordsDurationSeconds(words: readonly TranscriptSourceWord[]): number {
+	const sorted = words
+		.map((word) => ({ start: word.timelineStartFrame, end: word.timelineEndFrame }))
+		.sort((left, right) => left.start - right.start);
+	let total = 0;
+	let end = Number.NEGATIVE_INFINITY;
+	for (const range of sorted) {
+		if (range.end <= end) continue;
+		total += range.end - Math.max(range.start, end);
+		end = range.end;
+	}
+	return total / Math.max(1, timelineStore.fps);
+}
+
+function normalizedToken(text: string): string {
+	return text
+		.trim()
+		.toLowerCase()
+		.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+}
+
+/** Words an agent names by id, by phrase, or by a timeline range in seconds. */
+export function findSpeechWords(
+	words: readonly TranscriptSourceWord[],
+	query: {
+		wordIds?: readonly string[];
+		text?: string;
+		occurrence?: 'first' | 'all';
+		startSeconds?: number;
+		endSeconds?: number;
+	}
+): TranscriptSourceWord[] {
+	if (query.wordIds) {
+		const ids = new Set(query.wordIds);
+		return words.filter((word) => ids.has(word.id));
+	}
+	if (query.text !== undefined) {
+		const phrase = query.text.split(/\s+/).map(normalizedToken).filter(Boolean);
+		if (phrase.length === 0) return [];
+		const tokens = words.map((word) => normalizedToken(word.text));
+		const found: TranscriptSourceWord[] = [];
+		for (let index = 0; index + phrase.length <= words.length; index += 1) {
+			if (!phrase.every((part, offset) => tokens[index + offset] === part)) continue;
+			found.push(...words.slice(index, index + phrase.length));
+			if (query.occurrence !== 'all') break;
+			index += phrase.length - 1;
+		}
+		return found;
+	}
+	if (query.startSeconds !== undefined && query.endSeconds !== undefined) {
+		const fps = timelineStore.fps;
+		const start = query.startSeconds * fps;
+		const end = query.endSeconds * fps;
+		return words.filter((word) => word.timelineStartFrame >= start && word.timelineEndFrame <= end);
+	}
+	return [];
+}
+
+// Captions -----------------------------------------------------------------------------------
+
+function activeCanvas() {
+	return {
+		width: sequenceStore.activeWidth || editorSession.project?.metadata.width || 1920,
+		height: sequenceStore.activeHeight || editorSession.project?.metadata.height || 1080
+	};
+}
+
+/** Caption layers made from the transcript of clips in scope. Reactive. */
+export function speechCaptionLayers(clipIds: readonly string[]): TimelineItem[] {
+	const ids = new Set(clipIds);
+	for (const id of clipIds) {
+		const item = timelineStore.itemById.get(id);
+		if (!item?.linkedGroupId) continue;
+		for (const linked of timelineStore.items)
+			if (linked.linkedGroupId === item.linkedGroupId) ids.add(linked.id);
+	}
+	return timelineStore.items.filter(
+		(item) =>
+			item.type === 'subtitle' &&
+			item.captionSource?.type === 'transcript' &&
+			ids.has(item.captionSource.clipId)
+	);
+}
+
+/**
+ * Turn captions on or off for clips in scope, as one undoable edit. On builds one caption layer
+ * per recording from its transcript with the canvas's default style; off removes those layers.
+ * Returns how many layers changed.
+ */
+export async function setSpeechCaptions(
+	clipIds: readonly string[],
+	enabled: boolean
+): Promise<number> {
+	if (!enabled) {
+		const removable = speechCaptionLayers(clipIds).filter(
+			(item) => !isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)
+		);
+		if (removable.length === 0) return 0;
+		// Older projects hold their words only in caption layers; keep them as the transcript.
+		await loadTimelineTranscripts();
+		await keepCaptionWordsAsTranscript(
+			removable.flatMap((item) =>
+				item.captionSource?.type === 'transcript' ? [item.captionSource.mediaId] : []
+			)
+		);
+		const ids = new Set(removable.map((item) => item.id));
+		execute('REMOVE_CAPTIONS', () =>
+			timelineStore._removeItems(
+				timelineStore.items.filter((item) => ids.has(item.id)).map((item) => item.id)
+			)
+		);
+		return removable.length;
+	}
+	const owners = [...new Set(timelineTranscript(clipIds).map((word) => word.sourceItemId))];
+	if (owners.length === 0) return 0;
+	return execute('ADD_GENERATED_SUBTITLES', () => {
+		const wordsByMedia = transcriptWordsByMedia();
+		let count = 0;
+		for (const id of owners) {
+			const clip = timelineStore.itemById.get(id);
+			const mediaWords = clip?.mediaId ? wordsByMedia.get(clip.mediaId) : undefined;
+			if (!clip || !mediaWords) continue;
+			const window = transcriptionSourceWindow(clip);
+			const words = wordsInSourceWindow(
+				mediaWords,
+				window.sourceStartSeconds,
+				window.sourceEndSeconds
+			);
+			if (words.length === 0) continue;
+			addGeneratedSubtitleItem(clip.id, words, undefined, activeCanvas());
+			count += 1;
+		}
+		return count;
+	});
+}
+
+export interface CaptionStyleChange {
+	preset?: CaptionStylePresetId;
+	/** Null returns to automatic line breaks. */
+	wordsPerLine?: number | null;
+	maxLines?: number;
+	highlight?: 'normal' | 'karaoke';
+	activeColor?: string;
+	/** Null removes the active word background. */
+	activeBackground?: string | null;
+}
+
+/** Style caption layers as one undoable edit. Line layout rebuilds cues from the transcript. */
+export function styleSpeechCaptions(
+	layerIds: readonly string[],
+	change: CaptionStyleChange
+): number {
+	const canvas = activeCanvas();
+	return execute('UPDATE_CAPTION_STYLE', () => {
+		const relayout = new Set<string>();
+		const updates: Array<{ id: string; patch: Partial<TimelineItem> }> = [];
+		for (const id of layerIds) {
+			const item = timelineStore.itemById.get(id);
+			if (item?.type !== 'subtitle' || isTrackEffectivelyLocked(item.trackId, timelineStore.tracks))
+				continue;
+			const patch: Partial<TimelineItem> = {};
+			if (change.preset)
+				Object.assign(
+					patch,
+					resolveCaptionStylePatch(
+						captionStylePresetById(change.preset),
+						canvas.width,
+						canvas.height,
+						item.transform
+					)
+				);
+			if (change.highlight) {
+				patch.captionHighlightMode = change.highlight;
+				if (change.highlight === 'karaoke')
+					patch.karaokeActiveColor = item.karaokeActiveColor ?? '#FFD400';
+			}
+			if (change.activeColor) patch.karaokeActiveColor = change.activeColor;
+			if (change.activeBackground !== undefined)
+				patch.karaokeActiveBackground = change.activeBackground ?? undefined;
+			const source = item.captionSource;
+			if (
+				source?.type === 'transcript' &&
+				(change.wordsPerLine !== undefined || change.maxLines !== undefined)
+			) {
+				const next = { ...source };
+				if (change.wordsPerLine === null) delete next.wordsPerLine;
+				else if (change.wordsPerLine !== undefined) next.wordsPerLine = change.wordsPerLine;
+				if (change.maxLines !== undefined) next.maxLines = change.maxLines;
+				patch.captionSource = next;
+				relayout.add(source.mediaId);
+			}
+			if (Object.keys(patch).length) updates.push({ id, patch });
+		}
+		if (updates.length === 0) return 0;
+		timelineStore._updateItems(updates);
+		const wordsByMedia = transcriptWordsByMedia();
+		for (const mediaId of relayout)
+			resyncTranscriptCaptions(mediaId, wordsByMedia.get(mediaId) ?? []);
+		return updates.length;
+	});
+}
+
+// Text out -----------------------------------------------------------------------------------
+
+/** The words as plain text, one paragraph per recording change or pause of a second or more. */
+export function speechPlainText(
+	words: readonly TranscriptSourceWord[],
+	fps = timelineStore.fps
+): string {
+	let text = '';
+	words.forEach((word, index) => {
+		const previous = words[index - 1];
+		if (previous)
+			text +=
+				previous.mediaId !== word.mediaId ||
+				word.timelineStartFrame - previous.timelineEndFrame >= fps
+					? '\n\n'
+					: ' ';
+		text += word.text;
+	});
+	return text;
+}
+
+/** The words as an SRT or WebVTT file in timeline time, whether or not captions are on. */
+export function speechCaptionFile(
+	words: readonly TranscriptSourceWord[],
+	format: CaptionFileFormat,
+	fps = timelineStore.fps
+): string {
+	const cues = buildCuesFromWords(
+		words.map((word) => ({
+			text: word.text,
+			startSeconds: word.timelineStartFrame / fps,
+			endSeconds: word.timelineEndFrame / fps
+		})),
+		{ fps }
+	).map((cue) => ({
+		startSeconds: cue.startFrame / fps,
+		endSeconds: cue.endFrame / fps,
+		text: cue.text
+	}));
+	return format === 'vtt' ? formatVtt(cues) : formatSrt(cues);
+}

@@ -4,8 +4,7 @@ import type { TimelineItem } from '../project/types';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { captionDerivedSourceWords, timelineTranscriptWords } from './source-transcript-model';
-import { buildTranscriptSelectionRanges } from './transcript-edit-model';
-import { applyTranscriptTargetRangeRemoval } from './speech-cleanup-actions';
+import { removeTranscriptWords } from './timeline-transcript.svelte';
 
 /** Words rebuilt from caption layers, as in a project without a stored transcript. */
 function transcriptWords(items: readonly TimelineItem[], scope: readonly string[], fps: number) {
@@ -84,7 +83,7 @@ it('cuts a staged word from speech with an independent lineage and repairs its c
 		(word) => word.text === 'This'
 	);
 	expect(words).toHaveLength(1);
-	applyTranscriptTargetRangeRemoval(buildTranscriptSelectionRanges(words));
+	removeTranscriptWords(words);
 	expect(timelineStore.items.find((item) => item.type === 'audio')?.durationInFrames).toBe(84);
 	expect(timelineStore.items.find((item) => item.type === 'subtitle')?.cues?.[0]?.text).toBe(
 		'works'
@@ -110,7 +109,7 @@ it('leaves locked captions unchanged when their source is cut', () => {
 		(word) => word.text === 'This'
 	);
 	const before = structuredClone(timelineStore.itemById.get('caption'));
-	applyTranscriptTargetRangeRemoval(buildTranscriptSelectionRanges(words));
+	removeTranscriptWords(words);
 	expect(timelineStore.itemById.get('caption')).toEqual(before);
 	expect(timelineStore.items.find((item) => item.type === 'audio')?.durationInFrames).toBe(84);
 });
@@ -132,7 +131,7 @@ it('ripples unrelated clips on a caption track without cutting managed captions 
 	const words = transcriptWords(timelineStore.items, ['speech'], 30).filter(
 		(word) => word.text === 'This'
 	);
-	applyTranscriptTargetRangeRemoval(buildTranscriptSelectionRanges(words));
+	removeTranscriptWords(words);
 	expect(timelineStore.itemById.get('title')?.from).toBe(84);
 	expect(
 		transcriptWords(

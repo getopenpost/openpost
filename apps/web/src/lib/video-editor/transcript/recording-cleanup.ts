@@ -5,14 +5,9 @@ import { findLinkedAudioCompanion } from '../audio/transition-crossfade';
 import { mediaPool } from '../media/pool.svelte';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 import { updateItemProperties } from '../timeline/actions/items';
-import { removeTranscriptItemRanges, type SourceRange } from '../timeline/actions/range-removal';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { TimelineItem } from '../project/types';
-
-interface RecordingCleanupRange extends SourceRange {
-	sourceItemId: string;
-}
 
 export type VoiceTreatment = 'clean-voice' | 'noise-reduction';
 
@@ -56,23 +51,4 @@ export function applyVoiceTreatment(itemIds: readonly string[], treatment: Voice
 	return commandHistory.executeAtomic({ type: 'TREAT_VOICE' }, () =>
 		treatVoice(recordingAnalysisItemIds(timelineStore.items, itemIds), treatment)
 	);
-}
-
-/** Apply finishing choices before splitting so every surviving piece retains its audio treatment. */
-export function applyRecordingCleanup(options: {
-	itemIds: readonly string[];
-	ranges: readonly RecordingCleanupRange[];
-	cleanVoice: boolean;
-}): { removedCount: number; voiceCount: number } {
-	return commandHistory.executeAtomic({ type: 'CLEAN_UP_RECORDING' }, () => {
-		const targets = new Set(recordingAnalysisItemIds(timelineStore.items, options.itemIds));
-		const voiceCount = options.cleanVoice ? treatVoice(targets, 'clean-voice') : 0;
-		const ranges: Record<string, SourceRange[]> = {};
-		for (const range of options.ranges) {
-			if (!targets.has(range.sourceItemId)) continue;
-			(ranges[range.sourceItemId] ??= []).push({ start: range.start, end: range.end });
-		}
-		const result = removeTranscriptItemRanges(ranges);
-		return { removedCount: result.removedRangeCount, voiceCount };
-	});
 }

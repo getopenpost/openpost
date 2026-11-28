@@ -296,3 +296,19 @@ export function transcriptSpeechRanges(
 		joinGapSeconds
 	);
 }
+
+/** Words inside a source window, timed from the window start (as caption cues are built). */
+export function wordsInSourceWindow(
+	words: readonly TranscriptWord[],
+	sourceStartSeconds: number,
+	sourceEndSeconds: number
+): TranscriptWord[] {
+	return words
+		.filter((word) => word.endSeconds > sourceStartSeconds && word.startSeconds < sourceEndSeconds)
+		.map((word) => ({
+			...word,
+			startSeconds: Math.max(0, word.startSeconds - sourceStartSeconds),
+			endSeconds: Math.min(sourceEndSeconds, word.endSeconds) - sourceStartSeconds
+		}))
+		.filter((word) => word.endSeconds > word.startSeconds);
+}

@@ -1,10 +1,9 @@
 /*
  * Long-running clip tasks started from the editor: freeze frames, scene
- * splits, transcription, Enhance and beat actions. Each returns a command result; the
+ * splits, Enhance and beat actions. Each returns a command result; the
  * command presenter turns it into feedback.
  */
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
-import type { TranscriptionSelection } from '@openpost/editor-shared/transcript';
 import { m } from '$lib/paraglide/messages';
 import { isAbortError, toUserMessage } from '../errors';
 import { editorSession } from '../editor.svelte';
@@ -12,13 +11,11 @@ import { editorSelection } from '../editor-selection.svelte';
 import { canExtractEmbeddedSubtitles } from '../media/embedded-subtitle-service';
 import { insertFreezeFrame } from '../media/insert-freeze-frame.svelte';
 import { mediaPool } from '../media/pool.svelte';
-import { editorSettings } from '../settings/editor-settings.svelte';
 import { splitClipAtScenes } from '../timeline/actions/scene-split';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 import { runClipEnhance, type ClipEnhanceAction } from '../media/processing/clip-enhance';
 import { runBeatClipAction, type BeatClipAction } from '../audio/beat-detection/beat-clip-actions';
-import { transcriptionService } from '../transcript/transcription-service.svelte';
 import { commandFailure, type EditorCommandResult } from '../commands/types';
 import type { EditorDialogs } from './editor-dialogs.svelte';
 
@@ -114,48 +111,6 @@ export class EditorTasks {
 
 	cancelSceneScan(): void {
 		this.#sceneScan?.abort();
-	}
-
-	async transcribe(
-		itemId: string,
-		selection: TranscriptionSelection
-	): Promise<EditorCommandResult> {
-		const item = timelineStore.itemById.get(itemId);
-		const media = item?.mediaId ? mediaPool.get(item.mediaId) : undefined;
-		if (!item || !media) return commandFailure('missing', 'missing', { silent: true });
-		if (media.audioCodecSupported === false)
-			return commandFailure('unsupported-audio', m.video_editor_unsupported_audio_title());
-		try {
-			const result = await transcriptionService.enqueue(itemId, selection);
-			// Missing speech is never reported as success; the controls show the same notice.
-			if (result.coverage && !result.coverage.complete)
-				return {
-					ok: true,
-					changed: true,
-					notice: m.video_editor_transcript_missing_speech({
-						seconds: Math.round(result.coverage.missingSeconds)
-					}),
-					tone: 'info'
-				};
-			return {
-				ok: true,
-				changed: true,
-				notice: m.video_editor_transcribe_done(),
-				tone: 'success'
-			};
-		} catch (error) {
-			if (isAbortError(error)) return commandFailure('aborted', 'aborted', { silent: true });
-			return commandFailure('failed', toUserMessage(error, m.video_editor_transcribe_failed()));
-		}
-	}
-
-	/** Transcribes with the default model and language from editor settings. */
-	transcribeWithDefaults(itemId: string): Promise<EditorCommandResult> {
-		return this.transcribe(itemId, {
-			model: editorSettings.defaultTranscriptionModel,
-			language: editorSettings.defaultTranscriptionLanguage || undefined,
-			quantization: editorSettings.defaultTranscriptionQuantization
-		});
 	}
 
 	/** Runs an Enhance entry on clips: voice treatment, or an enhanced render the clip moves onto. */

@@ -50,6 +50,8 @@ export interface EditorCommandFeedback {
 	sound?: InterfaceSoundToken;
 	/** The command authored a project change, so the session schedules autosave. */
 	changed?: boolean;
+	/** The notice offers Undo for the change the command just made. */
+	undoable?: boolean;
 }
 
 export type EditorCommandSuccess<T extends object = object> = {

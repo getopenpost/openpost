@@ -390,6 +390,12 @@
 					{m.video_editor_preview_quality()}: {m.video_editor_quality_full()}
 				</DropdownMenu.Item>
 				<DropdownMenu.Separator />
+				<DropdownMenu.CheckboxItem
+					checked={previewPlaybackSettings.safeArea}
+					onCheckedChange={(on) => previewPlaybackSettings.setSafeArea(on)}
+				>
+					{m.video_editor_preview_safe_area()}
+				</DropdownMenu.CheckboxItem>
 				<DropdownMenu.Item
 					disabled={savingFrame || totalFrames === 0}
 					onclick={() => void saveCurrentFrame()}

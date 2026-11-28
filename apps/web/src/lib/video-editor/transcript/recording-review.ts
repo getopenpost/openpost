@@ -51,16 +51,6 @@ export function recordingAnalysisItemIds(
 	return result.map((item) => item.id);
 }
 
-/** Capture a value, not mutable store references; callers publish it with a completed review. */
-export function recordingReviewFingerprint(
-	items: readonly TimelineItem[],
-	tracks: readonly TimelineTrack[],
-	itemIds: readonly string[],
-	fps: number
-): string {
-	return JSON.stringify({ items, tracks, itemIds, fps });
-}
-
 function timelineRange(item: TimelineItem, range: Interval, fps: number): Interval | null {
 	if (!Number.isFinite(range.start) || !Number.isFinite(range.end) || range.end <= range.start)
 		return null;

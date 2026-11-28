@@ -1,0 +1,551 @@
+<!--
+	The Speech rail panel: transcribe, edit by text, clean up and caption, for one clip or the
+	whole timeline (Descript's script view, Premiere's Text panel). Every edit runs a registered
+	`speech.*` or `captions.*` command, the same ones agents call.
+-->
+<script lang="ts">
+	import { m } from '$lib/paraglide/messages';
+	import { Button } from '$lib/components/ui/button';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as Popover from '$lib/components/ui/popover';
+	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { EditorSwitch, Section, SelectRow, SwitchRow } from '$lib/components/editor-density';
+	import { previewPlaybackSettings } from '../../preview/playback-settings.svelte';
+	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
+	import { ThemeIcon } from '$lib/themes/icons';
+	import type { TranscriptionModel } from '@openpost/editor-shared/transcript';
+	import { editorSelection } from '../../editor-selection.svelte';
+	import { editorSettings } from '../../settings/editor-settings.svelte';
+	import { getEditorShell } from '../../shell/editor-shell.svelte';
+	import { editorCommands } from '../../commands/registry';
+	import { timelineStore } from '../../timeline/stores/timeline-store.svelte';
+	import {
+		resolveTranscriptionEngine,
+		TRANSCRIPTION_LANGUAGE_OPTIONS,
+		TRANSCRIPTION_MODEL_OPTIONS
+	} from '../../transcript/engine/models';
+	import {
+		transcriptionLanguageUiLabel,
+		transcriptionModelUiLabel
+	} from '../../transcript/engine/model-i18n';
+	import {
+		preferredModelBackend,
+		transcriptionDownloadBytes,
+		transcriptionModelEntry
+	} from '../../local-ai/model-manifest';
+	import { inspectLocalModelCache } from '../../local-ai/model-cache';
+	import { modelDownloadNote } from '../../local-ai/model-i18n';
+	import {
+		cleanupCuts,
+		cleanupCutSeconds,
+		SPEECH_CLEANUP_KINDS,
+		type SpeechCleanupKind
+	} from '../../transcript/speech-cleanup-candidates';
+	import {
+		loadTimelineTranscripts,
+		timelineDeletedWordGaps,
+		timelineTranscript
+	} from '../../transcript/timeline-transcript.svelte';
+	import { transcriptionService } from '../../transcript/transcription-service.svelte';
+	import {
+		analyzeQuietRanges,
+		cancelSpeechTranscription,
+		formatSpeechSeconds,
+		largerTranscriptionModel,
+		missingSpeechSeconds,
+		speechCaptionLayers,
+		speechCleanup,
+		speechPanel,
+		speechScopeClipIds,
+		speechTranscriptionJobs,
+		transcribableClipIds,
+		transcribedModel,
+		type SpeechScope
+	} from '../../transcript/speech-workflow.svelte';
+	import SpeechScript from './speech-script.svelte';
+	import CaptionStyleControls from './caption-style-controls.svelte';
+
+	const shell = getEditorShell();
+	const onedit = shell.scheduleAutosave;
+
+	let highlight = $state<SpeechCleanupKind | null>(null);
+	let autoScroll = $state(true);
+	let reviewOpen = $state(false);
+	let reviewLoaded = $state(false);
+	let starting = $state(false);
+	let modelOpen = $state(false);
+	let menuButton = $state<HTMLElement | null>(null);
+
+	const scope = $derived(speechPanel.scope);
+	const clipIds = $derived(speechScopeClipIds(scope, editorSelection.ids));
+	const audibleIds = $derived(transcribableClipIds(clipIds));
+	const words = $derived(timelineTranscript(clipIds));
+	const mediaIds = $derived([...new Set(words.map((word) => word.mediaId))]);
+	const jobs = $derived(speechTranscriptionJobs(audibleIds));
+	const busy = $derived(starting || jobs.length > 0);
+	const progress = $derived.by(() => {
+		if (jobs.length === 0) return null;
+		const running = jobs.find((job) => job.status === 'running') ?? jobs[0]!;
+		const value =
+			jobs.reduce((sum, job) => sum + (job.progress?.progress ?? 0), 0) / Math.max(1, jobs.length);
+		return {
+			stage: running.progress?.stage ?? 'queued',
+			value,
+			queued: running.status === 'queued'
+		};
+	});
+	const failure = $derived(
+		audibleIds.map((id) => transcriptionService.errorForItem(id)).find(Boolean) ?? ''
+	);
+	const missingSeconds = $derived(words.length ? missingSpeechSeconds(audibleIds) : 0);
+	const retryModel = $derived(largerTranscriptionModel(transcribedModel(audibleIds)));
+	const sensitivity = $derived(editorSettings.speechCleanupSensitivity);
+	const method = $derived(editorSettings.speechCleanupMethod);
+	const cleanup = $derived(words.length ? speechCleanup(words, sensitivity, method) : undefined);
+	const scopeSet = $derived(new Set(clipIds));
+	const gaps = $derived(
+		words.length
+			? timelineDeletedWordGaps().filter(
+					(gap) => scopeSet.has(gap.leftItemId) || scopeSet.has(gap.rightItemId)
+				)
+			: []
+	);
+	const captionLayers = $derived(speechCaptionLayers(clipIds));
+	const captionsOn = $derived(captionLayers.length > 0);
+	const counts = $derived({
+		filler: cleanup?.filler.length ?? 0,
+		pause: cleanup?.pause.length ?? 0,
+		repeat: cleanup?.repeat.length ?? 0
+	} satisfies Record<SpeechCleanupKind, number>);
+	const highlightSeconds = $derived(
+		highlight && cleanup
+			? cleanupCutSeconds(timelineStore.items, timelineStore.fps, cleanupCuts(cleanup[highlight]))
+			: 0
+	);
+
+	// Stored transcripts load per media file; the key changes only when media joins the timeline.
+	const timelineMediaKey = $derived(
+		[...new Set(timelineStore.items.flatMap((item) => (item.mediaId ? [item.mediaId] : [])))]
+			.toSorted()
+			.join('|')
+	);
+	$effect(() => {
+		if (timelineMediaKey) void loadTimelineTranscripts();
+	});
+	// Pauses need quiet audio; measure it once per media file while the panel shows a transcript.
+	$effect(() => {
+		if (cleanup?.pausesPending) void analyzeQuietRanges(mediaIds, method);
+	});
+
+	// The download note appears only until the model is on this device.
+	const model = $derived(editorSettings.defaultTranscriptionModel);
+	const language = $derived(editorSettings.defaultTranscriptionLanguage);
+	const resolvedModel = $derived(resolveTranscriptionEngine(model, language || undefined).model);
+	let downloadedModels = $state.raw<ReadonlySet<string>>(new Set());
+	const needsDownload = $derived(!downloadedModels.has(transcriptionModelEntry(resolvedModel).id));
+	const downloadNote = $derived(
+		modelDownloadNote(
+			transcriptionDownloadBytes(
+				resolvedModel,
+				editorSettings.defaultTranscriptionQuantization,
+				preferredModelBackend()
+			)
+		)
+	);
+	$effect(() => {
+		const entry = transcriptionModelEntry(resolvedModel);
+		if (downloadedModels.has(entry.id) || busy) return;
+		void inspectLocalModelCache(entry).then((summary) => {
+			if (summary.downloaded) downloadedModels = new Set([...downloadedModels, entry.id]);
+		});
+	});
+
+	const scopeArgs = $derived<Record<string, string | readonly string[]>>(
+		scope === 'clip' ? { itemIds: clipIds } : { scope: 'timeline' }
+	);
+
+	async function transcribe(options: { force?: boolean; model?: TranscriptionModel } = {}) {
+		if (busy || audibleIds.length === 0) return;
+		starting = true;
+		try {
+			await editorCommands.invoke('speech.transcribe', {
+				...scopeArgs,
+				captions: captionsOn,
+				...(options.force && { force: true }),
+				...(options.model && { model: options.model })
+			});
+		} finally {
+			starting = false;
+		}
+	}
+
+	function applyChip(kind: SpeechCleanupKind) {
+		const id =
+			kind === 'filler'
+				? 'speech.removeFillers'
+				: kind === 'pause'
+					? 'speech.shortenPauses'
+					: 'speech.removeRepeats';
+		void editorCommands.invoke(id, scopeArgs).then((result) => {
+			if (result.ok) highlight = null;
+		});
+	}
+
+	function setScope(next: SpeechScope) {
+		speechPanel.scope = next;
+		highlight = null;
+	}
+
+	function chipLabel(kind: SpeechCleanupKind): string {
+		if (kind === 'filler') return m.video_editor_speech_fillers();
+		if (kind === 'pause') return m.video_editor_speech_pauses();
+		return m.video_editor_speech_repeats();
+	}
+
+	function stageLabel(stage: string): string {
+		if (stage === 'downloading') return m.video_editor_transcribe_downloading();
+		if (stage === 'preparing') return m.video_editor_transcribe_preparing();
+		if (stage === 'decoding') return m.video_editor_transcribe_decoding();
+		if (stage === 'queued') return m.video_editor_speech_queued();
+		return m.video_editor_transcribing();
+	}
+
+	const modelOptions = $derived(
+		TRANSCRIPTION_MODEL_OPTIONS.map((option) => ({
+			value: option.value,
+			label: transcriptionModelUiLabel(option.value)
+		}))
+	);
+	const languageOptions = $derived(
+		TRANSCRIPTION_LANGUAGE_OPTIONS.map((option) => ({
+			value: option.value || 'auto',
+			label: transcriptionLanguageUiLabel(option.value)
+		}))
+	);
+</script>
+
+<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="speech-panel">
+	<div
+		class="flex shrink-0 items-center gap-1 border-b border-[var(--video-editor-border)] px-2 py-1.5"
+	>
+		<SegmentedControl
+			label={m.video_editor_speech_scope()}
+			value={scope}
+			options={[
+				{ value: 'clip', label: m.video_editor_speech_scope_clip() },
+				{ value: 'timeline', label: m.video_editor_speech_scope_timeline() }
+			]}
+			class="min-w-0 flex-1"
+			onchange={setScope}
+		/>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						bind:ref={menuButton}
+						size="icon-xs"
+						variant="ghost"
+						aria-label={m.video_editor_speech_menu()}
+						title={m.video_editor_speech_menu()}
+					>
+						<ThemeIcon role="more-horizontal" class="size-4" />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content class="video-editor-theme w-56" align="end">
+				<DropdownMenu.Item
+					disabled={busy || words.length === 0}
+					onclick={() => void transcribe({ force: true })}
+				>
+					{m.video_editor_speech_transcribe_again()}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item onclick={() => (modelOpen = true)}>
+					{m.video_editor_speech_model_language()}
+				</DropdownMenu.Item>
+				<DropdownMenu.Separator />
+				<DropdownMenu.Item onclick={() => void editorCommands.invoke('captions.import')}>
+					{m.video_editor_import_captions()}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item
+					disabled={words.length === 0}
+					onclick={() =>
+						void editorCommands.invoke('captions.export', { ...scopeArgs, format: 'srt' })}
+				>
+					{m.video_editor_speech_export_srt()}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item
+					disabled={words.length === 0}
+					onclick={() =>
+						void editorCommands.invoke('captions.export', { ...scopeArgs, format: 'vtt' })}
+				>
+					{m.video_editor_speech_export_vtt()}
+				</DropdownMenu.Item>
+				<DropdownMenu.Item
+					disabled={words.length === 0}
+					onclick={() => void editorCommands.invoke('speech.copyText', scopeArgs)}
+				>
+					{m.video_editor_speech_copy_text()}
+				</DropdownMenu.Item>
+				<DropdownMenu.Separator />
+				<DropdownMenu.CheckboxItem bind:checked={autoScroll}>
+					{m.video_editor_speech_follow_playback()}
+				</DropdownMenu.CheckboxItem>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+		<Popover.Root bind:open={modelOpen}>
+			<Popover.Content
+				customAnchor={menuButton}
+				side="bottom"
+				align="end"
+				collisionPadding={8}
+				class="video-editor-theme w-72 p-2"
+				data-density="editor"
+			>
+				<p class="px-0.5 pb-1 text-xs font-medium">{m.video_editor_speech_model_language()}</p>
+				<SelectRow
+					label={m.video_editor_transcribe_model()}
+					value={model}
+					options={modelOptions}
+					onchange={(value) =>
+						editorSettings.set('defaultTranscriptionModel', value as TranscriptionModel)}
+				/>
+				<SelectRow
+					label={m.video_editor_transcribe_language()}
+					value={language || 'auto'}
+					options={languageOptions}
+					onchange={(value) =>
+						editorSettings.set('defaultTranscriptionLanguage', value === 'auto' ? '' : value)}
+				/>
+				{#if needsDownload}
+					<p class="px-0.5 pt-1 text-xs text-[var(--video-editor-muted)]">{downloadNote}</p>
+				{/if}
+			</Popover.Content>
+		</Popover.Root>
+	</div>
+
+	{#if busy}
+		<div
+			class="flex shrink-0 flex-col gap-1 border-b border-[var(--video-editor-border)] px-2.5 py-2"
+			aria-live="polite"
+			data-speech-progress
+		>
+			<div class="flex items-center gap-2 text-xs">
+				<span class="min-w-0 flex-1 truncate text-[var(--video-editor-text)]"
+					>{stageLabel(progress?.stage ?? 'preparing')}</span
+				>
+				<span class="text-[var(--video-editor-muted)] tabular-nums"
+					>{Math.round((progress?.value ?? 0) * 100)}%</span
+				>
+				<Button size="xs" variant="ghost" onclick={() => cancelSpeechTranscription(audibleIds)}
+					>{m.common_cancel()}</Button
+				>
+			</div>
+			<div
+				class="h-1 overflow-hidden rounded-full bg-[var(--video-editor-control)]"
+				role="progressbar"
+				aria-label={stageLabel(progress?.stage ?? 'preparing')}
+				aria-valuemin="0"
+				aria-valuemax="100"
+				aria-valuenow={Math.round((progress?.value ?? 0) * 100)}
+			>
+				<div
+					class="h-full rounded-full bg-[var(--video-editor-primary)] transition-[width] motion-reduce:transition-none"
+					style:width={`${Math.max(2, (progress?.value ?? 0) * 100)}%`}
+				></div>
+			</div>
+		</div>
+	{/if}
+
+	{#if failure && !busy}
+		<InlineNotice tone="error" size="compact" class="mx-2 mt-2 shrink-0" message={failure}>
+			{#snippet actions()}
+				<Button size="xs" variant="outline" onclick={() => void transcribe({ force: true })}
+					>{m.common_retry()}</Button
+				>
+			{/snippet}
+		</InlineNotice>
+	{/if}
+
+	{#if words.length === 0}
+		{#if !busy}
+			<div class="flex flex-col items-center gap-2 px-4 py-8 text-center" data-speech-empty>
+				<p class="text-sm font-medium text-[var(--video-editor-text)]">
+					{m.video_editor_speech_empty_title()}
+				</p>
+				{#if audibleIds.length === 0}
+					<p class="text-xs text-[var(--video-editor-muted)]">
+						{scope === 'clip'
+							? m.video_editor_speech_empty_select_clip()
+							: m.video_editor_speech_empty_add_clip()}
+					</p>
+				{:else}
+					<Button size="sm" onclick={() => void transcribe()}
+						>{m.video_editor_speech_transcribe()}</Button
+					>
+					{#if needsDownload}
+						<p class="text-xs text-[var(--video-editor-muted)]">{downloadNote}</p>
+					{/if}
+				{/if}
+				<Button
+					size="sm"
+					variant="ghost"
+					onclick={() => void editorCommands.invoke('captions.import')}
+					>{m.video_editor_import_captions()}</Button
+				>
+			</div>
+		{/if}
+	{:else}
+		{#if missingSeconds > 0 && !busy}
+			<InlineNotice
+				tone="warning"
+				size="compact"
+				class="mx-2 mt-2 shrink-0"
+				message={m.video_editor_speech_missing({ seconds: Math.round(missingSeconds) })}
+			>
+				{#snippet actions()}
+					{#if retryModel}
+						<Button
+							size="xs"
+							variant="outline"
+							onclick={() => void transcribe({ force: true, model: retryModel })}
+							>{m.video_editor_speech_retry_with({
+								model: transcriptionModelUiLabel(retryModel)
+							})}</Button
+						>
+					{/if}
+				{/snippet}
+			</InlineNotice>
+		{/if}
+		<div
+			class="flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--video-editor-border)] px-2 py-1.5"
+			role="group"
+			aria-label={m.video_editor_speech_cleanup()}
+		>
+			{#each SPEECH_CLEANUP_KINDS as kind (kind)}
+				{@const count = counts[kind]}
+				{@const pending = kind === 'pause' && cleanup?.pausesPending}
+				<button
+					type="button"
+					class="speech-chip"
+					aria-pressed={highlight === kind}
+					disabled={count === 0 && !pending}
+					title={count === 0 && !pending ? m.video_editor_speech_none_found() : undefined}
+					data-speech-chip={kind}
+					onclick={() => (highlight = highlight === kind ? null : kind)}
+				>
+					{chipLabel(kind)}
+					{#if pending}<span class="text-[var(--video-editor-muted)]">…</span
+						>{:else if count > 0}<span class="tabular-nums">{count}</span>{/if}
+				</button>
+			{/each}
+			{#if counts.filler + counts.pause + counts.repeat > 0}
+				<div class="flex w-full items-center gap-1 pt-0.5">
+					{#if highlight && counts[highlight] > 0}
+						<Button
+							size="xs"
+							variant="outline"
+							title={m.video_editor_speech_chip_summary({
+								count: counts[highlight],
+								duration: formatSpeechSeconds(highlightSeconds)
+							})}
+							onclick={() => applyChip(highlight!)}
+							>{highlight === 'pause'
+								? m.video_editor_speech_shorten_pauses()
+								: m.video_editor_speech_remove_seconds({
+										duration: formatSpeechSeconds(highlightSeconds)
+									})}</Button
+						>
+					{/if}
+					<Button
+						size="xs"
+						variant="ghost"
+						class="ms-auto px-1.5"
+						onclick={() => {
+							reviewLoaded = true;
+							reviewOpen = true;
+						}}>{m.video_editor_speech_review()}</Button
+					>
+				</div>
+			{/if}
+		</div>
+		<SpeechScript
+			{words}
+			{gaps}
+			{cleanup}
+			{highlight}
+			{autoScroll}
+			{onedit}
+			ontextinserted={shell.onTranscriptTextInserted}
+		/>
+		<div class="max-h-[42%] shrink-0 overflow-y-auto">
+			<Section
+				id="speech.captions"
+				label={m.video_editor_speech_captions()}
+				summary={captionsOn ? undefined : m.video_editor_speech_captions_off()}
+				defaultOpen
+			>
+				{#snippet actions()}
+					<EditorSwitch
+						label={m.video_editor_speech_captions()}
+						checked={captionsOn}
+						onchange={(on) =>
+							void editorCommands.invoke('captions.enable', { ...scopeArgs, enabled: on })}
+					/>
+				{/snippet}
+				{#if captionsOn}
+					<CaptionStyleControls layers={captionLayers} variant="panel" {onedit} />
+					<SwitchRow
+						class="px-2.5"
+						label={m.video_editor_preview_safe_area()}
+						checked={previewPlaybackSettings.safeArea}
+						onchange={(on) => previewPlaybackSettings.setSafeArea(on)}
+					/>
+				{:else}
+					<p class="px-2.5 text-xs text-[var(--video-editor-muted)]">
+						{m.video_editor_speech_captions_hint()}
+					</p>
+				{/if}
+			</Section>
+		</div>
+	{/if}
+</div>
+
+{#if reviewLoaded && cleanup}
+	{#await import('./speech-review-sheet.svelte') then { default: SpeechReviewSheet }}
+		<SpeechReviewSheet bind:open={reviewOpen} {cleanup} {scopeArgs} />
+	{/await}
+{/if}
+
+<style>
+	.speech-chip {
+		display: inline-flex;
+		min-height: var(--editor-22, 22px);
+		align-items: center;
+		gap: 0.25rem;
+		border: 1px solid var(--video-editor-border);
+		border-radius: 999px;
+		padding-inline: 0.45rem;
+		font-size: 0.75rem;
+		color: var(--video-editor-text);
+	}
+	.speech-chip:hover:not(:disabled) {
+		background: var(--video-editor-control-hover);
+	}
+	.speech-chip:focus-visible {
+		outline: 2px solid var(--video-editor-focus);
+	}
+	.speech-chip:disabled {
+		color: var(--video-editor-muted);
+		opacity: 0.6;
+	}
+	.speech-chip[aria-pressed='true'] {
+		border-color: var(--video-editor-warning-text);
+		background: color-mix(in oklch, var(--video-editor-warning) 32%, transparent);
+	}
+	@media (pointer: coarse) {
+		.speech-chip {
+			min-height: 44px;
+		}
+	}
+</style>

@@ -17,6 +17,7 @@
 	} from '$lib/video-editor/preview/audio-owner';
 	import { effectsToCssFilter } from '$lib/video-editor/effects/filter';
 	import { SeekScheduler, seekDriftExceeded } from '$lib/video-editor/preview/seek-throttle';
+	import { createVideoScrubber } from '$lib/video-editor/preview/video-scrubber';
 	import {
 		clearTransitionHold,
 		findTransitionHold,
@@ -170,6 +171,7 @@
 	let proxyFallbackRevision = $state(0);
 	let proxyFallbackGeneration = 0;
 	let proxyFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+	let proxyFallbackTarget = 0;
 	let reverseConform = $state<ReverseConformResult | null>(null);
 	let reverseConformUrl = $state<string | null>(null);
 	let imageElement = $state<HTMLImageElement | null>(null);
@@ -572,14 +574,17 @@
 
 	function scheduleSeekFallback(timestampSeconds: number): void {
 		if (editorSession.isPlaying || !item.mediaId) return;
+		proxyFallbackTarget = timestampSeconds;
+		// Keep the stall timer running across a continuous drag; restarting it
+		// per move would never show the fallback while the decoder is behind.
+		if (proxyFallbackTimer !== null) return;
 		warmScrubProxyFallback();
 		invalidateScrubFallbacks(item.mediaId);
 		const generation = ++proxyFallbackGeneration;
-		if (proxyFallbackTimer !== null) clearTimeout(proxyFallbackTimer);
 		proxyFallbackTimer = setTimeout(() => {
 			proxyFallbackTimer = null;
 			if (generation !== proxyFallbackGeneration || !mediaElement?.seeking) return;
-			void cachedSeekFallback(timestampSeconds)
+			void cachedSeekFallback(proxyFallbackTarget)
 				.then((bitmap) => {
 					if (bitmap)
 						presentSeekFallback(bitmap, generation, () => mediaElement?.seeking === true, 'seek');
@@ -770,9 +775,12 @@
 	$effect(() => {
 		const video = mediaElement;
 		if (!video || item.type !== 'video') return;
+		// Playback drift correction coalesces seeks; paused seeks (scrub, skim,
+		// stepping) keep one seek in flight and always land on the latest frame.
 		const videoScheduler = new SeekScheduler((target) => {
 			video.currentTime = target;
 		});
+		const scrubber = createVideoScrubber(video);
 		const audio = usesSeparateProxyAudio && !usesProcessedAudio ? proxyAudioElement : null;
 		if (usesProcessedAudio && proxyAudioElement && !proxyAudioElement.paused)
 			proxyAudioElement.pause();
@@ -847,11 +855,15 @@
 			} else {
 				reversePrepared = null;
 			}
+			if (editorSession.isPlaying) scrubber.cancel();
 			if (!holdVideo && !skipReverseSeek) {
-				if (seekDriftExceeded(video.currentTime, sourceTime, driftThreshold)) {
-					videoScheduler.request(sourceTime);
-					scheduleSeekFallback(originalSourceTime);
+				const drifted = seekDriftExceeded(video.currentTime, sourceTime, driftThreshold);
+				if (editorSession.isPlaying) {
+					if (drifted) videoScheduler.request(sourceTime);
+				} else if (drifted || scrubber.pending) {
+					scrubber.seek(sourceTime);
 				}
+				if (drifted) scheduleSeekFallback(originalSourceTime);
 			}
 			video.playbackRate = combinedRate;
 			if (audio) {
@@ -890,6 +902,7 @@
 			offRate();
 			if (syncVideoFrame === sync) syncVideoFrame = null;
 			videoScheduler.detach();
+			scrubber.destroy();
 			audioScheduler?.detach();
 		};
 	});

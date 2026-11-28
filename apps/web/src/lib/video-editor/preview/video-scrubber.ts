@@ -1,7 +1,12 @@
-/** Keep one decoder seek in flight. New pointer positions replace the queued target. */
+/**
+ * Keep one decoder seek in flight. New pointer positions replace the queued
+ * target, and the latest target is applied as soon as the current seek
+ * settles, so a drag presents a continuous stream of decoded frames instead
+ * of restarting a seek on every move.
+ */
 export function createVideoScrubber(
 	video: Pick<
-		HTMLVideoElement,
+		HTMLMediaElement,
 		'currentTime' | 'duration' | 'seeking' | 'addEventListener' | 'removeEventListener'
 	>
 ) {
@@ -23,6 +28,10 @@ export function createVideoScrubber(
 			if (disposed || !Number.isFinite(time)) return;
 			target = Math.max(0, Math.min(time, Number.isFinite(video.duration) ? video.duration : time));
 			flush();
+		},
+		/** Drop a queued target, e.g. when playback takes over the element. */
+		cancel() {
+			target = null;
 		},
 		destroy() {
 			disposed = true;

@@ -1,3 +1,4 @@
+import { isAbortError, throwIfAborted } from '@openpost/editor-shared/abort';
 import { timerToneSample } from '../timers/audio';
 /* oxlint-disable anti-slop/no-conditional-empty-object-spread, anti-slop/require-safety-comment-for-type-assertion */
 import { mixEntryPlaybackRateAtTime, type MixEntry } from '../media/render-plan';
@@ -106,21 +107,13 @@ interface AudioChunk {
 	frameOffset: number;
 }
 
-function throwIfAborted(signal?: AbortSignal): void {
-	if (signal?.aborted) throw new DOMException('Export cancelled.', 'AbortError');
-}
-
-function isAbortError(error: unknown): boolean {
-	return error instanceof DOMException && error.name === 'AbortError';
-}
-
 async function decodeSourceSlice(
 	blob: Blob,
 	startSeconds: number,
 	endSeconds: number,
 	signal?: AbortSignal
 ): Promise<DecodedAudioChunk> {
-	throwIfAborted(signal);
+	throwIfAborted(signal, 'Export cancelled.');
 	const input = new Input({
 		source: new BlobSource(blob),
 		formats: ALL_FORMATS
@@ -140,7 +133,7 @@ async function decodeSourceSlice(
 		const chunks: Float32Array[][] = [];
 		for await (const sample of sink.samples(start, end)) {
 			try {
-				throwIfAborted(signal);
+				throwIfAborted(signal, 'Export cancelled.');
 				if (chunks.length > 0 && sample.sampleRate !== sampleRate) {
 					throw new Error('The audio sample rate changed while decoding.');
 				}
@@ -371,7 +364,7 @@ async function* streamEntryAudio(
 	let emittedFrames = 0;
 
 	while (emittedFrames < targetFrames) {
-		throwIfAborted(signal);
+		throwIfAborted(signal, 'Export cancelled.');
 		const currentRate = mixEntryPlaybackRateAtTime(
 			entry,
 			entry.whenSeconds + emittedFrames / MIX_SAMPLE_RATE
@@ -476,7 +469,7 @@ async function* streamEntryAudio(
 		let remainingMix = tailSamplesMix;
 		const drainChunkMix = 2048;
 		while (remainingMix > 0) {
-			throwIfAborted(signal);
+			throwIfAborted(signal, 'Export cancelled.');
 			const countMix = Math.min(drainChunkMix, remainingMix);
 			const countSrc = Math.max(1, Math.ceil((countMix * sampleRate) / MIX_SAMPLE_RATE));
 			let tailChannels = effectChain.drain(countSrc);
@@ -574,7 +567,7 @@ export async function* mixAudioWindows(
 	sampleRate: number;
 	channels: number;
 }> {
-	throwIfAborted(signal);
+	throwIfAborted(signal, 'Export cancelled.');
 	if (entries.length === 0 || durationSeconds <= 0) return;
 	const totalSamples = Math.ceil(samplePosition(durationSeconds, MIX_SAMPLE_RATE));
 	const duckSources = collectMixEntryDuckWindows(entries);
@@ -606,7 +599,7 @@ export async function* mixAudioWindows(
 	);
 	try {
 		for (let windowStart = 0; windowStart < totalSamples; windowStart += MIX_WINDOW_SAMPLES) {
-			throwIfAborted(signal);
+			throwIfAborted(signal, 'Export cancelled.');
 			const windowEnd = Math.min(totalSamples, windowStart + MIX_WINDOW_SAMPLES);
 			const windowLength = windowEnd - windowStart;
 			diagnostics?.onOutputWindow?.(windowLength);

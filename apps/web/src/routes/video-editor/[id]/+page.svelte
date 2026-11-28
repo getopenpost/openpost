@@ -23,7 +23,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
 	import type { ThemeIconRole } from '$lib/themes/contracts';
 	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
-	import { showToast } from '$lib/toast';
+	import { routeToastsTo, showToast } from '$lib/toast';
+	import { Toaster } from '$lib/components/ui/sonner';
+	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { isAbortError, toUserMessage, UserFacingError } from '$lib/video-editor/errors';
 	import { auth } from '$lib/stores/auth';
 	import { ui } from '$lib/stores/ui.svelte';
 	import FeedbackDialog from '$lib/components/feedback-dialog.svelte';
@@ -1086,6 +1089,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 	onMount(() => {
 		constrainEditorPanels();
+		return routeToastsTo(EDITOR_TOASTER_ID);
 	});
 
 	$effect(() => {
@@ -1130,6 +1134,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			void editorSession.flushAutosave().catch(() => undefined);
 		};
 	});
+
+	// Editor toasts sit at the bottom right above the inspector, never over the timeline.
+	const EDITOR_TOASTER_ID = 'video-editor';
+	const TOAST_GAP_PX = 12;
 
 	let sourceImportKey = '';
 	let sourceImportError = $state('');
@@ -1186,10 +1194,22 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 				keepFocus: true
 			});
 		} catch (error) {
-			if (isCurrent()) sourceImportError = error instanceof Error ? error.message : String(error);
+			if (isCurrent() && !isAbortError(error)) {
+				sourceImportError = toUserMessage(error, m.video_editor_source_import_failed());
+				// The failure sits in the Media panel, where the clip would have appeared.
+				mediaPanelView = 'project';
+				openLeftPanel('media');
+			}
 		} finally {
 			if (isCurrent()) sourceImportBusy = false;
 		}
+	}
+
+	function retrySourceImport(): void {
+		const source = page.url.searchParams.get('source');
+		const workspaceId = workspaceCtx.currentWorkspace?.id;
+		if (source?.startsWith('media:') && workspaceId)
+			void importComposerVideo(projectId, workspaceId, source.slice(6));
 	}
 
 	async function handleImport(): Promise<void> {
@@ -1210,7 +1230,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 						});
 			if (importedIds.length > 0) mediaPanelView = 'project';
 		} catch (err) {
-			showToast(err instanceof Error ? err.message : String(err), 'error');
+			if (!isAbortError(err))
+				showToast(toUserMessage(err, m.video_editor_media_import_failed()), 'error');
 		}
 	}
 
@@ -1234,9 +1255,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			});
 		} catch (error) {
 			if (error instanceof Error && error.message.startsWith('Workspace root is not set')) {
-				throw new Error(
-					'The asset could not be saved to this Cloud project. Reload and try again.'
-				);
+				throw new UserFacingError(m.video_editor_cloud_asset_save_failed(), { cause: error });
 			}
 			throw error;
 		}
@@ -1383,12 +1402,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			editorSession.scheduleAutosave();
 			showToast(m.video_editor_freeze_frame_added(), 'success');
 		} catch (error) {
-			showToast(
-				m.video_editor_freeze_frame_failed({
-					message: error instanceof Error ? error.message : String(error)
-				}),
-				'error'
-			);
+			showToast(toUserMessage(error, m.video_editor_freeze_frame_failed()), 'error');
 		} finally {
 			freezingItemId = null;
 		}
@@ -1809,7 +1823,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			};
 			showToast(m.video_editor_sent(), 'success');
 		} catch (err) {
-			showToast(err instanceof Error ? err.message : String(err), 'error');
+			if (!isAbortError(err)) showToast(toUserMessage(err, m.video_editor_send_failed()), 'error');
 		} finally {
 			sending = false;
 		}
@@ -1863,8 +1877,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			editorSession.scheduleAutosave();
 			showToast(m.video_editor_transcribe_done(), 'success');
 		} catch (err) {
-			if (!(err instanceof DOMException && err.name === 'AbortError')) {
-				showToast(err instanceof Error ? err.message : String(err), 'error');
+			if (!isAbortError(err)) {
+				showToast(toUserMessage(err, m.video_editor_transcribe_failed()), 'error');
 			}
 		}
 	}
@@ -1893,10 +1907,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			editorSession.scheduleAutosave();
 			showToast(m.video_editor_ai_captions_done(), 'success');
 		} catch (err) {
-			if (err instanceof DOMException && err.name === 'AbortError') return;
-			const message = err instanceof Error ? err.message : String(err);
-			aiCaptionError = message;
-			showToast(message, 'error');
+			if (isAbortError(err)) return;
+			// The captions panel shows this next to its Generate action.
+			aiCaptionError = toUserMessage(err, m.video_editor_ai_captions_failed());
 		}
 	}
 
@@ -1949,8 +1962,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			addSubtitleItemFromSrt(await file.text());
 			editorSession.scheduleAutosave();
 		} catch (err) {
-			if (err instanceof Error && err.name !== 'AbortError') {
-				showToast(err.message, 'error');
+			if (!isAbortError(err)) {
+				showToast(toUserMessage(err, m.video_editor_subtitle_import_failed()), 'error');
 			}
 		}
 	}
@@ -2055,7 +2068,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			.sort((a, b) => a.from - b.from);
 		const next = neighbors[0];
 		if (!next) {
-			showToast(m.video_editor_no_neighbor(), 'error');
+			showToast(m.video_editor_no_neighbor(), 'info');
 			return;
 		}
 		try {
@@ -2064,7 +2077,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			selectedItemIds = [];
 			editorSession.scheduleAutosave();
 		} catch (err) {
-			showToast(err instanceof Error ? err.message : String(err), 'error');
+			showToast(toUserMessage(err, m.video_editor_transition_add_failed()), 'error');
 		}
 	}
 
@@ -2086,7 +2099,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 				editorSession.scheduleAutosave();
 				videoLibrary.recordChoice(`${videoLibrary.scope}:transition:${presentation}`, presentation);
 			} else {
-				showToast(m.video_editor_agent_error_transition_failed(), 'error');
+				showToast(m.video_editor_transition_add_failed(), 'error');
 			}
 			return;
 		}
@@ -2110,7 +2123,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			let id = target.existingTransitionId;
 			if (id) {
 				if (!updateTransitionPresentation(id, presentation, direction)) {
-					showToast(m.video_editor_agent_error_transition_failed(), 'error');
+					showToast(m.video_editor_transition_add_failed(), 'error');
 					return;
 				}
 			} else {
@@ -2129,7 +2142,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			selectedItemIds = [];
 			editorSession.scheduleAutosave();
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_transition_add_failed()), 'error');
 		}
 	}
 
@@ -2230,8 +2243,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			editorSession.scheduleAutosave();
 			showToast(m.video_editor_scene_done({ count: frames.length }), 'success');
 		} catch (err) {
-			if (controller.signal.aborted) return;
-			showToast(err instanceof Error ? err.message : String(err), 'error');
+			if (controller.signal.aborted || isAbortError(err)) return;
+			showToast(toUserMessage(err, m.video_editor_scene_detect_failed()), 'error');
 		} finally {
 			if (sceneScanController === controller) {
 				sceneScanController = null;
@@ -2731,7 +2744,8 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 				{#key renderProject.id}
 					<RenderQueueController
 						projectId={renderProject.id}
-						onerror={(error) => showToast(error.message, 'error')}
+						onerror={(error) =>
+							showToast(toUserMessage(error, m.video_editor_export_failed()), 'error')}
 					/>
 				{/key}
 			{/if}
@@ -2862,27 +2876,18 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 				triggerClass="size-8 px-0 sm:h-8 sm:w-auto sm:min-w-0 sm:px-2.5 [@media(pointer:coarse)]:size-9"
 				ondone={(result) =>
 					showToast(m.video_editor_export_done({ name: result.fileName }), 'success')}
-				onerror={(error) => showToast(error.message, 'error')}
+				onerror={(error) =>
+					showToast(toUserMessage(error, m.video_editor_export_failed()), 'error')}
 			/>
 		{/snippet}
 	</EditorHeader>
-	{#if sourceImportBusy}<p role="status" class="px-3 py-2 text-sm">{m.editors_loading()}</p>{/if}
-	{#if sourceImportError}<div
-			role="alert"
-			class="flex items-center gap-2 px-3 py-2 text-sm text-destructive"
-		>
-			<p>{sourceImportError}</p>
-			<Button
-				size="sm"
-				variant="outline"
-				onclick={() => {
-					const source = page.url.searchParams.get('source');
-					const workspaceId = workspaceCtx.currentWorkspace?.id;
-					if (source?.startsWith('media:') && workspaceId)
-						void importComposerVideo(projectId, workspaceId, source.slice(6));
-				}}>{m.common_retry()}</Button
-			>
-		</div>{/if}
+	<Toaster
+		id={EDITOR_TOASTER_ID}
+		position="bottom-right"
+		offset={{ bottom: effectiveTimelineHeight + TOAST_GAP_PX, right: TOAST_GAP_PX }}
+		richColors
+		closeButton
+	/>
 
 	{#if !cloudStorage && gate.state !== 'ready'}
 		<main class="flex flex-1 flex-col items-center justify-center px-4 py-10">
@@ -3176,6 +3181,29 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 												</div>
 											{/if}
 											{#if leftPanel === 'media' && mediaPanelView === 'project'}
+												{#if sourceImportBusy}
+													<p
+														role="status"
+														class="mx-2 mt-2 shrink-0 text-xs text-[var(--video-editor-muted)]"
+													>
+														{m.video_editor_source_import_loading()}
+													</p>
+												{:else if sourceImportError}
+													<InlineNotice
+														tone="error"
+														size="compact"
+														class="mx-2 mt-2 shrink-0"
+														message={sourceImportError}
+														dismissLabel={m.common_dismiss()}
+														onDismiss={() => (sourceImportError = '')}
+													>
+														{#snippet actions()}
+															<Button size="sm" variant="outline" onclick={retrySourceImport}
+																>{m.common_retry()}</Button
+															>
+														{/snippet}
+													</InlineNotice>
+												{/if}
 												<MediaPoolList
 													{projectId}
 													deleteProjectMedia={cloudStorage ? deleteCloudProjectMedia : undefined}

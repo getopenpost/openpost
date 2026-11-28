@@ -1,5 +1,6 @@
 // Browser runtime and model-store behavior ported from FreeCut (MIT), with
 // abortable worker ownership and OpenPost's shared audio/output contracts.
+import { abortError } from '$lib/video-editor/errors';
 import {
 	applyPlaybackSpeed,
 	audioDurationSeconds,
@@ -151,10 +152,6 @@ function stageProgress(message: string, payload: WorkerProgress): LocalGeneratio
 	return { stage: 'generating', message, progress: null, backend: 'wasm' };
 }
 
-function abortError(): DOMException {
-	return new DOMException('Speech generation cancelled', 'AbortError');
-}
-
 class MossTtsService {
 	private worker: Worker | null = null;
 	private workerReadyPromise: Promise<void> | null = null;
@@ -265,17 +262,17 @@ class MossTtsService {
 		signal?: AbortSignal,
 		onProgress?: (progress: LocalGenerationProgress) => void
 	): Promise<WorkerResponse['data']> {
-		if (signal?.aborted) throw abortError();
+		if (signal?.aborted) throw abortError('Speech generation cancelled');
 		await this.ensureWorkerLoaded();
 		if (signal?.aborted) {
-			const error = abortError();
+			const error = abortError('Speech generation cancelled');
 			this.resetWorker(error);
 			throw error;
 		}
 		if (!this.worker) throw new Error('MOSS TTS worker is not available.');
 		const requestId = crypto.randomUUID();
 		return new Promise((resolve, reject) => {
-			const abort = (): void => this.resetWorker(abortError());
+			const abort = (): void => this.resetWorker(abortError('Speech generation cancelled'));
 			signal?.addEventListener('abort', abort, { once: true });
 			this.pendingRequests.set(requestId, {
 				resolve,
@@ -348,10 +345,11 @@ class MossTtsService {
 		);
 		const unloadGeneration = this.unloadGeneration;
 		return this.withGenerationLock(async () => {
-			if (unloadGeneration !== this.unloadGeneration) throw abortError();
-			if (signal?.aborted) throw abortError();
+			if (unloadGeneration !== this.unloadGeneration)
+				throw abortError('Speech generation cancelled');
+			if (signal?.aborted) throw abortError('Speech generation cancelled');
 			await this.ensurePrepared(signal, onProgress);
-			if (signal?.aborted) throw abortError();
+			if (signal?.aborted) throw abortError('Speech generation cancelled');
 			onProgress?.({
 				stage: 'generating',
 				message: `Generating speech with ${MODEL_LABEL}`,

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
 	import { onDestroy, onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { formatBytes as formatByteSize } from '$lib/byte-size';
@@ -201,8 +202,8 @@
 				...generations
 			];
 		} catch (caught) {
-			if (!(caught instanceof DOMException && caught.name === 'AbortError')) {
-				error = caught instanceof Error ? caught.message : String(caught);
+			if (!isAbortError(caught)) {
+				error = toUserMessage(caught, m.video_editor_music_generate_failed());
 			}
 		} finally {
 			mediaTasks.finish(taskId, revision);
@@ -228,7 +229,7 @@
 			generation.mediaId = committed.media.id;
 			if (committed.itemId) oninserted(committed.itemId);
 		} catch (caught) {
-			error = caught instanceof Error ? caught.message : String(caught);
+			error = toUserMessage(caught, m.video_editor_generated_audio_save_failed());
 		} finally {
 			generation.saving = false;
 		}

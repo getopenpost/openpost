@@ -1,3 +1,4 @@
+import { isAbortError } from '@openpost/editor-shared/abort';
 import { configureProfiling } from '$lib/performance/profiling';
 import type { RenderExportProgress } from './render-export';
 import type {
@@ -45,10 +46,6 @@ function waitForSequenceBatchAck(
 
 function respond(message: RenderExportWorkerResponse): void {
 	self.postMessage(message);
-}
-
-function abortError(error: Error | string): boolean {
-	return error instanceof DOMException && error.name === 'AbortError';
 }
 
 function fallbackError(error: Error | string): string {
@@ -178,7 +175,7 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 	} catch (cause) {
 		const error = cause instanceof Error ? cause : String(cause);
 		respond(
-			abortError(error)
+			isAbortError(error)
 				? { type: 'cancelled', requestId: message.requestId }
 				: { type: 'error', requestId: message.requestId, error: fallbackError(error) }
 		);

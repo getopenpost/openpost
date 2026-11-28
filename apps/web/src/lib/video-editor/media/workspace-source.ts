@@ -1,3 +1,4 @@
+import { UserFacingError } from '$lib/video-editor/errors';
 import { queryMediaMetadata } from '$lib/query/media';
 import { getAuthenticatedMediaByID } from '$lib/media-url';
 import { m } from '$lib/paraglide/messages';
@@ -10,12 +11,12 @@ export async function loadWorkspaceMediaFile(
 ): Promise<File> {
 	const metadata = await queryMediaMetadata(workspaceId, [mediaId], { signal });
 	const media = metadata.media.find((item) => item.id === mediaId);
-	if (!media) throw new Error(m.media_load_failed());
+	if (!media) throw new UserFacingError(m.media_load_failed());
 	const response = await fetch(getAuthenticatedMediaByID(mediaId), {
 		credentials: 'include',
 		signal
 	});
-	if (!response.ok) throw new Error(m.media_load_failed());
+	if (!response.ok) throw new UserFacingError(m.media_load_failed());
 	const blob = await response.blob();
 	signal?.throwIfAborted();
 	const filename = media.original_filename?.trim()

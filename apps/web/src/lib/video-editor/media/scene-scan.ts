@@ -4,6 +4,7 @@
  * available, and report the cuts as source-frame positions.
  */
 
+import { throwIfAborted } from '$lib/video-editor/errors';
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import { ensureProResDecoderForCodec } from './prores-decoder';
 import { resolveMediaBlob } from './import.svelte';
@@ -33,12 +34,6 @@ export interface SceneScanOptions {
 	sourceFps?: number;
 	signal?: AbortSignal;
 	onProgress?: (progress: SceneScanProgress) => void;
-}
-
-function abortError(signal: AbortSignal): Error {
-	return signal.reason instanceof Error
-		? signal.reason
-		: new DOMException('Scene scan cancelled', 'AbortError');
 }
 
 async function canvasToVerificationJpeg(
@@ -73,7 +68,7 @@ async function captureVerificationPairs(
 		const adjacentFrameSeconds = Math.max(1 / Math.max(sourceFps, 1), 1 / 120);
 		const pairs: SceneCutFramePair[] = [];
 		for (const cutTime of cutTimes) {
-			if (signal?.aborted) throw abortError(signal);
+			throwIfAborted(signal, 'Scene scan cancelled');
 			const before = await sink.getCanvas(Math.max(0, cutTime - adjacentFrameSeconds));
 			const after = await sink.getCanvas(cutTime);
 			if (!before || !after) throw new Error('Unable to decode scene verification frames');
@@ -120,7 +115,7 @@ async function scanAdaptiveSceneCuts(
 			.filter((_, index) => decisions[index] === true)
 			.map((time) => Math.round(time * sourceFps));
 	} catch (error) {
-		if (options.signal?.aborted) throw abortError(options.signal);
+		throwIfAborted(options.signal, 'Scene scan cancelled');
 		logger.warn('Local scene verification failed; using adaptive detector candidates', error);
 		return cutTimes.map((time) => Math.round(time * sourceFps));
 	}

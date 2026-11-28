@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
 	import { m } from '$lib/paraglide/messages';
 	import * as Select from '$lib/components/ui/select';
 	import { recordingAnalysisItemIds } from '../transcript/recording-review';
@@ -55,8 +56,7 @@
 			editorSession.scheduleAutosave();
 			onready();
 		} catch (cause) {
-			if (!(cause instanceof Error && cause.name === 'AbortError'))
-				error = cause instanceof Error ? cause.message : String(cause);
+			if (!isAbortError(cause)) error = toUserMessage(cause, m.video_editor_transcribe_failed());
 		} finally {
 			starting = false;
 		}

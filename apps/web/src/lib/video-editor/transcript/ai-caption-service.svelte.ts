@@ -9,6 +9,7 @@
  * service, so the UI can show progress/cancel/error with shared controls.
  */
 
+import { UserFacingError, abortError } from '$lib/video-editor/errors';
 import { mediaPool } from '../media/pool.svelte';
 import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
@@ -108,10 +109,6 @@ interface QueuedAiCaptionJob {
 	targets: Map<string, AiCaptionTarget>;
 }
 
-function abortError(): DOMException {
-	return new DOMException('AI caption cancelled', 'AbortError');
-}
-
 export class AiCaptionService {
 	private readonly pending: QueuedAiCaptionJob[] = [];
 	private readonly targetByItemId = new Map<
@@ -143,12 +140,13 @@ export class AiCaptionService {
 	enqueue(itemId: string): Promise<AiCaptionResult> {
 		const item = timelineStore.itemById.get(itemId);
 		const media = item?.mediaId ? mediaPool.get(item.mediaId) : undefined;
-		if (!item || !media) return Promise.reject(new Error(m.video_editor_transcribe_select_media()));
+		if (!item || !media)
+			return Promise.reject(new UserFacingError(m.video_editor_transcribe_select_media()));
 		if (item.type !== 'video' && item.type !== 'audio') {
-			return Promise.reject(new Error(m.video_editor_transcribe_media_only()));
+			return Promise.reject(new UserFacingError(m.video_editor_transcribe_media_only()));
 		}
 		if (!this.dependencies.isAnalyzable(media)) {
-			return Promise.reject(new Error(m.video_editor_ai_captions_unsupported_media()));
+			return Promise.reject(new UserFacingError(m.video_editor_ai_captions_unsupported_media()));
 		}
 		const source = captureTranscriptionSource(item);
 		const existing = this.targetByItemId.get(itemId);
@@ -158,7 +156,7 @@ export class AiCaptionService {
 				existing.job.source.sourceEndSeconds === source.sourceEndSeconds &&
 				existing.job.source.mediaId === source.mediaId;
 			if (sameSource) return existing.target.promise;
-			return Promise.reject(new Error(m.video_editor_transcribe_already_queued()));
+			return Promise.reject(new UserFacingError(m.video_editor_transcribe_already_queued()));
 		}
 		const job: QueuedAiCaptionJob = {
 			id: crypto.randomUUID(),
@@ -192,17 +190,17 @@ export class AiCaptionService {
 		}
 		const index = this.pending.findIndex((candidate) => candidate.id === job.id);
 		if (index >= 0) this.pending.splice(index, 1);
-		this.finishJob(job, abortError());
+		this.finishJob(job, abortError('AI caption cancelled'));
 		return true;
 	}
 
 	reset(): void {
 		this.resetting = true;
-		for (const job of [...this.pending]) this.finishJob(job, abortError());
+		for (const job of [...this.pending]) this.finishJob(job, abortError('AI caption cancelled'));
 		this.pending.length = 0;
 		const active = this.active;
 		active?.controller.abort();
-		if (active) this.finishJob(active, abortError());
+		if (active) this.finishJob(active, abortError('AI caption cancelled'));
 		this.resetting = false;
 	}
 
@@ -285,7 +283,7 @@ export class AiCaptionService {
 					);
 				}
 			};
-			if (signal.aborted) throw abortError();
+			if (signal.aborted) throw abortError('AI caption cancelled');
 			// 1. ensure scene detection (cached or fresh)
 			const detection = await this.dependencies.analyzeScenes(job.media, {
 				signal,
@@ -297,7 +295,7 @@ export class AiCaptionService {
 						total: progress.total
 					})
 			});
-			if (signal.aborted) throw abortError();
+			if (signal.aborted) throw abortError('AI caption cancelled');
 			// 2. ensure semantic captioning/indexing (reuses thumbnails, loads LFM model)
 			let analysis = sceneBrowser.analysis(job.media.id) ?? detection;
 			const needsCaption = !analysis.scenes.every(
@@ -315,19 +313,19 @@ export class AiCaptionService {
 						})
 				});
 			}
-			if (signal.aborted) throw abortError();
+			if (signal.aborted) throw abortError('AI caption cancelled');
 			// Verify the source clip hasn't moved while we were analyzing.
 			const current = timelineStore.itemById.get(job.item.id);
-			if (!current) throw new Error(m.video_editor_transcribe_source_changed());
+			if (!current) throw new UserFacingError(m.video_editor_transcribe_source_changed());
 			const currentWindow = transcriptionSourceWindow(current);
 			if (
 				currentWindow.sourceStartSeconds !== job.source.sourceStartSeconds ||
 				currentWindow.sourceEndSeconds !== job.source.sourceEndSeconds
 			) {
-				throw new Error(m.video_editor_transcribe_source_changed());
+				throw new UserFacingError(m.video_editor_transcribe_source_changed());
 			}
 			const cues = buildAiCaptionCues(analysis.scenes, current, timelineStore.fps);
-			if (cues.length === 0) throw new Error(m.video_editor_ai_captions_empty());
+			if (cues.length === 0) throw new UserFacingError(m.video_editor_ai_captions_empty());
 			this.finishJob(job, undefined, analysis.scenes);
 		} catch (error) {
 			this.finishJob(job, error instanceof Error ? error : new Error(String(error)));
@@ -352,7 +350,11 @@ export class AiCaptionService {
 		if (this.active?.id === job.id) this.active = null;
 		for (const target of [...job.targets.values()]) {
 			if (error || !scenes) {
-				this.settleTarget(job, target, error ?? new Error(m.video_editor_ai_captions_failed()));
+				this.settleTarget(
+					job,
+					target,
+					error ?? new UserFacingError(m.video_editor_ai_captions_failed())
+				);
 				continue;
 			}
 			try {

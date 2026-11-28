@@ -1,13 +1,6 @@
 import { ALL_FORMATS, AudioSampleSink, BlobSource, Input, type InputAudioTrack } from 'mediabunny';
 import { ensureAc3DecoderForCodec } from '../media/ac3-decoder';
-
-function abortError(): DOMException {
-	return new DOMException('Silence analysis cancelled', 'AbortError');
-}
-
-function throwIfAborted(signal: AbortSignal | undefined): void {
-	if (signal?.aborted) throw abortError();
-}
+import { throwIfAborted } from '../abort';
 
 /** Decode a source-time range with channels and timestamp gaps intact for analysis. */
 export async function decodeAudioBlobRangeForAnalysis(

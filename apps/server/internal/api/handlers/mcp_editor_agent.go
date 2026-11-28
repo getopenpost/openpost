@@ -218,12 +218,35 @@ func mcpEditorAudioPreviewTool() mcpOperationDefinition {
 		mcpOperationQuery, fields, "session_id", "project_id", "expected_revision", "start_frame", "end_frame")
 }
 
+// editorAgentVideoExportFields are the export options export_preflight and export_start share.
+func editorAgentVideoExportFields(fields map[string]any) {
+	fields["codec"] = map[string]any{"type": "string", "enum": []string{"avc", "hevc", "vp9", "av1"}, "description": "Video only. avc is H.264. Defaults to the container's usual codec; the source codec keeps an instant export possible."}
+	fields["quality"] = map[string]any{"type": "string", "enum": []string{"draft", "standard", "high"}, "default": "standard", "description": "Video only. Bitrate target for rendered video; ignored when packets are copied."}
+	fields["width"] = map[string]any{"type": "integer", "minimum": 16, "maximum": 7680, "multipleOf": 2, "description": "Video only. Output width; send with height. Defaults to the sequence size."}
+	fields["height"] = map[string]any{"type": "integer", "minimum": 16, "maximum": 7680, "multipleOf": 2, "description": "Video only. Output height; send with width."}
+	fields["start_frame"] = map[string]any{"type": "integer", "minimum": 0, "description": "Video only. First active-sequence frame to export. Defaults to 0."}
+	fields["end_frame"] = map[string]any{"type": "integer", "minimum": 1, "description": "Video only. Exclusive end frame. Defaults to the end of the sequence."}
+	fields["captions"] = map[string]any{"type": "string", "enum": []string{"burn", "sidecar", "embedded", "none"}, "default": "burn", "description": "Video only. Burned-in captions always re-encode; sidecar writes an SRT file next to the video."}
+}
+
+func mcpEditorExportPreflightTool() mcpOperationDefinition {
+	fields := editorAgentSessionField()
+	fields["project_id"] = map[string]any{"type": "string", "minLength": 1}
+	fields["expected_revision"] = map[string]any{"type": "string", "minLength": 1}
+	fields["format"] = map[string]any{"type": "string", "enum": []string{"mp4", "mov", "webm", "mkv"}, "default": "mp4"}
+	editorAgentVideoExportFields(fields)
+	return editorAgentTool("export_preflight", "Check a video export",
+		"Plan a Video Editor export with the same options export_start takes, without exporting. Returns render_path (instant: packets copied without re-encoding; instant-video: video copied and only audio re-encoded; render: full re-encode), typed blockers with item_ids and frame, audio_reencoded_because, can_export, estimated_bytes, and fixes. A fix either names an editor command with arguments (snap_cuts runs cuts.snapToKeyframes and reports delta_seconds; close_gap runs gap.close) or export_options to pass to export_start. Apply fixes, then call export_preflight again before export_start.",
+		mcpOperationQuery, fields, "session_id", "project_id", "expected_revision")
+}
+
 func mcpEditorExportStartTool() mcpOperationDefinition {
 	fields := editorAgentSessionField()
 	fields["project_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["expected_revision"] = map[string]any{"type": "string", "minLength": 1}
 	fields["request_id"] = map[string]any{"type": "string", "minLength": 1}
-	fields["format"] = map[string]any{"type": "string", "enum": []string{"mp4", "webm", "png", "jpeg", "webp"}}
+	fields["format"] = map[string]any{"type": "string", "enum": []string{"mp4", "mov", "webm", "mkv", "png", "jpeg", "webp"}}
+	editorAgentVideoExportFields(fields)
 	fields["page_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Required for image exports. Video exports use the active sequence."}
 	fields["destination"] = map[string]any{"type": "string", "enum": []string{"workspace_media", "project"}, "default": "workspace_media", "description": "Video only. workspace_media also uploads the export to Workspace Media and returns media_id for attaching to a Post; project keeps it in the project's export storage only."}
 	return editorAgentTool("export_start", "Export editor result",
@@ -513,7 +536,7 @@ func editorAgentEditOperation(operation string) bool {
 
 func editorAgentProjectOperation(operation string) bool {
 	switch operation {
-	case "export_status", "preview_render", "preview_audio":
+	case "export_status", "export_preflight", "preview_render", "preview_audio":
 		return true
 	default:
 		return editorAgentEditOperation(operation)
@@ -522,7 +545,7 @@ func editorAgentProjectOperation(operation string) bool {
 
 func editorAgentKindCompatible(operation, kind string) bool {
 	switch operation {
-	case "video_edit", "timeline_inspect", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_audio":
+	case "video_edit", "timeline_inspect", "media_library", "media_analyze", "media_analysis_status", "media_analysis_cancel", "media_search", "media_inspect", "media_frame", "media_storyboard", "scene_analyze", "scene_analysis_status", "scene_analysis_cancel", "scene_search", "scene_inspect", "preview_audio", "export_preflight":
 		return kind == "video"
 	case "image_edit", "image_inspect":
 		return kind == "image"

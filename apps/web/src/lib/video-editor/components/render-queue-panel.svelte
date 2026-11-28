@@ -85,7 +85,7 @@
 			: m.video_editor_exports_title()}
 		onclick={() => (open = true)}
 	>
-		<ThemeIcon role="video" class="size-3.5" />
+		<ThemeIcon role="history" class="size-3.5" />
 		{#if !compactTrigger}{m.video_editor_exports_title()}{/if}{activeCount > 0
 			? ` (${activeCount})`
 			: ''}

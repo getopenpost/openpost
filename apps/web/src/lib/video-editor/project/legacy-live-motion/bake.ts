@@ -37,9 +37,14 @@ const VECTOR_GROUPS = {
 	anchor: ['anchorX', 'anchorY']
 } as const satisfies Record<VectorKeyframeProperty, readonly [BakedProperty, BakedProperty]>;
 
-/** Value changes smaller than this are treated as a straight line between kept keys. */
+/**
+ * Deviation from a straight line between kept keys that is invisible in the
+ * render: a twentieth of a pixel or degree, or a fraction of a percent.
+ */
 function tolerance(property: BakedProperty): number {
-	return property === 'opacity' || property === 'scaleX' || property === 'scaleY' ? 1e-4 : 1e-3;
+	if (property === 'opacity') return 2e-3;
+	if (property === 'scaleX' || property === 'scaleY') return 5e-4;
+	return 0.05;
 }
 
 function hasRuntime(item: LegacyLiveMotionItem): boolean {

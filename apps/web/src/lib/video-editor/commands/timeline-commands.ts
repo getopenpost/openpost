@@ -23,9 +23,15 @@ import {
 	setCurrentFrame,
 	setInPoint,
 	setOutPoint,
+	joinItems,
+	linkItems,
 	setItemsReversed,
-	toggleMarkerAtPlayhead
+	toggleMarkerAtPlayhead,
+	unlinkItems
 } from '../timeline/actions/items';
+import { canTrimItemToPlayhead, trimItemToPlayhead } from '../timeline/actions/trim-playhead';
+import { canDetachAudio, detachAudio } from '../timeline/actions/detach-audio';
+import { canLinkSelection, expandSelectionWithLinkedItems } from '../timeline/utils/linked-items';
 import {
 	deleteClips,
 	duplicateClips,
@@ -768,6 +774,105 @@ export const trimClipCommand = defineEditorCommand({
 	}
 });
 
+const trimToPlayheadCommand = defineEditorCommand({
+	id: 'clip.trimToPlayhead',
+	label: m.video_editor_trim_start_playhead,
+	scope: 'timeline',
+	args: z.object({ itemId: z.string().min(1).optional(), edge: z.enum(['start', 'end']) }),
+	enabled: (_ctx, args) => {
+		const id = args.itemId ?? editorSelection.itemId;
+		return (
+			(id !== null && canTrimItemToPlayhead(id, args.edge)) ||
+			m.video_editor_command_reason_unavailable()
+		);
+	},
+	run: (_ctx, args) => {
+		const id = args.itemId ?? editorSelection.itemId;
+		return id && trimItemToPlayhead(id, args.edge)
+			? { ok: true, changed: true }
+			: commandFailure('rejected', m.video_editor_command_reason_unavailable(), { silent: true });
+	}
+});
+
+const joinClipsCommand = defineEditorCommand({
+	id: 'clip.join',
+	label: labels.JOIN_ITEMS,
+	scope: 'timeline',
+	shortcuts: ['JOIN_ITEMS'],
+	args: selectionArgs,
+	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	run: (ctx, args) => {
+		const joined = joinItems([...(args.itemIds ?? editorSelection.ids)]);
+		if (joined.length === 0)
+			return commandFailure('rejected', m.video_editor_command_reason_unavailable(), {
+				silent: true
+			});
+		updateSelection(ctx, () => editorSelection.selectItems(joined, joined.at(-1)));
+		return { ok: true, changed: true, joined };
+	}
+});
+
+const linkClipsCommand = defineEditorCommand({
+	id: 'clip.link',
+	label: labels.LINK_AUDIO_VIDEO,
+	scope: 'timeline',
+	shortcuts: ['LINK_AUDIO_VIDEO'],
+	args: selectionArgs,
+	enabled: (_ctx, args) =>
+		canLinkSelection(timelineStore.items, [...(args.itemIds ?? editorSelection.ids)]) ||
+		m.video_editor_command_reason_unavailable(),
+	run: (ctx, args) => {
+		const itemIds = [...(args.itemIds ?? editorSelection.ids)];
+		if (!linkItems(itemIds))
+			return commandFailure('rejected', m.video_editor_command_reason_unavailable(), {
+				silent: true
+			});
+		const linked = expandSelectionWithLinkedItems(timelineStore.items, itemIds);
+		updateSelection(ctx, () => editorSelection.selectItems(linked, linked.at(-1)));
+		return { ok: true, changed: true };
+	}
+});
+
+const unlinkClipsCommand = defineEditorCommand({
+	id: 'clip.unlink',
+	label: labels.UNLINK_AUDIO_VIDEO,
+	scope: 'timeline',
+	shortcuts: ['UNLINK_AUDIO_VIDEO'],
+	args: selectionArgs,
+	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	run: (_ctx, args) =>
+		unlinkItems([...(args.itemIds ?? editorSelection.ids)])
+			? { ok: true, changed: true }
+			: commandFailure('rejected', m.video_editor_command_reason_unavailable(), { silent: true })
+});
+
+const detachAudioCommand = defineEditorCommand({
+	id: 'clip.detachAudio',
+	label: m.video_editor_detach_audio,
+	scope: 'timeline',
+	args: z.object({ itemId: z.string().min(1).optional() }),
+	enabled: (_ctx, args) => {
+		const item = timelineStore.itemById.get(args.itemId ?? editorSelection.itemId ?? '');
+		return (
+			(item !== undefined && canDetachAudio(item)) || m.video_editor_command_reason_unavailable()
+		);
+	},
+	run: (ctx, args) => {
+		const audioId = detachAudio(args.itemId ?? editorSelection.itemId ?? '');
+		if (!audioId)
+			return commandFailure('rejected', m.video_editor_command_reason_unavailable(), {
+				silent: true
+			});
+		updateSelection(ctx, () =>
+			editorSelection.selectItems(
+				expandSelectionWithLinkedItems(timelineStore.items, [audioId]),
+				audioId
+			)
+		);
+		return { ok: true, changed: true, itemId: audioId };
+	}
+});
+
 export const duplicateClipsCommand = defineEditorCommand({
 	id: 'clip.duplicate',
 	label: m.video_editor_composition_timeline_duplicate,
@@ -877,6 +982,11 @@ export const timelineCommands = [
 	moveClipCommand,
 	trimClipCommand,
 	duplicateClipsCommand,
+	trimToPlayheadCommand,
+	joinClipsCommand,
+	linkClipsCommand,
+	unlinkClipsCommand,
+	detachAudioCommand,
 	setClipSpeedCommand,
 	transformItemCommand,
 	setClipGainCommand,

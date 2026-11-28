@@ -8,10 +8,12 @@ import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import { planMixdown } from '../media/render-plan';
 import { editorCommands } from '../commands/registry';
+import { editorSelection } from '../editor-selection.svelte';
 import { timelineCommands } from '../commands/timeline-commands';
 import '../../../routes/layout.css';
 
 it('steps the playhead with the arrows after a clip click and moves the clip only in keyboard move mode', async () => {
+	editorSelection.clear();
 	timelineStore.__resetForTesting();
 	commandHistory.clearHistory();
 	timelineStore._setTracks(layeredTestTracks());
@@ -57,6 +59,7 @@ it.each([1280, 320])(
 	'detaches and relinks audio through the keyboard menu at %ipx',
 	async (width) => {
 		await page.viewport(width, 720);
+		editorSelection.clear();
 		timelineStore.__resetForTesting();
 		commandHistory.clearHistory();
 		timelineStore._setTracks(layeredTestTracks());
@@ -95,6 +98,7 @@ it.each([1280, 320])(
 				keyframes: { volume: { frames: [0, 59], values: [0.5, 0.8] } }
 			}
 		]);
+		const unregister = editorCommands.register(timelineCommands);
 		const screen = await render(TimelinePanel, { onedit: vi.fn() });
 		screen.container.style.cssText = 'width:100%;height:650px;display:flex';
 		try {
@@ -151,6 +155,7 @@ it.each([1280, 320])(
 				planMixdown(timelineStore.items, timelineStore.tracks, 30).map((entry) => entry.itemId)
 			).toEqual(['speech']);
 		} finally {
+			unregister();
 			await screen.unmount();
 			await page.viewport(1280, 900);
 			mediaPool.clear();
@@ -197,6 +202,7 @@ it('selects clips with the select-all shortcut without selecting locked clips', 
 });
 
 it('reorders tracks by dragging their names and restores the order with one undo', async () => {
+	editorSelection.clear();
 	timelineStore.__resetForTesting();
 	commandHistory.clearHistory();
 	timelineStore._setTracks(layeredTestTracks());

@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { Slider } from '$lib/components/ui/slider';
 	import { Button } from '$lib/components/ui/button';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { cn } from '$lib/utils';
+	import { getLocaleTag } from '$lib/i18n';
 	import ScrubField from './scrub-field.svelte';
-	import { sliderValueFromPointer } from './slider-track-math';
-	import { formatFixed } from './scrub-math';
+	import SliderTrack from './slider-track.svelte';
+	import { formatNumber } from './scrub-math';
 
 	let {
 		label,
@@ -68,7 +68,7 @@
 	const sliderValue = $derived(value ?? resetValue ?? min);
 	const thumbValueText = $derived(
 		displayScale !== 1 || suffix !== ''
-			? `${formatFixed(sliderValue * displayScale, precision)}${suffix !== '' ? ` ${suffix}` : ''}`
+			? `${formatNumber(sliderValue * displayScale, precision, getLocaleTag())}${suffix !== '' ? ` ${suffix}` : ''}`
 			: undefined
 	);
 
@@ -85,75 +85,6 @@
 		onbegin?.();
 		onValueCommit?.(resetValue);
 	}
-
-	// Visual thumb width in px (the transparent hit area is larger). Kept in
-	// sync with the shared Slider thumb visuals (md:size-3.5 / after:size-3.5).
-	const TRACK_THUMB_WIDTH_PX = 14;
-
-	let trackDrag: { pointerId: number; lastValue: number } | null = $state(null);
-
-	function landFromClientX(container: HTMLElement, clientX: number): number | null {
-		const track = container.querySelector('[data-slot="slider-track"]');
-		if (!(track instanceof HTMLElement)) return null;
-		const rect = track.getBoundingClientRect();
-		return sliderValueFromPointer(
-			{ clientX, trackLeft: rect.left, trackWidth: rect.width, thumbWidthPx: TRACK_THUMB_WIDTH_PX },
-			{ min, max, step }
-		);
-	}
-
-	function trackTarget(event: PointerEvent) {
-		const container = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
-		if (!container) return null;
-		const target = event.target instanceof HTMLElement ? event.target : null;
-		return { container, target };
-	}
-
-	function handleTrackPointerDown(event: PointerEvent): void {
-		if (disabled || !event.isPrimary) return;
-		if (event.pointerType === 'mouse' && event.button !== 0) return;
-		const resolved = trackTarget(event);
-		if (!resolved) return;
-		// Thumb drags stay on the shared Slider's native gesture.
-		if (resolved.target?.closest?.('[data-slot="slider-thumb"]')) return;
-		const container = resolved.container;
-		const next = landFromClientX(container, event.clientX);
-		if (next === null || !Number.isFinite(next)) return;
-		event.preventDefault();
-		event.stopPropagation();
-		onbegin?.();
-		onValueChange?.(next);
-		try {
-			container.setPointerCapture(event.pointerId);
-		} catch {
-			// Pointer capture is best-effort; the click still commits below.
-		}
-		trackDrag = { pointerId: event.pointerId, lastValue: next };
-	}
-
-	function handleTrackPointerMove(event: PointerEvent): void {
-		if (!trackDrag || event.pointerId !== trackDrag.pointerId) return;
-		const resolved = trackTarget(event);
-		if (!resolved) return;
-		const container = resolved.container;
-		const next = landFromClientX(container, event.clientX);
-		if (next === null || !Number.isFinite(next)) return;
-		trackDrag.lastValue = next;
-		onValueChange?.(next);
-	}
-
-	function handleTrackPointerUp(event: PointerEvent): void {
-		if (!trackDrag || event.pointerId !== trackDrag.pointerId) return;
-		const lastValue = trackDrag.lastValue;
-		trackDrag = null;
-		onValueCommit?.(lastValue);
-	}
-
-	function handleTrackPointerCancel(event: PointerEvent): void {
-		if (!trackDrag || event.pointerId !== trackDrag.pointerId) return;
-		trackDrag = null;
-		onValueCancel?.();
-	}
 </script>
 
 <div
@@ -164,33 +95,23 @@
 	data-editor-slider-row
 >
 	{#if showLabel}<span class="min-w-0 flex-1 truncate text-[11px]" title={label}>{label}</span>{/if}
-	<div
-		role="group"
-		aria-label={label}
-		class="flex min-w-0 flex-2 touch-none items-center"
+	<SliderTrack
+		{label}
+		value={sliderValue}
+		{min}
+		{max}
+		{step}
+		{disabled}
+		valueText={thumbValueText}
+		{trackClass}
+		{rangeClass}
+		class="flex-2"
 		ondblclick={reset}
-		onpointerdown={handleTrackPointerDown}
-		onpointermove={handleTrackPointerMove}
-		onpointerup={handleTrackPointerUp}
-		onpointercancel={handleTrackPointerCancel}
-		title={label}
-	>
-		<Slider
-			value={sliderValue}
-			{min}
-			{max}
-			{step}
-			{disabled}
-			ariaLabel={label}
-			ariaValueText={thumbValueText}
-			{onValueChange}
-			{onValueCommit}
-			{onValueCancel}
-			{trackClass}
-			{rangeClass}
-			class="h-[var(--editor-22,22px)] md:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
-		/>
-	</div>
+		{onbegin}
+		{onValueChange}
+		{onValueCommit}
+		{onValueCancel}
+	/>
 	<ScrubField
 		ariaLabel={label}
 		value={value === null ? null : value * displayScale}

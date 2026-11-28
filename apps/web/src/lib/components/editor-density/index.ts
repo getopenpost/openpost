@@ -1,10 +1,20 @@
 import './editor-density.css';
 
+export { default as ColorRow } from './color-row.svelte';
+export type { ControlGestureCallbacks } from './control-gesture';
+export { default as ControlRow } from './control-row.svelte';
 export { default as Disclosure } from './disclosure.svelte';
+export { default as EditorSwitch } from './switch.svelte';
+export { default as EditorTabs } from './editor-tabs.svelte';
 export { default as HintButton } from './hint-button.svelte';
 export { default as Knob } from './knob.svelte';
 export { default as EditorMenu } from './menu.svelte';
+export { default as NumberControl } from './number-control.svelte';
 export { default as ScrubField } from './scrub-field.svelte';
+export { default as Section } from './section.svelte';
+export { default as SegmentedRow } from './segmented-row.svelte';
+export { default as SelectRow } from './select-row.svelte';
 export { default as SliderRow } from './slider-row.svelte';
 export { default as StatusLine } from './status-line.svelte';
+export { default as SwitchRow } from './switch-row.svelte';
 export { default as ToolbarGroup } from './toolbar-group.svelte';

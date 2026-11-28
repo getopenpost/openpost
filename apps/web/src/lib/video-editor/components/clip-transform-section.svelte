@@ -1,10 +1,14 @@
 <script lang="ts">
 	import { sequenceStore } from '../sequences/sequence-store.svelte';
 	import PropertyKeyframeButton from './property-keyframe-button.svelte';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { Button } from '$lib/components/ui/button';
+	import {
+		ControlRow,
+		NumberControl,
+		ScrubField,
+		Section,
+		SelectRow
+	} from '$lib/components/editor-density';
 	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
-	import { Disclosure as EditorDisclosure, SliderRow } from '$lib/components/editor-density';
 	import { m } from '$lib/paraglide/messages';
 	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
 	import type { KeyframeProperty, TimelineItem } from '$lib/video-editor/project/types';
@@ -12,19 +16,15 @@
 	import { getBlendModeOptions } from '$lib/video-editor/effects/gpu/blend-mode-options';
 	import { resolveAnimatedItemLocalAt } from '$lib/video-editor/timeline/animated-properties';
 	import {
-		beginAnimatedPropertyEdit,
-		cancelAnimatedPropertyEdit,
-		commitAnimatedPropertyEdit,
 		setAnimatedProperties,
 		updateAnimatedPropertiesLive
 	} from '$lib/video-editor/timeline/actions/keyframes';
 	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
+	import { createPropertyGesture } from '$lib/video-editor/timeline/actions/property-gesture';
 	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import type { TimelineSnapshot } from '$lib/video-editor/timeline/commands/types';
 	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
-	import { ScrubField } from '$lib/components/editor-density';
 
 	let {
 		itemId,
@@ -46,7 +46,6 @@
 	);
 	const selectedIds = $derived(items.map((item) => item.id));
 	const blendOptions = $derived(getBlendModeOptions());
-	let gesture = $state<TimelineSnapshot | null>(null);
 
 	function valueFor(item: TimelineItem, property: KeyframeProperty): number {
 		const frameWidth = sequenceStore.activeWidth;
@@ -114,39 +113,37 @@
 			: { width: Math.max(1, Math.round(value * ratio)), height: value };
 	}
 
-	function beginGesture(): void {
-		if (locked) return;
-		gesture ??= beginAnimatedPropertyEdit();
+	/** One undo entry and one autosave per drag, typed value or step. */
+	function propertyGesture(property: KeyframeProperty) {
+		return createPropertyGesture({
+			enabled: () => !locked && items.length > 0,
+			command: () => ({
+				type: 'SET_ANIMATED_PROPERTIES',
+				payload: { ids: selectedIds, properties: Object.keys(valuesFor(property, 1)) }
+			}),
+			write: (value) => {
+				const values = valuesFor(property, value);
+				for (const item of items) {
+					updateAnimatedPropertiesLive(item.id, timelineStore.currentFrame, values, (key) =>
+						autoKeyframeStore.isEnabled(item.id, key)
+					);
+				}
+			},
+			onedit: () => onedit()
+		});
 	}
 
-	function writeLive(property: KeyframeProperty, value: number): void {
-		if (locked || !Number.isFinite(value)) return;
-		beginGesture();
-		const values = valuesFor(property, value);
-		for (const item of items) {
-			updateAnimatedPropertiesLive(item.id, timelineStore.currentFrame, values, (key) =>
-				autoKeyframeStore.isEnabled(item.id, key)
-			);
-		}
-	}
-
-	function commitGesture(property: KeyframeProperty, value: number): void {
-		if (locked || !Number.isFinite(value) || items.length === 0) return;
-		if (!gesture) writeLive(property, value);
-		const before = gesture;
-		if (!before) return;
-		// SAFETY: valuesFor only creates keys from the closed KeyframeProperty input type.
-		const properties = Object.keys(valuesFor(property, value)) as KeyframeProperty[];
-		commitAnimatedPropertyEdit(before, selectedIds, properties);
-		gesture = null;
-		onedit();
-	}
-
-	function cancelGesture(): void {
-		if (!gesture) return;
-		cancelAnimatedPropertyEdit(gesture);
-		gesture = null;
-	}
+	const gestures = {
+		x: propertyGesture('x'),
+		y: propertyGesture('y'),
+		width: propertyGesture('width'),
+		height: propertyGesture('height'),
+		rotation: propertyGesture('rotation'),
+		anchorX: propertyGesture('anchorX'),
+		anchorY: propertyGesture('anchorY'),
+		opacity: propertyGesture('opacity'),
+		cornerRadius: propertyGesture('cornerRadius')
+	} satisfies Partial<Record<KeyframeProperty, ReturnType<typeof propertyGesture>>>;
 
 	function reset(
 		valuesForItem: (item: TimelineItem) => Partial<Record<KeyframeProperty, number>>
@@ -167,21 +164,31 @@
 		if (changed) onedit();
 	}
 
-	function resetSize(): void {
-		const frameWidth = sequenceStore.activeWidth;
-		const frameHeight = sequenceStore.activeHeight;
-		reset((item) => {
-			if (item.type === 'shape' || item.type === 'text') {
-				const size = Math.min(valueFor(item, 'width'), valueFor(item, 'height'));
-				return { width: size, height: size };
-			}
-			const media = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
-			return {
-				width: item.sourceWidth ?? media?.width ?? frameWidth,
-				height: item.sourceHeight ?? media?.height ?? frameHeight
-			};
-		});
+	function naturalSize(item: TimelineItem) {
+		if (item.type === 'shape' || item.type === 'text') {
+			const size = Math.min(valueFor(item, 'width'), valueFor(item, 'height'));
+			return { width: size, height: size };
+		}
+		const media = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
+		return {
+			width: item.sourceWidth ?? media?.width ?? sequenceStore.activeWidth,
+			height: item.sourceHeight ?? media?.height ?? sequenceStore.activeHeight
+		};
 	}
+
+	function differs(property: KeyframeProperty, target: (item: TimelineItem) => number): boolean {
+		return items.some((item) => Math.abs(valueFor(item, property) - target(item)) >= 0.5);
+	}
+
+	const positionModified = $derived(differs('x', () => 0) || differs('y', () => 0));
+	const sizeModified = $derived(
+		differs('width', (item) => naturalSize(item).width) ||
+			differs('height', (item) => naturalSize(item).height)
+	);
+	const anchorModified = $derived(
+		differs('anchorX', (item) => valueFor(item, 'width') / 2) ||
+			differs('anchorY', (item) => valueFor(item, 'height') / 2)
+	);
 
 	function toggleAspectLock(): void {
 		if (locked) return;
@@ -213,10 +220,10 @@
 		onedit();
 	}
 
-	function mixedBlendMode(): BlendMode | undefined {
+	function mixedBlendMode(): BlendMode | null {
 		if (items.length === 0) return 'normal';
 		const first = items[0]?.blendMode ?? 'normal';
-		return items.every((item) => (item.blendMode ?? 'normal') === first) ? first : undefined;
+		return items.every((item) => (item.blendMode ?? 'normal') === first) ? first : null;
 	}
 
 	function hasShapeMask(): boolean {
@@ -236,378 +243,241 @@
 		});
 		if (changed) onedit();
 	}
+
+	const flips = $derived([
+		{
+			property: 'flipHorizontal',
+			icon: 'editor-flip-horizontal',
+			label: m.video_editor_property_flip_x()
+		},
+		{
+			property: 'flipVertical',
+			icon: 'editor-flip-vertical',
+			label: m.video_editor_property_flip_y()
+		}
+	] as const);
+
+	const appearanceSummary = $derived(
+		items.some(
+			(item) =>
+				(item.transform?.opacity ?? 1) !== 1 ||
+				(item.blendMode ?? 'normal') !== 'normal' ||
+				item.transform?.cornerRadius ||
+				item.keyframes?.opacity?.frames.length ||
+				item.keyframes?.cornerRadius?.frames.length
+		)
+			? m.video_editor_modified()
+			: undefined
+	);
 </script>
 
-{#snippet numberControl(
-	property: KeyframeProperty,
-	shortLabel: string,
+{#snippet axisField(
+	property: 'x' | 'y' | 'width' | 'height' | 'anchorX' | 'anchorY',
+	prefix: string,
 	ariaLabel: string,
-	unit: string,
-	min: number | undefined,
-	max: number | undefined
+	min?: number,
+	max?: number
 )}
-	<div class="flex min-w-0 flex-1 items-center gap-0.5">
-		<div class="relative min-w-0 flex-1">
-			<span
-				class="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2 text-[9px] font-semibold text-[var(--video-editor-muted)]"
-				>{shortLabel}</span
-			>
-			<ScrubField
-				disabled={locked}
-				{ariaLabel}
-				value={mixedValue(property)}
-				placeholder={m.video_editor_property_mixed()}
-				{min}
-				{max}
-				step={1}
-				precision={0}
-				valueWidth="100%"
-				class="h-[var(--editor-22,22px)] rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] py-1 ps-5 pe-7 text-end text-[11px] text-[var(--video-editor-text)] tabular-nums transition-colors outline-none hover:border-[var(--video-editor-focus-border)] focus:border-[var(--video-editor-focus-border)] focus:ring-1 focus:ring-[color-mix(in_oklch,var(--video-editor-focus)_35%,transparent)] [@media(pointer:coarse)]:h-11"
-				onbegin={beginGesture}
-				onValueChange={(value) => writeLive(property, value)}
-				onValueCommit={(value) => commitGesture(property, value)}
-				onValueCancel={cancelGesture}
-			/>
-			<span
-				class="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 text-[9px] text-[var(--video-editor-muted)]"
-				>{unit}</span
-			>
-		</div>
-		<PropertyKeyframeButton {items} {property} label={ariaLabel} {onedit} />
-	</div>
+	{@const gesture = gestures[property]}
+	<ScrubField
+		boxed
+		{prefix}
+		disabled={locked}
+		{ariaLabel}
+		value={mixedValue(property)}
+		placeholder={m.video_editor_property_mixed()}
+		{min}
+		{max}
+		step={1}
+		precision={0}
+		onbegin={gesture.onbegin}
+		onValueChange={gesture.oninput}
+		onValueCommit={gesture.oncommit}
+		onValueCancel={gesture.oncancel}
+	/>
 {/snippet}
 
-<div class="@container/transform flex flex-col gap-2" data-testid="clip-transform-panel">
-	<section
-		class="border-t border-[var(--video-editor-border)]"
-		data-testid="clip-transform-section"
+{#snippet aspectButton()}
+	<button
+		type="button"
+		disabled={locked}
+		class:active={aspectLocked()}
+		class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-[var(--video-editor-primary)] [@media(pointer:coarse)]:size-11"
+		aria-label={aspectLocked()
+			? m.video_editor_property_unlock_aspect()
+			: m.video_editor_property_lock_aspect()}
+		title={aspectLocked()
+			? m.video_editor_property_unlock_aspect()
+			: m.video_editor_property_lock_aspect()}
+		aria-pressed={aspectLocked()}
+		onclick={toggleAspectLock}
 	>
-		<h3
-			class="flex h-[25px] items-center gap-2 border-b border-[var(--video-editor-border)] px-2.5 text-xs font-medium text-[var(--video-editor-muted)]"
-		>
-			<ProtectedIcon icon="editor-move" class="size-3.5 text-[var(--video-editor-muted)]" />
-			{m.video_editor_property_transform()}
-		</h3>
-		<div class="divide-y divide-[var(--video-editor-border)]">
-			<div
-				class="grid grid-cols-1 gap-1 px-2.5 py-2 @min-[24rem]/transform:grid-cols-[4.25rem_minmax(0,1fr)] @min-[24rem]/transform:gap-2"
-			>
-				<span class="pt-1.5 text-[10px] font-medium text-[var(--video-editor-muted)]"
-					>{m.video_editor_property_position()}</span
-				>
-				<div class="flex min-w-0 items-start gap-1">
-					<div
-						class="grid min-w-0 flex-1 grid-cols-1 gap-1 @min-[18rem]/transform:grid-cols-2 [@media(pointer:coarse)]:grid-cols-1"
-					>
-						{@render numberControl(
-							'x',
-							'X',
-							m.video_editor_position_x(),
-							'px',
-							undefined,
-							undefined
-						)}
-						{@render numberControl(
-							'y',
-							'Y',
-							m.video_editor_position_y(),
-							'px',
-							undefined,
-							undefined
-						)}
-					</div>
-					<button
-						type="button"
-						disabled={locked}
-						class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-						data-property-affordance
-						aria-label={m.video_editor_property_reset_position()}
-						onclick={() => reset(() => ({ x: 0, y: 0 }))}
-					>
-						<ThemeIcon role="undo" class="size-3.5" />
-					</button>
-				</div>
-			</div>
+		{#if aspectLocked()}<ThemeIcon role="link" class="size-3.5" />{:else}<ThemeIcon
+				role="unlink"
+				class="size-3.5"
+			/>{/if}
+	</button>
+{/snippet}
 
-			<div
-				class="grid grid-cols-1 gap-1 px-2.5 py-2 @min-[24rem]/transform:grid-cols-[4.25rem_minmax(0,1fr)] @min-[24rem]/transform:gap-2"
+<div class="flex flex-col" data-testid="clip-transform-panel">
+	<Section id="inspector.transform" label={m.video_editor_property_transform()}>
+		<div class="flex flex-col px-2.5" data-testid="clip-transform-section">
+			<ControlRow
+				label={m.video_editor_property_position()}
+				disabled={locked}
+				modified={positionModified}
+				resetLabel={m.video_editor_property_reset_position()}
+				onreset={() => reset(() => ({ x: 0, y: 0 }))}
 			>
-				<span class="pt-1.5 text-[10px] font-medium text-[var(--video-editor-muted)]"
-					>{m.video_editor_property_size()}</span
-				>
-				<div class="flex min-w-0 items-start gap-1">
-					<div
-						class="grid min-w-0 flex-1 grid-cols-1 gap-1 @min-[18rem]/transform:grid-cols-2 [@media(pointer:coarse)]:grid-cols-1"
-					>
-						{@render numberControl('width', 'W', m.video_editor_property_width(), 'px', 1, 7680)}
-						{@render numberControl('height', 'H', m.video_editor_property_height(), 'px', 1, 7680)}
-					</div>
-					<button
-						type="button"
-						disabled={locked}
-						class:active={aspectLocked()}
-						class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [&.active]:text-[var(--video-editor-primary)] [@media(pointer:coarse)]:size-11"
-						aria-label={aspectLocked()
-							? m.video_editor_property_unlock_aspect()
-							: m.video_editor_property_lock_aspect()}
-						aria-pressed={aspectLocked()}
-						onclick={toggleAspectLock}
-					>
-						{#if aspectLocked()}<ThemeIcon role="link" class="size-3.5" />{:else}<ThemeIcon
-								role="unlink"
-								class="size-3.5"
-							/>{/if}
-					</button>
-					<button
-						type="button"
-						disabled={locked}
-						class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-						data-property-affordance
-						aria-label={m.video_editor_property_reset_size()}
-						onclick={resetSize}
-					>
-						<ThemeIcon role="undo" class="size-3.5" />
-					</button>
-				</div>
-			</div>
-
-			<div
-				class="grid grid-cols-1 gap-1 px-2.5 py-2 @min-[24rem]/transform:grid-cols-[4.25rem_minmax(0,1fr)] @min-[24rem]/transform:gap-2"
+				{@render axisField('x', 'X', m.video_editor_position_x())}
+				{@render axisField('y', 'Y', m.video_editor_position_y())}
+				{#snippet keyframe()}
+					<PropertyKeyframeButton
+						{items}
+						property={['x', 'y']}
+						label={m.video_editor_property_position()}
+						{onedit}
+					/>
+				{/snippet}
+			</ControlRow>
+			<ControlRow
+				label={m.video_editor_property_size()}
+				disabled={locked}
+				modified={sizeModified}
+				resetLabel={m.video_editor_property_reset_size()}
+				onreset={() => reset(naturalSize)}
 			>
-				<span class="pt-1.5 text-[10px] font-medium text-[var(--video-editor-muted)]"
-					>{m.video_editor_rotation()}</span
-				>
-				<div class="flex min-w-0 items-center gap-1">
-					<div class="min-w-0 flex-1">
-						<SliderRow
-							disabled={locked}
-							showLabel={false}
-							label={m.video_editor_rotation()}
-							value={mixedValue('rotation') ?? 0}
-							min={-180}
-							max={180}
-							step={1}
-							precision={0}
-							resetValue={0}
-							onbegin={beginGesture}
-							onValueChange={(nextValue) => {
-								beginGesture();
-								writeLive('rotation', nextValue);
-							}}
-							onValueCommit={(nextValue) => commitGesture('rotation', nextValue)}
-							onValueCancel={cancelGesture}
-						/>
-					</div>
+				{@render axisField('width', 'W', m.video_editor_property_width(), 1, 7680)}
+				{@render axisField('height', 'H', m.video_editor_property_height(), 1, 7680)}
+				{@render aspectButton()}
+				{#snippet keyframe()}
+					<PropertyKeyframeButton
+						{items}
+						property={['width', 'height']}
+						label={m.video_editor_property_size()}
+						{onedit}
+					/>
+				{/snippet}
+			</ControlRow>
+			<NumberControl
+				label={m.video_editor_rotation()}
+				disabled={locked}
+				value={mixedValue('rotation')}
+				defaultValue={0}
+				min={-180}
+				max={180}
+				step={1}
+				unit="°"
+				resetLabel={m.video_editor_property_reset_rotation()}
+				{...gestures.rotation}
+			>
+				{#snippet keyframe()}
 					<PropertyKeyframeButton
 						{items}
 						property="rotation"
 						label={m.video_editor_rotation()}
 						{onedit}
 					/>
+				{/snippet}
+			</NumberControl>
+			<ControlRow
+				label={m.video_editor_property_anchor()}
+				disabled={locked}
+				modified={anchorModified}
+				resetLabel={m.video_editor_property_reset_anchor()}
+				onreset={() =>
+					reset((item) => ({
+						anchorX: valueFor(item, 'width') / 2,
+						anchorY: valueFor(item, 'height') / 2
+					}))}
+			>
+				{@render axisField('anchorX', 'X', m.video_editor_property_anchor_x())}
+				{@render axisField('anchorY', 'Y', m.video_editor_property_anchor_y())}
+				{#snippet keyframe()}
+					<PropertyKeyframeButton
+						{items}
+						property={['anchorX', 'anchorY']}
+						label={m.video_editor_property_anchor()}
+						{onedit}
+					/>
+				{/snippet}
+			</ControlRow>
+			<ControlRow label={m.video_editor_property_flip()} disabled={locked}>
+				{#each flips as flip (flip.property)}
 					<button
 						type="button"
 						disabled={locked}
-						class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-						data-property-affordance
-						aria-label={m.video_editor_property_reset_rotation()}
-						onclick={() => reset(() => ({ rotation: 0 }))}
+						class="grid h-[var(--editor-22,22px)] flex-1 place-items-center rounded-[var(--editor-radius,5px)] border border-[var(--video-editor-border)] text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:h-11"
+						aria-pressed={items.every((item) => item.transform?.[flip.property] === true)}
+						aria-label={flip.label}
+						title={flip.label}
+						onclick={() => toggleFlip(flip.property)}
 					>
-						<ThemeIcon role="undo" class="size-3.5" />
+						<ProtectedIcon icon={flip.icon} class="size-3.5" />
 					</button>
-				</div>
-			</div>
-
-			<EditorDisclosure
-				label={m.video_editor_property_anchor()}
-				summary={items.some(
-					(item) =>
-						item.transform?.anchorX !== undefined ||
-						item.transform?.anchorY !== undefined ||
-						item.keyframes?.anchorX?.frames.length ||
-						item.keyframes?.anchorY?.frames.length
-				)
-					? m.video_editor_modified()
-					: undefined}
-			>
-				<div
-					class="grid grid-cols-1 gap-1 px-2.5 py-2 @min-[24rem]/transform:grid-cols-[4.25rem_minmax(0,1fr)] @min-[24rem]/transform:gap-2"
-				>
-					<span class="pt-1.5 text-[10px] font-medium text-[var(--video-editor-muted)]"
-						>{m.video_editor_property_anchor()}</span
-					>
-					<div class="flex min-w-0 items-start gap-1">
-						<div
-							class="grid min-w-0 flex-1 grid-cols-1 gap-1 @min-[18rem]/transform:grid-cols-2 [@media(pointer:coarse)]:grid-cols-1"
-						>
-							{@render numberControl(
-								'anchorX',
-								'X',
-								m.video_editor_property_anchor_x(),
-								'px',
-								undefined,
-								undefined
-							)}
-							{@render numberControl(
-								'anchorY',
-								'Y',
-								m.video_editor_property_anchor_y(),
-								'px',
-								undefined,
-								undefined
-							)}
-						</div>
-						<button
-							type="button"
-							disabled={locked}
-							class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-							data-property-affordance
-							aria-label={m.video_editor_property_reset_anchor()}
-							onclick={() =>
-								reset((item) => ({
-									anchorX: valueFor(item, 'width') / 2,
-									anchorY: valueFor(item, 'height') / 2
-								}))}
-						>
-							<ThemeIcon role="undo" class="size-3.5" />
-						</button>
-					</div>
-				</div>
-			</EditorDisclosure>
-
-			<div class="grid grid-cols-[4.25rem_minmax(0,1fr)] items-center gap-2 px-2.5 py-2">
-				<span class="text-xs font-medium text-[var(--video-editor-muted)]"
-					>{m.video_editor_property_flip()}</span
-				>
-				<div class="grid grid-cols-2 gap-1">
-					<Button
-						type="button"
-						disabled={locked}
-						size="sm"
-						variant="ghost"
-						class="h-[var(--editor-22,22px)] justify-center border border-[var(--video-editor-border)] px-2 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)]"
-						aria-pressed={items.every((item) => item.transform?.flipHorizontal === true)}
-						aria-label={m.video_editor_property_flip_x()}
-						title={m.video_editor_property_flip_x()}
-						onclick={() => toggleFlip('flipHorizontal')}
-					>
-						<ProtectedIcon icon="editor-flip-horizontal" class="size-3.5" />
-					</Button>
-					<Button
-						type="button"
-						disabled={locked}
-						size="sm"
-						variant="ghost"
-						class="h-[var(--editor-22,22px)] justify-center border border-[var(--video-editor-border)] px-2 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)]"
-						aria-pressed={items.every((item) => item.transform?.flipVertical === true)}
-						aria-label={m.video_editor_property_flip_y()}
-						title={m.video_editor_property_flip_y()}
-						onclick={() => toggleFlip('flipVertical')}
-					>
-						<ProtectedIcon icon="editor-flip-vertical" class="size-3.5" />
-					</Button>
-				</div>
-			</div>
+				{/each}
+			</ControlRow>
 		</div>
-	</section>
+	</Section>
 
-	<section class="border-t border-[var(--video-editor-border)]">
-		<EditorDisclosure
-			label={m.video_editor_property_appearance()}
-			summary={items.some(
-				(item) =>
-					(item.transform?.opacity ?? 1) !== 1 ||
-					(item.blendMode ?? 'normal') !== 'normal' ||
-					item.transform?.cornerRadius ||
-					item.keyframes?.opacity?.frames.length ||
-					item.keyframes?.cornerRadius?.frames.length
-			)
-				? m.video_editor_modified()
-				: undefined}
-		>
-			<div class="divide-y divide-[var(--video-editor-border)]">
-				<div class="grid grid-cols-[4.25rem_minmax(0,1fr)] items-center gap-2 px-2.5 py-2">
-					<span class="text-[10px] font-medium text-[var(--video-editor-muted)]"
-						>{m.video_editor_clip_opacity()}</span
-					>
-					<div class="flex min-w-0 items-center gap-1">
-						<div class="min-w-0 flex-1">
-							<SliderRow
-								disabled={locked}
-								showLabel={false}
-								label={m.video_editor_clip_opacity()}
-								value={(mixedValue('opacity') ?? 1) * 100}
-								min={0}
-								max={100}
-								step={1}
-								precision={0}
-								resetValue={100}
-								onbegin={beginGesture}
-								onValueChange={(nextValue) => {
-									beginGesture();
-									writeLive('opacity', nextValue / 100);
-								}}
-								onValueCommit={(nextValue) => commitGesture('opacity', nextValue / 100)}
-								onValueCancel={cancelGesture}
-							/>
-						</div>
-						<PropertyKeyframeButton
-							{items}
-							property="opacity"
-							label={m.video_editor_clip_opacity()}
-							{onedit}
-						/>
-						<button
-							type="button"
-							disabled={locked}
-							class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-							data-property-affordance
-							aria-label={m.video_editor_property_reset_opacity()}
-							onclick={() => reset(() => ({ opacity: 1 }))}
-						>
-							<ThemeIcon role="undo" class="size-3.5" />
-						</button>
-					</div>
-				</div>
-				<div class="grid grid-cols-[4.25rem_minmax(0,1fr)] items-center gap-2 px-2.5 py-2">
-					<span class="text-[10px] font-medium text-[var(--video-editor-muted)]"
-						>{m.video_editor_blend_mode()}</span
-					>
-					<AppSelect
-						class="h-[var(--editor-22,22px)] min-w-0 text-xs"
-						value={hasShapeMask() ? 'normal' : mixedBlendMode()}
-						options={blendOptions}
-						placeholder={m.video_editor_property_mixed()}
-						ariaLabel={m.video_editor_blend_mode()}
-						disabled={locked || hasShapeMask()}
-						onValueChange={setBlendMode}
+	<Section
+		id="inspector.appearance"
+		label={m.video_editor_property_appearance()}
+		summary={appearanceSummary}
+	>
+		<div class="flex flex-col px-2.5">
+			<NumberControl
+				label={m.video_editor_clip_opacity()}
+				disabled={locked}
+				value={mixedValue('opacity')}
+				defaultValue={1}
+				min={0}
+				max={1}
+				step={0.01}
+				displayScale={100}
+				unit="%"
+				resetLabel={m.video_editor_property_reset_opacity()}
+				{...gestures.opacity}
+			>
+				{#snippet keyframe()}
+					<PropertyKeyframeButton
+						{items}
+						property="opacity"
+						label={m.video_editor_clip_opacity()}
+						{onedit}
 					/>
-				</div>
-				<div class="grid grid-cols-[4.25rem_minmax(0,1fr)] items-center gap-2 px-2.5 py-2">
-					<span class="text-[10px] font-medium text-[var(--video-editor-muted)]"
-						>{m.video_editor_property_radius()}</span
-					>
-					<div class="flex min-w-0 items-center gap-1">
-						{@render numberControl(
-							'cornerRadius',
-							'',
-							m.video_editor_property_radius(),
-							'px',
-							0,
-							1000
-						)}
-						<button
-							type="button"
-							disabled={locked}
-							class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-muted)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-							data-property-affordance
-							aria-label={m.video_editor_property_reset_radius()}
-							onclick={() => reset(() => ({ cornerRadius: 0 }))}
-						>
-							<ThemeIcon role="undo" class="size-3.5" />
-						</button>
-					</div>
-				</div>
-			</div>
-		</EditorDisclosure>
-	</section>
+				{/snippet}
+			</NumberControl>
+			<SelectRow
+				label={m.video_editor_blend_mode()}
+				value={hasShapeMask() ? 'normal' : mixedBlendMode()}
+				options={blendOptions}
+				defaultValue="normal"
+				disabled={locked || hasShapeMask()}
+				onchange={setBlendMode}
+			/>
+			<NumberControl
+				label={m.video_editor_property_radius()}
+				disabled={locked}
+				value={mixedValue('cornerRadius')}
+				defaultValue={0}
+				min={0}
+				max={1000}
+				step={1}
+				unit="px"
+				slider={false}
+				resetLabel={m.video_editor_property_reset_radius()}
+				{...gestures.cornerRadius}
+			>
+				{#snippet keyframe()}
+					<PropertyKeyframeButton
+						{items}
+						property="cornerRadius"
+						label={m.video_editor_property_radius()}
+						{onedit}
+					/>
+				{/snippet}
+			</NumberControl>
+		</div>
+	</Section>
 </div>

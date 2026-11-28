@@ -4,6 +4,7 @@
 	Sliders draft locally and commit one undoable update on release.
 -->
 <script lang="ts">
+	import { isAbortError } from '$lib/video-editor/errors';
 	import { onDestroy, onMount } from 'svelte';
 	import { ContextMenu } from 'bits-ui';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -399,9 +400,9 @@
 	}
 
 	function commitGpuParam(effect: GpuEffect, paramName: string, value: GpuParamValue): void {
+		clearCurveDraft();
 		if (!itemId || !item) return;
 		if (!displayItemEditable) {
-			clearCurveDraft();
 			if (
 				setGpuEffectDataOnItems(itemId, selectedEffectItemIds, effect.id, { [paramName]: value })
 			) {
@@ -567,7 +568,7 @@
 			lutStatus = m.video_editor_effects_lut_imported({ name });
 			onedit();
 		} catch (error) {
-			if (error instanceof DOMException && error.name === 'AbortError') return;
+			if (isAbortError(error)) return;
 			lutStatus = m.video_editor_effects_lut_import_failed();
 		}
 	}
@@ -1112,6 +1113,7 @@
 														: undefined}
 													effectLabel={effectLabel(effect)}
 													oncommit={(value) => commitGpuParam(effect, param.name, value)}
+													ondraft={(params) => draftCurveParams(resolvedEffect, params)}
 													keyframe={effectKeyframeControl(effect, param.name)}
 												/>
 											{/if}

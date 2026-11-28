@@ -252,6 +252,7 @@
 			value={values[name]}
 			{effectLabel}
 			oncommit={(value) => oncommit(name, value)}
+			{ondraft}
 			keyframe={keyframe(name)}
 		/>
 	{/if}
@@ -294,6 +295,7 @@
 			value={values[name]}
 			{effectLabel}
 			oncommit={(value) => oncommit(name, value)}
+			{ondraft}
 			keyframe={keyframe(name)}
 		/>
 	{/if}

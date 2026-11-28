@@ -398,7 +398,7 @@
 			{#if audioItem}
 				{@const noise = resolveNoiseReductionSettings(audioItem)}
 				<AudioEqPanel items={audioItems} {onedit} />
-				<AudioEffectsPanel item={audioItem} />
+				<AudioEffectsPanel item={audioItem} {onedit} />
 				<AudioDuckingPanel item={audioItem} {onedit} />
 				<EditorDisclosure
 					label={m.video_editor_audio_noise_title()}

@@ -643,7 +643,7 @@ test.describe("video editor shaders", () => {
     await expect(page.locator('[data-effect-catalog-id^="gpu-paper-"]')).toHaveCount(10);
     await page.locator('[data-effect-catalog-id="gpu-paper-water"]').click();
     await page.locator('[data-effect-catalog-id="gpu-paper-heatmap"]').click();
-    await page.locator('[data-edit-inspector-tab="effects"]').click();
+    // Applying an effect from the gallery reveals the inspector's Effects section.
     await page.getByRole("button", { name: "Heatmap: Logo source", exact: true }).click();
     await page.getByRole("option", { name: "Dark areas", exact: true }).click();
     // Heatmap's warm contours must replace the purple source in the settled preview.
@@ -673,7 +673,9 @@ test.describe("video editor shaders", () => {
     await expect(page.getByRole("button", { name: "Warp: Shape", exact: true })).toHaveText(
       "Stripes",
     );
-    await page.locator('[data-edit-inspector-tab="effects"]').click();
+    const effectsSection = page.locator('[data-editor-section="inspector.effects"] > div > button');
+    if ((await effectsSection.getAttribute("aria-expanded")) === "false")
+      await effectsSection.click();
     await expect(
       page.getByRole("button", { name: "Heatmap: Logo source", exact: true }),
     ).toHaveText("Dark areas");
@@ -910,13 +912,15 @@ test.describe("video editor visual tracks", () => {
     await expect(ocean).toHaveCount(0);
     await expect(sunset).toHaveCount(1);
     await sunset.click();
-    await page.getByRole("textbox", { name: "Width", exact: true }).scrollIntoViewIfNeeded();
+    // Backgrounds fill the frame, so their inspector has no transform fields.
+    await expect(page.getByRole("textbox", { name: "Width", exact: true })).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Rotation", exact: true }).scrollIntoViewIfNeeded();
     await page.setViewportSize({ width: 320, height: 844 });
     await expect(
       page
         .getByRole("navigation", { name: "Editor panels" })
         .getByRole("button", { name: "Properties", exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("textbox", { name: "Width", exact: true }).scrollIntoViewIfNeeded();
+    await page.getByRole("textbox", { name: "Rotation", exact: true }).scrollIntoViewIfNeeded();
   });
 });

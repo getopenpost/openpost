@@ -24,6 +24,7 @@
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { timelineCommands } from '$lib/video-editor/commands/timeline-commands';
 	import { cutCommands } from '$lib/video-editor/commands/cut-commands';
+	import { inspectorCommands } from '$lib/video-editor/commands/inspector-commands';
 	import { createShellCommands } from '$lib/video-editor/commands/shell-commands';
 	import { EditorShell, setEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import { provideEditorBrandKit } from '$lib/video-editor/shell/editor-brand-kit.svelte';
@@ -137,7 +138,12 @@
 		if (!projectOpen) return;
 		editorCommands.setPresenter((_command, result) => shell.presentCommandResult(result));
 		const unregister = untrack(() =>
-			editorCommands.register([...createShellCommands(shell), ...timelineCommands, ...cutCommands])
+			editorCommands.register([
+				...createShellCommands(shell),
+				...timelineCommands,
+				...cutCommands,
+				...inspectorCommands
+			])
 		);
 		return () => {
 			unregister();

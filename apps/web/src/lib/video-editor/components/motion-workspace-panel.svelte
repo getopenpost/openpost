@@ -12,7 +12,8 @@
 	} from '$lib/video-editor/timeline/actions/transform-parenting';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
-	import ClipPropertiesPanel from './clip-properties-panel.svelte';
+	import FrameSection from './inspector/frame-section.svelte';
+	import AppearanceSection from './inspector/appearance-section.svelte';
 	import MotionPresetsPanel from './motion-presets-panel.svelte';
 	import TextMotionPanel from './text-motion-panel.svelte';
 	import CompositionControlsAuthoring from './composition-controls-authoring.svelte';
@@ -49,6 +50,14 @@
 	} = $props();
 
 	const item = $derived(itemId ? timelineStore.itemById.get(itemId) : undefined);
+	const selectedItems = $derived(
+		(itemIds.length > 0 ? itemIds : itemId ? [itemId] : [])
+			.map((id) => timelineStore.itemById.get(id))
+			.filter(
+				(candidate): candidate is NonNullable<typeof candidate> =>
+					candidate !== undefined && candidate.type !== 'audio'
+			)
+	);
 	const locked = $derived(
 		item ? isTrackEffectivelyLocked(item.trackId, timelineStore.tracks) : false
 	);
@@ -127,7 +136,10 @@
 	{/if}
 
 	{#if supportsMotion}
-		<ClipPropertiesPanel {itemId} {itemIds} {onedit} />
+		<div class="rounded-md border border-[var(--video-editor-border)]">
+			<FrameSection items={selectedItems} defaultOpen {onedit} />
+			<AppearanceSection items={selectedItems} defaultOpen {onedit} />
+		</div>
 		<section
 			class="rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-2"
 		>

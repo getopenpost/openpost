@@ -30,7 +30,7 @@ import { addAdjustmentLayer, setCurrentFrame } from '../timeline/actions/items';
 import { transitionsStore } from '../timeline/actions/transitions.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { expandSelectionWithLinkedItems } from '../timeline/utils/linked-items';
-import type { EditInspectorTab } from '../components/edit-inspector-tabs';
+import { inspectorView } from '../inspector/inspector-view.svelte';
 import type { Project } from '../project/types';
 import { EditorDialogs } from './editor-dialogs.svelte';
 import { EditorLayout } from './editor-layout.svelte';
@@ -68,7 +68,6 @@ export class EditorShell {
 	/** The project title in the header is an inline name field while true. */
 	renaming = $state(false);
 	colorGradeScope = $state<'clip' | 'sequence'>('clip');
-	editInspectorTab = $state<EditInspectorTab>('properties');
 	textVoiceRequest = $state<TextVoiceRequest | null>(null);
 	#tabSelectionMemory = new Map<string, string[]>();
 	#lastTabSelectionKey = tabSelectionKey(sequenceStore.activeSequenceId);
@@ -369,7 +368,7 @@ export class EditorShell {
 
 	onTranscriptTextInserted = (itemId: string): void => {
 		this.selectInserted(itemId);
-		this.editInspectorTab = 'properties';
+		inspectorView.tab = 'edit';
 		if (this.layout.rightSidebarCollapsed) this.layout.toggleRightSidebar();
 		this.layout.mobileEditPane = 'tools';
 	};

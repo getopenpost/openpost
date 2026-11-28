@@ -46,7 +46,7 @@
 	onreset={() => defaultValue !== undefined && onchange(defaultValue)}
 >
 	<AppSelect
-		class="h-[var(--editor-22,22px)] min-w-0 flex-1 text-xs [@media(pointer:coarse)]:h-11"
+		class="h-[var(--editor-22,22px)] min-w-0 flex-1 rounded-[var(--editor-radius,5px)] px-1.5 text-xs md:data-[size=default]:h-[var(--editor-22,22px)] [@media(pointer:coarse)]:h-11"
 		value={value ?? undefined}
 		{options}
 		placeholder={m.video_editor_property_mixed()}

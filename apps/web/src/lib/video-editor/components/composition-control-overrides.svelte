@@ -2,7 +2,13 @@
 	import { resizeReusableBlock } from '../sequences/reusable-block';
 	import { showToast } from '$lib/toast';
 	import { Button } from '$lib/components/ui/button';
-	import ColorPicker from '$lib/components/color-picker.svelte';
+	import {
+		ColorRow,
+		ControlRow,
+		HintButton,
+		NumberControl,
+		Section
+	} from '$lib/components/editor-density';
 	import { Input } from '$lib/components/ui/input';
 	import { m } from '$lib/paraglide/messages';
 	import type { CompositionControlDefinition, TimelineItem } from '$lib/video-editor/project/types';
@@ -11,7 +17,11 @@
 	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 
-	let { item, onedit }: { item: TimelineItem; onedit: () => void } = $props();
+	let {
+		item,
+		defaultOpen = true,
+		onedit
+	}: { item: TimelineItem; defaultOpen?: boolean; onedit: () => void } = $props();
 	const activeItem = $derived(timelineStore.itemById.get(item.id) ?? item);
 	const composition = $derived(
 		activeItem.compositionId
@@ -36,14 +46,16 @@
 		const overrides = { ...(activeItem.compositionControlOverrides ?? {}) };
 		if (nextValue === sourceValue(control)) delete overrides[control.id];
 		else overrides[control.id] = nextValue;
-		updateItemProperties(
-			activeItem.id,
-			{
-				compositionControlOverrides: Object.keys(overrides).length > 0 ? overrides : undefined
-			},
-			'UPDATE_COMPOSITION_CONTROL_OVERRIDE'
-		);
-		onedit();
+		if (
+			updateItemProperties(
+				activeItem.id,
+				{
+					compositionControlOverrides: Object.keys(overrides).length > 0 ? overrides : undefined
+				},
+				'UPDATE_COMPOSITION_CONTROL_OVERRIDE'
+			)
+		)
+			onedit();
 	}
 
 	function resetAll(): void {
@@ -58,86 +70,69 @@
 </script>
 
 {#if activeItem.type === 'composition' && (controls.length > 0 || composition?.reusableHold)}
-	<section
-		class="rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-2.5"
+	<Section
+		id="inspector.composition"
+		label={m.video_editor_motion_overrides_title()}
+		summary={activeItem.compositionControlOverrides ? m.video_editor_modified() : undefined}
+		{defaultOpen}
 	>
-		<h3 class="text-xs font-medium text-[var(--video-editor-muted)]">
-			{m.video_editor_motion_overrides_title()}
-		</h3>
-		<p class="mt-1 text-[10px] leading-4 text-[var(--video-editor-muted)]">
-			{m.video_editor_motion_overrides_hint()}
-		</p>
-		<div class="mt-2 space-y-2">
+		{#snippet actions()}
+			<HintButton
+				label={m.video_editor_motion_overrides_hint()}
+				hint={m.video_editor_motion_overrides_hint()}
+			/>
+		{/snippet}
+		<div class="flex flex-col px-2.5">
 			{#if composition?.reusableHold}
-				<label class="grid gap-1 text-xs"
-					>{m.video_editor_timer_length()}
-					<Input
-						type="number"
-						min={0.1}
-						max={3600}
-						step={0.1}
-						value={composition.durationInFrames / composition.fps}
-						onchange={(event) => {
-							if (resizeReusableBlock(activeItem.id, Number(event.currentTarget.value))) onedit();
-							else showToast(m.video_editor_repeat_blocked(), 'error');
-						}}
-					/>
-				</label>
+				<NumberControl
+					label={m.video_editor_timer_length()}
+					value={composition.durationInFrames / composition.fps}
+					min={0.1}
+					max={3600}
+					slider={false}
+					step={0.1}
+					unit="s"
+					oncommit={(seconds) => {
+						if (resizeReusableBlock(activeItem.id, seconds)) onedit();
+						else showToast(m.video_editor_repeat_blocked(), 'error');
+					}}
+				/>
 			{/if}
 			{#each controls as control (control.id)}
-				<div class="block text-[10px] text-[var(--video-editor-muted)]">
-					<span class="flex items-center gap-1.5">
-						<span
-							class="size-1.5 rounded-full {isOverridden(control)
-								? 'bg-[var(--video-editor-primary)]'
-								: ''}"
-							aria-hidden="true"
-						></span>
-						{control.name}
-					</span>
-					<span class="mt-1 flex items-center gap-1">
-						{#if control.kind === 'text'}
-							<Input
-								class="h-8 min-w-0 flex-1 text-xs"
-								aria-label={control.name}
-								value={value(control)}
-								onchange={(event) => setValue(control, event.currentTarget.value)}
-							/>
-						{:else}
-							<ColorPicker
-								label={control.name}
-								value={value(control)}
-								variant="swatch"
-								live={false}
-								onChange={(newValue) => setValue(control, newValue)}
-							/>
-						{/if}
-						{#if isOverridden(control)}
-							<Button
-								type="button"
-								size="sm"
-								variant="ghost"
-								class="h-8 shrink-0 px-2 text-[10px]"
-								aria-label={m.video_editor_motion_override_reset({ name: control.name })}
-								onclick={() => setValue(control, sourceValue(control))}
-							>
-								↺
-							</Button>
-						{/if}
-					</span>
-				</div>
+				{#if control.kind === 'text'}
+					<ControlRow
+						label={control.name}
+						modified={isOverridden(control)}
+						resetLabel={m.video_editor_motion_override_reset({ name: control.name })}
+						onreset={() => setValue(control, sourceValue(control))}
+					>
+						<Input
+							class="h-[var(--editor-22,22px)] w-full min-w-0 rounded bg-[var(--video-editor-field)] px-1.5 text-xs text-[var(--video-editor-field-text)]"
+							aria-label={control.name}
+							value={value(control)}
+							onchange={(event) => setValue(control, event.currentTarget.value)}
+						/>
+					</ControlRow>
+				{:else}
+					<ColorRow
+						label={control.name}
+						value={value(control)}
+						defaultValue={sourceValue(control)}
+						oncommit={(next) => setValue(control, next)}
+					/>
+				{/if}
 			{/each}
+			{#if activeItem.compositionControlOverrides}
+				<Button
+					type="button"
+					class="self-start text-xs"
+					size="xs"
+					variant="ghost"
+					onclick={resetAll}
+				>
+					{m.video_editor_motion_overrides_reset_all()}
+				</Button>
+			{/if}
 		</div>
-		{#if activeItem.compositionControlOverrides}
-			<Button
-				type="button"
-				class="mt-2 w-full justify-start text-xs"
-				size="sm"
-				variant="ghost"
-				onclick={resetAll}
-			>
-				{m.video_editor_motion_overrides_reset_all()}
-			</Button>
-		{/if}
-	</section>
+	</Section>
 {/if}

@@ -2,28 +2,24 @@
 	import { EditorTabs } from '$lib/components/editor-density';
 	import { List as TabsList, Trigger as TabsTrigger } from '$lib/components/ui/tabs';
 	import { m } from '$lib/paraglide/messages';
-	import type { EditInspectorTab } from './edit-inspector-tabs';
+	import type { InspectorTab } from '$lib/video-editor/inspector/inspector-view.svelte';
 
 	let {
 		tabs,
-		value = $bindable('properties'),
-		onchange = () => {}
+		value = $bindable('edit')
 	}: {
-		tabs: readonly EditInspectorTab[];
-		value?: EditInspectorTab;
-		onchange?: (tab: EditInspectorTab) => void;
+		tabs: readonly InspectorTab[];
+		value?: InspectorTab;
 	} = $props();
 
-	function label(tab: EditInspectorTab): string {
+	function label(tab: InspectorTab): string {
 		switch (tab) {
-			case 'motion':
-				return m.video_editor_inspector_animation();
-			case 'effects':
-				return m.video_editor_effects();
+			case 'animate':
+				return m.video_editor_inspector_animate();
 			case 'transcript':
 				return m.video_editor_transcript();
 			default:
-				return m.video_editor_inspector();
+				return m.video_editor_inspector_edit();
 		}
 	}
 
@@ -31,14 +27,13 @@
 		const tab = tabs.find((candidate) => candidate === next);
 		if (!tab || tab === value) return;
 		value = tab;
-		onchange(tab);
 	}
 </script>
 
 <EditorTabs
 	{value}
 	onValueChange={select}
-	class="shrink-0 border-t border-[var(--video-editor-border)]"
+	class="shrink-0 border-b border-[var(--video-editor-border)]"
 >
 	<TabsList aria-label={m.video_editor_inspector()}>
 		{#each tabs as tab (tab)}

@@ -1,3 +1,8 @@
+<!--
+	Template fields on one instance of a nested sequence: each field shows the
+	sequence's value until this instance overrides it. Overridden fields carry
+	an accent dot and a reset arrow; "Reset all" clears every override.
+-->
 <script lang="ts">
 	import { resizeReusableBlock } from '../sequences/reusable-block';
 	import { showToast } from '$lib/toast';
@@ -29,29 +34,31 @@
 			: undefined
 	);
 	const controls = $derived(composition?.compositionControls?.controls ?? []);
+	const overrides = $derived(activeItem.compositionControlOverrides ?? {});
+	const overriddenCount = $derived(
+		controls.filter((control) => Object.hasOwn(overrides, control.id)).length
+	);
 
 	function sourceValue(control: CompositionControlDefinition): string {
 		return getCompositionControlSourceValue(composition?.items ?? [], control);
 	}
 
 	function value(control: CompositionControlDefinition): string {
-		return activeItem.compositionControlOverrides?.[control.id] ?? sourceValue(control);
+		return overrides[control.id] ?? sourceValue(control);
 	}
 
 	function isOverridden(control: CompositionControlDefinition): boolean {
-		return Object.hasOwn(activeItem.compositionControlOverrides ?? {}, control.id);
+		return Object.hasOwn(overrides, control.id);
 	}
 
 	function setValue(control: CompositionControlDefinition, nextValue: string): void {
-		const overrides = { ...(activeItem.compositionControlOverrides ?? {}) };
-		if (nextValue === sourceValue(control)) delete overrides[control.id];
-		else overrides[control.id] = nextValue;
+		const next = { ...overrides };
+		if (nextValue === sourceValue(control)) delete next[control.id];
+		else next[control.id] = nextValue;
 		if (
 			updateItemProperties(
 				activeItem.id,
-				{
-					compositionControlOverrides: Object.keys(overrides).length > 0 ? overrides : undefined
-				},
+				{ compositionControlOverrides: Object.keys(next).length > 0 ? next : undefined },
 				'UPDATE_COMPOSITION_CONTROL_OVERRIDE'
 			)
 		)
@@ -59,26 +66,29 @@
 	}
 
 	function resetAll(): void {
-		if (!activeItem.compositionControlOverrides) return;
-		updateItemProperties(
-			activeItem.id,
-			{ compositionControlOverrides: undefined },
-			'RESET_COMPOSITION_CONTROL_OVERRIDES'
-		);
-		onedit();
+		if (
+			updateItemProperties(
+				activeItem.id,
+				{ compositionControlOverrides: undefined },
+				'RESET_COMPOSITION_CONTROL_OVERRIDES'
+			)
+		)
+			onedit();
 	}
 </script>
 
 {#if activeItem.type === 'composition' && (controls.length > 0 || composition?.reusableHold)}
 	<Section
 		id="inspector.composition"
-		label={m.video_editor_motion_overrides_title()}
-		summary={activeItem.compositionControlOverrides ? m.video_editor_modified() : undefined}
+		label={m.video_editor_template_fields()}
+		summary={overriddenCount > 0
+			? m.video_editor_template_fields_overridden({ count: overriddenCount })
+			: undefined}
 		{defaultOpen}
 	>
 		{#snippet actions()}
 			<HintButton
-				label={m.video_editor_motion_overrides_hint()}
+				label={m.video_editor_template_fields()}
 				hint={m.video_editor_motion_overrides_hint()}
 			/>
 		{/snippet}
@@ -103,11 +113,12 @@
 					<ControlRow
 						label={control.name}
 						modified={isOverridden(control)}
+						overridden={isOverridden(control)}
 						resetLabel={m.video_editor_motion_override_reset({ name: control.name })}
 						onreset={() => setValue(control, sourceValue(control))}
 					>
 						<Input
-							class="h-[var(--editor-22,22px)] w-full min-w-0 rounded bg-[var(--video-editor-field)] px-1.5 text-xs text-[var(--video-editor-field-text)]"
+							class="h-[var(--editor-22,22px)] w-full min-w-0 rounded bg-[var(--video-editor-field)] px-1.5 text-xs text-[var(--video-editor-field-text)] md:text-xs"
 							aria-label={control.name}
 							value={value(control)}
 							onchange={(event) => setValue(control, event.currentTarget.value)}
@@ -118,14 +129,15 @@
 						label={control.name}
 						value={value(control)}
 						defaultValue={sourceValue(control)}
+						overridden={isOverridden(control)}
 						oncommit={(next) => setValue(control, next)}
 					/>
 				{/if}
 			{/each}
-			{#if activeItem.compositionControlOverrides}
+			{#if overriddenCount > 0}
 				<Button
 					type="button"
-					class="self-start text-xs"
+					class="my-1 self-start text-xs"
 					size="xs"
 					variant="ghost"
 					onclick={resetAll}

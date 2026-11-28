@@ -6,7 +6,6 @@
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
-	import { Slider } from '$lib/components/ui/slider';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
@@ -332,14 +331,17 @@
 		>
 			<ProtectedIcon icon="editor-zoom-out" class="size-3.5" />
 		</button>
-		<Slider
-			class="w-24"
-			min={0}
-			max={1}
-			step={0.001}
+		<!-- A native range: the shared slider re-measures its track on every zoom step. -->
+		<input
+			type="range"
+			class="zoom-range w-24"
+			min="0"
+			max="1"
+			step="0.001"
 			value={timelineZoomToSlider(zoom)}
-			ariaLabel={m.video_editor_zoom()}
-			onValueChange={onzoomslider}
+			aria-label={m.video_editor_zoom()}
+			aria-valuetext={`${zoomPercent}%`}
+			oninput={(event) => onzoomslider(Number(event.currentTarget.value))}
 		/>
 		<button
 			type="button"
@@ -427,3 +429,16 @@
 		</DropdownMenu.Root>
 	</div>
 </div>
+
+<style>
+	.zoom-range {
+		height: 1rem;
+		accent-color: var(--video-editor-accent);
+		cursor: pointer;
+	}
+	.zoom-range:focus-visible {
+		outline: 2px solid var(--video-editor-focus);
+		outline-offset: 2px;
+		border-radius: 2px;
+	}
+</style>

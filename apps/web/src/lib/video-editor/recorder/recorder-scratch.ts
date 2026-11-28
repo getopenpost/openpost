@@ -522,9 +522,3 @@ export async function discardScratchById(id: string): Promise<void> {
 	}
 	// Memory fallback ids are not persisted, nothing to delete on disk
 }
-
-export function isOpfsAvailable(): boolean {
-	const storage = globalThis.navigator?.storage;
-	// oxlint-disable-next-line anti-slop/no-runtime-typeof -- capability probe at the browser boundary
-	return typeof storage?.getDirectory === 'function';
-}

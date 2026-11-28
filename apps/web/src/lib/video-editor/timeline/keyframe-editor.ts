@@ -66,11 +66,6 @@ export interface GraphCoordinate {
 	y: number;
 }
 
-export interface GraphDataCoordinate {
-	frame: number;
-	value: number;
-}
-
 export const GRAPH_PADDING: GraphPadding = {
 	top: 18,
 	right: 12,
@@ -273,19 +268,6 @@ export function graphPoint(
 	return {
 		x: dimensions.left + ((frame - viewport.startFrame) / dimensions.frameRange) * dimensions.width,
 		y: dimensions.top + ((viewport.maxValue - value) / dimensions.valueRange) * dimensions.height
-	};
-}
-
-export function graphCoordinates(
-	x: number,
-	y: number,
-	viewport: GraphViewport,
-	padding = GRAPH_PADDING
-): GraphDataCoordinate {
-	const dimensions = graphDimensions(viewport, padding);
-	return {
-		frame: viewport.startFrame + ((x - dimensions.left) / dimensions.width) * dimensions.frameRange,
-		value: viewport.maxValue - ((y - dimensions.top) / dimensions.height) * dimensions.valueRange
 	};
 }
 

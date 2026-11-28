@@ -1,5 +1,4 @@
 import type { AudioEffect } from './audio-effects';
-import { normalizeAudioEffects } from './audio-effects';
 
 export interface PreviewAudioEffectNodes {
 	id: string;
@@ -410,8 +409,4 @@ export function createPreviewAudioEffectNode(
 		default:
 			return null;
 	}
-}
-
-export function normalizeEffectChainForPreview(effects: AudioEffect[] | undefined): AudioEffect[] {
-	return normalizeAudioEffects(effects).filter((e) => e.enabled);
 }

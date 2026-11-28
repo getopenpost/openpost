@@ -327,61 +327,6 @@ export function getAudioEqSettings(source?: AudioEqFieldSource | null): AudioEqS
 	};
 }
 
-export function getSparseAudioEqSettings(source?: AudioEqFieldSource | null): AudioEqSettings {
-	const settings = getAudioEqSettings(source);
-	const sparse = Object.fromEntries(
-		Object.entries(settings).filter(([, value]) => value !== undefined)
-	) as AudioEqSettings;
-
-	const hasLegacyBand1Patch =
-		source &&
-		(source.audioEqLowCutEnabled !== undefined ||
-			source.audioEqLowCutFrequencyHz !== undefined ||
-			source.audioEqLowCutSlopeDbPerOct !== undefined);
-	if (hasLegacyBand1Patch) {
-		if (source?.audioEqBand1Enabled === undefined && sparse.lowCutEnabled !== undefined) {
-			sparse.band1Enabled = sparse.lowCutEnabled;
-		}
-		if (source?.audioEqBand1FrequencyHz === undefined && sparse.lowCutFrequencyHz !== undefined) {
-			sparse.band1FrequencyHz = sparse.lowCutFrequencyHz;
-		}
-		if (
-			source?.audioEqBand1SlopeDbPerOct === undefined &&
-			sparse.lowCutSlopeDbPerOct !== undefined
-		) {
-			sparse.band1SlopeDbPerOct = sparse.lowCutSlopeDbPerOct;
-		}
-		if (source?.audioEqBand1Type === undefined) {
-			sparse.band1Type = 'high-pass';
-		}
-	}
-
-	const hasLegacyBand6Patch =
-		source &&
-		(source.audioEqHighCutEnabled !== undefined ||
-			source.audioEqHighCutFrequencyHz !== undefined ||
-			source.audioEqHighCutSlopeDbPerOct !== undefined);
-	if (hasLegacyBand6Patch) {
-		if (source?.audioEqBand6Enabled === undefined && sparse.highCutEnabled !== undefined) {
-			sparse.band6Enabled = sparse.highCutEnabled;
-		}
-		if (source?.audioEqBand6FrequencyHz === undefined && sparse.highCutFrequencyHz !== undefined) {
-			sparse.band6FrequencyHz = sparse.highCutFrequencyHz;
-		}
-		if (
-			source?.audioEqBand6SlopeDbPerOct === undefined &&
-			sparse.highCutSlopeDbPerOct !== undefined
-		) {
-			sparse.band6SlopeDbPerOct = sparse.highCutSlopeDbPerOct;
-		}
-		if (source?.audioEqBand6Type === undefined) {
-			sparse.band6Type = 'low-pass';
-		}
-	}
-
-	return sparse;
-}
-
 export function resolveAudioEqSettings(
 	source?: AudioEqSettings | AudioEqFieldSource | null
 ): ResolvedAudioEqSettings {
@@ -664,35 +609,6 @@ export function prependResolvedAudioEqSources(
 	}
 
 	return [...prefixStages, ...(stages ?? [])];
-}
-
-export function normalizeAudioEqSettings(
-	source?: AudioEqSettings | AudioEqFieldSource | null
-): AudioEqSettings | undefined {
-	if (source == null) {
-		return undefined;
-	}
-
-	return {
-		...(source && 'enabled' in source && source.enabled !== undefined
-			? { enabled: !!source.enabled }
-			: {}),
-		...resolveAudioEqSettings(source)
-	};
-}
-
-export function resolvePreviewAudioEqStages(
-	baseStages: ReadonlyArray<ResolvedAudioEqSettings> | undefined,
-	previewSource?: AudioEqFieldSource | null
-): ResolvedAudioEqSettings[] {
-	const stages = baseStages && baseStages.length > 0 ? [...baseStages] : [resolveAudioEqSettings()];
-	const fallbackOwnStage = stages[stages.length - 1] ?? DEFAULT_AUDIO_EQ_SETTINGS;
-	stages[stages.length - 1] = resolveAudioEqSettings({
-		...fallbackOwnStage,
-		...getSparseAudioEqSettings(previewSource)
-	});
-
-	return stages;
 }
 
 export function isAudioEqStageActive(

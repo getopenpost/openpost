@@ -82,11 +82,7 @@ import {
 	resolveLottieRenderSpec,
 	type LottieRenderSpec
 } from '../lottie/render-spec';
-import {
-	saveRenderedExportArtifact,
-	type RenderedExportArtifact,
-	type RenderExportResult
-} from './persist-rendered-export';
+import { type RenderedExportArtifact, type RenderExportResult } from './persist-rendered-export';
 export type { RenderedExportArtifact, RenderExportResult };
 import { assessSmartCopy } from './smart-copy-plan';
 import { smartCopy } from './smart-copy';
@@ -1073,17 +1069,6 @@ export async function renderMultiTrackVideoBlob(
 	return (await renderMultiTrackVideoArtifact(project, options)).blob;
 }
 
-/** Render the full timeline into one composed file and save it to exports. */
-export async function renderMultiTrackVideo(
-	project: Project,
-	options: RenderExportOptions = {}
-): Promise<RenderExportResult> {
-	return saveRenderedExportArtifact(
-		project.id,
-		await renderMultiTrackVideoArtifact(project, options)
-	);
-}
-
 /** Render the audible timeline mix to an in-memory artifact. */
 export async function renderTimelineAudioArtifact(
 	project: Project,
@@ -1180,17 +1165,6 @@ export async function renderTimelineAudioArtifact(
 	const blob = await artifactTarget.finish();
 	const fileName = `${project.name.replace(/[\\/:*?"<>|]+/g, '_')}.${options.format}`;
 	return { fileName, blob };
-}
-
-/** Render the audible timeline mix without a video track and save it. */
-export async function renderTimelineAudio(
-	project: Project,
-	options: AudioExportOptions
-): Promise<RenderExportResult> {
-	return saveRenderedExportArtifact(
-		project.id,
-		await renderTimelineAudioArtifact(project, options)
-	);
 }
 
 function outputFormatFor(format: NonNullable<RenderExportOptions['format']>): OutputFormat {

@@ -1,4 +1,3 @@
-import type { TimelineItem } from '../project/types';
 import type {
 	AudioNoiseReductionFieldSource,
 	AudioNoiseReductionSettings,
@@ -61,16 +60,6 @@ export function hasNoiseReductionOverride(source?: AudioNoiseReductionFieldSourc
 		source.audioNoiseReductionEnabled !== undefined ||
 		source.audioNoiseReductionAmount !== undefined
 	);
-}
-
-export function buildNoiseReductionPatch(
-	settings: AudioNoiseReductionSettings
-): Partial<TimelineItem> {
-	const patch: Partial<TimelineItem> = {};
-	if (settings.enabled !== undefined) patch.audioNoiseReductionEnabled = !!settings.enabled;
-	if (settings.amount !== undefined)
-		patch.audioNoiseReductionAmount = clampNoiseReductionAmount(settings.amount);
-	return patch;
 }
 
 function reverseBits(value: number, bits: number): number {

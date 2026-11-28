@@ -38,7 +38,6 @@ import {
 	boundsIntersect,
 	colorsWithinTolerance,
 	pixelMaskToSpans,
-	polygonIntersectsBounds,
 	type SelectionBounds,
 	type SelectionPoint
 } from './selection';
@@ -879,16 +878,6 @@ export class OpenPostFabricAdapter {
 		return ids;
 	}
 
-	layerIDsInPolygon(points: SelectionPoint[]): string[] {
-		const ids: string[] = [];
-		for (const layer of this.selectionRoots()) {
-			const object = this.objectByLayerID.get(layer.id);
-			if (!object || !polygonIntersectsBounds(points, this.objectBounds(object))) continue;
-			ids.push(layer.id);
-		}
-		return ids;
-	}
-
 	topmostLayerIDAtPoint(point: SelectionPoint): string | null {
 		for (const layer of this.selectableLayersAtPoint(point)) return this.selectionRootID(layer);
 		return null;
@@ -1008,16 +997,6 @@ export class OpenPostFabricAdapter {
 		} catch {
 			return null;
 		}
-	}
-
-	sampleLayerPixel(id: string, point: SelectionPoint): Uint8ClampedArray | null {
-		const sample = this.rasterizeLayerAtPoint(id, point);
-		if (!sample) return null;
-		const x = Math.floor(sample.point.x);
-		const y = Math.floor(sample.point.y);
-		if (x < 0 || y < 0 || x >= sample.image.width || y >= sample.image.height) return null;
-		const offset = (y * sample.image.width + x) * 4;
-		return sample.image.data.slice(offset, offset + 4);
 	}
 
 	sampleLayerPixelGrid(id: string, point: SelectionPoint, radius = 4): ImageEditorPixelGrid | null {

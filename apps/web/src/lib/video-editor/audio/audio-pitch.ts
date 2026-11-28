@@ -28,10 +28,6 @@ export function clampAudioPitchCents(value: number): number {
 	return Math.max(AUDIO_PITCH_CENTS_MIN, Math.min(AUDIO_PITCH_CENTS_MAX, Math.round(value)));
 }
 
-export function hasAudioPitchOverride(source?: AudioPitchFieldSource | null): boolean {
-	return source?.audioPitchSemitones !== undefined || source?.audioPitchCents !== undefined;
-}
-
 export function getAudioPitchShiftSemitones(source?: AudioPitchFieldSource | null): number {
 	if (!source) return 0;
 	return (

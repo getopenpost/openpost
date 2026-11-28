@@ -77,38 +77,6 @@ export function cropWithPropertyPixels(
 	}
 }
 
-export function cropRatioValueToPixels(
-	item: TimelineItem,
-	property: CropKeyframeProperty,
-	ratio: number,
-	fallbackWidth?: number,
-	fallbackHeight?: number
-): number {
-	const dimensions = cropSourceDimensions(item, fallbackWidth, fallbackHeight);
-	const crop = cropWithRatioValue(item.crop, property, ratio);
-	return cropPropertyValuePixels(crop, property, dimensions);
-}
-
-function cropWithRatioValue(
-	crop: CropSettings | undefined,
-	property: CropKeyframeProperty,
-	value: number
-): CropSettings {
-	const current = normalizeCrop(crop);
-	switch (property) {
-		case 'cropLeft':
-			return { ...current, left: value };
-		case 'cropRight':
-			return { ...current, right: value };
-		case 'cropTop':
-			return { ...current, top: value };
-		case 'cropBottom':
-			return { ...current, bottom: value };
-		case 'cropSoftness':
-			return { ...current, softness: value };
-	}
-}
-
 function normalizeCrop(crop: CropSettings | undefined): CropSettings {
 	const [left, right] = clampAxisPair(clamp01(crop?.left ?? 0), clamp01(crop?.right ?? 0));
 	const [top, bottom] = clampAxisPair(clamp01(crop?.top ?? 0), clamp01(crop?.bottom ?? 0));

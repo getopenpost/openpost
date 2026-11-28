@@ -10,30 +10,6 @@ export interface TranscriptSelectionTargets {
 	[sourceItemId: string]: TranscriptSelectionTarget;
 }
 
-export function getSelectedTranscriptWordSlice(
-	words: readonly TranscriptSourceWord[],
-	anchorIndex: number,
-	focusIndex: number
-): TranscriptSourceWord[] {
-	if (anchorIndex < 0 || focusIndex < 0) return [];
-	const start = Math.min(anchorIndex, focusIndex);
-	const end = Math.max(anchorIndex, focusIndex);
-	return words.slice(start, end + 1);
-}
-
-export function findActiveTranscriptWordIndex(
-	words: readonly TranscriptSourceWord[],
-	currentFrame: number
-): number {
-	return words.findIndex(
-		(word) =>
-			word.timelineStartFrame !== undefined &&
-			word.timelineEndFrame !== undefined &&
-			currentFrame >= word.timelineStartFrame &&
-			currentFrame < word.timelineEndFrame
-	);
-}
-
 export function buildTranscriptSelectionRanges(
 	words: readonly TranscriptSourceWord[]
 ): TranscriptSelectionTargets {

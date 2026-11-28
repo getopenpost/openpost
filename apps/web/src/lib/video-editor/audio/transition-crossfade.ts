@@ -162,23 +162,6 @@ export function transitionProgressAtTime(span: TransitionGainSpan, seconds: numb
 	);
 }
 
-export function buildTransitionGainCurve(
-	span: TransitionGainSpan,
-	startSeconds: number,
-	endSeconds: number,
-	sampleRate: number
-): Float32Array {
-	const durationSeconds = Math.max(0, endSeconds - startSeconds);
-	const sampleCount = Math.max(2, Math.ceil(durationSeconds * sampleRate) + 1);
-	const curve = new Float32Array(sampleCount);
-	for (let index = 0; index < sampleCount; index++) {
-		const time = startSeconds + (durationSeconds * index) / (sampleCount - 1);
-		const progress = transitionProgressAtTime(span, time);
-		curve[index] = transitionGainAtProgress(progress, span.isIncoming, span.dipToSilence);
-	}
-	return curve;
-}
-
 function sourceFramesToTimelineFrames(
 	sourceFrames: number,
 	item: TimelineItem,
@@ -254,20 +237,6 @@ export function transitionGainSpansForItem(
 		spans.push(span);
 	}
 	return spans.sort((left, right) => left.startSeconds - right.startSeconds);
-}
-
-export function isAudioTransitionParticipantAtFrame(
-	item: TimelineItem,
-	frame: number,
-	transitions: TimelineTransition[],
-	itemsById: Map<string, TimelineItem>,
-	fps: number
-): boolean {
-	const extent = transitionAudioExtentForItem(item, transitions, itemsById, fps);
-	return (
-		frame >= item.from - extent.beforeFrames &&
-		frame < item.from + item.durationInFrames + extent.afterFrames
-	);
 }
 
 /**

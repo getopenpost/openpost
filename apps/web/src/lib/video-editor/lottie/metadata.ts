@@ -60,11 +60,6 @@ function readMarkers(value: LottieJsonMarker[] | undefined): LottieMarker[] {
 	});
 }
 
-export function readLottieMarkers(animation: unknown): LottieMarker[] {
-	if (!animation || typeof animation !== 'object') return [];
-	return readMarkers((animation as LottieJson).markers);
-}
-
 function finitePositive(value: number | undefined): value is number {
 	return value !== undefined && Number.isFinite(value) && value > 0;
 }

@@ -349,13 +349,6 @@ export function removeFillerWordsFromItems(
 	return removeTimelineRangesFromItems('REMOVE_FILLER_WORDS', itemIds, fillerRangesByMediaId);
 }
 
-export function removeTranscriptRangesFromItems(
-	itemIds: string[],
-	rangesByMediaId: Record<string, SourceRange[]>
-): RangeRemovalResult {
-	return removeTimelineRangesFromItems('REMOVE_TRANSCRIPT_SELECTION', itemIds, rangesByMediaId);
-}
-
 export function removeTranscriptItemRanges(rangesByItemId: ItemSourceRanges): RangeRemovalResult {
 	return removeTimelineRangesFromItems(
 		'REMOVE_TRANSCRIPT_SELECTION',

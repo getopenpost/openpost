@@ -42,10 +42,6 @@ export function getLinkedItemIds(items: TimelineItem[], itemId: string): string[
 	return getLinkedItems(items, itemId).map((item) => item.id);
 }
 
-export function hasLinkedItems(items: TimelineItem[], itemId: string): boolean {
-	return getLinkedItemIds(items, itemId).length > 1;
-}
-
 interface SyncFrameInterval {
 	min: number;
 	max: number;
@@ -213,27 +209,6 @@ export function getSynchronizedLinkedCounterpartPair(
 	return null;
 }
 
-/** Collapse a selection to one anchor id per linked group (input order kept). */
-export function getUniqueLinkedItemAnchorIds(items: TimelineItem[], itemIds: string[]): string[] {
-	const anchors: string[] = [];
-	const visitedIds = new Set<string>();
-	const lookup = linkedItemsLookup(items, itemIds.length);
-
-	for (const itemId of itemIds) {
-		if (visitedIds.has(itemId)) continue;
-
-		const linkedItems = lookup(itemId);
-		if (linkedItems.length === 0) continue;
-
-		anchors.push(itemId);
-		for (const linked of linkedItems) {
-			visitedIds.add(linked.id);
-		}
-	}
-
-	return anchors;
-}
-
 export function expandSelectionWithLinkedItems(items: TimelineItem[], itemIds: string[]): string[] {
 	const expandedIds = new Set<string>();
 	const lookup = linkedItemsLookup(items, itemIds.length);
@@ -243,33 +218,6 @@ export function expandSelectionWithLinkedItems(items: TimelineItem[], itemIds: s
 		}
 	}
 	return Array.from(expandedIds);
-}
-
-function isMediaPair(left: TimelineItem, right: TimelineItem): boolean {
-	return (
-		(left.type === 'video' && right.type === 'audio') ||
-		(left.type === 'audio' && right.type === 'video')
-	);
-}
-
-/**
- * Two solo media items can be linked when they show/play the same window of
- * the same media at the same timeline position — i.e. a freshly imported
- * video/audio pair before any divergent edits.
- */
-export function canLinkItems(items: TimelineItem[]): boolean {
-	if (items.length !== 2) return false;
-
-	const [left, right] = items;
-	if (!left || !right) return false;
-	if (!isMediaPair(left, right)) return false;
-	if (!left.mediaId || left.mediaId !== right.mediaId) return false;
-	if (left.from !== right.from) return false;
-	if (left.durationInFrames !== right.durationInFrames) return false;
-	if ((left.sourceStart ?? null) !== (right.sourceStart ?? null)) return false;
-	if ((left.sourceEnd ?? null) !== (right.sourceEnd ?? null)) return false;
-
-	return true;
 }
 
 /**

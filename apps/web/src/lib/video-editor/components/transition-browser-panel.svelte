@@ -33,13 +33,8 @@
 		dissolve: m.video_editor_transition_category_dissolve(),
 		motion: m.video_editor_transition_category_motion(),
 		wipe: m.video_editor_transition_category_wipe(),
-		slide: m.video_editor_transition_category_slide(),
-		flip: m.video_editor_transition_category_flip(),
-		mask: m.video_editor_transition_category_mask(),
 		iris: m.video_editor_transition_category_iris(),
 		shape: m.video_editor_transition_category_shape(),
-		light: m.video_editor_transition_category_light(),
-		chromatic: m.video_editor_transition_category_chromatic(),
 		custom: m.video_editor_transition_category_custom()
 	});
 	const groups = $derived(

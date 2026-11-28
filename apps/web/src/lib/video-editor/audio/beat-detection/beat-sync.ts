@@ -42,12 +42,6 @@ export interface BeatSyncRequest {
 	excludedItemIds?: readonly string[];
 }
 
-export const DEFAULT_BEAT_SYNC_CONFIG: BeatSyncConfig = {
-	mode: 'smart',
-	cadence: 1,
-	offsetFrames: 0
-};
-
 const EXCLUDED_SYNC_ITEM_TYPES = new Set<TimelineItem['type']>([
 	'adjustment',
 	'background',

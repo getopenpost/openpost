@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
@@ -29,6 +30,10 @@ type editorAgentRegisterInput struct {
 		WorkspaceID string `json:"workspace_id" minLength:"1"`
 		ProjectID   string `json:"project_id" minLength:"1"`
 		EditorKind  string `json:"editor_kind" enum:"video,image"`
+		ProjectName string `json:"project_name,omitempty" maxLength:"200"`
+		Storage     string `json:"storage,omitempty" enum:"local,cloud"`
+		Revision    string `json:"revision,omitempty" maxLength:"128"`
+		TabID       string `json:"tab_id,omitempty" maxLength:"100"`
 	}
 }
 
@@ -44,6 +49,14 @@ type editorAgentSessionInput struct {
 	Epoch     string `query:"epoch" required:"true"`
 }
 
+type editorAgentNextInput struct {
+	SessionID string `path:"session_id"`
+	Epoch     string `query:"epoch" required:"true"`
+	// WaitMS turns the poll into a long-poll. 0 (default) answers immediately;
+	// values above editoragent.MaxLeaseWait clamp.
+	WaitMS int `query:"wait_ms" doc:"Hold the poll open up to this many milliseconds (0-25000, larger values clamp) until a request is queued."`
+}
+
 type editorAgentRequestInput struct {
 	SessionID string `path:"session_id"`
 	RequestID string `path:"request_id"`
@@ -57,6 +70,12 @@ type editorAgentRespondInput struct {
 		Epoch  string          `json:"epoch"`
 		Result json.RawMessage `json:"result"`
 		Error  json.RawMessage `json:"error"`
+		// State is the editor state after applying the request; it refreshes
+		// the session metadata agents see in editor_sessions.
+		State *struct {
+			Revision    string `json:"revision,omitempty" maxLength:"128"`
+			ProjectName string `json:"project_name,omitempty" maxLength:"200"`
+		} `json:"state,omitempty"`
 	}
 }
 
@@ -125,7 +144,11 @@ func (h *EditorAgentHandler) register(ctx context.Context, input *editorAgentReg
 	if !allowed {
 		return nil, huma.Error403Forbidden("Workspace edit access is required")
 	}
-	session, err := h.relay.Register(ctx, input.Body.WorkspaceID, userID, input.Body.ProjectID, input.Body.EditorKind)
+	session, err := h.relay.Register(ctx, input.Body.WorkspaceID, userID, editoragent.RegisterInput{
+		ProjectID: input.Body.ProjectID, EditorKind: input.Body.EditorKind,
+		ProjectName: input.Body.ProjectName, Storage: input.Body.Storage,
+		Revision: input.Body.Revision, TabID: input.Body.TabID,
+	})
 	if err != nil {
 		return nil, huma.Error400BadRequest("Invalid editor session")
 	}
@@ -145,12 +168,13 @@ func editorAgentBrowserError(err error) error {
 	return err
 }
 
-func (h *EditorAgentHandler) next(ctx context.Context, input *editorAgentSessionInput) (*editorAgentNextOutput, error) {
+func (h *EditorAgentHandler) next(ctx context.Context, input *editorAgentNextInput) (*editorAgentNextOutput, error) {
 	userID, err := h.browserUser(ctx)
 	if err != nil {
 		return nil, err
 	}
-	request, err := h.relay.LeaseNext(ctx, input.SessionID, userID, input.Epoch)
+	wait := time.Duration(min(max(input.WaitMS, 0), int(editoragent.MaxLeaseWait/time.Millisecond))) * time.Millisecond
+	request, err := h.relay.LeaseNext(ctx, input.SessionID, userID, input.Epoch, wait)
 	if err != nil {
 		return nil, editorAgentBrowserError(err)
 	}
@@ -176,7 +200,11 @@ func (h *EditorAgentHandler) respond(ctx context.Context, input *editorAgentResp
 	if err != nil {
 		return nil, err
 	}
-	if err := h.relay.Respond(ctx, input.SessionID, userID, input.Body.Epoch, input.RequestID, input.Body.Result, input.Body.Error); err != nil {
+	var state *editoragent.SessionState
+	if input.Body.State != nil {
+		state = &editoragent.SessionState{Revision: input.Body.State.Revision, ProjectName: input.Body.State.ProjectName}
+	}
+	if err := h.relay.Respond(ctx, input.SessionID, userID, input.Body.Epoch, input.RequestID, input.Body.Result, input.Body.Error, state); err != nil {
 		return nil, editorAgentBrowserError(err)
 	}
 	output := new(editorAgentEmptyOutput)

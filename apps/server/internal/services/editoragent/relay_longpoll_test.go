@@ -1,0 +1,234 @@
+package editoragent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+func registerVideo(t *testing.T, relay *Relay, in RegisterInput) *Session {
+	t.Helper()
+	if in.ProjectID == "" {
+		in.ProjectID = "project"
+	}
+	in.EditorKind = "video"
+	session, err := relay.Register(context.Background(), "workspace", "editor", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return session
+}
+
+func TestRelayLongPollWakesWhenRequestIsEnqueued(t *testing.T) {
+	ctx := context.Background()
+	relay := NewRelay(relayTestDB(t))
+	session := registerVideo(t, relay, RegisterInput{})
+	type leased struct {
+		request *Request
+		err     error
+		at      time.Time
+	}
+	done := make(chan leased, 1)
+	go func() {
+		request, err := relay.LeaseNext(ctx, session.ID, "editor", session.Epoch, 10*time.Second)
+		done <- leased{request, err, time.Now()}
+	}()
+	time.Sleep(50 * time.Millisecond)
+	enqueuedAt := time.Now()
+	request, err := relay.Enqueue(ctx, session, "caller", "key", "video_edit", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-done:
+		if got.err != nil || got.request == nil || got.request.ID != request.ID {
+			t.Fatalf("long poll did not deliver the request: %v, %#v", got.err, got.request)
+		}
+		if delay := got.at.Sub(enqueuedAt); delay > 200*time.Millisecond {
+			t.Fatalf("long poll woke %v after enqueue", delay)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("long poll did not wake")
+	}
+	sessionSignals.mu.Lock()
+	defer sessionSignals.mu.Unlock()
+	if sessionSignals.entries[session.ID] != nil {
+		t.Fatal("session waiter entry leaked")
+	}
+}
+
+func TestRelayLongPollReturnsEmptyAtDeadline(t *testing.T) {
+	relay := NewRelay(relayTestDB(t))
+	session := registerVideo(t, relay, RegisterInput{})
+	started := time.Now()
+	request, err := relay.LeaseNext(context.Background(), session.ID, "editor", session.Epoch, 100*time.Millisecond)
+	if err != nil || request != nil {
+		t.Fatalf("empty queue must return nil: %v, %#v", err, request)
+	}
+	if elapsed := time.Since(started); elapsed < 90*time.Millisecond || elapsed > time.Second {
+		t.Fatalf("long poll lasted %v", elapsed)
+	}
+}
+
+func TestRelayWaitWakesWhenRequestIsAnswered(t *testing.T) {
+	ctx := context.Background()
+	relay := NewRelay(relayTestDB(t))
+	session := registerVideo(t, relay, RegisterInput{})
+	request, err := relay.Enqueue(ctx, session, "caller", "key", "video_edit", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := relay.LeaseNext(ctx, session.ID, "editor", session.Epoch, 0); err != nil {
+		t.Fatal(err)
+	}
+	type waited struct {
+		request *Request
+		err     error
+		at      time.Time
+	}
+	done := make(chan waited, 1)
+	go func() {
+		got, err := relay.Wait(ctx, request.ID, "workspace", "caller", 10*time.Second)
+		done <- waited{got, err, time.Now()}
+	}()
+	time.Sleep(50 * time.Millisecond)
+	respondedAt := time.Now()
+	if err := relay.Respond(ctx, session.ID, "editor", session.Epoch, request.ID, json.RawMessage(`{"ok":true}`), json.RawMessage(`{}`), nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-done:
+		if got.err != nil || got.request.Status != "completed" {
+			t.Fatalf("wait did not see completion: %v, %#v", got.err, got.request)
+		}
+		if delay := got.at.Sub(respondedAt); delay > 200*time.Millisecond {
+			t.Fatalf("wait woke %v after respond", delay)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("wait did not wake")
+	}
+	requestSignals.mu.Lock()
+	defer requestSignals.mu.Unlock()
+	if requestSignals.entries[request.ID] != nil {
+		t.Fatal("request waiter entry leaked")
+	}
+}
+
+func TestRelayTabReuseKeepsSessionRotatesEpochAndKeepsQueue(t *testing.T) {
+	ctx := context.Background()
+	relay := NewRelay(relayTestDB(t))
+	first := registerVideo(t, relay, RegisterInput{ProjectID: "one", ProjectName: "One", Storage: "local", Revision: "r1", TabID: "tab"})
+	other := registerVideo(t, relay, RegisterInput{ProjectID: "one", TabID: "other-tab"})
+	if other.ID == first.ID {
+		t.Fatal("different tabs must get different sessions")
+	}
+	queued, err := relay.Enqueue(ctx, first, "caller", "queued", "video_edit", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := relay.Enqueue(ctx, first, "caller", "waiting", "video_edit", json.RawMessage(`{"a":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if leased, err := relay.LeaseNext(ctx, first.ID, "editor", first.Epoch, 0); err != nil || leased.ID != queued.ID {
+		t.Fatalf("lease: %v, %#v", err, leased)
+	}
+	second := registerVideo(t, relay, RegisterInput{ProjectID: "two", ProjectName: "Two", Storage: "cloud", Revision: "r2", TabID: "tab"})
+	if second.ID != first.ID || second.Epoch == first.Epoch || second.ProjectID != "two" || second.ProjectName != "Two" || second.Storage != "cloud" || second.Revision != "r2" {
+		t.Fatalf("tab reuse mismatch: %#v", second)
+	}
+	if _, err := relay.LeaseNext(ctx, first.ID, "editor", first.Epoch, 0); !errors.Is(err, ErrSessionUnavailable) {
+		t.Fatalf("old epoch must be rejected: %v", err)
+	}
+	next, err := relay.LeaseNext(ctx, second.ID, "editor", second.Epoch, 0)
+	if err != nil || next == nil || next.ID != waiting.ID {
+		t.Fatalf("queued request must reach the new epoch: %v, %#v", err, next)
+	}
+	interrupted, err := relay.GetRequest(ctx, queued.ID, "workspace", "caller")
+	if err != nil || interrupted.Status != "indeterminate" {
+		t.Fatalf("request leased by the old project must be indeterminate: %v, %#v", err, interrupted)
+	}
+	// An expired session of the same tab is reused as well.
+	relay.now = func() time.Time { return time.Now().Add(sessionLifetime + time.Minute) }
+	third := registerVideo(t, relay, RegisterInput{ProjectID: "three", TabID: "tab"})
+	if third.ID != first.ID {
+		t.Fatalf("expired tab session must be reused: %#v", third)
+	}
+	listed, err := relay.List(ctx, "workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].ID != first.ID {
+		t.Fatalf("only the live session may be listed: %#v", listed)
+	}
+}
+
+func TestRelayCancelledLongPollShortensSessionLifetime(t *testing.T) {
+	relay := NewRelay(relayTestDB(t))
+	session := registerVideo(t, relay, RegisterInput{})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := relay.LeaseNext(ctx, session.ID, "editor", session.Epoch, 10*time.Second)
+		done <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected cancellation, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("long poll ignored cancellation")
+	}
+	active, err := relay.ActiveSession(context.Background(), session.ID, "workspace")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if remaining := time.Until(active.ExpiresAt); remaining > disconnectedSessionLifetime+time.Second {
+		t.Fatalf("session still lives %v after the poll disconnected", remaining)
+	}
+	// A reconnecting poll restores the normal lifetime.
+	if _, err := relay.LeaseNext(context.Background(), session.ID, "editor", session.Epoch, 0); err != nil {
+		t.Fatal(err)
+	}
+	active, err = relay.ActiveSession(context.Background(), session.ID, "workspace")
+	if err != nil || time.Until(active.ExpiresAt) < sessionLifetime-5*time.Second {
+		t.Fatalf("reconnect must restore lifetime: %v, %#v", err, active)
+	}
+}
+
+func TestRelayRespondStateUpdatesSessionMetadata(t *testing.T) {
+	ctx := context.Background()
+	relay := NewRelay(relayTestDB(t))
+	session := registerVideo(t, relay, RegisterInput{ProjectName: "Before", Revision: "r1", TabID: "private-tab"})
+	request, err := relay.Enqueue(ctx, session, "caller", "key", "video_edit", json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := relay.LeaseNext(ctx, session.ID, "editor", session.Epoch, 0); err != nil {
+		t.Fatal(err)
+	}
+	state := &SessionState{Revision: "r2", ProjectName: "After"}
+	if err := relay.Respond(ctx, session.ID, "editor", session.Epoch, request.ID, json.RawMessage(`{}`), json.RawMessage(`{}`), state); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := relay.List(ctx, "workspace")
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("list: %v, %#v", err, listed)
+	}
+	got := listed[0]
+	if got.Revision != "r2" || got.ProjectName != "After" || got.LastActivityAt == nil {
+		t.Fatalf("state not applied: %#v", got)
+	}
+	encoded, _ := json.Marshal(got)
+	for _, secret := range []string{"epoch", "tab_id", session.Epoch, "private-tab"} {
+		if strings.Contains(string(encoded), secret) {
+			t.Fatalf("session JSON leaks %q: %s", secret, encoded)
+		}
+	}
+}

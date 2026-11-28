@@ -113,7 +113,7 @@ export class TimelineMediaTiles {
 		}, WAVEFORM_DEMAND_DELAY_MS);
 		return () => this.clearWaveformDemandTimer();
 	}
-	pruneWaveformRenderCache(itemIds: Set<string>): void {
+	pruneWaveformRenderCache(itemIds: { has(itemId: string): boolean }): void {
 		for (const itemId of this.waveformRenderCache.keys()) {
 			if (!itemIds.has(itemId)) this.waveformRenderCache.delete(itemId);
 		}

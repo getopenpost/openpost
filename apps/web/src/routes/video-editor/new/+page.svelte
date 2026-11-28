@@ -10,6 +10,7 @@
 	import Logo from '$lib/components/Logo.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
 	import { m } from '$lib/paraglide/messages';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import WorkspaceGatePanel from '$lib/video-editor/components/workspace-gate-panel.svelte';
@@ -23,7 +24,7 @@
 	let error = $state('');
 	let busy = $state(false);
 	let dragging = $state(false);
-	let fileInput = $state<HTMLInputElement>();
+	let fileInput = $state<HTMLInputElement | null>(null);
 
 	const request = $derived.by(() => {
 		const name = page.url.searchParams.get('name')?.trim() || m.video_editor_project_untitled();
@@ -187,8 +188,8 @@
 					</p>
 				</div>
 				<Button onclick={() => fileInput?.click()}>{m.video_editor_quick_trim_choose()}</Button>
-				<input
-					bind:this={fileInput}
+				<Input
+					bind:ref={fileInput}
 					class="hidden"
 					type="file"
 					multiple

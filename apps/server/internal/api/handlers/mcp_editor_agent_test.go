@@ -239,3 +239,20 @@ type editorUsageGenerator func(context.Context, ai.GenerateRequest) (ai.Generate
 func (g editorUsageGenerator) Generate(ctx context.Context, r ai.GenerateRequest) (ai.GenerateResult, error) {
 	return g(ctx, r)
 }
+
+func TestEditorExportStartOffersWorkspaceMediaDestination(t *testing.T) {
+	schema := mcpEditorExportStartTool().Descriptor["inputSchema"].(map[string]any)
+	properties := schema["properties"].(map[string]any)
+	destination, ok := properties["destination"].(map[string]any)
+	if !ok {
+		t.Fatalf("export_start does not accept destination: %v", properties)
+	}
+	if fmt.Sprint(destination["enum"]) != "[workspace_media project]" || destination["default"] != "workspace_media" {
+		t.Fatalf("destination = %v, want workspace_media (default) or project", destination)
+	}
+	for _, required := range schema["required"].([]string) {
+		if required == "destination" {
+			t.Fatal("destination must stay optional so agent video exports default to Workspace Media")
+		}
+	}
+}

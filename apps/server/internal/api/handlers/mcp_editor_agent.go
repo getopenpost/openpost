@@ -225,8 +225,9 @@ func mcpEditorExportStartTool() mcpOperationDefinition {
 	fields["request_id"] = map[string]any{"type": "string", "minLength": 1}
 	fields["format"] = map[string]any{"type": "string", "enum": []string{"mp4", "webm", "png", "jpeg", "webp"}}
 	fields["page_id"] = map[string]any{"type": "string", "minLength": 1, "description": "Required for image exports. Video exports use the active sequence."}
+	fields["destination"] = map[string]any{"type": "string", "enum": []string{"workspace_media", "project"}, "default": "workspace_media", "description": "Video only. workspace_media also uploads the export to Workspace Media and returns media_id for attaching to a Post; project keeps it in the project's export storage only."}
 	return editorAgentTool("export_start", "Export editor result",
-		"Start an asynchronous export of the exact authored revision. Video output is saved in the project's export storage; image output is uploaded to Workspace Media. Use export_status to track completion. Requires the browser editor to remain open.",
+		"Start an asynchronous export of the exact authored revision. Video output is saved in the project's export storage and, unless destination is project, uploaded to Workspace Media. Image output is uploaded to Workspace Media. A completed export_status result carries media_id for Workspace Media exports, and video results report render_path (passthrough when source packets were copied without re-encoding, render otherwise) and warnings. Requires the browser editor to remain open.",
 		mcpOperationExecute, fields, "session_id", "project_id", "expected_revision", "request_id", "format")
 }
 

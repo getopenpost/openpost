@@ -42,7 +42,6 @@ export type BuiltinTransitionPresentation =
 	| 'additiveDissolve'
 	| 'blurDissolve'
 	| 'dipToColorDissolve'
-	| 'nonAdditiveDissolve'
 	| 'smoothCut'
 	| 'sparkles'
 	| 'glitch'
@@ -53,20 +52,7 @@ export type BuiltinTransitionPresentation =
 	| 'lensWarpZoom'
 	| 'lightLeakBurn'
 	| 'filmGateSlip'
-	| 'arrowIris'
-	| 'crossIris'
-	| 'diamondIris'
-	| 'eyeIris'
-	| 'hexagonIris'
-	| 'ovalIris'
-	| 'pentagonIris'
-	| 'squareIris'
-	| 'triangleIris'
-	| 'boxShape'
-	| 'heartShape'
-	| 'starShape'
-	| 'triangleLeftShape'
-	| 'triangleRightShape'
+	| 'shapeReveal'
 	| 'bandWipe'
 	| 'centerWipe'
 	| 'edgeWipe'
@@ -189,7 +175,13 @@ export interface TransitionDefinition {
 	parameters?: TransitionParameterDefinition[];
 }
 
-export type TransitionParameterType = 'number' | 'color';
+export type TransitionParameterType = 'number' | 'color' | 'select';
+
+export interface TransitionParameterOption {
+	value: string;
+	/** English fallback; the UI localizes it through `localizedTransitionOptionLabel`. */
+	label: string;
+}
 
 export interface TransitionParameterDefinition {
 	/** Property key stored on Transition.properties */
@@ -199,7 +191,7 @@ export interface TransitionParameterDefinition {
 	/** Control type */
 	type: TransitionParameterType;
 	/** Default value written when the property is unset */
-	defaultValue: number | [number, number, number];
+	defaultValue: number | string | [number, number, number];
 	/** Numeric slider bounds */
 	min?: number;
 	max?: number;
@@ -210,6 +202,10 @@ export interface TransitionParameterDefinition {
 	description?: string;
 	/** Color values are stored as normalized RGB arrays */
 	valueFormat?: 'rgb-array';
+	/** Choices for `select` parameters; the stored value is the option `value`. */
+	options?: TransitionParameterOption[];
+	/** Show this parameter only while another select parameter has the given value. */
+	visibleWhen?: { key: string; value: string };
 }
 
 /**

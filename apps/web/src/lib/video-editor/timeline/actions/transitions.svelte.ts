@@ -26,7 +26,7 @@ import {
 	hasTransitionOverlap,
 	nonOverlappingTransitions
 } from '../transition-planner';
-import { transitionRegistry } from '../../transitions';
+import { normalizeTransitionPresentation, transitionRegistry } from '../../transitions';
 
 export { transitionsStore } from './transitions-store.svelte';
 
@@ -110,8 +110,10 @@ export function addTransition(
 		const options = isNumberValue(alignmentOrOptions)
 			? { alignment: alignmentOrOptions }
 			: (alignmentOrOptions ?? {});
-		const presentation =
-			options.presentation ?? (type === 'fade-black' ? 'dipToColorDissolve' : 'fade');
+		const { presentation, properties: aliasProperties } = normalizeTransitionPresentation(
+			options.presentation ?? (type === 'fade-black' ? 'dipToColorDissolve' : 'fade'),
+			options.properties
+		);
 		const definition = transitionRegistry.getDefinition(presentation);
 		const normalizedType = transitionTypeForPresentation(presentation);
 		const alignment = options.alignment ?? 0.5;
@@ -138,7 +140,7 @@ export function addTransition(
 					? options.direction
 					: definition.directions?.[0]
 				: undefined,
-			properties: options.properties ?? defaultTransitionProperties(presentation),
+			properties: { ...defaultTransitionProperties(presentation), ...aliasProperties },
 			durationInFrames: frames,
 			alignment,
 			fromItemId,
@@ -183,9 +185,11 @@ export function updateTransition(id: string, updates: TransitionUpdates): boolea
 /** Replace a transition presentation with valid duration, timing, direction, and defaults. */
 export function updateTransitionPresentation(
 	id: string,
-	presentation: string,
+	requestedPresentation: string,
 	direction?: TransitionDirection
 ): boolean {
+	const { presentation, properties: aliasProperties } =
+		normalizeTransitionPresentation(requestedPresentation);
 	const current = transitionsStore.list.find((transition) => transition.id === id);
 	const definition = transitionRegistry.getDefinition(presentation);
 	if (!current || !definition) return false;
@@ -218,7 +222,7 @@ export function updateTransitionPresentation(
 		timing,
 		direction: normalizedDirection,
 		bezierPoints: timing === 'cubic-bezier' ? current.bezierPoints : undefined,
-		properties: defaultTransitionProperties(presentation)
+		properties: { ...defaultTransitionProperties(presentation), ...aliasProperties }
 	};
 	const next: TimelineTransition = {
 		...current,

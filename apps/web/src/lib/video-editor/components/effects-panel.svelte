@@ -1,6 +1,5 @@
 <!--
-	Effects panel: per-clip effect stack — CSS-filter color/blur effects plus
-	the GPU catalog (WebGL2 pipeline).
+	Effects panel: per-clip effect stack of GPU effects (WebGL2 pipeline).
 	Sliders draft locally and commit one undoable update on release.
 -->
 <script lang="ts">
@@ -13,12 +12,7 @@
 	import { SliderRow } from '$lib/components/editor-density';
 	import AppSelect from '$lib/components/app-select.svelte';
 	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
-	import {
-		EFFECT_DEFINITIONS,
-		type GpuEffect,
-		type ItemEffect,
-		type ItemType
-	} from '$lib/video-editor/effects/types';
+	import type { GpuEffect, ItemEffect } from '$lib/video-editor/effects/types';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
 	import {
@@ -32,13 +26,10 @@
 		setAllEffectsEnabledOnItems,
 		setGpuEffectParam,
 		setGpuEffectData,
-		setGpuEffectDataOnItems,
-		updateEffect
+		setGpuEffectDataOnItems
 	} from '$lib/video-editor/timeline/actions/effects';
-	import {
-		getGpuCategoriesWithEffects,
-		getGpuEffect
-	} from '$lib/video-editor/effects/gpu/registry';
+	import { getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
+	import { effectCatalog } from '$lib/video-editor/effects/catalog';
 	import { gpuEffectLabel } from '$lib/video-editor/effects/gpu/i18n';
 	import ColorScopes from './color-scopes.svelte';
 	import ColorWorkspace from './color-workspace.svelte';
@@ -57,7 +48,6 @@
 		type EffectTemplate
 	} from '$lib/video-editor/timeline/effect-drop';
 	import {
-		BUILT_IN_EFFECT_PRESETS,
 		effectTemplatesFromItems,
 		loadEffectPresets,
 		persistEffectPresets,
@@ -88,7 +78,6 @@
 		onedit,
 		showColorTools = false,
 		showScopes = false,
-		gpuOnly = false,
 		hiddenGpuEffectIds = [],
 		visibleGpuEffectIds,
 		dedicatedGpuEffectId,
@@ -99,7 +88,6 @@
 		onedit: () => void;
 		showColorTools?: boolean;
 		showScopes?: boolean;
-		gpuOnly?: boolean;
 		hiddenGpuEffectIds?: readonly string[];
 		visibleGpuEffectIds?: readonly string[];
 		dedicatedGpuEffectId?: string;
@@ -115,12 +103,7 @@
 		return !hiddenGpuEffects.has(effectId) && (visibleGpuEffects?.has(effectId) ?? true);
 	}
 	const effects = $derived(
-		(item?.effects ?? []).filter(
-			(effect) =>
-				(!gpuOnly || effect.type === 'gpu') &&
-				(visibleGpuEffects === null || effect.type === 'gpu') &&
-				(effect.type !== 'gpu' || gpuEffectVisible(effect.effectId))
-		)
+		(item?.effects ?? []).filter((effect) => gpuEffectVisible(effect.effectId))
 	);
 	const allEffectsEnabled = $derived(
 		effects.length > 0 && effects.every((effect) => effect.enabled)
@@ -146,9 +129,7 @@
 
 	const panelId = $props.id();
 
-	/** In-flight slider values so dragging stays smooth before the undoable commit. */
-	let draftAmounts = $state<Record<string, number>>({});
-	let pendingKind = $state('brightness');
+	let pendingKind = $state('gpu-brightness');
 	let userPresets = $state<EffectPreset[]>([]);
 	let presetName = $state('');
 	let showPresetSave = $state(false);
@@ -161,65 +142,19 @@
 	let curveDraftPreviewItemId: string | null = null;
 	let curveDraftEffectId: string | null = null;
 
-	const typeLabels = $derived<Record<Exclude<ItemType, 'gpu'>, string>>({
-		brightness: m.video_editor_effects_brightness(),
-		contrast: m.video_editor_effects_contrast(),
-		saturation: m.video_editor_effects_saturation(),
-		'hue-rotate': m.video_editor_effects_hue_rotate(),
-		sepia: m.video_editor_effects_sepia(),
-		grayscale: m.video_editor_effects_grayscale(),
-		invert: m.video_editor_effects_invert(),
-		blur: m.video_editor_effects_blur()
-	});
-
-	const gpuCategories = $derived(getGpuCategoriesWithEffects());
-	const gpuCategoryLabels = $derived<Record<string, string>>({
-		color: m.video_editor_gpu_category_color(),
-		blur: m.video_editor_gpu_category_blur(),
-		distort: m.video_editor_gpu_category_distort(),
-		stylize: m.video_editor_gpu_category_stylize(),
-		keying: m.video_editor_gpu_category_keying(),
-		shader: m.video_editor_shader_title()
-	});
-	const builtInPresetLabels = $derived<Record<string, string>>({
-		'trigger-wave-layer': m.video_editor_effect_preset_trigger_wave_layer(),
-		crt: m.video_editor_effect_preset_crt(),
-		'retro-tv': m.video_editor_effect_preset_retro_tv(),
-		vintage: m.video_editor_effect_preset_vintage(),
-		noir: m.video_editor_effect_preset_noir(),
-		cold: m.video_editor_effect_preset_cold(),
-		warm: m.video_editor_effect_preset_warm(),
-		dramatic: m.video_editor_effect_preset_dramatic(),
-		faded: m.video_editor_effect_preset_faded()
-	});
+	const catalog = $derived(effectCatalog());
 
 	const effectOptions = $derived<EffectPickerOption[]>([
-		...(gpuOnly || visibleGpuEffects !== null
-			? []
-			: EFFECT_DEFINITIONS.map((definition) => ({
-					value: definition.type,
-					label: typeLabels[definition.type],
-					group: m.video_editor_effects_basic(),
-					cssEffect: definition.type,
-					cssAmount: definition.defaultAmount
-				}))),
-		...gpuCategories.flatMap((group) =>
-			group.effects
-				.filter((definition) => gpuEffectVisible(definition.id))
-				.map((definition) => ({
-					value: `gpu:${definition.id}`,
-					label: gpuEffectLabel(definition),
-					group: gpuCategoryLabels[group.category],
-					gpuEffectId: definition.id
+		...catalog.flatMap((group) =>
+			group.items
+				.filter((entry) => presetIsVisible(entry.effects))
+				.map((entry) => ({
+					value: entry.id,
+					label: entry.label,
+					group: group.label,
+					gpuEffectId: entry.effectId,
+					previewEffects: entry.effectId ? undefined : entry.effects
 				}))
-		),
-		...BUILT_IN_EFFECT_PRESETS.filter((preset) => presetIsVisible(preset.effects)).map(
-			(preset) => ({
-				value: `preset:${preset.id}`,
-				label: builtInPresetLabels[preset.id] ?? preset.name,
-				group: m.video_editor_effects_presets(),
-				previewEffects: preset.effects
-			})
 		),
 		...userPresets
 			.filter((preset) => presetIsVisible(preset.effects))
@@ -238,17 +173,8 @@
 		}
 	});
 
-	function definitionFor(type: string) {
-		return EFFECT_DEFINITIONS.find((entry) => entry.type === type);
-	}
-
 	function presetIsVisible(templates: readonly EffectTemplate[]): boolean {
-		return templates.every(
-			(template) =>
-				(!gpuOnly || template.kind === 'gpu') &&
-				(visibleGpuEffects === null || template.kind === 'gpu') &&
-				(template.kind !== 'gpu' || gpuEffectVisible(template.effectId))
-		);
+		return templates.every((template) => gpuEffectVisible(template.effectId));
 	}
 
 	function addSelectedEffect(kind: string): void {
@@ -258,24 +184,15 @@
 	}
 
 	function pendingEffectTemplates(kind = pendingKind): EffectTemplate[] {
-		if (kind.startsWith('gpu:')) {
-			const effectId = kind.slice(4);
-			return getGpuEffect(effectId) && gpuEffectVisible(effectId)
-				? [{ kind: 'gpu', effectId }]
-				: [];
-		}
-		if (kind.startsWith('preset:')) {
-			return (
-				BUILT_IN_EFFECT_PRESETS.find((preset) => preset.id === kind.slice(7))?.effects ?? []
-			).map(cloneTemplate);
-		}
 		if (kind.startsWith('user-preset:')) {
 			return (userPresets.find((preset) => preset.id === kind.slice(12))?.effects ?? []).map(
 				cloneTemplate
 			);
 		}
-		const definition = definitionFor(kind);
-		return definition ? [{ kind: 'css', effectType: definition.type }] : [];
+		const entry = catalog
+			.flatMap((group) => group.items)
+			.find((candidate) => candidate.id === kind);
+		return entry && presetIsVisible(entry.effects) ? entry.effects.map(cloneTemplate) : [];
 	}
 
 	function pendingEffectLabel(): string {
@@ -299,12 +216,7 @@
 	}
 
 	function cloneTemplate(template: EffectTemplate): EffectTemplate {
-		return template.kind === 'gpu'
-			? {
-					...template,
-					params: template.params ? { ...template.params } : undefined
-				}
-			: { ...template };
+		return { ...template, params: template.params ? { ...template.params } : undefined };
 	}
 
 	function saveCurrentPreset(): void {
@@ -335,7 +247,7 @@
 			return;
 		}
 		userPresets = next;
-		if (pendingKind === value) pendingKind = 'brightness';
+		if (pendingKind === value) pendingKind = 'gpu-brightness';
 		presetStatus = m.video_editor_effects_preset_deleted({ name: preset.name });
 	}
 
@@ -354,15 +266,9 @@
 		if (spatialEffectEditorStore.editingItemId === itemId) stopSpatialEditing();
 	});
 
-	function commitAmount(effectId: string, amount: number): void {
-		if (!itemId) return;
-		if (updateEffect(itemId, effectId, { amount })) onedit();
-		delete draftAmounts[effectId];
-	}
-
 	function resolvedGpuEffect(effect: GpuEffect): GpuEffect {
 		const resolved = resolvedEffects.find((candidate) => candidate.id === effect.id);
-		return resolved?.type === 'gpu' ? resolved : effect;
+		return resolved ?? effect;
 	}
 
 	function gpuRecovery(effect: GpuEffect): { message: string; params: string[] } | null {
@@ -591,7 +497,6 @@
 	}
 
 	function effectLabel(effect: ItemEffect): string {
-		if (effect.type !== 'gpu') return typeLabels[effect.type];
 		const definition = getGpuEffect(effect.effectId);
 		return definition ? gpuEffectLabel(definition) : effect.effectId;
 	}
@@ -832,8 +737,7 @@
 			inert={selectedEffectItemIds.length === 0}
 		>
 			{#each effects as effect, index (effect.id)}
-				{@const definition = definitionFor(effect.type)}
-				{@const gpuDefinition = effect.type === 'gpu' ? getGpuEffect(effect.effectId) : undefined}
+				{@const gpuDefinition = getGpuEffect(effect.effectId)}
 				<li
 					class="border-b border-[var(--video-editor-border)] bg-[var(--video-editor-panel)]"
 					data-effect-id={effect.id}
@@ -861,12 +765,6 @@
 										{/if}
 										<span class="truncate">{effectLabel(effect)}</span>
 										{#if collapsedEffects.has(effect.id)}
-											{#if effect.type !== 'gpu' && definition}
-												<span class="shrink-0 font-mono text-[10px]"
-													>{(draftAmounts[effect.id] ?? effect.amount).toFixed(
-														definition.step < 1 ? 2 : 0
-													)}</span
-												>{/if}
 											{#if !isEffectAtDefaults(effect)}
 												<span
 													class="inline-flex size-4 shrink-0 items-center justify-center"
@@ -981,23 +879,7 @@
 					</ContextMenu.Root>
 					{#if !collapsedEffects.has(effect.id)}
 						<div class="px-2 pb-1.5" class:opacity-55={!effect.enabled}>
-							{#if definition && effect.type !== 'gpu'}
-								<SliderRow
-									class="mt-1"
-									showLabel={false}
-									label={`${typeLabels[effect.type]} — ${m.video_editor_effects_amount()}`}
-									min={definition.min}
-									max={definition.max}
-									step={definition.step}
-									precision={definition.step < 1 ? 2 : 0}
-									value={draftAmounts[effect.id] ?? effect.amount}
-									onValueChange={(value) => {
-										draftAmounts[effect.id] = value;
-									}}
-									onValueCommit={(value) => commitAmount(effect.id, value)}
-								/>
-							{/if}
-							{#if gpuDefinition && effect.type === 'gpu'}
+							{#if gpuDefinition}
 								{@const resolvedEffect = resolvedGpuEffect(effect)}
 								{@const recovery = gpuRecovery(resolvedEffect)}
 								{@const recoveryId = `${panelId}-gpu-recovery-${effect.id}`}

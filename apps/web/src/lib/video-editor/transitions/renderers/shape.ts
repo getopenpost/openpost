@@ -4,29 +4,29 @@
 /**
  * Shape Transition Renderers
  *
- * Shape aperture reveals inspired by editorial NLE shape transitions.
+ * One Shape reveal transition whose aperture is chosen with the `shape` property.
  */
 
 import type { TransitionRegistry, TransitionRenderer } from '../registry';
-import type { TransitionDefinition } from '../types';
+import type { TransitionDefinition, TransitionParameterOption } from '../types';
 
 const ALL_TIMINGS = ['linear', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier'] as const;
 
-type ShapeAperture = 'box' | 'heart' | 'star' | 'triangleLeft' | 'triangleRight';
+const SHAPE_OPTIONS = [
+	{ value: 'box', label: 'Box' },
+	{ value: 'heart', label: 'Heart' },
+	{ value: 'star', label: 'Star' },
+	{ value: 'triangleLeft', label: 'Triangle left' },
+	{ value: 'triangleRight', label: 'Triangle right' }
+] as const satisfies TransitionParameterOption[];
+
+type ShapeAperture = (typeof SHAPE_OPTIONS)[number]['value'];
 
 const TRIANGLE_CORNER_OVERSCAN = 2.24;
 
 interface Point {
 	x: number;
 	y: number;
-}
-
-interface ShapeVariant {
-	id: string;
-	label: string;
-	description: string;
-	icon: string;
-	shape: ShapeAperture;
 }
 
 function clamp01(value: number): number {
@@ -170,93 +170,60 @@ function addAperturePath(
 	path.closePath();
 }
 
-function createShapeRenderer(shape: ShapeAperture): TransitionRenderer {
-	return {
-		renderCanvas(ctx, leftCanvas, rightCanvas, progress, _direction, canvas) {
-			const p = clamp01(progress);
-			const w = canvas?.width ?? leftCanvas.width;
-			const h = canvas?.height ?? leftCanvas.height;
-			if (p <= 0) {
-				ctx.drawImage(leftCanvas, 0, 0, w, h);
-				return;
-			}
-			if (p >= 1) {
-				ctx.drawImage(rightCanvas, 0, 0, w, h);
-				return;
-			}
+function apertureShape(properties: Record<string, unknown> | undefined): ShapeAperture {
+	const value = properties?.shape;
+	return SHAPE_OPTIONS.find((option) => option.value === value)?.value ?? 'box';
+}
 
-			ctx.drawImage(rightCanvas, 0, 0, w, h);
-
-			ctx.save();
-			const clipPath = new Path2D();
-			clipPath.rect(0, 0, w, h);
-			addAperturePath(clipPath, shape, w, h, p);
-			ctx.clip(clipPath, 'evenodd');
+const shapeRevealRenderer: TransitionRenderer = {
+	renderCanvas(ctx, leftCanvas, rightCanvas, progress, _direction, canvas, properties) {
+		const p = clamp01(progress);
+		const w = canvas?.width ?? leftCanvas.width;
+		const h = canvas?.height ?? leftCanvas.height;
+		if (p <= 0) {
 			ctx.drawImage(leftCanvas, 0, 0, w, h);
-			ctx.restore();
+			return;
 		}
-	};
-}
+		if (p >= 1) {
+			ctx.drawImage(rightCanvas, 0, 0, w, h);
+			return;
+		}
 
-const SHAPE_VARIANTS: ShapeVariant[] = [
-	{
-		id: 'boxShape',
-		label: 'Box',
-		description: 'Box-shaped reveal',
-		icon: 'RectangleHorizontal',
-		shape: 'box'
-	},
-	{
-		id: 'heartShape',
-		label: 'Heart',
-		description: 'Heart-shaped reveal',
-		icon: 'Heart',
-		shape: 'heart'
-	},
-	{
-		id: 'starShape',
-		label: 'Star',
-		description: 'Star-shaped reveal',
-		icon: 'Star',
-		shape: 'star'
-	},
-	{
-		id: 'triangleLeftShape',
-		label: 'Triangle Left',
-		description: 'Left-pointing triangle reveal',
-		icon: 'Triangle',
-		shape: 'triangleLeft'
-	},
-	{
-		id: 'triangleRightShape',
-		label: 'Triangle Right',
-		description: 'Right-pointing triangle reveal',
-		icon: 'Triangle',
-		shape: 'triangleRight'
+		ctx.drawImage(rightCanvas, 0, 0, w, h);
+
+		ctx.save();
+		const clipPath = new Path2D();
+		clipPath.rect(0, 0, w, h);
+		addAperturePath(clipPath, apertureShape(properties), w, h, p);
+		ctx.clip(clipPath, 'evenodd');
+		ctx.drawImage(leftCanvas, 0, 0, w, h);
+		ctx.restore();
 	}
-];
+};
 
-function createShapeDefinition(variant: ShapeVariant): TransitionDefinition {
-	return {
-		id: variant.id,
-		label: variant.label,
-		description: variant.description,
-		category: 'shape',
-		icon: variant.icon,
-		hasDirection: false,
-		supportedTimings: [...ALL_TIMINGS],
-		defaultDuration: 30,
-		minDuration: 10,
-		maxDuration: 90
-	};
-}
+const shapeRevealDef: TransitionDefinition = {
+	id: 'shapeReveal',
+	label: 'Shape reveal',
+	description: 'Reveal the next clip through a box, heart, star or triangle',
+	category: 'shape',
+	icon: 'Shapes',
+	hasDirection: false,
+	supportedTimings: [...ALL_TIMINGS],
+	defaultDuration: 30,
+	minDuration: 10,
+	maxDuration: 90,
+	parameters: [
+		{
+			key: 'shape',
+			label: 'Shape',
+			type: 'select',
+			defaultValue: 'box',
+			options: [...SHAPE_OPTIONS],
+			description: 'Reveal shape'
+		}
+	]
+};
 
 export function registerShapeTransitions(registry: TransitionRegistry): void {
-	for (const variant of SHAPE_VARIANTS) {
-		registry.register(
-			variant.id,
-			createShapeDefinition(variant),
-			createShapeRenderer(variant.shape)
-		);
-	}
+	registry.register('shapeReveal', shapeRevealDef, shapeRevealRenderer);
 }

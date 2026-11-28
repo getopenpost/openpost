@@ -75,7 +75,15 @@ it('preserves edited audio and other linked recording sources when separating th
 					opacity: { frames: [0, 59], values: [0, 1] }
 				},
 				transform: { x: 12, y: 20 },
-				effects: [{ id: 'blur', type: 'blur', enabled: true, amount: 3 }]
+				effects: [
+					{
+						id: 'blur',
+						type: 'gpu',
+						effectId: 'gpu-gaussian-blur',
+						enabled: true,
+						params: { radius: 9 }
+					}
+				]
 			}
 		]
 	});

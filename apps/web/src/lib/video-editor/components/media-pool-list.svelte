@@ -15,7 +15,6 @@
 		insertMediaAtSequenceEnd
 	} from '$lib/video-editor/timeline/actions/insert-media';
 	import { mediaPlacement } from '$lib/video-editor/media/media-placement.svelte';
-	import { getMediaObjectUrl } from '$lib/video-editor/media/media-source';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
 	import {
@@ -41,13 +40,11 @@
 	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
 	import { canExtractEmbeddedSubtitles } from '$lib/video-editor/media/embedded-subtitle-service';
 	import type { MediaMetadata, ProjectAssetImporter } from '@openpost/editor-shared/media';
-	import { readBlob } from '@openpost/editor-shared/workspace';
-	import { requireWorkspaceRoot } from '@openpost/editor-shared/workspace';
-	import { mediaThumbnailPath } from '@openpost/editor-shared/workspace';
 	import {
 		countUnsupportedCodecMedia,
 		filterAndSortMedia,
 		formatMediaBytes,
+		formatMediaDuration,
 		formatMediaListSummary,
 		groupMediaByKind,
 		hasMediaHealthIssues,
@@ -58,6 +55,11 @@
 	} from '$lib/video-editor/media/library-view';
 	import { importMediaFromUrl } from '$lib/video-editor/media/import-url';
 	import MediaInfoPopover from './media-info-popover.svelte';
+	import MediaCardMenu, { type MediaMenuEntry } from './media-card-menu.svelte';
+	import MediaWaveformThumbnail from './media-waveform-thumbnail.svelte';
+	import RenameDialog from './gallery/rename-dialog.svelte';
+	import { renameMedia } from '$lib/video-editor/media/rename-media';
+	import { loadMediaThumbnail } from '$lib/video-editor/media/media-thumbnail-source';
 	import MediaUrlImportDialog from './media-url-import-dialog.svelte';
 	import { mediaRecovery } from '$lib/video-editor/media/media-recovery.svelte';
 	import type { MediaSourceIssue } from '$lib/video-editor/media/media-recovery';
@@ -117,7 +119,8 @@
 		generateMediaProxy = getAutomaticProxy,
 		requestSourceAccess = requestMediaSourceAccess,
 		pickSourceHandle = async () => (await window.showOpenFilePicker?.({ multiple: false }))?.[0],
-		relinkSourceMedia = relinkMediaSource
+		relinkSourceMedia = relinkMediaSource,
+		renameCloudMedia
 	}: {
 		projectId: string;
 		onsequenceopen?: () => void;
@@ -135,6 +138,7 @@
 		requestSourceAccess?: typeof requestMediaSourceAccess;
 		pickSourceHandle?: () => Promise<FileSystemFileHandle | undefined>;
 		relinkSourceMedia?: typeof relinkMediaSource;
+		renameCloudMedia?: (mediaId: string, fileName: string) => Promise<void>;
 	} = $props();
 	// Long libraries skip layout and paint for offscreen rows; marquee hit tests
 	// still see each row's reserved box.
@@ -169,7 +173,7 @@
 	const assetViewMode = $derived(editorSettings.mediaLibraryViewMode);
 	const assetGridSize = $derived(editorSettings.mediaLibraryItemSize);
 	const assetGridTemplate = $derived(mediaLibraryGridTemplate(assetGridSize));
-	const thumbnails = new ThumbnailUrlCache(loadThumbnail, (id, url) => {
+	const thumbnails = new ThumbnailUrlCache(loadMediaThumbnail, (id, url) => {
 		if (url) objectUrls[id] = url;
 		else delete objectUrls[id];
 	});
@@ -345,18 +349,6 @@
 		sequenceSelectionAnchorId = sequenceId;
 		clearMediaSelection();
 	}
-	async function loadThumbnail(id: string): Promise<Blob | string | null> {
-		const media = mediaPool.get(id);
-		if (!media) return null;
-		if (media.storageType === 'cloud') {
-			if (media.remoteThumbnailUrl) return media.remoteThumbnailUrl;
-			return media.tags.includes('image') ? getMediaObjectUrl(media) : null;
-		}
-		const thumbnail = await readBlob(requireWorkspaceRoot(), mediaThumbnailPath(id));
-		if (thumbnail) return thumbnail;
-		return media.tags.includes('image') ? getMediaObjectUrl(media) : null;
-	}
-
 	$effect(() => {
 		const revision = mediaPool.thumbnailRevision;
 		const ids = mediaPool.order.filter((id) => mediaPool.entry(id)?.status === 'ready');
@@ -436,6 +428,205 @@
 
 	function placeMedia(media: MediaMetadata): void {
 		mediaPlacement.begin(mediaDragData('media', media.id, media.fileName));
+	}
+
+	let infoMediaId = $state<string | null>(null);
+	let infoOpen = $state(false);
+	let infoAnchor = $state<HTMLElement | null>(null);
+	let renameTargetId = $state<string | null>(null);
+	let renameOpen = $state(false);
+	const infoMedia = $derived(infoMediaId ? mediaPool.get(infoMediaId) : undefined);
+	const renameTarget = $derived(renameTargetId ? mediaPool.get(renameTargetId) : undefined);
+
+	function mediaCardElement(mediaId: string): HTMLElement | null {
+		return document.querySelector<HTMLElement>(`[data-asset-media-id="${CSS.escape(mediaId)}"]`);
+	}
+
+	function openMediaInfo(mediaId: string): void {
+		infoAnchor = mediaCardElement(mediaId);
+		infoMediaId = mediaId;
+		infoOpen = true;
+	}
+
+	function beginMediaRename(mediaId: string): void {
+		renameTargetId = mediaId;
+		renameOpen = true;
+	}
+
+	async function commitMediaRename(name: string): Promise<void> {
+		if (!renameTargetId) return;
+		await renameMedia(renameTargetId, name, renameCloudMedia);
+		editorSession.scheduleAutosave();
+	}
+
+	/** Import failures in plain words; the raw decoder text never reaches the card. */
+	function importFailureLabel(error: string | undefined): string {
+		return error && /unsupported|unrecogni[sz]able|not supported/i.test(error)
+			? m.video_editor_media_import_unsupported()
+			: m.video_editor_media_import_failed();
+	}
+
+	/** The one action list behind a media card's "..." button and its right-click menu. */
+	function mediaMenu(media: MediaMetadata, issue: MediaSourceIssue | undefined): MediaMenuEntry[] {
+		const id = media.id;
+		const entries: MediaMenuEntry[] = [
+			{
+				kind: 'item',
+				id: 'playhead',
+				label: m.video_editor_stock_add_playhead(),
+				icon: { kind: 'theme', role: 'add' },
+				disabled: Boolean(issue),
+				run: () => addMedia(media, 'playhead')
+			},
+			{
+				kind: 'item',
+				id: 'end',
+				label: m.video_editor_add_sequence_end(),
+				icon: { kind: 'theme', role: 'add' },
+				disabled: Boolean(issue),
+				run: () => addMedia(media, 'end')
+			},
+			{
+				kind: 'item',
+				id: 'source',
+				label: m.video_editor_media_open_source(),
+				icon: { kind: 'protected', role: 'media-video' },
+				disabled: Boolean(issue),
+				run: () => onsourceopen(id)
+			},
+			{ kind: 'separator', id: 'sep-file' },
+			{
+				kind: 'item',
+				id: 'info',
+				label: m.video_editor_media_info(),
+				icon: { kind: 'protected', role: 'info' },
+				run: () => openMediaInfo(id)
+			},
+			{
+				kind: 'item',
+				id: 'rename',
+				label: m.common_rename(),
+				icon: { kind: 'theme', role: 'edit' },
+				run: () => beginMediaRename(id)
+			}
+		];
+		if (issue?.kind === 'permission')
+			entries.push({
+				kind: 'item',
+				id: 'grant',
+				label: m.video_editor_media_recovery_grant(),
+				icon: { kind: 'theme', role: 'link' },
+				disabled: recoveryBusyIds.has(id),
+				run: () => void grantSourceAccess(media)
+			});
+		if (onfindclips && canTranscribeSource(media))
+			entries.push({
+				kind: 'item',
+				id: 'find-clips',
+				label: m.video_editor_find_clips_action(),
+				icon: { kind: 'theme', role: 'sparkles' },
+				disabled: Boolean(issue),
+				run: () => onfindclips(media)
+			});
+		if (media.storageType !== 'cloud')
+			entries.push({
+				kind: 'item',
+				id: 'relink',
+				label: m.video_editor_media_relink(),
+				icon: { kind: 'theme', role: 'search' },
+				disabled: recoveryBusyIds.has(id),
+				run: () => void locateSourceFile(media)
+			});
+
+		const enhance: MediaMenuEntry[] = [];
+		if (canTranscribeSource(media)) {
+			const task = sourceTranscriptTask(id);
+			enhance.push({
+				kind: 'item',
+				id: 'transcribe',
+				label: sourceTranscriptActionLabel(id),
+				icon:
+					task?.status === 'cancelling'
+						? { kind: 'protected', role: 'loading', spin: true }
+						: task
+							? { kind: 'theme', role: 'close' }
+							: { kind: 'protected', role: 'editor-captions' },
+				disabled:
+					Boolean(issue) ||
+					task?.status === 'cancelling' ||
+					transcriptionService.sourceTranscriptStatus(id) === 'loading' ||
+					(!task && otherMediaProcessingForTranscript(id)),
+				run: () => void runSourceTranscriptAction(media)
+			});
+			if (transcriptionService.sourceTranscriptStatus(id) === 'ready' && !task)
+				enhance.push({
+					kind: 'item',
+					id: 'remove-transcript',
+					label: m.video_editor_source_transcript_delete(),
+					icon: { kind: 'theme', role: 'delete' },
+					destructive: true,
+					run: () => void removeSourceTranscript(media)
+				});
+		}
+		if (canExtractEmbeddedSubtitles(media))
+			enhance.push({
+				kind: 'item',
+				id: 'subtitles',
+				label: m.video_editor_extract_embedded_subtitles(),
+				icon: { kind: 'protected', role: 'editor-captions' },
+				disabled: Boolean(issue),
+				run: () => openSubtitlePicker(media)
+			});
+		if (isSceneAnalyzableMedia(media))
+			enhance.push({
+				kind: 'item',
+				id: 'scenes',
+				label: sceneAnalysisLabel(media),
+				icon: sceneBrowser.progress(id)
+					? { kind: 'theme', role: 'close' }
+					: { kind: 'theme', role: 'sparkles' },
+				disabled: Boolean(issue) || (mediaProcessing(id) && !sceneBrowser.progress(id)),
+				run: () => void analyzeMedia(media)
+			});
+		if (canGenerateProxy(media))
+			enhance.push({
+				kind: 'item',
+				id: 'proxy',
+				label: proxyActionLabel(media),
+				icon: { kind: 'protected', role: 'media-video' },
+				disabled:
+					Boolean(issue) ||
+					proxyTask(id)?.status === 'cancelling' ||
+					(!proxyTask(id) && otherMediaProcessing(id)),
+				run: () => runProxyAction(media)
+			});
+		if (enhance.length > 0)
+			entries.push(
+				{ kind: 'separator', id: 'sep-enhance' },
+				{
+					kind: 'submenu',
+					id: 'enhance',
+					label: m.video_editor_media_enhance(),
+					icon: { kind: 'theme', role: 'sparkles' },
+					items: enhance
+				}
+			);
+		entries.push(
+			{ kind: 'separator', id: 'sep-delete' },
+			{
+				kind: 'item',
+				id: 'delete',
+				label: m.common_delete(),
+				icon: { kind: 'theme', role: 'delete' },
+				destructive: true,
+				disabled: mediaProcessing(id),
+				run: () =>
+					selectedMediaIds.has(id) && selectedAssetCount > 1
+						? confirmSelectedAssetDelete()
+						: confirmMediaDelete(media)
+			}
+		);
+		return entries;
 	}
 
 	function groupLabel(kind: MediaLibraryKind): string {
@@ -1480,15 +1671,18 @@
 	{/if}
 	{#each mediaGroups as group (group.kind)}
 		<section aria-labelledby={`video-editor-media-${group.kind}`}>
-			<h3
-				id={`video-editor-media-${group.kind}`}
-				class="flex items-center justify-between px-1 py-1.5 text-[10px] font-medium tracking-wider text-muted-foreground uppercase"
-			>
-				<span>{groupLabel(group.kind)}</span>
-				<span class="tabular-nums">{group.media.length}</span>
-			</h3>
+			{#if mediaGroups.length > 1}
+				<h3
+					id={`video-editor-media-${group.kind}`}
+					class="px-1 pt-2 pb-1 text-xs font-medium text-[var(--video-editor-text)]"
+				>
+					{groupLabel(group.kind)}
+				</h3>
+			{:else}
+				<h3 id={`video-editor-media-${group.kind}`} class="sr-only">{groupLabel(group.kind)}</h3>
+			{/if}
 			<ul
-				class={assetViewMode === 'grid' ? 'grid gap-1.5' : 'flex flex-col gap-1'}
+				class={assetViewMode === 'grid' ? 'grid gap-1.5' : 'flex flex-col gap-0.5'}
 				style:grid-template-columns={assetViewMode === 'grid' ? assetGridTemplate : undefined}
 				role="list"
 				data-asset-group="media"
@@ -1498,8 +1692,10 @@
 					{@const id = media.id}
 					{@const entry = mediaPool.entry(id)}
 					{@const issue = sourceIssue(id)}
+					{@const ready = entry?.status === 'ready'}
+					{@const failed = entry?.status === 'failed'}
 					<ContextMenu.Root>
-						<ContextMenu.Trigger disabled={entry?.status !== 'ready'}>
+						<ContextMenu.Trigger disabled={!ready && !failed}>
 							{#snippet child({ props })}
 								<li
 									{...props}
@@ -1511,70 +1707,80 @@
 										prepareMediaContextSelection(id);
 										if (props.oncontextmenu instanceof Function) props.oncontextmenu(event);
 									}}
-									draggable={entry?.status === 'ready' && !issue}
-									ondragstart={(event) =>
-										entry?.status === 'ready' && !issue && startMediaDrag(event, entry.media)}
+									draggable={ready && !issue}
+									ondragstart={(event) => ready && !issue && startMediaDrag(event, media)}
 									ondragend={clearActiveMediaDrag}
 									style:content-visibility={group.media.length > LONG_MEDIA_LIST
 										? 'auto'
 										: undefined}
 									style:contain-intrinsic-block-size={group.media.length > LONG_MEDIA_LIST
-										? `auto ${assetViewMode === 'grid' ? 112 : 48}px`
+										? `auto ${assetViewMode === 'grid' ? 104 : 44}px`
 										: undefined}
 									title={issue
 										? sourceIssueLabel(issue)
-										: entry?.status === 'ready'
+										: ready
 											? m.video_editor_media_drag_hint()
 											: undefined}
-									class="group gap-1 rounded-md p-1 hover:bg-card-hover {assetViewMode === 'grid'
-										? 'grid min-w-0 grid-cols-3 content-start'
-										: 'flex items-center'} {selectedMediaIds.has(id) ||
-									assetMarqueePreviewSelected('media', id)
+									class="media-card group relative min-w-0 rounded-md p-1 {assetViewMode === 'list'
+										? 'flex items-center gap-2'
+										: ''} {selectedMediaIds.has(id) || assetMarqueePreviewSelected('media', id)
 										? 'bg-selection text-selection-foreground ring-1 ring-selection'
-										: ''} {entry?.status === 'ready' && !issue
+										: 'hover:bg-card-hover'} {ready && !issue
 										? 'cursor-grab active:cursor-grabbing'
-										: ''} {issue ? 'bg-warning/8 ring-1 ring-warning/25' : ''}"
+										: ''} {issue || failed ? 'bg-warning/8 ring-1 ring-warning/25' : ''}"
 								>
 									<button
 										type="button"
-										class="min-w-0 rounded p-0.5 text-start focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60 {assetViewMode ===
+										class="min-w-0 rounded text-start focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default {assetViewMode ===
 										'grid'
-											? 'col-span-3 grid w-full grid-cols-1 gap-1'
+											? 'flex w-full flex-col gap-1'
 											: 'flex flex-1 items-center gap-2'}"
-										disabled={entry?.status !== 'ready' || Boolean(issue)}
-										aria-label={`${m.video_editor_source_monitor()}: ${entry?.media.fileName ?? ''}`}
+										disabled={!ready || Boolean(issue)}
+										aria-label={`${m.video_editor_source_monitor()}: ${media.fileName}`}
 										aria-pressed={selectedMediaIds.has(id)}
-										onclick={(event) => entry && selectMedia(event, entry.media)}
-										title={issue ? sourceIssueLabel(issue) : entry?.media.fileName}
+										onclick={(event) => selectMedia(event, media)}
+										title={issue ? sourceIssueLabel(issue) : media.fileName}
 									>
 										<span
-											class="flex shrink-0 items-center justify-center overflow-hidden rounded bg-[var(--canvas-pasteboard)] {assetViewMode ===
+											class="relative flex shrink-0 items-center justify-center overflow-hidden rounded bg-[var(--canvas-pasteboard)] text-[var(--video-editor-muted)] {assetViewMode ===
 											'grid'
 												? 'aspect-video w-full'
-												: 'size-10'}"
+												: 'h-9 w-14'}"
 										>
 											{#if entry?.status === 'importing'}
 												<ProtectedIcon
 													icon="loading"
 													class="size-4 animate-spin motion-reduce:animate-none"
 												/>
-											{:else if objectUrls[id] && !entry?.media.tags.includes('audio')}
+											{:else if failed}
+												<ProtectedIcon icon="warning" class="size-4 text-warning-foreground" />
+											{:else if media.tags.includes('audio')}
+												<MediaWaveformThumbnail {media} />
+											{:else if objectUrls[id]}
 												<img src={objectUrls[id]} alt="" class="size-full object-cover" />
-											{:else if entry?.media.tags.includes('lottie')}
+											{:else if media.tags.includes('lottie')}
 												<ThemeIcon role="sparkles" class="size-4" />
-											{:else if entry?.media.tags.includes('audio')}
-												<ProtectedIcon icon="media-audio" class="size-4" />
-											{:else if entry?.status === 'failed'}
-												<span class="text-xs text-destructive">!</span>
 											{:else}
 												<ProtectedIcon icon="media-video" class="size-4" />
 											{/if}
+											{#if assetViewMode === 'grid' && ready && media.duration > 0}
+												<span
+													class="absolute end-1 bottom-1 rounded bg-[var(--video-editor-overlay)] px-1 font-mono text-[10px] leading-4 text-[var(--video-editor-overlay-text)]"
+												>
+													{formatMediaDuration(media.duration)}
+												</span>
+											{/if}
 										</span>
-										<span class="min-w-0 flex-1">
-											<span class="line-clamp-2 text-xs font-medium break-all"
-												>{entry?.media.fileName}</span
-											>
-											{#if issue}
+										<span class="block min-w-0 flex-1">
+											<span class="block truncate text-xs font-medium">{media.fileName}</span>
+											{#if failed}
+												<span
+													class="block truncate text-[11px] text-warning-foreground"
+													role="alert"
+												>
+													{importFailureLabel(entry?.error)}
+												</span>
+											{:else if issue}
 												<span class="flex items-center gap-1 text-[11px] text-warning-foreground">
 													{#if recoveryBusyIds.has(id)}
 														<ProtectedIcon
@@ -1586,324 +1792,73 @@
 													{/if}
 													<span class="truncate">{sourceIssueLabel(issue)}</span>
 												</span>
-											{:else if entry?.status === 'ready'}
-												<span class="block text-[11px] text-muted-foreground">
-													{formatMediaListSummary(entry.media)}
+											{:else if ready && (assetViewMode === 'list' || media.duration <= 0)}
+												<span class="block truncate text-[11px] text-muted-foreground">
+													{formatMediaListSummary(media)}
 												</span>
 											{/if}
 										</span>
 									</button>
-									{#if entry}
-										{#if assetViewMode === 'grid'}
-											<div class="justify-self-center">
-												<MediaInfoPopover media={entry.media} />
-											</div>
-										{:else}
-											<MediaInfoPopover media={entry.media} />
-										{/if}
-									{/if}
-									{#if entry?.status === 'ready'}
-										<DropdownMenu.Root>
-											<DropdownMenu.Trigger>
-												{#snippet child({ props })}
-													<Button
-														{...props}
-														variant="ghost"
-														size="icon-xs"
-														class="size-8! text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-accent-foreground focus:opacity-100 sm:size-7! [@media(pointer:coarse)]:size-11! [@media(pointer:coarse)]:opacity-100 {assetViewMode ===
-														'grid'
-															? 'justify-self-center'
-															: ''}"
-														aria-label={m.video_editor_media_more_actions({
-															name: entry.media.fileName
-														})}
-													>
-														<ThemeIcon role="more-horizontal" class="size-3.5" />
-													</Button>
-												{/snippet}
-											</DropdownMenu.Trigger>
-											<DropdownMenu.Content class="video-editor-theme w-52" align="end">
-												<DropdownMenu.Item
-													disabled={Boolean(issue)}
-													onclick={() => addMedia(entry.media, 'playhead')}
-												>
-													<ThemeIcon role="add" class="size-4" />
-													{m.video_editor_stock_add_playhead()}
-												</DropdownMenu.Item>
-												<DropdownMenu.Item
-													disabled={Boolean(issue)}
-													onclick={() => addMedia(entry.media, 'end')}
-												>
-													<ThemeIcon role="add" class="size-4" />
-													{m.video_editor_add_sequence_end()}
-												</DropdownMenu.Item>
-												{#if issue}
-													{#if issue.kind === 'permission'}
-														<DropdownMenu.Item
-															disabled={recoveryBusyIds.has(id)}
-															onclick={() => void grantSourceAccess(entry.media)}
+									{#if ready || failed}
+										<div
+											class="flex shrink-0 items-center gap-0.5 {assetViewMode === 'grid'
+												? 'absolute start-2 top-2'
+												: ''}"
+										>
+											<DropdownMenu.Root>
+												<DropdownMenu.Trigger>
+													{#snippet child({ props })}
+														<button
+															{...props}
+															type="button"
+															class="media-card-action"
+															aria-label={m.video_editor_media_more_actions({
+																name: media.fileName
+															})}
 														>
-															<ThemeIcon role="link" class="size-4" />
-															{m.video_editor_media_recovery_grant()}
+															<ThemeIcon role="more-horizontal" class="size-3.5" />
+														</button>
+													{/snippet}
+												</DropdownMenu.Trigger>
+												<DropdownMenu.Content class="video-editor-theme w-56" align="start">
+													{#if failed}
+														<DropdownMenu.Item onclick={() => mediaPool.remove(id)}>
+															<ThemeIcon role="close" class="size-4" />
+															{m.common_dismiss()}
 														</DropdownMenu.Item>
+													{:else}
+														<MediaCardMenu kind="dropdown" entries={mediaMenu(media, issue)} />
 													{/if}
-													<DropdownMenu.Item
-														disabled={recoveryBusyIds.has(id)}
-														onclick={() => void locateSourceFile(entry.media)}
-													>
-														<ThemeIcon role="search" class="size-4" />
-														{m.video_editor_media_recovery_locate()}
-													</DropdownMenu.Item>
-													<DropdownMenu.Separator />
-												{/if}
-												{#if canTranscribeSource(entry.media)}
-													<DropdownMenu.Item
-														disabled={Boolean(issue) ||
-															sourceTranscriptTask(id)?.status === 'cancelling' ||
-															transcriptionService.sourceTranscriptStatus(id) === 'loading' ||
-															(!sourceTranscriptTask(id) && otherMediaProcessingForTranscript(id))}
-														onclick={() => void runSourceTranscriptAction(entry.media)}
-													>
-														{#if sourceTranscriptTask(id)?.status === 'cancelling'}
-															<ProtectedIcon
-																icon="loading"
-																class="size-4 animate-spin motion-reduce:animate-none"
-															/>
-														{:else if sourceTranscriptTask(id)}
-															<ThemeIcon role="close" class="size-4" />
-														{:else}
-															<ProtectedIcon icon="editor-captions" class="size-4" />
-														{/if}
-														{sourceTranscriptActionLabel(id)}
-													</DropdownMenu.Item>
-													{#if transcriptionService.sourceTranscriptStatus(id) === 'ready' && !sourceTranscriptTask(id)}
-														<DropdownMenu.Item
-															class="text-destructive focus:text-destructive"
-															onclick={() => void removeSourceTranscript(entry.media)}
-														>
-															<ThemeIcon role="delete" class="size-4" />
-															{m.video_editor_source_transcript_delete()}
-														</DropdownMenu.Item>
-													{/if}
-												{/if}
-												{#if onfindclips && canTranscribeSource(entry.media)}
-													<DropdownMenu.Item
-														disabled={Boolean(issue)}
-														data-find-clips-action
-														onclick={() => onfindclips(entry.media)}
-													>
-														<ThemeIcon role="sparkles" class="size-4" />
-														{m.video_editor_find_clips_action()}
-													</DropdownMenu.Item>
-												{/if}
-												{#if canExtractEmbeddedSubtitles(entry.media)}
-													<DropdownMenu.Item
-														disabled={Boolean(issue)}
-														onclick={() => openSubtitlePicker(entry.media)}
-													>
-														<ProtectedIcon icon="editor-captions" class="size-4" />
-														{m.video_editor_extract_embedded_subtitles()}
-													</DropdownMenu.Item>
-												{/if}
-												{#if isSceneAnalyzableMedia(entry.media)}
-													<DropdownMenu.Item
-														disabled={Boolean(issue) ||
-															(mediaProcessing(id) && !sceneBrowser.progress(id))}
-														onclick={() => void analyzeMedia(entry.media)}
-													>
-														{#if sceneBrowser.progress(id)}
-															<ThemeIcon role="close" class="size-4" />
-														{:else}
-															<ThemeIcon role="sparkles" class="size-4" />
-														{/if}
-														{sceneAnalysisLabel(entry.media)}
-													</DropdownMenu.Item>
-												{/if}
-												{#if canGenerateProxy(entry.media)}
-													<DropdownMenu.Item
-														disabled={Boolean(issue) ||
-															proxyTask(id)?.status === 'cancelling' ||
-															(!proxyTask(id) && otherMediaProcessing(id))}
-														onclick={() => runProxyAction(entry.media)}
-													>
-														{#if proxyTask(id)?.status === 'cancelling'}
-															<ProtectedIcon
-																icon="loading"
-																class="size-4 animate-spin motion-reduce:animate-none"
-															/>
-														{:else if proxyTask(id)}
-															<ThemeIcon role="close" class="size-4" />
-														{:else if mediaProxy(id)}
-															<ThemeIcon role="delete" class="size-4" />
-														{:else}
-															<ProtectedIcon icon="media-video" class="size-4" />
-														{/if}
-														{proxyActionLabel(entry.media)}
-													</DropdownMenu.Item>
-												{/if}
-												<DropdownMenu.Separator />
-												<DropdownMenu.Item
-													variant="destructive"
-													disabled={mediaProcessing(id)}
-													onclick={() =>
-														selectedMediaIds.has(id) && selectedAssetCount > 1
-															? confirmSelectedAssetDelete()
-															: confirmMediaDelete(entry.media)}
-												>
-													<ThemeIcon role="delete" class="size-4" />
-													{m.common_delete()}
-												</DropdownMenu.Item>
-											</DropdownMenu.Content>
-										</DropdownMenu.Root>
+												</DropdownMenu.Content>
+											</DropdownMenu.Root>
+										</div>
 									{/if}
-									<button
-										type="button"
-										class="flex size-11 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-accent-foreground focus:opacity-100 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-30 sm:size-7 [@media(pointer:coarse)]:opacity-100 {assetViewMode ===
-										'grid'
-											? 'justify-self-center'
-											: ''}"
-										disabled={entry?.status !== 'ready' || Boolean(issue)}
-										aria-label={`${m.video_editor_media_place()}: ${entry?.media.fileName ?? ''}`}
-										title={m.video_editor_media_place()}
-										onclick={() => entry && placeMedia(entry.media)}
-									>
-										<ThemeIcon role="add" class="size-3.5" />
-									</button>
+									{#if ready}
+										<button
+											type="button"
+											class="media-card-action {assetViewMode === 'grid'
+												? 'absolute end-2 top-2'
+												: ''}"
+											disabled={Boolean(issue)}
+											aria-label={`${m.video_editor_media_place()}: ${media.fileName}`}
+											title={m.video_editor_media_place()}
+											onclick={() => placeMedia(media)}
+										>
+											<ThemeIcon role="add" class="size-3.5" />
+										</button>
+									{/if}
 								</li>
 							{/snippet}
 						</ContextMenu.Trigger>
-						{#if entry?.status === 'ready'}
+						{#if ready}
 							<ContextMenu.Content class="video-editor-theme w-56">
-								{#if issue}
-									{#if issue.kind === 'permission'}
-										<ContextMenu.Item
-											disabled={recoveryBusyIds.has(id)}
-											onclick={() => void grantSourceAccess(entry.media)}
-										>
-											<ThemeIcon role="link" class="size-4" />
-											{m.video_editor_media_recovery_grant()}
-										</ContextMenu.Item>
-									{/if}
-									<ContextMenu.Item
-										disabled={recoveryBusyIds.has(id)}
-										onclick={() => void locateSourceFile(entry.media)}
-									>
-										<ThemeIcon role="search" class="size-4" />
-										{m.video_editor_media_recovery_locate()}
-									</ContextMenu.Item>
-									<ContextMenu.Separator />
-								{/if}
-								<ContextMenu.Item
-									disabled={Boolean(issue)}
-									onclick={() => addMedia(entry.media, 'playhead')}
-								>
-									<ThemeIcon role="add" class="size-4" />
-									{m.video_editor_stock_add_playhead()}
-								</ContextMenu.Item>
-								<ContextMenu.Item
-									disabled={Boolean(issue)}
-									onclick={() => addMedia(entry.media, 'end')}
-								>
-									<ThemeIcon role="add" class="size-4" />
-									{m.video_editor_add_sequence_end()}
-								</ContextMenu.Item>
-								<ContextMenu.Item disabled={Boolean(issue)} onclick={() => onsourceopen(id)}>
-									<ProtectedIcon icon="media-video" class="size-4" />
-									{m.video_editor_source_monitor()}
-								</ContextMenu.Item>
-								<ContextMenu.Item disabled={Boolean(issue)} onclick={() => placeMedia(entry.media)}>
-									<ThemeIcon role="add" class="size-4" />
-									{m.video_editor_media_place()}
-								</ContextMenu.Item>
-								{#if canTranscribeSource(entry.media)}
-									<ContextMenu.Separator />
-									<ContextMenu.Item
-										disabled={Boolean(issue) ||
-											sourceTranscriptTask(id)?.status === 'cancelling' ||
-											transcriptionService.sourceTranscriptStatus(id) === 'loading' ||
-											(!sourceTranscriptTask(id) && otherMediaProcessingForTranscript(id))}
-										onclick={() => void runSourceTranscriptAction(entry.media)}
-									>
-										{#if sourceTranscriptTask(id)?.status === 'cancelling'}
-											<ProtectedIcon
-												icon="loading"
-												class="size-4 animate-spin motion-reduce:animate-none"
-											/>
-										{:else if sourceTranscriptTask(id)}
-											<ThemeIcon role="close" class="size-4" />
-										{:else}
-											<ProtectedIcon icon="editor-captions" class="size-4" />
-										{/if}
-										{sourceTranscriptActionLabel(id)}
-									</ContextMenu.Item>
-									{#if transcriptionService.sourceTranscriptStatus(id) === 'ready' && !sourceTranscriptTask(id)}
-										<ContextMenu.Item
-											variant="destructive"
-											onclick={() => void removeSourceTranscript(entry.media)}
-										>
-											<ThemeIcon role="delete" class="size-4" />
-											{m.video_editor_source_transcript_delete()}
-										</ContextMenu.Item>
-									{/if}
-								{/if}
-								{#if canExtractEmbeddedSubtitles(entry.media)}
-									{#if !canTranscribeSource(entry.media)}
-										<ContextMenu.Separator />
-									{/if}
-									<ContextMenu.Item
-										disabled={Boolean(issue)}
-										onclick={() => openSubtitlePicker(entry.media)}
-									>
-										<ProtectedIcon icon="editor-captions" class="size-4" />
-										{m.video_editor_extract_embedded_subtitles()}
-									</ContextMenu.Item>
-								{/if}
-								{#if isSceneAnalyzableMedia(entry.media)}
-									<ContextMenu.Item
-										disabled={Boolean(issue) || (mediaProcessing(id) && !sceneBrowser.progress(id))}
-										onclick={() => void analyzeMedia(entry.media)}
-									>
-										{#if sceneBrowser.progress(id)}
-											<ThemeIcon role="close" class="size-4" />
-										{:else}
-											<ThemeIcon role="sparkles" class="size-4" />
-										{/if}
-										{sceneAnalysisLabel(entry.media)}
-									</ContextMenu.Item>
-								{/if}
-								{#if canGenerateProxy(entry.media)}
-									<ContextMenu.Item
-										disabled={Boolean(issue) ||
-											proxyTask(id)?.status === 'cancelling' ||
-											(!proxyTask(id) && otherMediaProcessing(id))}
-										onclick={() => runProxyAction(entry.media)}
-									>
-										{#if proxyTask(id)?.status === 'cancelling'}
-											<ProtectedIcon
-												icon="loading"
-												class="size-4 animate-spin motion-reduce:animate-none"
-											/>
-										{:else if proxyTask(id)}
-											<ThemeIcon role="close" class="size-4" />
-										{:else if mediaProxy(id)}
-											<ThemeIcon role="delete" class="size-4" />
-										{:else}
-											<ProtectedIcon icon="media-video" class="size-4" />
-										{/if}
-										{proxyActionLabel(entry.media)}
-									</ContextMenu.Item>
-								{/if}
-								<ContextMenu.Separator />
-								<ContextMenu.Item
-									variant="destructive"
-									disabled={mediaProcessing(id)}
-									onclick={() =>
-										selectedMediaIds.has(id) && selectedAssetCount > 1
-											? confirmSelectedAssetDelete()
-											: confirmMediaDelete(entry.media)}
-								>
-									<ThemeIcon role="delete" class="size-4" />
-									{m.common_delete()}
+								<MediaCardMenu kind="context" entries={mediaMenu(media, issue)} />
+							</ContextMenu.Content>
+						{:else if failed}
+							<ContextMenu.Content class="video-editor-theme w-48">
+								<ContextMenu.Item onclick={() => mediaPool.remove(id)}>
+									<ThemeIcon role="close" class="size-4" />
+									{m.common_dismiss()}
 								</ContextMenu.Item>
 							</ContextMenu.Content>
 						{/if}
@@ -1925,6 +1880,13 @@
 </div>
 
 <MediaUrlImportDialog bind:open={urlImportOpen} onimport={importUrl} />
+
+{#if infoMedia}
+	<MediaInfoPopover media={infoMedia} bind:open={infoOpen} anchor={infoAnchor} />
+{/if}
+{#if renameTarget}
+	<RenameDialog bind:open={renameOpen} name={renameTarget.fileName} onrename={commitMediaRename} />
+{/if}
 
 <DestructiveConfirmDialog
 	bind:open={mediaDeleteDialogOpen}
@@ -1949,3 +1911,40 @@
 	confirmLabel={m.common_delete()}
 	onConfirm={deleteConfirmedSequences}
 />
+
+<style>
+	.media-card-action {
+		display: grid;
+		width: 24px;
+		height: 24px;
+		place-items: center;
+		border: 1px solid var(--video-editor-border);
+		border-radius: 4px;
+		background: var(--video-editor-panel);
+		color: var(--video-editor-muted);
+		opacity: 0;
+	}
+	.media-card-action:hover {
+		color: var(--video-editor-text);
+	}
+	.media-card-action:focus-visible {
+		opacity: 1;
+		outline: 2px solid var(--video-editor-focus);
+		outline-offset: 1px;
+	}
+	.media-card-action:disabled {
+		opacity: 0;
+	}
+	.media-card:hover .media-card-action:not(:disabled),
+	.media-card:focus-within .media-card-action:not(:disabled),
+	.media-card-action[data-state='open'] {
+		opacity: 1;
+	}
+	@media (pointer: coarse) {
+		.media-card-action {
+			width: 44px;
+			height: 44px;
+			opacity: 1;
+		}
+	}
+</style>

@@ -2,6 +2,7 @@
 import type { TimelineItem } from '$lib/video-editor/project/types';
 import { calculateMediaCropLayout, type CropInsets, type Rect } from './crop-layout';
 import { TEXT_DEFAULTS } from '../typography/text-style';
+import { readNumber } from '../effects/gpu/types';
 
 export interface MediaDrawGeometry {
 	centerX: number;
@@ -33,10 +34,21 @@ export function scaleItemForCanvas(
 	return {
 		...item,
 		effects: item.effects?.map((effect) =>
-			effect.type === 'blur' ? { ...effect, amount: effect.amount * radiusScale } : effect
+			effect.effectId === 'gpu-gaussian-blur'
+				? {
+						...effect,
+						params: {
+							...effect.params,
+							radius: readNumber(effect.params, 'radius', 10) * radiusScale
+						}
+					}
+				: effect
 		),
 		textLayoutSize: item.textLayoutSize
-			? { width: item.textLayoutSize.width * scaleX, height: item.textLayoutSize.height * scaleY }
+			? {
+					width: item.textLayoutSize.width * scaleX,
+					height: item.textLayoutSize.height * scaleY
+				}
 			: undefined,
 		transform: transform
 			? {

@@ -14,12 +14,10 @@
 	let {
 		presentationId,
 		direction,
-		viewport,
 		active = false
 	}: {
 		presentationId: string;
 		direction?: PreviewDirection;
-		viewport?: HTMLElement | null;
 		active?: boolean;
 	} = $props();
 
@@ -63,7 +61,6 @@
 
 	$effect(() => {
 		const target = canvas;
-		const root = viewport;
 		observer?.disconnect();
 		if (!target) return;
 		if (typeof IntersectionObserver === 'undefined') {
@@ -71,7 +68,6 @@
 			void loadPoster();
 			return;
 		}
-		if (!root) return;
 		observer = new IntersectionObserver(
 			(entries) => {
 				const nextVisible = entries.some((entry) => entry.isIntersecting);
@@ -84,7 +80,7 @@
 					stopAnimation();
 				}
 			},
-			{ root, rootMargin: '80px 0px' }
+			{ rootMargin: '80px 0px' }
 		);
 		observer.observe(target);
 		return () => observer?.disconnect();

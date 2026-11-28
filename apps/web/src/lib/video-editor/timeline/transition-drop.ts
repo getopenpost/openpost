@@ -7,7 +7,7 @@ import type {
 	TransitionDirection
 } from '../project/types';
 import { getMaxTransitionDuration } from './transition-planner';
-import { transitionRegistry } from '../transitions';
+import { normalizeTransitionPresentation, transitionRegistry } from '../transitions';
 
 export const TRANSITION_DRAG_MIME = 'application/x-openpost-transition-v1';
 
@@ -87,7 +87,9 @@ export function resolveTransitionDropTarget(params: {
 	const existing = transitions.find(
 		(transition) => transition.fromItemId === pair.from.id && transition.toItemId === pair.to.id
 	);
-	const definition = transitionRegistry.getDefinition(presentation);
+	const definition = transitionRegistry.getDefinition(
+		normalizeTransitionPresentation(presentation).presentation
+	);
 	if (!definition) return null;
 	const maximum = getMaxTransitionDuration(pair.from, pair.to, 0.5, fps);
 	if (maximum < definition.minDuration) return null;

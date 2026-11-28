@@ -38,6 +38,7 @@ import {
 	trimClip
 } from '../timeline/actions/clip-edits';
 import { createCompound, dissolveCompound } from '../timeline/actions/compound';
+import { normalizeTransitionPresentation } from '../transitions';
 import { copyTimelineItems, pasteTimelineItems } from '../timeline/actions/item-clipboard';
 import { removeTransition } from '../timeline/actions/transitions.svelte';
 import {
@@ -639,10 +640,8 @@ const applyTransitionCommand = defineEditorCommand({
 				tone: 'error'
 			});
 		}
-		videoLibrary.recordChoice(
-			`${videoLibrary.scope}:transition:${args.presentation}`,
-			args.presentation
-		);
+		const { presentation } = normalizeTransitionPresentation(args.presentation);
+		videoLibrary.recordChoice(`${videoLibrary.scope}:transition:${presentation}`, presentation);
 		const created = result.transitionId;
 		if (!transitionId) updateSelection(ctx, () => editorSelection.selectTransition(created));
 		return { ...result, changed: true };

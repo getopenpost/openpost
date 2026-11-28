@@ -10,6 +10,8 @@ export interface LottieFilesAnimation {
 	id: string;
 	name: string;
 	lottieUrl: string;
+	/** Still poster; some animations have no GIF, so this is the reliable thumbnail. */
+	posterUrl: string | null;
 	gifUrl: string | null;
 	bgColor: string | null;
 	author: string | null;
@@ -27,6 +29,7 @@ interface RawNode {
 	id: number | string;
 	name: string | null;
 	lottieUrl: string | null;
+	imageUrl: string | null;
 	gifUrl: string | null;
 	bgColor: string | null;
 	createdBy: { name: string | null; username: string | null } | null;
@@ -58,6 +61,7 @@ const NODE_FIELDS = `
   id
   name
   lottieUrl
+  imageUrl
   gifUrl
   bgColor
   createdBy { name username }
@@ -99,6 +103,7 @@ function mapNode(node: RawNode): LottieFilesAnimation | null {
 		id: String(node.id),
 		name: node.name?.trim() || 'Untitled',
 		lottieUrl: node.lottieUrl,
+		posterUrl: node.imageUrl ?? node.gifUrl,
 		gifUrl: node.gifUrl,
 		bgColor: node.bgColor,
 		author: node.createdBy?.name?.trim() || null,

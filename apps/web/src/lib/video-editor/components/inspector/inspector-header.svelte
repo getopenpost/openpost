@@ -9,7 +9,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
 	import { showToast } from '$lib/toast';
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import { effectTemplatesFromItems } from '$lib/video-editor/effects/effect-presets';
 	import { videoLibrary } from '$lib/video-editor/library/library-store.svelte';
 	import { captureLibrarySelection } from '$lib/video-editor/library/selection';

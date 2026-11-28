@@ -4,7 +4,7 @@
  * reports through the shared task list like every other analysis job.
  */
 import { m } from '$lib/paraglide/messages';
-import { UserFacingError } from '../../errors';
+import { UserFacingError } from '$lib/errors';
 import { mediaTaskId, mediaTasks } from '../../media/media-tasks.svelte';
 import { timelineStore } from '../../timeline/stores/timeline-store.svelte';
 import { effectiveMediaTracks } from '../../timeline/utils/track-groups';

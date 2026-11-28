@@ -13,7 +13,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { auth } from '$lib/stores/auth';
 	import { resolveAppPath } from '$lib/app-path';
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import { editorSession } from '../editor.svelte';
 	import { editorCommands } from '../commands/registry';
 	import { resolveMediaBlob } from '../media/resolve-media-blob';

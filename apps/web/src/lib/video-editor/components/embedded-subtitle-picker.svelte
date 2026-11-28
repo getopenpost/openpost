@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';

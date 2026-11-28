@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { UserFacingError, isAbortError, toUserMessage } from '$lib/video-editor/errors';
+	import { UserFacingError, isAbortError, toUserMessage } from '$lib/errors';
 	import { m } from '$lib/paraglide/messages';
 	import { onMount } from 'svelte';
 	import { renderQueueRunner } from '../export/render-queue-runner';

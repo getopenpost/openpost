@@ -7,7 +7,7 @@
  * timeline store and cue model.
  */
 
-import { UserFacingError } from '$lib/video-editor/errors';
+import { UserFacingError } from '$lib/errors';
 import type { SubtitleCue, TimelineItem } from '../project/types';
 import { m } from '$lib/paraglide/messages';
 import { execute } from '../timeline/commands/command-store.svelte';

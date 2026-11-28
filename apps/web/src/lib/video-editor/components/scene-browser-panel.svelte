@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isAbortError } from '$lib/video-editor/errors';
+	import { isAbortError } from '$lib/errors';
 	import { m } from '$lib/paraglide/messages';
 	import { ProtectedIcon } from '$lib/themes/icons';
 	import { onDestroy, onMount } from 'svelte';

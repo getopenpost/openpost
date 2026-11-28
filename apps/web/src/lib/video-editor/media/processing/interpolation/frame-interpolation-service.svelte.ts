@@ -1,4 +1,4 @@
-import { abortError } from '$lib/video-editor/errors';
+import { abortError } from '$lib/errors';
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { localAiRuntimeRegistry } from '../../../local-ai/runtime-registry';
 import { importGeneratedVideo, rollbackNewGeneratedMedia } from '../../import.svelte';

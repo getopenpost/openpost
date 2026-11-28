@@ -1,4 +1,4 @@
-import { throwIfAborted } from '$lib/video-editor/errors';
+import { throwIfAborted } from '$lib/errors';
 import type { ProgressInfo } from '@huggingface/transformers';
 import { audioDurationSeconds, concatenateFloat32, createFloat32WavBlob } from '../audio';
 import { updateDownloadProgress, type DownloadProgressCache } from '../download-progress';

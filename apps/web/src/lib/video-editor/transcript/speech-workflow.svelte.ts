@@ -13,7 +13,7 @@ import { analyzeAudioBlob } from '@openpost/editor-shared/audio';
 import { m } from '$lib/paraglide/messages';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
-import { isAbortError, toUserMessage } from '../errors';
+import { isAbortError, toUserMessage } from '$lib/errors';
 import { mediaPool } from '../media/pool.svelte';
 import { resolveMediaBlob } from '../media/resolve-media-blob';
 import type { TimelineItem } from '../project/types';

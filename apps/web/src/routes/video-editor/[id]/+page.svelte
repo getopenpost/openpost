@@ -17,7 +17,7 @@
 	import { ProtectedIcon } from '$lib/themes/icons';
 	import { routeToastsTo, showToast } from '$lib/toast';
 	import { Toaster } from '$lib/components/ui/sonner';
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import { auth } from '$lib/stores/auth';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { connectEditorAgent } from '$lib/editor-agent/browser-relay';

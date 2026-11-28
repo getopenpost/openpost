@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { m } from '$lib/paraglide/messages';
 import { ui } from '$lib/stores/ui.svelte';
-import { isAbortError, toUserMessage } from '../errors';
+import { isAbortError, toUserMessage } from '$lib/errors';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';

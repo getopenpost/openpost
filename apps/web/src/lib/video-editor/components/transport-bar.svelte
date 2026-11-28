@@ -1,6 +1,6 @@
 <!-- Transport: play/pause, frame stepping, in/out, timecode -->
 <script lang="ts">
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '$lib/app-path';

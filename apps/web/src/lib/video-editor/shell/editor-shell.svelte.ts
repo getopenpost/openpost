@@ -9,7 +9,7 @@ import { goto } from '$app/navigation';
 import { m } from '$lib/paraglide/messages';
 import { resolveAppPath } from '$lib/app-path';
 import { showToast } from '$lib/toast';
-import { isAbortError, toUserMessage } from '../errors';
+import { isAbortError, toUserMessage } from '$lib/errors';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { editorCommands } from '../commands/registry';

@@ -9,7 +9,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { ProtectedIcon } from '$lib/themes/icons';
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import {
 		createWorkspaceGate,
 		type WorkspaceGate

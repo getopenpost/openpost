@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { CloudVideoProjectRepository } from '$lib/video-editor/cloud/project-repository';

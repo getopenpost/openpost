@@ -1,4 +1,4 @@
-import { UserFacingError } from '$lib/video-editor/errors';
+import { UserFacingError } from '$lib/errors';
 import { queryMediaMetadata } from '$lib/query/media';
 import { getAuthenticatedMediaByID } from '$lib/media-url';
 import { m } from '$lib/paraglide/messages';

@@ -20,7 +20,7 @@
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { showToast } from '$lib/toast';
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import { videoLibrary } from '../../library/library-store.svelte';
 	import {
 		buildGalleryRows,

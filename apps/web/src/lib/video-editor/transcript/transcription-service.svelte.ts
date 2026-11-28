@@ -1,4 +1,4 @@
-import { UserFacingError, abortError, isAbortError, toUserMessage } from '$lib/video-editor/errors';
+import { UserFacingError, abortError, isAbortError, toUserMessage } from '$lib/errors';
 import { mediaPool } from '../media/pool.svelte';
 import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
 import { resolveMediaBlob } from '../media/resolve-media-blob';

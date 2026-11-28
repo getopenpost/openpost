@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
+	import { isAbortError, toUserMessage } from '$lib/errors';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '$lib/app-path';

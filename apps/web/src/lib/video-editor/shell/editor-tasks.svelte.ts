@@ -5,7 +5,7 @@
  */
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { m } from '$lib/paraglide/messages';
-import { isAbortError, toUserMessage } from '../errors';
+import { isAbortError, toUserMessage } from '$lib/errors';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { canExtractEmbeddedSubtitles } from '../media/embedded-subtitle-service';

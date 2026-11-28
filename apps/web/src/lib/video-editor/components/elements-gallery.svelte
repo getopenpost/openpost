@@ -11,7 +11,7 @@
 	import { EditorTabs } from '$lib/components/editor-density';
 	import { List as TabsList, Trigger as TabsTrigger } from '$lib/components/ui/tabs';
 	import { showToast } from '$lib/toast';
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 	import { BACKGROUND_PRESETS } from '$lib/video-editor/backgrounds/presets';
 	import { backgroundPresetLabel } from '$lib/video-editor/backgrounds/labels';

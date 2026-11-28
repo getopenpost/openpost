@@ -5,7 +5,7 @@
  */
 import type { SubtitleCue, TimelineItem } from '../project/types';
 import { m } from '$lib/paraglide/messages';
-import { UserFacingError } from '../errors';
+import { UserFacingError } from '$lib/errors';
 import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { ensureOpenTrackForRange } from '../timeline/actions/track-placement';

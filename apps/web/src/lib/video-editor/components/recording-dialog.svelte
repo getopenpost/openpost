@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import { recorderErrorMessage } from '$lib/video-editor/recorder/error-message';
 	import { onMount, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';

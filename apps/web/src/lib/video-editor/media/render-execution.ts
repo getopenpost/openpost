@@ -1,4 +1,4 @@
-import { abortError, isAbortError, throwIfAborted } from '$lib/video-editor/errors';
+import { abortError, isAbortError, throwIfAborted } from '$lib/errors';
 import { ignoreAsyncCleanupError, ignoreCleanupError } from '$lib/cleanup';
 import { isProfilingEnabled, startProfileSpan } from '$lib/performance/profiling';
 import type { Project } from '../project/types';

@@ -1,6 +1,6 @@
 /** Embedded subtitle scanning, caching, source-time mapping, and insertion. */
 
-import { UserFacingError } from '$lib/video-editor/errors';
+import { UserFacingError } from '$lib/errors';
 import type { TimelineItem, TimelineTrack } from '../project/types';
 import { m } from '$lib/paraglide/messages';
 import { execute } from '../timeline/commands/command-store.svelte';

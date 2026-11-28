@@ -1,15 +1,12 @@
 <script module lang="ts">
-	import type { ProtectedIconRole } from '$lib/themes/icons';
 	export interface ColorPaletteOption<T extends string = string> {
 		id: T;
 		label: string;
-		icon?: ProtectedIconRole;
 	}
 </script>
 
 <script lang="ts" generics="T extends string">
 	import { tick } from 'svelte';
-	import { ProtectedIcon } from '$lib/themes/icons';
 	let {
 		palettes,
 		active,
@@ -68,14 +65,11 @@
 				class:palette-tab-active={active === palette.id}
 				role="tab"
 				aria-selected={active === palette.id}
-				aria-label={palette.label}
-				title={palette.label}
 				tabindex={active === palette.id ? 0 : -1}
 				onclick={() => onselect(palette.id)}
 				onkeydown={(event) => selectFromKeyboard(event, index)}
 			>
-				{#if palette.icon}<ProtectedIcon icon={palette.icon} class="size-3.5" />{/if}
-				<span class:sr-only={!!palette.icon && active !== palette.id}>{palette.label}</span>
+				{palette.label}
 			</button>
 		{/each}
 	</div>
@@ -101,17 +95,15 @@
 	.palette-tab {
 		display: flex;
 		align-items: center;
-		gap: 0.375rem;
-		height: 1.5625rem;
+		height: 2.25rem;
 		flex: 0 0 auto;
-		border-radius: 0.25rem;
+		border-bottom: 2px solid transparent;
 		padding-inline: 0.5rem;
-		font-size: 0.6875rem;
+		font-size: 12px;
 		font-weight: 500;
 		color: var(--video-editor-muted);
 	}
 	.palette-tab:hover {
-		background: var(--video-editor-control-hover);
 		color: var(--video-editor-text);
 	}
 	.palette-tab:focus-visible {
@@ -119,8 +111,8 @@
 		outline-offset: -2px;
 	}
 	.palette-tab-active {
-		background: var(--video-editor-selection);
-		color: var(--video-editor-selection-text);
+		border-bottom-color: var(--video-editor-accent);
+		color: var(--video-editor-text);
 	}
 	@media (pointer: coarse) {
 		.palette-tab {

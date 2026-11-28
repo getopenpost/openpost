@@ -381,24 +381,28 @@
 
 <div
 	class="bg-[var(--video-editor-panel)] {compact
-		? 'flex h-full min-h-0 flex-col p-1'
+		? 'flex h-full min-h-0 gap-2 p-1'
 		: 'mt-2 rounded-lg border border-[var(--video-editor-border)] p-2'}"
 >
-	<div class="items-center gap-1 {compact ? 'mb-1 flex shrink-0' : 'mb-2 grid grid-cols-4'}">
+	<div
+		class={compact
+			? 'flex w-20 shrink-0 flex-col gap-1'
+			: 'mb-2 grid grid-cols-4 items-center gap-1'}
+	>
 		<span class="sr-only">
 			{m.video_editor_curves_channel()}
 		</span>
 		{#each CURVE_CHANNELS as channel (channel)}
 			<button
 				type="button"
-				class={`${compact ? 'h-6 min-w-0 flex-1 overflow-hidden px-1 text-xs' : 'min-h-11 min-w-11 px-2 text-xs'} rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-focus)] ${activeChannel === channel ? 'bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]' : 'text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)]'}`}
+				class={`${compact ? 'h-7 w-full truncate px-2 text-start text-xs' : 'min-h-11 min-w-11 px-2 text-xs'} rounded font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-focus)] ${activeChannel === channel ? 'bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]' : 'text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)]'}`}
 				disabled={!gpuEffect.enabled || drag !== null}
 				aria-label={channelLabels[channel]}
 				title={channelLabels[channel]}
 				aria-pressed={activeChannel === channel}
 				onclick={() => selectChannel(channel)}
 			>
-				{compact ? channelLabels[channel].slice(0, 1) : channelLabels[channel]}
+				{channelLabels[channel]}
 			</button>
 		{/each}
 		<button
@@ -434,9 +438,9 @@
 	<div
 		bind:clientWidth={plotWidth}
 		bind:clientHeight={plotHeight}
-		class="relative w-full overflow-hidden rounded-md border border-white/10 bg-black/55 {compact
-			? 'min-h-0 flex-1'
-			: 'aspect-square'}"
+		class="relative overflow-hidden rounded-md border border-white/10 bg-black/55 {compact
+			? 'aspect-square h-full min-h-0 max-w-full'
+			: 'aspect-square w-full'}"
 		data-editor-protected="curves"
 	>
 		<svg

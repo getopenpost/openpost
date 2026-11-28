@@ -26,6 +26,7 @@
 	import { cutCommands } from '$lib/video-editor/commands/cut-commands';
 	import { speechCommands } from '$lib/video-editor/commands/speech-commands';
 	import { inspectorCommands } from '$lib/video-editor/commands/inspector-commands';
+	import { keyframeCommands } from '$lib/video-editor/commands/keyframe-commands';
 	import { createShellCommands } from '$lib/video-editor/commands/shell-commands';
 	import { EditorShell, setEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import { provideEditorBrandKit } from '$lib/video-editor/shell/editor-brand-kit.svelte';
@@ -144,7 +145,8 @@
 				...timelineCommands,
 				...cutCommands,
 				...speechCommands,
-				...inspectorCommands
+				...inspectorCommands,
+				...keyframeCommands
 			])
 		);
 		return () => {
@@ -410,6 +412,24 @@
 												onedit={shell.scheduleAutosave}
 											/>
 										{/key}
+										{#if activeWorkspace === 'color'}
+											{#await import('$lib/video-editor/components/color-compare-overlay.svelte') then { default: ColorCompareOverlay }}
+												<div class="pointer-events-none absolute inset-x-0 top-0 bottom-12">
+													<div class="pointer-events-auto">
+														<ColorCompareOverlay
+															itemIds={editorSelection.itemIds.length > 0
+																? editorSelection.itemIds
+																: editorSelection.itemId
+																	? [editorSelection.itemId]
+																	: []}
+															scopesVisible={layout.showColorScopes}
+															ontogglescopes={() =>
+																editorSettings.set('colorScopesVisible', !layout.showColorScopes)}
+														/>
+													</div>
+												</div>
+											{/await}
+										{/if}
 										<TransportBar
 											workspaceId={cloudStorage ? workspaceCtx.currentWorkspace?.id : undefined}
 											{projectId}
@@ -504,13 +524,9 @@
 									itemId={selectedSupportsEffects ? editorSelection.itemId : null}
 									itemIds={editorSelection.itemIds}
 									onselectitem={(itemId) => editorSelection.selectItem(itemId)}
-									oncreateadjustment={() => shell.run('adjustment.add')}
 									oncreatesequencegrade={shell.createSequenceColorGrade}
 									onscopechange={(scope) => (shell.colorGradeScope = scope)}
 									colorScope={shell.colorGradeScope}
-									scopesVisible={layout.showColorScopes}
-									ontogglescopes={() =>
-										editorSettings.set('colorScopesVisible', !layout.showColorScopes)}
 									sequenceName={sequenceStore.activeSequence?.name ??
 										m.video_editor_main_sequence()}
 									onedit={shell.scheduleAutosave}

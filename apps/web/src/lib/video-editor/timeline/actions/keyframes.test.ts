@@ -17,10 +17,13 @@ import {
 	commitAnimatedPropertyEdit,
 	insertKeyframes,
 	interpolateAt,
+	moveKeyframes,
 	removeKeyframe,
 	removeKeyframes,
+	scaleKeyframes,
 	setAnimatedGpuEffectParamsOnItems,
 	setKeyframe,
+	setKeyframeEasings,
 	updateAnimatedPropertiesLive,
 	updateKeyframes
 } from './keyframes';
@@ -286,6 +289,49 @@ describe('batch keyframe editing', () => {
 		expect(commandHistory.undoStack).toHaveLength(1);
 		commandHistory.undo();
 		expect(trackOf(getItem('a'), 'opacity').frames).toEqual([10, 20, 30]);
+	});
+
+	it('moves selected keys by one delta and stops at the neighbouring key', () => {
+		expect(moveKeyframes('a', new Set(['a', 'b']), 4)).toBe(4);
+		expect(trackOf(getItem('a'), 'opacity').frames).toEqual([14, 24, 30]);
+		// Only five frames are free before the key at 30.
+		expect(moveKeyframes('a', new Set(['a', 'b']), 20)).toBe(5);
+		expect(trackOf(getItem('a'), 'opacity').frames).toEqual([19, 29, 30]);
+		expect(commandHistory.undoStack).toHaveLength(2);
+	});
+
+	it('scales the timing of selected keys around an anchor in one undo step', () => {
+		expect(scaleKeyframes('a', new Set(['a', 'b', 'c']), 10, 2)).toBe(2);
+		expect(trackOf(getItem('a'), 'opacity')).toMatchObject({
+			frames: [10, 30, 50],
+			values: [0, 0.5, 1],
+			easings: ['hold', 'cubic-bezier', 'linear']
+		});
+		expect(commandHistory.undoStack).toHaveLength(1);
+		commandHistory.undo();
+		expect(trackOf(getItem('a'), 'opacity').frames).toEqual([10, 20, 30]);
+	});
+
+	it('stores named easing without parameters and custom curves with them', () => {
+		expect(
+			setKeyframeEasings('a', [
+				{ property: 'opacity', frame: 10, easing: 'smooth' },
+				{
+					property: 'opacity',
+					frame: 20,
+					easing: 'cubic-bezier',
+					easingConfig: { type: 'cubic-bezier', bezier: { x1: 0.3, y1: 0, x2: 0.2, y2: 1 } }
+				}
+			])
+		).toBe(true);
+		expect(trackOf(getItem('a'), 'opacity')).toMatchObject({
+			easings: ['smooth', 'cubic-bezier', 'linear'],
+			easingConfigs: [
+				null,
+				{ type: 'cubic-bezier', bezier: { x1: 0.3, y1: 0, x2: 0.2, y2: 1 } },
+				null
+			]
+		});
 	});
 
 	it('pastes several lanes with easing as one undoable insert', () => {

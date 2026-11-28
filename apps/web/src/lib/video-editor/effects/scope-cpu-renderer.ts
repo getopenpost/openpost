@@ -2,10 +2,18 @@ import { buildScopeBins, type ScopeBins } from './scopes';
 
 export type ColorScope = 'histogram' | 'waveform' | 'parade' | 'vectorscope';
 export type ScopeGuideOwner = 'canvas' | 'external';
+/** Channels the waveform and histogram show; the GPU renderer uses the same modes. */
+export type ScopeChannel = 'rgb' | 'r' | 'g' | 'b' | 'luma';
 
 export interface DrawCpuScopeOptions {
 	guideOwner?: ScopeGuideOwner;
+	channel?: ScopeChannel;
 }
+
+const RED = [255, 90, 95] as const;
+const GREEN = [90, 235, 135] as const;
+const BLUE = [95, 140, 255] as const;
+const LUMA = [105, 239, 176] as const;
 
 function clear(ctx: CanvasRenderingContext2D, width: number, height: number): void {
 	ctx.fillStyle = '#0a0a0a';
@@ -69,10 +77,25 @@ function drawWaveform(
 	bins: ScopeBins,
 	width: number,
 	height: number,
-	guideOwner: ScopeGuideOwner
+	guideOwner: ScopeGuideOwner,
+	channel: ScopeChannel
 ): void {
 	if (guideOwner === 'canvas') drawIreGrid(ctx, width, height);
-	drawDensity(ctx, bins.waveform, 256, 128, width, height, [105, 239, 176], peak([bins.waveform]));
+	if (channel === 'luma') {
+		drawDensity(ctx, bins.waveform, 256, 128, width, height, LUMA, peak([bins.waveform]));
+		return;
+	}
+	const channels = [
+		{ id: 'r', values: bins.parade.red, color: RED },
+		{ id: 'g', values: bins.parade.green, color: GREEN },
+		{ id: 'b', values: bins.parade.blue, color: BLUE }
+	].filter((entry) => channel === 'rgb' || entry.id === channel);
+	const maximum = peak(channels.map((entry) => entry.values));
+	ctx.save();
+	ctx.globalCompositeOperation = 'lighter';
+	for (const entry of channels)
+		drawDensity(ctx, entry.values, 256, 128, width, height, entry.color, maximum);
+	ctx.restore();
 }
 
 function drawParade(
@@ -84,9 +107,9 @@ function drawParade(
 ): void {
 	if (guideOwner === 'canvas') drawIreGrid(ctx, width, height);
 	const channels = [
-		{ values: bins.parade.red, color: [255, 90, 95] as const, label: 'R' },
-		{ values: bins.parade.green, color: [90, 235, 135] as const, label: 'G' },
-		{ values: bins.parade.blue, color: [95, 140, 255] as const, label: 'B' }
+		{ values: bins.parade.red, color: RED, label: 'R' },
+		{ values: bins.parade.green, color: GREEN, label: 'G' },
+		{ values: bins.parade.blue, color: BLUE, label: 'B' }
 	];
 	const laneWidth = width / 3;
 	const maximum = peak(channels.map((channel) => channel.values));
@@ -120,14 +143,16 @@ function drawHistogram(
 	bins: ScopeBins,
 	width: number,
 	height: number,
-	guideOwner: ScopeGuideOwner
+	guideOwner: ScopeGuideOwner,
+	channel: ScopeChannel
 ): void {
 	if (guideOwner === 'canvas') drawIreGrid(ctx, width, height);
 	const channels = [
-		{ values: bins.histogram.red, color: '#ff5a5f' },
-		{ values: bins.histogram.green, color: '#5aeb87' },
-		{ values: bins.histogram.blue, color: '#5f8cff' }
-	];
+		{ id: 'r', values: bins.histogram.red, color: '#ff5a5f' },
+		{ id: 'g', values: bins.histogram.green, color: '#5aeb87' },
+		{ id: 'b', values: bins.histogram.blue, color: '#5f8cff' },
+		{ id: 'luma', values: bins.histogram.luma, color: '#d8d2c8' }
+	].filter((entry) => (channel === 'rgb' ? entry.id !== 'luma' : entry.id === channel));
 	const maximum = peak(channels.map((channel) => channel.values));
 	for (const channel of channels) {
 		ctx.strokeStyle = channel.color;
@@ -226,8 +251,9 @@ export function drawCpuScope(
 	clear(ctx, width, height);
 	const bins = buildScopeBins(image.data, image.width, image.height);
 	const guideOwner = options.guideOwner ?? 'canvas';
-	if (scope === 'histogram') drawHistogram(ctx, bins, width, height, guideOwner);
-	else if (scope === 'waveform') drawWaveform(ctx, bins, width, height, guideOwner);
+	const channel = options.channel ?? (scope === 'waveform' ? 'luma' : 'rgb');
+	if (scope === 'histogram') drawHistogram(ctx, bins, width, height, guideOwner, channel);
+	else if (scope === 'waveform') drawWaveform(ctx, bins, width, height, guideOwner, channel);
 	else if (scope === 'parade') drawParade(ctx, bins, width, height, guideOwner);
 	else drawVectorscope(ctx, bins, width, height, guideOwner);
 }

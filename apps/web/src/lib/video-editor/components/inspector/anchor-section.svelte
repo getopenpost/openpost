@@ -69,7 +69,7 @@
 						item.id,
 						timelineStore.currentFrame,
 						{ anchorX: value.width / 2, anchorY: value.height / 2 },
-						(property) => autoKeyframeStore.isEnabled(item.id, property)
+						() => autoKeyframeStore.recording
 					) || changed;
 			}
 		});

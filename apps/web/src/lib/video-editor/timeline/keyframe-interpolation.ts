@@ -1,5 +1,5 @@
 import type { KeyframeProperty, KeyframeTrack, TimelineItem } from '../project/types';
-import { applyEasing, applyEasingConfig } from './easing';
+import { evaluateEasing } from './easing';
 import { activePositionKeyframes, interpolatePosition } from './vector-keyframes';
 import { keyframeSegmentEnd } from './keyframe-search';
 
@@ -22,10 +22,11 @@ export function interpolateAt(
 	if (frame >= frames[last]) return values[last];
 	const index = keyframeSegmentEnd(frames, frame);
 	const progress = (frame - frames[index - 1]) / (frames[index] - frames[index - 1]);
-	const easingConfig = track.easingConfigs?.[index - 1] ?? undefined;
-	const easedProgress = easingConfig
-		? applyEasingConfig(progress, easingConfig)
-		: applyEasing(progress, track.easings?.[index - 1] ?? 'linear');
+	const easedProgress = evaluateEasing(
+		progress,
+		track.easings?.[index - 1],
+		track.easingConfigs?.[index - 1]
+	);
 	return values[index - 1] + easedProgress * (values[index] - values[index - 1]);
 }
 

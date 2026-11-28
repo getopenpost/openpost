@@ -1,6 +1,6 @@
 <!-- Imported sources, placement, and source health. -->
 <script lang="ts">
-	import { UserFacingError, isAbortError, toUserMessage } from '$lib/video-editor/errors';
+	import { UserFacingError, isAbortError, toUserMessage } from '$lib/errors';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { mediaPool } from '$lib/video-editor/media/pool.svelte';

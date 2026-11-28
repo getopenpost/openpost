@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import { m } from '$lib/paraglide/messages';
 	import { formatBytes as formatByteSize } from '$lib/byte-size';
 	import { resolveAppPath } from '$lib/app-path';

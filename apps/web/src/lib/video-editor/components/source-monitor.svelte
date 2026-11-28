@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
+	import { isAbortError, toUserMessage } from '$lib/errors';
 	import { formatTimelinePreviewTimecode } from '../preview/timeline-preview-scrub';
 	import { createVideoScrubber } from '../preview/video-scrubber';
 	import { onDestroy, onMount } from 'svelte';

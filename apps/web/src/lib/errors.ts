@@ -1,7 +1,7 @@
 /**
- * Video Editor errors and feedback owner.
+ * OpenPost errors and feedback owner, shared by the app and both editors.
  *
- * Feedback sits next to its cause (spec principle 5):
+ * Feedback sits next to its cause:
  * - Cancelled work is silent. Check `isAbortError(error)` first and return.
  * - A failure with a place to show it (a control, clip, media card, dialog)
  *   renders `toUserMessage(error, context)` in an `InlineNotice` there.
@@ -78,7 +78,11 @@ function statusReason(status: number): ErrorReason | undefined {
 }
 
 function ownReason(error: unknown): ErrorReason | undefined {
-	if (!(error instanceof Error) && !(error instanceof DOMException)) return undefined;
+	if (!(error instanceof Error) && !(error instanceof DOMException)) {
+		// API problem responses arrive as plain objects with an HTTP status.
+		if (typeof error !== 'object' || error === null || !('status' in error)) return undefined;
+		return typeof error.status === 'number' ? statusReason(error.status) : undefined;
+	}
 	const named = NAMED_REASONS.get(error.name);
 	if (named) return named;
 	if (error instanceof TypeError && FETCH_FAILURE.test(error.message)) return 'network';
@@ -101,32 +105,49 @@ function errorReason(error: unknown): ErrorReason | undefined {
 function reasonMessage(reason: ErrorReason): string {
 	switch (reason) {
 		case 'network':
-			return m.video_editor_error_reason_network();
+			return m.error_reason_network();
 		case 'timeout':
-			return m.video_editor_error_reason_timeout();
+			return m.error_reason_timeout();
 		case 'no-access':
-			return m.video_editor_error_reason_no_access();
+			return m.error_reason_no_access();
 		case 'browser-blocked':
-			return m.video_editor_error_reason_browser_blocked();
+			return m.error_reason_browser_blocked();
 		case 'not-found':
-			return m.video_editor_error_reason_not_found();
+			return m.error_reason_not_found();
 		case 'unreadable':
-			return m.video_editor_error_reason_unreadable();
+			return m.error_reason_unreadable();
 		case 'unsupported':
-			return m.video_editor_error_reason_unsupported();
+			return m.error_reason_unsupported();
 		case 'invalid-file':
-			return m.video_editor_error_reason_invalid_file();
+			return m.error_reason_invalid_file();
 		case 'too-large':
-			return m.video_editor_error_reason_too_large();
+			return m.error_reason_too_large();
 		case 'storage-full':
-			return m.video_editor_error_reason_storage_full();
+			return m.error_reason_storage_full();
 		case 'conflict':
-			return m.video_editor_error_reason_conflict();
+			return m.error_reason_conflict();
 		case 'rate-limited':
-			return m.video_editor_error_reason_rate_limited();
+			return m.error_reason_rate_limited();
 		case 'server':
-			return m.video_editor_error_reason_server();
+			return m.error_reason_server();
 	}
+}
+
+/**
+ * Statuses whose problem `detail` is written for the person who sent the
+ * request: validation, conflicts and provider limits. Other statuses map to a
+ * generic reason so internal text never leaks.
+ */
+const USER_DETAIL_STATUSES = new Set([400, 409, 422]);
+
+/** The server's own explanation when an API problem response carries one users can act on. */
+function problemDetail(error: unknown): string | undefined {
+	if (typeof error !== 'object' || error === null) return undefined;
+	const status: unknown = 'status' in error ? error.status : undefined;
+	const detail: unknown = 'detail' in error ? error.detail : undefined;
+	if (typeof status !== 'number' || !USER_DETAIL_STATUSES.has(status)) return undefined;
+	if (typeof detail !== 'string' || detail.trim() === '') return undefined;
+	return detail.trim();
 }
 
 const logged = new WeakSet<object>();
@@ -136,7 +157,7 @@ function logOnce(error: unknown, context: string): void {
 		if (logged.has(error)) return;
 		logged.add(error);
 	}
-	console.error(`[video-editor] ${context}`, error);
+	console.error(`[openpost] ${context}`, error);
 }
 
 /**
@@ -146,7 +167,9 @@ function logOnce(error: unknown, context: string): void {
  * `m.video_editor_export_failed()`. A known reason is appended to it
  * ("The export could not finish. Browser storage is full..."); an unknown
  * error shows the context alone. A `UserFacingError` (also in the cause
- * chain) shows its own message. The raw error is logged once.
+ * chain) shows its own message. An API problem response with status 400,
+ * 409 or 422 keeps the server's `detail`, which explains validation and
+ * provider limits. The raw error is logged once.
  */
 export function toUserMessage(error: unknown, context: string): string {
 	logOnce(error, context);
@@ -155,8 +178,8 @@ export function toUserMessage(error: unknown, context: string): string {
 		if (current instanceof UserFacingError && current.message.trim() !== '') return current.message;
 		current = current.cause;
 	}
+	const detail = problemDetail(error);
+	if (detail) return m.error_with_reason({ context, reason: detail });
 	const reason = errorReason(error);
-	return reason
-		? m.video_editor_error_with_reason({ context, reason: reasonMessage(reason) })
-		: context;
+	return reason ? m.error_with_reason({ context, reason: reasonMessage(reason) }) : context;
 }

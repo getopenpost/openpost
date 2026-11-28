@@ -13,7 +13,7 @@
 	import * as Popover from '$lib/components/ui/popover';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { showCustomToast, showToast } from '$lib/toast';
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import { renderQueueRunner } from '../../export/render-queue-runner';
 	import { renderQueueStore, type RenderQueueJob } from '../../export/render-queue-store';

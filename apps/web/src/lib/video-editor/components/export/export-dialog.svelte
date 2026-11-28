@@ -17,7 +17,7 @@
 	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { ThemeIcon } from '$lib/themes/icons';
-	import { toUserMessage } from '$lib/video-editor/errors';
+	import { toUserMessage } from '$lib/errors';
 	import type { Project } from '$lib/video-editor/project/types';
 	import { supportedExportVideoCodecs } from '$lib/video-editor/media/render-export';
 	import { mediaPool } from '$lib/video-editor/media/pool.svelte';

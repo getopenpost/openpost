@@ -715,6 +715,8 @@ export interface TimelineItem
 	durationInFrames: number;
 	label: string;
 	type: TimelineItemKind;
+	/** Disabled clips (Shift+E) keep their place but are neither seen nor heard in export. */
+	disabled?: boolean;
 	/** Dedicated sequence-wide adjustment layer used by the Color workspace. */
 	sequenceColorGrade?: boolean;
 	mediaId?: string;

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { TimelineItem, TimelineTrack } from '../project/types';
-import { assessExportPreflight, type ExportPreflightSettings } from './export-preflight';
+import type { MediaMetadata } from '@openpost/editor-shared/media';
+import type { InstantPlan } from '../export/instant-plan';
+import {
+	assessExportPreflight,
+	type ExportPreflightInput,
+	type ExportPreflightSettings
+} from './export-preflight';
 
 const videoTrack: TimelineTrack = {
 	id: 'video-track',
@@ -33,18 +39,41 @@ const baseSettings: ExportPreflightSettings = {
 	subtitleMode: 'burn'
 };
 
+function plan(kind: InstantPlan['kind'], patch: Partial<InstantPlan> = {}): InstantPlan {
+	return {
+		kind,
+		format: 'mp4',
+		parts: [],
+		audioPlan: { mode: kind === 'instant-video' ? 'encode' : 'copy', codec: 'aac', reasons: [] },
+		blockers: kind === 'render' ? [{ code: 'keyframe', itemIds: ['video'] }] : [],
+		startFrame: 0,
+		endFrame: 330,
+		durationSeconds: 11,
+		frameRate: 30,
+		rotation: 0,
+		subtitleMode: 'none',
+		reencodedSeconds: kind === 'render' ? 11 : 0,
+		estimatedBytes: 9_000_000,
+		...patch
+	};
+}
+
+const ready = {
+	fps: 30,
+	items: [video],
+	tracks: [videoTrack],
+	codecSupported: true,
+	audioEncoderSupported: true,
+	mediaStatuses: { 'media-video': 'ready' },
+	plan: plan('render')
+} satisfies Omit<ExportPreflightInput, 'settings'>;
+
 describe('assessExportPreflight', () => {
 	it('reports a ready worker render with exact range and size estimates', () => {
-		const result = assessExportPreflight({
-			settings: baseSettings,
-			fps: 30,
-			items: [video],
-			tracks: [videoTrack],
-			codecSupported: true,
-			mediaStatuses: { 'media-video': 'ready' }
-		});
+		const result = assessExportPreflight({ ...ready, settings: baseSettings });
 
 		expect(result.canExport).toBe(true);
+		expect(result.exportPath).toBe('render');
 		expect(result.predictedRenderPath).toBe('worker');
 		expect(result.range).toEqual({
 			startFrame: 0,
@@ -63,10 +92,8 @@ describe('assessExportPreflight', () => {
 
 	it('blocks invalid ranges, missing media, and unavailable codecs together', () => {
 		const result = assessExportPreflight({
+			...ready,
 			settings: { ...baseSettings, range: { startFrame: 120, endFrame: 120 } },
-			fps: 30,
-			items: [video],
-			tracks: [videoTrack],
 			codecSupported: false,
 			mediaStatuses: { 'media-video': 'failed' }
 		});
@@ -90,16 +117,14 @@ describe('assessExportPreflight', () => {
 
 	it('requires audible content for audio export and explains subtitle fallback', () => {
 		const audioOnly = assessExportPreflight({
+			...ready,
 			settings: {
 				...baseSettings,
 				format: 'wav',
 				codec: undefined,
 				subtitleMode: 'none'
 			},
-			fps: 30,
 			items: [{ ...video, type: 'image', mediaId: 'image' }],
-			tracks: [videoTrack],
-			codecSupported: true,
 			mediaStatuses: { image: 'ready' }
 		});
 		expect(audioOnly.canExport).toBe(false);
@@ -108,12 +133,8 @@ describe('assessExportPreflight', () => {
 		);
 
 		const fallback = assessExportPreflight({
-			settings: { ...baseSettings, subtitleMode: 'embedded' },
-			fps: 30,
-			items: [video],
-			tracks: [videoTrack],
-			codecSupported: true,
-			mediaStatuses: { 'media-video': 'ready' }
+			...ready,
+			settings: { ...baseSettings, subtitleMode: 'embedded' }
 		});
 		expect(fallback.canExport).toBe(true);
 		expect(fallback.checks).toContainEqual(
@@ -122,5 +143,83 @@ describe('assessExportPreflight', () => {
 				severity: 'warning'
 			})
 		);
+	});
+
+	it('waits for the plan and the audio encoder probe before allowing export', () => {
+		const result = assessExportPreflight({
+			...ready,
+			settings: baseSettings,
+			plan: undefined,
+			audioEncoderSupported: undefined
+		});
+		expect(result.pending).toBe(true);
+		expect(result.canExport).toBe(false);
+		expect(result.checks.map((check) => check.id)).toEqual(
+			expect.arrayContaining(['instant-checking', 'audio-encoder-checking'])
+		);
+	});
+
+	it('never offers a format whose audio encoder this browser lacks', () => {
+		const mp3 = assessExportPreflight({
+			...ready,
+			settings: { ...baseSettings, format: 'mp3', codec: undefined },
+			audioEncoderSupported: false
+		});
+		expect(mp3.canExport).toBe(false);
+		expect(mp3.checks).toContainEqual({ id: 'audio-encoder-unavailable', severity: 'error' });
+	});
+
+	it('announces instant export, skips encoder checks it does not need and lifts the memory limit', () => {
+		const instant = assessExportPreflight({
+			...ready,
+			settings: baseSettings,
+			codecSupported: false,
+			audioEncoderSupported: false,
+			streamingOutputAvailable: true,
+			plan: plan('instant', { estimatedBytes: 3 * 1024 ** 3, durationSeconds: 10.5 })
+		});
+		expect(instant.canExport).toBe(true);
+		expect(instant.exportPath).toBe('instant');
+		expect(instant.estimatedDurationSeconds).toBe(10.5);
+		expect(instant.checks.map((check) => check.id)).toEqual([
+			'export-range-ready',
+			'media-ready',
+			'instant-export'
+		]);
+
+		const instantVideo = assessExportPreflight({
+			...ready,
+			settings: baseSettings,
+			codecSupported: false,
+			audioEncoderSupported: false,
+			plan: plan('instant-video')
+		});
+		expect(instantVideo.exportPath).toBe('instant-video');
+		expect(instantVideo.checks).toContainEqual({
+			id: 'audio-encoder-unavailable',
+			severity: 'error'
+		});
+	});
+
+	it('estimates a render at the source bitrate instead of the preset ceiling', () => {
+		const source: MediaMetadata = {
+			id: 'media-video',
+			storageType: 'workspace',
+			fileName: 'talk.mp4',
+			fileSize: 0,
+			mimeType: 'video/mp4',
+			duration: 30,
+			width: 1920,
+			height: 1080,
+			fps: 30,
+			codec: 'avc',
+			bitrate: 6_600_000,
+			audioCodec: 'aac',
+			tags: []
+		};
+		const result = assessExportPreflight({ ...ready, settings: baseSettings, media: [source] });
+		// 6.6 Mbps minus the audio allowance, plus 192 kb/s of rendered audio, for 11 s.
+		const expected = ((6_600_000 - 128_000 + 192_000) * 11) / 8;
+		expect(result.estimatedFileSizeBytes).toBeCloseTo(expected, -3);
 	});
 });

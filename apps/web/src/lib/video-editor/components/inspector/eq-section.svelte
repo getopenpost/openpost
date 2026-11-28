@@ -65,25 +65,31 @@
 			? m.video_editor_property_mixed()
 			: !eq.enabled
 				? m.video_editor_audio_eq_bypassed()
-				: preset === 'flat'
-					? undefined
-					: preset === 'custom'
-						? m.video_editor_audio_eq_custom()
-						: preset
-							? eqPresetLabel(preset)
-							: undefined
+				: preset === 'custom'
+					? m.video_editor_audio_eq_custom()
+					: preset
+						? eqPresetLabel(preset)
+						: undefined
 	);
 </script>
 
-<Section id="inspector.eq" label={m.video_editor_audio_eq_short()} {summary} {defaultOpen}>
-	{#snippet actions()}
-		<EditorSwitch
-			label={m.video_editor_audio_eq_enabled()}
-			checked={eq.enabled}
-			disabled={eq.locked}
-			onchange={(next) => commit({ enabled: next })}
-		/>
-	{/snippet}
+{#snippet bypass()}
+	<EditorSwitch
+		label={m.video_editor_audio_eq_enabled()}
+		checked={eq.enabled}
+		disabled={eq.locked}
+		onchange={(next) => commit({ enabled: next })}
+	/>
+{/snippet}
+
+<!-- A flat EQ does nothing, so the bypass switch only appears once there is a curve to bypass. -->
+<Section
+	id="inspector.eq"
+	label={m.video_editor_audio_eq_short()}
+	{summary}
+	{defaultOpen}
+	actions={preset === 'flat' && eq.enabled === true ? undefined : bypass}
+>
 	<div class="flex flex-col gap-1 px-2.5" data-audio-eq-section>
 		<SelectRow
 			label={m.video_editor_audio_eq_preset()}

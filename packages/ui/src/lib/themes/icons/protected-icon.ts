@@ -17,6 +17,7 @@ const PROTECTED_ICON_ROLES = [
   "editor-media",
   "editor-move",
   "editor-record",
+  "editor-voiceover",
   "editor-scenes",
   "editor-shapes",
   "editor-shape-rectangle",

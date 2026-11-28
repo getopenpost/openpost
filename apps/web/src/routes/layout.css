@@ -25,6 +25,9 @@
 @import '@fontsource/roboto-slab/latin-500.css';
 @import '@fontsource/roboto-slab/latin-700.css';
 
+/* Base editor roles. Declared on :root too so shared editor-kit controls (sliders, fields) render
+   correctly in the Image Editor and any surface outside the Video Editor theme scope. */
+:root,
 .video-editor-theme {
 	--video-editor-canvas: var(--background);
 	--video-editor-panel: var(--card);

@@ -3,11 +3,55 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import TimelinePanel from './timeline-panel.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import { createDefaultTracks } from '../project/defaults';
+import { layeredTestTracks } from '../timeline/layered-tracks.fixture';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { mediaPool } from '../media/pool.svelte';
 import { planMixdown } from '../media/render-plan';
+import { editorCommands } from '../commands/registry';
+import { timelineCommands } from '../commands/timeline-commands';
 import '../../../routes/layout.css';
+
+it('steps the playhead with the arrows after a clip click and moves the clip only in keyboard move mode', async () => {
+	timelineStore.__resetForTesting();
+	commandHistory.clearHistory();
+	timelineStore._setTracks(layeredTestTracks());
+	timelineStore._setItems([
+		{
+			id: 'talk',
+			type: 'text',
+			text: 'talk',
+			label: 'talk',
+			trackId: 'track-video-main',
+			from: 30,
+			durationInFrames: 60
+		}
+	]);
+	const unregister = editorCommands.register(timelineCommands);
+	const screen = await render(TimelinePanel, { onedit: vi.fn() });
+	screen.container.style.cssText = 'width:1200px;height:400px;display:flex';
+	try {
+		const clip = screen.getByRole('button', { name: /^talk\. Press Enter/ });
+		await clip.click();
+		await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+		await expect.poll(() => timelineStore.currentFrame).toBe(3);
+		await userEvent.keyboard('{Shift>}{ArrowRight}{/Shift}');
+		await expect.poll(() => timelineStore.currentFrame).toBe(13);
+		expect(timelineStore.itemById.get('talk')?.from).toBe(30);
+
+		await userEvent.keyboard('{Enter}');
+		await expect.element(page.getByText(/^Moving talk\./)).toBeVisible();
+		await userEvent.keyboard('{ArrowRight}{ArrowRight}{Enter}');
+		expect(timelineStore.itemById.get('talk')?.from).toBe(32);
+		expect(timelineStore.currentFrame).toBe(13);
+		commandHistory.undo();
+		expect(timelineStore.itemById.get('talk')?.from).toBe(30);
+	} finally {
+		unregister();
+		await screen.unmount();
+		timelineStore.__resetForTesting();
+		commandHistory.clearHistory();
+	}
+});
 
 it.each([1280, 320])(
 	'detaches and relinks audio through the keyboard menu at %ipx',
@@ -15,7 +59,7 @@ it.each([1280, 320])(
 		await page.viewport(width, 720);
 		timelineStore.__resetForTesting();
 		commandHistory.clearHistory();
-		timelineStore._setTracks(createDefaultTracks());
+		timelineStore._setTracks(layeredTestTracks());
 		mediaPool.loadAll([
 			{
 				id: 'speech-media',
@@ -54,7 +98,7 @@ it.each([1280, 320])(
 		const screen = await render(TimelinePanel, { onedit: vi.fn() });
 		screen.container.style.cssText = 'width:100%;height:650px;display:flex';
 		try {
-			await screen.getByRole('button', { name: /^Speech\. Drag/ }).click();
+			await screen.getByRole('button', { name: /^Speech\. Press Enter/ }).click();
 			await userEvent.keyboard('{Shift>}{F10}{/Shift}');
 			await expect.element(page.getByRole('menuitem', { name: /^Copy/ })).toBeVisible();
 			const detach = page.getByRole('menuitem', {
@@ -83,7 +127,7 @@ it.each([1280, 320])(
 			expect(audio.linkedGroupId).toBeTruthy();
 			expect(audio.linkedGroupId).toBe(timelineStore.itemById.get('speech')?.linkedGroupId);
 			await screen
-				.getByRole('button', { name: /^Speech\. Drag/ })
+				.getByRole('button', { name: /^Speech\. Press Enter/ })
 				.first()
 				.click({ button: 'right' });
 			await page.getByRole('menuitem', { name: 'Unlink selected clips', exact: true }).click();
@@ -92,7 +136,7 @@ it.each([1280, 320])(
 				planMixdown(timelineStore.items, timelineStore.tracks, 30).map((entry) => entry.itemId)
 			).toEqual([audio.id]);
 			await screen
-				.getByRole('button', { name: /^Speech\. Drag/ })
+				.getByRole('button', { name: /^Speech\. Press Enter/ })
 				.first()
 				.click({ button: 'right' });
 			await page.getByRole('menuitem', { name: 'Link selected clips', exact: true }).click();
@@ -119,7 +163,7 @@ it.each([1280, 320])(
 it('selects clips with the select-all shortcut without selecting locked clips', async () => {
 	timelineStore.__resetForTesting();
 	timelineStore._setTracks(
-		createDefaultTracks().map((track) => ({
+		layeredTestTracks().map((track) => ({
 			...track,
 			locked: track.id === 'track-video-overlay'
 		}))
@@ -137,15 +181,15 @@ it('selects clips with the select-all shortcut without selecting locked clips', 
 	);
 	try {
 		const screen = await render(TimelinePanel, { onedit: vi.fn() });
-		const first = screen.getByRole('button', { name: /^first\. Drag/ });
+		const first = screen.getByRole('button', { name: /^first\. Press Enter/ });
 		await first.click();
 		const modifier = navigator.platform.includes('Mac') ? 'Meta' : 'Control';
 		await userEvent.keyboard(`{${modifier}>}a{/${modifier}}`);
 		await expect
-			.element(screen.getByRole('button', { name: /^second\. Drag/ }))
+			.element(screen.getByRole('button', { name: /^second\. Press Enter/ }))
 			.toHaveAttribute('aria-pressed', 'true');
 		await expect
-			.element(screen.getByRole('button', { name: /^locked\. Drag/ }))
+			.element(screen.getByRole('button', { name: /^locked\. Press Enter/ }))
 			.toHaveAttribute('aria-pressed', 'false');
 	} finally {
 		timelineStore.__resetForTesting();
@@ -155,7 +199,7 @@ it('selects clips with the select-all shortcut without selecting locked clips', 
 it('reorders tracks by dragging their names and restores the order with one undo', async () => {
 	timelineStore.__resetForTesting();
 	commandHistory.clearHistory();
-	timelineStore._setTracks(createDefaultTracks());
+	timelineStore._setTracks(layeredTestTracks());
 	const onedit = vi.fn();
 	const screen = await render(TimelinePanel, { onedit });
 	screen.container.style.cssText = 'width:1000px;height:400px;display:flex';
@@ -165,12 +209,12 @@ it('reorders tracks by dragging their names and restores the order with one undo
 			.dropTo(screen.getByRole('button', { name: 'Visual 2', exact: true }));
 		expect(
 			timelineStore.tracks.toSorted((a, b) => a.order - b.order).map((track) => track.name)
-		).toEqual(['Visual 1', 'Visual 2', 'Audio']);
+		).toEqual(['Visual 1', 'Visual 2', 'Audio 1']);
 		expect(onedit).toHaveBeenCalledOnce();
 		commandHistory.undo();
 		expect(
 			timelineStore.tracks.toSorted((a, b) => a.order - b.order).map((track) => track.name)
-		).toEqual(['Visual 2', 'Visual 1', 'Audio']);
+		).toEqual(['Visual 2', 'Visual 1', 'Audio 1']);
 	} finally {
 		await screen.unmount();
 		timelineStore.__resetForTesting();

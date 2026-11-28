@@ -1,5 +1,10 @@
 <script lang="ts">
 	import CookieIcon from '@lucide/svelte/icons/cookie';
+	import LockOpenIcon from '@lucide/svelte/icons/lock-open';
+	import AudioWaveformIcon from '@lucide/svelte/icons/audio-waveform';
+	import UnfoldHorizontalIcon from '@lucide/svelte/icons/unfold-horizontal';
+	import ArrowLeftToLineIcon from '@lucide/svelte/icons/arrow-left-to-line';
+	import ScissorsLineDashedIcon from '@lucide/svelte/icons/scissors-line-dashed';
 	import CloudIcon from '@lucide/svelte/icons/cloud';
 	import ZoomInIcon from '@lucide/svelte/icons/zoom-in';
 	import ZoomOutIcon from '@lucide/svelte/icons/zoom-out';
@@ -167,6 +172,11 @@
 			'editor-solo': RadioIcon,
 			'editor-stop': SquareIcon,
 			'editor-paint': BrushIcon,
+			'editor-unlock': LockOpenIcon,
+			'editor-skim': AudioWaveformIcon,
+			'editor-trim-tools': UnfoldHorizontalIcon,
+			'editor-ripple-delete': ArrowLeftToLineIcon,
+			'editor-split': ScissorsLineDashedIcon,
 			cookie: CookieIcon,
 			cloud: CloudIcon,
 			pending: CircleDashedIcon,

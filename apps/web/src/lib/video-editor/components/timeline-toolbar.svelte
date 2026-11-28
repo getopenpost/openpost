@@ -1,0 +1,429 @@
+<!--
+	The timeline toolbar: one row with the sequence switcher, tools and their
+	hint chip, edit actions, toggles and markers on the left, and fixed slots
+	for mixer, keyframes and zoom on the right. Every button runs
+	a registered command or a panel toggle; nothing here edits directly.
+-->
+<script lang="ts">
+	import { m } from '$lib/paraglide/messages';
+	import { Slider } from '$lib/components/ui/slider';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
+	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import type { EditorCommandArguments } from '$lib/video-editor/commands/types';
+	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
+	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
+	import { previewPlaybackSettings } from '$lib/video-editor/preview/playback-settings.svelte';
+	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import {
+		TRIM_TOOLS,
+		isTrimTool,
+		timelineTool,
+		type TimelineTool,
+		type TrimTool
+	} from '$lib/video-editor/timeline/stores/timeline-tool-store.svelte';
+	import { timelineZoomToSlider } from '$lib/video-editor/timeline/zoom';
+	import { canCreateTrackGroup } from '$lib/video-editor/timeline/actions/tracks';
+	import type { TimelineMarker } from '$lib/video-editor/project/types';
+	import MarkerListPopover from './marker-list-popover.svelte';
+	import SequenceSwitcher from './sequence-switcher.svelte';
+
+	let {
+		zoom,
+		hint = null,
+		selectedTrackIds,
+		mixerOpen,
+		keyframesOpen,
+		keyframesDisabledReason,
+		onzoomslider,
+		onfit,
+		ontogglemixer,
+		ontogglekeyframes,
+		onaddmarker,
+		onselectmarker,
+		onedit
+	}: {
+		zoom: number;
+		/** A transient hint (smart trim intent, keyboard move) shown in the hint chip. */
+		hint?: string | null;
+		selectedTrackIds: readonly string[];
+		mixerOpen: boolean;
+		keyframesOpen: boolean;
+		/** Why keyframes are unavailable, or null when a clip is selected. */
+		keyframesDisabledReason: string | null;
+		onzoomslider: (position: number) => void;
+		onfit: () => void;
+		ontogglemixer: () => void;
+		ontogglekeyframes: () => void;
+		onaddmarker: () => void;
+		onselectmarker: (marker: TimelineMarker) => void;
+		onedit: () => void;
+	} = $props();
+
+	const TOOL_ICONS = {
+		select: 'editor-select',
+		razor: 'editor-cut',
+		slip: 'editor-move',
+		slide: 'editor-trim-tools',
+		'rate-stretch': 'editor-speed',
+		'track-push': 'editor-ripple-delete'
+	} satisfies Record<TimelineTool, ProtectedIconRole>;
+	const TOOL_COMMANDS = {
+		select: 'tool.select',
+		razor: 'tool.blade',
+		slip: 'tool.slip',
+		slide: 'tool.slide',
+		'rate-stretch': 'tool.rateStretch',
+		'track-push': 'tool.trackPush'
+	} satisfies Record<TimelineTool, string>;
+	const TOOL_SHORTCUTS = {
+		select: 'SELECTION_TOOL',
+		razor: 'RAZOR_TOOL',
+		slip: 'SLIP_TOOL',
+		slide: 'SLIDE_TOOL',
+		'rate-stretch': 'RATE_STRETCH_TOOL',
+		'track-push': undefined
+	} satisfies Record<TimelineTool, EditorShortcutId | undefined>;
+
+	function toolLabel(tool: TimelineTool): string {
+		switch (tool) {
+			case 'select':
+				return m.video_editor_tool_select();
+			case 'razor':
+				return m.video_editor_tool_blade();
+			case 'slip':
+				return m.video_editor_tool_slip();
+			case 'slide':
+				return m.video_editor_tool_slide();
+			case 'rate-stretch':
+				return m.video_editor_tool_rate_stretch();
+			case 'track-push':
+				return m.video_editor_tool_track_push();
+		}
+	}
+
+	function toolHint(tool: TimelineTool): string | null {
+		switch (tool) {
+			case 'razor':
+				return m.video_editor_tool_hint_razor();
+			case 'slip':
+				return m.video_editor_tool_hint_slip();
+			case 'slide':
+				return m.video_editor_tool_hint_slide();
+			case 'rate-stretch':
+				return m.video_editor_tool_hint_rate_stretch();
+			case 'track-push':
+				return m.video_editor_tool_hint_track_push();
+			default:
+				return null;
+		}
+	}
+
+	function shortcut(id: EditorShortcutId | undefined): string {
+		const binding = id ? keyboardShortcuts.bindings[id] : '';
+		return binding ? formatShortcutBinding(binding) : '';
+	}
+
+	function titled(label: string, id?: EditorShortcutId): string {
+		const key = shortcut(id);
+		return key ? `${label} (${key})` : label;
+	}
+
+	function run(id: string, args: EditorCommandArguments = {}): void {
+		void editorCommands.invoke(id, args);
+	}
+
+	const tool = $derived(timelineTool.tool);
+	const activeTrimTool = $derived<TrimTool | null>(isTrimTool(tool) ? tool : null);
+	const toolHintText = $derived(toolHint(tool));
+	const escapeLabel = $derived(formatShortcutBinding('escape'));
+	const chipText = $derived(hint ?? toolHintText);
+	const zoomPercent = $derived(Math.round(zoom * 100));
+
+	const iconButton =
+		'inline-flex size-7 shrink-0 items-center justify-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:size-11';
+	// Toggles read as on with an accent icon on a soft wash, quieter than the tool fill.
+	const toggleButton = iconButton.replace(
+		'aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)]',
+		'aria-pressed:bg-[var(--video-editor-accent-soft)] aria-pressed:text-[var(--video-editor-accent-strong)]'
+	);
+	const separator = 'mx-1 h-4 w-px shrink-0 bg-[var(--video-editor-border)]';
+</script>
+
+<div
+	class="flex h-9 max-w-full min-w-0 shrink-0 items-center gap-0.5 border-b border-[var(--video-editor-border)] px-2"
+	role="toolbar"
+	aria-label={m.video_editor_timeline()}
+	data-timeline-toolbar
+>
+	<SequenceSwitcher />
+	<span class={separator} aria-hidden="true"></span>
+
+	<div
+		class="flex shrink-0 items-center gap-px rounded border border-[var(--video-editor-border)] p-px"
+		role="group"
+		aria-label={m.video_editor_tools()}
+	>
+		{#each ['select', 'razor'] as const as option (option)}
+			<button
+				type="button"
+				class="{iconButton} size-6!"
+				aria-pressed={tool === option}
+				aria-label={toolLabel(option)}
+				title={titled(toolLabel(option), TOOL_SHORTCUTS[option])}
+				data-timeline-tool={option}
+				onclick={() => run(TOOL_COMMANDS[option])}
+			>
+				<ProtectedIcon icon={TOOL_ICONS[option]} class="size-3.5" />
+			</button>
+		{/each}
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<button
+						{...props}
+						type="button"
+						class="{iconButton} h-6! w-auto! gap-0.5 px-1"
+						aria-pressed={activeTrimTool !== null}
+						aria-label={activeTrimTool
+							? `${m.video_editor_tool_trim_tools()}: ${toolLabel(activeTrimTool)}`
+							: m.video_editor_tool_trim_tools()}
+						title={m.video_editor_tool_trim_tools()}
+						data-timeline-tool="trim"
+					>
+						<ProtectedIcon icon={TOOL_ICONS[activeTrimTool ?? 'slide']} class="size-3.5" />
+						<ThemeIcon role="chevron-down" class="size-2.5" />
+					</button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content class="video-editor-theme w-56" align="start" collisionPadding={8}>
+				{#each TRIM_TOOLS as option (option)}
+					<DropdownMenu.CheckboxItem
+						checked={tool === option}
+						onCheckedChange={() => run(TOOL_COMMANDS[option])}
+					>
+						<ProtectedIcon icon={TOOL_ICONS[option]} class="size-3.5" />
+						{toolLabel(option)}
+						{#if TOOL_SHORTCUTS[option]}
+							<DropdownMenu.Shortcut>{shortcut(TOOL_SHORTCUTS[option])}</DropdownMenu.Shortcut>
+						{/if}
+					</DropdownMenu.CheckboxItem>
+				{/each}
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	</div>
+
+	{#if chipText}
+		<p
+			class="ms-1 flex h-6 min-w-0 shrink items-center gap-1.5 truncate rounded bg-[var(--video-editor-accent-soft)] px-2 text-xs text-[var(--video-editor-text)]"
+			role="status"
+			aria-live="polite"
+			data-timeline-hint
+		>
+			<span class="truncate">{chipText}</span>
+			{#if !hint && toolHintText}
+				<kbd
+					class="shrink-0 rounded border border-[var(--video-editor-border)] px-1 font-sans text-[10px] text-[var(--video-editor-muted)]"
+					>{escapeLabel}</kbd
+				>
+			{/if}
+		</p>
+	{/if}
+
+	<span class={separator} aria-hidden="true"></span>
+	<button
+		type="button"
+		class={iconButton}
+		aria-label={m.video_editor_split()}
+		title={titled(m.video_editor_split(), 'SPLIT_AT_PLAYHEAD_ALT')}
+		onclick={() => run('clip.split')}
+	>
+		<ProtectedIcon icon="editor-split" class="size-3.5" />
+	</button>
+	<button
+		type="button"
+		class={iconButton}
+		aria-label={m.video_editor_ripple_delete()}
+		title={titled(m.video_editor_ripple_delete(), 'RIPPLE_DELETE')}
+		onclick={() => run('clip.rippleDelete')}
+	>
+		<ProtectedIcon icon="editor-ripple-delete" class="size-3.5" />
+	</button>
+
+	<span class={separator} aria-hidden="true"></span>
+	<button
+		type="button"
+		class={toggleButton}
+		aria-pressed={timelineStore.snapEnabled}
+		aria-label={m.video_editor_snap()}
+		title={titled(m.video_editor_snap(), 'TOGGLE_SNAP')}
+		onclick={() => run('timeline.toggleSnap')}
+	>
+		<ProtectedIcon icon="editor-snap" class="size-3.5" />
+	</button>
+	<button
+		type="button"
+		class={toggleButton}
+		aria-pressed={timelineStore.linkedSelectionEnabled}
+		aria-label={m.video_editor_linked_selection()}
+		title={titled(m.video_editor_linked_selection(), 'TOGGLE_LINKED_SELECTION')}
+		onclick={() => run('timeline.toggleLinkedSelection')}
+	>
+		<ThemeIcon role="link" class="size-3.5" />
+	</button>
+	<button
+		type="button"
+		class={toggleButton}
+		aria-pressed={previewPlaybackSettings.audioSkimmingEnabled}
+		aria-label={m.video_editor_audio_skimming()}
+		title={m.video_editor_audio_skimming_hint()}
+		onclick={() => run('timeline.toggleAudioSkimming')}
+	>
+		<ProtectedIcon icon="editor-skim" class="size-3.5" />
+	</button>
+
+	<span class={separator} aria-hidden="true"></span>
+	<button
+		type="button"
+		class={iconButton}
+		aria-label={m.video_editor_add_marker()}
+		title={titled(m.video_editor_add_marker(), 'ADD_MARKER')}
+		onclick={onaddmarker}
+	>
+		<ProtectedIcon icon="editor-marker" class="size-3.5" />
+	</button>
+	<MarkerListPopover {onedit} onselect={onselectmarker} />
+
+	<div class="ms-auto flex shrink-0 items-center gap-0.5">
+		<button
+			type="button"
+			class={toggleButton}
+			aria-pressed={mixerOpen}
+			aria-label={m.video_editor_mixer_toggle()}
+			title={m.video_editor_mixer_toggle_hint()}
+			onclick={ontogglemixer}
+		>
+			<ThemeIcon role="controls" class="size-3.5" />
+		</button>
+		<!-- Disabled buttons do not show titles, so the wrapper carries the reason. -->
+		<span title={keyframesDisabledReason ?? m.video_editor_keyframes()}>
+			<button
+				type="button"
+				class={iconButton}
+				aria-pressed={keyframesOpen && !keyframesDisabledReason}
+				aria-label={keyframesDisabledReason
+					? `${m.video_editor_keyframes()}. ${keyframesDisabledReason}`
+					: m.video_editor_keyframes()}
+				disabled={keyframesDisabledReason !== null}
+				onclick={ontogglekeyframes}
+			>
+				<ProtectedIcon icon="editor-keyframe" class="size-3.5" />
+			</button>
+		</span>
+
+		<span class={separator} aria-hidden="true"></span>
+		<button
+			type="button"
+			class={iconButton}
+			aria-label={m.video_editor_zoom_out()}
+			title={titled(m.video_editor_zoom_out(), 'ZOOM_OUT')}
+			onclick={() => run('timeline.zoomOut')}
+		>
+			<ProtectedIcon icon="editor-zoom-out" class="size-3.5" />
+		</button>
+		<Slider
+			class="w-24"
+			min={0}
+			max={1}
+			step={0.001}
+			value={timelineZoomToSlider(zoom)}
+			ariaLabel={m.video_editor_zoom()}
+			onValueChange={onzoomslider}
+		/>
+		<button
+			type="button"
+			class={iconButton}
+			aria-label={m.video_editor_zoom_in()}
+			title={titled(m.video_editor_zoom_in(), 'ZOOM_IN')}
+			onclick={() => run('timeline.zoomIn')}
+		>
+			<ProtectedIcon icon="editor-zoom-in" class="size-3.5" />
+		</button>
+		<button
+			type="button"
+			class="h-7 shrink-0 rounded px-1.5 text-xs font-medium text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+			aria-label={m.video_editor_zoom_fit()}
+			title={`${m.video_editor_zoom_fit_hint()} · ${zoomPercent}%`}
+			onclick={onfit}
+		>
+			{m.video_editor_zoom_fit_short()}
+		</button>
+
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<button
+						{...props}
+						type="button"
+						class={iconButton}
+						aria-label={m.video_editor_timeline_options()}
+						title={m.video_editor_timeline_options()}
+						data-timeline-menu
+					>
+						<ThemeIcon role="more-horizontal" class="size-3.5" />
+					</button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content
+				class="video-editor-theme max-h-(--bits-dropdown-menu-content-available-height) w-60 overflow-y-auto"
+				align="end"
+				collisionPadding={8}
+			>
+				<DropdownMenu.Group data-timeline-menu-tracks>
+					<DropdownMenu.Item onclick={() => run('track.add', { kind: 'video' })}>
+						{m.video_editor_track_add_video()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={() => run('track.add', { kind: 'audio' })}>
+						{m.video_editor_track_add_audio()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item
+						disabled={!canCreateTrackGroup(selectedTrackIds)}
+						onclick={() => run('track.group', { trackIds: [...selectedTrackIds] })}
+					>
+						{m.video_editor_track_group_selected()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Sub>
+						<DropdownMenu.SubTrigger>{m.video_editor_track_height()}</DropdownMenu.SubTrigger>
+						<DropdownMenu.SubContent class="video-editor-theme w-40">
+							<DropdownMenu.Item onclick={() => run('track.setHeight', { preset: 's' })}>
+								{m.video_editor_track_height_small()}
+							</DropdownMenu.Item>
+							<DropdownMenu.Item onclick={() => run('track.setHeight', { preset: 'm' })}>
+								{m.video_editor_track_height_medium()}
+							</DropdownMenu.Item>
+							<DropdownMenu.Item onclick={() => run('track.setHeight', { preset: 'l' })}>
+								{m.video_editor_track_height_large()}
+							</DropdownMenu.Item>
+						</DropdownMenu.SubContent>
+					</DropdownMenu.Sub>
+				</DropdownMenu.Group>
+				<DropdownMenu.Separator />
+				<DropdownMenu.Group data-timeline-menu-view>
+					<DropdownMenu.CheckboxItem
+						checked={editorSettings.showFilmstrips}
+						onCheckedChange={() => run('timeline.toggleFilmstrips')}
+					>
+						{m.video_editor_settings_show_filmstrips()}
+					</DropdownMenu.CheckboxItem>
+					<DropdownMenu.CheckboxItem
+						checked={editorSettings.showWaveforms}
+						onCheckedChange={() => run('timeline.toggleWaveforms')}
+					>
+						{m.video_editor_settings_show_waveforms()}
+					</DropdownMenu.CheckboxItem>
+				</DropdownMenu.Group>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	</div>
+</div>

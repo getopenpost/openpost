@@ -117,7 +117,3 @@ export function resolveTranscriptionEngine(
 	}
 	return { engine: 'parakeet', model };
 }
-
-export function transcriptionModelLabel(model: TranscriptionModel): string {
-	return TRANSCRIPTION_MODEL_OPTIONS.find((option) => option.value === model)?.label ?? model;
-}

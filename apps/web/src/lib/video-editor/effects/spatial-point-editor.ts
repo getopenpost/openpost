@@ -25,5 +25,3 @@ const SPATIAL_POINT_EFFECTS = new Map<string, SpatialPointEffectConfig>(
 export function getSpatialPointEffectConfig(gpuEffectId: string): SpatialPointEffectConfig | null {
 	return SPATIAL_POINT_EFFECTS.get(gpuEffectId) ?? null;
 }
-
-export const SPATIAL_POINT_EFFECT_IDS = Object.freeze([...SPATIAL_POINT_EFFECTS.keys()]);

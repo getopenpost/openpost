@@ -1,5 +1,5 @@
 import { getPaperShader, normalizePaperParams } from '../effects/paper/catalog';
-import { DEFAULT_SHADER_BACKGROUND, isBackgroundShader } from './shaders';
+import { isBackgroundShader } from './shaders';
 import type {
 	BackgroundMeshBackground,
 	BackgroundPatternBackground,
@@ -12,15 +12,9 @@ export type { BackgroundKind, BackgroundPatternKind, ProceduralBackground } from
 
 export type MeshBackgroundPatch = Partial<Omit<BackgroundMeshBackground, 'kind'>>;
 export type PatternBackgroundPatch = Partial<Omit<BackgroundPatternBackground, 'kind'>>;
-export type CommonBackgroundPatch = Partial<
-	Pick<ProceduralBackground, 'rotation' | 'scale' | 'offsetX' | 'offsetY'>
->;
 export type BackgroundPatch = MeshBackgroundPatch &
 	PatternBackgroundPatch &
 	Partial<Omit<ShaderBackground, 'kind'>>;
-
-export const BACKGROUND_KINDS = ['mesh-gradient', 'pattern', 'shader'] as const;
-export const PATTERN_KINDS = ['dots', 'grid', 'stripes', 'checker'] as const;
 
 export const DEFAULT_MESH_BACKGROUND: BackgroundMeshBackground = {
 	kind: 'mesh-gradient',
@@ -30,19 +24,6 @@ export const DEFAULT_MESH_BACKGROUND: BackgroundMeshBackground = {
 	scale: 1,
 	offsetX: 0,
 	offsetY: 0
-};
-
-const DEFAULT_PATTERN_BACKGROUND: BackgroundPatternBackground = {
-	kind: 'pattern',
-	pattern: 'dots',
-	foreground: '#ff7a18',
-	background: '#0f0f0f',
-	scale: 1,
-	rotation: 0,
-	offsetX: 0,
-	offsetY: 0,
-	density: 0.5,
-	foregroundOpacity: 1
 };
 
 export function isHexColor(value: string): boolean {
@@ -118,11 +99,4 @@ export function clampBackground(value: ProceduralBackground): ProceduralBackgrou
 
 export function cloneBackground(value: ProceduralBackground): ProceduralBackground {
 	return structuredClone(clampBackground(value));
-}
-
-export function createDefaultBackground(
-	kind: ProceduralBackground['kind'] = 'mesh-gradient'
-): ProceduralBackground {
-	if (kind === 'shader') return cloneBackground(DEFAULT_SHADER_BACKGROUND);
-	return cloneBackground(kind === 'pattern' ? DEFAULT_PATTERN_BACKGROUND : DEFAULT_MESH_BACKGROUND);
 }

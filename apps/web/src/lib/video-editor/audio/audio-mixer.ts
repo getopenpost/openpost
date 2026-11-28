@@ -49,9 +49,3 @@ export function readMixerTrackLevels(trackId: string): StereoMeterLevels {
 export function activeMixerTrackIds(): string[] {
 	return routing?.activeTrackIds() ?? [];
 }
-
-export function disposeAudioMixer(): void {
-	routing?.dispose();
-	routing = null;
-	desiredTrackGains.clear();
-}

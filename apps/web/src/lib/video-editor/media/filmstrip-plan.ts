@@ -37,27 +37,6 @@ function normalizeTargetFrameCount(targetFrameCount?: number | null): number | n
 	return Math.max(1, Math.ceil(targetFrameCount));
 }
 
-export interface FilmstripFrameSize {
-	width: number;
-	height: number;
-}
-
-/** Fits a filmstrip frame inside the budget without changing its aspect ratio. */
-export function fitFilmstripFrameSize(
-	sourceWidth: number,
-	sourceHeight: number,
-	maxWidth: number,
-	maxHeight: number
-): FilmstripFrameSize {
-	if (sourceWidth <= 0 || sourceHeight <= 0) return { width: maxWidth, height: maxHeight };
-
-	const scale = Math.min(maxWidth / sourceWidth, maxHeight / sourceHeight);
-	return {
-		width: Math.max(1, Math.round(sourceWidth * scale)),
-		height: Math.max(1, Math.round(sourceHeight * scale))
-	};
-}
-
 /** Upper bound on thumbnails for a clip of `totalFrames` source seconds. */
 export function getTargetFrameBudget(
 	totalFrames: number,

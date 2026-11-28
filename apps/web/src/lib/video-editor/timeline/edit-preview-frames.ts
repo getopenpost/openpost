@@ -254,8 +254,3 @@ export function createFittedVirtualItem(
 		transform: fittedTransform
 	};
 }
-
-export function formatPanelTimecode(panel: EditPreviewPanel): string {
-	if (panel.isGap || panel.timecode === null) return panel.label;
-	return `${panel.label} ${panel.timecode}`;
-}

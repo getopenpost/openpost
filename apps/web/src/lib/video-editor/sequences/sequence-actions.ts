@@ -706,15 +706,6 @@ export function dissolveCompoundClip(wrapperId: string): string[] {
 	});
 }
 
-export function deleteSequence(compositionId: string): boolean {
-	if (sequenceStore.activeSequenceId === compositionId && !switchSequence(null)) return false;
-	return execute('DELETE_SEQUENCE', () => {
-		const removed = sequenceStore.deleteCompositionAndReferences(compositionId);
-		if (removed) commandHistory.removeContext(compositionId);
-		return removed;
-	});
-}
-
 export function deleteSequences(compositionIds: string[]): string[] {
 	const availableIds = new Set(sequenceStore.compositions.map((composition) => composition.id));
 	const targets = [...new Set(compositionIds)].filter((id) => availableIds.has(id));

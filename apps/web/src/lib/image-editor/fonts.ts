@@ -10,8 +10,6 @@ export {
 	loadEditorBrandFontsWithReport as loadImageEditorBrandFontsWithReport
 } from '$lib/editor-fonts';
 
-export type { EditorBrandFontLoadReport as ImageEditorBrandFontLoadReport } from '$lib/editor-fonts';
-
 // Notify inspectors when asynchronous registration changes the browser's FontFaceSet.
 const registrations = new SvelteMap<string, number>();
 

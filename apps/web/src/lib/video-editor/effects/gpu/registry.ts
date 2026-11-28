@@ -105,10 +105,6 @@ export function getGpuEffectDefaultParams(id: string): GpuParamValues {
 	return defaultGpuParams(definition.schema);
 }
 
-export function getGpuEffectsByCategory(category: GpuEffectCategory): GpuShaderDefinition[] {
-	return GPU_EFFECTS_BY_CATEGORY.get(category) ?? [];
-}
-
 export function getGpuCategoriesWithEffects(): {
 	category: GpuEffectCategory;
 	effects: GpuShaderDefinition[];

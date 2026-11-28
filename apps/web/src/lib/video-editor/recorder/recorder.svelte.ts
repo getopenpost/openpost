@@ -221,14 +221,6 @@ export function hasRecorderSupport(selection: RecorderSelection): boolean {
 	return false;
 }
 
-export function getRecordingCapabilities(): RecordingCapabilities {
-	return detectRecordingCapabilities();
-}
-
-export function refreshRecordingCapabilities(recorder: ScreenCaptureRecorder): void {
-	recorder.capabilities = detectRecordingCapabilities();
-}
-
 interface InternalRecorder {
 	kind: RecorderKind;
 	stream: MediaStream;
@@ -1180,15 +1172,6 @@ export class ScreenCaptureRecorder {
 		this.elapsedMs = 0;
 		this.resetCounters();
 		this.clearError();
-	}
-
-	async discardScratch(scratchId: string): Promise<void> {
-		await discardScratchById(scratchId);
-		this.lastArtifacts = this.lastArtifacts.filter((a) => a.scratchId !== scratchId);
-		if (this.lastArtifacts.length === 0) {
-			this.activeCaptureTruth = null;
-			this.captureTruth = null;
-		}
 	}
 
 	async discardArtifacts(artifacts: CaptureArtifact[]): Promise<void> {

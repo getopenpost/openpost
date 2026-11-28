@@ -21,13 +21,8 @@ export type TransitionCategory =
 	| 'dissolve'
 	| 'motion'
 	| 'wipe'
-	| 'slide'
-	| 'flip'
-	| 'mask'
 	| 'iris'
 	| 'shape'
-	| 'light'
-	| 'chromatic'
 	| 'custom';
 
 /**
@@ -162,83 +157,6 @@ export interface Transition {
 }
 
 /**
- * Reason why a transition became invalid
- */
-export type TransitionBreakageReason =
-	| 'clip_deleted'
-	| 'not_adjacent'
-	| 'not_overlapping'
-	| 'cross_track'
-	| 'invalid_duration'
-	| 'invalid_type'
-	| 'insufficient_handle';
-
-/**
- * Information about a broken transition for user notification
- */
-export interface TransitionBreakage {
-	/** ID of the broken transition */
-	transitionId: string;
-	/** The transition that was broken */
-	transition: Transition;
-	/** Why the transition became invalid */
-	reason: TransitionBreakageReason;
-	/** Human-readable message for notifications */
-	message: string;
-	/** IDs of clips that caused the break */
-	affectedClipIds: string[];
-}
-
-/**
- * Result of transition auto-repair
- */
-export interface TransitionRepairResult {
-	/** Transitions that are still valid (unmodified) */
-	valid: Transition[];
-	/** Transitions that were repaired (modified) */
-	repaired: Array<{ original: Transition; repaired: Transition; action: string }>;
-	/** Transitions that could not be repaired */
-	broken: TransitionBreakage[];
-}
-
-/**
- * Index structure for O(1) transition lookups by clip
- */
-export interface ClipTransitionIndex {
-	/** Transition where this clip is on the left (outgoing) */
-	outgoing?: Transition;
-	/** Transition where this clip is on the right (incoming) */
-	incoming?: Transition;
-}
-
-/**
- * Configuration for transition types
- */
-interface TransitionConfig {
-	label: string;
-	description: string;
-	/** Default duration in frames */
-	defaultDuration: number;
-	/** Minimum duration in frames */
-	minDuration: number;
-	/** Maximum duration in frames */
-	maxDuration: number;
-}
-
-/**
- * Default configuration for each transition type
- */
-export const TRANSITION_CONFIGS: Record<TransitionType, TransitionConfig> = {
-	crossfade: {
-		label: 'Crossfade',
-		description: 'Smooth opacity blend between clips',
-		defaultDuration: 30, // 1 second at 30fps
-		minDuration: 30, // 1 second at 30fps
-		maxDuration: 90 // 3 seconds at 30fps
-	}
-};
-
-/**
  * Registry-based definition for a transition effect.
  * Stored in the TransitionRegistry alongside its renderer.
  */
@@ -295,33 +213,6 @@ export interface TransitionParameterDefinition {
 }
 
 /**
- * Configuration for each presentation type.
- * Used by the transitions panel UI.
- */
-export interface PresentationConfig {
-	id: TransitionPresentation;
-	label: string;
-	description: string;
-	icon: string; // Icon name from lucide-react
-	category: TransitionCategory;
-	direction?: WipeDirection | SlideDirection | FlipDirection;
-	directions?: Array<WipeDirection | SlideDirection | FlipDirection>;
-	defaultDirection?: WipeDirection | SlideDirection | FlipDirection;
-}
-
-/**
  * Presentation configs are now generated from the transition registry
  * at runtime. See `@/features/editor/utils/transition-ui-config.ts`.
  */
-
-/**
- * Result of checking if a transition can be added
- */
-export interface CanAddTransitionResult {
-	canAdd: boolean;
-	reason?: string;
-	/** Available handle frames on left clip's end */
-	leftHandle?: number;
-	/** Available handle frames on right clip's start */
-	rightHandle?: number;
-}

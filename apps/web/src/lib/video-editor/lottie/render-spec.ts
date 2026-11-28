@@ -1,10 +1,5 @@
 import { applyLottieColorOverrides } from './color';
-import {
-	extractLottieAnimation,
-	extractLottieThemeData,
-	type LottieManifestInfo,
-	extractLottieManifest
-} from './metadata';
+import { extractLottieAnimation, extractLottieThemeData } from './metadata';
 import type { LottieSlotValue } from './slots';
 import { applyLottieTextOverrides } from './text';
 
@@ -31,10 +26,6 @@ export function lottieRenderSignature(input: LottieRenderInput): string {
 		input.colorOverrides ?? null,
 		input.slotOverrides ?? null
 	]);
-}
-
-export function inspectLottieArchive(bytes: Uint8Array): LottieManifestInfo | null {
-	return extractLottieManifest(bytes);
 }
 
 export function resolveLottieRenderSpec(

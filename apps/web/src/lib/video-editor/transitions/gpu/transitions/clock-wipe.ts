@@ -7,7 +7,7 @@ import type { GpuTransitionDefinition } from '../types';
 export const clockWipe: GpuTransitionDefinition = {
 	id: 'clockWipe',
 	name: 'Clock Wipe',
-	category: 'mask',
+	category: 'wipe',
 	hasDirection: false,
 	entryPoint: 'clockWipeFragment',
 	uniformSize: 16,

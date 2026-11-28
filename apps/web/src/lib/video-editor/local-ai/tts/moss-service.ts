@@ -102,28 +102,6 @@ export const MOSS_TTS_VOICE_OPTIONS = [
 
 export type MossTtsVoice = (typeof MOSS_TTS_VOICE_OPTIONS)[number]['value'];
 
-export const MOSS_TTS_SUPPORTED_LANGUAGES = [
-	'Chinese',
-	'English',
-	'Japanese',
-	'Korean',
-	'Spanish',
-	'French',
-	'German',
-	'Italian',
-	'Hungarian',
-	'Russian',
-	'Persian',
-	'Arabic',
-	'Polish',
-	'Portuguese',
-	'Czech',
-	'Danish',
-	'Swedish',
-	'Greek',
-	'Turkish'
-] as const;
-
 function createOutputFileName(text: string, voice: MossTtsVoice): string {
 	const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
 	return `ai-tts-${sanitizeAiOutputFileNameSegment(text, 'speech')}-${sanitizeAiOutputFileNameSegment(voice, 'speech')}-moss-${timestamp}.wav`;

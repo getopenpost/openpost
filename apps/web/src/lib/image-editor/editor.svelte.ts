@@ -314,7 +314,6 @@ export class ImageEditorController {
 		this.backgroundImagePickerRevision += 1;
 	}
 	rightPanelVisible = $state(true);
-	layersPanelOpen = $state(false);
 	pagesExpanded = $state(true);
 	colorScopeSample = $state.raw<{
 		itemId: string;

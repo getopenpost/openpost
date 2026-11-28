@@ -351,8 +351,3 @@ export function renderEffectPreviewFrame(
 	if (cssEffects.length > 0 && source !== sample) return { canvas: source, mode: 'css' };
 	return { canvas: sample, mode: 'fallback' };
 }
-
-export function prewarmEffectPreviews(): void {
-	void ensureEffectPreviewPipeline();
-	void getEffectPreviewSample();
-}

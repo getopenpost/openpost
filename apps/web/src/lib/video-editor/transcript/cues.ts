@@ -22,12 +22,6 @@ export interface CueBuildOptions {
 	maxDurationSeconds?: number;
 }
 
-export interface BuiltCue {
-	startFrame: number;
-	endFrame: number;
-	lines: string[];
-}
-
 const DEFAULT_MAX_CHARS_PER_LINE = 32;
 const DEFAULT_MAX_LINES = 2;
 const DEFAULT_MAX_DURATION_SECONDS = 5;

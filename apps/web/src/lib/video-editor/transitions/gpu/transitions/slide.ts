@@ -6,7 +6,7 @@ import type { GpuTransitionDefinition } from '../types';
 export const slide: GpuTransitionDefinition = {
 	id: 'slide',
 	name: 'Slide',
-	category: 'slide',
+	category: 'motion',
 	hasDirection: true,
 	directions: ['from-left', 'from-right', 'from-top', 'from-bottom'],
 	entryPoint: 'slideFragment',

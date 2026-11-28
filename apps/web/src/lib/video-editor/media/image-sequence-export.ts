@@ -221,12 +221,6 @@ export async function canEncodeWebP(): Promise<boolean> {
 	}
 }
 
-export async function canEncodeImageSequenceFormat(format: ImageSequenceFormat): Promise<boolean> {
-	if (format === 'png' || format === 'jpeg') return true;
-	if (format === 'webp') return canEncodeWebP();
-	return false;
-}
-
 export async function* renderImageSequenceFrames(
 	project: Project,
 	options: ImageSequenceExportOptions

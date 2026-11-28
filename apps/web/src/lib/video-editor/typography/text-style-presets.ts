@@ -503,14 +503,6 @@ function resolvedPresetStyle(
 	};
 }
 
-export function buildTextStylePresetUpdates(
-	presetId: TextStylePresetId,
-	canvas: TextCanvasSize,
-	styleScale = 1
-): Partial<TimelineItem> {
-	return resolvedPresetStyle(presetId, canvas, styleScale);
-}
-
 function templateText(spans: TextSpan[]): string {
 	return spans.map((span) => span.text).join('\n');
 }

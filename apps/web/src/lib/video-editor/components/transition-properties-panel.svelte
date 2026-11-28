@@ -56,13 +56,8 @@
 		'dissolve',
 		'motion',
 		'wipe',
-		'slide',
-		'flip',
-		'mask',
 		'iris',
 		'shape',
-		'light',
-		'chromatic',
 		'custom'
 	] satisfies TransitionCategory[];
 
@@ -109,14 +104,9 @@
 			dissolve: m.video_editor_transition_category_dissolve,
 			motion: m.video_editor_transition_category_motion,
 			wipe: m.video_editor_transition_category_wipe,
-			slide: m.video_editor_transition_category_slide,
-			flip: m.video_editor_transition_category_flip,
-			mask: m.video_editor_transition_category_mask,
 			iris: m.video_editor_transition_category_iris,
 			// oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- Message key matches the transition domain category.
 			shape: m.video_editor_transition_category_shape,
-			light: m.video_editor_transition_category_light,
-			chromatic: m.video_editor_transition_category_chromatic,
 			custom: m.video_editor_transition_category_custom
 		};
 		return labels[category]();

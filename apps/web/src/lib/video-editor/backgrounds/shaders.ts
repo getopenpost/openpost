@@ -89,8 +89,6 @@ export const SHADER_PRESETS: readonly ShaderPreset[] = [
 	)
 ];
 
-export const DEFAULT_SHADER_BACKGROUND = SHADER_PRESETS[0]!.background;
-
 export function isBackgroundShader(value: string): value is BackgroundShader {
 	return (
 		value === 'mesh' ||

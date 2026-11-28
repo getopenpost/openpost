@@ -6,7 +6,6 @@
 
 import type { AudioSilenceDetectionOptions } from '@openpost/editor-shared/audio';
 import type { SourceRange } from '../timeline/actions/range-removal';
-import { removeSilenceFromItems } from '../timeline/actions/range-removal';
 import { mediaPool } from './pool.svelte';
 import { resolveMediaBlob } from './import.svelte';
 import type { TimelineItem } from '../project/types';
@@ -43,14 +42,6 @@ export async function decodeAudioRangeForAnalysis(
 		endSeconds,
 		signal
 	);
-}
-
-/** Decode a media item's full audio with separate channels for detection. */
-export async function decodeAudioForAnalysis(
-	mediaId: string,
-	signal?: AbortSignal
-): Promise<import('@openpost/editor-shared/audio').AudioBufferLike> {
-	return decodeAudioRangeForAnalysis(mediaId, 0, Number.POSITIVE_INFINITY, signal);
 }
 
 function selectedSpansByMedia(items: readonly TimelineItem[]): Map<string, SourceRange[]> {
@@ -128,16 +119,6 @@ export async function analyzeSilenceSignal(
 		onProgress?.((index + 1) / Math.max(1, mediaIds.length));
 	}
 	return { rangesByMediaId, analyzedMediaIds, failedMediaIds };
-}
-
-/** Analyze and remove the selected audio ranges as one undo step. */
-export async function removeSilenceSignal(
-	itemIds: string[],
-	options: RemoveSilenceOptions = {}
-): Promise<number> {
-	const analysis = await analyzeSilenceSignal(itemIds, options);
-	const result = removeSilenceFromItems(itemIds, analysis.rangesByMediaId);
-	return result.removedItemCount;
 }
 
 function timelineItemsFor(ids: string[]): TimelineItem[] {

@@ -5,11 +5,6 @@
 
 import type { WaveformData } from './waveform-client';
 
-export interface WindowedPeaks {
-	/** Interleaved min/max pairs, one pair per output column. */
-	columns: Float32Array;
-}
-
 const PEAK_BLOCK_SIZE = 64;
 
 interface PeakBlockIndex {

@@ -86,7 +86,3 @@ export function disposeSharedGpuCompositor(): void {
 	contextLostListener = null;
 	refCount = 0;
 }
-
-export function sharedGpuCompositorStats(): { alive: boolean; refCount: number } {
-	return { alive: sharedCompositor !== null, refCount };
-}

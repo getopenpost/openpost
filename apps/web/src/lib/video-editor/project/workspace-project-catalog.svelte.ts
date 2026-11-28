@@ -145,5 +145,3 @@ export function createWorkspaceProjectCatalog(
 		refresh
 	};
 }
-
-export type WorkspaceProjectCatalog = ReturnType<typeof createWorkspaceProjectCatalog>;

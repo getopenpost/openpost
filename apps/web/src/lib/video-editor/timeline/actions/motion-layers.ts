@@ -80,33 +80,6 @@ export function setMotionLayerEnabled(
 	});
 }
 
-export function renameMotionLayer(itemIds: string[], layerId: string, name: string): number {
-	const trimmed = name.trim();
-	if (trimmed.length === 0 || itemIds.length === 0) return 0;
-	return execute('RENAME_MOTION_LAYER', () => {
-		let count = 0;
-		for (const itemId of new Set(itemIds)) {
-			const item = timelineStore.itemById.get(itemId);
-			const layers = item?.motionLayers;
-			if (!layers) continue;
-			const layer = layers.find((entry) => entry.id === layerId);
-			if (!layer || layer.name === trimmed) continue;
-			timelineStore._updateItems([
-				{
-					id: itemId,
-					patch: {
-						motionLayers: layers.map((entry) =>
-							entry.id === layerId ? { ...entry, name: trimmed } : entry
-						)
-					}
-				}
-			]);
-			count += 1;
-		}
-		return count;
-	});
-}
-
 export interface ApplyPresetAsLayerOptions {
 	itemIds: string[];
 	presetId: MotionPresetId;

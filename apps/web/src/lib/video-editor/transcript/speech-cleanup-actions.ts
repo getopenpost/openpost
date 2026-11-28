@@ -2,10 +2,9 @@ import type { RangeRemovalResult, SourceRange } from '../timeline/actions/range-
 import {
 	removeFillerWordsFromItems,
 	removeSilenceFromItems,
-	removeTranscriptItemRanges,
-	removeTranscriptRangesFromItems
+	removeTranscriptItemRanges
 } from '../timeline/actions/range-removal';
-import type { FillerRange, TranscriptSourceWord } from './speech-cleanup';
+import type { FillerRange } from './speech-cleanup';
 import type { TranscriptSelectionTargets } from './transcript-edit-model';
 
 export function applyFillerRangeRemoval(
@@ -16,23 +15,6 @@ export function applyFillerRangeRemoval(
 	for (const range of ranges)
 		(byMedia[range.mediaId] ??= []).push({ start: range.start, end: range.end });
 	return removeFillerWordsFromItems(itemIds, byMedia);
-}
-
-export function applyTranscriptWordRemoval(
-	itemIds: string[],
-	words: readonly TranscriptSourceWord[]
-): RangeRemovalResult {
-	const ranges: Record<string, SourceRange[]> = {};
-	for (const word of words)
-		(ranges[word.mediaId] ??= []).push({ start: word.start, end: word.end });
-	return applyTranscriptRangeRemoval(itemIds, ranges);
-}
-
-export function applyTranscriptRangeRemoval(
-	itemIds: string[],
-	rangesByMediaId: Record<string, SourceRange[]>
-): RangeRemovalResult {
-	return removeTranscriptRangesFromItems(itemIds, rangesByMediaId);
 }
 
 export function applyTranscriptTargetRangeRemoval(

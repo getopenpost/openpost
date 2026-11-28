@@ -14,7 +14,6 @@ import {
 } from './preview-audio-effects';
 
 export const PREVIEW_AUDIO_GAIN_RAMP_SECONDS = 0.008;
-const PREVIEW_AUDIO_EQ_RAMP_SECONDS = 0.012;
 
 interface PreviewClipAudioEqStageNodes {
 	band1BypassNode: GainNode;
@@ -581,25 +580,6 @@ export function rampPreviewClipGain(
 	gainParam.linearRampToValueAtTime(safeGain, startAt + rampSeconds);
 }
 
-export function setPreviewClipGain(graph: PreviewClipAudioGraph, targetGain: number): void {
-	graph.outputGainNode.gain.value = Math.max(0, targetGain);
-}
-
-export function rampPreviewClipEq(
-	graph: PreviewClipAudioGraph,
-	targetStages: ReadonlyArray<ResolvedAudioEqSettings> | undefined,
-	startAt: number = graph.context.currentTime,
-	rampSeconds: number = PREVIEW_AUDIO_EQ_RAMP_SECONDS
-): void {
-	const targetCount = targetStages?.length ?? 0;
-	const iterCount = Math.max(graph.eqStageNodes.length, targetCount);
-	for (let i = 0; i < iterCount; i++) {
-		const targetStage = targetStages?.[i] ?? DEFAULT_AUDIO_EQ_SETTINGS;
-		const stageNodes = ensurePreviewClipEqStage(graph, i, targetStage);
-		applyStageParams(stageNodes, targetStage, graph.context.sampleRate, startAt, rampSeconds);
-	}
-}
-
 export function setPreviewClipEq(
 	graph: PreviewClipAudioGraph,
 	targetStages: ReadonlyArray<ResolvedAudioEqSettings> | undefined
@@ -633,11 +613,4 @@ export function setPreviewAudioEffects(
 	}
 	graph.resolvedEffects = next;
 	reconnectPreviewClipAudioGraph(graph);
-}
-
-export function rampPreviewAudioEffects(
-	graph: PreviewClipAudioGraph,
-	effects: AudioEffect[] | undefined
-): void {
-	setPreviewAudioEffects(graph, effects);
 }

@@ -99,17 +99,6 @@ function sourceStillMatches(
 	);
 }
 
-export async function transcribeClip(
-	item: TimelineItem,
-	file: File,
-	options: TranscribeOptions = {}
-): Promise<TranscriptWord[]> {
-	const sourceWindow = transcriptionSourceWindow(item);
-	const sourceStartSeconds = options.sourceStartSeconds ?? sourceWindow.sourceStartSeconds;
-	const sourceEndSeconds = options.sourceEndSeconds ?? sourceWindow.sourceEndSeconds;
-	return transcribeSource(file, { ...options, sourceStartSeconds, sourceEndSeconds });
-}
-
 /** Transcribe an explicit source window without requiring a timeline item. */
 export async function transcribeSource(
 	file: File,

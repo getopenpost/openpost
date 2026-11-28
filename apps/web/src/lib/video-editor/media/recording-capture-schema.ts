@@ -33,14 +33,6 @@ const systemAudioSchema = z.object({
 	status: recordingSystemAudioStatusSchema
 });
 
-export const recordingCaptureMetadataSchema: z.ZodType<RecordingCaptureMetadata> = z.object({
-	version: z.literal(1),
-	kind: z.enum(['screen', 'camera', 'microphone']),
-	capturedAt: z.string(),
-	cursor: cursorSchema.optional(),
-	systemAudio: systemAudioSchema.optional()
-});
-
 export function normalizeRecordingCaptureMetadata(
 	// oxlint-disable-next-line anti-slop/no-unknown-parameters -- I/O boundary parser for persisted JSON, validated via zod safeParse
 	value: unknown

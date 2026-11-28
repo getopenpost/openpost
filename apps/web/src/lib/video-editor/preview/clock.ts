@@ -36,13 +36,6 @@ class PerformanceTimeSource implements ClockTimeSource {
 	}
 }
 
-export class AudioContextTimeSource implements ClockTimeSource {
-	constructor(private readonly context: AudioContext) {}
-	now(): number {
-		return this.context.currentTime;
-	}
-}
-
 export interface ClockOptions {
 	fps: number;
 	timeSource?: ClockTimeSource;

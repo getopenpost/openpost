@@ -70,29 +70,6 @@ export interface EmbeddedSubtitleScanOptions {
 	signal?: AbortSignal;
 }
 
-export function extractMatroskaTextSubtitleTracks(buffer: ArrayBuffer): EmbeddedSubtitleTrack[] {
-	const bytes = new Uint8Array(buffer);
-	const segment = findElement(bytes, 0, bytes.length, IDS.SEGMENT);
-	if (!segment) return [];
-
-	let timestampScale = 1_000_000;
-	const tracks = new Map<number, EmbeddedSubtitleTrack>();
-	forEachElement(bytes, segment.dataStart, segment.dataEnd, (element) => {
-		if (element.id === IDS.INFO) {
-			timestampScale = parseTimestampScale(bytes, element) ?? timestampScale;
-			return;
-		}
-		if (element.id === IDS.TRACKS) {
-			addTrackInfos(tracks, parseSubtitleTrackInfos(bytes, element));
-			return;
-		}
-		if (element.id === IDS.CLUSTER && tracks.size > 0) {
-			extractClusterCues(bytes, element, tracks, timestampScale);
-		}
-	});
-	return finalizeTracks(tracks);
-}
-
 /** Scan without loading the whole source into memory, including files over 2 GB. */
 export async function extractMatroskaTextSubtitleTracksFromBlob(
 	blob: Blob,
@@ -386,21 +363,6 @@ function stripAssDialoguePrefix(text: string): string {
 
 function ticksToSeconds(ticks: number, timestampScale: number): number {
 	return (ticks * timestampScale) / 1_000_000_000;
-}
-
-function findElement(
-	bytes: Uint8Array,
-	start: number,
-	end: number,
-	targetId: number
-): ElementHeader | null {
-	let found: ElementHeader | null = null;
-	forEachElement(bytes, start, end, (element) => {
-		if (element.id !== targetId) return true;
-		found = element;
-		return false;
-	});
-	return found;
 }
 
 function forEachElement(

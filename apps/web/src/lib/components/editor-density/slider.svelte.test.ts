@@ -102,6 +102,19 @@ describe('editor Slider', () => {
 		expect(gesture.oncommit).toHaveBeenCalledOnce();
 	});
 
+	it('keeps its own keys from editor shortcuts but lets Undo through', async () => {
+		const { element } = await renderSlider();
+		const reached: string[] = [];
+		const listen = (event: KeyboardEvent) => reached.push(event.key);
+		window.addEventListener('keydown', listen);
+		element.focus();
+
+		await userEvent.keyboard('{ArrowRight}{Control>}z{/Control}');
+		window.removeEventListener('keydown', listen);
+
+		expect(reached).toEqual(['Control', 'z']);
+	});
+
 	it('follows the reading direction in right-to-left layouts', async () => {
 		const host = document.createElement('div');
 		host.dir = 'rtl';

@@ -380,7 +380,7 @@
 
 <div
 	bind:this={root}
-	class={`relative h-44 w-full touch-none overflow-hidden rounded-md border border-white/10 bg-[oklch(0.18_0.01_50)] select-none ${disabled ? 'opacity-60' : 'cursor-move'}`}
+	class={`relative h-44 w-full touch-none overflow-hidden rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-graph-bg)] select-none ${disabled ? 'opacity-60' : 'cursor-move'}`}
 	data-eq-curve-root
 	data-editor-protected="audio-eq-curve"
 	role="group"
@@ -389,13 +389,14 @@
 	onpointerup={finishDrag}
 	onpointercancel={cancelDrag}
 >
-	<span class="pointer-events-none absolute end-2 top-2 text-xs text-white/60"
+	<span
+		class="pointer-events-none absolute end-2 top-2 text-xs text-[var(--video-editor-ruler-text)]"
 		>{m.video_editor_audio_eq_gain()}</span
 	>
 	<svg
 		viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
 		preserveAspectRatio="none"
-		class="h-full w-full text-white"
+		class="h-full w-full text-[var(--video-editor-text)]"
 		role="img"
 		aria-label={m.video_editor_audio_eq_response()}
 	>
@@ -424,7 +425,7 @@
 		<path
 			d={responsePath}
 			fill="none"
-			stroke="oklch(0.72 0.14 45)"
+			style="stroke: var(--video-editor-curve)"
 			stroke-width="2"
 			vector-effect="non-scaling-stroke"
 		/>
@@ -432,13 +433,13 @@
 
 	{#each GRID_LEVELS_DB as level (level)}
 		<span
-			class="pointer-events-none absolute start-1.5 -translate-y-1/2 text-xs leading-none text-white/60 tabular-nums"
+			class="pointer-events-none absolute start-1.5 -translate-y-1/2 text-xs leading-none text-[var(--video-editor-ruler-text)] tabular-nums"
 			style={`top: ${(displayDbToY(level) / HEIGHT) * 100}%`}>{level}</span
 		>
 	{/each}
 	{#each LABEL_FREQUENCIES_HZ as frequencyHz (frequencyHz)}
 		<span
-			class="pointer-events-none absolute bottom-1 -translate-x-1/2 text-xs leading-none text-white/60 tabular-nums"
+			class="pointer-events-none absolute bottom-1 -translate-x-1/2 text-xs leading-none text-[var(--video-editor-ruler-text)] tabular-nums"
 			style={`left: ${(frequencyToX(frequencyHz) / WIDTH) * 100}%`}
 			>{formatFrequency(frequencyHz)}</span
 		>
@@ -449,7 +450,7 @@
 			<button
 				type="button"
 				data-eq-band={handle.id}
-				class={`absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-black/60 bg-[oklch(0.72_0.14_45)] text-xs font-semibold text-black shadow-sm after:absolute after:-inset-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-[oklch(0.78_0.14_45)] ${drag?.handleId === handle.id ? 'scale-110 bg-white' : ''}`}
+				class={`absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-keyframe)] text-xs font-semibold text-[var(--video-editor-accent-text)] shadow-sm after:absolute after:-inset-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-accent-strong)] ${drag?.handleId === handle.id ? 'scale-110 bg-[var(--video-editor-keyframe-selected)]' : ''}`}
 				style={`left: ${(frequencyToX(frequency(handle)) / WIDTH) * 100}%; top: ${((handle.kind === 'gain' ? gainToY(gain(handle)) : displayDbToY(NEUTRAL_GAIN_DB)) / HEIGHT) * 100}%`}
 				aria-label={`${handle.label} ${m.video_editor_audio_eq_response()}`}
 				title={`${handle.label}: ${gain(handle) >= 0 ? '+' : ''}${gain(handle).toFixed(1)} dB @ ${formatFrequency(frequency(handle))} Hz`}
@@ -461,7 +462,9 @@
 			</button>
 		{/each}
 	{:else}
-		<div class="pointer-events-none absolute inset-x-0 top-2 text-center text-xs text-white/45">
+		<div
+			class="pointer-events-none absolute inset-x-0 top-2 text-center text-xs text-[var(--video-editor-ruler-text)]"
+		>
 			{m.video_editor_property_mixed()}
 		</div>
 	{/if}

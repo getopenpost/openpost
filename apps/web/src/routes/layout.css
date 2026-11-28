@@ -69,6 +69,94 @@
 	--video-editor-warning-text: var(--warning-foreground);
 }
 
+/*
+ * Video Editor protected roles. Timeline lanes, keyframes, value graphs,
+ * easing curves, clips and scopes read these instead of literal colors so
+ * every editor surface follows the light and dark scheme. They derive from
+ * the protected editor tokens (`--editor-*`, `--timeline-*`), which the theme
+ * runtime sets per scheme on the theme scope, so portalled popovers resolve
+ * them too. Only hue roles that the protected palette does not carry (clip
+ * types, scope channels) need explicit light and dark values below.
+ */
+:root,
+.video-editor-theme,
+.editor-protected-surface {
+	/* Lanes and grids. */
+	--video-editor-lane: var(--timeline-track);
+	--video-editor-lane-alt: color-mix(in oklch, var(--timeline-track) 70%, var(--editor-panel));
+	--video-editor-grid: color-mix(in oklch, var(--editor-border) 55%, transparent);
+	--video-editor-grid-strong: var(--editor-border);
+	--video-editor-ruler-text: var(--editor-muted);
+
+	/* One accent for keys, selection, playhead and active curves. */
+	--video-editor-accent: var(--editor-focus);
+	--video-editor-accent-strong: color-mix(in oklch, var(--editor-focus) 62%, var(--editor-text));
+	--video-editor-accent-soft: color-mix(in oklch, var(--editor-focus) 18%, transparent);
+	--video-editor-accent-faint: color-mix(in oklch, var(--editor-focus) 8%, transparent);
+	--video-editor-accent-text: var(--editor-canvas);
+	--video-editor-playhead: var(--timeline-playhead);
+	--video-editor-range-fill: color-mix(in oklch, var(--editor-focus) 14%, transparent);
+	--video-editor-range-border: color-mix(in oklch, var(--editor-focus) 80%, var(--editor-text));
+
+	/* Keyframes and graphs. */
+	--video-editor-keyframe: var(--editor-focus);
+	--video-editor-keyframe-selected: var(--video-editor-accent-strong);
+	--video-editor-keyframe-outline: var(--editor-canvas);
+	--video-editor-keyframe-idle: color-mix(in oklch, var(--editor-muted) 75%, var(--editor-canvas));
+	--video-editor-graph-bg: var(--editor-canvas);
+	--video-editor-graph-surface: var(--editor-panel);
+	--video-editor-curve: var(--editor-focus);
+	--video-editor-curve-muted: color-mix(in oklch, var(--editor-muted) 55%, transparent);
+	--video-editor-handle: var(--editor-text);
+
+	/* Floating labels and tooltips drawn over the canvas or timeline. */
+	--video-editor-overlay: color-mix(in oklch, var(--editor-panel) 94%, transparent);
+	--video-editor-overlay-border: var(--editor-border);
+	--video-editor-overlay-text: var(--editor-text);
+	--video-editor-overlay-muted: var(--editor-muted);
+
+	--video-editor-waveform: var(--timeline-waveform);
+}
+
+/* Hue roles the protected palette does not carry. */
+:root {
+	/* Clips per item type and their label. */
+	--video-editor-clip-video: oklch(0.74 0.06 250);
+	--video-editor-clip-audio: oklch(0.72 0.06 300);
+	--video-editor-clip-image: oklch(0.78 0.05 250);
+	--video-editor-clip-text: oklch(0.8 0.03 290);
+	--video-editor-clip-subtitle: oklch(0.8 0.03 290);
+	--video-editor-clip-shape: oklch(0.78 0.1 45);
+	--video-editor-clip-adjustment: oklch(0.76 0.08 45);
+	--video-editor-clip-composition: oklch(0.72 0.07 255);
+	--video-editor-clip-label: oklch(0.2 0.01 50);
+	--video-editor-record: oklch(0.58 0.21 27);
+
+	/* Scopes are measuring instruments: additive traces read on a dark field
+	   in both schemes, as in grading suites. */
+	--video-editor-scope-bg: oklch(0.12 0.004 55);
+	--video-editor-scope-grid: oklch(0.72 0.01 60 / 0.2);
+	--video-editor-scope-label: oklch(0.82 0.01 60 / 0.7);
+	--video-editor-scope-trace: oklch(0.86 0.01 70 / 0.82);
+	--video-editor-scope-red: oklch(0.68 0.19 22);
+	--video-editor-scope-green: oklch(0.82 0.17 150);
+	--video-editor-scope-blue: oklch(0.66 0.17 262);
+	--video-editor-scope-skin: oklch(0.82 0.14 80 / 0.8);
+}
+
+.dark {
+	--video-editor-clip-video: oklch(0.4 0.04 250);
+	--video-editor-clip-audio: oklch(0.35 0.03 300);
+	--video-editor-clip-image: oklch(0.45 0.05 250);
+	--video-editor-clip-text: oklch(0.55 0.02 290);
+	--video-editor-clip-subtitle: oklch(0.55 0.02 290);
+	--video-editor-clip-shape: oklch(0.5 0.12 45);
+	--video-editor-clip-adjustment: oklch(0.48 0.09 45);
+	--video-editor-clip-composition: oklch(0.42 0.07 255);
+	--video-editor-clip-label: oklch(0.96 0.004 85);
+	--video-editor-record: oklch(0.66 0.21 27);
+}
+
 :is(.editor-protected-surface, [data-editor-protected]) {
 	scrollbar-color: var(--editor-border) var(--editor-canvas);
 }

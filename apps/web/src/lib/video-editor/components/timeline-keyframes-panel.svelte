@@ -481,7 +481,7 @@
 					{#if selectedCustomPresetName}
 						<button
 							type="button"
-							class="h-7 rounded px-2 text-[oklch(0.72_0.1_28)] hover:bg-[oklch(0.3_0.08_28_/_0.22)] [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+							class="h-7 rounded px-2 text-[var(--video-editor-danger)] hover:bg-[color-mix(in_oklch,var(--video-editor-danger)_22%,transparent)] [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
 							onclick={deleteCustomPreset}>{m.video_editor_keyframe_preset_delete()}</button
 						>
 					{/if}

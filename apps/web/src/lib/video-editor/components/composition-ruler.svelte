@@ -149,13 +149,13 @@
 		top: 0;
 		bottom: 0;
 		width: 2px;
-		background: oklch(0.66 0.14 45);
+		background: var(--video-editor-playhead);
 		pointer-events: none;
 	}
 	.ruler-playhead.ghost {
-		background: oklch(0.66 0.14 45 / 0.45);
+		background: color-mix(in oklch, var(--video-editor-playhead) 45%, transparent);
 		width: 1px;
-		border-left: 1px dashed oklch(0.66 0.14 45);
+		border-left: 1px dashed var(--video-editor-playhead);
 	}
 	.active-region-dim {
 		position: absolute;

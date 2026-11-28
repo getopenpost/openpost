@@ -29,17 +29,17 @@
 	function bucketColor(item: TimelineItem): string {
 		switch (item.type) {
 			case 'audio':
-				return 'border-[oklch(0.62_0.12_145)] bg-[oklch(0.48_0.1_145_/_0.72)]';
+				return 'border-[var(--video-editor-clip-audio)] bg-[color-mix(in_oklch,var(--video-editor-clip-audio)_72%,transparent)]';
 			case 'text':
 			case 'subtitle':
-				return 'border-[oklch(0.76_0.12_85)] bg-[oklch(0.55_0.11_85_/_0.7)]';
+				return 'border-[var(--video-editor-clip-text)] bg-[color-mix(in_oklch,var(--video-editor-clip-text)_70%,transparent)]';
 			case 'image':
 			case 'shape':
-				return 'border-[oklch(0.7_0.12_300)] bg-[oklch(0.5_0.1_300_/_0.7)]';
+				return 'border-[var(--video-editor-clip-image)] bg-[color-mix(in_oklch,var(--video-editor-clip-image)_70%,transparent)]';
 			case 'adjustment':
-				return 'border-violet-400/70 bg-violet-950/70';
+				return 'border-[var(--video-editor-clip-adjustment)] bg-[color-mix(in_oklch,var(--video-editor-clip-adjustment)_70%,transparent)]';
 			default:
-				return 'border-[oklch(0.7_0.13_45)] bg-[oklch(0.48_0.11_45_/_0.72)]';
+				return 'border-[var(--video-editor-clip-video)] bg-[color-mix(in_oklch,var(--video-editor-clip-video)_72%,transparent)]';
 		}
 	}
 
@@ -69,7 +69,7 @@
 			)} {locked
 				? 'cursor-not-allowed opacity-55'
 				: 'cursor-pointer hover:brightness-125'} {selected
-				? 'ring-1 ring-[oklch(0.82_0.15_65)]'
+				? 'ring-1 ring-[var(--video-editor-accent-strong)]'
 				: ''}"
 			style="left:{timelineX(bucket.from)}px;width:{Math.max(
 				1,

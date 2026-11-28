@@ -1105,28 +1105,28 @@
 
 <div
 	bind:this={host}
-	class="graph-host border-t border-[oklch(0.25_0.015_55)] bg-[oklch(0.13_0.008_55)]"
+	class="graph-host border-t border-[var(--video-editor-border)] bg-[var(--video-editor-canvas)]"
 	data-keyframe-value-graph
 	data-graph-start-frame={viewport.startFrame}
 	data-graph-end-frame={viewport.endFrame}
 >
 	<div
-		class="flex h-8 flex-nowrap items-center gap-1 overflow-x-auto border-b border-[oklch(0.22_0.01_50)] px-2"
+		class="flex h-8 flex-nowrap items-center gap-1 overflow-x-auto border-b border-[var(--video-editor-border)] px-2"
 	>
 		<span
-			class="me-auto min-w-0 flex-1 truncate text-[10px] font-medium text-[oklch(0.72_0.02_55)] capitalize"
+			class="me-auto min-w-0 flex-1 truncate text-[10px] font-medium text-[var(--video-editor-muted)] capitalize"
 		>
 			{m.video_editor_keyframe_graph_title({ property: propertyLabel })}
 		</span>
-		<span class="hidden shrink-0 font-mono text-[9px] text-[oklch(0.62_0.015_55)] sm:inline">
+		<span class="hidden shrink-0 font-mono text-[9px] text-[var(--video-editor-muted)] sm:inline">
 			{m.video_editor_keyframe_graph_selected({ count: selectedIds.size })}
 		</span>
-		<span class="shrink-0 font-mono text-[9px] text-[oklch(0.62_0.015_55)] sm:hidden"
+		<span class="shrink-0 font-mono text-[9px] text-[var(--video-editor-muted)] sm:hidden"
 			>{selectedIds.size}</span
 		>
 		{#if !_snapEnabled}
 			<span
-				class="rounded bg-[oklch(0.66_0.14_45/0.15)] px-1.5 py-0.5 text-[9px] text-[oklch(0.78_0.15_45)]"
+				class="rounded bg-[var(--video-editor-accent-soft)] px-1.5 py-0.5 text-[9px] text-[var(--video-editor-accent-strong)]"
 				>{m.video_editor_keyframe_graph_snap_off()}</span
 			>
 		{/if}
@@ -1173,7 +1173,7 @@
 					role="application"
 					aria-label={m.video_editor_keyframe_graph_aria({ property: propertyLabel })}
 					tabindex="0"
-					class="focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[oklch(0.66_0.14_45)]"
+					class="focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--video-editor-accent)]"
 					onkeydown={onKeyDown}
 					onwheel={onWheel}
 					oncontextmenucapture={prepareContextMenu}
@@ -1192,7 +1192,7 @@
 						onpointercancel={onPointerCancel}
 						onlostpointercapture={onPointerCaptureLost}
 					>
-						<rect {width} height={HEIGHT} fill="oklch(0.125 0.008 55)" />
+						<rect {width} height={HEIGHT} style="fill: var(--video-editor-graph-bg)" />
 						<g aria-hidden="true" class="pointer-events-none">
 							<defs>
 								<pattern
@@ -1203,7 +1203,7 @@
 								>
 									<path
 										d="M -1 1 L 1 -1 M 0 6 L 6 0 M 5 7 L 7 5"
-										stroke="oklch(0.66 0.14 45 / 0.35)"
+										style="stroke: color-mix(in oklch, var(--video-editor-accent) 35%, transparent)"
 									/>
 								</pattern>
 							</defs>
@@ -1213,14 +1213,14 @@
 									x2={tick.x}
 									y1={dimensions.top}
 									y2={dimensions.top + dimensions.height}
-									stroke="oklch(0.25 0.012 55)"
+									style="stroke: var(--video-editor-grid)"
 									stroke-width="1"
 								/>
 								<text
 									x={tick.x}
 									y={HEIGHT - 8}
 									text-anchor="middle"
-									fill="oklch(0.58 0.014 55)"
+									style="fill: var(--video-editor-ruler-text)"
 									font-size="9"
 									font-family="monospace">{tick.frame}</text
 								>
@@ -1231,14 +1231,14 @@
 									x2={dimensions.left + dimensions.width}
 									y1={tick.y}
 									y2={tick.y}
-									stroke="oklch(0.25 0.012 55)"
+									style="stroke: var(--video-editor-grid)"
 									stroke-width="1"
 								/>
 								<text
 									x={dimensions.left - 5}
 									y={tick.y + 3}
 									text-anchor="end"
-									fill="oklch(0.58 0.014 55)"
+									style="fill: var(--video-editor-ruler-text)"
 									font-size="9"
 									font-family="monospace">{formatValue(tick.value)}</text
 								>
@@ -1268,7 +1268,7 @@
 								x2={gx}
 								y1={dimensions.top}
 								y2={dimensions.top + dimensions.height}
-								stroke="oklch(0.78 0.15 45)"
+								style="stroke: var(--video-editor-accent-strong)"
 								stroke-width="1"
 								stroke-dasharray="4 3"
 								opacity="0.9"
@@ -1277,7 +1277,7 @@
 							<text
 								x={gx + 4}
 								y={dimensions.top + 10}
-								fill="oklch(0.78 0.15 45)"
+								style="fill: var(--video-editor-accent-strong)"
 								font-size="8"
 								font-family="monospace"
 							>
@@ -1289,7 +1289,7 @@
 								x={dimensions.left + dimensions.width - 4}
 								y={dimensions.top + 10}
 								text-anchor="end"
-								fill="oklch(0.72 0.12 250)"
+								style="fill: var(--video-editor-text)"
 								font-size="8"
 								font-family="monospace"
 								data-constraint-axis={lockedAxis}
@@ -1306,7 +1306,7 @@
 								x2={dimensions.left + dimensions.width}
 								y1={gy}
 								y2={gy}
-								stroke="oklch(0.78 0.15 45)"
+								style="stroke: var(--video-editor-accent-strong)"
 								stroke-width="1"
 								stroke-dasharray="4 3"
 								opacity="0.9"
@@ -1315,7 +1315,7 @@
 							<text
 								x={dimensions.left + 4}
 								y={gy - 4}
-								fill="oklch(0.78 0.15 45)"
+								style="fill: var(--video-editor-accent-strong)"
 								font-size="8"
 								font-family="monospace"
 							>
@@ -1329,7 +1329,7 @@
 								x2={points[0].x}
 								y1={points[0].y}
 								y2={points[0].y}
-								stroke="oklch(0.66 0.14 45 / 0.45)"
+								style="stroke: color-mix(in oklch, var(--video-editor-accent) 45%, transparent)"
 								stroke-dasharray="4 4"
 							/>
 						{/if}
@@ -1340,9 +1340,9 @@
 									data-keyframe-curve
 									d={curvePath(point.keyframe, next.keyframe, viewport)}
 									fill="none"
-									stroke={selectedIds.has(point.id) || selectedIds.has(next.id)
-										? 'oklch(0.78 0.15 45)'
-										: 'oklch(0.66 0.14 45)'}
+									style:stroke={selectedIds.has(point.id) || selectedIds.has(next.id)
+										? 'var(--video-editor-accent-strong)'
+										: 'var(--video-editor-curve)'}
 									stroke-width={selectedIds.has(point.id) || selectedIds.has(next.id) ? 2.5 : 1.5}
 									stroke-linecap="round"
 									stroke-linejoin="round"
@@ -1357,7 +1357,7 @@
 								x2={dimensions.left + dimensions.width}
 								y1={last.y}
 								y2={last.y}
-								stroke="oklch(0.66 0.14 45 / 0.45)"
+								style="stroke: color-mix(in oklch, var(--video-editor-accent) 45%, transparent)"
 								stroke-dasharray="4 4"
 							/>
 						{/if}
@@ -1375,7 +1375,7 @@
 								aria-label={m.video_editor_keyframe_graph_segment_easing({
 									frame: span.start.frame
 								})}
-								class="cursor-pointer outline-none focus-visible:[filter:drop-shadow(0_0_2px_oklch(0.85_0.15_45))]"
+								class="cursor-pointer outline-none focus-visible:[filter:drop-shadow(0_0_2px_var(--video-editor-accent-strong))]"
 								onpointerdown={(event) => {
 									event.stopPropagation();
 									toggleSegmentMenu(span.start);
@@ -1403,10 +1403,12 @@
 										width="44"
 										height="12"
 										rx="6"
-										fill={isMenuOpen ? 'oklch(0.66 0.14 45)' : 'oklch(0.22 0.01 50)'}
-										stroke={isMenuOpen || isSelected
-											? 'oklch(0.85 0.15 45)'
-											: 'oklch(0.45 0.02 55)'}
+										style:fill={isMenuOpen
+											? 'var(--video-editor-accent)'
+											: 'var(--video-editor-control)'}
+										style:stroke={isMenuOpen || isSelected
+											? 'var(--video-editor-accent-strong)'
+											: 'var(--video-editor-keyframe-idle)'}
 										stroke-width="1.5"
 										class="pointer-events-none"
 									/>
@@ -1414,7 +1416,9 @@
 										x={span.midX}
 										y={span.midY + 2.5}
 										text-anchor="middle"
-										fill={isMenuOpen ? 'white' : 'oklch(0.88 0.02 55)'}
+										style:fill={isMenuOpen
+											? 'var(--video-editor-accent-text)'
+											: 'var(--video-editor-text)'}
 										font-size="6.5"
 										font-weight="600"
 										class="pointer-events-none select-none">{label.slice(0, 9)}</text
@@ -1431,8 +1435,20 @@
 								{@const outY = point.y + bezier.y1 * (next.y - point.y)}
 								{@const inX = point.x + bezier.x2 * (next.x - point.x)}
 								{@const inY = point.y + bezier.y2 * (next.y - point.y)}
-								<line x1={point.x} y1={point.y} x2={outX} y2={outY} stroke="oklch(0.75 0.02 55)" />
-								<line x1={next.x} y1={next.y} x2={inX} y2={inY} stroke="oklch(0.75 0.02 55)" />
+								<line
+									x1={point.x}
+									y1={point.y}
+									x2={outX}
+									y2={outY}
+									style="stroke: var(--video-editor-handle)"
+								/>
+								<line
+									x1={next.x}
+									y1={next.y}
+									x2={inX}
+									y2={inY}
+									style="stroke: var(--video-editor-handle)"
+								/>
 								<!-- Pointer-only drag handle: easing stays keyboard-adjustable through the segment button and preset menu, so this exposes role="img" instead of the keyboard-operable slider role. -->
 								<circle
 									role="img"
@@ -1449,7 +1465,7 @@
 									cx={outX}
 									cy={outY}
 									r="4"
-									fill="oklch(0.82 0.02 55)"
+									style="fill: var(--video-editor-handle)"
 									class="pointer-events-none"
 								/>
 								<circle
@@ -1467,7 +1483,7 @@
 									cx={inX}
 									cy={inY}
 									r="4"
-									fill="oklch(0.82 0.02 55)"
+									style="fill: var(--video-editor-handle)"
 									class="pointer-events-none"
 								/>
 							{/if}
@@ -1498,14 +1514,16 @@
 										cy={point.y}
 										r="9"
 										fill="none"
-										stroke="oklch(0.76 0.14 45 / 0.5)"
+										style="stroke: color-mix(in oklch, var(--video-editor-accent-strong) 50%, transparent)"
 										stroke-width="2"
 									/>
 								{/if}
 								<path
 									d={`M ${point.x} ${point.y - 5} L ${point.x + 5} ${point.y} L ${point.x} ${point.y + 5} L ${point.x - 5} ${point.y} Z`}
-									fill={selectedIds.has(point.id) ? 'oklch(0.76 0.14 45)' : 'oklch(0.82 0.02 55)'}
-									stroke="oklch(0.12 0.01 55)"
+									style:fill={selectedIds.has(point.id)
+										? 'var(--video-editor-keyframe-selected)'
+										: 'var(--video-editor-keyframe-idle)'}
+									style:stroke="var(--video-editor-keyframe-outline)"
 									stroke-width="1.5"
 									class="pointer-events-none"
 								/>
@@ -1520,7 +1538,7 @@
 							x2={playheadX}
 							y1="0"
 							y2={dimensions.top + dimensions.height}
-							stroke="oklch(0.66 0.14 45)"
+							style="stroke: var(--video-editor-playhead)"
 							stroke-width="1"
 							class="cursor-ew-resize"
 							onpointerdown={(event) => {
@@ -1534,8 +1552,7 @@
 								y={marquee.y}
 								width={marquee.width}
 								height={marquee.height}
-								fill="oklch(0.66 0.14 45 / 0.12)"
-								stroke="oklch(0.76 0.14 45)"
+								style="fill: var(--video-editor-range-fill); stroke: var(--video-editor-accent-strong)"
 								stroke-dasharray="3 2"
 								class="pointer-events-none"
 							/>

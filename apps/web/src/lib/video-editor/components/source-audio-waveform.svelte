@@ -220,7 +220,7 @@
 
 <div
 	bind:this={root}
-	class="focus-visible:outline-inset relative h-full w-full cursor-crosshair touch-none overflow-hidden bg-[#121316] select-none focus-visible:outline-2 focus-visible:outline-[oklch(0.66_0.14_45)]"
+	class="focus-visible:outline-inset relative h-full w-full cursor-crosshair touch-none overflow-hidden bg-[var(--video-editor-canvas)] select-none focus-visible:outline-2 focus-visible:outline-[oklch(0.66_0.14_45)]"
 	data-testid="source-audio-waveform"
 	role="slider"
 	tabindex="0"

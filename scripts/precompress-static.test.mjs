@@ -14,6 +14,7 @@ test("precompresses only eligible package-local text assets", async (t) => {
   await Promise.all([
     writeFile(path.join(directory, "app.js"), source),
     writeFile(path.join(directory, "catalog.json"), source),
+    writeFile(path.join(directory, "runtime.mjs"), source),
     writeFile(path.join(directory, "small.css"), "body{}\n"),
     writeFile(path.join(directory, "image.png"), source),
   ]);
@@ -21,12 +22,16 @@ test("precompresses only eligible package-local text assets", async (t) => {
 
   const result = await precompressDirectory(directory);
 
-  assert.equal(result.candidates, 2);
+  assert.equal(result.candidates, 3);
   assert.deepEqual(gunzipSync(await readFile(path.join(directory, "app.js.gz"))), source);
   assert.deepEqual(brotliDecompressSync(await readFile(path.join(directory, "app.js.br"))), source);
   assert.deepEqual(gunzipSync(await readFile(path.join(directory, "catalog.json.gz"))), source);
   assert.deepEqual(
     brotliDecompressSync(await readFile(path.join(directory, "catalog.json.br"))),
+    source,
+  );
+  assert.deepEqual(
+    brotliDecompressSync(await readFile(path.join(directory, "runtime.mjs.br"))),
     source,
   );
   await assert.rejects(readFile(path.join(directory, "small.css.gz")), /ENOENT/);

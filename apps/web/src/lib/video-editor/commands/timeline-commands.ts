@@ -31,6 +31,7 @@ import {
 } from '../timeline/actions/items';
 import { canTrimItemToPlayhead, trimItemToPlayhead } from '../timeline/actions/trim-playhead';
 import { canDetachAudio, detachAudio } from '../timeline/actions/detach-audio';
+import { repeatItems } from '../timeline/actions/repeat';
 import { canLinkSelection, expandSelectionWithLinkedItems } from '../timeline/utils/linked-items';
 import {
 	deleteClips,
@@ -873,6 +874,25 @@ const detachAudioCommand = defineEditorCommand({
 	}
 });
 
+const repeatClipsCommand = defineEditorCommand({
+	id: 'clip.repeat',
+	label: m.video_editor_repeat,
+	scope: 'timeline',
+	args: z.object({
+		itemIds: ids.optional(),
+		copies: z.number().int().min(1).max(100),
+		gapSeconds: z.number().min(0).max(3600),
+		endSeconds: z.number().min(0).optional()
+	}),
+	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	run: (ctx, args) => {
+		const added = repeatItems({ ...args, itemIds: args.itemIds ?? editorSelection.ids });
+		if (!added) return commandFailure('occupied', m.video_editor_repeat_blocked());
+		updateSelection(ctx, () => editorSelection.selectItems(added, added.at(-1)));
+		return { ok: true, changed: true, added };
+	}
+});
+
 export const duplicateClipsCommand = defineEditorCommand({
 	id: 'clip.duplicate',
 	label: m.video_editor_composition_timeline_duplicate,
@@ -982,6 +1002,7 @@ export const timelineCommands = [
 	moveClipCommand,
 	trimClipCommand,
 	duplicateClipsCommand,
+	repeatClipsCommand,
 	trimToPlayheadCommand,
 	joinClipsCommand,
 	linkClipsCommand,

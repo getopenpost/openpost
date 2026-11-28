@@ -19,6 +19,7 @@ import {
 	splitItemsAtFrame,
 	updateItemProperties
 } from './items';
+import { setAnimatedProperties } from './keyframes';
 import { trimItemToFrame } from './trim-playhead';
 
 export type TimelineActionResult<T extends object, C extends string> =
@@ -197,6 +198,8 @@ export function setClipSpeed(input: {
 		: { ok: false, code: 'rejected' };
 }
 
+const TRANSFORM_FIELDS = ['x', 'y', 'width', 'height', 'rotation', 'opacity'] as const;
+
 export interface ItemTransformPatch {
 	x?: number;
 	y?: number;
@@ -206,9 +209,13 @@ export interface ItemTransformPatch {
 	opacity?: number;
 }
 
-/** Sets static transform fields of a visual item. */
+/**
+ * Sets transform fields of a visual item at a timeline frame. A keyed
+ * property receives a key there instead of a static value its animation hides.
+ */
 export function transformItem(input: {
 	itemId: string;
+	frame: number;
 	transform: ItemTransformPatch;
 }): TimelineActionResult<
 	{ changed: string[] },
@@ -219,10 +226,13 @@ export function transformItem(input: {
 	const item = checked.targets[0]!;
 	if (item.type === 'audio') return { ok: false, code: 'no-visual' };
 	if (item.transformParent) return { ok: false, code: 'parented' };
-	const fields = Object.entries(input.transform).filter(([, value]) => value !== undefined);
-	if (fields.length === 0) return { ok: false, code: 'empty' };
-	const transform = { ...item.transform, ...Object.fromEntries(fields) };
-	return updateItemProperties(input.itemId, { transform })
+	const values: Partial<Record<keyof ItemTransformPatch, number>> = {};
+	for (const key of TRANSFORM_FIELDS) {
+		const value = input.transform[key];
+		if (value !== undefined) values[key] = value;
+	}
+	if (Object.keys(values).length === 0) return { ok: false, code: 'empty' };
+	return setAnimatedProperties(input.itemId, input.frame, values, () => false)
 		? { ok: true, changed: [input.itemId] }
 		: { ok: false, code: 'rejected' };
 }

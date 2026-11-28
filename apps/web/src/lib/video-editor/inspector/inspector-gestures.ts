@@ -37,8 +37,11 @@ export function animatedPropertyGesture(
 		write: (value) => {
 			const frame = timelineStore.currentFrame;
 			for (const item of targets.items()) {
-				updateAnimatedPropertiesLive(item.id, frame, values(value, item), (property) =>
-					autoKeyframeStore.isEnabled(item.id, property)
+				updateAnimatedPropertiesLive(
+					item.id,
+					frame,
+					values(value, item),
+					() => autoKeyframeStore.recording
 				);
 			}
 		},

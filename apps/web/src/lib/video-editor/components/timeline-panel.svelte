@@ -79,12 +79,11 @@
 	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
 	import { emitEditorSound } from '$lib/video-editor/sounds/editor-sounds';
 	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
+	import { keyframeSheet } from '$lib/video-editor/timeline/stores/keyframe-sheet-store.svelte';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { defineEditorCommand } from '$lib/video-editor/commands/types';
 	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
-	import { type KeyframeEditorMode } from '$lib/video-editor/timeline/keyframe-shortcuts';
 	import { FILMSTRIP_OVERSCAN_PX, TimelineMediaTiles } from './timeline-media-tiles.svelte';
 	import { TimelineMarkerControls } from './timeline-markers.svelte';
 	import { TimelineAudioVolume } from './timeline-audio-volume.svelte';
@@ -107,7 +106,6 @@
 	} from '$lib/video-editor/timeline/track-resize';
 	import { Input } from '$lib/components/ui/input';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import AppSelect from '$lib/components/app-select.svelte';
 	import { keyframeClearOptions } from '$lib/video-editor/timeline/actions/keyframes';
 	import type { KeyframeClearProperty } from '$lib/video-editor/timeline/actions/keyframes';
 	import type {
@@ -317,13 +315,7 @@
 	let clearKeyframesDialogOpen = $state(false);
 	let mixerOpen = $state(false);
 	let mixerHeight = $state(editorSettings.audioMixerHeight);
-	let keyframesOpen = $state(false);
-	let keyframesPanel = $state<{
-		addKeyframeAtPlayhead: (property: KeyframeProperty) => void;
-		fitActiveKeyframeView: () => void;
-		setPendingKeyframeProperty: (value: string) => void;
-		setKeyframeEditorMode: (value: string) => void;
-	}>();
+	let panelHeight = $state(0);
 	let lastTimelinePointerScreenX: number | null = null;
 	let queuedTimelineZoom: { level: number; scrollLeft: number } | null = null;
 	let timelineZoomAnimationFrame: number | null = null;
@@ -3030,13 +3022,6 @@
 		}
 	}
 
-	let pendingKeyframeProperty = $state<KeyframeProperty>('opacity');
-	let keyframeEditorMode = $state<KeyframeEditorMode>('dopesheet');
-	let selectedKeyframe = $state<{
-		property: KeyframeProperty;
-		frame: number;
-	} | null>(null);
-
 	const selectedItem = $derived(
 		editorSelection.itemId ? timelineStore.itemById.get(editorSelection.itemId) : undefined
 	);
@@ -3195,32 +3180,10 @@
 			? visiblePathVertexProperties(getAnimatablePropertiesForItem(selectedItem), {
 					itemKeyframes: selectedItem.keyframes,
 					selectedVertexIndices: pathVertexSelection?.indices,
-					showAllVertices: pathVertexSelection?.showAll,
-					alwaysInclude: selectedKeyframe?.property
+					showAllVertices: pathVertexSelection?.showAll
 				})
 			: []
 	);
-	$effect(() => {
-		if (availableKeyframeProperties.includes(pendingKeyframeProperty)) return;
-		const property = availableKeyframeProperties.includes('opacity')
-			? 'opacity'
-			: availableKeyframeProperties[0];
-		if (property) pendingKeyframeProperty = property;
-	});
-	const hasPendingKeyframeProperty = $derived(
-		availableKeyframeProperties.includes(pendingKeyframeProperty)
-	);
-	const keyframePropertyOptions = $derived(
-		availableKeyframeProperties.map((property) => ({
-			value: property,
-			label: keyframeLabel(property)
-		}))
-	);
-	const keyframeViewOptions = $derived([
-		{ value: 'dopesheet', label: m.video_editor_keyframe_view_dopesheet() },
-		{ value: 'graph', label: m.video_editor_keyframe_view_graph() },
-		{ value: 'split', label: m.video_editor_keyframe_view_split() }
-	]);
 
 	onMount(() =>
 		editorCommands.register([placementCommand], {
@@ -3254,13 +3217,6 @@
 		return () => observer.disconnect();
 	});
 
-	function keyframeLabel(property: KeyframeProperty): string {
-		return (
-			(selectedItem && effectPropertyLabel(selectedItem, property)) ??
-			(selectedItem ? editorPropertyLabel(selectedItem, property) : property)
-		);
-	}
-
 	function clearKeyframePropertyLabel(item: TimelineItem, property: KeyframeClearProperty): string {
 		if (property === 'position') return m.video_editor_expression_position();
 		if (property === 'scale') return m.video_editor_expression_scale();
@@ -3275,77 +3231,22 @@
 	}
 </script>
 
-<div class="flex size-full min-h-0 flex-col">
+<div class="flex size-full min-h-0 flex-col" bind:clientHeight={panelHeight}>
 	<TimelineToolbar
 		{zoom}
 		hint={keyboardMoveHint ?? toolbarHint}
 		{selectedTrackIds}
 		{mixerOpen}
-		keyframesOpen={keyframesOpen && selectedItem !== undefined}
+		keyframesOpen={keyframeSheet.open && selectedItem !== undefined}
 		keyframesDisabledReason={selectedItem ? null : m.video_editor_command_reason_select_clip()}
 		onzoomslider={changeTimelineZoomFromSlider}
 		onfit={zoomToFit}
 		ontogglemixer={toggleMixer}
-		ontogglekeyframes={() => (keyframesOpen = !keyframesOpen)}
+		ontogglekeyframes={() => void editorCommands.invoke('keyframes.toggleEditor')}
 		onaddmarker={() => markers.addMarkerAtPlayhead()}
 		onselectmarker={(marker) => markers.selectMarker(marker)}
 		{onedit}
 	/>
-	{#if keyframesOpen && selectedItem}
-		<div
-			class="flex h-8 shrink-0 items-center gap-1.5 border-b border-[var(--video-editor-border)] px-2"
-			role="group"
-			aria-label={m.video_editor_keyframes()}
-		>
-			<AppSelect
-				class="h-7 w-40 text-xs"
-				value={pendingKeyframeProperty}
-				disabled={!hasPendingKeyframeProperty}
-				options={keyframePropertyOptions}
-				ariaLabel={m.video_editor_keyframe_property()}
-				onValueChange={(value) => keyframesPanel?.setPendingKeyframeProperty(value)}
-			/>
-			<button
-				type="button"
-				class="flex h-7 items-center gap-1 rounded px-1.5 text-xs hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-40 [@media(pointer:coarse)]:min-h-11"
-				disabled={!hasPendingKeyframeProperty}
-				onclick={() => keyframesPanel?.addKeyframeAtPlayhead(pendingKeyframeProperty)}
-				><ProtectedIcon icon="editor-keyframe" class="size-2.5 fill-current" />
-				{m.video_editor_keyframe_add()}</button
-			>
-			<button
-				type="button"
-				class="h-7 rounded px-1.5 text-xs font-semibold text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] disabled:cursor-not-allowed disabled:opacity-40 aria-pressed:bg-[var(--video-editor-primary)] aria-pressed:text-[var(--video-editor-primary-text)] [@media(pointer:coarse)]:min-h-11"
-				aria-pressed={autoKeyframeStore.isEnabled(selectedItem.id, pendingKeyframeProperty)}
-				disabled={!hasPendingKeyframeProperty}
-				aria-label={m.video_editor_property_auto_key({
-					property: keyframeLabel(pendingKeyframeProperty)
-				})}
-				title={m.video_editor_property_auto_key({
-					property: keyframeLabel(pendingKeyframeProperty)
-				})}
-				onclick={() =>
-					selectedItem && autoKeyframeStore.toggle(selectedItem.id, pendingKeyframeProperty)}
-				>A</button
-			>
-			<button
-				type="button"
-				class="h-7 rounded px-1.5 text-xs hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-40 [@media(pointer:coarse)]:min-h-11"
-				disabled={clearableKeyframeCount === 0}
-				title={m.video_editor_clear_keyframes_toolbar_hint()}
-				onclick={openClearKeyframesDialog}
-			>
-				{m.video_editor_clear_keyframes_toolbar()}
-			</button>
-			<AppSelect
-				class="ms-auto h-7 w-28 text-xs"
-				value={keyframeEditorMode}
-				options={keyframeViewOptions}
-				ariaLabel={m.video_editor_keyframe_view()}
-				onValueChange={(value) => keyframesPanel?.setKeyframeEditorMode(value)}
-			/>
-		</div>
-	{/if}
 	<DestructiveConfirmDialog
 		bind:open={deleteGroupDialogOpen}
 		title={m.video_editor_track_group_delete_title()}
@@ -3930,29 +3831,6 @@
 								</div>
 							{/each}
 
-							<!-- Keyframe dopesheet for the selected clip -->
-							{#if selectedItem && keyframesOpen}
-								{#await import('./timeline-keyframes-panel.svelte') then { default: TimelineKeyframesPanel }}
-									<TimelineKeyframesPanel
-										bind:this={keyframesPanel}
-										{selectedItem}
-										{keyframesOpen}
-										bind:selectedKeyframe
-										bind:keyframeEditorMode
-										bind:pendingKeyframeProperty
-										{availableKeyframeProperties}
-										{keyframeLabel}
-										{pxPerFrame}
-										{timelineWidth}
-										{timelineX}
-										{scrollContainer}
-										trackHeaderWidth={TRACK_HEADER_WIDTH}
-										{setCurrentFrame}
-										{onedit}
-									/>
-								{/await}
-							{/if}
-
 							{#if activeSnapTarget}
 								<div
 									class="pointer-events-none absolute top-0 bottom-0 z-40 w-px bg-[var(--video-editor-accent-strong)]"
@@ -4196,6 +4074,22 @@
 		onscroll={scrollTimelineFromNavigator}
 		onzoom={zoomTimelineFromNavigator}
 	/>
+	{#if keyframeSheet.open && selectedItem}
+		{#await import('./timeline-keyframe-sheet.svelte') then { default: TimelineKeyframeSheet }}
+			<TimelineKeyframeSheet
+				item={selectedItem}
+				properties={availableKeyframeProperties}
+				headerWidth={TRACK_HEADER_WIDTH}
+				{timelineX}
+				scrollLeft={timelineViewport.scrollLeft}
+				{pxPerFrame}
+				viewportWidth={timelineViewport.width}
+				maxHeight={Math.max(160, panelHeight - 140)}
+				{setCurrentFrame}
+				{onedit}
+			/>
+		{/await}
+	{/if}
 </div>
 
 <style>

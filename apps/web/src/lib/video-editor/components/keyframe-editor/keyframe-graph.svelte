@@ -31,30 +31,31 @@
 		type GraphViewport,
 		type MarqueeMode
 	} from '$lib/video-editor/timeline/keyframe-editor';
-	import { Button } from '$lib/components/ui/button';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import { keyframeSelectionStore } from '$lib/video-editor/timeline/stores/keyframe-selection-store.svelte';
-	import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions-store.svelte';
-	import { calculateTransitionPortions } from '$lib/video-editor/timeline/transition-planner';
 	import { m } from '$lib/paraglide/messages';
 	import {
 		effectPropertyLabel,
 		isColorEffectKeyframeProperty
 	} from '$lib/video-editor/effects/effect-keyframes';
 	import { keyframeValueToHexColor } from '$lib/video-editor/timeline/color-keyframes';
-	import KeyframeEasingEditor, { type SegmentEasingUpdate } from './keyframe-easing-editor.svelte';
+	import { namedEasingBezier } from '$lib/video-editor/timeline/easing';
+	import { easingLabel as easingName } from './easing-labels';
 	import { editorDeleteModeForEvent, eventMatchesShortcut } from '@openpost/editor-shared/settings';
 	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { buildKeyframePastePlan } from '$lib/video-editor/timeline/keyframe-dopesheet';
-	import KeyframeContextMenuContent from './keyframe-context-menu-content.svelte';
+	import { keyframeBlockedRanges } from '$lib/video-editor/timeline/actions/keyframes';
+	import KeyframeContextMenuContent from '../keyframe-context-menu-content.svelte';
 	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
 	let {
 		item,
 		property,
 		currentFrame,
 		onscrub,
+		label,
 		onselect = () => {},
+		onsegment,
 		onedit,
 		fitRequest = 0
 	}: {
@@ -62,13 +63,18 @@
 		property: KeyframeProperty;
 		currentFrame: number;
 		onscrub: (absoluteFrame: number) => void;
+		/** Property label from the editor's rows. */
+		label: string;
 		onselect?: (keyframe: EditorKeyframe | null) => void;
+		/** Opens the shared easing picker for the segment starting at `keyframe`. */
+		onsegment: (keyframe: EditorKeyframe, anchor: Element) => void;
 		onedit: () => void;
 		fitRequest?: number;
 	} = $props();
 
-	const HEIGHT = 230;
 	const DRAG_THRESHOLD = 3;
+	/** Half width of the easing label pill on each segment. */
+	const PILL_HALF = 34;
 	const SNAP_THRESHOLD = 8;
 	const HANDLE_HIT_RADIUS = 14;
 	const KEYFRAME_HIT_RADIUS = 9;
@@ -76,30 +82,26 @@
 	let host = $state<HTMLDivElement | null>(null);
 	let svg = $state<SVGSVGElement | null>(null);
 	let width = $state(640);
-	let viewport = $state<GraphViewport>({
+	let height = $state(230);
+	let viewport = $state.raw<GraphViewport>({
 		width: 640,
-		height: HEIGHT,
+		height: 230,
 		startFrame: 0,
 		endFrame: 1,
 		minValue: 0,
 		maxValue: 1
 	});
 	const selectedIds = $derived(keyframeSelectionStore.forItem(item.id));
-	let previewValues = $state<Record<string, { frame: number; value: number }> | null>(null);
-	let previewBezierConfigs = $state<Record<string, BezierControlPoints> | null>(null);
+	let previewValues = $state.raw<Record<string, { frame: number; value: number }> | null>(null);
+	let previewBezierConfigs = $state.raw<Record<string, BezierControlPoints> | null>(null);
 	// Axis locked by Shift during a keyframe drag (FreeCut `setConstraintAxis` parity:
 	// the lock applies silently in math; this only drives the visual indicator).
 	let lockedAxis = $state<'frame' | 'value' | null>(null);
-	$effect(() => {
-		if (drag === null) lockedAxis = null;
-	});
-	let snapGuides = $state<{ frame: number | null; value: number | null }>({
+	let snapGuides = $state.raw<{ frame: number | null; value: number | null }>({
 		frame: null,
 		value: null
 	});
-	let marquee = $state<{ x: number; y: number; width: number; height: number } | null>(null);
-	let segmentMenu = $state<{ leftFrame: number } | null>(null);
-	let menuPreviewConfig = $state<EasingConfig | null>(null);
+	let marquee = $state.raw<{ x: number; y: number; width: number; height: number } | null>(null);
 	let resetKey = '';
 	let handledFitRequest = $state(0);
 
@@ -141,7 +143,8 @@
 			initialLength: number;
 		} | null;
 	};
-	let drag = $state<KeyframeDrag | MarqueeDrag | HandleDrag | null>(null);
+	// Gesture bookkeeping is plain data; only previews are reactive.
+	let drag: KeyframeDrag | MarqueeDrag | HandleDrag | null = null;
 
 	const keyframes = $derived(editorKeyframes(item, property));
 	const displayKeyframes = $derived(
@@ -155,10 +158,6 @@
 			if (bezierPreview !== undefined) {
 				next.easing = 'cubic-bezier';
 				next.easingConfig = { type: 'cubic-bezier', bezier: bezierPreview };
-			}
-			if (segmentMenu?.leftFrame === keyframe.frame && menuPreviewConfig) {
-				next.easing = menuPreviewConfig.type;
-				next.easingConfig = menuPreviewConfig;
 			}
 			return next;
 		})
@@ -198,24 +197,8 @@
 	);
 	const range = $derived(editorPropertyValueRange(item, property));
 	const colorProperty = $derived(isColorEffectKeyframeProperty(property));
-	const propertyLabel = $derived(
-		effectPropertyLabel(item, property) ?? editorPropertyLabel(item, property)
-	);
-	const blockedRanges = $derived.by(() =>
-		transitionsStore.list.flatMap((transition) => {
-			const { leftPortion, rightPortion } = calculateTransitionPortions(
-				transition.durationInFrames,
-				transition.alignment
-			);
-			if (transition.fromItemId === item.id && leftPortion > 0) {
-				return [{ start: item.durationInFrames - leftPortion, end: item.durationInFrames }];
-			}
-			if (transition.toItemId === item.id && rightPortion > 0) {
-				return [{ start: 0, end: rightPortion }];
-			}
-			return [];
-		})
-	);
+	const propertyLabel = $derived(label);
+	const blockedRanges = $derived(keyframeBlockedRanges(item));
 	const segmentSpans = $derived.by(() => {
 		if (sortedDisplay.length < 2) return [];
 		return sortedDisplay.slice(0, -1).map((start, index) => {
@@ -236,19 +219,18 @@
 			const isSelected =
 				selectedIds.has(keyframeIdentity(span.start)) ||
 				selectedIds.has(keyframeIdentity(span.end));
-			const isMenuOpen = segmentMenu?.leftFrame === span.start.frame;
-			if (count >= 8 && !isMenuOpen) return false;
-			if (isSelected || isMenuOpen) {
-				if (span.width <= 30) return false;
-				lastRight = span.midX + 22 + 4;
+			if (count >= 8) return false;
+			if (isSelected) {
+				if (span.width <= 40) return false;
+				lastRight = span.midX + PILL_HALF + 4;
 				count++;
 				return true;
 			}
-			if (span.width < 36) return false;
-			if (sortedDisplay.length > 8 && span.width < 60) return false;
-			const left = span.midX - 22;
+			if (span.width < PILL_HALF * 2 + 8) return false;
+			if (sortedDisplay.length > 8 && span.width < 72) return false;
+			const left = span.midX - PILL_HALF;
 			if (left < lastRight) return false;
-			lastRight = span.midX + 22 + 4;
+			lastRight = span.midX + PILL_HALF + 4;
 			count++;
 			return true;
 		});
@@ -265,10 +247,12 @@
 			// write when the width actually changed, coalesced into one frame.
 			graphFrame = requestAnimationFrame(() => {
 				graphFrame = 0;
-				const nextWidth = Math.max(320, Math.round(entry?.contentRect.width ?? 640));
-				if (nextWidth === width) return;
+				const nextWidth = Math.max(240, Math.round(entry?.contentRect.width ?? 640));
+				const nextHeight = Math.max(120, Math.round(entry?.contentRect.height ?? 230));
+				if (nextWidth === width && nextHeight === height) return;
 				width = nextWidth;
-				viewport = { ...viewport, width: nextWidth };
+				height = nextHeight;
+				viewport = { ...viewport, width: nextWidth, height: nextHeight };
 			});
 		});
 		observer.observe(host);
@@ -285,9 +269,7 @@
 		setSelection([]);
 		previewValues = null;
 		previewBezierConfigs = null;
-		menuPreviewConfig = null;
 		snapGuides = { frame: null, value: null };
-		segmentMenu = null;
 		fitToContent();
 	});
 
@@ -306,13 +288,14 @@
 
 	onDestroy(() => {
 		drag = null;
+		lockedAxis = null;
 	});
 
 	function fitToContent(): void {
 		const valueRange = graphValueRange(property, editorKeyframes(item, property));
 		viewport = {
 			width,
-			height: HEIGHT,
+			height: height,
 			startFrame: 0,
 			endFrame: Math.max(1, item.durationInFrames - 1),
 			minValue: valueRange.min,
@@ -540,7 +523,7 @@
 
 		let snappedFrame: number | null = null;
 		let snappedValue: number | null = null;
-		const snapEnabled = _snapEnabled && !event.ctrlKey && !event.metaKey;
+		const snapEnabled = timelineStore.snapEnabled && !event.ctrlKey && !event.metaKey;
 		if (snapEnabled) {
 			const frameThreshold = (SNAP_THRESHOLD / dimensions.width) * dimensions.frameRange;
 			const valueThreshold = (SNAP_THRESHOLD / dimensions.height) * dimensions.valueRange;
@@ -734,19 +717,9 @@
 				easing: 'cubic-bezier' as const,
 				easingConfig: { type: 'cubic-bezier' as const, bezier }
 			}));
-			const changed =
-				updates.length > 1
-					? setKeyframeEasings(item.id, updates)
-					: updates[0]
-						? setKeyframeEasing(
-								item.id,
-								property,
-								updates[0].frame,
-								'cubic-bezier',
-								updates[0].easingConfig
-							)
-						: false;
+			const changed = updates.length > 0 && setKeyframeEasings(item.id, updates);
 			drag = null;
+			lockedAxis = null;
 			previewBezierConfigs = null;
 			if (svg?.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
 			snapGuides = { frame: null, value: null };
@@ -776,6 +749,7 @@
 			onselect(null);
 		}
 		drag = null;
+		lockedAxis = null;
 		previewValues = null;
 		previewBezierConfigs = null;
 		if (svg?.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
@@ -786,6 +760,7 @@
 	function onPointerCancel(event: PointerEvent): void {
 		if (!drag || drag.pointerId !== event.pointerId) return;
 		drag = null;
+		lockedAxis = null;
 		previewValues = null;
 		previewBezierConfigs = null;
 		snapGuides = { frame: null, value: null };
@@ -796,6 +771,7 @@
 	function onPointerCaptureLost(event: PointerEvent): void {
 		if (!drag || drag.pointerId !== event.pointerId) return;
 		drag = null;
+		lockedAxis = null;
 		previewValues = null;
 		previewBezierConfigs = null;
 		snapGuides = { frame: null, value: null };
@@ -843,22 +819,16 @@
 		// Escape first cancels active gestures
 		if (eventMatchesShortcut(event, bindings.GRAPH_CLEAR_SELECTION)) {
 			const hadDrag = drag !== null;
-			const hadPreview =
-				previewValues !== null || previewBezierConfigs !== null || menuPreviewConfig !== null;
-			const hadMenu = segmentMenu !== null;
-			if (hadDrag || hadPreview || hadMenu) {
+			const hadPreview = previewValues !== null || previewBezierConfigs !== null;
+			if (hadDrag || hadPreview) {
 				event.preventDefault();
 				drag = null;
+				lockedAxis = null;
 				previewValues = null;
 				previewBezierConfigs = null;
-				menuPreviewConfig = null;
 				snapGuides = { frame: null, value: null };
 				marquee = null;
-				if (hadDrag || hadPreview) return;
-				if (hadMenu) {
-					closeSegmentMenu();
-					return;
-				}
+				return;
 			}
 		}
 		// Select all graph keyframes
@@ -931,61 +901,8 @@
 	function easingBezier(keyframe: EditorKeyframe): BezierControlPoints | null {
 		const preview = previewBezierConfigs?.[String(keyframe.frame)];
 		if (preview) return preview;
-		if (keyframe.easingConfig?.type === 'cubic-bezier') {
-			return keyframe.easingConfig.bezier ?? null;
-		}
-		switch (keyframe.easing) {
-			case 'ease-in':
-				return { x1: 0.42, y1: 0, x2: 1, y2: 1 };
-			case 'ease-out':
-				return { x1: 0, y1: 0, x2: 0.58, y2: 1 };
-			case 'ease-in-out':
-				return { x1: 0.42, y1: 0, x2: 0.58, y2: 1 };
-			default:
-				return null;
-		}
-	}
-
-	function easingLabel(keyframe: EditorKeyframe): string {
-		switch (keyframe.easing) {
-			case 'hold':
-				return m.video_editor_keyframe_easing_hold();
-			case 'ease-in':
-				return m.video_editor_keyframe_easing_in();
-			case 'ease-out':
-				return m.video_editor_keyframe_easing_out();
-			case 'ease-in-out':
-				return m.video_editor_keyframe_easing_in_out();
-			case 'cubic-bezier':
-				return m.video_editor_keyframe_easing_bezier();
-			case 'spring':
-				return m.video_editor_keyframe_easing_spring();
-			default:
-				return m.video_editor_keyframe_easing_linear();
-		}
-	}
-	function bezierPresetLocalizedLabel(value: string): string {
-		switch (value) {
-			// fallow-ignore-next-line code-duplication
-			case 'soft':
-				return m.video_editor_keyframe_bezier_soft();
-			case 'overshoot':
-				return m.video_editor_keyframe_bezier_overshoot();
-			case 'snap':
-				return m.video_editor_keyframe_bezier_snap();
-			case 'out-cubic':
-				return m.video_editor_keyframe_bezier_out_cubic();
-			case 'out-quart':
-				return m.video_editor_keyframe_bezier_out_quart();
-			case 'out-quint':
-				return m.video_editor_keyframe_bezier_out_quint();
-			case 'out-expo':
-				return m.video_editor_keyframe_bezier_out_expo();
-			case 'out-circ':
-				return m.video_editor_keyframe_bezier_out_circ();
-			default:
-				return value;
-		}
+		if (keyframe.easing === 'cubic-bezier') return keyframe.easingConfig?.bezier ?? null;
+		return namedEasingBezier(keyframe.easing);
 	}
 
 	function startHandleDrag(
@@ -1065,103 +982,19 @@
 		onscrub(item.from + Math.max(0, Math.min(item.durationInFrames - 1, frame)));
 	}
 
-	function closeSegmentMenu(): void {
-		segmentMenu = null;
-		menuPreviewConfig = null;
-	}
-
-	function toggleSegmentMenu(keyframe: EditorKeyframe): void {
-		if (segmentMenu?.leftFrame === keyframe.frame) {
-			closeSegmentMenu();
-			return;
-		}
-		segmentMenu = { leftFrame: keyframe.frame };
-		menuPreviewConfig = null;
-	}
-
-	function applySegmentEasing(updates: SegmentEasingUpdate[]): void {
-		const changed =
-			updates.length > 1
-				? setKeyframeEasings(item.id, updates)
-				: updates[0]
-					? setKeyframeEasing(
-							item.id,
-							updates[0].property,
-							updates[0].frame,
-							updates[0].easing,
-							updates[0].easingConfig
-						)
-					: false;
-		if (changed) onedit();
-	}
-
 	function formatValue(value: number): string {
 		if (colorProperty) return keyframeValueToHexColor(value);
 		return `${value.toFixed(range.decimals)}${range.unit}`;
 	}
-
-	const _snapEnabled = $derived(timelineStore.snapEnabled);
 </script>
 
 <div
 	bind:this={host}
-	class="graph-host border-t border-[var(--video-editor-border)] bg-[var(--video-editor-canvas)]"
+	class="graph-host"
 	data-keyframe-value-graph
 	data-graph-start-frame={viewport.startFrame}
 	data-graph-end-frame={viewport.endFrame}
 >
-	<div
-		class="flex h-8 flex-nowrap items-center gap-1 overflow-x-auto border-b border-[var(--video-editor-border)] px-2"
-	>
-		<span
-			class="me-auto min-w-0 flex-1 truncate text-[10px] font-medium text-[var(--video-editor-muted)] capitalize"
-		>
-			{m.video_editor_keyframe_graph_title({ property: propertyLabel })}
-		</span>
-		<span class="hidden shrink-0 font-mono text-[9px] text-[var(--video-editor-muted)] sm:inline">
-			{m.video_editor_keyframe_graph_selected({ count: selectedIds.size })}
-		</span>
-		<span class="shrink-0 font-mono text-[9px] text-[var(--video-editor-muted)] sm:hidden"
-			>{selectedIds.size}</span
-		>
-		{#if !_snapEnabled}
-			<span
-				class="rounded bg-[var(--video-editor-accent-soft)] px-1.5 py-0.5 text-[9px] text-[var(--video-editor-accent-strong)]"
-				>{m.video_editor_keyframe_graph_snap_off()}</span
-			>
-		{/if}
-		<Button
-			variant="ghost"
-			size="icon"
-			class="size-6 shrink-0 rounded"
-			aria-label={m.video_editor_zoom_out()}
-			title={m.video_editor_zoom_out()}
-			onclick={() => zoom(1.25)}
-		>
-			<ThemeIcon role="remove" class="size-3" />
-		</Button>
-		<Button
-			variant="ghost"
-			size="icon"
-			class="size-6 shrink-0 rounded"
-			aria-label={m.video_editor_zoom_in()}
-			title={m.video_editor_zoom_in()}
-			onclick={() => zoom(0.8)}
-		>
-			<ThemeIcon role="add" class="size-3" />
-		</Button>
-		<Button
-			variant="ghost"
-			size="icon"
-			class="size-6 shrink-0 rounded"
-			aria-label={m.video_editor_keyframe_graph_fit()}
-			title={m.video_editor_keyframe_graph_fit()}
-			onclick={fitToContent}
-		>
-			<ProtectedIcon icon="editor-focus" class="size-3" />
-		</Button>
-	</div>
-
 	<ContextMenu.Root>
 		<ContextMenu.Trigger>
 			{#snippet child({ props })}
@@ -1182,8 +1015,8 @@
 					<svg
 						bind:this={svg}
 						class="block w-full touch-none select-none"
-						style="height:{HEIGHT}px"
-						viewBox="0 0 {width} {HEIGHT}"
+						style="height:{height}px"
+						viewBox="0 0 {width} {height}"
 						role="group"
 						aria-label={m.video_editor_keyframe_graph_canvas()}
 						onpointerdown={startMarquee}
@@ -1192,7 +1025,7 @@
 						onpointercancel={onPointerCancel}
 						onlostpointercapture={onPointerCaptureLost}
 					>
-						<rect {width} height={HEIGHT} style="fill: var(--video-editor-graph-bg)" />
+						<rect {width} {height} style="fill: var(--video-editor-graph-bg)" />
 						<g aria-hidden="true" class="pointer-events-none">
 							<defs>
 								<pattern
@@ -1218,10 +1051,10 @@
 								/>
 								<text
 									x={tick.x}
-									y={HEIGHT - 8}
+									y={height - 8}
 									text-anchor="middle"
 									style="fill: var(--video-editor-ruler-text)"
-									font-size="9"
+									font-size="11"
 									font-family="monospace">{tick.frame}</text
 								>
 							{/each}
@@ -1239,7 +1072,7 @@
 									y={tick.y + 3}
 									text-anchor="end"
 									style="fill: var(--video-editor-ruler-text)"
-									font-size="9"
+									font-size="11"
 									font-family="monospace">{formatValue(tick.value)}</text
 								>
 							{/each}
@@ -1278,7 +1111,7 @@
 								x={gx + 4}
 								y={dimensions.top + 10}
 								style="fill: var(--video-editor-accent-strong)"
-								font-size="8"
+								font-size="11"
 								font-family="monospace"
 							>
 								{m.video_editor_keyframe_graph_snap_frame({ frame: snapGuides.frame })}
@@ -1290,7 +1123,7 @@
 								y={dimensions.top + 10}
 								text-anchor="end"
 								style="fill: var(--video-editor-text)"
-								font-size="8"
+								font-size="11"
 								font-family="monospace"
 								data-constraint-axis={lockedAxis}
 							>
@@ -1316,7 +1149,7 @@
 								x={dimensions.left + 4}
 								y={gy - 4}
 								style="fill: var(--video-editor-accent-strong)"
-								font-size="8"
+								font-size="11"
 								font-family="monospace"
 							>
 								{m.video_editor_keyframe_graph_snap_value({ value: formatValue(snapGuides.value) })}
@@ -1363,11 +1196,10 @@
 						{/if}
 
 						{#each segmentSpans as span, index (`${span.start.frame}:${span.end.frame}:${index}`)}
-							{@const label = easingLabel(span.start)}
+							{@const label = easingName(span.start.easing)}
 							{@const isSelected =
 								selectedIds.has(keyframeIdentity(span.start)) ||
 								selectedIds.has(keyframeIdentity(span.end))}
-							{@const isMenuOpen = segmentMenu?.leftFrame === span.start.frame}
 							<g
 								data-segment-easing={span.start.frame}
 								role="button"
@@ -1378,13 +1210,13 @@
 								class="cursor-pointer outline-none focus-visible:[filter:drop-shadow(0_0_2px_var(--video-editor-accent-strong))]"
 								onpointerdown={(event) => {
 									event.stopPropagation();
-									toggleSegmentMenu(span.start);
+									onsegment(span.start, event.currentTarget);
 								}}
 								onkeydown={(event) => {
 									if (event.key === 'Enter' || event.key === ' ') {
 										event.preventDefault();
 										event.stopPropagation();
-										toggleSegmentMenu(span.start);
+										onsegment(span.start, event.currentTarget);
 									}
 								}}
 							>
@@ -1398,30 +1230,26 @@
 								/>
 								{#if visibleSegmentFrames.has(span.start.frame)}
 									<rect
-										x={span.midX - 22}
-										y={span.midY - 8}
-										width="44"
-										height="12"
-										rx="6"
-										style:fill={isMenuOpen
-											? 'var(--video-editor-accent)'
-											: 'var(--video-editor-control)'}
-										style:stroke={isMenuOpen || isSelected
+										x={span.midX - PILL_HALF}
+										y={span.midY - 9}
+										width={PILL_HALF * 2}
+										height="18"
+										rx="9"
+										style:fill="var(--video-editor-panel)"
+										style:stroke={isSelected
 											? 'var(--video-editor-accent-strong)'
-											: 'var(--video-editor-keyframe-idle)'}
-										stroke-width="1.5"
+											: 'var(--video-editor-border)'}
+										stroke-width="1"
 										class="pointer-events-none"
 									/>
 									<text
 										x={span.midX}
-										y={span.midY + 2.5}
+										y={span.midY + 4}
 										text-anchor="middle"
-										style:fill={isMenuOpen
-											? 'var(--video-editor-accent-text)'
-											: 'var(--video-editor-text)'}
-										font-size="6.5"
-										font-weight="600"
-										class="pointer-events-none select-none">{label.slice(0, 9)}</text
+										style:fill="var(--video-editor-text)"
+										font-size="11"
+										class="pointer-events-none select-none"
+										>{label.length > 11 ? `${label.slice(0, 10)}…` : label}</text
 									>
 								{/if}
 							</g>
@@ -1573,24 +1401,6 @@
 			onfit={fitToContent}
 		/>
 	</ContextMenu.Root>
-	{#if segmentMenu}
-		{@const menu = segmentMenu}
-		{@const keyframe = keyframes.find((candidate) => candidate.frame === menu.leftFrame)}
-		{@const endFrame = segmentSpans.find((span) => span.start.frame === menu.leftFrame)?.end.frame}
-		{#if keyframe && endFrame !== undefined}
-			<KeyframeEasingEditor
-				{keyframe}
-				{endFrame}
-				{property}
-				selectedFrames={[...selectedIds]
-					.map((id) => keyframes.find((candidate) => keyframeIdentity(candidate) === id)?.frame)
-					.filter((frame): frame is number => frame !== undefined)}
-				onchange={applySegmentEasing}
-				onpreview={(config) => (menuPreviewConfig = config)}
-				onclose={closeSegmentMenu}
-			/>
-		{/if}
-	{/if}
 	<p class="sr-only" aria-live="polite">
 		{m.video_editor_keyframe_graph_instructions({ count: selectedIds.size })}
 	</p>
@@ -1598,9 +1408,11 @@
 
 <style>
 	.graph-host {
-		width: min(100%, 100vw);
-		max-width: 100vw;
-		overflow-x: hidden;
+		position: relative;
+		min-height: 0;
+		flex: 1;
+		overflow: hidden;
+		background: var(--video-editor-graph-bg);
 	}
 
 	@media (pointer: coarse) {

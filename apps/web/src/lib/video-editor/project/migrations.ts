@@ -8,8 +8,9 @@ import type {
 	TimelineTrack,
 	TimelineTransition
 } from './types';
+import { migrateProjectEasings } from './easing-migration';
 
-export const CURRENT_SCHEMA_VERSION = 14;
+export const CURRENT_SCHEMA_VERSION = 15;
 
 export interface ProjectMigration {
 	version: number;
@@ -433,6 +434,14 @@ const PROJECT_MIGRATIONS: ReadonlyMap<number, ProjectMigration> = new Map([
 					}
 				};
 			}
+		}
+	],
+	[
+		15,
+		{
+			version: 15,
+			description: 'Store easing as named curves or custom curves with exact parameters',
+			migrate: migrateProjectEasings
 		}
 	]
 ]);

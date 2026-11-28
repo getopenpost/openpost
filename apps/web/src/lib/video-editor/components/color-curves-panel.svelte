@@ -18,13 +18,11 @@
 	let {
 		itemId,
 		itemIds = [],
-		onedit,
-		forceAutoKey = false
+		onedit
 	}: {
 		itemId: string | null;
 		itemIds?: string[];
 		onedit: () => void;
-		forceAutoKey?: boolean;
 	} = $props();
 	let draftSourceItemId: string | null = null;
 	let draftTargetItemIds: string[] = [];
@@ -97,7 +95,7 @@
 				EFFECT_ID,
 				timelineStore.currentFrame,
 				params,
-				(id, property) => forceAutoKey || autoKeyframeStore.isEnabled(id, property)
+				() => autoKeyframeStore.recording
 			)
 		)
 			onedit();
@@ -113,10 +111,9 @@
 		{itemIds}
 		effectId={EFFECT_ID}
 		label={m['video_editor_gpu_effect_gpu-curves']()}
-		badge="RGB"
 		{onedit}
 	/>
-	<div class="min-h-0 flex-1 overflow-auto p-2">
+	<div class="min-h-0 flex-1 overflow-hidden p-2">
 		<GpuCurvesEditor
 			compact
 			gpuEffect={{ ...displayEffect, enabled: displayEffect.enabled && targetItemIds.length > 0 }}

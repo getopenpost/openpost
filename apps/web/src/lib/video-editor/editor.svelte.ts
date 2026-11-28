@@ -222,6 +222,8 @@ class EditorSession {
 			this.restoredLeftPanel = savedView?.leftPanel;
 			timelineStore._setSnapEnabled(editorSettings.snapByDefault);
 			timelineStore._setMaxUndoHistory(editorSettings.maxUndoHistory);
+			// Loading the stored timeline is not an edit; only later changes need saving.
+			timelineStore._clearDirty();
 			this.syncTimelineClock();
 			const media =
 				this.cloudProject && this.cloudRepository

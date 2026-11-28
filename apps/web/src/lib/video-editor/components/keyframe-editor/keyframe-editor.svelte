@@ -19,6 +19,7 @@
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
 	import { Input } from '$lib/components/ui/input';
+	import { EditorSlider } from '$lib/components/editor-density';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import type {
 		EasingConfig,
@@ -656,15 +657,15 @@
 			aria-label={m.video_editor_keyframe_sheet_search()}
 		/>
 		{#if !timeScale}
-			<input
-				type="range"
+			<EditorSlider
 				class="zoom"
+				label={m.video_editor_keyframe_zoom()}
+				value={store.zoom}
 				min={KEYFRAME_ZOOM_RANGE.min}
 				max={KEYFRAME_ZOOM_RANGE.max}
-				step="0.25"
-				value={store.zoom}
-				aria-label={m.video_editor_keyframe_zoom()}
-				oninput={(event) => store.setZoom(event.currentTarget.valueAsNumber)}
+				step={0.25}
+				oninput={(zoom) => store.setZoom(zoom)}
+				oncommit={(zoom) => store.setZoom(zoom)}
 			/>
 		{/if}
 		{@render toolButton(m.video_editor_keyframe_graph_fit(), fitIcon, fit)}
@@ -937,7 +938,7 @@
 		.toolbar :global(.search) {
 			width: 6rem;
 		}
-		.zoom,
+		.toolbar :global(.zoom),
 		.title {
 			display: none;
 		}
@@ -953,10 +954,9 @@
 		font-size: 12px;
 		box-shadow: none;
 	}
-	.zoom {
+	.toolbar :global(.zoom) {
 		width: 5rem;
 		flex-shrink: 0;
-		accent-color: var(--video-editor-accent);
 	}
 	.body {
 		display: flex;

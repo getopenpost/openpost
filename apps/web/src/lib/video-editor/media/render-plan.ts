@@ -267,7 +267,6 @@ function planSequenceMixdown(
 								(beforeFrames / fps) * speed
 						)
 					: Math.max(0, (item.sourceStart ?? 0) / sourceFps - (beforeFrames / fps) * speed),
-			sourceFrameDuration: speed / fps,
 			playbackRate: variableSpeed
 				? playbackRateAtTimelineOffset(item, startFrame - item.from, fps)
 				: speed,

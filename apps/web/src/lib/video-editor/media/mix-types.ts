@@ -23,8 +23,6 @@ export interface MixEntry {
 	whenSeconds: number;
 	/** Seconds into the source media where this clip begins. */
 	sourceOffsetSeconds: number;
-	/** Maximum source-time remainder introduced by rounding a clip to timeline frames. */
-	sourceFrameDuration?: number;
 	/** Source seconds played per real second (the item's speed). */
 	playbackRate: number;
 	/** Output-relative tempo samples for a persisted variable-speed curve. */

@@ -1,4 +1,4 @@
-<!-- Type-specific, undoable clip inspector with FreeCut-compatible auto-key rules. -->
+<!-- Type-specific, undoable clip inspector with auto-key rules. -->
 <script lang="ts">
 	import { sequenceStore } from '../sequences/sequence-store.svelte';
 	import { m } from '$lib/paraglide/messages';

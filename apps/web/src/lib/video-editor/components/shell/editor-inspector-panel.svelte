@@ -94,25 +94,22 @@
 		? 'flex'
 		: 'hidden'}"
 	class:editor-panel-sheet={layout.mobileEditPane === 'tools'}
-	aria-label={m.video_editor_tools()}
+	aria-label={m.video_editor_inspector_panel()}
 >
 	{#if !layout.rightSidebarRail}
 		<PanelResizeHandle
 			edge="left"
 			value={layout.effectiveInspectorPanelWidth}
-			minimum={280}
-			maximum={layout.inspectorPanelMaximum}
-			defaultValue={320}
-			label={m.video_editor_tools()}
-			onresize={(value) => (layout.inspectorPanelWidth = value)}
-			oncommit={(value) => layout.persistPanelSize('inspectorPanelWidth', value)}
+			minimum={layout.inspectorPanelBounds.min}
+			maximum={layout.inspectorPanelBounds.max}
+			defaultValue={layout.panelDefaults.inspector}
+			label={m.video_editor_resize_inspector()}
+			onresize={(value) => layout.resizePanel('inspector', value)}
+			oncommit={(value) => layout.commitPanel('inspector', value)}
 		/>
 	{/if}
 	{#if layout.rightSidebarRail}
-		<div
-			class="hidden w-full shrink-0 flex-col items-center gap-2 py-2 lg:flex"
-			aria-label={m.video_editor_tools()}
-		>
+		<div class="hidden w-full shrink-0 flex-col items-center gap-2 py-2 lg:flex">
 			<Button
 				size="icon-sm"
 				variant="ghost"

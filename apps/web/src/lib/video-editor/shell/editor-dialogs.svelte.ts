@@ -12,6 +12,8 @@ export type SpeechCleanupMode = 'recording' | 'fillers' | 'silence';
 export type EditorDialogId =
 	| 'export'
 	| 'settings'
+	| 'shortcuts'
+	| 'projectSettings'
 	| 'history'
 	| 'recording'
 	| 'speechCleanup'
@@ -25,6 +27,8 @@ function isSpeechMedia(id: string): boolean {
 
 export class EditorDialogs {
 	settingsOpen = $state(false);
+	shortcutsOpen = $state(false);
+	projectSettingsOpen = $state(false);
 	historyOpen = $state(false);
 	recordingOpen = $state(false);
 	speechCleanupOpen = $state(false);
@@ -68,6 +72,16 @@ export class EditorDialogs {
 		this.settingsOpen = true;
 	}
 
+	openShortcuts(): void {
+		this.#load('shortcuts');
+		this.shortcutsOpen = true;
+	}
+
+	openProjectSettings(): void {
+		this.#load('projectSettings');
+		this.projectSettingsOpen = true;
+	}
+
 	openHistory(): void {
 		this.#load('history');
 		this.historyOpen = true;
@@ -99,7 +113,13 @@ export class EditorDialogs {
 
 	/** True when a modal surface should keep Escape for itself. */
 	get modalOpen(): boolean {
-		return this.settingsOpen || this.historyOpen || this.recordingOpen;
+		return (
+			this.settingsOpen ||
+			this.shortcutsOpen ||
+			this.projectSettingsOpen ||
+			this.historyOpen ||
+			this.recordingOpen
+		);
 	}
 
 	requestUnsupportedAudioDecision = (

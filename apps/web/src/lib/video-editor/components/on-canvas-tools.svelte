@@ -945,18 +945,42 @@
 		)
 			onedit();
 	}
+
+	// One tab stop for the tool strip; arrow keys move between tools (WAI-ARIA toolbar).
+	function toolbarKeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
+		const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button')];
+		const index = buttons.findIndex((button) => button === document.activeElement);
+		if (index < 0) return;
+		const next =
+			event.key === 'ArrowRight'
+				? (index + 1) % buttons.length
+				: event.key === 'ArrowLeft'
+					? (index - 1 + buttons.length) % buttons.length
+					: event.key === 'Home'
+						? 0
+						: event.key === 'End'
+							? buttons.length - 1
+							: null;
+		if (next === null) return;
+		event.preventDefault();
+		event.stopPropagation();
+		buttons[next]?.focus();
+	}
 </script>
 
 <div bind:this={root} class="pointer-events-none absolute inset-0 z-20" data-on-canvas-tools>
 	<div
 		class="pointer-events-auto absolute top-2 left-1/2 z-30 flex min-h-8 max-w-[calc(100%_-_1rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-md border border-white/15 bg-black/80 p-0.5 text-white shadow-lg backdrop-blur"
 		role="toolbar"
+		tabindex="-1"
 		aria-label={m.video_editor_canvas_tools()}
+		onkeydown={toolbarKeydown}
 		title={`${m.video_editor_resize_modifier_hint()} ${m.video_editor_rotation_modifier_hint()}`}
 	>
 		<button
 			type="button"
 			class:active={activeTool === 'transform'}
+			tabindex={activeTool === 'transform' ? 0 : -1}
 			class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 			aria-label={m.video_editor_canvas_tool_transform()}
 			title={m.video_editor_canvas_tool_transform()}
@@ -967,6 +991,7 @@
 			<button
 				type="button"
 				class:active={activeTool === 'crop'}
+				tabindex={activeTool === 'crop' ? 0 : -1}
 				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_crop()}
 				title={m.video_editor_canvas_tool_crop()}
@@ -976,6 +1001,7 @@
 		<button
 			type="button"
 			class:active={activeTool === 'anchor'}
+			tabindex={activeTool === 'anchor' ? 0 : -1}
 			class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 			aria-label={m.video_editor_canvas_tool_anchor()}
 			title={m.video_editor_canvas_tool_anchor()}
@@ -985,6 +1011,7 @@
 			<button
 				type="button"
 				class:active={activeTool === 'text'}
+				tabindex={activeTool === 'text' ? 0 : -1}
 				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_text()}
 				title={m.video_editor_canvas_tool_text()}
@@ -995,6 +1022,7 @@
 			<button
 				type="button"
 				class:active={activeTool === 'motion'}
+				tabindex={activeTool === 'motion' ? 0 : -1}
 				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_motion()}
 				title={m.video_editor_canvas_tool_motion()}
@@ -1006,6 +1034,7 @@
 			<button
 				type="button"
 				class:active={activeTool === 'mask'}
+				tabindex={activeTool === 'mask' ? 0 : -1}
 				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_mask()}
 				title={m.video_editor_canvas_tool_mask()}
@@ -1015,6 +1044,7 @@
 			<button
 				type="button"
 				class:active={activeTool === 'path'}
+				tabindex={activeTool === 'path' ? 0 : -1}
 				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_path()}
 				title={m.video_editor_canvas_tool_path()}
@@ -1025,6 +1055,7 @@
 			<button
 				type="button"
 				class:active={activeTool === 'corner-pin'}
+				tabindex={activeTool === 'corner-pin' ? 0 : -1}
 				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.76_0.13_220)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_corner_pin()}
 				title={m.video_editor_canvas_tool_corner_pin()}
@@ -1224,6 +1255,7 @@
 						type="button"
 						class="absolute z-10 flex size-[22px] items-center justify-center rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-white [@media(pointer:coarse)]:size-8"
 						style={transformHandleStyle(handle)}
+						tabindex="-1"
 						aria-label={transformHandleLabel(handle)}
 						data-transform-handle={handle}
 						onpointerdown={(event) => startTransform(event, 'resize', handle)}
@@ -1244,6 +1276,7 @@
 					type="button"
 					class="absolute left-1/2 z-10 flex size-[22px] -translate-1/2 cursor-crosshair items-center justify-center rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-white [@media(pointer:coarse)]:size-8"
 					style:top="-22px"
+					tabindex="-1"
 					aria-label={m.video_editor_rotate_selected()}
 					data-transform-handle="rotate"
 					onpointerdown={(event) => startTransform(event, 'rotate')}

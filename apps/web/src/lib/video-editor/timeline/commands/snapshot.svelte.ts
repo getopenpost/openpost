@@ -17,9 +17,8 @@ import { sequenceStore } from '../../sequences/sequence-store.svelte';
 import type { SequenceRegistrySnapshot } from '../../sequences/sequence-store.svelte';
 
 export function captureSnapshot(): TimelineSnapshot {
-	// Deep-copy items/tracks: the store mutates item objects in place during
-	// edits (e.g. _splitItem shrinks the left piece), which would otherwise
-	// corrupt captured snapshots sharing those references.
+	// Deep-copy items/tracks: snapshot consumers (export, agent previews) edit
+	// their copies, which must never reach the store's immutable items.
 	return {
 		items: $state.snapshot(timelineStore.items),
 		tracks: $state.snapshot(timelineStore.tracks),

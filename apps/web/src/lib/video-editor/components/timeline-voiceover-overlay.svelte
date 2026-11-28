@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
 	import { voiceoverRecorder } from '$lib/video-editor/recorder/voiceover-recorder.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
 
 	let {
 		timelineX,
@@ -15,7 +15,7 @@
 	);
 	const left = $derived(timelineX(voiceoverRecorder.recordStartFrame));
 	const width = $derived(
-		Math.max(0, timelineStore.currentFrame - voiceoverRecorder.recordStartFrame) * pixelsPerFrame
+		Math.max(0, playhead.frame - voiceoverRecorder.recordStartFrame) * pixelsPerFrame
 	);
 </script>
 

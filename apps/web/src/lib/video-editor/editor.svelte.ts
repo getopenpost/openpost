@@ -2,8 +2,9 @@
  * Editor session: binds one project to the timeline store, media pool,
  * and autosave. One instance per open editor route.
  *
- * Playback uses the preview Clock; frame changes update the timeline store's
- * currentFrame so all panels stay in sync.
+ * Playback uses the preview Clock; frame changes move the playhead signals
+ * (preview/playhead.svelte.ts): a frame-rate signal for the preview and a
+ * parked frame for every other panel.
  */
 
 import { registerCloudExportProject } from './workspace-fs/export-storage';
@@ -15,6 +16,7 @@ import { cloneAnimationPreset, normalizeAnimationPresets } from './project/anima
 import { timelineStore } from './timeline/stores/timeline-store.svelte';
 import { commandHistory } from './timeline/commands/command-store.svelte';
 import { Clock } from './preview/clock';
+import { playhead } from './preview/playhead.svelte';
 import { resumeAudioMixer } from './audio/audio-mixer';
 import { mediaPool } from './media/pool.svelte';
 import { sceneBrowser } from './media/scene-search/scene-browser.svelte';
@@ -48,7 +50,7 @@ interface ReactiveTransportState {
 const logger = createLogger('EditorSession');
 
 class EditorSession {
-	private projectState = $state<Project | null>(null);
+	private projectState = $state.raw<Project | null>(null);
 	private unsubscribePlayhead: (() => void) | null = null;
 	loading = $state(true);
 	loadError = $state('');
@@ -89,9 +91,13 @@ class EditorSession {
 		}
 	);
 
+	// Memoised so readers get a stable object and hot paths never re-spread it.
+	private projectView = $derived(
+		this.projectState ? { ...this.projectState, metadata: sequenceStore.rootResolution } : null
+	);
+
 	get project(): Project | null {
-		if (!this.projectState) return null;
-		return { ...this.projectState, metadata: sequenceStore.rootResolution };
+		return this.projectView;
 	}
 
 	set project(project: Project | null) {
@@ -108,9 +114,12 @@ class EditorSession {
 	}
 
 	constructor() {
-		this.clock.on('framechange', (frame) => timelineStore._setCurrentFrame(frame));
+		this.clock.on('framechange', (frame) => playhead.set(frame, this.clock.isPlaying));
 		this.clock.on('play', () => (this.transport.playing = true));
-		this.clock.on('pause', () => (this.transport.playing = false));
+		this.clock.on('pause', () => {
+			playhead.park();
+			this.transport.playing = false;
+		});
 		this.clock.on('ratechange', () => (this.transport.rate = this.clock.playbackRate));
 		this.clock.on('ended', () => {
 			this.clock.setRate(1);
@@ -135,7 +144,7 @@ class EditorSession {
 	}
 
 	get fps(): number {
-		return this.project ? timelineStore.fps : 30;
+		return this.projectState ? timelineStore.fps : 30;
 	}
 
 	async load(projectId: string, cloudWorkspaceId = ''): Promise<void> {

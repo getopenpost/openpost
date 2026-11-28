@@ -7,41 +7,42 @@ import {
 	type PreviewRenderScale
 } from './adaptive-preview-quality';
 
-interface AdaptivePreviewRuntime {
-	adaptive: AdaptivePreviewQualityState;
-	lastFrame: { frame: number; atMs: number } | null;
-}
+// Samples arrive every playback frame; only the quality cap is reactive, so
+// readers update when the cap changes, not per frame.
+let adaptive: AdaptivePreviewQualityState = createAdaptivePreviewQualityState();
+let lastFrame: { frame: number; atMs: number } | null = null;
+let qualityCap = $state<PreviewRenderScale>(adaptive.qualityCap);
 
-const runtime = $state<AdaptivePreviewRuntime>({
-	adaptive: createAdaptivePreviewQualityState(),
-	lastFrame: null
-});
+function setAdaptive(next: AdaptivePreviewQualityState): void {
+	adaptive = next;
+	qualityCap = next.qualityCap;
+}
 
 export const adaptivePreviewQuality = {
 	get scale(): PreviewRenderScale {
-		return runtime.adaptive.qualityCap;
+		return qualityCap;
 	},
 	get frameTimeEmaMs(): number {
-		return runtime.adaptive.frameTimeEmaMs;
+		return adaptive.frameTimeEmaMs;
 	},
 	recordFrame(frame: number, atMs: number, fps: number, playbackRate: number): void {
-		const previous = runtime.lastFrame;
-		runtime.lastFrame = { frame, atMs };
+		const previous = lastFrame;
+		lastFrame = { frame, atMs };
 		if (!previous || previous.frame === frame || atMs <= previous.atMs) return;
 		const frameDelta = Math.max(1, Math.abs(frame - previous.frame));
 		const result = updateAdaptivePreviewQuality({
-			state: runtime.adaptive,
+			state: adaptive,
 			sampleMsPerFrame: (atMs - previous.atMs) / frameDelta,
 			frameBudgetMs: previewFrameBudgetMs(fps, playbackRate),
 			nowMs: atMs
 		});
-		runtime.adaptive = result.state;
+		setAdaptive(result.state);
 	},
 	reset(): void {
-		runtime.adaptive = createAdaptivePreviewQualityState();
-		runtime.lastFrame = null;
+		setAdaptive(createAdaptivePreviewQualityState());
+		lastFrame = null;
 	},
 	__setScaleForTesting(scale: PreviewRenderScale): void {
-		runtime.adaptive = createAdaptivePreviewQualityState(scale);
+		setAdaptive(createAdaptivePreviewQualityState(scale));
 	}
 };

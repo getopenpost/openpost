@@ -46,16 +46,32 @@
 	);
 	const selectedIds = $derived(items.map((item) => item.id));
 	const blendOptions = $derived(getBlendModeOptions());
+	// Resolve each selected item once per change (parked playhead), not once per field.
+	const resolvedById = $derived(
+		new Map(
+			items.map((item) => [
+				item.id,
+				resolveAnimatedItemLocalAt(item, timelineStore.currentFrame, {
+					fps: timelineStore.fps,
+					frameWidth: sequenceStore.activeWidth,
+					frameHeight: sequenceStore.activeHeight,
+					items: timelineStore.items
+				})
+			])
+		)
+	);
 
 	function valueFor(item: TimelineItem, property: KeyframeProperty): number {
 		const frameWidth = sequenceStore.activeWidth;
 		const frameHeight = sequenceStore.activeHeight;
-		const resolved = resolveAnimatedItemLocalAt(item, timelineStore.currentFrame, {
-			fps: timelineStore.fps,
-			frameWidth,
-			frameHeight,
-			items: timelineStore.items
-		});
+		const resolved =
+			resolvedById.get(item.id) ??
+			resolveAnimatedItemLocalAt(item, timelineStore.currentFrame, {
+				fps: timelineStore.fps,
+				frameWidth,
+				frameHeight,
+				items: timelineStore.items
+			});
 		switch (property) {
 			case 'x':
 			case 'y':

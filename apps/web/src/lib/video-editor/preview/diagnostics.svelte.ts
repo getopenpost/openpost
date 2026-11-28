@@ -41,7 +41,16 @@ const overlays = $state({
 	performance: stored.performanceOverlay ?? false,
 	clipTiming: stored.clipTimingOverlay ?? false
 });
-let frameSamples = $state(emptyPreviewFrameSampleState());
+// Samples and runtime counters change every playback frame. They live in plain
+// objects and publish to readers at most every PUBLISH_INTERVAL_MS while
+// playing (immediately otherwise), so the diagnostics UI never re-renders per frame.
+const PUBLISH_INTERVAL_MS = 500;
+let frameSamples = emptyPreviewFrameSampleState();
+let revision = $state(0);
+let publishCount = 0;
+let lastPublishAt = Number.NEGATIVE_INFINITY;
+let publishTimer: ReturnType<typeof setTimeout> | null = null;
+let cachedSnapshot: { revision: number; value: PreviewDiagnosticSnapshot } | null = null;
 
 interface PreviewRuntimeState {
 	playing: boolean;
@@ -66,7 +75,7 @@ interface PreviewRuntimeState {
 	lastFallback: string | null;
 }
 
-const runtime: PreviewRuntimeState = $state({
+const runtime: PreviewRuntimeState = {
 	playing: false,
 	targetFps: 30,
 	playbackRate: 1,
@@ -87,7 +96,25 @@ const runtime: PreviewRuntimeState = $state({
 	webgl2Ready: false,
 	webgpuTransitionsReady: false,
 	lastFallback: null
-});
+};
+
+function publishNow(): void {
+	if (publishTimer !== null) clearTimeout(publishTimer);
+	publishTimer = null;
+	lastPublishAt = performance.now();
+	revision = ++publishCount;
+}
+
+function changed(): void {
+	if (!runtime.playing) {
+		publishNow();
+		return;
+	}
+	if (publishTimer !== null) return;
+	const wait = PUBLISH_INTERVAL_MS - (performance.now() - lastPublishAt);
+	if (wait <= 0) publishNow();
+	else publishTimer = setTimeout(publishNow, wait);
+}
 
 function persist(): void {
 	if (!browser) return;
@@ -105,13 +132,17 @@ function persist(): void {
 }
 
 function snapshot(): PreviewDiagnosticSnapshot {
-	return {
+	const current = revision;
+	if (cachedSnapshot?.revision === current) return cachedSnapshot.value;
+	const value: PreviewDiagnosticSnapshot = {
 		...runtime,
 		frameTimeEmaMs: frameSamples.frameTimeEmaMs,
 		frameBudgetMs: frameSamples.frameBudgetMs,
 		samples: frameSamples.samples,
 		skippedFrames: frameSamples.skippedFrames
 	};
+	cachedSnapshot = { revision: current, value };
+	return value;
 }
 
 export const previewDiagnostics = {
@@ -138,21 +169,24 @@ export const previewDiagnostics = {
 	setPlaying(playing: boolean): void {
 		runtime.playing = playing;
 		if (!playing) {
-			frameSamples.lastFrame = null;
-			frameSamples.lastAtMs = null;
+			frameSamples = { ...frameSamples, lastFrame: null, lastAtMs: null };
+			publishNow();
 		}
 	},
 	recordFrame(frame: number, atMs: number, fps: number, playbackRate: number): void {
 		runtime.targetFps = fps;
 		runtime.playbackRate = playbackRate;
 		frameSamples = recordPreviewFrameSample(frameSamples, { frame, atMs, fps, playbackRate });
+		changed();
 	},
 	recordRender(renderTimeMs: number | null, fallback: string | null): void {
 		runtime.renderTimeMs = renderTimeMs;
 		runtime.lastFallback = fallback;
+		changed();
 	},
 	setRenderSource(source: PreviewRenderSource): void {
 		runtime.renderSource = source;
+		changed();
 	},
 	/**
 	 * Mirror a transition session into diagnostics. The session count
@@ -163,13 +197,16 @@ export const previewDiagnostics = {
 		if (active && !runtime.transitionSessionActive) runtime.transitionSessionCount += 1;
 		runtime.transitionSessionActive = active;
 		if (prepareMs > 0) runtime.transitionLastPrepareMs = prepareMs;
+		changed();
 	},
 	recordReverseWindowSkip(): void {
 		runtime.reverseWindowSkips += 1;
+		changed();
 	},
 	setGpuStatus(webgl2Ready: boolean, webgpuTransitionsReady: boolean): void {
 		runtime.webgl2Ready = webgl2Ready;
 		runtime.webgpuTransitionsReady = webgpuTransitionsReady;
+		changed();
 	},
 	updateRuntime(input: {
 		renderPath: PreviewRenderPath;
@@ -184,6 +221,7 @@ export const previewDiagnostics = {
 		webgpuTransitionsReady: boolean;
 	}): void {
 		Object.assign(runtime, input);
+		changed();
 	},
 	resetCounters(): void {
 		frameSamples = emptyPreviewFrameSampleState();
@@ -194,6 +232,7 @@ export const previewDiagnostics = {
 		runtime.transitionSessionCount = 0;
 		runtime.transitionLastPrepareMs = 0;
 		runtime.reverseWindowSkips = 0;
+		publishNow();
 	},
 	report(): string {
 		return buildPreviewDiagnosticReport(snapshot());

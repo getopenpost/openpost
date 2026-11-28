@@ -45,7 +45,7 @@
 			);
 	});
 	const selectedIds = $derived(items.map((item) => item.id));
-	let gesture = $state<TimelineSnapshot | null>(null);
+	let gesture = $state.raw<TimelineSnapshot | null>(null);
 
 	const controls: Array<{
 		property: CropKeyframeProperty;
@@ -100,13 +100,27 @@
 		);
 	}
 
+	// Resolve each selected item once per change (parked playhead), not once per field.
+	const resolvedCropById = $derived(
+		new Map(
+			items.map((item) => [
+				item.id,
+				resolveAnimatedItemLocalAt(item, timelineStore.currentFrame, {
+					fps: timelineStore.fps,
+					frameWidth: sequenceStore.activeWidth,
+					frameHeight: sequenceStore.activeHeight,
+					items: timelineStore.items
+				}).crop
+			])
+		)
+	);
+
 	function resolvedCrop(item: TimelineItem): TimelineItem['crop'] {
-		const frameWidth = sequenceStore.activeWidth;
-		const frameHeight = sequenceStore.activeHeight;
+		if (resolvedCropById.has(item.id)) return resolvedCropById.get(item.id);
 		return resolveAnimatedItemLocalAt(item, timelineStore.currentFrame, {
 			fps: timelineStore.fps,
-			frameWidth,
-			frameHeight,
+			frameWidth: sequenceStore.activeWidth,
+			frameHeight: sequenceStore.activeHeight,
 			items: timelineStore.items
 		}).crop;
 	}

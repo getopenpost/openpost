@@ -241,14 +241,14 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			projectID: connectedProjectID,
 			kind: 'video',
 			handle: (request) =>
-				handleVideoAgentRequest(
-					request,
-					(itemID) => {
+				handleVideoAgentRequest(request, {
+					revealItem: (itemID) => {
 						selectedItemId = itemID;
 						selectedItemIds = [itemID];
 					},
-					cloudStorage ? importCloudEditorProjectAsset : undefined
-				),
+					importAsset: cloudStorage ? importCloudEditorProjectAsset : undefined,
+					workspaceID
+				}),
 			onSession: (sessionID) => (agentSessionID = sessionID),
 			onStatus: (status) => (agentConnectionStatus = status)
 		});

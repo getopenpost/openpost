@@ -689,6 +689,11 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
   });
   expect(savedVideo.request.result.result.file_name).toMatch(/\.webm$/);
   expect(savedVideo.request.result.result.file_size).toBeGreaterThan(0);
+  expect(savedVideo.request.result.result).toMatchObject({
+    destination: "workspace_media",
+    storage: "workspace_media",
+    media_id: expect.any(String),
+  });
   expect(savedVideo.request.result.revision).toBe(correctedCaption.request.result.after_revision);
   const duplicate = await mcpTool(request, token, "video_edit", {
     ...scope,

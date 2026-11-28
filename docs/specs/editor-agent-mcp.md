@@ -53,6 +53,8 @@ The typed batch supports media insertion, text, shapes, backgrounds, markers, SR
 
 Text actions share the inspector's timeline actions. `text.set` replaces the copy of each styled line and keeps its style, and a text slot fill does the same. `text.style` and `item.transform` write a key at `frame` (default: the playhead) for a property that is already animated. Otherwise the property changes for the whole item.
 
+Video `export_start` saves the render in the project's export storage and, by default (`destination: "workspace_media"`), uploads it to Workspace Media through the same path as **Send to OpenPost**. The completed job returns `media_id`, which `create_publication` can attach. `destination: "project"` skips the upload. Results report `render_path` (`passthrough` when source packets were copied, `render` otherwise) and `warnings`.
+
 Media insertion uses a Project Asset already available to the open project. External media uploads use the existing authorized Media operations and the normal project import UI. Project creation/opening, advanced sequence authoring, arbitrary GPU parameters, masks and arbitrary script execution are not advertised as editor tools. Extend the typed catalog through the owning editor action when adding support.
 
 ### Frequent image actions

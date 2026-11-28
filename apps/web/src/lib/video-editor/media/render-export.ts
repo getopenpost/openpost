@@ -94,6 +94,7 @@ import { ensureAc3DecoderForCodec } from '@openpost/editor-shared/media';
 import { mixAudioWindows } from '../audio/bounded-audio-mixer';
 import { RenderDisposalGate } from './render-disposal';
 import { ResilientVideoFrameDecoder } from './render-video-decoder';
+import { isAbortError } from '@openpost/editor-shared/abort';
 
 export interface RenderExportProgress {
 	phase: 'preparing' | 'mixing' | 'rendering' | 'encoding' | 'finalizing';
@@ -850,7 +851,7 @@ export async function renderMultiTrackVideoArtifact(
 		try {
 			return await executeInstantPlan(project, options.plan, options);
 		} catch (error) {
-			if (error instanceof DOMException && error.name === 'AbortError') throw error;
+			if (isAbortError(error)) throw error;
 			// Source files can change after the plan was made. A render remains correct.
 			fallbackReason =
 				error instanceof PacketCopyError ? `instant-${error.code}` : 'instant-failed';
@@ -1205,7 +1206,7 @@ export async function renderTimelineAudioArtifact(
 		try {
 			return await executeInstantPlan(project, options.plan, options);
 		} catch (error) {
-			if (error instanceof DOMException && error.name === 'AbortError') throw error;
+			if (isAbortError(error)) throw error;
 			fallbackReason =
 				error instanceof PacketCopyError ? `instant-${error.code}` : 'instant-failed';
 		}

@@ -4374,7 +4374,6 @@
 	"video_editor_repeat_gap": "间隔秒数",
 	"video_editor_repeat_end": "结束位置（秒，可选）",
 	"video_editor_repeat_preview": "添加 {count} 个项目。结束于 {end} 秒。",
-	"video_editor_menu_duplicate": "复制副本",
 	"video_editor_menu_unreverse": "正向播放",
 	"video_editor_tool_select": "选择",
 	"video_editor_tool_blade": "刀片",

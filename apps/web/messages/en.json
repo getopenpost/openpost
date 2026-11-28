@@ -4490,7 +4490,6 @@
 	"video_editor_repeat_gap": "Gap in seconds",
 	"video_editor_repeat_end": "End boundary (seconds, optional)",
 	"video_editor_repeat_preview": "Add {count} items. Ends at {end} s.",
-	"video_editor_menu_duplicate": "Duplicate",
 	"video_editor_menu_unreverse": "Play forward",
 	"video_editor_tool_select": "Select",
 	"video_editor_tool_blade": "Blade",

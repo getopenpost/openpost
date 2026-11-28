@@ -4374,7 +4374,6 @@
 	"video_editor_repeat_gap": "間隔、秒",
 	"video_editor_repeat_end": "終了位置（秒、任意）",
 	"video_editor_repeat_preview": "{count}項目を追加。終了: {end}秒。",
-	"video_editor_menu_duplicate": "複製",
 	"video_editor_menu_unreverse": "順再生に戻す",
 	"video_editor_tool_select": "選択",
 	"video_editor_tool_blade": "ブレード",

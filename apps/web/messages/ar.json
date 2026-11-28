@@ -4490,7 +4490,6 @@
 	"video_editor_repeat_gap": "الفاصل بالثواني",
 	"video_editor_repeat_end": "حد النهاية (بالثواني، اختياري)",
 	"video_editor_repeat_preview": "إضافة {count} من العناصر. تنتهي عند {end} s.",
-	"video_editor_menu_duplicate": "تكرار",
 	"video_editor_menu_unreverse": "تشغيل للأمام",
 	"video_editor_tool_select": "تحديد",
 	"video_editor_tool_blade": "شفرة القص",

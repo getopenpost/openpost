@@ -4374,7 +4374,6 @@
 	"video_editor_repeat_gap": "Saniye cinsinden aralık",
 	"video_editor_repeat_end": "Bitiş sınırı (saniye, isteğe bağlı)",
 	"video_editor_repeat_preview": "{count} öğe ekle. Bitiş: {end} sn.",
-	"video_editor_menu_duplicate": "Çoğalt",
 	"video_editor_menu_unreverse": "İleri oynat",
 	"video_editor_tool_select": "Seç",
 	"video_editor_tool_blade": "Bıçak",

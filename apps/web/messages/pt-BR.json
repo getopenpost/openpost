@@ -4483,7 +4483,6 @@
 	"video_editor_repeat_gap": "Intervalo em segundos",
 	"video_editor_repeat_end": "Limite final (segundos, opcional)",
 	"video_editor_repeat_preview": "Adicionar {count} elementos. Termina em {end} s.",
-	"video_editor_menu_duplicate": "Duplicar",
 	"video_editor_menu_unreverse": "Reproduzir para frente",
 	"video_editor_tool_select": "Selecionar",
 	"video_editor_tool_blade": "Lâmina",

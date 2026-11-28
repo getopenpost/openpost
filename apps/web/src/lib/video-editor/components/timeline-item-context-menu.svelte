@@ -68,6 +68,13 @@
 		primaryItem?.mediaId ? mediaPool.get(primaryItem.mediaId) : undefined
 	);
 	const isMediaClip = $derived(primaryItem?.type === 'video' || primaryItem?.type === 'audio');
+	/** Audio actions need sound: audio clips, or video that still carries its audio. */
+	const hasSound = $derived(
+		primaryItem?.type === 'audio' ||
+			(primaryItem?.type === 'video' &&
+				!primaryItem.audioDetached &&
+				Boolean(primaryMedia?.hasAudio || primaryMedia?.audioCodec))
+	);
 	const transcriptionPendingSet = $derived(new Set(transcriptionPendingItemIds));
 	const hasTranscriptCaptions = $derived(
 		primaryItem
@@ -199,7 +206,7 @@
 				placement: 'after'
 			})}
 	>
-		{m.video_editor_menu_duplicate()}
+		{m.video_editor_composition_timeline_duplicate()}
 	</ContextMenu.Item>
 	<ContextMenu.Item
 		variant="destructive"
@@ -354,7 +361,7 @@
 	{/if}
 </ContextMenu.Group>
 
-{#if isMediaClip}
+{#if hasSound}
 	<ContextMenu.Separator />
 	<ContextMenu.Group>
 		<ContextMenu.GroupHeading>{m.video_editor_menu_audio()}</ContextMenu.GroupHeading>

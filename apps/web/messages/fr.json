@@ -4374,7 +4374,6 @@
 	"video_editor_repeat_gap": "Intervalle en secondes",
 	"video_editor_repeat_end": "Limite de fin (secondes, facultatif)",
 	"video_editor_repeat_preview": "Ajouter {count} éléments. Fin à {end} s.",
-	"video_editor_menu_duplicate": "Dupliquer",
 	"video_editor_menu_unreverse": "Lire à l’endroit",
 	"video_editor_tool_select": "Sélection",
 	"video_editor_tool_blade": "Lame",

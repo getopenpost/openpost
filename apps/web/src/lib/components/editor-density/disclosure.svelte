@@ -44,10 +44,9 @@
 				role="chevron-down"
 				class={cn('size-3 shrink-0 transition-transform', open && '-rotate-180')}
 			/>
-			<span class="truncate text-[11px] font-medium tracking-wide uppercase">{label}</span>
+			<span class="truncate text-xs font-medium">{label}</span>
 			{#if !open && summary}
-				<span
-					class="min-w-0 flex-1 truncate text-end font-mono text-[10px] text-muted-foreground tabular-nums"
+				<span class="min-w-0 flex-1 truncate text-end text-[11px] text-muted-foreground"
 					>{summary}</span
 				>
 			{/if}

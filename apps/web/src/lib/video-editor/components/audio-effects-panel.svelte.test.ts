@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { createBlankProject } from '../project/defaults';
@@ -67,7 +67,7 @@ afterEach(() => {
 it('keeps keyboard move focus on the same effect through interior and boundary moves, history and cold persistence', async () => {
 	const project = fixture();
 	const screen = await render(Fixture);
-	await screen.getByText('Pan', { exact: true }).click();
+	await screen.getByRole('button', { name: 'Pan', exact: true }).click();
 	await screen.getByRole('button', { name: 'Move Pan down', exact: true }).element().focus();
 	await userEvent.keyboard('{Enter}');
 	expect(order()).toEqual(['compressor', 'pan', 'delay']);
@@ -89,6 +89,54 @@ it('keeps keyboard move focus on the same effect through interior and boundary m
 	expect(
 		timelineStore.itemById.get('audio')!.audioEffects?.find((effect) => effect.type === 'pan')
 	).toMatchObject({ pan: -0.05, enabled: false });
+});
+it('records one undo entry and one autosave per parameter drag, from the slider or the label', async () => {
+	fixture();
+	const onedit = vi.fn();
+	const screen = await render(Fixture, { onedit });
+	const pan = () =>
+		timelineStore.itemById.get('audio')!.audioEffects?.find((effect) => effect.type === 'pan');
+	await screen.getByRole('button', { name: 'Pan', exact: true }).click();
+	const group = screen.getByRole('group', { name: 'Pan' }).element();
+	const track = group.querySelector('[data-slot="slider-track"]')!.getBoundingClientRect();
+	const y = track.top + track.height / 2;
+	const pointer = (type: string, target: EventTarget, x: number) =>
+		target.dispatchEvent(
+			new PointerEvent(type, {
+				pointerId: 1,
+				button: 0,
+				isPrimary: true,
+				bubbles: true,
+				cancelable: true,
+				clientX: x,
+				clientY: y
+			})
+		);
+
+	const start = track.left + track.width / 2;
+	pointer('pointerdown', group, start);
+	for (let move = 1; move <= 12; move += 1) {
+		pointer('pointermove', group, start + ((track.right + 20 - start) * move) / 12);
+	}
+	pointer('pointerup', group, track.right + 20);
+
+	expect(pan()).toMatchObject({ pan: 1 });
+	expect(commandHistory.undoStack).toHaveLength(1);
+	expect(onedit).toHaveBeenCalledTimes(1);
+	commandHistory.undo();
+	expect(pan()).toMatchObject({ pan: -0.05 });
+
+	// Scrubbing the label: 4px per step, 40px is 10 steps of 0.05.
+	const label = group.closest('[data-editor-control-row]')!.querySelector('span')!;
+	pointer('pointerdown', label, 100);
+	for (let move = 1; move <= 8; move += 1) pointer('pointermove', label, 100 + move * 5);
+	pointer('pointerup', label, 140);
+
+	expect(pan()!.pan).toBeCloseTo(0.45, 6);
+	expect(commandHistory.undoStack).toHaveLength(1);
+	expect(onedit).toHaveBeenCalledTimes(2);
+	commandHistory.undo();
+	expect(pan()).toMatchObject({ pan: -0.05 });
 });
 it('makes the collapsed effect handle reorder with a real pointer drop and one history entry', async () => {
 	const project = fixture();

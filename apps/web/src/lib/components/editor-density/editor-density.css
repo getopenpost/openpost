@@ -69,6 +69,83 @@
 	}
 }
 
+/*
+ * EditorTabs: the one underline tab idiom inside editors, independent of the
+ * theme's tab recipe. Unlayered, so it wins over the primitive's utilities
+ * and the recipe rules in the utilities layer.
+ */
+[data-editor-tabs] {
+	gap: 0;
+}
+[data-editor-tabs] > [data-slot='tabs-list'] {
+	display: flex;
+	width: 100%;
+	height: auto;
+	min-height: 0;
+	justify-content: flex-start;
+	gap: 0.125rem;
+	padding: 0 0.5rem;
+	overflow-x: auto;
+	overflow-y: hidden;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: inset 0 -1px 0 var(--video-editor-border);
+	scrollbar-width: none;
+}
+[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger'] {
+	flex: none;
+	height: 2rem;
+	min-height: 0;
+	min-width: 0;
+	padding: 0 0.5rem;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: var(--video-editor-muted);
+	font-size: 0.75rem;
+	font-weight: 500;
+}
+[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger']:hover {
+	background: transparent;
+	color: var(--video-editor-text);
+}
+[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger'][data-state='active'] {
+	background: transparent;
+	color: var(--video-editor-text);
+}
+[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger']::after {
+	position: absolute;
+	inset: auto 0.25rem 0;
+	height: 2px;
+	border-radius: 1px;
+	background: var(--video-editor-primary);
+	content: '';
+	opacity: 0;
+	transition: opacity 160ms ease-out;
+}
+[data-editor-tabs]
+	> [data-slot='tabs-list']
+	> [data-slot='tabs-trigger'][data-state='active']::after {
+	opacity: 1;
+}
+[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger']:focus-visible {
+	box-shadow: none;
+	outline: 2px solid var(--video-editor-focus);
+	outline-offset: -2px;
+}
+@media (pointer: coarse) {
+	[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger'] {
+		height: 2.75rem;
+		min-width: 2.75rem;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger']::after {
+		transition: none;
+	}
+}
+
 /* Inspector rows stay quiet: keyframe and reset controls appear with the row.
    Opacity keeps the layout stable, and authored keys stay visible. */
 @media (hover: hover) and (pointer: fine) {

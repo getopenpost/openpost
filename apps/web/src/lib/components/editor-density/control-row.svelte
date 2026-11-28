@@ -1,0 +1,94 @@
+<script lang="ts">
+	/**
+	 * The 28px editor control row: sentence-case label (truncates, full text
+	 * in the tooltip), the control, then two fixed affordance slots so values
+	 * line up down a panel: the keyframe diamond (only for animatable values)
+	 * and the reset arrow (only while the value differs from its default).
+	 *
+	 * Rows are layout only. Use NumberControl, SwitchRow, SelectRow,
+	 * SegmentedRow or ColorRow for a value; use ControlRow directly to place a
+	 * custom control or two NumberFields (Position X and Y) in one row.
+	 */
+	import type { Snippet } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
+	import { m } from '$lib/paraglide/messages';
+	import { ThemeIcon } from '$lib/themes/icons';
+	import { cn } from '$lib/utils';
+
+	let {
+		label,
+		labelId,
+		tooltip,
+		disabled = false,
+		modified = false,
+		resetLabel,
+		affordances = true,
+		labelAttachment,
+		class: className = '',
+		onreset,
+		keyframe,
+		children
+	}: {
+		label: string;
+		/** Id for the label element, for `aria-labelledby` on custom controls. */
+		labelId?: string;
+		/** Tooltip on the label; defaults to the label (useful when it truncates). */
+		tooltip?: string;
+		disabled?: boolean;
+		/** Shows the reset arrow; pass true when the value differs from its default. */
+		modified?: boolean;
+		resetLabel?: string;
+		/** Reserve the keyframe and reset slots (false puts the control at the edge). */
+		affordances?: boolean;
+		/** Makes the label a scrub handle (NumberControl passes its scrub gesture). */
+		labelAttachment?: Attachment<HTMLElement>;
+		class?: string;
+		onreset?: () => void;
+		/** Keyframe diamond for animatable values (e.g. PropertyKeyframeButton). */
+		keyframe?: Snippet;
+		children: Snippet;
+	} = $props();
+</script>
+
+<div
+	class={cn(
+		'flex min-h-7 min-w-0 items-center gap-1.5 text-xs [@media(pointer:coarse)]:min-h-11',
+		className
+	)}
+	data-editor-control-row
+>
+	<span
+		id={labelId}
+		class={cn(
+			'w-[30%] max-w-28 min-w-12 shrink-0 truncate text-[var(--video-editor-muted)]',
+			labelAttachment && !disabled && 'cursor-ew-resize touch-none select-none'
+		)}
+		title={tooltip ?? label}
+		{@attach labelAttachment}>{label}</span
+	>
+	<div class="flex min-w-0 flex-1 items-center gap-1">
+		{@render children()}
+	</div>
+	{#if affordances}
+		<span
+			class="flex h-[22px] min-w-[22px] shrink-0 items-center justify-center [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+		>
+			{#if keyframe}{@render keyframe()}{/if}
+		</span>
+		<span class="grid size-[22px] shrink-0 place-items-center [@media(pointer:coarse)]:size-11">
+			{#if modified && onreset}
+				<button
+					type="button"
+					{disabled}
+					class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+					aria-label={resetLabel ?? m.editor_control_reset({ name: label })}
+					title={resetLabel ?? m.editor_control_reset({ name: label })}
+					data-editor-control-reset
+					onclick={onreset}
+				>
+					<ThemeIcon role="undo" class="size-3.5" />
+				</button>
+			{/if}
+		</span>
+	{/if}
+</div>

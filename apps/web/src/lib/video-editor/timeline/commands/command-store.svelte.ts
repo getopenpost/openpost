@@ -104,13 +104,16 @@ class CommandHistory {
 		return result;
 	}
 
-	/** Commit a gesture that captured its own "before" snapshot at drag start. */
-	addUndoEntry(command: TimelineCommand, beforeSnapshot: TimelineSnapshot): void {
+	/**
+	 * Commit a gesture that captured its own "before" snapshot at drag start.
+	 * Returns whether the gesture changed anything (and so pushed an entry).
+	 */
+	addUndoEntry(command: TimelineCommand, beforeSnapshot: TimelineSnapshot): boolean {
 		this.reconcilePlayhead(beforeSnapshot.items);
 		const afterSnapshot = captureSnapshot();
-		if (!snapshotsEqual(beforeSnapshot, afterSnapshot)) {
-			this.push(command, beforeSnapshot, afterSnapshot);
-		}
+		if (snapshotsEqual(beforeSnapshot, afterSnapshot)) return false;
+		this.push(command, beforeSnapshot, afterSnapshot);
+		return true;
 	}
 
 	private push(

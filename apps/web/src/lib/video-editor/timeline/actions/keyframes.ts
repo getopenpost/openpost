@@ -27,7 +27,9 @@ import { cloneBackground } from '../../backgrounds/types';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { keyframeSelectionStore } from '../stores/keyframe-selection-store.svelte';
-import { commandHistory, execute } from '../commands/command-store.svelte';
+import { commandHistory, execute, executeAtomicBoolean } from '../commands/command-store.svelte';
+import { getAnimatablePropertiesForItem } from '../animated-properties';
+import { updateItemProperties } from './items';
 import { captureSnapshot, restoreSnapshot } from '../commands/snapshot.svelte';
 import type { TimelineSnapshot } from '../commands/types';
 import { isFrameInTransitionRegion } from '../edit-constraints';
@@ -265,6 +267,42 @@ export function setAnimatedProperties(
 	return execute('SET_ANIMATED_PROPERTIES', () =>
 		writeAnimatedProperties(itemId, absoluteFrame, values, isAutoKeyEnabled)
 	);
+}
+
+/**
+ * Commit an inspector or agent patch as one edit. Animatable top-level fields go
+ * through the keyframe writer at `absoluteFrame`, so a keyed property receives a
+ * key instead of a static value its animation would hide.
+ */
+export function setItemProperties(
+	itemId: string,
+	patch: Partial<TimelineItem>,
+	absoluteFrame: number,
+	isAutoKeyEnabled: (property: KeyframeProperty) => boolean,
+	commandType = 'UPDATE_ITEM'
+): boolean {
+	const item = timelineStore.itemById.get(itemId);
+	if (!item) return false;
+	const values: Partial<Record<KeyframeProperty, number>> = {};
+	const staticPatch = { ...patch };
+	for (const property of getAnimatablePropertiesForItem(item)) {
+		if (!(property in patch)) continue;
+		// SAFETY: the membership check excludes nested animation paths; every
+		// KeyframeProperty that is also a top-level TimelineItem field is numeric.
+		const field = property as Extract<KeyframeProperty, keyof TimelineItem>;
+		const value = patch[field];
+		if (value === undefined || !Number.isFinite(value)) continue;
+		values[property] = value;
+		delete staticPatch[field];
+	}
+	return executeAtomicBoolean(commandType, () => {
+		if (Object.keys(staticPatch).length && !updateItemProperties(itemId, staticPatch, commandType))
+			return false;
+		return (
+			Object.keys(values).length === 0 ||
+			setAnimatedProperties(itemId, absoluteFrame, values, isAutoKeyEnabled)
+		);
+	});
 }
 
 /**

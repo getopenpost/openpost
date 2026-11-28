@@ -44,7 +44,6 @@
 		TimelineItem,
 		TimelineItemCornerPin
 	} from '$lib/video-editor/project/types';
-	import { replaceTextSpanCopy } from '$lib/video-editor/typography/text-item-spans';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
 	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
@@ -82,6 +81,7 @@
 		setPositionSpatialTangents
 	} from '$lib/video-editor/timeline/actions/keyframes';
 	import { setCurrentFrame, updateItemProperties } from '$lib/video-editor/timeline/actions/items';
+	import { setTextContent } from '$lib/video-editor/timeline/actions/text-layout';
 	import {
 		incomingOpacity,
 		outgoingOpacity,
@@ -1324,18 +1324,8 @@
 	}
 
 	function commitCanvasText(text: string): void {
-		if (!selectedItemId || !selectedItem) return;
-		updateItemProperties(
-			selectedItemId,
-			{
-				text,
-				textSpans: selectedItem.textSpans
-					? replaceTextSpanCopy(selectedItem.textSpans, text)
-					: undefined,
-				label: text.slice(0, 48) || selectedItem.label
-			},
-			'UPDATE_TEXT_ON_CANVAS'
-		);
+		if (!selectedItemId) return;
+		setTextContent(selectedItemId, text, 'UPDATE_TEXT_ON_CANVAS');
 	}
 
 	function commitCanvasCornerPin(cornerPin: TimelineItemCornerPin): void {

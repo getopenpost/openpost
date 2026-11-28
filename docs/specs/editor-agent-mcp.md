@@ -51,6 +51,8 @@ Tools use the existing MCP discovery, query and execute entry points. Large evid
 
 The typed batch supports media insertion, text, shapes, backgrounds, markers, SRT captions, caption correction, text styling, transforms, supported effects, track creation and renaming, clip duplication, split, move, trim, speed, lift or ripple removal, gain, audio and visual fades, and supported transitions. Library apply also reuses text presets, effects, transitions, timers, saved animations, text styles and reusable selections.
 
+Text actions share the inspector's timeline actions. `text.set` replaces the copy of each styled line and keeps its style, and a text slot fill does the same. `text.style` and `item.transform` write a key at `frame` (default: the playhead) for a property that is already animated. Otherwise the property changes for the whole item.
+
 Media insertion uses a Project Asset already available to the open project. External media uploads use the existing authorized Media operations and the normal project import UI. Project creation/opening, advanced sequence authoring, arbitrary GPU parameters, masks and arbitrary script execution are not advertised as editor tools. Extend the typed catalog through the owning editor action when adding support.
 
 ### Frequent image actions

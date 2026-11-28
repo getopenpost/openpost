@@ -1,7 +1,11 @@
 /* oxlint-disable anti-slop/no-shape-in-symbol-names, anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-known-value-widening, anti-slop/require-safety-comment-for-type-assertion -- This browser executor validates the MCP JSON operation payload and returns editor-specific evidence with the existing timeline action owners. */
 import { editorSession } from '$lib/video-editor/editor.svelte';
 import { projectFontAssets } from '$lib/video-editor/typography/project-font-assets';
-import type { TextStyleFields, TimelineItem } from '$lib/video-editor/project/types';
+import type {
+	KeyframeProperty,
+	TextStyleFields,
+	TimelineItem
+} from '$lib/video-editor/project/types';
 import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions.svelte';
 import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
@@ -22,6 +26,12 @@ import {
 	setItemsVolume
 } from '$lib/video-editor/timeline/actions/items';
 import { insertMediaAtFrame } from '$lib/video-editor/timeline/actions/insert-media';
+import {
+	setAnimatedProperties,
+	setItemProperties
+} from '$lib/video-editor/timeline/actions/keyframes';
+import { setTextContent } from '$lib/video-editor/timeline/actions/text-layout';
+import { textContentPatch } from '$lib/video-editor/typography/text-item-spans';
 import { addTrack, renameTrack } from '$lib/video-editor/timeline/actions/tracks';
 import { trimItemToFrame } from '$lib/video-editor/timeline/actions/trim-playhead';
 import { setCurrentFrame, setItemSpeed } from '$lib/video-editor/timeline/actions/items';
@@ -120,6 +130,13 @@ function exactInteger(value: unknown, name: string): number {
 	if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
 		invalid(`${name} must be a nonnegative integer frame`);
 	return value;
+}
+
+/** Timeline frame where keyed properties receive their key; defaults to the playhead. */
+function keyFrame(value: Record<string, unknown>): number {
+	return value.frame === undefined
+		? timelineStore.currentFrame
+		: exactInteger(value.frame, 'frame');
 }
 
 function exactString(value: unknown, name: string): string {
@@ -678,7 +695,7 @@ function applyAction(action: AgentAction): string[] {
 			const current = item(id);
 			if (current.type !== 'text') invalid(`${id} is not a text item`);
 			const text = exactString(valueObject(action).text, 'text');
-			if (!updateItemProperties(id, { text, label: text })) invalid(`Could not update ${id}`);
+			if (!setTextContent(id, text)) invalid(`Could not update ${id}`);
 			return [id];
 		}
 		case 'text.style': {
@@ -687,6 +704,7 @@ function applyAction(action: AgentAction): string[] {
 			if (current.type !== 'text' && current.type !== 'subtitle')
 				invalid(`${id} is not a text or caption item`);
 			const value = valueObject(action);
+			const frame = keyFrame(value);
 			const patch: TextStyleFields & { textSpans?: TimelineItem['textSpans'] } = {};
 			if (value.font_family !== undefined || value.font_asset_id !== undefined) {
 				const font = {
@@ -730,7 +748,8 @@ function applyAction(action: AgentAction): string[] {
 			const spanPatch = { ...patch };
 			if (current.textSpans)
 				patch.textSpans = current.textSpans.map((span) => ({ ...span, ...spanPatch }));
-			if (!updateItemProperties(id, patch)) invalid(`Could not style ${id}`);
+			if (!setItemProperties(id, patch, frame, () => false))
+				invalid(`Could not style ${id} at frame ${frame}`);
 			return [id];
 		}
 		case 'item.transform': {
@@ -739,8 +758,8 @@ function applyAction(action: AgentAction): string[] {
 			if (current.type === 'audio') invalid('Audio items have no visual transform');
 			if (current.transformParent) invalid('Parented items require the Motion transform controls');
 			const value = valueObject(action);
-			const transform = { ...current.transform };
-			let changed = false;
+			const frame = keyFrame(value);
+			const values: Partial<Record<KeyframeProperty, number>> = {};
 			for (const key of ['x', 'y', 'width', 'height', 'rotation', 'opacity'] as const) {
 				const number = value[key];
 				if (number === undefined) continue;
@@ -749,11 +768,11 @@ function applyAction(action: AgentAction): string[] {
 				if ((key === 'width' || key === 'height') && number <= 0)
 					invalid(`${key} must be positive`);
 				if (key === 'opacity' && (number < 0 || number > 1)) invalid('opacity must be from 0 to 1');
-				transform[key] = number;
-				changed = true;
+				values[key] = number;
 			}
-			if (!changed) invalid('No transform fields were provided');
-			if (!updateItemProperties(id, { transform })) invalid(`Could not transform ${id}`);
+			if (!Object.keys(values).length) invalid('No transform fields were provided');
+			if (!setAnimatedProperties(id, frame, values, () => false))
+				invalid(`Could not transform ${id} at frame ${frame}`);
 			return [id];
 		}
 		case 'clip.remove': {
@@ -1442,8 +1461,9 @@ export async function handleVideoAgentRequest(
 					(item) => item.id === slot.target_id
 				);
 				if (!target) invalid('Template slot target is missing');
-				target.text = text;
-				target.textSpans = undefined;
+				const content = textContentPatch(target, text);
+				target.text = content.text;
+				target.textSpans = content.textSpans;
 			}
 			const ids = (args.target_ids ?? []) as string[];
 			for (const id of ids) item(id);

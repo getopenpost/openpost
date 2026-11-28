@@ -29,6 +29,9 @@
 		type ExportPreflightCheck
 	} from '$lib/video-editor/media/export-preflight';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { planInstantExport, type InstantSourceInfo } from '../export/instant-plan';
+	import { probeInstantSources } from '../export/instant-sources';
+	import { audioCodecToEncode, probeAudioEncoder, referencedMedia } from '../export/export-plan';
 	import {
 		buildRenderQueueJob,
 		buildSegmentRenderQueueJobs,
@@ -248,6 +251,52 @@
 	const mediaStatuses = $derived.by(() =>
 		Object.fromEntries(mediaPool.order.map((id) => [id, mediaPool.entry(id)?.status]))
 	);
+	// Stream facts for instant export, probed once per source while the dialog is open.
+	let instantSources = $state.raw<ReadonlyMap<string, InstantSourceInfo> | null>(null);
+	let audioEncoderSupport = $state<Record<string, boolean>>({});
+	const exportMedia = $derived(
+		open && exportProject ? referencedMedia(exportProject, mediaPool.mediaList) : []
+	);
+	$effect(() => {
+		const media = exportMedia;
+		if (!open) return;
+		let current = true;
+		void probeInstantSources(media).then(
+			(sources) => {
+				if (current && !destroyed) instantSources = sources;
+			},
+			() => {
+				if (current && !destroyed) instantSources = new Map();
+			}
+		);
+		return () => {
+			current = false;
+		};
+	});
+	const instantPlan = $derived.by(() => {
+		if (!exportProject || !instantSources || isSequenceFormat) return undefined;
+		return planInstantExport({
+			project: exportProject,
+			media: mediaPool.mediaList,
+			sources: instantSources,
+			settings: {
+				format,
+				codec: videoFormat ? codec : undefined,
+				width: outputDimensions.width,
+				height: outputDimensions.height,
+				range: selectedRange,
+				subtitleMode
+			}
+		});
+	});
+	const audioCodecNeeded = $derived(audioCodecToEncode(format, instantPlan));
+	$effect(() => {
+		const audioCodec = audioCodecNeeded;
+		if (!audioCodec || audioEncoderSupport[audioCodec] !== undefined) return;
+		void probeAudioEncoder(audioCodec).then((supported) => {
+			if (!destroyed) audioEncoderSupport = { ...audioEncoderSupport, [audioCodec]: supported };
+		});
+	});
 	const preflight = $derived.by(() =>
 		assessExportPreflight({
 			settings: {
@@ -270,13 +319,16 @@
 			tracks: exportTimeline?.tracks ?? [],
 			transitions: exportTimeline?.transitions ?? [],
 			codecSupported: videoFormat ? codecSupport[codec] : true,
+			audioEncoderSupported: audioCodecNeeded ? audioEncoderSupport[audioCodecNeeded] : true,
 			webpSupported,
 			mediaStatuses,
 			media: mediaPool.mediaList,
 			hasRenderableBackground: selectedSequence?.hasRenderableBackground,
 			workerAvailable: typeof Worker !== 'undefined',
 			offlineAudioContextAvailable: 'OfflineAudioContext' in globalThis,
-			codecFallback: videoFormat ? (codecFallback ?? undefined) : undefined
+			codecFallback: videoFormat ? (codecFallback ?? undefined) : undefined,
+			plan: instantPlan,
+			streamingOutputAvailable: Boolean(globalThis.navigator?.storage?.getDirectory)
 		})
 	);
 	const canOpenQueueMenu = $derived(
@@ -362,8 +414,18 @@
 				return m.video_editor_preflight_image_encode_unavailable();
 			case 'subtitle-burn-fallback':
 				return m.video_editor_preflight_subtitle_fallback({ format: format.toUpperCase() });
-			case 'smart-copy':
-				return m.video_editor_preflight_smart_copy();
+			case 'instant-checking':
+				return m.video_editor_preflight_instant_checking();
+			case 'instant-export':
+				return m.video_editor_preflight_instant();
+			case 'instant-video':
+				return m.video_editor_preflight_instant_video();
+			case 'audio-encoder-checking':
+				return m.video_editor_preflight_audio_encoder_checking();
+			case 'audio-encoder-unavailable':
+				return m.video_editor_preflight_audio_encoder_unavailable({
+					codec: (audioCodecNeeded ?? '').toUpperCase()
+				});
 			case 'long-render':
 				return m.video_editor_preflight_long_render({ minutes: check.minutes ?? 0 });
 			case 'output-too-large':
@@ -512,6 +574,23 @@
 		const settings = queueSettings();
 		const segmentPreflights = ranges.map((range) =>
 			assessExportPreflight({
+				plan: instantSources
+					? planInstantExport({
+							project: selectedProject,
+							media: mediaPool.mediaList,
+							sources: instantSources,
+							settings: {
+								format,
+								codec: videoFormat ? codec : undefined,
+								width: settings.width,
+								height: settings.height,
+								range,
+								subtitleMode
+							}
+						})
+					: undefined,
+				audioEncoderSupported: audioCodecNeeded ? audioEncoderSupport[audioCodecNeeded] : true,
+				streamingOutputAvailable: Boolean(globalThis.navigator?.storage?.getDirectory),
 				settings: { ...settings, range },
 				fps: selectedProject.metadata.fps,
 				projectWidth: selectedProject.metadata.width,
@@ -634,8 +713,13 @@
 					signal: abortController.signal,
 					onProgress: (value) => (progress = value)
 				});
+				const sequencePath = {
+					renderPath: 'render',
+					reencodedSeconds: totalFrames / exportProject.metadata.fps
+				} as const;
 				if (result.kind === 'workspace-directory') {
 					ondone({
+						...sequencePath,
 						relPath: result.relPath,
 						fileName: result.directoryName,
 						blob: new Blob([], { type: 'application/octet-stream' })
@@ -643,12 +727,14 @@
 				} else if (result.kind === 'zip') {
 					if (!result.savedToWorkspace) downloadBlob(result.blob, result.fileName);
 					ondone({
+						...sequencePath,
 						relPath: result.relPath ?? `download:${result.fileName}`,
 						fileName: result.fileName,
 						blob: result.blob
 					});
 				} else {
 					ondone({
+						...sequencePath,
 						relPath: `directory:${result.directoryName}`,
 						fileName: result.directoryName,
 						blob: new Blob([], { type: 'application/octet-stream' })
@@ -661,6 +747,7 @@
 				? await renderAudio(renderProject, {
 						format,
 						range,
+						plan: preflight.plan,
 						signal: abortController.signal,
 						onProgress: (value) => (progress = value)
 					})
@@ -672,6 +759,7 @@
 						height,
 						subtitleMode,
 						range,
+						plan: preflight.plan,
 						signal: abortController.signal,
 						onProgress: (value) => (progress = value)
 					});
@@ -954,11 +1042,13 @@
 									duration: preflight.estimatedDurationSeconds.toFixed(1),
 									size: formatBytes(preflight.estimatedFileSizeBytes),
 									path:
-										preflight.predictedRenderPath === 'smart-copy'
-											? m.video_editor_preflight_path_smart_copy()
-											: preflight.predictedRenderPath === 'worker'
-												? m.video_editor_preflight_path_worker()
-												: m.video_editor_preflight_path_main_thread()
+										preflight.exportPath === 'instant'
+											? m.video_editor_preflight_path_instant()
+											: preflight.exportPath === 'instant-video'
+												? m.video_editor_preflight_path_instant_video()
+												: preflight.predictedRenderPath === 'worker'
+													? m.video_editor_preflight_path_worker()
+													: m.video_editor_preflight_path_main_thread()
 								})}
 							</p>
 						</div>

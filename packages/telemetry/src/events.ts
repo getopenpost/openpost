@@ -51,6 +51,7 @@ export interface TelemetryEventMap {
     format: string;
     variant_count: number;
     editor?: "video" | "quick_cut";
+    render_path?: "instant" | "instant-video" | "render";
   };
   "public editor opened": {
     editor: "image" | "video";
@@ -88,7 +89,7 @@ export const eventPropertyAllowlists: Record<TelemetryEventName, readonly string
   "image design exported": ["mode", "pages"],
   "billing checkout opened": ["billing_period", "plan_id"],
   "video project created": ["source", "editing_mode", "file_count", "storage"],
-  "video export completed": ["format", "variant_count", "editor"],
+  "video export completed": ["format", "variant_count", "editor", "render_path"],
   "public editor opened": ["editor", "source"],
   "public image editor viewed": ["returning_guest"],
   "public image design started": ["entry", "preset", "template"],

@@ -2,9 +2,24 @@ import { captureTelemetryEvent } from '@openpost/telemetry';
 import { projectForRenderJob } from './render-queue-job';
 import type { RenderExportProgress } from '../media/render-export';
 import { renderQueueStore, type RenderQueueJob, type RenderQueueStore } from './render-queue-store';
+import type { ExportPathReport, RenderExportResult } from '../media/persist-rendered-export';
+
+function pathReport(artifact: RenderExportResult): ExportPathReport {
+	return {
+		renderPath: artifact.renderPath,
+		fallbackReason: artifact.fallbackReason,
+		reencodedSeconds: artifact.reencodedSeconds
+	};
+}
 
 export type QueueExecutionResult =
-	| { kind: 'artifact'; savedPath: string; outputLabel: string; fileSize: number }
+	| {
+			kind: 'artifact';
+			savedPath: string;
+			outputLabel: string;
+			fileSize: number;
+			result?: ExportPathReport;
+	  }
 	| { kind: 'directory'; savedPath: string; outputLabel: string; fileSize: number }
 	| { kind: 'external-directory'; savedPath: null; outputLabel: string; fileSize: number }
 	| { kind: 'download'; savedPath: null; outputLabel: string; fileSize: number };
@@ -30,6 +45,7 @@ async function executeRenderJob(
 		const artifact = await renderAudioExport(project, {
 			format: job.settings.format,
 			range,
+			plan: job.plan,
 			signal: options.signal,
 			onProgress: options.onProgress
 		});
@@ -37,7 +53,8 @@ async function executeRenderJob(
 			kind: 'artifact',
 			savedPath: artifact.relPath,
 			outputLabel: artifact.fileName,
-			fileSize: artifact.blob.size
+			fileSize: artifact.blob.size,
+			result: pathReport(artifact)
 		};
 	}
 	if (
@@ -113,6 +130,7 @@ async function executeRenderJob(
 		height: job.settings.height,
 		subtitleMode: job.settings.subtitleMode,
 		range,
+		plan: job.plan,
 		signal: options.signal,
 		onProgress: options.onProgress
 	});
@@ -120,7 +138,8 @@ async function executeRenderJob(
 		kind: 'artifact',
 		savedPath: artifact.relPath,
 		outputLabel: artifact.fileName,
-		fileSize: artifact.blob.size
+		fileSize: artifact.blob.size,
+		result: pathReport(artifact)
 	};
 }
 
@@ -180,15 +199,18 @@ export class RenderQueueRunner {
 				signal: controller.signal,
 				onProgress: (progress) => this.queue.updateProgress(job.id, progress)
 			});
+			const pathResult = result.kind === 'artifact' ? result.result : undefined;
 			captureTelemetryEvent('video export completed', {
 				format: job.settings.format,
 				variant_count: 1,
-				editor: 'video'
+				editor: 'video',
+				render_path: pathResult?.renderPath
 			});
 			this.queue.markCompleted(job.id, {
 				savedPath: result.savedPath,
 				outputLabel: result.outputLabel,
-				fileSize: result.fileSize
+				fileSize: result.fileSize,
+				result: pathResult
 			});
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') {

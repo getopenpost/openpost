@@ -80,11 +80,7 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 		mediaPool.loadAll(message.media);
 
 		const { planNestedMixdown } = await import('./render-plan');
-		const { assessSmartCopy } = await import('./smart-copy-plan');
 		const timeline = message.project.timeline;
-		const smartCopyEligible =
-			message.mode === 'video' &&
-			assessSmartCopy(message.project, message.options, message.media).eligible;
 		const mediaWithAudio = new Set(
 			message.media
 				.filter(
@@ -104,8 +100,7 @@ self.onmessage = async (event: MessageEvent<RenderExportWorkerRequest>) => {
 			timeline?.busAudioEq
 		);
 		const hasAudio =
-			!smartCopyEligible &&
-			(message.mode === 'audio' || plannedAudio.some((entry) => mediaWithAudio.has(entry.mediaId)));
+			message.mode === 'audio' || plannedAudio.some((entry) => mediaWithAudio.has(entry.mediaId));
 		if (hasAudio && !('OfflineAudioContext' in globalThis)) {
 			throw new Error('WORKER_REQUIRES_MAIN_THREAD:audio-context');
 		}

@@ -12,6 +12,7 @@ import type {
 	RenderExportResult
 } from './render-export';
 import { saveRenderedExportArtifact } from './persist-rendered-export';
+import { planExport } from '../export/export-plan';
 import type {
 	RenderExportWorkerRequest,
 	RenderExportWorkerResponse,
@@ -24,8 +25,9 @@ import type { ImageSequenceExportOptions, ImageSequenceResult } from './image-se
 
 export interface RenderExecutionOutcome {
 	artifact: RenderedExportArtifact;
-	renderPath: 'smart-copy' | 'worker' | 'main-thread';
-	fallbackReason?: string;
+	thread: 'worker' | 'main-thread';
+	/** Why the export left the worker. The artifact says which export path ran. */
+	threadFallbackReason?: string;
 }
 
 export interface RenderExecutionJob {
@@ -212,59 +214,80 @@ async function renderInWorker(
 	});
 }
 
+function renderOnMainThread(
+	job: RenderExecutionJob,
+	dependencies: RenderExecutionDependencies
+): Promise<RenderedExportArtifact> {
+	return job.mode === 'video'
+		? dependencies.renderVideoMain(job.project, {
+				...(job.videoOptions ?? {}),
+				signal: job.signal,
+				onProgress: job.onProgress
+			})
+		: dependencies.renderAudioMain(job.project, {
+				...(job.audioOptions ?? { format: 'wav' }),
+				signal: job.signal,
+				onProgress: job.onProgress
+			});
+}
+
 export async function renderExportArtifact(
 	job: RenderExecutionJob,
 	dependencies: RenderExecutionDependencies = defaultDependencies
 ): Promise<RenderExecutionOutcome> {
 	const finishProfile = startProfileSpan('Export', job.mode);
+	const plan = job.mode === 'video' ? job.videoOptions?.plan : job.audioOptions?.plan;
 	try {
-		const artifact = await renderInWorker(job, dependencies);
-		return {
-			artifact,
-			renderPath: artifact.renderMethod === 'smart-copy' ? 'smart-copy' : 'worker'
-		};
+		if (plan && plan.kind !== 'render') {
+			// Packet copy is I/O-bound and finishes before a worker has loaded the renderer,
+			// and instant video mixes its audio with OfflineAudioContext, which workers lack.
+			return { artifact: await renderOnMainThread(job, dependencies), thread: 'main-thread' };
+		}
+		return { artifact: await renderInWorker(job, dependencies), thread: 'worker' };
 	} catch (cause) {
 		const error = cause instanceof Error ? cause : String(cause);
 		if (isAbortError(error)) throw error;
 		const reason = fallbackReason(error);
 		if (!reason) throw error;
 		if (job.signal?.aborted) throw abortError('Render cancelled');
-		const artifact =
-			job.mode === 'video'
-				? await dependencies.renderVideoMain(job.project, {
-						...(job.videoOptions ?? {}),
-						signal: job.signal,
-						onProgress: job.onProgress
-					})
-				: await dependencies.renderAudioMain(job.project, {
-						...(job.audioOptions ?? { format: 'wav' }),
-						signal: job.signal,
-						onProgress: job.onProgress
-					});
-		return {
-			artifact,
-			renderPath: artifact.renderMethod === 'smart-copy' ? 'smart-copy' : 'main-thread',
-			fallbackReason: reason
-		};
+		const artifact = await renderOnMainThread(job, dependencies);
+		return { artifact, thread: 'main-thread', threadFallbackReason: reason };
 	} finally {
 		finishProfile?.();
 	}
 }
 
+/** Render or copy the timeline as the export plan says. Callers without a plan get the preflight's. */
 export async function renderVideoExport(
 	project: Project,
 	options: RenderExportOptions = {}
 ): Promise<RenderExportResult> {
 	const { signal, onProgress, ...videoOptions } = options;
+	const plan =
+		videoOptions.plan ??
+		(await planExport(
+			project,
+			{
+				format: videoOptions.format ?? 'webm',
+				codec: videoOptions.codec,
+				width: videoOptions.width,
+				height: videoOptions.height,
+				range: videoOptions.range,
+				subtitleMode:
+					videoOptions.subtitleMode ?? (videoOptions.burnSubtitles === false ? 'none' : 'burn')
+			},
+			mediaPool.mediaList,
+			signal
+		));
 	const outcome = await renderExportArtifact({
 		mode: 'video',
 		project,
-		videoOptions,
+		videoOptions: { ...videoOptions, plan },
 		signal,
 		onProgress
 	});
 	const saved = await saveRenderedExportArtifact(project.id, outcome.artifact);
-	return outcome.fallbackReason ? { ...saved, fallbackReason: outcome.fallbackReason } : saved;
+	return { ...saved, threadFallbackReason: outcome.threadFallbackReason };
 }
 
 export async function renderAudioExport(
@@ -272,10 +295,18 @@ export async function renderAudioExport(
 	options: AudioExportOptions
 ): Promise<RenderExportResult> {
 	const { signal, onProgress, ...audioOptions } = options;
+	const plan =
+		audioOptions.plan ??
+		(await planExport(
+			project,
+			{ format: audioOptions.format, range: audioOptions.range },
+			mediaPool.mediaList,
+			signal
+		));
 	const outcome = await renderExportArtifact({
 		mode: 'audio',
 		project,
-		audioOptions,
+		audioOptions: { ...audioOptions, plan },
 		signal,
 		onProgress
 	});

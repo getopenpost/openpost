@@ -4,8 +4,9 @@ import type { VideoCodec } from 'mediabunny';
 import type { Project, TimelineItem, TimelineTrack, TimelineTransition } from '../project/types';
 import { effectiveMediaTracks } from '../timeline/utils/track-groups';
 import type { MediaPreparationStatus } from './pool.svelte';
-import { assessSmartCopy, type SmartCopyFormat } from './smart-copy-plan';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
+import type { InstantPlan, InstantPlanKind } from '../export/instant-plan';
+import { renderVideoBitrate } from '../export/render-bitrate';
 
 export type ExportPreflightSeverity = 'ok' | 'info' | 'warning' | 'error';
 export type ExportPreflightCheckId =
@@ -22,7 +23,11 @@ export type ExportPreflightCheckId =
 	| 'image-encode-unavailable'
 	| 'image-encode-checking'
 	| 'subtitle-burn-fallback'
-	| 'smart-copy'
+	| 'instant-checking'
+	| 'instant-export'
+	| 'instant-video'
+	| 'audio-encoder-checking'
+	| 'audio-encoder-unavailable'
 	| 'worker-render'
 	| 'worker-unavailable-fallback'
 	| 'worker-animated-image-fallback'
@@ -62,6 +67,8 @@ export interface ExportPreflightSettings {
 	subtitleMode: 'none' | 'burn' | 'sidecar' | 'embedded';
 	range?: { startFrame: number; endFrame: number };
 	jpegQuality?: number;
+	/** `fast` lets instant export start a cut at the previous keyframe. */
+	cuts?: 'exact' | 'fast';
 }
 
 export interface ExportPreflightInput {
@@ -73,6 +80,8 @@ export interface ExportPreflightInput {
 	tracks: readonly TimelineTrack[];
 	transitions?: readonly TimelineTransition[];
 	codecSupported: boolean | undefined;
+	/** Whether the audio the export must encode can be encoded here; `undefined` while probing. */
+	audioEncoderSupported?: boolean | undefined;
 	webpSupported?: boolean | undefined;
 	mediaStatuses: Readonly<Record<string, MediaPreparationStatus | undefined>>;
 	media?: readonly MediaMetadata[];
@@ -81,6 +90,10 @@ export interface ExportPreflightInput {
 	offlineAudioContextAvailable?: boolean;
 	/** Set when the dialog auto-switched codecs so the switch is announced, never silent. */
 	codecFallback?: { from: VideoCodec; to: VideoCodec };
+	/** The instant export plan for these settings; `undefined` while sources are probed. */
+	plan?: InstantPlan;
+	/** Output streams to browser storage, so instant exports have no in-memory size limit. */
+	streamingOutputAvailable?: boolean;
 }
 
 export interface ExportPreflightRange {
@@ -94,16 +107,16 @@ export interface ExportPreflightResult {
 	pending: boolean;
 	checks: ExportPreflightCheck[];
 	range: ExportPreflightRange;
-	predictedRenderPath: 'smart-copy' | 'worker' | 'main-thread';
+	/** Which export path the plan takes: copy everything, copy video only, or render. */
+	exportPath: InstantPlanKind;
+	/** Where the export runs. Instant paths copy on the main thread; packet copy is I/O-bound. */
+	predictedRenderPath: 'worker' | 'main-thread';
 	estimatedDurationSeconds: number;
 	estimatedFileSizeBytes: number;
+	/** The plan the export executes, so the dialog and the renderer cannot disagree. */
+	plan?: InstantPlan;
 }
 
-const VIDEO_BITRATES = {
-	draft: 4_000_000,
-	standard: 8_000_000,
-	high: 16_000_000
-} as const;
 const AUDIO_BITRATE = 192_000;
 const WAV_BITRATE = 48_000 * 2 * 16;
 const IN_MEMORY_OUTPUT_LIMIT = 2 * 1024 ** 3;
@@ -115,10 +128,6 @@ function isAudioFormat(format: ExportPreflightSettings['format']): boolean {
 
 function isImageSequenceFormat(format: ExportPreflightSettings['format']): boolean {
 	return format === 'png-sequence' || format === 'jpeg-sequence' || format === 'webp-sequence';
-}
-
-function isVideoFormat(format: ExportPreflightSettings['format']): format is SmartCopyFormat {
-	return format === 'webm' || format === 'mp4' || format === 'mov' || format === 'mkv';
 }
 
 function projectEnd(items: readonly TimelineItem[]): number {
@@ -212,6 +221,7 @@ function estimateFileSize(
 	settings: ExportPreflightSettings,
 	durationSeconds: number,
 	audible: boolean,
+	videoBitrate: number,
 	frameCount?: number
 ): number {
 	if (isImageSequenceFormat(settings.format)) {
@@ -223,7 +233,7 @@ function estimateFileSize(
 	let bitsPerSecond: number;
 	if (settings.format === 'wav') bitsPerSecond = WAV_BITRATE;
 	else if (isAudioFormat(settings.format)) bitsPerSecond = AUDIO_BITRATE;
-	else bitsPerSecond = VIDEO_BITRATES[settings.quality] + (audible ? AUDIO_BITRATE : 0);
+	else bitsPerSecond = videoBitrate + (audible ? AUDIO_BITRATE : 0);
 	return Math.ceil((bitsPerSecond * durationSeconds) / 8);
 }
 
@@ -234,31 +244,9 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 	const activeItems = visibleItems(input.items, input.tracks, range);
 	const audioFormat = isAudioFormat(input.settings.format);
 	const audible = hasAudibleContent(activeItems, input.tracks);
-	const smartCopyAssessment = isVideoFormat(input.settings.format)
-		? assessSmartCopy(
-				{
-					id: 'export-preflight',
-					name: 'Export',
-					description: '',
-					createdAt: 0,
-					updatedAt: 0,
-					duration: projectEnd(input.items) / Math.max(1, input.fps),
-					metadata: {
-						fps: input.fps,
-						width: input.projectWidth ?? input.settings.width,
-						height: input.projectHeight ?? input.settings.height
-					},
-					timeline: {
-						items: [...input.items],
-						tracks: [...input.tracks],
-						transitions: [...(input.transitions ?? [])]
-					}
-				} satisfies Project,
-				{ ...input.settings, format: input.settings.format },
-				input.media ?? []
-			)
-		: null;
-	const smartCopyEligible = smartCopyAssessment?.eligible === true;
+	const plan = isImageSequenceFormat(input.settings.format) ? undefined : input.plan;
+	const instant = plan !== undefined && plan.kind !== 'render';
+	const videoCopied = instant && !audioFormat;
 
 	if (range.frameCount === 0) {
 		checks.push({ id: 'empty-range', severity: 'error' });
@@ -297,6 +285,10 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 
 	let pending = false;
 	const imageSequence = isImageSequenceFormat(input.settings.format);
+	if (!imageSequence && plan === undefined && range.frameCount > 0) {
+		pending = true;
+		checks.push({ id: 'instant-checking', severity: 'info' });
+	}
 	if (imageSequence && input.settings.format === 'webp-sequence') {
 		if (input.webpSupported === undefined) {
 			pending = true;
@@ -305,7 +297,7 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 			checks.push({ id: 'image-encode-unavailable', severity: 'error' });
 		}
 	}
-	if (!audioFormat && !imageSequence && !smartCopyEligible) {
+	if (!audioFormat && !imageSequence && !videoCopied) {
 		if (input.codecSupported === undefined) {
 			pending = true;
 			checks.push({ id: 'video-codec-checking', severity: 'info' });
@@ -323,7 +315,7 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 		}
 	}
 
-	if (input.codecFallback && !audioFormat && !imageSequence && !smartCopyEligible) {
+	if (input.codecFallback && !audioFormat && !imageSequence && !videoCopied) {
 		checks.push({
 			id: 'video-codec-fallback',
 			severity: 'warning',
@@ -332,10 +324,21 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 		});
 	}
 
-	let predictedRenderPath: 'smart-copy' | 'worker' | 'main-thread';
-	if (smartCopyEligible) {
-		predictedRenderPath = 'smart-copy';
-		checks.push({ id: 'smart-copy', severity: 'info' });
+	const encodesAudio =
+		!imageSequence && (audioFormat || audible) && !(instant && plan.audioPlan.mode !== 'encode');
+	if (encodesAudio && input.audioEncoderSupported === undefined) {
+		pending = true;
+		checks.push({ id: 'audio-encoder-checking', severity: 'info' });
+	} else if (encodesAudio && input.audioEncoderSupported === false) {
+		checks.push({ id: 'audio-encoder-unavailable', severity: 'error' });
+	}
+
+	if (plan?.kind === 'instant') checks.push({ id: 'instant-export', severity: 'ok' });
+	else if (plan?.kind === 'instant-video') checks.push({ id: 'instant-video', severity: 'info' });
+
+	let predictedRenderPath: 'worker' | 'main-thread';
+	if (instant) {
+		predictedRenderPath = 'main-thread';
 	} else if (input.workerAvailable === false) {
 		predictedRenderPath = 'main-thread';
 		checks.push({ id: 'worker-unavailable-fallback', severity: 'info' });
@@ -349,13 +352,25 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 		predictedRenderPath = 'worker';
 		checks.push({ id: 'worker-render', severity: 'ok' });
 	}
-	const estimatedFileSizeBytes = smartCopyEligible
-		? Math.ceil(
-				((smartCopyAssessment.plan.media.bitrate || VIDEO_BITRATES.standard) *
-					estimatedDurationSeconds) /
-					8
-			)
-		: estimateFileSize(input.settings, estimatedDurationSeconds, audible, range.frameCount);
+	const videoBitrate = renderVideoBitrate({
+		quality: input.settings.quality,
+		width: input.settings.width,
+		height: input.settings.height,
+		startFrame: range.startFrame,
+		endFrame: range.endFrame,
+		items: activeItems,
+		media: input.media ?? []
+	});
+	const estimatedFileSizeBytes = instant
+		? plan.estimatedBytes +
+			(plan.audioPlan.mode === 'encode' ? Math.ceil((AUDIO_BITRATE * plan.durationSeconds) / 8) : 0)
+		: estimateFileSize(
+				input.settings,
+				estimatedDurationSeconds,
+				audible,
+				videoBitrate,
+				range.frameCount
+			);
 	if (estimatedDurationSeconds >= LONG_RENDER_SECONDS) {
 		checks.push({
 			id: 'long-render',
@@ -363,7 +378,10 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 			minutes: Math.round(estimatedDurationSeconds / 60)
 		});
 	}
-	if (estimatedFileSizeBytes >= IN_MEMORY_OUTPUT_LIMIT) {
+	if (
+		estimatedFileSizeBytes >= IN_MEMORY_OUTPUT_LIMIT &&
+		!(instant && input.streamingOutputAvailable)
+	) {
 		checks.push({
 			id: 'output-too-large',
 			severity: 'error',
@@ -376,8 +394,10 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 		pending,
 		checks,
 		range,
+		exportPath: plan?.kind ?? 'render',
 		predictedRenderPath,
-		estimatedDurationSeconds,
+		estimatedDurationSeconds: instant ? plan.durationSeconds : estimatedDurationSeconds,
+		plan,
 		estimatedFileSizeBytes
 	};
 }

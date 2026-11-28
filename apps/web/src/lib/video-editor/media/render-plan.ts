@@ -110,7 +110,7 @@ export function projectOutputDurationFrames(project: Project): number {
 }
 
 export function isVisibleAtFrame(item: TimelineItem, frame: number): boolean {
-	return frame >= item.from && frame < item.from + item.durationInFrames;
+	return !item.disabled && frame >= item.from && frame < item.from + item.durationInFrames;
 }
 
 /** Source-media seconds shown by a timeline item at an absolute timeline frame. */
@@ -179,6 +179,7 @@ function planSequenceMixdown(
 	const anySolo = resolvedTracks.some((track) => track.solo);
 	const entries: MixEntry[] = [];
 	for (const item of items) {
+		if (item.disabled) continue;
 		if (item.timer && !item.audioDetached) {
 			const track = trackById.get(item.trackId);
 			if (track && isAudible(track, anySolo)) entries.push(...timerAudioEntries(item, track, fps));

@@ -1211,10 +1211,12 @@ export async function handleVideoAgentRequest(
 						saved_path: artifact.relPath,
 						file_size: artifact.blob.size,
 						storage: 'video_project_exports',
-						render_path: artifact.renderMethod === 'smart-copy' ? 'passthrough' : 'render',
-						warnings: artifact.fallbackReason
+						render_path: artifact.renderPath,
+						fallback_reason: artifact.fallbackReason ?? null,
+						reencoded_seconds: artifact.reencodedSeconds,
+						warnings: artifact.threadFallbackReason
 							? [
-									`The export worker was unavailable; rendered on the page (${artifact.fallbackReason})`
+									`The export worker was unavailable; rendered on the page (${artifact.threadFallbackReason})`
 								]
 							: []
 					};

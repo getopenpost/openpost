@@ -4,6 +4,10 @@ export interface RenderExportResult {
 	fileName: string;
 	relPath: string;
 	blob: Blob;
+	/** `smart-copy` when the export copied source packets instead of re-encoding. */
+	renderMethod?: 'smart-copy' | 'rendered';
+	/** Why the export ran on the main thread instead of the export worker. */
+	fallbackReason?: string;
 }
 
 export interface RenderedExportArtifact {
@@ -22,5 +26,5 @@ export async function saveRenderedExportArtifact(
 	if (rendered.sidecar) {
 		await saveExportFile(projectId, rendered.sidecar.fileName, rendered.sidecar.blob);
 	}
-	return { ...saved, blob: rendered.blob };
+	return { ...saved, blob: rendered.blob, renderMethod: rendered.renderMethod };
 }

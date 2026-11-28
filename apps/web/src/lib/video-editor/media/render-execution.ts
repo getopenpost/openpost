@@ -270,7 +270,8 @@ export async function renderVideoExport(
 		signal,
 		onProgress
 	});
-	return saveRenderedExportArtifact(project.id, outcome.artifact);
+	const saved = await saveRenderedExportArtifact(project.id, outcome.artifact);
+	return outcome.fallbackReason ? { ...saved, fallbackReason: outcome.fallbackReason } : saved;
 }
 
 export async function renderAudioExport(

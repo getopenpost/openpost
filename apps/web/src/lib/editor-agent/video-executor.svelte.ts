@@ -67,6 +67,7 @@ import { addEffect, updateEffect, removeEffect } from '$lib/video-editor/timelin
 import { EFFECT_DEFINITIONS, type CssFilterType } from '$lib/video-editor/effects/types';
 import { addSubtitleItemFromSrt } from '$lib/video-editor/transcript/captions';
 import { renderVideoExport } from '$lib/video-editor/media/render-execution';
+import { sendToOpenPost } from '$lib/video-editor/send-to-openpost';
 import { cancelEditorExport, editorExportStatus, startEditorExport } from './export-jobs';
 import { sceneBrowser } from '$lib/video-editor/media/scene-search/scene-browser.svelte';
 import { isSceneAnalyzableMedia } from '$lib/video-editor/media/scene-search/scene-analysis-client';
@@ -957,10 +958,16 @@ function applyAction(action: AgentAction): string[] {
 	}
 }
 
+export interface VideoAgentContext {
+	revealItem?: (id: string) => void;
+	importAsset?: ProjectAssetImporter;
+	/** Workspace that receives `workspace_media` exports. */
+	workspaceID?: string;
+}
+
 export async function handleVideoAgentRequest(
 	request: EditorAgentRequest,
-	revealItem?: (id: string) => void,
-	importAsset?: ProjectAssetImporter
+	{ revealItem, importAsset, workspaceID }: VideoAgentContext = {}
 ): Promise<Record<string, unknown>> {
 	if (!editorSession.project || editorSession.loading)
 		throw new EditorAgentOperationError('editor_unavailable', 'Video project is still loading');
@@ -1163,6 +1170,14 @@ export async function handleVideoAgentRequest(
 				throw new EditorAgentOperationError('stale_revision', 'Export target or revision changed');
 			if (args.format !== 'mp4' && args.format !== 'webm')
 				invalid('Video export format must be mp4 or webm');
+			const destination = args.destination ?? 'workspace_media';
+			if (destination !== 'workspace_media' && destination !== 'project')
+				invalid('destination must be workspace_media or project');
+			if (destination === 'workspace_media' && !workspaceID)
+				throw new EditorAgentOperationError(
+					'editor_unavailable',
+					'The editor has no Workspace to receive the export'
+				);
 			const activeID = sequenceStore.activeSequenceId;
 			const exportable = createExportableSequences(
 				$state.snapshot(editorSession.project),
@@ -1187,15 +1202,32 @@ export async function handleVideoAgentRequest(
 						signal,
 						onProgress: (value) => progress(value.progress, value.phase)
 					});
-					return {
+					const result = {
 						project_id: projectID,
 						sequence_id: activeID ?? 'root',
 						revision,
+						destination,
 						file_name: artifact.fileName,
 						saved_path: artifact.relPath,
 						file_size: artifact.blob.size,
-						storage: 'video_project_exports'
+						storage: 'video_project_exports',
+						render_path: artifact.renderMethod === 'smart-copy' ? 'passthrough' : 'render',
+						warnings: artifact.fallbackReason
+							? [
+									`The export worker was unavailable; rendered on the page (${artifact.fallbackReason})`
+								]
+							: []
 					};
+					if (destination === 'project') return result;
+					progress(0.95, 'uploading');
+					// Same upload as the editor's Send to OpenPost action.
+					const uploaded = await sendToOpenPost({
+						workspaceId: workspaceID!,
+						blob: artifact.blob,
+						fileName: artifact.fileName,
+						signal
+					});
+					return { ...result, storage: 'workspace_media', media_id: uploaded.mediaId };
 				})
 			};
 		}

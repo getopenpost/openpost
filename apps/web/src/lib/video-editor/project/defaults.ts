@@ -282,7 +282,6 @@ function normalizeSubComposition(
 	const durationInFrames = Math.max(0, composition.durationInFrames ?? 0, contentDuration);
 	return {
 		...composition,
-		editorKind: composition.editorKind === 'composite-2d' ? 'composite-2d' : 'sequence',
 		items,
 		tracks,
 		transitions: composition.transitions ?? [],

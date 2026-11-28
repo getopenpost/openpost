@@ -169,9 +169,9 @@ function flushActive(): void {
 		masterVolumeDb: snapshot.masterVolumeDb,
 		masterMuted: snapshot.masterMuted,
 		busAudioEq: copy(snapshot.busAudioEq),
-		durationInFrames: Math.max(
-			current.editorKind === 'composite-2d' ? current.durationInFrames : 0,
-			snapshot.items.reduce((max, item) => Math.max(max, item.from + item.durationInFrames), 0)
+		durationInFrames: snapshot.items.reduce(
+			(max, item) => Math.max(max, item.from + item.durationInFrames),
+			0
 		)
 	};
 	if (!equal(current, nextComposition)) {
@@ -216,11 +216,7 @@ export const sequenceStore = {
 		return sequenceStore.activeSequence?.height ?? state.rootResolution.height;
 	},
 	get activeDurationInFrames(): number {
-		const sequence = sequenceStore.activeSequence;
-		return Math.max(
-			timelineStore.maxItemEndFrame,
-			sequence?.editorKind === 'composite-2d' ? sequence.durationInFrames : 0
-		);
+		return timelineStore.maxItemEndFrame;
 	},
 	_setRootResolution(resolution: ProjectResolution): void {
 		state.rootResolution = copy(resolution);
@@ -238,17 +234,9 @@ export const sequenceStore = {
 				composition.compositionControls,
 				composition.items
 			);
-			return {
-				...composition,
-				editorKind: composition.editorKind === 'composite-2d' ? 'composite-2d' : 'sequence',
-				compositionControls
-			};
+			return { ...composition, compositionControls };
 		});
-		const validIds = new Set(
-			state.compositions
-				.filter((composition) => composition.editorKind !== 'composite-2d')
-				.map((composition) => composition.id)
-		);
+		const validIds = new Set(state.compositions.map((composition) => composition.id));
 		state.topLevelSequenceIds = [
 			...new Set((timeline.topLevelSequenceIds ?? []).filter((id) => validIds.has(id)))
 		];
@@ -331,12 +319,7 @@ export const sequenceStore = {
 		return true;
 	},
 	promoteToTab(id: string): boolean {
-		if (
-			!state.compositions.some(
-				(composition) => composition.id === id && composition.editorKind !== 'composite-2d'
-			)
-		)
-			return false;
+		if (!state.compositions.some((composition) => composition.id === id)) return false;
 		if (!state.topLevelSequenceIds.includes(id)) {
 			state.topLevelSequenceIds = [...state.topLevelSequenceIds, id];
 		}

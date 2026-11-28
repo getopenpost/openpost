@@ -7,7 +7,6 @@
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
 	import type {
 		AnimationPreset,
 		MotionModifierChannel,
@@ -69,7 +68,6 @@
 		animationPresets = [],
 		onsavepreset = () => {},
 		ondeletepreset = () => {},
-		variant = 'motion',
 		onmotionclip,
 		onedit
 	}: {
@@ -81,7 +79,7 @@
 		animationPresets?: AnimationPreset[];
 		onsavepreset?: (preset: AnimationPreset) => void;
 		ondeletepreset?: (presetId: string) => void;
-		variant?: 'edit' | 'motion';
+		/** Nests the selection into an animated scene, or opens the selected one. */
 		onmotionclip?: () => void;
 		onedit: () => void;
 	} = $props();
@@ -141,13 +139,9 @@
 			additiveLayers().length > 0 ||
 			activeModifiers().length > 0
 	);
-	const selectedIsMotionClip = $derived.by(() => {
-		const item = selectedItems[0];
-		if (selectedItems.length !== 1 || item?.type !== 'composition' || !item.compositionId) {
-			return false;
-		}
-		return sequenceStore.compositionById.get(item.compositionId)?.editorKind === 'composite-2d';
-	});
+	const selectedIsMotionClip = $derived(
+		selectedItems.length === 1 && Boolean(selectedItems[0]?.compositionId)
+	);
 	const parkedKeyframeCount = $derived(
 		selectedItems.reduce((count, item) => count + countTrimmedKeyframes(item), 0)
 	);
@@ -477,7 +471,7 @@
 		>
 	</div>
 
-	{#if variant === 'edit' && onmotionclip}
+	{#if onmotionclip}
 		<section class="motion-clip-card">
 			<ProtectedIcon icon="editor-layers" />
 			<div>
@@ -490,10 +484,10 @@
 				<button type="button" onclick={onmotionclip}>
 					{#if selectedIsMotionClip}
 						<ThemeIcon role="external-link" />
-						{m.video_editor_motion_clip_open()}
+						{m.video_editor_sequence_open()}
 					{:else}
 						<ProtectedIcon icon="editor-layers" />
-						{m.video_editor_motion_clip_create()}
+						{m.video_editor_create_compound()}
 					{/if}
 				</button>
 			</div>

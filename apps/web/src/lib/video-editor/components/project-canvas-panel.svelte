@@ -10,7 +10,7 @@
 	import { Input } from '$lib/components/ui/input';
 	import { m } from '$lib/paraglide/messages';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+	import { TRANSPARENT_SEQUENCE_BACKGROUND } from '$lib/video-editor/sequences/sequence-actions';
 	import {
 		activeCanvas,
 		DEFAULT_CANVAS_BACKGROUND,
@@ -22,7 +22,11 @@
 
 	const id = $props.id();
 	const canvas = $derived(editorSession.project ? activeCanvas() : null);
-	const background = $derived(canvas?.backgroundColor ?? DEFAULT_CANVAS_BACKGROUND);
+	// Nested sequences are transparent by default so the tracks below show through.
+	const defaultBackground = $derived(
+		canvas?.sequenceId ? TRANSPARENT_SEQUENCE_BACKGROUND : DEFAULT_CANVAS_BACKGROUND
+	);
+	const background = $derived(canvas?.backgroundColor ?? defaultBackground);
 
 	function apply(patch: Parameters<typeof updateActiveCanvas>[0]): void {
 		if (updateActiveCanvas(patch)) onedit();
@@ -33,7 +37,7 @@
 	}
 
 	function commitHex(input: HTMLInputElement): void {
-		if (/^#[0-9a-f]{6}$/i.test(input.value)) commitBackground(input.value);
+		if (/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(input.value)) commitBackground(input.value);
 		input.value = background;
 	}
 </script>
@@ -41,8 +45,8 @@
 {#if canvas}
 	<section aria-labelledby={`${id}-title`} class="grid gap-3">
 		<h2 id={`${id}-title`} class="text-sm font-semibold">
-			{canvas.compositeId
-				? m.video_editor_motion_canvas_settings()
+			{canvas.sequenceId
+				? m.video_editor_sequence_canvas_settings()
 				: m.video_editor_project_canvas_settings()}
 		</h2>
 
@@ -72,8 +76,8 @@
 					type="text"
 					class="min-w-0 flex-1 font-mono uppercase"
 					value={background}
-					pattern="#[0-9a-fA-F]{6}"
-					maxlength={7}
+					pattern="#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?"
+					maxlength={9}
 					aria-label={m.video_editor_project_canvas_background_hex()}
 					onblur={(event) => commitHex(event.currentTarget)}
 					onkeydown={(event) => {
@@ -91,12 +95,7 @@
 					class="shrink-0"
 					aria-label={m.video_editor_project_canvas_background_reset()}
 					title={m.video_editor_project_canvas_background_reset()}
-					onclick={() =>
-						commitBackground(
-							canvas.compositeId
-								? (sequenceStore.rootResolution.backgroundColor ?? DEFAULT_CANVAS_BACKGROUND)
-								: DEFAULT_CANVAS_BACKGROUND
-						)}
+					onclick={() => commitBackground(defaultBackground)}
 				>
 					<ThemeIcon role="undo" class="size-3.5" />
 				</Button>

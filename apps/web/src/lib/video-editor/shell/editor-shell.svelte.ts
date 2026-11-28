@@ -1,10 +1,11 @@
 /*
- * The editor shell controller: composes layout, dialogs, media import, clip
- * tasks and Motion navigation for one open editor route, owns project-level
- * operations (save, history, sequences) and presents
+ * The editor shell controller: composes layout, dialogs, media import and clip
+ * tasks for one open editor route, owns project-level operations (save,
+ * history, pages, sequences and nested-sequence navigation) and presents
  * command results. Components read it from context.
  */
 import { getContext, setContext, tick } from 'svelte';
+import { z } from 'zod';
 import { goto } from '$app/navigation';
 import { m } from '$lib/paraglide/messages';
 import { resolveAppPath } from '$lib/app-path';
@@ -26,6 +27,8 @@ import {
 	tabSelectionKey
 } from '../sequences/tab-selection';
 import { emitEditorSound } from '../sounds/editor-sounds';
+import { colorPreviewStore } from '../effects/color-preview-store.svelte';
+import { editorWorkspace, type EditorWorkspaceId } from '../workspaces/editor-workspace.svelte';
 import { addAdjustmentLayer, setCurrentFrame } from '../timeline/actions/items';
 import { transitionsStore } from '../timeline/actions/transitions.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
@@ -37,7 +40,6 @@ import { EditorLayout } from './editor-layout.svelte';
 import { EditorTasks } from './editor-tasks.svelte';
 import { EditorAgentPresence } from './agent-presence.svelte';
 import { MediaImportController } from './media-import-controller.svelte';
-import { MotionWorkspace } from './motion-workspace.svelte';
 
 export interface EditorShellEnvironment {
 	readonly projectId: string;
@@ -48,6 +50,9 @@ export interface EditorShellEnvironment {
 }
 
 const SHELL_CONTEXT = Symbol('video-editor-shell');
+
+/** The part of a successful `clip.createCompound` result that opens the new sequence. */
+const nestedSequenceResult = z.object({ ok: z.literal(true), compositionId: z.string().min(1) });
 
 /** A background task that failed, listed in the status chip until dismissed. */
 export interface EditorTaskFailure {
@@ -62,13 +67,17 @@ export class EditorShell {
 	readonly dialogs = new EditorDialogs();
 	readonly imports: MediaImportController;
 	readonly tasks: EditorTasks;
-	readonly motion: MotionWorkspace;
 	readonly agent = new EditorAgentPresence();
 	taskFailures = $state.raw<EditorTaskFailure[]>([]);
 	/** The project title in the header is an inline name field while true. */
 	renaming = $state(false);
 	colorGradeScope = $state<'clip' | 'sequence'>('clip');
 	textVoiceRequest = $state<TextVoiceRequest | null>(null);
+	/**
+	 * Sequences the open nested sequence was entered from, nearest last. The
+	 * sequence switcher shows the nearest one as a "Back to" breadcrumb.
+	 */
+	parentSequenceIds = $state.raw<Array<string | null>>([]);
 	#tabSelectionMemory = new Map<string, string[]>();
 	#lastTabSelectionKey = tabSelectionKey(sequenceStore.activeSequenceId);
 
@@ -136,7 +145,6 @@ export class EditorShell {
 			},
 			this.dialogs
 		);
-		this.motion = new MotionWorkspace(this.switchSequence);
 	}
 
 	/** Applies a command result for a UI invocation: autosave, sound and notice. */
@@ -201,10 +209,64 @@ export class EditorShell {
 		return true;
 	};
 
+	/** Switches between the Edit and Color pages. */
+	changeWorkspace(workspace: EditorWorkspaceId): void {
+		if (workspace === editorWorkspace.current) return;
+		colorPreviewStore.setComparisonMode('after');
+		shuttleScrubResume.cancel();
+		editorSession.pausePlayback();
+		editorWorkspace.set(workspace);
+		emitEditorSound('select', false);
+	}
+
+	/** Opens a sequence tab directly; the breadcrumb no longer applies. */
+	showSequence = (sequenceId: string | null): boolean => {
+		if (!this.switchSequence(sequenceId)) return false;
+		this.parentSequenceIds = [];
+		return true;
+	};
+
+	/** Opens a nested sequence as a tab, remembering the sequence it was opened from. */
+	openSequence = (compositionId: string): boolean => {
+		const parentId = sequenceStore.activeSequenceId;
+		if (parentId === compositionId) return true;
+		if (!sequenceStore.compositionById.has(compositionId)) return false;
+		sequenceStore.promoteToTab(compositionId);
+		if (!this.switchSequence(compositionId)) return false;
+		this.parentSequenceIds = [...this.parentSequenceIds, parentId];
+		return true;
+	};
+
+	/** Returns to the sequence the open nested sequence was entered from. */
+	returnToParentSequence = (): boolean => {
+		const parentId = this.parentSequenceIds.at(-1);
+		if (parentId === undefined) return false;
+		if (!this.switchSequence(parentId)) return false;
+		this.parentSequenceIds = this.parentSequenceIds.slice(0, -1);
+		return true;
+	};
+
+	/**
+	 * The Animate tab's scene action: opens the selected nested sequence, or
+	 * nests the selection and opens the new sequence in the timeline.
+	 */
+	animateSelection = async (): Promise<void> => {
+		const ids = editorSelection.ids;
+		const selected = ids.length === 1 ? timelineStore.itemById.get(ids[0]!) : undefined;
+		if (selected?.compositionId) {
+			this.run('sequence.open', { compositionId: selected.compositionId });
+			return;
+		}
+		const created = nestedSequenceResult.safeParse(
+			await editorCommands.invoke('clip.createCompound', { itemIds: ids })
+		);
+		if (created.success) this.run('sequence.open', { compositionId: created.data.compositionId });
+	};
+
 	/** Creates a sequence, opens it and returns its id. */
 	createSequence(name?: string): string {
 		const id = createSequence(name);
-		if (this.switchSequence(id)) editorSession.scheduleAutosave();
+		if (this.showSequence(id)) editorSession.scheduleAutosave();
 		return id;
 	}
 
@@ -212,7 +274,7 @@ export class EditorShell {
 	duplicateSequence(sourceId = sequenceStore.activeSequence?.id, name?: string): string | null {
 		if (!sourceId) return null;
 		const duplicateId = duplicateSequence(sourceId, name);
-		if (duplicateId && this.switchSequence(duplicateId)) editorSession.scheduleAutosave();
+		if (duplicateId && this.showSequence(duplicateId)) editorSession.scheduleAutosave();
 		return duplicateId;
 	}
 

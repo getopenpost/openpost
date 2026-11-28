@@ -1,5 +1,4 @@
 /* Compound clip edits shared by editor commands and the agent. */
-import type { SubComposition } from '../../project/types';
 import { createCompoundClip, dissolveCompoundClip } from '../../sequences/sequence-actions';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import type { TimelineActionResult } from './clip-edits';
@@ -8,13 +7,12 @@ import type { TimelineActionResult } from './clip-edits';
 export function createCompound(input: {
 	itemIds: readonly string[];
 	name: string;
-	editorKind?: SubComposition['editorKind'];
 }): TimelineActionResult<
 	{ compositionId: string; wrapperIds: string[] },
 	'nothing-selected' | 'rejected'
 > {
 	if (input.itemIds.length === 0) return { ok: false, code: 'nothing-selected' };
-	const compositionId = createCompoundClip([...input.itemIds], input.name, input.editorKind);
+	const compositionId = createCompoundClip([...input.itemIds], input.name);
 	if (!compositionId) return { ok: false, code: 'rejected' };
 	const wrapperIds = timelineStore.items
 		.filter((item) => item.compositionId === compositionId)

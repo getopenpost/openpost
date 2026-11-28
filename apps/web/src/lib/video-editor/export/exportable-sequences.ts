@@ -41,6 +41,14 @@ function liveTimeline(snapshot: TimelineSnapshot): ProjectTimeline {
 	};
 }
 
+/** A sequence background counts as content unless it is fully transparent. */
+function hasOpaqueBackground(color: string | undefined): boolean {
+	if (!color) return false;
+	const hex = /^#(?:[0-9a-f]{3}([0-9a-f])|[0-9a-f]{6}([0-9a-f]{2}))$/i.exec(color);
+	const alpha = hex?.[1] ?? hex?.[2];
+	return alpha === undefined || Number.parseInt(alpha, 16) > 0;
+}
+
 function effectiveCompositions(
 	snapshot: TimelineSnapshot,
 	activeSequenceId: string | null
@@ -60,10 +68,7 @@ function effectiveCompositions(
 			masterVolumeDb: timeline.masterVolumeDb,
 			masterMuted: timeline.masterMuted,
 			busAudioEq: timeline.busAudioEq,
-			durationInFrames:
-				composition.editorKind === 'composite-2d'
-					? Math.max(composition.durationInFrames, itemDuration)
-					: itemDuration
+			durationInFrames: itemDuration
 		};
 	});
 }
@@ -150,7 +155,7 @@ export function createExportableSequences(
 					id,
 					name: composition.name,
 					durationInFrames: composition.durationInFrames || durationInFrames(composition.items),
-					hasRenderableBackground: composition.editorKind === 'composite-2d',
+					hasRenderableBackground: hasOpaqueBackground(composition.backgroundColor),
 					project: projectForTimeline(
 						project,
 						composition.name,

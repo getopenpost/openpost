@@ -7,7 +7,12 @@ function storageKey(projectId: string, workspaceId: string): string {
 
 const sequenceViewSchema = z.object({
 	activeSequenceId: z.string().nullable(),
-	editSequenceId: z.string().nullable(),
+	/**
+	 * Written before the Motion page was removed: the Edit sequence to return to
+	 * while a Motion composition was open. Restoring prefers it, so a project
+	 * last seen on the Motion page reopens where Edit was.
+	 */
+	editSequenceId: z.string().nullable().optional(),
 	currentFrame: z.number().finite().nonnegative().optional(),
 	zoomLevel: z.number().finite().positive().optional(),
 	scrollPosition: z.number().finite().nonnegative().optional(),

@@ -30,6 +30,9 @@ import { wouldCreateCompositionCycle } from './composition-graph';
 import { sequenceStore } from './sequence-store.svelte';
 import { applyCompositionControlOverrides } from './composition-controls';
 
+/** Nested sequences show the tracks below them wherever they have no content. */
+export const TRANSPARENT_SEQUENCE_BACKGROUND = '#00000000';
+
 function hasVisual(items: TimelineItem[]): boolean {
 	return items.some((item) => item.type !== 'audio');
 }
@@ -114,49 +117,15 @@ function assertCompositionCanNest(compositionId: string): SubComposition {
 	return composition;
 }
 
-export interface CreateCompositeCompositionOptions {
-	name: string;
-	width: number;
-	height: number;
-	fps: number;
-	durationInFrames: number;
-	backgroundColor?: string;
-}
-
-export type CompositeCompositionCanvasPatch = Partial<
+export type SequenceCanvasPatch = Partial<
 	Pick<SubComposition, 'width' | 'height' | 'backgroundColor'>
 >;
 
-/** Create an empty Motion composition without exposing it as an editorial sequence tab. */
-export function createCompositeComposition(options: CreateCompositeCompositionOptions): string {
-	return execute('CREATE_COMPOSITE_COMPOSITION', () => {
-		const id = crypto.randomUUID();
-		const fps = Math.round(Math.min(120, Math.max(1, options.fps)));
-		const composition: SubComposition = {
-			id,
-			name: options.name.trim() || 'Motion composition',
-			editorKind: 'composite-2d',
-			items: [],
-			tracks: [],
-			transitions: [],
-			fps,
-			width: Math.round(Math.min(7680, Math.max(1, options.width))),
-			height: Math.round(Math.min(4320, Math.max(1, options.height))),
-			durationInFrames: Math.round(Math.min(fps * 60 * 60, Math.max(1, options.durationInFrames)))
-		};
-		if (options.backgroundColor) composition.backgroundColor = options.backgroundColor;
-		sequenceStore.addComposition(composition);
-		return id;
-	});
-}
-
-export function updateCompositeCompositionCanvas(
-	compositionId: string,
-	patch: CompositeCompositionCanvasPatch
-): boolean {
+/** Change a nested sequence's own canvas size or background. */
+export function updateSequenceCanvas(compositionId: string, patch: SequenceCanvasPatch): boolean {
 	const composition = sequenceStore.compositionById.get(compositionId);
-	if (!composition || composition.editorKind !== 'composite-2d') return false;
-	const normalized: CompositeCompositionCanvasPatch = {
+	if (!composition) return false;
+	const normalized: SequenceCanvasPatch = {
 		...(patch.width !== undefined && {
 			width: Math.round(Math.min(7680, Math.max(1, patch.width)))
 		}),
@@ -205,7 +174,6 @@ export function createSequence(name = 'Sequence'): string {
 			{
 				id,
 				name,
-				editorKind: 'sequence',
 				items: [],
 				tracks: createDefaultTracks(),
 				transitions: [],
@@ -367,11 +335,12 @@ export function nestSequenceOnExactTracks(
 	});
 }
 
-export function createCompoundClip(
-	itemIds: string[],
-	name = 'Compound Clip',
-	editorKind: SubComposition['editorKind'] = 'sequence'
-): string | null {
+/**
+ * Nests the selection into a new sequence and puts one instance in its place.
+ * The nested sequence has a transparent background, so the tracks below stay
+ * visible wherever it has no content.
+ */
+export function createCompoundClip(itemIds: string[], name = 'Compound Clip'): string | null {
 	return execute('CREATE_COMPOUND_CLIP', () => {
 		const expandedIds = new Set(expandSelectionWithLinkedItems(timelineStore.items, itemIds));
 		const selected = timelineStore.items.filter((item) => expandedIds.has(item.id));
@@ -384,8 +353,7 @@ export function createCompoundClip(
 		const composition: SubComposition = {
 			id: compositionId,
 			name,
-			editorKind,
-			...(editorKind === 'composite-2d' && { backgroundColor: '#00000000' }),
+			backgroundColor: TRANSPARENT_SEQUENCE_BACKGROUND,
 			items: selected.map((item) => {
 				const snapshot = snapshotTimelineState(item);
 				const propertyLinks = snapshot.propertyLinks?.filter((link) =>

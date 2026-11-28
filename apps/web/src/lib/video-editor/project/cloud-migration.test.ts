@@ -24,11 +24,13 @@ afterEach(() => {
 it('keeps a migrated Cloud edit usable through offline save failure and revision conflict, then persists it', async () => {
 	const stored = createBlankProject('Old Cloud Motion');
 	stored.schemaVersion = 9;
+	// Schema 9 compositions could open in the removed Motion page.
+	const legacyMotionComposition = { editorKind: 'composite-2d' };
 	stored.timeline!.compositions = [
 		{
 			id: 'motion',
 			name: 'Motion',
-			editorKind: 'composite-2d',
+			...legacyMotionComposition,
 			width: 1920,
 			height: 1080,
 			fps: 30,

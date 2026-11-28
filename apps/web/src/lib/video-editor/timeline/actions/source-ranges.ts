@@ -133,7 +133,6 @@ export function createRangeSequence(
 			{
 				id,
 				name,
-				editorKind: 'sequence',
 				items,
 				tracks,
 				transitions: [],

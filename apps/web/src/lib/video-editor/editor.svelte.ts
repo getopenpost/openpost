@@ -208,12 +208,12 @@ class EditorSession {
 			commandHistory.clearHistory();
 			sequenceStore.load(project.timeline ?? { tracks: [], items: [] }, project.metadata);
 			const savedView = readSequenceView(projectId, cloudWorkspaceId);
-			const editSequence = savedView?.editSequenceId
-				? sequenceStore.compositionById.get(savedView.editSequenceId)
-				: null;
-			this.editSequenceId =
-				editSequence && editSequence.editorKind !== 'composite-2d' ? editSequence.id : null;
-			sequenceStore.switchTo(savedView?.activeSequenceId ?? null);
+			const restoredSequenceId =
+				savedView?.editSequenceId !== undefined
+					? savedView.editSequenceId
+					: (savedView?.activeSequenceId ?? null);
+			if (restoredSequenceId) sequenceStore.promoteToTab(restoredSequenceId);
+			sequenceStore.switchTo(restoredSequenceId);
 			if (savedView?.currentFrame !== undefined)
 				timelineStore._setCurrentFrame(savedView.currentFrame);
 			if (savedView?.zoomLevel !== undefined) timelineStore._setZoomLevel(savedView.zoomLevel);
@@ -248,16 +248,12 @@ class EditorSession {
 		}
 	}
 
-	editSequenceId: string | null = null;
 	restoredLeftPanel: string | undefined;
 
 	rememberActiveSequence(sequenceId: string | null, leftPanel?: string): void {
 		if (!this.projectId || this.loading || this.loadError || this.isPlaying) return;
-		if (sequenceStore.activeSequence?.editorKind !== 'composite-2d')
-			this.editSequenceId = sequenceId;
 		writeSequenceView(this.projectId, this.cloudWorkspaceId, {
 			activeSequenceId: sequenceId,
-			editSequenceId: this.editSequenceId,
 			currentFrame: timelineStore.currentFrame,
 			zoomLevel: timelineStore.zoomLevel,
 			scrollPosition: timelineStore.scrollPosition,

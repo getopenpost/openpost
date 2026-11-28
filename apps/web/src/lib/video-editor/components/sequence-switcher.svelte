@@ -1,7 +1,8 @@
 <!--
 	Sequence switcher at the start of the timeline toolbar. Two or three
 	sequences show inline as tabs; more collapse into the chip menu, which also
-	creates, renames, duplicates and closes sequences.
+	creates, renames, duplicates and closes sequences. A nested sequence opened
+	from a clip shows a "Back to" breadcrumb to the sequence it came from.
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
@@ -11,6 +12,7 @@
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 
 	const MAX_INLINE_TABS = 3;
 
@@ -29,6 +31,17 @@
 	const activeId = $derived(sequenceStore.activeSequenceId);
 	const active = $derived(entries.find((entry) => entry.id === activeId) ?? entries[0]!);
 	const inline = $derived(entries.length > 1 && entries.length <= MAX_INLINE_TABS);
+
+	const shell = getEditorShell();
+	// The breadcrumb names the sequence a nested sequence was opened from, unless
+	// that sequence is already one click away as an inline tab.
+	const parentName = $derived.by(() => {
+		const parentId = shell?.parentSequenceIds.at(-1);
+		if (parentId === undefined) return null;
+		if (inline && entries.some((entry) => entry.id === parentId)) return null;
+		if (parentId === null) return m.video_editor_main_sequence();
+		return sequenceStore.compositionById.get(parentId)?.name ?? null;
+	});
 
 	let renaming = $state<{ id: string; draft: string } | null>(null);
 	let renameInput = $state<HTMLInputElement | null>(null);
@@ -60,6 +73,19 @@
 	role="group"
 	aria-label={m.video_editor_sequences()}
 >
+	{#if parentName !== null && !renaming}
+		<button
+			type="button"
+			class="flex h-7 max-w-40 min-w-0 shrink-0 items-center gap-1 rounded px-1.5 text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+			title={m.video_editor_sequence_back_to({ name: parentName })}
+			aria-label={m.video_editor_sequence_back_to({ name: parentName })}
+			onclick={() => void editorCommands.invoke('sequence.returnToParent')}
+		>
+			<ThemeIcon role="arrow-left" class="size-3.5 shrink-0 rtl:-scale-x-100" />
+			<span class="truncate">{parentName}</span>
+		</button>
+		<span class="shrink-0 text-xs text-[var(--video-editor-muted)]" aria-hidden="true">/</span>
+	{/if}
 	{#if renaming}
 		<Input
 			bind:ref={renameInput}

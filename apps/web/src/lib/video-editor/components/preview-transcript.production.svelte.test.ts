@@ -122,7 +122,6 @@ it('keeps the preview mounted while splitting and removing clips in a duplicated
 	const inner: SubComposition = {
 		id: 'inner',
 		name: 'Inner',
-		editorKind: 'sequence',
 		items: [
 			{
 				id: 'inner-shape',
@@ -144,7 +143,6 @@ it('keeps the preview mounted while splitting and removing clips in a duplicated
 	const source: SubComposition = {
 		id: 'template',
 		name: 'Template',
-		editorKind: 'sequence',
 		items,
 		tracks,
 		transitions: [],

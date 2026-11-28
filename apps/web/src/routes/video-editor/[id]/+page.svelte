@@ -59,7 +59,6 @@
 	import PreviewPlayer from '$lib/video-editor/components/preview-player.svelte';
 	import TransportBar from '$lib/video-editor/components/transport-bar.svelte';
 	import TimelinePanel from '$lib/video-editor/components/timeline-panel.svelte';
-	import SequenceSwitcher from '$lib/video-editor/components/sequence-switcher.svelte';
 
 	const projectId = $derived(page.params.id ?? '');
 	const cloudStorage = $derived(page.url.searchParams.get('storage') === 'cloud');
@@ -88,7 +87,7 @@
 			}
 		})
 	);
-	const { layout, dialogs, motion, tasks } = shell;
+	const { layout, dialogs, tasks } = shell;
 	provideEditorBrandKit({
 		get projectId() {
 			return projectId;
@@ -207,7 +206,7 @@
 		const requestedWorkspace = page.url.searchParams.get('workspace');
 		untrack(() => {
 			editorSelection.clear();
-			if (requestedWorkspace === 'edit') motion.changeWorkspace('edit');
+			if (requestedWorkspace === 'edit') shell.changeWorkspace('edit');
 			void editorSession.load(projectId, workspaceId);
 		});
 		return () => {
@@ -271,8 +270,6 @@
 			activeWorkspace === 'color' && layout.showColorScopes ? scopeItemId : null
 		);
 	});
-
-	$effect(() => motion.reconcile());
 
 	// The Color page grades the clip under the playhead when the selection leaves it.
 	$effect(() => {
@@ -351,10 +348,8 @@
 					style:grid-template-columns={layout.editGridColumns}
 				>
 					<div
-						class="flex min-h-0 flex-1 {activeWorkspace === 'motion' || activeWorkspace === 'edit'
-							? activeWorkspace === 'edit'
-								? 'flex-col lg:contents'
-								: 'flex-col lg:flex-row'
+						class="flex min-h-0 flex-1 {activeWorkspace === 'edit'
+							? 'flex-col lg:contents'
 							: 'flex-row'}"
 					>
 						{#if activeWorkspace === 'edit'}
@@ -417,53 +412,41 @@
 											>
 										</div>
 									{/if}
-									{#if activeWorkspace === 'motion' && !motion.activeComposition}
-										{#await import('$lib/video-editor/components/motion-workspace-empty.svelte') then { default: MotionWorkspaceEmpty }}
-											<MotionWorkspaceEmpty
-												width={editorSession.project?.metadata.width ?? 1920}
-												height={editorSession.project?.metadata.height ?? 1080}
-												fps={editorSession.project?.metadata.fps ?? 30}
-												defaultName={`${m.video_editor_motion_composition_title()} ${motion.compositionCount + 1}`}
-												oncreate={motion.createEmpty}
-											/>
-										{/await}
-									{:else}
-										{#key sequenceStore.activeTimelineKey}
-											<PreviewPlayer
-												bind:selectedItemId={editorSelection.itemId}
-												bind:selectedItemIds={editorSelection.itemIds}
-												showTransformControls={activeWorkspace !== 'color'}
-												ondeselect={() => editorSelection.clear()}
-												onedit={shell.scheduleAutosave}
-											/>
-										{/key}
-										{#if activeWorkspace === 'color'}
-											{#await import('$lib/video-editor/components/color-compare-overlay.svelte') then { default: ColorCompareOverlay }}
-												<div class="pointer-events-none absolute inset-x-0 top-0 bottom-12">
-													<div class="pointer-events-auto">
-														<ColorCompareOverlay
-															itemIds={editorSelection.itemIds.length > 0
-																? editorSelection.itemIds
-																: editorSelection.itemId
-																	? [editorSelection.itemId]
-																	: []}
-															scopesVisible={layout.showColorScopes}
-															ontogglescopes={() =>
-																editorSettings.set('colorScopesVisible', !layout.showColorScopes)}
-														/>
-													</div>
-												</div>
-											{/await}
-										{/if}
-										<TransportBar
-											workspaceId={cloudStorage ? workspaceCtx.currentWorkspace?.id : undefined}
-											{projectId}
-											importProjectAsset={shell.imports.projectAssetImporter}
-											onvoiceoverinserted={shell.onVoiceoverInserted}
-											theaterActive={layout.theaterActive}
-											ontoggletheater={() => layout.setTheaterMode(!layout.theaterMode)}
+									{#key sequenceStore.activeTimelineKey}
+										<PreviewPlayer
+											bind:selectedItemId={editorSelection.itemId}
+											bind:selectedItemIds={editorSelection.itemIds}
+											showTransformControls={activeWorkspace !== 'color'}
+											ondeselect={() => editorSelection.clear()}
+											onedit={shell.scheduleAutosave}
 										/>
+									{/key}
+									{#if activeWorkspace === 'color'}
+										{#await import('$lib/video-editor/components/color-compare-overlay.svelte') then { default: ColorCompareOverlay }}
+											<div class="pointer-events-none absolute inset-x-0 top-0 bottom-12">
+												<div class="pointer-events-auto">
+													<ColorCompareOverlay
+														itemIds={editorSelection.itemIds.length > 0
+															? editorSelection.itemIds
+															: editorSelection.itemId
+																? [editorSelection.itemId]
+																: []}
+														scopesVisible={layout.showColorScopes}
+														ontogglescopes={() =>
+															editorSettings.set('colorScopesVisible', !layout.showColorScopes)}
+													/>
+												</div>
+											</div>
+										{/await}
 									{/if}
+									<TransportBar
+										workspaceId={cloudStorage ? workspaceCtx.currentWorkspace?.id : undefined}
+										{projectId}
+										importProjectAsset={shell.imports.projectAssetImporter}
+										onvoiceoverinserted={shell.onVoiceoverInserted}
+										theaterActive={layout.theaterActive}
+										ontoggletheater={() => layout.setTheaterMode(!layout.theaterMode)}
+									/>
 								</section>
 								{#if activeWorkspace === 'color' && layout.showColorScopes}
 									<aside
@@ -493,39 +476,6 @@
 
 						{#if activeWorkspace === 'edit'}
 							<EditorInspectorPanel />
-						{:else if activeWorkspace === 'motion' && motion.activeComposition}
-							<div
-								class="relative flex max-h-[32dvh] min-h-0 w-full shrink-0 lg:max-h-none lg:w-[var(--motion-panel-width)] [@media(max-height:600px)]:max-h-[22dvh]"
-								style:--motion-panel-width={`${layout.effectiveMotionPanelWidth}px`}
-							>
-								<PanelResizeHandle
-									edge="left"
-									value={layout.effectiveMotionPanelWidth}
-									minimum={300}
-									maximum={layout.motionPanelMaximum}
-									defaultValue={340}
-									label={m.video_editor_workspace_motion()}
-									onresize={(value) => (layout.motionPanelWidth = value)}
-									oncommit={(value) => layout.persistPanelSize('motionPanelWidth', value)}
-								/>
-								{#await import('$lib/video-editor/components/motion-workspace-panel.svelte') then { default: MotionWorkspacePanel }}
-									<MotionWorkspacePanel
-										itemId={editorSelection.itemId}
-										itemIds={editorSelection.itemIds}
-										frameWidth={sequenceStore.activeWidth}
-										frameHeight={sequenceStore.activeHeight}
-										fps={timelineStore.fps}
-										animationPresets={editorSession.project?.animationPresets ?? []}
-										onsavepreset={(preset) => editorSession.saveAnimationPreset(preset)}
-										ondeletepreset={(presetId) => editorSession.deleteAnimationPreset(presetId)}
-										oncreatecomposition={motion.createFromSelection}
-										onreturncomposition={motion.returnFromComposition}
-										canreturncomposition={motion.returnStack.length > 0}
-										onselectitem={(itemId) => editorSelection.selectItem(itemId)}
-										onedit={shell.scheduleAutosave}
-									/>
-								{/await}
-							</div>
 						{/if}
 					</div>
 
@@ -559,7 +509,7 @@
 							{/await}
 						</div>
 					{/if}
-					{#if activeWorkspace !== 'color' && !(activeWorkspace === 'motion' && !motion.activeComposition)}
+					{#if activeWorkspace !== 'color'}
 						<footer
 							dir="ltr"
 							class="relative flex shrink-0 flex-col overflow-hidden border-t border-[var(--video-editor-border)] bg-[var(--video-editor-canvas)] {activeWorkspace ===
@@ -578,41 +528,21 @@
 								onresize={(value) => layout.resizeTimeline(value)}
 								oncommit={(value) => layout.persistTimeline(value)}
 							/>
-							{#if activeWorkspace === 'edit' && sequenceStore.activeSequence?.editorKind === 'composite-2d'}
-								<!-- The Edit timeline carries the switcher in its toolbar. -->
-								<div
-									class="flex h-9 shrink-0 items-center border-b border-[var(--video-editor-border)] px-2"
-								>
-									<SequenceSwitcher />
-								</div>
-							{/if}
 							<div class="flex min-h-0 flex-1 flex-col">
 								{#key sequenceStore.activeTimelineKey}
-									{#if sequenceStore.activeSequence?.editorKind === 'composite-2d'}
-										{#await import('$lib/video-editor/components/composition-timeline.svelte') then { default: CompositionTimeline }}
-											<CompositionTimeline
-												selectedItemId={editorSelection.itemId}
-												onedit={shell.scheduleAutosave}
-												onselectitem={(itemId) => editorSelection.selectItem(itemId)}
-												oncompositionchange={motion.switchComposition}
-											/>
-										{/await}
-									{:else}
-										<TimelinePanel
-											freezeFramePending={tasks.freezingItemId !== null}
-											sceneScanPending={tasks.scanningScenes}
-											{transcriptionPendingItemIds}
-											canvasWidth={shell.renderTarget?.metadata.width ?? 1920}
-											canvasHeight={shell.renderTarget?.metadata.height ?? 1080}
-											{projectId}
-											importProjectAsset={shell.imports.projectAssetImporter}
-											onedit={shell.scheduleAutosave}
-											onmixerlayoutchange={(open, height) => layout.setMixerLayout(open, height)}
-											mixerMaximum={layout.mixerPanelMaximum}
-											ontransitionbreak={() =>
-												showToast(m.video_editor_transition_removed(), 'info')}
-										/>
-									{/if}
+									<TimelinePanel
+										freezeFramePending={tasks.freezingItemId !== null}
+										sceneScanPending={tasks.scanningScenes}
+										{transcriptionPendingItemIds}
+										canvasWidth={shell.renderTarget?.metadata.width ?? 1920}
+										canvasHeight={shell.renderTarget?.metadata.height ?? 1080}
+										{projectId}
+										importProjectAsset={shell.imports.projectAssetImporter}
+										onedit={shell.scheduleAutosave}
+										onmixerlayoutchange={(open, height) => layout.setMixerLayout(open, height)}
+										mixerMaximum={layout.mixerPanelMaximum}
+										ontransitionbreak={() => showToast(m.video_editor_transition_removed(), 'info')}
+									/>
 								{/key}
 							</div>
 						</footer>

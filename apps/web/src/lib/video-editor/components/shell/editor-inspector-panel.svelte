@@ -171,8 +171,7 @@
 						animationPresets={editorSession.project?.animationPresets ?? []}
 						onsavepreset={(preset) => editorSession.saveAnimationPreset(preset)}
 						ondeletepreset={(presetId) => editorSession.deleteAnimationPreset(presetId)}
-						variant="edit"
-						onmotionclip={shell.motion.editMotionClip}
+						onmotionclip={shell.animateSelection}
 						onedit={scheduleAutosave}
 					/>
 				{/await}

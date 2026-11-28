@@ -41,6 +41,7 @@ export type InspectorSectionId =
 	| 'mask'
 	| 'text-layout'
 	| 'anchor'
+	| 'parent'
 	| 'corner-pin'
 	| 'fade-shapes';
 
@@ -75,6 +76,7 @@ const VIDEO: readonly Rule[] = [
 	['ducking', 'more'],
 	['pitch', 'more'],
 	['anchor', 'advanced'],
+	['parent', 'advanced'],
 	['corner-pin', 'advanced'],
 	['fade-shapes', 'advanced']
 ];
@@ -97,6 +99,7 @@ const IMAGE: readonly Rule[] = [
 	['crop', 'more'],
 	['animated-image', 'more'],
 	['anchor', 'advanced'],
+	['parent', 'advanced'],
 	['corner-pin', 'advanced']
 ];
 
@@ -112,6 +115,7 @@ const RULES = {
 		['text-layout', 'advanced'],
 		['frame', 'advanced'],
 		['anchor', 'advanced'],
+		['parent', 'advanced'],
 		['corner-pin', 'advanced']
 	],
 	subtitle: [
@@ -127,6 +131,7 @@ const RULES = {
 		['mask', 'more'],
 		['frame', 'advanced'],
 		['anchor', 'advanced'],
+		['parent', 'advanced'],
 		['corner-pin', 'advanced']
 	],
 	background: [
@@ -141,6 +146,7 @@ const RULES = {
 		['effects', 'more'],
 		['crop', 'more'],
 		['anchor', 'advanced'],
+		['parent', 'advanced'],
 		['corner-pin', 'advanced']
 	],
 	adjustment: [
@@ -154,11 +160,13 @@ const RULES = {
 		['effects', 'more'],
 		['crop', 'more'],
 		['anchor', 'advanced'],
+		['parent', 'advanced'],
 		['corner-pin', 'advanced']
 	],
 	controller: [
 		['frame', 'essential'],
-		['anchor', 'advanced']
+		['anchor', 'advanced'],
+		['parent', 'advanced']
 	]
 } satisfies Record<TimelineItemKind, readonly Rule[]>;
 
@@ -168,7 +176,8 @@ const TIMER: readonly Rule[] = [
 	['appearance', 'more'],
 	['effects', 'more'],
 	['frame', 'advanced'],
-	['anchor', 'advanced']
+	['anchor', 'advanced'],
+	['parent', 'advanced']
 ];
 
 const AUDIO_SECTIONS = new Set<InspectorSectionId>([

@@ -247,7 +247,6 @@ export async function insertLibrarySelection(
 		sequenceStore.addComposition({
 			id,
 			name,
-			editorKind: 'composite-2d',
 			width: project.metadata.width,
 			height: project.metadata.height,
 			fps: project.metadata.fps,

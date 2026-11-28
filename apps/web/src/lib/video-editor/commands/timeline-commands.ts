@@ -20,6 +20,7 @@ import { itemClipboardStore } from '../timeline/stores/item-clipboard-store.svel
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import {
 	addAdjustmentLayer,
+	addTransformController,
 	addTextItem,
 	removeMarker,
 	setCurrentFrame,
@@ -557,16 +558,21 @@ const pasteClipsCommand = defineEditorCommand({
 	}
 });
 
+/**
+ * Nest selection: moves the clips into a new nested sequence (also the start
+ * of an animated scene) and leaves one instance in their place. The sequence
+ * opens in the timeline with `sequence.open`.
+ */
 const createCompoundCommand = defineEditorCommand({
 	id: 'clip.createCompound',
 	label: m.video_editor_create_compound,
 	scope: 'timeline',
-	args: selectionArgs,
+	args: selectionArgs.extend({ name: z.string().trim().min(1).max(120).optional() }),
 	enabled: (_ctx, args) => needsSelection(args.itemIds),
 	run: (ctx, args) => {
 		const result = createCompound({
 			itemIds: args.itemIds ?? editorSelection.ids,
-			name: m.video_editor_compound_default()
+			name: args.name ?? m.video_editor_compound_default()
 		});
 		if (!result.ok) return commandFailure(result.code, result.code, { silent: true });
 		updateSelection(ctx, () => editorSelection.selectItems(result.wrapperIds));
@@ -751,6 +757,18 @@ const addTextCommand = defineEditorCommand({
 	args: noArgs,
 	run: (ctx) => {
 		const id = addTextItem(m.video_editor_text_default_label());
+		updateSelection(ctx, () => editorSelection.selectItem(id));
+		return { ok: true, changed: true, itemId: id };
+	}
+});
+
+const addControllerCommand = defineEditorCommand({
+	id: 'clip.addController',
+	label: m.video_editor_motion_add_controller,
+	scope: 'timeline',
+	args: noArgs,
+	run: (ctx) => {
+		const id = addTransformController(m.video_editor_motion_controller_default());
 		updateSelection(ctx, () => editorSelection.selectItem(id));
 		return { ok: true, changed: true, itemId: id };
 	}
@@ -1024,6 +1042,7 @@ export const timelineCommands = [
 	cutClipsCommand,
 	pasteClipsCommand,
 	createCompoundCommand,
+	addControllerCommand,
 	dissolveCompoundCommand,
 	reverseClipsCommand,
 	addCrossfadeCommand,

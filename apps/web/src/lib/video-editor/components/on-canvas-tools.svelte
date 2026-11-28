@@ -981,7 +981,7 @@
 			type="button"
 			class:active={activeTool === 'transform'}
 			tabindex={activeTool === 'transform' ? 0 : -1}
-			class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+			class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 			aria-label={m.video_editor_canvas_tool_transform()}
 			title={m.video_editor_canvas_tool_transform()}
 			onclick={() => setTool('transform')}
@@ -992,7 +992,7 @@
 				type="button"
 				class:active={activeTool === 'crop'}
 				tabindex={activeTool === 'crop' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_crop()}
 				title={m.video_editor_canvas_tool_crop()}
 				onclick={() => setTool('crop')}><ProtectedIcon icon="editor-crop" class="size-4" /></button
@@ -1002,7 +1002,7 @@
 			type="button"
 			class:active={activeTool === 'anchor'}
 			tabindex={activeTool === 'anchor' ? 0 : -1}
-			class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+			class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 			aria-label={m.video_editor_canvas_tool_anchor()}
 			title={m.video_editor_canvas_tool_anchor()}
 			onclick={() => setTool('anchor')}><ProtectedIcon icon="editor-focus" class="size-4" /></button
@@ -1012,7 +1012,7 @@
 				type="button"
 				class:active={activeTool === 'text'}
 				tabindex={activeTool === 'text' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_text()}
 				title={m.video_editor_canvas_tool_text()}
 				onclick={() => setTool('text')}><ProtectedIcon icon="editor-text" class="size-4" /></button
@@ -1023,7 +1023,7 @@
 				type="button"
 				class:active={activeTool === 'motion'}
 				tabindex={activeTool === 'motion' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_motion()}
 				title={m.video_editor_canvas_tool_motion()}
 				onclick={() => setTool('motion')}
@@ -1035,7 +1035,7 @@
 				type="button"
 				class:active={activeTool === 'mask'}
 				tabindex={activeTool === 'mask' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_mask()}
 				title={m.video_editor_canvas_tool_mask()}
 				onclick={() => setTool('mask')}><ProtectedIcon icon="editor-mask" class="size-4" /></button
@@ -1045,7 +1045,7 @@
 				type="button"
 				class:active={activeTool === 'path'}
 				tabindex={activeTool === 'path' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.72_0.16_45)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_path()}
 				title={m.video_editor_canvas_tool_path()}
 				onclick={() => setTool('path')}><ProtectedIcon icon="editor-path" class="size-4" /></button
@@ -1056,7 +1056,7 @@
 				type="button"
 				class:active={activeTool === 'corner-pin'}
 				tabindex={activeTool === 'corner-pin' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[oklch(0.76_0.13_220)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-pin-edge)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
 				aria-label={m.video_editor_canvas_tool_corner_pin()}
 				title={m.video_editor_canvas_tool_corner_pin()}
 				onclick={() => setTool('corner-pin')}
@@ -1067,7 +1067,7 @@
 
 	{#each snapLines as line (`${line.type}:${line.position}`)}
 		<div
-			class="pointer-events-none absolute z-20 bg-[oklch(0.76_0.16_340)] shadow-[0_0_5px_oklch(0.76_0.16_340)]"
+			class="pointer-events-none absolute z-20 bg-[var(--video-editor-guide-snap)] shadow-[0_0_5px_var(--video-editor-guide-snap)]"
 			class:h-px={line.type === 'horizontal'}
 			class:w-full={line.type === 'horizontal'}
 			class:w-px={line.type === 'vertical'}
@@ -1099,7 +1099,7 @@
 			<polyline
 				points={motionPoints.map((point) => `${point.x},${point.y}`).join(' ')}
 				fill="none"
-				stroke="oklch(0.78 0.16 45)"
+				style:stroke="var(--video-editor-guide)"
 				stroke-width="2"
 				stroke-linecap="round"
 				stroke-linejoin="round"
@@ -1138,7 +1138,7 @@
 						vector-effect="non-scaling-stroke"
 					></circle>
 					<circle
-						class="pointer-events-auto cursor-crosshair focus:outline-none focus-visible:stroke-[oklch(0.78_0.16_45)]"
+						class="pointer-events-auto cursor-crosshair focus:outline-none focus-visible:stroke-[var(--video-editor-guide)]"
 						cx={handlePoint.x}
 						cy={handlePoint.y}
 						r={11 / screenScale}
@@ -1167,7 +1167,7 @@
 					cx={point.x}
 					cy={point.y}
 					r={4 / screenScale}
-					fill="oklch(0.78 0.16 45)"
+					style:fill="var(--video-editor-guide)"
 					stroke="black"
 					stroke-width="2"
 					vector-effect="non-scaling-stroke"
@@ -1235,7 +1235,7 @@
 		/>
 	{:else}
 		<div
-			class="pointer-events-auto absolute border border-[oklch(0.72_0.16_45)] shadow-[0_0_0_1px_black]"
+			class="pointer-events-auto absolute border border-[var(--video-editor-guide-strong)] shadow-[0_0_0_1px_black]"
 			style={boxStyle}
 			role="presentation"
 			data-canvas-item-box
@@ -1262,7 +1262,7 @@
 						onkeydown={(event) => resizeKeydown(event, handle)}
 					>
 						<span
-							class="border border-black bg-[oklch(0.72_0.16_45)] shadow-[0_0_0_1px_white]"
+							class="border border-black bg-[var(--video-editor-guide-strong)] shadow-[0_0_0_1px_white]"
 							class:size-2.5={cornerHandle(handle)}
 							class:h-2.5={handle === 'n' || handle === 's'}
 							class:w-[22px]={handle === 'n' || handle === 's'}
@@ -1283,10 +1283,10 @@
 					onkeydown={rotationKeydown}
 				>
 					<span
-						class="pointer-events-none absolute top-1/2 left-1/2 h-[var(--editor-22,22px)] border-s border-dashed border-[oklch(0.72_0.16_45)] shadow-[1px_0_0_black]"
+						class="pointer-events-none absolute top-1/2 left-1/2 h-[var(--editor-22,22px)] border-s border-dashed border-[var(--video-editor-guide-strong)] shadow-[1px_0_0_black]"
 					></span>
 					<span
-						class="z-10 size-2.5 rounded-full border border-black bg-[oklch(0.72_0.16_45)] shadow-[0_0_0_1px_white]"
+						class="z-10 size-2.5 rounded-full border border-black bg-[var(--video-editor-guide-strong)] shadow-[0_0_0_1px_white]"
 					></span>
 				</button>
 			{:else if activeTool === 'crop'}
@@ -1319,7 +1319,7 @@
 				{/each}
 			{:else if activeTool === 'anchor'}
 				<div
-					class="pointer-events-none absolute h-px bg-[oklch(0.78_0.16_45)] shadow-[0_0_0_1px_black]"
+					class="pointer-events-none absolute h-px bg-[var(--video-editor-guide)] shadow-[0_0_0_1px_black]"
 					style:left="50%"
 					style:top="50%"
 					style:width={`${Math.hypot(anchorX - width / 2, anchorY - height / 2)}px`}
@@ -1336,7 +1336,7 @@
 					onkeydown={anchorKeydown}
 				>
 					<span
-						class="size-2.5 rounded-full border-2 border-black bg-[oklch(0.78_0.16_45)] shadow-[0_0_0_1px_white]"
+						class="size-2.5 rounded-full border-2 border-black bg-[var(--video-editor-guide)] shadow-[0_0_0_1px_white]"
 					></span>
 				</button>
 			{/if}
@@ -1346,7 +1346,7 @@
 	{#if activeTool === 'text' && canEditText}
 		<div
 			bind:this={textEditor}
-			class="pointer-events-auto absolute z-10 flex overflow-hidden border-transparent bg-transparent whitespace-pre-wrap text-white caret-[oklch(0.78_0.16_45)] focus:outline-none"
+			class="pointer-events-auto absolute z-10 flex overflow-hidden border-transparent bg-transparent whitespace-pre-wrap text-white caret-[var(--video-editor-guide)] focus:outline-none"
 			title={m.video_editor_direct_text_editor()}
 			style={boxStyle}
 			style:font-family={`"${item.fontAssetId ? editorFontAssetFamily(item.fontFamily ?? 'Inter', item.fontAssetId) : loadedTextFontFamily(item.fontFamily ?? 'Inter')}", sans-serif`}
@@ -1416,7 +1416,7 @@
 		height: 14px;
 		border: 1px solid black;
 		border-radius: 0.125rem;
-		background: oklch(0.78 0.16 45);
+		background: var(--video-editor-guide);
 	}
 
 	.horizontal-grip {
@@ -1424,6 +1424,6 @@
 		height: 8px;
 		border: 1px solid black;
 		border-radius: 0.125rem;
-		background: oklch(0.78 0.16 45);
+		background: var(--video-editor-guide);
 	}
 </style>

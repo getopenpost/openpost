@@ -87,6 +87,14 @@
 		};
 	});
 
+	let playheadColor: string | null = null;
+
+	/** Reads resolved theme colors for canvas drawing from the canvas's own scope. */
+	function themeTokens(element: Element): (name: string) => string {
+		const style = getComputedStyle(element);
+		return (name) => style.getPropertyValue(name).trim();
+	}
+
 	function prepareCanvas(target: HTMLCanvasElement): CanvasRenderingContext2D | null {
 		const dpr = devicePixelRatio.current || 1;
 		const pixelWidth = Math.max(1, Math.round(width * dpr));
@@ -104,31 +112,37 @@
 		if (!canvas || !overview || !detail || width <= 0 || height <= 0) return;
 		const context = prepareCanvas(canvas);
 		if (!context) return;
+		const token = themeTokens(canvas);
 		context.clearRect(0, 0, width, height);
-		context.fillStyle = '#121316';
+		context.fillStyle = token('--video-editor-canvas');
 		context.fillRect(0, 0, width, height);
-		context.fillStyle = '#202127';
+		context.fillStyle = token('--video-editor-panel');
 		context.fillRect(0, 0, width, overviewHeight);
 
-		const draw = (values: Float32Array, y: number, regionHeight: number, color: string) => {
+		const draw = (values: Float32Array, y: number, regionHeight: number, alpha: number) => {
 			const center = y + regionHeight / 2;
 			const maxHeight = Math.max(1, regionHeight / 2 - 5);
-			context.fillStyle = color;
+			context.fillStyle = token('--video-editor-waveform');
+			context.globalAlpha = alpha;
 			for (let x = 0; x < values.length; x += 1) {
 				const bar = Math.max(1, Math.round((values[x] ?? 0) * maxHeight));
 				context.fillRect(inset + x, Math.round(center - bar), 1, bar * 2);
 			}
+			context.globalAlpha = 1;
 		};
-		draw(overview, 0, overviewHeight, 'rgba(180,182,186,0.82)');
+		draw(overview, 0, overviewHeight, 0.82);
 		const detailY = overviewHeight + 8;
-		draw(detail, detailY, Math.max(1, height - detailY - 8), 'rgba(205,206,208,0.94)');
+		draw(detail, detailY, Math.max(1, height - detailY - 8), 0.94);
 
 		const windowLeft = inset + (detailStart / durationSeconds) * sampleWidth;
 		const windowWidth = Math.max(1, ((detailEnd - detailStart) / durationSeconds) * sampleWidth);
-		context.fillStyle = 'rgba(255,255,255,0.1)';
+		context.fillStyle = token('--video-editor-text');
+		context.globalAlpha = 0.1;
 		context.fillRect(windowLeft, 1, windowWidth, overviewHeight - 2);
-		context.strokeStyle = 'rgba(238,238,238,0.72)';
+		context.strokeStyle = token('--video-editor-text');
+		context.globalAlpha = 0.72;
 		context.strokeRect(windowLeft + 0.5, 1.5, windowWidth, overviewHeight - 3);
+		context.globalAlpha = 1;
 	});
 
 	// Playback moves two cursors; retain the sampled waveform and its bitmap.
@@ -144,7 +158,9 @@
 		const detailProgress =
 			detailEnd - detailStart > 0 ? (safeTime - detailStart) / (detailEnd - detailStart) : 0;
 		const detailX = inset + Math.max(0, Math.min(1, detailProgress)) * sampleWidth;
-		context.strokeStyle = 'rgba(239,68,68,0.98)';
+		// Playback redraws every frame; resolve the color once instead of per frame.
+		playheadColor ??= themeTokens(playheadCanvas)('--video-editor-playhead');
+		context.strokeStyle = playheadColor;
 		for (const [x, y, lineHeight] of [
 			[overviewX, 0, overviewHeight],
 			[detailX, detailY, height - detailY]
@@ -224,7 +240,7 @@
 		<div class="absolute inset-x-4 top-1/2 h-px bg-white/20" aria-hidden="true"></div>
 	{:else}
 		<div
-			class="absolute inset-0 animate-pulse bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.04),transparent)] motion-reduce:animate-none"
+			class="absolute inset-0 animate-pulse bg-[linear-gradient(90deg,transparent,color-mix(in_oklch,var(--video-editor-text)_4%,transparent),transparent)] motion-reduce:animate-none"
 			aria-hidden="true"
 		></div>
 	{/if}

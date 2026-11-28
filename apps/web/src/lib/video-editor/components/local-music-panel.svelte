@@ -3,6 +3,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { formatBytes as formatByteSize } from '$lib/byte-size';
+	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Select from '$lib/components/ui/select';
 	import { SliderRow } from '$lib/components/editor-density';
@@ -368,7 +369,7 @@
 		</div>
 
 		<div
-			class="rounded border border-[oklch(0.31_0.04_55)] bg-[oklch(0.21_0.025_55)] px-2 py-1.5 text-[11px] leading-4 text-[oklch(0.73_0.035_70)]"
+			class="rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 py-1.5 text-[11px] leading-4 text-[var(--video-editor-muted)]"
 		>
 			{m.video_editor_local_music_download_notice({ size: formatBytes(downloadBytes) })}
 		</div>
@@ -377,17 +378,16 @@
 				{m.video_editor_local_music_storage_checking()}
 			</p>
 		{:else if storage && !storage.sufficient}
-			<p
-				class="rounded bg-[oklch(0.25_0.06_25)] px-1.5 py-1 text-[10px] text-[oklch(0.82_0.1_25)]"
-				role="alert"
-			>
-				{m.video_editor_local_music_storage_shortfall({
+			<InlineNotice
+				tone="error"
+				size="compact"
+				message={m.video_editor_local_music_storage_shortfall({
 					available: formatBytes(storage.effectiveAvailableBytes ?? 0),
 					required: formatBytes(storage.missingBytes + storage.headroomBytes)
 				})}
-			</p>
+			/>
 		{:else if storage && storage.readyBytes > 0}
-			<p class="text-[9px] text-[oklch(0.62_0.04_145)]" role="status">
+			<p class="text-[9px] text-[var(--video-editor-muted)]" role="status">
 				{m.video_editor_local_music_storage_ready({
 					ready: formatBytes(storage.readyBytes),
 					total: formatBytes(storage.expectedBytes)
@@ -400,21 +400,11 @@
 				{m.video_editor_local_music_checking()}
 			</p>
 		{:else if !support.supported}
-			<p
-				class="rounded bg-[oklch(0.24_0.045_65)] px-1.5 py-1 text-[10px] text-[oklch(0.84_0.08_70)]"
-				role="status"
-			>
-				{supportMessage()}
-			</p>
+			<InlineNotice tone="warning" size="compact" message={supportMessage()} />
 		{/if}
 
 		{#if error}
-			<p
-				class="rounded bg-[oklch(0.25_0.06_25)] px-1.5 py-1 text-[10px] text-[oklch(0.82_0.1_25)]"
-				role="alert"
-			>
-				{error}
-			</p>
+			<InlineNotice tone="error" size="compact" message={error} />
 		{/if}
 
 		{#if generating && progress}

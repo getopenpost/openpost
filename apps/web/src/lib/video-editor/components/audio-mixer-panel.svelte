@@ -646,7 +646,7 @@
 		border: 1px solid var(--video-editor-border);
 		border-radius: 0.2rem;
 		background: var(--video-editor-field-text);
-		box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
+		box-shadow: 0 1px 3px var(--video-editor-shadow);
 	}
 	.fader-knob::after {
 		position: absolute;
@@ -662,14 +662,19 @@
 		flex: 1;
 		overflow: hidden;
 		border-radius: 1px;
-		background: oklch(0.08 0.005 55);
+		background: var(--video-editor-meter-well);
 	}
 	.meter-fill {
 		position: absolute;
 		inset-inline: 0;
 		bottom: 0;
 		height: 0;
-		background: linear-gradient(to top, #22c55e 0 72%, #facc15 72% 88%, #ef4444 88%);
+		background: linear-gradient(
+			to top,
+			var(--video-editor-meter-low) 0 72%,
+			var(--video-editor-meter-mid) 72% 88%,
+			var(--video-editor-meter-high) 88%
+		);
 		mask-image: repeating-linear-gradient(to top, #000 0 3px, transparent 3px 4px);
 	}
 	.meter-peak {
@@ -677,7 +682,7 @@
 		inset-inline: 0;
 		bottom: 0;
 		height: 2px;
-		background: white;
+		background: var(--video-editor-meter-peak);
 	}
 	.db-readout {
 		min-width: 2.5rem;
@@ -691,11 +696,11 @@
 		width: 0.4rem;
 		height: 0.4rem;
 		border-radius: 999px;
-		background: oklch(0.45 0.04 25);
+		background: var(--video-editor-meter-clip-idle);
 	}
 	:global(.clip-light[data-active='true']) {
-		background: oklch(0.65 0.22 25);
-		box-shadow: 0 0 5px oklch(0.65 0.22 25);
+		background: var(--video-editor-meter-high);
+		box-shadow: 0 0 5px var(--video-editor-meter-high);
 	}
 	@media (pointer: coarse) {
 		.channel-button,

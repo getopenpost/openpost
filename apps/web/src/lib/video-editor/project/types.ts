@@ -606,6 +606,11 @@ export interface TranscriptCaptionSource extends CaptionSourceBase {
 	playbackSpeed?: number;
 	/** Whether cue frames advance from the source window end toward its start. */
 	isReversed?: boolean;
+	/**
+	 * Set once the cue text is edited directly. Detached captions keep their own text when the
+	 * transcript changes; attached ones are rebuilt from it.
+	 */
+	detached?: boolean;
 }
 
 export interface SubtitleImportCaptionSource extends CaptionSourceBase {
@@ -622,19 +627,10 @@ export interface EmbeddedSubtitleCaptionSource extends CaptionSourceBase {
 	codecId: string;
 }
 
-export interface AiCaptionsCaptionSource extends CaptionSourceBase {
-	type: 'ai-captions';
-	sourceStartSeconds?: number;
-	sourceEndSeconds?: number;
-	playbackSpeed?: number;
-	isReversed?: boolean;
-}
-
 export type CaptionSource =
 	| TranscriptCaptionSource
 	| SubtitleImportCaptionSource
-	| EmbeddedSubtitleCaptionSource
-	| AiCaptionsCaptionSource;
+	| EmbeddedSubtitleCaptionSource;
 
 export interface SubtitleCue {
 	id: string;

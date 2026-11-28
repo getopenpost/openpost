@@ -1,14 +1,10 @@
-import { intersectQuietRanges } from '@openpost/editor-shared/audio';
 import { mediaPool } from '../media/pool.svelte';
+import { getItemSourceSpanSeconds } from '../timeline/utils/media-item-frames';
 import { analyzeSilenceSignal } from '../media/silence';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import {
-	collectTranscriptSourceWords,
-	detectFillerRanges,
-	detectTranscriptSilenceRanges,
-	FILLER_REMOVAL_PRESETS,
-	type FillerRange
-} from './speech-cleanup';
+import { detectFillerRanges, FILLER_REMOVAL_PRESETS, type FillerRange } from './speech-cleanup';
+import { detectPauseCandidates } from './speech-coverage';
+import { timelineTranscript } from './timeline-transcript.svelte';
 import { suggestRetakes, type RetakeSuggestion } from './retake-suggestions';
 import {
 	protectRecordingRanges,
@@ -56,7 +52,7 @@ export async function analyzeRecordingCleanup(
 		const item = audioView.find((candidate) => candidate.id === id);
 		return item?.mediaId && mediaPool.get(item.mediaId)?.hasAudio !== false;
 	});
-	const words = collectTranscriptSourceWords(items, analysisIds, fps);
+	const words = timelineTranscript(analysisIds);
 	const settings = FILLER_REMOVAL_PRESETS.find((preset) => preset.id === 'conservative')!.settings;
 	const ranges: RecordingReviewRange[] = [];
 	let analyzedCount = 0;
@@ -102,14 +98,14 @@ export async function analyzeRecordingCleanup(
 				})
 			)
 		);
-		let pauses = signalResult.rangesByMediaId[mediaId] ?? [];
-		if (itemWords.length) {
-			// Missing transcript words cannot establish silence, but timed speech can veto a cut.
-			pauses = intersectQuietRanges(
-				pauses,
-				detectTranscriptSilenceRanges(items, [sourceItemId], fps, PAUSE_SETTINGS)[mediaId] ?? []
-			);
-		}
+		const span = getItemSourceSpanSeconds(item, fps);
+		// Missing transcript words cannot establish silence, but timed speech can veto a cut.
+		const { pauses } = detectPauseCandidates({
+			quietRanges: signalResult.rangesByMediaId[mediaId] ?? [],
+			wordRanges: itemWords,
+			spans: span ? [span] : [],
+			settings: PAUSE_SETTINGS
+		});
 		ranges.push(
 			...pauses.map(
 				(range): RecordingReviewRange => ({

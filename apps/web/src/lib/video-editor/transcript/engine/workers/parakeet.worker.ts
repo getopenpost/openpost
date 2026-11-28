@@ -4,7 +4,7 @@ import {
 	PARAKEET_FILE_BYTES,
 	selectParakeetBackend
 } from '../parakeet-model';
-import { estimateParakeetRuntimeBytes } from '../runtime-estimates';
+import { transcriptionDownloadBytes } from '../../../local-ai/model-manifest';
 import type {
 	EngineTranscriptWord,
 	MainThreadMessage,
@@ -13,7 +13,7 @@ import type {
 } from '@openpost/editor-shared/transcript';
 
 import { getChunkStartProgress, transcribingProgressEvent } from '../lib/chunk-progress';
-import { fetchOnnxModelBytes, fetchOnnxModelText } from '../onnx-model-cache';
+import { fetchOnnxModelBytes, fetchOnnxModelText } from '../../../local-ai/model-files';
 
 // Parakeet TDT 0.6B v3 (NVIDIA, CC-BY-4.0) on-device ASR. Clean-room ORT-web pipeline
 // (nemo128 log-mel preprocessor -> FastConformer encoder -> token-and-duration greedy
@@ -43,8 +43,8 @@ const RECENT_WORD_RETENTION_SECONDS = 8;
 const DUPLICATE_WORD_START_TOLERANCE_SECONDS = 0.5;
 
 const ESTIMATED_BYTES = {
-	webgpu: estimateParakeetRuntimeBytes('webgpu'),
-	wasm: estimateParakeetRuntimeBytes('wasm')
+	webgpu: transcriptionDownloadBytes('parakeet-tdt-v3', 'hybrid', 'webgpu'),
+	wasm: transcriptionDownloadBytes('parakeet-tdt-v3', 'hybrid', 'wasm')
 };
 const APPROX_FILE_BYTES_BY_NAME = new Map(Object.entries(PARAKEET_FILE_BYTES));
 

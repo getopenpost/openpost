@@ -34,7 +34,7 @@
 	queuePosition={job ? transcriptionService.queuePosition(job.id) : null}
 	queueTotal={transcriptionService.jobs.length}
 	progress={job?.progress ?? null}
-	backend={job?.backend ?? null}
+	coverage={itemId ? transcriptionService.incompleteCoverageForItem(itemId) : undefined}
 	fallback={job?.fallback ?? null}
 	onstart={(selection) => {
 		if (itemId) void shell.tasks.transcribe(itemId, selection).then(shell.presentCommandResult);

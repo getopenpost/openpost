@@ -414,16 +414,57 @@ export function createShellCommands(shell: EditorShell) {
 				return tasks.transcribeWithDefaults(itemId);
 			}
 		}),
+		...(
+			[
+				['clip.cleanVoice', 'clean-voice', m.video_editor_enhance_clean_voice],
+				['clip.removeNoise', 'remove-noise', m.video_editor_enhance_remove_noise],
+				['clip.upscale', 'upscale', m.video_editor_enhance_upscale],
+				['clip.smoothMotion', 'smooth-motion', m.video_editor_enhance_smooth_motion]
+			] as const
+		).map(([id, action, label]) =>
+			defineEditorCommand({
+				id,
+				label,
+				scope: 'timeline',
+				args: z.object({ itemIds: z.array(z.string().min(1)).min(1).optional() }),
+				enabled: (_ctx, args) => needsItem(args.itemIds?.[0]),
+				run: (_ctx, args) => {
+					const itemIds = args.itemIds ?? (editorSelection.itemId ? [editorSelection.itemId] : []);
+					if (itemIds.length === 0)
+						return commandFailure('missing', m.video_editor_command_reason_select_clip());
+					return tasks.enhance(action, itemIds);
+				}
+			})
+		),
+		...(
+			[
+				['music.detectBeats', 'detect', m.video_editor_beats_detect],
+				['music.cutOnBeats', 'cut', m.video_editor_beats_cut],
+				['music.syncToBeats', 'sync', m.video_editor_beats_sync]
+			] as const
+		).map(([id, action, label]) =>
+			defineEditorCommand({
+				id,
+				label,
+				scope: 'timeline',
+				args: itemArgs,
+				enabled: (_ctx, args) => needsItem(args.itemId),
+				run: (_ctx, args) => {
+					const itemId = selectedItem(args.itemId);
+					if (!itemId)
+						return commandFailure('missing', m.video_editor_command_reason_select_clip());
+					return tasks.beats(action, itemId);
+				}
+			})
+		),
 		defineEditorCommand({
-			id: 'clip.aiCaptions',
-			label: m.video_editor_ai_scene_captions_generate,
-			scope: 'timeline',
-			args: itemArgs,
-			enabled: (_ctx, args) => needsItem(args.itemId),
-			run: (_ctx, args) => {
-				const itemId = selectedItem(args.itemId);
-				if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
-				return tasks.aiCaptions(itemId);
+			id: 'captions.import',
+			label: m.video_editor_import_captions,
+			scope: 'global',
+			args: noArgs,
+			run: async () => {
+				await shell.imports.importCaptionsFromPicker();
+				return ok();
 			}
 		}),
 		defineEditorCommand({

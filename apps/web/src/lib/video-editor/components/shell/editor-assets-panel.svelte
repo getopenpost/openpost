@@ -510,6 +510,7 @@
 							itemIds={selectedIds}
 							showHeading={false}
 							onedit={scheduleAutosave}
+							onimportcaptions={() => void shell.imports.importCaptionsFromPicker()}
 						/>
 					{/await}
 				{/if}

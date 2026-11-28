@@ -69,7 +69,10 @@ function applyRippleRemoval(
 	const intervalsByTrack = new Map<string, ReturnType<typeof normalizeRippleIntervals>>();
 	for (const item of removed) {
 		const intervals = intervalsByTrack.get(item.trackId) ?? [];
-		intervals.push({ start: item.from, end: item.from + item.durationInFrames });
+		intervals.push({
+			start: item.from,
+			end: item.from + item.durationInFrames
+		});
 		intervalsByTrack.set(item.trackId, intervals);
 	}
 	for (const [trackId, intervals] of intervalsByTrack) {
@@ -82,8 +85,7 @@ function applyRippleRemoval(
 		if (
 			idsToRemove.has(item.id) ||
 			item.sequenceColorGrade ||
-			item.captionSource?.type === 'transcript' ||
-			item.captionSource?.type === 'ai-captions'
+			item.captionSource?.type === 'transcript'
 		)
 			continue;
 		const shift = (intervalsByTrack.get(item.trackId) ?? [])
@@ -209,8 +211,7 @@ function removeTimelineRangesFromItems(
 			if (
 				lockedTrackIds.has(item.trackId) ||
 				item.sequenceColorGrade ||
-				item.captionSource?.type === 'transcript' ||
-				item.captionSource?.type === 'ai-captions'
+				item.captionSource?.type === 'transcript'
 			)
 				return [];
 			const ownRanges = groups
@@ -245,7 +246,10 @@ function removeTimelineRangesFromItems(
 			const ranges = descriptor.timelineRanges;
 			for (const candidate of currentItems) {
 				if (!descriptor.participantIds.has(candidate.id)) continue;
-				const span = { start: candidate.from, end: candidate.from + candidate.durationInFrames };
+				const span = {
+					start: candidate.from,
+					end: candidate.from + candidate.durationInFrames
+				};
 				if (isMostlyInsideRanges(span, ranges)) {
 					idsToRemove.add(candidate.id);
 				}
@@ -301,7 +305,7 @@ function removeTimelineRangesFromItems(
 			const source = caption.captionSource;
 			if (
 				caption.type !== 'subtitle' ||
-				(source?.type !== 'transcript' && source?.type !== 'ai-captions') ||
+				source?.type !== 'transcript' ||
 				lockedTrackIds.has(caption.trackId)
 			)
 				continue;

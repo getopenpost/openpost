@@ -1220,30 +1220,6 @@
       "source_refs": ["apps/web/src/lib/video-editor/media/opfs-cache.ts"]
     },
     {
-      "id": "opfs-video-moss-model-root",
-      "technology": "OPFS",
-      "owner": "OpenPost Video Editor local voice generator",
-      "identifier_kind": "exact",
-      "identifier": "nano-reader-browser-model-store",
-      "purpose": "Holds the browser-local directory used by the MOSS text-to-speech runtime.",
-      "scope": "Application origin and current browser profile.",
-      "duration": "The selected MOSS model remains until the user clears that local model, the browser evicts it, or site data is cleared.",
-      "necessity": "functional",
-      "source_refs": ["apps/web/src/lib/video-editor/local-ai/tts/moss-model-storage.ts"]
-    },
-    {
-      "id": "opfs-video-moss-model",
-      "technology": "OPFS",
-      "owner": "OpenPost Video Editor local voice generator",
-      "identifier_kind": "exact",
-      "identifier": "openpost-moss-tts-f52645-ceff0d",
-      "purpose": "Stores the versioned MOSS speech and audio-tokenizer model files beneath the local voice-model root.",
-      "scope": "Application origin and current browser profile; 16 model files with an expected total size of about 763 MB.",
-      "duration": "Until the user clears the MOSS local model, the browser evicts it, or site data is cleared.",
-      "necessity": "functional",
-      "source_refs": ["apps/web/src/lib/video-editor/local-ai/tts/moss-model-storage.ts"]
-    },
-    {
       "id": "opfs-video-interpolation-scratch",
       "technology": "OPFS",
       "owner": "OpenPost Video Editor frame interpolation",
@@ -1382,7 +1358,7 @@
       "necessity": "functional",
       "source_refs": [
         "apps/web/src/lib/video-editor/local-ai/model-cache.ts",
-        "apps/web/src/lib/video-editor/transcript/engine/onnx-model-cache.ts"
+        "apps/web/src/lib/video-editor/local-ai/model-files.ts"
       ]
     },
     {

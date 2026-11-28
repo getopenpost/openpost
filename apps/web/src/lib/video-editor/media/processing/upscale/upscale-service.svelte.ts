@@ -16,7 +16,6 @@ import {
 	type UpscaleStage
 } from './constants';
 import { canUpscale } from './upscale-size';
-import type { UpscaleVariant } from './upscale-variant';
 
 const logger = createLogger('UpscaleService');
 const PROGRESS_EMIT_INTERVAL_MS = 150;
@@ -26,7 +25,6 @@ interface UpscaleJob {
 	jobId: string;
 	media: MediaMetadata;
 	projectId: string;
-	variant: UpscaleVariant;
 	importAsset?: ProjectAssetImporter;
 	taskId: string;
 	taskRevision: number;
@@ -76,7 +74,9 @@ export interface UpscaleServiceDependencies {
 
 const DEFAULT_DEPENDENCIES: UpscaleServiceDependencies = {
 	createWorker: () =>
-		new Worker(new URL('../workers/upscale-worker.ts', import.meta.url), { type: 'module' }),
+		new Worker(new URL('../workers/upscale-worker.ts', import.meta.url), {
+			type: 'module'
+		}),
 	resolveSource: resolveMediaBlob,
 	importVideo: importGeneratedVideo,
 	rollbackImport: rollbackNewGeneratedMedia,
@@ -104,7 +104,6 @@ export class UpscaleService {
 	generate(
 		media: MediaMetadata,
 		projectId: string,
-		variant: UpscaleVariant,
 		importAsset?: ProjectAssetImporter
 	): Promise<MediaMetadata> {
 		if (!this.canUpscaleMedia(media)) {
@@ -123,7 +122,6 @@ export class UpscaleService {
 				jobId,
 				media,
 				projectId,
-				variant,
 				importAsset,
 				taskId,
 				taskRevision: 0,
@@ -270,8 +268,7 @@ export class UpscaleService {
 				type: 'upscale',
 				jobId: job.jobId,
 				source,
-				sourceFps: job.media.fps || 30,
-				variant: job.variant
+				sourceFps: job.media.fps || 30
 			});
 		} catch (error) {
 			this.activeJob = null;
@@ -311,11 +308,11 @@ export class UpscaleService {
 				const imported = job.importAsset
 					? await job.importAsset(file, {
 							projectId: job.projectId,
-							tags: ['video', UPSCALED_MEDIA_TAG, `upscale-${job.variant}`]
+							tags: ['video', UPSCALED_MEDIA_TAG]
 						})
 					: await this.dependencies.importVideo(file, {
 							projectId: job.projectId,
-							tags: [UPSCALED_MEDIA_TAG, `upscale-${job.variant}`]
+							tags: [UPSCALED_MEDIA_TAG]
 						});
 				if (!imported) throw new Error('The upscaled video import was cancelled.');
 				if (job.cancelled) {

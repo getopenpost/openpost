@@ -28,7 +28,7 @@
  */
 
 import { createLogger } from '@openpost/editor-shared/workspace';
-import { fetchOnnxModelBytes } from '../../../transcript/engine/onnx-model-cache';
+import { fetchOnnxModelBytes } from '../../../local-ai/model-files';
 import {
 	getOrt,
 	type OrtModule,

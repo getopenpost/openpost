@@ -3,9 +3,14 @@ import { createDefaultTracks } from '../project/defaults';
 import type { TimelineItem } from '../project/types';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
-import { collectTranscriptSourceWords } from './speech-cleanup';
+import { captionDerivedSourceWords, timelineTranscriptWords } from './source-transcript-model';
 import { buildTranscriptSelectionRanges } from './transcript-edit-model';
 import { applyTranscriptTargetRangeRemoval } from './speech-cleanup-actions';
+
+/** Words rebuilt from caption layers, as in a project without a stored transcript. */
+function transcriptWords(items: readonly TimelineItem[], scope: readonly string[], fps: number) {
+	return timelineTranscriptWords(items, captionDerivedSourceWords(items, fps), fps, scope);
+}
 
 beforeEach(() => {
 	timelineStore.__resetForTesting();
@@ -75,7 +80,7 @@ function fixture(): TimelineItem[] {
 it('cuts a staged word from speech with an independent lineage and repairs its caption in one undo step', () => {
 	const items = fixture();
 	timelineStore._setItems(items);
-	const words = collectTranscriptSourceWords(timelineStore.items, ['speech'], 30).filter(
+	const words = transcriptWords(timelineStore.items, ['speech'], 30).filter(
 		(word) => word.text === 'This'
 	);
 	expect(words).toHaveLength(1);
@@ -101,7 +106,7 @@ it('leaves locked captions unchanged when their source is cut', () => {
 			track.id === 'captions' ? { ...track, locked: true } : track
 		)
 	);
-	const words = collectTranscriptSourceWords(timelineStore.items, ['speech'], 30).filter(
+	const words = transcriptWords(timelineStore.items, ['speech'], 30).filter(
 		(word) => word.text === 'This'
 	);
 	const before = structuredClone(timelineStore.itemById.get('caption'));
@@ -124,13 +129,13 @@ it('ripples unrelated clips on a caption track without cutting managed captions 
 			durationInFrames: 30
 		}
 	]);
-	const words = collectTranscriptSourceWords(timelineStore.items, ['speech'], 30).filter(
+	const words = transcriptWords(timelineStore.items, ['speech'], 30).filter(
 		(word) => word.text === 'This'
 	);
 	applyTranscriptTargetRangeRemoval(buildTranscriptSelectionRanges(words));
 	expect(timelineStore.itemById.get('title')?.from).toBe(84);
 	expect(
-		collectTranscriptSourceWords(
+		transcriptWords(
 			timelineStore.items,
 			timelineStore.items.filter((item) => item.type === 'audio').map((item) => item.id),
 			30

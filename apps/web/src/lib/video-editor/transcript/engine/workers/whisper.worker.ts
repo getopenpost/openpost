@@ -7,7 +7,10 @@ import type {
 } from '@openpost/editor-shared/transcript';
 
 import { getChunkStartProgress, transcribingProgressEvent } from '../lib/chunk-progress';
-import { updateDownloadProgress, type DownloadProgressCache } from '../download-progress';
+import {
+	updateDownloadProgress,
+	type DownloadProgressCache
+} from '../../../local-ai/download-progress';
 import { joinTranscriptWords } from '../transcript-text';
 import { resolveWhisperWordTimings, type RawWhisperWord } from '../lib/whisper-word-timings';
 import { getWhisperWebGpuBatchSize } from '../lib/whisper-runtime-options';

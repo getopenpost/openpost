@@ -821,6 +821,30 @@
       "source_refs": ["apps/web/src/lib/image-editor/components/image-editor-shell.svelte"]
     },
     {
+      "id": "local-video-editor-sections",
+      "technology": "localStorage",
+      "owner": "OpenPost Video Editor",
+      "identifier_kind": "exact",
+      "identifier": "openpost.editor-sections.v1",
+      "purpose": "Remembers which editor panel sections are open or collapsed.",
+      "scope": "Application origin.",
+      "duration": "Until preferences are replaced or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/components/editor-density/section-state.ts"]
+    },
+    {
+      "id": "local-video-editor-new-video-storage",
+      "technology": "localStorage",
+      "owner": "OpenPost Video Editor",
+      "identifier_kind": "exact",
+      "identifier": "openpost:video-editor:new-video-storage",
+      "purpose": "Remembers whether new videos are saved to OpenPost or to this device.",
+      "scope": "Application origin.",
+      "duration": "Until preferences are replaced or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/components/new-video-form.svelte"]
+    },
+    {
       "id": "local-video-playback",
       "technology": "localStorage",
       "owner": "OpenPost Video Editor",

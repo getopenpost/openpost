@@ -41,7 +41,8 @@
 		transcriptionPendingItemIds,
 		onconsolidatecaptions,
 		onopenbento,
-		onclearkeyframes
+		onclearkeyframes,
+		onrepeat
 	}: {
 		itemIds: string[];
 		primaryId: string;
@@ -59,6 +60,7 @@
 		onconsolidatecaptions: () => void;
 		onopenbento: () => void;
 		onclearkeyframes: () => void;
+		onrepeat: () => void;
 	} = $props();
 
 	const primaryItem = $derived(timelineStore.itemById.get(primaryId));
@@ -458,6 +460,9 @@
 			{m.video_editor_create_compound()}
 		</ContextMenu.Item>
 	{/if}
+	<ContextMenu.Item disabled={!itemsAllEditable} onclick={onrepeat}>
+		{m.video_editor_repeat()}…
+	</ContextMenu.Item>
 	{#if bentoAvailable}
 		<ContextMenu.Item onclick={onopenbento}>{m.video_editor_bento_open()}</ContextMenu.Item>
 	{/if}

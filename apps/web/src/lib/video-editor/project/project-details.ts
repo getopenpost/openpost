@@ -1,68 +1,52 @@
 import type { Project } from './types';
-import {
-	MAX_PROJECT_HEIGHT,
-	MAX_PROJECT_WIDTH,
-	MIN_PROJECT_HEIGHT,
-	MIN_PROJECT_WIDTH,
-	PROJECT_FPS_OPTIONS,
-	type ProjectCreationSettings
-} from './project-presets';
+import { isValidProjectCreationSettings, type ProjectCreationSettings } from './project-presets';
 
 export const MAX_PROJECT_NAME_LENGTH = 100;
-export const MAX_PROJECT_DESCRIPTION_LENGTH = 500;
-export const PROJECT_DETAILS_FPS_OPTIONS = [...PROJECT_FPS_OPTIONS, 120, 240] as const;
 
-export interface ProjectDetailsInput extends ProjectCreationSettings {
+/** What Project settings edits: the name, the canvas format and its background. */
+export interface ProjectSettingsInput extends ProjectCreationSettings {
 	name: string;
-	description: string;
+	backgroundColor?: string;
 }
 
-export type ProjectDetailsUpdate = Pick<Project, 'name' | 'description' | 'metadata' | 'duration'>;
+export type ProjectSettingsUpdate = Pick<Project, 'name' | 'metadata' | 'duration'>;
 
-export function isValidProjectDetails(input: ProjectDetailsInput): boolean {
+function isValidProjectSettings(project: Project, input: ProjectSettingsInput): boolean {
 	const name = input.name.trim();
 	return (
 		name.length > 0 &&
 		name.length <= MAX_PROJECT_NAME_LENGTH &&
-		input.description.length <= MAX_PROJECT_DESCRIPTION_LENGTH &&
-		Number.isInteger(input.width) &&
-		input.width >= MIN_PROJECT_WIDTH &&
-		input.width <= MAX_PROJECT_WIDTH &&
-		Number.isInteger(input.height) &&
-		input.height >= MIN_PROJECT_HEIGHT &&
-		input.height <= MAX_PROJECT_HEIGHT &&
-		PROJECT_DETAILS_FPS_OPTIONS.some((fps) => fps === input.fps)
+		(input.backgroundColor === undefined || /^#[0-9a-f]{6}$/i.test(input.backgroundColor)) &&
+		// A project may already use a frame rate the picker does not offer; keeping it is valid.
+		isValidProjectCreationSettings({
+			...input,
+			fps: input.fps === project.metadata.fps ? 30 : input.fps
+		})
 	);
 }
 
-export function buildProjectDetailsUpdate(
+/**
+ * The stored-project update for these settings, or null when they are invalid.
+ * Frame numbers are kept, so a frame rate change changes playback timing.
+ */
+export function buildProjectSettingsUpdate(
 	project: Project,
-	input: ProjectDetailsInput
-): ProjectDetailsUpdate | null {
-	if (!isValidProjectDetails(input)) return null;
+	input: ProjectSettingsInput
+): ProjectSettingsUpdate | null {
+	if (!isValidProjectSettings(project, input)) return null;
 	const durationInFrames = (project.timeline?.items ?? []).reduce(
 		(maximum, item) => Math.max(maximum, item.from + item.durationInFrames),
 		0
 	);
 	return {
 		name: input.name.trim(),
-		description: input.description.trim(),
 		metadata: {
 			...project.metadata,
 			width: input.width,
 			height: input.height,
-			fps: input.fps
+			fps: input.fps,
+			...(input.backgroundColor && { backgroundColor: input.backgroundColor })
 		},
 		duration: durationInFrames / input.fps
 	};
-}
-
-export function projectDetailsChanged(project: Project, update: ProjectDetailsUpdate): boolean {
-	return (
-		project.name !== update.name ||
-		project.description !== update.description ||
-		project.metadata.width !== update.metadata.width ||
-		project.metadata.height !== update.metadata.height ||
-		project.metadata.fps !== update.metadata.fps
-	);
 }

@@ -2,5 +2,5 @@
   "title": "MCP",
   "icon": "Plug",
   "defaultOpen": true,
-  "pages": ["index", "media", "use-cases"]
+  "pages": ["index", "media", "video-editing", "use-cases"]
 }

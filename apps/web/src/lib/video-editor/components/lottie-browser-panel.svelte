@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/video-editor/errors';
 	import { onDestroy } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { Input } from '$lib/components/ui/input';
@@ -86,7 +87,7 @@
 		} catch (reason) {
 			if (signal.aborted || revision !== requestId) return;
 			status = 'error';
-			error = reason instanceof Error ? reason.message : m.video_editor_lottiefiles_error();
+			error = toUserMessage(reason, m.video_editor_lottiefiles_error());
 		}
 	}
 
@@ -134,10 +135,7 @@
 			);
 		} catch (reason) {
 			failedIds = withId(failedIds, animation.id, true);
-			showToast(
-				reason instanceof Error ? reason.message : m.video_editor_lottiefiles_import_error(),
-				'error'
-			);
+			showToast(toUserMessage(reason, m.video_editor_lottiefiles_import_error()), 'error');
 		} finally {
 			importingIds = withId(importingIds, animation.id, false);
 		}

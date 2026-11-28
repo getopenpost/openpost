@@ -1,3 +1,4 @@
+import { abortError } from '$lib/video-editor/errors';
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { localAiRuntimeRegistry } from '../../../local-ai/runtime-registry';
 import { importGeneratedVideo, rollbackNewGeneratedMedia } from '../../import.svelte';
@@ -61,10 +62,6 @@ async function removeTmpFile(jobId: string): Promise<void> {
 	} catch {
 		// The worker may already have removed a partial result.
 	}
-}
-
-function abortError(): DOMException {
-	return new DOMException('Frame interpolation was cancelled.', 'AbortError');
 }
 
 export interface FrameInterpolationServiceDependencies {
@@ -166,7 +163,7 @@ export class FrameInterpolationService {
 		const queuedIndex = this.pendingJobs.findIndex((candidate) => candidate.jobId === job.jobId);
 		if (queuedIndex >= 0) {
 			this.pendingJobs.splice(queuedIndex, 1);
-			this.settle(job, abortError());
+			this.settle(job, abortError('Frame interpolation was cancelled.'));
 			return;
 		}
 		if (this.activeJob?.jobId === job.jobId && job.dispatched) {
@@ -191,7 +188,8 @@ export class FrameInterpolationService {
 		this.worker = null;
 		if (!active) return;
 		active.releaseGpu?.();
-		if (this.jobsByMediaId.has(active.media.id)) this.settle(active, abortError());
+		if (this.jobsByMediaId.has(active.media.id))
+			this.settle(active, abortError('Frame interpolation was cancelled.'));
 		void this.dependencies.removeScratch(active.jobId);
 		void this.drain();
 	}
@@ -272,9 +270,9 @@ export class FrameInterpolationService {
 			const source = await abortable(
 				this.dependencies.resolveSource(job.media),
 				job.controller.signal,
-				abortError
+				() => abortError('Frame interpolation was cancelled.')
 			);
-			if (job.cancelled) throw abortError();
+			if (job.cancelled) throw abortError('Frame interpolation was cancelled.');
 			job.dispatched = true;
 			this.post({
 				type: 'interpolate',
@@ -312,14 +310,14 @@ export class FrameInterpolationService {
 		job.releaseGpu?.();
 		try {
 			if (job.cancelled || message.type === 'cancelled') {
-				this.settle(job, abortError());
+				this.settle(job, abortError('Frame interpolation was cancelled.'));
 			} else if (message.type === 'error') {
 				this.settle(job, new Error(message.error));
 			} else {
 				this.emitProgress(job, 1, 'rendering', 0);
 				const rendered = await this.dependencies.readScratch(job.jobId);
 				if (!rendered?.size) throw new Error('Frame interpolation render produced no file.');
-				if (job.cancelled) throw abortError();
+				if (job.cancelled) throw abortError('Frame interpolation was cancelled.');
 				const file = new File(
 					[rendered],
 					interpolatedFileName(job.media.fileName, message.result.outputFps),
@@ -338,7 +336,7 @@ export class FrameInterpolationService {
 				if (job.cancelled) {
 					if (job.importAsset) mediaPool.remove(imported.id);
 					else await this.dependencies.rollbackImport(job.projectId, imported.id);
-					throw abortError();
+					throw abortError('Frame interpolation was cancelled.');
 				}
 				this.settle(job, imported);
 			}

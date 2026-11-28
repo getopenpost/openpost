@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/video-editor/errors';
 	import { onDestroy } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Badge } from '$lib/components/ui/badge';
@@ -100,7 +101,7 @@
 			pickerState = next.tracks.length > 0 ? 'ready' : 'empty';
 		} catch (error) {
 			if (version !== scanVersion || controller.signal.aborted) return;
-			errorMessage = error instanceof Error ? error.message : m.video_editor_subtitle_scan_failed();
+			errorMessage = toUserMessage(error, m.video_editor_subtitle_scan_failed());
 			pickerState = 'error';
 		} finally {
 			if (version === scanVersion) scanController = null;

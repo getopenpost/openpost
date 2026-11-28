@@ -7,6 +7,7 @@
  * timeline store and cue model.
  */
 
+import { UserFacingError } from '$lib/video-editor/errors';
 import type { TimelineItem } from '../project/types';
 import { m } from '$lib/paraglide/messages';
 import { execute } from '../timeline/commands/command-store.svelte';
@@ -132,7 +133,7 @@ export function addGeneratedSubtitleItem(
 		const source = timelineStore.itemById.get(sourceItemId);
 		if (!source) throw new Error('Source clip is gone');
 		if (expectedSource && !sourceStillMatches(source, expectedSource)) {
-			throw new Error(m.video_editor_transcribe_source_changed());
+			throw new UserFacingError(m.video_editor_transcribe_source_changed());
 		}
 		const fps = timelineStore.fps;
 		const speed = source.speed && source.speed > 0 ? source.speed : 1;
@@ -152,7 +153,7 @@ export function addGeneratedSubtitleItem(
 			(item) => item.captionSource?.type === 'transcript' && item.captionSource.clipId === source.id
 		);
 		if (matches.some((item) => isTrackEffectivelyLocked(item.trackId, timelineStore.tracks))) {
-			throw new Error(m.video_editor_transcribe_unlock_existing());
+			throw new UserFacingError(m.video_editor_transcribe_unlock_existing());
 		}
 		const existing = matches[0];
 		if (
@@ -162,7 +163,7 @@ export function addGeneratedSubtitleItem(
 					track.kind === 'video' && !isTrackEffectivelyLocked(track.id, timelineStore.tracks)
 			)
 		) {
-			throw new Error(m.video_editor_transcribe_unlock_track());
+			throw new UserFacingError(m.video_editor_transcribe_unlock_track());
 		}
 		const id = existing?.id ?? crypto.randomUUID();
 		const label = m.video_editor_transcribe();

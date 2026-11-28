@@ -1,3 +1,4 @@
+import { UserFacingError, abortError, isAbortError, toUserMessage } from '$lib/video-editor/errors';
 import { mediaPool } from '../media/pool.svelte';
 import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
 import { resolveMediaBlob } from '../media/resolve-media-blob';
@@ -112,10 +113,6 @@ const DEFAULT_DEPENDENCIES: TranscriptionServiceDependencies = {
 	})
 };
 
-function abortError(): DOMException {
-	return new DOMException('Transcription cancelled', 'AbortError');
-}
-
 function requestKey(
 	mediaId: string,
 	sourceStartSeconds: number,
@@ -213,14 +210,15 @@ export class TranscriptionService {
 	enqueue(itemId: string, selection: TranscriptionSelection): Promise<TranscriptionResult> {
 		const item = timelineStore.itemById.get(itemId);
 		const media = item?.mediaId ? mediaPool.get(item.mediaId) : undefined;
-		if (!item || !media) return Promise.reject(new Error(m.video_editor_transcribe_select_media()));
+		if (!item || !media)
+			return Promise.reject(new UserFacingError(m.video_editor_transcribe_select_media()));
 		if (item.type !== 'audio' && item.type !== 'video') {
-			return Promise.reject(new Error(m.video_editor_transcribe_media_only()));
+			return Promise.reject(new UserFacingError(m.video_editor_transcribe_media_only()));
 		}
 		if (media.hasAudio === false)
-			return Promise.reject(new Error(m.video_editor_transcribe_no_audio()));
+			return Promise.reject(new UserFacingError(m.video_editor_transcribe_no_audio()));
 		if (media.audioCodecSupported === false) {
-			return Promise.reject(new Error(m.video_editor_transcribe_unsupported_audio()));
+			return Promise.reject(new UserFacingError(m.video_editor_transcribe_unsupported_audio()));
 		}
 		this.captureStorage();
 		const source = captureTranscriptionSource(item);
@@ -234,13 +232,13 @@ export class TranscriptionService {
 		if (currentTarget) {
 			return currentTarget.job.requestKey === key
 				? currentTarget.target.promise
-				: Promise.reject(new Error(m.video_editor_transcribe_already_queued()));
+				: Promise.reject(new UserFacingError(m.video_editor_transcribe_already_queued()));
 		}
 		const pendingEnqueue = this.pendingClipEnqueues.get(itemId);
 		if (pendingEnqueue) {
 			return pendingEnqueue.requestKey === key
 				? pendingEnqueue.promise
-				: Promise.reject(new Error(m.video_editor_transcribe_already_queued()));
+				: Promise.reject(new UserFacingError(m.video_editor_transcribe_already_queued()));
 		}
 
 		delete this.failures[itemId];
@@ -251,11 +249,8 @@ export class TranscriptionService {
 			() => this.clearPendingClipEnqueue(itemId, promise),
 			(error: Error | string) => {
 				this.clearPendingClipEnqueue(itemId, promise);
-				if (
-					generation === this.resetGeneration &&
-					!(error instanceof Error && error.name === 'AbortError')
-				) {
-					this.failures[itemId] = error instanceof Error ? error.message : String(error);
+				if (generation === this.resetGeneration && !isAbortError(error)) {
+					this.failures[itemId] = toUserMessage(error, m.video_editor_transcribe_failed());
 				}
 			}
 		);
@@ -264,14 +259,15 @@ export class TranscriptionService {
 
 	enqueueMedia(mediaId: string, selection: TranscriptionSelection): Promise<SourceTranscript> {
 		const media = mediaPool.get(mediaId);
-		if (!media) return Promise.reject(new Error(m.video_editor_transcribe_select_media()));
+		if (!media)
+			return Promise.reject(new UserFacingError(m.video_editor_transcribe_select_media()));
 		if (!media.mimeType.startsWith('audio/') && !media.mimeType.startsWith('video/')) {
-			return Promise.reject(new Error(m.video_editor_transcribe_media_only()));
+			return Promise.reject(new UserFacingError(m.video_editor_transcribe_media_only()));
 		}
 		if (media.hasAudio === false)
-			return Promise.reject(new Error(m.video_editor_transcribe_no_audio()));
+			return Promise.reject(new UserFacingError(m.video_editor_transcribe_no_audio()));
 		if (media.audioCodecSupported === false) {
-			return Promise.reject(new Error(m.video_editor_transcribe_unsupported_audio()));
+			return Promise.reject(new UserFacingError(m.video_editor_transcribe_unsupported_audio()));
 		}
 		this.captureStorage();
 		const sourceStartSeconds = 0;
@@ -281,7 +277,7 @@ export class TranscriptionService {
 		if (current) {
 			return current.job.requestKey === key
 				? current.target.promise
-				: Promise.reject(new Error(m.video_editor_transcribe_already_queued()));
+				: Promise.reject(new UserFacingError(m.video_editor_transcribe_already_queued()));
 		}
 
 		let job = this.jobsByRequestKey.get(key);
@@ -303,7 +299,7 @@ export class TranscriptionService {
 		if (!owned) return false;
 		const { job, target } = owned;
 		if (job.targets.size > 0) {
-			this.settleSourceTarget(job, target, abortError());
+			this.settleSourceTarget(job, target, abortError('Transcription cancelled'));
 			return true;
 		}
 		if (this.active?.id === job.id) {
@@ -316,7 +312,7 @@ export class TranscriptionService {
 			return true;
 		}
 		this.removePendingJob(job);
-		void this.finishJob(job, abortError());
+		void this.finishJob(job, abortError('Transcription cancelled'));
 		return true;
 	}
 
@@ -334,7 +330,7 @@ export class TranscriptionService {
 		const { job, target } = owned;
 		if (job.targets.size > 1 || job.sourceTarget) {
 			job.targets.delete(target.id);
-			this.settleTarget(job, target, abortError());
+			this.settleTarget(job, target, abortError('Transcription cancelled'));
 			return true;
 		}
 		if (this.active?.id === job.id) {
@@ -348,7 +344,7 @@ export class TranscriptionService {
 			return true;
 		}
 		this.removePendingJob(job);
-		void this.finishJob(job, abortError());
+		void this.finishJob(job, abortError('Transcription cancelled'));
 		return true;
 	}
 
@@ -356,11 +352,12 @@ export class TranscriptionService {
 		this.failures = {};
 		this.resetting = true;
 		this.resetGeneration += 1;
-		for (const job of [...this.pending]) void this.finishJob(job, abortError());
+		for (const job of [...this.pending])
+			void this.finishJob(job, abortError('Transcription cancelled'));
 		this.pending.length = 0;
 		const active = this.active;
 		active?.controller.abort();
-		if (active) void this.finishJob(active, abortError());
+		if (active) void this.finishJob(active, abortError('Transcription cancelled'));
 		this.pendingClipEnqueues.clear();
 		this.sourceTranscriptLoads.clear();
 		this.sourceTranscriptState = {};
@@ -377,7 +374,7 @@ export class TranscriptionService {
 		generation: number
 	): Promise<TranscriptionResult> {
 		const transcript = await this.loadSourceTranscript(media);
-		if (generation !== this.resetGeneration) throw abortError();
+		if (generation !== this.resetGeneration) throw abortError('Transcription cancelled');
 		if (
 			transcript &&
 			sourceTranscriptMatchesMedia(transcript, media) &&
@@ -416,7 +413,7 @@ export class TranscriptionService {
 		if (currentTarget) {
 			return currentTarget.job.requestKey === key
 				? currentTarget.target.promise
-				: Promise.reject(new Error(m.video_editor_transcribe_already_queued()));
+				: Promise.reject(new UserFacingError(m.video_editor_transcribe_already_queued()));
 		}
 		let job = this.jobsByRequestKey.get(key);
 		const isNewJob = job === undefined;
@@ -626,7 +623,7 @@ export class TranscriptionService {
 		}
 		try {
 			const blob = await this.dependencies.resolveSource(job.media);
-			if (job.controller.signal.aborted) throw abortError();
+			if (job.controller.signal.aborted) throw abortError('Transcription cancelled');
 			const file =
 				blob instanceof File
 					? blob
@@ -673,7 +670,7 @@ export class TranscriptionService {
 				});
 				words = await run('whisper-small');
 			}
-			if (job.controller.signal.aborted) throw abortError();
+			if (job.controller.signal.aborted) throw abortError('Transcription cancelled');
 			await this.finishJob(job, undefined, words);
 		} catch (error) {
 			await this.finishJob(job, error instanceof Error ? error : new Error(String(error)));
@@ -738,7 +735,7 @@ export class TranscriptionService {
 		let resultError = error;
 		let sourceTranscript: SourceTranscript | undefined;
 		if (!resultError && (!words || words.length === 0)) {
-			resultError = new Error(m.video_editor_transcribe_no_result());
+			resultError = new UserFacingError(m.video_editor_transcribe_no_result());
 		}
 		if (!resultError && words && job.sourceTarget) {
 			try {
@@ -752,7 +749,7 @@ export class TranscriptionService {
 					signal: job.controller.signal
 				});
 				if (generation !== this.resetGeneration || job.controller.signal.aborted)
-					throw abortError();
+					throw abortError('Transcription cancelled');
 				this.sourceTranscriptState[job.media.id] = {
 					status: 'ready',
 					transcript: sourceTranscript
@@ -766,7 +763,7 @@ export class TranscriptionService {
 				this.settleTarget(
 					job,
 					target,
-					resultError ?? new Error(m.video_editor_transcribe_no_result())
+					resultError ?? new UserFacingError(m.video_editor_transcribe_no_result())
 				);
 				continue;
 			}

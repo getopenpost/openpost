@@ -33,6 +33,7 @@
 </script>
 
 <script lang="ts">
+	import { isAbortError } from '$lib/video-editor/errors';
 	import EditorColorMagnifier from '$lib/components/editor-color-magnifier.svelte';
 	import { onDestroy, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
@@ -457,7 +458,7 @@
 				})
 				.catch((error) => {
 					if (destroyed) return;
-					if (error instanceof DOMException && error.name === 'AbortError') {
+					if (isAbortError(error)) {
 						attemptedProxyIds.delete(media.id);
 					}
 					const remaining = { ...proxyProgress };

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/video-editor/errors';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import { ThemeIcon } from '$lib/themes/icons';
@@ -23,7 +24,7 @@
 			if (entry) await videoLibrary.update(entry, { favorite: !entry.favorite });
 			else await videoLibrary.save(name, $state.snapshot(recipe), '', true, id);
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_library_favorite_failed()), 'error');
 		}
 	}
 </script>

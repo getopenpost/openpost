@@ -8,6 +8,7 @@
  * supports atomic undo, repeat-run replacement, and shared preview/export.
  */
 
+import { UserFacingError } from '$lib/video-editor/errors';
 import type { MediaScene } from '../media/scene-search/types';
 import type { SubtitleCue, TimelineItem, TimelineTrack } from '../project/types';
 import { m } from '$lib/paraglide/messages';
@@ -150,16 +151,16 @@ export function addAiCaptionSubtitleItem(
 		const source = timelineStore.itemById.get(sourceItemId);
 		if (!source) throw new Error('Source clip is gone');
 		if (expectedSource && !sourceStillMatches(source, expectedSource)) {
-			throw new Error(m.video_editor_transcribe_source_changed());
+			throw new UserFacingError(m.video_editor_transcribe_source_changed());
 		}
 		if (source.type !== 'video' && source.type !== 'audio') {
-			throw new Error(m.video_editor_transcribe_media_only());
+			throw new UserFacingError(m.video_editor_transcribe_media_only());
 		}
 		const fps = timelineStore.fps;
 		const { sourceStartSeconds, sourceEndSeconds } = transcriptionSourceWindow(source, fps);
 		const speed = source.speed && source.speed > 0 ? source.speed : 1;
 		const cues = buildAiCaptionCues(scenes, source, fps);
-		if (cues.length === 0) throw new Error(m.video_editor_ai_captions_empty());
+		if (cues.length === 0) throw new UserFacingError(m.video_editor_ai_captions_empty());
 		const matches = timelineStore.items.filter(
 			(item) =>
 				item.captionSource?.type === 'ai-captions' && item.captionSource.clipId === source.id
@@ -170,7 +171,7 @@ export function addAiCaptionSubtitleItem(
 				.map((track) => track.id)
 		);
 		if (matches.some((item) => lockedTrackIds.has(item.trackId))) {
-			throw new Error(m.video_editor_transcribe_unlock_existing());
+			throw new UserFacingError(m.video_editor_transcribe_unlock_existing());
 		}
 		const existing = matches[0];
 		const segment = { from: source.from, durationInFrames: source.durationInFrames };
@@ -182,7 +183,7 @@ export function addAiCaptionSubtitleItem(
 			);
 			targetTrackId = choice.track.id;
 		}
-		if (!targetTrackId) throw new Error(m.video_editor_transcribe_unlock_track());
+		if (!targetTrackId) throw new UserFacingError(m.video_editor_transcribe_unlock_track());
 		const id = existing?.id ?? crypto.randomUUID();
 		const resolvedCanvas = resolveAiCaptionCanvas(canvas);
 		const style = existing

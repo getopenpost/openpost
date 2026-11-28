@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/video-editor/errors';
 	import { recorderErrorMessage } from '$lib/video-editor/recorder/error-message';
 	import { onMount, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
@@ -397,7 +398,7 @@
 			if (destination.isCurrent()) onopenchange(false);
 		} catch (error) {
 			if (destination.isCurrent()) {
-				importError = error instanceof Error ? error.message : m.video_editor_recording_failed();
+				importError = toUserMessage(error, m.video_editor_recording_failed());
 				showToast(m.video_editor_recording_failed(), 'error');
 			}
 		} finally {
@@ -442,7 +443,7 @@
 			}
 			showToast(m.video_editor_recording_inserted(), 'success');
 		} catch (error) {
-			importError = error instanceof Error ? error.message : m.video_editor_recording_failed();
+			importError = toUserMessage(error, m.video_editor_recording_failed());
 			showToast(m.video_editor_recording_failed(), 'error');
 		} finally {
 			for (const recovery of recoveryUrls) {

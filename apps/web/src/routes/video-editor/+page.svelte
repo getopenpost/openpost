@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { projectPresetName } from '$lib/video-editor/project/preset-label';
 	import { goto } from '$app/navigation';
@@ -159,7 +160,7 @@
 			const created = await repository.create(project.name, project);
 			await goto(`/video-editor/${created.id}?storage=cloud`);
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_cloud_create_failed()), 'error');
 		} finally {
 			cloudCreating = false;
 		}
@@ -192,7 +193,7 @@
 			await loadCloudProjects();
 			await openCloudProject(imported);
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_cloud_import_failed()), 'error');
 		} finally {
 			cloudImportingId = null;
 		}
@@ -224,7 +225,7 @@
 				cloudOfflineProjectIds = [...cloudOfflineProjectIds, project.id];
 			}
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : m.video_editor_offline_failed(), 'error');
+			showToast(toUserMessage(error, m.video_editor_offline_failed()), 'error');
 		} finally {
 			cloudOfflineBusyId = null;
 		}
@@ -238,7 +239,7 @@
 			await loadCloudProjects();
 			showToast(m.video_editor_project_restored({ name: project.name }), 'success');
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_project_restore_failed()), 'error');
 		}
 	}
 
@@ -256,7 +257,7 @@
 			if (generation === trashLoadGeneration) trashedProjects = nextTrashedProjects;
 		} catch (error) {
 			if (generation === trashLoadGeneration) {
-				trashError = error instanceof Error ? error.message : String(error);
+				trashError = toUserMessage(error, m.video_editor_trash_load_failed());
 			}
 		}
 	}
@@ -305,7 +306,7 @@
 			await openProject(project);
 			return true;
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_create_failed()), 'error');
 			return false;
 		} finally {
 			creating = false;
@@ -325,7 +326,7 @@
 			showToast(m.video_editor_project_changes_saved(), 'success');
 			return null;
 		} catch (error) {
-			return error instanceof Error ? error.message : String(error);
+			return toUserMessage(error, m.video_editor_project_update_failed());
 		}
 	}
 
@@ -340,7 +341,7 @@
 			await loadProjects();
 			showToast(m.video_editor_project_duplicated({ name: duplicate.name }), 'success');
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_project_duplicate_failed()), 'error');
 		} finally {
 			duplicatingId = null;
 		}
@@ -356,7 +357,7 @@
 				onAction: () => void handleRestore(project.id, project.name)
 			});
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_project_trash_failed()), 'error');
 		}
 	}
 
@@ -407,7 +408,7 @@
 					showToast(m.video_editor_project_bulk_restored({ count: restored }), 'success');
 				}
 			})().catch((error) =>
-				showToast(error instanceof Error ? error.message : String(error), 'error')
+				showToast(toUserMessage(error, m.video_editor_project_restore_failed()), 'error')
 			);
 		};
 		if (failed.length > 0) {
@@ -441,7 +442,7 @@
 			await loadProjects();
 			showToast(m.video_editor_project_restored({ name: projectName }), 'success');
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_project_restore_failed()), 'error');
 		} finally {
 			trashBusyId = null;
 		}
@@ -532,7 +533,7 @@
 				showToast(m.video_editor_project_imported({ name: result.project.name }), 'success');
 			}
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_project_import_failed()), 'error');
 		} finally {
 			importing = false;
 		}
@@ -562,14 +563,10 @@
 				'success'
 			);
 		} catch (error) {
-			if (
-				error instanceof DOMException &&
-				error.name === 'AbortError' &&
-				controller.signal.aborted
-			) {
+			if (isAbortError(error) && controller.signal.aborted) {
 				showToast(m.video_editor_project_bundle_canceled());
-			} else if (!(error instanceof DOMException && error.name === 'AbortError')) {
-				showToast(error instanceof Error ? error.message : String(error), 'error');
+			} else if (!isAbortError(error)) {
+				showToast(toUserMessage(error, m.video_editor_project_import_failed()), 'error');
 			}
 		} finally {
 			importing = false;
@@ -589,7 +586,7 @@
 		try {
 			await downloadProjectSnapshot(project.id);
 		} catch (error) {
-			showToast(error instanceof Error ? error.message : String(error), 'error');
+			showToast(toUserMessage(error, m.video_editor_project_export_failed()), 'error');
 		} finally {
 			exportingId = null;
 			exportingKind = null;
@@ -626,14 +623,10 @@
 			}
 			showToast(m.video_editor_project_bundle_exported({ name: project.name }), 'success');
 		} catch (error) {
-			if (
-				error instanceof DOMException &&
-				error.name === 'AbortError' &&
-				controller.signal.aborted
-			) {
+			if (isAbortError(error) && controller.signal.aborted) {
 				showToast(m.video_editor_project_bundle_canceled());
-			} else if (!(error instanceof DOMException && error.name === 'AbortError')) {
-				showToast(error instanceof Error ? error.message : String(error), 'error');
+			} else if (!isAbortError(error)) {
+				showToast(toUserMessage(error, m.video_editor_project_export_failed()), 'error');
 			}
 		} finally {
 			cloudExportingId = null;

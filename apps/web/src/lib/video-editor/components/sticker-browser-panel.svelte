@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/video-editor/errors';
 	import { onMount } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -62,7 +63,7 @@
 			catalog = await loadCatalog();
 			status = 'ready';
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.video_editor_stickers_load_failed();
+			error = toUserMessage(cause, m.video_editor_stickers_load_failed());
 			status = 'error';
 		}
 	}
@@ -87,10 +88,7 @@
 			oninserted(committed.itemId);
 			showToast(m.video_editor_sticker_added({ name: sticker.label }), 'success');
 		} catch (cause) {
-			showToast(
-				cause instanceof Error ? cause.message : m.video_editor_sticker_add_failed(),
-				'error'
-			);
+			showToast(toUserMessage(cause, m.video_editor_sticker_add_failed()), 'error');
 		} finally {
 			inserting = '';
 		}

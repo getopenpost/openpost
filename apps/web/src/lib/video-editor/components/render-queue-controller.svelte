@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { UserFacingError, isAbortError, toUserMessage } from '$lib/video-editor/errors';
+	import { m } from '$lib/paraglide/messages';
 	import { onMount } from 'svelte';
 	import { renderQueueRunner } from '../export/render-queue-runner';
 	import { renderQueueStore } from '../export/render-queue-store';
@@ -26,6 +28,11 @@
 	let saveTimer: ReturnType<typeof setTimeout> | null = null;
 	let saveChain = Promise.resolve();
 
+	function reportError(cause: unknown, context: string): void {
+		if (isAbortError(cause)) return;
+		onerror(new UserFacingError(toUserMessage(cause, context)));
+	}
+
 	function signature(): string {
 		return renderQueuePersistenceSignature($renderQueueStore.jobs, $renderQueueStore.isPaused);
 	}
@@ -36,7 +43,7 @@
 		saveChain = saveChain
 			.catch(() => undefined)
 			.then(() => saveQueue(projectId, jobs, isPaused))
-			.catch((cause) => onerror(cause instanceof Error ? cause : new Error(String(cause))));
+			.catch((cause) => reportError(cause, m.video_editor_queue_save_failed()));
 	}
 
 	function persist(projectId: string, delay = 250): void {
@@ -84,7 +91,7 @@
 				renderQueueStore.setPaused(false);
 				loadedProjectId = targetId;
 				lastSignature = signature();
-				onerror(cause instanceof Error ? cause : new Error(String(cause)));
+				reportError(cause, m.video_editor_queue_load_failed());
 			});
 	});
 

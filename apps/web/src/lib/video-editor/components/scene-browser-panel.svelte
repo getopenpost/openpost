@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAbortError } from '$lib/video-editor/errors';
 	import { m } from '$lib/paraglide/messages';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { onDestroy, onMount } from 'svelte';
@@ -63,7 +64,7 @@
 		try {
 			await sceneBrowser.analyzeBatch(force);
 		} catch (error) {
-			if (!(error instanceof DOMException && error.name === 'AbortError')) {
+			if (!isAbortError(error)) {
 				showToast(m.video_editor_scene_analysis_error({ name: '' }), 'error');
 			}
 		} finally {

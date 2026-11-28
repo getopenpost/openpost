@@ -8,6 +8,8 @@
  * Ported from FreeCut (MIT) transition model, trimmed to two v1 types.
  */
 
+import { m } from '$lib/paraglide/messages';
+import { UserFacingError } from '../../errors';
 import type {
 	TimelineItem,
 	TimelineTransition,
@@ -99,12 +101,12 @@ export function addTransition(
 	return execute('ADD_TRANSITION', () => {
 		const pair = findEdgePair(fromItemId, toItemId);
 		if (!pair) {
-			throw new Error('Transitions need two touching clips on the same track');
+			throw new UserFacingError(m.video_editor_transition_needs_touching_clips());
 		}
 		const existing = transitionsStore.list.find(
 			(transition) => transition.fromItemId === fromItemId && transition.toItemId === toItemId
 		);
-		if (existing) throw new Error('Clips already have a transition here');
+		if (existing) throw new UserFacingError(m.video_editor_transition_exists());
 		const options = isNumberValue(alignmentOrOptions)
 			? { alignment: alignmentOrOptions }
 			: (alignmentOrOptions ?? {});
@@ -116,7 +118,7 @@ export function addTransition(
 		const availableMax = getMaxTransitionDuration(pair.from, pair.to, alignment, timelineStore.fps);
 		const minimum = definition?.minDuration ?? 2;
 		if (availableMax < minimum) {
-			throw new Error('Clips do not have enough source handle for this transition');
+			throw new UserFacingError(m.video_editor_transition_needs_handles());
 		}
 		const frames = Math.min(
 			availableMax,
@@ -143,10 +145,10 @@ export function addTransition(
 			toItemId
 		};
 		if (!canPreserveTransition(transition, pair.from, pair.to, timelineStore.fps)) {
-			throw new Error('Clips do not have enough source handle for this transition');
+			throw new UserFacingError(m.video_editor_transition_needs_handles());
 		}
 		if (hasTransitionOverlap(transition, transitionsStore.list, timelineStore.itemById)) {
-			throw new Error('Transitions on the same track cannot overlap');
+			throw new UserFacingError(m.video_editor_transition_overlap());
 		}
 		transitionsStore.list.push(transition);
 		return transition.id;

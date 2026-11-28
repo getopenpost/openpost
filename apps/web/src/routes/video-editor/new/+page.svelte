@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/video-editor/errors';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import VideoEditorChoice from '$lib/components/video-editor-choice.svelte';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
@@ -64,7 +65,7 @@
 			const target = `/video-editor/${project.id}${query.size > 0 ? `?${query}` : ''}`;
 			await goto(target, { replaceState: true });
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : String(cause);
+			error = toUserMessage(cause, m.video_editor_create_failed());
 		}
 	}
 

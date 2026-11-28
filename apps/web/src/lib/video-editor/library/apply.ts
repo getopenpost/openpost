@@ -1,3 +1,4 @@
+import { UserFacingError } from '$lib/video-editor/errors';
 import type { LibraryEntry } from './types';
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { applyLibraryTextStyle, insertLibrarySelection } from './selection';
@@ -84,7 +85,7 @@ async function applyRecipe(entry: LibraryEntry, options: LibraryApplyOptions): P
 		});
 	}
 	if (recipe.kind === 'effects' && !addEffectTemplates(selectedIds, recipe.effects))
-		throw new Error(m.video_editor_library_select_target());
+		throw new UserFacingError(m.video_editor_library_select_target());
 	if (recipe.kind === 'animation') {
 		const result = applySavedAnimation({
 			itemIds: selectedIds,
@@ -93,7 +94,7 @@ async function applyRecipe(entry: LibraryEntry, options: LibraryApplyOptions): P
 			retime: true,
 			anchorAbsoluteFrame: timelineStore.currentFrame
 		});
-		if (!result.ok) throw new Error(m.video_editor_library_select_target());
+		if (!result.ok) throw new UserFacingError(m.video_editor_library_select_target());
 	}
 	return [];
 }

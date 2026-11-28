@@ -51,10 +51,6 @@
 		return entry.path.join('/');
 	}
 
-	function asError(cause: unknown): Error {
-		return cause instanceof Error ? cause : new Error(String(cause));
-	}
-
 	function isAudioFile(name: string): boolean {
 		return /\.(aac|m4a|mp3|opus|wav)$/i.test(name);
 	}
@@ -82,7 +78,7 @@
 			if (generation === loadGeneration) {
 				entries = null;
 				loadError = m.video_editor_saved_exports_load_failed();
-				logger.error('Failed to list saved exports', asError(cause));
+				logger.error('Failed to list saved exports', cause);
 			}
 		} finally {
 			if (generation === loadGeneration) loading = false;
@@ -111,7 +107,7 @@
 			anchor.click();
 			anchor.remove();
 		} catch (cause) {
-			logger.error('Failed to download saved export', asError(cause));
+			logger.error('Failed to download saved export', cause);
 			operationError = m.video_editor_saved_exports_download_failed();
 		} finally {
 			if (url) window.setTimeout(() => URL.revokeObjectURL(url), 0);
@@ -138,7 +134,7 @@
 				successMessage: m.video_editor_saved_exports_deleted({ name: entry.name })
 			};
 		} catch (cause) {
-			logger.error('Failed to delete saved export', asError(cause));
+			logger.error('Failed to delete saved export', cause);
 			return { ok: false, message: m.video_editor_saved_exports_delete_failed() };
 		} finally {
 			busyPath = '';

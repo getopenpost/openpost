@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
 	import { m } from '$lib/paraglide/messages';
 	import { applyRecordingCleanup } from '../transcript/recording-cleanup';
 	import type { RetakeSuggestion } from '../transcript/retake-suggestions';
@@ -331,7 +332,7 @@
 			);
 			reviewSignature = cleanupSettingsSignature();
 		} catch (error) {
-			if (!(error instanceof DOMException && error.name === 'AbortError')) {
+			if (!isAbortError(error)) {
 				analysisError = m.video_editor_cleanup_confidence_unavailable();
 				reviewSignature = cleanupSettingsSignature();
 			}
@@ -424,8 +425,8 @@
 					count: result.failedMediaIds.length
 				});
 		} catch (error) {
-			if (!(error instanceof DOMException && error.name === 'AbortError'))
-				analysisError = error instanceof Error ? error.message : String(error);
+			if (!isAbortError(error))
+				analysisError = toUserMessage(error, m.video_editor_cleanup_analysis_failed());
 		} finally {
 			if (abortController === controller) {
 				abortController = null;
@@ -468,7 +469,7 @@
 				});
 		} catch (error) {
 			if (!controller.signal.aborted)
-				analysisError = error instanceof Error ? error.message : String(error);
+				analysisError = toUserMessage(error, m.video_editor_cleanup_analysis_failed());
 		} finally {
 			if (abortController === controller) {
 				abortController = null;

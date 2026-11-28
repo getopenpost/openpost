@@ -322,8 +322,8 @@
 			<Dialog.Title class="text-sm font-medium">{m.video_editor_shortcuts_title()}</Dialog.Title>
 		</Dialog.Header>
 
-		<input
-			bind:this={importInput}
+		<Input
+			bind:ref={importInput}
 			type="file"
 			accept="application/json,.json"
 			class="sr-only"

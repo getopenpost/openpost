@@ -3,6 +3,7 @@
 	import { resolveAppPath } from '$lib/app-path';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import { Input } from '$lib/components/ui/input';
 	import { getLocaleTag } from '$lib/i18n';
 	import { m } from '$lib/paraglide/messages';
@@ -143,23 +144,20 @@
 	{#if workspaceId}
 		<fieldset class="grid gap-2">
 			<legend class="mb-2 text-sm font-medium">{m.video_editor_new_video_save_to()}</legend>
-			<div class="grid grid-cols-2 gap-2">
+			<RadioGroup.Root
+				value={storage}
+				onValueChange={(value) => chooseStorage(value === 'local' ? 'local' : 'cloud')}
+				class="grid grid-cols-2 gap-2"
+			>
 				{#each [{ value: 'cloud', label: m.video_editor_storage_cloud() }, { value: 'local', label: m.video_editor_storage_device() }] as option (option.value)}
 					<label
-						class="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm has-[:checked]:border-[var(--video-editor-focus)] has-[:checked]:bg-[var(--video-editor-control-hover)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+						class="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm has-data-[state=checked]:border-[var(--video-editor-focus)] has-data-[state=checked]:bg-[var(--video-editor-control-hover)] [@media(pointer:coarse)]:min-h-11"
 					>
-						<input
-							type="radio"
-							name={`${id}-storage`}
-							value={option.value}
-							checked={storage === option.value}
-							class="accent-primary"
-							onchange={() => chooseStorage(option.value === 'local' ? 'local' : 'cloud')}
-						/>
+						<RadioGroup.Item value={option.value} aria-label={option.label} />
 						{option.label}
 					</label>
 				{/each}
-			</div>
+			</RadioGroup.Root>
 		</fieldset>
 	{/if}
 

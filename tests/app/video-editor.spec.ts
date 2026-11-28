@@ -589,25 +589,16 @@ test.describe("video editor shaders", () => {
       });
     });
     await startNewVideo(page, "Shader proof", { storage: "local", customSize: resolution });
-    const backgroundsSearch = page.getByRole("searchbox", {
-      name: "Search backgrounds",
-      exact: true,
-    });
-    if (!(await backgroundsSearch.isVisible())) {
-      const elementsGroup = page.getByRole("tablist", { name: "Elements", exact: true });
-      if (
-        !(await elementsGroup.getByRole("tab", { name: "Backgrounds", exact: true }).isVisible())
-      ) {
-        await page
-          .getByRole("navigation", { name: "Assets", exact: true })
-          .getByRole("tab", { name: "Elements", exact: true })
-          .click();
-      }
-      await elementsGroup.getByRole("tab", { name: "Backgrounds", exact: true }).click();
+    const elementsSearch = page.getByRole("searchbox", { name: "Search elements", exact: true });
+    if (!(await elementsSearch.isVisible())) {
+      await page
+        .getByRole("navigation", { name: "Assets", exact: true })
+        .getByRole("tab", { name: "Elements", exact: true })
+        .click();
     }
-    await page.getByRole("searchbox", { name: "Search backgrounds" }).fill(preset);
+    await elementsSearch.fill(preset);
     await page.getByRole("button", { name: preset, exact: true }).click();
-    await page.getByRole("searchbox", { name: "Search backgrounds" }).fill("");
+    await elementsSearch.fill("");
     await expect(page.getByRole("button", { name: "Preset", exact: true })).toHaveText(preset);
   }
 
@@ -640,9 +631,9 @@ test.describe("video editor shaders", () => {
       .click();
     const search = page.getByRole("searchbox", { name: "Search effects", exact: true });
     await search.fill("Shaders");
-    await expect(page.locator('[data-effect-catalog-id^="gpu-paper-"]')).toHaveCount(10);
-    await page.locator('[data-effect-catalog-id="gpu-paper-water"]').click();
-    await page.locator('[data-effect-catalog-id="gpu-paper-heatmap"]').click();
+    await expect(page.locator('[data-gallery-item^="gpu-paper-"]')).toHaveCount(10);
+    await page.locator('[data-gallery-item="gpu-paper-water"]').click();
+    await page.locator('[data-gallery-item="gpu-paper-heatmap"]').click();
     // Applying an effect from the gallery reveals the inspector's Effects section.
     await page.getByRole("button", { name: "Heatmap: Logo source", exact: true }).click();
     await page.getByRole("option", { name: "Dark areas", exact: true }).click();
@@ -842,20 +833,13 @@ test.describe("video editor visual tracks", () => {
       .getByRole("navigation", { name: "Assets", exact: true })
       .getByRole("tab", { name: "Elements", exact: true })
       .click();
-    await page
-      .getByRole("tablist", { name: "Elements", exact: true })
-      .getByRole("tab", { name: "Backgrounds", exact: true })
-      .click();
-    await page.getByRole("searchbox", { name: "Search backgrounds" }).fill("Sunset mesh");
+    await page.getByRole("searchbox", { name: "Search elements" }).fill("Sunset mesh");
     await page.getByRole("button", { name: "Sunset mesh", exact: true }).click();
     const source = page.locator('[data-track="track-video-main"]');
     const destination = page.locator('[data-track="track-video-overlay"]');
     const clip = page.locator("[data-timeline-item-id]");
     await expect(source.locator("[data-timeline-item-id]")).toHaveCount(1);
-    await page
-      .getByRole("tablist", { name: "Elements", exact: true })
-      .getByRole("tab", { name: "Backgrounds", exact: true })
-      .focus();
+    await page.getByRole("button", { name: "Sunset mesh", exact: true }).focus();
     await page.keyboard.press("ControlOrMeta+z");
     await expect(clip).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+Shift+z");
@@ -891,11 +875,11 @@ test.describe("video editor visual tracks", () => {
     await page.reload();
     await expect(projectMenu(page)).toBeVisible({ timeout: 30_000 });
     await expect(destination.locator("[data-timeline-item-id]")).toHaveCount(1);
-    const backgroundsSearch = page.getByRole("searchbox", { name: "Search backgrounds" });
+    const backgroundsSearch = page.getByRole("searchbox", { name: "Search elements" });
     if (!(await backgroundsSearch.isVisible())) {
       await page
         .getByRole("navigation", { name: "Assets", exact: true })
-        .getByRole("tab", { name: "Backgrounds", exact: true })
+        .getByRole("tab", { name: "Elements", exact: true })
         .click();
     }
     await expect(backgroundsSearch).toBeVisible();

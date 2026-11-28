@@ -1,5 +1,4 @@
 <script lang="ts" module>
-	import type { CssFilterType } from '$lib/video-editor/effects/types';
 	import type { EffectTemplate } from '$lib/video-editor/timeline/effect-drop';
 
 	export interface EffectPickerOption {
@@ -7,8 +6,6 @@
 		label: string;
 		group: string;
 		gpuEffectId?: string;
-		cssEffect?: CssFilterType;
-		cssAmount?: number;
 		previewEffects?: readonly EffectTemplate[];
 		removable?: boolean;
 	}
@@ -56,7 +53,6 @@
 
 	let open = $state(false);
 	let hoveredValue = $state<string | null>(null);
-	let listElement = $state<HTMLElement | null>(null);
 	const selectedLabel = $derived(options.find((option) => option.value === value)?.label ?? value);
 	const groups = $derived(
 		[...new Set(options.map((option) => option.group))].map((label) => ({
@@ -105,7 +101,7 @@
 	<Popover.Content align="start" class="w-80 max-w-[calc(100vw-1rem)] p-0">
 		<Command.Root>
 			<Command.Input placeholder={searchPlaceholder} aria-label={searchPlaceholder} />
-			<Command.List bind:ref={listElement} class="max-h-[min(26rem,60vh)]">
+			<Command.List class="max-h-[min(26rem,60vh)]">
 				<Command.Empty>{emptyLabel}</Command.Empty>
 				{#each groups as group (group.label)}
 					<Command.Group heading={group.label}>
@@ -127,10 +123,7 @@
 							>
 								<EffectThumbnail
 									effectId={option.gpuEffectId}
-									cssEffect={option.cssEffect}
-									cssAmount={option.cssAmount}
 									effects={option.previewEffects}
-									viewport={listElement}
 									active={hoveredValue === option.value}
 									class="h-[27px] w-12 shrink-0 rounded"
 								/>

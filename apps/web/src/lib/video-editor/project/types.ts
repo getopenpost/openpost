@@ -869,7 +869,7 @@ export interface TimelineItem
 	/** Independent per-unit text animation slots evaluated in preview and export. */
 	textMotion?: TextMotionSpec;
 
-	// Clip effects (CSS-filter-semantics color/blur stack; see effects/types.ts)
+	// Clip effects (GPU effect stack; see effects/types.ts)
 	effects?: import('$lib/video-editor/effects/types').ItemEffect[];
 
 	// Ordered audio effect rack after EQ and fades, shared by preview and export
@@ -915,7 +915,7 @@ export interface TimelineMarker {
 	sourceItemId?: string;
 }
 
-export type TransitionPropertyValue = number | [number, number, number];
+export type TransitionPropertyValue = number | string | [number, number, number];
 
 export interface TimelineTransition {
 	id: string;

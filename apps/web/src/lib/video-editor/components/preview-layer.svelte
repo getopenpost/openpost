@@ -15,7 +15,6 @@
 		resolveAudioOwner,
 		resolveReverseShuttleAudioUrl
 	} from '$lib/video-editor/preview/audio-owner';
-	import { effectsToCssFilter } from '$lib/video-editor/effects/filter';
 	import { SeekScheduler, seekDriftExceeded } from '$lib/video-editor/preview/seek-throttle';
 	import { createVideoScrubber } from '$lib/video-editor/preview/video-scrubber';
 	import {
@@ -250,7 +249,7 @@
 	const renderEffects = $derived(effectiveEffects ?? resolved.effects ?? []);
 	const gpuEffects = $derived.by<GpuRenderEffect[]>(() =>
 		renderEffects.flatMap((effect) =>
-			effect.type === 'gpu' && effect.enabled
+			effect.enabled
 				? [
 						{
 							effectId: effect.effectId,
@@ -295,7 +294,6 @@
 						)
 			}`,
 			`border-radius:${(Math.max(0, transform.cornerRadius ?? 0) / canvasWidth) * 100}cqw`,
-			`filter:${deferEffects ? 'none' : effectsToCssFilter(renderEffects)}`,
 			`clip-path:inset(${Math.max(0, crop.top) * 100}% ${Math.max(0, crop.right) * 100}% ${Math.max(0, crop.bottom) * 100}% ${Math.max(0, crop.left) * 100}%)`
 		].join(';');
 	});

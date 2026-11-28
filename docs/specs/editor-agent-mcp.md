@@ -50,7 +50,9 @@ Tools use the existing MCP discovery, query and execute entry points. Large evid
 
 ### Frequent video actions
 
-The typed batch supports media insertion, text, shapes, backgrounds, markers, SRT captions, caption correction, text styling, transforms, supported effects, track creation and renaming, clip duplication, split, move, trim, speed, lift or ripple removal, gain, audio and visual fades, and supported transitions. Library apply also reuses text presets, effects, transitions, timers, saved animations, text styles and reusable selections.
+The typed batch supports media insertion, text, shapes, backgrounds, markers, SRT captions, caption correction, text styling, transforms, GPU effects (`effect.add`, `effect.set`, `effect.remove`), track creation and renaming, clip duplication, split, move, trim, speed, lift or ripple removal, gain, audio and visual fades, and supported transitions. Library apply also reuses text presets, effects, transitions, timers, saved animations, text styles and reusable selections.
+
+Effects are GPU effects only. `effect.add` takes `kind` (a GPU effect id such as `gpu-brightness` or `gpu-gaussian-blur`) and optional `params`. The retired CSS names `brightness`, `contrast`, `saturation`, `hue-rotate`, `sepia`, `grayscale`, `invert` and `blur` are accepted as aliases and add the matching GPU effect at the old default amount, converted the same way as project schema 12. `effect.set` takes `effect_id` plus `params` (keyed by param name), `enabled`, or both. Params are validated against the effect's registry definition: unknown names, out-of-range numbers, unknown select options and malformed colors are rejected. A rejected `kind` lists every valid id.
 
 Text actions share the inspector's timeline actions. `text.set` replaces the copy of each styled line and keeps its style, and a text slot fill does the same. `text.style` and `item.transform` write a key at `frame` (default: the playhead) for a property that is already animated. Otherwise the property changes for the whole item.
 

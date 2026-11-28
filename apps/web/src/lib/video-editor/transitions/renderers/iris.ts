@@ -2,54 +2,46 @@
  * Ported from FreeCut (MIT) - src/shared/timeline/transitions/renderers/iris.ts
  */
 /**
- * Iris Transition Renderers
+ * Iris Transition Renderer
  *
- * Shape-based aperture reveals inspired by editorial NLE iris transitions.
+ * One Iris transition whose aperture is chosen with the `shape` property.
+ * The circle keeps the GPU path; every other aperture renders on canvas.
  */
 
 import type { TransitionRegistry, TransitionRenderer } from '../registry';
-import type { TransitionDefinition } from '../types';
+import type { TransitionDefinition, TransitionParameterOption } from '../types';
 
 const ALL_TIMINGS = ['linear', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier'] as const;
 
-type IrisShape =
-	| 'arrow'
-	| 'cross'
-	| 'diamond'
-	| 'eye'
-	| 'hexagon'
-	| 'oval'
-	| 'pentagon'
-	| 'square'
-	| 'triangle';
+const IRIS_SHAPE_OPTIONS = [
+	{ value: 'circle', label: 'Circle' },
+	{ value: 'oval', label: 'Oval' },
+	{ value: 'square', label: 'Square' },
+	{ value: 'diamond', label: 'Diamond' },
+	{ value: 'triangle', label: 'Triangle' },
+	{ value: 'pentagon', label: 'Pentagon' },
+	{ value: 'hexagon', label: 'Hexagon' },
+	{ value: 'cross', label: 'Cross' },
+	{ value: 'arrow', label: 'Arrow' },
+	{ value: 'eye', label: 'Eye' }
+] as const satisfies TransitionParameterOption[];
+
+type IrisShape = (typeof IRIS_SHAPE_OPTIONS)[number]['value'];
+
+const OUTGOING_DIM = 0.06;
 
 interface Point {
 	x: number;
 	y: number;
 }
 
-interface IrisVariant {
-	id: string;
-	label: string;
-	description: string;
-	icon: string;
-	shape: IrisShape;
-}
-
 function clamp01(value: number): number {
 	return Math.max(0, Math.min(1, value));
 }
 
-function getNumericProperty(
-	properties: Record<string, unknown> | undefined,
-	key: string,
-	fallback: number
-): number {
-	const raw = properties?.[key];
-	if (typeof raw !== 'number' || !Number.isFinite(raw)) {
-		return fallback;
-	}
-	return raw;
+function irisShape(properties: Record<string, unknown> | undefined): IrisShape {
+	const value = properties?.shape;
+	return IRIS_SHAPE_OPTIONS.find((option) => option.value === value)?.value ?? 'circle';
 }
 
 function getIrisScale(progress: number, width: number, height: number): number {
@@ -177,137 +169,113 @@ function addAperturePath(
 	path.closePath();
 }
 
-function createIrisRenderer(shape: IrisShape): TransitionRenderer {
-	return {
-		renderCanvas(ctx, leftCanvas, rightCanvas, progress, _dir, canvas, properties) {
-			const p = clamp01(progress);
-			const w = canvas?.width ?? leftCanvas.width;
-			const h = canvas?.height ?? leftCanvas.height;
-			if (p <= 0) {
-				ctx.drawImage(leftCanvas, 0, 0, w, h);
-				return;
-			}
-			if (p >= 1) {
-				ctx.drawImage(rightCanvas, 0, 0, w, h);
-				return;
-			}
-			const outgoingDim = Math.max(
-				0,
-				Math.min(0.12, getNumericProperty(properties, 'outgoingDim', 0.06))
-			);
+function maxCircleRadius(width: number, height: number): number {
+	return Math.sqrt((width / 2) ** 2 + (height / 2) ** 2) * 1.2;
+}
 
-			ctx.save();
-			ctx.globalAlpha = 0.9 + 0.1 * p;
-			ctx.drawImage(rightCanvas, 0, 0, w, h);
-			ctx.restore();
+function renderCircle(
+	ctx: OffscreenCanvasRenderingContext2D,
+	leftCanvas: OffscreenCanvas,
+	rightCanvas: OffscreenCanvas,
+	progress: number,
+	width: number,
+	height: number
+): void {
+	ctx.save();
+	ctx.globalAlpha = 0.85 + 0.15 * progress;
+	ctx.drawImage(rightCanvas, 0, 0, width, height);
+	ctx.restore();
 
-			ctx.save();
-			const clipPath = new Path2D();
-			clipPath.rect(0, 0, w, h);
-			addAperturePath(clipPath, shape, w, h, p);
-			ctx.clip(clipPath, 'evenodd');
-			ctx.globalAlpha = 1 - outgoingDim * p;
+	ctx.save();
+	const clipPath = new Path2D();
+	clipPath.rect(0, 0, width, height);
+	clipPath.arc(width / 2, height / 2, progress * maxCircleRadius(width, height), 0, Math.PI * 2);
+	ctx.clip(clipPath, 'evenodd');
+	ctx.globalAlpha = 1 - 0.1 * progress;
+	ctx.drawImage(leftCanvas, 0, 0, width, height);
+	ctx.restore();
+}
+
+function renderAperture(
+	ctx: OffscreenCanvasRenderingContext2D,
+	leftCanvas: OffscreenCanvas,
+	rightCanvas: OffscreenCanvas,
+	progress: number,
+	width: number,
+	height: number,
+	shape: IrisShape
+): void {
+	ctx.save();
+	ctx.globalAlpha = 0.9 + 0.1 * progress;
+	ctx.drawImage(rightCanvas, 0, 0, width, height);
+	ctx.restore();
+
+	ctx.save();
+	const clipPath = new Path2D();
+	clipPath.rect(0, 0, width, height);
+	addAperturePath(clipPath, shape, width, height, progress);
+	ctx.clip(clipPath, 'evenodd');
+	ctx.globalAlpha = 1 - OUTGOING_DIM * progress;
+	ctx.drawImage(leftCanvas, 0, 0, width, height);
+	ctx.restore();
+}
+
+const irisRenderer: TransitionRenderer = {
+	gpuTransitionId: 'iris',
+	usesGpu: (properties) => irisShape(properties) === 'circle',
+	renderCanvas(ctx, leftCanvas, rightCanvas, progress, _dir, canvas, properties) {
+		const p = clamp01(progress);
+		const w = canvas?.width ?? leftCanvas.width;
+		const h = canvas?.height ?? leftCanvas.height;
+		if (p <= 0) {
 			ctx.drawImage(leftCanvas, 0, 0, w, h);
-			ctx.restore();
+			return;
 		}
-	};
-}
-
-const IRIS_VARIANTS: IrisVariant[] = [
-	{
-		id: 'arrowIris',
-		label: 'Arrow Iris',
-		description: 'Arrow-shaped iris reveal',
-		icon: 'ArrowUp',
-		shape: 'arrow'
-	},
-	{
-		id: 'crossIris',
-		label: 'Cross Iris',
-		description: 'Cross-shaped iris reveal',
-		icon: 'Plus',
-		shape: 'cross'
-	},
-	{
-		id: 'diamondIris',
-		label: 'Diamond Iris',
-		description: 'Diamond-shaped iris reveal',
-		icon: 'Diamond',
-		shape: 'diamond'
-	},
-	{
-		id: 'eyeIris',
-		label: 'Eye Iris',
-		description: 'Eye-shaped iris reveal',
-		icon: 'Eye',
-		shape: 'eye'
-	},
-	{
-		id: 'hexagonIris',
-		label: 'Hexagon Iris',
-		description: 'Hexagon-shaped iris reveal',
-		icon: 'Hexagon',
-		shape: 'hexagon'
-	},
-	{
-		id: 'ovalIris',
-		label: 'Oval Iris',
-		description: 'Oval-shaped iris reveal',
-		icon: 'Circle',
-		shape: 'oval'
-	},
-	{
-		id: 'pentagonIris',
-		label: 'Pentagon Iris',
-		description: 'Pentagon-shaped iris reveal',
-		icon: 'Pentagon',
-		shape: 'pentagon'
-	},
-	{
-		id: 'squareIris',
-		label: 'Square Iris',
-		description: 'Square-shaped iris reveal',
-		icon: 'Square',
-		shape: 'square'
-	},
-	{
-		id: 'triangleIris',
-		label: 'Triangle Iris',
-		description: 'Triangle-shaped iris reveal',
-		icon: 'Triangle',
-		shape: 'triangle'
+		if (p >= 1) {
+			ctx.drawImage(rightCanvas, 0, 0, w, h);
+			return;
+		}
+		const shape = irisShape(properties);
+		if (shape === 'circle') renderCircle(ctx, leftCanvas, rightCanvas, p, w, h);
+		else renderAperture(ctx, leftCanvas, rightCanvas, p, w, h, shape);
 	}
-];
+};
 
-function createIrisDefinition(variant: IrisVariant): TransitionDefinition {
-	return {
-		id: variant.id,
-		label: variant.label,
-		description: variant.description,
-		category: 'iris',
-		icon: variant.icon,
-		hasDirection: false,
-		supportedTimings: [...ALL_TIMINGS],
-		defaultDuration: 30,
-		minDuration: 10,
-		maxDuration: 90,
-		parameters: [
-			{
-				key: 'outgoingDim',
-				label: 'Dim',
-				type: 'number',
-				defaultValue: 0.06,
-				min: 0,
-				max: 0.12,
-				step: 0.005,
-				description: 'Outgoing clip dim amount during the reveal'
-			}
-		]
-	};
-}
+const irisDef: TransitionDefinition = {
+	id: 'iris',
+	label: 'Iris',
+	description: 'Aperture reveal in a circle, oval, polygon or other shape',
+	category: 'iris',
+	icon: 'Circle',
+	hasDirection: false,
+	supportedTimings: [...ALL_TIMINGS],
+	defaultDuration: 30,
+	minDuration: 10,
+	maxDuration: 90,
+	parameters: [
+		{
+			key: 'shape',
+			label: 'Shape',
+			type: 'select',
+			defaultValue: 'circle',
+			options: [...IRIS_SHAPE_OPTIONS],
+			description: 'Aperture shape'
+		},
+		{
+			key: 'edgeSoftness',
+			label: 'Softness',
+			type: 'number',
+			defaultValue: 6,
+			min: 0,
+			max: 32,
+			step: 0.5,
+			unit: 'px',
+			description: 'Iris edge feather',
+			visibleWhen: { key: 'shape', value: 'circle' }
+		}
+	]
+};
 
 export function registerIrisTransitions(registry: TransitionRegistry): void {
-	for (const variant of IRIS_VARIANTS) {
-		registry.register(variant.id, createIrisDefinition(variant), createIrisRenderer(variant.shape));
-	}
+	registry.register('iris', irisDef, irisRenderer);
 }

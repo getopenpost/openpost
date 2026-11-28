@@ -63,9 +63,15 @@ import { addBackgroundItem } from '$lib/video-editor/timeline/actions/background
 import { transcriptionService } from '$lib/video-editor/transcript/transcription-service.svelte';
 import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
 import { addEffect, updateEffect, removeEffect } from '$lib/video-editor/timeline/actions/effects';
-import { EFFECT_DEFINITIONS, type CssFilterType } from '$lib/video-editor/effects/types';
 import { importCaptionFile } from '$lib/video-editor/transcript/caption-files';
 import { detachedCaptionPatch } from '$lib/video-editor/transcript/caption-source-mapping';
+import { GPU_EFFECT_CATALOG, getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
+import type { GpuParamSchema, GpuParamValue } from '$lib/video-editor/effects/gpu/types';
+import {
+	LEGACY_CSS_DEFAULT_AMOUNTS,
+	isLegacyCssEffectType,
+	legacyCssEffectToGpu
+} from '$lib/video-editor/effects/legacy-css-effects';
 import { renderVideoExport } from '$lib/video-editor/media/render-execution';
 import { sendToOpenPost } from '$lib/video-editor/send-to-openpost';
 import { cancelEditorExport, editorExportStatus, startEditorExport } from './export-jobs';
@@ -149,6 +155,69 @@ function keyFrame(value: Record<string, unknown>): number {
 function exactString(value: unknown, name: string): string {
 	if (typeof value !== 'string' || value.trim() === '') invalid(`${name} is required`);
 	return value;
+}
+
+const HEX_COLOR = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
+
+function gpuParamValue(effectId: string, param: GpuParamSchema, value: unknown): GpuParamValue {
+	const name = `${effectId} param ${param.name}`;
+	if (!param.type || param.type === 'number') {
+		if (
+			typeof value !== 'number' ||
+			!Number.isFinite(value) ||
+			value < param.min ||
+			value > param.max
+		)
+			invalid(`${name} must be a number from ${param.min} to ${param.max}`);
+		return value;
+	}
+	if (param.type === 'boolean') {
+		if (typeof value !== 'boolean') invalid(`${name} must be boolean`);
+		return value;
+	}
+	if (typeof value !== 'string') invalid(`${name} must be a string`);
+	if (param.type === 'select' && !param.options.some((option) => option.value === value))
+		invalid(`${name} must be one of ${param.options.map((option) => option.value).join(', ')}`);
+	if (param.type === 'color' && !HEX_COLOR.test(value))
+		invalid(`${name} must be a #rrggbb or #rrggbbaa color`);
+	if (param.type === 'text' && param.maxLength !== undefined && [...value].length > param.maxLength)
+		invalid(`${name} is limited to ${param.maxLength} characters`);
+	return value;
+}
+
+/** Validate agent-supplied params against the registry definition; unknown keys are rejected. */
+function effectParams(
+	effectId: string,
+	raw: unknown,
+	base: Record<string, GpuParamValue>
+): Record<string, GpuParamValue> {
+	if (raw === undefined) return base;
+	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) invalid('params must be an object');
+	const schema = getGpuEffect(effectId)?.schema ?? [];
+	const params = { ...base };
+	for (const [name, value] of Object.entries(raw)) {
+		const param = schema.find((entry) => entry.name === name);
+		if (!param)
+			invalid(
+				`${effectId} has no param ${name}; params are ${schema.map((entry) => entry.name).join(', ') || 'none'}`
+			);
+		params[name] = gpuParamValue(effectId, param, value);
+	}
+	return params;
+}
+
+/** A GPU effect id, or one of the retired CSS effect names converted with its old default amount. */
+function resolveEffectKind(kind: string): {
+	effectId: string;
+	params: Record<string, GpuParamValue>;
+	enabled: boolean;
+} {
+	if (getGpuEffect(kind)) return { effectId: kind, params: {}, enabled: true };
+	if (isLegacyCssEffectType(kind))
+		return legacyCssEffectToGpu(kind, LEGACY_CSS_DEFAULT_AMOUNTS[kind]);
+	return invalid(
+		`Unsupported effect ${kind}; use one of ${GPU_EFFECT_CATALOG.map((effect) => effect.id).join(', ')}`
+	);
 }
 
 function authoredDocument(): unknown {
@@ -687,18 +756,16 @@ function applyAction(action: AgentAction): string[] {
 		}
 		case 'effect.add': {
 			const id = exactString(targetID, 'target_id');
-			const current = item(id);
-			const kind = exactString(valueObject(action).kind, 'kind');
-			const definition = EFFECT_DEFINITIONS.find((effect) => effect.type === kind);
-			if (!definition) invalid(`Unsupported effect ${kind}`);
-			const before = new Set((current.effects ?? []).map((effect) => effect.id));
-			if (!addEffect(id, definition.type as CssFilterType))
+			item(id);
+			const value = valueObject(action);
+			const kind = exactString(value.kind, 'kind');
+			const target = resolveEffectKind(kind);
+			const params = effectParams(target.effectId, value.params, target.params);
+			const created = addEffect(id, target.effectId, params);
+			if (!created) invalid(`Could not add effect to ${id}`);
+			if (!target.enabled && !updateEffect(id, created, { enabled: false }))
 				invalid(`Could not add effect to ${id}`);
-			const created = (timelineStore.itemById.get(id)?.effects ?? []).find(
-				(effect) => !before.has(effect.id)
-			);
-			if (!created) invalid('Effect was not created');
-			return [id, created.id];
+			return [id, created];
 		}
 		case 'effect.set': {
 			const id = exactString(targetID, 'target_id');
@@ -706,30 +773,23 @@ function applyAction(action: AgentAction): string[] {
 			const value = valueObject(action);
 			const effectID = exactString(value.effect_id, 'effect_id');
 			const effect = current.effects?.find((entry) => entry.id === effectID);
-			if (!effect || effect.type === 'gpu')
-				invalid(`CSS effect ${effectID} does not exist on ${id}`);
-			const patch: { amount?: number; enabled?: boolean } = {};
-			if (value.amount !== undefined) {
-				const definition = EFFECT_DEFINITIONS.find((entry) => entry.type === effect.type);
-				if (
-					!definition ||
-					typeof value.amount !== 'number' ||
-					!Number.isFinite(value.amount) ||
-					value.amount < definition.min ||
-					value.amount > definition.max
-				)
-					invalid(`amount is outside the range for ${effect.type}`);
-				patch.amount = value.amount;
-			}
+			if (!effect) invalid(`Effect ${effectID} does not exist on ${id}`);
+			const patch: {
+				params?: Record<string, GpuParamValue>;
+				enabled?: boolean;
+			} = {};
+			if (value.params !== undefined)
+				patch.params = effectParams(effect.effectId, value.params, {});
 			if (value.enabled !== undefined) {
 				if (typeof value.enabled !== 'boolean') invalid('enabled must be boolean');
 				patch.enabled = value.enabled;
 			}
-			if (Object.keys(patch).length === 0) invalid('No effect fields were provided');
-			if (
-				(patch.amount === undefined || patch.amount === effect.amount) &&
-				(patch.enabled === undefined || patch.enabled === effect.enabled)
-			)
+			if (patch.params === undefined && patch.enabled === undefined)
+				invalid('No effect fields were provided');
+			const paramsChanged = Object.entries(patch.params ?? {}).some(
+				([name, next]) => effect.params[name] !== next
+			);
+			if (!paramsChanged && (patch.enabled === undefined || patch.enabled === effect.enabled))
 				return [id, effectID];
 			if (!updateEffect(id, effectID, patch)) invalid(`Could not update effect ${effectID}`);
 			return [id, effectID];
@@ -798,7 +858,10 @@ function applyAction(action: AgentAction): string[] {
 			if (!Object.keys(patch).length) invalid('No text style fields were provided');
 			const spanPatch = { ...patch };
 			if (current.textSpans)
-				patch.textSpans = current.textSpans.map((span) => ({ ...span, ...spanPatch }));
+				patch.textSpans = current.textSpans.map((span) => ({
+					...span,
+					...spanPatch
+				}));
 			if (!setItemProperties(id, patch, frame, () => false))
 				invalid(`Could not style ${id} at frame ${frame}`);
 			return [id];
@@ -1329,7 +1392,11 @@ export async function handleVideoAgentRequest(
 						fileName: artifact.fileName,
 						signal
 					});
-					return { ...result, storage: 'workspace_media', media_id: uploaded.mediaId };
+					return {
+						...result,
+						storage: 'workspace_media',
+						media_id: uploaded.mediaId
+					};
 				})
 			};
 		}

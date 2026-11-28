@@ -2,11 +2,12 @@
 	import { onDestroy } from 'svelte';
 	import { effectPosterUrl } from '../effects/preview/catalog-posters';
 	import { createPreviewActivity } from '../effects/preview/preview-activity.svelte';
-	import type { CssFilterType } from '$lib/video-editor/effects/types';
+	import { selectedClipPosterBitmap } from './gallery/selected-clip-poster';
 	import type { EffectTemplate } from '$lib/video-editor/timeline/effect-drop';
 	import {
 		EFFECT_PREVIEW_HEIGHT,
 		EFFECT_PREVIEW_WIDTH,
+		getClipPreviewSample,
 		getEffectPreviewSample,
 		ensureEffectPreviewPipeline,
 		getEffectPreviewPoster,
@@ -15,18 +16,12 @@
 
 	let {
 		effectId,
-		cssEffect,
-		cssAmount,
 		effects,
-		viewport,
 		active = false,
 		class: className = ''
 	}: {
 		effectId?: string;
-		cssEffect?: CssFilterType;
-		cssAmount?: number;
 		effects?: readonly EffectTemplate[];
-		viewport?: HTMLElement | null;
 		active?: boolean;
 		class?: string;
 	} = $props();
@@ -39,21 +34,15 @@
 	let sample = $state<HTMLCanvasElement | OffscreenCanvas | null>(null);
 	let visible = $state(false);
 	let rendered = $state(false);
-	let renderMode = $state<'gpu' | 'css' | 'fallback'>('fallback');
+	let renderMode = $state<'gpu' | 'fallback'>('fallback');
 	let poster = $state<HTMLCanvasElement | OffscreenCanvas | HTMLImageElement | null>(null);
 	let animationFrame = 0;
 	let observer: IntersectionObserver | null = null;
 	let posterController: AbortController | null = null;
 	let destroyed = false;
 	const templates = $derived<readonly EffectTemplate[]>(
-		effects ??
-			(effectId
-				? [{ kind: 'gpu', effectId }]
-				: cssEffect && cssAmount !== undefined
-					? [{ kind: 'css', effectType: cssEffect, amount: cssAmount }]
-					: [])
+		effects ?? (effectId ? [{ kind: 'gpu', effectId }] : [])
 	);
-	const usesGpu = $derived(templates.some((effect) => effect.kind === 'gpu'));
 
 	function draw(strength: number, time = 0): void {
 		if (destroyed) return;
@@ -102,10 +91,6 @@
 		const loaded = await getEffectPreviewSample(templates);
 		if (destroyed || !visible || !loaded || signal.aborted) return;
 		sample = loaded;
-		if (!usesGpu) {
-			draw(1);
-			return;
-		}
 		const frame = await getEffectPreviewPoster(templates, signal);
 		if (destroyed || !visible || !frame || signal.aborted) return;
 		poster = frame.canvas;
@@ -120,7 +105,6 @@
 
 	$effect(() => {
 		const target = canvas;
-		const root = viewport;
 		observer?.disconnect();
 		observer = null;
 		if (!target) return;
@@ -129,7 +113,6 @@
 			void loadAndDraw();
 			return;
 		}
-		if (!root) return;
 		observer = new IntersectionObserver(
 			(entries) => {
 				const nextVisible = entries.some((entry) => entry.isIntersecting);
@@ -142,18 +125,22 @@
 					stopAnimation();
 				}
 			},
-			{ root, rootMargin: '80px 0px' }
+			{ rootMargin: '80px 0px' }
 		);
 		observer.observe(target);
 		return () => observer?.disconnect();
 	});
 
+	// Each live preview starts from the selected clip's frame when there is one.
 	$effect(() => {
-		if (!preview.active || sample) return;
+		if (!preview.active) {
+			sample = null;
+			return;
+		}
 		let cancelled = false;
 		void (async () => {
-			const loaded = await getEffectPreviewSample(templates);
-			if (usesGpu) await ensureEffectPreviewPipeline();
+			const loaded = await getClipPreviewSample(templates, await selectedClipPosterBitmap());
+			await ensureEffectPreviewPipeline();
 			if (!cancelled) sample = loaded;
 		})();
 		return () => {
@@ -164,10 +151,7 @@
 	$effect(() => {
 		stopAnimation();
 		if (!preview.active || !visible || !sample) {
-			if (visible) {
-				if (poster) drawPoster();
-				else if (sample && !usesGpu) draw(1);
-			}
+			if (visible && poster) drawPoster();
 			return;
 		}
 		if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {

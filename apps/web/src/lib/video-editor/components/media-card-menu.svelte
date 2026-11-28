@@ -1,0 +1,85 @@
+<!--
+	Renders one media action list as either the card's "..." dropdown or its
+	right-click menu, so the two never drift apart.
+-->
+<script lang="ts" module>
+	import type { ThemeIconRole } from '$lib/themes/contracts';
+	import type { ProtectedIconRole } from '$lib/themes/icons';
+
+	export type MediaMenuIcon =
+		| { kind: 'theme'; role: ThemeIconRole }
+		| { kind: 'protected'; role: ProtectedIconRole; spin?: boolean };
+
+	export type MediaMenuEntry =
+		| {
+				kind: 'item';
+				id: string;
+				label: string;
+				icon?: MediaMenuIcon;
+				disabled?: boolean;
+				destructive?: boolean;
+				title?: string;
+				run: () => void;
+		  }
+		| { kind: 'separator'; id: string }
+		| {
+				kind: 'submenu';
+				id: string;
+				label: string;
+				icon?: MediaMenuIcon;
+				disabled?: boolean;
+				title?: string;
+				items: MediaMenuEntry[];
+		  };
+</script>
+
+<script lang="ts">
+	import * as ContextMenu from '$lib/components/ui/context-menu';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+
+	let { kind, entries }: { kind: 'dropdown' | 'context'; entries: MediaMenuEntry[] } = $props();
+	type MenuParts = typeof DropdownMenu | typeof ContextMenu;
+	const parts = $derived<MenuParts>(kind === 'dropdown' ? DropdownMenu : ContextMenu);
+</script>
+
+{#snippet icon(value: MediaMenuIcon | undefined)}
+	{#if value?.kind === 'theme'}
+		<ThemeIcon role={value.role} class="size-4" />
+	{:else if value?.kind === 'protected'}
+		<ProtectedIcon
+			icon={value.role}
+			class={value.spin ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet list(items: MediaMenuEntry[], Menu: MenuParts)}
+	{#each items as entry (entry.id)}
+		{#if entry.kind === 'separator'}
+			<Menu.Separator />
+		{:else if entry.kind === 'submenu'}
+			<Menu.Sub>
+				<Menu.SubTrigger disabled={entry.disabled} title={entry.title}>
+					{@render icon(entry.icon)}
+					{entry.label}
+				</Menu.SubTrigger>
+				<Menu.SubContent class="video-editor-theme w-48">
+					{@render list(entry.items, Menu)}
+				</Menu.SubContent>
+			</Menu.Sub>
+		{:else}
+			<Menu.Item
+				disabled={entry.disabled}
+				variant={entry.destructive ? 'destructive' : undefined}
+				title={entry.title}
+				onclick={entry.run}
+			>
+				{@render icon(entry.icon)}
+				{entry.label}
+			</Menu.Item>
+		{/if}
+	{/each}
+{/snippet}
+
+{@render list(entries, parts)}

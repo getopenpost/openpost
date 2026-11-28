@@ -262,7 +262,6 @@
 									itemId={colorTarget.itemId}
 									itemIds={colorTarget.itemIds}
 									{onedit}
-									gpuOnly={colorScope === 'sequence'}
 									hiddenGpuEffectIds={['gpu-color-wheels', 'gpu-curves']}
 									visibleGpuEffectIds={visibleEffectIds}
 									dedicatedGpuEffectId={dedicatedEffectId}

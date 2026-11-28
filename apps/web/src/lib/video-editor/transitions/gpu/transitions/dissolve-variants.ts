@@ -133,37 +133,6 @@ fn dipToColorDissolveFragment(input: VertexOutput) -> @location(0) vec4f {
 	}
 };
 
-export const nonAdditiveDissolve: GpuTransitionDefinition = {
-	id: 'nonAdditiveDissolve',
-	name: 'Non-Additive Dissolve',
-	category: 'dissolve',
-	hasDirection: false,
-	entryPoint: 'nonAdditiveDissolveFragment',
-	uniformSize: 16,
-	shader: /* wgsl */ `
-struct NonAdditiveDissolveParams {
-  progress: f32,
-  width: f32,
-  height: f32,
-  _pad: f32,
-};
-
-${bindings}
-@group(0) @binding(3) var<uniform> params: NonAdditiveDissolveParams;
-
-@fragment
-fn nonAdditiveDissolveFragment(input: VertexOutput) -> @location(0) vec4f {
-  let p = clamp(params.progress, 0.0, 1.0);
-  let left = textureSample(leftTex, texSampler, input.uv);
-  let right = textureSample(rightTex, texSampler, input.uv);
-  let neutral = mix(left.rgb, right.rgb, p);
-  let luma = dot(neutral, vec3f(0.2126, 0.7152, 0.0722));
-  let guarded = mix(neutral, min(neutral, vec3f(luma + 0.18)), sin(p * PI) * 0.18);
-  return vec4f(clamp(guarded, vec3f(0.0), vec3f(1.0)), mix(left.a, right.a, p));
-}`,
-	packUniforms: (progress, width, height) => new Float32Array([progress, width, height, 0])
-};
-
 export const smoothCut: GpuTransitionDefinition = {
 	id: 'smoothCut',
 	name: 'Smooth Cut',

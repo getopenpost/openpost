@@ -490,26 +490,6 @@ const dipToColorDissolveDef: TransitionDefinition = {
 	]
 };
 
-const nonAdditiveDissolveRenderer: TransitionRenderer = {
-	gpuTransitionId: 'nonAdditiveDissolve',
-	renderCanvas(ctx, leftCanvas, rightCanvas, progress, _direction, canvas) {
-		renderCrossDissolveCanvas(ctx, leftCanvas, rightCanvas, progress, canvas);
-	}
-};
-
-const nonAdditiveDissolveDef: TransitionDefinition = {
-	id: 'nonAdditiveDissolve',
-	label: 'Non-Additive Dissolve',
-	description: 'Neutral dissolve that avoids the bright overlap of additive blends',
-	category: 'dissolve',
-	icon: 'Columns2',
-	hasDirection: false,
-	supportedTimings: [...ALL_TIMINGS],
-	defaultDuration: 30,
-	minDuration: 10,
-	maxDuration: 90
-};
-
 const smoothCutRenderer: TransitionRenderer = {
 	gpuTransitionId: 'smoothCut',
 	renderCanvas(ctx, leftCanvas, rightCanvas, progress, _direction, canvas, properties) {
@@ -1411,7 +1391,6 @@ export function registerGpuTransitions(registry: TransitionRegistry): void {
 	registry.register('additiveDissolve', additiveDissolveDef, additiveDissolveRenderer);
 	registry.register('blurDissolve', blurDissolveDef, blurDissolveRenderer);
 	registry.register('dipToColorDissolve', dipToColorDissolveDef, dipToColorDissolveRenderer);
-	registry.register('nonAdditiveDissolve', nonAdditiveDissolveDef, nonAdditiveDissolveRenderer);
 	registry.register('smoothCut', smoothCutDef, smoothCutRenderer);
 	registry.register('sparkles', sparklesDef, sparklesRenderer);
 	registry.register('glitch', glitchDef, glitchRenderer);

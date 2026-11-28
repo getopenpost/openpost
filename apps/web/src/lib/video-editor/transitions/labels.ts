@@ -13,7 +13,6 @@ const transitionLabels: Record<string, () => string> = {
 	additiveDissolve: m.video_editor_transition_preset_additive_dissolve,
 	blurDissolve: m.video_editor_transition_preset_blur_dissolve,
 	dipToColorDissolve: m.video_editor_transition_preset_dip_to_color,
-	nonAdditiveDissolve: m.video_editor_transition_preset_non_additive_dissolve,
 	smoothCut: m.video_editor_transition_preset_smooth_cut,
 	sparkles: m.video_editor_transition_preset_sparkles,
 	glitch: m.video_editor_transition_preset_glitch,
@@ -24,20 +23,7 @@ const transitionLabels: Record<string, () => string> = {
 	lensWarpZoom: m.video_editor_transition_preset_lens_warp_zoom,
 	lightLeakBurn: m.video_editor_transition_preset_light_leak_burn,
 	filmGateSlip: m.video_editor_transition_preset_film_gate_slip,
-	arrowIris: m.video_editor_transition_preset_arrow_iris,
-	crossIris: m.video_editor_transition_preset_cross_iris,
-	diamondIris: m.video_editor_transition_preset_diamond_iris,
-	eyeIris: m.video_editor_transition_preset_eye_iris,
-	hexagonIris: m.video_editor_transition_preset_hexagon_iris,
-	ovalIris: m.video_editor_transition_preset_oval_iris,
-	pentagonIris: m.video_editor_transition_preset_pentagon_iris,
-	squareIris: m.video_editor_transition_preset_square_iris,
-	triangleIris: m.video_editor_transition_preset_triangle_iris,
-	boxShape: m.video_editor_transition_preset_box,
-	heartShape: m.video_editor_transition_preset_heart,
-	starShape: m.video_editor_transition_preset_star,
-	triangleLeftShape: m.video_editor_transition_preset_triangle_left,
-	triangleRightShape: m.video_editor_transition_preset_triangle_right,
+	shapeReveal: m.video_editor_transition_preset_shape_reveal,
 	bandWipe: m.video_editor_transition_preset_band_wipe,
 	centerWipe: m.video_editor_transition_preset_center_wipe,
 	edgeWipe: m.video_editor_transition_preset_edge_wipe,
@@ -46,6 +32,28 @@ const transitionLabels: Record<string, () => string> = {
 	venetianBlindWipe: m.video_editor_transition_preset_venetian_blind,
 	xWipe: m.video_editor_transition_preset_x_wipe
 };
+
+const transitionOptionLabels: Record<string, () => string> = {
+	circle: m.video_editor_transition_shape_circle,
+	oval: m.video_editor_transition_shape_oval,
+	square: m.video_editor_transition_shape_square,
+	diamond: m.video_editor_transition_shape_diamond,
+	triangle: m.video_editor_transition_shape_triangle,
+	pentagon: m.video_editor_transition_shape_pentagon,
+	hexagon: m.video_editor_transition_shape_hexagon,
+	cross: m.video_editor_transition_shape_cross,
+	arrow: m.video_editor_transition_shape_arrow,
+	eye: m.video_editor_transition_shape_eye,
+	box: m.video_editor_transition_shape_box,
+	heart: m.video_editor_transition_shape_heart,
+	star: m.video_editor_transition_shape_star,
+	triangleLeft: m.video_editor_transition_shape_triangle_left,
+	triangleRight: m.video_editor_transition_shape_triangle_right
+};
+
+export function localizedTransitionOptionLabel(value: string, fallback = value): string {
+	return transitionOptionLabels[value]?.() ?? fallback;
+}
 
 export function localizedTransitionLabel(id: string, fallback = id): string {
 	return transitionLabels[id]?.() ?? fallback;

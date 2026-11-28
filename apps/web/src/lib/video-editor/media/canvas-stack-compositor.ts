@@ -3,7 +3,6 @@ import { shaderTime } from '../backgrounds/shaders';
 /** Shared preview/export compositor for transformed layers and real backdrops. */
 
 import type { TimelineItem, TimelineTransition } from '../project/types';
-import { effectsToCssFilter } from '../effects/filter';
 import type { GpuRenderEffect } from '../effects/gpu/compositor';
 import { getGpuEffectDefaultParams } from '../effects/gpu/registry';
 import { isNonNormalBlend } from '../effects/gpu/blend-modes';
@@ -136,7 +135,7 @@ export function drawTransformedLayer(
 			localContext.clearRect(0, 0, width, height);
 			drawMediaIntoLocalCanvas(localContext, image, geometry, transform.cornerRadius ?? 0, true);
 			context.save();
-			applyLayerTransform(context, transform, item.effects, geometry, alpha);
+			applyLayerTransform(context, transform, geometry, alpha);
 			context.drawImage(localCanvas, -geometry.anchorX, -geometry.anchorY);
 			context.restore();
 		}
@@ -144,7 +143,7 @@ export function drawTransformedLayer(
 		return;
 	}
 	context.save();
-	applyLayerTransform(context, transform, item.effects, geometry, alpha);
+	applyLayerTransform(context, transform, geometry, alpha);
 	clipRoundedRect(
 		context,
 		-geometry.anchorX,
@@ -171,12 +170,10 @@ export function drawTransformedLayer(
 function applyLayerTransform(
 	context: StackContext,
 	transform: NonNullable<TimelineItem['transform']>,
-	effects: TimelineItem['effects'],
 	geometry: MediaDrawGeometry,
 	alpha: number
 ): void {
 	context.globalAlpha = Math.min(1, Math.max(0, alpha));
-	context.filter = effectsToCssFilter(effects) || 'none';
 	context.translate(geometry.centerX, geometry.centerY);
 	context.rotate(((transform.rotation ?? 0) * Math.PI) / 180);
 	context.scale(
@@ -633,7 +630,6 @@ export class CanvasStackCompositor {
 		const transform = item.transform ?? {};
 		context.save();
 		context.globalAlpha = Math.min(1, Math.max(0, alpha));
-		context.filter = effectsToCssFilter(item.effects) || 'none';
 		context.translate(geometry.centerX, geometry.centerY);
 		context.rotate(((transform.rotation ?? 0) * Math.PI) / 180);
 		context.scale(
@@ -766,6 +762,7 @@ export class CanvasStackCompositor {
 		outCtx.clearRect(0, 0, this.width, this.height);
 		const gpuOutput =
 			rendererEntry.gpuTransitionId &&
+			(rendererEntry.usesGpu?.(transition.properties) ?? true) &&
 			typeof OffscreenCanvas === 'function' &&
 			leftCanvas instanceof OffscreenCanvas &&
 			rightCanvas instanceof OffscreenCanvas

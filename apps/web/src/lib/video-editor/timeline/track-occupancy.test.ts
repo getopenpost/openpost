@@ -30,7 +30,7 @@ const tracks: TimelineTrack[] = [
 ];
 
 describe('overlay track placement', () => {
-	it('ignores hidden visual tracks when choosing where a new overlay lands', () => {
+	it('puts a title on the first open layer above occupied ones, skipping hidden tracks', () => {
 		const hidden = {
 			...tracks[0]!,
 			id: 'visual-hidden',
@@ -40,7 +40,9 @@ describe('overlay track placement', () => {
 
 		const plan = planOpenTrackForRange({
 			tracks: [hidden, ...tracks],
-			items: [],
+			items: [
+				{ id: 'talk', trackId: 'visual-bottom', from: 0, durationInFrames: 300, type: 'video' }
+			],
 			kind: 'video',
 			itemType: 'text',
 			from: 0,

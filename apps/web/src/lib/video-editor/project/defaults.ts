@@ -20,6 +20,7 @@ import { normalizeAudioEffects } from '../audio/audio-effects';
 import { isValidProjectCreationSettings, type ProjectCreationSettings } from './project-presets';
 import { createUUID } from '$lib/crypto-random-uuid';
 import { normalizeItemKeyframeOrder } from './keyframe-order';
+import { DEFAULT_AUDIO_TRACK_HEIGHT, DEFAULT_VIDEO_TRACK_HEIGHT } from '../timeline/track-resize';
 
 export { CURRENT_SCHEMA_VERSION } from './migrations';
 
@@ -27,41 +28,33 @@ export const DEFAULT_PROJECT_WIDTH = 1920;
 export const DEFAULT_PROJECT_HEIGHT = 1080;
 export const DEFAULT_PROJECT_FPS = 30;
 
+/** New projects and sequences start with V1 above A1; more tracks appear on demand. */
 export function createDefaultTracks(): TimelineTrack[] {
 	return [
 		{
-			id: 'track-video-overlay',
-			name: m.video_editor_track_video_name({ number: 2 }),
+			id: 'track-video-main',
+			name: m.video_editor_track_video_name({ number: 1 }),
 			kind: 'video',
-			height: 44,
+			height: DEFAULT_VIDEO_TRACK_HEIGHT,
 			locked: false,
+			syncLock: true,
 			visible: true,
 			muted: false,
 			solo: false,
 			order: 0
 		},
 		{
-			id: 'track-video-main',
-			name: m.video_editor_track_video_name({ number: 1 }),
-			kind: 'video',
-			height: 44,
-			locked: false,
-			visible: true,
-			muted: false,
-			solo: false,
-			order: 1
-		},
-		{
 			id: 'track-audio',
-			name: m.video_editor_property_audio(),
+			name: m.video_editor_track_audio_name({ number: 1 }),
 			kind: 'audio',
-			height: 44,
+			height: DEFAULT_AUDIO_TRACK_HEIGHT,
 			locked: false,
+			syncLock: true,
 			visible: true,
 			muted: false,
 			solo: false,
 			volume: 1,
-			order: 2
+			order: 1
 		}
 	];
 }

@@ -14,6 +14,13 @@ import {
 import { emptyTrackIdsForRemoval } from '../track-removal';
 import { pruneOrphanedTransitions } from './transitions.svelte';
 import { reorderTrackList } from '../track-reorder';
+import {
+	DEFAULT_AUDIO_TRACK_HEIGHT,
+	DEFAULT_VIDEO_TRACK_HEIGHT,
+	resizeAllTracksInList,
+	resizeTrackInList
+} from '../track-resize';
+import { nextTrackName } from './track-placement';
 
 export type TrackKind = NonNullable<TimelineTrack['kind']>;
 
@@ -28,18 +35,31 @@ function updateTrack(id: string, patch: Partial<TimelineTrack>, commandType: str
 	});
 }
 
-export function addTrack(kind: TrackKind, name: string): string {
+/**
+ * Adds a track of `kind`. Without a position, visual tracks stack on top and
+ * audio tracks at the bottom; with one, the track lands directly above or
+ * below that track. The name defaults to the next numbered track name.
+ */
+export function addTrack(
+	kind: TrackKind,
+	name?: string,
+	position?: { trackId: string; where: 'above' | 'below' }
+): string {
 	return execute('ADD_TRACK', () => {
+		const anchor = position
+			? timelineStore.tracks.find((track) => track.id === position.trackId && !isTrackGroup(track))
+			: undefined;
 		const orders = timelineStore.tracks.map((track) => track.order);
-		const order =
-			kind === 'video'
+		const order = anchor
+			? anchor.order + (position?.where === 'below' ? 0.5 : -0.5)
+			: kind === 'video'
 				? (orders.length > 0 ? Math.min(...orders) : 0) - 1
 				: (orders.length > 0 ? Math.max(...orders) : -1) + 1;
 		const track: TimelineTrack = {
 			id: crypto.randomUUID(),
-			name,
+			name: name?.trim() || nextTrackName(timelineStore.tracks, kind),
 			kind,
-			height: kind === 'video' ? 96 : 72,
+			height: kind === 'video' ? DEFAULT_VIDEO_TRACK_HEIGHT : DEFAULT_AUDIO_TRACK_HEIGHT,
 			locked: false,
 			syncLock: true,
 			visible: true,
@@ -48,8 +68,25 @@ export function addTrack(kind: TrackKind, name: string): string {
 			volume: 1,
 			order
 		};
-		timelineStore._setTracks([...timelineStore.tracks, track]);
+		if (anchor?.parentTrackId) track.parentTrackId = anchor.parentTrackId;
+		const next = [...timelineStore.tracks, track];
+		timelineStore._setTracks(
+			anchor ? renumberTrackOrder(next.toSorted((left, right) => left.order - right.order)) : next
+		);
 		return track.id;
+	});
+}
+
+/** Sets one track's height, or every track's when `trackId` is null; one undo entry. */
+export function setTrackHeights(trackId: string | null, height: number): boolean {
+	const next =
+		trackId === null
+			? resizeAllTracksInList(timelineStore.tracks, height)
+			: resizeTrackInList(timelineStore.tracks, trackId, height);
+	if (next === timelineStore.tracks) return false;
+	return execute('RESIZE_TRACK_HEIGHT', () => {
+		timelineStore._setTracks(next);
+		return true;
 	});
 }
 

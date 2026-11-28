@@ -45,7 +45,8 @@ export function requiresProcessedPreviewAudio(
 		isAudioPitchShiftActive(getAudioPitchShiftSemitones(item)) ||
 		previewAudioEqStages(item, trackAudioEq, busAudioEq).some(isAudioEqStageActive) ||
 		hasActiveAudioEffects(getAudioEffects(item)) ||
-		isNoiseReductionActive(resolveNoiseReductionSettings(item))
+		isNoiseReductionActive(resolveNoiseReductionSettings(item)) ||
+		item.audioLoudness !== undefined
 	);
 }
 

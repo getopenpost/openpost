@@ -104,3 +104,21 @@ export interface ResolvedAudioNoiseReductionSettings {
 	enabled: boolean;
 	amount: number;
 }
+
+/** Loudness normalization of one clip, after its effect rack (Enhance voice). */
+export interface AudioLoudnessSettings {
+	/** Integrated loudness target in LUFS. */
+	targetLufs: number;
+	/** True-peak limiter ceiling in dBTP. */
+	ceilingDb: number;
+	/** Last measured integrated loudness of the clip's processed audio. */
+	measuredLufs?: number;
+	/** Fingerprint of the source range and chain that `measuredLufs` belongs to. */
+	measuredKey?: string;
+}
+
+/** Enhance voice: one switch plus strength over the voice chain. */
+export interface AudioEnhanceVoiceSettings {
+	/** 0 to 1. */
+	strength: number;
+}

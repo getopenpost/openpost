@@ -10,6 +10,7 @@ import { StreamingAudioEq } from './audio-eq';
 import { getAudioEffectTailSeconds, StreamingAudioEffectChain } from './audio-effects';
 import { isNoiseReductionActive, StreamingNoiseReduction } from './audio-noise-reduction';
 import { StreamingTimeStretch } from './process-audio';
+import { LoudnessMeter, LoudnessNormalizer, loudnessNormalizationGainDb } from './loudness';
 import { AbsolutePhaseResampler, downmixToOutputChannels } from './sample-rate-converter';
 import { transitionGainAtProgress } from './transition-crossfade';
 import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from 'mediabunny';
@@ -316,7 +317,50 @@ class EntryAutomation {
 	}
 }
 
+/**
+ * One clip's processed audio at the mix rate, ending with loudness
+ * normalization when the clip asks for it. The normalizer's limiter latency
+ * is hidden, so the stream stays sample-aligned with the timeline.
+ */
 async function* streamEntryAudio(
+	entry: MixEntry,
+	signal?: AbortSignal,
+	diagnostics?: AudioMixDiagnostics
+): AsyncGenerator<Float32Array[]> {
+	const loudness = entry.loudness;
+	if (!loudness) {
+		yield* streamEntryChain(entry, signal, diagnostics);
+		return;
+	}
+	const measured = loudness.measuredLufs ?? (await measureMixEntryLoudness(entry, signal));
+	const normalizer = new LoudnessNormalizer(
+		MIX_SAMPLE_RATE,
+		MIX_CHANNELS,
+		loudnessNormalizationGainDb(measured, loudness.targetLufs),
+		loudness.ceilingDb
+	);
+	for await (const chunk of streamEntryChain(entry, signal, diagnostics)) {
+		yield normalizer.process(chunk);
+	}
+	yield normalizer.process([], true);
+}
+
+/**
+ * Integrated loudness (LUFS) of a clip's processed audio before
+ * normalization: the same chain export renders, measured per BS.1770.
+ */
+export async function measureMixEntryLoudness(
+	entry: MixEntry,
+	signal?: AbortSignal
+): Promise<number> {
+	const meter = new LoudnessMeter(MIX_SAMPLE_RATE, MIX_CHANNELS);
+	for await (const chunk of streamEntryChain({ ...entry, loudness: undefined }, signal)) {
+		meter.push(chunk);
+	}
+	return meter.integratedLoudness();
+}
+
+async function* streamEntryChain(
 	entry: MixEntry,
 	signal?: AbortSignal,
 	diagnostics?: AudioMixDiagnostics

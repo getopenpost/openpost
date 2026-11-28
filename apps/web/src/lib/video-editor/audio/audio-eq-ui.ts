@@ -65,6 +65,9 @@ const TIMELINE_EQ_FIELD_BY_SETTING = {
 	highCutSlopeDbPerOct: 'audioEqHighCutSlopeDbPerOct'
 } as const satisfies Record<keyof AudioEqSettings, keyof TimelineItem>;
 
+/** Every persisted clip EQ field. */
+export const AUDIO_EQ_FIELD_KEYS = Object.values(TIMELINE_EQ_FIELD_BY_SETTING);
+
 export function buildTimelineEqPatchFromSettings(
 	settings: Partial<AudioEqSettings>
 ): Partial<TimelineItem> {

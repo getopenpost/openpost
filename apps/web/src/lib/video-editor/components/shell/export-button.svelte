@@ -48,10 +48,9 @@
 	const rendering = $derived(jobs.find((job) => job.status === 'rendering'));
 	const waiting = $derived(jobs.filter((job) => job.status === 'queued').length);
 	const queueRows = $derived(jobs.filter((job) => job.status !== 'completed'));
+	// Finished renders appear under previous exports; only failed or cancelled jobs stay listed.
 	const finished = $derived(
-		jobs.some(
-			(job) => job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled'
-		)
+		jobs.some((job) => job.status === 'failed' || job.status === 'cancelled')
 	);
 	const workspaceId = $derived(shell.env.workspaceId);
 

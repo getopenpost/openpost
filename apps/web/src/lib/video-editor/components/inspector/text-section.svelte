@@ -13,6 +13,7 @@
 		SelectRow,
 		SwitchRow
 	} from '$lib/components/editor-density';
+	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
 	import EditorFontPicker from '$lib/components/editor-font-picker.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Textarea } from '$lib/components/ui/textarea';
@@ -383,40 +384,49 @@
 					oncommit={(next) => commitAll({ backgroundColor: next })}
 				/>
 			{/if}
-			<SegmentedRow
-				label={m.video_editor_text_alignment()}
-				value={textAlign}
-				disabled={locked}
-				options={[
-					{ value: 'left', label: m.video_editor_align_left(), icon: alignLeft },
-					{ value: 'center', label: m.video_editor_align_center(), icon: alignCenter },
-					{ value: 'right', label: m.video_editor_align_right(), icon: alignRight }
-				]}
-				onchange={(next) => commitAll({ textAlign: next })}
-			/>
-			<SegmentedRow
-				label={m.video_editor_text_vertical_alignment()}
-				value={verticalAlign}
-				disabled={locked}
-				options={[
-					{ value: 'top', label: m.video_editor_property_top(), icon: alignTop },
-					{ value: 'middle', label: m.video_editor_align_center(), icon: alignMiddle },
-					{ value: 'bottom', label: m.video_editor_property_bottom(), icon: alignBottom }
-				]}
-				onchange={(next) => commitAll({ verticalAlign: next })}
-			/>
-			<SegmentedRow
+			<ControlRow label={m.video_editor_text_alignment()} disabled={locked} affordances={false}>
+				<SegmentedControl
+					label={m.video_editor_text_alignment()}
+					value={textAlign}
+					disabled={locked}
+					options={[
+						{ value: 'left', label: m.video_editor_align_left(), icon: alignLeft },
+						{ value: 'center', label: m.video_editor_align_center(), icon: alignCenter },
+						{ value: 'right', label: m.video_editor_align_right(), icon: alignRight }
+					]}
+					onchange={(next) => commitAll({ textAlign: next })}
+				/>
+				<SegmentedControl
+					label={m.video_editor_text_vertical_alignment()}
+					value={verticalAlign}
+					disabled={locked}
+					options={[
+						{ value: 'top', label: m.video_editor_property_top(), icon: alignTop },
+						{ value: 'middle', label: m.video_editor_align_center(), icon: alignMiddle },
+						{ value: 'bottom', label: m.video_editor_property_bottom(), icon: alignBottom }
+					]}
+					onchange={(next) => commitAll({ verticalAlign: next })}
+				/>
+			</ControlRow>
+			<ControlRow
 				label={m.video_editor_text_effect_style()}
-				value={effect === 'custom' ? null : effect}
 				disabled={locked}
-				options={[
-					{ value: 'none', label: m.video_editor_text_effect_none() },
-					{ value: 'shadow', label: m.video_editor_text_effect_shadow() },
-					{ value: 'outline', label: m.video_editor_text_effect_outline() },
-					{ value: 'glow', label: m.video_editor_text_effect_glow() }
-				]}
-				onchange={setEffect}
-			/>
+				affordances={false}
+				fieldsMinWidth="15rem"
+			>
+				<SegmentedControl
+					label={m.video_editor_text_effect_style()}
+					value={effect === 'custom' ? null : effect}
+					disabled={locked}
+					options={[
+						{ value: 'none', label: m.video_editor_text_effect_none() },
+						{ value: 'shadow', label: m.video_editor_text_effect_shadow() },
+						{ value: 'outline', label: m.video_editor_text_effect_outline() },
+						{ value: 'glow', label: m.video_editor_text_effect_glow() }
+					]}
+					onchange={setEffect}
+				/>
+			</ControlRow>
 			{#if showStroke}
 				<NumberControl
 					label={m.video_editor_property_stroke()}

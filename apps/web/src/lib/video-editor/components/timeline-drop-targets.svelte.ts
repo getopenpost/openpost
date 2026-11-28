@@ -19,7 +19,11 @@ import {
 } from '$lib/video-editor/timeline/generated-item-drag';
 import { localizedTextStylePresetCopy } from '$lib/video-editor/typography/text-style-preset-copy';
 import { addBackgroundItem } from '$lib/video-editor/timeline/actions/backgrounds';
-import { trackRangeIsOpen } from '$lib/video-editor/timeline/track-occupancy';
+import {
+	planOpenTrackForRange,
+	trackRangeIsOpen
+} from '$lib/video-editor/timeline/track-occupancy';
+import { trackTargets } from '$lib/video-editor/timeline/stores/track-target-store.svelte';
 import { emitEditorSound } from '$lib/video-editor/sounds/editor-sounds';
 import { mediaPool } from '$lib/video-editor/media/pool.svelte';
 import {
@@ -177,6 +181,8 @@ export function createTimelineDropTargets(deps: TimelineDropTargetsInput) {
 		valid: boolean;
 		reason: MediaDropRejection | null;
 		snapTarget: SnapTarget | null;
+		/** Until the ghost moves, Enter places it by the placement rule on a new track. */
+		newTrack: boolean;
 	} | null>(null);
 	let pendingMediaDrop = $state<{
 		clientX: number;
@@ -1054,7 +1060,8 @@ export function createTimelineDropTargets(deps: TimelineDropTargetsInput) {
 			label: resolved.label,
 			valid: result.valid,
 			reason: result.valid ? null : result.reason,
-			snapTarget
+			snapTarget,
+			newTrack: false
 		};
 		deps.setActiveSnapTarget(snapTarget);
 		return result.valid;
@@ -1152,10 +1159,13 @@ export function createTimelineDropTargets(deps: TimelineDropTargetsInput) {
 		try {
 			const ids = resolved.media
 				? [
-						insertMediaAtFrame(resolved.media, preview.from, {
-							exactTrackId: preview.trackId,
-							label: resolved.label
-						})
+						insertMediaAtFrame(
+							resolved.media,
+							preview.from,
+							preview.newTrack
+								? { label: resolved.label }
+								: { exactTrackId: preview.trackId, label: resolved.label }
+						)
 					]
 				: nestSequenceOnExactTracks(resolved.composition!.id, preview.from, {
 						visualTrackId: resolved.kind === 'video' ? preview.trackId : undefined,
@@ -1205,8 +1215,26 @@ export function createTimelineDropTargets(deps: TimelineDropTargetsInput) {
 			return;
 		}
 		const from = timelineStore.currentFrame;
-		const open = candidates.find((track) => exactMediaDropResult(resolved, track.id, from).valid);
-		updateMediaDropPreview(payload, (open ?? candidates[0])!.id, from);
+		// The ghost starts where the placement rule puts the media.
+		const plan = planOpenTrackForRange({
+			tracks: effectiveMediaTracks(timelineStore.tracks),
+			items: timelineStore.items,
+			kind: resolved.kind,
+			itemType: resolved.kind === 'audio' ? 'audio' : 'video',
+			from,
+			durationInFrames: resolved.durationInFrames,
+			label: '',
+			preferredTrackId: trackTargets.resolve(timelineStore.tracks, resolved.kind),
+			createId: () => ''
+		});
+		const planned = plan.created
+			? undefined
+			: candidates.find((track) => track.id === plan.track.id);
+		const outermost = resolved.kind === 'audio' ? candidates.at(-1) : candidates[0];
+		updateMediaDropPreview(payload, (planned ?? outermost)!.id, from);
+		if (plan.created && resolved.media && mediaDropPreview) {
+			mediaDropPreview = { ...mediaDropPreview, valid: true, reason: null, newTrack: true };
+		}
 		queueMicrotask(() => deps.scrollContainer()?.focus({ preventScroll: true }));
 	}
 

@@ -115,7 +115,32 @@ describe('source monitor edits', () => {
 			[60, 60],
 			[120, 60]
 		]);
-		expect(items.find((item) => result.itemIds.includes(item.id))?.volume).toBe(0);
+		expect(items.find((item) => result.itemIds.includes(item.id))?.audioDetached).toBe(true);
+	});
+
+	it('inserts one clip with embedded audio on the targeted visual track, like Place', () => {
+		const result = applySourceEdit({
+			media,
+			inFrame: 30,
+			outFrame: 90,
+			insertFrame: 0,
+			videoEnabled: true,
+			audioEnabled: true,
+			videoTarget: 'auto',
+			audioTarget: 'auto',
+			mode: 'insert'
+		});
+
+		expect(timelineStore.items).toHaveLength(1);
+		expect(timelineStore.items[0]).toMatchObject({
+			id: result.itemIds[0],
+			type: 'video',
+			trackId: videoTrack.id,
+			sourceStart: 30,
+			sourceEnd: 90
+		});
+		expect(timelineStore.items[0]?.audioDetached).toBeUndefined();
+		expect(timelineStore.items[0]?.linkedGroupId).toBeUndefined();
 	});
 
 	it('rejects a locked explicit destination instead of silently rerouting the edit', () => {

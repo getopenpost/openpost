@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { createDefaultTracks } from '../../project/defaults';
+import { layeredTestTracks } from '../layered-tracks.fixture';
 import { mediaPool } from '../../media/pool.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { commandHistory } from '../commands/command-store.svelte';
@@ -39,7 +39,7 @@ it('preserves edited audio and other linked recording sources when separating th
 	]);
 	timelineStore.setAll({
 		fps: 30,
-		tracks: createDefaultTracks(),
+		tracks: layeredTestTracks(),
 		items: [
 			{
 				id: 'screen',
@@ -144,7 +144,7 @@ it('keeps targeted ducking and transition sound when detached audio is unlinked'
 	]);
 	timelineStore.setAll({
 		fps: 30,
-		tracks: createDefaultTracks(),
+		tracks: layeredTestTracks(),
 		items: [
 			{
 				id: 'video',

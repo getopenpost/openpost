@@ -3,6 +3,9 @@ import { commandHistory } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { insertMediaAtFrame, insertMediaAtSequenceEnd } from './insert-media';
+import { createDefaultTracks } from '../../project/defaults';
+import { trackTargets } from '../stores/track-target-store.svelte';
+import { stackedMediaTracks, trackBadges } from '../utils/track-groups';
 
 const image = {
 	id: 'sticker',
@@ -102,4 +105,78 @@ it('appends after the entire sequence without moving existing clips and undoes o
 	commandHistory.undo();
 	expect(timelineStore.items).toEqual([existing]);
 	expect(commandHistory.canUndo).toBe(false);
+});
+
+const talk = {
+	...image,
+	id: 'talk',
+	fileName: 'talk.mp4',
+	mimeType: 'video/mp4',
+	duration: 10,
+	width: 1920,
+	height: 1080,
+	fps: 30,
+	codec: 'avc1',
+	audioCodec: 'aac',
+	tags: ['video']
+} satisfies MediaMetadata;
+const music = {
+	...image,
+	id: 'music',
+	fileName: 'music.wav',
+	mimeType: 'audio/wav',
+	duration: 20,
+	width: 0,
+	height: 0,
+	codec: 'pcm',
+	tags: ['audio']
+} satisfies MediaMetadata;
+
+describe('the placement rule', () => {
+	beforeEach(() => {
+		commandHistory.clearHistory();
+		trackTargets.reset();
+		timelineStore.setAll({ fps: 30, currentFrame: 0, tracks: createDefaultTracks(), items: [] });
+	});
+
+	function badgeOf(itemId: string): string | undefined {
+		return trackBadges(timelineStore.tracks).get(timelineStore.itemById.get(itemId)!.trackId);
+	}
+
+	it('starts a new project with V1 above A1 and puts the first clip on V1', () => {
+		expect(stackedMediaTracks(timelineStore.tracks).map((track) => track.kind)).toEqual([
+			'video',
+			'audio'
+		]);
+		const id = insertMediaAtFrame(talk, 0);
+		expect(badgeOf(id)).toBe('V1');
+		expect(timelineStore.itemById.get(id)?.audioDetached).toBeUndefined();
+	});
+
+	it('stacks b-roll above the talking head instead of hiding it underneath', () => {
+		const talkId = insertMediaAtFrame(talk, 0);
+		const brollId = insertMediaAtFrame(image, 60);
+		expect(badgeOf(talkId)).toBe('V1');
+		expect(badgeOf(brollId)).toBe('V2');
+		const [top] = stackedMediaTracks(timelineStore.tracks);
+		expect(top?.id).toBe(timelineStore.itemById.get(brollId)?.trackId);
+	});
+
+	it('places on the targeted track and stacks upward from it', () => {
+		insertMediaAtFrame(talk, 0);
+		const overlayId = insertMediaAtFrame(image, 0);
+		const overlayTrack = timelineStore.itemById.get(overlayId)!.trackId;
+		trackTargets.set('video', overlayTrack);
+		const next = insertMediaAtFrame(image, 400);
+		expect(timelineStore.itemById.get(next)?.trackId).toBe(overlayTrack);
+		const stacked = insertMediaAtFrame(image, 0);
+		expect(badgeOf(stacked)).toBe('V3');
+	});
+
+	it('puts audio on A1 and moves to a new audio track below when A1 is taken', () => {
+		const first = insertMediaAtFrame(music, 0);
+		const second = insertMediaAtFrame(music, 30);
+		expect(badgeOf(first)).toBe('A1');
+		expect(badgeOf(second)).toBe('A2');
+	});
 });

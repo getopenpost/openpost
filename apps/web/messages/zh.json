@@ -4368,6 +4368,7 @@
 	"video_editor_menu_clip": "片段",
 	"video_editor_menu_audio": "音频",
 	"video_editor_menu_arrange": "排列",
+	"video_editor_split": "在播放头分割",
 	"video_editor_menu_duplicate": "复制副本",
 	"video_editor_menu_unreverse": "正向播放",
 	"video_editor_tool_select": "选择",

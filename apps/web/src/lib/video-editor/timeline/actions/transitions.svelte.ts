@@ -150,7 +150,7 @@ export function addTransition(
 		if (hasTransitionOverlap(transition, transitionsStore.list, timelineStore.itemById)) {
 			throw new UserFacingError(m.video_editor_transition_overlap());
 		}
-		transitionsStore.list.push(transition);
+		transitionsStore.setAll([...transitionsStore.list, transition]);
 		return transition.id;
 	}) as string;
 }

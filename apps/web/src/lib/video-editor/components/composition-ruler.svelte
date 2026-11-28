@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
 
 	let {
 		visibleRange,
@@ -63,7 +63,7 @@
 	{/each}
 	<div
 		class="ruler-playhead"
-		style="left:{timelineX(timelineStore.currentFrame)}px"
+		style="left:{timelineX(playhead.frame)}px"
 		data-testid="composition-playhead"
 		aria-hidden="true"
 	></div>

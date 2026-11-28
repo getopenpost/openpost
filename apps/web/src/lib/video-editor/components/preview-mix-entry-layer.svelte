@@ -13,6 +13,7 @@
 	import { SeekScheduler, seekDriftExceeded } from '$lib/video-editor/preview/seek-throttle';
 	import { transitionGainAtProgress } from '$lib/video-editor/audio/transition-crossfade';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
 	import {
 		isAudioPitchShiftActive,
 		getAudioPitchRatioFromSemitones
@@ -178,17 +179,14 @@
 
 	$effect(() => {
 		if (processedGraph)
-			rampPreviewClipGain(processedGraph, gainAt(timelineStore.currentFrame / editorSession.fps));
-		if (shuttleGainNode)
-			shuttleGainNode.gain.value = gainAt(timelineStore.currentFrame / editorSession.fps);
+			rampPreviewClipGain(processedGraph, gainAt(playhead.frame / editorSession.fps));
+		if (shuttleGainNode) shuttleGainNode.gain.value = gainAt(playhead.frame / editorSession.fps);
 		if (mediaGain) {
-			mediaGain.gain.value = needsProcessing
-				? 0
-				: gainAt(timelineStore.currentFrame / editorSession.fps);
+			mediaGain.gain.value = needsProcessing ? 0 : gainAt(playhead.frame / editorSession.fps);
 		} else if (audio)
 			audio.volume = Math.min(
 				1,
-				needsProcessing ? 0 : gainAt(timelineStore.currentFrame / editorSession.fps, true)
+				needsProcessing ? 0 : gainAt(playhead.frame / editorSession.fps, true)
 			);
 	});
 
@@ -221,7 +219,7 @@
 					destination = graph.sourceInputNode;
 				} else {
 					const gain = context.createGain();
-					gain.gain.value = gainAt(timelineStore.currentFrame / editorSession.fps);
+					gain.gain.value = gainAt(playhead.frame / editorSession.fps);
 					shuttleGainNode = gain;
 					destination = gain;
 				}
@@ -232,7 +230,7 @@
 					getSourceTimeAtOffset: (offset) =>
 						mixEntrySourceTimeAtTime(
 							entry,
-							timelineStore.currentFrame / editorSession.fps + offset * editorSession.playbackRate
+							playhead.frame / editorSession.fps + offset * editorSession.playbackRate
 						),
 					getTransportRate: () => editorSession.playbackRate,
 					getGain: () => 1,
@@ -311,7 +309,7 @@
 				});
 				processedNode = node;
 				processedSampleRate = prepared.sampleRate;
-				const time = untrack(() => timelineStore.currentFrame) / editorSession.fps;
+				const time = untrack(() => playhead.frame) / editorSession.fps;
 				seekProcessed(time, editorSession.isPlaying);
 				void context.resume().catch(() => undefined);
 			})
@@ -373,7 +371,7 @@
 		if (!media) return;
 		const scheduler = new SeekScheduler((target) => (media.currentTime = target));
 		const sync = () => {
-			const time = untrack(() => timelineStore.currentFrame) / editorSession.fps;
+			const time = untrack(() => playhead.frame) / editorSession.fps;
 			const transportRate = editorSession.playbackRate;
 			const combinedRate = getShuttleMediaPlaybackRate(
 				mixEntryPlaybackRateAtTime(entry, time),
@@ -440,7 +438,7 @@
 	});
 
 	$effect(() => {
-		const frame = timelineStore.currentFrame;
+		const frame = playhead.frame;
 		const sync = syncMedia;
 		if (frame >= 0) sync?.();
 	});

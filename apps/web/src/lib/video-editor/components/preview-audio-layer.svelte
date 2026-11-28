@@ -4,6 +4,7 @@
 	import type { TimelineItem } from '$lib/video-editor/project/types';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
 	import { resolveAnimatedItemAt } from '$lib/video-editor/timeline/animated-properties';
 	import { SeekScheduler, seekDriftExceeded } from '$lib/video-editor/preview/seek-throttle';
 	import { previewPlaybackSettings } from '$lib/video-editor/preview/playback-settings.svelte';
@@ -99,7 +100,7 @@
 	let shuttleScheduler: ReturnType<typeof createReverseShuttleScheduler> | null = null;
 	let shuttleGainNode = $state.raw<GainNode | null>(null);
 
-	const resolved = $derived(resolveAnimatedItemAt(item, timelineStore.currentFrame));
+	const resolved = $derived(resolveAnimatedItemAt(item, playhead.frame));
 	const audioCodec = $derived(item.mediaId ? mediaPool.get(item.mediaId)?.audioCodec : undefined);
 	const unsupportedAudio = $derived(
 		item.mediaId ? mediaPool.get(item.mediaId)?.audioCodecSupported === false : false
@@ -142,18 +143,18 @@
 	const crossfadeGain = $derived(
 		audioCrossfadeGainAtFrame(
 			resolved,
-			timelineStore.currentFrame,
+			playhead.frame,
 			transitionsStore.list,
 			timelineStore.itemById
 		)
 	);
 	const clipFadeGain = $derived(
-		audioClipFadeGainAtFrame(resolved, timelineStore.currentFrame, timelineStore.fps)
+		audioClipFadeGainAtFrame(resolved, playhead.frame, timelineStore.fps)
 	);
 	const duckGain = $derived.by(() => {
 		if (item.type !== 'video' && item.type !== 'audio') return 1;
 		if (!duckWindows || duckWindows.length === 0) return 1;
-		const timeSeconds = timelineStore.currentFrame / editorSession.fps;
+		const timeSeconds = playhead.frame / editorSession.fps;
 		return mixEntryDuckGainAtTime(
 			timeSeconds,
 			{ itemId: item.id, trackId: item.trackId },
@@ -293,9 +294,7 @@
 					getSourceTimeAtOffset: (offset) =>
 						timelineOffsetToSourceFrame(
 							item,
-							timelineStore.currentFrame -
-								item.from +
-								offset * editorSession.playbackRate * editorSession.fps,
+							playhead.frame - item.from + offset * editorSession.playbackRate * editorSession.fps,
 							editorSession.fps
 						) / (item.sourceFps && item.sourceFps > 0 ? item.sourceFps : editorSession.fps),
 					getTransportRate: () => editorSession.playbackRate,
@@ -443,7 +442,7 @@
 				processedNode = node;
 				processedSampleRate = prepared.sampleRate;
 				seekProcessed(
-					untrack(() => timelineStore.currentFrame),
+					untrack(() => playhead.frame),
 					editorSession.isPlaying
 				);
 				void context.resume().catch(() => undefined);
@@ -513,7 +512,7 @@
 			media.currentTime = target;
 		});
 		const sync = () => {
-			const frame = untrack(() => timelineStore.currentFrame);
+			const frame = untrack(() => playhead.frame);
 			const speed = playbackRateAtTimelineOffset(item, frame - item.from, editorSession.fps);
 			const transportRate = editorSession.playbackRate;
 			const combinedRate = getShuttleMediaPlaybackRate(speed, Math.abs(transportRate));

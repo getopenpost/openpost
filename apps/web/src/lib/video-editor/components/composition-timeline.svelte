@@ -25,6 +25,7 @@
 	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
 	import { canCreateTrackGroup, createTrackGroup } from '$lib/video-editor/timeline/actions/tracks';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
 	import {
 		duplicateItems,
 		removeItems,
@@ -3416,7 +3417,7 @@
 						{/each}
 						<div
 							class="bars-playhead"
-							style="left:{timelineX(timelineStore.currentFrame)}px"
+							style="left:{timelineX(playhead.frame)}px"
 							data-testid="composition-bars-playhead"
 						></div>
 						{#if previewFrame !== null}

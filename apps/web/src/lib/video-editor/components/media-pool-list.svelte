@@ -140,6 +140,9 @@
 		pickSourceHandle?: () => Promise<FileSystemFileHandle | undefined>;
 		relinkSourceMedia?: typeof relinkMediaSource;
 	} = $props();
+	// Long libraries skip layout and paint for offscreen rows; marquee hit tests
+	// still see each row's reserved box.
+	const LONG_MEDIA_LIST = 200;
 	let recoveryBusyIds = $state<Set<string>>(new Set());
 	const sourceIssuesByMediaId = $derived(
 		new Map(mediaRecovery.sourceIssues.map((issue) => [issue.mediaId, issue]))
@@ -1567,6 +1570,12 @@
 									ondragstart={(event) =>
 										entry?.status === 'ready' && !issue && startMediaDrag(event, entry.media)}
 									ondragend={clearActiveMediaDrag}
+									style:content-visibility={group.media.length > LONG_MEDIA_LIST
+										? 'auto'
+										: undefined}
+									style:contain-intrinsic-block-size={group.media.length > LONG_MEDIA_LIST
+										? `auto ${assetViewMode === 'grid' ? 112 : 48}px`
+										: undefined}
 									title={issue
 										? sourceIssueLabel(issue)
 										: entry?.status === 'ready'

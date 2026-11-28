@@ -1,25 +1,41 @@
 ---
 title: Export and publish
-description: Check the render, save the file, and attach it to a post.
+description: Check the export path, save the file, and attach it to a post.
 icon: Upload
 ---
 
-Play the full sequence, or the marked In and Out range, before exporting. Then select **Export video**.
+Play the full sequence, or the marked In and Out range, before exporting. Then select **Export** in the header.
 
-## Check export readiness
+## Instant export or full render
 
-Choose an output preset, format, and quality. The readiness check reports missing sources, unsupported codecs, subtitle choices, and invalid or empty ranges before rendering starts.
+The top of the export dialog says how the file will be made:
 
-MP4 and WebM are the normal social-video choices. Other containers, audio-only output, and image sequences are available when the selected settings and device support them. Export reads the original sources at the chosen resolution.
+- **Instant export** copies the original video and audio without re-encoding. It takes about as long as copying the file, and the quality is identical to the source.
+- **Instant video** copies the video and re-encodes only the audio, for example when a music track is mixed in.
+- **Full render** re-encodes the video. Up to three reasons appear underneath, each with a fix when one exists: **Snap to keyframes** moves cuts onto the nearest keyframes as one undoable edit and shows how much time that adds or removes, **Close gap** removes a gap, **Use source size** and **Use H.264** (or the source codec) change the output settings, and **Show on timeline** selects the item that needs rendering.
 
-Keep the tab open while a render is active. A completed file appears under **Exports**. Download it and watch the finished result before publishing. If a linked source is missing, reconnect it and run the check again.
+Text, images, effects, transitions, speed changes and audio adjustments need a full render. Remove them only if you do not want them in the result.
 
-## Manage several exports
+## Choose what to export
 
-The render queue can hold the whole video, marked ranges, or fixed-duration ranges. Each job keeps the timeline and settings it had when queued. The project renders one job at a time. Use **Exports** to pause, reorder, cancel, retry, or open finished work.
+- **Type**: Video, Audio, or Frames (a PNG, JPEG or WebP image sequence).
+- **Range**: the whole timeline, the In/Out marks, or the selected clips.
+- **File name**: the extension follows the format.
+- **Preset**: **Same as source** appears when instant export can apply. **Best quality**, **Recommended** and **Small file** re-encode for archiving, everyday posting and quick uploads. **Vertical** appears for vertical canvases.
+- **Change format** sets the container, the codec (H.264, HEVC, VP9 or AV1, when this browser can encode it), quality and resolution.
+- **Captions** appears when the timeline has captions: burn them in, write an SRT file, embed a track, or leave them out. Burned-in captions always need a full render.
+- **Chapters** appears when the timeline has named markers, ready to copy into a video description.
+
+The checks under the range list what is ready, such as the frame count, the sources and the encoder, and what needs attention first.
+
+## Follow progress and find the file
+
+**Export** adds the job to the queue and closes the dialog, so you can keep editing. A progress pill appears next to **Export** in the header. When the file is ready, a message says which path ran and offers **Download**, **Use in a post** and **Open**.
+
+The arrow next to **Export** opens your exports: jobs in progress, which you can cancel or retry, and previous exports of this project, which you can download, open or use in a post. Use the **More export options** arrow in the dialog to export one file per marker section or every 10, 30 or 60 seconds.
 
 ## Use the export in OpenPost
 
-Select **Save export to Media** to add the file to the current Workspace Media library, or **Use in a post** to open the composer with that export attached. Confirm the Workspace and destination accounts before publishing or scheduling.
+**Use in a post** exports with the settings you chose, uploads the file to the current Workspace Media library, and offers **Open composer** with that export attached. Confirm the Workspace and destination accounts before publishing or scheduling.
 
-Project Assets do not enter Workspace Media unless you save or send an export there. If the cloud actions are unavailable, sign in and select a Workspace. You can still download the local export.
+Project Assets do not enter Workspace Media unless you use an export in a post. If **Use in a post** is unavailable, open the project from a Workspace. You can still download the export.

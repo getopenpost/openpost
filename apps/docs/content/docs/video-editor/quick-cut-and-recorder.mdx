@@ -1,24 +1,30 @@
 ---
-title: Quick Cut and Recorder
-description: Trim without a full edit, or capture new source files.
+title: Quick trim and Recorder
+description: Trim recordings without re-encoding, or capture new source files.
 icon: Scissors
 ---
 
-Use the focused tool when you do not need the full timeline.
+Start with Quick trim when you only need to cut a recording down, and with Recorder when you need new footage.
 
-## Trim with Quick Cut
+## Trim with Quick trim
 
-Open [Quick Cut](https://app.openpo.st/quick-cut) to keep selected ranges from a video or audio file.
+Open [Quick trim](https://app.openpo.st/video-editor/new?preset=quick-trim) and choose one or more recordings. They open in Video Editor back to back, with **Snap cuts to keyframes** turned on.
 
-1. Add one or more sources.
-2. Set In and Out points.
-3. Add and arrange the ranges to keep.
-4. Review the export plan.
-5. Download the cuts, merge compatible cuts, or send the result to OpenPost.
+1. Mark In and Out around a part you do not want, then press `'` (**Extract In/Out**) to remove it and close the gap.
+2. Press Shift+E to disable a clip you might want back later. Disabled clips stay in place but do not play or export.
+3. Select **Export**. When every cut sits on a keyframe and nothing changes the picture or the audio, the export says **Instant export** and copies the original video and audio without re-encoding.
 
-**Nearest keyframe** can preserve encoded video and audio packets when the source permits it. **Exact time** keeps the boundary you requested and uses precise transcoding when copying cannot represent it. The preflight explains which ranges can be copied, which need encoding, and why an output is blocked.
+With Snap cuts to keyframes on, trims and Extract In/Out land on keyframes, which appear as ticks on clips when you zoom in. Turn it off in the timeline's **More actions** menu to cut on any frame; the export dialog then offers **Snap to keyframes** as a one-click fix and shows how much time it adds or removes.
 
-Quick Cut blocks a result that would silently drop unsupported streams. Use Video Editor instead when you need to change pixels, speed, audio levels, transitions, captions, overlays, or effects.
+The timeline's **More actions** menu also imports and exports cut lists as CSV (seconds or timecodes), TSV, YouTube chapters or SRT. To save a still, right-click the preview and choose **Save frame as PNG**, **Save frame as JPEG** or **Copy frame**.
+
+For a file with several audio tracks, choose the track a clip plays under **Source track** in the inspector's Audio section. The media info button lists every track in the file.
+
+Links to Quick Cut open Quick trim. A saved Quick Cut project opens as a Video Editor project the first time you use its link, with its cuts, disabled segments, markers, transcripts and track choices.
+
+## Find clips in a long recording
+
+On a video or audio item in **Media**, open its menu and choose **Find clips…**. The side sheet transcribes the recording if it has no transcript yet, then suggests short clips. Adjust each clip's start and end by word, choose which to keep, and add them as sequences in this project or as separate projects. Finding clips needs a Workspace.
 
 ## Capture with Recorder
 

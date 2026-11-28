@@ -4,7 +4,7 @@
 	import { cn } from '$lib/utils';
 	import { getLocaleTag } from '$lib/i18n';
 	import ScrubField from './scrub-field.svelte';
-	import SliderTrack from './slider-track.svelte';
+	import Slider from './slider.svelte';
 	import { formatNumber } from './scrub-math';
 
 	let {
@@ -22,8 +22,6 @@
 		valueWidth,
 		placeholder = '',
 		disabled = false,
-		trackClass = '',
-		rangeClass = '',
 		class: className = '',
 		onbegin,
 		onValueChange,
@@ -54,8 +52,6 @@
 		/** Field placeholder, shown while `value` is null (mixed selection). */
 		placeholder?: string;
 		disabled?: boolean;
-		trackClass?: string;
-		rangeClass?: string;
 		class?: string;
 		onbegin?: () => void;
 		onValueChange?: (value: number) => void;
@@ -95,7 +91,7 @@
 	data-editor-slider-row
 >
 	{#if showLabel}<span class="min-w-0 flex-1 truncate text-[11px]" title={label}>{label}</span>{/if}
-	<SliderTrack
+	<Slider
 		{label}
 		value={sliderValue}
 		{min}
@@ -103,14 +99,12 @@
 		{step}
 		{disabled}
 		valueText={thumbValueText}
-		{trackClass}
-		{rangeClass}
 		class="flex-2"
 		ondblclick={reset}
 		{onbegin}
-		{onValueChange}
-		{onValueCommit}
-		{onValueCancel}
+		oninput={onValueChange}
+		oncommit={onValueCommit}
+		oncancel={onValueCancel}
 	/>
 	<ScrubField
 		ariaLabel={label}

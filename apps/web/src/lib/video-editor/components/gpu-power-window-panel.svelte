@@ -178,7 +178,8 @@
 	>
 		<polygon
 			points={pointsAttribute(outline.outer)}
-			fill="rgba(255,255,255,0.06)"
+			fill-opacity="0.06"
+			fill="white"
 			stroke="white"
 			stroke-width="0.6"
 			vector-effect="non-scaling-stroke"

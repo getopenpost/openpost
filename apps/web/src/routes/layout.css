@@ -122,6 +122,9 @@
 	--video-editor-overlay-muted: var(--editor-muted);
 
 	--video-editor-waveform: var(--timeline-waveform);
+
+	/* Fades wash a clip toward the canvas. */
+	--video-editor-fade-shade: color-mix(in oklch, var(--editor-canvas) 55%, transparent);
 }
 
 /* Hue roles the protected palette does not carry. */
@@ -155,6 +158,27 @@
 	--video-editor-scope-green: oklch(0.82 0.17 150);
 	--video-editor-scope-blue: oklch(0.66 0.17 262);
 	--video-editor-scope-skin: oklch(0.82 0.14 80 / 0.8);
+
+	/* Drop shadows stay dark in both schemes. */
+	--video-editor-shadow: oklch(0 0 0 / 0.45);
+
+	/* Level meters are instruments too: one green, amber and red in both schemes. */
+	--video-editor-meter-well: var(--video-editor-scope-bg);
+	--video-editor-meter-low: oklch(0.72 0.17 150);
+	--video-editor-meter-mid: oklch(0.86 0.16 95);
+	--video-editor-meter-high: oklch(0.64 0.21 25);
+	--video-editor-meter-peak: oklch(0.98 0.003 85);
+	--video-editor-meter-clip-idle: oklch(0.45 0.04 25);
+
+	/* On-canvas guides sit over arbitrary video, so they keep one high-visibility
+	   hue (outlined in black and white by the tools) in both schemes. */
+	--video-editor-guide: oklch(0.78 0.16 45);
+	--video-editor-guide-strong: oklch(0.72 0.16 45);
+	--video-editor-guide-soft: oklch(0.66 0.14 45 / 0.35);
+	--video-editor-guide-pin: oklch(0.8 0.14 220);
+	--video-editor-guide-pin-edge: oklch(0.76 0.13 220);
+	--video-editor-guide-pin-fill: oklch(0.7 0.12 220 / 0.08);
+	--video-editor-guide-snap: oklch(0.76 0.16 340);
 }
 
 .dark {

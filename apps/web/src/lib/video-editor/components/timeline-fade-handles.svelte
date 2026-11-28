@@ -790,17 +790,33 @@
 		>
 			{#if isAudio}
 				{#if audioFadeInCurvePath}
-					<path d={audioFadeInCurvePath} fill="rgba(0,0,0,0.5)" data-fade-path="audio-in" />
+					<path
+						d={audioFadeInCurvePath}
+						style:fill="var(--video-editor-fade-shade)"
+						data-fade-path="audio-in"
+					/>
 				{/if}
 				{#if audioFadeOutCurvePath}
-					<path d={audioFadeOutCurvePath} fill="rgba(0,0,0,0.5)" data-fade-path="audio-out" />
+					<path
+						d={audioFadeOutCurvePath}
+						style:fill="var(--video-editor-fade-shade)"
+						data-fade-path="audio-out"
+					/>
 				{/if}
 			{:else if isVisual}
 				{#if videoFadeInPath}
-					<path d={videoFadeInPath} fill="rgba(15,23,42,0.46)" data-fade-path="video-in" />
+					<path
+						d={videoFadeInPath}
+						style:fill="var(--video-editor-fade-shade)"
+						data-fade-path="video-in"
+					/>
 				{/if}
 				{#if videoFadeOutPath}
-					<path d={videoFadeOutPath} fill="rgba(15,23,42,0.46)" data-fade-path="video-out" />
+					<path
+						d={videoFadeOutPath}
+						style:fill="var(--video-editor-fade-shade)"
+						data-fade-path="video-out"
+					/>
 				{/if}
 			{/if}
 		</svg>
@@ -816,7 +832,7 @@
 				bind:this={fadeInHandle}
 				type="button"
 				role="slider"
-				class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeInPercent <=
+				class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeInPercent <=
 				0
 					? 'translate-x-0'
 					: '-translate-x-1/2'} {densityPointerClass} opacity-100"
@@ -856,7 +872,7 @@
 				}}
 			>
 				<span
-					class="pointer-events-none h-2.5 w-2.5 rounded-[2px] border border-slate-950/70 bg-white shadow-[0_0_0_1px_rgba(15,23,42,0.25)] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-s-[3px] after:border-e-[3px] after:border-t-[4px] after:border-s-transparent after:border-e-transparent after:border-t-white/90"
+					class="pointer-events-none h-2.5 w-2.5 rounded-[2px] border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-handle)] shadow-[0_0_0_1px_var(--video-editor-shadow)] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-s-[3px] after:border-e-[3px] after:border-t-[4px] after:border-s-transparent after:border-e-transparent after:border-t-[var(--video-editor-handle)]"
 					aria-hidden="true"
 				></span>
 			</button>
@@ -865,7 +881,7 @@
 				bind:this={fadeOutHandle}
 				type="button"
 				role="slider"
-				class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeOutLeft >=
+				class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeOutLeft >=
 				100
 					? '-translate-x-full'
 					: '-translate-x-1/2'} {densityPointerClass} opacity-100"
@@ -905,7 +921,7 @@
 				}}
 			>
 				<span
-					class="pointer-events-none h-2.5 w-2.5 rounded-[2px] border border-slate-950/70 bg-white shadow-[0_0_0_1px_rgba(15,23,42,0.25)] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-s-[3px] after:border-e-[3px] after:border-t-[4px] after:border-s-transparent after:border-e-transparent after:border-t-white/90"
+					class="pointer-events-none h-2.5 w-2.5 rounded-[2px] border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-handle)] shadow-[0_0_0_1px_var(--video-editor-shadow)] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-s-[3px] after:border-e-[3px] after:border-t-[4px] after:border-s-transparent after:border-e-transparent after:border-t-[var(--video-editor-handle)]"
 					aria-hidden="true"
 				></span>
 			</button>
@@ -916,7 +932,7 @@
 					bind:this={curveInHandle}
 					type="button"
 					role="slider"
-					class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none {densityPointerClass} {curveEditing ===
+					class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none {densityPointerClass} {curveEditing ===
 						'in' || hoveredCurve === 'in'
 						? 'opacity-100'
 						: 'opacity-0 group-hover/timeline-item:opacity-100'}"
@@ -958,10 +974,10 @@
 					}}
 				>
 					<span
-						class="pointer-events-none h-2.5 w-2.5 rounded-full border border-orange-200/90 shadow-[0_0_0_1px_rgba(15,23,42,0.2)] {curveEditing ===
+						class="pointer-events-none h-2.5 w-2.5 rounded-full border border-[var(--video-editor-keyframe-outline)] shadow-[0_0_0_1px_var(--video-editor-shadow)] {curveEditing ===
 							'in' || hoveredCurve === 'in'
-							? 'bg-orange-500'
-							: 'bg-orange-400/90'}"
+							? 'bg-[var(--video-editor-accent-strong)]'
+							: 'bg-[var(--video-editor-accent)]'}"
 						aria-hidden="true"
 					></span>
 				</button>
@@ -971,7 +987,7 @@
 					bind:this={curveOutHandle}
 					type="button"
 					role="slider"
-					class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none {densityPointerClass} {curveEditing ===
+					class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none {densityPointerClass} {curveEditing ===
 						'out' || hoveredCurve === 'out'
 						? 'opacity-100'
 						: 'opacity-0 group-hover/timeline-item:opacity-100'}"
@@ -1013,10 +1029,10 @@
 					}}
 				>
 					<span
-						class="pointer-events-none h-2.5 w-2.5 rounded-full border border-orange-200/90 shadow-[0_0_0_1px_rgba(15,23,42,0.2)] {curveEditing ===
+						class="pointer-events-none h-2.5 w-2.5 rounded-full border border-[var(--video-editor-keyframe-outline)] shadow-[0_0_0_1px_var(--video-editor-shadow)] {curveEditing ===
 							'out' || hoveredCurve === 'out'
-							? 'bg-orange-500'
-							: 'bg-orange-400/90'}"
+							? 'bg-[var(--video-editor-accent-strong)]'
+							: 'bg-[var(--video-editor-accent)]'}"
 						aria-hidden="true"
 					></span>
 				</button>

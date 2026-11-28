@@ -415,7 +415,7 @@
 
 	{#each snapLines as line (`${line.type}-${line.position}`)}
 		<div
-			class="pointer-events-none absolute bg-[oklch(0.78_0.16_45)] shadow-[0_0_0_1px_black]"
+			class="pointer-events-none absolute bg-[var(--video-editor-guide)] shadow-[0_0_0_1px_black]"
 			class:top-0={line.type === 'vertical'}
 			class:h-full={line.type === 'vertical'}
 			class:w-px={line.type === 'vertical'}
@@ -431,7 +431,7 @@
 
 	<button
 		type="button"
-		class="pointer-events-auto absolute cursor-move border border-[oklch(0.78_0.16_45)] bg-transparent shadow-[0_0_0_1px_black] focus-visible:outline-2 focus-visible:outline-white"
+		class="pointer-events-auto absolute cursor-move border border-[var(--video-editor-guide)] bg-transparent shadow-[0_0_0_1px_black] focus-visible:outline-2 focus-visible:outline-white"
 		style={boxStyle(bounds)}
 		aria-label={m.video_editor_move_selected_count({ count: items.length })}
 		onpointerdown={(event) => startGesture(event, 'move')}
@@ -456,7 +456,7 @@
 	{/each}
 
 	<div
-		class="pointer-events-none absolute w-px -translate-x-1/2 bg-[oklch(0.78_0.16_45)] shadow-[0_0_0_1px_black]"
+		class="pointer-events-none absolute w-px -translate-x-1/2 bg-[var(--video-editor-guide)] shadow-[0_0_0_1px_black]"
 		style:left={`${((bounds.left + bounds.right) / 2 / canvasWidth) * 100}%`}
 		style:top={`${(bounds.top / canvasHeight) * 100}%`}
 		style:height="24px"

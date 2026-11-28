@@ -58,6 +58,6 @@
 	{#if url}
 		<img src={url} {alt} class="size-full object-cover" draggable="false" />
 	{:else}
-		<ProtectedIcon icon="editor-scenes" class="size-4 text-[oklch(0.5_0.015_55)]" />
+		<ProtectedIcon icon="editor-scenes" class="size-4 text-[var(--video-editor-muted)]" />
 	{/if}
 </div>

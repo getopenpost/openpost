@@ -1490,7 +1490,7 @@
 						>
 							<ProtectedIcon
 								icon="media-video"
-								class="size-4 text-[oklch(0.65_0.015_55)] opacity-60"
+								class="size-4 text-[var(--video-editor-muted)] opacity-60"
 							/>
 						</div>
 					{:else}
@@ -1695,7 +1695,7 @@
 						{candidate.trackName}
 					</span>
 					{#if candidate.item.id === selectedItemId}
-						<span class="text-[oklch(0.72_0.15_50)]" aria-hidden="true">✓</span>
+						<span class="text-[var(--video-editor-accent)]" aria-hidden="true">✓</span>
 					{/if}
 				</ContextMenu.Item>
 			{/each}

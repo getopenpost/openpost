@@ -80,7 +80,7 @@
 	.dialog-backdrop {
 		position: fixed;
 		inset: 0;
-		background: oklch(0 0 0 / 0.5);
+		background: var(--scrim);
 		z-index: 40;
 	}
 	.dialog {

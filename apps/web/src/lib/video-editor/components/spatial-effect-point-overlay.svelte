@@ -366,7 +366,7 @@
 			}}
 		>
 			<span
-				class="pointer-events-none relative flex size-6 items-center justify-center rounded-full border border-white bg-black/60 shadow-[0_0_0_1px_rgba(0,0,0,0.7)]"
+				class="pointer-events-none relative flex size-6 items-center justify-center rounded-full border border-white bg-black/60 shadow-[0_0_0_1px_var(--video-editor-shadow)]"
 				aria-hidden="true"
 			>
 				<span class="absolute top-1 left-1/2 h-4 -translate-x-1/2 border-s border-white"></span>

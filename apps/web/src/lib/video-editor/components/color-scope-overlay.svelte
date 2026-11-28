@@ -27,15 +27,33 @@
 		preserveAspectRatio="xMidYMid meet"
 		viewBox="0 0 100 100"
 	>
-		<circle cx="50" cy="50" r="45" fill="none" stroke="rgba(148, 163, 184, 0.24)" />
-		<circle cx="50" cy="50" r="30" fill="none" stroke="rgba(148, 163, 184, 0.18)" />
-		<circle cx="50" cy="50" r="15" fill="none" stroke="rgba(148, 163, 184, 0.12)" />
-		<path d="M50 5 V95 M5 50 H95" stroke="rgba(148, 163, 184, 0.2)" stroke-width="0.8" />
-		<path d="M50 50 L36 15" stroke="rgba(251, 191, 36, 0.72)" stroke-width="1.2" />
+		<circle cx="50" cy="50" r="45" fill="none" style:stroke="var(--video-editor-scope-grid)" />
+		<circle
+			cx="50"
+			cy="50"
+			r="30"
+			fill="none"
+			stroke-opacity="0.75"
+			style:stroke="var(--video-editor-scope-grid)"
+		/>
+		<circle
+			cx="50"
+			cy="50"
+			r="15"
+			fill="none"
+			stroke-opacity="0.5"
+			style:stroke="var(--video-editor-scope-grid)"
+		/>
+		<path
+			d="M50 5 V95 M5 50 H95"
+			stroke-width="0.8"
+			style:stroke="var(--video-editor-scope-grid)"
+		/>
+		<path d="M50 50 L36 15" stroke-width="1.2" style:stroke="var(--video-editor-scope-skin)" />
 		<text
 			x="33"
 			y="13"
-			fill="rgba(251, 191, 36, 0.9)"
+			style:fill="var(--video-editor-scope-skin)"
 			font-size="4"
 			font-family="monospace"
 			text-anchor="end"
@@ -50,13 +68,14 @@
 					width="6"
 					height="6"
 					fill="none"
-					stroke="rgba(226, 232, 240, 0.34)"
+					stroke-opacity="0.5"
+					style:stroke="var(--video-editor-scope-label)"
 					stroke-width="0.8"
 				/>
 				<text
 					x={target.x}
 					y={target.y - 4.5}
-					fill="rgba(226, 232, 240, 0.78)"
+					style:fill="var(--video-editor-scope-label)"
 					font-size="4"
 					font-family="monospace"
 					text-anchor="middle"

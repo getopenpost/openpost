@@ -2,6 +2,7 @@
 	import { isAbortError, toUserMessage } from '$lib/video-editor/errors';
 	import { onDestroy } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
+	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Select from '$lib/components/ui/select';
 	import { Slider } from '$lib/components/ui/slider';
@@ -285,7 +286,7 @@
 			aria-controls="local-ai-voice-panel"
 			class="rounded px-2 py-1 text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] {activeTab ===
 			'voice'
-				? 'bg-[oklch(0.29_0.035_48)] text-[var(--video-editor-text)]'
+				? 'bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]'
 				: 'text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control)]'}"
 			onclick={() => (activeTab = 'voice')}
 			onkeydown={handleTabKeydown}
@@ -301,7 +302,7 @@
 			aria-controls="local-ai-music-panel"
 			class="rounded px-2 py-1 text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] {activeTab ===
 			'music'
-				? 'bg-[oklch(0.29_0.035_48)] text-[var(--video-editor-text)]'
+				? 'bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]'
 				: 'text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control)]'}"
 			onclick={() => (activeTab = 'music')}
 			onkeydown={handleTabKeydown}
@@ -325,7 +326,7 @@
 			<div class="space-y-1.5 border-b border-[var(--video-editor-border)] p-2">
 				{#if sourceTextItemId}
 					<div
-						class="flex items-center justify-between gap-2 rounded border border-[var(--video-editor-focus-border)] bg-[var(--video-editor-selection)] px-2 py-1 text-[10px] text-[oklch(0.82_0.04_65)]"
+						class="flex items-center justify-between gap-2 rounded border border-[var(--video-editor-focus-border)] bg-[var(--video-editor-selection)] px-2 py-1 text-[10px] text-[var(--video-editor-selection-text)]"
 						role="status"
 					>
 						<span>{m.video_editor_local_ai_linked_text_hint()}</span>
@@ -486,20 +487,14 @@
 				{/if}
 
 				{#if !engineSupported}
-					<p
-						class="rounded bg-[oklch(0.24_0.045_65)] px-1.5 py-1 text-[10px] text-[oklch(0.84_0.08_70)]"
-						role="status"
-					>
-						{m.video_editor_local_ai_webgpu_required()}
-					</p>
+					<InlineNotice
+						tone="warning"
+						size="compact"
+						message={m.video_editor_local_ai_webgpu_required()}
+					/>
 				{/if}
 				{#if error}
-					<p
-						class="rounded bg-[oklch(0.25_0.06_25)] px-1.5 py-1 text-[10px] text-[oklch(0.82_0.1_25)]"
-						role="alert"
-					>
-						{error}
-					</p>
+					<InlineNotice tone="error" size="compact" message={error} />
 				{/if}
 				{#if generating && progress}
 					<div aria-live="polite">

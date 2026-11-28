@@ -899,7 +899,7 @@
 										class="mt-1 flex h-7 w-full items-center justify-center gap-1.5 rounded border border-[var(--video-editor-border)] px-2 text-xs hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-40 [@media(pointer:coarse)]:h-11 {isSpatialEditing(
 											effect.id
 										)
-											? 'border-[oklch(0.66_0.14_45)] bg-[var(--video-editor-primary)] text-[var(--video-editor-primary-text)] hover:bg-[var(--video-editor-primary)]'
+											? 'border-[var(--video-editor-primary)] bg-[var(--video-editor-primary)] text-[var(--video-editor-primary-text)] hover:bg-[var(--video-editor-primary)]'
 											: ''}"
 										disabled={!effect.enabled || selectedEffectItemIds.length !== 1}
 										aria-pressed={isSpatialEditing(effect.id)}

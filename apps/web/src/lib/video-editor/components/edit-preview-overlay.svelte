@@ -149,7 +149,7 @@
 								<div class="relative aspect-video w-full overflow-hidden bg-zinc-950">
 									{#if panel.isGap || !panel.item}
 										<div
-											class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,oklch(0.22_0.01_55)_0_8px,oklch(0.18_0.01_55)_8px_16px)] text-[11px] font-semibold tracking-wide text-white/80"
+											class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,var(--video-editor-lane)_0_8px,var(--video-editor-lane-alt)_8px_16px)] text-[11px] font-semibold tracking-wide text-[var(--video-editor-muted)]"
 											data-edit-preview-gap="true"
 										>
 											{m.video_editor_edit_preview_gap_label()}
@@ -198,7 +198,7 @@
 									<div class="relative aspect-video w-full overflow-hidden bg-zinc-950">
 										{#if corner.isGap || !corner.item}
 											<div
-												class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,oklch(0.22_0.01_55)_0_6px,oklch(0.18_0.01_55)_6px_12px)] text-[9px] font-semibold text-white/70"
+												class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,var(--video-editor-lane)_0_6px,var(--video-editor-lane-alt)_6px_12px)] text-[9px] font-semibold text-[var(--video-editor-muted)]"
 												data-edit-preview-gap="true"
 											>
 												{m.video_editor_edit_preview_gap_label()}
@@ -250,7 +250,7 @@
 							<div class="relative aspect-video w-full overflow-hidden bg-zinc-950">
 								{#if panel.isGap || !panel.item}
 									<div
-										class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,oklch(0.22_0.01_55)_0_8px,oklch(0.18_0.01_55)_8px_16px)] text-[11px] font-semibold tracking-wide text-white/80"
+										class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,var(--video-editor-lane)_0_8px,var(--video-editor-lane-alt)_8px_16px)] text-[11px] font-semibold tracking-wide text-[var(--video-editor-muted)]"
 										data-edit-preview-gap="true"
 									>
 										{m.video_editor_edit_preview_gap_label()}

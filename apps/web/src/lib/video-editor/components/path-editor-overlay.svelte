@@ -516,7 +516,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -- application surface owns point drawing and keyboard editing -->
 <div
-	class="pointer-events-auto absolute border border-[oklch(0.72_0.16_45)] shadow-[0_0_0_1px_black]"
+	class="pointer-events-auto absolute border border-[var(--video-editor-guide-strong)] shadow-[0_0_0_1px_black]"
 	style={boxStyle}
 	data-path-editor
 	role="application"
@@ -547,7 +547,7 @@
 			<path
 				d={pathData}
 				fill="none"
-				stroke="oklch(0.78 0.16 45)"
+				style:stroke="var(--video-editor-guide)"
 				stroke-width="2"
 				stroke-linecap="round"
 				stroke-linejoin="round"
@@ -611,7 +611,7 @@
 							cx={point.x}
 							cy={point.y}
 							r={drawing && index === 0 ? 9 / screenScale : 7 / screenScale}
-							fill={selectedIndices.includes(index) ? 'white' : 'oklch(0.78 0.16 45)'}
+							style:fill={selectedIndices.includes(index) ? 'white' : 'var(--video-editor-guide)'}
 							stroke="black"
 							stroke-width="2"
 							vector-effect="non-scaling-stroke"
@@ -705,14 +705,14 @@
 		{#if toolbarContext === 'path'}
 			<button
 				type="button"
-				class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[oklch(0.66_0.14_45_/_0.35)]"
+				class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[var(--video-editor-guide-soft)]"
 				aria-pressed={drawing}
 				disabled={!drawing && !canEnterPenMode}
 				onclick={() => setPathToolMode('pen')}>{m.video_editor_path_pen_mode()}</button
 			>
 			<button
 				type="button"
-				class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[oklch(0.66_0.14_45_/_0.35)]"
+				class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[var(--video-editor-guide-soft)]"
 				aria-pressed={!drawing}
 				onclick={() => setPathToolMode('edit')}>{m.video_editor_path_edit_mode()}</button
 			>

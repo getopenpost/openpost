@@ -9445,7 +9445,6 @@
 	"video_editor_export_reason_source_mismatch": "{name} из исходника с другими параметрами видео.",
 	"video_editor_export_reason_transition": "Переход на {name} требует полного рендера.",
 	"video_editor_export_reason_video_codec": "Исходник в формате {codec}.",
-	"video_editor_export_resolution_source": "Размер секвенции ({size})",
 	"video_editor_export_seconds": "{value} с",
 	"video_editor_export_type": "Тип экспорта",
 	"video_editor_export_type_audio": "Аудио",

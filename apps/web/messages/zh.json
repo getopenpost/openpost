@@ -9780,5 +9780,6 @@
 	"video_editor_timer_style": "样式",
 	"video_editor_timer_numbers": "数字",
 	"engagement_comment_count": "{count} 条评论",
-	"engagement_comment_count_one": "1 条评论"
+	"engagement_comment_count_one": "1 条评论",
+	"color_picker_hex_invalid": "请输入十六进制颜色，例如 #1B2A4A。"
 }

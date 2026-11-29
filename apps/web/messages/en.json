@@ -9780,5 +9780,6 @@
 	"video_editor_save_frame_jpeg": "Save frame as JPEG",
 	"video_editor_save_frame_png": "Save frame as PNG",
 	"engagement_comment_count": "{count} comments",
-	"engagement_comment_count_one": "1 comment"
+	"engagement_comment_count_one": "1 comment",
+	"color_picker_hex_invalid": "Enter a hex color such as #1B2A4A."
 }

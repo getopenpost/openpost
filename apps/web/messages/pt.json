@@ -9780,5 +9780,6 @@
 	"video_editor_timer_style": "Estilo",
 	"video_editor_timer_numbers": "Números",
 	"engagement_comment_count": "{count} comentários",
-	"engagement_comment_count_one": "1 comentário"
+	"engagement_comment_count_one": "1 comentário",
+	"color_picker_hex_invalid": "Introduza uma cor hexadecimal como #1B2A4A."
 }

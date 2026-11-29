@@ -9780,5 +9780,6 @@
 	"video_editor_timer_style": "스타일",
 	"video_editor_timer_numbers": "숫자",
 	"engagement_comment_count": "댓글 {count}개",
-	"engagement_comment_count_one": "댓글 1개"
+	"engagement_comment_count_one": "댓글 1개",
+	"color_picker_hex_invalid": "#1B2A4A 같은 16진수 색상을 입력하세요."
 }

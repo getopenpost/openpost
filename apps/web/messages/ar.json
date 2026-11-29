@@ -9780,5 +9780,6 @@
 	"video_editor_save_frame_jpeg": "حفظ الإطار بصيغة JPEG",
 	"video_editor_save_frame_png": "حفظ الإطار بصيغة PNG",
 	"engagement_comment_count": "{count} تعليقات",
-	"engagement_comment_count_one": "تعليق واحد"
+	"engagement_comment_count_one": "تعليق واحد",
+	"color_picker_hex_invalid": "أدخل لونًا سداسيًا مثل ‎#1B2A4A."
 }

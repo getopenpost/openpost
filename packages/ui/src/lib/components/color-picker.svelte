@@ -4,7 +4,7 @@
 	import { Button } from './button/index.js';
 	import { Slider } from './slider/index.js';
 	import { ProtectedIcon, ThemeIcon } from '../themes/icons/index.js';
-	import { hslToHex, hexToRGB, normalizeHex, rgbToHSL, rgbToHex } from '../color.js';
+	import { hslToHex, hexToRGB, normalizeHex, parseHexColor, rgbToHSL, rgbToHex } from '../color.js';
 	import type { HSLColor, RGBColor } from '../color.js';
 	import { getUiMessages } from '../messages.js';
 	import type { OpenPostEyeDropperConstructor } from '../eyedropper.js';
@@ -59,13 +59,17 @@
 	let mode = $state<'hsl' | 'rgb'>('hsl');
 	let hex = $state('#ffffff');
 	let hexInput = $state('#FFFFFF');
+	let hexInvalid = $state(false);
 	let rgb = $state<RGBColor>({ r: 255, g: 255, b: 255 });
 	let hsl = $state<HSLColor>({ h: 0, s: 0, l: 100 });
+	const pickerId = $props.id();
+	const hexErrorId = `${pickerId}-hex-error`;
 	const supportsEyeDropper = typeof window !== 'undefined' && 'EyeDropper' in window;
 
 	function syncDraft(next: string): void {
 		hex = normalizeHex(next, hex);
 		hexInput = hex.toUpperCase();
+		hexInvalid = false;
 		rgb = hexToRGB(hex);
 		hsl = rgbToHSL(rgb);
 	}
@@ -82,6 +86,7 @@
 		hsl = { ...hsl, [key]: Math.max(0, Math.min(maximum, next)) };
 		hex = hslToHex(hsl);
 		hexInput = hex.toUpperCase();
+		hexInvalid = false;
 		rgb = hexToRGB(hex);
 		if (live || commit) onChange(hex);
 		if (commit) onCommit?.(hex);
@@ -92,13 +97,21 @@
 		rgb = { ...rgb, [key]: Math.max(0, Math.min(255, next)) };
 		hex = rgbToHex(rgb);
 		hexInput = hex.toUpperCase();
+		hexInvalid = false;
 		hsl = rgbToHSL(rgb);
 		if (live || commit) onChange(hex);
 		if (commit) onCommit?.(hex);
 	}
 
-	function commitHex(): void {
-		change(normalizeHex(hexInput, hex), true);
+	/** Commits a typed or pasted color; an unreadable value stays in the field, marked invalid. */
+	function commitHex(): boolean {
+		const parsed = parseHexColor(hexInput);
+		if (!parsed) {
+			hexInvalid = true;
+			return false;
+		}
+		change(parsed, true);
+		return true;
 	}
 
 	function numericValue(event: Event): number {
@@ -226,12 +239,14 @@
 				dir="ltr"
 				class="h-9 font-mono uppercase [@media(pointer:coarse)]:min-h-11"
 				aria-label={m.color_picker_hex_color()}
+				aria-invalid={hexInvalid || undefined}
+				aria-describedby={hexInvalid ? hexErrorId : undefined}
+				oninput={() => (hexInvalid = false)}
 				onchange={commitHex}
 				onkeydown={(event) => {
 					if (event.key === 'Enter') {
 						event.preventDefault();
-						commitHex();
-						event.currentTarget.select();
+						if (commitHex()) event.currentTarget.select();
 					}
 				}}
 			/>
@@ -251,6 +266,12 @@
 				{/each}
 			</div>
 		</div>
+
+		{#if hexInvalid}
+			<p id={hexErrorId} class="-mt-2 text-xs text-destructive" role="alert">
+				{m.color_picker_hex_invalid()}
+			</p>
+		{/if}
 
 		{#if mode === 'hsl'}
 			<div class="space-y-2">

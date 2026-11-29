@@ -698,7 +698,7 @@
 	async function handleAccountsConnected(accountIDs: string[]) {
 		if (!selectedWorkspaceId) return;
 		const selection = [...new Set([...selectedAccountIds, ...accountIDs])];
-		await loadAccounts(selectedWorkspaceId, selection, true);
+		await loadAccounts(selectedWorkspaceId, selection, true, false);
 		scheduleAutoSave();
 		capabilityResolver.scheduleCapabilityResolve();
 		composerContentElement
@@ -3108,7 +3108,9 @@
 	async function loadAccounts(
 		workspaceId: string,
 		preferredAccountIds: string[] | undefined = undefined,
-		force = false
+		force = false,
+		// A forced reload with a selection is an OAuth handoff unless the caller says otherwise.
+		announceSelection = force
 	) {
 		const requestSequence = ++accountRequestSequence;
 		if (!workspaceId) {
@@ -3152,7 +3154,7 @@
 			if (selectionToPreserve && selectionToPreserve.length > 0) {
 				const validIds = nextCompatibleAccounts.map((account) => account.id);
 				selectedAccountIds = selectionToPreserve.filter((id) => validIds.includes(id));
-				if (force && selectedAccountIds.length === selectionToPreserve.length) {
+				if (announceSelection && selectedAccountIds.length === selectionToPreserve.length) {
 					onHandoffSelected?.();
 				}
 			} else {

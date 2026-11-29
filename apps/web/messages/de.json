@@ -3724,7 +3724,6 @@
 	"engagement_replying_as": "Antwort als {account}",
 	"engagement_reply_sending": "Wird als {account} gesendet …",
 	"engagement_replied": "Beantwortet",
-	"engagement_shortcut_hint": "{action} ({key})",
 	"engagement_hide": "Ausblenden",
 	"engagement_delete": "Auf {platform} löschen",
 	"engagement_delete_confirm_description": "Dies löscht das Element auf {platform} dauerhaft. Das kann nicht rückgängig gemacht werden.",

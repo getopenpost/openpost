@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { untrack } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -124,12 +125,18 @@
 					<Button variant="ghost" size="sm" onclick={() => onOpenChange(true)}
 						>{m.compose_poll_edit()}</Button
 					>
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label={m.compose_remove_poll()}
-						onclick={() => onChange(undefined)}><ThemeIcon role="close" class="size-4" /></Button
-					>
+					<Tip label={m.compose_remove_poll()}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...tipProps}
+								variant="ghost"
+								size="icon-sm"
+								aria-label={m.compose_remove_poll()}
+								onclick={() => onChange(undefined)}
+								><ThemeIcon role="close" class="size-4" /></Button
+							>
+						{/snippet}
+					</Tip>
 				</div>
 			{/if}
 		</div>

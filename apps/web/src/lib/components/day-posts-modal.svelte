@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Button } from '$lib/components/ui/button';
@@ -434,20 +435,25 @@
 														) ||
 															account.slug)) ||
 													destination.platform}
-												<span
-													title={destinationName}
-													class="inline-flex shrink-0 items-center gap-1"
-												>
-													<SocialAccountAvatar
-														name={destinationName}
-														platform={destination.platform}
-														avatarUrl={account?.account_avatar_url ?? ''}
-														size="sm"
-													/>
-													{#if destination.platform === 'youtube'}
-														<span class="text-xs text-muted-foreground">YouTube</span>
-													{/if}
-												</span>
+												<Tip label={destinationName}>
+													{#snippet trigger(tipProps)}
+														<span
+															{...tipProps}
+															tabindex="-1"
+															class="inline-flex shrink-0 items-center gap-1"
+														>
+															<SocialAccountAvatar
+																name={destinationName}
+																platform={destination.platform}
+																avatarUrl={account?.account_avatar_url ?? ''}
+																size="sm"
+															/>
+															{#if destination.platform === 'youtube'}
+																<span class="text-xs text-muted-foreground">YouTube</span>
+															{/if}
+														</span>
+													{/snippet}
+												</Tip>
 											{/each}
 											{#if hiddenDestinationCount > 0}
 												<span

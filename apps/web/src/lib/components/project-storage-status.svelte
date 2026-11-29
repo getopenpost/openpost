@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { m } from '$lib/paraglide/messages';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	let {
@@ -29,23 +30,28 @@
 	);
 </script>
 
-<span
-	class="inline-flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
-	title={description}
-	aria-label={description}
-	role="img"
->
-	{#if syncStatus === 'needs_attention'}<ProtectedIcon
-			icon="warning"
-			class="size-3.5 text-destructive"
-		/>
-	{:else if busy}<ProtectedIcon
-			icon="loading"
-			class="size-3.5 animate-spin motion-reduce:animate-none"
-		/>
-	{:else if syncStatus === 'pending'}<ProtectedIcon icon="pending" class="size-3.5" />
-	{:else if storage === 'local'}<ThemeIcon role="devices" class="size-3.5" />
-	{:else if offline}<ProtectedIcon icon="success" class="size-3.5" />
-	{:else}<ProtectedIcon icon="cloud" class="size-3.5" />{/if}
-	<span aria-hidden="true">{label}</span>
-</span>
+<Tip label={description}>
+	{#snippet trigger(tipProps)}
+		<span
+			{...tipProps}
+			tabindex="-1"
+			class="inline-flex shrink-0 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
+			aria-label={description}
+			role="img"
+		>
+			{#if syncStatus === 'needs_attention'}<ProtectedIcon
+					icon="warning"
+					class="size-3.5 text-destructive"
+				/>
+			{:else if busy}<ProtectedIcon
+					icon="loading"
+					class="size-3.5 animate-spin motion-reduce:animate-none"
+				/>
+			{:else if syncStatus === 'pending'}<ProtectedIcon icon="pending" class="size-3.5" />
+			{:else if storage === 'local'}<ThemeIcon role="devices" class="size-3.5" />
+			{:else if offline}<ProtectedIcon icon="success" class="size-3.5" />
+			{:else}<ProtectedIcon icon="cloud" class="size-3.5" />{/if}
+			<span aria-hidden="true">{label}</span>
+		</span>
+	{/snippet}
+</Tip>

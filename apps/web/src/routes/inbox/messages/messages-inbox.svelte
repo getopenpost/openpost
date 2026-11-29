@@ -1115,10 +1115,16 @@
 											>{counterpartLabel(conversation)}</span
 										>
 										{#if conversation.unread_count > 0}
-											<span
-												class="ms-auto size-2 shrink-0 rounded-full bg-primary"
-												aria-hidden="true"
-											></span>
+											<Tip label={m.inbox_read_filter_unread()}>
+												{#snippet trigger(tipProps)}
+													<span
+														{...tipProps}
+														tabindex="-1"
+														class="ms-auto size-2 shrink-0 rounded-full bg-primary"
+														aria-hidden="true"
+													></span>
+												{/snippet}
+											</Tip>
 										{/if}
 									</span>
 									<span class="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">

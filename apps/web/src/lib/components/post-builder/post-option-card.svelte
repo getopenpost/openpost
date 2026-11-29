@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { onDestroy, untrack } from 'svelte';
 	import type { ScreenshotDocument } from '@openpost/query-catalog';
 	import ConversationFields from '$lib/screenshot-templates/conversation-fields.svelte';
@@ -168,15 +169,19 @@
 >
 	<header class="flex min-w-0 items-center justify-between gap-2">
 		<h2 class="min-w-0 text-sm font-medium">{option.label}</h2>
-		<Button
-			variant="ghost"
-			size="icon"
-			onclick={() => (editing = !editing)}
-			aria-label={m.ideate_edit_text()}
-			title={m.ideate_edit_text()}
-			aria-pressed={editing}
-			disabled={busy}><ThemeIcon role="edit" class="size-4" /></Button
-		>
+		<Tip label={m.ideate_edit_text()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					variant="ghost"
+					size="icon"
+					onclick={() => (editing = !editing)}
+					aria-label={m.ideate_edit_text()}
+					aria-pressed={editing}
+					disabled={busy}><ThemeIcon role="edit" class="size-4" /></Button
+				>
+			{/snippet}
+		</Tip>
 	</header>
 	{#if plan}
 		<ComposerPreview {model} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -18,7 +19,8 @@
 	import PageLoading from './page-loading.svelte';
 	import { ThemeIcon } from '$lib/themes/icons';
 
-	let { compact = false }: { compact?: boolean } = $props();
+	let { compact = false, tipSide = 'bottom' }: { compact?: boolean; tipSide?: 'bottom' | 'right' } =
+		$props();
 	let open = $state(false);
 	let pending = $state('');
 	let content = $state<HTMLDivElement | null>(null);
@@ -120,15 +122,24 @@
 
 <Popover.Root bind:open>
 	{#if compact}
-		<Popover.Trigger
-			class="inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:h-8 md:min-w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
-			aria-label={m.notifications_bell_label({ count: unreadCount })}
-			title={m.notifications_heading()}
-			data-testid="sidebar-notifications"
+		<Tip
+			label={unreadCount > 0
+				? m.notifications_bell_label({ count: unreadCount })
+				: m.notifications_heading()}
+			side={tipSide}
 		>
-			<ThemeIcon role="notification" class="size-4" />
-			{@render badge()}
-		</Popover.Trigger>
+			{#snippet trigger(tipProps)}
+				<Popover.Trigger
+					{...tipProps}
+					class="inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:h-8 md:min-w-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
+					aria-label={m.notifications_bell_label({ count: unreadCount })}
+					data-testid="sidebar-notifications"
+				>
+					<ThemeIcon role="notification" class="size-4" />
+					{@render badge()}
+				</Popover.Trigger>
+			{/snippet}
+		</Tip>
 	{:else}
 		<Sidebar.MenuItem>
 			<Popover.Trigger>
@@ -243,12 +254,17 @@
 								</div>
 							{/if}
 							<div class="mt-2 flex items-center justify-between gap-2">
-								<time
-									datetime={notification.created_at}
-									title={formatFullTimestamp(notification.created_at)}
-									class="text-xs text-muted-foreground"
-									>{formatActivityTime(notification.created_at)}</time
-								>
+								<Tip label={formatFullTimestamp(notification.created_at)}>
+									{#snippet trigger(tipProps)}
+										<time
+											{...tipProps}
+											tabindex="-1"
+											datetime={notification.created_at}
+											class="text-xs text-muted-foreground"
+											>{formatActivityTime(notification.created_at)}</time
+										>
+									{/snippet}
+								</Tip>
 								<Button
 									variant="ghost"
 									size="sm"

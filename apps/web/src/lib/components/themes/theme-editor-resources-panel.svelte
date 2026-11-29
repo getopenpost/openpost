@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -288,25 +289,40 @@
 							: themeEditorTokenLabel(resource.slot, locale)}
 					</p>
 				</div>
-				<Button
-					size="sm"
-					intent="destructive"
-					disabled={!actions.remove ||
-						busy ||
-						('family' in resource && isThemeFontInUse(theme, resource.id))}
-					title={'family' in resource && isThemeFontInUse(theme, resource.id)
+				<Tip
+					label={'family' in resource && isThemeFontInUse(theme, resource.id)
 						? m.theme_editor_font_in_use()
-						: undefined}
-					onclick={() => {
-						deleteCandidate = {
-							id: resource.id,
-							label: 'family' in resource ? resource.family : resource.alt || resource.id
-						};
-						deleteDialogOpen = true;
-					}}
+						: ''}
 				>
-					{m.theme_editor_remove()}
-				</Button>
+					{#snippet trigger(tipProps)}
+						<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<span
+							{...tipProps}
+							tabindex={'family' in resource && isThemeFontInUse(theme, resource.id)
+								? 0
+								: undefined}
+							class="inline-flex"
+						>
+							<Button
+								size="sm"
+								intent="destructive"
+								disabled={!actions.remove ||
+									busy ||
+									('family' in resource && isThemeFontInUse(theme, resource.id))}
+								onclick={() => {
+									deleteCandidate = {
+										id: resource.id,
+										label: 'family' in resource ? resource.family : resource.alt || resource.id
+									};
+									deleteDialogOpen = true;
+								}}
+							>
+								{m.theme_editor_remove()}
+							</Button>
+						</span>
+					{/snippet}
+				</Tip>
 			</div>
 		{/each}
 		{#if theme.fonts.length + theme.assets.length === 0}

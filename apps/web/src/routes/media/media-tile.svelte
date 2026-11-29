@@ -4,9 +4,11 @@
 	keyboard. Keyboard focus rings the whole card.
 -->
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import { Button } from '$lib/components/ui/button';
 	import MediaThumbnail from '$lib/components/media-thumbnail.svelte';
+	import TruncatedText from '$lib/components/truncated-text.svelte';
 	import ObjectActionsMenu from '$lib/components/object-actions-menu.svelte';
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry
@@ -230,34 +232,37 @@
 					{/if}
 
 					{#if canEdit && !selecting && !trash}
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							class={cn(
-								'absolute end-2 top-2 z-10 rounded-full bg-background/85 hover:bg-background',
-								media.is_favorite
-									? 'opacity-100'
-									: 'opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100'
-							)}
-							aria-label={media.is_favorite
-								? m.media_unfavorite_named({ name })
-								: m.media_favorite_named({ name })}
-							aria-pressed={media.is_favorite}
-							onclick={() => onFavorite(media)}
-						>
-							<ThemeIcon
-								role="favorite"
-								class={media.is_favorite ? 'fill-primary text-primary' : ''}
-							/>
-						</Button>
+						<Tip label={media.is_favorite ? m.media_unfavorite() : m.media_favorite()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									variant="ghost"
+									size="icon-sm"
+									class={cn(
+										'absolute end-2 top-2 z-10 rounded-full bg-background/85 hover:bg-background',
+										media.is_favorite
+											? 'opacity-100'
+											: 'opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100'
+									)}
+									aria-label={media.is_favorite
+										? m.media_unfavorite_named({ name })
+										: m.media_favorite_named({ name })}
+									aria-pressed={media.is_favorite}
+									onclick={() => onFavorite(media)}
+								>
+									<ThemeIcon
+										role="favorite"
+										class={media.is_favorite ? 'fill-primary text-primary' : ''}
+									/>
+								</Button>
+							{/snippet}
+						</Tip>
 					{/if}
 				</div>
 
 				<div class="flex min-w-0 flex-1 items-start gap-1 p-2.5 pe-1.5">
 					<div class="min-w-0 flex-1">
-						<p class="line-clamp-2 text-sm font-medium break-words" dir="auto" title={name}>
-							{name}
-						</p>
+						<TruncatedText as="p" text={name} class="text-sm font-medium" />
 						<p class="mt-0.5 truncate text-xs text-muted-foreground">
 							{#if trash}
 								{m.media_trash_purge_date({

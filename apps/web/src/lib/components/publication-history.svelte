@@ -205,11 +205,7 @@
 						<p class="text-xs font-medium text-muted-foreground">
 							{m.publication_history_effective_outcome()}
 						</p>
-						<time
-							class="mt-1 block text-xs text-muted-foreground"
-							datetime={item.occurredAt}
-							title={new Date(item.occurredAt).toISOString()}
-						>
+						<time class="mt-1 block text-xs text-muted-foreground" datetime={item.occurredAt}>
 							{exactDateTime(item.occurredAt)}
 						</time>
 						<PublicationDeliveryCard
@@ -271,7 +267,7 @@
 						<p class="mt-1 text-xs text-muted-foreground">
 							<span>{actorLabel(event.actor)}</span>
 							<span aria-hidden="true"> · </span>
-							<time datetime={event.created_at} title={new Date(event.created_at).toISOString()}>
+							<time datetime={event.created_at}>
 								{exactDateTime(event.created_at)}
 							</time>
 						</p>
@@ -281,10 +277,7 @@
 						{#if event.scheduled_at}
 							<p class="mt-1 text-xs text-muted-foreground">
 								{m.activity_report_scheduled()}:
-								<time
-									datetime={event.scheduled_at}
-									title={new Date(event.scheduled_at).toISOString()}
-								>
+								<time datetime={event.scheduled_at}>
 									{exactDateTime(event.scheduled_at)}
 								</time>
 							</p>

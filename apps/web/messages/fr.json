@@ -3729,7 +3729,6 @@
 	"engagement_replying_as": "Réponse en tant que {account}",
 	"engagement_reply_sending": "Envoi en tant que {account}…",
 	"engagement_replied": "Répondu",
-	"engagement_shortcut_hint": "{action} ({key})",
 	"engagement_hide": "Masquer",
 	"engagement_delete": "Supprimer sur {platform}",
 	"engagement_delete_confirm_description": "Cela supprime définitivement l’élément sur {platform}. Cette action est irréversible.",

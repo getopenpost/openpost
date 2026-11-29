@@ -1,4 +1,6 @@
 <script lang="ts">
+	import TruncatedText from '$lib/components/truncated-text.svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { untrack } from 'svelte';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { Button } from '$lib/components/ui/button';
@@ -594,9 +596,7 @@
 							</div>
 							<div class="min-w-0">
 								<div class="flex min-w-0 items-center gap-2">
-									<p class="truncate text-sm font-medium" title={item.file.name}>
-										{item.file.name}
-									</p>
+									<TruncatedText as="p" text={item.file.name} class="text-sm font-medium" />
 									<span class="shrink-0 text-xs text-muted-foreground tabular-nums">
 										<bdi>{formatBytes(item.file.size)}</bdi>
 									</span>
@@ -629,14 +629,19 @@
 							</div>
 							<div class="flex items-center">
 								{#if item.status === 'uploading'}
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										onclick={cancelCurrent}
-										aria-label={m.video_upload_cancel()}
-									>
-										<ThemeIcon role="close" />
-									</Button>
+									<Tip label={m.video_upload_cancel()}>
+										{#snippet trigger(tipProps)}
+											<Button
+												{...tipProps}
+												variant="ghost"
+												size="icon-sm"
+												onclick={cancelCurrent}
+												aria-label={m.video_upload_cancel()}
+											>
+												<ThemeIcon role="close" />
+											</Button>
+										{/snippet}
+									</Tip>
 								{:else if item.status === 'success'}
 									<span
 										class="flex size-8 items-center justify-center text-success-foreground"
@@ -646,24 +651,34 @@
 										<ProtectedIcon icon="success" class="size-4" />
 									</span>
 								{:else if item.status === 'error' && !validateFile(item.file)}
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										onclick={() => retryItem(item.id)}
-										aria-label={m.common_retry()}
-									>
-										<ThemeIcon role="refresh" />
-									</Button>
+									<Tip label={m.common_retry()}>
+										{#snippet trigger(tipProps)}
+											<Button
+												{...tipProps}
+												variant="ghost"
+												size="icon-sm"
+												onclick={() => retryItem(item.id)}
+												aria-label={m.common_retry()}
+											>
+												<ThemeIcon role="refresh" />
+											</Button>
+										{/snippet}
+									</Tip>
 								{/if}
 								{#if item.status !== 'uploading'}
-									<Button
-										variant="ghost"
-										size="icon-sm"
-										onclick={() => removeItem(item.id)}
-										aria-label={m.media_upload_remove({ name: item.file.name })}
-									>
-										<ThemeIcon role="delete" />
-									</Button>
+									<Tip label={m.common_remove()}>
+										{#snippet trigger(tipProps)}
+											<Button
+												{...tipProps}
+												variant="ghost"
+												size="icon-sm"
+												onclick={() => removeItem(item.id)}
+												aria-label={m.media_upload_remove({ name: item.file.name })}
+											>
+												<ThemeIcon role="delete" />
+											</Button>
+										{/snippet}
+									</Tip>
 								{/if}
 							</div>
 						</li>

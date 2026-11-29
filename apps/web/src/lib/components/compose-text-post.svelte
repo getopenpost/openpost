@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
+	import { mergeProps } from 'bits-ui';
 	import { joinPostText, postTextForDestination } from '@openpost/platform-text/mentions';
 	import { searchSavedMentions, savedMentionCandidate } from '$lib/query/saved-mentions';
 	import type { SavedMention } from '@openpost/query-catalog';
@@ -77,7 +79,6 @@
 	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import * as Tooltip from '$lib/components/ui/tooltip';
 	import SocialSetControl from './social-set-control.svelte';
 	import ComposerRequiredFields from './composer-required-fields.svelte';
 	import ComposerPublishActions from './composer-publish-actions.svelte';
@@ -5259,43 +5260,64 @@
 			<div class="flex min-w-0 flex-wrap items-center gap-1.5">
 				{@render socialSetControl()}
 				{#if accountControlLoading}
-					<Button
-						type="button"
-						variant="outline"
-						size="icon"
-						class="size-11 shrink-0"
-						disabled
-						aria-label={m.compose_accounts_loading()}
-						data-testid="composer-account-loading"
-					>
-						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-					</Button>
+					<Tip label={m.compose_accounts_loading()}>
+						{#snippet trigger(tipProps)}
+							<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<span {...tipProps} tabindex="0" class="inline-flex">
+								<Button
+									type="button"
+									variant="outline"
+									size="icon"
+									class="size-11 shrink-0"
+									disabled
+									aria-label={m.compose_accounts_loading()}
+									data-testid="composer-account-loading"
+								>
+									<ProtectedIcon
+										icon="loading"
+										class="size-4 animate-spin motion-reduce:animate-none"
+									/>
+								</Button>
+							</span>
+						{/snippet}
+					</Tip>
 				{/if}
 				{@render saveIndicator()}
 				{@render validationMenu()}
 				{#if sidePreviewAccount}
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon"
-						class="ms-auto size-11 text-muted-foreground"
-						onclick={() => showPreview()}
-						aria-label={m.compose_show_preview()}
-						data-testid="composer-phone-preview"
-					>
-						<ThemeIcon role="eye" class="size-4" />
-					</Button>
+					<Tip label={m.compose_show_preview()}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...tipProps}
+								type="button"
+								variant="ghost"
+								size="icon"
+								class="ms-auto size-11 text-muted-foreground"
+								onclick={() => showPreview()}
+								aria-label={m.compose_show_preview()}
+								data-testid="composer-phone-preview"
+							>
+								<ThemeIcon role="eye" class="size-4" />
+							</Button>
+						{/snippet}
+					</Tip>
 				{/if}
-				<Button
-					type="button"
-					variant="ghost"
-					size="icon"
-					class={['size-11 text-muted-foreground', !sidePreviewAccount && 'ms-auto']}
-					onclick={() => (composerSettingsOpen = true)}
-					aria-label={m.compose_post_settings()}
-				>
-					<ThemeIcon role="settings" class="size-4" />
-				</Button>
+				<Tip label={m.compose_post_settings()}>
+					{#snippet trigger(tipProps)}
+						<Button
+							{...tipProps}
+							type="button"
+							variant="ghost"
+							size="icon"
+							class={['size-11 text-muted-foreground', !sidePreviewAccount && 'ms-auto']}
+							onclick={() => (composerSettingsOpen = true)}
+							aria-label={m.compose_post_settings()}
+						>
+							<ThemeIcon role="settings" class="size-4" />
+						</Button>
+					{/snippet}
+				</Tip>
 				{#if isEditMode && !autoSavesDraft}
 					{@render editActions('w-full')}
 				{:else}
@@ -5333,51 +5355,43 @@
 
 			<div class="flex flex-wrap items-center gap-1.5 md:gap-2">
 				{@render validationMenu()}
-				<Tooltip.Root>
-					<Tooltip.Trigger>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant="ghost"
-								size="icon"
-								class="text-muted-foreground"
-								onclick={() => (composerSettingsOpen = true)}
-								aria-label={m.compose_post_settings()}
-							>
-								<ThemeIcon role="settings" class="size-4" />
-							</Button>
-						{/snippet}
-					</Tooltip.Trigger>
-					<Tooltip.Content><p class="text-sm">{m.compose_post_settings()}</p></Tooltip.Content>
-				</Tooltip.Root>
+				<Tip label={m.compose_post_settings()}>
+					{#snippet trigger(tipProps)}
+						<Button
+							{...tipProps}
+							variant="ghost"
+							size="icon"
+							class="text-muted-foreground"
+							onclick={() => (composerSettingsOpen = true)}
+							aria-label={m.compose_post_settings()}
+						>
+							<ThemeIcon role="settings" class="size-4" />
+						</Button>
+					{/snippet}
+				</Tip>
 
-				<Tooltip.Root>
-					<Tooltip.Trigger>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant="ghost"
-								size="icon"
-								class={['text-muted-foreground', !wideLayout && !sidePreviewAccount && 'hidden']}
-								onclick={() => showPreview()}
-								aria-label={wideLayout && sidePreviewVisible
-									? m.compose_hide_preview()
-									: m.compose_show_preview()}
-								aria-pressed={wideLayout ? sidePreviewVisible : undefined}
-								data-testid="composer-side-preview-toggle"
-							>
-								<ThemeIcon role="eye" class="size-4" />
-							</Button>
-						{/snippet}
-					</Tooltip.Trigger>
-					<Tooltip.Content>
-						<p class="text-sm">
-							{wideLayout && sidePreviewVisible
+				<Tip
+					label={wideLayout && sidePreviewVisible
+						? m.compose_hide_preview()
+						: m.compose_show_preview()}
+				>
+					{#snippet trigger(tipProps)}
+						<Button
+							{...tipProps}
+							variant="ghost"
+							size="icon"
+							class={['text-muted-foreground', !wideLayout && !sidePreviewAccount && 'hidden']}
+							onclick={() => showPreview()}
+							aria-label={wideLayout && sidePreviewVisible
 								? m.compose_hide_preview()
 								: m.compose_show_preview()}
-						</p>
-					</Tooltip.Content>
-				</Tooltip.Root>
+							aria-pressed={wideLayout ? sidePreviewVisible : undefined}
+							data-testid="composer-side-preview-toggle"
+						>
+							<ThemeIcon role="eye" class="size-4" />
+						</Button>
+					{/snippet}
+				</Tip>
 
 				{#if isEditMode && !autoSavesDraft}
 					{@render editActions()}
@@ -5756,17 +5770,34 @@
 							{/if}
 							{#if post}
 								{@const pendingMediaUploads = composerMedia.visiblePasteMediaUploads(post)}
+								{@const mediaBlockedReason = isSubmitting
+									? m.tip_wait_for_save()
+									: pendingMediaUploads.length > 0
+										? m.tip_wait_for_uploads()
+										: getEditorMediaIdsForPost(post).length >= composerMediaLimit
+											? m.tip_media_limit_reached({ count: composerMediaLimit })
+											: ''}
 								<div class="flex flex-wrap items-center gap-2 py-2">
-									<Button
-										variant="ghost"
-										size="icon"
-										aria-label={m.media_picker_add_media()}
-										disabled={isSubmitting ||
-											pendingMediaUploads.length > 0 ||
-											getEditorMediaIdsForPost(post).length >= composerMediaLimit}
-										onclick={() => openMediaPicker(activePostIndex)}
-										><ThemeIcon role="image" class="size-4" /></Button
-									>
+									<Tip label={m.media_picker_add_media()} hint={mediaBlockedReason}>
+										{#snippet trigger(tipProps)}
+											<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+											<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+											<span
+												{...tipProps}
+												tabindex={mediaBlockedReason ? 0 : undefined}
+												class="inline-flex"
+											>
+												<Button
+													variant="ghost"
+													size="icon"
+													aria-label={m.media_picker_add_media()}
+													disabled={!!mediaBlockedReason}
+													onclick={() => openMediaPicker(activePostIndex)}
+													><ThemeIcon role="image" class="size-4" /></Button
+												>
+											</span>
+										{/snippet}
+									</Tip>
 									{#if posts.some((source) => getEditorMediaIdsForPost(source).length)}
 										<Button
 											variant="ghost"
@@ -5778,17 +5809,22 @@
 										>
 									{/if}
 									{#if !post.poll && !accountPreview.poll && supportsNativePoll(visibleSettings(activeVariantAccount))}
-										<Button
-											variant="ghost"
-											size="icon"
-											aria-label={m.compose_add_poll()}
-											disabled={accountControlLoading}
-											aria-busy={accountControlLoading}
-											onclick={() => {
-												pollCreationAccountID = activeVariantAccount!.id;
-												pollEditorPostKey = post.key;
-											}}><ThemeIcon role="poll" class="size-4" /></Button
-										>
+										<Tip label={m.compose_add_poll()}>
+											{#snippet trigger(tipProps)}
+												<Button
+													{...tipProps}
+													variant="ghost"
+													size="icon"
+													aria-label={m.compose_add_poll()}
+													disabled={accountControlLoading}
+													aria-busy={accountControlLoading}
+													onclick={() => {
+														pollCreationAccountID = activeVariantAccount!.id;
+														pollEditorPostKey = post.key;
+													}}><ThemeIcon role="poll" class="size-4" /></Button
+												>
+											{/snippet}
+										</Tip>
 									{/if}
 									<ComposerCharCounter
 										content={accountPreview.segments[0]?.text ?? ''}
@@ -5868,6 +5904,15 @@
 								{@const pendingMediaUploads = composerMedia.visiblePasteMediaUploads(post)}
 								{@const pasteFeedback = composerMedia.visiblePasteMediaFeedback(post)}
 								{@const editorMediaCount = editorMediaIds.length + pendingMediaUploads.length}
+								{@const addMediaBlockedReason = isSubmitting
+									? m.tip_wait_for_save()
+									: pendingMediaUploads.length > 0
+										? m.tip_wait_for_uploads()
+										: editorMediaCount >= composerMediaLimit
+											? m.tip_media_limit_reached({ count: composerMediaLimit })
+											: !!activeVariantAccountId && !activeVariantIsUnsynced
+												? m.tip_customize_to_change_media()
+												: ''}
 								<div
 									class="group/post relative {composerMedia.isDraggingFile && activePostIndex === i
 										? 'bg-primary/5'
@@ -5886,26 +5931,29 @@
 									<div class="relative flex gap-3 {isThread ? 'ps-7' : ''}">
 										{#if isThread}
 											<div class="relative flex flex-col items-center pt-3">
-												<button
-													type="button"
-													class="drag-handle group/handle relative z-10 -ms-6 flex size-11 cursor-grab items-center justify-center text-xs font-medium text-muted-foreground tabular-nums active:cursor-grabbing md:-ms-4 md:size-6 [@media(pointer:coarse)]:size-11"
-													title={m.compose_drag_to_reorder()}
-													aria-label={`${m.compose_thread_post_number({ number: i + 1 })}. ${m.compose_drag_to_reorder()}`}
-													{...handle}
-												>
-													<span
-														class="flex size-6 items-center justify-center rounded-full border bg-background transition-colors group-hover/handle:bg-muted group-hover/handle:text-foreground"
-													>
-														<span
-															class="group-hover/handle:hidden group-focus-visible/handle:hidden"
-															aria-hidden="true">{i + 1}</span
+												<Tip label={m.compose_drag_to_reorder()}>
+													{#snippet trigger(tipProps)}
+														<button
+															type="button"
+															class="drag-handle group/handle relative z-10 -ms-6 flex size-11 cursor-grab items-center justify-center text-xs font-medium text-muted-foreground tabular-nums active:cursor-grabbing md:-ms-4 md:size-6 [@media(pointer:coarse)]:size-11"
+															aria-label={`${m.compose_thread_post_number({ number: i + 1 })}. ${m.compose_drag_to_reorder()}`}
+															{...mergeProps(tipProps, handle as Parameters<typeof mergeProps>[1])}
 														>
-														<ThemeIcon
-															role="drag"
-															class="hidden size-3.5 group-hover/handle:block group-focus-visible/handle:block"
-														/>
-													</span>
-												</button>
+															<span
+																class="flex size-6 items-center justify-center rounded-full border bg-background transition-colors group-hover/handle:bg-muted group-hover/handle:text-foreground"
+															>
+																<span
+																	class="group-hover/handle:hidden group-focus-visible/handle:hidden"
+																	aria-hidden="true">{i + 1}</span
+																>
+																<ThemeIcon
+																	role="drag"
+																	class="hidden size-3.5 group-hover/handle:block group-focus-visible/handle:block"
+																/>
+															</span>
+														</button>
+													{/snippet}
+												</Tip>
 											</div>
 										{/if}
 
@@ -5960,14 +6008,19 @@
 															<li>{message}</li>
 														{/each}
 													</ul>
-													<button
-														type="button"
-														class="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-														onclick={() => (composerMedia.pasteMediaFeedback = null)}
-														aria-label={m.common_dismiss()}
-													>
-														<ThemeIcon role="close" class="size-3.5" />
-													</button>
+													<Tip label={m.common_dismiss()}>
+														{#snippet trigger(tipProps)}
+															<button
+																{...tipProps}
+																type="button"
+																class="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+																onclick={() => (composerMedia.pasteMediaFeedback = null)}
+																aria-label={m.common_dismiss()}
+															>
+																<ThemeIcon role="close" class="size-3.5" />
+															</button>
+														{/snippet}
+													</Tip>
 												</div>
 											{/if}
 
@@ -5995,33 +6048,47 @@
 													? 'opacity-100'
 													: 'pointer-events-none opacity-0'}"
 											>
-												<button
-													type="button"
-													class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 md:size-7"
-													disabled={isSubmitting ||
-														pendingMediaUploads.length > 0 ||
-														editorMediaCount >= composerMediaLimit ||
-														(!!activeVariantAccountId && !activeVariantIsUnsynced)}
-													aria-busy={pendingMediaUploads.length > 0}
-													onclick={() => openMediaPicker(i)}
-													aria-label={m.media_picker_add_media()}
-												>
-													<ThemeIcon role="image" class="h-3.5 w-3.5" />
-												</button>
+												<Tip label={m.media_picker_add_media()} hint={addMediaBlockedReason}>
+													{#snippet trigger(tipProps)}
+														<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+														<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+														<span
+															{...tipProps}
+															tabindex={addMediaBlockedReason ? 0 : undefined}
+															class="inline-flex"
+														>
+															<button
+																type="button"
+																class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 md:size-7"
+																disabled={!!addMediaBlockedReason}
+																aria-busy={pendingMediaUploads.length > 0}
+																onclick={() => openMediaPicker(i)}
+																aria-label={m.media_picker_add_media()}
+															>
+																<ThemeIcon role="image" class="h-3.5 w-3.5" />
+															</button>
+														</span>
+													{/snippet}
+												</Tip>
 												{#if !post.poll}
-													<button
-														type="button"
-														class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 md:size-7"
-														disabled={accountControlLoading}
-														aria-busy={accountControlLoading}
-														onclick={() => {
-															pollCreationAccountID = undefined;
-															pollEditorPostKey = post.key;
-														}}
-														aria-label={m.compose_add_poll()}
-													>
-														<ThemeIcon role="poll" class="h-3.5 w-3.5" />
-													</button>
+													<Tip label={m.compose_add_poll()}>
+														{#snippet trigger(tipProps)}
+															<button
+																{...tipProps}
+																type="button"
+																class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 md:size-7"
+																disabled={accountControlLoading}
+																aria-busy={accountControlLoading}
+																onclick={() => {
+																	pollCreationAccountID = undefined;
+																	pollEditorPostKey = post.key;
+																}}
+																aria-label={m.compose_add_poll()}
+															>
+																<ThemeIcon role="poll" class="h-3.5 w-3.5" />
+															</button>
+														{/snippet}
+													</Tip>
 												{/if}
 
 												<ComposerCharCounter
@@ -6031,15 +6098,19 @@
 													onShorten={(limit) => textShortening.shortenFromCounter(i, limit)}
 												/>
 
-												<button
-													type="button"
-													class="-mx-2 flex min-h-11 items-center gap-1.5 px-2 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground md:mx-0 md:min-h-7 md:px-0"
-													onclick={addPost}
-													title={`${m.compose_add_post()} (${formatShortcut('mod+enter')})`}
-													aria-keyshortcuts="Control+Enter Meta+Enter"
-												>
-													<ThemeIcon role="add" class="h-3 w-3" />{m.compose_add_post()}
-												</button>
+												<Tip label={m.compose_add_post()} shortcut={formatShortcut('mod+enter')}>
+													{#snippet trigger(tipProps)}
+														<button
+															{...tipProps}
+															type="button"
+															class="-mx-2 flex min-h-11 items-center gap-1.5 px-2 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground md:mx-0 md:min-h-7 md:px-0"
+															onclick={addPost}
+															aria-keyshortcuts="Control+Enter Meta+Enter"
+														>
+															<ThemeIcon role="add" class="h-3 w-3" />{m.compose_add_post()}
+														</button>
+													{/snippet}
+												</Tip>
 
 												{#if i === 0 && !activeVariantAccountId && !isThread}
 													<ComposerVoiceChip
@@ -6125,15 +6196,19 @@
 												{/if}
 											{/if}
 											{#if isThread}
-												<button
-													type="button"
-													class="absolute end-0 top-1 z-20 flex size-11 items-center justify-center rounded-md text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:text-destructive focus-visible:opacity-100 md:top-3 md:size-7 md:opacity-0 md:group-hover/post:opacity-100 [@media(pointer:coarse)]:size-11"
-													onclick={() => removePost(i)}
-													title={m.compose_remove_post()}
-													aria-label={m.compose_remove_post()}
-												>
-													<ThemeIcon role="delete" class="h-3.5 w-3.5" />
-												</button>
+												<Tip label={m.compose_remove_post()}>
+													{#snippet trigger(tipProps)}
+														<button
+															{...tipProps}
+															type="button"
+															class="absolute end-0 top-1 z-20 flex size-11 items-center justify-center rounded-md text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:text-destructive focus-visible:opacity-100 md:top-3 md:size-7 md:opacity-0 md:group-hover/post:opacity-100 [@media(pointer:coarse)]:size-11"
+															onclick={() => removePost(i)}
+															aria-label={m.compose_remove_post()}
+														>
+															<ThemeIcon role="delete" class="h-3.5 w-3.5" />
+														</button>
+													{/snippet}
+												</Tip>
 											{/if}
 										</div>
 									</div>
@@ -6155,16 +6230,21 @@
 					class="flex shrink-0 items-center justify-between gap-2 border-b bg-background/60 px-4 py-3"
 				>
 					{@render previewHeading(sidePreviewAccount)}
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						class="shrink-0 text-muted-foreground"
-						onclick={toggleSidePreview}
-						aria-label={m.compose_hide_preview()}
-						data-testid="composer-side-preview-hide"
-					>
-						<ThemeIcon role="close" class="size-4" />
-					</Button>
+					<Tip label={m.compose_hide_preview()}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...tipProps}
+								variant="ghost"
+								size="icon-sm"
+								class="shrink-0 text-muted-foreground"
+								onclick={toggleSidePreview}
+								aria-label={m.compose_hide_preview()}
+								data-testid="composer-side-preview-hide"
+							>
+								<ThemeIcon role="close" class="size-4" />
+							</Button>
+						{/snippet}
+					</Tip>
 				</div>
 				<div class="min-h-0 flex-1 overflow-y-auto p-4">
 					<ComposerPreview model={sidePreviewModel} />

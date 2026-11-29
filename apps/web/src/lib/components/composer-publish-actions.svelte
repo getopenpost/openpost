@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
+	import { mergeProps } from 'bits-ui';
 	import { Button } from '$lib/components/ui/button';
 	import AsyncActionButton from './async-action-button.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -108,40 +110,54 @@
 		</Tooltip.Root>
 		<span id={blockedDescriptionId} class="sr-only">{reasons.join(' ')}</span>
 	{:else}
-		<AsyncActionButton
-			type="button"
-			size="sm"
-			class="h-11 min-w-0 flex-1 gap-1.5 px-3 md:h-8 md:flex-none"
-			disabled={!canQuickSchedule}
-			state={busy || quickScheduleBusy ? 'pending' : 'idle'}
-			onclick={onQuickSchedule}
+		<Tip
 			label={quickScheduleLabel}
-			icon="calendar"
-			title={canQuickSchedule
-				? shortcutHint
-					? `${quickScheduleLabel} (${shortcutHint})`
-					: quickScheduleLabel
-				: quickScheduleDisabledReason}
-			announce={false}
-			data-testid="composer-primary-delivery-action"
-		/>
+			hint={canQuickSchedule ? '' : quickScheduleDisabledReason}
+			shortcut={canQuickSchedule ? shortcutHint : ''}
+		>
+			{#snippet trigger(tipProps)}
+				<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<span
+					{...tipProps}
+					tabindex={!canQuickSchedule ? 0 : undefined}
+					class="inline-flex min-w-0 flex-1 md:flex-none"
+				>
+					<AsyncActionButton
+						type="button"
+						size="sm"
+						class="h-11 min-w-0 flex-1 gap-1.5 px-3 md:h-8 md:flex-none"
+						disabled={!canQuickSchedule}
+						state={busy || quickScheduleBusy ? 'pending' : 'idle'}
+						onclick={onQuickSchedule}
+						label={quickScheduleLabel}
+						icon="calendar"
+						announce={false}
+						data-testid="composer-primary-delivery-action"
+					/>
+				</span>
+			{/snippet}
+		</Tip>
 	{/if}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
-				<Button
-					{...props}
-					type="button"
-					variant="outline"
-					size="icon"
-					class="size-11 shrink-0 md:size-8"
-					disabled={busy || deleting}
-					title={moreLabel}
-					aria-label={moreLabel}
-					data-testid="composer-delivery-menu"
-				>
-					<ThemeIcon role="chevron-down" class="size-3.5" />
-				</Button>
+				<Tip label={moreLabel}>
+					{#snippet trigger(tipProps)}
+						<Button
+							{...mergeProps(tipProps, props)}
+							type="button"
+							variant="outline"
+							size="icon"
+							class="size-11 shrink-0 md:size-8"
+							disabled={busy || deleting}
+							aria-label={moreLabel}
+							data-testid="composer-delivery-menu"
+						>
+							<ThemeIcon role="chevron-down" class="size-3.5" />
+						</Button>
+					{/snippet}
+				</Tip>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-64" align="end">

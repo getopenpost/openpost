@@ -1718,11 +1718,17 @@
 														</Badge>
 													{/if}
 													{#if !account.is_active}
-														<span
-															role="img"
-															class="size-1.5 rounded-full bg-amber-500"
-															aria-label={m.accounts_connection_paused()}
-														></span>
+														<Tip label={m.accounts_connection_paused()}>
+															{#snippet trigger(tipProps)}
+																<span
+																	{...tipProps}
+																	tabindex="-1"
+																	role="img"
+																	class="size-1.5 rounded-full bg-amber-500"
+																	aria-label={m.accounts_connection_paused()}
+																></span>
+															{/snippet}
+														</Tip>
 													{/if}
 												</div>
 											</div>

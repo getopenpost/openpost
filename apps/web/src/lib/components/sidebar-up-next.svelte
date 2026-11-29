@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TruncatedText from '$lib/components/truncated-text.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -110,9 +111,11 @@
 					>
 						<span class="h-7 w-0.5 shrink-0 rounded-full bg-primary/70" aria-hidden="true"></span>
 						<span class="min-w-0 flex-1">
-							<span class="block truncate text-xs leading-5 font-medium text-sidebar-foreground/88"
-								>{postTitle(publication)}</span
-							>
+							<TruncatedText
+								text={postTitle(publication)}
+								side="right"
+								class="text-xs leading-5 font-medium text-sidebar-foreground/88"
+							/>
 							<time
 								datetime={publication.scheduled_at}
 								class="block text-xs leading-4 text-sidebar-foreground/70 tabular-nums"

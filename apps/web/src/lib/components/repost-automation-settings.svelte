@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { components } from '$lib/api/types';
@@ -515,15 +516,20 @@
 								<span>{m.repost_enabled()}</span>
 							</label>
 							{#if settings.can_manage}
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									class="text-destructive hover:text-destructive"
-									onclick={() => removePolicy(index)}
-									aria-label={m.repost_remove_rule({ name: policy.name })}
-								>
-									<ThemeIcon role="delete" class="size-4" />
-								</Button>
+								<Tip label={m.common_remove()}>
+									{#snippet trigger(tipProps)}
+										<Button
+											{...tipProps}
+											variant="ghost"
+											size="icon-sm"
+											class="text-destructive hover:text-destructive"
+											onclick={() => removePolicy(index)}
+											aria-label={m.repost_remove_rule({ name: policy.name })}
+										>
+											<ThemeIcon role="delete" class="size-4" />
+										</Button>
+									{/snippet}
+								</Tip>
 							{/if}
 						</div>
 					</div>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
+	import { mergeProps } from 'bits-ui';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '$lib/app-path';
@@ -599,15 +601,19 @@
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
-						<Button
-							{...props}
-							variant="outline"
-							size="icon"
-							class="size-11 shrink-0 shadow-none sm:size-9"
-							aria-label={m.sidebar_more()}
-						>
-							<ThemeIcon role="more-horizontal" />
-						</Button>
+						<Tip label={m.sidebar_more()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...mergeProps(tipProps, props)}
+									variant="outline"
+									size="icon"
+									class="size-11 shrink-0 shadow-none sm:size-9"
+									aria-label={m.sidebar_more()}
+								>
+									<ThemeIcon role="more-horizontal" />
+								</Button>
+							{/snippet}
+						</Tip>
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content class="w-56" align="end">

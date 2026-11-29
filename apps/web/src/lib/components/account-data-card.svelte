@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { goto } from '$app/navigation';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
@@ -245,20 +246,25 @@
 
 	<div class="divide-y border-t">
 		<Collapsible.Root bind:open={passwordOpen}>
-			<Collapsible.Trigger
-				class="group flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-			>
-				<ThemeIcon role="key" class="size-4 shrink-0 text-muted-foreground" />
-				<span class="min-w-0 flex-1">
-					<span class="block text-sm font-medium">
-						{hasPassword ? m.settings_change_password() : m.settings_set_password()}
-					</span>
-				</span>
-				<ThemeIcon
-					role="chevron-down"
-					class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
-				/>
-			</Collapsible.Trigger>
+			<Tip label={hasPassword ? m.tip_change_password_sessions() : ''} side="top">
+				{#snippet trigger(tipProps)}
+					<Collapsible.Trigger
+						{...tipProps}
+						class="group flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+					>
+						<ThemeIcon role="key" class="size-4 shrink-0 text-muted-foreground" />
+						<span class="min-w-0 flex-1">
+							<span class="block text-sm font-medium">
+								{hasPassword ? m.settings_change_password() : m.settings_set_password()}
+							</span>
+						</span>
+						<ThemeIcon
+							role="chevron-down"
+							class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+						/>
+					</Collapsible.Trigger>
+				{/snippet}
+			</Tip>
 			<Collapsible.Content>
 				<form
 					onsubmit={changePassword}
@@ -318,18 +324,23 @@
 		</Collapsible.Root>
 
 		<Collapsible.Root bind:open={exportOpen}>
-			<Collapsible.Trigger
-				class="group flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-			>
-				<ThemeIcon role="download" class="size-4 shrink-0 text-muted-foreground" />
-				<span class="min-w-0 flex-1">
-					<span class="block text-sm font-medium">{m.settings_export_data()}</span>
-				</span>
-				<ThemeIcon
-					role="chevron-down"
-					class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
-				/>
-			</Collapsible.Trigger>
+			<Tip label={m.tip_export_data_contents()} side="top">
+				{#snippet trigger(tipProps)}
+					<Collapsible.Trigger
+						{...tipProps}
+						class="group flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+					>
+						<ThemeIcon role="download" class="size-4 shrink-0 text-muted-foreground" />
+						<span class="min-w-0 flex-1">
+							<span class="block text-sm font-medium">{m.settings_export_data()}</span>
+						</span>
+						<ThemeIcon
+							role="chevron-down"
+							class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+						/>
+					</Collapsible.Trigger>
+				{/snippet}
+			</Tip>
 			<Collapsible.Content>
 				<form
 					onsubmit={exportData}

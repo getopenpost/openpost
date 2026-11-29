@@ -104,7 +104,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
   const newVideo = page.getByRole("dialog", { name: "New video" });
   await newVideo.getByRole("radio", { name: "OpenPost cloud" }).check();
   await newVideo.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(page.locator("[data-project-menu]")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-document-menu]")).toBeVisible({ timeout: 30_000 });
   const projectId = new URL(page.url()).pathname.split("/").at(-1)!;
 
   // The editor registers its relay session after it loads; no agent shows in the UI until it edits.
@@ -315,7 +315,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
     },
   });
   expect(preference.result.saved.revision).toBe(1);
-  await page.locator('[data-left-panel-tab="ai"]:visible').click();
+  await page.getByRole("banner").getByRole("button", { name: "Assistant", exact: true }).click();
   const chat = page.getByTestId("hosted-editor-chat-panel");
   await expect(chat).toBeVisible();
   await chat.getByRole("button", { name: "Preferences", exact: true }).click();
@@ -342,10 +342,7 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
     .getByRole("navigation", { name: "Editor panels", exact: true })
     .getByRole("button", { name: "Media", exact: true })
     .click();
-  await page
-    .getByRole("tablist", { name: "Assets", exact: true })
-    .getByRole("tab", { name: "Assistant", exact: true })
-    .click();
+  await page.getByRole("banner").getByRole("button", { name: "Assistant", exact: true }).click();
   const preferencesButton = chat.getByRole("button", {
     name: "Preferences",
     exact: true,
@@ -784,12 +781,12 @@ test("MCP edits the open Video Editor live with retry and stale revision protect
     },
   );
   await page.reload();
-  await expect(page.locator("[data-project-menu]")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-document-menu]")).toBeVisible({ timeout: 30_000 });
   await page
     .getByRole("navigation", { name: "Editor panels", exact: true })
     .getByRole("button", { name: "Media", exact: true })
     .click();
-  await page.locator('[data-left-panel-tab="ai"]:visible').click();
+  await page.getByRole("banner").getByRole("button", { name: "Assistant", exact: true }).click();
   await chat.getByRole("button", { name: "Preferences", exact: true }).click();
   await expect(memory.getByText("Use simple captions", { exact: true })).toBeVisible();
   let reconnected: { id: string } | undefined;
@@ -844,7 +841,7 @@ test("MCP drives editor commands in batches and moves one tab across projects", 
   const newVideo = page.getByRole("dialog", { name: "New video" });
   await newVideo.getByRole("radio", { name: "OpenPost cloud" }).check();
   await newVideo.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(page.locator("[data-project-menu]")).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("[data-document-menu]")).toBeVisible({ timeout: 30_000 });
   const projectId = new URL(page.url()).pathname.split("/").at(-1)!;
 
   let session: Record<string, any> | undefined;

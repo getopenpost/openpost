@@ -1,7 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { authenticatePage, registerUser, createWorkspace } from "./helpers";
+import {
+  authenticatePage,
+  createWorkspace,
+  editorDocumentMenu,
+  registerUser,
+  renameDocument,
+} from "./helpers";
 import { fileURLToPath } from "node:url";
 import { parseGIF } from "gifuct-js";
 
@@ -34,8 +40,8 @@ test.describe("image editor", () => {
     });
     expect(browserErrors.filter((message) => !message.includes("401 (Unauthorized)"))).toEqual([]);
 
-    const title = page.getByRole("textbox", { name: "Design title" });
-    await title.fill("Local launch design");
+    const title = editorDocumentMenu(page);
+    await renameDocument(page, "Local launch design");
     const saveIndicator = page.getByTestId("image-editor-save-indicator");
     await expect(saveIndicator).toBeVisible();
     await expect(saveIndicator).toHaveAttribute("data-state", "saved");
@@ -45,7 +51,7 @@ test.describe("image editor", () => {
     await expect(page.getByRole("application", { name: "Design canvas" })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(title).toHaveValue("Local launch design");
+    await expect(title).toContainText("Local launch design");
 
     await page.getByRole("button", { name: "Export" }).click();
     await expect(page.getByRole("heading", { name: "Export design" })).toBeVisible();
@@ -308,7 +314,7 @@ test.describe("image editor audit", () => {
         throw new DOMException("Storage full", "QuotaExceededError");
       };
     });
-    await page.getByRole("textbox", { name: "Design title" }).fill("Unsaved changes");
+    await renameDocument(page, "Unsaved changes");
     await expect(page.getByRole("banner").locator('[role="status"][data-state]')).toHaveAttribute(
       "aria-label",
       "Save unavailable for this test",
@@ -387,13 +393,9 @@ test.describe("image editor audit", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.getByRole("link", { name: /Restore this design/ }).click();
     await expect(page).toHaveURL(new RegExp(`/image-editor/${original.id}$`));
-    await expect(page.getByRole("textbox", { name: "Design title" })).toHaveValue(
-      "Restore this design",
-    );
+    await expect(editorDocumentMenu(page)).toContainText("Restore this design");
     await page.reload();
-    await expect(page.getByRole("textbox", { name: "Design title" })).toHaveValue(
-      "Restore this design",
-    );
+    await expect(editorDocumentMenu(page)).toContainText("Restore this design");
     const restored = await (
       await request.get(`/api/v1/image-editor/designs/${original.id}`, { headers })
     ).json();
@@ -497,9 +499,7 @@ test.describe("image editor concurrency", () => {
       await page.getByRole("button", { name: "New design", exact: true }).click();
       await expect(page.getByRole("application", { name: "Design canvas" })).toBeVisible();
       const sourceID = new URL(page.url()).pathname.split("/").at(-1)!;
-      const title = page.getByRole("textbox", { name: "Design title", exact: true });
-      await title.fill("Server baseline");
-      await title.press("Tab");
+      await renameDocument(page, "Server baseline");
       const readSource = async () => {
         const response = await request.get(`/api/v1/image-editor/designs/${sourceID}`, { headers });
         expect(response.ok()).toBeTruthy();
@@ -517,9 +517,7 @@ test.describe("image editor concurrency", () => {
       try {
         await authenticatePage(stale, auth.token);
         await stale.goto(`/image-editor/${sourceID}?workspace=${workspace.id}`);
-        await expect(stale.getByRole("textbox", { name: "Design title", exact: true })).toHaveValue(
-          "Server baseline",
-        );
+        await expect(editorDocumentMenu(stale)).toContainText("Server baseline");
         const sourceStrip = page.getByTestId("image-editor-page-strip");
         const staleStrip = stale.getByTestId("image-editor-page-strip");
         await sourceStrip.getByRole("button", { name: "Expand pages", exact: true }).click();
@@ -533,18 +531,17 @@ test.describe("image editor concurrency", () => {
           .toBe("Server updated page");
         await expect(staleStrip.getByRole("button", { name: /Page 1: Page 1,/ })).toBeVisible();
         const pendingTitle = "Pending local café title";
-        const staleTitle = stale.getByRole("textbox", { name: "Design title", exact: true });
-        await staleTitle.fill(pendingTitle);
-        await staleTitle.press("Tab");
+        const staleTitle = editorDocumentMenu(stale);
+        await renameDocument(stale, pendingTitle);
         const conflict = stale.getByRole("dialog", {
           name: "This design changed elsewhere",
           exact: true,
         });
         await expect(conflict).toBeVisible();
-        await expect(staleTitle).toHaveValue(pendingTitle);
+        await expect(staleTitle).toContainText(pendingTitle);
         await conflict.getByRole("button", { name: "Continue locally", exact: true }).click();
         await expect(conflict).toHaveCount(0);
-        await expect(staleTitle).toHaveValue(pendingTitle);
+        await expect(staleTitle).toContainText(pendingTitle);
         await expect(staleStrip.getByRole("button", { name: /Page 1: Page 1,/ })).toBeVisible();
         // Keep closing-menu teardown overlapping the resize, including on fast machines.
         const animationSession = await secondContext.newCDPSession(stale);
@@ -584,17 +581,17 @@ test.describe("image editor concurrency", () => {
         expect(original.document.title).toBe("Server baseline");
         expect(original.document.pages[0].name).toBe("Server updated page");
         if (recovery === "Reload server version") {
-          await expect(staleTitle).toHaveValue("Server baseline");
+          await expect(staleTitle).toContainText("Server baseline");
           await expect(
             staleStrip.getByRole("button", { name: /Server updated page/ }),
           ).toBeVisible();
         } else {
           await expect(stale).toHaveURL(new RegExp(`/image-editor/${savedCopy.id}`));
-          await expect(staleTitle).toHaveValue(pendingTitle);
+          await expect(staleTitle).toContainText(pendingTitle);
         }
         await stale.goto(`/image-editor/${savedCopy.id}?workspace=${workspace.id}`);
         await stale.reload();
-        await expect(staleTitle).toHaveValue(pendingTitle);
+        await expect(staleTitle).toContainText(pendingTitle);
         const expand = staleStrip.getByRole("button", { name: "Expand pages", exact: true });
         if (await expand.isVisible()) await expand.click();
         await expect(staleStrip.getByRole("button", { name: /Page 1: Page 1,/ })).toBeVisible();

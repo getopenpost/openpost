@@ -1,3 +1,18 @@
+<script lang="ts" module>
+	import { getContext, setContext } from 'svelte';
+
+	const EDITOR_MENUBAR = Symbol('editor-menubar');
+
+	interface EditorMenubarContext {
+		/** Closes whichever menu is open, as when an item replaces its own trigger. */
+		close: () => void;
+	}
+
+	export function getEditorMenubar(): EditorMenubarContext | undefined {
+		return getContext<EditorMenubarContext | undefined>(EDITOR_MENUBAR);
+	}
+</script>
+
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import * as Menubar from '$lib/components/ui/menubar';
@@ -12,13 +27,22 @@
 	let { ariaLabel, children, class: className }: Props = $props();
 
 	let root = $state<HTMLElement | null>(null);
+	let value = $state('');
 	let lastOpened = '';
 	let escaping = false;
 
+	setContext<EditorMenubarContext>(EDITOR_MENUBAR, {
+		close: () => {
+			value = '';
+			lastOpened = '';
+		}
+	});
+
 	// Pointer-opened menus never focus their trigger, so Escape would otherwise leave focus
-	// on the roving tab stop (File) or wherever it was before. Escape returns focus to the
+	// on the roving tab stop or wherever it was before. Escape returns focus to the
 	// trigger of the menu that was open, as native menubars do.
 	function handleValueChange(next: string): void {
+		value = next;
 		const closed = lastOpened;
 		lastOpened = next;
 		const returnFocus = escaping && !next && closed;
@@ -44,9 +68,10 @@
 <!-- Editor roots stay left-to-right (pixel geometry), so their menubar keys do too. -->
 <Menubar.Root
 	bind:ref={root}
+	{value}
 	dir="ltr"
 	onValueChange={handleValueChange}
-	class={cn('hidden h-8 gap-0 border-0 bg-transparent p-0 lg:flex', className)}
+	class={cn('flex h-8 min-w-0 gap-0 border-0 bg-transparent p-0', className)}
 	aria-label={ariaLabel}
 >
 	{@render children()}

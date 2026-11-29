@@ -182,3 +182,17 @@ export async function openComposerPlatformSettings(page: Page): Promise<void> {
     await toolbar.getByRole("button", { name: "Platform settings", exact: true }).click();
   }
 }
+
+/** The open design's or project's name: the first menu of the editor menubar. */
+export function editorDocumentMenu(page: Page): Locator {
+  return page.getByRole("banner").locator("[data-document-menu]");
+}
+
+/** Renames the open design or project the way a person does: double-click its name, type, Enter. */
+export async function renameDocument(page: Page, name: string): Promise<void> {
+  await editorDocumentMenu(page).dblclick();
+  const field = page.getByRole("banner").getByRole("textbox");
+  await field.fill(name);
+  await field.press("Enter");
+  await expect(editorDocumentMenu(page)).toContainText(name);
+}

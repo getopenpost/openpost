@@ -23,6 +23,7 @@
 	import { renderImageEditorPage } from '../static-renderer';
 	import { cropRasterResult } from '../raster-result';
 	import EditorMenubar from '$lib/components/editor-menubar.svelte';
+	import EditorTitleMenu from '$lib/components/editor-title-menu.svelte';
 	import EditorHeader from '$lib/components/editor-header.svelte';
 	import EditorTitleInput from '$lib/components/editor-title-input.svelte';
 	import EditorWorkspaceTabs from '$lib/components/editor-workspace-tabs.svelte';
@@ -394,6 +395,7 @@
 	}
 	let activeEditorWorkspace = $state<'edit' | 'color'>('edit');
 	const desktopViewport = new MediaQuery('(min-width: 1024px)');
+	let titleRenaming = $state(false);
 	const shortViewport = new MediaQuery('(max-width: 1023px) and (max-height: 520px)');
 	const compactPages = $derived(activeEditorWorkspace === 'color' && shortViewport.current);
 	const pagesExpanded = $derived(editor.pagesExpanded && !compactPages);
@@ -2608,188 +2610,197 @@
 			>
 				<ThemeIcon role="chevron-left" class="size-5" />
 			</Button>
-			<EditorTitleInput
-				value={editor.document?.title ?? ''}
-				class="hidden h-8 w-full max-w-48 min-w-0 text-sm md:block"
-				ariaLabel={m.image_editor_design_title()}
-				disabled={!editor.canEdit}
-				onchange={(value) =>
-					editor.mutate('Rename design', (document) => (document.title = value), 'document-title')}
-			/>
-			<EditorMenubar class="hidden min-w-0 shrink-0 lg:flex" ariaLabel={m.image_editor_menus()}>
-				<Menubar.Menu value="file">
-					<Menubar.Trigger>{m.image_editor_file()}</Menubar.Trigger>
-					<Menubar.Content class="min-w-48 data-[state=closed]:hidden">
-						{#each imageEditorCommandsForCategory('file').filter(commandVisible) as command (command.id)}
-							{#if command.separatorBefore}<Menubar.Separator />{/if}
-							<Menubar.Item
-								onSelect={() => executeEditorCommand(command.id)}
-								disabled={!commandEnabled(command.id)}
-								title={commandDisabledReason(command.id) || undefined}
-							>
-								{#if command.id === 'save'}<ThemeIcon role="save" />{/if}
-								{#if command.id === 'export_design'}<ThemeIcon role="download" />{/if}
-								{commandMenuLabel(command.id)}
-								{#if commandShortcut(command.id)}
-									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
-								{/if}
-							</Menubar.Item>
-						{/each}
-					</Menubar.Content>
-				</Menubar.Menu>
-				<Menubar.Menu value="edit">
-					<Menubar.Trigger>{m.image_editor_edit()}</Menubar.Trigger>
-					<Menubar.Content class="min-w-44">
-						{#each imageEditorCommandsForCategory('edit') as command (command.id)}
-							{#if command.separatorBefore}<Menubar.Separator />{/if}
-							<Menubar.Item
-								onSelect={() => executeEditorCommand(command.id)}
-								disabled={!commandEnabled(command.id)}
-								title={commandDisabledReason(command.id) || undefined}
-							>
-								{commandMenuLabel(command.id)}
+			<EditorMenubar class="hidden md:flex" ariaLabel={m.image_editor_menus()}>
+				<EditorTitleMenu
+					name={editor.document?.title || m.image_editor_untitled_design()}
+					menuLabel={m.image_editor_design_menu()}
+					nameLabel={m.image_editor_design_title()}
+					canRename={editor.canEdit}
+					bind:renaming={titleRenaming}
+					onrename={(value) =>
+						editor.mutate(
+							'Rename design',
+							(document) => (document.title = value),
+							'document-title'
+						)}
+					class="max-w-40 xl:max-w-56"
+					contentClass="data-[state=closed]:hidden"
+				>
+					<Menubar.Item disabled={!editor.canEdit} onSelect={() => (titleRenaming = true)}>
+						{m.common_rename()}
+					</Menubar.Item>
+					<Menubar.Separator />
+					{#each imageEditorCommandsForCategory('file').filter(commandVisible) as command (command.id)}
+						{#if command.separatorBefore}<Menubar.Separator />{/if}
+						<Menubar.Item
+							onSelect={() => executeEditorCommand(command.id)}
+							disabled={!commandEnabled(command.id)}
+							title={commandDisabledReason(command.id) || undefined}
+						>
+							{#if command.id === 'save'}<ThemeIcon role="save" />{/if}
+							{#if command.id === 'export_design'}<ThemeIcon role="download" />{/if}
+							{commandMenuLabel(command.id)}
+							{#if commandShortcut(command.id)}
 								<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
-							</Menubar.Item>
-						{/each}
-					</Menubar.Content>
-				</Menubar.Menu>
-				<Menubar.Menu value="layer">
-					<Menubar.Trigger>{m.image_editor_layer()}</Menubar.Trigger>
-					<Menubar.Content class="min-w-48">
-						{#each imageEditorCommandsForCategory('layer') as command (command.id)}
-							{#if command.separatorBefore}<Menubar.Separator />{/if}
-							{#if command.id === 'fill_page'}
-								<Menubar.Sub>
-									<Menubar.SubTrigger disabled={!editor.canEdit || !editor.selectedLayers.length}
-										>{m.image_editor_align()}</Menubar.SubTrigger
-									>
-									<Menubar.SubContent class="min-w-44">
-										{#each layerAlignActions as action (action.id)}
-											{#if action.separatorBefore}<Menubar.Separator />{/if}
-											<Menubar.Item
-												disabled={!layerAlignEnabled(action)}
-												onSelect={() => runLayerAlignAction(action)}
-											>
-												<ProtectedIcon icon={action.icon} />{action.label()}
-											</Menubar.Item>
-										{/each}
-									</Menubar.SubContent>
-								</Menubar.Sub>
 							{/if}
-							<Menubar.Item
-								onSelect={() => executeEditorCommand(command.id)}
-								disabled={!commandEnabled(command.id)}
-								title={commandDisabledReason(command.id) || undefined}
-							>
-								{commandMenuLabel(command.id)}
-								<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
-							</Menubar.Item>
-						{/each}
-					</Menubar.Content>
-				</Menubar.Menu>
-				<Menubar.Menu value="select">
-					<Menubar.Trigger>{m.image_editor_select()}</Menubar.Trigger>
-					<Menubar.Content class="min-w-48">
-						{#each imageEditorCommandsForCategory('select') as command (command.id)}
-							{#if command.separatorBefore}<Menubar.Separator />{/if}
-							<Menubar.Item
-								onSelect={() => executeEditorCommand(command.id)}
-								disabled={!commandEnabled(command.id)}
-								title={commandDisabledReason(command.id) || undefined}
-							>
-								{commandLabel(command.id)}
-								<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
-							</Menubar.Item>
-						{/each}
-					</Menubar.Content>
-				</Menubar.Menu>
-				<Menubar.Menu value="tools">
-					<Menubar.Trigger>{m.image_editor_tools_menu()}</Menubar.Trigger>
-					<Menubar.Content class="min-w-52">
-						{#each imageEditorCommandsForCategory('tools') as command (command.id)}
-							<Menubar.Item
-								onSelect={() => executeEditorCommand(command.id)}
-								disabled={!commandEnabled(command.id)}
-								title={commandDisabledReason(command.id) || undefined}
-							>
-								{commandLabel(command.id)}
-								<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
-							</Menubar.Item>
-						{/each}
-					</Menubar.Content>
-				</Menubar.Menu>
-				<Menubar.Menu value="view">
-					<Menubar.Trigger>{m.image_editor_view()}</Menubar.Trigger>
-					<Menubar.Content class="min-w-48">
-						{#each imageEditorCommandsForCategory('view').filter((command) => (command.menuOrder ?? 0) <= 60) as command (command.id)}
-							{#if command.separatorBefore}<Menubar.Separator />{/if}
-							<Menubar.CheckboxItem
-								checked={commandChecked(command.id)}
-								onCheckedChange={(checked) => setCommandChecked(command.id, checked)}
-							>
-								{commandLabel(command.id)}
-								{#if command.id === 'toggle_snapping'}
-									<Menubar.Shortcut>{shortcutModifier} drag</Menubar.Shortcut>
-								{/if}
-							</Menubar.CheckboxItem>
-						{/each}
-						<Menubar.Sub>
-							<Menubar.SubTrigger>{m.image_editor_grid_spacing()}</Menubar.SubTrigger>
-							<Menubar.SubContent>
-								{#each [10, 25, 50, 100, 200] as size (size)}
-									<Menubar.Item
-										onclick={() => {
-											editor.gridSize = size;
-											storeViewPreferences();
-										}}
-									>
-										{size} px{editor.gridSize === size ? ' ✓' : ''}
-									</Menubar.Item>
-								{/each}
-							</Menubar.SubContent>
-						</Menubar.Sub>
-						{#each imageEditorCommandsForCategory('view').filter((command) => (command.menuOrder ?? 0) > 60) as command (command.id)}
-							{#if command.separatorBefore}<Menubar.Separator />{/if}
-							{#if command.id === 'focus_canvas'}
-								<Menubar.CheckboxItem
-									checked={commandChecked(command.id)}
-									onCheckedChange={(checked) => setCommandChecked(command.id, checked)}
+						</Menubar.Item>
+					{/each}
+				</EditorTitleMenu>
+				{#if desktopViewport.current}
+					<Menubar.Menu value="edit">
+						<Menubar.Trigger>{m.image_editor_edit()}</Menubar.Trigger>
+						<Menubar.Content class="min-w-44">
+							{#each imageEditorCommandsForCategory('edit') as command (command.id)}
+								{#if command.separatorBefore}<Menubar.Separator />{/if}
+								<Menubar.Item
+									onSelect={() => executeEditorCommand(command.id)}
+									disabled={!commandEnabled(command.id)}
+									title={commandDisabledReason(command.id) || undefined}
 								>
-									{commandLabel(command.id)}
+									{commandMenuLabel(command.id)}
 									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
-								</Menubar.CheckboxItem>
-							{:else}
+								</Menubar.Item>
+							{/each}
+						</Menubar.Content>
+					</Menubar.Menu>
+					<Menubar.Menu value="layer">
+						<Menubar.Trigger>{m.image_editor_layer()}</Menubar.Trigger>
+						<Menubar.Content class="min-w-48">
+							{#each imageEditorCommandsForCategory('layer') as command (command.id)}
+								{#if command.separatorBefore}<Menubar.Separator />{/if}
+								{#if command.id === 'fill_page'}
+									<Menubar.Sub>
+										<Menubar.SubTrigger disabled={!editor.canEdit || !editor.selectedLayers.length}
+											>{m.image_editor_align()}</Menubar.SubTrigger
+										>
+										<Menubar.SubContent class="min-w-44">
+											{#each layerAlignActions as action (action.id)}
+												{#if action.separatorBefore}<Menubar.Separator />{/if}
+												<Menubar.Item
+													disabled={!layerAlignEnabled(action)}
+													onSelect={() => runLayerAlignAction(action)}
+												>
+													<ProtectedIcon icon={action.icon} />{action.label()}
+												</Menubar.Item>
+											{/each}
+										</Menubar.SubContent>
+									</Menubar.Sub>
+								{/if}
+								<Menubar.Item
+									onSelect={() => executeEditorCommand(command.id)}
+									disabled={!commandEnabled(command.id)}
+									title={commandDisabledReason(command.id) || undefined}
+								>
+									{commandMenuLabel(command.id)}
+									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
+								</Menubar.Item>
+							{/each}
+						</Menubar.Content>
+					</Menubar.Menu>
+					<Menubar.Menu value="select">
+						<Menubar.Trigger>{m.image_editor_select()}</Menubar.Trigger>
+						<Menubar.Content class="min-w-48">
+							{#each imageEditorCommandsForCategory('select') as command (command.id)}
+								{#if command.separatorBefore}<Menubar.Separator />{/if}
 								<Menubar.Item
 									onSelect={() => executeEditorCommand(command.id)}
 									disabled={!commandEnabled(command.id)}
 									title={commandDisabledReason(command.id) || undefined}
 								>
 									{commandLabel(command.id)}
-									{#if commandShortcut(command.id)}
-										<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
+									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
+								</Menubar.Item>
+							{/each}
+						</Menubar.Content>
+					</Menubar.Menu>
+					<Menubar.Menu value="tools">
+						<Menubar.Trigger>{m.image_editor_tools_menu()}</Menubar.Trigger>
+						<Menubar.Content class="min-w-52">
+							{#each imageEditorCommandsForCategory('tools') as command (command.id)}
+								<Menubar.Item
+									onSelect={() => executeEditorCommand(command.id)}
+									disabled={!commandEnabled(command.id)}
+									title={commandDisabledReason(command.id) || undefined}
+								>
+									{commandLabel(command.id)}
+									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
+								</Menubar.Item>
+							{/each}
+						</Menubar.Content>
+					</Menubar.Menu>
+					<Menubar.Menu value="view">
+						<Menubar.Trigger>{m.image_editor_view()}</Menubar.Trigger>
+						<Menubar.Content class="min-w-48">
+							{#each imageEditorCommandsForCategory('view').filter((command) => (command.menuOrder ?? 0) <= 60) as command (command.id)}
+								{#if command.separatorBefore}<Menubar.Separator />{/if}
+								<Menubar.CheckboxItem
+									checked={commandChecked(command.id)}
+									onCheckedChange={(checked) => setCommandChecked(command.id, checked)}
+								>
+									{commandLabel(command.id)}
+									{#if command.id === 'toggle_snapping'}
+										<Menubar.Shortcut>{shortcutModifier} drag</Menubar.Shortcut>
 									{/if}
+								</Menubar.CheckboxItem>
+							{/each}
+							<Menubar.Sub>
+								<Menubar.SubTrigger>{m.image_editor_grid_spacing()}</Menubar.SubTrigger>
+								<Menubar.SubContent>
+									{#each [10, 25, 50, 100, 200] as size (size)}
+										<Menubar.Item
+											onclick={() => {
+												editor.gridSize = size;
+												storeViewPreferences();
+											}}
+										>
+											{size} px{editor.gridSize === size ? ' ✓' : ''}
+										</Menubar.Item>
+									{/each}
+								</Menubar.SubContent>
+							</Menubar.Sub>
+							{#each imageEditorCommandsForCategory('view').filter((command) => (command.menuOrder ?? 0) > 60) as command (command.id)}
+								{#if command.separatorBefore}<Menubar.Separator />{/if}
+								{#if command.id === 'focus_canvas'}
+									<Menubar.CheckboxItem
+										checked={commandChecked(command.id)}
+										onCheckedChange={(checked) => setCommandChecked(command.id, checked)}
+									>
+										{commandLabel(command.id)}
+										<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
+									</Menubar.CheckboxItem>
+								{:else}
+									<Menubar.Item
+										onSelect={() => executeEditorCommand(command.id)}
+										disabled={!commandEnabled(command.id)}
+										title={commandDisabledReason(command.id) || undefined}
+									>
+										{commandLabel(command.id)}
+										{#if commandShortcut(command.id)}
+											<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
+										{/if}
+									</Menubar.Item>
+								{/if}
+							{/each}
+						</Menubar.Content>
+					</Menubar.Menu>
+					<Menubar.Menu value="help">
+						<Menubar.Trigger>{m.image_editor_help()}</Menubar.Trigger>
+						<Menubar.Content class="min-w-48">
+							{#each imageEditorCommandsForCategory('help') as command (command.id)}
+								<Menubar.Item onSelect={() => executeEditorCommand(command.id)}>
+									<ThemeIcon role="help" />
+									{commandLabel(command.id)}
+								</Menubar.Item>
+							{/each}
+							{#if !guestMode}
+								<Menubar.Item onSelect={() => ui.openFeedback()}>
+									<ThemeIcon role="feedback" />
+									{m.feedback_open()}
 								</Menubar.Item>
 							{/if}
-						{/each}
-					</Menubar.Content>
-				</Menubar.Menu>
-				<Menubar.Menu value="help">
-					<Menubar.Trigger>{m.image_editor_help()}</Menubar.Trigger>
-					<Menubar.Content class="min-w-48">
-						{#each imageEditorCommandsForCategory('help') as command (command.id)}
-							<Menubar.Item onSelect={() => executeEditorCommand(command.id)}>
-								<ThemeIcon role="help" />
-								{commandLabel(command.id)}
-							</Menubar.Item>
-						{/each}
-						{#if !guestMode}
-							<Menubar.Item onSelect={() => ui.openFeedback()}>
-								<ThemeIcon role="feedback" />
-								{m.feedback_open()}
-							</Menubar.Item>
-						{/if}
-					</Menubar.Content>
-				</Menubar.Menu>
+						</Menubar.Content>
+					</Menubar.Menu>
+				{/if}
 			</EditorMenubar>
 		{/snippet}
 		{#snippet workspaces()}
@@ -2847,20 +2858,24 @@
 						{...props}
 						variant="ghost"
 						size="icon-sm"
-						class="relative size-8 shrink-0 [@media(pointer:coarse)]:size-11"
+						class="relative size-8 shrink-0 rounded-full text-muted-foreground [@media(pointer:coarse)]:size-11"
 						aria-label={editor.saveMessage || saveStateIconLabel()}
 						data-testid="image-editor-save-indicator"
 						data-state={editor.saveState}
 						role="status"
 					>
+						<!-- The same glyphs as the Video Editor's status chip. -->
 						{#if editor.saveState === 'saving'}
-							<ThemeIcon role="refresh" class="motion-safe:animate-spin" />
-						{:else if editor.saveState === 'saved'}
-							<ThemeIcon role="check" class="text-success-foreground" />
+							<ProtectedIcon
+								icon="loading"
+								class="size-3.5 animate-spin motion-reduce:animate-none"
+							/>
+						{:else if editor.saveState === 'saved' || editor.saveState === 'local'}
+							<ProtectedIcon icon="success" class="size-3.5" />
 						{:else if editor.saveState === 'error' || editor.saveState === 'conflict'}
-							<ThemeIcon role="save" class="text-destructive" />
+							<ProtectedIcon icon="error" class="size-3.5 text-destructive" />
 						{:else}
-							<ThemeIcon role="save" class="text-warning-foreground" />
+							<span class="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true"></span>
 						{/if}
 					</Button>
 				{/snippet}

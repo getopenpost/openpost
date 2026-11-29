@@ -3,7 +3,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { authenticatePage, createWorkspace, registerUser } from "../app/helpers";
+import { authenticatePage, createWorkspace, registerUser, renameDocument } from "../app/helpers";
 
 const captureEnabled = process.env.OPENPOST_UPDATE_PRODUCT_SCREENSHOTS === "1";
 const screenshotDirectory =
@@ -420,7 +420,7 @@ test.describe("product screenshot capture", () => {
       await expect(page).toHaveURL(/\/image-editor\/[0-9a-f-]+$/u);
       const imageEditorStage = page.getByTestId("image-editor-stage");
       await expect(imageEditorStage).toBeVisible();
-      await page.getByRole("textbox", { name: "Design title" }).fill("X Banner");
+      await renameDocument(page, "X Banner");
       const imageProperties = page.locator(".image-editor-inspector");
       await imageProperties.getByRole("button", { name: "Image", exact: true }).click();
       await page.getByRole("button", { name: /lisbon-tram\.png/u }).click();
@@ -585,8 +585,10 @@ test.describe("product screenshot capture", () => {
       );
 
       const openEditorPage = async (name: "Color page" | "Motion page") => {
-        await page.locator("[data-project-menu]").click();
-        await page.getByRole("menuitemcheckbox", { name, exact: true }).click();
+        await page
+          .getByRole("tablist", { name: "Editor workspaces", exact: true })
+          .getByRole("tab", { name: name.replace(" page", ""), exact: true })
+          .click();
       };
       const assetTabs = page.getByRole("tablist", { name: "Assets", exact: true });
 

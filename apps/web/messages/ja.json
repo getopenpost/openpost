@@ -6443,7 +6443,7 @@
 	"video_editor_transcribe_language": "言語",
 	"video_editor_transcribe_quality": "モデルの品質",
 	"video_editor_transcribe_model_parakeet": "Parakeet（高速）",
-	"video_editor_transcribe_model_parakeet_description": "25 の欧州言語で最速。WebGPU が必要です。",
+	"video_editor_transcribe_model_parakeet_description": "ヨーロッパの 25 言語で最速です。GPU アクセラレーションが必要です。",
 	"video_editor_transcribe_model_whisper_base": "Whisper Base",
 	"video_editor_transcribe_model_whisper_base_description": "速度と言語対応範囲のバランスが良いモデルです。",
 	"video_editor_transcribe_model_whisper_small": "Whisper Small",
@@ -6539,7 +6539,7 @@
 	"video_editor_local_music_checking": "このブラウザを確認しています…",
 	"video_editor_local_music_desktop_required": "音楽生成には最新版のデスクトップ Chrome または Edge が必要です。",
 	"video_editor_local_music_secure_context": "音楽生成には HTTPS または localhost が必要です。",
-	"video_editor_local_music_webgpu_required": "音楽生成には WebGPU とハードウェアアクセラレーションが必要です。",
+	"video_editor_local_music_webgpu_required": "音楽の生成には、Chrome や Edge など GPU アクセラレーションが有効なブラウザが必要です。",
 	"video_editor_local_music_generate": "音楽を生成",
 	"video_editor_local_music_cancel": "生成をキャンセル",
 	"video_editor_local_music_empty": "生成した楽曲がここに表示され、確認できます。",
@@ -10089,5 +10089,6 @@
 	"video_editor_motion_retime_no_change": "変更はありません。この長さではキーフレームが同じフレームに重なります。",
 	"video_editor_scope_waiting": "まだ測定するフレームがありません。プレビューにこのクリップが表示されるとスコープが更新されます。",
 	"video_editor_scope_select_clip": "スコープを表示するクリップを選択してください。",
-	"video_editor_color_clip_tile_hint": "{name}。Shift キーを押しながらクリックで連続したクリップを選択、Cmd または Ctrl キーで 1 つ追加・解除します。"
+	"video_editor_color_clip_tile_hint": "{name}。Shift キーを押しながらクリックで連続したクリップを選択、Cmd または Ctrl キーで 1 つ追加・解除します。",
+	"video_editor_speech_remove_action_seconds": "{action}（{duration} 秒）"
 }

@@ -6541,7 +6541,7 @@
 	"video_editor_transcribe_language": "Язык",
 	"video_editor_transcribe_quality": "Качество модели",
 	"video_editor_transcribe_model_parakeet": "Parakeet (быстро)",
-	"video_editor_transcribe_model_parakeet_description": "Самый быстрый вариант для 25 европейских языков. Требуется WebGPU.",
+	"video_editor_transcribe_model_parakeet_description": "Самая быстрая для 25 европейских языков. Нужно ускорение GPU.",
 	"video_editor_transcribe_model_whisper_base": "Whisper Base",
 	"video_editor_transcribe_model_whisper_base_description": "Хорошая скорость и поддержка многих языков.",
 	"video_editor_transcribe_model_whisper_small": "Whisper Small",
@@ -6637,7 +6637,7 @@
 	"video_editor_local_music_checking": "Проверка браузера…",
 	"video_editor_local_music_desktop_required": "Для создания музыки нужен актуальный Chrome или Edge на компьютере.",
 	"video_editor_local_music_secure_context": "Для создания музыки нужен HTTPS или localhost.",
-	"video_editor_local_music_webgpu_required": "Для создания музыки нужны WebGPU и аппаратное ускорение.",
+	"video_editor_local_music_webgpu_required": "Для музыки нужен браузер с включённым аппаратным ускорением GPU, например Chrome или Edge.",
 	"video_editor_local_music_generate": "Создать музыку",
 	"video_editor_local_music_cancel": "Отменить создание",
 	"video_editor_local_music_empty": "Созданные дорожки появятся здесь для проверки.",
@@ -10089,5 +10089,6 @@
 	"video_editor_motion_retime_no_change": "Ничего не изменилось: при такой длительности ключи окажутся на одном кадре.",
 	"video_editor_scope_waiting": "Пока нечего измерять. Индикаторы обновятся, когда в предпросмотре появится этот клип.",
 	"video_editor_scope_select_clip": "Выберите клип, чтобы увидеть его индикаторы.",
-	"video_editor_color_clip_tile_hint": "{name}. Shift-щелчок выделяет ряд клипов, Cmd- или Ctrl-щелчок добавляет или убирает один."
+	"video_editor_color_clip_tile_hint": "{name}. Shift-щелчок выделяет ряд клипов, Cmd- или Ctrl-щелчок добавляет или убирает один.",
+	"video_editor_speech_remove_action_seconds": "{action} ({duration} с)"
 }

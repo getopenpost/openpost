@@ -790,20 +790,29 @@
 		return TRACK_HEADER_WIDTH + frameToPx(frame);
 	}
 
-	function rulerTicks(): number[] {
-		// Aim for one label every ~80px.
+	// Aim for one label every ~80px.
+	const rulerStep = $derived.by(() => {
 		const framesPerTickOptions = [1, 5, 10, 30, 60, 150, 300, 600, 1800, 3600];
 		const target = Math.ceil(80 / pxPerFrame);
-		const step = framesPerTickOptions.find((option) => option >= target) ?? 3600;
+		return framesPerTickOptions.find((option) => option >= target) ?? 3600;
+	});
+
+	function rulerTicks(): number[] {
+		const step = rulerStep;
 		const ticks: number[] = [];
 		for (let f = 0; f <= (timelineWidth - TRACK_HEADER_WIDTH) / pxPerFrame; f += step)
 			ticks.push(f);
 		return ticks;
 	}
 
+	/** m:ss, plus the frame (m:ss:ff) when ticks fall between whole seconds. */
 	function tickLabel(frame: number): string {
-		const total = frame / fps;
-		return `${Math.floor(total / 60)}:${String(Math.floor(total % 60)).padStart(2, '0')}`;
+		const wholeFps = Math.max(1, Math.round(fps));
+		const seconds = Math.floor(frame / wholeFps);
+		const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+		return rulerStep % wholeFps === 0
+			? clock
+			: `${clock}:${String(frame % wholeFps).padStart(2, '0')}`;
 	}
 
 	interface ClipPalette {

@@ -6443,7 +6443,7 @@
 	"video_editor_transcribe_language": "Dil",
 	"video_editor_transcribe_quality": "Model kalitesi",
 	"video_editor_transcribe_model_parakeet": "Parakeet (hızlı)",
-	"video_editor_transcribe_model_parakeet_description": "25 Avrupa dili için en hızlısı. WebGPU gerekir.",
+	"video_editor_transcribe_model_parakeet_description": "25 Avrupa dili için en hızlısı. GPU hızlandırması gerekir.",
 	"video_editor_transcribe_model_whisper_base": "Whisper Base",
 	"video_editor_transcribe_model_whisper_base_description": "İyi hız ve geniş dil desteği.",
 	"video_editor_transcribe_model_whisper_small": "Whisper Small",
@@ -6539,7 +6539,7 @@
 	"video_editor_local_music_checking": "Bu tarayıcı denetleniyor…",
 	"video_editor_local_music_desktop_required": "Müzik üretimi güncel masaüstü Chrome veya Edge gerektirir.",
 	"video_editor_local_music_secure_context": "Müzik üretimi HTTPS veya localhost gerektirir.",
-	"video_editor_local_music_webgpu_required": "Müzik üretimi WebGPU ve donanım hızlandırma gerektirir.",
+	"video_editor_local_music_webgpu_required": "Müzik için Chrome veya Edge gibi GPU hızlandırması açık bir tarayıcı gerekir.",
 	"video_editor_local_music_generate": "Müzik üret",
 	"video_editor_local_music_cancel": "Üretimi iptal et",
 	"video_editor_local_music_empty": "Üretilen parçalar inceleme için burada görünür.",
@@ -10089,5 +10089,6 @@
 	"video_editor_motion_retime_no_change": "Hiçbir şey değişmedi. Bu sürede anahtar kareler aynı kareye düşer.",
 	"video_editor_scope_waiting": "Henüz ölçülecek kare yok. Önizleme bu klibi gösterdiğinde skoplar güncellenir.",
 	"video_editor_scope_select_clip": "Skoplarını görmek için bir klip seçin.",
-	"video_editor_color_clip_tile_hint": "{name}. Shift ile tıklama bir dizi klip seçer; Cmd veya Ctrl ile tıklama bir klip ekler ya da çıkarır."
+	"video_editor_color_clip_tile_hint": "{name}. Shift ile tıklama bir dizi klip seçer; Cmd veya Ctrl ile tıklama bir klip ekler ya da çıkarır.",
+	"video_editor_speech_remove_action_seconds": "{action} ({duration} sn)"
 }

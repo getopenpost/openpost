@@ -3,7 +3,26 @@ import { m } from '$lib/paraglide/messages';
 import type { CompositionControlProperty } from '$lib/video-editor/project/types';
 import type { CompositionControlCandidate } from '$lib/video-editor/sequences/composition-controls';
 
-export function templateFieldPropertyLabel(property: CompositionControlProperty): string {
+/** The name of one line of a multi-line text template, as the Text section's Line switch shows. */
+export function textLineLabel(index: number, count: number): string {
+	if (count >= 3) {
+		if (index === 0) return m.video_editor_text_span_eyebrow();
+		if (index === 1) return m.video_editor_text_span_title();
+		return m.video_editor_text_span_subtitle();
+	}
+	return index === 0 ? m.video_editor_text_span_title() : m.video_editor_text_span_subtitle();
+}
+
+export function templateFieldPropertyLabel(
+	property: CompositionControlProperty,
+	line?: { index: number; count: number }
+): string {
+	if (line) {
+		const name = textLineLabel(line.index, line.count);
+		return property === 'text.color'
+			? m.video_editor_template_field_line_color({ line: name })
+			: name;
+	}
 	switch (property) {
 		case 'text.text':
 			return m.video_editor_template_field_text();
@@ -16,9 +35,23 @@ export function templateFieldPropertyLabel(property: CompositionControlProperty)
 	}
 }
 
-/** A new field is named after its layer, plus the property for colors ("Card fill color"). */
+function candidateLine(candidate: CompositionControlCandidate) {
+	return candidate.spanIndex === undefined
+		? undefined
+		: { index: candidate.spanIndex, count: candidate.spanCount ?? candidate.spanIndex + 1 };
+}
+
+/** The menu label for a candidate: "Title", "Subtitle color", "Fill color". */
+export function templateFieldCandidateLabel(candidate: CompositionControlCandidate): string {
+	return templateFieldPropertyLabel(candidate.property, candidateLine(candidate));
+}
+
+/**
+ * A new field is named after its layer, plus the line or property ("Lower Third subtitle",
+ * "Card fill color"). Plain text keeps the layer name.
+ */
 export function defaultTemplateFieldName(candidate: CompositionControlCandidate): string {
-	return candidate.property === 'text.text'
-		? candidate.targetLabel
-		: `${candidate.targetLabel} ${templateFieldPropertyLabel(candidate.property).toLocaleLowerCase()}`;
+	if (candidate.property === 'text.text' && candidate.spanIndex === undefined)
+		return candidate.targetLabel;
+	return `${candidate.targetLabel} ${templateFieldCandidateLabel(candidate).toLocaleLowerCase()}`;
 }

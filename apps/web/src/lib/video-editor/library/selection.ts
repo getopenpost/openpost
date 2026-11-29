@@ -3,6 +3,7 @@ import { trackRangeIsOpen } from '../timeline/track-occupancy';
 import { effectiveMediaTracks } from '../timeline/utils/track-groups';
 import { detachedTransformParentBinding } from '../timeline/actions/transform-parenting';
 import { getCompositionControlCandidates } from '../sequences/composition-controls';
+import { defaultTemplateFieldName } from '../components/inspector/template-field-labels';
 import { COMPOSITION_CONTROLS_VERSION } from '../project/types';
 import { loadProjectFontAssets } from '../typography/project-font-assets';
 import { editorSession } from '../editor.svelte';
@@ -263,10 +264,10 @@ export async function insertLibrarySelection(
 								timeline.items.find((item) => item.id === candidate.targetItemId)?.timer
 							)
 					)
-					.map((candidate) => ({
+					.map(({ spanCount: _spanCount, ...candidate }) => ({
 						...candidate,
 						id: crypto.randomUUID(),
-						name: candidate.targetLabel
+						name: defaultTemplateFieldName({ ...candidate, spanCount: _spanCount })
 					}))
 			}
 		});

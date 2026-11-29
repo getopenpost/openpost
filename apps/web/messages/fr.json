@@ -6751,8 +6751,8 @@
 	"video_editor_motion_parent_failed": "Cette couche ne peut pas utiliser ce parent de transformation.",
 	"video_editor_motion_overrides_hint": "Les modifications ne s’appliquent qu’à cette instance. Le point orange signale une valeur différente de celle de la séquence imbriquée.",
 	"video_editor_template_fields": "Champs de modèle",
-	"video_editor_template_fields_hint": "Champs que chaque instance de cette séquence peut modifier, comme un nom ou une couleur de marque. Ajoutez-en un depuis le menu ⋯ d’un calque de texte ou de forme.",
-	"video_editor_template_fields_empty": "Aucun champ de modèle pour l’instant. Sélectionnez un calque de texte ou de forme, puis choisissez ⋯ > Champ de modèle.",
+	"video_editor_template_fields_hint": "Champs que chaque instance de cette séquence peut modifier, comme un nom ou une couleur de marque. Activez Champ de modèle sous le texte d’un calque ou utilisez son menu ⋯.",
+	"video_editor_template_fields_empty": "Aucun champ de modèle pour l’instant. Sélectionnez un calque de texte et activez Champ de modèle, ou utilisez le menu ⋯ d’un calque.",
 	"video_editor_template_fields_overridden": "{count} modifiés",
 	"video_editor_template_field_menu": "Champ de modèle",
 	"video_editor_template_field_text": "Texte",
@@ -10076,5 +10076,13 @@
 	"editor_agent_open_generate": "Ouvrir Générer",
 	"video_editor_settings_models": "Modèles",
 	"video_editor_manage_models": "Gérer les modèles",
-	"video_editor_transcribe_finishing": "Finalisation de la transcription…"
+	"video_editor_transcribe_finishing": "Finalisation de la transcription…",
+	"video_editor_template_fields_hint_nested": "Ouvrez une séquence imbriquée pour publier des champs de modèle.",
+	"video_editor_template_field_add": "Faire un champ de modèle",
+	"video_editor_template_field_unpublish": "Retirer le champ de modèle",
+	"video_editor_template_field_unavailable": "Ce calque n’a aucune propriété pouvant devenir un champ de modèle.",
+	"video_editor_template_field_line_color": "Couleur : {line}",
+	"video_editor_template_field_reason_gradient": "Les champs de modèle nécessitent un remplissage uni ou un contour.",
+	"video_editor_template_field_reason_layer": "Seuls les calques de texte et de forme ont des champs de modèle.",
+	"video_editor_template_field_switch_hint": "Chaque copie placée de cette séquence peut modifier ce texte."
 }

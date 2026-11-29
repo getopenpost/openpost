@@ -16,13 +16,35 @@ export interface CompositionControlCandidate {
 	property: CompositionControlProperty;
 	kind: CompositionControlKind;
 	defaultValue: string;
+	/** The template line this field edits, for multi-line text. */
+	spanIndex?: number;
+	/** How many lines the text has, so labels can say Title or Subtitle. */
+	spanCount?: number;
+}
+
+/** One key per field target: a layer property, or one line of a text template. */
+export function compositionControlKey(
+	control: Pick<CompositionControlCandidate, 'targetItemId' | 'property' | 'spanIndex'>
+): string {
+	return `${control.targetItemId}:${control.property}:${control.spanIndex ?? ''}`;
 }
 
 function storedItems(items: readonly TimelineItem[]): TimelineItem[] {
 	return Array.isArray(items) ? items : Array.from(items);
 }
 
-function readControlValue(item: TimelineItem, property: CompositionControlProperty): string | null {
+function readControlValue(
+	item: TimelineItem,
+	property: CompositionControlProperty,
+	spanIndex?: number
+): string | null {
+	if (spanIndex !== undefined) {
+		const span = item.type === 'text' ? item.textSpans?.[spanIndex] : undefined;
+		if (!span) return null;
+		if (property === 'text.text') return span.text;
+		if (property === 'text.color') return span.color ?? item.color ?? '#ffffff';
+		return null;
+	}
 	switch (property) {
 		case 'text.text':
 			return item.type === 'text' && !item.textSpans?.length ? (item.text ?? '') : null;
@@ -39,42 +61,96 @@ function readControlValue(item: TimelineItem, property: CompositionControlProper
 
 export function getCompositionControlSourceValue(
 	items: readonly TimelineItem[],
-	control: Pick<CompositionControlDefinition, 'targetItemId' | 'property' | 'defaultValue'>
+	control: Pick<
+		CompositionControlDefinition,
+		'targetItemId' | 'property' | 'defaultValue' | 'spanIndex'
+	>
 ): string {
 	const target = items.find((item) => item.id === control.targetItemId);
-	return (target && readControlValue(target, control.property)) ?? control.defaultValue;
+	return (
+		(target && readControlValue(target, control.property, control.spanIndex)) ??
+		control.defaultValue
+	);
 }
 
 export function getCompositionControlCandidates(
 	items: readonly TimelineItem[]
 ): CompositionControlCandidate[] {
 	return items.flatMap((item) => {
-		const properties: Array<[CompositionControlProperty, CompositionControlKind]> =
+		const spans = item.type === 'text' ? (item.textSpans ?? []) : [];
+		// Multi-line templates (Lower Third, Speaker) publish each line on its own.
+		const targets: Array<[CompositionControlProperty, CompositionControlKind, number?]> =
 			item.type === 'text'
-				? [
-						['text.text', 'text'],
-						['text.color', 'color']
-					]
+				? spans.length
+					? spans.flatMap(
+							(_, index): Array<[CompositionControlProperty, CompositionControlKind, number]> => [
+								['text.text', 'text', index],
+								['text.color', 'color', index]
+							]
+						)
+					: [
+							['text.text', 'text'],
+							['text.color', 'color']
+						]
 				: item.type === 'shape'
 					? [
 							['shape.fillColor', 'color'],
 							['shape.strokeColor', 'color']
 						]
 					: [];
-		return properties.flatMap(([property, kind]) => {
-			const defaultValue = readControlValue(item, property);
+		return targets.flatMap(([property, kind, spanIndex]) => {
+			const defaultValue = readControlValue(item, property, spanIndex);
 			return defaultValue === null
 				? []
-				: [{ targetItemId: item.id, targetLabel: item.label, property, kind, defaultValue }];
+				: [
+						{
+							targetItemId: item.id,
+							targetLabel: item.label,
+							property,
+							kind,
+							defaultValue,
+							...(spanIndex !== undefined && { spanIndex, spanCount: spans.length })
+						}
+					];
 		});
 	});
+}
+
+/** Why a layer offers no template fields, or null when it does. */
+export function compositionControlUnavailableReason(
+	item: TimelineItem
+): 'layer-type' | 'gradient' | null {
+	if (getCompositionControlCandidates([item]).length > 0) return null;
+	return item.type === 'shape' ? 'gradient' : 'layer-type';
 }
 
 function applyControlValue(
 	item: TimelineItem,
 	property: CompositionControlProperty,
-	value: string
+	value: string,
+	spanIndex?: number
 ): TimelineItem {
+	if (spanIndex !== undefined) {
+		const span = item.type === 'text' ? item.textSpans?.[spanIndex] : undefined;
+		if (!span) return item;
+		const patch =
+			property === 'text.text'
+				? span.text === value
+					? null
+					: { text: value }
+				: property === 'text.color'
+					? span.color === value
+						? null
+						: { color: value }
+					: null;
+		if (!patch) return item;
+		return {
+			...item,
+			textSpans: item.textSpans!.map((entry, index) =>
+				index === spanIndex ? { ...entry, ...patch } : entry
+			)
+		};
+	}
 	switch (property) {
 		case 'text.text':
 			return item.type === 'text' && !item.textSpans?.length && item.text !== value
@@ -116,7 +192,7 @@ export function applyCompositionControlOverrides(
 		if (!controls) return item;
 		let next = item;
 		for (const control of controls) {
-			next = applyControlValue(next, control.property, overrides[control.id]);
+			next = applyControlValue(next, control.property, overrides[control.id], control.spanIndex);
 		}
 		changed ||= next !== item;
 		return next;
@@ -134,7 +210,8 @@ const compositionControlInputSchema = z.object({
 				targetItemId: z.string().trim().min(1).max(100),
 				property: z.enum(['text.text', 'text.color', 'shape.fillColor', 'shape.strokeColor']),
 				kind: z.enum(['text', 'color']),
-				defaultValue: z.string().max(100_000).optional()
+				defaultValue: z.string().max(100_000).optional(),
+				spanIndex: z.number().int().min(0).max(31).optional()
 			})
 		)
 		.max(1_000)
@@ -151,12 +228,12 @@ export function sanitizeCompositionControlSchema(
 	const seenTargets = new Set<string>();
 	const controls: CompositionControlDefinition[] = [];
 	for (const entry of parsed.data.controls) {
-		const { id, name, targetItemId } = entry;
+		const { id, name, targetItemId, spanIndex } = entry;
 		const target = itemById.get(targetItemId);
 		if (!target) continue;
-		const sourceValue = readControlValue(target, entry.property);
+		const sourceValue = readControlValue(target, entry.property, spanIndex);
 		const kind: CompositionControlKind = entry.property === 'text.text' ? 'text' : 'color';
-		const targetKey = `${targetItemId}:${entry.property}`;
+		const targetKey = compositionControlKey({ targetItemId, property: entry.property, spanIndex });
 		if (
 			sourceValue === null ||
 			entry.kind !== kind ||
@@ -173,7 +250,8 @@ export function sanitizeCompositionControlSchema(
 			targetItemId,
 			property: entry.property,
 			kind,
-			defaultValue: entry.defaultValue ?? sourceValue
+			defaultValue: entry.defaultValue ?? sourceValue,
+			...(spanIndex !== undefined && { spanIndex })
 		});
 	}
 	return controls.length > 0 ? { version: COMPOSITION_CONTROLS_VERSION, controls } : undefined;

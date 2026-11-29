@@ -7,7 +7,7 @@ import {
 import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { sequenceStore } from './sequence-store.svelte';
-import { getCompositionControlCandidates } from './composition-controls';
+import { compositionControlKey, getCompositionControlCandidates } from './composition-controls';
 
 export interface AddCompositionControlInput {
 	name: string;
@@ -15,6 +15,7 @@ export interface AddCompositionControlInput {
 	property: CompositionControlProperty;
 	kind: CompositionControlKind;
 	defaultValue: string;
+	spanIndex?: number;
 }
 
 function source(compositionId: string) {
@@ -45,18 +46,12 @@ export function addCompositionControl(
 			const current = source(compositionId);
 			const name = input.name.trim();
 			if (!current || !name || name.length > 120 || current.controls.length >= 1_000) return null;
+			const key = compositionControlKey(input);
 			const candidate = getCompositionControlCandidates(current.items).find(
-				(entry) => entry.targetItemId === input.targetItemId && entry.property === input.property
+				(entry) => compositionControlKey(entry) === key
 			);
 			if (!candidate || candidate.kind !== input.kind) return null;
-			if (
-				current.controls.some(
-					(control) =>
-						control.targetItemId === input.targetItemId && control.property === input.property
-				)
-			) {
-				return null;
-			}
+			if (current.controls.some((control) => compositionControlKey(control) === key)) return null;
 			const id = crypto.randomUUID();
 			commit(compositionId, [
 				...current.controls,
@@ -66,7 +61,8 @@ export function addCompositionControl(
 					targetItemId: candidate.targetItemId,
 					property: candidate.property,
 					kind: candidate.kind,
-					defaultValue: candidate.defaultValue
+					defaultValue: candidate.defaultValue,
+					...(candidate.spanIndex !== undefined && { spanIndex: candidate.spanIndex })
 				}
 			]);
 			return id;

@@ -10108,5 +10108,6 @@
 	"invite_email_mismatch": "Este convite é para {email}, mas você entrou como {current}.",
 	"compose_connect_account": "Conectar uma conta",
 	"compose_connect_account_title": "Conecte uma conta",
-	"compose_connect_account_description": "Seu rascunho continua aberto. Quando a conta for conectada, ela será adicionada a este post."
+	"compose_connect_account_description": "Seu rascunho continua aberto. Quando a conta for conectada, ela será adicionada a este post.",
+	"settings_workspace_admin_only": "Somente administradores do workspace podem alterar estas configurações."
 }

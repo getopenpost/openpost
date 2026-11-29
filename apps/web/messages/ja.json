@@ -10108,5 +10108,6 @@
 	"invite_email_mismatch": "この招待は {email} 宛てですが、{current} でサインインしています。",
 	"compose_connect_account": "アカウントを接続",
 	"compose_connect_account_title": "アカウントを接続",
-	"compose_connect_account_description": "下書きは開いたままです。接続したアカウントはこの投稿に追加されます。"
+	"compose_connect_account_description": "下書きは開いたままです。接続したアカウントはこの投稿に追加されます。",
+	"settings_workspace_admin_only": "これらの設定を変更できるのはワークスペースの管理者だけです。"
 }

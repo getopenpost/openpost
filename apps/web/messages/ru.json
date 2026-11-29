@@ -10108,5 +10108,6 @@
 	"invite_email_mismatch": "Приглашение для {email}, а вы вошли как {current}.",
 	"compose_connect_account": "Подключить аккаунт",
 	"compose_connect_account_title": "Подключите аккаунт",
-	"compose_connect_account_description": "Черновик остаётся открытым. После подключения аккаунт добавится к этому посту."
+	"compose_connect_account_description": "Черновик остаётся открытым. После подключения аккаунт добавится к этому посту.",
+	"settings_workspace_admin_only": "Изменять эти настройки могут только администраторы рабочего пространства."
 }

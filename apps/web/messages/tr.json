@@ -10108,5 +10108,6 @@
 	"invite_email_mismatch": "Bu davet {email} için, ancak {current} olarak giriş yaptınız.",
 	"compose_connect_account": "Hesap bağla",
 	"compose_connect_account_title": "Hesap bağla",
-	"compose_connect_account_description": "Taslağın açık kalır. Hesap bağlandığında bu gönderiye eklenir."
+	"compose_connect_account_description": "Taslağın açık kalır. Hesap bağlandığında bu gönderiye eklenir.",
+	"settings_workspace_admin_only": "Bu ayarları yalnızca çalışma alanı yöneticileri değiştirebilir."
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { menuToggleItemClass, menuToggleIndicatorClass } from '../menu-styles.js';
 	import { Menubar as MenubarPrimitive } from 'bits-ui';
 	import { cn, type WithoutChild } from '../../utils.js';
 	import { ThemeIcon } from '../../themes/icons/index.js';
@@ -18,15 +19,13 @@
 	bind:ref
 	data-slot="menubar-radio-item"
 	data-inset={inset}
-	class={cn(
-		"relative flex min-h-7 cursor-default items-center gap-2 rounded-md py-1.5 pe-2 ps-7.5 text-xs outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-inset:ps-7.5 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
-		className
-	)}
+	class={cn(menuToggleItemClass, className)}
 	{...restProps}
 >
 	{#snippet children({ checked })}
 		<span
-			class="pointer-events-none absolute start-2 flex size-4 items-center justify-center [&_svg:not([class*='size-'])]:size-4"
+			class={menuToggleIndicatorClass}
+			data-slot="menubar-radio-item-indicator"
 		>
 			{#if checked}
 				<ThemeIcon role="check" />

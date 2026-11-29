@@ -2,7 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { inspectImageEditorMediaAnimation } from '../media-ingestion';
 	import { imageEditorErrorMessage } from '$lib/image-editor/animation-error-message';
-	import { ContextMenu } from 'bits-ui';
+	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import { useImageEditor } from '../editor.svelte';
 	import { queryImageEditorBrandKit, queryImageEditorMedia } from '$lib/query/image-editor';
 	import { mediaQueryKeys } from '@openpost/query-catalog';
@@ -684,28 +684,19 @@
 									{/snippet}
 								</ContextMenu.Trigger>
 								<ContextMenu.Portal>
-									<ContextMenu.Content
-										class="z-50 min-w-44 rounded-lg bg-popover/95 p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 backdrop-blur outline-none"
-									>
-										<ContextMenu.Item
-											class="flex min-h-9 cursor-default items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-muted"
-											onclick={() => addMedia(item, false)}
-										>
+									<ContextMenu.Content class="min-w-44">
+										<ContextMenu.Item onclick={() => addMedia(item, false)}>
 											<ThemeIcon role="add" class="size-4" />
 											{m.image_editor_add_to_canvas()}
 										</ContextMenu.Item>
 										<ContextMenu.Item
-											class="flex min-h-9 cursor-default items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-muted data-disabled:opacity-50"
 											disabled={!editor.selectedLayers[0]?.image}
 											onclick={() => addMedia(item, true)}
 										>
 											<ThemeIcon role="refresh" class="size-4" />
 											{m.image_editor_replace_selected()}
 										</ContextMenu.Item>
-										<ContextMenu.Item
-											class="flex min-h-9 cursor-default items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-muted"
-											onclick={() => editor.setPageBackgroundImage(item.id)}
-										>
+										<ContextMenu.Item onclick={() => editor.setPageBackgroundImage(item.id)}>
 											<ProtectedIcon icon="editor-backgrounds" class="size-4" />
 											{m.image_editor_set_page_background()}
 										</ContextMenu.Item>

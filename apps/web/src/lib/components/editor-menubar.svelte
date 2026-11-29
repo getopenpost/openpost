@@ -41,8 +41,10 @@
 
 <svelte:window onkeydowncapture={noteEscape} />
 
+<!-- Editor roots stay left-to-right (pixel geometry), so their menubar keys do too. -->
 <Menubar.Root
 	bind:ref={root}
+	dir="ltr"
 	onValueChange={handleValueChange}
 	class={cn('hidden h-8 gap-0 border-0 bg-transparent p-0 lg:flex', className)}
 	aria-label={ariaLabel}

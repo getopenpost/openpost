@@ -1,7 +1,8 @@
 <script lang="ts">
 	import {
 		Content as MenuContent,
-		Item as MenuItem,
+		RadioGroup as MenuRadioGroup,
+		RadioItem as MenuRadioItem,
 		Root as MenuRoot,
 		Trigger as MenuTrigger
 	} from '$lib/components/ui/dropdown-menu';
@@ -50,17 +51,13 @@
 		{/snippet}
 	</MenuTrigger>
 	<MenuContent {align} style="min-width: {triggerMinWidth};">
-		{#each options as option (option.value)}
-			<MenuItem
-				disabled={option.disabled}
-				onclick={() => onSelect?.(option.value)}
-				class="text-[11px]"
-			>
-				<span class="min-w-0 flex-1 truncate">{option.label}</span>
-				{#if option.value === value}
-					<ThemeIcon role="check" class="size-3 shrink-0" />
-				{/if}
-			</MenuItem>
-		{/each}
+		<!-- A radio group: the current value is announced as checked and marked at the row end. -->
+		<MenuRadioGroup {value} onValueChange={(next) => onSelect?.(next)}>
+			{#each options as option (option.value)}
+				<MenuRadioItem value={option.value} disabled={option.disabled} class="text-[11px]">
+					<span class="min-w-0 flex-1 truncate">{option.label}</span>
+				</MenuRadioItem>
+			{/each}
+		</MenuRadioGroup>
 	</MenuContent>
 </MenuRoot>

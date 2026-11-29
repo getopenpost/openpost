@@ -5,7 +5,7 @@
 <script lang="ts">
 	import { isAbortError } from '$lib/errors';
 	import { onDestroy, onMount } from 'svelte';
-	import { ContextMenu } from 'bits-ui';
+	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { m } from '$lib/paraglide/messages';
 	import { Input } from '$lib/components/ui/input';

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { menuSeparatorClass } from '../menu-styles.js';
 	import { Menubar as MenubarPrimitive } from 'bits-ui';
 	import { cn } from '../../utils.js';
 
@@ -12,6 +13,6 @@
 <MenubarPrimitive.Separator
 	bind:ref
 	data-slot="menubar-separator"
-	class={cn('-mx-1 -mx-1 my-1 my-1 h-px h-px bg-border/50', className)}
+	class={cn(menuSeparatorClass, className)}
 	{...restProps}
 />

@@ -144,6 +144,8 @@ export interface ComposerHost {
 		allowEmpty?: boolean;
 	}) => Promise<string | null>;
 	readonly scheduleAutoSave: () => void;
+	/** Stops the autosave timer, waits for saves in flight and saves pending edits; true when nothing is left unsaved. */
+	readonly flushPendingDraft: () => Promise<boolean>;
 	readonly resolveCapabilities: () => Promise<void>;
 	readonly scheduleCapabilityResolve: () => void;
 	readonly startFirstComposition: (signal: 'text' | 'media' | 'content_mode') => Promise<void>;

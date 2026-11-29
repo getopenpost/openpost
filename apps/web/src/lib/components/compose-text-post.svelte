@@ -482,6 +482,7 @@
 			composerMedia.generateMissingMediaAltText(mediaIds, postContext),
 		saveDraft,
 		scheduleAutoSave,
+		flushPendingDraft: flushPendingTextDraft,
 		resolveCapabilities: () => capabilityResolver.resolveCapabilities(),
 		scheduleCapabilityResolve: () => capabilityResolver.scheduleCapabilityResolve(),
 		destinationSettingsForAccount,

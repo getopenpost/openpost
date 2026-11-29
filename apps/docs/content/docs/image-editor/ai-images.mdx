@@ -1,35 +1,90 @@
 ---
-title: Generate and edit images with AI
-description: Generate an image, edit an image layer, or fill a selected area through fal.
+title: AI images and Assistant
+description: Generate an image, change an image layer or fill a selected area with AI, and ask the Assistant to edit the design for you.
 icon: ImagePlus
 ---
 
-Sign in and open a project saved to OpenPost. Choose **AI images** in the editor header. For a local project, the panel offers **Save to OpenPost** first; your original local project remains in the browser.
+**AI images** makes or changes pictures from a written description. The **Assistant** is a chat that edits the design itself: "Make the headline bigger and move the logo to the bottom right." Both buttons sit on the right of the top bar.
 
-Your instance must have [fal configured](/self-hosting/ai#image-generation-with-fal). You need permission to edit the Workspace.
+<BeforeYouStart>
 
-## Choose an action
+- A design saved to OpenPost. For a design on this device, the panel offers **Save to OpenPost** first and leaves the local copy in place.
+- Permission to edit the workspace.
+- AI turned on for your server. On a self-hosted server, an admin sets up [image generation](/self-hosting/ai#image-generation-with-fal).
 
-- **Generate image** creates an image from your description. Open the model and quality summary to choose quality, shape and background. GPT Image 2.5 Flare is the default; Sunburst is also available.
-- **AI edit image** edits the source image of one selected, unlocked image layer. You can also open it from the layer's properties. Describe the change, such as replacing the background. The layer keeps its position, crop, opacity and effects when you apply the result.
-- **Fill selection** uses the current page as context. Select an area with the rectangle, lasso or magic selection tool, then describe what belongs there. The result is clipped to that selection and added as a separate layer. Pixels outside the selection stay unchanged. Use a canvas of 16 megapixels or less.
+</BeforeYouStart>
 
-The prompt and source image are sent to fal. Generation continues when you close the panel or leave the editor.
+## Generate, edit or fill
+
+Choose **AI images** in the top bar, then pick an action:
+
+| Action             | Use it to                                                                                         | Result                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| **Generate image** | Make a new picture: "A flat-lay of a notebook and coffee on a warm, sunlit desk".                 | A new image layer.                                                         |
+| **AI edit image**  | Change one selected, unlocked image layer: "Change the background to a sunlit garden".            | Replaces that layer's picture, keeping its position, crop and effects.     |
+| **Fill selection** | Paint into an area you selected with the rectangle, lasso or magic select tool: "a potted plant". | A new layer clipped to the selection. Pixels outside it stay as they were. |
+
+**AI edit image** is also in **Properties** for a selected image. **Fill selection** works on pages up to 16 megapixels, and both edit actions work on still images only.
+
+For **Generate image**, open the summary under the description to choose the **Model**, **Quality** (**Low** to **Maximum**), **Shape** (**Square**, **Portrait**, **Landscape**, **Tall** or **Wide**) and **Background** (**Automatic**, **Solid** or **Transparent**).
+
+Your description and source image are sent to the image provider, as the panel says under the button. Generation keeps going if you close the panel or leave the editor.
 
 ## Review and apply
 
-The panel shows the saved request's progress and result. For edits and fills, **Show original** lets you compare it with the source. Apply the result only when you are satisfied. Every application can be undone.
+When a request shows **Ready to review**, look at the result. For edits and fills, **Show original** and **Show result** switch between before and after.
 
-An edit applies to the layer selected when you submitted it, even if you select another layer while waiting. If that layer changes, OpenPost prevents replacement. You can restore the original layer or choose **Add as new layer**. Fill also requires the original page to remain unchanged.
+- **Generate image**: **Add as new layer**.
+- **AI edit image**: **Apply to original layer**, or **Add as new layer** to keep both.
+- **Fill selection**: **Apply fill**.
 
-Reopen **AI images** to see your recent requests for this project. Generated images are also stored in the Workspace's Media library.
+Every apply can be undone with <Kbd>⌘ Z</Kbd>. Reopen **AI images** to see **Recent images** for this design. Generated images are also saved in Media.
 
-## Check cost and recover a request
+An edit applies to the layer you chose when you sent it, even if you select another layer while you wait. If that layer or page changed in the meantime, OpenPost won't overwrite it: restore it with undo, or choose **Add as new layer**.
 
-OpenPost records each paid request in your existing per-user AI usage history. Image generation has no separate credit balance or spending limit. Ordinary Media storage and upload limits still apply.
+## Edit with the Assistant
 
-Costs are matched to fal's request ID. **Cost pending** means fal has not yet reported a charge; it does not mean the request was free. OpenPost continues checking for up to 72 hours.
+<Steps>
+  <Step title="Choose Assistant in the top bar.">
+    A chat panel opens beside the canvas, and the canvas stays usable.
+  </Step>
+  <Step title="Ask for a change in plain words.">
+    "Add a page with the same layout that says Thank you", or "Align all text to the left margin".
+  </Step>
+  <Step title="Watch it work.">
+    While the assistant edits, a dot on its button pulses. Its changes land in your design like your
+    own, and <Kbd>⌘ Z</Kbd> undoes them.
+  </Step>
+</Steps>
 
-If the browser loses the response, choose **Recover this request**. It reuses the same request identity. If fal accepted a request but its receipt was lost, OpenPost shows **Submission uncertain** and does not automatically submit it again. Ask your instance administrator to check fal before starting another generation.
+If the Assistant is unavailable, hover its button to see why. It's included with paid plans, needs an AI provider set up on the server, and needs edit access to the design. Coding assistants such as Claude Code can make the same edits from outside, see [Edit images with an agent](/mcp/mcp-guide/image-editing).
 
-A download or Media save failure is retried without generating another image. OpenPost keeps the provider receipt and any reported cost if it cannot recover the result within 24 hours.
+## Cost and recovery
+
+Each AI image request is recorded in your AI usage history with its cost. There is no separate credit balance. **Cost pending** means the provider hasn't reported the charge yet; it doesn't mean the request was free. **Cost unavailable** means the provider didn't report it.
+
+<details>
+<summary>If a request goes wrong</summary>
+
+- **Generation failed**: nothing was made. Try again, perhaps with a simpler description.
+- If sending a request fails because the connection dropped, choose **Recover this request**. It resends the same request, so a request that did get through isn't run twice.
+- **Submission uncertain**: the provider may have received the request, but its reply was lost. OpenPost doesn't resend it on its own, so you aren't charged twice. Wait for it to settle, or ask your admin to check before you generate again.
+- **This image is no longer available in Media**: the generated file was deleted from Media. Generate it again.
+- **AI images are not turned on for this server**: ask your OpenPost admin to set up an image provider.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide/image-editing"
+    icon="Bot"
+    title="Edit images with an agent"
+    description="Use a coding assistant."
+  />
+  <Card
+    href="/self-hosting/ai"
+    icon="Server"
+    title="Set up AI"
+    description="For self-hosting admins."
+  />
+</WhatsNext>

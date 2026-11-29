@@ -1,39 +1,104 @@
 ---
 title: Saving and recovery
-description: Understand browser saves, workspace autosave, conflicts, and version history.
+description: Know where a design is saved, go back to an earlier version, and recover work after a conflict, a crash or a lost connection.
 icon: History
 ---
 
-The save location depends on how the design started.
+Image Editor saves as you work. Where it saves depends on whether the design lives in your OpenPost workspace or only on this device.
 
-## Public designs
+## Cloud and device designs
 
-Designs made without signing in stay in the current browser. Imported files stay there too. Use the same browser and device to return to the design.
+|                                       | **OpenPost cloud**                             | **This device**                                               |
+| ------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------- |
+| Saved to                              | Your workspace, on any device you sign in from | This browser only                                             |
+| Needs an account                      | Yes                                            | No                                                            |
+| Version history                       | Yes, with checkpoints                          | No                                                            |
+| Export to Media, templates, AI images | Yes                                            | No, download only                                             |
+| Lost when                             | Never by clearing the browser                  | You clear site data, use private browsing, or switch browsers |
 
-Private browsing, clearing site data, or removing browser storage can delete this work. Export important files or choose **Save to OpenPost** before doing any of those things.
+Pick the place for new designs next to **New design** on the start screen. A design on this device shows **Local only** in **Your designs**.
 
-Saving to OpenPost copies the editable design and its images into a workspace. It does not remove the original browser copy.
+To move a design from this device into your workspace, open it and choose **Save to OpenPost** in the Design menu. OpenPost copies the design and its images; the device copy stays where it was.
 
-## Workspace designs
+## Check the save status
 
-Workspace designs save soon after you stop editing. Check the save status in the top bar before closing the tab or changing devices.
+The round icon left of **Undo** shows the save state. Hover it for the details:
 
-Changes that have not reached the server also stay in this browser for seven days. If another browser changes the same design, OpenPost does not silently overwrite it. Choose the result that matches what you need:
+- A check: **Saved**, **Saved to OpenPost**, **Saved on this device** or **Saved locally**.
+- A spinner: **Saving…**
+- A dot: **Unsaved changes**, waiting for the next autosave.
+- A red mark: **Save failed** or **Save conflict**. Hover for what to do.
 
-- Reload the saved workspace version.
-- Save the local work as a separate copy.
-- Keep editing the local recovery copy until you can decide.
+Press <Kbd>⌘ S</Kbd> to save right away. Wait for a check before closing the tab or switching devices.
 
 ## Version history
 
-Open **File → Version history** for a workspace design. You can preview an earlier version or save a named version. The list shows when and by whom each version was saved, along with a summary of changes. Choose **Load more** to find older named versions.
+For cloud designs, choose **Version history** in the Design menu.
 
-To remove a named checkpoint, select it, choose **Remove checkpoint**, and confirm. Removal cannot be undone. Your current design and other versions remain unchanged.
+<Steps>
+  <Step title="Pick a version from the list.">
+    Autosaves show when they expire. Checkpoints keep their name. Each entry says who saved it.
+    Choose **Load more** for older ones.
+  </Step>
+  <Step title="Preview it.">
+    Page through it with **Previous** and **Next**. **Changes from the current version** lists what
+    differs, such as "Pages added: 2" or "Title changed".
+  </Step>
+  <Step title="Choose Restore this version, then Restore version.">
+    OpenPost first saves your current design as a restore point, then makes the old version current.
+    Nothing is erased, so you can restore the newer one later.
+  </Step>
+</Steps>
 
-Preview a version before restoring it. OpenPost saves the current design as a restore point, then makes the selected version current. Restoring does not erase the history that came after it.
+Before a big change, such as **Apply brand** or a resize, choose **Create checkpoint** in the Design menu and give it a name like "Before campaign edits". To delete a checkpoint, select it in **Version history**, choose **Remove checkpoint** and confirm. That can't be undone, but it leaves your current design and other versions alone.
 
-## If something looks missing
+## If the design changed elsewhere
 
-Check that you are in the workspace that owns the design and its media. Reconnect to the network and wait for the save state to settle. If the editor reports a conflict, do not refresh until you have chosen whether to reload or keep the local copy.
+If you edit the same cloud design in two places, OpenPost pauses saving rather than overwrite either version, and shows **This design changed elsewhere**:
 
-An export in Media remains a separate file even if its source design is later changed or deleted.
+- **Reload server version** first saves your local work as a separate cloud copy, then loads the other version.
+- **Save my version as a copy** keeps both as separate designs.
+- **Continue locally** closes the message so you can keep working, then decide later.
+
+A warning also appears when the same design is open in two tabs. Close one to avoid the conflict.
+
+## Recover unsaved work
+
+Changes that haven't reached OpenPost are also kept in this browser for seven days. If the tab closes or the connection drops, open the design again on the same device: the editor restores them and shows **Recovered local changes**.
+
+If the browser's storage is full, the editor says the edit isn't backed up. Export the editable project or free up space before closing the tab.
+
+## Back up or move a project
+
+**Export editable project** in the Design menu downloads the whole design, with its pages, layers and images, as one `.openpost-image` file. **Import editable project** opens it again, on any device or in another workspace. Use it to back up a device-only design or hand a design to someone outside your workspace.
+
+## Delete and restore designs
+
+Delete a cloud design from **Your designs** and it moves to **Trash**, where **Restore** brings it back. Deleting a design on this device removes it and its images from the browser for good.
+
+Files you exported to Media stay in Media even if you change or delete the design.
+
+<details>
+<summary>If something looks missing</summary>
+
+- Check you're in the workspace that owns the design.
+- A design on this device only shows in the browser that made it.
+- If saving fails, reconnect and wait for the save status to settle before refreshing.
+- If a message says a source file couldn't be loaded, an image was deleted from Media. Choose **Show affected content** to find it, or **Remove missing content**.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/image-editor/export-and-publish"
+    icon="Share2"
+    title="Export and publish"
+    description="Get the finished files."
+  />
+  <Card
+    href="/image-editor/templates-and-brand"
+    icon="LayoutTemplate"
+    title="Templates and brand"
+    description="Reuse a design."
+  />
+</WhatsNext>

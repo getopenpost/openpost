@@ -1,42 +1,94 @@
 ---
 title: Export and publish
-description: Download images, save them to Media, or attach them to a post.
+description: Download your design, save it to Media, attach it to a post, or start a new post with the exported pages.
 icon: Share2
 ---
 
-import { SetupScreenshot } from "@/components/setup-screenshot";
+Exporting turns each page into an image file. Download it, keep it in Media for later, or send it straight to the post you're writing. Publishing and scheduling happen in the composer.
 
-Choose **Export** after checking the page order, crop, text, and edges at the size you plan to publish.
+## Export a design
 
-## Choose what to export
+<Steps>
+  <Step title="Choose Export in the top-right corner, or press ⇧ ⌘ E.">
+    The dialog title says what you're exporting, such as **Export 4 pages**, with the file count and
+    size underneath.
+  </Step>
+  <Step title="Check the preview.">
+    It shows every page you're exporting, exactly as the files will look.
+  </Step>
+  <Step title="Choose which pages.">
+    In a multi-page design, **Export all N pages** is on by default. Turn it off to export only the
+    page you're on.
+  </Step>
+  <Step title="Pick a Format.">See the table below. JPEG and WebP add a **Quality** slider.</Step>
+  <Step title="Pick where it goes under Export to, then confirm.">
+    **Download**, **Media**, or the post you came from. The main button changes to match:
+    **Download**, **Export to Media** or **Export and attach**.
+  </Step>
+</Steps>
 
-Export the active page or every page in order. Choose PNG, JPEG, or WebP and review the estimated total size before continuing.
+| Format   | Best for                                                                  |
+| -------- | ------------------------------------------------------------------------- |
+| **PNG**  | Sharp text, logos and transparency. Larger files.                         |
+| **JPEG** | The smallest files for photos. No transparency.                           |
+| **WebP** | Small files with transparency. Some sites don't accept it.                |
+| **GIF**  | [Animated designs](/image-editor/animated-gifs). Plays almost everywhere. |
 
-- A one-page download produces one image file.
-- A multi-page download produces a ZIP with one file per page.
-- Saving to Media creates separate workspace files in page order.
+If a JPEG has transparent areas, the dialog warns you and lets you pick a **JPEG matte color** to fill them. The format and quality are saved with the design, so the next export starts the same way.
 
-Workspace exports in Media retain their source design and page. Editing the source later does not replace an existing export.
+## Where the files go
 
-<SetupScreenshot
-  src="/docs/assets/screenshots/image-export-detail-light.webp"
-  darkSrc="/docs/assets/screenshots/image-export-detail-dark.webp"
-  alt="Image export dialog with format, quality, size, and destination controls"
-  width={1104}
-  height={1018}
-  caption="Export all pages preserves page-strip order. Download saves files on this device; Media saves them in the workspace."
-/>
+- **Download** saves the files to this device. One page downloads as one image; several pages download as a ZIP with one numbered image per page, named after the design and pages.
+- **Media** saves each page as its own file in your workspace's Media, in page order. A message then offers **Open in Media** and **New post with these** (or **New post with this** for one page), which opens the composer with the images attached in order.
+- **Attach** appears when you opened the editor from a post. See below.
+
+Designs on this device can only **Download**. After the download starts, a message offers **Save to OpenPost** if you want to keep the design in a workspace.
+
+Files in Media remember the design and page they came from. Editing the design later doesn't change them; export again to get the new version.
 
 ## Return to a post
 
-When the editor was opened from a post, choose **Export and attach**. OpenPost adds the exported files in order to the same post, thread part, or thumbnail field.
+When you open Image Editor from a post's media picker with **Design an image**, the top-right button reads **Attach**.
 
-The return link works for two hours. The editor also keeps a local recovery copy. If it can no longer return to the post, the exported files remain in Media so you can attach them from the composer.
+<Steps>
+  <Step title="Choose Attach.">
+    The export dialog opens with **Attach** selected under **Export to**.
+  </Step>
+  <Step title="Choose Export and attach.">
+    OpenPost saves the pages and takes you back to the same post, thread part or field, with the
+    images added in page order.
+  </Step>
+  <Step title="Check the post in the composer.">
+    Review each account's preview, crop and alt text, then publish or schedule as usual.
+  </Step>
+</Steps>
 
-OpenPost checks the current account limits before attaching the files. A design can export successfully even when the selected destination rejects its file count, size, or shape. Adjust the export or destination selection if that check fails.
+For a cover or thumbnail field, the button reads **Use as cover**. It sends one page, as PNG or JPEG.
 
-## Publish from the composer
+The way back to the post stays open for two hours. After that, export to **Media** and attach the files from the composer. OpenPost also checks each account's limits when attaching; if the post can't take the files (too many, too large, or the wrong shape), adjust the design or the post's accounts and try again. See [Media requirements](/guides/media-limits).
 
-Review the attached files in the composer. Check their order, destination-specific crop or preview, and alt text. Publishing and scheduling happen in the composer, not in Image Editor.
+<details>
+<summary>If an export stops or fails</summary>
 
-See [Create and publish](/guides/publishing) for destination versions and [Media requirements](/guides/media-limits) for current provider limits.
+- **Export stopped.** Pages already saved to Media are kept. Choose export again to continue with the rest instead of starting over.
+- **The export would exceed the safe browser memory budget.** Export fewer pages at a time, or resize the design smaller.
+- **Save the design before exporting it to Media or a post.** The design couldn't save. Check the save status in the top bar, then try again.
+- **Export stopped because media is missing or unreadable.** An image in the design was deleted from Media. Replace it or remove the layer.
+- **GIF is greyed out.** The page has no visible animated GIF layer.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    icon="Send"
+    title="Create and publish"
+    description="Finish the post in the composer."
+  />
+  <Card
+    href="/image-editor/saving-and-recovery"
+    icon="History"
+    title="Saving and recovery"
+    description="Keep your design safe."
+  />
+</WhatsNext>

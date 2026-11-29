@@ -112,7 +112,6 @@ test.describe("not found", () => {
     await expect(page.getByTestId("app-error-page")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeFocused();
     await expectNoSeriousAccessibilityViolations(page);
-    await expect(page.getByText("HTTP 404")).toBeVisible();
     await expect(page.getByRole("link", { name: "OpenPost home" })).toBeVisible();
     await expect(page.getByRole("link", { name: "New post" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Posts" })).toBeVisible();
@@ -154,7 +153,7 @@ test.describe("chunk recovery navigation", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
     await page.goto("/login");
-    await expect(page.getByRole("heading", { name: "Sign In" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
     let failedAsset = "";
     let failures = 0;
@@ -537,7 +536,7 @@ test.describe("locale", () => {
   }) => {
     await context.addCookies([{ name: "PARAGLIDE_LOCALE", value: "en", url: baseURL! }]);
     await page.goto("/login");
-    await expect(page.getByRole("heading", { name: "Sign In", exact: true })).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible({
       timeout: 30_000,
     });
     await expect(page.locator("html")).toHaveAttribute("lang", "en");

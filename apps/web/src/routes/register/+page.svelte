@@ -70,9 +70,6 @@
 	const hostedSignup = $derived(authConfiguration?.purchase_choice_required !== false);
 	const passwordLength = $derived(passwordCharacterCount(password));
 	const passwordHasMinimum = $derived(passwordLength >= PASSWORD_MIN_CHARACTERS);
-	const passwordWithinMaximum = $derived(
-		passwordLength > 0 && passwordLength <= PASSWORD_MAX_CHARACTERS
-	);
 	const passwordsMatch = $derived(confirmPassword.length > 0 && confirmPassword === password);
 
 	async function loadConfiguration() {
@@ -411,7 +408,7 @@
 			<div id="password-rules" class="rounded-md border bg-muted/20 p-3 text-sm">
 				<p class="font-medium">{m.auth_password_rules_heading()}</p>
 				<ul class="mt-2 space-y-2" aria-live="polite">
-					{#each [{ met: passwordHasMinimum, label: m.auth_password_rule_minimum() }, { met: passwordWithinMaximum, label: m.auth_password_rule_maximum() }, { met: passwordsMatch, label: m.auth_password_rule_match() }] as rule (rule.label)}
+					{#each [{ met: passwordHasMinimum, label: m.auth_password_rule_minimum() }, { met: passwordsMatch, label: m.auth_password_rule_match() }] as rule (rule.label)}
 						<li class="flex items-center gap-2" class:text-muted-foreground={!rule.met}>
 							{#if rule.met}
 								<ThemeIcon role="check" class="size-4 text-emerald-600 dark:text-emerald-400" />

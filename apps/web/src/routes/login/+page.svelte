@@ -455,7 +455,6 @@
 				bind:value={password}
 				required
 				autocomplete="current-password"
-				placeholder="••••••••"
 			/>
 
 			{#if authConfiguration?.password_reset_enabled}
@@ -478,29 +477,39 @@
 			</Button>
 		</form>
 
-		<Disclosure summary={m.auth_sso_work_account()} boxed class="mt-5 border-border/70">
-			<form onsubmit={discoverSSO} class="mt-3 space-y-3 px-4 pb-4">
-				<div class="space-y-2">
-					<Label for="sso-email">{m.auth_sso_work_email()}</Label>
-					<Input
-						id="sso-email"
-						type="email"
-						bind:value={discoveryEmail}
-						autocomplete="email"
-						placeholder={m.auth_email_placeholder()}
-						required
-					/>
-				</div>
-				<Button type="submit" variant="outline" class="w-full gap-2" disabled={Boolean(ssoLoading)}>
-					{#if ssoLoading === 'discover'}
-						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-					{:else}
-						<ThemeIcon role="organization" class="size-4" />
-					{/if}
-					{m.auth_sso_find_provider()}
-				</Button>
-			</form>
-		</Disclosure>
+		{#if authConfiguration?.work_account_sign_in}
+			<Disclosure summary={m.auth_sso_work_account()} boxed class="mt-5 border-border/70">
+				<form onsubmit={discoverSSO} class="mt-3 space-y-3 px-4 pb-4">
+					<div class="space-y-2">
+						<Label for="sso-email">{m.auth_sso_work_email()}</Label>
+						<Input
+							id="sso-email"
+							type="email"
+							bind:value={discoveryEmail}
+							autocomplete="email"
+							placeholder={m.auth_email_placeholder()}
+							required
+						/>
+					</div>
+					<Button
+						type="submit"
+						variant="outline"
+						class="w-full gap-2"
+						disabled={Boolean(ssoLoading)}
+					>
+						{#if ssoLoading === 'discover'}
+							<ProtectedIcon
+								icon="loading"
+								class="size-4 animate-spin motion-reduce:animate-none"
+							/>
+						{:else}
+							<ThemeIcon role="organization" class="size-4" />
+						{/if}
+						{m.auth_sso_find_provider()}
+					</Button>
+				</form>
+			</Disclosure>
+		{/if}
 
 		<p class="mt-6 text-center text-sm text-muted-foreground">
 			{m.auth_login_no_account()}

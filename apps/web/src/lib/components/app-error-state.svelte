@@ -82,8 +82,6 @@
 
 	<StandaloneShell {title} {description} icon={errorIcon} maxWidth="lg" logoHref="/">
 		<div class="space-y-6">
-			<p class="text-center font-mono text-xs text-muted-foreground">HTTP {status}</p>
-
 			<div class="grid gap-2 sm:grid-cols-2">
 				<Button variant="secondary" class="min-h-11 w-full" onclick={onBack}>
 					<ThemeIcon role="arrow-left" data-icon="inline-start" />

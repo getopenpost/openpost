@@ -6200,6 +6200,7 @@
 	"video_editor_collapse_tools_panel": "도구 패널 접기",
 	"video_editor_expand_tools_panel": "도구 패널 펼치기",
 	"video_editor_enter_theater_mode": "시어터 모드 켜기",
+	"video_editor_theater_mode": "극장 모드",
 	"video_editor_exit_theater_mode": "시어터 모드 끄기",
 	"video_editor_shortcuts_command_toggle_left_sidebar": "에셋 패널 전환",
 	"video_editor_shortcuts_command_toggle_right_sidebar": "도구 패널 전환",

@@ -6200,6 +6200,7 @@
 	"video_editor_collapse_tools_panel": "折叠工具面板",
 	"video_editor_expand_tools_panel": "展开工具面板",
 	"video_editor_enter_theater_mode": "进入影院模式",
+	"video_editor_theater_mode": "影院模式",
 	"video_editor_exit_theater_mode": "退出影院模式",
 	"video_editor_shortcuts_command_toggle_left_sidebar": "切换素材面板",
 	"video_editor_shortcuts_command_toggle_right_sidebar": "切换工具面板",

@@ -8,11 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"database/sql"
+
 	"github.com/openpost/backend/internal/database"
-	"github.com/openpost/backend/internal/database/migrations"
 	"github.com/openpost/backend/internal/services/instancebackup"
-	"github.com/openpost/backend/internal/testdb"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/sqlitedialect"
+	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 type fixture struct {
@@ -28,18 +30,20 @@ func newFixture(t *testing.T) fixture {
 		DatabaseFile: filepath.Join(root, "db", "openpost.db"),
 		MediaDir:     filepath.Join(root, "media"),
 	}
-	db, err := testdb.Open("file:" + filepath.ToSlash(paths.DatabaseFile) + "?mode=rwc")
+	// Instance backups still snapshot a v7 SQLite file until they move to COPY.
+	if err := os.MkdirAll(filepath.Dir(paths.DatabaseFile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sqldb, err := sql.Open(sqliteshim.ShimName, "file:"+filepath.ToSlash(paths.DatabaseFile)+"?mode=rwc")
 	if err != nil {
 		t.Fatal(err)
 	}
+	db := bun.NewDB(sqldb, sqlitedialect.New())
 	t.Cleanup(func() { _ = db.Close() })
-	if err := database.CreateSchema(db); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := db.Exec("CREATE TABLE backup_probe (value TEXT)"); err != nil {
 		t.Fatal(err)
 	}
-	latest, err := migrations.LatestVersion()
+	latest, err := database.LatestSchemaVersion()
 	if err != nil {
 		t.Fatal(err)
 	}

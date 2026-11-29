@@ -1,43 +1,26 @@
 package workspaceteam
 
 import (
-	"database/sql"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func newTeamTestService(t *testing.T, seatLimit int64) (*Service, *bun.DB) {
 	t.Helper()
-	sqlDB, err := sql.Open(sqliteshim.ShimName, "file:"+uuid.NewString()+"?mode=memory&cache=shared")
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
-	db := bun.NewDB(sqlDB, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	for _, model := range []any{
-		(*models.User)(nil), (*models.Organization)(nil), (*models.OrganizationMember)(nil), (*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil), (*models.WorkspaceInvitation)(nil),
-		(*models.WorkspaceInvitationResend)(nil),
-		(*models.WorkspaceInvitationDeliveryEvent)(nil),
-		(*models.WorkspaceAccessAuditEvent)(nil),
-	} {
-		_, err := db.NewCreateTable().Model(model).Exec(t.Context())
-		require.NoError(t, err)
-	}
+	db := testdb.NewNoFK(t)
 	service := NewService(db, entitlements.NewStaticService(entitlements.PlanSnapshot{
 		PlanID: "test", Limits: map[entitlements.LimitKey]int64{entitlements.LimitTeamMembers: seatLimit},
 	}), nil)
 	now := time.Date(2026, time.August, 9, 18, 0, 0, 0, time.UTC)
 	service.now = func() time.Time { return now }
 	seedTeamUser(t, db, "admin-1", "admin@example.com")
-	_, err = db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "Team", CreatedByID: "admin-1", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
+	_, err := db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "Team", CreatedByID: "admin-1", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.OrganizationMember{OrganizationID: "org-1", UserID: "admin-1", Role: models.OrganizationRoleOwner, CreatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)

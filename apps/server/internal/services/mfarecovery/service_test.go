@@ -3,18 +3,15 @@ package mfarecovery
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 // synchronizeRecoveryCodeReadsHook holds each successful reader of the
@@ -92,7 +89,7 @@ func TestConsumeIsSingleUseAndReplacementRevokesTheOldBatch(t *testing.T) {
 func TestConcurrentConsumeAllowsExactlyOneAttempt(t *testing.T) {
 	t.Parallel()
 
-	db := newConcurrentRecoveryTestDB(t)
+	db := newRecoveryTestDB(t)
 	// A single-connection pool serializes both attempts and hides a
 	// check-then-write Consume, so this test needs real concurrent connections.
 	db.SetMaxOpenConns(4)
@@ -133,31 +130,9 @@ func TestConcurrentConsumeAllowsExactlyOneAttempt(t *testing.T) {
 
 func newRecoveryTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	return newRecoveryTestDBAt(t, fmt.Sprintf("file:%s?mode=memory&cache=shared&_pragma=foreign_keys(1)", t.Name()))
-}
-
-// newConcurrentRecoveryTestDB keeps the concurrent harness on its own
-// file-backed WAL database so two writers wait on the busy handler instead of
-// deadlocking on one shared-cache table lock. The DSN is test-local and claims
-// nothing about the production PRAGMA set.
-func newConcurrentRecoveryTestDB(t *testing.T) *bun.DB {
-	t.Helper()
-	dsn := "file:" + filepath.Join(t.TempDir(), "mfa-recovery.db") + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
-	return newRecoveryTestDBAt(t, dsn)
-}
-
-func newRecoveryTestDBAt(t *testing.T, dsn string) *bun.DB {
-	t.Helper()
-	sqldb, err := sql.Open(sqliteshim.ShimName, dsn)
-	require.NoError(t, err)
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	db := testdb.New(t)
 	ctx := context.Background()
-	_, err = db.NewCreateTable().Model((*models.User)(nil)).Exec(ctx)
-	require.NoError(t, err)
-	_, err = db.NewCreateTable().Model((*models.UserMFARecoveryCode)(nil)).Exec(ctx)
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com"}).Exec(ctx)
+	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com"}).Exec(ctx)
 	require.NoError(t, err)
 	return db
 }

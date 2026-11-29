@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -94,10 +93,7 @@ func TestStoreSavesConnectorAccountsAndBindingsAtomically(t *testing.T) {
 
 func newConnectorStoreDB(t *testing.T) *bun.DB {
 	t.Helper()
-	db, err := testdb.Open("file:" + t.Name() + "?mode=memory&cache=shared")
-	require.NoError(t, err)
-	require.NoError(t, database.CreateSchema(db))
-	t.Cleanup(func() { _ = db.Close() })
+	db := testdb.New(t)
 	return db
 }
 

@@ -137,7 +137,7 @@ func (alwaysEnabledGate) IsEffectiveEnabled(context.Context, string, string) (bo
 
 func newAnalyticsTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	db := testdb.NewSQLite(t)
+	db := testdb.New(t)
 	now := time.Now().UTC()
 	_, err := db.NewInsert().Model(&models.Organization{ID: "organization-1", Name: "Analytics", CreatedByID: "user-1", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)

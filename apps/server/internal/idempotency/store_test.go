@@ -2,7 +2,6 @@ package idempotency
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"sync"
@@ -10,10 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 type testResult struct {
@@ -22,19 +20,9 @@ type testResult struct {
 
 func newStoreTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=busy_timeout(5000)")
+	db := testdb.New(t)
+	_, err := db.ExecContext(t.Context(), `CREATE TABLE effects (id TEXT PRIMARY KEY)`)
 	require.NoError(t, err)
-	sqldb.SetMaxOpenConns(1)
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	_, err = db.NewCreateTable().Model((*record)(nil)).IfNotExists().Exec(t.Context())
-	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `
-		CREATE UNIQUE INDEX idempotency_records_scope_key_idx
-		ON idempotency_records (principal_id, workspace_id, operation_id, idempotency_key);
-		CREATE TABLE effects (id TEXT PRIMARY KEY);
-	`)
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	return db
 }
 

@@ -3,7 +3,6 @@ package externalapps
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"fmt"
 	"strings"
@@ -13,10 +12,9 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/delegatedaccess"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func TestPublicClientAuthorizesSelectedCurrentWorkspacesAndRotatesRefreshTokens(t *testing.T) {
@@ -138,21 +136,7 @@ func TestApplicationRegistrationRejectsUnboundedMetadata(t *testing.T) {
 
 func newExternalAppsTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	sqldb, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=private", strings.ReplaceAll(t.Name(), "/", "_")))
-	require.NoError(t, err)
-	sqldb.SetMaxOpenConns(1)
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	for _, model := range []any{
-		(*models.User)(nil), (*models.Workspace)(nil), (*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil), (*models.APIToken)(nil),
-		(*models.ExternalApplication)(nil), (*models.ExternalAppInstallation)(nil),
-		(*models.ExternalAppWorkspaceGrant)(nil), (*models.ExternalAppAccountGrant)(nil),
-		(*models.ExternalOAuthCode)(nil), (*models.ExternalRefreshToken)(nil),
-	} {
-		_, err = db.NewCreateTable().Model(model).IfNotExists().Exec(context.Background())
-		require.NoError(t, err)
-	}
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	db := testdb.NewNoFK(t)
 	return db
 }
 

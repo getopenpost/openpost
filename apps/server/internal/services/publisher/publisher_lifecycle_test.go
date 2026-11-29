@@ -130,7 +130,7 @@ type publisherLifecycleTestServer struct {
 func newPublisherLifecycleTestServer(t *testing.T, adapter *fakePublisherAdapter) *publisherLifecycleTestServer {
 	t.Helper()
 
-	db := testdb.NewSQLiteNoFK(t)
+	db := testdb.NewNoFK(t)
 
 	encryptor := crypto.NewTokenEncryptor("test-secret-key")
 	encAccess, err := encryptor.Encrypt("access-token")

@@ -7,45 +7,20 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
-	"github.com/uptrace/bun"
 )
 
 func inboxTestService(t *testing.T) (*Service, MetaApp) {
 	t.Helper()
-	var db *bun.DB
+	db := testdb.New(t)
 	var err error
-	if dsn := os.Getenv("OPENPOST_TEST_POSTGRES_URL"); dsn != "" {
-		db, err = testdb.OpenWithDriver("postgres", dsn)
-		require.NoError(t, err)
-		db.SetMaxOpenConns(1)
-		schema := "provider_inbox_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-		_, err = db.ExecContext(t.Context(), "CREATE SCHEMA "+schema)
-		require.NoError(t, err)
-		_, err = db.ExecContext(t.Context(), "SET search_path TO "+schema)
-		require.NoError(t, err)
-		t.Cleanup(func() {
-			_, dropErr := db.ExecContext(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
-			require.NoError(t, dropErr)
-			require.NoError(t, db.Close())
-		})
-	} else {
-		db, err = testdb.Open(filepath.Join(t.TempDir(), "inbox.db"))
-		require.NoError(t, err)
-		t.Cleanup(func() { require.NoError(t, db.Close()) })
-	}
-	require.NoError(t, database.CreateSchema(db))
 	ctx := t.Context()
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws", Name: "Inbox"}).Exec(ctx)
 	require.NoError(t, err)

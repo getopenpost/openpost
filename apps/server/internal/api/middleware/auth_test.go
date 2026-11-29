@@ -2,12 +2,9 @@ package middleware
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -18,10 +15,8 @@ import (
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
-	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 // fakeAuthenticator stands in for the real composite authenticator.
@@ -101,27 +96,7 @@ func (rejectingAuthenticator) AuthenticateBearer(_ context.Context, _ string) (*
 
 func TestCompositeServicePreservesAPITokenScope(t *testing.T) {
 	ctx := context.Background()
-	sqldb, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=private", strings.ReplaceAll(t.Name(), "/", "_")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sqldb.SetMaxOpenConns(1)
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
-			t.Fatal(err)
-		}
-	})
-	for _, model := range []interface{}{
-		(*models.Workspace)(nil),
-		(*models.User)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.APIToken)(nil),
-	} {
-		if _, err := db.NewCreateTable().Model(model).IfNotExists().Exec(ctx); err != nil {
-			t.Fatal(err)
-		}
-	}
+	db := testdb.NewNoFK(t)
 	if _, err := db.NewInsert().Model(&models.User{
 		ID:           "user-1",
 		Email:        "user@example.com",
@@ -176,21 +151,8 @@ func TestCompositeServicePreservesAPITokenScope(t *testing.T) {
 
 func TestJWTAuthenticatorRejectsRevokedSession(t *testing.T) {
 	ctx := context.Background()
-	sqldb, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=private", strings.ReplaceAll(t.Name(), "/", "_")))
-	require.NoError(t, err)
-	sqldb.SetMaxOpenConns(1)
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
-	for _, model := range []interface{}{
-		(*models.User)(nil),
-		(*models.UserSession)(nil),
-	} {
-		_, err := db.NewCreateTable().Model(model).IfNotExists().Exec(ctx)
-		require.NoError(t, err)
-	}
-	_, err = db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com", PasswordHash: "hash"}).Exec(ctx)
+	db := testdb.NewNoFK(t)
+	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com", PasswordHash: "hash"}).Exec(ctx)
 	require.NoError(t, err)
 
 	authService := auth.NewService("test-secret")

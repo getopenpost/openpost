@@ -2,7 +2,6 @@ package providerwrite
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"net/http"
 	"strings"
@@ -10,13 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func TestAcceptedCheckpointPreventsReplayAfterLocalFailure(t *testing.T) {
@@ -314,16 +311,7 @@ func TestStaleWorkerAttemptBecomesAmbiguousBeforeJobRecovery(t *testing.T) {
 
 func newProviderWriteTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	sqlDB, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=shared&_pragma=busy_timeout(5000)", uuid.NewString()))
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(8)
-	db := bun.NewDB(sqlDB, sqlitedialect.New())
-	for _, model := range []interface{}{(*models.ProviderWriteAttempt)(nil), (*models.Job)(nil)} {
-		_, err = db.NewCreateTable().Model(model).IfNotExists().Exec(t.Context())
-		require.NoError(t, err)
-	}
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	return db
+	return testdb.NewNoFK(t)
 }
 
 func providerWriteTestInput(t *testing.T, operationID string) Input {
@@ -484,8 +472,10 @@ func TestCreateNextAttemptReportsNonConflictInsertFailure(t *testing.T) {
 	}, nil)
 	require.Error(t, err)
 	require.Equal(t, StatusDefiniteFailure, latestProviderWriteAttempt(t, db, input.OperationID).Status)
-	_, err = db.ExecContext(t.Context(), `CREATE TRIGGER fail_next_attempt BEFORE INSERT ON provider_write_attempts
-		BEGIN SELECT RAISE(ABORT, 'storage unavailable'); END`)
+	_, err = db.ExecContext(t.Context(), `CREATE FUNCTION fail_next_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'storage unavailable'; END $$;
+		CREATE TRIGGER fail_next_attempt BEFORE INSERT ON provider_write_attempts
+		FOR EACH ROW EXECUTE FUNCTION fail_next_attempt()`)
 	require.NoError(t, err)
 
 	next, err := service.createNextAttempt(t.Context(), input, 2)

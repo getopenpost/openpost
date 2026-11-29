@@ -4,67 +4,26 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/pgdialect"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/pgdriver"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
-func TestSubscriptionSnapshotOrderingSQLite(t *testing.T) {
-	sqlDB, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString()))
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
-	db := bun.NewDB(sqlDB, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-
-	exerciseSubscriptionSnapshotOrdering(t, db)
-}
-
 func TestSubscriptionSnapshotOrderingPostgres(t *testing.T) {
-	dsn := os.Getenv("OPENPOST_TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("OPENPOST_TEST_POSTGRES_URL is not configured")
-	}
-
-	schema := fmt.Sprintf("billing_ordering_079_%d", time.Now().UnixNano())
-	adminSQLDB := sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(dsn)))
-	adminDB := bun.NewDB(adminSQLDB, pgdialect.New())
-	t.Cleanup(func() { require.NoError(t, adminDB.Close()) })
-	require.NoError(t, adminDB.PingContext(t.Context()))
-	_, err := adminDB.ExecContext(t.Context(), `CREATE SCHEMA "`+schema+`"`)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		_, cleanupErr := adminDB.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS "`+schema+`" CASCADE`)
-		require.NoError(t, cleanupErr)
-	})
-
-	sqlDB := sql.OpenDB(pgdriver.NewConnector(
-		pgdriver.WithDSN(dsn),
-		pgdriver.WithConnParams(map[string]any{"search_path": schema}),
-	))
-	sqlDB.SetMaxOpenConns(16)
-	db := bun.NewDB(sqlDB, pgdialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	require.NoError(t, db.PingContext(t.Context()))
+	db := testdb.NewNoFK(t)
+	db.SetMaxOpenConns(16)
 
 	exerciseSubscriptionSnapshotOrdering(t, db)
 }
 
 func exerciseSubscriptionSnapshotOrdering(t *testing.T, db *bun.DB) {
 	t.Helper()
-	_, err := db.NewCreateTable().Model((*models.BillingSubscription)(nil)).Exec(t.Context())
-	require.NoError(t, err)
-
 	t.Run("equal timestamp replay is an exact no-op", func(t *testing.T) {
 		snapshotAt := time.Date(2026, 8, 9, 12, 0, 0, 123_000_000, time.UTC)
 		snapshot := orderingSubscription("active", snapshotAt)
@@ -82,7 +41,7 @@ func exerciseSubscriptionSnapshotOrdering(t *testing.T, db *bun.DB) {
 		require.Equal(t, snapshot.RawPayload, stored.RawPayload)
 	})
 
-	_, err = db.NewDelete().Model((*models.BillingSubscription)(nil)).Where("1 = 1").Exec(t.Context())
+	_, err := db.NewDelete().Model((*models.BillingSubscription)(nil)).Where("1 = 1").Exec(t.Context())
 	require.NoError(t, err)
 
 	t.Run("out of order snapshots converge on newest provider version", func(t *testing.T) {

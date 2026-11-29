@@ -181,7 +181,7 @@ func (f *fakeOIDCIssuer) writeJSON(w http.ResponseWriter, value any) {
 
 func newIdentityTestService(t *testing.T, fake *fakeOIDCIssuer) (*Service, *bun.DB) {
 	t.Helper()
-	db := testdb.NewSQLite(t)
+	db := testdb.New(t)
 	service := NewService(db, servicecrypto.NewTokenEncryptor("identity-test-key"), Config{
 		PublicURL: "https://openpost.example",
 		Environment: EnvironmentProviderConfig{

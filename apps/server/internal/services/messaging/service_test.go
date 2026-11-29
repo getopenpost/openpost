@@ -40,7 +40,7 @@ func (p testProvider) SendMessage(ctx context.Context, _ string, _ platform.Send
 
 func messagingFixture(t *testing.T) (*Service, *bun.DB, models.SocialAccount, Actor) {
 	t.Helper()
-	db := testdb.NewSQLite(t)
+	db := testdb.New(t)
 	now := time.Now().UTC()
 	account := models.SocialAccount{ID: "account", WorkspaceID: "workspace", Platform: "bluesky", AccountID: "did:plc:self", Slug: "self", AccessTokenEnc: []byte("token"), IsActive: true}
 	for _, row := range []any{

@@ -14,7 +14,7 @@ import (
 
 func notificationsTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	db := testdb.NewSQLiteNoFK(t)
+	db := testdb.NewNoFK(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "one@example.com", PasswordHash: "hash"}).Exec(ctx)
 	require.NoError(t, err)

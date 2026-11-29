@@ -9997,5 +9997,6 @@
 	"checkout_billing_unavailable_heading": "Billing isn’t configured on this server",
 	"checkout_billing_unavailable_back": "Back to OpenPost",
 	"image_editor_public_storage_local": "Saved in this browser only.",
-	"image_ai_requires_cloud": "AI images work on designs saved to OpenPost."
+	"image_ai_requires_cloud": "AI images work on designs saved to OpenPost.",
+	"video_editor_assistant_hint": "Ask for edits in plain words"
 }

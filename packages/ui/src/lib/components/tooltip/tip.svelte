@@ -1,0 +1,54 @@
+<!--
+	The one tooltip for a control: its name, an optional short explanation and its
+	shortcut. Use it on icon-only buttons, truncated names, status glyphs, disabled
+	controls (say why) and options whose label needs a sentence of context. The
+	trigger snippet receives the props to spread onto the control.
+-->
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import type { Tooltip as TooltipPrimitive } from 'bits-ui';
+	import Root from './tooltip.svelte';
+	import Trigger from './tooltip-trigger.svelte';
+	import Content from './tooltip-content.svelte';
+
+	type TriggerProps = Parameters<NonNullable<TooltipPrimitive.TriggerProps['child']>>[0]['props'];
+
+	let {
+		label,
+		hint = '',
+		shortcut = '',
+		side = 'bottom',
+		disabled = false,
+		trigger
+	}: {
+		/** What the control is or does, as its name. */
+		label: string;
+		/** One short sentence of context, shown under the name. */
+		hint?: string;
+		/** Formatted shortcut, such as ⌘K. */
+		shortcut?: string;
+		side?: 'top' | 'bottom' | 'left' | 'right';
+		/** Skip the tooltip, for example while a menu from the same control is open. */
+		disabled?: boolean;
+		trigger: Snippet<[TriggerProps]>;
+	} = $props();
+</script>
+
+{#if disabled || !label}
+	{@render trigger({} as TriggerProps)}
+{:else}
+	<Root>
+		<Trigger>
+			{#snippet child({ props })}
+				{@render trigger(props)}
+			{/snippet}
+		</Trigger>
+		<Content {side} class={hint ? 'max-w-64 flex-col items-start gap-0.5' : undefined}>
+			<span class="flex items-center gap-1.5">
+				<span>{label}</span>
+				{#if shortcut}<span class="text-background/70 tabular-nums">{shortcut}</span>{/if}
+			</span>
+			{#if hint}<span class="text-background/75">{hint}</span>{/if}
+		</Content>
+	</Root>
+{/if}

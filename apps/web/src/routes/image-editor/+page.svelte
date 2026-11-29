@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { queryClient } from '$lib/query/client';
 	import { imageEditorErrorMessage } from '$lib/image-editor/animation-error-message';
 	import { appBranding } from '$lib/app-branding.svelte';
@@ -30,11 +31,7 @@
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import EditorStart from '$lib/components/editor-start.svelte';
 	import EmptyState from '$lib/components/empty-state.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import EditorFormatButton from '$lib/components/editor-format-button.svelte';
-	import SectionHeading from '$lib/components/section-heading.svelte';
-	import TemplatePreview from '$lib/image-editor/components/template-preview.svelte';
-	import { imageEditorPresetName } from '$lib/image-editor/preset-name';
+	import ImageEditorStartSections from '$lib/image-editor/components/image-editor-start-sections.svelte';
 	import ImageEditorDesignCard from '$lib/image-editor/components/image-editor-design-card.svelte';
 	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '$lib/query/image-editor';
 	import {
@@ -116,8 +113,6 @@
 	let error = $state('');
 	let localLoadError = $state('');
 	let recentDesigns = $state.raw<LocalImageEditorDesign[]>([]);
-	let customWidth = $state(1080);
-	let customHeight = $state(1080);
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let pendingDelete = $state<{ id: string; workspaceID: string } | null>(null);
 	let deleteDialogOpen = $state(false);
@@ -155,26 +150,18 @@
 	);
 	let loadError = $derived(
 		(configQuery.isError && !configQuery.data
-			? configQuery.error instanceof Error
-				? configQuery.error.message
-				: m.image_editor_public_load_failed()
+			? toUserMessage(configQuery.error, m.image_editor_public_load_failed())
 			: '') ||
 			(templatesQuery.isError && !templatesQuery.data
-				? templatesQuery.error instanceof Error
-					? templatesQuery.error.message
-					: m.image_editor_public_load_failed()
+				? toUserMessage(templatesQuery.error, m.image_editor_public_load_failed())
 				: '')
 	);
 	let backgroundLoadError = $derived(
 		(configQuery.isError && configQuery.data
-			? configQuery.error instanceof Error
-				? configQuery.error.message
-				: m.image_editor_public_load_failed()
+			? toUserMessage(configQuery.error, m.image_editor_public_load_failed())
 			: '') ||
 			(templatesQuery.isError && templatesQuery.data
-				? templatesQuery.error instanceof Error
-					? templatesQuery.error.message
-					: m.image_editor_public_load_failed()
+				? toUserMessage(templatesQuery.error, m.image_editor_public_load_failed())
 				: '')
 	);
 
@@ -262,7 +249,7 @@
 		}
 	}
 
-	async function startCustom(): Promise<void> {
+	async function startCustom(customWidth: number, customHeight: number): Promise<void> {
 		if (
 			customWidth < 64 ||
 			customHeight < 64 ||
@@ -364,37 +351,7 @@
 		);
 		return { ok: true };
 	}
-
-	const presetName = imageEditorPresetName;
 </script>
-
-{#snippet templateCard(template: ImageEditorTemplate)}
-	<button
-		type="button"
-		class="min-w-0 overflow-hidden rounded-xl border bg-card text-start transition-colors hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60"
-		onclick={() => startTemplate(template)}
-		aria-label={template.built_in
-			? templateName(template)
-			: `${templateName(template)}: ${m.media_create_design()}, ${m.video_editor_saved_cloud()}`}
-		disabled={Boolean(creating)}
-	>
-		<div class="aspect-square overflow-hidden border-b">
-			<TemplatePreview document={template.document} label={templateName(template)} compact cached />
-		</div>
-		<div class="flex min-h-16 items-center gap-2 p-3">
-			<div class="min-w-0 flex-1">
-				<span class="block text-sm leading-snug font-medium">{templateName(template)}</span>
-				{#if !template.built_in}<span class="mt-1 block text-xs text-muted-foreground"
-						>{m.media_create_design()} · {m.video_editor_saved_cloud()}</span
-					>{/if}
-			</div>
-			{#if creating === template.id}<ProtectedIcon
-					icon="loading"
-					class="size-4 animate-spin motion-reduce:animate-none"
-				/>{/if}
-		</div>
-	</button>
-{/snippet}
 
 <svelte:head>
 	<title>{appBranding.title(m.image_editor_public_meta_title())}</title>
@@ -655,95 +612,19 @@
 					{/snippet}
 				</InlineNotice>
 			{/if}
-			<section aria-labelledby="formats-heading" bind:this={formatsSection}>
-				<SectionHeading level={2} size="section" id="formats-heading" class="mb-3">
-					{m.image_editor_choose_format()}
-				</SectionHeading>
-				<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-					{#each presets as preset (preset.key)}
-						<EditorFormatButton
-							label={presetName(preset)}
-							width={preset.width_px}
-							height={preset.height_px}
-							disabled={Boolean(creating)}
-							busy={creating === preset.key}
-							onclick={() => void startPreset(preset)}
-						/>
-					{/each}
-				</div>
-			</section>
-
-			<Disclosure summary={m.image_editor_custom_size()} class="mt-4 border-b pb-4">
-				<div class="pt-1">
-					<div class="grid max-w-xl gap-2 sm:grid-cols-[1fr_1fr_auto]">
-						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_width()}</span>
-							<Input type="number" min="64" max="4096" bind:value={customWidth} />
-						</label>
-						<label class="grid gap-1 text-xs">
-							<span>{m.image_editor_height()}</span>
-							<Input type="number" min="64" max="4096" bind:value={customHeight} />
-						</label>
-						<Button
-							variant="outline"
-							class="self-end sm:w-auto"
-							onclick={startCustom}
-							disabled={Boolean(creating)}
-						>
-							{m.image_editor_create_custom()}
-						</Button>
-					</div>
-				</div>
-			</Disclosure>
-
-			{#if workspaceID && (workspaceTemplates.length > 0 || workspaceTemplatesQuery.isPending || workspaceTemplatesQuery.isError)}
-				<section class="mt-12" aria-labelledby="workspace-templates-heading">
-					<div class="mb-4">
-						<SectionHeading level={2} size="section" id="workspace-templates-heading">
-							{m.image_editor_workspace_templates()}
-						</SectionHeading>
-					</div>
-					{#if workspaceTemplatesQuery.isError}
-						<InlineNotice tone="error" message={m.image_editor_templates_load_failed()}>
-							{#snippet actions()}<Button
-									size="sm"
-									variant="outline"
-									onclick={() => void workspaceTemplatesQuery.refetch()}>{m.common_retry()}</Button
-								>{/snippet}
-						</InlineNotice>
-					{:else if workspaceTemplatesQuery.isPending && !workspaceTemplatesQuery.data}
-						<p role="status" class="text-sm text-muted-foreground">{m.media_loading_templates()}</p>
-					{/if}
-					{#if workspaceTemplates.length > 0}<div
-							class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
-						>
-							{#each workspaceTemplates as template (template.id)}{@render templateCard(
-									template
-								)}{/each}
-						</div>{/if}
-				</section>
-			{/if}
-
-			<section class="mt-12" aria-labelledby="templates-heading">
-				<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-					<div>
-						<SectionHeading level={2} size="section" id="templates-heading">
-							{m.image_editor_starter_templates()}
-						</SectionHeading>
-					</div>
-					{#if workspaceID}
-						<Button variant="ghost" size="sm" href={resolveAppPath('/templates?type=designs')}>
-							{m.templates_see_all()}
-							<ThemeIcon role="arrow-right" class="size-4" />
-						</Button>
-					{/if}
-				</div>
-				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-					{#each workspaceID ? templates.slice(0, 4) : templates as template (template.id)}
-						{@render templateCard(template)}
-					{/each}
-				</div>
-			</section>
+			<ImageEditorStartSections
+				bind:formatsSection
+				{presets}
+				{templates}
+				{workspaceTemplates}
+				workspaceTemplatesPending={Boolean(workspaceID) && workspaceTemplatesQuery.isPending}
+				workspaceTemplatesFailed={Boolean(workspaceID) && workspaceTemplatesQuery.isError}
+				onRetryWorkspaceTemplates={() => void workspaceTemplatesQuery.refetch()}
+				{creating}
+				onPreset={(preset) => void startPreset(preset)}
+				onCustom={(width, height) => void startCustom(width, height)}
+				onTemplate={(template) => void startTemplate(template)}
+			/>
 
 			{#if storageMode === 'local'}
 				<p class="mt-10 text-sm text-muted-foreground">

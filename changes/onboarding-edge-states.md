@@ -13,3 +13,4 @@
 - Sign-in copy uses sentence case and one verb pair (Sign in, Sign out). The password field has no fake placeholder, and the register checklist drops the maximum-length rule (still checked on submit).
 - The work account block on sign-in shows only when an organization has single sign-on set up. Without email delivery, the forgot-password page tells you to ask your server admin instead of showing a form that cannot send.
 - Error pages no longer show raw HTTP codes, and the media library says "No media yet" when it is empty.
+- A new workspace can queue its first post before anyone sets up a posting schedule: Queue next slot uses the suggested daily times until a schedule exists.

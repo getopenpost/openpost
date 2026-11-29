@@ -3728,7 +3728,6 @@
 	"engagement_reply": "Répondre",
 	"engagement_reply_placeholder": "Écrivez une réponse…",
 	"engagement_send_reply": "Envoyer la réponse",
-	"engagement_send_shortcut": "Envoyer la réponse (Cmd+Entrée ou Ctrl+Entrée)",
 	"engagement_replying_as": "Réponse en tant que {account}",
 	"engagement_reply_sending": "Envoi en tant que {account}…",
 	"engagement_replied": "Répondu",

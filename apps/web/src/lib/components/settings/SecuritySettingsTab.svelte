@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { UserFacingError, toUserMessage } from '$lib/errors';
 	import { goto } from '$app/navigation';
 	import { onDestroy } from 'svelte';
@@ -1488,9 +1489,13 @@
 						>
 							<div class="min-w-0">
 								<div class="flex flex-wrap items-center gap-2">
-									<p class="truncate text-sm font-medium" title={session.user_agent}>
-										{formatSessionUserAgent(session.user_agent)}
-									</p>
+									<Tip label={session.user_agent}>
+										{#snippet trigger(tipProps)}
+											<p {...tipProps} tabindex="-1" class="truncate text-sm font-medium">
+												{formatSessionUserAgent(session.user_agent)}
+											</p>
+										{/snippet}
+									</Tip>
 									{#if session.current}
 										<span class="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">
 											{m.settings_current()}

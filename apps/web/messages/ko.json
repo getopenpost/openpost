@@ -3728,7 +3728,6 @@
 	"engagement_reply": "답글",
 	"engagement_reply_placeholder": "답글 작성…",
 	"engagement_send_reply": "답글 보내기",
-	"engagement_send_shortcut": "답글 보내기 (Cmd+Enter 또는 Ctrl+Enter)",
 	"engagement_replying_as": "{account}(으)로 답글 작성",
 	"engagement_reply_sending": "{account}(으)로 보내는 중…",
 	"engagement_replied": "답글 완료",

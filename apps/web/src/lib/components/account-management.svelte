@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { UserFacingError, toUserMessage } from '$lib/errors';
 	import YouTubeBrand from './youtube-brand.svelte';
 	import XMessagingSettings from '$lib/components/x-messaging-settings.svelte';
@@ -1727,21 +1728,25 @@
 											</div>
 											{#if canEditWorkspace || (canConnectWorkspace && account.platform === 'x')}<DropdownMenu.Root
 												>
-													<DropdownMenu.Trigger>
-														{#snippet child({ props })}
-															<Button
-																{...props}
-																variant="ghost"
-																size="icon-sm"
-																class="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-																aria-label={m.accounts_actions_for({
-																	account: accountContextLabel(account, providerEntries)
-																})}
-															>
-																<ThemeIcon role="more-horizontal" class="size-4" />
-															</Button>
+													<Tip label={m.common_more_actions()}>
+														{#snippet trigger(tipProps)}
+															<DropdownMenu.Trigger {...tipProps}>
+																{#snippet child({ props })}
+																	<Button
+																		{...props}
+																		variant="ghost"
+																		size="icon-sm"
+																		class="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+																		aria-label={m.accounts_actions_for({
+																			account: accountContextLabel(account, providerEntries)
+																		})}
+																	>
+																		<ThemeIcon role="more-horizontal" class="size-4" />
+																	</Button>
+																{/snippet}
+															</DropdownMenu.Trigger>
 														{/snippet}
-													</DropdownMenu.Trigger>
+													</Tip>
 													<DropdownMenu.Content align="end" class="w-64">
 														{#if account.platform === 'x'}
 															<DropdownMenu.Item onclick={() => openEditAccount(account)}

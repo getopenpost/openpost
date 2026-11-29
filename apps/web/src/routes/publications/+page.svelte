@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { resolve } from '$app/paths';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { publicationMasonry } from '$lib/publication-masonry';
@@ -1009,14 +1010,18 @@
 			<span class="flex items-center -space-x-1.5" aria-hidden="true">
 				{#each accountDestinations.slice(0, 4) as destination (destination.social_account_id)}
 					{@const account = destinationAccount(destination)}
-					<span class="rounded-full ring-2 ring-background" title={destinationName(destination)}>
-						<SocialAccountAvatar
-							name={destinationName(destination)}
-							platform={destination.platform}
-							avatarUrl={account?.account_avatar_url}
-							size="sm"
-						/>
-					</span>
+					<Tip label={destinationName(destination)}>
+						{#snippet trigger(tipProps)}
+							<span {...tipProps} tabindex="-1" class="rounded-full ring-2 ring-background">
+								<SocialAccountAvatar
+									name={destinationName(destination)}
+									platform={destination.platform}
+									avatarUrl={account?.account_avatar_url}
+									size="sm"
+								/>
+							</span>
+						{/snippet}
+					</Tip>
 				{/each}
 				{#if accountDestinations.length > 4}
 					<span
@@ -1117,22 +1122,31 @@
 											{formatDateTime(publicationActivityOccurrence(post))}
 										</time>
 										{#if activeTab !== 'drafts'}
-											<Button
-												variant="ghost"
-												size="icon-sm"
-												class="ms-auto -me-1.5 shrink-0 text-muted-foreground hover:text-foreground"
-												onclick={() => goto(resolveAppPath(post.href))}
-												aria-label={post.status === 'published' || post.status === 'publishing'
+											<Tip
+												label={post.status === 'published' || post.status === 'publishing'
 													? m.activity_view_post({ title: truncate(postText(post), 40) })
 													: m.activity_edit_post({ title: truncate(postText(post), 40) })}
 											>
-												<ThemeIcon
-													role={post.status === 'published' || post.status === 'publishing'
-														? 'eye'
-														: 'edit'}
-													class="size-4"
-												/>
-											</Button>
+												{#snippet trigger(tipProps)}
+													<Button
+														{...tipProps}
+														variant="ghost"
+														size="icon-sm"
+														class="ms-auto -me-1.5 shrink-0 text-muted-foreground hover:text-foreground"
+														onclick={() => goto(resolveAppPath(post.href))}
+														aria-label={post.status === 'published' || post.status === 'publishing'
+															? m.activity_view_post({ title: truncate(postText(post), 40) })
+															: m.activity_edit_post({ title: truncate(postText(post), 40) })}
+													>
+														<ThemeIcon
+															role={post.status === 'published' || post.status === 'publishing'
+																? 'eye'
+																: 'edit'}
+															class="size-4"
+														/>
+													</Button>
+												{/snippet}
+											</Tip>
 										{/if}
 									</div>
 									<a
@@ -1169,31 +1183,36 @@
 											class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground"
 										>
 											{#if post.destinations?.length}
-												<span
-													class="flex items-center -space-x-1.5"
-													title={accountDestinations.map(destinationName).join(', ')}
-												>
-													<span class="sr-only"
-														>{accountDestinations.map(destinationName).join(', ')}</span
-													>
-													{#each accountDestinations.slice(0, 5) as destination (destination.social_account_id)}
-														{@const account = destinationAccount(destination)}
-														<span class="rounded-full ring-2 ring-card" aria-hidden="true">
-															<SocialAccountAvatar
-																name={destinationName(destination)}
-																platform={destination.platform}
-																avatarUrl={account?.account_avatar_url}
-																size="sm"
-															/>
-														</span>
-													{/each}
-													{#if accountDestinations.length > 5}
+												<Tip label={accountDestinations.map(destinationName).join(', ')}>
+													{#snippet trigger(tipProps)}
 														<span
-															class="flex size-6 items-center justify-center rounded-full bg-muted text-xs font-medium ring-2 ring-card"
-															aria-hidden="true">+{accountDestinations.length - 5}</span
+															{...tipProps}
+															tabindex="-1"
+															class="flex items-center -space-x-1.5"
 														>
-													{/if}
-												</span>
+															<span class="sr-only"
+																>{accountDestinations.map(destinationName).join(', ')}</span
+															>
+															{#each accountDestinations.slice(0, 5) as destination (destination.social_account_id)}
+																{@const account = destinationAccount(destination)}
+																<span class="rounded-full ring-2 ring-card" aria-hidden="true">
+																	<SocialAccountAvatar
+																		name={destinationName(destination)}
+																		platform={destination.platform}
+																		avatarUrl={account?.account_avatar_url}
+																		size="sm"
+																	/>
+																</span>
+															{/each}
+															{#if accountDestinations.length > 5}
+																<span
+																	class="flex size-6 items-center justify-center rounded-full bg-muted text-xs font-medium ring-2 ring-card"
+																	aria-hidden="true">+{accountDestinations.length - 5}</span
+																>
+															{/if}
+														</span>
+													{/snippet}
+												</Tip>
 											{/if}
 											{#if post.isThread}<span>{threadPostCount(post.postCount)}</span>{/if}
 											{#if post.publication.review_state === 'pending'}<span
@@ -1315,21 +1334,30 @@
 											{formatDateTime(publicationActivityOccurrence(post))}
 										</time>
 										{#if activeTab !== 'drafts'}
-											<Button
-												variant="ghost"
-												size="icon-sm"
-												class="shrink-0"
-												onclick={() => goto(resolveAppPath(post.href))}
-												aria-label={post.status === 'published' || post.status === 'publishing'
+											<Tip
+												label={post.status === 'published' || post.status === 'publishing'
 													? m.activity_view_post({ title: truncate(postText(post), 40) })
 													: m.activity_edit_post({ title: truncate(postText(post), 40) })}
 											>
-												{#if post.status === 'published' || post.status === 'publishing'}
-													<ThemeIcon role="eye" class="size-4" />
-												{:else}
-													<ThemeIcon role="edit" class="size-4" />
-												{/if}
-											</Button>
+												{#snippet trigger(tipProps)}
+													<Button
+														{...tipProps}
+														variant="ghost"
+														size="icon-sm"
+														class="shrink-0"
+														onclick={() => goto(resolveAppPath(post.href))}
+														aria-label={post.status === 'published' || post.status === 'publishing'
+															? m.activity_view_post({ title: truncate(postText(post), 40) })
+															: m.activity_edit_post({ title: truncate(postText(post), 40) })}
+													>
+														{#if post.status === 'published' || post.status === 'publishing'}
+															<ThemeIcon role="eye" class="size-4" />
+														{:else}
+															<ThemeIcon role="edit" class="size-4" />
+														{/if}
+													</Button>
+												{/snippet}
+											</Tip>
 										{/if}
 										<ObjectActionsMenu
 											label={m.publication_menu_actions_for({

@@ -1,9 +1,20 @@
 import { ImageEditorAnimationError } from './animation-error';
+import { errorStatus, toUserMessage } from '$lib/errors';
 import { m } from '$lib/paraglide/messages';
 
-export function imageEditorErrorMessage(cause: unknown): string | undefined {
-	if (!(cause instanceof ImageEditorAnimationError))
-		return cause instanceof Error ? cause.message : undefined;
+/**
+ * The message for an Image Editor failure. Local errors carry translated text; request and
+ * network failures never show their raw text and use `context` through `$lib/errors` instead,
+ * or `undefined` so the caller's own fallback applies.
+ */
+export function imageEditorErrorMessage(cause: unknown, context?: string): string | undefined {
+	if (!(cause instanceof ImageEditorAnimationError)) {
+		if (!(cause instanceof Error)) return undefined;
+		if (errorStatus(cause) !== undefined || cause instanceof TypeError) {
+			return context ? toUserMessage(cause, context) : undefined;
+		}
+		return cause.message;
+	}
 	switch (cause.code) {
 		case 'loop_conflict':
 			return m.image_editor_animation_loop_conflict();

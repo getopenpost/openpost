@@ -118,6 +118,32 @@ it('finds words a cut skipped and puts the whole range back in one step', () => 
 	expect(timelineStore.items.reduce((sum, item) => sum + item.durationInFrames, 0)).toBe(shortened);
 });
 
+it('keeps a restore marker for a word whose edge a frame-snapped cut left behind', () => {
+	talk([]);
+	const words = [
+		{ text: 'Keep', startSeconds: 0.2, endSeconds: 0.6 },
+		{ text: 'basically,', startSeconds: 0.71, endSeconds: 1.1 },
+		{ text: 'going', startSeconds: 1.2, endSeconds: 1.6 }
+	];
+	const byMedia = new Map([['talk-media', words]]);
+	// The cut starts a few ms after the word: snapped to frames, the left piece keeps a sliver.
+	removeTranscriptItemRanges({ talk: [{ start: 0.725, end: 1.1 }] });
+	const visible = timelineStore.items.flatMap((item) =>
+		words.filter((word) => {
+			const span = {
+				start: (item.sourceStart ?? 0) / FPS,
+				end: (item.sourceEnd ?? 0) / FPS
+			};
+			return (
+				Math.min(span.end, word.endSeconds) - Math.max(span.start, word.startSeconds) >= 1 / FPS
+			);
+		})
+	);
+	expect(visible.map((word) => word.text)).not.toContain('basically,');
+	const gaps = deletedWordGaps(timelineStore.items, byMedia, FPS);
+	expect(gaps.flatMap((gap) => gap.words.map((word) => word.text))).toEqual(['basically,']);
+});
+
 it('suggests pauses only where the audio is quiet and shortens them to 0.3 s', () => {
 	talk([
 		['First', 0.2, 0.8],
@@ -174,6 +200,29 @@ it('suggests a repeated start without picking a take', () => {
 	expect(candidates.repeat).toHaveLength(1);
 	expect(candidates.repeat[0]!.text).toBe('we built this tool to');
 	expect(candidates.repeat[0]!.wordIds).toHaveLength(5);
+});
+
+it('still finds a repeated start after a filler cut splits the take', async () => {
+	talk(
+		'we built this tool to um we built this tool to help founders ship faster'
+			.split(' ')
+			.map((text, index): [string, number, number] => [text, index * 0.4, index * 0.4 + 0.3])
+	);
+	expect(await run('speech.removeFillers')).toMatchObject({ ok: true });
+	expect(timelineStore.items.filter((item) => item.type === 'video')).toHaveLength(2);
+	const { repeat } = speechCleanupCandidates({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		fps: FPS,
+		words: timelineTranscript(),
+		quietRanges: () => [],
+		sensitivity: 'balanced'
+	});
+	expect(repeat.map((candidate) => candidate.text)).toEqual(['we built this tool to']);
+	expect(await run('speech.removeRepeats')).toMatchObject({ ok: true, undoable: true });
+	expect(timelineTranscript().map((word) => word.text)).toEqual(
+		'we built this tool to help founders ship faster'.split(' ')
+	);
 });
 
 it('suggests a sentence said again after a short aside, without a pause before the retake', () => {

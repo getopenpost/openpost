@@ -15,3 +15,4 @@
 - The editor Assistant says why it is unavailable (plan, server setup, edit access or connection) and offers View plans or Retry. AI images explain the missing setup without naming a provider and no longer cover the zoom controls.
 - The Image Editor Color tabs read Adjust, Curves, Wheels and Scopes without clipping, the wheels are labeled Shadows, Midtones, Highlights and Overall, and adjustment labels such as Temperature fit.
 - Image Editor design cards look the same for workspace and browser-only designs and show page count and last edit date, load behind skeleton cards and fit two per row on phones. Starting a design from a post lists your existing designs so one can be attached, and the media picker action reads Design an image.
+- In Arabic, sliders outside editor canvases fill from the right, and percentages such as background opacity and export quality use the locale's percent format.

@@ -9,7 +9,7 @@
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '$lib/app-path';
 	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
+	import { formatPercent, getLocaleTag } from '$lib/i18n';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import { Button } from '$lib/components/ui/button';
@@ -685,7 +685,7 @@
 					<label class="grid gap-1.5 text-sm">
 						<span class="font-medium">
 							{m.image_editor_quality({
-								quality: Math.round((editor.document?.export_defaults.quality ?? 0.92) * 100)
+								quality: formatPercent(editor.document?.export_defaults.quality ?? 0.92)
 							})}
 						</span>
 						<Slider
@@ -696,7 +696,7 @@
 							value={editor.document?.export_defaults.quality ?? 0.92}
 							disabled={!editor.canEdit}
 							ariaLabel={m.image_editor_quality({
-								quality: Math.round((editor.document?.export_defaults.quality ?? 0.92) * 100)
+								quality: formatPercent(editor.document?.export_defaults.quality ?? 0.92)
 							})}
 							onValueChange={(quality) => {
 								if (!editor.document) return;

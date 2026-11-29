@@ -139,6 +139,7 @@
 				</p>
 				<div class="flex items-center gap-3">
 					<Slider
+						dir="ltr"
 						value={accentHue}
 						min={0}
 						max={359}

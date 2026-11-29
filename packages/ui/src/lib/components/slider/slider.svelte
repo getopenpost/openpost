@@ -17,7 +17,8 @@
 		onKeydown,
 		class: className,
 		trackClass = '',
-		rangeClass = ''
+		rangeClass = '',
+		dir
 	}: {
 		value?: number;
 		min?: number;
@@ -34,7 +35,15 @@
 		class?: string;
 		trackClass?: string;
 		rangeClass?: string;
+		/** Fill direction; follows the document (so Arabic fills from the right) unless a track's meaning is fixed, such as a hue gradient. */
+		dir?: 'ltr' | 'rtl';
 	} = $props();
+
+	let root = $state<HTMLElement | null>(null);
+	// Follow the nearest `dir`, so sliders inside left-to-right editor canvases stay left-to-right.
+	const resolvedDir = $derived(
+		dir ?? (root?.closest('[dir]')?.getAttribute('dir') === 'rtl' ? 'rtl' : 'ltr')
+	);
 
 	let keyboardGestureActive = false;
 	let pendingKeyboardCommit: number | null = null;
@@ -89,6 +98,8 @@
 <SliderPrimitive.Root
 	data-slot="slider-root"
 	type="single"
+	dir={resolvedDir}
+	bind:ref={root}
 	bind:value
 	{min}
 	{max}

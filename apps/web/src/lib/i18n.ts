@@ -60,6 +60,14 @@ export function getLocaleTag(locale: Locale = getCurrentLocale()): string {
 	}
 }
 
+/** A 0..1 ratio as a whole percentage, with the sign and spacing the current locale uses. */
+export function formatPercent(ratio: number, locale: Locale = getCurrentLocale()): string {
+	return new Intl.NumberFormat(getLocaleTag(locale), {
+		style: 'percent',
+		maximumFractionDigits: 0
+	}).format(ratio);
+}
+
 export function getLocaleRegion(locale: Locale = getCurrentLocale()): string {
 	return new Intl.Locale(getLocaleTag(locale)).region ?? 'US';
 }

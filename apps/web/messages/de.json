@@ -9816,5 +9816,15 @@
 	"image_editor_color_wheels": "Farbräder",
 	"image_editor_midtones": "Mitteltöne",
 	"image_editor_overall": "Gesamt",
-	"app_branding_choose_image": "Bild auswählen"
+	"app_branding_choose_image": "Bild auswählen",
+	"image_editor_magic_resize_command": "In Kopien skalieren…",
+	"image_editor_magic_resize_title": "In Kopien skalieren",
+	"image_editor_magic_resize_description": "Jedes Format wird ein neues Design. Dieses Design bleibt unverändert.",
+	"image_editor_magic_resize_layout": "Anordnung",
+	"image_editor_magic_resize_progress": "{done} von {total} wird erstellt",
+	"image_editor_magic_resize_create_one": "Kopie erstellen",
+	"image_editor_magic_resize_create_other": "{count} Kopien erstellen",
+	"image_editor_magic_resize_done_one": "Kopie erstellt",
+	"image_editor_magic_resize_done_other": "{count} Kopien erstellt",
+	"image_editor_magic_resize_failed": "Die Kopien konnten nicht erstellt werden."
 }

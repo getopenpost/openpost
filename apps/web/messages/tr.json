@@ -9816,5 +9816,15 @@
 	"image_editor_color_wheels": "Tekerler",
 	"image_editor_midtones": "Orta tonlar",
 	"image_editor_overall": "Genel",
-	"app_branding_choose_image": "Görsel seç"
+	"app_branding_choose_image": "Görsel seç",
+	"image_editor_magic_resize_command": "Kopyalar halinde yeniden boyutlandır…",
+	"image_editor_magic_resize_title": "Kopyalar halinde yeniden boyutlandır",
+	"image_editor_magic_resize_description": "Her biçim yeni bir tasarım olur. Bu tasarım olduğu gibi kalır.",
+	"image_editor_magic_resize_layout": "Yerleşim",
+	"image_editor_magic_resize_progress": "{total} öğeden {done}. oluşturuluyor",
+	"image_editor_magic_resize_create_one": "Kopya oluştur",
+	"image_editor_magic_resize_create_other": "{count} kopya oluştur",
+	"image_editor_magic_resize_done_one": "Kopya oluşturuldu",
+	"image_editor_magic_resize_done_other": "{count} kopya oluşturuldu",
+	"image_editor_magic_resize_failed": "Kopyalar oluşturulamadı."
 }

@@ -5,6 +5,7 @@ export type ImageEditorCommandID =
 	| 'create_checkpoint'
 	| 'save_template'
 	| 'resize_design'
+	| 'resize_into_copies'
 	| 'export_project'
 	| 'import_project'
 	| 'export_design'
@@ -172,6 +173,14 @@ export const IMAGE_EDITOR_COMMANDS: readonly ImageEditorCommandDescriptor[] = [
 		shortcuts: [],
 		availability: 'editable',
 		menuOrder: 50
+	},
+	{
+		id: 'resize_into_copies',
+		category: 'file',
+		shortcuts: [],
+		availability: 'editable',
+		audience: 'cloud',
+		menuOrder: 51
 	},
 	{
 		id: 'export_project',

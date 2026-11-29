@@ -9816,5 +9816,15 @@
 	"image_editor_color_wheels": "Wheels",
 	"image_editor_midtones": "Midtones",
 	"image_editor_overall": "Overall",
-	"app_branding_choose_image": "Choose image"
+	"app_branding_choose_image": "Choose image",
+	"image_editor_magic_resize_command": "Resize into copies…",
+	"image_editor_magic_resize_title": "Resize into copies",
+	"image_editor_magic_resize_description": "Each format becomes a new design. This design stays as it is.",
+	"image_editor_magic_resize_layout": "Layout",
+	"image_editor_magic_resize_progress": "Creating {done} of {total}",
+	"image_editor_magic_resize_create_one": "Create copy",
+	"image_editor_magic_resize_create_other": "Create {count} copies",
+	"image_editor_magic_resize_done_one": "Copy created",
+	"image_editor_magic_resize_done_other": "{count} copies created",
+	"image_editor_magic_resize_failed": "The copies could not be created."
 }

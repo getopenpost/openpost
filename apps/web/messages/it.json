@@ -9816,5 +9816,15 @@
 	"image_editor_color_wheels": "Ruote",
 	"image_editor_midtones": "Mezzitoni",
 	"image_editor_overall": "Generale",
-	"app_branding_choose_image": "Scegli immagine"
+	"app_branding_choose_image": "Scegli immagine",
+	"image_editor_magic_resize_command": "Ridimensiona in copie…",
+	"image_editor_magic_resize_title": "Ridimensiona in copie",
+	"image_editor_magic_resize_description": "Ogni formato diventa un nuovo design. Questo design resta com’è.",
+	"image_editor_magic_resize_layout": "Layout",
+	"image_editor_magic_resize_progress": "Creazione di {done} su {total}",
+	"image_editor_magic_resize_create_one": "Crea copia",
+	"image_editor_magic_resize_create_other": "Crea {count} copie",
+	"image_editor_magic_resize_done_one": "Copia creata",
+	"image_editor_magic_resize_done_other": "{count} copie create",
+	"image_editor_magic_resize_failed": "Impossibile creare le copie."
 }

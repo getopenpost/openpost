@@ -9816,5 +9816,15 @@
 	"image_editor_color_wheels": "色轮",
 	"image_editor_midtones": "中间调",
 	"image_editor_overall": "整体",
-	"app_branding_choose_image": "选择图片"
+	"app_branding_choose_image": "选择图片",
+	"image_editor_magic_resize_command": "调整尺寸并生成副本…",
+	"image_editor_magic_resize_title": "调整尺寸并生成副本",
+	"image_editor_magic_resize_description": "每种尺寸都会生成一个新设计，当前设计保持不变。",
+	"image_editor_magic_resize_layout": "布局",
+	"image_editor_magic_resize_progress": "正在创建第 {done} 个，共 {total} 个",
+	"image_editor_magic_resize_create_one": "创建副本",
+	"image_editor_magic_resize_create_other": "创建 {count} 个副本",
+	"image_editor_magic_resize_done_one": "已创建副本",
+	"image_editor_magic_resize_done_other": "已创建 {count} 个副本",
+	"image_editor_magic_resize_failed": "无法创建副本。"
 }

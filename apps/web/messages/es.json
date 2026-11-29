@@ -9816,5 +9816,15 @@
 	"image_editor_color_wheels": "Ruedas",
 	"image_editor_midtones": "Medios tonos",
 	"image_editor_overall": "General",
-	"app_branding_choose_image": "Elegir imagen"
+	"app_branding_choose_image": "Elegir imagen",
+	"image_editor_magic_resize_command": "Redimensionar en copias…",
+	"image_editor_magic_resize_title": "Redimensionar en copias",
+	"image_editor_magic_resize_description": "Cada formato se convierte en un diseño nuevo. Este diseño no cambia.",
+	"image_editor_magic_resize_layout": "Diseño",
+	"image_editor_magic_resize_progress": "Creando {done} de {total}",
+	"image_editor_magic_resize_create_one": "Crear copia",
+	"image_editor_magic_resize_create_other": "Crear {count} copias",
+	"image_editor_magic_resize_done_one": "Copia creada",
+	"image_editor_magic_resize_done_other": "{count} copias creadas",
+	"image_editor_magic_resize_failed": "No se pudieron crear las copias."
 }

@@ -9816,5 +9816,15 @@
 	"image_editor_color_wheels": "Roues",
 	"image_editor_midtones": "Tons moyens",
 	"image_editor_overall": "Global",
-	"app_branding_choose_image": "Choisir une image"
+	"app_branding_choose_image": "Choisir une image",
+	"image_editor_magic_resize_command": "Redimensionner en copies…",
+	"image_editor_magic_resize_title": "Redimensionner en copies",
+	"image_editor_magic_resize_description": "Chaque format devient une nouvelle création. Celle-ci reste inchangée.",
+	"image_editor_magic_resize_layout": "Mise en page",
+	"image_editor_magic_resize_progress": "Création de {done} sur {total}",
+	"image_editor_magic_resize_create_one": "Créer la copie",
+	"image_editor_magic_resize_create_other": "Créer {count} copies",
+	"image_editor_magic_resize_done_one": "Copie créée",
+	"image_editor_magic_resize_done_other": "{count} copies créées",
+	"image_editor_magic_resize_failed": "Impossible de créer les copies."
 }

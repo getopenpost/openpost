@@ -99,7 +99,7 @@ Remove backgrounds in your browser, then export your design or attach it to a po
 
 Trim and arrange clips on a multitrack timeline. Add captions, animations, transitions,
 effects, and audio, or cut footage by selecting words in its transcript.
-The [Recorder](https://openpo.st/docs/video-editor/quick-cut-and-recorder) captures your
+The [Recorder](https://openpo.st/docs/video-editor/recorder) captures your
 screen, camera, and microphone for the same timeline.
 [Try the video editor](https://app.openpo.st/video-editor) · [Video editor guide](https://openpo.st/docs/video-editor)
 

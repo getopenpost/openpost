@@ -2,13 +2,13 @@
   "pages": [
     "index",
     "guides",
-    "self-hosting",
-    "mcp",
-    "workflows",
-    "automate",
     "video-editor",
     "image-editor",
-    "api-reference"
+    "workflows",
+    "mcp",
+    "automate",
+    "api-reference",
+    "self-hosting"
   ],
   "defaultOpen": true
 }

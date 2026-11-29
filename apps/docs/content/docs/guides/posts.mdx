@@ -1,11 +1,84 @@
 ---
 title: Find and manage posts
-description: Browse posts by list or calendar, check delivery, and retry a post that failed.
+description: Find any post, check whether each account published it, and retry the ones that failed.
 icon: Rows3
 ---
 
-<Callout type="todo">
-  It will cover the List and Calendar views, status tabs, search, post details, delivery states, and
-  retrying a destination. Until it is ready, see [Publish and check
-  delivery](/guides/publishing#publish-and-check-delivery).
-</Callout>
+**Posts** is the record of everything you have written: drafts, what is queued, what went out, and what failed. Open it from the sidebar, or press <Kbd>⌘ K</Kbd> (<Kbd>Ctrl K</Kbd> on Windows and Linux) and type part of a post's text.
+
+## Find a post
+
+Choose a view at the top:
+
+- **List** shows one row per post with its accounts and time.
+- **Grid** shows posts as cards with their media.
+- **Calendar** lays them out by day. See [Plan the week in Calendar](/guides/scheduling#plan-the-week-in-calendar).
+
+Then pick a tab: **Scheduled**, **Published**, **Failed**, or **Drafts**. Type in **Search posts** to match post text. The sidebar also shows the next three posts under **Up next** and, if you turned it on in Preferences, your recent **Drafts**.
+
+## Check what happened to a post
+
+Select a post to open it. A draft or scheduled post opens in the composer. A published or failed post opens **Post details**, with a **Destinations** list showing one row per account.
+
+| Status                           | What it means                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------- |
+| **Scheduled**                    | Waiting for its time.                                                                 |
+| **Queued**, **Publishing**       | OpenPost is sending it now.                                                           |
+| **Processing at provider**       | The network accepted it and is still preparing it, which is common for video.         |
+| **Scheduled at provider**        | The network will publish it at the chosen time.                                       |
+| **Finish publishing in TikTok**  | TikTok needs you to finish the post in its app.                                       |
+| **Published**, **Live**          | It is on the network. Use the link to open it.                                        |
+| **Failed**, **Rejected**         | It did not publish. The row says why.                                                 |
+| **Not attempted**                | OpenPost did not send to this account.                                                |
+| **Outcome needs reconciliation** | The network did not confirm whether it published. Check the network before you retry. |
+| **Manual review required**       | Check the network yourself, then decide whether to retry.                             |
+
+A post can publish on some accounts and fail on others. The **Destinations** list shows which, so you only fix the ones that need it.
+
+## Retry a failed destination
+
+<Steps>
+  <Step title="Open Posts → Failed and select the post.">
+    Each failed account shows the network's reason in plain words. If the network gave none, it says
+    **The platform did not give a specific reason.**
+  </Step>
+  <Step title="Fix the cause.">
+    Choose **Reconnect account** for an expired sign-in, or **Edit and retry** to change the text or
+    media that the network refused. **Review destination** opens that account's version in the
+    composer.
+  </Step>
+  <Step title="Choose Retry account.">
+    OpenPost shows **Destination retry queued.** and sends only that account. Accounts that already
+    published are left alone.
+  </Step>
+</Steps>
+
+If you do not want to retry, choose **Dismiss** to clear the failure from the list. **Undo** brings it back.
+
+When you need help, choose **Copy diagnostic report** and paste it into your support request.
+
+## Act on a post
+
+Open the **⋯** menu on any post in the list:
+
+- **View** or **Edit** opens it.
+- **Duplicate as draft** copies its text, media, and accounts into a new draft. Handy for a recurring format.
+- **Copy link** copies the OpenPost link; **Copy post link** copies the live post's address on the network.
+- **Delete** removes a draft or scheduled post. For a published post, **Remove from OpenPost** deletes it from OpenPost only. The post stays on the networks; delete it there if you need to.
+
+## If something goes wrong
+
+- **If a post is missing,** check that the workspace switcher shows the right workspace, then clear the search.
+- **If a scheduled post is still Scheduled after its time,** it is about to send. Refresh in a minute.
+- **If every account failed with the same reason,** fix it once, for example by reconnecting, and retry each account.
+- **If Analytics shows nothing for a published post,** that does not mean it failed. Results take time to arrive. See [Analytics](/guides/analytics).
+
+<WhatsNext>
+  <Card
+    href="/guides/troubleshooting"
+    title="Troubleshooting"
+    description="Common connection and media errors."
+  />
+  <Card href="/guides/analytics" title="Analytics" description="See how published posts did." />
+  <Card href="/guides/inbox" title="Inbox" description="Answer the replies." />
+</WhatsNext>

@@ -1063,7 +1063,7 @@ func (s *Service) List(ctx context.Context, userID, workspaceID, credentialWorks
 		if err != nil {
 			return NotificationPage{}, err
 		}
-		query = query.Where("(created_at < ? OR (created_at = ? AND id < ?))", createdAt, createdAt, id)
+		query = query.Where("(created_at, id) < (?, ?)", createdAt, id)
 	}
 	if err := query.Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return NotificationPage{}, err

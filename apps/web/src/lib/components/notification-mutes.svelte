@@ -20,9 +20,9 @@
 	import { showToast } from '$lib/toast';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
 	import * as Select from '$lib/components/ui/select';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import SectionHeader from '$lib/components/section-header.svelte';
+	import { toUserMessage } from '$lib/errors';
 
 	type NotificationMute = components['schemas']['Mute'];
 	interface MuteMutationView {
@@ -45,7 +45,13 @@
 	} = $props();
 	let mutes = $state.raw<NotificationMute[]>([]);
 	let muteScope = $state<'account' | 'workspace'>('account');
-	let muteEndsAt = $state(defaultMuteEnd());
+	const muteDurations = [
+		{ hours: 1, label: () => m.notifications_mute_for_hour() },
+		{ hours: 8, label: () => m.notifications_mute_for_hours({ count: 8 }) },
+		{ hours: 24, label: () => m.notifications_mute_for_day() },
+		{ hours: 168, label: () => m.notifications_mute_for_week() }
+	] as const;
+	let muteHours = $state('8');
 	let createRequests = $state(0);
 	let endingMuteIDs = $state.raw<Set<string>>(new Set());
 	let mutationRevision = 0;
@@ -122,13 +128,6 @@
 		scheduleExpiryRefresh();
 	}
 
-	function defaultMuteEnd() {
-		const date = new Date(Date.now() + 8 * 60 * 60 * 1000);
-		return new Date(date.getTime() - date.getTimezoneOffset() * 60 * 1000)
-			.toISOString()
-			.slice(0, 16);
-	}
-
 	function muteEndLabel(endsAt: string) {
 		return new Intl.DateTimeFormat(undefined, {
 			year: 'numeric',
@@ -142,11 +141,7 @@
 
 	async function createMute() {
 		const view = captureMuteMutationView();
-		const end = new Date(muteEndsAt);
-		if (!muteEndsAt || Number.isNaN(end.getTime()) || end.getTime() <= Date.now()) {
-			notify(m.notifications_mute_invalid(), 'error');
-			return;
-		}
+		const end = new Date(Date.now() + Number(muteHours) * 60 * 60 * 1000);
 		if (muteScope === 'workspace' && !workspaceID) {
 			notify(m.notifications_mute_workspace_unavailable(), 'error');
 			return;
@@ -242,31 +237,15 @@
 	}
 
 	function queryErrorMessage(cause: unknown) {
-		return cause instanceof Error && cause.message
-			? cause.message
-			: m.notifications_preferences_load_failed();
+		return toUserMessage(cause, m.notifications_preferences_load_failed());
 	}
 </script>
 
-<section
-	class="space-y-4 rounded-lg border bg-muted/20 p-4"
-	aria-labelledby="notification-mutes-heading"
->
-	<div class="flex items-start gap-3">
-		<ThemeIcon
-			role="notification"
-			class="mt-0.5 size-5 shrink-0 text-muted-foreground"
-			aria-hidden="true"
-		/>
-		<div>
-			<h2 id="notification-mutes-heading" class="text-sm font-semibold">
-				{m.notifications_mutes_heading()}
-			</h2>
-			<p class="mt-1 text-sm leading-6 text-muted-foreground">
-				{m.notifications_mutes_description()}
-			</p>
-		</div>
-	</div>
+<section class="space-y-4">
+	<SectionHeader
+		title={m.notifications_mutes_heading()}
+		description={m.notifications_mutes_description()}
+	/>
 	{#if queryStatus === 'local' && initialError}
 		<InlineNotice tone="error" message={initialError}
 			>{#snippet actions()}<Button
@@ -286,7 +265,7 @@
 			</InlineNotice>
 		{/if}
 		<div
-			class="grid gap-3 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] sm:items-end"
+			class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
 			aria-busy={loading}
 		>
 			<div class="space-y-2">
@@ -307,23 +286,31 @@
 				>
 			</div>
 			<div class="space-y-2">
-				<label class="text-sm font-medium" for="notification-mute-end"
-					>{m.notifications_mute_end_time()}</label
-				><Input
-					class="min-h-11"
-					id="notification-mute-end"
-					bind:value={muteEndsAt}
-					type="datetime-local"
-					required
-				/>
+				<label class="text-sm font-medium" for="notification-mute-duration"
+					>{m.notifications_mute_duration()}</label
+				><Select.Root type="single" bind:value={muteHours}
+					><Select.Trigger id="notification-mute-duration" class="min-h-11 w-full"
+						>{muteDurations
+							.find((duration) => String(duration.hours) === muteHours)
+							?.label()}</Select.Trigger
+					><Select.Content
+						>{#each muteDurations as duration (duration.hours)}<Select.Item
+								value={String(duration.hours)}>{duration.label()}</Select.Item
+							>{/each}</Select.Content
+					></Select.Root
+				>
 			</div>
-			<Button class="min-h-11" disabled={loading || muting} onclick={() => void createMute()}
+			<Button
+				variant="outline"
+				class="min-h-11"
+				disabled={loading || muting}
+				onclick={() => void createMute()}
 				>{muting ? m.notifications_mute_creating() : m.notifications_mute_create()}</Button
 			>
 		</div>
 		{#if mutes.length > 0}<ul class="space-y-2" aria-label={m.notifications_active_mutes()}>
 				{#each mutes as mute (mute.id)}<li
-						class="flex flex-col gap-3 rounded-md border bg-background p-3 sm:flex-row sm:items-center sm:justify-between"
+						class="flex flex-col gap-3 border-b py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between"
 					>
 						<p class="text-sm">
 							<span class="font-medium"

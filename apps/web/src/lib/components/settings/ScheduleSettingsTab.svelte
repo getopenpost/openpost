@@ -8,7 +8,10 @@
 	import FieldFeedback from '$lib/components/field-feedback.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import SectionHeader from '$lib/components/section-header.svelte';
-	import SettingsFormFooter from '$lib/components/settings-form-footer.svelte';
+	import QueueReminderSettings from '$lib/components/queue-reminder-settings.svelte';
+	import { toUserMessage } from '$lib/errors';
+	import { getSettingsAutosave } from '$lib/settings-autosave.svelte';
+	import { onDestroy } from 'svelte';
 	import AsyncActionButton from '$lib/components/async-action-button.svelte';
 	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
@@ -25,7 +28,7 @@
 	import { schedulingQueryAPI } from '$lib/query/scheduling';
 	import { getLocaleTag } from '$lib/i18n';
 	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import { WorkspaceContextError, workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
@@ -46,7 +49,15 @@
 	const longWeekdayFormatter = $derived(
 		new Intl.DateTimeFormat(getLocaleTag(), { weekday: 'long', timeZone: 'UTC' })
 	);
+	const autosave = getSettingsAutosave();
 	let saving = $state(false);
+	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+	onDestroy(() => {
+		// Leaving right after a change still saves it.
+		if (saveTimer === undefined) return;
+		clearTimeout(saveTimer);
+		if (!timeRangeInvalid && !intervalError && workspaceCtx.settingsDirty) void saveSettings();
+	});
 	const timeRangeInvalid = $derived(
 		workspaceCtx.settings.slot_start_hour > workspaceCtx.settings.slot_end_hour
 	);
@@ -113,26 +124,29 @@
 		return result;
 	}
 
+	// Scheduling preferences save on their own shortly after each change.
+	function scheduleSave() {
+		clearTimeout(saveTimer);
+		saveTimer = setTimeout(() => {
+			saveTimer = undefined;
+			if (saving) scheduleSave();
+			else if (!timeRangeInvalid && !intervalError && workspaceCtx.settingsDirty)
+				void saveSettings();
+		}, 400);
+	}
+
 	async function saveSettings() {
-		if (timeRangeInvalid || intervalError) return;
 		saving = true;
+		const work = workspaceCtx.saveSettings({
+			random_delay_minutes: workspaceCtx.settings.random_delay_minutes,
+			slot_start_hour: workspaceCtx.settings.slot_start_hour,
+			slot_end_hour: workspaceCtx.settings.slot_end_hour,
+			slot_interval_minutes: workspaceCtx.settings.slot_interval_minutes
+		});
 		try {
-			await workspaceCtx.saveSettings({
-				random_delay_minutes: workspaceCtx.settings.random_delay_minutes,
-				slot_start_hour: workspaceCtx.settings.slot_start_hour,
-				slot_end_hour: workspaceCtx.settings.slot_end_hour,
-				slot_interval_minutes: workspaceCtx.settings.slot_interval_minutes
-			});
-			notify(m.settings_saved());
+			await (autosave ? autosave.track(work) : work);
 		} catch (error) {
-			notify(
-				error instanceof WorkspaceContextError
-					? m.settings_action_failed()
-					: error instanceof Error
-						? error.message
-						: m.settings_action_failed(),
-				'error'
-			);
+			notify(toUserMessage(error, m.workspace_settings_save_failed()), 'error');
 		} finally {
 			saving = false;
 		}
@@ -164,6 +178,7 @@
 		if (parsed !== null && parsed >= 1 && parsed <= 180) {
 			intervalError = '';
 			workspaceCtx.settings.slot_interval_minutes = parsed;
+			scheduleSave();
 		} else {
 			intervalError = m.settings_interval_invalid();
 		}
@@ -195,11 +210,6 @@
 	let newTimeDays = $state<number[]>([1, 2, 3, 4, 5]);
 	let savedScheduleDraft = $state(JSON.stringify({ time: '09:00', days: [1, 2, 3, 4, 5] }));
 	const scheduleDraftDirty = $derived(scheduleDraftSnapshot() !== savedScheduleDraft);
-
-	$effect(() => {
-		unsavedChanges?.set('schedule-draft', scheduleDraftDirty, m.settings_unsaved_changes());
-		return () => unsavedChanges?.clear('schedule-draft');
-	});
 
 	function scheduleDraftSnapshot() {
 		return JSON.stringify({ time: newTimeInput, days: newTimeDays });
@@ -269,8 +279,7 @@
 			scheduleDataReady = true;
 		} catch (e) {
 			if (requestSequence !== scheduleRequestSequence || !isCurrentWorkspace(workspaceID)) return;
-			scheduleError = e instanceof Error ? e.message : m.settings_schedule_load_failed();
-			console.error('Failed to load schedules:', e);
+			scheduleError = toUserMessage(e, m.settings_schedule_load_failed());
 		} finally {
 			if (requestSequence === scheduleRequestSequence) loadingSchedules = false;
 		}
@@ -303,7 +312,7 @@
 				label: ''
 			}
 		});
-		if (err) throw new Error(err.detail || m.settings_action_failed());
+		if (err) throw new Error(err.detail || m.settings_action_failed(), { cause: err });
 	}
 
 	async function addTimeRow() {
@@ -343,7 +352,7 @@
 				else showToast(m.settings_time_already_exists());
 			}
 		} catch (e) {
-			notify(e instanceof Error ? e.message : m.settings_action_failed(), 'error');
+			notify(toUserMessage(e, m.settings_schedule_update_failed()), 'error');
 		}
 	}
 
@@ -355,15 +364,16 @@
 				params: { path: { id } }
 			});
 			settleQueryMutationSession(view.session, response);
-			if (err) throw new Error(err.detail || m.settings_action_failed());
+			if (err) throw new Error(err.detail || m.settings_action_failed(), { cause: err });
 			const reconciled = await reconcileScheduleMutation(view);
 			if (!reconciled || !scheduleMutationViewIsCurrent(view)) return;
 			await loadSchedules(view.workspaceID);
 			if (!scheduleMutationViewIsCurrent(view)) return;
-			notify(m.settings_schedule_deleted());
+			if (autosave) autosave.markSaved();
+			else notify(m.settings_schedule_deleted());
 		} catch (e) {
 			if (!scheduleMutationViewIsCurrent(view)) return;
-			notify(e instanceof Error ? e.message : m.settings_action_failed(), 'error');
+			notify(toUserMessage(e, m.settings_schedule_update_failed()), 'error');
 		}
 	}
 
@@ -379,10 +389,11 @@
 			await createSchedule(workspaceID, dayOfWeek, row.local_hour, row.local_minute);
 			if (isCurrentWorkspace(workspaceID)) {
 				await loadSchedules(workspaceID, true);
-				notify(m.settings_schedule_updated());
+				if (autosave) autosave.markSaved();
+				else notify(m.settings_schedule_updated());
 			}
 		} catch (e) {
-			notify(e instanceof Error ? e.message : m.settings_action_failed(), 'error');
+			notify(toUserMessage(e, m.settings_schedule_update_failed()), 'error');
 		}
 	}
 
@@ -398,7 +409,7 @@
 				body: { workspace_id: view.workspaceID, ids: targets.map((schedule) => schedule.id) }
 			});
 			settleQueryMutationSession(view.session, response);
-			if (err) throw new Error(err.detail || m.settings_action_failed());
+			if (err) throw new Error(err.detail || m.settings_action_failed(), { cause: err });
 		} catch (error) {
 			failure = error;
 		}
@@ -410,7 +421,7 @@
 		if (failure) {
 			return {
 				ok: false,
-				message: failure instanceof Error ? failure.message : m.settings_action_failed()
+				message: toUserMessage(failure, m.settings_schedule_update_failed())
 			};
 		}
 		return { ok: true, successMessage: m.settings_time_removed() };
@@ -435,7 +446,7 @@
 					posts_per_day: suggestedPostsPerDay
 				}
 			});
-			if (err) throw new Error(err.detail || m.settings_action_failed());
+			if (err) throw new Error(err.detail || m.settings_action_failed(), { cause: err });
 			showSuggestSchedule = false;
 			if (isCurrentWorkspace(workspaceID)) {
 				await loadSchedules(workspaceID, true);
@@ -446,7 +457,7 @@
 				);
 			}
 		} catch (e) {
-			notify(e instanceof Error ? e.message : m.settings_action_failed(), 'error');
+			notify(toUserMessage(e, m.settings_schedule_update_failed()), 'error');
 		} finally {
 			generatingSchedule = false;
 		}
@@ -477,11 +488,7 @@
 	});
 
 	$effect(() => {
-		unsavedChanges?.set(
-			'schedule-settings',
-			workspaceCtx.settingsDirty || scheduleDraftDirty,
-			m.settings_unsaved_changes()
-		);
+		unsavedChanges?.set('schedule-settings', scheduleDraftDirty, m.settings_unsaved_changes());
 		return () => unsavedChanges?.clear('schedule-settings');
 	});
 </script>
@@ -490,7 +497,6 @@
 	<SectionHeader
 		title={m.settings_weekly_times()}
 		description={m.settings_schedule_body()}
-		themeIconRole="calendar"
 		class="mb-4"
 	>
 		{#snippet actions()}
@@ -505,39 +511,46 @@
 		{/snippet}
 	</SectionHeader>
 
-	<div class="mb-4 rounded-xl border bg-muted/20 p-4">
-		<div class="grid gap-4 lg:grid-cols-[180px_1fr_auto]">
-			<div class="space-y-2">
+	<div class="mb-6 space-y-2">
+		<div class="flex flex-wrap items-end gap-3">
+			<div class="grid gap-2">
 				<label class="text-sm font-medium" for="new-time">{m.settings_add_time_row()}</label>
-				<Input id="new-time" bind:value={newTimeInput} type="time" step="900" />
+				<Input id="new-time" bind:value={newTimeInput} type="time" step="900" class="w-36" />
 			</div>
-			<div class="space-y-2">
-				<span class="text-sm font-medium">{m.settings_active_days()}</span>
-				<div class="flex flex-wrap gap-3">
+			<div class="grid gap-2">
+				<span id="new-time-days" class="text-sm font-medium">{m.settings_active_days()}</span>
+				<div
+					role="group"
+					aria-labelledby="new-time-days"
+					class="flex overflow-hidden rounded-md border"
+				>
 					{#each dayOrder as dayIndex (dayIndex)}
-						<label
-							class="flex items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm"
+						<button
+							type="button"
+							class={[
+								'flex h-11 min-w-11 items-center justify-center border-e px-2 text-sm last:border-e-0 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:h-[var(--theme-control-height)]',
+								newTimeDays.includes(dayIndex)
+									? 'bg-navigation-active font-medium text-foreground'
+									: 'text-muted-foreground hover:bg-navigation-hover/50'
+							]}
+							aria-pressed={newTimeDays.includes(dayIndex)}
+							aria-label={localizedWeekday(dayIndex, 'long')}
+							onclick={() => toggleNewDay(dayIndex)}
 						>
-							<Checkbox
-								checked={newTimeDays.includes(dayIndex)}
-								onCheckedChange={() => toggleNewDay(dayIndex)}
-							/>
-							<span>{localizedWeekday(dayIndex)}</span>
-						</label>
+							{localizedWeekday(dayIndex)}
+						</button>
 					{/each}
 				</div>
 			</div>
-			<div class="flex items-end">
-				<Button onclick={addTimeRow} class="w-full lg:w-auto">
-					<ThemeIcon role="add" class="me-2 h-4 w-4" />
-					{m.settings_add_time()}
-				</Button>
-			</div>
+			<Button variant="outline" onclick={addTimeRow}>
+				<ThemeIcon role="add" class="size-4" />
+				{m.settings_add_time()}
+			</Button>
 		</div>
 		{#if newTimeError}
-			<p class="mt-3 text-xs text-destructive">{newTimeError}</p>
+			<p class="text-xs text-destructive" role="status">{newTimeError}</p>
 		{:else}
-			<p class="mt-3 text-xs text-muted-foreground">
+			<p class="text-xs text-muted-foreground">
 				{m.settings_new_rows_timezone({
 					timezone: getTimezoneLabel(workspaceCtx.settings.timezone, getLocaleTag())
 				})}
@@ -709,7 +722,6 @@
 	<SectionHeader
 		title={m.settings_advanced_scheduling()}
 		description={m.settings_advanced_scheduling_body()}
-		themeIconRole="time"
 		class="mb-4"
 	/>
 	<div class="space-y-4">
@@ -718,7 +730,10 @@
 			<Select.Root
 				type="single"
 				value={String(workspaceCtx.settings.random_delay_minutes)}
-				onValueChange={(v) => (workspaceCtx.settings.random_delay_minutes = Number(v))}
+				onValueChange={(v) => {
+					workspaceCtx.settings.random_delay_minutes = Number(v);
+					scheduleSave();
+				}}
 			>
 				<Select.Trigger id="random-delay" class="w-full sm:w-64">
 					{#if workspaceCtx.settings.random_delay_minutes === 0}
@@ -747,7 +762,6 @@
 	<SectionHeader
 		title={m.settings_time_picker_range()}
 		description={m.settings_time_picker_range_body()}
-		themeIconRole="time"
 		class="mb-4"
 	/>
 	<div class="space-y-4">
@@ -757,7 +771,10 @@
 				<Select.Root
 					type="single"
 					value={String(workspaceCtx.settings.slot_start_hour)}
-					onValueChange={(v) => (workspaceCtx.settings.slot_start_hour = Number(v))}
+					onValueChange={(v) => {
+						workspaceCtx.settings.slot_start_hour = Number(v);
+						scheduleSave();
+					}}
 				>
 					<Select.Trigger
 						id="start-time"
@@ -779,7 +796,10 @@
 				<Select.Root
 					type="single"
 					value={String(workspaceCtx.settings.slot_end_hour)}
-					onValueChange={(v) => (workspaceCtx.settings.slot_end_hour = Number(v))}
+					onValueChange={(v) => {
+						workspaceCtx.settings.slot_end_hour = Number(v);
+						scheduleSave();
+					}}
 				>
 					<Select.Trigger
 						id="end-time"
@@ -804,19 +824,12 @@
 					value={intervalInput}
 					oninput={(e) => handleIntervalChange((e.target as HTMLInputElement).value)}
 					placeholder={m.settings_interval_placeholder()}
-					class="h-9 {intervalError ? 'border-destructive' : ''}"
+					class={intervalError ? 'border-destructive' : ''}
 					onblur={() => (intervalTouched = true)}
 					aria-invalid={Boolean(intervalError)}
 					aria-describedby="interval-error"
 				/>
 				<FieldFeedback id="interval-error" error={intervalError} touched={intervalTouched} />
-				{#if !intervalError}
-					<p class="text-xs text-muted-foreground">
-						{m.settings_current_interval({
-							minutes: workspaceCtx.settings.slot_interval_minutes
-						})}
-					</p>
-				{/if}
 			</div>
 		</div>
 		<FieldFeedback
@@ -827,13 +840,9 @@
 	</div>
 </section>
 
-<SettingsFormFooter
-	label={m.settings_save_changes()}
-	savingLabel={m.settings_save_changes()}
-	{saving}
-	disabled={!workspaceCtx.settingsDirty || Boolean(intervalError) || timeRangeInvalid}
-	onSave={saveSettings}
-/>
+{#if workspaceCtx.currentWorkspace?.can_edit}
+	<QueueReminderSettings workspaceID={workspaceCtx.currentWorkspace.id} />
+{/if}
 
 <DestructiveConfirmDialog
 	bind:open={removeTimeDialogOpen}

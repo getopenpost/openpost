@@ -4,12 +4,13 @@
 		queueReminderSettingsQueryOptions
 	} from '@openpost/query-catalog';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { client } from '$lib/api/client';
 	import type { components } from '$lib/api/types';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import SectionHeader from '$lib/components/section-header.svelte';
-	import SettingsFormFooter from '$lib/components/settings-form-footer.svelte';
+	import { toUserMessage } from '$lib/errors';
+	import { getSettingsAutosave } from '$lib/settings-autosave.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
@@ -43,7 +44,9 @@
 	let runwayDays = $state(7);
 	let savedSnapshot = $state('');
 	let appliedSettings: Settings | undefined;
+	const autosave = getSettingsAutosave();
 	let saving = $state(false);
+	let saveTimer: ReturnType<typeof setTimeout> | undefined;
 	let saveSequence = 0;
 	let viewRevision = 0;
 	let mutationWorkspaceID = '';
@@ -54,14 +57,24 @@
 	const loading = $derived(settingsQuery.isPending && !settingsQuery.data);
 	const error = $derived(
 		settingsQuery.isError && !settingsQuery.data
-			? settingsQuery.error instanceof Error
-				? settingsQuery.error.message
-				: m.notifications_queue_load_failed()
+			? toUserMessage(settingsQuery.error, m.notifications_queue_load_failed())
 			: ''
 	);
 	const dirty = $derived(
 		JSON.stringify({ lowRunwayEnabled, queueEmptiedEnabled, runwayDays }) !== savedSnapshot
 	);
+	const runwayValid = $derived(Number.isInteger(runwayDays) && runwayDays >= 1 && runwayDays <= 30);
+
+	onDestroy(() => clearTimeout(saveTimer));
+
+	// Reminders save on their own shortly after each change.
+	function scheduleSave() {
+		clearTimeout(saveTimer);
+		saveTimer = setTimeout(() => {
+			if (saving) scheduleSave();
+			else if (dirty && runwayValid) void (autosave ? autosave.track(save()) : save());
+		}, 400);
+	}
 	const reportInitialLoad = registerSettingsInitialLoad(
 		SETTINGS_INITIAL_LOAD_PARTICIPANT.queueReminders
 	);
@@ -129,8 +142,19 @@
 				}
 			});
 			if (!reconciled || !viewIsCurrent(sequence, revision, targetWorkspaceID, session)) return;
-			applySettings(data);
-			notify(m.notifications_queue_saved(), 'success');
+			const sent = JSON.stringify({
+				lowRunwayEnabled: data.low_runway_enabled,
+				queueEmptiedEnabled: data.queue_emptied_enabled,
+				runwayDays: data.runway_days
+			});
+			// Keep edits made while this request was in flight; they save next.
+			if (sent === JSON.stringify({ lowRunwayEnabled, queueEmptiedEnabled, runwayDays }))
+				applySettings(data);
+			else {
+				appliedSettings = data;
+				savedSnapshot = sent;
+				scheduleSave();
+			}
 		} finally {
 			if (sequence === saveSequence && revision === viewRevision) saving = false;
 		}
@@ -155,7 +179,6 @@
 	<SectionHeader
 		title={m.notifications_queue_heading()}
 		description={m.notifications_queue_description()}
-		themeIconRole="calendar"
 	/>
 
 	{#if error}
@@ -168,7 +191,7 @@
 		</InlineNotice>
 	{:else if settingsQuery.data}
 		{#if !settingsQuery.data.activated}
-			<InlineNotice tone="info" message={m.notifications_queue_inactive()} />
+			<p class="text-sm text-muted-foreground">{m.notifications_queue_inactive()}</p>
 		{/if}
 
 		<div class="divide-y rounded-lg border">
@@ -176,6 +199,7 @@
 				<span class="flex min-h-11 items-center">
 					<Checkbox
 						bind:checked={lowRunwayEnabled}
+						onCheckedChange={scheduleSave}
 						aria-label={m.notifications_queue_low_runway()}
 					/>
 				</span>
@@ -190,6 +214,7 @@
 				<span class="flex min-h-11 items-center">
 					<Checkbox
 						bind:checked={queueEmptiedEnabled}
+						onCheckedChange={scheduleSave}
 						aria-label={m.notifications_queue_emptied()}
 					/>
 				</span>
@@ -202,30 +227,30 @@
 			</label>
 		</div>
 
-		<div class="grid gap-2 rounded-lg border bg-muted/20 p-4 sm:max-w-md">
-			<label class="text-sm font-medium" for="queue-runway-days">
-				{m.notifications_queue_runway_days()}
-			</label>
-			<Input
-				id="queue-runway-days"
-				type="number"
-				min="1"
-				max="30"
-				required
-				disabled={!lowRunwayEnabled}
-				bind:value={runwayDays}
-			/>
-			<p class="text-xs leading-5 text-muted-foreground">
-				{m.notifications_queue_timezone({ timezone: settingsQuery.data.workspace_timezone })}
-			</p>
-		</div>
-
-		<SettingsFormFooter
-			label={m.notifications_queue_save()}
-			savingLabel={m.common_saving()}
-			{saving}
-			disabled={!dirty || runwayDays < 1 || runwayDays > 30}
-			onSave={() => void save()}
-		/>
+		{#if lowRunwayEnabled}
+			<div class="grid gap-2 sm:max-w-xs">
+				<label class="text-sm font-medium" for="queue-runway-days">
+					{m.notifications_queue_runway_days()}
+				</label>
+				<Input
+					id="queue-runway-days"
+					type="number"
+					min="1"
+					max="30"
+					aria-invalid={runwayValid ? undefined : true}
+					aria-describedby="queue-runway-days-help"
+					bind:value={runwayDays}
+					oninput={scheduleSave}
+				/>
+				<p
+					id="queue-runway-days-help"
+					class={['text-xs leading-5', runwayValid ? 'text-muted-foreground' : 'text-destructive']}
+				>
+					{runwayValid
+						? m.notifications_queue_timezone({ timezone: settingsQuery.data.workspace_timezone })
+						: m.notifications_queue_runway_range()}
+				</p>
+			</div>
+		{/if}
 	{/if}
 </section>

@@ -12,7 +12,6 @@ interface SettingsDestinationDefinition {
 	id: string;
 	group: SettingsDestinationGroup;
 	label: () => string;
-	title?: () => string;
 	loadingVariant: SettingsLoadingVariant;
 	aliases?: readonly string[];
 	/** Only instance admins can reach this destination. */
@@ -31,6 +30,12 @@ const settingsDestinationDefinitions = [
 		label: m.settings_profile,
 		loadingVariant: 'profile',
 		aliases: ['account']
+	},
+	{
+		id: 'preferences',
+		group: 'you',
+		label: m.personal_preferences,
+		loadingVariant: 'form'
 	},
 	{
 		id: 'notifications',
@@ -59,11 +64,16 @@ const settingsDestinationDefinitions = [
 		aliases: ['workspace', 'media']
 	},
 	{
+		id: 'appearance',
+		group: 'workspace',
+		label: m.settings_appearance,
+		loadingVariant: 'cards'
+	},
+	{
 		id: 'brand',
 		group: 'workspace',
 		label: m.settings_brand,
-		loadingVariant: 'form',
-		aliases: ['app-branding']
+		loadingVariant: 'form'
 	},
 	{
 		id: 'schedule',
@@ -75,7 +85,6 @@ const settingsDestinationDefinitions = [
 		id: 'members',
 		group: 'workspace',
 		label: m.settings_members,
-		title: m.settings_team_members,
 		loadingVariant: 'cards',
 		aliases: ['team']
 	},
@@ -85,12 +94,6 @@ const settingsDestinationDefinitions = [
 		label: m.settings_plan,
 		loadingVariant: 'cards',
 		aliases: ['billing', 'organization']
-	},
-	{
-		id: 'appearance',
-		group: 'advanced',
-		label: m.settings_appearance,
-		loadingVariant: 'cards'
 	},
 	{
 		id: 'sso',
@@ -179,7 +182,6 @@ export interface SettingsDestination {
 	id: SettingsDestinationID;
 	group: SettingsDestinationGroup;
 	label: string;
-	title: string;
 	loadingVariant: SettingsLoadingVariant;
 }
 
@@ -237,6 +239,7 @@ export function settingsTabRedirect(id: SettingsDestinationID, url: URL): string
 		return `/accounts${search ? `?${search}` : ''}${url.hash}`;
 	}
 	if (id === 'reposts') return '/workflows/reposts';
+	if (id === 'app-branding') return '/settings?tab=appearance';
 	return null;
 }
 
@@ -246,7 +249,6 @@ function resolveSettingsDestination(destination: DeclaredSettingsDestination): S
 		id: destination.id,
 		group: destination.group,
 		label,
-		title: 'title' in destination ? destination.title() : label,
 		loadingVariant: destination.loadingVariant
 	};
 }
@@ -254,6 +256,7 @@ function resolveSettingsDestination(destination: DeclaredSettingsDestination): S
 /** The rail and page-header icon for each destination. */
 export const settingsDestinationIcons = {
 	profile: 'user',
+	preferences: 'appearance',
 	notifications: 'notification',
 	security: 'security',
 	developer: 'code',

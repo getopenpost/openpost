@@ -156,8 +156,21 @@ type SavePublicationOptionInput struct {
 	}
 }
 
+// PublicationBuilderConfigOutput tells clients before any form is filled
+// whether this server can generate posts, so they never fail late.
+type PublicationBuilderConfigOutput struct {
+	Body struct {
+		Available bool `json:"available" doc:"Whether this server can generate posts and post ideas with AI. Writing, scheduling and publishing work without it."`
+	}
+}
+
 func (h *PublicationBuildHandler) RegisterRoutes(api huma.API) {
 	h.registerSeriesRoutes(api)
+	huma.Register(api, huma.Operation{
+		OperationID: "get-publication-builder-config", Method: http.MethodGet, Path: publicationBuildsPath + "/config",
+		Summary: "Read whether AI post generation is available", Tags: []string{publicationBuildsTag},
+		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
+	}, h.config)
 	huma.Register(api, huma.Operation{
 		OperationID: "plan-publication-angles", Method: http.MethodPost, Path: publicationBuildsPath + "/angles",
 		Summary: "Plan creative directions", Tags: []string{publicationBuildsTag},
@@ -590,6 +603,12 @@ func (h *PublicationBuildHandler) loadAuthorizedBuild(
 		return publicationbuilder.Build{}, huma.Error403Forbidden("workspace access denied")
 	}
 	return build, nil
+}
+
+func (h *PublicationBuildHandler) config(context.Context, *struct{}) (*PublicationBuilderConfigOutput, error) {
+	output := &PublicationBuilderConfigOutput{}
+	output.Body.Available = h.requireRuntime() == nil
+	return output, nil
 }
 
 func (h *PublicationBuildHandler) requireRuntime() error {

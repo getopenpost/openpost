@@ -4826,6 +4826,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/publication-builds/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read whether AI post generation is available */
+        get: operations["get-publication-builder-config"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/publication-builds/{id}": {
         parameters: {
             query?: never;
@@ -14143,6 +14160,16 @@ export interface components {
             key: string;
             /** @description Display label */
             name: string;
+        };
+        PublicationBuilderConfigOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PublicationBuilderConfigOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Whether this server can generate posts and post ideas with AI. Writing, scheduling and publishing work without it. */
+            available: boolean;
         };
         PublicationLifecycleActor: {
             /** @enum {string} */
@@ -37204,6 +37231,35 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-publication-builder-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationBuilderConfigOutputBody"];
+                };
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

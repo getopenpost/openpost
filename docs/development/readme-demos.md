@@ -48,7 +48,7 @@ and readable when the README scales down on a phone. They must not cover editor
 controls or the timeline. Gifsicle removes redundant pixels without further
 quality loss. Cut idle time and unnecessary steps before reducing resolution.
 
-The captured app uses its Calm theme and Manrope font. Reach the editors through
+The captured app uses its default Workshop theme and Geist font. Reach the editors through
 Studio, and keep scripted actions aligned with the editor rail, inspector tabs,
 and timeline menus rather than bypassing them. After a UI change, refresh the
 reduced-motion stills and their optimized WebP versions as well:

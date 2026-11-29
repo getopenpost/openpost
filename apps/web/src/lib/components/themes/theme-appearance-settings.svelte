@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { createInfiniteQuery, createQueries, createQuery } from '@tanstack/svelte-query';
-	import { mode, setMode } from 'mode-watcher';
+	import { mode } from 'mode-watcher';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 
@@ -563,7 +563,6 @@
 			onEdit={canManageOrganization ? onEdit : undefined}
 			onDelete={canManageOrganization ? onDelete : undefined}
 			onToggleLock={canManageOrganization ? onToggleLock : undefined}
-			onSchemeChange={(nextScheme) => setMode(nextScheme)}
 		/>
 	{/key}
 {/if}

@@ -14,9 +14,9 @@
 	let publicManifest = $state.raw<ThemeManifest | null>(null);
 	$effect(() => {
 		if (!publicDefault || publicManifest) return;
-		void import('@openpost/ui/themes/builtins/calm')
-			.then(({ calmTheme }) => {
-				publicManifest = calmTheme;
+		void import('@openpost/ui/themes/builtins/workshop')
+			.then(({ workshopTheme }) => {
+				publicManifest = workshopTheme;
 			})
 			.catch((error) =>
 				captureClientException(error, {

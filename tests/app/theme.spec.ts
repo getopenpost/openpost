@@ -26,7 +26,7 @@ test.describe("theme management", () => {
     await page.getByRole("button", { name: "Close", exact: true }).click();
     await page.reload();
     await expect(page.getByText("My theme", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Edit My theme", exact: true }).click();
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await expect(page.getByRole("button", { name: "Close", exact: true })).toBeEnabled();
     const republish = page.waitForResponse(
@@ -60,18 +60,16 @@ test.describe("theme management", () => {
     await page.unrouteAll({ behavior: "wait" });
 
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await page.getByRole("button", { name: "Choose My theme", exact: true }).click();
-    await page.getByRole("button", { name: "Use My theme", exact: true }).click();
-    await expect(page.getByTestId("theme-library-selection")).toContainText("My theme");
-    await expect(page.getByRole("button", { name: "Use My theme", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Stop testing" })).toHaveCount(0);
+    // Choosing a published theme applies it to the workspace at once.
+    await page.getByRole("radio", { name: "My theme", exact: true }).click();
+    await expect(page.getByRole("radio", { name: "My theme", exact: true })).toBeChecked();
     await openPostsFromSidebar(page);
     await expect(page).toHaveURL(/\/publications(?:\?|$)/);
     await page.goBack();
-    await expect(page.getByRole("radio", { name: /Notebook/ })).toBeEnabled();
-    await page.getByRole("radio", { name: /Notebook/ }).click();
-    await page.getByRole("button", { name: "Use Notebook", exact: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "notebook");
+    await expect(page.getByRole("radio", { name: "Moss", exact: true })).toBeEnabled();
+    await page.getByRole("radio", { name: "Moss", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "moss");
+    await expect(page.getByRole("radio", { name: "Moss", exact: true })).toBeChecked();
     await openPostsFromSidebar(page);
     await expect(page).toHaveURL(/\/publications(?:\?|$)/);
     await page.goBack();
@@ -103,18 +101,18 @@ test.describe("profile theme continuity", () => {
       headers: { Authorization: `Bearer ${token}` },
     });
     const identity = await me.json();
-    await assignBuiltInTheme(request, token, workspace.id, "dither-moss");
+    await assignBuiltInTheme(request, token, workspace.id, "moss");
     await authenticatePage(page, token);
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.goto(`/u/${identity.username}`);
     await expect(
       page.getByRole("heading", { name: "Publishing record", exact: true }),
     ).toBeVisible();
-    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "dither-moss");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "moss");
     await expect(page.locator("html")).toHaveAttribute("data-theme-scheme", "light");
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "dither-moss");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "moss");
     const colors = await page.locator(".profile-canvas").evaluate((element) => {
       const sample = document.createElement("span");
       element.append(sample);
@@ -128,17 +126,17 @@ test.describe("profile theme continuity", () => {
     expect(colors.activity).toBe(colors.primary);
     await page.context().clearCookies();
     await page.goto(`/u/${identity.username}`);
-    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "calm");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "workshop");
     await expect(
       page.getByRole("heading", { name: "Publishing record", exact: true }),
     ).toBeVisible();
   });
 
-  test("anonymous app entry uses the default Dither theme", async ({ page }) => {
+  test("anonymous app entry uses the default Workshop theme", async ({ page }) => {
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
       await page.goto("/login");
-      await expect(page.locator("html")).toHaveAttribute("data-theme-id", "calm");
+      await expect(page.locator("html")).toHaveAttribute("data-theme-id", "workshop");
       await expect(page.locator("html")).toHaveAttribute("data-theme-scheme", scheme);
       await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
     }

@@ -9852,5 +9852,18 @@
 	"settings_no_pending_invitations": "Nenhum convite pendente.",
 	"settings_access_history_load_failed": "Não foi possível carregar o histórico de acessos.",
 	"settings_member_remove_self_body": "Você vai perder o acesso a este espaço de trabalho imediatamente. Um administrador pode convidar você de novo depois.",
-	"settings_member_deactivate_self_body": "Você vai perder o acesso a este espaço de trabalho até outro administrador reativar você. Seu trabalho é mantido."
+	"settings_member_deactivate_self_body": "Você vai perder o acesso a este espaço de trabalho até outro administrador reativar você. Seu trabalho é mantido.",
+	"settings_ownership_transfer_heading": "Transferir a propriedade",
+	"settings_ownership_no_nominees": "Adicione outro membro a esta organização antes de transferir a propriedade.",
+	"settings_ownership_needs_nominee": "Escolha primeiro um sucessor.",
+	"settings_ownership_needs_name": "Digite {organization} para confirmar.",
+	"settings_ownership_needs_password": "Digite sua senha atual.",
+	"settings_sso_provider_name_required": "Informe um nome de exibição para este serviço de login.",
+	"settings_sso_issuer_invalid": "Informe a URL do emissor, começando com https://.",
+	"settings_sso_client_id_required": "Informe o ID do cliente do seu serviço de login.",
+	"settings_sso_client_secret_required": "Informe o segredo do cliente do seu serviço de login.",
+	"settings_sso_domain_invalid": "Informe um domínio como example.com.",
+	"settings_sso_save_provider": "Salvar serviço de login",
+	"settings_sso_choose_provider": "Escolha um serviço de login",
+	"settings_sso_domain_needs_provider": "Adicione acima um serviço de login antes de adicionar um domínio."
 }

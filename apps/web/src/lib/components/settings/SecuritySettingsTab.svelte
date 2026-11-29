@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { UserFacingError, toUserMessage } from '$lib/errors';
 	import { goto } from '$app/navigation';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
@@ -187,7 +188,7 @@
 			if (!auth.projectBootstrap(bootstrap, projection)) return '';
 			return '';
 		} catch (cause) {
-			return cause instanceof Error ? cause.message : m.settings_action_failed();
+			return toUserMessage(cause, m.settings_action_failed());
 		}
 	}
 
@@ -395,8 +396,7 @@
 			}
 			const failure = results.find((result) => result.status === 'rejected');
 			if (failure?.status === 'rejected') {
-				securityError =
-					failure.reason instanceof Error ? failure.reason.message : m.settings_action_failed();
+				securityError = toUserMessage(failure.reason, m.settings_action_failed());
 			}
 		} finally {
 			if (isCurrentRequest()) loadingSecurity = false;
@@ -424,9 +424,10 @@
 				body: { new_email: newEmail, reauth_grant: grant }
 			});
 			if (result.error || !result.data) {
-				if (result.response.status === 409) throw new Error(m.settings_email_change_conflict());
+				if (result.response.status === 409)
+					throw new UserFacingError(m.settings_email_change_conflict());
 				if (result.response.status === 503) {
-					throw new Error(m.settings_email_change_delivery_failed());
+					throw new UserFacingError(m.settings_email_change_delivery_failed());
 				}
 				throw new Error(result.error?.detail || m.settings_email_change_failed());
 			}
@@ -442,8 +443,7 @@
 			notify(m.settings_email_change_sent());
 		} catch (error) {
 			if (securityMutationIsCurrent(context)) {
-				emailChangeError =
-					error instanceof Error ? error.message : m.settings_email_change_failed();
+				emailChangeError = toUserMessage(error, m.settings_email_change_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) emailChangeBusy = false;
@@ -461,7 +461,7 @@
 			const { data, error } = await client.POST('/auth/email-change/{id}/resend', {
 				params: { path: { id: pendingID } }
 			});
-			if (error || !data) throw new Error(error?.detail || m.settings_email_change_failed());
+			if (error || !data) throw new Error(m.settings_email_change_failed(), { cause: error });
 			if (!securityActorIsCurrent(context)) return;
 			queryClient.setQueryData(authQueryKeys.emailChange(), { pending: data });
 			await invalidateSecurityAuditCaches(context);
@@ -470,8 +470,7 @@
 			notify(m.settings_email_change_sent());
 		} catch (error) {
 			if (securityMutationIsCurrent(context)) {
-				emailChangeError =
-					error instanceof Error ? error.message : m.settings_email_change_failed();
+				emailChangeError = toUserMessage(error, m.settings_email_change_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) emailChangeBusy = false;
@@ -491,7 +490,7 @@
 				params: { path: { id: pendingID } },
 				body: { code }
 			});
-			if (error || !data) throw new Error(error?.detail || m.settings_email_change_failed());
+			if (error || !data) throw new Error(m.settings_email_change_failed(), { cause: error });
 			if (!securityActorIsCurrent(context)) return;
 			const currentUser = get(auth).user;
 			if (currentUser?.id !== context.userID) return;
@@ -531,8 +530,7 @@
 			await loadAuthSessions();
 		} catch (error) {
 			if (securityMutationIsCurrent(context)) {
-				emailChangeError =
-					error instanceof Error ? error.message : m.settings_email_change_failed();
+				emailChangeError = toUserMessage(error, m.settings_email_change_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) emailChangeBusy = false;
@@ -550,7 +548,7 @@
 			const { error } = await client.DELETE('/auth/email-change/{id}', {
 				params: { path: { id: pendingID } }
 			});
-			if (error) throw new Error(error.detail || m.settings_email_change_failed());
+			if (error) throw new Error(m.settings_email_change_failed(), { cause: error });
 			if (!securityActorIsCurrent(context)) return;
 			queryClient.setQueryData(authQueryKeys.emailChange(), {
 				pending: undefined
@@ -562,8 +560,7 @@
 			notify(m.settings_email_change_canceled());
 		} catch (error) {
 			if (securityMutationIsCurrent(context)) {
-				emailChangeError =
-					error instanceof Error ? error.message : m.settings_email_change_failed();
+				emailChangeError = toUserMessage(error, m.settings_email_change_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) emailChangeBusy = false;
@@ -588,7 +585,7 @@
 			await startOIDCIdentityLink(providerID, grant, () => securityMutationIsCurrent(context));
 		} catch (e) {
 			if (securityMutationIsCurrent(context)) {
-				securityError = e instanceof Error ? e.message : m.settings_action_failed();
+				securityError = toUserMessage(e, m.settings_action_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) identityBusy = '';
@@ -616,7 +613,7 @@
 			});
 			if (result.error) {
 				if (result.response.status === 400) {
-					throw new Error(m.settings_identity_final_credential());
+					throw new UserFacingError(m.settings_identity_final_credential());
 				}
 				throw new Error(result.error.detail || m.settings_identity_unlink_failed());
 			}
@@ -641,7 +638,7 @@
 			return true;
 		} catch (e) {
 			if (securityMutationIsCurrent(context)) {
-				securityError = e instanceof Error ? e.message : m.settings_identity_unlink_failed();
+				securityError = toUserMessage(e, m.settings_identity_unlink_failed());
 			}
 			return false;
 		} finally {
@@ -678,7 +675,7 @@
 				authSessionsReady = false;
 				queryClient.removeQueries({ queryKey: options.queryKey, exact: true });
 			}
-			authSessionsError = e instanceof Error ? e.message : m.settings_action_failed();
+			authSessionsError = toUserMessage(e, m.settings_action_failed());
 		} finally {
 			if (isCurrentRequest()) authSessionsLoading = false;
 		}
@@ -697,7 +694,7 @@
 			const { data, error: err } = await client.DELETE('/auth/sessions/{session_id}', {
 				params: { path: { session_id: session.id } }
 			});
-			if (err) throw new Error(err.detail || m.settings_action_failed());
+			if (err) throw new Error(m.settings_action_failed(), { cause: err });
 			if (!securityActorIsCurrent(context)) return false;
 			await invalidateSecurityAuditCaches(context);
 			if (!securityActorIsCurrent(context)) return false;
@@ -724,7 +721,7 @@
 			return true;
 		} catch (e) {
 			if (securityMutationIsCurrent(context)) {
-				authSessionsError = e instanceof Error ? e.message : m.settings_action_failed();
+				authSessionsError = toUserMessage(e, m.settings_action_failed());
 			}
 			return false;
 		} finally {
@@ -758,7 +755,7 @@
 					reauth_grant: grant || undefined
 				}
 			});
-			if (err || !data) throw new Error(err?.detail || m.settings_action_failed());
+			if (err || !data) throw new Error(m.settings_action_failed(), { cause: err });
 			if (!securityActorIsCurrent(context)) return;
 			await invalidateSecurityAuditCaches(context);
 			if (!securityMutationIsCurrent(context)) return;
@@ -771,7 +768,7 @@
 			totpCurrentPassword = '';
 		} catch (e) {
 			if (securityMutationIsCurrent(context)) {
-				totpSetupError = e instanceof Error ? e.message : m.settings_action_failed();
+				totpSetupError = toUserMessage(e, m.settings_action_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) securityBusy = false;
@@ -795,7 +792,7 @@
 				}
 			});
 			if (err || !data?.recovery_codes?.length) {
-				throw new Error(err?.detail || m.settings_action_failed());
+				throw new Error(m.settings_action_failed(), { cause: err });
 			}
 			if (!securityActorIsCurrent(context)) return;
 			await invalidateSecurityAuditCaches(context);
@@ -811,7 +808,7 @@
 			totpSetupKeyCopyState = 'idle';
 		} catch (e) {
 			if (securityMutationIsCurrent(context)) {
-				totpSetupError = e instanceof Error ? e.message : m.settings_action_failed();
+				totpSetupError = toUserMessage(e, m.settings_action_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) securityBusy = false;
@@ -944,7 +941,7 @@
 			);
 		} catch (e) {
 			if (securityMutationIsCurrent(context)) {
-				securityError = e instanceof Error ? e.message : m.settings_action_failed();
+				securityError = toUserMessage(e, m.settings_action_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) securityBusy = false;
@@ -976,7 +973,7 @@
 					reauth_grant: grant || undefined
 				}
 			});
-			if (err || !data) throw new Error(err?.detail || m.settings_action_failed());
+			if (err || !data) throw new Error(m.settings_action_failed(), { cause: err });
 			if (!securityActorIsCurrent(context)) return;
 			await invalidateSecurityAuditCaches(context);
 			if (!securityMutationIsCurrent(context)) return;
@@ -984,7 +981,7 @@
 			totpCurrentPassword = '';
 		} catch (e) {
 			if (securityMutationIsCurrent(context)) {
-				securityError = e instanceof Error ? e.message : m.settings_action_failed();
+				securityError = toUserMessage(e, m.settings_action_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) securityBusy = false;
@@ -1020,7 +1017,7 @@
 				}
 			);
 			if (err || !data?.recovery_codes?.length) {
-				throw new Error(err?.detail || m.settings_action_failed());
+				throw new Error(m.settings_action_failed(), { cause: err });
 			}
 			if (!securityActorIsCurrent(context)) return;
 			await invalidateSecurityAuditCaches(context);
@@ -1033,7 +1030,7 @@
 			totpCurrentPassword = '';
 		} catch (e) {
 			if (securityMutationIsCurrent(context)) {
-				securityError = e instanceof Error ? e.message : m.settings_action_failed();
+				securityError = toUserMessage(e, m.settings_action_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) securityBusy = false;
@@ -1065,7 +1062,7 @@
 					reauth_grant: grant || undefined
 				}
 			});
-			if (err || !data) throw new Error(err?.detail || m.settings_action_failed());
+			if (err || !data) throw new Error(m.settings_action_failed(), { cause: err });
 			if (!securityActorIsCurrent(context)) return false;
 			queryClient.setQueryData(authQueryKeys.security(), data);
 			await invalidateSecurityAuditCaches(context);
@@ -1078,7 +1075,7 @@
 			return true;
 		} catch (e) {
 			if (securityMutationIsCurrent(context)) {
-				securityError = e instanceof Error ? e.message : m.settings_action_failed();
+				securityError = toUserMessage(e, m.settings_action_failed());
 			}
 			return false;
 		} finally {
@@ -1117,7 +1114,7 @@
 				}
 			);
 			if (beginError || !beginData) {
-				throw new Error(beginError?.detail || m.settings_action_failed());
+				throw new Error(m.settings_action_failed(), { cause: beginError });
 			}
 			if (!securityMutationIsCurrent(context)) return;
 
@@ -1130,7 +1127,7 @@
 					credential
 				}
 			});
-			if (err || !data) throw new Error(err?.detail || m.settings_action_failed());
+			if (err || !data) throw new Error(m.settings_action_failed(), { cause: err });
 			if (!securityActorIsCurrent(context)) return;
 			queryClient.setQueryData(authQueryKeys.security(), data);
 			await invalidateSecurityAuditCaches(context);
@@ -1141,7 +1138,7 @@
 			notify(m.settings_passkey_added());
 		} catch (e) {
 			if (securityMutationIsCurrent(context)) {
-				securityError = e instanceof Error ? e.message : m.settings_action_failed();
+				securityError = toUserMessage(e, m.settings_action_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) securityBusy = false;
@@ -1177,7 +1174,7 @@
 					}
 				}
 			);
-			if (err || !data) throw new Error(err?.detail || m.settings_action_failed());
+			if (err || !data) throw new Error(m.settings_action_failed(), { cause: err });
 			if (!securityActorIsCurrent(context)) return;
 			queryClient.setQueryData(authQueryKeys.security(), data);
 			await invalidateSecurityAuditCaches(context);
@@ -1187,7 +1184,7 @@
 			notify(m.settings_passkey_removed());
 		} catch (e) {
 			if (securityMutationIsCurrent(context)) {
-				securityError = e instanceof Error ? e.message : m.settings_action_failed();
+				securityError = toUserMessage(e, m.settings_action_failed());
 			}
 		} finally {
 			if (securityMutationIsCurrent(context)) securityBusy = false;

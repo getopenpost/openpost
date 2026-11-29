@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { get } from 'svelte/store';
 	import ReauthDeleteDialog, {
 		type ReauthDeletePreviewSummary
@@ -157,9 +158,7 @@
 			await actions.reloadPreview();
 		} catch (cause) {
 			if (isCurrentDialog()) {
-				actions.reportError(
-					cause instanceof Error ? cause.message : m.organization_delete_checkout_cancel_failed()
-				);
+				actions.reportError(toUserMessage(cause, m.organization_delete_checkout_cancel_failed()));
 			}
 		} finally {
 			cancellingCheckouts = false;

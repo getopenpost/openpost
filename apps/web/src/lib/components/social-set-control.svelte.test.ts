@@ -302,7 +302,7 @@ describe('Social Set request ownership', () => {
 			autoApplyDefault: true,
 			onApply
 		});
-		await expect.poll(() => onApply.mock.calls).toEqual([[defaultSet]]);
+		await expect.poll(() => onApply.mock.calls).toEqual([[defaultSet, { automatic: true }]]);
 	});
 
 	for (const action of ['account', 'all', 'clear'] as const) {

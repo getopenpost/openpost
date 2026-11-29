@@ -7,6 +7,7 @@
 	import { fade } from 'svelte/transition';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as Popover from '$lib/components/ui/popover';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -129,6 +130,9 @@
 	let selectedTagIDs = $state.raw<string[]>([]);
 	let showUntagged = $state(false);
 	let mediaType = $state<'all' | 'image' | 'video' | 'audio'>('all');
+	const activeLibraryFilterCount = $derived(
+		(mediaType === 'all' ? 0 : 1) + selectedTagIDs.length + (showUntagged ? 1 : 0)
+	);
 	let sort = $state<'newest' | 'oldest' | 'name' | 'size' | 'recently_used'>('newest');
 	const canUseCamera = $derived(mimeTypeAllowed('image'));
 	const canUseStock = $derived(mimeTypeAllowed('image') || mimeTypeAllowed('video'));
@@ -661,80 +665,98 @@
 
 	{#if pickerMode === 'library'}
 		<div class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-			{#if typeFilters.length > 1}
-				<div
-					class="mb-2 flex min-w-0 gap-1 overflow-x-auto"
-					role="group"
-					aria-label={m.media_type()}
-				>
-					{#each [{ value: 'all' as const, label: m.media_all_types() }, ...typeFilters] as typeFilter (typeFilter.value)}
-						<Button
-							variant={mediaType === typeFilter.value ? 'secondary' : 'ghost'}
-							size="sm"
-							class="min-w-11 shrink-0 rounded-full"
-							onclick={() => {
-								mediaType = typeFilter.value;
-								void loadMedia();
-							}}
-						>
-							{typeFilter.label}
-						</Button>
-					{/each}
-				</div>
-			{/if}
-			<div class="mb-3 overflow-x-auto pb-1">
-				<MediaTagFilter
-					{tags}
-					selectedIds={selectedTagIDs}
-					untagged={showUntagged}
-					onChange={changeTagFilters}
-				/>
-			</div>
 			<form
-				class="mb-3 flex flex-wrap gap-2"
+				class="mb-3 flex gap-2"
 				onsubmit={(event) => {
 					event.preventDefault();
 					void loadMedia();
 				}}
 			>
-				<div class="relative min-w-48 flex-1">
-					<ThemeIcon
-						role="search"
-						class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-					/>
+				<div class="relative min-w-0 flex-1">
+					{#if loading}
+						<ProtectedIcon
+							icon="loading"
+							class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground motion-reduce:animate-none"
+						/>
+					{:else}
+						<ThemeIcon
+							role="search"
+							class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+						/>
+					{/if}
 					<Input
 						bind:value={search}
+						type="search"
+						enterkeyhint="search"
 						class="ps-9"
 						placeholder={m.media_picker_search()}
 						aria-label={m.media_picker_search()}
 					/>
 				</div>
-				<AppSelect
-					value={sort}
-					onValueChange={(value) => {
-						sort = value as typeof sort;
-						void loadMedia();
-					}}
-					options={[
-						{ value: 'newest', label: m.media_sort_newest() },
-						{ value: 'oldest', label: m.media_sort_oldest() },
-						{ value: 'name', label: m.media_sort_name() },
-						{ value: 'size', label: m.media_sort_size() },
-						{ value: 'recently_used', label: m.media_recently_used() }
-					]}
-					class="h-10 w-36"
-				/>
-				<Button
-					variant="outline"
-					type="submit"
-					size="icon"
-					aria-label={m.media_picker_search_action()}
-				>
-					{#if loading}<ProtectedIcon
-							icon="loading"
-							class="animate-spin motion-reduce:animate-none"
-						/>{:else}<ThemeIcon role="search" />{/if}
-				</Button>
+				<Popover.Root>
+					<Popover.Trigger>
+						{#snippet child({ props })}
+							<Button {...props} type="button" variant="outline" class="shrink-0 gap-1.5">
+								<ThemeIcon role="filter" class="size-4" />
+								<span class="hidden sm:inline">{m.media_filters()}</span>
+								{#if activeLibraryFilterCount > 0}<span
+										class="rounded-full bg-muted px-1.5 text-xs tabular-nums"
+										>{activeLibraryFilterCount}</span
+									>{/if}
+							</Button>
+						{/snippet}
+					</Popover.Trigger>
+					<Popover.Content align="end" class="w-80 space-y-4">
+						{#if typeFilters.length > 1}
+							<div class="space-y-1.5">
+								<p class="text-sm font-medium">{m.media_type()}</p>
+								<div class="flex flex-wrap gap-1" role="group" aria-label={m.media_type()}>
+									{#each [{ value: 'all' as const, label: m.media_all_types() }, ...typeFilters] as typeFilter (typeFilter.value)}
+										<Button
+											variant={mediaType === typeFilter.value ? 'secondary' : 'ghost'}
+											size="sm"
+											class="min-w-11 shrink-0 rounded-full"
+											aria-pressed={mediaType === typeFilter.value}
+											onclick={() => {
+												mediaType = typeFilter.value;
+												void loadMedia();
+											}}
+										>
+											{typeFilter.label}
+										</Button>
+									{/each}
+								</div>
+							</div>
+						{/if}
+						<div class="space-y-1.5">
+							<p class="text-sm font-medium">{m.media_filter_by_tag()}</p>
+							<MediaTagFilter
+								{tags}
+								selectedIds={selectedTagIDs}
+								untagged={showUntagged}
+								onChange={changeTagFilters}
+							/>
+						</div>
+						<div class="space-y-1.5">
+							<p class="text-sm font-medium">{m.media_sort_label()}</p>
+							<AppSelect
+								value={sort}
+								ariaLabel={m.media_sort_label()}
+								onValueChange={(value) => {
+									sort = value as typeof sort;
+									void loadMedia();
+								}}
+								options={[
+									{ value: 'newest', label: m.media_sort_newest() },
+									{ value: 'oldest', label: m.media_sort_oldest() },
+									{ value: 'name', label: m.media_sort_name() },
+									{ value: 'size', label: m.media_sort_size() },
+									{ value: 'recently_used', label: m.media_recently_used() }
+								]}
+							/>
+						</div>
+					</Popover.Content>
+				</Popover.Root>
 			</form>
 			{#if loading && media.length === 0}
 				<PageLoading layout="gallery" label={m.media_picker_loading()} items={8} />

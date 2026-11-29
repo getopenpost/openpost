@@ -73,6 +73,36 @@ describe('composer preview mapping', () => {
 		]);
 	});
 
+	it('shows every post of a preserved thread, not only the first', () => {
+		const model = buildComposerPreview({
+			account: { ...account, platform: 'x' },
+			mode: 'thread',
+			outputProfile: 'x',
+			segmentStrategy: 'preserve',
+			segments: [
+				{ id: 'one', text: 'First post' },
+				{ id: 'two', text: 'Second post' },
+				{ id: 'three', text: 'Third post' }
+			]
+		});
+		expect(model.format).toBe('thread');
+		expect(model.segments.map((segment) => segment.text)).toEqual([
+			'First post',
+			'Second post',
+			'Third post'
+		]);
+	});
+
+	it('shows the scheduled time where the network shows its timestamp', () => {
+		const model = buildComposerPreview({
+			account,
+			mode: 'post',
+			segments: [{ id: 'one', text: 'Launch notes' }],
+			createdAtLabel: 'Tomorrow 17:00'
+		});
+		expect(model.createdAtLabel).toBe('Tomorrow 17:00');
+	});
+
 	it('preserves commas in poll answers on each thread segment', () => {
 		const model = buildComposerPreview({
 			account,

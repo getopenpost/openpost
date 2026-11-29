@@ -48,6 +48,7 @@
 		getPlatformName
 	} from '$lib/utils';
 	import { m } from '$lib/paraglide/messages';
+	import { accountCountLabel } from '$lib/calendar/account-count';
 	import { supportsTextCards } from '$lib/text-cards';
 
 	type SocialAccount = Pick<
@@ -82,10 +83,12 @@
 		selectedAccountIds?: string[];
 		customAccountIds?: string[];
 		accountIssues?: Record<string, string[]>;
+		/** Muted format notes per account, such as "Needs a video". */
+		accountConstraints?: Record<string, string>;
 		selectedSetId?: string;
 		disabled?: boolean;
 		autoApplyDefault?: boolean;
-		onApply: (set: SocialSet | null) => void;
+		onApply: (set: SocialSet | null, options?: { automatic?: boolean }) => void;
 		onToggle?: (account: SocialAccount) => void;
 		onSelectAll?: () => void;
 		onClearAll?: () => void;
@@ -99,6 +102,7 @@
 		selectedAccountIds = [],
 		customAccountIds = [],
 		accountIssues = {},
+		accountConstraints = {},
 		selectedSetId = $bindable(''),
 		disabled = false,
 		autoApplyDefault = false,
@@ -192,7 +196,7 @@
 			if (selectedAccountIds.length === 0) return m.analytics_all_accounts();
 			if (selectedAccountIds.length === 1 && selectedAccounts[0])
 				return accountLabel(selectedAccounts[0]);
-			return m.calendar_account_count({ count: selectedAccountIds.length });
+			return accountCountLabel(selectedAccountIds.length);
 		}
 		return selectedAccountIds.length > 0 ? m.social_set_custom_selection() : m.social_set_select();
 	});
@@ -286,7 +290,7 @@
 			const defaultSet = sets.find((set) => set.is_default) ?? null;
 			if (defaultSet) {
 				selectedSetId = defaultSet.id;
-				onApply(defaultSet);
+				onApply(defaultSet, { automatic: true });
 			}
 		}
 	}
@@ -898,6 +902,7 @@
 								selected={selectedAccountIds.includes(account.id)}
 								disabled={disabled || !onToggle}
 								{issues}
+								constraint={accountConstraints[account.id]}
 								custom={customAccountIds.includes(account.id)}
 								customLabel={m.compose_custom_state()}
 								onToggle={() => requestAccountToggle(account)}

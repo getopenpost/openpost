@@ -740,16 +740,12 @@ func (h *PostingScheduleHandler) GetNextAvailableSlot(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to fetch schedules")
 		}
 
-		if len(schedules) == 0 {
-			return &NextAvailableSlotOutput{Body: struct {
-				Slot     *PostingScheduleResponse `json:"slot,omitempty" doc:"Next available schedule slot"`
-				SlotTime string                   `json:"slot_time" doc:"The suggested time in ISO 8601 format"`
-				Message  string                   `json:"message" doc:"Message about the result"`
-			}{
-				Slot:     nil,
-				SlotTime: "",
-				Message:  "No posting schedules configured for this workspace",
-			}}, nil
+		// A workspace without a posting schedule still has a next slot: the
+		// suggested daily times, so a first post can be queued before anyone
+		// sets up a schedule.
+		suggested := len(schedules) == 0
+		if suggested {
+			schedules = suggestedPostingSchedules(input.WorkspaceID)
 		}
 
 		var scheduledPublications []models.Publication
@@ -777,20 +773,46 @@ func (h *PostingScheduleHandler) GetNextAvailableSlot(api huma.API) {
 			}}, nil
 		}
 
+		message := "Next available slot found"
+		if suggested {
+			message = "Suggested slot; this workspace has no posting schedule yet"
+		}
 		return &NextAvailableSlotOutput{Body: struct {
 			Slot     *PostingScheduleResponse `json:"slot,omitempty" doc:"Next available schedule slot"`
 			SlotTime string                   `json:"slot_time" doc:"The suggested time in ISO 8601 format"`
 			Message  string                   `json:"message" doc:"Message about the result"`
 		}{
 			Slot: func() *PostingScheduleResponse {
-				if nextSlot == nil {
+				if nextSlot == nil || suggested {
 					return nil
 				}
 				slot := postingScheduleResponseFromModel(*nextSlot)
 				return &slot
 			}(),
 			SlotTime: nextSlotTime.Format(time.RFC3339),
-			Message:  "Next available slot found",
+			Message:  message,
 		}}, nil
 	})
+}
+
+// suggestedPostingTimes are the workspace-local times offered for three posts
+// a day, the default the schedule generator suggests.
+var suggestedPostingTimes = []struct{ Hour, Minute int }{{8, 0}, {12, 0}, {18, 0}}
+
+// suggestedPostingSchedules is an unsaved weekly schedule at the suggested
+// times, used to find a next slot when a workspace has none of its own.
+func suggestedPostingSchedules(workspaceID string) []models.PostingSchedule {
+	schedules := make([]models.PostingSchedule, 0, len(suggestedPostingTimes)*7)
+	for dayOfWeek := 0; dayOfWeek <= 6; dayOfWeek++ {
+		for _, slot := range suggestedPostingTimes {
+			schedules = append(schedules, models.PostingSchedule{
+				WorkspaceID: workspaceID,
+				UTCHour:     slot.Hour,
+				UTCMinute:   slot.Minute,
+				DayOfWeek:   dayOfWeek,
+				IsActive:    true,
+			})
+		}
+	}
+	return schedules
 }

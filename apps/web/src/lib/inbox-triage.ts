@@ -1,43 +1,34 @@
 /** Keyboard triage for Inbox lists: j/k move, r replies, e archives. */
 export type TriageCommand = 'next' | 'previous' | 'reply' | 'archive';
 
-const COMMANDS: Record<string, TriageCommand> = {
-	j: 'next',
-	k: 'previous',
-	r: 'reply',
-	e: 'archive'
-};
+const COMMANDS = new Map<string, TriageCommand>([
+	['j', 'next'],
+	['k', 'previous'],
+	['r', 'reply'],
+	['e', 'archive']
+]);
+
+/** Where focus sits for a key press: typing in a field, or inside a dialog or menu. */
+const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
+const OWNS_KEYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
 /**
  * The triage command for a key press, or null when the key belongs to
  * something else: typing in a field, a shortcut with a modifier, or a press
- * inside a dialog or menu that owns its own keys.
+ * inside a dialog or menu that owns its own keys. `targetWithin` reports
+ * whether the event target sits inside an element matching a selector.
  */
 export function triageCommand(
 	event: Pick<
 		KeyboardEvent,
-		| 'key'
-		| 'target'
-		| 'defaultPrevented'
-		| 'isComposing'
-		| 'metaKey'
-		| 'ctrlKey'
-		| 'altKey'
-		| 'shiftKey'
-	>
+		'key' | 'defaultPrevented' | 'isComposing' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'
+	>,
+	targetWithin: (selector: string) => boolean
 ): TriageCommand | null {
 	if (event.defaultPrevented || event.isComposing) return null;
 	if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return null;
-	const command = COMMANDS[event.key];
-	if (!command) return null;
-	const target = event.target;
-	if (target && 'closest' in target && typeof target.closest === 'function') {
-		const within = (selector: string) => Boolean((target as Element).closest(selector));
-		if (within('input, textarea, select, [contenteditable=""], [contenteditable="true"]'))
-			return null;
-		if (within('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'))
-			return null;
-	}
+	const command = COMMANDS.get(event.key);
+	if (!command || targetWithin(TYPING) || targetWithin(OWNS_KEYS)) return null;
 	return command;
 }
 

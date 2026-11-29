@@ -1,71 +1,81 @@
 ---
 title: Analytics
-description: Understand account growth and content performance using the data your providers return.
+description: See which posts and networks are working, compare accounts, export the numbers, and turn a winner into your next post.
 icon: ChartNoAxesCombined
 ---
 
-Use Analytics to find posts worth building on, compare account performance, and inspect the results of posts published through OpenPost. Web and mobile use the same stored measurements and calculations.
+Analytics answers the Friday question: what worked this week, and where should the next post go? It puts every connected account's views, engagement, and followers on one page, with the posts behind each number one click away.
 
-## Turn on collection for an account
+<Screenshot
+  src="/docs/assets/screenshots/analytics-detail-light.webp"
+  darkSrc="/docs/assets/screenshots/analytics-detail-dark.webp"
+  alt="A daily bar chart of visibility from Jul 22 to Aug 20, each bar colored by network, with a peak on Aug 11."
+  caption="The daily chart: one bar per day, colored by network. A tall bar is a post worth opening."
+/>
 
-1. Open **Settings → Workspace → Social accounts** and select an account.
-2. Enable **Analytics** if the account supports it. If the option is unavailable, check the permissions and explanation shown beside it.
-3. Open **Analytics** and allow the first collection to finish. Check the last successful update before using the figures.
+<BeforeYouStart>
 
-Disabling Analytics stops future collection for that account. It keeps the history already saved and does not disconnect the account.
+- **Analytics** turned on for each account, under **Accounts → ⋯ → Account details → Optional features**. Collection starts then; earlier history depends on what the network shares.
 
-## Compare the right posts
+</BeforeYouStart>
 
-Choose an account and date range, including **Month to date**, **Last month**, or custom dates. Content totals describe posts published in that period and their saved lifetime results. Daily charts show changes in stored measurements. Follower counts describe the whole account.
+## Read the page
 
-The summary line counts distinct OpenPost posts. A post published to three accounts counts as one post and three destinations. When two or more networks have measurements, the line above it names the network that led the selected metric.
+Open **Analytics** and pick a **Reporting window**: **Month to date**, **Last month**, **7 days**, **30 days**, **90 days**, **Last year**, **All time**, or a **Custom range**.
 
-**Visibility** selects one supported exposure measurement per output: post impressions where available, otherwise content or video views. YouTube contributes video views. YouTube thumbnail impressions do not contribute. Open the data-details icon to see which provider measurements contributed and which outputs are missing data. Visibility includes repeats; it does not count unique people or prove that someone read or watched the complete post.
+The headline names the network that led, such as "Threads led visibility with 4.9K, ahead of LinkedIn at 3.8K." Below it, a line counts the period, the accounts, and how many destinations have measurements. Then, from top to bottom:
 
-Read each measurement's label. Views, impressions, and reach mean different things, and providers do not all return them. A blank measurement is not zero. If the page shows a coverage notice, the account may be newly connected, lack permission, or have only part of its provider history available.
+- **Totals and chart.** **Visibility**, **Engagement**, and **Followers** for the period. Choose a **Chart metric** to plot it day by day, split by network.
+- **Audience by network.** Where your followers are.
+- **Network profile.** Each network compared with your strongest one on every measure.
+- **Account performance.** One row per account, with the leader marked **Top**. Choose a column to sort by it. **Show only this account** narrows the whole page to one account.
+- **Top posts** and **Measured insights.** Your best posts for the period, and what stood out in the numbers. Open one to see the posts behind it.
+- **Post results.** Every published post with its destinations and numbers. **Sort content** by **Visibility**, **Most engagement**, **Most views**, or **Newest**.
 
-Open a content row or insight to see the posts behind it. Compare similar formats over similar periods before deciding that a topic or time worked better.
+Each network keeps the same color in every chart. **Data notes** explains the colors and which numbers are missing.
 
-## Compare accounts and posts
+## What the numbers mean
 
-Use the shared account selector to choose one or more accounts, or apply a Social Set. **All accounts** clears the selection. The same selection applies to totals, charts, rankings, audience, and the initial export settings.
+- **Visibility** is how often your posts were shown. It uses each network's impressions where available, otherwise views. It counts repeat views, so it is not the number of people.
+- **Engagement** adds up likes, replies, reposts, and similar actions.
+- **Followers** describes the whole account, not just posts from this period.
+- A dash means the network did not report that number. It is not zero.
 
-**Account performance** compares measured visibility, engagement, followers, and posts. It sorts by the selected metric and marks the leader; choose a column to sort by it. Accounts without a measurement show a dash and sort last. Select an account to inspect it. Each network keeps the same color in every chart, and **Data notes** lists them. **Top posts** uses the complete filtered population, including results beyond the loaded page, and shows each distinct post once.
+A post sent to three accounts counts as one post with three destinations. Compare similar posts over similar periods before deciding a topic or time works better: a video and a text post are measured differently.
 
-## Export your analytics
+## Make another post from a winner
 
-Choose **Export** to download the data behind the page for the selected date range. The account filter starts with the accounts selected on the page.
+On a post in **Post results**, choose **Repurpose**. OpenPost opens a new composer with a fresh take based on that post, for you to review before anything is written. Check the accounts and the final text before you schedule it. On the mobile app, **Repurpose in web app** continues in your browser.
 
-- **Format.** CSV opens in any spreadsheet or script. Excel includes every table plus charts. JSON is for tools.
-- **Timezone.** Publish times and day, week, and month groups use the timezone you choose. Daily trend rows always use UTC calendar days, like the charts.
-- **Group rows by.** Keep one row per post, or total the results by day, week, month, platform, or account.
-- **Table.** For CSV and JSON, choose the grouped report, posts, daily trends, or accounts. Excel always contains all of them.
-- **Accounts.** Select accounts by their avatar, platform, and handle, including multiple accounts on the same platform. Choose **All accounts** to remove the account filter. Your selection applies to every table.
-- **Post metric columns.** Choose the metric columns for the report and posts tables. Leave the selection empty to include every measured metric across the full range. Daily trends and accounts keep their own columns.
+## Export the numbers
 
-Visibility is available in post and grouped exports when measured. Daily exports include Visibility changes alongside the original Views column. Original provider views and impressions remain available separately.
+Choose **Export** to download the data for the current reporting window.
 
-Totals grouped by date, platform, or account sum lifetime counters. Provider averages and reporting-period measurements remain available in the posts table, but stay blank in grouped reports because they cannot be summed by publication date. Per-post values retain their stored integer units, including milliseconds for durations and basis points for percentages.
+- **Format.** **CSV** for spreadsheets, **Excel (with charts)** for a ready-made report, or **JSON** for scripts.
+- **Table.** For CSV and JSON, choose the grouped **Report**, **Posts**, **Accounts**, or **Daily trends**. Excel includes all of them.
+- **Group rows by** **Each post**, **Day**, **Week**, **Month**, **Account**, or **Platform**.
+- **Timezone** decides which day a post belongs to. Daily trend rows always use UTC days, like the charts.
+- **Post metric columns** picks the columns. Leave it empty to include every measured metric.
 
-A blank cell means the measurement is missing or cannot be aggregated for that report. It is not zero. Scripts with `api:read` access can use `GET /analytics/export`. Pass comma-separated `account_ids` to select accounts, and `platforms` to limit platforms. See the [API reference](/api-reference).
+Then choose **Download**. A blank cell means the number is missing or cannot be added up, such as an average. It is not zero.
 
-## Update or investigate missing data
+Scripts can fetch the same export from the API. See the [API reference](/api-reference).
 
-OpenPost collects results in the background, more often for new posts than old ones. **Refresh data** requests another collection. It may still wait for a provider limit or retry delay.
+## Keep it up to date
 
-If data is missing:
+OpenPost collects results in the background, more often for new posts than old ones. **Last updated** at the bottom shows the latest collection, and **Refresh data** asks for another now. A network can still make it wait for a rate limit.
 
-- Check that Analytics is enabled for the selected account.
-- Inspect its connection status and reconnect if a required permission expired.
-- Check the last update and coverage notice before comparing totals.
-- Wait until a temporary provider limit expires, then retry the refresh.
+Networks revise their numbers after publishing, so today's figure can differ from last week's report or from the network's own app.
 
-A provider may revise its numbers after publication. The latest saved result can therefore differ from an earlier report or the provider's live interface.
+## If something goes wrong
 
-## Make another post from a result
+- **If an account shows no data,** check that **Analytics** is on for it. If the option asks for a permission, choose **Reconnect account**.
+- **If the numbers look low for a new account,** collection has only just started. Give it a day.
+- **If a published post shows nothing,** that does not mean it failed to publish. Check it in [Posts](/guides/posts).
+- **If Refresh data seems to do nothing,** the network is rate limiting OpenPost. Try again later.
 
-Choose **Repurpose** on a content item. OpenPost opens a new, unsaved composer and asks you to review the direction before requesting AI-generated copy. Check the idea, destination accounts, and final text before saving or publishing.
-
-On mobile, **Repurpose in web app** continues in the browser and restores the source Workspace. You may need to sign in there. The browser resolves the source through your current permissions; the link contains source identifiers rather than post content or credentials.
-
-To check whether a post arrived, open it in **Publications** and inspect each destination. To investigate a delivery error, open the post and use the [delivery troubleshooting guide](/guides/troubleshooting).
+<WhatsNext>
+  <Card href="/guides/ideas" title="Ideas" description="Write more of what works." />
+  <Card href="/guides/scheduling" title="Schedule posts" description="Post when it lands best." />
+  <Card href="/guides/posts" title="Find and manage posts" description="Check delivery." />
+</WhatsNext>

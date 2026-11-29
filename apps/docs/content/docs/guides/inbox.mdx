@@ -1,105 +1,93 @@
 ---
-title: Inbox and notifications
-description: Answer comments, incoming mentions, business reviews and conversations.
+title: Inbox
+description: Read and answer comments, mentions, and Google reviews from every connected account in one place.
 icon: Inbox
 ---
 
-Use **Inbox** to read and answer activity from connected accounts. Activity, direct messages, and notifications have separate controls. Turn on only the account features you need; a provider may support one without supporting another.
+The comments under Tuesday's launch post are spread across four networks. **Inbox** brings them into one list, so you can answer them all from one place before lunch. Direct messages have their own tab; see [Messages](/guides/messages).
 
-## Turn on account activity or messages
+<BeforeYouStart>
 
-Open **Settings → Workspace → Social accounts** and select an account. Inspect **Inbox activity** and **Direct messages**, then enable each supported feature separately. If an option is unavailable, read its explanation. You may need another provider permission or a supported account type.
+- **Inbox activity** turned on for each account you want to hear from. Open **Accounts**, then the account's **⋯ → Account details → Optional features**. See [Connect accounts](/guides/accounts#choose-what-openpost-may-do).
 
-Turning a feature off stops its future activity. Saved history stays available and the social account remains connected.
+</BeforeYouStart>
 
-## Read and reply to comments
+## Find what needs an answer
 
-On mobile, open **Inbox → Activity**. On web, choose **Inbox → Engagement**. Choose **Comments**, then filter by account, unread state, or archived activity and select a comment. On web, Inbox opens on **Unread**; switch to **All** beside the search box to include read activity. Search matches the comment text and the author's name or handle on every tab. Its detail shows the original post and the known parent replies. Check both the selected person and the receiving account above the public reply field before sending. A public reply is visible on the social network.
+Open **Inbox** in the sidebar. The tabs split the work:
 
-OpenPost queues the action and keeps a receipt so retrying an interrupted request does not create another reply. If the provider rejects it, the app keeps the failed reply and receipt after a restart. Check the original thread before choosing **Start a new reply**. That explicit action preserves the failed receipt and prepares an editable draft; sending it creates a separate intentional reply. Unconfirmed delivery keeps the original request identity. Marking a comment read does not mean you have replied or resolved it.
+- **All** shows comments, mentions, and reviews together. A mention of your account in someone else's post is marked **Incoming mention**.
+- **Comments** shows replies to your posts.
+- **Messages** opens [direct messages](/guides/messages).
+- **Reviews** shows Google Business reviews.
 
-On web, a reply you send stays under its comment, first as sending and then as **Replied** once the provider accepts it. Keyboard triage works anywhere outside a text field: **J** and **K** move between comments, **R** opens a reply, **E** archives, and **Cmd+Enter** or **Ctrl+Enter** sends the reply.
+Inbox opens on **Unread**. Switch to **All** beside the search to include what you have read. **Search inbox** matches the text and the author's name or handle. **Filters** narrows by **Network**, **Account**, or **Post**, and **Archived** shows what you archived.
 
-**Archive comment** has an Undo action. Reopen it from **Archived** to reply again. Moderation actions depend on the provider. Use the actions shown for that comment to hide, delete, or respond. Use **Load older** to reach saved history beyond the first page.
+Read state is shared: when a teammate reads a comment, it is read for you too. **Mark all matching read** marks everything that matches your current filters, including items not loaded yet.
 
-## Read incoming mentions
+## Reply to a comment
 
-Open **Inbox → Activity** on mobile or **Inbox → Engagement** on web, then choose **Mentions**. These are posts that mention a connected account, including posts created outside OpenPost. They do not need a matching OpenPost post. The receiving account and the author are shown separately.
+<Steps>
+  <Step title="Select the comment.">
+    You see the original post and the replies above it, so you know what the person is answering.
+  </Step>
+  <Step title="Choose Reply.">
+    Check **Replying as**, which names the account the reply comes from.
+  </Step>
+  <Step title="Write and send.">
+    Choose **Send reply**, or press <Kbd>⌘ Enter</Kbd> (<Kbd>Ctrl Enter</Kbd>). Your reply appears
+    under the comment, first as sending and then as **Replied** once the network accepts it.
+  </Step>
+</Steps>
 
-Incoming mentions are available through Bluesky notifications, Mastodon mention notifications, and the Threads mentions endpoint. Mastodon needs `read:notifications`; Threads needs `threads_manage_mentions`. Older authorizations may need reconnection. Mastodon direct posts stay in Chats. Reply actions depend on the account's write permissions and the network; Mastodon replies retain the original visibility.
+Replies are public on the network. If the network refuses one, Inbox keeps your text and the reason, so you can fix it and send again without retyping. Sending twice by accident does not post twice.
 
-Selecting people or pages while writing a post is a separate action. Use the [post editor's mention search](/guides/publishing#mention-people-and-company-pages) and choose the provider identity for each account version.
+Other actions depend on the network: **Like**, **Hide**, **Delete on** the network, and **Open post on** the network. **Archive** clears an item from your list without touching the network; **Undo** in the message brings it back, and so does **Restore** under **Archived**.
 
-## Answer Google Business reviews
+## Work through the list with the keyboard
 
-Choose **Reviews** to read feedback for a connected Google Business location. The location must be verified and the Google grant must include `business.manage`. A location may support reviews even when local-post publishing is unavailable. Provider approval and account permissions still apply.
+| Key                                        | Action                        |
+| ------------------------------------------ | ----------------------------- |
+| <Kbd>J</Kbd> / <Kbd>K</Kbd>                | Next / previous item          |
+| <Kbd>R</Kbd>                               | Reply                         |
+| <Kbd>E</Kbd>                               | Archive (restore in Archived) |
+| <Kbd>⌘ Enter</Kbd> / <Kbd>Ctrl Enter</Kbd> | Send the reply                |
+| <Kbd>Esc</Kbd>                             | Close the reply box           |
 
-Reviews may contain only a rating, or come from an anonymous reviewer. OpenPost keeps those reviews visible. The review shows your current owner reply and its Google moderation state:
+The letter keys work whenever you are not typing in a field.
 
-- **Pending review** means Google has accepted the reply for moderation.
-- **Approved** means Google reports approval.
-- **Rejected** means Google reports rejection. Any supplied policy code stays visible.
+## Mentions
 
-Google allows one owner reply per review, with a limit of **4096 UTF-8 bytes**. Editing the reply replaces that value. **Remove your reply** removes only the owner reply; the customer's review stays visible. OpenPost cannot delete customer reviews.
+Mentions show posts by other people that tag one of your accounts, even if the post has nothing to do with OpenPost. They come from Bluesky, Mastodon, and Threads. If none arrive from an account you connected a while ago, reconnect it to grant the newer permission. Mastodon replies keep the original post's visibility.
 
-Inspect the reply receipt before replacing a reply whose outcome is still being checked. OpenPost reconciles an uncertain send before sending again. Provider acceptance and a completed delivery job do not establish public visibility; check the separate moderation state. Pending moderation is checked independently of the review's own update time. See [Google's review contract](https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews) for the provider's current rules.
+## Answer Google reviews
 
-## Keep shared read state
+**Reviews** lists feedback for your connected Google Business locations, including star-only and anonymous reviews. Each one shows **Rating** and **Your reply**, if you have one.
 
-Read and archive state is shared by everyone in the Workspace. **Mark all matching read** applies the selected activity, account, platform, post and archive filters across every page, including items that are not loaded on the device. A post filter limits results to activity associated with that OpenPost post.
+Google allows one owner reply per review, up to 4096 bytes. Writing again replaces it, and **Remove your reply** deletes yours. You cannot delete the customer's review. After you reply, Google checks it first:
 
-Use Refresh or pull to refresh to request collection. Feed health distinguishes comments, mentions and reviews. Saved pages remain visible when a later provider page fails, and collection resumes its unfinished cursor. Missing provider results do not mark an item deleted. Read-only Workspace roles can inspect and refresh activity; editing read state or sending replies requires editor access.
+- **Pending review**: Google is checking it.
+- **Approved**: it is public.
+- **Rejected**: Google refused it. Any policy reason Google gives is shown.
 
-## Automate saved activity
+## Keep it fresh
 
-The API uses `/api/v1/engagement` for comments, mentions and reviews. Use `kind=comment`, `kind=mention` or `kind=review` with the same account, platform, post, search and archive filters shown in Inbox. Reading saved activity never collects from the provider.
+Inbox collects new activity in the background. **Refresh engagement** asks for it now. If one network cannot be reached, **Collection issues** says which, and what you already have stays visible.
 
-| Action                               | HTTP operation                         |
-| ------------------------------------ | -------------------------------------- |
-| List saved items                     | `GET /api/v1/engagement`               |
-| Read one item and its context        | `GET /api/v1/engagement/{id}`          |
-| Request collection                   | `POST /api/v1/engagement/refresh`      |
-| Mark every matching unread item read | `POST /api/v1/engagement/read`         |
-| Change shared read or archive state  | `POST /api/v1/engagement/state`        |
-| Queue a reply or supported action    | `POST /api/v1/engagement/{id}/actions` |
+Viewers and clients can read and refresh Inbox. Replying, archiving, and marking read need the Editor or Admin role.
 
-Supply the Workspace ID and keep one `client_operation_id` for retries of the same action. Wait for its job before replacing a review reply, then read the item to check Google's separate moderation state. Mutations require Workspace editing permission.
+## If something goes wrong
 
-The [CLI](/automate/cli/inspect-and-recover), [TypeScript SDK](/automate/sdk), and [MCP tools](/mcp/mcp-guide/use-cases) expose the same stored activity and durable actions.
+- **If an account's comments never appear,** check that **Inbox activity** is on for it, then reconnect if the option asks for a permission.
+- **If a reply shows a failure,** read the reason, fix it, and send again. Expired sign-ins need **Reconnect account**.
+- **If you want this in a script,** the API, CLI, and MCP tools read and answer the same Inbox. See [Developers](/automate).
 
-## Work with direct messages
-
-On mobile, open **Inbox → Chats**. On web, choose **Inbox → Messages**. Browse existing conversations, ordered by recent activity. Search people and saved messages, filter by receiving account, or choose **Unread**. Each conversation identifies the network and the account you will reply from. Starting a new conversation is not available.
-
-Select a conversation for its full-screen chat. OpenPost keeps your draft for that conversation on the device. New messages do not pull you away while you read older history. Use **Load older messages** for earlier saved messages. Where supported, **Load older history from network** queues another history page.
-
-**Archive** removes a chat from the main list. Use **Undo** immediately or find it under **Archived**. A new incoming message returns the chat to the main list.
-
-While Inbox is open, OpenPost collects and displays updates according to the provider's supported transport and limits. Leaving the app stops its foreground connection. Reopening Inbox refreshes stored history. Pull to refresh to request upstream collection, then check the stored last successful collection time. The app waits for the collection jobs and reports when completion remains unconfirmed. Read-only roles can refresh stored items. Mobile push alerts are not part of this release.
-
-Check the conversation's provider restrictions before replying:
-
-- Facebook and Instagram enforce a customer-service reply window. OpenPost blocks sends after the stored deadline.
-- X requires direct-message permission for the app and connected account. **Manage X messaging** opens account settings for separate messaging authorization when needed. Publishing authorization stays connected. Event subscriptions require administrator configuration and an explicit budget; ordinary authorization does not activate them. Encrypted XChat conversations are unsupported.
-- Bluesky chat requires an app-password session.
-- Mastodon direct posts are visible to the mentioned accounts and involved servers. They are not end-to-end encrypted.
-
-The send state describes what OpenPost knows:
-
-- **Sending…** means the app is submitting your request.
-- **Queued** means OpenPost saved it for delivery.
-- **Sent** means the provider accepted the message. It does not establish delivery or a read receipt.
-- **Delivery unconfirmed** means the request may have reached the server or provider. Keep the message and use its safe recovery action. OpenPost reuses the original request identity and blocks a resend when the provider outcome remains ambiguous.
-- **Failed** retains the message and its error. Reconnect an expired account or fix the reported issue before retrying.
-
-Sending a direct message does not create a post. Read indicators appear only when the provider supplies that state.
-
-## Choose email notifications
-
-Open **Settings → Personal → Notifications**. For each optional event, choose **Off**, **Immediate**, or **Daily email**. Set a delivery time and timezone for the daily digest. If email delivery is unavailable, a self-hosted administrator must configure an [email provider](/self-hosting/email).
-
-In-app notifications still appear immediately. Security, access, invitation, and critical billing messages use their own delivery rules.
-
-Use a temporary **Mute** to pause optional email for every workspace or one selected workspace until a chosen time. **End now** restores your saved choices early. Muting does not disable in-app alerts or transactional messages.
-
-Notifications for a post link to the affected result. If only one destination failed, inspect that variant and retry it without reposting to the destinations that succeeded.
+<WhatsNext>
+  <Card href="/guides/messages" title="Messages" description="Answer direct messages." />
+  <Card
+    href="/guides/find-people"
+    title="Find people"
+    description="Grow on Bluesky and Mastodon."
+  />
+  <Card href="/guides/notifications" title="Notifications" description="Choose what reaches you." />
+</WhatsNext>

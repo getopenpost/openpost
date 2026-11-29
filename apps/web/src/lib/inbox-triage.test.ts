@@ -35,24 +35,20 @@ describe('orderTriageThread', () => {
 });
 
 describe('triageCommand', () => {
-	// A stand-in for a DOM element: `closest` answers for the selectors it sits inside.
-	function inside(...matches: string[]) {
-		return {
-			closest: (selector: string) => (matches.some((match) => selector.includes(match)) ? {} : null)
-		};
-	}
-	function press(key: string, init: Partial<KeyboardEvent> = {}) {
-		return triageCommand({
-			key,
-			target: null,
-			defaultPrevented: false,
-			isComposing: false,
-			metaKey: false,
-			ctrlKey: false,
-			altKey: false,
-			shiftKey: false,
-			...init
-		});
+	function press(key: string, init: Partial<KeyboardEvent> = {}, inside: string[] = []) {
+		return triageCommand(
+			{
+				key,
+				defaultPrevented: false,
+				isComposing: false,
+				metaKey: false,
+				ctrlKey: false,
+				altKey: false,
+				shiftKey: false,
+				...init
+			},
+			(selector) => inside.some((match) => selector.includes(match))
+		);
 	}
 
 	it('maps j, k, r and e to triage commands', () => {
@@ -65,11 +61,10 @@ describe('triageCommand', () => {
 	});
 
 	it('leaves typing, modified shortcuts and dialogs alone', () => {
-		expect(press('j', { target: inside('textarea') as unknown as EventTarget })).toBeNull();
-		expect(press('e', { target: inside('role="dialog"') as unknown as EventTarget })).toBeNull();
+		expect(press('j', {}, ['textarea'])).toBeNull();
+		expect(press('e', {}, ['role="dialog"'])).toBeNull();
 		expect(press('r', { metaKey: true })).toBeNull();
 		expect(press('J', { shiftKey: true })).toBeNull();
 		expect(press('x')).toBeNull();
-		expect(press('j', { target: inside() as unknown as EventTarget })).toBe('next');
 	});
 });

@@ -7,7 +7,7 @@
 	import { page } from '$app/state';
 	import { resolveAppPath } from '$lib/app-path';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import Logo from '$lib/components/Logo.svelte';
+	import StudioToolHeader from '$lib/components/studio-tool-header.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -150,15 +150,7 @@
 <div
 	class="video-editor-theme flex min-h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
 >
-	<header class="border-b border-[var(--video-editor-border)] px-4 py-2">
-		<a
-			href="/video-editor"
-			class="flex w-fit items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-focus)]"
-		>
-			<Logo class="h-5 w-auto" />
-			<span class="text-sm font-semibold">{m.video_editor_title()}</span>
-		</a>
-	</header>
+	<StudioToolHeader tool={m.video_editor_quick_trim_title()} />
 
 	<main class="flex flex-1 flex-col items-center justify-center px-4 py-10">
 		{#if !storageReady}

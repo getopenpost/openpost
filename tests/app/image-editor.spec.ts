@@ -293,7 +293,7 @@ test.describe("image editor audit", () => {
     await page.addInitScript(() => localStorage.setItem("mode-watcher-mode", "light"));
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.goto(`/image-editor/new?workspace=${workspace.id}`);
-    await page.getByRole("button", { name: "New project", exact: true }).click();
+    await page.getByRole("button", { name: "New design", exact: true }).click();
     await expect(page.getByRole("application", { name: "Design canvas" })).toBeVisible();
     await page.route("**/api/v1/image-editor/designs/*", async (route) => {
       if (route.request().method() !== "PATCH") return route.continue();
@@ -425,7 +425,7 @@ test.describe("image editor compositing", () => {
     const workspace = await createWorkspace(request, auth.token, "Compositing");
     await authenticatePage(page, auth.token);
     await page.goto(`/image-editor/new?workspace=${workspace.id}`);
-    await page.getByRole("button", { name: "New project", exact: true }).click();
+    await page.getByRole("button", { name: "New design", exact: true }).click();
     await expect(page.getByRole("application", { name: "Design canvas" })).toBeVisible();
     const layers = page.getByRole("tree", { name: "Layers", exact: true }).getByRole("treeitem");
     for (let index = 0; index < 2; index++) {
@@ -494,7 +494,7 @@ test.describe("image editor concurrency", () => {
       await authenticatePage(page, auth.token);
       await page.setViewportSize({ width: 1280, height: 850 });
       await page.goto(`/image-editor/new?workspace=${workspace.id}`);
-      await page.getByRole("button", { name: "New project", exact: true }).click();
+      await page.getByRole("button", { name: "New design", exact: true }).click();
       await expect(page.getByRole("application", { name: "Design canvas" })).toBeVisible();
       const sourceID = new URL(page.url()).pathname.split("/").at(-1)!;
       const title = page.getByRole("textbox", { name: "Design title", exact: true });
@@ -625,7 +625,7 @@ test.describe("image editor page text", () => {
     await authenticatePage(page, auth.token);
     await page.setViewportSize({ width: 1369, height: 850 });
     await page.goto(`/image-editor/new?workspace=${workspace.id}`);
-    await page.getByRole("button", { name: "New project", exact: true }).click();
+    await page.getByRole("button", { name: "New design", exact: true }).click();
     await expect(page.getByRole("application", { name: "Design canvas" })).toBeVisible();
     const id = new URL(page.url()).pathname.split("/").at(-1)!;
     const strip = page.getByTestId("image-editor-page-strip");
@@ -728,13 +728,13 @@ test.describe("editor storage library", () => {
     await page.goto("/image-editor");
     await page.getByRole("button", { name: "Save new projects to", exact: true }).click();
     await page.getByRole("option", { name: "This device", exact: true }).click();
-    await page.getByRole("button", { name: "New project", exact: true }).click();
+    await page.getByRole("button", { name: "New design", exact: true }).click();
     await expect(page).toHaveURL(/image-editor\/local_design_/);
     await page.goto("/image-editor");
     await expect(page.getByRole("img", { name: "Local only" })).toBeVisible();
     await page.getByRole("button", { name: "Save new projects to", exact: true }).click();
     await page.getByRole("option", { name: "OpenPost cloud", exact: true }).click();
-    await page.getByRole("button", { name: "New project", exact: true }).click();
+    await page.getByRole("button", { name: "New design", exact: true }).click();
     await expect(page).toHaveURL(/image-editor\/(?!local_design_)[^/]+$/);
     await page.goto("/image-editor");
     await expect(page.getByRole("img", { name: "Saved to OpenPost · Online" })).toBeVisible();

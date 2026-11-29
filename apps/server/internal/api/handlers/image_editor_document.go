@@ -378,7 +378,7 @@ func (h *ImageEditorHandler) documentResponse(ctx context.Context, id string) (*
 	}
 	payload, err := imageEditorDocumentPayload(ctx, h.db, document)
 	if err != nil {
-		return nil, huma.Error500InternalServerError(err.Error())
+		return nil, huma.Error500InternalServerError("failed to load the image document", err)
 	}
 	return &ImageEditorDocumentResponse{
 		ID:                  document.ID,

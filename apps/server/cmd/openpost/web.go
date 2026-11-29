@@ -495,7 +495,7 @@ func loadPublicProfilePageMetadata(ctx context.Context, db *bun.DB, requestedUse
 	var user models.User
 	if err := db.NewSelect().Model(&user).
 		Column("username", "display_name", "avatar_url", "public_profile_visibility_json").
-		Where("LOWER(username) = ?", username).
+		Where("username = ?", username).
 		Where("public_profile_enabled = ?", true).
 		Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

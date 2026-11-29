@@ -196,34 +196,68 @@ function rulesFor(item: TimelineItem, hasAudio: boolean): readonly Rule[] {
 	if (item.type === 'video' && !hasAudio) {
 		return rules.filter(([id]) => !AUDIO_SECTIONS.has(id));
 	}
+	if (item.type === 'composition' && hasAudio) return [...rules, ['audio', 'more']];
 	return rules;
+}
+
+/** The linked audio companion split off a video clip or a nested instance. */
+function linkedAudioCompanion(
+	item: TimelineItem,
+	sequenceItems: readonly TimelineItem[]
+): TimelineItem | undefined {
+	if (!item.linkedGroupId) return undefined;
+	const sameSource =
+		item.type === 'video' && item.mediaId
+			? (candidate: TimelineItem) => candidate.mediaId === item.mediaId
+			: item.type === 'composition' && item.compositionId
+				? (candidate: TimelineItem) => candidate.compositionId === item.compositionId
+				: undefined;
+	if (!sameSource) return undefined;
+	return sequenceItems.find(
+		(candidate) =>
+			candidate.type === 'audio' &&
+			candidate.linkedGroupId === item.linkedGroupId &&
+			candidate.from === item.from &&
+			candidate.durationInFrames === item.durationInFrames &&
+			sameSource(candidate)
+	);
 }
 
 /**
  * The audio that plays for an item: itself for audio clips, its linked audio
- * companion for a video whose audio was split off, nothing when the audio was
- * detached or the video is silent.
+ * companion for a video or nested instance whose audio was split off, nothing
+ * when the audio was detached or the video is silent.
  */
 export function inspectorAudioTarget(
 	item: TimelineItem,
 	selection: Pick<InspectorSelection, 'sequenceItems' | 'hasAudio'>
 ): TimelineItem | null {
 	if (item.type === 'audio') return item;
-	if (item.type !== 'video') return null;
-	const companion =
-		item.linkedGroupId && item.mediaId
-			? selection.sequenceItems.find(
-					(candidate) =>
-						candidate.type === 'audio' &&
-						candidate.mediaId === item.mediaId &&
-						candidate.linkedGroupId === item.linkedGroupId &&
-						candidate.from === item.from &&
-						candidate.durationInFrames === item.durationInFrames
-				)
-			: undefined;
+	if (item.type !== 'video' && item.type !== 'composition') return null;
+	const companion = linkedAudioCompanion(item, selection.sequenceItems);
 	if (companion) return companion;
-	if (item.audioDetached) return null;
+	if (item.type === 'composition' || item.audioDetached) return null;
 	return (selection.hasAudio?.(item) ?? true) ? item : null;
+}
+
+/**
+ * Folds selected audio companions into their selected picture, so a linked
+ * pair reads as one clip, as in Premiere. Returns the primary to show and the
+ * folded selection.
+ */
+export function foldLinkedSelection(
+	primary: TimelineItem,
+	items: readonly TimelineItem[]
+): { primary: TimelineItem; items: TimelineItem[] } {
+	const partnerOf = new Map<string, TimelineItem>();
+	for (const candidate of items) {
+		const companion = linkedAudioCompanion(candidate, items);
+		if (companion) partnerOf.set(companion.id, candidate);
+	}
+	return {
+		primary: partnerOf.get(primary.id) ?? primary,
+		items: items.filter((candidate) => !partnerOf.has(candidate.id))
+	};
 }
 
 /** Ordered sections the inspector shows for `item` within `selection`. */
@@ -231,10 +265,14 @@ export function inspectorSections(
 	item: TimelineItem,
 	selection: InspectorSelection
 ): InspectorSection[] {
-	const selected = selection.items.some((candidate) => candidate.id === item.id)
+	const withPrimary = selection.items.some((candidate) => candidate.id === item.id)
 		? selection.items
 		: [item, ...selection.items];
-	const unique = [...new Map(selected.map((candidate) => [candidate.id, candidate])).values()];
+	const folded = foldLinkedSelection(item, [
+		...new Map(withPrimary.map((candidate) => [candidate.id, candidate])).values()
+	]);
+	const primary = folded.primary;
+	const unique = folded.items;
 	const audioTargets = new Map(
 		unique.map((candidate) => [candidate.id, inspectorAudioTarget(candidate, selection)])
 	);
@@ -245,7 +283,7 @@ export function inspectorSections(
 			)
 	);
 	const sections: InspectorSection[] = [];
-	for (const [id, tier] of rulesFor(item, audioTargets.get(item.id) !== null)) {
+	for (const [id, tier] of rulesFor(primary, audioTargets.get(primary.id) !== null)) {
 		if (!supported.every((ids) => ids.has(id))) continue;
 		const targetIds = AUDIO_SECTIONS.has(id)
 			? [...new Set([...audioTargets.values()].flatMap((target) => (target ? [target.id] : [])))]

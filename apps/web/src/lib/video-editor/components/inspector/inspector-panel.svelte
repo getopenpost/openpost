@@ -13,6 +13,7 @@
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { transcriptionService } from '$lib/video-editor/transcript/transcription-service.svelte';
 	import {
+		foldLinkedSelection,
 		inspectorAudioTarget,
 		inspectorOffersEnhanceVoice,
 		inspectorSections,
@@ -95,13 +96,17 @@
 		'composition'
 	]);
 
-	const primary = $derived(itemId ? timelineStore.itemById.get(itemId) : undefined);
-	const selected = $derived.by(() => {
+	const rawPrimary = $derived(itemId ? timelineStore.itemById.get(itemId) : undefined);
+	// A linked audio companion folds into its picture, so a linked pair reads as one clip.
+	const folded = $derived.by(() => {
 		const ids = itemIds.length > 0 ? itemIds : itemId ? [itemId] : [];
-		return [...new Set(ids)]
+		const items = [...new Set(ids)]
 			.map((id) => timelineStore.itemById.get(id))
 			.filter((item): item is TimelineItem => item !== undefined);
+		return rawPrimary ? foldLinkedSelection(rawPrimary, items) : { primary: undefined, items };
 	});
+	const primary = $derived(folded.primary);
+	const selected = $derived(folded.items);
 
 	function hasAudio(item: TimelineItem): boolean {
 		return item.mediaId ? mediaPool.get(item.mediaId)?.hasAudio !== false : true;

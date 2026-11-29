@@ -84,6 +84,15 @@ export function cancelRun(ws: string, run: Run) {
 		})
 	);
 }
+/** Starts a new run; the finished run keeps its history. */
+export function retryRun(ws: string, run: Pick<Run, 'id'>, from: 'failed_step' | 'start') {
+	return mutation(ws, () =>
+		client.POST('/workflow-runs/{id}/retry', {
+			params: { query: { workspace_id: ws }, path: { id: run.id } },
+			body: { from }
+		})
+	);
+}
 export function approveRun(ws: string, run: Run, revision: number, replyText?: string) {
 	const body: components['schemas']['WorkflowRevisionInputBody'] = {
 		expected_revision: run.revision,

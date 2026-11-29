@@ -11,6 +11,8 @@
 		type Connection
 	} from '$lib/workflows/api';
 	import PageContainer from '$lib/components/page-container.svelte';
+	import EmptyState from '$lib/components/empty-state.svelte';
+	import AutomationsNavigation from '$lib/workflows/automations-navigation.svelte';
 	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import Choice from '$lib/workflows/choice.svelte';
@@ -67,11 +69,13 @@
 </script>
 
 <svelte:head
-	><title>{m.workflows_connections()} · {appBranding.profile.display_name}</title></svelte:head
+	><title
+		>{m.workflows_connections()} · {m.nav_automations()} · {appBranding.profile.display_name}</title
+	></svelte:head
 >
 <PageContainer
-	title={m.workflows_connections()}
-	themeIconRole="link"
+	title={m.nav_automations()}
+	themeIconRole="repeat"
 	loading={query.isPending && !query.error}
 >
 	{#snippet actions()}<Button
@@ -84,55 +88,67 @@
 				token = '';
 			}}><ThemeIcon role="add" class="size-4" />{m.workflows_connection_add()}</Button
 		>{/snippet}
-	{#snippet navigation()}<div class="flex flex-wrap items-center gap-3 border-b pb-3">
-			<Button variant="ghost" size="sm" href="/workflows"
-				><ThemeIcon role="arrow-left" class="size-4" />{m.workflows_back()}</Button
-			><Input
-				class="ms-auto max-w-xs"
-				aria-label={m.settings_instance_search()}
-				placeholder={m.settings_instance_search()}
-				bind:value={search}
-			/>
-		</div>{/snippet}
+	{#snippet navigation()}<AutomationsNavigation active="connections" />{/snippet}
 	{#if (!adding && error) || query.error}<InlineNotice
 			tone="error"
 			message={error || String(query.error)}
 		/>{/if}
 
-	<div class="divide-y rounded-lg border">
-		{#each connections as connection}<div class="flex items-center gap-3 p-4">
-				<ThemeIcon role={connection.kind === 'github' ? 'github' : 'link'} class="size-5" />
-				<div class="min-w-0 flex-1">
-					<h2 class="truncate text-sm font-medium">{connection.name}</h2>
-					<p class="mt-1 text-xs text-muted-foreground">
-						{connection.kind} · {connection.host || 'api.github.com'}
-					</p>
-				</div>
-				<Button
-					size="sm"
-					variant="ghost"
-					disabled={!canAdmin}
-					onclick={() => {
-						rotating = connection;
-						error = '';
-						kind = connection.kind as typeof kind;
+	{#if query.data?.length}<Input
+			class="mb-4 max-w-xs"
+			aria-label={m.settings_instance_search()}
+			placeholder={m.settings_instance_search()}
+			bind:value={search}
+		/>{/if}
+	{#if query.isSuccess && !query.data.length}<EmptyState
+			themeIconRole="link"
+			title={m.workflows_no_connections()}
+			description={m.workflows_no_connections_help()}
+			actionLabel={canAdmin ? m.workflows_connection_add() : undefined}
+			onAction={canAdmin
+				? () => {
+						rotating = null;
 						adding = true;
+						error = '';
 						token = '';
-					}}>{m.workflows_rotate_secret()}</Button
-				><Button
-					size="icon-sm"
-					variant="ghost"
-					disabled={!canAdmin}
-					aria-label={`${m.common_delete()}: ${connection.name}`}
-					onclick={() => {
-						deleting = connection;
-						deleteOpen = true;
-					}}><ThemeIcon role="delete" class="size-4" /></Button
+					}
+				: undefined}
+		/>{:else}<div class="divide-y rounded-lg border">
+			{#each connections as connection (connection.id)}<div class="flex items-center gap-3 p-4">
+					<ThemeIcon role={connection.kind === 'github' ? 'github' : 'link'} class="size-5" />
+					<div class="min-w-0 flex-1">
+						<h2 class="truncate text-sm font-medium">{connection.name}</h2>
+						<p class="mt-1 text-xs text-muted-foreground">
+							{connection.kind} · {connection.host || 'api.github.com'}
+						</p>
+					</div>
+					<Button
+						size="sm"
+						variant="ghost"
+						disabled={!canAdmin}
+						onclick={() => {
+							rotating = connection;
+							error = '';
+							kind = connection.kind as typeof kind;
+							adding = true;
+							token = '';
+						}}>{m.workflows_rotate_secret()}</Button
+					><Button
+						size="icon-sm"
+						variant="ghost"
+						disabled={!canAdmin}
+						aria-label={`${m.common_delete()}: ${connection.name}`}
+						onclick={() => {
+							deleting = connection;
+							deleteOpen = true;
+						}}><ThemeIcon role="delete" class="size-4" /></Button
+					>
+				</div>{/each}{#if query.isSuccess && !connections.length}<p
+					class="p-6 text-sm text-muted-foreground"
 				>
-			</div>{/each}{#if !connections.length}<p class="p-6 text-sm text-muted-foreground">
-				{m.workflows_no_connections()}
-			</p>{/if}
-	</div>
+					{m.workflows_no_match()}
+				</p>{/if}
+		</div>{/if}
 </PageContainer>
 <Dialog.Root
 	bind:open={adding}
@@ -229,7 +245,11 @@
 				</div>{/if}
 		{/if}
 		<div class="space-y-2">
-			<Label for="connection-secret">{m.workflows_connection_secret()}</Label><Input
+			<Label for="connection-secret"
+				>{kind === 'github'
+					? m.workflows_connection_github_token()
+					: m.workflows_connection_secret()}</Label
+			><Input
 				id="connection-secret"
 				type="password"
 				autocomplete="new-password"

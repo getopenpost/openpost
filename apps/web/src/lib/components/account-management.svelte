@@ -1695,7 +1695,7 @@
 								{#each accounts as account (account.id)}
 									<article
 										data-testid={`account-card-${account.id}`}
-										class="flex min-h-28 flex-col justify-between gap-3 bg-background p-4"
+										class="flex flex-col gap-3 bg-background p-4"
 									>
 										<div class="flex items-start gap-3">
 											<div class="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1">
@@ -1797,11 +1797,7 @@
 {#snippet connectSection()}
 	<!-- Connect a Platform -->
 	<div>
-		<SectionHeader
-			title={m.accounts_add_channel()}
-			description={m.accounts_add_channel_body()}
-			class="mb-4"
-		/>
+		<SectionHeader title={m.accounts_add_channel()} class="mb-4" />
 
 		{#if providersLoadError}
 			<div data-testid="providers-load-error" class="mb-4">

@@ -192,7 +192,7 @@
 		{/if}
 
 		<div class="divide-y rounded-lg border">
-			<label class="flex min-h-14 cursor-pointer items-start gap-3 px-4 py-3">
+			<label class="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2">
 				<span class="flex min-h-11 items-center">
 					<Checkbox
 						bind:checked={lowRunwayEnabled}
@@ -200,11 +200,11 @@
 						aria-label={m.notifications_queue_low_runway()}
 					/>
 				</span>
-				<span class="min-w-0 pt-2">
+				<span class="min-w-0">
 					<span class="block text-sm font-medium">{m.notifications_queue_low_runway()}</span>
 				</span>
 			</label>
-			<label class="flex min-h-14 cursor-pointer items-start gap-3 px-4 py-3">
+			<label class="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2">
 				<span class="flex min-h-11 items-center">
 					<Checkbox
 						bind:checked={queueEmptiedEnabled}
@@ -212,7 +212,7 @@
 						aria-label={m.notifications_queue_emptied()}
 					/>
 				</span>
-				<span class="min-w-0 pt-2">
+				<span class="min-w-0">
 					<span class="block text-sm font-medium">{m.notifications_queue_emptied()}</span>
 				</span>
 			</label>

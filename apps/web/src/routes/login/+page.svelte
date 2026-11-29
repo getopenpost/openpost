@@ -282,7 +282,7 @@
 		? m.auth_login_mfa_description()
 		: invitation
 			? m.invite_login_description({ inviter: invitation.inviter_name })
-			: m.auth_login_description()}
+			: undefined}
 	logoHref="/"
 >
 	{#if error}

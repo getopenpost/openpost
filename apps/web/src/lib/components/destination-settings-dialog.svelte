@@ -477,7 +477,6 @@
 						{m.compose_destination_format()}
 						{#if formatRequired}<span class="text-destructive" aria-hidden="true">*</span>{/if}
 					</h3>
-					<p class="text-xs text-muted-foreground">{m.compose_destination_format_body()}</p>
 					<AppSelect
 						id="destination-format"
 						value={formatRequired ? '' : formatValue}

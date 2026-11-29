@@ -104,7 +104,6 @@
 				placeholder="owner/repository"
 				oninput={(event) => onchange({ ...source, repository: event.currentTarget.value })}
 			/>
-			<p class="text-xs text-muted-foreground">{m.workflows_repository_help()}</p>
 			{#if !source.repository?.trim()}<p
 					id="workflow-repository-error"
 					class="text-xs text-destructive"
@@ -187,17 +186,4 @@
 			</AccountPickerList>
 		</fieldset>
 	{/if}
-	<p class="text-sm leading-6 text-muted-foreground">
-		{source.kind === 'manual'
-			? m.workflows_manual_help()
-			: source.kind === 'publication_created'
-				? m.workflows_created_help()
-				: source.kind === 'rendition_failed'
-					? m.workflows_failed_help()
-					: source.kind === 'interval'
-						? m.workflows_interval_help()
-						: source.kind === 'rendition_published'
-							? m.workflows_published_help()
-							: m.workflows_source_poll_help()}
-	</p>
 </div>

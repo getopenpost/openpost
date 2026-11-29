@@ -31,7 +31,7 @@
 	interface Props {
 		open?: boolean;
 		title: string;
-		description: string;
+		description?: string;
 		fields: CredentialField[];
 		loading: boolean;
 		error: string;
@@ -74,7 +74,7 @@
 	<Dialog.Content class={wide ? 'sm:max-w-lg' : 'sm:max-w-md'}>
 		<Dialog.Header>
 			<Dialog.Title>{title}</Dialog.Title>
-			<Dialog.Description>{description}</Dialog.Description>
+			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 		</Dialog.Header>
 		<form
 			class="space-y-4"

@@ -522,9 +522,6 @@
 					<ThemeIcon role="upload" class="size-6 text-primary" />
 				</span>
 				<span class="text-base font-semibold">{m.media_upload_drop_title()}</span>
-				<span class="mt-1.5 max-w-md text-sm leading-6 text-muted-foreground">
-					{m.media_upload_drop_body()}
-				</span>
 				<span class="mt-4 rounded-full bg-muted/60 px-3 py-1 text-xs text-muted-foreground">
 					{uploadLimits}
 				</span>

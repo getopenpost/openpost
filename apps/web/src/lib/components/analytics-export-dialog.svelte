@@ -231,7 +231,7 @@
 					{/each}
 				</div>
 				{#if format === 'xlsx'}
-					<p class="text-xs text-muted-foreground">{m.analytics_export_xlsx_hint()}</p>
+
 				{/if}
 			</div>
 

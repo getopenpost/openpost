@@ -3,16 +3,16 @@ package api
 import (
 	"log/slog"
 	"net/http"
-	"strings"
 	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/handlers"
+	"github.com/openpost/backend/internal/database"
 )
 
 // Problem responses carry text people may read. Server faults keep their
-// cause in the log, never in the response: a busy database answers 503 with a
-// retry hint, and every other 5xx drops the wrapped error messages.
+// cause in the log, never in the response: database contention (serialization
+// failure, deadlock or lock timeout) answers 503 with a retry hint, and every other 5xx drops the wrapped error messages.
 const (
 	busyRetryAfterSeconds = "5"
 	busyDetail            = "OpenPost is busy right now. Try again in a few seconds."
@@ -46,7 +46,7 @@ func publicProblem(base problemConstructor, ctx huma.Context, status int, msg st
 			continue
 		}
 		causes = append(causes, err.Error())
-		busy = busy || isDatabaseBusy(err)
+		busy = busy || database.IsContention(err)
 	}
 	attrs := []any{"status", status, "detail", msg, "causes", causes}
 	if ctx != nil {
@@ -61,11 +61,4 @@ func publicProblem(base problemConstructor, ctx huma.Context, status int, msg st
 	}
 	slog.Error("api request failed", attrs...)
 	return base(ctx, status, msg)
-}
-
-func isDatabaseBusy(err error) bool {
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "database is locked") ||
-		strings.Contains(message, "database table is locked") ||
-		strings.Contains(message, "sqlite_busy")
 }

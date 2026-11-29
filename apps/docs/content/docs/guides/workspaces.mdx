@@ -1,48 +1,90 @@
 ---
-title: Workspaces and settings
-description: Keep accounts, content, media, and access separated by workspace.
+title: Workspaces and team
+description: Keep each brand separate in its own workspace, invite people with the right role, and have clients approve posts before they go out.
 icon: PanelsTopLeft
 ---
 
-A workspace keeps its posts, accounts, schedule, media, and members together. Choose the workspace from the switcher before you connect an account, write a post, or inspect results. The switcher marks the current workspace; if a post seems missing, check that selection first.
+A workspace holds one brand's accounts, posts, media, schedule, and people. Your own name and your company can live side by side without a post ever going to the wrong account. If you work alone on one brand, one workspace is all you need.
+
+## Switch or create a workspace
+
+The workspace name at the top of the sidebar is the switcher. Open it to **Switch workspace**, **Create workspace**, or open **Workspace settings**. Everything you see, from **Posts** to **Analytics**, belongs to the workspace shown there, so check it first when a post or account seems to be missing.
+
+To create one, choose **Create workspace**, enter a **Workspace name** such as "Acme" or "Personal", and confirm. It starts empty: connect its accounts in [Accounts](/guides/accounts).
 
 ## Invite someone
 
-Open **Workspace settings → Members**. As an admin, enter the teammate's email, choose a role, then select **Send invite**. The page shows a link you can copy after the invitation is created. Share it directly if email delivery is unavailable. The teammate must accept the invitation before they appear as a member.
+<Steps>
+  <Step title="Open Settings → Members.">
+    Admins can invite people. Everyone else sees the member list read-only.
+  </Step>
+  <Step title="Enter their email and choose a Role.">
+    The description under the role says what they will be able to do.
+  </Step>
+  <Step title="Choose Send invite.">
+    OpenPost emails them a link, and shows the same link for you to copy. If email is not set up on
+    your server, send it yourself.
+  </Step>
+</Steps>
 
-Choose the role for what they need to do in this workspace:
+The invitation page tells them who invited them and to which workspace, such as "Ana invited sam@acme.com to join as Editor." They sign in or create an account with that email, and the invitation is accepted. Opening the link again later is harmless: it says the invitation was already accepted and offers **Open workspace**.
 
-| Role   | Access                                                      |
-| ------ | ----------------------------------------------------------- |
-| Admin  | Manage workspace access and settings                        |
-| Editor | Create and manage workspace content                         |
-| Client | View content, connect accounts, and decide assigned reviews |
-| Viewer | View workspace content and settings                         |
+| Role       | What they can do                                                         |
+| ---------- | ------------------------------------------------------------------------ |
+| **Admin**  | Everything an editor can, plus members and workspace settings            |
+| **Editor** | Write, schedule, and publish posts, and manage the workspace's content   |
+| **Client** | Connect accounts and approve or reject posts, but not write or edit them |
+| **Viewer** | See the workspace's posts, results, and settings without changing them   |
 
-Check **Invitations** to see whether the invitation is still waiting. An admin can resend or revoke it, and can change or remove a member's access later. Removing a member does not delete the workspace's posts.
+## Manage members
 
-## Find settings
+**Members** lists everyone with their role. Use **Search team** and the role and status filters on a large team. An admin can:
 
-Use **Workspace settings** for members and connected accounts. Your profile menu holds personal sign-in and notification preferences. If you manage a self-hosted deployment, instance settings are separate from any one workspace.
+- Change someone's role from the list.
+- **Deactivate** someone temporarily and **Reactivate** them later, or **Remove** them.
+- **Resend** a pending invitation or remove it from **Invitations**.
+- Check **Access history** to see who changed what access, and when.
+
+A workspace always needs at least one active admin, so make someone else admin before you change or remove the last one. Removing a member never deletes their posts.
 
 ## Send a post to a client
 
-Client review is optional unless an admin [requires it for every post](#require-client-review-for-every-post). Your usual draft and publishing flow stays the same until you explicitly send a post for review. The deployment must support client reviews, and the workspace must have an active client member.
+If you post on behalf of clients, they can approve each post before it goes out. Invite them with the **Client** role first.
 
-1. Open a draft and finish its text, destination variants, media and provider settings.
-2. Open the composer settings, select **Send to client**, choose the client, and add an optional note.
-3. Check the submitted version and send it. The post now requires that client's approval before publishing.
-4. The client opens the notification, reviews the submitted version, and chooses **Approve this version** or **Request changes**. Requesting changes requires feedback.
-5. After approval, the author schedules or publishes the post. Approval itself never publishes it.
+<Steps>
+  <Step title="Finish the post.">Text, accounts, media, and any per-account changes.</Step>
+  <Step title="Open Post settings and choose Send to client.">
+    It is the gear in the composer header. **Choose a client**, add a **Note to the client** if it
+    helps, and send.
+  </Step>
+  <Step title="Wait for the decision.">
+    The post shows **Awaiting client approval**. The client gets a notification, reviews the exact
+    version you sent, and chooses **Approve this version** or **Request changes** with feedback.
+  </Step>
+  <Step title="Schedule or publish.">
+    Once it shows **Client approved**, schedule or publish it. Approval alone never publishes
+    anything.
+  </Step>
+</Steps>
 
-Editing submitted content requires another review. If the post was queued, the edit removes its pending delivery jobs and returns it to a draft. If you submitted a date, changing that date also requires another review. If you submitted no date, you can choose the first schedule after approval.
-
-The review history keeps the submitted versions and decisions. Removing or changing the assigned client's role prevents further publishing under that approval. Automatic reposts of reviewed posts are disabled; create a separate post for a new placement. Inbox replies remain separate conversation actions.
+Editing the post after you send it needs a new approval. If it was already queued, the edit takes it out of the queue and back to a draft. The post keeps a history of every version sent and every decision.
 
 ### Require client review for every post
 
-An admin can make client review mandatory for a workspace. Open **Workspace settings**, select **Require client review for every post** under **Client review**, and save.
+An admin can make review mandatory: open **Settings → General** and turn on **Require client review for every post** under **Client review**. From then on, no post can be scheduled, published, or retried until its client approves the current version. That includes posts created through the API, CLI, MCP, and Automations. Automatic reposts are turned off.
 
-While this is on, no post in the workspace can be scheduled, published, or retried until its assigned client approves the current version. This also applies to posts created through the API, the CLI, MCP, and Workflows. Posts that were already queued fail at delivery until they are approved, and automatic reposts are disabled. Add an active client member before turning it on, because posts cannot publish without one.
+Add an active client before you turn it on, or nothing can publish. API and CLI tokens can turn the requirement on but never off; turning it off needs an admin signed in to OpenPost.
 
-API and CLI tokens can turn the requirement on but not off. To turn it off, an admin must be signed in to OpenPost in a browser.
+## Delete a workspace
+
+In **Settings → General**, an admin can choose **Delete workspace**. OpenPost lists what will be removed for good and what records it keeps, then asks you to type the workspace name and your password. You cannot delete an organization's last workspace; create another one first. Posts already on the networks stay there.
+
+<WhatsNext>
+  <Card href="/guides/settings" title="Settings" description="Everything else you can change." />
+  <Card href="/guides/accounts" title="Connect accounts" description="Set up the new workspace." />
+  <Card
+    href="/guides/notifications"
+    title="Notifications"
+    description="Hear about reviews right away."
+  />
+</WhatsNext>

@@ -178,9 +178,7 @@
 				<p class="font-medium">{runStateLabel(run.state)}</p>
 				<p class="mt-1 text-xs text-muted-foreground">
 					{[
-						run.mode === 'live'
-							? m.workflows_run_revision({ revision: run.workflow_revision })
-							: '',
+						m.workflows_run_revision({ revision: run.workflow_revision }),
 						run.mode === 'preview'
 							? m.workflows_preview()
 							: run.mode === 'test'

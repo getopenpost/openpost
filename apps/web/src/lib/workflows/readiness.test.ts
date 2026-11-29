@@ -9,6 +9,7 @@ const step = (id: string, kind: Step['kind'], accounts: string[] = []): Step => 
 	name: id,
 	inputs: { account_ids: { literal: accounts } }
 });
+// SAFETY: readiness reads only `id` and `is_active` from an account.
 const account = (id: string, active: boolean) => ({ id, is_active: active }) as SocialAccount;
 
 describe('workflow readiness', () => {

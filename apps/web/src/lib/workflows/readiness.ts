@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { SocialAccount } from '$lib/api/client';
 import type { Definition, Step } from './api';
 import { m } from '$lib/paraglide/messages';
@@ -19,10 +20,10 @@ export function accountsFix(): Fix {
 	return { label: m.workflows_fix_accounts(), href: '/accounts' };
 }
 
+const accountIDs = z.array(z.string()).catch([]);
 function literalAccounts(step: Step): string[] {
 	const value = step.inputs?.account_ids;
-	if (!value || value.reference || !Array.isArray(value.literal)) return [];
-	return value.literal.filter((id): id is string => typeof id === 'string');
+	return value?.reference ? [] : accountIDs.parse(value?.literal);
 }
 
 /**
@@ -62,7 +63,9 @@ export function workflowReadiness(
 }
 
 /** Server failures are short lowercase sentences; known causes get a way to fix them. */
-export function describeRunError(raw: string): { message: string; fix?: Fix } {
+export type RunErrorDescription = { message: string; fix?: Fix };
+
+export function describeRunError(raw: string): RunErrorDescription {
 	const text = raw.trim();
 	if (/configure an ai provider|workflow ai is disabled/i.test(text))
 		return { message: m.workflows_error_ai(), fix: aiFix() };

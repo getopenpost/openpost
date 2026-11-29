@@ -226,6 +226,22 @@ async function openSample() {
 	return page.getByRole('dialog');
 }
 
+it.each([
+	{ width: 390, dir: 'ltr' },
+	{ width: 1280, dir: 'rtl' }
+])('keeps the node dialog inside a $width px $dir viewport', async ({ width, dir }) => {
+	await page.viewport(width, 900);
+	document.documentElement.dir = dir;
+	try {
+		const dialog = (await openSample()).element().getBoundingClientRect();
+		expect(dialog.left).toBeGreaterThanOrEqual(0);
+		expect(dialog.right).toBeLessThanOrEqual(width);
+		expect(dialog.width).toBeGreaterThan(width / 2);
+	} finally {
+		document.documentElement.dir = 'ltr';
+	}
+});
+
 it.each([{ width: 320, scheme: 'dark' }])(
 	'reports malformed sample JSON before node variables at $width in $scheme and recovers',
 	async ({ width, scheme }) => {
@@ -280,14 +296,14 @@ it('blocks malformed node-test sample data and recovers without substituting an 
 	const dialog = await openNodeSample();
 	const sample = dialog.getByRole('textbox', { name: 'Sample input (JSON)' });
 	await sample.fill('{bad');
-	await dialog.getByRole('button', { name: 'Test node', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Test this step', exact: true }).click();
 	expect(post).not.toHaveBeenCalled();
 	await expect.element(page.getByRole('alert')).toHaveTextContent('Enter valid JSON.');
 	await expect.element(sample).toHaveFocus();
 	const value = { body: '{"ok":true}', missing: null };
 	await sample.fill(JSON.stringify(value));
 	await userEvent.keyboard('{Tab}');
-	await dialog.getByRole('button', { name: 'Test node', exact: true }).click();
+	await dialog.getByRole('button', { name: 'Test this step', exact: true }).click();
 	expect(post).toHaveBeenCalledExactlyOnceWith('/workflows/{id}/test-node', {
 		params: {
 			query: { workspace_id: initial.workspace_id },
@@ -327,7 +343,7 @@ it.each([{ value: 7 }, { value: null }, { value: [true, 'é', { value: null }] }
 		await expect.element(sample).toHaveFocus();
 		await expect.element(sample).toHaveAttribute('aria-invalid', 'true');
 		expect(post).not.toHaveBeenCalled();
-		await dialog.getByRole('button', { name: 'Test node', exact: true }).click();
+		await dialog.getByRole('button', { name: 'Test this step', exact: true }).click();
 		expect(post).toHaveBeenCalledExactlyOnceWith('/workflows/{id}/test-node', {
 			params: {
 				query: { workspace_id: initial.workspace_id },
@@ -362,7 +378,7 @@ it.each(
 		);
 		await screen.getByRole('tab', { name: 'Runs', exact: true }).click();
 		await screen.getByRole('button', { name: /^Queued/ }).click();
-		await expect.element(screen.getByText('Workflow revision 1 · Test node')).toBeVisible();
+		await expect.element(screen.getByText('Workflow revision 1 · Test this step')).toBeVisible();
 		await expect.element(screen.getByText('Completed', { exact: true }).last()).toBeVisible();
 		if (width === 1280)
 			await expect.element(screen.getByRole('button', { name: /^Completed/ })).toBeVisible();
@@ -462,7 +478,8 @@ it.each(
 			.find((summary) => summary.textContent?.replace(/\s+/g, ' ').trim() === 'Wait Waiting')
 			?.focus();
 		await userEvent.keyboard('{Enter}');
-		await expect.element(screen.getByText(/"minutes": 1/)).toBeVisible();
+		// The expanded step shows its recorded inputs in the shared data view.
+		await expect.element(screen.getByText('minutes', { exact: true }).first()).toBeVisible();
 		await expect
 			.element(
 				screen.getByRole('button', {
@@ -540,7 +557,7 @@ it.each(['test', 'preview'] as const)(
 		if (mode === 'test')
 			await page
 				.getByRole('dialog')
-				.getByRole('button', { name: 'Test node', exact: true })
+				.getByRole('button', { name: 'Test this step', exact: true })
 				.click();
 		else {
 			await page.getByRole('button', { name: 'Back to canvas', exact: true }).click();
@@ -581,7 +598,7 @@ it.each(['test', 'preview'] as const)(
 it.each([
 	{ mode: 'preview' as const, label: 'Preview', width: 1280 },
 	{ mode: 'live' as const, label: 'Live', width: 390 },
-	{ mode: 'test' as const, label: 'Test node', width: 320 }
+	{ mode: 'test' as const, label: 'Test this step', width: 320 }
 ])(
 	'identifies $mode and its revision before opening run history',
 	async ({ mode, label, width }) => {

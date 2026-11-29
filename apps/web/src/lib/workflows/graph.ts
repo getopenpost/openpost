@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Definition, Step, Run } from './api';
 import type { ThemeIconRole } from '$lib/themes';
 import {
@@ -29,8 +30,10 @@ export type GraphNode = {
 	issues: number;
 	state?: string;
 };
-function host(url: unknown): string {
-	if (typeof url !== 'string' || !url.trim()) return '';
+const urlText = z.string().catch('');
+function host(value: string | undefined): string {
+	const url = value?.trim();
+	if (!url) return '';
 	try {
 		return new URL(url).host;
 	} catch {
@@ -62,11 +65,11 @@ export function stepSummary(step: Step): string {
 			return Number.isFinite(minutes) && minutes > 0 ? m.workflows_summary_after({ minutes }) : '';
 		}
 		case 'http_request': {
-			const target = host(inputs.url?.literal);
+			const target = host(urlText.parse(inputs.url?.literal));
 			return target ? `${String(inputs.method?.literal ?? 'GET')} ${target}` : '';
 		}
 		case 'read_feed':
-			return host(inputs.url?.literal);
+			return host(urlText.parse(inputs.url?.literal));
 		default:
 			return '';
 	}

@@ -8931,7 +8931,7 @@
 	"editor_agent_hosted_intro": "Pide una edición. El asistente examina este proyecto y aplica cada cambio terminado en el editor abierto.",
 	"editor_agent_stopped": "Detenido. Las ediciones terminadas permanecen en el editor.",
 	"editor_agent_steps_completed": "{count} pasos de edición completados",
-	"editor_agent_paid_plan_required": "Se necesita un plan de pago activo.",
+	"editor_agent_paid_plan_required": "El asistente está incluido en los planes de pago.",
 	"editor_agent_unavailable": "Asistente no disponible.",
 	"editor_agent_connecting": "Conecta el editor para usar el asistente.",
 	"stock_media_preview": "Vista previa",
@@ -9146,7 +9146,7 @@
 	"image_ai_finish_edit": "Termina primero el recorte, el movimiento de la selección o la vista previa del color.",
 	"image_ai_stale": "La página o capa original ha cambiado. Restáurala antes de aplicar este resultado o añade la edición como una capa nueva.",
 	"image_ai_failed": "No se pudo cargar la generación de imágenes. Inténtalo de nuevo.",
-	"image_ai_unconfigured": "Las imágenes con IA no están configuradas en este servidor. Un administrador puede añadir una clave de API de fal en Ajustes.",
+	"image_ai_unconfigured": "Las imágenes con IA no están activadas en este servidor. Pide a tu administrador de OpenPost que configure un proveedor de imágenes.",
 	"image_ai_preparing": "Preparando imagen…",
 	"image_ai_generating": "Generando imagen…",
 	"image_ai_queued": "En cola",
@@ -9806,5 +9806,10 @@
 	"image_editor_brand_applied": "Marca aplicada",
 	"image_editor_brand_applied_pages": "Marca aplicada a {count} páginas",
 	"image_editor_brand_already_applied": "Este diseño ya usa tu marca.",
-	"image_editor_apply_background_all_pages": "Aplicar a todas las páginas"
+	"image_editor_apply_background_all_pages": "Aplicar a todas las páginas",
+	"editor_agent_not_configured": "El asistente no está activado en este servidor. Pide a tu administrador de OpenPost que configure un proveedor de IA.",
+	"editor_agent_no_edit_access": "Necesitas permiso de edición en este proyecto para usar el asistente.",
+	"editor_agent_billing_unavailable": "No se pudo comprobar tu plan ahora mismo. Inténtalo de nuevo en un momento.",
+	"editor_agent_status_failed": "No se pudo conectar con el asistente. Comprueba tu conexión e inténtalo de nuevo.",
+	"editor_agent_view_plans": "Ver planes"
 }

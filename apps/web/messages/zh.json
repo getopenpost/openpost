@@ -8931,7 +8931,7 @@
 	"editor_agent_hosted_intro": "描述所需的编辑。助手会检查此项目，并将每项已完成的更改应用到打开的编辑器中。",
 	"editor_agent_stopped": "已停止。已完成的编辑仍保留在编辑器中。",
 	"editor_agent_steps_completed": "已完成 {count} 个编辑步骤",
-	"editor_agent_paid_plan_required": "需要有效的付费套餐。",
+	"editor_agent_paid_plan_required": "付费套餐包含助手功能。",
 	"editor_agent_unavailable": "助手不可用。",
 	"editor_agent_connecting": "连接编辑器后即可使用助手。",
 	"stock_media_preview": "预览",
@@ -9146,7 +9146,7 @@
 	"image_ai_finish_edit": "请先完成当前的裁剪、选区移动或颜色预览。",
 	"image_ai_stale": "原始页面或图层已更改。请先恢复再应用此结果，或将编辑结果添加为新图层。",
 	"image_ai_failed": "无法加载图像生成功能。请重试。",
-	"image_ai_unconfigured": "此服务器尚未配置 AI 图像。管理员可以在设置中添加 fal API 密钥。",
+	"image_ai_unconfigured": "此服务器尚未开启 AI 图片。请让 OpenPost 管理员设置图片服务提供商。",
 	"image_ai_preparing": "正在准备图像…",
 	"image_ai_generating": "正在生成图像…",
 	"image_ai_queued": "排队中",
@@ -9806,5 +9806,10 @@
 	"image_editor_brand_applied": "已应用品牌",
 	"image_editor_brand_applied_pages": "已将品牌应用到 {count} 页",
 	"image_editor_brand_already_applied": "此设计已在使用你的品牌。",
-	"image_editor_apply_background_all_pages": "应用到所有页面"
+	"image_editor_apply_background_all_pages": "应用到所有页面",
+	"editor_agent_not_configured": "此服务器尚未开启助手。请让 OpenPost 管理员设置 AI 服务提供商。",
+	"editor_agent_no_edit_access": "需要此项目的编辑权限才能使用助手。",
+	"editor_agent_billing_unavailable": "暂时无法检查你的套餐。请稍后重试。",
+	"editor_agent_status_failed": "无法连接到助手。请检查网络后重试。",
+	"editor_agent_view_plans": "查看套餐"
 }

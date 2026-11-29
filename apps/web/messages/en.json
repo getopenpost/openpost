@@ -9010,7 +9010,7 @@
 	"editor_agent_hosted_intro": "Ask for an edit. The assistant inspects this project and applies each finished change in the open editor.",
 	"editor_agent_stopped": "Stopped. Completed edits remain in the editor.",
 	"editor_agent_steps_completed": "{count} editor steps completed",
-	"editor_agent_paid_plan_required": "An active paid plan is required.",
+	"editor_agent_paid_plan_required": "The assistant is included with paid plans.",
 	"editor_agent_unavailable": "Assistant unavailable.",
 	"editor_agent_connecting": "Connect the editor to use the assistant.",
 	"stock_media_preview": "Preview",
@@ -9225,7 +9225,7 @@
 	"image_ai_finish_edit": "Finish the current crop, selection move or color preview first.",
 	"image_ai_stale": "The original page or layer changed. Restore it before applying this result, or add an edit as a new layer.",
 	"image_ai_failed": "Image generation could not be loaded. Try again.",
-	"image_ai_unconfigured": "AI images are not configured on this server. An instance administrator can add a fal API key in Settings.",
+	"image_ai_unconfigured": "AI images are not turned on for this server. Ask your OpenPost admin to set up an image provider.",
 	"image_ai_preparing": "Preparing image…",
 	"image_ai_generating": "Generating image…",
 	"image_ai_queued": "Queued",
@@ -9806,5 +9806,10 @@
 	"image_editor_brand_applied": "Brand applied",
 	"image_editor_brand_applied_pages": "Brand applied to {count} pages",
 	"image_editor_brand_already_applied": "This design already uses your brand.",
-	"image_editor_apply_background_all_pages": "Apply to all pages"
+	"image_editor_apply_background_all_pages": "Apply to all pages",
+	"editor_agent_not_configured": "The assistant is not turned on for this server. Ask your OpenPost admin to set up an AI provider.",
+	"editor_agent_no_edit_access": "You need edit access to this project to use the assistant.",
+	"editor_agent_billing_unavailable": "Your plan could not be checked right now. Try again in a moment.",
+	"editor_agent_status_failed": "Could not reach the assistant. Check your connection and try again.",
+	"editor_agent_view_plans": "View plans"
 }

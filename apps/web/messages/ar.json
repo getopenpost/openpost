@@ -9010,7 +9010,7 @@
 	"editor_agent_hosted_intro": "اطلب تعديلًا. يفحص المساعد هذا المشروع ويطبّق كل تغيير مكتمل في المحرر المفتوح.",
 	"editor_agent_stopped": "توقف. تبقى التعديلات المكتملة في المحرر.",
 	"editor_agent_steps_completed": "خطوات المحرر المكتملة: {count}",
-	"editor_agent_paid_plan_required": "تلزم خطة مدفوعة نشطة.",
+	"editor_agent_paid_plan_required": "المساعد متاح ضمن الخطط المدفوعة.",
 	"editor_agent_unavailable": "المساعد غير متاح.",
 	"editor_agent_connecting": "اربط المحرر لاستخدام المساعد.",
 	"stock_media_preview": "معاينة",
@@ -9225,7 +9225,7 @@
 	"image_ai_finish_edit": "أنهِ القص الحالي أو نقل التحديد أو معاينة اللون أولًا.",
 	"image_ai_stale": "تغيّرت الصفحة أو الطبقة الأصلية. استعدها قبل تطبيق هذه النتيجة، أو أضف التعديل كطبقة جديدة.",
 	"image_ai_failed": "تعذّر تحميل إنشاء الصورة. حاول مرة أخرى.",
-	"image_ai_unconfigured": "صور الذكاء الاصطناعي غير مهيأة على هذا الخادم. يمكن لمسؤول المثيل إضافة مفتاح fal API في الإعدادات.",
+	"image_ai_unconfigured": "صور الذكاء الاصطناعي غير مفعّلة على هذا الخادم. اطلب من مسؤول OpenPost إعداد مزوّد صور.",
 	"image_ai_preparing": "جارٍ تجهيز الصورة…",
 	"image_ai_generating": "جارٍ إنشاء الصورة…",
 	"image_ai_queued": "في قائمة الانتظار",
@@ -9806,5 +9806,10 @@
 	"image_editor_brand_applied": "تم تطبيق الهوية",
 	"image_editor_brand_applied_pages": "تم تطبيق الهوية على {count} صفحات",
 	"image_editor_brand_already_applied": "هذا التصميم يستخدم هويتك بالفعل.",
-	"image_editor_apply_background_all_pages": "تطبيق على كل الصفحات"
+	"image_editor_apply_background_all_pages": "تطبيق على كل الصفحات",
+	"editor_agent_not_configured": "المساعد غير مفعّل على هذا الخادم. اطلب من مسؤول OpenPost إعداد مزوّد ذكاء اصطناعي.",
+	"editor_agent_no_edit_access": "تحتاج إلى صلاحية التعديل على هذا المشروع لاستخدام المساعد.",
+	"editor_agent_billing_unavailable": "تعذر التحقق من خطتك الآن. حاول مرة أخرى بعد قليل.",
+	"editor_agent_status_failed": "تعذر الوصول إلى المساعد. تحقق من اتصالك وحاول مرة أخرى.",
+	"editor_agent_view_plans": "عرض الخطط"
 }

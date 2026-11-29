@@ -112,6 +112,10 @@ Confirm the signed-in person can manage the Page, gave access to it in the conse
 
 Read Meta's permission or media error. Confirm `pages_manage_posts` is granted and, for media, fetch the URL from outside your network. Reconnect after changing permissions.
 
+### A Reel or video upload fails with `robots.txt` or HTTP 403
+
+Meta downloads hosted Reel and Story media with its `meta-externalfetcher` crawler. Allow `meta-externalfetcher` in your `robots.txt`, exempt your public media host from Cloudflare AI crawler blocking or bot-fight rules, and avoid gzip compression on video responses so `Content-Length` and byte-range requests stay intact.
+
 <WhatsNext>
   <Card
     href="/self-hosting/integrations/instagram"

@@ -24,6 +24,7 @@ import (
 var (
 	errAuthorizationMissing = errors.New("authorization batch binding is missing")
 	errAuthorizationInvalid = errors.New("invalid publication job authorization")
+	errTargetsMissing       = errors.New("active publication job has no authorization targets to recover")
 )
 
 // StaleJobIDs selects publication jobs still processing under a lease last
@@ -44,29 +45,48 @@ func StaleJobIDs(ctx context.Context, db bun.IDB, cutoff time.Time) ([]string, e
 // pending in the same transaction that preserves a protected operation
 // identity or authorizes provably unsent work. A job renewed since selection
 // is left with its live owner.
+//
+// Each job recovers in its own transactions. A job that cannot be recovered
+// safely is quarantined as failed; an operational error is returned joined
+// with the others after every remaining job has been attempted, so one job
+// cannot hold unrelated recovery hostage.
 func Recover(ctx context.Context, db *bun.DB, jobIDs []string, cutoff time.Time) error {
 	jobIDs = uniqueJobIDs(jobIDs)
+	var failures error
 	// Repair every exact scope first, so the aggregate lock below is known
 	// before any job becomes visible to workers again.
+	repaired := make([]string, 0, len(jobIDs))
 	for _, jobID := range jobIDs {
+		scoped := false
 		if err := db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 			job, err := lockStaleJob(txCtx, tx, jobID, cutoff)
 			if err != nil || job == nil {
 				return err
 			}
-			return repairScope(txCtx, tx, job)
+			if err := repairScope(txCtx, tx, job); err != nil {
+				return err
+			}
+			if strings.TrimSpace(job.ScopeID) == "" {
+				return QuarantineUnscopedStaleJob(txCtx, tx, job.ID, cutoff)
+			}
+			scoped = true
+			return nil
 		}); err != nil {
-			return fmt.Errorf("repair stale publication job %s: %w", jobID, err)
+			failures = errors.Join(failures, fmt.Errorf("repair stale publication job %s: %w", jobID, err))
+			continue
+		}
+		if scoped {
+			repaired = append(repaired, jobID)
 		}
 	}
-	for _, jobID := range jobIDs {
+	for _, jobID := range repaired {
 		if err := db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 			return recoverStaleJobTx(txCtx, tx, jobID, cutoff)
 		}); err != nil {
-			return fmt.Errorf("recover stale publication job %s: %w", jobID, err)
+			failures = errors.Join(failures, fmt.Errorf("recover stale publication job %s: %w", jobID, err))
 		}
 	}
-	return nil
+	return failures
 }
 
 func recoverStaleJobTx(ctx context.Context, tx bun.Tx, jobID string, cutoff time.Time) error {
@@ -88,7 +108,39 @@ func recoverStaleJobTx(ctx context.Context, tx bun.Tx, jobID string, cutoff time
 	if err := MakeStaleJobPending(ctx, tx, job.ID, cutoff); err != nil {
 		return err
 	}
-	return SettlePendingJob(ctx, tx, job.ID)
+	err = SettlePendingJob(ctx, tx, job.ID)
+	if !errors.Is(err, errTargetsMissing) {
+		return err
+	}
+	// A stale job without authorization targets has nothing it may safely
+	// resume, so it is quarantined rather than left to fail recovery forever.
+	return quarantineJob(ctx, tx, job.ID, "OpenPost did not resume this interrupted job because it has no authorized destinations. Review the post before publishing again.")
+}
+
+// QuarantineUnscopedStaleJob fails a stale job whose payload names no
+// aggregate. It cannot become pending without a scope, and replaying it could
+// repeat a provider write that already happened.
+func QuarantineUnscopedStaleJob(ctx context.Context, tx bun.Tx, jobID string, cutoff time.Time) error {
+	const message = "OpenPost could not identify the post for this interrupted job, so it did not retry it. Review the post before publishing again."
+	result, err := tx.NewUpdate().Model((*models.Job)(nil)).
+		Set("status = ?", "failed").
+		Set("last_error = ?", message).
+		Set("locked_at = NULL").
+		Set("locked_by = ''").
+		Where("id = ? AND status = ?", jobID, "processing").
+		Where("locked_at IS NOT NULL AND locked_at <= ?", cutoff).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected != 1 {
+		return errors.New("stale legacy publication job lock changed during recovery")
+	}
+	return failQuarantinedPublication(ctx, tx, jobID, message)
 }
 
 func lockStaleJob(ctx context.Context, tx bun.Tx, jobID string, cutoff time.Time) (*models.Job, error) {
@@ -111,6 +163,7 @@ func lockStaleJob(ctx context.Context, tx bun.Tx, jobID string, cutoff time.Time
 }
 
 // repairScope binds a job written before scope_id existed to its publication.
+// A payload without a publication leaves the scope empty.
 func repairScope(ctx context.Context, db bun.IDB, job *models.Job) error {
 	if strings.TrimSpace(job.ScopeID) != "" {
 		return nil
@@ -119,7 +172,8 @@ func repairScope(ctx context.Context, db bun.IDB, job *models.Job) error {
 	_ = json.Unmarshal([]byte(job.Payload), &payload)
 	scopeID := strings.TrimSpace(stringPayloadField(payload, "publication_id"))
 	if scopeID == "" {
-		return fmt.Errorf("stale publication job %s has no aggregate scope", job.ID)
+		// The caller quarantines a job left without a scope.
+		return nil
 	}
 	if _, err := db.NewUpdate().Model((*models.Job)(nil)).
 		Set("scope_id = ?", scopeID).
@@ -263,7 +317,7 @@ func resetInterruptedTargets(ctx context.Context, db bun.IDB, jobID string) erro
 		return err
 	}
 	if len(renditionIDs) == 0 {
-		return errors.New("active publication job has no authorization targets to recover")
+		return errTargetsMissing
 	}
 	now := time.Now().UTC()
 	if _, err := db.NewUpdate().Model((*models.Rendition)(nil)).

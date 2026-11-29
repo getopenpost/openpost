@@ -44,6 +44,7 @@
 	<div class="absolute inset-x-0 bottom-0 bg-black/70 p-2 backdrop-blur-sm">
 		<Textarea
 			{value}
+			dir="auto"
 			unstyled
 			oninput={(e) => onChange((e.target as HTMLTextAreaElement).value)}
 			placeholder={m.compose_alt_text_placeholder()}
@@ -86,6 +87,7 @@
 		<Textarea
 			id={fieldId}
 			class="min-h-24 p-3 font-normal"
+			dir="auto"
 			{value}
 			oninput={(e) => onChange((e.target as HTMLTextAreaElement).value)}
 			placeholder={m.media_alt_placeholder()}

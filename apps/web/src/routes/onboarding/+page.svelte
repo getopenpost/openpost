@@ -21,10 +21,12 @@
 	import { executeQueryCachePlan } from '$lib/query/cache-plan';
 	import { queryClient } from '$lib/query/client';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { sidebarPreferences } from '$lib/stores/sidebar-preferences.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
+	import { Label } from '$lib/components/ui/label';
+	import TimezoneSelect from '$lib/components/timezone-select.svelte';
+	import WorkStyleChoice from '$lib/components/work-style-choice.svelte';
 	import StandaloneShell from '$lib/components/standalone-shell.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PurchaseChoiceError from '$lib/components/purchase-choice-error.svelte';
@@ -62,7 +64,7 @@
 	let purchaseChoice = $state.raw<PurchaseChoice | null>(null);
 	let choiceErrorCode = $state<PurchaseChoiceErrorCode | null>(null);
 	let purchaseChoiceRequired = $state(true);
-	let workStyle = $state('');
+	let timezone = $state(browserTimezone());
 	let onboardingLoadSequence = 0;
 	let onboardingSubmissionSequence = 0;
 	let purchaseChoiceRequestSequence = 0;
@@ -251,10 +253,15 @@
 		}
 	}
 
-	function chooseWorkStyle(value: string) {
-		workStyle = value;
-		// Writing-first also shows Drafts in the sidebar; the overview choice keeps the defaults.
-		if (value === 'compose') sidebarPreferences.applyWritingFirstDefaults();
+	// New workspaces schedule in the browser's timezone unless the owner picks another.
+	async function applyWorkspaceTimezone(isCurrent: () => boolean) {
+		if (!timezone || timezone === workspaceCtx.settings.timezone || !isCurrent()) return;
+		try {
+			await workspaceCtx.saveSettings({ timezone });
+		} catch (cause) {
+			// The workspace exists; the timezone stays editable in Settings.
+			console.error('Failed to apply the onboarding timezone:', cause);
+		}
 	}
 
 	async function confirmWelcome(event: SubmitEvent) {
@@ -288,6 +295,8 @@
 				});
 				if (!isSameActor() || !auth.projectBootstrap(bootstrap, projection)) return;
 				if (!isCurrentSubmission()) return;
+				await applyWorkspaceTimezone(isCurrentSubmission);
+				if (!isCurrentSubmission()) return;
 				await goto(resolveAppPath('/'));
 				return;
 			}
@@ -319,6 +328,8 @@
 			});
 			if (!isSameActor() || !auth.projectBootstrap(bootstrap, projection)) return;
 			if (!isCurrentSubmission()) return;
+			await applyWorkspaceTimezone(isCurrentSubmission);
+			if (!isCurrentSubmission()) return;
 			await goto(resolveAppPath(checkoutTarget(data.checkout.id, confirmedPurchaseChoice)));
 		} catch (caught) {
 			if (isCurrentSubmission()) {
@@ -326,6 +337,14 @@
 			}
 		} finally {
 			if (isCurrentSubmission()) isSubmitting = false;
+		}
+	}
+
+	function browserTimezone() {
+		try {
+			return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+		} catch {
+			return 'UTC';
 		}
 	}
 </script>
@@ -378,43 +397,7 @@
 			<PurchaseChoiceError code={choiceErrorCode} />
 		{:else if purchaseChoiceRequired ? purchaseChoice : true}
 			<form class="space-y-6" onsubmit={confirmWelcome}>
-				<fieldset class="space-y-2">
-					<legend class="text-sm font-medium">{m.onboarding_work_style_heading()}</legend>
-					<RadioGroup.Root
-						name="work_style"
-						class="grid gap-2"
-						onValueChange={(value) => chooseWorkStyle(value)}
-					>
-						<label
-							class={[
-								'flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2',
-								workStyle === 'compose' ? 'border-primary bg-primary/5' : 'border-border'
-							]}
-						>
-							<RadioGroup.Item value="compose" aria-label={m.onboarding_work_style_write()} />
-							<span class="min-w-0 flex-1">
-								<span class="block font-medium">{m.onboarding_work_style_write()}</span>
-								<span class="block text-xs leading-5 text-muted-foreground"
-									>{m.onboarding_work_style_write_hint()}</span
-								>
-							</span>
-						</label>
-						<label
-							class={[
-								'flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2',
-								workStyle === 'home' ? 'border-primary bg-primary/5' : 'border-border'
-							]}
-						>
-							<RadioGroup.Item value="home" aria-label={m.onboarding_work_style_business()} />
-							<span class="min-w-0 flex-1">
-								<span class="block font-medium">{m.onboarding_work_style_business()}</span>
-								<span class="block text-xs leading-5 text-muted-foreground"
-									>{m.onboarding_work_style_business_hint()}</span
-								>
-							</span>
-						</label>
-					</RadioGroup.Root>
-				</fieldset>
+				<WorkStyleChoice />
 
 				<div class="space-y-2">
 					<label for="workspace-name" class="text-sm font-medium"
@@ -431,6 +414,11 @@
 					<p class="text-xs leading-5 text-muted-foreground">
 						{m.onboarding_workspace_hint()}
 					</p>
+				</div>
+
+				<div class="space-y-2">
+					<Label for="onboarding-timezone">{m.settings_timezone()}</Label>
+					<TimezoneSelect id="onboarding-timezone" bind:value={timezone} />
 				</div>
 
 				{#if purchaseChoiceRequired}

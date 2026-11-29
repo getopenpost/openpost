@@ -7866,6 +7866,8 @@ export interface components {
             terms_url?: string;
             terms_version?: string;
             waitlist_enabled: boolean;
+            /** @description Whether an organization identity provider with a verified domain exists, so sign-in can find a work account by email */
+            work_account_sign_in: boolean;
         };
         AuthOutputBody: {
             /**

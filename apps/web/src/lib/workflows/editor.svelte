@@ -855,7 +855,8 @@
 				bind:ref={inspectorElement}
 				data-workflow-inspector
 				showCloseButton={false}
-				class="start-0 top-auto bottom-0 flex h-[calc(100dvh-0.75rem)] max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-t-xl rounded-b-none p-0 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-[min(900px,calc(100dvh-3rem))] sm:w-[calc(100vw-3rem)] sm:max-w-[1600px] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl"
+				mobileLayout="sheet"
+				class="flex h-[calc(100dvh-0.75rem)] max-h-none flex-col gap-0 overflow-hidden p-0 sm:h-[min(900px,calc(100dvh-3rem))] sm:max-h-none sm:w-[calc(100vw-3rem)] sm:max-w-[1600px]"
 				onOpenAutoFocus={(event) => {
 					// A delayed initial focus can interrupt typing in a field the user already chose.
 					event.preventDefault();

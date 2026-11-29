@@ -1065,8 +1065,8 @@
 	<Dialog.Content
 		forceMount
 		style={ideate.open ? undefined : 'display: none'}
-		class="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)] sm:rounded-xl {options.length >
-		1
+		mobileLayout="fullscreen"
+		class="flex flex-col gap-0 overflow-hidden p-0 sm:w-[calc(100vw-2rem)] {options.length > 1
 			? 'sm:max-w-6xl'
 			: 'sm:max-w-2xl'}"
 		data-testid="ideate-dialog"

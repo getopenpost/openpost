@@ -1046,7 +1046,6 @@
 			<EmptyState
 				themeIconRole="inbox"
 				title={m.messages_feature_disabled_title()}
-				description={m.messages_feature_disabled_description()}
 				actionLabel={m.feature_disabled_open_details()}
 				actionHref="/settings?tab=accounts"
 				variant="muted"
@@ -1063,22 +1062,12 @@
 			<EmptyState
 				themeIconRole="inbox"
 				title={archived ? m.messages_archived_empty_title() : m.messages_filtered_empty_title()}
-				description={archived
-					? m.messages_archived_empty_description()
-					: m.messages_filtered_empty_description()}
 				actionLabel={m.messages_clear_filters()}
 				onAction={clearConversationFilters}
 				variant="muted"
 			/>
 		{:else if conversationsQuery.data && conversations.length === 0}
-			<EmptyState
-				themeIconRole="inbox"
-				title={m.messages_empty_title()}
-				description={m.messages_empty_description()}
-				actionLabel={m.feature_disabled_open_details()}
-				actionHref="/settings?tab=accounts"
-				variant="muted"
-			/>
+			<EmptyState themeIconRole="inbox" title={m.messages_empty_title()} variant="muted" />
 		{:else}
 			<div
 				bind:this={conversationCard}
@@ -1366,12 +1355,7 @@
 							</div>
 						{/if}
 					{:else}
-						<EmptyState
-							themeIconRole="inbox"
-							title={m.messages_select_title()}
-							description={m.messages_select_description()}
-							variant="muted"
-						/>
+						<EmptyState themeIconRole="inbox" title={m.messages_select_title()} variant="muted" />
 					{/if}
 				</section>
 			</div>

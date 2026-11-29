@@ -200,9 +200,6 @@
 						title={inbox.unreadCount === 0
 							? m.notifications_empty_title()
 							: m.notifications_no_results_title()}
-						description={inbox.unreadCount === 0
-							? m.notifications_empty_description()
-							: m.notifications_no_results_description()}
 						variant="muted"
 						headingLevel={3}
 					/>

@@ -962,11 +962,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 						</Select.Root>
 					</div>
 				</div>
-				{#if growthSort === 'follow_back'}
-					<p class="mt-2 text-xs leading-5 text-muted-foreground">
-						{m.grow_follow_back_explanation()}
-					</p>
-				{/if}
 			</section>
 		{/if}
 
@@ -974,7 +969,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			<EmptyState
 				themeIconRole="users"
 				title={m.grow_no_compatible_title()}
-				description={m.grow_no_compatible_description()}
 				actionLabel={m.grow_connect_account()}
 				actionHref="/settings?tab=accounts"
 			/>
@@ -982,7 +976,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			<EmptyState
 				themeIconRole="users"
 				title={m.grow_feature_all_disabled_title()}
-				description={m.grow_feature_all_disabled_description()}
 				actionLabel={m.feature_disabled_open_details()}
 				actionHref="/settings?tab=accounts"
 			/>
@@ -991,7 +984,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 				<EmptyState
 					themeIconRole="users"
 					title={m.grow_no_filter_results_title()}
-					description={m.grow_no_filter_results_description()}
 					actionLabel={m.grow_reset_filters()}
 					onAction={resetControls}
 				/>
@@ -1027,7 +1019,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			<EmptyState
 				themeIconRole="growth"
 				title={m.grow_never_generated_title()}
-				description={m.grow_never_generated_description()}
 				actionLabel={m.grow_find_people()}
 				onAction={canRefresh ? handleRefresh : undefined}
 			/>
@@ -1035,7 +1026,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			<EmptyState
 				themeIconRole="users"
 				title={m.grow_empty_title()}
-				description={m.grow_empty_description()}
 				actionLabel={m.grow_refresh()}
 				onAction={canRefresh ? handleRefresh : undefined}
 			/>
@@ -1043,7 +1033,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 			<EmptyState
 				themeIconRole="users"
 				title={m.grow_no_filter_results_title()}
-				description={m.grow_no_filter_results_description()}
 				actionLabel={m.grow_reset_filters()}
 				onAction={resetControls}
 			/>

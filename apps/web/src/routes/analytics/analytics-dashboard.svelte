@@ -1160,7 +1160,6 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 		<EmptyState
 			themeIconRole="users"
 			title={m.analytics_feature_disabled_title()}
-			description={m.analytics_feature_disabled_description()}
 			actionLabel={m.feature_disabled_open_details()}
 			actionHref="/settings?tab=accounts"
 			size="lg"
@@ -1185,7 +1184,6 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 		<EmptyState
 			themeIconRole="users"
 			title={m.analytics_no_accounts_title()}
-			description={m.analytics_no_accounts_description()}
 			actionLabel={m.analytics_no_accounts_action()}
 			actionHref="/settings?tab=accounts"
 			size="lg"
@@ -1306,9 +1304,6 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 							<SectionHeading level={2} size="section" id="analytics-network-heading">
 								{m.analytics_network_profile_title()}
 							</SectionHeading>
-							<p class="mt-1 text-xs text-muted-foreground">
-								{m.analytics_network_profile_description()}
-							</p>
 						</div>
 						<div class="flex flex-1 flex-col justify-center">
 							<AnalyticsNetworkProfile

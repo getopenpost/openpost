@@ -321,7 +321,6 @@
 			{:else if workflowsQuery.isSuccess && repostsQuery.isSuccess}<EmptyState
 					themeIconRole="repeat"
 					title={m.workflows_no_workflows()}
-					description={m.workflows_no_workflows_help()}
 					actionLabel={m.workflows_templates()}
 					onAction={() => goto('/workflows?tab=templates')}
 				/>{/if}
@@ -471,9 +470,6 @@
 			{#if !runsQuery.data?.length && runsQuery.isSuccess}<EmptyState
 					themeIconRole="history"
 					title={m.workflows_no_runs()}
-					description={workflowsQuery.data?.some((workflow) => workflow.enabled)
-						? m.workflows_no_runs_active_help()
-						: m.workflows_no_runs_help()}
 				/>{/if}
 		{/if}
 	</div>

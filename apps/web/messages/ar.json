@@ -9445,7 +9445,6 @@
 	"video_editor_export_reason_source_mismatch": "يأتي {name} من مصدر بإعدادات فيديو مختلفة.",
 	"video_editor_export_reason_transition": "الانتقال على {name} يحتاج إلى عرض كامل.",
 	"video_editor_export_reason_video_codec": "المصدر بترميز {codec}.",
-	"video_editor_export_resolution_source": "حجم التسلسل ({size})",
 	"video_editor_export_seconds": "{value} ث",
 	"video_editor_export_type": "نوع التصدير",
 	"video_editor_export_type_audio": "صوت",

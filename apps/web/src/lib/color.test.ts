@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeHex, parseHexColor } from './color';
+import { normalizeHex, parseHexColor } from '@openpost/ui/color';
 
 describe('parseHexColor', () => {
 	it('reads the ways people type and paste colors', () => {

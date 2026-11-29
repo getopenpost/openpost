@@ -11,7 +11,7 @@
 		orientImageEditorGradient,
 		retargetImageEditorGradient
 	} from '../gradient';
-	import { normalizeHex } from '../color';
+	import { normalizeHex } from '@openpost/ui/color';
 	import { useImageEditor } from '../editor.svelte';
 	import { imageEditorPageDimensions } from '../page-dimensions';
 	import type {

@@ -12,7 +12,7 @@
 	import { toUserMessage } from '$lib/errors';
 	import { uploadMediaFile } from '$lib/media-upload-client';
 	import { saveImageEditorBrandKit } from '../api';
-	import { hslToHex } from '../color';
+	import { hslToHex } from '@openpost/ui/color';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,

@@ -1,6 +1,6 @@
 import type { LocalTtsEngine } from './registry';
 
-export const LOCAL_TTS_ENGINE_STORAGE_KEY = 'openpost-video-editor-tts-engine-v1';
+const LOCAL_TTS_ENGINE_STORAGE_KEY = 'openpost-video-editor-tts-engine-v1';
 
 interface TtsPreferenceStorage {
 	getItem(key: string): string | null;

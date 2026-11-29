@@ -7,7 +7,7 @@ import type {
 // Whisper Base is the smallest model whose coverage holds up on ordinary speech (Tiny's
 // quantized decoder ended a 30 s window after two seconds of words). It downloads 80 to 210 MB.
 export const DEFAULT_TRANSCRIPTION_MODEL: TranscriptionModel = 'whisper-base';
-export const PARAKEET_FALLBACK_MODEL: TranscriptionModel = 'whisper-base';
+const PARAKEET_FALLBACK_MODEL: TranscriptionModel = 'whisper-base';
 
 export const TRANSCRIPTION_MODEL_OPTIONS = [
 	{
@@ -49,7 +49,7 @@ export const TRANSCRIPTION_QUANTIZATION_OPTIONS = [
 	{ value: 'fp32', label: 'FP32' }
 ] as const satisfies ReadonlyArray<{ value: TranscriptionQuantization; label: string }>;
 
-export const PARAKEET_SUPPORTED_LANGUAGES: ReadonlySet<string> = new Set([
+const PARAKEET_SUPPORTED_LANGUAGES: ReadonlySet<string> = new Set([
 	'en',
 	'es',
 	'fr',

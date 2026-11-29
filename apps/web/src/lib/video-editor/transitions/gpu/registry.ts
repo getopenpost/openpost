@@ -26,7 +26,7 @@ import { lensWarpZoom } from './transitions/lens-warp-zoom';
 import { lightLeakBurn } from './transitions/light-leak-burn';
 import { filmGateSlip } from './transitions/film-gate-slip';
 
-export const GPU_TRANSITION_REGISTRY = new Map<string, GpuTransitionDefinition>();
+const GPU_TRANSITION_REGISTRY = new Map<string, GpuTransitionDefinition>();
 
 function register(def: GpuTransitionDefinition) {
 	GPU_TRANSITION_REGISTRY.set(def.id, def);
@@ -55,8 +55,4 @@ register(filmGateSlip);
 
 export function getGpuTransition(id: string): GpuTransitionDefinition | undefined {
 	return GPU_TRANSITION_REGISTRY.get(id);
-}
-
-export function getGpuTransitionIds(): string[] {
-	return Array.from(GPU_TRANSITION_REGISTRY.keys());
 }

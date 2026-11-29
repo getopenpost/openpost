@@ -2,8 +2,8 @@ import { waveformKey } from '../media/waveform-key';
 import type { TimelineItem } from '../project/types';
 import { queryTimelineItemRange, type TimelineItemRangeIndex } from './timeline-viewport';
 
-export const WAVEFORM_PREFETCH_AHEAD_PX = 800;
-export const WAVEFORM_PREFETCH_BEHIND_PX = 200;
+const WAVEFORM_PREFETCH_AHEAD_PX = 800;
+const WAVEFORM_PREFETCH_BEHIND_PX = 200;
 
 export interface WaveformDemandInput {
 	items?: readonly TimelineItem[];

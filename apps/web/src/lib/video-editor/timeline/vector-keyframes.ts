@@ -180,7 +180,7 @@ export function interpolatePosition(
 	return interpolateVector(keyframes, frame);
 }
 
-export function interpolatePositionSegment(
+function interpolatePositionSegment(
 	start: Pick<VectorKeyframe, 'value' | 'spatial'>,
 	end: Pick<VectorKeyframe, 'value' | 'spatial'>,
 	progress: number

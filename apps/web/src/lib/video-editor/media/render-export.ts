@@ -91,7 +91,12 @@ import { createOutputFormat } from '../export/container-formats';
 import { applyCompositionControlOverrides } from '../sequences/composition-controls';
 import { ensureProResDecoderForCodec } from './prores-decoder';
 import { ensureAc3DecoderForCodec } from '@openpost/editor-shared/media';
-import { mixAudioWindows } from '../audio/bounded-audio-mixer';
+import {
+	MIX_CHANNELS,
+	MIX_SAMPLE_RATE,
+	mixAudioWindows,
+	mixDurationSeconds
+} from '../audio/bounded-audio-mixer';
 import { RenderDisposalGate } from './render-disposal';
 import { ResilientVideoFrameDecoder } from './render-video-decoder';
 import { isAbortError } from '@openpost/editor-shared/abort';
@@ -127,8 +132,6 @@ export interface AudioExportOptions {
 	onProgress?: (progress: RenderExportProgress) => void;
 }
 
-const MIX_SAMPLE_RATE = 48_000;
-const MIX_CHANNELS = 2;
 const AUDIO_ENCODE_CHUNK_FRAMES = 48_000;
 const EXPORT_STREAM_CHUNK_BYTES = 16 * 1024 * 1024;
 const EXPORT_SCRATCH_DIRECTORY = 'openpost-export-scratch';
@@ -228,13 +231,6 @@ function report(
 		totalFrames,
 		progress: totalFrames > 0 ? framesDone / totalFrames : 0
 	});
-}
-
-function mixDurationSeconds(entries: MixEntry[]): number {
-	return entries.reduce(
-		(max, entry) => Math.max(max, entry.whenSeconds + entry.durationSeconds),
-		0
-	);
 }
 
 function entriesWithAudioSources(entries: MixEntry[]): MixEntry[] {

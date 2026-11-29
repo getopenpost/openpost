@@ -61,7 +61,6 @@ export class Anime4kUpscaler {
 	}
 
 	/** Load the bundled weights and probe for WebGPU. Idempotent and concurrency-safe. */
-	// fallow-ignore-next-line unused-class-member
 	ready(): Promise<void> {
 		if (!this.readyPromise) {
 			this.readyPromise = this.load().catch((error) => {

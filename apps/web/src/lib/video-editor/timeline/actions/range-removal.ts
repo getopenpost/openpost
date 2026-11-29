@@ -40,7 +40,7 @@ export interface ItemSourceRanges {
 	[itemId: string]: SourceRange[];
 }
 
-export const SILENCE_COVERAGE_REMOVAL_THRESHOLD = 0.75;
+const SILENCE_COVERAGE_REMOVAL_THRESHOLD = 0.75;
 
 function isMostlyInsideRanges(
 	span: { start: number; end: number },

@@ -172,7 +172,7 @@ export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel 
 	});
 }
 
-export function previewFormat(
+function previewFormat(
 	platform: PreviewModel['platform'],
 	mode: ComposerModeKey,
 	media: PreviewMedia[] = [],

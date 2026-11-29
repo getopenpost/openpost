@@ -17,8 +17,8 @@ import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from 'mediabunny';
 
 export const MIX_SAMPLE_RATE = 48_000;
 export const MIX_CHANNELS = 2;
-export const MIX_WINDOW_SECONDS = 5;
-export const MIX_WINDOW_SAMPLES = MIX_WINDOW_SECONDS * MIX_SAMPLE_RATE;
+const MIX_WINDOW_SECONDS = 5;
+const MIX_WINDOW_SAMPLES = MIX_WINDOW_SECONDS * MIX_SAMPLE_RATE;
 
 const SOURCE_WINDOW_SECONDS = 5;
 const SOURCE_GUARD_SECONDS = 0;
@@ -34,7 +34,7 @@ function samplePosition(seconds: number, sampleRate: number): number {
 	return Math.abs(position - nearest) <= tolerance ? nearest : position;
 }
 
-export class CompiledTargetDuck {
+class CompiledTargetDuck {
 	private readonly sorted: MixEntryDuckWindow[];
 	private active: MixEntryDuckWindow[] = [];
 	private nextIndex = 0;

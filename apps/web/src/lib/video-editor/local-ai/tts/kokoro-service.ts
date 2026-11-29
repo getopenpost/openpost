@@ -63,7 +63,7 @@ export const KOKORO_TTS_VOICE_OPTIONS = [
 
 export type KokoroTtsVoice = (typeof KOKORO_TTS_VOICE_OPTIONS)[number]['value'];
 
-export interface KokoroGenerateOptions {
+interface KokoroGenerateOptions {
 	text: string;
 	voice: KokoroTtsVoice;
 	speed: number;

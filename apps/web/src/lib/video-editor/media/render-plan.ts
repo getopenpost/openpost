@@ -98,7 +98,7 @@ export interface TransitionBlend {
 	transition: TimelineTransition;
 }
 
-export function outputDurationFrames(items: TimelineItem[]): number {
+function outputDurationFrames(items: TimelineItem[]): number {
 	return items.reduce((max, item) => Math.max(max, item.from + item.durationInFrames), 0);
 }
 

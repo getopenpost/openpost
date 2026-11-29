@@ -87,7 +87,7 @@ function isTransitionCompanion(item: TimelineItem, visual: TimelineItem): boolea
  * timeline position). This mirrors FreeCut's linked-audio transition
  * derivation without duplicating segments.
  */
-export function isOutgoingTransitionParticipant(
+function isOutgoingTransitionParticipant(
 	item: TimelineItem,
 	transition: TimelineTransition,
 	itemsById: Map<string, TimelineItem>
@@ -97,7 +97,7 @@ export function isOutgoingTransitionParticipant(
 	return from !== undefined && isTransitionCompanion(item, from);
 }
 
-export function isIncomingTransitionParticipant(
+function isIncomingTransitionParticipant(
 	item: TimelineItem,
 	transition: TimelineTransition,
 	itemsById: Map<string, TimelineItem>

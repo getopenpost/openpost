@@ -422,7 +422,7 @@ function spacingFromCanvas(
 	return clamp(Math.round(Math.min(canvas.width, canvas.height) * multiplier), min, max);
 }
 
-export function buildTextScale(canvas: TextCanvasSize): TextScale {
+function buildTextScale(canvas: TextCanvasSize): TextScale {
 	return {
 		sizes: {
 			badge: sizeFromCanvas(canvas, 0.048, 32, 68),

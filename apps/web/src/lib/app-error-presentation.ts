@@ -38,7 +38,7 @@ const presentations = {
 	})
 } satisfies Record<AppErrorKind, () => AppErrorPresentation>;
 
-export function resolveAppErrorPresentation(kind: AppErrorKind): AppErrorPresentation {
+function resolveAppErrorPresentation(kind: AppErrorKind): AppErrorPresentation {
 	return presentations[kind]();
 }
 

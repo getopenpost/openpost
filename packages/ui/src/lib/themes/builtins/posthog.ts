@@ -10,7 +10,7 @@ const geistMono = bundledThemeFont("geist-mono");
 // windows with hairline borders, 4px radii, and exactly four rationed
 // accents — signal blue for live states, amber for the single CTA, flame for
 // tags, moss for confirmation. Flat printed paper, never floating glass.
-export const posthogLight = scheme({
+const posthogLight = scheme({
   colors: colors({
     canvas: "oklch(0.84 0.05 88)",
     ink: "oklch(0.28 0.03 110)",

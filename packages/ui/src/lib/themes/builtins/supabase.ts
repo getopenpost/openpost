@@ -18,7 +18,7 @@ const circular = familyTypography("manrope", {
   titleWeight: 500,
 });
 
-export const supabaseDark = scheme(
+const supabaseDark = scheme(
   {
     colors: colors({
       canvas: "oklch(0.182 0 90)",

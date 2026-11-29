@@ -135,7 +135,7 @@
 		normalizeVariantRecord,
 		variantRecordEquals
 	} from './compose/draft-utils';
-	import { uniquePlatformLimits } from './compose/platform-limits';
+	import { uniquePlatformLimits } from '$lib/platform-limits';
 	import { readinessStateMessage } from './account-presentation';
 	import { editorAccountIdAfterVariantLoad } from './compose/editor-target';
 	import { isActionableAccountIssue } from './compose/account-attention';

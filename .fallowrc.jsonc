@@ -28,7 +28,6 @@
     "apps/web/src/routes/**/+*.{js,ts,svelte}",
     "apps/web/src/hooks.{js,ts}",
     "apps/web/src/lib/pwa/manifest.ts",
-    "apps/web/src/lib/themes/icons/packs/*.ts",
     // Loaded by the service worker via an importScripts string in
     // vite.config.ts, invisible to static import analysis.
     "apps/web/static/pwa-cache-cleanup.js",

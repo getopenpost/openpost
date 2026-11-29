@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { Button } from '$lib/components/ui/button';
 	import SectionHeading from '$lib/components/section-heading.svelte';
-	import { hasEngagementMeasurement } from '$lib/analytics-overview';
+	import { hasEngagementMeasurement } from '@openpost/query-catalog';
 	import PlatformIcon from '$lib/components/platform-icon.svelte';
 	import { m } from '$lib/paraglide/messages';
 	type Content = components['schemas']['ContentOverview'];

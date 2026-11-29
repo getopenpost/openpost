@@ -22,3 +22,4 @@
 - Settings errors read as translated sentences; server validation messages stay visible.
 - Accounts: connect dialogs check each field under it instead of browser bubbles, provider icons line up, account chips are readable, and the extra "Create a post" button is gone.
 - Organization audit puts its filters in one popover with a workspace picker, shows results first and moves the privacy note below them.
+- Security opens with one sentence about two-step sign-in instead of a log-style summary, and its expandable sections share one style.

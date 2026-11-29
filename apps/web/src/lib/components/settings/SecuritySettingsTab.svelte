@@ -1433,22 +1433,13 @@
 				{/snippet}
 			</InlineNotice>
 		{/if}
-		<div class="border-y py-3">
-			<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-				<div>
-					<p class="text-sm font-medium">{securityStatus?.user.email}</p>
-					<p class="text-sm text-muted-foreground">
-						{m.settings_active_methods()}
-						{securityStatus?.methods?.length
-							? (securityStatus.methods ?? []).map(securityMethodLabel).join(', ')
-							: m.settings_none_configured()}
-					</p>
-				</div>
-				<p class="text-sm text-muted-foreground">
-					{m.settings_passkey_count({ count: passkeyCount })}
-				</p>
-			</div>
-		</div>
+		<p class="text-sm text-muted-foreground" data-testid="security-summary">
+			{securityStatus?.methods?.length
+				? m.settings_security_lead_on({
+						methods: (securityStatus.methods ?? []).map(securityMethodLabel).join(', ')
+					})
+				: m.settings_security_lead_off()}
+		</p>
 
 		<div class="rounded-lg border p-4">
 			<div class="mb-4 flex items-center justify-between gap-3">
@@ -1544,11 +1535,6 @@
 			boxed
 			data-testid="email-change-card"
 		>
-			{#snippet summaryEnd()}
-				<span class="text-xs font-normal text-muted-foreground group-open:hidden"
-					>{m.common_edit()}</span
-				>
-			{/snippet}
 			<div class="border-t p-4">
 				<div class="mb-4 rounded-md border bg-muted/20 px-3 py-2">
 					<p class="text-xs text-muted-foreground">
@@ -1658,14 +1644,8 @@
 		<Disclosure
 			summary={m.settings_linked_identities()}
 			description={m.settings_linked_identities_body()}
-			icon="key"
 			boxed
 		>
-			{#snippet summaryEnd()}
-				<span class="text-xs font-normal text-muted-foreground group-open:hidden"
-					>{m.common_edit()}</span
-				>
-			{/snippet}
 			<div class="px-4 pt-4 pb-4">
 				<InlineNotice tone="info" message={m.settings_linked_identities_boundary()} class="mb-4" />
 

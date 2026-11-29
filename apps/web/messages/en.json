@@ -3224,7 +3224,6 @@
 	"settings_use_portal": "Use customer portal",
 	"settings_account_security": "Account security",
 	"settings_account_security_body": "Manage sign-in methods, active sessions, and account data.",
-	"settings_active_methods": "Extra sign-in methods:",
 	"settings_active_sessions": "Active sessions",
 	"settings_active_sessions_body": "Review signed-in browsers and sign them out without changing your password.",
 	"settings_no_sessions": "No active web sessions found.",
@@ -3401,7 +3400,6 @@
 	"settings_no_active_plan": "No active plan",
 	"settings_compare_plan": "Compare or change plan",
 	"settings_choose_plan": "Choose a plan",
-	"settings_none_configured": "none yet",
 	"settings_unknown_ip": "Unknown IP",
 	"settings_last_used": "Last used",
 	"settings_expires": "Expires",
@@ -3479,7 +3477,6 @@
 	"settings_passkey_name_placeholder": "MacBook, iPhone, YubiKey",
 	"settings_passkey_last_used": "Last used {date}",
 	"settings_passkey_added_on": "Added {date}",
-	"settings_passkey_count": "Passkeys: {count}",
 	"settings_token_name_placeholder": "ChatGPT app, MacBook CLI, GitHub CI",
 	"settings_token_prefix": "Prefix",
 	"settings_token_created": "Created {date}",
@@ -9867,5 +9864,7 @@
 	"settings_sso_domain_needs_provider": "Add a sign-in service above before you add a domain.",
 	"accounts_field_required": "Fill in this field to connect.",
 	"settings_audit_all_workspaces": "All workspaces",
-	"settings_audit_action_placeholder": "Any action"
+	"settings_audit_action_placeholder": "Any action",
+	"settings_security_lead_on": "Two-step sign-in is on: {methods}.",
+	"settings_security_lead_off": "Two-step sign-in is off. Add an authenticator app or a passkey below."
 }

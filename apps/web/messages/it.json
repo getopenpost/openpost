@@ -3217,7 +3217,6 @@
 	"settings_use_portal": "Utilizza il portale clienti",
 	"settings_account_security": "Sicurezza dell'account",
 	"settings_account_security_body": "Gestisci metodi di accesso, sessioni attive e dati dell'account.",
-	"settings_active_methods": "Metodi di accesso aggiuntivi:",
 	"settings_active_sessions": "Sessioni attive",
 	"settings_active_sessions_body": "Controlla i browser a cui hai eseguito l'accesso ed esci senza modificare la password.",
 	"settings_no_sessions": "Nessuna sessione web attiva trovata.",
@@ -3394,7 +3393,6 @@
 	"settings_no_active_plan": "Nessun piano attivo",
 	"settings_compare_plan": "Confronta o modifica il piano",
 	"settings_choose_plan": "Scegli un piano",
-	"settings_none_configured": "nessuno aggiunto",
 	"settings_unknown_ip": "IP sconosciuto",
 	"settings_last_used": "Ultimo usato",
 	"settings_expires": "Scade",
@@ -3472,7 +3470,6 @@
 	"settings_passkey_name_placeholder": "MacBook, iPhone, YubiKey",
 	"settings_passkey_last_used": "Ultimo usato {date}",
 	"settings_passkey_added_on": "Aggiunto {date}",
-	"settings_passkey_count": "Chiavi di accesso: {count}",
 	"settings_token_name_placeholder": "App ChatGPT, MacBook CLI, GitHub CI",
 	"settings_token_prefix": "Prefisso",
 	"settings_token_created": "Creato {date}",
@@ -9867,5 +9864,7 @@
 	"settings_sso_domain_needs_provider": "Aggiungi sopra un servizio di accesso prima di aggiungere un dominio.",
 	"accounts_field_required": "Compila questo campo per collegare.",
 	"settings_audit_all_workspaces": "Tutti gli spazi di lavoro",
-	"settings_audit_action_placeholder": "Qualsiasi azione"
+	"settings_audit_action_placeholder": "Qualsiasi azione",
+	"settings_security_lead_on": "L’accesso in due passaggi è attivo: {methods}.",
+	"settings_security_lead_off": "L’accesso in due passaggi è disattivato. Aggiungi qui sotto un’app di autenticazione o una passkey."
 }

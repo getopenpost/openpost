@@ -3194,7 +3194,6 @@
 	"settings_use_portal": "Открыть личный кабинет оплаты",
 	"settings_account_security": "Безопасность аккаунта",
 	"settings_account_security_body": "Управляйте способами входа, активными сеансами и данными аккаунта.",
-	"settings_active_methods": "Дополнительные способы входа:",
 	"settings_active_sessions": "Активные сеансы",
 	"settings_active_sessions_body": "Просматривайте браузеры с активным входом и завершайте их сеансы без смены пароля.",
 	"settings_no_sessions": "Активные веб-сеансы не найдены.",
@@ -3371,7 +3370,6 @@
 	"settings_no_active_plan": "Нет активного тарифа",
 	"settings_compare_plan": "Сравнить или сменить тариф",
 	"settings_choose_plan": "Выбрать тариф",
-	"settings_none_configured": "не добавлено",
 	"settings_unknown_ip": "Неизвестный IP",
 	"settings_last_used": "Последнее использование",
 	"settings_expires": "Истекает",
@@ -3449,7 +3447,6 @@
 	"settings_passkey_name_placeholder": "MacBook, iPhone, YubiKey",
 	"settings_passkey_last_used": "Последнее использование: {date}",
 	"settings_passkey_added_on": "Добавлен: {date}",
-	"settings_passkey_count": "Ключей доступа: {count}",
 	"settings_token_name_placeholder": "Приложение ChatGPT, CLI на MacBook, GitHub CI",
 	"settings_token_prefix": "Префикс",
 	"settings_token_created": "Создан: {date}",
@@ -9867,5 +9864,7 @@
 	"settings_sso_domain_needs_provider": "Сначала добавьте службу входа выше, затем домен.",
 	"accounts_field_required": "Заполните это поле, чтобы подключиться.",
 	"settings_audit_all_workspaces": "Все рабочие пространства",
-	"settings_audit_action_placeholder": "Любое действие"
+	"settings_audit_action_placeholder": "Любое действие",
+	"settings_security_lead_on": "Двухэтапный вход включён: {methods}.",
+	"settings_security_lead_off": "Двухэтапный вход выключен. Добавьте ниже приложение-аутентификатор или ключ доступа."
 }

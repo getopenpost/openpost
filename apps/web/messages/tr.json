@@ -3181,7 +3181,6 @@
 	"settings_use_portal": "Müşteri portalını kullan",
 	"settings_account_security": "Hesap güvenliği",
 	"settings_account_security_body": "Giriş yöntemlerini, etkin oturumları ve hesap verilerini yönet.",
-	"settings_active_methods": "Ek giriş yöntemleri:",
 	"settings_active_sessions": "Etkin oturumlar",
 	"settings_active_sessions_body": "Giriş yapılmış tarayıcıları incele ve parolanı değiştirmeden çıkış yaptır.",
 	"settings_no_sessions": "Aktif web oturumu bulunamadı.",
@@ -3358,7 +3357,6 @@
 	"settings_no_active_plan": "Aktif plan yok",
 	"settings_compare_plan": "Planı karşılaştır ya da değiştir",
 	"settings_choose_plan": "Bir plan seç",
-	"settings_none_configured": "hiçbiri eklenmedi",
 	"settings_unknown_ip": "Bilinmeyen IP",
 	"settings_last_used": "Son kullanım",
 	"settings_expires": "Bitiş",
@@ -3436,7 +3434,6 @@
 	"settings_passkey_name_placeholder": "MacBook, iPhone, YubiKey",
 	"settings_passkey_last_used": "Son kullanım {date}",
 	"settings_passkey_added_on": "{date} eklendi",
-	"settings_passkey_count": "Geçiş anahtarları: {count}",
 	"settings_token_name_placeholder": "ChatGPT app, MacBook CLI, GitHub CI",
 	"settings_token_prefix": "Ön ek",
 	"settings_token_created": "{date} tarihinde oluşturuldu",
@@ -9867,5 +9864,7 @@
 	"settings_sso_domain_needs_provider": "Alan adı eklemeden önce yukarıdan bir oturum açma hizmeti ekleyin.",
 	"accounts_field_required": "Bağlanmak için bu alanı doldurun.",
 	"settings_audit_all_workspaces": "Tüm çalışma alanları",
-	"settings_audit_action_placeholder": "Herhangi bir işlem"
+	"settings_audit_action_placeholder": "Herhangi bir işlem",
+	"settings_security_lead_on": "İki adımlı oturum açma açık: {methods}.",
+	"settings_security_lead_off": "İki adımlı oturum açma kapalı. Aşağıdan bir doğrulama uygulaması veya geçiş anahtarı ekleyin."
 }

@@ -689,7 +689,7 @@
 					onclick={() => setCurrentFrame(first.timelineStartFrame)}
 					>{formatSpeechTime(first.timelineStartFrame, fps)}</button
 				>
-				<p class="text-sm leading-7 break-words text-[var(--video-editor-text)]" dir="auto">
+				<p class="text-sm leading-6 break-words text-[var(--video-editor-text)]" dir="auto">
 					{#each paragraph as index (words[index]!.id)}
 						{@const word = words[index]!}
 						{@const gap = gapsBefore.get(index)}
@@ -880,6 +880,9 @@
 		color: var(--video-editor-selection-text);
 	}
 	.speech-deleted {
+		/* A button centres its text; deleted words stay inline with the script. */
+		display: inline;
+		text-align: start;
 		border-radius: 0.2rem;
 		color: var(--video-editor-muted);
 		text-decoration: line-through;

@@ -6443,7 +6443,7 @@
 	"video_editor_transcribe_language": "Langue",
 	"video_editor_transcribe_quality": "Qualité du modèle",
 	"video_editor_transcribe_model_parakeet": "Parakeet (rapide)",
-	"video_editor_transcribe_model_parakeet_description": "Le plus rapide pour 25 langues européennes. Exige WebGPU.",
+	"video_editor_transcribe_model_parakeet_description": "Le plus rapide pour 25 langues européennes. Nécessite l’accélération GPU.",
 	"video_editor_transcribe_model_whisper_base": "Whisper Base",
 	"video_editor_transcribe_model_whisper_base_description": "Bonne vitesse et large couverture linguistique.",
 	"video_editor_transcribe_model_whisper_small": "Whisper Small",
@@ -6539,7 +6539,7 @@
 	"video_editor_local_music_checking": "Vérification de ce navigateur…",
 	"video_editor_local_music_desktop_required": "La génération musicale exige Chrome ou Edge à jour sur ordinateur.",
 	"video_editor_local_music_secure_context": "La génération musicale exige HTTPS ou localhost.",
-	"video_editor_local_music_webgpu_required": "La génération musicale exige WebGPU et l'accélération matérielle.",
+	"video_editor_local_music_webgpu_required": "La musique nécessite un navigateur avec l’accélération GPU activée, comme Chrome ou Edge.",
 	"video_editor_local_music_generate": "Générer la musique",
 	"video_editor_local_music_cancel": "Annuler la génération",
 	"video_editor_local_music_empty": "Les pistes générées apparaîtront ici pour examen.",
@@ -10089,5 +10089,6 @@
 	"video_editor_motion_retime_no_change": "Aucun changement. Avec cette durée, des images clés tomberaient sur la même image.",
 	"video_editor_scope_waiting": "Aucune image à mesurer pour l’instant. Les scopes se mettent à jour quand l’aperçu montre ce clip.",
 	"video_editor_scope_select_clip": "Sélectionnez un clip pour voir ses scopes.",
-	"video_editor_color_clip_tile_hint": "{name}. Maj-clic sélectionne une suite de clips ; Cmd ou Ctrl-clic en ajoute ou en retire un."
+	"video_editor_color_clip_tile_hint": "{name}. Maj-clic sélectionne une suite de clips ; Cmd ou Ctrl-clic en ajoute ou en retire un.",
+	"video_editor_speech_remove_action_seconds": "{action} ({duration} s)"
 }

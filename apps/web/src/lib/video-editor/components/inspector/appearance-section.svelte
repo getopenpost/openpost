@@ -72,9 +72,11 @@
 		onedit();
 	}
 
+	// The summary describes the clip, not the frame under the playhead: a fade-in would read 0%.
+	const baseOpacity = $derived(sharedNumber(items, (item) => item.transform?.opacity ?? 1, 0.001));
 	const summary = $derived(
 		[
-			opacity !== null && opacity < 1 ? `${Math.round(opacity * 100)}%` : '',
+			baseOpacity !== null && baseOpacity < 1 ? `${Math.round(baseOpacity * 100)}%` : '',
 			blendMode && blendMode !== 'normal'
 				? (blendOptions.find((option) => option.value === blendMode)?.label ?? '')
 				: '',

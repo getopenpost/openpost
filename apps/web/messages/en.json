@@ -6571,7 +6571,7 @@
 	"video_editor_transcribe_language": "Language",
 	"video_editor_transcribe_quality": "Model quality",
 	"video_editor_transcribe_model_parakeet": "Parakeet (fast)",
-	"video_editor_transcribe_model_parakeet_description": "Fastest for 25 European languages. Requires WebGPU.",
+	"video_editor_transcribe_model_parakeet_description": "Fastest for 25 European languages. Needs GPU acceleration.",
 	"video_editor_transcribe_model_whisper_base": "Whisper Base",
 	"video_editor_transcribe_model_whisper_base_description": "Good speed and broad language coverage.",
 	"video_editor_transcribe_model_whisper_small": "Whisper Small",
@@ -6667,7 +6667,7 @@
 	"video_editor_local_music_checking": "Checking this browser…",
 	"video_editor_local_music_desktop_required": "Music generation needs current desktop Chrome or Edge.",
 	"video_editor_local_music_secure_context": "Music generation needs HTTPS or localhost.",
-	"video_editor_local_music_webgpu_required": "Music generation needs WebGPU and hardware acceleration.",
+	"video_editor_local_music_webgpu_required": "Music needs a browser with GPU acceleration turned on, such as Chrome or Edge.",
 	"video_editor_local_music_generate": "Generate music",
 	"video_editor_local_music_cancel": "Cancel generation",
 	"video_editor_local_music_empty": "Generated tracks will appear here for review.",
@@ -10089,5 +10089,6 @@
 	"video_editor_motion_retime_no_change": "Nothing changed. At that length the keys would land on the same frame.",
 	"video_editor_scope_waiting": "No frame to measure yet. Scopes update when the preview shows this clip.",
 	"video_editor_scope_select_clip": "Select a clip to see its scopes.",
-	"video_editor_color_clip_tile_hint": "{name}. Shift-click selects a run of clips; Cmd or Ctrl-click adds or removes one."
+	"video_editor_color_clip_tile_hint": "{name}. Shift-click selects a run of clips; Cmd or Ctrl-click adds or removes one.",
+	"video_editor_speech_remove_action_seconds": "{action} ({duration} s)"
 }

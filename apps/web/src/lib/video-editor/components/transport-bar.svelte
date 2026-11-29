@@ -11,6 +11,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import { Tip } from '$lib/components/ui/tooltip';
+	import { Input } from '$lib/components/ui/input';
 	import { parseTimecodeInput } from '../timeline/utils/parse-timecode';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import * as Popover from '$lib/components/ui/popover';
@@ -102,7 +103,10 @@
 		editorSession.pausePlayback();
 		timeInvalid = false;
 		timeDraft = timecode;
-		requestAnimationFrame(() => timeInput?.select());
+		requestAnimationFrame(() => {
+			timeInput?.focus();
+			timeInput?.select();
+		});
 	}
 
 	function timeKeydown(event: KeyboardEvent): void {
@@ -338,9 +342,9 @@
 				>{m.video_editor_skim_time()}</span
 			>{/if}
 		{#if timeDraft !== null}
-			<input
-				bind:this={timeInput}
-				class="w-[11ch] rounded border border-[var(--video-editor-focus-border)] bg-transparent px-1 font-mono text-xs tabular-nums focus:outline-none"
+			<Input
+				bind:ref={timeInput}
+				class="h-6 w-[13ch] rounded px-1 font-mono text-xs tabular-nums"
 				aria-label={m.video_editor_go_to_time()}
 				aria-invalid={timeInvalid}
 				spellcheck="false"

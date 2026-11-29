@@ -20,15 +20,10 @@ export function parseTimecodeInput(input: string, fps: number, current: number):
 	} else if (/^\d+(?::\d+){1,3}$/u.test(body)) {
 		const parts = body.split(':').map(Number);
 		if (parts.length === 2) {
-			const [minutes, seconds] = parts as [number, number];
+			const [minutes = 0, seconds = 0] = parts;
 			frames = Math.round((minutes * 60 + seconds) * fps);
 		} else {
-			const [hours, minutes, seconds, frame] = (parts.length === 3 ? [0, ...parts] : parts) as [
-				number,
-				number,
-				number,
-				number
-			];
+			const [hours = 0, minutes = 0, seconds = 0, frame = 0] = [0, ...parts].slice(-4);
 			if (frame >= rate) return null;
 			frames = Math.round((hours * 3600 + minutes * 60 + seconds) * fps) + frame;
 		}

@@ -142,6 +142,7 @@ export class EditorLayout {
 	/** Height the open audio mixer adds to the timeline, or null when closed. */
 	mixerHeight = $state<number | null>(null);
 	viewportWidth = $state(1280);
+	#focusSourceMonitor = false;
 	viewportHeight = $state(800);
 	workAreaHeight = $state(0);
 
@@ -456,16 +457,26 @@ export class EditorLayout {
 	closeSourceMonitor(): void {
 		shuttleScrubResume.cancel();
 		this.sourceMediaId = null;
+		this.#focusSourceMonitor = false;
 	}
 
 	openSourceMonitor(mediaId: string): void {
 		if (this.sourceMediaId !== mediaId) shuttleScrubResume.cancel();
 		this.sourceMediaId = mediaId;
 		this.mobileEditPane = 'program';
-		if (this.viewportWidth >= 1024) return;
+		// Narrow layouts replace the media panel with the monitor, so focus follows it.
+		this.#focusSourceMonitor = this.viewportWidth < 1024;
+		if (!this.#focusSourceMonitor) return;
 		void tick().then(() => {
-			if (this.sourceMediaId !== mediaId || this.mobileEditPane !== 'program') return;
-			document.querySelector<HTMLButtonElement>('[data-source-monitor] button')?.focus();
+			const monitor = document.querySelector<HTMLElement>('[data-source-monitor]');
+			if (monitor) this.sourceMonitorMounted(monitor);
 		});
+	}
+
+	/** Moves a pending focus request into the monitor, which loads on first use. */
+	sourceMonitorMounted(monitor: HTMLElement): void {
+		if (!this.#focusSourceMonitor || this.mobileEditPane !== 'program') return;
+		this.#focusSourceMonitor = false;
+		monitor.querySelector<HTMLButtonElement>('button')?.focus();
 	}
 }

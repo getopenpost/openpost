@@ -18,6 +18,7 @@
 	import { editorSettings } from '../../settings/editor-settings.svelte';
 	import { getEditorShell } from '../../shell/editor-shell.svelte';
 	import { editorCommands } from '../../commands/registry';
+	import LocalWorkProgress from '../local-work-progress.svelte';
 	import { timelineStore } from '../../timeline/stores/timeline-store.svelte';
 	import {
 		resolveTranscriptionEngine,
@@ -92,9 +93,13 @@
 		return {
 			stage: running.progress?.stage ?? 'queued',
 			value,
-			queued: running.status === 'queued'
+			queued: running.status === 'queued',
+			receivedBytes: running.progress?.receivedBytes,
+			totalBytes: running.progress?.totalBytes
 		};
 	});
+	// Re-evaluates only when work starts or stops, so it holds the start time.
+	const busySince = $derived(busy ? Date.now() : 0);
 	const failure = $derived(
 		audibleIds.map((id) => transcriptionService.errorForItem(id)).find(Boolean) ?? ''
 	);
@@ -338,41 +343,28 @@
 	</div>
 
 	{#if busy}
-		{@const finishing = (progress?.value ?? 0) >= 0.995 && progress?.stage !== 'downloading'}
-		{@const label = finishing
-			? m.video_editor_transcribe_finishing()
-			: stageLabel(progress?.stage ?? 'preparing')}
+		{@const downloading = progress?.stage === 'downloading'}
+		{@const finishing = (progress?.value ?? 0) >= 0.995 && !downloading}
 		<div
-			class="flex shrink-0 flex-col gap-1 border-b border-[var(--video-editor-border)] px-2.5 py-2"
-			aria-live="polite"
+			class="shrink-0 border-b border-[var(--video-editor-border)] px-2.5 py-2"
 			data-speech-progress
 		>
-			<div class="flex items-center gap-2 text-xs">
-				<span class="min-w-0 flex-1 truncate text-[var(--video-editor-text)]">{label}</span>
-				{#if !finishing}
-					<span class="text-[var(--video-editor-muted)] tabular-nums"
-						>{Math.round((progress?.value ?? 0) * 100)}%</span
-					>
-				{/if}
-				<Button size="xs" variant="ghost" onclick={() => cancelSpeechTranscription(audibleIds)}
-					>{m.common_cancel()}</Button
-				>
-			</div>
-			<div
-				class="h-1 overflow-hidden rounded-full bg-[var(--video-editor-control)]"
-				role="progressbar"
-				aria-label={label}
-				aria-valuemin="0"
-				aria-valuemax="100"
-				aria-valuenow={finishing ? undefined : Math.round((progress?.value ?? 0) * 100)}
+			<LocalWorkProgress
+				label={finishing
+					? m.video_editor_transcribe_finishing()
+					: stageLabel(progress?.stage ?? 'preparing')}
+				fraction={finishing ? null : (progress?.value ?? null)}
+				receivedBytes={downloading ? progress?.receivedBytes : undefined}
+				totalBytes={downloading ? progress?.totalBytes : undefined}
+				startedAt={busySince}
+				phase={progress?.stage}
 			>
-				<div
-					class="h-full rounded-full bg-[var(--video-editor-primary)] transition-[width] motion-reduce:transition-none {finishing
-						? 'animate-pulse motion-reduce:animate-none'
-						: ''}"
-					style:width={`${Math.max(2, (progress?.value ?? 0) * 100)}%`}
-				></div>
-			</div>
+				{#snippet actions()}
+					<Button size="xs" variant="ghost" onclick={() => cancelSpeechTranscription(audibleIds)}
+						>{m.common_cancel()}</Button
+					>
+				{/snippet}
+			</LocalWorkProgress>
 		</div>
 	{/if}
 

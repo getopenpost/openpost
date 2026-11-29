@@ -199,10 +199,10 @@ const nativeBoundaries = Object.freeze([
   {
     label: "documentation asset",
     name: "documentation WebP asset",
-    canonicalURL: "https://openpo.st/docs/assets/screenshots/image-export-detail-light.webp",
+    canonicalURL: "https://openpo.st/docs/assets/screenshots/image-layers-detail-light.webp",
     contentType: "image/webp",
     deployment: "documentation",
-    localPath: "assets/screenshots/image-export-detail-light.webp",
+    localPath: "assets/screenshots/image-layers-detail-light.webp",
     binary: true,
   },
 ]);

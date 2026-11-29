@@ -129,6 +129,31 @@ func TestPublicationBuildCreateStoresReferencesWithoutFetchingThem(t *testing.T)
 	require.Equal(t, http.StatusBadRequest, foreign.Code, foreign.Body.String())
 }
 
+func TestPublicationBuilderConfigReportsAvailabilityBeforeAnyBuild(t *testing.T) {
+	t.Parallel()
+	server := newPublicationBuildTestServer(t)
+	read := func(handler *PublicationBuildHandler) bool {
+		t.Helper()
+		e := echo.New()
+		api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+		handler.RegisterRoutes(api)
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/publication-builds/config", nil)
+		request.Header.Set("Authorization", "Bearer web-token")
+		response := httptest.NewRecorder()
+		e.ServeHTTP(response, request)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		var body struct {
+			Available bool `json:"available"`
+		}
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
+		return body.Available
+	}
+
+	require.True(t, read(server.handler), "a server with a text model can build posts")
+	require.False(t, read(NewPublicationBuildHandler(server.db, publicationBuildTestAuthenticator{}, nil)),
+		"without a text model the builder says so up front instead of failing on Generate")
+}
+
 func TestPublicationBuildGetRequiresCreatorOwnership(t *testing.T) {
 	t.Parallel()
 	server := newPublicationBuildTestServer(t)

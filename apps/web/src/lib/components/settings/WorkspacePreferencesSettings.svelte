@@ -11,10 +11,12 @@
 	import SectionHeader from '$lib/components/section-header.svelte';
 	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { client } from '$lib/api/client';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { workspaceDeletionPreviewQueryOptions } from '@openpost/query-catalog';
 	import { toUserMessage } from '$lib/errors';
 	import { getAuthenticatedMediaURL } from '$lib/media-url';
 	import { queryImageEditorBrandKit } from '$lib/query/image-editor';
+	import { workspaceSettingsQueryAPI } from '$lib/query/workspace-settings';
 	import type { ImageEditorBrandKit } from '$lib/image-editor/types';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
@@ -30,33 +32,21 @@
 	} = $props();
 	let imagePickerOpen = $state(false);
 	let brandColors = $state.raw<ImageEditorBrandKit['colors']>([]);
-	let deletionBlockers = $state.raw<string[]>([]);
 	let loadedWorkspaceID = '';
 	let requestSequence = 0;
 	let saving = $state(false);
 	let nameTouched = $state(false);
 	const unsavedChanges = getOptionalUnsavedChanges();
 	const isAdmin = $derived(workspaceCtx.currentWorkspace?.role === 'admin');
-
-	const nameError = $derived(
-		workspaceCtx.settings.name.trim() ? '' : m.settings_workspace_name_required()
-	);
-
-	async function loadWorkspaceDetails(workspaceID: string, admin: boolean) {
-		const sequence = ++requestSequence;
-		loadedWorkspaceID = workspaceID;
-		deletionBlockers = [];
-		const [kit, preview] = await Promise.all([
-			queryImageEditorBrandKit(workspaceID).catch(() => null),
-			admin
-				? client
-						.GET('/workspaces/{id}/deletion-preview', { params: { path: { id: workspaceID } } })
-						.catch(() => null)
-				: null
-		]);
-		if (sequence !== requestSequence) return;
-		brandColors = kit?.colors ?? [];
-		deletionBlockers = (preview?.data?.blockers ?? []).map((blocker) =>
+	const deletionPreviewQuery = createQuery(() => {
+		const workspaceID = workspaceCtx.currentWorkspace?.id ?? '';
+		return {
+			...workspaceDeletionPreviewQueryOptions(workspaceSettingsQueryAPI, workspaceID),
+			enabled: isAdmin && Boolean(workspaceID)
+		};
+	});
+	const deletionBlockers = $derived(
+		(isAdmin ? (deletionPreviewQuery.data?.blockers ?? []) : []).map((blocker) =>
 			blocker.code === 'final_workspace'
 				? m.workspace_delete_blocker_final_workspace()
 				: blocker.code === 'active_billing'
@@ -64,7 +54,19 @@
 					: blocker.code === 'pending_external_writes'
 						? m.workspace_delete_blocker_pending_external_writes()
 						: m.workspace_delete_blocker_pending_cleanup()
-		);
+		)
+	);
+
+	const nameError = $derived(
+		workspaceCtx.settings.name.trim() ? '' : m.settings_workspace_name_required()
+	);
+
+	async function loadBrandColors(workspaceID: string) {
+		const sequence = ++requestSequence;
+		loadedWorkspaceID = workspaceID;
+		const kit = await queryImageEditorBrandKit(workspaceID).catch(() => null);
+		if (sequence !== requestSequence) return;
+		brandColors = kit?.colors ?? [];
 	}
 
 	async function saveSettings() {
@@ -109,8 +111,7 @@
 
 	$effect(() => {
 		const workspaceID = workspaceCtx.currentWorkspace?.id ?? '';
-		if (workspaceID && workspaceID !== loadedWorkspaceID)
-			void loadWorkspaceDetails(workspaceID, isAdmin);
+		if (workspaceID && workspaceID !== loadedWorkspaceID) void loadBrandColors(workspaceID);
 	});
 
 	$effect(() => {

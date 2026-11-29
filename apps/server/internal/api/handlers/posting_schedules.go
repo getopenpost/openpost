@@ -567,24 +567,6 @@ func (h *PostingScheduleHandler) SuggestSchedule(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to fetch workspace")
 		}
 
-		// Define optimal posting times in local timezone
-		suggestionTemplates := map[int][]struct {
-			Hour   int
-			Minute int
-			Label  string
-		}{
-			1:  {{10, 0, postingLabelLateMorning}},
-			2:  {{8, 0, postingLabelMorning}, {18, 0, postingLabelEvening}},
-			3:  {{8, 0, postingLabelMorning}, {12, 0, postingLabelLunch}, {18, 0, postingLabelEvening}},
-			4:  {{8, 0, postingLabelMorning}, {11, 0, postingLabelLateMorning}, {14, 0, postingLabelAfternoon}, {18, 0, postingLabelEvening}},
-			5:  {{8, 0, postingLabelMorning}, {11, 0, postingLabelLateMorning}, {14, 0, postingLabelAfternoon}, {17, 0, postingLabelLateAfternoon}, {20, 0, postingLabelNight}},
-			6:  {{8, 0, postingLabelMorning}, {10, 0, postingLabelLateMorning}, {12, 0, postingLabelLunch}, {15, 0, postingLabelAfternoon}, {18, 0, postingLabelEvening}, {21, 0, postingLabelNight}},
-			7:  {{7, 0, postingLabelEarlyMorning}, {9, 0, postingLabelMorning}, {11, 0, postingLabelLateMorning}, {13, 0, postingLabelLunch}, {15, 0, postingLabelAfternoon}, {18, 0, postingLabelEvening}, {21, 0, postingLabelNight}},
-			8:  {{7, 0, postingLabelEarlyMorning}, {9, 0, postingLabelMorning}, {11, 0, postingLabelLateMorning}, {13, 0, postingLabelLunch}, {15, 0, postingLabelAfternoon}, {17, 0, postingLabelLateAfternoon}, {19, 0, postingLabelEvening}, {21, 0, postingLabelNight}},
-			9:  {{7, 0, postingLabelEarlyMorning}, {9, 0, postingLabelMorning}, {11, 0, postingLabelLateMorning}, {13, 0, postingLabelLunch}, {14, 0, postingLabelAfternoon}, {16, 0, postingLabelLateAfternoon}, {18, 0, postingLabelEvening}, {20, 0, postingLabelNight}, {22, 0, postingLabelLateNight}},
-			10: {{7, 0, postingLabelEarlyMorning}, {9, 0, postingLabelMorning}, {10, 0, postingLabelLateMorning}, {12, 0, postingLabelLunch}, {13, 0, postingLabelAfternoon}, {15, 0, postingLabelLateAfternoon}, {17, 0, postingLabelLateAfternoon}, {18, 0, postingLabelEvening}, {20, 0, postingLabelNight}, {22, 0, postingLabelLateNight}},
-		}
-
 		templates := suggestionTemplates[input.Body.PostsPerDay]
 		if templates == nil {
 			// Fallback for any value within 1-10 (should not happen due to validation)
@@ -598,38 +580,11 @@ func (h *PostingScheduleHandler) SuggestSchedule(api huma.API) {
 		}
 		defer func() { _ = tx.Rollback() }()
 
-		existing := map[[3]int]bool{}
-		if input.Body.Replace {
-			if _, err := tx.NewDelete().Model((*models.PostingSchedule)(nil)).Where("workspace_id = ?", input.Body.WorkspaceID).Exec(ctx); err != nil {
-				return nil, huma.Error500InternalServerError("failed to replace schedule")
-			}
-		} else {
-			var current []models.PostingSchedule
-			if err := tx.NewSelect().Model(&current).Column("day_of_week", "utc_hour", "utc_minute").Where("workspace_id = ?", input.Body.WorkspaceID).Scan(ctx); err != nil {
-				return nil, huma.Error500InternalServerError("failed to read schedule")
-			}
-			for _, slot := range current {
-				existing[[3]int{slot.DayOfWeek, slot.UTCHour, slot.UTCMinute}] = true
-			}
+		existing, err := existingScheduleSlots(ctx, tx, input.Body.WorkspaceID, input.Body.Replace)
+		if err != nil {
+			return nil, err
 		}
-		schedules := make([]models.PostingSchedule, 0, len(templates)*len(days))
-		for _, dayOfWeek := range days {
-			for _, t := range templates {
-				if existing[[3]int{dayOfWeek, t.Hour, t.Minute}] {
-					continue
-				}
-				schedules = append(schedules, models.PostingSchedule{
-					ID:          uuid.New().String(),
-					WorkspaceID: input.Body.WorkspaceID,
-					UTCHour:     t.Hour,
-					UTCMinute:   t.Minute,
-					DayOfWeek:   dayOfWeek,
-					Label:       t.Label,
-					IsActive:    true,
-					CreatedAt:   time.Now().UTC(),
-				})
-			}
-		}
+		schedules := buildSuggestedSchedules(input.Body.WorkspaceID, days, templates, existing)
 
 		for i := range schedules {
 			if _, err := tx.NewInsert().Model(&schedules[i]).Exec(ctx); err != nil {
@@ -654,6 +609,71 @@ func (h *PostingScheduleHandler) SuggestSchedule(api huma.API) {
 			Message:   fmt.Sprintf("Created %d schedule slots (%d per day, %d days a week)", len(schedules), input.Body.PostsPerDay, len(days)),
 		}}, nil
 	})
+}
+
+// suggestionSlot is one suggested posting time in workspace-local wall-clock time.
+type suggestionSlot struct {
+	Hour   int
+	Minute int
+	Label  string
+}
+
+// suggestionTemplates are the suggested posting times per number of posts a day.
+var suggestionTemplates = map[int][]suggestionSlot{
+	1:  {{10, 0, postingLabelLateMorning}},
+	2:  {{8, 0, postingLabelMorning}, {18, 0, postingLabelEvening}},
+	3:  {{8, 0, postingLabelMorning}, {12, 0, postingLabelLunch}, {18, 0, postingLabelEvening}},
+	4:  {{8, 0, postingLabelMorning}, {11, 0, postingLabelLateMorning}, {14, 0, postingLabelAfternoon}, {18, 0, postingLabelEvening}},
+	5:  {{8, 0, postingLabelMorning}, {11, 0, postingLabelLateMorning}, {14, 0, postingLabelAfternoon}, {17, 0, postingLabelLateAfternoon}, {20, 0, postingLabelNight}},
+	6:  {{8, 0, postingLabelMorning}, {10, 0, postingLabelLateMorning}, {12, 0, postingLabelLunch}, {15, 0, postingLabelAfternoon}, {18, 0, postingLabelEvening}, {21, 0, postingLabelNight}},
+	7:  {{7, 0, postingLabelEarlyMorning}, {9, 0, postingLabelMorning}, {11, 0, postingLabelLateMorning}, {13, 0, postingLabelLunch}, {15, 0, postingLabelAfternoon}, {18, 0, postingLabelEvening}, {21, 0, postingLabelNight}},
+	8:  {{7, 0, postingLabelEarlyMorning}, {9, 0, postingLabelMorning}, {11, 0, postingLabelLateMorning}, {13, 0, postingLabelLunch}, {15, 0, postingLabelAfternoon}, {17, 0, postingLabelLateAfternoon}, {19, 0, postingLabelEvening}, {21, 0, postingLabelNight}},
+	9:  {{7, 0, postingLabelEarlyMorning}, {9, 0, postingLabelMorning}, {11, 0, postingLabelLateMorning}, {13, 0, postingLabelLunch}, {14, 0, postingLabelAfternoon}, {16, 0, postingLabelLateAfternoon}, {18, 0, postingLabelEvening}, {20, 0, postingLabelNight}, {22, 0, postingLabelLateNight}},
+	10: {{7, 0, postingLabelEarlyMorning}, {9, 0, postingLabelMorning}, {10, 0, postingLabelLateMorning}, {12, 0, postingLabelLunch}, {13, 0, postingLabelAfternoon}, {15, 0, postingLabelLateAfternoon}, {17, 0, postingLabelLateAfternoon}, {18, 0, postingLabelEvening}, {20, 0, postingLabelNight}, {22, 0, postingLabelLateNight}},
+}
+
+// existingScheduleSlots clears the workspace schedule when replacing, otherwise
+// returns the slots already present so suggestions never duplicate them.
+func existingScheduleSlots(ctx context.Context, tx bun.Tx, workspaceID string, replace bool) (map[[3]int]bool, error) {
+	existing := map[[3]int]bool{}
+	if replace {
+		if _, err := tx.NewDelete().Model((*models.PostingSchedule)(nil)).Where("workspace_id = ?", workspaceID).Exec(ctx); err != nil {
+			return nil, huma.Error500InternalServerError("failed to replace schedule")
+		}
+		return existing, nil
+	}
+	var current []models.PostingSchedule
+	if err := tx.NewSelect().Model(&current).Column("day_of_week", "utc_hour", "utc_minute").Where("workspace_id = ?", workspaceID).Scan(ctx); err != nil {
+		return nil, huma.Error500InternalServerError("failed to read schedule")
+	}
+	for _, slot := range current {
+		existing[[3]int{slot.DayOfWeek, slot.UTCHour, slot.UTCMinute}] = true
+	}
+	return existing, nil
+}
+
+// buildSuggestedSchedules creates the suggested slots for the chosen days,
+// skipping times that already exist.
+func buildSuggestedSchedules(workspaceID string, days []int, templates []suggestionSlot, existing map[[3]int]bool) []models.PostingSchedule {
+	schedules := make([]models.PostingSchedule, 0, len(templates)*len(days))
+	for _, dayOfWeek := range days {
+		for _, t := range templates {
+			if existing[[3]int{dayOfWeek, t.Hour, t.Minute}] {
+				continue
+			}
+			schedules = append(schedules, models.PostingSchedule{
+				ID:          uuid.New().String(),
+				WorkspaceID: workspaceID,
+				UTCHour:     t.Hour,
+				UTCMinute:   t.Minute,
+				DayOfWeek:   dayOfWeek,
+				Label:       t.Label,
+				IsActive:    true,
+				CreatedAt:   time.Now().UTC(),
+			})
+		}
+	}
+	return schedules
 }
 
 // suggestionDays returns the requested weekdays in order, or every day.

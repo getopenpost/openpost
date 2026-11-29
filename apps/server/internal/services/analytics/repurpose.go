@@ -83,7 +83,11 @@ func (s *Service) ResolveRepurposeSource(
 		return RepurposeSource{}, ErrInvalidRepurposeReference
 	}
 
-	rangeStart, rangeEnd, err := s.overviewRange(ctx, workspaceID, rangeInput.Days, rangeInput.From, rangeInput.To, s.now().UTC())
+	location, err := s.workspaceLocation(ctx, workspaceID)
+	if err != nil {
+		return RepurposeSource{}, err
+	}
+	rangeStart, rangeEnd, err := s.overviewRange(ctx, workspaceID, rangeInput.Days, rangeInput.From, rangeInput.To, s.now().UTC(), location)
 	if err != nil {
 		return RepurposeSource{}, ErrInvalidRepurposeReference
 	}

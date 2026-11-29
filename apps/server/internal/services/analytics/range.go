@@ -29,13 +29,15 @@ func ValidateRange(days int, from, to string) error {
 	}
 }
 
-func (s *Service) overviewRange(ctx context.Context, workspaceID string, days int, from, to string, now time.Time) (time.Time, time.Time, error) {
+// overviewRange reads custom from/to dates as calendar days in the Workspace
+// zone, so the first and last trend buckets are whole local days.
+func (s *Service) overviewRange(ctx context.Context, workspaceID string, days int, from, to string, now time.Time, location *time.Location) (time.Time, time.Time, error) {
 	if err := ValidateRange(days, from, to); err != nil {
 		return time.Time{}, time.Time{}, err
 	}
 	if from != "" {
-		start, _ := time.Parse(time.DateOnly, from)
-		last, _ := time.Parse(time.DateOnly, to)
+		start, _ := time.ParseInLocation(time.DateOnly, from, location)
+		last, _ := time.ParseInLocation(time.DateOnly, to, location)
 		end := last.AddDate(0, 0, 1)
 		if end.After(now) {
 			end = now.Add(time.Nanosecond)
@@ -43,7 +45,7 @@ func (s *Service) overviewRange(ctx context.Context, workspaceID string, days in
 		if !start.Before(end) {
 			return time.Time{}, time.Time{}, ErrInvalidRange
 		}
-		return start, end, nil
+		return start.UTC(), end.UTC(), nil
 	}
 	if days != 0 {
 		return now.AddDate(0, 0, -days), now.Add(time.Nanosecond), nil

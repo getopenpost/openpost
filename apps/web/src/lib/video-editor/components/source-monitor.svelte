@@ -881,7 +881,7 @@
 			<span class="ms-auto">{sourceFps.toFixed(sourceFps % 1 === 0 ? 0 : 2)} fps</span>
 		</div>
 
-		<div bind:this={stripElement} class="relative h-5">
+		<div bind:this={stripElement} class="relative h-6">
 			<div class="absolute inset-x-0 top-2 h-1 rounded-full bg-[var(--timeline-track)]"></div>
 			{#each ranges as range (`${range.start}:${range.end}`)}
 				<div
@@ -892,18 +892,26 @@
 				></div>
 			{/each}
 			{#if marksActive}
+				<div
+					class="pointer-events-none absolute top-1.5 h-2 rounded-full bg-[var(--timeline-selection)]"
+					style={`left:${selectionLeft}%;width:${selectionWidth}%`}
+					aria-hidden="true"
+				></div>
+				<!-- The move bar sits below the scrubber so clicks on the track always seek. -->
 				<button
 					type="button"
-					class="absolute top-1.5 z-20 h-2 cursor-grab rounded-full bg-[var(--timeline-selection)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--canvas-handle)] active:cursor-grabbing"
+					class="absolute top-[1.1875rem] z-20 h-1.5 cursor-grab touch-none rounded-full bg-[var(--timeline-selection)] opacity-70 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--canvas-handle)] active:cursor-grabbing"
 					style={`left:${selectionLeft}%;width:${selectionWidth}%`}
 					aria-label={m.video_editor_source_move_range()}
+					title={m.video_editor_source_move_range()}
+					data-source-range-move
 					onpointerdown={startRangeDrag}
 					onpointermove={dragRange}
 					onkeydown={handleRangeKeydown}
 				></button>
 			{/if}
 			<Slider
-				class="source-scrubber absolute inset-0 z-10 w-full"
+				class="source-scrubber absolute inset-x-0 top-0 z-10 h-5 w-full"
 				min={0}
 				max={durationFrames - 1}
 				value={currentFrame}

@@ -61,7 +61,7 @@ func TestDesignRevisionMediaReferencesBackfillProtectsSnapshotMedia(t *testing.T
 	}).Exec(ctx)
 	require.NoError(t, err)
 
-	batch, err := backfillDesignRevisionMediaReferencesBatch(ctx, db, 1)
+	batch, err := backfillDesignRevisionMediaReferencesBatchAfter(ctx, db, 1, "")
 	require.NoError(t, err)
 	require.Equal(t, 1, batch.Processed)
 	require.Equal(t, 1, batch.RejectedMedia)

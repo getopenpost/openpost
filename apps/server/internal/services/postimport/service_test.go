@@ -487,7 +487,7 @@ func TestNativeImportsRespectGrantAndConfiguredReaders(t *testing.T) {
 	overview, err = service.ReadOverview(t.Context(), account.WorkspaceID, account.ID, "", 50)
 	require.NoError(t, err)
 	require.True(t, overview.Support.Supported)
-	service.SetProvider("tiktok", platform.NewTikTokAdapterWithCapabilities("", "", "", platform.TikTokMinimalScopeCapabilities()))
+	service.SetProvider("tiktok", platform.NewTikTokAdapterWithCapabilities("", "", "", platform.TikTokScopeCapabilities{DirectPost: true, InboxUpload: true}))
 	overview, err = service.ReadOverview(t.Context(), account.WorkspaceID, account.ID, "", 50)
 	require.NoError(t, err)
 	require.False(t, overview.Support.Supported)

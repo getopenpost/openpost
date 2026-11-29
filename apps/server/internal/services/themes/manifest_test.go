@@ -8,11 +8,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDecodeManifestRejectsUnknownAndFutureSchemas(t *testing.T) {
+func TestStoredManifestRejectsUnknownAndFutureSchemas(t *testing.T) {
 	raw, err := json.Marshal(BuiltIns()["workshop"])
 	require.NoError(t, err)
 	unknown := []byte(strings.Replace(string(raw), `"name":"Workshop"`, `"name":"Workshop","unexpected":true`, 1))
-	_, err = DecodeManifest(unknown)
+	_, err = decodeManifest(unknown, validateStoredManifest)
 	require.ErrorIs(t, err, ErrInvalidManifest)
 
 	for _, schemaVersion := range []int{2, 99} {

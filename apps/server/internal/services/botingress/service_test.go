@@ -76,12 +76,18 @@ func issueTestNonce(t *testing.T, service *Service) IssuedNonce {
 	return issued
 }
 
+type normalizeFunc func([]byte) (NormalizedEvent, error)
+
+func (normalize normalizeFunc) Normalize(body []byte) (NormalizedEvent, error) {
+	return normalize(body)
+}
+
 // acceptCredential delivers a signed connection request that carries the
 // credential through the production ingress path with a distinct provider event
 // identity.
 func acceptCredential(t *testing.T, service *Service, credential, providerEventID string, occurredAt time.Time) (AcceptResult, error) {
 	t.Helper()
-	normalizer := NormalizeFunc(func([]byte) (NormalizedEvent, error) {
+	normalizer := normalizeFunc(func([]byte) (NormalizedEvent, error) {
 		return NormalizedEvent{
 			ProviderEventID: providerEventID, Kind: "connection.requested",
 			WorkspaceID: "workspace-1", SubjectReference: "chat-42", OccurredAt: occurredAt,

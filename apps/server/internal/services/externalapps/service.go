@@ -23,7 +23,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
-	"github.com/openpost/backend/internal/services/delegatedaccess"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/uptrace/bun"
 )
@@ -534,18 +533,6 @@ func (s *Service) revokeFamily(ctx context.Context, familyID, installationID str
 		_, err := tx.NewUpdate().Model((*models.APIToken)(nil)).Set("revoked_at = ?", now).Where("installation_id = ? AND revoked_at IS NULL", installationID).Exec(ctx)
 		return err
 	})
-}
-
-func (s *Service) WorkspaceAllowed(ctx context.Context, installationID, sponsorUserID, workspaceID string) (bool, error) {
-	return delegatedaccess.WorkspaceAllowed(ctx, s.db, installationID, sponsorUserID, workspaceID)
-}
-
-func (s *Service) AccountAllowed(ctx context.Context, installationID, workspaceID, accountID string) (bool, error) {
-	err := RequireAccounts(ctx, s.db, installationID, workspaceID, []string{accountID})
-	if errors.Is(err, ErrAccountNotGranted) {
-		return false, nil
-	}
-	return err == nil, err
 }
 
 func (s *Service) applicationByClientID(ctx context.Context, clientID string) (*models.ExternalApplication, error) {

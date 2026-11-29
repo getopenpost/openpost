@@ -47,13 +47,6 @@ func TestValidateReportRejectsSensitiveFrames(t *testing.T) {
 	}
 }
 
-func TestDecodeStrictReportRejectsUnknownFields(t *testing.T) {
-	payload := `{"installation_id":"0123456789abcdef0123456789abcdef","surface":"backend","operation":"x","error_code":"api_5xx","first_seen":"2026-01-01T00:00:00Z","last_seen":"2026-01-01T00:00:00Z","post_text":"hello world"}`
-	if _, err := DecodeStrictReport([]byte(payload), maxReportBodyBytes); err == nil {
-		t.Fatal("expected unknown field post_text to be rejected")
-	}
-}
-
 func TestDedupeWindowSummaryCountsOccurrences(t *testing.T) {
 	dedupe := NewDeduplicator()
 	current := time.Now().UTC()

@@ -68,10 +68,10 @@ func TestConsumeIsSingleUseAndReplacementRevokesTheOldBatch(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, CodeCount, remaining)
 
-	consumed, err := service.Consume(ctx, "user-1", first.Codes[0], now.Add(time.Second))
+	consumed, err := service.ConsumeWithDB(ctx, db, "user-1", first.Codes[0], now.Add(time.Second))
 	require.NoError(t, err)
 	require.True(t, consumed)
-	consumed, err = service.Consume(ctx, "user-1", first.Codes[0], now.Add(2*time.Second))
+	consumed, err = service.ConsumeWithDB(ctx, db, "user-1", first.Codes[0], now.Add(2*time.Second))
 	require.NoError(t, err)
 	require.False(t, consumed)
 
@@ -81,10 +81,10 @@ func TestConsumeIsSingleUseAndReplacementRevokesTheOldBatch(t *testing.T) {
 		return service.ReplaceWithDB(txCtx, tx, "user-1", second, now.Add(3*time.Second))
 	}))
 
-	consumed, err = service.Consume(ctx, "user-1", first.Codes[1], now.Add(4*time.Second))
+	consumed, err = service.ConsumeWithDB(ctx, db, "user-1", first.Codes[1], now.Add(4*time.Second))
 	require.NoError(t, err)
 	require.False(t, consumed)
-	consumed, err = service.Consume(ctx, "user-1", second.Codes[0], now.Add(4*time.Second))
+	consumed, err = service.ConsumeWithDB(ctx, db, "user-1", second.Codes[0], now.Add(4*time.Second))
 	require.NoError(t, err)
 	require.True(t, consumed)
 }
@@ -115,7 +115,7 @@ func TestConcurrentConsumeAllowsExactlyOneAttempt(t *testing.T) {
 	for range 2 {
 		go func() {
 			<-start
-			consumed, consumeErr := service.Consume(consumeCtx, "user-1", set.Codes[0], now.Add(time.Second))
+			consumed, consumeErr := service.ConsumeWithDB(consumeCtx, db, "user-1", set.Codes[0], now.Add(time.Second))
 			results <- consumed
 			errors <- consumeErr
 		}()

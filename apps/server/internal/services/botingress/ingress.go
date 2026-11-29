@@ -58,12 +58,6 @@ type EventNormalizer interface {
 	Normalize(body []byte) (NormalizedEvent, error)
 }
 
-type NormalizeFunc func([]byte) (NormalizedEvent, error)
-
-func (normalize NormalizeFunc) Normalize(body []byte) (NormalizedEvent, error) {
-	return normalize(body)
-}
-
 type NormalizedEvent struct {
 	ProviderEventID      string
 	Kind                 string

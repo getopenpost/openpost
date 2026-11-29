@@ -37,11 +37,6 @@ type Visibility struct {
 	fields map[string]struct{}
 }
 
-// SupportedFields returns the optional fields in stable API and UI order.
-func SupportedFields() []string {
-	return append([]string(nil), supportedFields...)
-}
-
 // Parse resolves the stored visibility policy. Empty values and the historical
 // [] default retain the original all-fields behavior. Malformed or unknown
 // policies fail closed so a damaged row cannot disclose account data.

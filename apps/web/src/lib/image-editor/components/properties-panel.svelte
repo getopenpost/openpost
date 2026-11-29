@@ -7,7 +7,7 @@
 	import { SliderRow } from '$lib/components/editor-density';
 	import AppSelect from '$lib/components/app-select.svelte';
 	import * as Collapsible from '$lib/components/ui/collapsible';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import IconTooltip from './icon-tooltip.svelte';
 	import ColorPicker from '$lib/components/color-picker.svelte';
 	import ImageColorWorkspace from './image-color-workspace.svelte';
 	import LayerEffectsPanel from './layer-effects-panel.svelte';
@@ -27,6 +27,7 @@
 	import type { ImageEditorImageAdjustments, ImageEditorTextCurveType } from '../types';
 	import {
 		IMAGE_EDITOR_ALIGN_ACTIONS,
+		imageEditorAlignActionDisabledReason,
 		imageEditorAlignActionEnabled,
 		runImageEditorAlignAction
 	} from '../layer-align';
@@ -333,24 +334,24 @@
 					{#each IMAGE_EDITOR_ALIGN_ACTIONS as action (action.id)}
 						{#if action.separatorBefore}<span class="mx-1 h-4 w-px bg-border" aria-hidden="true"
 							></span>{/if}
-						<Tooltip.Root>
-							<Tooltip.Trigger>
-								{#snippet child({ props })}
-									<Button
-										{...props}
-										variant="ghost"
-										size="icon-sm"
-										class="size-7 [@media(pointer:coarse)]:size-11"
-										aria-label={action.label()}
-										disabled={!imageEditorAlignActionEnabled(editor, action)}
-										onclick={() => runImageEditorAlignAction(editor, action)}
-									>
-										<ProtectedIcon icon={action.icon} />
-									</Button>
-								{/snippet}
-							</Tooltip.Trigger>
-							<Tooltip.Content>{action.label()}</Tooltip.Content>
-						</Tooltip.Root>
+						<IconTooltip
+							label={action.label()}
+							hint={imageEditorAlignActionDisabledReason(editor, action)}
+						>
+							{#snippet trigger(props)}
+								<Button
+									{...props}
+									variant="ghost"
+									size="icon-sm"
+									class="size-7 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 [@media(pointer:coarse)]:size-11"
+									aria-label={action.label()}
+									aria-disabled={!imageEditorAlignActionEnabled(editor, action)}
+									onclick={() => runImageEditorAlignAction(editor, action)}
+								>
+									<ProtectedIcon icon={action.icon} />
+								</Button>
+							{/snippet}
+						</IconTooltip>
 					{/each}
 				</div>
 				{#if applicationFeedback}
@@ -791,7 +792,6 @@
 											{...props}
 											type="button"
 											class="flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded px-1.5 text-start text-xs font-medium hover:bg-muted"
-											title={m.image_editor_crop_percent()}
 										>
 											<ProtectedIcon icon="editor-crop" class="size-3.5" />
 											<span class="min-w-0 flex-1">{m.image_editor_crop()}</span>
@@ -1002,16 +1002,20 @@
 									onValueCommit={(rotation) => updateSelectedTransform('rotation', rotation)}
 								/>
 							</div>
-							<Button
-								variant="ghost"
-								size="icon-xs"
-								onclick={() => updateSelectedTransform('rotation', 0)}
-								disabled={!editor.canEdit || selectionLocked}
-								aria-label={m.image_editor_reset_rotation()}
-								title={m.image_editor_reset_rotation()}
-							>
-								<ProtectedIcon icon="editor-rotate-left" />
-							</Button>
+							<IconTooltip label={m.image_editor_reset_rotation()}>
+								{#snippet trigger(props)}
+									<Button
+										{...props}
+										variant="ghost"
+										size="icon-xs"
+										onclick={() => updateSelectedTransform('rotation', 0)}
+										disabled={!editor.canEdit || selectionLocked}
+										aria-label={m.image_editor_reset_rotation()}
+									>
+										<ProtectedIcon icon="editor-rotate-left" />
+									</Button>
+								{/snippet}
+							</IconTooltip>
 						</div>
 						<div class="grid grid-cols-2 gap-2">
 							<Button
@@ -1090,65 +1094,53 @@
 							}}
 						/>
 						<div class="grid grid-cols-4 gap-1">
-							<Tooltip.Root>
-								<Tooltip.Trigger>
-									{#snippet child({ props })}
-										<Button
-											{...props}
-											variant="outline"
-											size="icon-sm"
-											onclick={() => editor.reorderLayer(layer.id, 'front')}
-											aria-label={m.image_editor_bring_front()}
-											><ProtectedIcon icon="editor-arrange-front" /></Button
-										>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content>{m.image_editor_bring_front()}</Tooltip.Content>
-							</Tooltip.Root>
-							<Tooltip.Root>
-								<Tooltip.Trigger>
-									{#snippet child({ props })}
-										<Button
-											{...props}
-											variant="outline"
-											size="icon-sm"
-											onclick={() => editor.reorderLayer(layer.id, 'back')}
-											aria-label={m.image_editor_send_back()}
-											><ProtectedIcon icon="editor-arrange-back" /></Button
-										>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content>{m.image_editor_send_back()}</Tooltip.Content>
-							</Tooltip.Root>
-							<Tooltip.Root>
-								<Tooltip.Trigger>
-									{#snippet child({ props })}
-										<Button
-											{...props}
-											variant="outline"
-											size="icon-sm"
-											onclick={() => editor.duplicateSelected()}
-											aria-label={m.image_editor_duplicate()}><ThemeIcon role="copy" /></Button
-										>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content>{m.image_editor_duplicate()}</Tooltip.Content>
-							</Tooltip.Root>
-							<Tooltip.Root>
-								<Tooltip.Trigger>
-									{#snippet child({ props })}
-										<Button
-											{...props}
-											variant="destructive"
-											size="icon-sm"
-											disabled={selectionLocked}
-											onclick={() => editor.deleteSelected()}
-											aria-label={m.image_editor_delete_layer()}><ThemeIcon role="delete" /></Button
-										>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content>{m.image_editor_delete_layer()}</Tooltip.Content>
-							</Tooltip.Root>
+							<IconTooltip label={m.image_editor_bring_front()}>
+								{#snippet trigger(props)}
+									<Button
+										{...props}
+										variant="outline"
+										size="icon-sm"
+										onclick={() => editor.reorderLayer(layer.id, 'front')}
+										aria-label={m.image_editor_bring_front()}
+										><ProtectedIcon icon="editor-arrange-front" /></Button
+									>
+								{/snippet}
+							</IconTooltip>
+							<IconTooltip label={m.image_editor_send_back()}>
+								{#snippet trigger(props)}
+									<Button
+										{...props}
+										variant="outline"
+										size="icon-sm"
+										onclick={() => editor.reorderLayer(layer.id, 'back')}
+										aria-label={m.image_editor_send_back()}
+										><ProtectedIcon icon="editor-arrange-back" /></Button
+									>
+								{/snippet}
+							</IconTooltip>
+							<IconTooltip label={m.image_editor_duplicate()}>
+								{#snippet trigger(props)}
+									<Button
+										{...props}
+										variant="outline"
+										size="icon-sm"
+										onclick={() => editor.duplicateSelected()}
+										aria-label={m.image_editor_duplicate()}><ThemeIcon role="copy" /></Button
+									>
+								{/snippet}
+							</IconTooltip>
+							<IconTooltip label={m.image_editor_delete_layer()}>
+								{#snippet trigger(props)}
+									<Button
+										{...props}
+										variant="destructive"
+										size="icon-sm"
+										disabled={selectionLocked}
+										onclick={() => editor.deleteSelected()}
+										aria-label={m.image_editor_delete_layer()}><ThemeIcon role="delete" /></Button
+									>
+								{/snippet}
+							</IconTooltip>
 						</div>
 					</Collapsible.Content>
 				</Collapsible.Root>

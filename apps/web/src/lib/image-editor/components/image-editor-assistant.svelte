@@ -115,7 +115,6 @@
 										size="icon-sm"
 										class="size-8 [@media(pointer:coarse)]:size-11"
 										aria-label={m.common_close()}
-										title={m.common_close()}
 									>
 										<ThemeIcon role="close" />
 									</Button>

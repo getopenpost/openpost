@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TruncatedName from './truncated-name.svelte';
 	import { flip } from 'svelte/animate';
 	import { slide } from 'svelte/transition';
 	import { prefersReducedMotion } from 'svelte/motion';
@@ -426,16 +427,20 @@
 					{m.image_editor_selected_count({ count: editor.selectedLayerIDs.length })}
 				</span>
 			{/if}
-			<Button
-				variant="ghost"
-				size="icon-xs"
-				onclick={() => editor.addEmptyLayer()}
-				disabled={!editor.canEdit}
-				aria-label={m.image_editor_add_layer()}
-				title={m.image_editor_add_layer()}
-			>
-				<ThemeIcon role="add" />
-			</Button>
+			<Tip label={m.image_editor_add_layer()}>
+				{#snippet trigger(tipProps)}
+					<Button
+						{...tipProps}
+						variant="ghost"
+						size="icon-xs"
+						onclick={() => editor.addEmptyLayer()}
+						disabled={!editor.canEdit}
+						aria-label={m.image_editor_add_layer()}
+					>
+						<ThemeIcon role="add" />
+					</Button>
+				{/snippet}
+			</Tip>
 		</div>
 	</div>
 	<div
@@ -560,7 +565,6 @@
 										type="button"
 										class="image-editor-layer-grip flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
 										aria-label={m.image_editor_reorder_layer({ name: layer.name })}
-										title={m.image_editor_reorder_layer({ name: layer.name })}
 										disabled={!editor.canEdit || effectivelyLocked || renamingID === layer.id}
 										data-testid="image-editor-layer-drag-handle"
 										onclick={(event) => event.stopPropagation()}
@@ -602,9 +606,7 @@
 											aria-label={m.image_editor_layer_name()}
 										/>
 									{:else}
-										<span class="min-w-0 flex-1 truncate" dir="auto" title={layer.name}
-											>{layer.name}</span
-										>
+										<TruncatedName text={layer.name} class="flex-1" />
 									{/if}
 									<Tip label={visibilityLabel(layer)}>
 										{#snippet trigger(tipProps)}

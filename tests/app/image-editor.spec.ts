@@ -62,9 +62,7 @@ test.describe("image editor", () => {
       page.getByLabel("Notifications alt+T").getByText("Export download started."),
     ).toBeVisible();
 
-    const home = page
-      .getByRole("banner")
-      .getByRole("button", { name: "OpenPost Image Editor", exact: true });
+    const home = page.getByRole("banner").getByRole("button", { name: "Back", exact: true });
     await home.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/image-editor$/);
@@ -174,7 +172,10 @@ test.describe("image editor", () => {
     await page.goto(sourceURL);
     await expect(page).toHaveURL(firstURL);
     await page.goto("/image-editor");
-    const deleteButton = page.getByRole("button", { name: "Delete Edit reuse", exact: true });
+    const deleteButton = page.getByRole("button", {
+      name: "Delete Edit reuse",
+      exact: true,
+    });
     await expect(deleteButton).toBeVisible();
     await deleteButton.focus();
     await expect(deleteButton).toBeFocused();
@@ -239,7 +240,10 @@ test.describe("image editor animation", () => {
       await page.getByRole("treeitem").filter({ hasText: "animated-rgb" }).tap();
       await page.keyboard.press("Escape");
       await tools.getByRole("button", { name: "Properties", exact: true }).tap();
-      const duplicate = page.getByRole("button", { name: "Duplicate frame", exact: true });
+      const duplicate = page.getByRole("button", {
+        name: "Duplicate frame",
+        exact: true,
+      });
       await duplicate.scrollIntoViewIfNeeded();
       expect((await duplicate.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await duplicate.tap();
@@ -270,7 +274,10 @@ test.describe("image editor animation", () => {
       ).toBeVisible();
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Export", exact: true }).tap();
-      const dialog = page.getByRole("dialog", { name: "Export design", exact: true });
+      const dialog = page.getByRole("dialog", {
+        name: "Export design",
+        exact: true,
+      });
       await dialog.getByRole("button", { name: "Format", exact: true }).tap();
       await page.getByRole("option", { name: "GIF", exact: true }).tap();
       const downloading = page.waitForEvent("download");
@@ -332,10 +339,7 @@ test.describe("image editor audit", () => {
       page.locator('[role="status"][aria-label="Save unavailable for this test"]').last(),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", {
-        name: "OpenPost Image Editor",
-        exact: true,
-      }),
+      page.getByRole("banner").getByRole("button", { name: "Back", exact: true }),
     ).toBeInViewport();
     await expect(page.getByRole("button", { name: "Export", exact: true })).toBeInViewport();
   });
@@ -364,13 +368,19 @@ test.describe("image editor audit", () => {
     original.document.pages.push(second);
     const saved = await request.patch(`/api/v1/image-editor/designs/${original.id}`, {
       headers,
-      data: { expected_revision: original.revision, document: original.document },
+      data: {
+        expected_revision: original.revision,
+        document: original.document,
+      },
     });
     expect(saved.ok()).toBe(true);
     original = await saved.json();
     const checkpoint = await request.post(`/api/v1/image-editor/designs/${original.id}/revisions`, {
       headers,
-      data: { expected_revision: original.revision, name: "Retained checkpoint" },
+      data: {
+        expected_revision: original.revision,
+        name: "Retained checkpoint",
+      },
     });
     expect(checkpoint.ok()).toBe(true);
     await authenticatePage(page, auth.token);
@@ -397,7 +407,9 @@ test.describe("image editor audit", () => {
     await page.reload();
     await expect(editorDocumentMenu(page)).toContainText("Restore this design");
     const restored = await (
-      await request.get(`/api/v1/image-editor/designs/${original.id}`, { headers })
+      await request.get(`/api/v1/image-editor/designs/${original.id}`, {
+        headers,
+      })
     ).json();
     expect(restored.document).toEqual(original.document);
     expect(
@@ -462,7 +474,10 @@ test.describe("image editor compositing", () => {
       .getByRole("button", { name: "More actions", exact: true })
       .click();
     await page.getByRole("menuitem", { name: "Layer", exact: true }).click();
-    const flatten = page.getByRole("menuitem", { name: "Flatten page", exact: true });
+    const flatten = page.getByRole("menuitem", {
+      name: "Flatten page",
+      exact: true,
+    });
     await flatten.evaluate((element) => element.scrollIntoView({ block: "center" }));
     await expect(flatten).toBeInViewport({ ratio: 1 });
     await page.keyboard.press("Escape");
@@ -523,7 +538,10 @@ test.describe("image editor concurrency", () => {
         await sourceStrip.getByRole("button", { name: "Expand pages", exact: true }).click();
         await staleStrip.getByRole("button", { name: "Expand pages", exact: true }).click();
         await sourceStrip.getByRole("button", { name: "Rename page", exact: true }).click();
-        const pageName = sourceStrip.getByRole("textbox", { name: "Page name", exact: true });
+        const pageName = sourceStrip.getByRole("textbox", {
+          name: "Page name",
+          exact: true,
+        });
         await pageName.fill("Server updated page");
         await pageName.press("Enter");
         await expect
@@ -546,7 +564,9 @@ test.describe("image editor concurrency", () => {
         // Keep closing-menu teardown overlapping the resize, including on fast machines.
         const animationSession = await secondContext.newCDPSession(stale);
         await animationSession.send("Animation.enable");
-        await animationSession.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+        await animationSession.send("Animation.setPlaybackRate", {
+          playbackRate: 0.1,
+        });
         await stale.getByRole("menuitem", { name: "File", exact: true }).click();
         await stale.getByRole("menuitem", { name: /^Save\s+(?:⌘|Ctrl)/ }).click();
         await expect(conflict).toBeVisible();
@@ -555,7 +575,9 @@ test.describe("image editor concurrency", () => {
         expect(bounds).not.toBeNull();
         expect(bounds!.x).toBeGreaterThanOrEqual(0);
         expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
-        await animationSession.send("Animation.setPlaybackRate", { playbackRate: 1 });
+        await animationSession.send("Animation.setPlaybackRate", {
+          playbackRate: 1,
+        });
         await conflict.evaluate(async (element) => {
           await Promise.all(element.getAnimations().map((animation) => animation.finished));
         });
@@ -592,11 +614,16 @@ test.describe("image editor concurrency", () => {
         await stale.goto(`/image-editor/${savedCopy.id}?workspace=${workspace.id}`);
         await stale.reload();
         await expect(staleTitle).toContainText(pendingTitle);
-        const expand = staleStrip.getByRole("button", { name: "Expand pages", exact: true });
+        const expand = staleStrip.getByRole("button", {
+          name: "Expand pages",
+          exact: true,
+        });
         if (await expand.isVisible()) await expand.click();
         await expect(staleStrip.getByRole("button", { name: /Page 1: Page 1,/ })).toBeVisible();
         const cold = await (
-          await request.get(`/api/v1/image-editor/designs/${savedCopy.id}`, { headers })
+          await request.get(`/api/v1/image-editor/designs/${savedCopy.id}`, {
+            headers,
+          })
         ).json();
         expect(cold.document.title).toBe(pendingTitle);
         expect(cold.document.pages[0].name).toBe("Page 1");
@@ -629,7 +656,10 @@ test.describe("image editor page text", () => {
     await strip.getByRole("button", { name: "Expand pages", exact: true }).click();
     await strip.getByRole("button", { name: "Duplicate page", exact: true }).click();
     await strip.getByRole("button", { name: "Resize page", exact: true }).click();
-    const resizePage = page.getByRole("dialog", { name: "Resize page", exact: true });
+    const resizePage = page.getByRole("dialog", {
+      name: "Resize page",
+      exact: true,
+    });
     await resizePage.getByRole("spinbutton", { name: "Width", exact: true }).fill("720");
     await resizePage.getByRole("spinbutton", { name: "Height", exact: true }).fill("1280");
     await resizePage.getByRole("button", { name: "Resize", exact: true }).click();
@@ -651,9 +681,15 @@ test.describe("image editor page text", () => {
 
     await page.setViewportSize({ width, height: 850 });
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-    const expand = strip.getByRole("button", { name: "Expand pages", exact: true });
+    const expand = strip.getByRole("button", {
+      name: "Expand pages",
+      exact: true,
+    });
     if (await expand.isVisible()) await expand.click();
-    const resize = strip.getByRole("button", { name: "Resize page", exact: true });
+    const resize = strip.getByRole("button", {
+      name: "Resize page",
+      exact: true,
+    });
     await resize.scrollIntoViewIfNeeded();
     await expect(resize).toBeInViewport();
     const box = await resize.boundingBox();
@@ -665,7 +701,10 @@ test.describe("image editor page text", () => {
     await expect(strip.getByRole("button", { name: /720 × 1280 px/ })).toBeVisible();
     await page.getByRole("menuitem", { name: "File", exact: true }).click();
     await page.getByRole("menuitem", { name: "Resize design", exact: true }).click();
-    const resizeDesign = page.getByRole("dialog", { name: "Resize design", exact: true });
+    const resizeDesign = page.getByRole("dialog", {
+      name: "Resize design",
+      exact: true,
+    });
     await expect(resizeDesign.getByRole("spinbutton", { name: "Width", exact: true })).toHaveValue(
       "1080",
     );

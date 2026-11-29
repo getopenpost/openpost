@@ -1,4 +1,5 @@
 <script lang="ts">
+	import IconTooltip from './icon-tooltip.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Slider } from '$lib/components/ui/slider';
 	import AppSelect from '$lib/components/app-select.svelte';
@@ -228,16 +229,21 @@
 			<p class="text-xs font-medium">{m.brand_page_backgrounds()}</p>
 			<div class="grid grid-cols-6 gap-2">
 				{#each brandBackgrounds as color (color)}
-					<Button
-						variant="outline"
-						size="icon-sm"
-						class="size-11 p-1"
-						aria-label={m.image_editor_apply_brand_background({ color })}
-						disabled={!editor.canEdit}
-						onclick={() => updateBackground({ type: 'solid', color, opacity: 1 })}
-					>
-						<span class="size-full rounded border" style:background-color={color}></span>
-					</Button>
+					<IconTooltip label={m.image_editor_apply_brand_background({ color })}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								variant="outline"
+								size="icon-sm"
+								class="size-11 p-1"
+								aria-label={m.image_editor_apply_brand_background({ color })}
+								disabled={!editor.canEdit}
+								onclick={() => updateBackground({ type: 'solid', color, opacity: 1 })}
+							>
+								<span class="size-full rounded border" style:background-color={color}></span>
+							</Button>
+						{/snippet}
+					</IconTooltip>
 				{/each}
 			</div>
 		</div>
@@ -354,15 +360,20 @@
 							<span class="min-w-0 flex-1 text-xs font-medium">
 								{m.image_editor_gradient_stop({ number: index + 1 })}
 							</span>
-							<Button
-								variant="ghost"
-								size="icon-xs"
-								disabled={!editor.canEdit || background.gradient.stops.length <= 2}
-								aria-label={m.image_editor_remove_gradient_stop({ number: index + 1 })}
-								onclick={() => removeGradientStop(index)}
-							>
-								<ThemeIcon role="delete" />
-							</Button>
+							<IconTooltip label={m.image_editor_remove_gradient_stop({ number: index + 1 })}>
+								{#snippet trigger(props)}
+									<Button
+										{...props}
+										variant="ghost"
+										size="icon-xs"
+										disabled={!editor.canEdit || (background.gradient?.stops.length ?? 0) <= 2}
+										aria-label={m.image_editor_remove_gradient_stop({ number: index + 1 })}
+										onclick={() => removeGradientStop(index)}
+									>
+										<ThemeIcon role="delete" />
+									</Button>
+								{/snippet}
+							</IconTooltip>
 						</div>
 						<ColorPicker
 							label={m.image_editor_gradient_stop_color({ number: index + 1 })}

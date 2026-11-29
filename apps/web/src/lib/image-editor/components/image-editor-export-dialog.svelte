@@ -658,15 +658,18 @@
 								document.export_defaults.format = value as 'png' | 'jpeg' | 'webp' | 'gif';
 							})}
 						options={[
-							{ value: 'png', label: 'PNG' },
-							{ value: 'jpeg', label: 'JPEG' },
+							{ value: 'png', label: 'PNG', hint: m.image_editor_format_png_hint() },
+							{ value: 'jpeg', label: 'JPEG', hint: m.image_editor_format_jpeg_hint() },
 							...(!(coverHandoff && exportMode === 'attach')
 								? [
-										{ value: 'webp', label: 'WebP' },
+										{ value: 'webp', label: 'WebP', hint: m.image_editor_format_webp_hint() },
 										{
 											value: 'gif',
 											label: 'GIF',
-											disabled: !exportAnimates
+											disabled: !exportAnimates,
+											hint: exportAnimates
+												? m.image_editor_format_gif_hint()
+												: m.image_editor_animation_add_layer()
 										}
 									]
 								: [])

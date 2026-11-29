@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import EditorColorWheel from '$lib/components/editor-color-wheel.svelte';
 	import EditorColorCurves from '$lib/components/editor-color-curves.svelte';
 	import EditorColorScopes from '$lib/components/editor-color-scopes.svelte';
@@ -57,10 +58,18 @@
 		if (editor.colorWorkspaceTool && toolScroller) toolScroller.scrollTop = 0;
 	});
 	const tools = $derived([
-		{ id: 'adjustments', label: m.image_editor_color_adjust() },
-		{ id: 'curves', label: m['video_editor_gpu_effect_gpu-curves']() },
-		{ id: 'wheels', label: m.image_editor_color_wheels() },
-		{ id: 'scopes', label: m.video_editor_scopes() }
+		{ id: 'adjustments', label: m.image_editor_color_adjust(), hint: '' },
+		{
+			id: 'curves',
+			label: m['video_editor_gpu_effect_gpu-curves'](),
+			hint: m.image_editor_color_curves_hint()
+		},
+		{
+			id: 'wheels',
+			label: m.image_editor_color_wheels(),
+			hint: m.image_editor_color_wheels_hint()
+		},
+		{ id: 'scopes', label: m.video_editor_scopes(), hint: m.image_editor_color_scopes_hint() }
 	]);
 	const imageAdjustmentKeys = [...EDITOR_COLOR_ADJUSTMENT_KEYS, 'blur'] satisfies Array<
 		Exclude<keyof ImageEditorImageAdjustments, 'wheels' | 'curves'>
@@ -306,7 +315,9 @@
 	<Tabs.List class="shrink-0 border-b" aria-label={m.image_editor_color()}>
 		{#each tools as tool (tool.id)}
 			<Tabs.Trigger value={tool.id} class="whitespace-nowrap [@media(pointer:coarse)]:min-h-11"
-				>{tool.label}</Tabs.Trigger
+				><Tip label={tool.hint} side="bottom"
+					>{#snippet trigger(props)}<span {...props}>{tool.label}</span>{/snippet}</Tip
+				></Tabs.Trigger
 			>
 		{/each}
 	</Tabs.List>
@@ -432,9 +443,10 @@
 						{#each EDITOR_COLOR_WHEELS as descriptor (descriptor.hue)}
 							<div class="min-w-0 space-y-2">
 								<div class="flex items-center justify-between text-xs">
-									<span title={wheelTechnicalLabels[descriptor.level]}
-										>{wheelLabels[descriptor.level]}</span
-									>
+									<Tip label={wheelTechnicalLabels[descriptor.level]}>
+										{#snippet trigger(props)}<span {...props}>{wheelLabels[descriptor.level]}</span
+											>{/snippet}
+									</Tip>
 									<Button
 										size="xs"
 										variant="ghost"

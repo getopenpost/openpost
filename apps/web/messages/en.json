@@ -6321,6 +6321,7 @@
 	"video_editor_collapse_tools_panel": "Collapse tools panel",
 	"video_editor_expand_tools_panel": "Expand tools panel",
 	"video_editor_enter_theater_mode": "Enter theater mode",
+	"video_editor_theater_mode": "Theater mode",
 	"video_editor_exit_theater_mode": "Exit theater mode",
 	"video_editor_shortcuts_command_toggle_left_sidebar": "Toggle assets panel",
 	"video_editor_shortcuts_command_toggle_right_sidebar": "Toggle tools panel",

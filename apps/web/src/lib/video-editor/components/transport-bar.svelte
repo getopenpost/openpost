@@ -33,9 +33,8 @@
 	import { adaptivePreviewQuality } from '$lib/video-editor/preview/adaptive-preview-quality.svelte';
 	import { showToast } from '$lib/toast';
 	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
+	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
 	import TimelineVoiceoverControl from './timeline-voiceover-control.svelte';
-	import TimelineVoiceoverMenu from './timeline-voiceover-menu.svelte';
 	import { voiceoverRecorder } from '$lib/video-editor/recorder/voiceover-recorder.svelte';
 	import {
 		setCurrentFrame,
@@ -76,6 +75,15 @@
 			: m.video_editor_quality_full()
 	);
 	let fullscreen = $state(false);
+	// Below 520px the bar hides its step, stop and preview zoom buttons; the
+	// options menu then lists the transport ones it hid.
+	let barWidth = $state(0);
+	const compact = $derived(barWidth > 0 && barWidth < 520);
+
+	function shortcut(id: EditorShortcutId): string {
+		const binding = keyboardShortcuts.bindings[id];
+		return binding ? formatShortcutBinding(binding) : '';
+	}
 	let fullscreenPortalTarget = $state<HTMLElement | null>(null);
 	let savingFrame = $state(false);
 
@@ -177,6 +185,7 @@
 <div
 	class="flex h-12 shrink-0 flex-nowrap items-center gap-1 overflow-hidden border-t border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 py-0 text-[var(--video-editor-text)] sm:gap-1.5 sm:px-2 md:h-8 [@media(pointer:coarse)]:h-12"
 	data-video-transport
+	bind:clientWidth={barWidth}
 	data-voiceover-active={voiceoverRecorder.sessionOpen}
 >
 	<div class="flex shrink-0 items-center gap-1">
@@ -327,91 +336,88 @@
 				class="transport-overflow video-editor-theme max-h-(--bits-dropdown-menu-content-available-height) min-w-48 overflow-y-auto overscroll-contain"
 				portalProps={fullscreenPortalTarget ? { to: fullscreenPortalTarget } : undefined}
 			>
-				<TimelineVoiceoverMenu {projectId} />
-				<DropdownMenu.Item disabled={timelineStore.seekLocked} onclick={() => setCurrentFrame(0)}>
-					<ProtectedIcon icon="editor-skip-back" />{m.video_editor_go_to_start()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					disabled={timelineStore.seekLocked}
-					onclick={() => setCurrentFrame(timelineStore.currentFrame - 1)}
-				>
-					<ThemeIcon role="chevron-left" />{m.video_editor_step_back()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					disabled={timelineStore.seekLocked}
-					onclick={() => editorSession.stopPlayback()}
-				>
-					<ProtectedIcon icon="editor-stop" />{m.video_editor_stop()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					disabled={timelineStore.seekLocked}
-					onclick={() => setCurrentFrame(timelineStore.currentFrame + 1)}
-				>
-					<ThemeIcon role="chevron-right" />{m.video_editor_step_forward()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item onclick={() => setInPoint(timelineStore.currentFrame)}>
-					{m.video_editor_mark_in()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={() => setOutPoint(timelineStore.currentFrame)}>
-					{m.video_editor_mark_out()}
-				</DropdownMenu.Item>
-				{#if timelineStore.inPoint !== null || timelineStore.outPoint !== null}
-					<DropdownMenu.Item
-						onclick={() => {
-							setInPoint(null);
-							setOutPoint(null);
-						}}
-					>
-						{m.video_editor_clear_marks()}
-					</DropdownMenu.Item>
+				<!-- Only controls that collapsed off the bar, then the view and frame options. -->
+				{#if compact}
+					<DropdownMenu.Group>
+						<DropdownMenu.Item
+							disabled={timelineStore.seekLocked}
+							onclick={() => setCurrentFrame(0)}
+						>
+							{m.video_editor_go_to_start()}
+							<DropdownMenu.Shortcut>{shortcut('GO_TO_START')}</DropdownMenu.Shortcut>
+						</DropdownMenu.Item>
+						<DropdownMenu.Item
+							disabled={timelineStore.seekLocked}
+							onclick={() => setCurrentFrame(timelineStore.currentFrame - 1)}
+						>
+							{m.video_editor_step_back()}
+							<DropdownMenu.Shortcut>{shortcut('PREVIOUS_FRAME')}</DropdownMenu.Shortcut>
+						</DropdownMenu.Item>
+						<DropdownMenu.Item
+							disabled={timelineStore.seekLocked}
+							onclick={() => setCurrentFrame(timelineStore.currentFrame + 1)}
+						>
+							{m.video_editor_step_forward()}
+							<DropdownMenu.Shortcut>{shortcut('NEXT_FRAME')}</DropdownMenu.Shortcut>
+						</DropdownMenu.Item>
+						<DropdownMenu.Item
+							disabled={timelineStore.seekLocked}
+							onclick={() => editorSession.stopPlayback()}
+						>
+							{m.video_editor_stop()}
+						</DropdownMenu.Item>
+					</DropdownMenu.Group>
+					<DropdownMenu.Separator />
 				{/if}
+				<DropdownMenu.Group>
+					<DropdownMenu.CheckboxItem
+						checked={previewPlaybackSettings.safeArea}
+						onCheckedChange={(on) => previewPlaybackSettings.setSafeArea(on)}
+					>
+						{m.video_editor_preview_safe_area()}
+					</DropdownMenu.CheckboxItem>
+					<DropdownMenu.CheckboxItem checked={theaterActive} onCheckedChange={ontoggletheater}>
+						{m.video_editor_theater_mode()}
+						<DropdownMenu.Shortcut>{shortcut('TOGGLE_THEATER_MODE')}</DropdownMenu.Shortcut>
+					</DropdownMenu.CheckboxItem>
+				</DropdownMenu.Group>
 				<DropdownMenu.Separator />
-				<DropdownMenu.Item onclick={() => previewPlaybackSettings.setZoom(-1)}>
-					{m.video_editor_preview_zoom_fit()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					onclick={() =>
-						previewPlaybackSettings.setZoom(zoomPreview(previewPlaybackSettings.zoom, 'out'))}
-				>
-					<ProtectedIcon icon="editor-zoom-out" />{m.video_editor_preview_zoom_out()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					onclick={() =>
-						previewPlaybackSettings.setZoom(zoomPreview(previewPlaybackSettings.zoom, 'in'))}
-				>
-					<ProtectedIcon icon="editor-zoom-in" />{m.video_editor_preview_zoom_in()}
-				</DropdownMenu.Item>
+				<DropdownMenu.Group>
+					<DropdownMenu.Item onclick={() => setInPoint(timelineStore.currentFrame)}>
+						{m.video_editor_mark_in()}
+						<DropdownMenu.Shortcut>{shortcut('MARK_IN')}</DropdownMenu.Shortcut>
+					</DropdownMenu.Item>
+					<DropdownMenu.Item onclick={() => setOutPoint(timelineStore.currentFrame)}>
+						{m.video_editor_mark_out()}
+						<DropdownMenu.Shortcut>{shortcut('MARK_OUT')}</DropdownMenu.Shortcut>
+					</DropdownMenu.Item>
+					{#if timelineStore.inPoint !== null || timelineStore.outPoint !== null}
+						<DropdownMenu.Item
+							onclick={() => {
+								setInPoint(null);
+								setOutPoint(null);
+							}}
+						>
+							{m.video_editor_clear_marks()}
+							<DropdownMenu.Shortcut>{shortcut('CLEAR_IN_OUT')}</DropdownMenu.Shortcut>
+						</DropdownMenu.Item>
+					{/if}
+				</DropdownMenu.Group>
 				<DropdownMenu.Separator />
-				<DropdownMenu.Item onclick={() => previewPlaybackSettings.setPreviewQuality('auto')}>
-					{m.video_editor_preview_quality()}: {m.video_editor_quality_auto()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={() => previewPlaybackSettings.setPreviewQuality('full')}>
-					{m.video_editor_preview_quality()}: {m.video_editor_quality_full()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Separator />
-				<DropdownMenu.CheckboxItem
-					checked={previewPlaybackSettings.safeArea}
-					onCheckedChange={(on) => previewPlaybackSettings.setSafeArea(on)}
-				>
-					{m.video_editor_preview_safe_area()}
-				</DropdownMenu.CheckboxItem>
-				<DropdownMenu.Item
-					disabled={savingFrame || totalFrames === 0}
-					onclick={() => void saveCurrentFrame()}
-				>
-					<ThemeIcon role="camera" />{m.video_editor_save_frame()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					disabled={savingFrame || totalFrames === 0}
-					onclick={() => void saveCurrentFrame('image-editor')}
-				>
-					<ThemeIcon role="image" />{m.video_editor_frame_open_image()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item onclick={ontoggletheater}>
-					{#if theaterActive}<ThemeIcon role="eye-off" />{:else}<ThemeIcon role="eye" />{/if}
-					{theaterActive ? m.video_editor_exit_theater_mode() : m.video_editor_enter_theater_mode()}
-				</DropdownMenu.Item>
+				<DropdownMenu.Group>
+					<DropdownMenu.Item
+						disabled={savingFrame || totalFrames === 0}
+						onclick={() => void saveCurrentFrame()}
+					>
+						{m.video_editor_save_frame()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item
+						disabled={savingFrame || totalFrames === 0}
+						onclick={() => void saveCurrentFrame('image-editor')}
+					>
+						{m.video_editor_frame_open_image()}
+					</DropdownMenu.Item>
+				</DropdownMenu.Group>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<DropdownMenu.Root>
@@ -441,8 +447,7 @@
 				<DropdownMenu.Item onclick={() => previewPlaybackSettings.setPreviewQuality('auto')}>
 					<span class="flex-1">{m.video_editor_quality_auto()}</span>
 					{#if previewPlaybackSettings.previewQuality === 'auto' && adaptiveQualityPercent < 100}
-						<span class="text-[10px] text-muted-foreground tabular-nums"
-							>{adaptiveQualityPercent}%</span
+						<span class="text-xs text-muted-foreground tabular-nums">{adaptiveQualityPercent}%</span
 						>
 					{/if}
 					{#if previewPlaybackSettings.previewQuality === 'auto'}<ThemeIcon role="check" />{/if}
@@ -470,10 +475,11 @@
 						{...props}
 						size="xs"
 						variant="ghost"
-						class="min-w-12 px-1.5 tabular-nums max-[479px]:hidden"
+						class="min-w-12 gap-0.5 px-1.5 tabular-nums max-[479px]:hidden"
 						aria-label={m.video_editor_preview_zoom({ zoom: zoomLabel })}
 					>
 						{zoomLabel}
+						<ThemeIcon role="chevron-down" class="size-3 opacity-70" />
 					</Button>
 				{/snippet}
 			</DropdownMenu.Trigger>
@@ -485,9 +491,10 @@
 			>
 				{#each PREVIEW_ZOOM_PRESETS as preset (preset)}
 					<DropdownMenu.Item onclick={() => previewPlaybackSettings.setZoom(preset)}>
-						<span class:font-semibold={previewPlaybackSettings.zoom === preset}>
+						<span class="flex-1">
 							{preset === -1 ? m.video_editor_preview_zoom_fit() : `${preset * 100}%`}
 						</span>
+						{#if previewPlaybackSettings.zoom === preset}<ThemeIcon role="check" />{/if}
 					</DropdownMenu.Item>
 				{/each}
 			</DropdownMenu.Content>

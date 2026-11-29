@@ -6200,6 +6200,7 @@
 	"video_editor_collapse_tools_panel": "Contraer el panel de herramientas",
 	"video_editor_expand_tools_panel": "Expandir el panel de herramientas",
 	"video_editor_enter_theater_mode": "Activar el modo cine",
+	"video_editor_theater_mode": "Modo cine",
 	"video_editor_exit_theater_mode": "Salir del modo cine",
 	"video_editor_shortcuts_command_toggle_left_sidebar": "Mostrar u ocultar el panel de recursos",
 	"video_editor_shortcuts_command_toggle_right_sidebar": "Mostrar u ocultar el panel de herramientas",

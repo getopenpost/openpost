@@ -6200,6 +6200,7 @@
 	"video_editor_collapse_tools_panel": "Réduire le panneau d'outils",
 	"video_editor_expand_tools_panel": "Développer le panneau d'outils",
 	"video_editor_enter_theater_mode": "Activer le mode cinéma",
+	"video_editor_theater_mode": "Mode cinéma",
 	"video_editor_exit_theater_mode": "Quitter le mode cinéma",
 	"video_editor_shortcuts_command_toggle_left_sidebar": "Afficher ou masquer le panneau des médias",
 	"video_editor_shortcuts_command_toggle_right_sidebar": "Afficher ou masquer le panneau d'outils",

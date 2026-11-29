@@ -6195,6 +6195,7 @@
 	"video_editor_collapse_tools_panel": "Werkzeugpanel einklappen",
 	"video_editor_expand_tools_panel": "Werkzeugpanel ausklappen",
 	"video_editor_enter_theater_mode": "Kinomodus aktivieren",
+	"video_editor_theater_mode": "Kinomodus",
 	"video_editor_exit_theater_mode": "Kinomodus beenden",
 	"video_editor_shortcuts_command_toggle_left_sidebar": "Medienpanel umschalten",
 	"video_editor_shortcuts_command_toggle_right_sidebar": "Werkzeugpanel umschalten",

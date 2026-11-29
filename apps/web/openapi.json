@@ -45441,7 +45441,7 @@
 							},
 							"X-Total-Count": {
 								"schema": {
-									"description": "Total number of matching jobs",
+									"description": "Total number of matching jobs, reported on the first page; cursor pages report 0",
 									"format": "int64",
 									"type": "integer"
 								}

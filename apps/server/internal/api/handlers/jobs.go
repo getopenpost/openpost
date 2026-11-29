@@ -50,7 +50,7 @@ type ListJobsInput struct {
 }
 
 type ListJobsOutput struct {
-	TotalCount int    `header:"X-Total-Count" doc:"Total number of matching jobs"`
+	TotalCount int    `header:"X-Total-Count" doc:"Total number of matching jobs, reported on the first page; cursor pages report 0"`
 	Limit      int    `header:"X-Limit" doc:"Applied page limit"`
 	Offset     int    `header:"X-Offset" doc:"Applied page offset"`
 	NextOffset int    `header:"X-Next-Offset" doc:"Offset for the next page"`
@@ -142,36 +142,22 @@ func (h *JobHandler) listJobs(ctx context.Context, input *ListJobsInput) (*ListJ
 		return nil, err
 	}
 
-	total, err := h.listJobsQuery((*models.Job)(nil), input, allowedWorkspaces, browserAdmin, runFrom, runBefore).Count(ctx)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to count jobs")
+	// Cursor pages only continue a feed whose first page already reported its
+	// total, so they skip the count.
+	var total int64
+	if pageCursor == nil {
+		if total, err = h.listJobsQuery((*models.Job)(nil), input, allowedWorkspaces, browserAdmin, runFrom, runBefore).Count(ctx); err != nil {
+			return nil, huma.Error500InternalServerError("failed to count jobs")
+		}
 	}
 
 	var jobs []models.Job
 	query := h.listJobsQuery(&jobs, input, allowedWorkspaces, browserAdmin, runFrom, runBefore).
 		ColumnExpr("job.*").
 		Order("job.run_at DESC", "job.id DESC")
-	if pageCursor != nil {
-		query = query.Where(
-			"(job.run_at < ? OR (job.run_at = ? AND job.id < ?))",
-			pageCursor.Timestamp,
-			pageCursor.Timestamp,
-			pageCursor.ID,
-		)
-	} else {
-		query = query.Offset(int64(input.Offset))
-	}
-	scanLimit := limit
-	if pageCursor != nil {
-		scanLimit++
-	}
-	query = query.Limit(int64(scanLimit))
-	if err := query.Scan(ctx); err != nil {
+	cursorHasMore, err := scanJobsPage(ctx, query, &jobs, pageCursor, input.Offset, limit)
+	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to fetch jobs")
-	}
-	cursorHasMore := pageCursor != nil && len(jobs) > limit
-	if cursorHasMore {
-		jobs = jobs[:limit]
 	}
 	output := listJobsOutput(jobResponses(jobs, browserAdmin), int(total), limit, input.Offset)
 	if pageCursor != nil {
@@ -182,6 +168,23 @@ func (h *JobHandler) listJobs(ctx context.Context, input *ListJobsInput) (*ListJ
 		output.NextCursor = encodeTimestampIDCursor(last.RunAt, last.ID)
 	}
 	return output, nil
+}
+
+// scanJobsPage reads one newest-first page into jobs. A cursor page reads one
+// extra row to report whether another page follows.
+func scanJobsPage(ctx context.Context, query *bun.SelectQuery, jobs *[]models.Job, cursor *timestampIDCursor, offset, limit int) (bool, error) {
+	if cursor == nil {
+		return false, query.Offset(int64(offset)).Limit(int64(limit)).Scan(ctx)
+	}
+	err := query.
+		Where("(job.run_at < ? OR (job.run_at = ? AND job.id < ?))", cursor.Timestamp, cursor.Timestamp, cursor.ID).
+		Limit(int64(limit + 1)).
+		Scan(ctx)
+	if err != nil || len(*jobs) <= limit {
+		return false, err
+	}
+	*jobs = (*jobs)[:limit]
+	return true, nil
 }
 
 func listJobsLimit(input *ListJobsInput) (int, error) {
@@ -246,6 +249,9 @@ func jobResponses(jobs []models.Job, includePayload bool) []JobResponse {
 		}
 		if !j.LockedAt.IsZero() {
 			item.LockedAt = j.LockedAt.Format(time.RFC3339)
+		}
+		if !j.CreatedAt.IsZero() {
+			item.CreatedAt = j.CreatedAt.Format(time.RFC3339)
 		}
 		if includePayload {
 			item.Payload = j.Payload

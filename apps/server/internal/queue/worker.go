@@ -60,6 +60,7 @@ const (
 
 	processingHeartbeat                = jobregistry.StaleProcessingAge / 3
 	staleRecoveryInterval              = 30 * time.Second
+	jobRetentionInterval               = time.Hour
 	publicationBuilderUnavailableRetry = time.Minute
 	jobFinalizationTimeout             = 3 * time.Second
 	jobAbandonGrace                    = time.Minute
@@ -559,7 +560,10 @@ func (w *BackgroundWorker) processDueJobs(ctx context.Context) {
 func (w *BackgroundWorker) runMaintenance(ctx context.Context) {
 	recovery := time.NewTicker(staleRecoveryInterval)
 	defer recovery.Stop()
+	retention := time.NewTicker(jobRetentionInterval)
+	defer retention.Stop()
 	w.recoverStaleJobs(ctx)
+	w.pruneFinishedJobs(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -568,7 +572,19 @@ func (w *BackgroundWorker) runMaintenance(ctx context.Context) {
 			return
 		case <-recovery.C:
 			w.recoverStaleJobs(ctx)
+		case <-retention.C:
+			w.pruneFinishedJobs(ctx)
 		}
+	}
+}
+
+func (w *BackgroundWorker) pruneFinishedJobs(ctx context.Context) {
+	pruned, err := jobregistry.PruneFinishedJobs(ctx, w.db, time.Now().UTC())
+	if err != nil && ctx.Err() == nil {
+		log.Printf("[Worker %s] failed to prune finished jobs: %v\n", w.workerID, err)
+	}
+	if pruned > 0 {
+		log.Printf("[Worker %s] pruned %d finished job(s) past retention\n", w.workerID, pruned)
 	}
 }
 

@@ -592,6 +592,7 @@ type Job struct {
 	LockedAt        time.Time `bun:"locked_at,nullzero" json:"locked_at"`
 	LockedBy        string    `json:"locked_by"`
 	LeaseGeneration int64     `bun:"lease_generation,notnull,default:0" json:"-"`
+	CreatedAt       time.Time `bun:"created_at,nullzero" json:"created_at"`
 }
 
 type PostVariant struct {

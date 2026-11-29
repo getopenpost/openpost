@@ -32913,22 +32913,22 @@
 						}
 					},
 					{
-						"description": "Inclusive start date (YYYY-MM-DD, UTC), supplied together with to",
+						"description": "Inclusive start date (YYYY-MM-DD) in the Workspace timezone, supplied together with to",
 						"explode": false,
 						"in": "query",
 						"name": "from",
 						"schema": {
-							"description": "Inclusive start date (YYYY-MM-DD, UTC), supplied together with to",
+							"description": "Inclusive start date (YYYY-MM-DD) in the Workspace timezone, supplied together with to",
 							"type": "string"
 						}
 					},
 					{
-						"description": "Inclusive end date (YYYY-MM-DD, UTC), supplied together with from",
+						"description": "Inclusive end date (YYYY-MM-DD) in the Workspace timezone, supplied together with from",
 						"explode": false,
 						"in": "query",
 						"name": "to",
 						"schema": {
-							"description": "Inclusive end date (YYYY-MM-DD, UTC), supplied together with from",
+							"description": "Inclusive end date (YYYY-MM-DD) in the Workspace timezone, supplied together with from",
 							"type": "string"
 						}
 					},
@@ -33089,22 +33089,22 @@
 						}
 					},
 					{
-						"description": "Inclusive start date (YYYY-MM-DD, UTC), supplied together with to",
+						"description": "Inclusive start date (YYYY-MM-DD) in the Workspace timezone, supplied together with to",
 						"explode": false,
 						"in": "query",
 						"name": "from",
 						"schema": {
-							"description": "Inclusive start date (YYYY-MM-DD, UTC), supplied together with to",
+							"description": "Inclusive start date (YYYY-MM-DD) in the Workspace timezone, supplied together with to",
 							"type": "string"
 						}
 					},
 					{
-						"description": "Inclusive end date (YYYY-MM-DD, UTC), supplied together with from",
+						"description": "Inclusive end date (YYYY-MM-DD) in the Workspace timezone, supplied together with from",
 						"explode": false,
 						"in": "query",
 						"name": "to",
 						"schema": {
-							"description": "Inclusive end date (YYYY-MM-DD, UTC), supplied together with from",
+							"description": "Inclusive end date (YYYY-MM-DD) in the Workspace timezone, supplied together with from",
 							"type": "string"
 						}
 					},

@@ -1,10 +1,74 @@
 ---
 title: Animated GIFs
-description: Import, edit, and export animated GIFs.
+description: Add an animated GIF to a design, edit its frames and timing, and export the page as a GIF.
 icon: Film
 ---
 
-<Callout type="todo">
-  It will cover importing GIFs, editing frames and timing, looping, and GIF export. Until it is
-  ready, see [Create a design](/image-editor/create-a-design).
-</Callout>
+Put a looping reaction GIF on a branded frame, add a caption over a product demo loop, or slow down a GIF that flashes by too fast. Image Editor keeps a GIF's frames when you add it, and exports the page as a GIF with your text and logos on every frame.
+
+<BeforeYouStart>
+
+- An animated GIF up to 20 MB, 2048 pixels per side and 200 frames
+- For longer clips, sound or video files, use [Video Editor](/video-editor)
+
+</BeforeYouStart>
+
+## Add a GIF
+
+Add it like any image: drop it on the canvas, choose **Upload** or pick it from Media in the **Add** panel, or choose **Open an image** on the start screen to build a design around it.
+
+The GIF arrives as an image layer. Arrange text, shapes and logos around and over it as usual. Everything that isn't the GIF stays still in the export.
+
+## Edit frames and timing
+
+Select the GIF layer and find **GIF animation** in **Properties**. If the frames aren't loaded yet, choose **Edit GIF frames**.
+
+- **Play animation** and **Pause animation** preview it on the canvas. Next to the button, the summary shows the frame count and length, such as "24 frames · 2.40 s".
+- Click a frame in the strip to select it. With the keyboard, use the arrow keys, <Kbd>Home</Kbd> and <Kbd>End</Kbd>.
+- **Frame duration (ms)** sets how long the selected frame shows, from 20 to 10,000 milliseconds in steps of 10. Raise the last frame to 1500 for a pause before the loop.
+- **Duplicate frame** repeats the selected frame right after it, a quick way to hold a moment.
+- **Delete frame** removes it. A GIF keeps at least one frame.
+- **Loop animation** plays it forever. Turn it off to play once and stop on the last frame.
+
+The whole animation can run up to 60 seconds. If an edit goes past a limit, the panel says so and the change isn't applied.
+
+## Export a GIF
+
+<Steps>
+  <Step title="Choose Export.">
+    A design with a visible animated layer opens the export dialog on **GIF** the first time.
+  </Step>
+  <Step title="Check the preview, and choose Export all pages if you need them.">
+    Each page becomes its own file.
+  </Step>
+  <Step title="Choose where it goes.">
+    **Download**, **Media**, or the post you came from. See [Export and
+    publish](/image-editor/export-and-publish).
+  </Step>
+</Steps>
+
+GIF is greyed out in the format list until the page has a visible animated GIF layer. Pick PNG, JPEG or WebP to export the current frame as a still image instead.
+
+<details>
+<summary>If a GIF tool is unavailable</summary>
+
+- If a message says the GIF could not be opened, the file is damaged or over the limits above. Use a shorter or smaller GIF.
+- **Remove background** and **AI edit image** work on still images only. Export a PNG of the frame you need, add it back, and edit that.
+- A post's cover or thumbnail field takes a still image. Choose PNG or JPEG when you use **Use as cover**.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/image-editor/export-and-publish"
+    icon="Share2"
+    title="Export and publish"
+    description="Download, save or attach."
+  />
+  <Card
+    href="/video-editor"
+    icon="Clapperboard"
+    title="Video Editor"
+    description="For longer clips and sound."
+  />
+</WhatsNext>

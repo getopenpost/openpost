@@ -102,74 +102,73 @@
 	}
 </script>
 
-<div class="space-y-2 border-b pb-3" aria-label={m.image_editor_effect_presets()}>
-	<p class="text-xs font-medium">{m.image_editor_effect_presets()}</p>
-	{#if presets.length}
-		<div class="flex min-w-0 items-center gap-1">
-			<AppSelect
-				value={presetID}
-				options={presets.map((entry) => ({ value: entry.id, label: entry.name }))}
-				placeholder={m.image_editor_effect_preset_choose()}
-				ariaLabel={m.image_editor_effect_preset_choose()}
-				class="min-w-0 flex-1"
-				disabled={busy}
-				onValueChange={(id) => {
-					presetID = id;
-					name = presets.find((entry) => entry.id === id)?.name ?? '';
-					feedback = '';
-					error = '';
-				}}
-			/>
-			<Button
-				variant="outline"
-				size="xs"
-				disabled={!compatible || !editor.canEdit || editor.isLayerLocked(layer.id) || busy}
-				onclick={apply}>{m.image_editor_effect_preset_apply()}</Button
-			>
-		</div>
-		{#if preset && !compatible}<p class="text-xs text-muted-foreground">
-				{m.image_editor_effect_preset_incompatible()}
-			</p>{/if}
-	{/if}
-	{#if canManage}
-		<label for={fieldID} class="block text-xs text-muted-foreground"
-			>{m.image_editor_effect_preset_name()}</label
-		>
-		<Input
-			id={fieldID}
-			bind:value={name}
-			maxlength={120}
-			disabled={busy}
-			class="h-[var(--editor-22,22px)] min-h-0 text-xs [@media(pointer:coarse)]:min-h-11"
-		/>
-		<div class="flex flex-wrap gap-1">
-			<Button
-				variant="outline"
-				size="xs"
-				disabled={busy || !name.trim()}
-				onclick={() => save('new')}>{m.image_editor_effect_preset_save_new()}</Button
-			>
-			{#if preset}
+{#if presets.length || canManage}<div
+		class="space-y-2 border-b pb-3"
+		aria-label={m.image_editor_effect_presets()}
+	>
+		<p class="text-xs font-medium">{m.image_editor_effect_presets()}</p>
+		{#if presets.length}
+			<div class="flex min-w-0 items-center gap-1">
+				<AppSelect
+					value={presetID}
+					options={presets.map((entry) => ({ value: entry.id, label: entry.name }))}
+					placeholder={m.image_editor_effect_preset_choose()}
+					ariaLabel={m.image_editor_effect_preset_choose()}
+					class="min-w-0 flex-1"
+					disabled={busy}
+					onValueChange={(id) => {
+						presetID = id;
+						name = presets.find((entry) => entry.id === id)?.name ?? '';
+						feedback = '';
+						error = '';
+					}}
+				/>
 				<Button
 					variant="outline"
 					size="xs"
-					disabled={busy || !name.trim() || name.trim() === preset.name}
-					onclick={() => save('rename')}>{m.image_editor_effect_preset_rename()}</Button
+					disabled={!compatible || !editor.canEdit || editor.isLayerLocked(layer.id) || busy}
+					title={preset && !compatible ? m.image_editor_effect_preset_incompatible() : undefined}
+					onclick={apply}>{m.image_editor_effect_preset_apply()}</Button
 				>
+			</div>
+		{/if}
+		{#if canManage}
+			<label for={fieldID} class="block text-xs text-muted-foreground"
+				>{m.image_editor_effect_preset_name()}</label
+			>
+			<Input
+				id={fieldID}
+				bind:value={name}
+				maxlength={120}
+				disabled={busy}
+				class="h-[var(--editor-22,22px)] min-h-0 text-xs [@media(pointer:coarse)]:min-h-11"
+			/>
+			<div class="flex flex-wrap gap-1">
 				<Button
 					variant="outline"
 					size="xs"
 					disabled={busy || !name.trim()}
-					onclick={() => save('update')}>{m.image_editor_effect_preset_update()}</Button
+					onclick={() => save('new')}>{m.image_editor_effect_preset_save_new()}</Button
 				>
-				<Button variant="ghost" size="xs" disabled={busy} onclick={remove}
-					>{m.image_editor_effect_preset_delete()}</Button
-				>
-			{/if}
-		</div>
-	{:else if !presets.length}
-		<p class="text-xs text-muted-foreground">{m.image_editor_effect_presets_workspace()}</p>
-	{/if}
-	{#if feedback}<p class="text-xs text-muted-foreground" role="status">{feedback}</p>{/if}
-	{#if error}<p class="text-xs text-destructive" role="alert">{error}</p>{/if}
-</div>
+				{#if preset}
+					<Button
+						variant="outline"
+						size="xs"
+						disabled={busy || !name.trim() || name.trim() === preset.name}
+						onclick={() => save('rename')}>{m.image_editor_effect_preset_rename()}</Button
+					>
+					<Button
+						variant="outline"
+						size="xs"
+						disabled={busy || !name.trim()}
+						onclick={() => save('update')}>{m.image_editor_effect_preset_update()}</Button
+					>
+					<Button variant="ghost" size="xs" disabled={busy} onclick={remove}
+						>{m.image_editor_effect_preset_delete()}</Button
+					>
+				{/if}
+			</div>
+		{/if}
+		{#if feedback}<p class="text-xs text-muted-foreground" role="status">{feedback}</p>{/if}
+		{#if error}<p class="text-xs text-destructive" role="alert">{error}</p>{/if}
+	</div>{/if}

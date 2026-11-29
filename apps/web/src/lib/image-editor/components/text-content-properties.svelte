@@ -202,7 +202,7 @@
 					count: textRange.end - textRange.start
 				})}
 			</p>
-			<p id={textScopeID} class="text-xs text-muted-foreground">
+			<p id={textScopeID} class="sr-only">
 				{m.image_editor_text_range_scope()}
 			</p>
 		{/if}

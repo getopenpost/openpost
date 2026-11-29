@@ -6,13 +6,16 @@ import (
 
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
-	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 )
 
 func TestOneAuthorizationHasOneActiveDeliveryJob(t *testing.T) {
 	t.Parallel()
-	db := testdb.NewSQLite(t)
+	forEachDatabase(t, testOneAuthorizationHasOneActiveDeliveryJob)
+}
+
+func testOneAuthorizationHasOneActiveDeliveryJob(t *testing.T, db *bun.DB) {
 	ctx := t.Context()
 	payload := `{"publication_id":"publication-1","rendition_id":"rendition-1","authorization_batch_id":"batch-1","authorization_scheduled_at":"2026-11-29T12:00:00Z"}`
 	runAt := time.Now().UTC()

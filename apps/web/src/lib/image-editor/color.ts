@@ -1,1 +1,9 @@
-export { hexToRGB, hslToHex, hslToRGB, normalizeHex, rgbToHex, rgbToHSL } from '$lib/color';
+export {
+	hexToRGB,
+	hslToHex,
+	hslToRGB,
+	normalizeHex,
+	parseHexColor,
+	rgbToHex,
+	rgbToHSL
+} from '$lib/color';

@@ -416,6 +416,12 @@ export interface ImageEditorBrandFont {
 	license_acknowledged_at?: string;
 }
 
+export interface ImageEditorBrandLogo {
+	id: string;
+	media_id: string;
+	name: string;
+}
+
 export interface ImageEditorEffectPreset {
 	id: string;
 	name: string;
@@ -434,6 +440,7 @@ export interface ImageEditorBrandKit {
 	text_styles: ImageEditorBrandTextStyle[];
 	backgrounds: string[];
 	fonts: ImageEditorBrandFont[];
+	logos: ImageEditorBrandLogo[];
 	updated_at?: string;
 }
 

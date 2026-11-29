@@ -1,6 +1,13 @@
+### Added
+
+- Apply brand in the Image Editor recolors and re-fonts every page of a design from the workspace brand kit in one step that Undo reverses, mapping template backgrounds, accents and text to brand colors and headline and body text to brand text styles.
+- Brand kits keep logos. The Image Editor Add panel has a Brand section to apply the brand, place a logo or add text in a brand text style, and links to Settings > Brand.
+- Page background has Apply to all pages.
+
 ### Fixed
 
 - Color pickers accept hex values typed or pasted without `#` and `rgb()` values, and mark an unreadable value instead of silently reverting it. New brand colors start with distinct hues instead of the same orange.
 - Exporting to Media now confirms with a toast that opens Media or starts a new post with the exported pages in order.
 - The Image Editor export dialog names the outcome (page count, files, dimensions and a readable file size), previews every page, hides Quality for PNG and GIF, explains why GIF is unavailable, keeps its footer visible while the body scrolls, and shows the resume note only after an export stops. Animated designs open on GIF, and export can start while the preview is still rendering.
 - Selected radio buttons show a visible dot in the calm theme.
+- Settings > Brand has a Brand kit heading, confirms saves with a toast, aligns color rows and uses upload buttons instead of raw file inputs.

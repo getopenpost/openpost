@@ -14,6 +14,8 @@
 	import LensEffectProperties from './lens-effect-properties.svelte';
 	import AnimationProperties from './animation-properties.svelte';
 	import PageBackgroundEditor from './page-background-editor.svelte';
+	import BrandApplyButton from './brand-apply-button.svelte';
+	import { imageEditorBrandKitCanApply } from '../brand-apply';
 	import TextContentProperties from './text-content-properties.svelte';
 	import { textRunStyleAt } from '../text-runs';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
@@ -314,6 +316,9 @@
 		{#if colorWorkspace}
 			<ImageColorWorkspace />
 		{:else if !layer}
+			{#if imageEditorBrandKitCanApply(editor.brandKit)}
+				<BrandApplyButton class="mb-5 w-full" />
+			{/if}
 			<PageBackgroundEditor {onOpenMedia} />
 		{:else}
 			<div class="space-y-5">

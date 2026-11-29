@@ -34,6 +34,7 @@
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
 	import { writeImageEditorMediaDrag, type ImageEditorMediaDragPayload } from '../media-drag';
+	import BrandAssetsSection from './brand-assets-section.svelte';
 
 	let {
 		guestMode = false,
@@ -479,6 +480,9 @@
 				</Button>
 			</div>
 		</section>
+		{#if !guestMode}
+			<BrandAssetsSection />
+		{/if}
 		<section class="mb-3 space-y-1.5">
 			<div class="grid grid-cols-3 gap-1" role="group" aria-label={m.media_source()}>
 				<Button

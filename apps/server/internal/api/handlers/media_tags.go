@@ -119,6 +119,13 @@ type ImageEditorBrandTextStyle struct {
 	LetterSpacing float64 `json:"letter_spacing"`
 }
 
+// ImageEditorBrandLogo is a workspace image kept in the brand kit for placing on designs.
+type ImageEditorBrandLogo struct {
+	ID      string `json:"id"`
+	MediaID string `json:"media_id"`
+	Name    string `json:"name" maxLength:"120"`
+}
+
 type ImageEditorBrandFont struct {
 	ID                    string `json:"id,omitempty"`
 	MediaID               string `json:"media_id"`
@@ -143,6 +150,7 @@ type ImageEditorBrandKitResponse struct {
 	TextStyles    []ImageEditorBrandTextStyle       `json:"text_styles"`
 	Backgrounds   []string                          `json:"backgrounds"`
 	Fonts         []ImageEditorBrandFont            `json:"fonts"`
+	Logos         []ImageEditorBrandLogo            `json:"logos"`
 	UpdatedAt     string                            `json:"updated_at,omitempty"`
 }
 
@@ -162,6 +170,7 @@ type UpdateImageEditorBrandKitInput struct {
 		TextStyles  []ImageEditorBrandTextStyle `json:"text_styles"`
 		Backgrounds []string                    `json:"backgrounds"`
 		Fonts       []ImageEditorBrandFont      `json:"fonts"`
+		Logos       []ImageEditorBrandLogo      `json:"logos,omitempty" maxItems:"12"`
 	}
 }
 
@@ -687,6 +696,11 @@ func (h *ImageEditorHandler) updateBrandKit(ctx context.Context, input *UpdateIm
 			return nil, huma.Error400BadRequest("brand fonts must be WOFF2, TTF, or OTF files")
 		}
 	}
+	logos, err := h.validatedBrandLogos(ctx, input.Body.WorkspaceID, input.Body.Logos)
+	if err != nil {
+		return nil, err
+	}
+	logosJSON, _ := json.Marshal(logos)
 	colorsJSON, _ := json.Marshal(input.Body.Colors)
 	textStylesJSON, _ := json.Marshal(input.Body.TextStyles)
 	backgroundsJSON, _ := json.Marshal(input.Body.Backgrounds)
@@ -707,6 +721,7 @@ func (h *ImageEditorHandler) updateBrandKit(ctx context.Context, input *UpdateIm
 			ColorsJSON:      string(colorsJSON),
 			TextStylesJSON:  string(textStylesJSON),
 			BackgroundsJSON: string(backgroundsJSON),
+			LogosJSON:       string(logosJSON),
 			CreatedAt:       now,
 			UpdatedAt:       now,
 		}
@@ -718,6 +733,7 @@ func (h *ImageEditorHandler) updateBrandKit(ctx context.Context, input *UpdateIm
 		kit.ColorsJSON = string(colorsJSON)
 		kit.TextStylesJSON = string(textStylesJSON)
 		kit.BackgroundsJSON = string(backgroundsJSON)
+		kit.LogosJSON = string(logosJSON)
 		kit.UpdatedAt = now
 	}
 	incomingFontIDs := make(map[string]struct{}, len(input.Body.Fonts))
@@ -768,7 +784,7 @@ func (h *ImageEditorHandler) updateBrandKit(ctx context.Context, input *UpdateIm
 			}
 		} else {
 			if _, err := tx.NewUpdate().Model(&kit).
-				Column("name", "revision", "colors_json", "text_styles_json", "backgrounds_json", "updated_at").
+				Column("name", "revision", "colors_json", "text_styles_json", "backgrounds_json", "logos_json", "updated_at").
 				WherePK().
 				Exec(txCtx); err != nil {
 				return err
@@ -820,6 +836,7 @@ func (h *ImageEditorHandler) loadBrandKit(ctx context.Context, workspaceID strin
 		TextStyles:  []ImageEditorBrandTextStyle{},
 		Backgrounds: []string{},
 		Fonts:       []ImageEditorBrandFont{},
+		Logos:       []ImageEditorBrandLogo{},
 	}
 	presets, err := h.loadEffectPresets(ctx, workspaceID)
 	if err != nil {
@@ -842,6 +859,11 @@ func (h *ImageEditorHandler) loadBrandKit(ctx context.Context, workspaceID strin
 	_ = json.Unmarshal([]byte(kit.ColorsJSON), &response.Colors)
 	_ = json.Unmarshal([]byte(kit.TextStylesJSON), &response.TextStyles)
 	_ = json.Unmarshal([]byte(kit.BackgroundsJSON), &response.Backgrounds)
+	logos, err := h.availableBrandLogos(ctx, workspaceID, kit.LogosJSON)
+	if err != nil {
+		return response, err
+	}
+	response.Logos = logos
 	var fonts []models.BrandFont
 	if err := h.db.NewSelect().Model(&fonts).Where("brand_kit_id = ?", kit.ID).OrderExpr("family ASC, weight ASC").Scan(ctx); err != nil {
 		return response, huma.Error500InternalServerError("failed to load OpenPost Image Editor brand fonts")
@@ -1055,6 +1077,65 @@ func (h *ImageEditorHandler) workspaceMediaByID(ctx context.Context, workspaceID
 	}
 	for _, item := range media {
 		result[item.ID] = item
+	}
+	return result, nil
+}
+
+// validatedBrandLogos keeps each logo once and requires a still image from the workspace.
+func (h *ImageEditorHandler) validatedBrandLogos(ctx context.Context, workspaceID string, input []ImageEditorBrandLogo) ([]ImageEditorBrandLogo, error) {
+	logos := make([]ImageEditorBrandLogo, 0, len(input))
+	seen := make(map[string]struct{}, len(input))
+	mediaIDs := make([]string, 0, len(input))
+	for _, logo := range input {
+		if _, duplicate := seen[logo.MediaID]; duplicate || strings.TrimSpace(logo.MediaID) == "" {
+			continue
+		}
+		seen[logo.MediaID] = struct{}{}
+		id := strings.TrimSpace(logo.ID)
+		if id == "" {
+			id = uuid.NewString()
+		}
+		logos = append(logos, ImageEditorBrandLogo{ID: id, MediaID: logo.MediaID, Name: strings.TrimSpace(logo.Name)})
+		mediaIDs = append(mediaIDs, logo.MediaID)
+	}
+	mediaByID, err := h.workspaceMediaByID(ctx, workspaceID, mediaIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, logo := range logos {
+		if !strings.HasPrefix(strings.ToLower(mediaByID[logo.MediaID].MimeType), "image/") {
+			return nil, huma.Error400BadRequest("brand logos must be images")
+		}
+	}
+	return logos, nil
+}
+
+// availableBrandLogos drops logos whose media item no longer exists in the workspace.
+func (h *ImageEditorHandler) availableBrandLogos(ctx context.Context, workspaceID, logosJSON string) ([]ImageEditorBrandLogo, error) {
+	var stored []ImageEditorBrandLogo
+	_ = json.Unmarshal([]byte(logosJSON), &stored)
+	result := make([]ImageEditorBrandLogo, 0, len(stored))
+	if len(stored) == 0 {
+		return result, nil
+	}
+	ids := make([]string, 0, len(stored))
+	for _, logo := range stored {
+		ids = append(ids, logo.MediaID)
+	}
+	var existing []string
+	if err := h.db.NewSelect().Model((*models.MediaAttachment)(nil)).Column("id").
+		Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(ids)).
+		Scan(ctx, &existing); err != nil {
+		return result, huma.Error500InternalServerError("failed to load OpenPost Image Editor brand logos")
+	}
+	available := make(map[string]struct{}, len(existing))
+	for _, id := range existing {
+		available[id] = struct{}{}
+	}
+	for _, logo := range stored {
+		if _, ok := available[logo.MediaID]; ok {
+			result = append(result, logo)
+		}
 	}
 	return result, nil
 }

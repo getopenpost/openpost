@@ -9742,6 +9742,12 @@
 					"id": {
 						"type": "string"
 					},
+					"logos": {
+						"items": {
+							"$ref": "#/components/schemas/ImageEditorBrandLogo"
+						},
+						"type": ["array", "null"]
+					},
 					"name": {
 						"type": "string"
 					},
@@ -9772,8 +9778,26 @@
 					"colors",
 					"text_styles",
 					"backgrounds",
-					"fonts"
+					"fonts",
+					"logos"
 				],
+				"type": "object"
+			},
+			"ImageEditorBrandLogo": {
+				"additionalProperties": false,
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"media_id": {
+						"type": "string"
+					},
+					"name": {
+						"maxLength": 120,
+						"type": "string"
+					}
+				},
+				"required": ["id", "media_id", "name"],
 				"type": "object"
 			},
 			"ImageEditorBrandTextStyle": {
@@ -25341,6 +25365,13 @@
 						"items": {
 							"$ref": "#/components/schemas/ImageEditorBrandFont"
 						},
+						"type": ["array", "null"]
+					},
+					"logos": {
+						"items": {
+							"$ref": "#/components/schemas/ImageEditorBrandLogo"
+						},
+						"maxItems": 12,
 						"type": ["array", "null"]
 					},
 					"name": {

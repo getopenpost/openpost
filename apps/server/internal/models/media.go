@@ -243,6 +243,7 @@ type BrandKit struct {
 	ColorsJSON      string    `bun:"colors_json,notnull,default:'[]'" json:"colors_json"`
 	TextStylesJSON  string    `bun:"text_styles_json,notnull,default:'{}'" json:"text_styles_json"`
 	BackgroundsJSON string    `bun:"backgrounds_json,notnull,default:'[]'" json:"backgrounds_json"`
+	LogosJSON       string    `bun:"logos_json,notnull,default:'[]'" json:"logos_json"`
 	CreatedAt       time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 	UpdatedAt       time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }

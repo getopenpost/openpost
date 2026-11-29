@@ -93,7 +93,8 @@ function imageEditorBrandKit(data: ApiImageEditorBrandKit): ImageEditorBrandKit 
 		text_styles: data.text_styles ?? [],
 		backgrounds: data.backgrounds ?? [],
 		effect_presets: data.effect_presets ?? [],
-		fonts: (data.fonts ?? []).map((font) => ({ ...font, id: font.id ?? font.media_id }))
+		fonts: (data.fonts ?? []).map((font) => ({ ...font, id: font.id ?? font.media_id })),
+		logos: data.logos ?? []
 	};
 }
 
@@ -410,7 +411,7 @@ export async function instantiateImageEditorTemplate(
 export async function saveImageEditorBrandKit(
 	kit: Pick<
 		ImageEditorBrandKit,
-		'workspace_id' | 'name' | 'colors' | 'text_styles' | 'backgrounds' | 'fonts'
+		'workspace_id' | 'name' | 'colors' | 'text_styles' | 'backgrounds' | 'fonts' | 'logos'
 	>
 ): Promise<ImageEditorBrandKit> {
 	const session = captureQueryMutationSession();
@@ -427,7 +428,9 @@ export async function saveImageEditorBrandKit(
 				weight: font.weight,
 				style: font.style,
 				license_acknowledged: true
-			}))
+			})),
+			// Omitted when empty so a kit without logos still saves on servers that predate them.
+			...(kit.logos.length > 0 ? { logos: kit.logos } : {})
 		}
 	});
 	settleImageEditorMutation(session, response);

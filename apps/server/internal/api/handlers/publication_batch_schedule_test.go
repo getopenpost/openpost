@@ -16,7 +16,6 @@ import (
 func TestBatchScheduleKeepsSeriesApartAndCommitsOnlyCurrentItems(t *testing.T) {
 	t.Parallel()
 	srv := newMCPTestServer(t)
-	createIdempotencyRecordTable(t, srv.db)
 	h := srv.handler.publicationHandler()
 	h.auth = testAuthenticator{}
 	server := echo.New()

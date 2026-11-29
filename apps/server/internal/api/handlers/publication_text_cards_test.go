@@ -69,7 +69,7 @@ func TestTextCardCarouselKeepsAttachmentOrderAndExplicitOverrides(t *testing.T) 
 	_, err := srv.db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("platform = 'pixelfed'").Where("id = 'account-1'").Exec(ctx)
 	require.NoError(t, err)
 	for _, id := range []string{"photo-b", "photo-a"} {
-		_, err = srv.db.NewInsert().Model(&models.MediaAttachment{ID: id, WorkspaceID: "ws-1", MimeType: "image/jpeg", Width: 1080, Height: 1350, FilePath: id + ".jpg", StorageType: "local", AnalysisStatus: "ready", ProcessingStatus: "ready"}).Exec(ctx)
+		_, err = srv.db.NewInsert().Model(&models.MediaAttachment{ID: id, WorkspaceID: "ws-1", FileHash: id, MimeType: "image/jpeg", Width: 1080, Height: 1350, FilePath: id + ".jpg", StorageType: "local", AnalysisStatus: "ready", ProcessingStatus: "ready"}).Exec(ctx)
 		require.NoError(t, err)
 	}
 	app := srv.handler.publicationHandler().publicationApplication()

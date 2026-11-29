@@ -210,9 +210,6 @@ func (h *PublicationHandler) recordScheduledPublicationUsageWithDB(ctx context.C
 		return scheduledPublicationQuotaError(decision)
 	}
 	if err != nil {
-		if decision.Unlimited && strings.Contains(err.Error(), "no such table: usage_counters") {
-			return nil
-		}
 		return publicationservice.NewError(publicationservice.ErrorTemporaryUnavailable, errors.New("failed to record scheduled publication usage"))
 	}
 	return nil

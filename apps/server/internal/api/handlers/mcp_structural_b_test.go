@@ -12,7 +12,7 @@ import (
 func mcpSeedMedia(t *testing.T, srv *mcpTestServer, id string, createdAt time.Time) {
 	t.Helper()
 	_, err := srv.db.NewInsert().Model(&models.MediaAttachment{
-		ID: id, WorkspaceID: "ws-1", FilePath: id + ".jpg",
+		ID: id, WorkspaceID: "ws-1", FilePath: id + ".jpg", FileHash: id,
 		MimeType: "image/jpeg", Size: 12, OriginalFilename: id + ".jpg",
 		CreatedAt: createdAt,
 	}).Exec(t.Context())
@@ -83,7 +83,7 @@ func TestMCPGetPostMetricsReadsStoredSnapshots(t *testing.T) {
 	require.NoError(t, err)
 	_, err = srv.db.NewInsert().Model(&models.Rendition{
 		ID: "rendition-metrics-2", PublicationID: "publication-metrics",
-		SocialAccountID: "account-1", TargetKey: "x:openpost", Platform: "x",
+		SocialAccountID: "account-1", TargetKey: "x:openpost:reply", Platform: "x",
 		Profile: models.ContentProfileShortText, Body: "Metrics",
 		SettingsJSON: "{}", Status: models.RenditionStatusPublished, ExternalID: "external-2",
 	}).Exec(ctx)

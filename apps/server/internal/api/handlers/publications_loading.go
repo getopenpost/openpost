@@ -47,9 +47,6 @@ func (h *PublicationHandler) loadCanonicalSegmentInputsWithDB(
 		Where("publication_id = ?", publicationID).
 		Order("position ASC").
 		Scan(ctx); err != nil {
-		if isMissingPublicationSegmentTable(err) {
-			return nil, nil, nil
-		}
 		return nil, nil, huma.Error500InternalServerError("failed to load publication segments")
 	}
 	inputs := make([]PublicationSegmentInput, 0, len(segments))
@@ -110,28 +107,6 @@ func (h *PublicationHandler) loadRenditionSegmentResponsesWithDB(
 		Where("rendition_id = ?", rendition.ID).
 		Order("position ASC").
 		Scan(ctx); err != nil {
-		if isMissingPublicationSegmentTable(err) {
-			return []RenditionSegmentResponse{{
-				ID:                   "legacy:" + rendition.ID,
-				PublicationSegmentID: "legacy:" + rendition.PublicationID,
-				Position:             0,
-				Body:                 rendition.Body,
-				Title:                rendition.Title,
-				Description:          rendition.Description,
-				MediaInherited:       true,
-				Settings:             map[string]interface{}{},
-				Status:               rendition.Status,
-				ExternalID:           rendition.ExternalID,
-				ExternalURL:          rendition.ExternalURL,
-				ErrorMessage:         rendition.ErrorMessage,
-				ErrorKind:            rendition.ErrorKind,
-				ErrorCode:            rendition.ErrorCode,
-				ErrorHTTPStatus:      rendition.ErrorHTTPStatus,
-				ErrorRetryable:       rendition.ErrorRetryable,
-				ErrorRetryAt:         formatOptionalTime(rendition.ErrorRetryAt),
-				ErrorAction:          rendition.ErrorAction,
-			}}, nil
-		}
 		return nil, huma.Error500InternalServerError("failed to load rendition segments")
 	}
 	if len(segments) == 0 {
@@ -442,9 +417,6 @@ func (h *PublicationHandler) loadRenditionMediaWithDB(ctx context.Context, db bu
 		Where("rm.rendition_id IN (?)", bun.List(ids)).
 		Order("rm.rendition_id ASC", "rm.display_order ASC").
 		Scan(ctx, &rows); err != nil {
-		if isMissingPublicationSegmentTable(err) {
-			return out, publicationMedia, nil
-		}
 		return nil, nil, huma.Error500InternalServerError("failed to load rendition media")
 	}
 	seenPublicationMedia := map[string]struct{}{}

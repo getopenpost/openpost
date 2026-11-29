@@ -198,7 +198,6 @@ func newPublicationBuildTestServer(t *testing.T) *publicationBuildTestServer {
 	)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	db.SetMaxOpenConns(1)
-	createPublicationBuildVoiceTables(t, db)
 	_, err := db.NewCreateIndex().
 		Index("publication_builds_handler_idempotency_idx").
 		Table("publication_builds").
@@ -290,48 +289,6 @@ func newPublicationBuildTestServer(t *testing.T) *publicationBuildTestServer {
 	handler.now = func() time.Time { return now }
 	handler.RegisterRoutes(api)
 	return &publicationBuildTestServer{echo: e, db: db, handler: handler}
-}
-
-func createPublicationBuildVoiceTables(t *testing.T, db *bun.DB) {
-	t.Helper()
-	for _, statement := range []string{
-		`CREATE UNIQUE INDEX IF NOT EXISTS social_accounts_publication_build_owner_idx ON social_accounts (id, workspace_id)`,
-		`CREATE TABLE IF NOT EXISTS voice_profiles (
-			id TEXT PRIMARY KEY,
-			workspace_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			normalized_name TEXT NOT NULL,
-			is_default BOOLEAN NOT NULL DEFAULT false,
-			revision INTEGER NOT NULL DEFAULT 1,
-			schema_version INTEGER NOT NULL DEFAULT 1,
-			definition_json TEXT NOT NULL DEFAULT '{}',
-			created_by_id TEXT NOT NULL DEFAULT '',
-			created_at TIMESTAMP NOT NULL DEFAULT current_timestamp,
-			updated_at TIMESTAMP NOT NULL DEFAULT current_timestamp,
-			UNIQUE (id, workspace_id),
-			UNIQUE (workspace_id, normalized_name)
-		)`,
-		`CREATE UNIQUE INDEX IF NOT EXISTS publication_build_voice_default_idx ON voice_profiles (workspace_id) WHERE is_default = true`,
-		`CREATE TABLE IF NOT EXISTS voice_profile_account_assignments (
-			social_account_id TEXT PRIMARY KEY,
-			workspace_id TEXT NOT NULL,
-			voice_profile_id TEXT NOT NULL,
-			created_at TIMESTAMP NOT NULL DEFAULT current_timestamp,
-			updated_at TIMESTAMP NOT NULL DEFAULT current_timestamp
-		)`,
-		`CREATE TABLE publication_build_assets (
-			build_id TEXT NOT NULL,
-			media_id TEXT NOT NULL,
-			display_order INTEGER NOT NULL DEFAULT 0,
-			role TEXT NOT NULL DEFAULT 'context',
-			may_publish BOOLEAN NOT NULL DEFAULT false,
-			created_at TIMESTAMP NOT NULL DEFAULT current_timestamp,
-			PRIMARY KEY (build_id, media_id)
-		)`,
-	} {
-		_, err := db.ExecContext(t.Context(), statement)
-		require.NoError(t, err)
-	}
 }
 
 func publicationBuildRequest(overrides map[string]any) map[string]any {

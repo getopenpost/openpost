@@ -175,9 +175,6 @@ func EnqueueEvent(ctx context.Context, db bun.IDB, event models.PublicationLifec
 		Where("external_webhook_subscription.workspace_id = ?", event.WorkspaceID).
 		Where("external_webhook_subscription.revoked_at IS NULL").
 		Scan(ctx); err != nil {
-		if missingTable(err) {
-			return nil
-		}
 		return err
 	}
 	metadata := json.RawMessage(event.MetadataJSON)
@@ -225,11 +222,6 @@ func EnqueueEvent(ctx context.Context, db bun.IDB, event models.PublicationLifec
 		}
 	}
 	return nil
-}
-
-func missingTable(err error) bool {
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table") || strings.Contains(message, "does not exist")
 }
 
 func (s *Service) HandleJob(ctx context.Context, payload string) error {

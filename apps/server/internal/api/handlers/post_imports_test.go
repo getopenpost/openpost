@@ -2,13 +2,9 @@ package handlers
 
 import (
 	"bytes"
-	"context"
-	"database/sql"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 	"time"
 
@@ -19,8 +15,6 @@ import (
 	"github.com/openpost/backend/internal/services/postimport"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/pgdialect"
-	"github.com/uptrace/bun/driver/pgdriver"
 )
 
 func TestPostImportsCanBeEnabledReadAndDisabledWithinWorkspace(t *testing.T) {
@@ -33,26 +27,7 @@ func TestPostImportsCanBeEnabledReadAndDisabledWithinWorkspace(t *testing.T) {
 		testPostImportsLifecycle(t, createHandlerTestDB(t, modelsToCreate...))
 	})
 	t.Run("postgres", func(t *testing.T) {
-		dsn := os.Getenv("OPENPOST_TEST_POSTGRES_URL")
-		if dsn == "" {
-			t.Skip("OPENPOST_TEST_POSTGRES_URL is not configured")
-		}
-		db := bun.NewDB(sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(dsn))), pgdialect.New())
-		db.SetMaxOpenConns(1)
-		t.Cleanup(func() { require.NoError(t, db.Close()) })
-		schema := fmt.Sprintf("post_imports_%d", time.Now().UnixNano())
-		_, err := db.ExecContext(t.Context(), `CREATE SCHEMA "`+schema+`"`)
-		require.NoError(t, err)
-		t.Cleanup(func() {
-			_, err := db.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS "`+schema+`" CASCADE`)
-			require.NoError(t, err)
-		})
-		_, err = db.ExecContext(t.Context(), `SET search_path TO "`+schema+`"`)
-		require.NoError(t, err)
-		for _, model := range modelsToCreate {
-			_, err = db.NewCreateTable().Model(model).Exec(t.Context())
-			require.NoError(t, err)
-		}
+		db := createHandlerPostgresTestDB(t, modelsToCreate...)
 		testPostImportsLifecycle(t, db)
 	})
 }

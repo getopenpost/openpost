@@ -15,8 +15,6 @@ func TestPostingScheduleBatchDeleteIsAtomicAndWorkspaceScoped(t *testing.T) {
 	t.Parallel()
 	srv := newWorkspaceTestServer(t, entitlements.NewSelfHostedService())
 	seedWorkspaceUserAndMember(t, srv.db, "user-1", "user@example.com", models.WorkspaceRoleAdmin)
-	_, err := srv.db.NewCreateTable().Model((*models.PostingSchedule)(nil)).Exec(t.Context())
-	require.NoError(t, err)
 	handler := NewPostingScheduleHandler(srv.db, testAuthenticator{})
 	handler.DeleteSchedule(srv.api)
 	handler.BatchDeleteSchedules(srv.api)
@@ -24,11 +22,11 @@ func TestPostingScheduleBatchDeleteIsAtomicAndWorkspaceScoped(t *testing.T) {
 	for day := range 7 {
 		id := fmt.Sprintf("slot-%d", day)
 		ids = append(ids, id)
-		_, err = srv.db.NewInsert().Model(&models.PostingSchedule{ID: id, WorkspaceID: "ws-1", UTCHour: 9, DayOfWeek: day, IsActive: true}).Exec(t.Context())
+		_, err := srv.db.NewInsert().Model(&models.PostingSchedule{ID: id, WorkspaceID: "ws-1", UTCHour: 9, DayOfWeek: day, IsActive: true}).Exec(t.Context())
 		require.NoError(t, err)
 	}
 	body := map[string]any{"workspace_id": "ws-1", "ids": ids}
-	_, err = srv.db.NewInsert().Model(&models.PostingSchedule{ID: "other-time", WorkspaceID: "ws-1", UTCHour: 18, DayOfWeek: 0, IsActive: true}).Exec(t.Context())
+	_, err := srv.db.NewInsert().Model(&models.PostingSchedule{ID: "other-time", WorkspaceID: "ws-1", UTCHour: 18, DayOfWeek: 0, IsActive: true}).Exec(t.Context())
 	require.NoError(t, err)
 	_, err = srv.db.NewInsert().Model(&models.Workspace{ID: "ws-2", OrganizationID: "org-1", Name: "Other"}).Exec(t.Context())
 	require.NoError(t, err)

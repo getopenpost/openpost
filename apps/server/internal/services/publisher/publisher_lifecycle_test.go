@@ -2,9 +2,7 @@ package publisher
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
-	"fmt"
 	"testing"
 	"time"
 
@@ -19,10 +17,9 @@ import (
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/services/transactionalmail"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func TestHandlePublishPublicationJobRecordsAmbiguousFailureWithoutRetry(t *testing.T) {
@@ -133,50 +130,7 @@ type publisherLifecycleTestServer struct {
 func newPublisherLifecycleTestServer(t *testing.T, adapter *fakePublisherAdapter) *publisherLifecycleTestServer {
 	t.Helper()
 
-	sqldb, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString()))
-	require.NoError(t, err)
-	sqldb.SetMaxOpenConns(1)
-
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	for _, model := range []interface{}{
-		(*models.Workspace)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Publication)(nil),
-		(*models.Rendition)(nil),
-		(*models.PublicationSegment)(nil),
-		(*models.RenditionSegment)(nil),
-		(*models.RenditionSegmentMedia)(nil),
-		(*models.RenditionMedia)(nil),
-		(*models.MediaAttachment)(nil),
-		(*models.PublicationLifecycleEvent)(nil),
-		(*models.PublicationAuthorization)(nil),
-		(*models.ProviderApprovalReview)(nil),
-		(*models.ProviderCertificationRun)(nil),
-		(*models.ProviderCertificationCheck)(nil),
-		(*models.ProviderRuntimeControlEvent)(nil),
-		(*models.ProviderWriteAttempt)(nil),
-		(*models.UsageCounter)(nil),
-		(*models.Job)(nil),
-		(*models.OAuthGrant)(nil),
-		(*models.ProviderInstallation)(nil),
-		(*models.ProviderAccountBinding)(nil),
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.WorkspaceActivation)(nil),
-		(*models.UserNotification)(nil),
-		(*models.UserNotificationPreference)(nil),
-		(*models.UserWorkspaceQueueReminder)(nil),
-		(*models.UserNotificationDigestItem)(nil),
-		(*models.UserNotificationMute)(nil),
-		(*models.APIToken)(nil),
-	} {
-		_, err = db.NewCreateTable().Model(model).IfNotExists().Exec(context.Background())
-		require.NoError(t, err)
-	}
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
+	db := testdb.NewSQLiteNoFK(t)
 
 	encryptor := crypto.NewTokenEncryptor("test-secret-key")
 	encAccess, err := encryptor.Encrypt("access-token")
@@ -326,10 +280,8 @@ func requireLifecycleTypes(t *testing.T, events []models.PublicationLifecycleEve
 func TestConfirmedPublicationSurvivesQuotaSettlementFailure(t *testing.T) {
 	adapter := &fakePublisherAdapter{externalID: "confirmed-remote-post"}
 	srv := newPublisherLifecycleTestServer(t, adapter)
-	_, err := srv.db.NewCreateTable().Model((*models.MonthlyUsageReservation)(nil)).Exec(t.Context())
-	require.NoError(t, err)
 	srv.service.SetEntitlement(entitlements.NewStaticService(entitlements.PlanSnapshot{PlanID: "limited", Limits: map[entitlements.LimitKey]int64{entitlements.LimitPublishedPostsMonthly: 1}}))
-	_, err = srv.db.ExecContext(t.Context(), `CREATE TRIGGER reject_usage_settlement BEFORE UPDATE OF state ON monthly_usage_reservations WHEN NEW.state = 'committed' BEGIN SELECT RAISE(FAIL, 'usage settlement unavailable'); END`)
+	_, err := srv.db.ExecContext(t.Context(), `CREATE TRIGGER reject_usage_settlement BEFORE UPDATE OF state ON monthly_usage_reservations WHEN NEW.state = 'committed' BEGIN SELECT RAISE(FAIL, 'usage settlement unavailable'); END`)
 	require.NoError(t, err)
 	require.NoError(t, srv.publishPublication(t))
 	var publication models.Publication
@@ -343,4 +295,17 @@ func TestConfirmedPublicationSurvivesQuotaSettlementFailure(t *testing.T) {
 	var receipt models.MonthlyUsageReservation
 	require.NoError(t, srv.db.NewSelect().Model(&receipt).Scan(t.Context()))
 	require.Equal(t, "held", receipt.State, "failed accounting must retain conservative quota exposure")
+}
+
+func TestPublicationSegmentLoadFailureDoesNotFallBackToSingleBodyPublish(t *testing.T) {
+	adapter := &fakePublisherAdapter{externalID: "unexpected-post"}
+	srv := newPublisherLifecycleTestServer(t, adapter)
+	ctx, payload := srv.authorizedPublicationJob(t)
+	_, err := srv.db.ExecContext(ctx, "ALTER TABLE rendition_segments RENAME TO rendition_segments_unavailable")
+	require.NoError(t, err)
+
+	err = srv.service.HandlePublishPublicationJob(ctx, payload)
+
+	require.ErrorContains(t, err, "rendition_segments")
+	require.Zero(t, adapter.publishCalls, "a failed thread read must not publish the flattened body")
 }

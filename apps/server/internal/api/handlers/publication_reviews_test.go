@@ -27,10 +27,8 @@ func TestClientApprovalRejectsChangedInheritedMediaText(t *testing.T) {
 	srv := newMCPTestServer(t)
 	ctx := t.Context()
 	h := srv.handler.publicationHandler()
-	_, err := srv.db.NewCreateTable().Model((*models.PublicationReview)(nil)).Exec(ctx)
-	require.NoError(t, err)
 	media := models.MediaAttachment{ID: "review-media", WorkspaceID: "ws-1", FilePath: "review.jpg", MimeType: "image/jpeg", Size: 100, Width: 640, Height: 480, AltText: "The approved screenshot", ProcessingStatus: "ready"}
-	_, err = srv.db.NewInsert().Model(&media).Exec(ctx)
+	_, err := srv.db.NewInsert().Model(&media).Exec(ctx)
 	require.NoError(t, err)
 	at := time.Now().UTC().Add(time.Hour)
 	post, err := h.publicationApplication().Create(ctx, "user-1", CreatePublicationBody{WorkspaceID: "ws-1", SourceText: "A screenshot of the release", SocialAccountIDs: []string{"account-1"}, Media: []PublicationMediaInput{{MediaID: media.ID, Role: "attachment"}}, ScheduledAt: &at})
@@ -62,8 +60,6 @@ func TestWorkspaceClientReviewRequirementBlocksUnsubmittedPosts(t *testing.T) {
 	t.Setenv("OPENPOST_CLIENT_REVIEWS_ENABLED", "true")
 	srv := newMCPTestServer(t)
 	ctx := t.Context()
-	_, err := srv.db.NewCreateTable().Model((*models.PublicationReview)(nil)).Exec(ctx)
-	require.NoError(t, err)
 	h := srv.handler.publicationHandler()
 	h.auth = testAuthenticator{}
 	apiServer := echo.New()

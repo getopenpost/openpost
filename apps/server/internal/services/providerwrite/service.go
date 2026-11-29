@@ -702,11 +702,6 @@ func (s *Service) syncDeliveryTx(
 		query = query.Set("last_reconciled_at = EXCLUDED.last_reconciled_at")
 	}
 	_, err := query.Exec(ctx)
-	if err != nil && missingProviderDeliveryTable(err) {
-		// Narrow unit fixtures created before migration 089 may intentionally omit
-		// the projection. Production databases fail startup if the migration fails.
-		return nil
-	}
 	return err
 }
 
@@ -755,15 +750,6 @@ func deliveryTerminalReason(attempt models.ProviderWriteAttempt) string {
 		return attempt.SafeErrorClass
 	}
 	return attempt.SafeErrorClass + ":" + attempt.SafeErrorCode
-}
-
-func missingProviderDeliveryTable(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table: provider_deliveries") ||
-		(strings.Contains(message, "provider_deliveries") && strings.Contains(message, "does not exist"))
 }
 
 // MarkStaleJobAttempts converts every sending attempt owned by a stale worker

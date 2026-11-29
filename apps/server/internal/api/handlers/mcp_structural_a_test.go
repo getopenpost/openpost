@@ -48,7 +48,6 @@ func TestMCPCreatePostIdempotencyReplays(t *testing.T) {
 	t.Parallel()
 
 	srv := newMCPTestServer(t)
-	createIdempotencyRecordTable(t, srv.db)
 	ctx := t.Context()
 
 	call := func(id, key, sourceText string) map[string]any {

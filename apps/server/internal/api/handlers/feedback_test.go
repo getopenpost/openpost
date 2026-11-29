@@ -25,17 +25,7 @@ func (feedbackTestDestination) Deliver(context.Context, feedback.Report) error {
 func TestFeedbackHandlerQueuesOptionalReportAndRateLimits(t *testing.T) {
 	t.Parallel()
 	db := createHandlerTestDB(t, (*models.Job)(nil), (*models.User)(nil))
-	_, err := db.ExecContext(context.Background(), `
-		CREATE TABLE feedback_rate_limit_windows (
-			user_id TEXT NOT NULL,
-			window_start TIMESTAMP NOT NULL,
-			request_count INTEGER NOT NULL DEFAULT 0 CHECK (request_count >= 0),
-			PRIMARY KEY (user_id, window_start),
-			FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-		)
-	`)
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.User{
+	_, err := db.NewInsert().Model(&models.User{
 		ID: "user-1", Email: "user@example.com", PasswordHash: "test",
 	}).Exec(context.Background())
 	require.NoError(t, err)

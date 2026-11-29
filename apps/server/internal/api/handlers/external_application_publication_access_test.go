@@ -44,7 +44,6 @@ func TestExternalApplicationPublicationWritersRequireStoredAccountGrants(t *test
 			t.Run(tc.name+"/"+key, func(t *testing.T) {
 				db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.Publication)(nil), (*models.ExternalAppAccountGrant)(nil), (*models.ExternalAppInstallation)(nil), (*models.ExternalAppWorkspaceGrant)(nil), (*models.Job)(nil))
 				t.Cleanup(func() { require.NoError(t, db.Close()) })
-				createIdempotencyRecordTable(t, db)
 				_, err := db.NewInsert().Model(&models.ExternalAppInstallation{ID: "installation-1", SponsorUserID: "user-1"}).Exec(t.Context())
 				require.NoError(t, err)
 				_, err = db.NewInsert().Model(&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "workspace-1"}).Exec(t.Context())

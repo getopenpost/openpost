@@ -36,9 +36,9 @@ func testCloudVideoProjectSummaries(t *testing.T, server *videoProjectTestServer
 	document := `{"schemaFamily":"quick-cut","timeline":{"content":"` + strings.Repeat("large authored content ", 50_000) + `"}}`
 	projects := []models.VideoProject{
 		{ID: "quick", WorkspaceID: "ws-1", Name: "Quick Cut", HeadRevision: 7, DocumentJSON: document, UpdatedAt: now, SyncStatus: models.VideoProjectSyncNeedsAttention, AttentionReason: "Missing media", PreviewObjectKey: "preview/quick", CreatedByUserID: "user-editor", UpdatedByUserID: "user-editor"},
-		{ID: "old", WorkspaceID: "ws-1", Name: "Legacy", DocumentJSON: `{"timeline":{}}`, UpdatedAt: now.Add(-time.Hour)},
-		{ID: "trash", WorkspaceID: "ws-1", Name: "Deleted", DocumentJSON: `{"schemaFamily":"openpost"}`, UpdatedAt: now.Add(time.Hour), TrashedAt: now, RetentionExpiresAt: now.Add(24 * time.Hour)},
-		{ID: "other", WorkspaceID: "ws-2", Name: "Private", DocumentJSON: `{"schemaFamily":"quick-cut"}`, UpdatedAt: now},
+		{ID: "old", WorkspaceID: "ws-1", Name: "Legacy", DocumentJSON: `{"timeline":{}}`, UpdatedAt: now.Add(-time.Hour), CreatedByUserID: "user-editor", UpdatedByUserID: "user-editor"},
+		{ID: "trash", WorkspaceID: "ws-1", Name: "Deleted", DocumentJSON: `{"schemaFamily":"openpost"}`, UpdatedAt: now.Add(time.Hour), TrashedAt: now, RetentionExpiresAt: now.Add(24 * time.Hour), CreatedByUserID: "user-editor", UpdatedByUserID: "user-editor"},
+		{ID: "other", WorkspaceID: "ws-2", Name: "Private", DocumentJSON: `{"schemaFamily":"quick-cut"}`, UpdatedAt: now, CreatedByUserID: "user-editor", UpdatedByUserID: "user-editor"},
 	}
 	_, err := server.db.NewInsert().Model(&projects).Exec(t.Context())
 	require.NoError(t, err)

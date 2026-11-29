@@ -529,7 +529,7 @@ func (s *Service) publishRendition(
 		Order("position ASC").
 		Scan(ctx); err == nil && len(segments) > 0 {
 		return s.publishRenditionSegments(ctx, publication, rendition, segments, authorization, readinessIntent)
-	} else if err != nil && !isMissingNormalizedSegmentTable(err) {
+	} else if err != nil {
 		return fmt.Errorf("loading rendition segments: %w", err)
 	}
 
@@ -1253,12 +1253,6 @@ func publisherExternalURL(externalID string) string {
 		return externalID
 	}
 	return ""
-}
-
-func isMissingNormalizedSegmentTable(err error) bool {
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table") ||
-		(strings.Contains(message, "relation") && strings.Contains(message, "does not exist"))
 }
 
 func (s *Service) publishRenditionReply(

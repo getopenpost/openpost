@@ -282,6 +282,7 @@ func TestCreateWorkspaceReusesOwnersActiveSubscribedOrganization(t *testing.T) {
 	require.NoError(t, err)
 	_, err = srv.db.NewInsert().Model(&models.BillingSubscription{
 		OrganizationID:         "org-agency",
+		Provider:               models.BillingProviderPaddle,
 		ProviderCustomerID:     "customer-1",
 		ProviderSubscriptionID: "subscription-1",
 		Status:                 "active",

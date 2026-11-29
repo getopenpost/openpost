@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/stretchr/testify/require"
 )
@@ -72,14 +73,14 @@ func TestRetryPublicationRenditionPreservesAcceptedWriteIdentityUntilExactTarget
 			_, err = db.NewInsert().Model(publication).Exec(ctx)
 			require.NoError(t, err)
 			_, err = db.NewInsert().Model(&models.Rendition{
-				ID: "rendition-1", PublicationID: publication.ID, SocialAccountID: "account-1",
+				ID: "rendition-1", PublicationID: publication.ID, SocialAccountID: "account-1", TargetKey: "x",
 				Platform: "x", Profile: models.ContentProfileThread, Body: "Retry",
 				Status: models.RenditionStatusFailed, ErrorKind: "network", ErrorRetryable: true,
 				SettingsJSON: "{}", CreatedAt: now, UpdatedAt: now,
 			}).Exec(ctx)
 			require.NoError(t, err)
 			if testCase.acceptedSubject != "rendition-1" {
-				_, err = db.NewInsert().Model(&[]models.RenditionSegment{
+				for _, segment := range []models.RenditionSegment{
 					{
 						ID: "segment-1", RenditionID: "rendition-1", PublicationSegmentID: "source-1",
 						Position: 0, Body: "First", Status: testCase.firstStatus,
@@ -90,8 +91,10 @@ func TestRetryPublicationRenditionPreservesAcceptedWriteIdentityUntilExactTarget
 						Position: 1, Body: "Second", Status: testCase.secondStatus,
 						SettingsJSON: "{}", CreatedAt: now, UpdatedAt: now,
 					},
-				}).Exec(ctx)
-				require.NoError(t, err)
+				} {
+					_, err = db.NewInsert().Model(&segment).Exec(ctx)
+					require.NoError(t, err)
+				}
 			}
 			_, err = db.NewInsert().Model(&models.ProviderWriteAttempt{
 				ID: "attempt-accepted", OperationID: "authorization:receipt-old:" + testCase.acceptedSubject + ":publish",
@@ -101,6 +104,14 @@ func TestRetryPublicationRenditionPreservesAcceptedWriteIdentityUntilExactTarget
 				PayloadFingerprint: "sha256:accepted", Status: providerwrite.StatusAccepted,
 				SubmissionState: "accepted", RetrySafety: "never", ExternalID: "external-old",
 				CreatedAt: now, UpdatedAt: now,
+			}).Exec(ctx)
+			require.NoError(t, err)
+			// The delivery projection records the destination's last safe-to-retry rejection.
+			_, err = db.NewInsert().Model(&models.ProviderDelivery{
+				ID: "delivery-1", WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID,
+				RenditionID: "rendition-1", SocialAccountID: "account-1", TargetKey: "x", Provider: "x",
+				State: providerwrite.DeliveryRejected, RetrySafety: string(platform.PublishRetrySafe),
+				CurrentAttemptID: "attempt-accepted", CurrentAttemptNumber: 1, CurrentAttemptCreatedAt: now,
 			}).Exec(ctx)
 			require.NoError(t, err)
 

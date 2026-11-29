@@ -172,7 +172,7 @@ func renditionFingerprintParts(
 		Where("rendition_id = ?", rendition.ID).
 		Order("position ASC", "id ASC").
 		Scan(ctx)
-	if err != nil && !missingTable(err) {
+	if err != nil {
 		return content, settings, media, fmt.Errorf("load authorization segments: %w", err)
 	}
 	if len(segments) == 0 {
@@ -383,12 +383,6 @@ func ensureJSONEOF(decoder *json.Decoder) error {
 		return fmt.Errorf("multiple JSON values")
 	}
 	return err
-}
-
-func missingTable(err error) bool {
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table") ||
-		(strings.Contains(message, "relation") && strings.Contains(message, "does not exist"))
 }
 
 func sortReceipts(receipts []models.PublicationAuthorization) {

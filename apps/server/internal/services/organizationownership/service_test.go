@@ -2,19 +2,16 @@ package organizationownership
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 type ownershipTestReauth struct {
@@ -40,18 +37,10 @@ func (r *ownershipTestReauth) ConsumeReauthGrant(_ context.Context, raw, userID,
 
 func newOwnershipTestService(t *testing.T) (*Service, *bun.DB) {
 	t.Helper()
-	sqlDB, err := sql.Open(sqliteshim.ShimName, "file:"+uuid.NewString()+"?mode=memory&cache=shared")
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(8)
-	db := bun.NewDB(sqlDB, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	for _, model := range []any{(*models.User)(nil), (*models.Organization)(nil), (*models.OrganizationMember)(nil), (*models.Workspace)(nil), (*models.OrganizationOwnershipTransfer)(nil), (*models.OrganizationOwnershipAuditEvent)(nil), (*models.BillingSubscription)(nil), (*models.UserNotificationPreference)(nil), (*models.UserNotification)(nil), (*models.Job)(nil)} {
-		_, err := db.NewCreateTable().Model(model).Exec(t.Context())
-		require.NoError(t, err)
-	}
+	db := testdb.NewSQLite(t)
 	now := time.Date(2026, 8, 14, 18, 0, 0, 0, time.UTC)
 	users := []models.User{{ID: "owner", Email: "owner@example.com"}, {ID: "nominee", Email: "nominee@example.com"}, {ID: "outsider", Email: "outsider@example.com"}}
-	_, err = db.NewInsert().Model(&users).Exec(t.Context())
+	_, err := db.NewInsert().Model(&users).Exec(t.Context())
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Organization{ID: "org", Name: "Acme", CreatedByID: "owner", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)

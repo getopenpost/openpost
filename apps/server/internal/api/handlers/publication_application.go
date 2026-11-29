@@ -961,14 +961,8 @@ func loadSafeRetryDelivery(ctx context.Context, db bun.IDB, rendition models.Ren
 		}
 		return &delivery, nil
 	}
-	if isMissingProviderDeliveryTable(err) && rendition.ErrorRetryable {
-		return nil, nil
-	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errors.New("this destination has no confirmed safe delivery outcome to retry"))
-	}
-	if isMissingProviderDeliveryTable(err) {
-		return nil, publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errors.New("this failure requires the recommended account or content action"))
 	}
 	return nil, publicationservice.NewError(publicationservice.ErrorTemporaryUnavailable, errors.New("failed to load destination delivery outcome"))
 }
@@ -979,15 +973,6 @@ func sameSafeRetryDelivery(ctx context.Context, db bun.IDB, rendition models.Ren
 		Where("target_key = ?", rendition.TargetKey).Scan(ctx)
 	return err == nil && current.CurrentAttemptID == expected.CurrentAttemptID &&
 		providerwrite.DeliveryRecoveryAction(current) == providerwrite.RecoveryRetry
-}
-
-func isMissingProviderDeliveryTable(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table: provider_deliveries") ||
-		(strings.Contains(message, `relation "provider_deliveries"`) && strings.Contains(message, "does not exist"))
 }
 
 func (commands publicationApplication) retryRenditionTx(

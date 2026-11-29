@@ -127,30 +127,12 @@ func policyForOrganization(ctx context.Context, db bun.IDB, organizationID strin
 		Model(&row).
 		Where("organization_id = ?", organizationID).
 		Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) || missingSSOPolicyTable(err) {
+		if errors.Is(err, sql.ErrNoRows) {
 			return fallback, nil
 		}
 		return Policy{}, err
 	}
 	return policyFromModel(row)
-}
-
-// A missing policy table means there cannot be a stored required policy yet.
-// This also lets narrow service tests and rolling migration windows retain the
-// pre-SSO access behavior. Database startup still treats migration failures as
-// fatal before requests are served.
-func missingSSOPolicyTable(err error) bool {
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table: organization_sso_policies") ||
-		(strings.Contains(message, `relation "organization_sso_policies"`) &&
-			strings.Contains(message, "does not exist"))
-}
-
-func missingWorkspaceTable(err error) bool {
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table: workspaces") ||
-		(strings.Contains(message, `relation "workspaces"`) &&
-			strings.Contains(message, "does not exist"))
 }
 
 func EvaluateWorkspaceAccess(
@@ -167,10 +149,9 @@ func EvaluateWorkspaceAccess(
 		Column("id", "organization_id").
 		Where("id = ?", strings.TrimSpace(workspaceID)).
 		Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) || missingWorkspaceTable(err) {
-			// With no organization record there is no organization SSO policy
-			// to enforce. Startup still treats failed schema migrations as
-			// fatal before the API is served.
+		if errors.Is(err, sql.ErrNoRows) {
+			// With no workspace record there is no organization SSO policy
+			// to enforce.
 			return WorkspaceAccessDecision{Allowed: true}, nil
 		}
 		return WorkspaceAccessDecision{}, err

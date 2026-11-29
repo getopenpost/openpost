@@ -10,13 +10,9 @@ import (
 func TestImageEditorBrandKitKeepsWorkspaceImageLogos(t *testing.T) {
 	t.Parallel()
 	h, ctx := newImageEditorHandlerTest(t)
-	for _, model := range []any{(*models.BrandKit)(nil), (*models.BrandFont)(nil), (*models.ImageEditorEffectPreset)(nil)} {
-		_, err := h.db.NewCreateTable().Model(model).Exec(ctx)
-		require.NoError(t, err)
-	}
 	media := []models.MediaAttachment{
-		{ID: "logo-1", WorkspaceID: "workspace-1", MimeType: "image/png", OriginalFilename: "logo.png"},
-		{ID: "clip-1", WorkspaceID: "workspace-1", MimeType: "video/mp4", OriginalFilename: "clip.mp4"},
+		{ID: "logo-1", WorkspaceID: "workspace-1", FileHash: "logo-1", MimeType: "image/png", OriginalFilename: "logo.png"},
+		{ID: "clip-1", WorkspaceID: "workspace-1", FileHash: "clip-1", MimeType: "video/mp4", OriginalFilename: "clip.mp4"},
 		{ID: "logo-other", WorkspaceID: "workspace-2", MimeType: "image/png", OriginalFilename: "theirs.png"},
 	}
 	_, err := h.db.NewInsert().Model(&media).Exec(ctx)

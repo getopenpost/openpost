@@ -99,8 +99,6 @@ func TestMediaUploadRejectsActiveContent(t *testing.T) {
 func assertMCPUploadRejected(t *testing.T, content, expected string) {
 	t.Helper()
 	srv := newMCPTestServer(t)
-	_, err := srv.db.NewCreateTable().Model((*models.UserSession)(nil)).Exec(t.Context())
-	require.NoError(t, err)
 	session, err := sessions.NewService(srv.db).CreateSession(t.Context(), sessions.CreateInput{UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour)})
 	require.NoError(t, err)
 	srv.handler.auth = mcpScopeAuthenticator{"mcp-token": {UserID: "user-1", Scope: "mcp:full", WorkspaceID: "ws-1", SessionID: session.ID, ClientID: "client-1"}}

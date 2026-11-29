@@ -5,17 +5,12 @@ import (
 	"testing"
 
 	"github.com/openpost/backend/internal/api/middleware"
-	"github.com/openpost/backend/internal/models"
 	"github.com/stretchr/testify/require"
 )
 
 func TestImageEditorEffectPresetsPersistIndependentlyAndRespectWorkspaceAccess(t *testing.T) {
 	t.Parallel()
 	h, ctx := newImageEditorHandlerTest(t)
-	for _, model := range []any{(*models.BrandKit)(nil), (*models.BrandFont)(nil), (*models.ImageEditorEffectPreset)(nil)} {
-		_, err := h.db.NewCreateTable().Model(model).Exec(ctx)
-		require.NoError(t, err)
-	}
 	const firstID = "05f7cda9-ae89-408e-98ab-b1a6e787cb60"
 	const secondID = "8b963975-4ca2-4cf6-a231-745b581c7575"
 	save := &SaveImageEditorEffectPresetInput{ID: firstID}

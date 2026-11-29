@@ -2,14 +2,12 @@ package workspaceaccess
 
 import (
 	"context"
-	"database/sql"
 	"slices"
 	"testing"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
-	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
 	_ "github.com/uptrace/bun/driver/sqliteshim"
 )
 
@@ -126,15 +124,9 @@ func TestUnknownLevelDegradesToRead(t *testing.T) {
 // authorization path against stored membership, so the capability is proven
 // where it is actually enforced and not only in the helper.
 func TestAuthorizeHonorsClientRole(t *testing.T) {
-	sqlDB, err := sql.Open("sqliteshim", "file:client-role?mode=memory&cache=shared")
-	require.NoError(t, err)
-	db := bun.NewDB(sqlDB, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-
+	db := testdb.NewSQLiteNoFK(t)
 	ctx := context.Background()
-	_, err = db.NewCreateTable().Model((*models.WorkspaceMember)(nil)).Exec(ctx)
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.WorkspaceMember{
+	_, err := db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "workspace-1",
 		UserID:      "client-1",
 		Role:        models.WorkspaceRoleClient,

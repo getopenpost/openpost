@@ -3,22 +3,19 @@ package themes
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func TestWorkspaceAssignmentLockAndDeleteGuards(t *testing.T) {
@@ -57,7 +54,7 @@ func TestWorkspaceAssignmentLockAndDeleteGuards(t *testing.T) {
 
 func TestWorkspaceBoundTokenCannotReadOrganizationThemeLibrary(t *testing.T) {
 	service, db := newThemeTestService(t)
-	_, err := db.ExecContext(t.Context(), `INSERT INTO api_tokens (id, user_id, workspace_id) VALUES ('workspace-token', 'admin-1', 'workspace-1')`)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO api_tokens (id, user_id, workspace_id, name, token_hash, token_prefix) VALUES ('workspace-token', 'admin-1', 'workspace-1', 'Workspace', 'hash', 'op_')`)
 	require.NoError(t, err)
 
 	_, err = service.List(t.Context(), Actor{UserID: "admin-1", TokenID: "workspace-token"}, "org-1", PageOptions{})
@@ -230,13 +227,7 @@ func pngImage(t *testing.T, width, height int) []byte {
 
 func newThemeTestService(t *testing.T) (*Service, *bun.DB) {
 	t.Helper()
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", strings.ReplaceAll(t.Name(), "/", "_"))
-	sqlDB, err := sql.Open(sqliteshim.ShimName, dsn)
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
-	db := bun.NewDB(sqlDB, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	createThemeTestTables(t, db)
+	db := testdb.NewSQLite(t)
 	seedThemeTestAccess(t, db)
 
 	service := New(db)
@@ -245,31 +236,6 @@ func newThemeTestService(t *testing.T) (*Service, *bun.DB) {
 	sequence := 0
 	service.newID = func() string { sequence++; return fmt.Sprintf("theme-%d", sequence) }
 	return service, db
-}
-
-func createThemeTestTables(t *testing.T, db *bun.DB) {
-	t.Helper()
-	statements := []string{
-		`PRAGMA foreign_keys = ON`,
-		`CREATE TABLE organizations (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_by TEXT NOT NULL DEFAULT '', created_at DATETIME, updated_at DATETIME)`,
-		`CREATE TABLE organization_members (organization_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL, created_at DATETIME, PRIMARY KEY (organization_id, user_id))`,
-		`CREATE TABLE workspaces (id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, name TEXT NOT NULL DEFAULT '')`,
-		`CREATE TABLE workspace_members (workspace_id TEXT NOT NULL, user_id TEXT NOT NULL, role TEXT NOT NULL, status TEXT NOT NULL, created_at DATETIME, updated_at DATETIME, deactivated_at DATETIME, PRIMARY KEY (workspace_id, user_id))`,
-		`CREATE TABLE api_tokens (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, workspace_id TEXT NOT NULL DEFAULT '', organization_id TEXT NOT NULL DEFAULT '')`,
-		`CREATE TABLE organization_theme_settings (organization_id TEXT PRIMARY KEY, default_reference_kind TEXT NOT NULL, default_reference_id TEXT NOT NULL, default_reference_version INTEGER NOT NULL, assignments_locked BOOLEAN NOT NULL, updated_by TEXT NOT NULL, updated_at DATETIME NOT NULL)`,
-		`CREATE TABLE organization_themes (id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, name TEXT NOT NULL, normalized_name TEXT NOT NULL, latest_published_revision INTEGER NOT NULL, created_by TEXT NOT NULL, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, UNIQUE (organization_id, normalized_name), UNIQUE (id, organization_id))`,
-		`CREATE TABLE organization_theme_drafts (theme_id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, revision INTEGER NOT NULL, name TEXT NOT NULL, manifest_json TEXT NOT NULL, updated_by TEXT NOT NULL, updated_at DATETIME NOT NULL, FOREIGN KEY (theme_id, organization_id) REFERENCES organization_themes(id, organization_id) ON DELETE CASCADE)`,
-		`CREATE TABLE organization_theme_revisions (theme_id TEXT NOT NULL, organization_id TEXT NOT NULL, revision INTEGER NOT NULL, name TEXT NOT NULL, manifest_json TEXT NOT NULL, published_by TEXT NOT NULL, published_at DATETIME NOT NULL, source_revision INTEGER, PRIMARY KEY (theme_id, revision), FOREIGN KEY (theme_id, organization_id) REFERENCES organization_themes(id, organization_id) ON DELETE CASCADE)`,
-		`CREATE TABLE workspace_theme_assignments (workspace_id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, reference_kind TEXT NOT NULL, reference_id TEXT NOT NULL, reference_version INTEGER NOT NULL, updated_by TEXT NOT NULL, updated_at DATETIME NOT NULL)`,
-		`CREATE TABLE organization_theme_assets (id TEXT PRIMARY KEY, organization_id TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, media_type TEXT NOT NULL, object_key TEXT NOT NULL UNIQUE, size_bytes INTEGER NOT NULL, width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0, checksum_sha256 TEXT NOT NULL, native_object_key TEXT NOT NULL DEFAULT '', native_media_type TEXT NOT NULL DEFAULT '', native_size_bytes INTEGER NOT NULL DEFAULT 0, native_checksum_sha256 TEXT NOT NULL DEFAULT '', font_family TEXT NOT NULL DEFAULT '', font_style TEXT NOT NULL DEFAULT '', font_weight INTEGER NOT NULL DEFAULT 0, license_acknowledged BOOLEAN NOT NULL DEFAULT 0, created_by TEXT NOT NULL, created_at DATETIME NOT NULL)`,
-		`CREATE TABLE organization_theme_draft_assets (theme_id TEXT NOT NULL, asset_id TEXT NOT NULL, PRIMARY KEY (theme_id, asset_id))`,
-		`CREATE TABLE organization_theme_revision_assets (theme_id TEXT NOT NULL, revision INTEGER NOT NULL, asset_id TEXT NOT NULL, PRIMARY KEY (theme_id, revision, asset_id))`,
-		`CREATE TABLE jobs (id TEXT PRIMARY KEY, type TEXT NOT NULL, scope_id TEXT NOT NULL DEFAULT '', dedupe_key TEXT NOT NULL DEFAULT '', payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', run_at DATETIME NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, max_attempts INTEGER NOT NULL DEFAULT 3, last_error TEXT NOT NULL DEFAULT '', locked_at DATETIME, locked_by TEXT NOT NULL DEFAULT '', lease_generation BIGINT NOT NULL DEFAULT 0, created_at DATETIME)`,
-	}
-	for _, statement := range statements {
-		_, err := db.Exec(statement)
-		require.NoError(t, err, statement)
-	}
 }
 
 type deleteFailingStorage struct {
@@ -283,7 +249,8 @@ func (deleteFailingStorage) Delete(context.Context, string) error {
 func seedThemeTestAccess(t *testing.T, db *bun.DB) {
 	t.Helper()
 	statements := []string{
-		`INSERT INTO organizations (id, name) VALUES ('org-1', 'OpenPost')`,
+		`INSERT INTO users (id, email) VALUES ('admin-1', 'admin@example.test'), ('member-1', 'member@example.test')`,
+		`INSERT INTO organizations (id, name, created_by) VALUES ('org-1', 'OpenPost', 'admin-1')`,
 		`INSERT INTO organization_members (organization_id, user_id, role) VALUES ('org-1', 'admin-1', 'admin'), ('org-1', 'member-1', 'member')`,
 		`INSERT INTO workspaces (id, organization_id, name) VALUES ('workspace-1', 'org-1', 'Main')`,
 		`INSERT INTO workspace_members (workspace_id, user_id, role, status) VALUES ('workspace-1', 'admin-1', 'admin', 'active'), ('workspace-1', 'member-1', 'viewer', 'active')`,

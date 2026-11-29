@@ -2,21 +2,17 @@ package account_saver
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"fmt"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func accountSaverActor(userID string) workspaceaccess.ActorFacts {
@@ -25,42 +21,7 @@ func accountSaverActor(userID string) workspaceaccess.ActorFacts {
 
 // createTestDB creates an in-memory SQLite database for testing.
 func createTestDB(t *testing.T) *bun.DB {
-	sqldb, err := openInMemorySQLite()
-	require.NoError(t, err)
-
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	// Initialize schema
-	for _, model := range []any{(*models.Organization)(nil), (*models.Workspace)(nil)} {
-		_, err = db.NewCreateTable().Model(model).IfNotExists().Exec(context.Background())
-		require.NoError(t, err)
-	}
-	_, err = db.NewCreateTable().
-		Model((*models.OAuthGrant)(nil)).
-		IfNotExists().
-		Exec(context.Background())
-	require.NoError(t, err)
-	_, err = db.NewCreateTable().
-		Model((*models.WorkspaceFirstConnection)(nil)).
-		IfNotExists().
-		Exec(context.Background())
-	require.NoError(t, err)
-	_, err = db.NewCreateTable().
-		Model((*models.SocialAccount)(nil)).
-		IfNotExists().
-		Exec(context.Background())
-	require.NoError(t, err)
-	_, err = db.NewCreateTable().
-		Model((*models.WorkspaceMember)(nil)).
-		IfNotExists().
-		Exec(context.Background())
-	require.NoError(t, err)
-	_, err = db.NewCreateTable().
-		Model((*models.Job)(nil)).
-		IfNotExists().
-		Exec(context.Background())
-	require.NoError(t, err)
-
-	return db
+	return testdb.NewSQLiteNoFK(t)
 }
 
 func seedWorkspaceMember(t *testing.T, db *bun.DB, workspaceID, userID string) {
@@ -83,11 +44,6 @@ func loadAccountGrant(t *testing.T, db *bun.DB, account *models.SocialAccount) m
 	var grant models.OAuthGrant
 	require.NoError(t, db.NewSelect().Model(&grant).Where("id = ?", account.OAuthGrantID).Scan(context.Background()))
 	return grant
-}
-
-// openInMemorySQLite creates an in-memory SQLite database.
-func openInMemorySQLite() (*sql.DB, error) {
-	return sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString()))
 }
 
 func TestSaveAccountsFromInputsKeepsDestinationsDistinctFromGrantSubject(t *testing.T) {

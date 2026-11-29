@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -142,7 +141,6 @@ func newVoiceProfilesTestServer(t *testing.T) *voiceProfilesTestServer {
 	t.Helper()
 	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.SocialAccount)(nil))
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	createVoiceProfileHandlerTables(t, db)
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin,
 		Status: models.WorkspaceMemberStatusActive,
@@ -160,40 +158,6 @@ func newVoiceProfilesTestServer(t *testing.T) *voiceProfilesTestServer {
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	NewVoiceProfileHandler(db, testAuthenticator{}).RegisterRoutes(api)
 	return &voiceProfilesTestServer{echo: e, db: db}
-}
-
-func createVoiceProfileHandlerTables(t *testing.T, db *bun.DB) {
-	t.Helper()
-	statements := []string{
-		`CREATE UNIQUE INDEX IF NOT EXISTS social_accounts_voice_owner_idx ON social_accounts (id, workspace_id)`,
-		`CREATE TABLE IF NOT EXISTS voice_profiles (
-			id TEXT PRIMARY KEY,
-			workspace_id TEXT NOT NULL,
-			name TEXT NOT NULL,
-			normalized_name TEXT NOT NULL,
-			is_default BOOLEAN NOT NULL DEFAULT false,
-			revision INTEGER NOT NULL DEFAULT 1,
-			schema_version INTEGER NOT NULL DEFAULT 1,
-			definition_json TEXT NOT NULL DEFAULT '{}',
-			created_by_id TEXT NOT NULL DEFAULT '',
-			created_at TIMESTAMP NOT NULL DEFAULT current_timestamp,
-			updated_at TIMESTAMP NOT NULL DEFAULT current_timestamp,
-			UNIQUE (id, workspace_id),
-			UNIQUE (workspace_id, normalized_name)
-		)`,
-		`CREATE UNIQUE INDEX IF NOT EXISTS voice_profiles_handler_default_idx ON voice_profiles (workspace_id) WHERE is_default = true`,
-		`CREATE TABLE IF NOT EXISTS voice_profile_account_assignments (
-			social_account_id TEXT PRIMARY KEY,
-			workspace_id TEXT NOT NULL,
-			voice_profile_id TEXT NOT NULL,
-			created_at TIMESTAMP NOT NULL DEFAULT current_timestamp,
-			updated_at TIMESTAMP NOT NULL DEFAULT current_timestamp
-		)`,
-	}
-	for _, statement := range statements {
-		_, err := db.ExecContext(context.Background(), statement)
-		require.NoError(t, err)
-	}
 }
 
 func (s *voiceProfilesTestServer) request(t *testing.T, method, path string, body any, token string) *httptest.ResponseRecorder {

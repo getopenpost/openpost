@@ -32,7 +32,7 @@ func TestFailedPublicationDeletionPreservesProtectedDeliveries(t *testing.T) {
 				job.ScopeID = publication.ID
 				_, err = srv.db.NewInsert().Model(job).Exec(t.Context())
 				require.NoError(t, err)
-				_, err = srv.db.NewInsert().Model(&models.ProviderWriteAttempt{ID: "protected-attempt", JobID: job.ID, Status: state}).Exec(t.Context())
+				_, err = srv.db.NewInsert().Model(&models.ProviderWriteAttempt{ID: "protected-attempt", OperationID: "operation-protected", AttemptNumber: 1, JobID: job.ID, TargetKey: "x", Provider: "x", Operation: "publish", PayloadFingerprint: "sha256:protected", Status: state, SubmissionState: "unknown", RetrySafety: "never"}).Exec(t.Context())
 				require.NoError(t, err)
 			}
 			err = commands.Delete(t.Context(), "user-1", publication.ID, publication.Revision)

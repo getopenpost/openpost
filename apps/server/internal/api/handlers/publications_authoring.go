@@ -381,25 +381,6 @@ func (h *PublicationHandler) insertPublicationSegments(
 			UpdatedAt:     now,
 		}
 		if _, err := tx.NewInsert().Model(&segment).Exec(ctx); err != nil {
-			if isMissingPublicationSegmentTable(err) {
-				segments = append(segments, segment)
-				for remainingPosition := position + 1; remainingPosition < len(inputs); remainingPosition++ {
-					remaining := inputs[remainingPosition]
-					segments = append(segments, models.PublicationSegment{
-						ID:            uuid.New().String(),
-						PublicationID: publication.ID,
-						Position:      remainingPosition,
-						Body:          remaining.Body,
-						Title:         remaining.Title,
-						Description:   remaining.Description,
-						URL:           remaining.URL,
-						SettingsJSON:  mustJSON(remaining.Settings),
-						CreatedAt:     now,
-						UpdatedAt:     now,
-					})
-				}
-				return segments, nil
-			}
 			return nil, err
 		}
 		for order, media := range input.Media {
@@ -437,7 +418,7 @@ func (h *PublicationHandler) replacePublicationSegments(
 		ColumnExpr("media.media_id").
 		Join("JOIN publication_segments AS segment ON segment.id = media.segment_id").
 		Where("segment.publication_id = ?", publication.ID).
-		Scan(ctx, &previousMediaIDs); err != nil && !isMissingPublicationSegmentTable(err) {
+		Scan(ctx, &previousMediaIDs); err != nil {
 		return err
 	}
 	if len(inputs) == 0 {
@@ -448,9 +429,6 @@ func (h *PublicationHandler) replacePublicationSegments(
 		Model(&existing).
 		Where("publication_id = ?", publication.ID).
 		Scan(ctx); err != nil {
-		if isMissingPublicationSegmentTable(err) {
-			return nil
-		}
 		return err
 	}
 	var mentionErr error
@@ -569,7 +547,7 @@ func syncPublicationFirstSegmentBodyTx(
 		Order("position ASC", "id ASC").
 		Limit(1).
 		Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) || isMissingPublicationSegmentTable(err) {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		return err
@@ -864,9 +842,6 @@ func (h *PublicationHandler) insertRenditionSegments(
 			return huma.Error400BadRequest("rendition segment does not match a canonical publication segment")
 		}
 		if _, err := tx.NewInsert().Model(segment).Exec(ctx); err != nil {
-			if isMissingPublicationSegmentTable(err) {
-				return h.insertLegacyRenditionMedia(ctx, tx, rendition.ID, inputs, canonicalInputs)
-			}
 			return err
 		}
 		mediaInputs := input.Media
@@ -947,42 +922,6 @@ func canonicalPublicationSegment(
 		}
 	}
 	return canonical
-}
-
-func (h *PublicationHandler) insertLegacyRenditionMedia(
-	ctx context.Context,
-	tx bun.Tx,
-	renditionID string,
-	segments []RenditionSegmentInput,
-	canonicalInputs []PublicationSegmentInput,
-) error {
-	seen := map[string]struct{}{}
-	displayOrder := 0
-	for position, segment := range segments {
-		mediaInputs := segment.Media
-		if len(mediaInputs) == 0 && position < len(canonicalInputs) {
-			mediaInputs = canonicalInputs[position].Media
-		}
-		for _, media := range mediaInputs {
-			if _, ok := seen[media.MediaID]; ok {
-				continue
-			}
-			seen[media.MediaID] = struct{}{}
-			row := models.RenditionMedia{
-				RenditionID:          renditionID,
-				MediaID:              media.MediaID,
-				Role:                 publicationFirstNonEmpty(media.Role, "attachment"),
-				DisplayOrder:         displayOrder,
-				AltText:              media.AltText,
-				ThumbnailTimestampMS: media.ThumbnailTimestampMS,
-			}
-			if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
-				return err
-			}
-			displayOrder++
-		}
-	}
-	return nil
 }
 
 func (h *PublicationHandler) resolveRenditionCapability(

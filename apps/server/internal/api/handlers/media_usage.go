@@ -47,7 +47,7 @@ func (h *MediaHandler) mediaTagsByMedia(ctx context.Context, mediaIDs []string) 
 		ColumnExpr("a.media_id").
 		ColumnExpr("a.tag_id AS id").
 		Where("a.media_id IN (?)", bun.List(mediaIDs)).
-		Scan(ctx, &rows); err != nil && !isMissingOptionalMediaTable(err) {
+		Scan(ctx, &rows); err != nil {
 		return nil, err
 	}
 	for _, row := range rows {
@@ -133,7 +133,7 @@ func (h *MediaHandler) mediaUsageSummaries(ctx context.Context, workspaceID stri
 			MediaID string `bun:"media_id"`
 			Count   int    `bun:"usage_count"`
 		}
-		if err := h.db.NewRaw(query, bun.List(mediaIDs)).Scan(ctx, &rows); err != nil && !isMissingOptionalMediaTable(err) {
+		if err := h.db.NewRaw(query, bun.List(mediaIDs)).Scan(ctx, &rows); err != nil {
 			return nil, err
 		}
 		for _, row := range rows {
@@ -161,7 +161,7 @@ func (h *MediaHandler) mediaUsageSummaries(ctx context.Context, workspaceID stri
 			MediaID string `bun:"media_id"`
 			Count   int    `bun:"usage_count"`
 		}
-		if err := h.db.NewRaw(query, bun.List(mediaIDs)).Scan(ctx, &rows); err != nil && !isMissingOptionalMediaTable(err) {
+		if err := h.db.NewRaw(query, bun.List(mediaIDs)).Scan(ctx, &rows); err != nil {
 			return nil, err
 		}
 		for _, row := range rows {
@@ -178,15 +178,6 @@ func (h *MediaHandler) mediaUsageSummaries(ctx context.Context, workspaceID stri
 func mediaUsageStatusBlocks(status string) bool {
 	status = strings.ToLower(strings.TrimSpace(status))
 	return status != models.PublicationStatusPublished && status != models.PublicationStatusFailed
-}
-
-func isMissingOptionalMediaTable(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table:") ||
-		strings.Contains(message, "does not exist")
 }
 
 func (h *MediaHandler) publicationsUsingMedia(ctx context.Context, workspaceID, mediaID string) ([]models.Publication, error) {
@@ -234,7 +225,7 @@ func (h *MediaHandler) nonPublicationMediaUsage(ctx context.Context, workspaceID
  WHERE r.media_id = ? AND d.workspace_id = ?
  UNION ALL SELECT recipe.media_id AS id, recipe.template_name AS title, 'screenshot_template_export' AS kind
  FROM screenshot_template_recipe_media_references r JOIN media_generation_recipes recipe ON recipe.media_id = r.export_media_id
- WHERE r.media_id = ? AND recipe.workspace_id = ?`, mediaID, workspaceID, mediaID, workspaceID).Scan(ctx, &screenshots); err != nil && !isMissingOptionalMediaTable(err) {
+ WHERE r.media_id = ? AND recipe.workspace_id = ?`, mediaID, workspaceID, mediaID, workspaceID).Scan(ctx, &screenshots); err != nil {
 		return nil, err
 	}
 	for _, item := range screenshots {

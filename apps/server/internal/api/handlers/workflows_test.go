@@ -70,7 +70,6 @@ func TestWorkflowNativeDraftReplayAndStoredWorkspaceBoundary(t *testing.T) {
 func TestWorkflowNativeScheduleReplayKeepsOneJobAndOneAuthorization(t *testing.T) {
 	t.Parallel()
 	srv := newMCPTestServer(t)
-	createIdempotencyRecordTable(t, srv.db)
 	handler := srv.handler.publicationHandler()
 	publication, err := handler.publicationApplication().Create(t.Context(), "user-1", CreatePublicationBody{WorkspaceID: "ws-1", ContentProfile: models.ContentProfileShortText, SourceText: "Schedule this approved revision", SocialAccountIDs: []string{"account-1"}})
 	require.NoError(t, err)
@@ -93,7 +92,6 @@ func TestWorkflowNativeScheduleReplayKeepsOneJobAndOneAuthorization(t *testing.T
 func TestWorkflowNativeDraftWithDestinationAndReplyReplay(t *testing.T) {
 	t.Parallel()
 	srv := newMCPTestServer(t)
-	createIdempotencyRecordTable(t, srv.db)
 	actions := newTestWorkflowActions(srv.handler.publicationHandler())
 	input := workflows.EffectRequest{Kind: workflows.KindDraft, Inputs: map[string]any{"text": "Launch notes", "account_ids": []string{"account-1"}}, Authority: workspaceaccess.StoredAuthority{UserID: "user-1", WorkspaceID: "ws-1", OrganizationID: "organization-1", AssuredAt: time.Now().UTC()}, RunID: "reply-run", StepID: "draft", ExpiresAt: time.Now().Add(time.Hour)}
 	draft, err := actions.Execute(t.Context(), input)

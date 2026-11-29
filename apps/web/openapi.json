@@ -17212,6 +17212,26 @@
 				"required": ["key", "name", "count"],
 				"type": "object"
 			},
+			"PublicationBuilderConfigOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": [
+							"https://example.com/api/v1/schemas/PublicationBuilderConfigOutputBody.json"
+						],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"available": {
+						"description": "Whether this server can generate posts and post ideas with AI. Writing, scheduling and publishing work without it.",
+						"type": "boolean"
+					}
+				},
+				"required": ["available"],
+				"type": "object"
+			},
 			"PublicationLifecycleActor": {
 				"additionalProperties": false,
 				"properties": {
@@ -52958,6 +52978,35 @@
 					}
 				},
 				"summary": "Plan creative directions",
+				"tags": ["Publication Builds"]
+			}
+		},
+		"/publication-builds/config": {
+			"get": {
+				"operationId": "get-publication-builder-config",
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicationBuilderConfigOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"default": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Error"
+					}
+				},
+				"summary": "Read whether AI post generation is available",
 				"tags": ["Publication Builds"]
 			}
 		},

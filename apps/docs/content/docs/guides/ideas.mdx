@@ -1,10 +1,77 @@
 ---
 title: Turn ideas into drafts
-description: Collect ideas, generate options with AI, and turn the best ones into drafts.
+description: Turn a rough idea, a link, or a changelog into four ready-to-edit post options, or plan a short series.
 icon: Lightbulb
 ---
 
-<Callout type="todo">
-  It will cover Ideas, generating options, series, voice profiles, and prompts. Until it is ready,
-  see [Start with Ideate](/guides/publishing#start-with-ideate).
-</Callout>
+You shipped something on Tuesday and have a sentence about it in your notes. **Ideas** turns that sentence, plus any links or files behind it, into four different posts written for your accounts and in your voice. You pick one, edit it, and schedule it. Nothing publishes on its own.
+
+<BeforeYouStart>
+
+- Editor or admin access. Viewers and clients do not see Ideas.
+- On a self-hosted server, writing help must be [set up by your administrator](/self-hosting/ai). Until then, Ideas shows **Writing help isn't set up on this server**.
+
+</BeforeYouStart>
+
+## Get four options
+
+<Steps>
+  <Step title="Open Ideas in the sidebar.">The page asks **What do you want to post about?**</Step>
+  <Step title="Describe the idea.">
+    One or two sentences is enough: "We cut export time in half by moving rendering into the
+    browser." Choose **Attach** to add screenshots or files, and add **Links** or **Notes** under
+    **Voice and context** for the details the posts should get right.
+  </Step>
+  <Step title="Choose the voice.">
+    Under **Voice and context**, **Voice** uses each account's own voice by default, or pick one
+    [voice profile](/guides/studio#teach-openpost-your-voice) for all of them. Use **Anything to
+    keep in mind?** for one-off instructions, such as "no emoji" or "mention the beta waitlist".
+  </Step>
+  <Step title="Choose Generate options.">
+    OpenPost reads your sources, picks four ways to tell the story, writes the posts and visuals,
+    and checks them against your sources and voice. Progress shows step by step.
+  </Step>
+  <Step title="Pick one.">
+    Under **Four alternatives**, read the options side by side. **Edit post text** or **Edit
+    visual** to adjust one, then **Use this post** to open it in the composer, or **Create a
+    separate draft** to keep it for later.
+  </Step>
+</Steps>
+
+Stuck on what to say at all? Choose **Find topic ideas** instead. OpenPost searches recent sources related to your idea and voice and suggests topics to start from.
+
+## Plan a series
+
+For a launch week or a multi-part story, choose **Create a series**, then **Plan series**. OpenPost proposes up to three distinct concepts from your sources, each with the evidence it draws on. A short source may give fewer.
+
+Edit each concept's title and direction, tick the ones you want, and choose **Generate selected posts**. Open any post to edit it, then **Save selected drafts**. Each concept becomes its own post, not a version of one post, so you can schedule them on different days. [Schedule several drafts](/guides/scheduling#schedule-several-drafts) spreads them out for you.
+
+## Brainstorm from the composer
+
+Already in the composer? Choose **Ideas** under the text. The **Find a post worth writing** window takes an optional **Brief (optional)**, such as "Friday product update", and **Get ideas** ranks options for your voice and selected accounts. Pick one and choose **Continue**. Under **Choose how to tell it**, compare different treatments of the same facts, then **Build native drafts** to write a version for each account.
+
+Your edits are safe. If you changed the text while OpenPost was building, choose **Keep my edits** or **Review and apply** to compare first. You can close the window while it works and reopen it to see the result.
+
+## Make the results sound like you
+
+The options are only as good as what OpenPost knows about you:
+
+- Create a [voice profile](/guides/studio#teach-openpost-your-voice) with a few posts you are proud of. It does more than any instruction.
+- Attach the real source, such as the changelog, the doc, or the screenshot, rather than describing it.
+- Save prompts you reuse, such as "Turn a customer quote into a post", in [Prompts](/guides/studio#save-prompts-you-reuse).
+
+## If something goes wrong
+
+- **If the options get a fact wrong,** add the missing detail under **Notes** and generate again. OpenPost writes from what you give it.
+- **If generation takes a long time,** close the window and come back. The work continues.
+- **If Ideas is missing from the sidebar,** you have view-only access. Ask a workspace admin for the Editor role.
+
+<WhatsNext>
+  <Card href="/guides/publishing" title="Write a post" description="Edit the option you picked." />
+  <Card
+    href="/guides/scheduling"
+    title="Schedule posts"
+    description="Queue it or plan the series."
+  />
+  <Card href="/guides/studio" title="Studio" description="Voice profiles and prompts." />
+</WhatsNext>

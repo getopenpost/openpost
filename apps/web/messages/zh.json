@@ -9866,5 +9866,7 @@
 	"settings_audit_all_workspaces": "所有工作区",
 	"settings_audit_action_placeholder": "任意操作",
 	"settings_security_lead_on": "两步登录已开启：{methods}。",
-	"settings_security_lead_off": "两步登录已关闭。请在下方添加身份验证器应用或通行密钥。"
+	"settings_security_lead_off": "两步登录已关闭。请在下方添加身份验证器应用或通行密钥。",
+	"sidebar_draft_actions": "草稿操作：{title}",
+	"sidebar_delete_draft_in_progress": "此草稿正在删除中"
 }

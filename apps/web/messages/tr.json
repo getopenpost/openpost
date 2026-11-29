@@ -9866,5 +9866,7 @@
 	"settings_audit_all_workspaces": "Tüm çalışma alanları",
 	"settings_audit_action_placeholder": "Herhangi bir işlem",
 	"settings_security_lead_on": "İki adımlı oturum açma açık: {methods}.",
-	"settings_security_lead_off": "İki adımlı oturum açma kapalı. Aşağıdan bir doğrulama uygulaması veya geçiş anahtarı ekleyin."
+	"settings_security_lead_off": "İki adımlı oturum açma kapalı. Aşağıdan bir doğrulama uygulaması veya geçiş anahtarı ekleyin.",
+	"sidebar_draft_actions": "Taslak işlemleri: {title}",
+	"sidebar_delete_draft_in_progress": "Bu taslak zaten siliniyor"
 }

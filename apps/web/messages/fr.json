@@ -9866,5 +9866,7 @@
 	"settings_audit_all_workspaces": "Tous les espaces de travail",
 	"settings_audit_action_placeholder": "Toute action",
 	"settings_security_lead_on": "La connexion en deux étapes est activée : {methods}.",
-	"settings_security_lead_off": "La connexion en deux étapes est désactivée. Ajoutez ci-dessous une application d’authentification ou une clé d’accès."
+	"settings_security_lead_off": "La connexion en deux étapes est désactivée. Ajoutez ci-dessous une application d’authentification ou une clé d’accès.",
+	"sidebar_draft_actions": "Actions pour le brouillon : {title}",
+	"sidebar_delete_draft_in_progress": "Ce brouillon est déjà en cours de suppression"
 }

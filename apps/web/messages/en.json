@@ -9866,5 +9866,7 @@
 	"settings_audit_all_workspaces": "All workspaces",
 	"settings_audit_action_placeholder": "Any action",
 	"settings_security_lead_on": "Two-step sign-in is on: {methods}.",
-	"settings_security_lead_off": "Two-step sign-in is off. Add an authenticator app or a passkey below."
+	"settings_security_lead_off": "Two-step sign-in is off. Add an authenticator app or a passkey below.",
+	"sidebar_draft_actions": "Actions for draft: {title}",
+	"sidebar_delete_draft_in_progress": "This draft is already being deleted"
 }

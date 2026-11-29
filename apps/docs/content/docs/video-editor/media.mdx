@@ -1,10 +1,98 @@
 ---
 title: Import and organize media
-description: Bring in files, stock, and workspace media, then find the moment you need.
+description: Bring in files, find the right moment inside long footage, and fix missing or slow media.
 icon: FolderOpen
 ---
 
-<Callout type="todo">
-  It will cover importing files and links, Workspace Media, stock media, proxies, relinking, scenes,
-  and Find clips. Until it is ready, see [Add your sources](/video-editor/start#add-your-sources).
-</Callout>
+Get your footage into the project, find the shot you need in a pile of recordings, and pull short clips out of a long one. Everything here happens in the **Media** panel, the first item on the left rail.
+
+## Add files
+
+Select **Import media** and choose files. The arrow beside it has **More ways to add media**:
+
+- **Files**: the same file picker.
+- **Import from URL**: paste a direct link to a video, audio, image, GIF, SVG or Lottie file, such as `https://cdn.example.com/video.mp4`. Web pages and downloads that need a sign-in do not work.
+- **Record**: capture your screen, camera and microphone. See [Recorder](/video-editor/recorder).
+
+The panel has three tabs: **Media** for your files, **Scenes** to search inside footage, and **Generate** for AI voiceovers and music (see [AI tools](/video-editor/ai-tools)). A **Stock** tab appears when your OpenPost server has a stock media provider set up.
+
+To start from a video already in your workspace's Media library, open its menu there and choose **Edit in OpenPost Video Editor**.
+
+## Find and sort your media
+
+Use **Search media** to filter by name. The buttons beside it switch between **Grid view** and **Compact list view**, filter by type (**Video**, **Audio**, **Images**, **Animations**, **Other**) and sort by **Recently added**, **Name**, **Duration** or **File size**. Sequences in the project are listed below your media.
+
+Select a card to see it. Double-click it, or press <Kbd>Enter</Kbd>, to open it in the source monitor, where you can mark the part you want before adding it. See [Edit on the timeline](/video-editor/timeline).
+
+## Media card actions
+
+Select **…** on a card, or right-click it:
+
+| Item                       | What it does                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| **Add at playhead**        | Places the whole file at the playhead                                           |
+| **Add at end of sequence** | Appends it after the last clip                                                  |
+| **Open in source monitor** | Lets you mark In and Out first                                                  |
+| **Media info**             | Duration, size, frame rate, codecs, bitrate, file size and every track          |
+| **Rename**                 | Changes the name in this project only                                           |
+| **Find clips…**            | Suggests short clips from a long recording (below)                              |
+| **Relink file…**           | Points a missing file at its new location                                       |
+| **Enhance**                | Transcript, embedded subtitles, AI analysis for scene search, and preview proxy |
+| **Delete**                 | Removes it from the project                                                     |
+
+A file with several audio tracks, such as a screen recording with mic and system sound on separate tracks, lists them all under **Media info**. Choose which one a clip plays with **Source track** in the inspector's Audio section.
+
+## Find a moment with Scenes
+
+**Scenes** lets you search inside your footage instead of scrubbing through it: "whiteboard", "laughing", "close-up of the product".
+
+1. Open **Scenes** and select **Analyze missing**. Analysis runs on your computer and downloads its model the first time.
+2. Type in the search box, such as "whiteboard" or a color. **Keyword** matches scene descriptions and labels exactly. **Semantic** matches by meaning and downloads its models the first time.
+3. Select a scene to preview it, then open its menu and choose **Add scene at playhead**, or drag it to the timeline.
+
+**Find a similar palette** in the same menu finds shots with matching colors, which helps when you cut between cameras. <Kbd>⇧</Kbd>+<Kbd>⌘</Kbd>+<Kbd>F</Kbd> opens Scenes from anywhere.
+
+## Pull clips from a long recording
+
+Turn a 40-minute podcast or webinar into short clips with **Find clips…**. It needs a project opened from a workspace.
+
+<Steps>
+  <Step title="Open Find clips.">
+    On the recording's media card, open the menu and choose **Find clips…**. A side sheet opens. If
+    the recording has no transcript yet, select **Transcribe**.
+  </Step>
+  <Step title="Find the clips.">
+    Optionally type a **Topic**, such as "the pricing story", then select **Find clips**. AI reads
+    the transcript and suggests up to three standalone clips.
+  </Step>
+  <Step title="Adjust and choose.">
+    Preview each suggestion, adjust its **Start** and **End**, and clear the ones you do not want.
+  </Step>
+  <Step title="Create them.">
+    Under **Add clips as**, choose **Sequences here** to keep them in this project, or **Separate
+    projects**. Then select **Create clips**.
+  </Step>
+</Steps>
+
+## Fix missing or slow media
+
+A chip at the top of the panel says when media needs attention, for example "2 media issues need attention." Select it to see each file and its fix.
+
+- **A file is missing.** You moved or renamed it. Choose **Relink file…** and pick it again.
+- **The browser lost access.** Local projects need permission to read their files again after some restarts. Choose **Grant access**.
+- **Playback stutters on 4K or high frame rate footage.** The editor makes a lighter preview copy, called a proxy, for heavy files you put on the timeline. You can also make one yourself with **Enhance > Generate proxy**. Proxies only change the preview; exports always use the original.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/timeline"
+    icon="Rows3"
+    title="Edit on the timeline"
+    description="Place, trim and arrange clips."
+  />
+  <Card
+    href="/video-editor/speech"
+    icon="Captions"
+    title="Speech and captions"
+    description="Transcribe and edit by text."
+  />
+</WhatsNext>

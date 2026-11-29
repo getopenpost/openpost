@@ -13,6 +13,7 @@
 	} from '../gradient';
 	import { normalizeHex } from '../color';
 	import { useImageEditor } from '../editor.svelte';
+	import { imageEditorPageDimensions } from '../page-dimensions';
 	import type {
 		ImageEditorGradientType,
 		ImageEditorGradientValue,
@@ -57,6 +58,29 @@
 			},
 			coalesceKey
 		);
+	}
+
+	/** Copies this page's background to every page, refitting gradients to each page's size. */
+	function applyBackgroundToAllPages(): void {
+		const document = editor.document;
+		if (!document) return;
+		const source = background;
+		editor.mutate(m.image_editor_apply_background_all_pages(), (draft) => {
+			for (const target of draft.pages) {
+				const next = structuredClone(source);
+				if (next.type === 'gradient' && next.gradient) {
+					const size = imageEditorPageDimensions(draft, target);
+					next.gradient = retargetImageEditorGradient(
+						next.gradient,
+						next.gradient.type,
+						size.width,
+						size.height
+					);
+				}
+				target.background = next;
+				if (next.type === 'solid' && next.color) target.background_color = next.color;
+			}
+		});
 	}
 
 	function setBackgroundType(type: ImageEditorPageBackground['type']): void {
@@ -477,6 +501,18 @@
 				onValueChange={setOpacity}
 			/>
 		</label>
+	{/if}
+	{#if (editor.document?.pages.length ?? 0) > 1}
+		<Button
+			variant="ghost"
+			size="sm"
+			class="h-8 w-full justify-start [@media(pointer:coarse)]:h-11"
+			disabled={!editor.canEdit}
+			onclick={applyBackgroundToAllPages}
+		>
+			<ThemeIcon role="copy" />
+			{m.image_editor_apply_background_all_pages()}
+		</Button>
 	{/if}
 </section>
 

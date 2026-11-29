@@ -15,6 +15,7 @@ import {
 	imageEditorLayerRenderOrder
 } from './document';
 import { defaultLayerEffects, defaultTextCurve, imageEditorMaskRadiusLimit } from './effects';
+import { applyImageEditorBrand } from './brand-apply';
 import { imageEditorPageDimensions } from './page-dimensions';
 import { IMAGE_EDITOR_SCHEMA_VERSION } from './types';
 import {
@@ -2632,6 +2633,22 @@ export class ImageEditorController {
 
 	setBrandKit(brandKit: ImageEditorBrandKit | null): void {
 		this.brandKit = brandKit;
+	}
+
+	/** Recolors and re-fonts the design from the brand kit as one undoable step. Returns the change count. */
+	applyBrand(scope: 'all' | 'page' = 'all'): number {
+		const kit = this.brandKit;
+		if (!kit || !this.document) return 0;
+		const pageIDs = new Set(
+			scope === 'all' ? this.document.pages.map((page) => page.id) : [this.activePageID]
+		);
+		let changes = 0;
+		this.mutate(m.image_editor_apply_brand(), (document) => {
+			changes = applyImageEditorBrand(document, kit, pageIDs, (layer, page) =>
+				layerIsEffectivelyLocked(layer, page.layers)
+			);
+		});
+		return changes;
 	}
 
 	applyBrandTextStyle(style: ImageEditorBrandTextStyle): ImageEditorPartialApplicationResult {

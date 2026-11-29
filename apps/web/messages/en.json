@@ -5883,6 +5883,7 @@
 	"video_editor_keyframe_view_dopesheet": "Dope Sheet",
 	"video_editor_keyframe_view_graph": "Graph",
 	"video_editor_keyframe_view_split": "Split",
+	"video_editor_keyframe_view_split_short": "Make the panel taller to see both views.",
 	"video_editor_keyframe_sheet_aria": "Keyframe dope sheet",
 	"video_editor_keyframe_sheet_title": "Keyframes",
 	"video_editor_keyframe_sheet_filter_all": "All",

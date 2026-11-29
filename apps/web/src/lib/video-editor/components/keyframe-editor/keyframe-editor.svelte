@@ -117,7 +117,11 @@
 		origin: { property: KeyframeProperty; frame: number } | null;
 	} | null>(null);
 
-	const view = $derived(store.view);
+	/** Split needs room for both halves; a short panel shows the graph alone. */
+	const SPLIT_MINIMUM_HEIGHT = 280;
+	let bodyHeight = $state(0);
+	const splitFits = $derived(bodyHeight === 0 || bodyHeight >= SPLIT_MINIMUM_HEIGHT);
+	const view = $derived(store.view === 'split' && !splitFits ? 'graph' : store.view);
 	const selectedIds = $derived(keyframeSelectionStore.forItem(item.id));
 	const keyframesByProperty = $derived(
 		new Map(rows.map((row) => [row.property, editorKeyframes(item, row.property)] as const))
@@ -207,7 +211,12 @@
 	const viewOptions = $derived([
 		{ value: 'sheet' as const, label: m.video_editor_keyframe_view_sheet() },
 		{ value: 'graph' as const, label: m.video_editor_keyframe_view_graph() },
-		{ value: 'split' as const, label: m.video_editor_keyframe_view_split() }
+		{
+			value: 'split' as const,
+			label: m.video_editor_keyframe_view_split(),
+			disabled: !splitFits,
+			title: splitFits ? undefined : m.video_editor_keyframe_view_split_short()
+		}
 	]);
 	const selectedSegments = $derived(
 		selectedKeyframes.filter((key) => {
@@ -742,7 +751,7 @@
 		{@render toolbarEnd?.()}
 	</div>
 
-	<div class="body" data-view={view}>
+	<div class="body" data-view={view} bind:clientHeight={bodyHeight}>
 		{#if view !== 'graph'}
 			<ContextMenu.Root>
 				<ContextMenu.Trigger>

@@ -12926,6 +12926,11 @@
 					"publication_id": {
 						"type": "string"
 					},
+					"search": {
+						"description": "Limit to items whose text or author matches, as in list-engagement",
+						"maxLength": 200,
+						"type": "string"
+					},
 					"workspace_id": {
 						"type": "string"
 					}
@@ -40837,6 +40842,17 @@
 						"in": "query",
 						"name": "publication_id",
 						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"description": "Match comment, mention or review text and author name or handle, ignoring case",
+						"explode": false,
+						"in": "query",
+						"name": "search",
+						"schema": {
+							"description": "Match comment, mention or review text and author name or handle, ignoring case",
+							"maxLength": 200,
 							"type": "string"
 						}
 					},

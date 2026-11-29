@@ -139,6 +139,7 @@ function engagementQuery(
 		account_id: filters.accountId || undefined,
 		publication_id: filters.publicationId || undefined,
 		kind: filters.kind,
+		search: filters.search || undefined,
 		unread_only: filters.unreadOnly,
 		archived: filters.archived,
 		limit: filters.limit,

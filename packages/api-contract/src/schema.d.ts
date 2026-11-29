@@ -12314,6 +12314,8 @@ export interface components {
             kind?: "comment" | "mention" | "review";
             platform?: string;
             publication_id?: string;
+            /** @description Limit to items whose text or author matches, as in list-engagement */
+            search?: string;
             workspace_id: string;
         };
         MarkEngagementReadOutputBody: {
@@ -28281,6 +28283,8 @@ export interface operations {
                 platform?: string;
                 account_id?: string;
                 publication_id?: string;
+                /** @description Match comment, mention or review text and author name or handle, ignoring case */
+                search?: string;
                 unread_only?: boolean;
                 archived?: boolean;
                 limit?: number;

@@ -19,6 +19,7 @@ export interface EngagementFilters {
   readonly platform?: string;
   readonly accountId?: string;
   readonly publicationId?: string;
+  readonly search?: string;
   readonly unreadOnly?: boolean;
   readonly archived?: boolean;
   readonly limit?: number;
@@ -214,6 +215,7 @@ export function normalizeEngagementFilters(filters: EngagementFilters) {
     platform: filters.platform?.trim() ?? "",
     accountId: filters.accountId?.trim() ?? "",
     publicationId: filters.publicationId?.trim() ?? "",
+    search: filters.search?.trim() ?? "",
     unreadOnly: filters.unreadOnly ?? false,
     archived: filters.archived ?? false,
     limit: filters.limit ?? 100,

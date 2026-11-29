@@ -1,24 +1,115 @@
 ---
-title: Workflows
-description: Turn releases, feed items, and recurring tasks into posts with built-in workflows.
+title: Automations
+description: Turn releases, feed items, and recurring tasks into posts that wait for your review.
 icon: Workflow
+full: true
 ---
 
-Open **More → Workflows** in your workspace. Workflows uses your connected accounts and workspace access.
+<SectionHero href="https://app.openpo.st/workflows" action="Open Automations">
+  <Screenshot
+    src="/docs/assets/screenshots/workflows-detail-light.webp"
+    darkSrc="/docs/assets/screenshots/workflows-detail-dark.webp"
+    alt="A workflow on the canvas: a GitHub release trigger, a draft step, and a review step."
+    caption="Each workflow is a set of steps on a canvas, from trigger to post."
+  />
+</SectionHero>
 
-[Build your first workflow](/workflows/first-workflow) to create a release announcement that waits for review.
+<BeforeYouStart>
 
-## Build and run
+- A workspace with at least one connected account
+- Permission to edit the workspace
 
-- [Build steps on the canvas](/workflows/editor) and [Pass step outputs with variables](/workflows/variables).
-- [Choose a trigger](/workflows/triggers), [Generate text and decide branches with AI](/workflows/ai), or [Call APIs with saved connections](/workflows/connections).
-- [Test previews, nodes, and live runs](/workflows/testing) before activating automatic runs.
-- [Review and schedule posts](/workflows/review-and-schedule), then [Inspect and stop runs](/workflows/runs).
+</BeforeYouStart>
+
+## Build your first workflow
+
+<Journey>
+  <Card
+    href="/workflows/first-workflow"
+    title="Start from an example"
+    description="Announce a release and wait for review."
+  />
+  <Card
+    href="/workflows/triggers"
+    title="Choose a trigger"
+    description="A release, a feed item, a timer, or a post event."
+  />
+  <Card
+    href="/workflows/testing"
+    title="Test it"
+    description="Preview each step before it runs for real."
+  />
+  <Card
+    href="/workflows/review-and-schedule"
+    title="Review and schedule"
+    description="Approve posts before they go out."
+  />
+</Journey>
+
+## Everything in Automations
+
+<FeatureTiles>
+  <FeatureTile
+    href="/workflows/editor"
+    icon="Workflow"
+    title="Build on the canvas"
+    description="Add, connect, and arrange steps."
+  />
+  <FeatureTile
+    href="/workflows/variables"
+    icon="Variable"
+    title="Variables"
+    description="Pass one step's output to the next."
+  />
+  <FeatureTile
+    href="/workflows/ai"
+    icon="Sparkles"
+    title="AI steps"
+    description="Write text and choose branches."
+  />
+  <FeatureTile
+    href="/workflows/connections"
+    icon="Plug"
+    title="Connections"
+    description="Call other APIs with saved keys."
+  />
+  <FeatureTile
+    href="/workflows/runs"
+    icon="History"
+    title="Runs"
+    description="Inspect, pause, and stop runs."
+  />
+  <FeatureTile
+    href="/workflows/reposts"
+    mark="/docs/assets/brand/features/repost.svg"
+    title="Reposts"
+    description="Repost on a delay or a goal."
+  />
+</FeatureTiles>
 
 ## Examples
 
-- [Prepare a weekly feed digest](/workflows/examples/feed-digest).
-- [Share only relevant releases](/workflows/examples/relevant-releases).
-- [Turn an API response into a post](/workflows/examples/api-to-post).
+<Cards>
+  <Card
+    href="/workflows/examples/feed-digest"
+    title="Weekly feed digest"
+    description="Collect a week of articles into one post."
+  />
+  <Card
+    href="/workflows/examples/relevant-releases"
+    title="Share only relevant releases"
+    description="Let AI decide which releases deserve a post."
+  />
+  <Card
+    href="/workflows/examples/api-to-post"
+    title="API response to post"
+    description="Turn data from any API into a draft."
+  />
+  <Card
+    href="/workflows/examples/comment-playbook"
+    title="Send a playbook from comments"
+    description="Message people who comment a keyword on a Reel."
+  />
+</Cards>
 
-For automation outside OpenPost, use the [SDK, API, CLI, or n8n](/automate). To work through a chat or coding assistant, see [AI assistants](/mcp).
+To automate from outside OpenPost, use the [SDK, API, CLI, or n8n](/automate).

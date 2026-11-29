@@ -4,15 +4,19 @@ description: Run OpenPost on your own server with Docker Compose.
 icon: docker
 ---
 
-Run OpenPost with Docker Compose, SQLite, and local media storage. One container serves the app and runs background jobs.
+Run OpenPost with Docker Compose, SQLite, and local media storage. One container serves the app and runs background jobs. Prefer not to run a server? [OpenPost Hosted](https://app.openpo.st) needs no setup.
 
 ## What you need
 
-- Install Docker with the Compose plugin. Run the commands below on the server that will host OpenPost.
-- The published image supports `linux/amd64` and `linux/arm64`. Docker selects the native image for the host.
-- For a public instance, point a domain at the server and put an HTTPS reverse proxy in front of port `8080`. Forward all app requests, including `/api/v1/` and `/media/`. Provider callbacks and media URLs must be reachable from outside your network.
+<BeforeYouStart>
 
-You can test locally first. Set the final public URLs before connecting social accounts.
+- Docker with the Compose plugin, on the server that will host OpenPost
+- An `amd64` or `arm64` machine; Docker picks the right image
+- For a public instance, a domain and an HTTPS reverse proxy in front of port `8080`
+
+</BeforeYouStart>
+
+The proxy must forward all app requests, including `/api/v1/` and `/media/`. Provider callbacks and media URLs must be reachable from outside your network. You can test locally first, but set the final public URLs before connecting social accounts.
 
 ## Install with Docker Compose
 
@@ -36,7 +40,12 @@ EOF
 chmod 600 .env
 ```
 
-For a public deployment, replace all three URLs with the real HTTPS origin before connecting providers. For example, set `OPENPOST_APP_URL=https://post.example.com`, `OPENPOST_PUBLIC_URL=https://post.example.com`, and `OPENPOST_MEDIA_URL=https://post.example.com/media`. Keep both generated secrets stable across restarts and restores.
+For a public deployment, replace all three URLs with the real HTTPS origin before connecting providers. For example, set `OPENPOST_APP_URL=https://post.example.com`, `OPENPOST_PUBLIC_URL=https://post.example.com`, and `OPENPOST_MEDIA_URL=https://post.example.com/media`.
+
+<Callout type="warning" title="Keep both secrets">
+  Keep `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY` the same across restarts and restores.
+  Back them up with your data.
+</Callout>
 
 Create `docker-compose.yml`:
 
@@ -67,10 +76,25 @@ docker compose up -d
 
 ## Check your installation
 
-1. Run `curl -fsS http://localhost:8080/api/v1/ready`. Expect `"status":"ready"` and `"database":"ok"`. S3 deployments also report storage readiness. If it fails, check `docker compose logs --tail=100 openpost`.
-2. For a public instance, check the same path through your [HTTPS proxy](/self-hosting/reverse-proxy).
-3. Open the app and create the first account. It becomes the instance administrator. Create a workspace and [configure your social integrations](/self-hosting/integrations).
-4. Connect an account and [publish a test post](/guides/quickstart). Check the result in OpenPost and on the social network.
+<Steps>
+  <Step title="Check that the server is ready.">
+    Run `curl -fsS http://localhost:8080/api/v1/ready`. Expect `"status":"ready"` and
+    `"database":"ok"`. S3 deployments also report storage readiness. If it fails, check `docker
+    compose logs --tail=100 openpost`.
+  </Step>
+  <Step title="Check it through your proxy.">
+    For a public instance, request the same path through your [HTTPS
+    proxy](/self-hosting/reverse-proxy).
+  </Step>
+  <Step title="Create the first account.">
+    It becomes the instance administrator. Create a workspace and [configure your social
+    integrations](/self-hosting/integrations).
+  </Step>
+  <Step title="Publish a test post.">
+    Connect an account and [publish a test post](/guides/quickstart). Check the result in OpenPost
+    and on the social network.
+  </Step>
+</Steps>
 
 To close public signup afterward, set `OPENPOST_DISABLE_REGISTRATIONS=true` and recreate the container with `docker compose up -d --force-recreate openpost`. Existing accounts can still sign in.
 
@@ -115,6 +139,23 @@ Use an existing platform if it already manages your server:
 
 For other setups, [run the binary](/self-hosting/binary) or [try the Docker image](#try-it-with-docker-run).
 
-## Configure optional services
-
-[Configuration](/self-hosting/configuration) covers URLs, storage, and registration. Add [AI generation](/self-hosting/ai) or [email delivery](/self-hosting/email) when needed.
+<WhatsNext>
+  <Card
+    href="/self-hosting/integrations"
+    icon="Plug"
+    title="Set up social integrations"
+    description="Create the provider apps your networks need."
+  />
+  <Card
+    href="/self-hosting/configuration"
+    icon="Settings"
+    title="Configure your instance"
+    description="URLs, storage, registration, AI, and email."
+  />
+  <Card
+    href="/self-hosting/maintenance"
+    icon="HardDrive"
+    title="Back up and upgrade"
+    description="Keep scheduled posts safe across releases."
+  />
+</WhatsNext>

@@ -49,7 +49,12 @@
 	}
 
 	function applyEasing(easing: EasingType, config?: EasingConfig): void {
-		retime({ easing, ...(config?.bezier && { bezier: config.bezier }) });
+		const bezier = config?.bezier;
+		retime(
+			bezier
+				? { easing, bezier: { x1: bezier.x1, y1: bezier.y1, x2: bezier.x2, y2: bezier.y2 } }
+				: { easing }
+		);
 	}
 </script>
 

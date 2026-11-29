@@ -45,9 +45,9 @@ func TestProviderReadinessCertificationIntentRequiresUnscopedInstanceAdmin(t *te
 func TestPublicationSchedulingFailsClosedWithoutReadinessService(t *testing.T) {
 	t.Parallel()
 	handler := &PublicationHandler{}
-	err := handler.requirePublicationReadiness(
-		t.Context(), "publication-1", providerreadiness.OperationPublishScheduled,
-		providerreadiness.ExecutionIntentProduction,
+	err := handler.requireRenditionReadinessWithDB(
+		t.Context(), nil, models.SocialAccount{}, models.Rendition{},
+		providerreadiness.OperationPublishScheduled, providerreadiness.ExecutionIntentProduction,
 	)
 	var notReady *providerreadiness.NotReadyError
 	require.ErrorAs(t, err, &notReady)

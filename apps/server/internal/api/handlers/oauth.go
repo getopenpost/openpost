@@ -173,12 +173,6 @@ func (h *OAuthHandler) blueskyLoginAdapter(ctx context.Context, adapter platform
 	return adapterFactory(pdsURL), resolvedDID, nil
 }
 
-// setBlueskyPDSResolver keeps DID resolution off the network in tests.
-func (h *OAuthHandler) setBlueskyPDSResolver(resolve func(context.Context, string) (string, string, error)) {
-	h.blueskyPDS = resolve
-	h.blueskyAdapter = func(pds string) blueskyLoginProvider { return platform.NewBlueskyAdapter(pds) }
-}
-
 // provider guards reads that can race dynamic PDS registration.
 func (h *OAuthHandler) provider(key string) (platform.Adapter, bool) {
 	h.providersMu.RLock()

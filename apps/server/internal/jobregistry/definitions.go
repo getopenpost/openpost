@@ -104,6 +104,26 @@ const (
 	RecoverySupersedeSweep       RecoveryPolicy = "supersede_sweep"
 )
 
+// Lane names the worker that claims a Job kind. Each lane runs its jobs one at
+// a time, so latency-sensitive work gets its own lane instead of waiting behind
+// AI builds, media probes and sweeps.
+type Lane string
+
+const (
+	LaneGeneral         Lane = "general"
+	LanePublish         Lane = "publish"
+	LaneInboxCollection Lane = "inbox_collection"
+	LaneInboxSend       Lane = "inbox_send"
+)
+
+// StaleProcessingAge is how long a processing Job may go without a heartbeat
+// before recovery treats its worker as gone. Workers renew the lease well
+// inside this window, and only until the Job's deadline.
+const StaleProcessingAge = 15 * time.Minute
+
+// DefaultTimeout bounds one execution of a Job kind without its own deadline.
+const DefaultTimeout = 10 * time.Minute
+
 // Definition owns the durable policy that enqueue callers and the runtime
 // must agree on for one Job kind.
 type Definition struct {
@@ -115,10 +135,14 @@ type Definition struct {
 	Recovery           RecoveryPolicy
 	FailureMessage     string
 	RecoveryMessage    string
-	identity           func(string) (Identity, error)
+	// Lane selects the worker; the zero value is LaneGeneral.
+	Lane Lane
+	// Timeout bounds one execution attempt; retries get a fresh one.
+	Timeout  time.Duration
+	identity func(string) (Identity, error)
 }
 
-var definitions = map[string]Definition{
+var definitions = withRuntimePolicy(map[string]Definition{
 	TypeYouTubeProfileSweep:   providerReadDefinition(TypeYouTubeProfileSweep, 5, ExecuteYouTubeProfile, RecoveryRequeue, "YouTube profile refresh failed.", ""),
 	TypeYouTubeProfileAccount: providerReadDefinition(TypeYouTubeProfileAccount, 5, ExecuteYouTubeProfile, RecoveryRequeue, "YouTube profile refresh failed.", ""),
 	TypeWaitlistNotification:  definition(TypeWaitlistNotification, 10, ExecuteWaitlist, FailureDefault, RecoveryRequeue),
@@ -205,6 +229,76 @@ var definitions = map[string]Definition{
 	TypeWorkflowPoll:           definition(TypeWorkflowPoll, 3, ExecuteWorkflow, FailureDefault, RecoveryRequeue),
 	TypeWorkflowRun:            definition(TypeWorkflowRun, 5, ExecuteWorkflow, FailureDefault, RecoveryRequeue),
 	TypeWorkflowApprovalNotice: definition(TypeWorkflowApprovalNotice, 5, ExecuteWorkflow, FailureDefault, RecoveryRequeue),
+})
+
+// Execution deadlines and lanes that differ from the defaults.
+var (
+	timeouts = map[string]time.Duration{
+		TypePublishPublication:   30 * time.Minute, // large video uploads and provider processing polls
+		TypePublicationBuild:     10 * time.Minute,
+		TypeImageGeneration:      5 * time.Minute,
+		TypeRepurposeSuggestions: 5 * time.Minute,
+		TypeMediaAnalyze:         10 * time.Minute,
+		TypeMediaCleanup:         15 * time.Minute,
+		TypeStorageDelete:        15 * time.Minute,
+		TypePostImportSync:       15 * time.Minute,
+		TypeMessagesSync:         2 * time.Minute,
+		TypeMessageSend:          2 * time.Minute,
+		TypeEngagementAction:     2 * time.Minute,
+	}
+	lanes = map[string]Lane{
+		TypePublishPublication: LanePublish,
+		TypeMessagesSync:       LaneInboxCollection,
+		TypeMessageSend:        LaneInboxSend,
+		TypeEngagementAction:   LaneInboxSend,
+	}
+)
+
+// withRuntimePolicy gives every Job kind a lane and an execution deadline.
+func withRuntimePolicy(items map[string]Definition) map[string]Definition {
+	for jobType, item := range items {
+		item.Timeout = timeouts[jobType]
+		if item.Timeout <= 0 {
+			item.Timeout = DefaultTimeout
+		}
+		item.Lane = lanes[jobType]
+		if item.Lane == "" {
+			item.Lane = LaneGeneral
+		}
+		items[jobType] = item
+	}
+	return items
+}
+
+// Timeout returns the execution deadline of a Job kind. Unregistered kinds get
+// DefaultTimeout so a worker never runs a job without a deadline.
+func Timeout(jobType string) time.Duration {
+	if item, ok := definitions[jobType]; ok && item.Timeout > 0 {
+		return item.Timeout
+	}
+	return DefaultTimeout
+}
+
+// TypesByLane returns the registered Job kinds a lane claims, in stable order.
+func TypesByLane(lane Lane) []string {
+	var out []string
+	for _, item := range Definitions() {
+		if item.Lane == lane {
+			out = append(out, item.Type)
+		}
+	}
+	return out
+}
+
+// TypesOutsideLane returns the registered Job kinds other lanes claim.
+func TypesOutsideLane(lane Lane) []string {
+	var out []string
+	for _, item := range Definitions() {
+		if item.Lane != lane {
+			out = append(out, item.Type)
+		}
+	}
+	return out
 }
 
 func definition(jobType string, attempts int, execution ExecutionKind, failure FailurePolicy, recovery RecoveryPolicy) Definition {

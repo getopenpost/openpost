@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/publishrecovery"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect"
 )
@@ -22,17 +23,11 @@ const (
 	legacyPublicationProtectedScopeKeyPrefix      = "legacy-publication-protected-scope-v1:"
 	legacyPublicationBackfillBatchSize            = 64
 	legacyPublicationBackfillMaxBatchesPerStartup = 8
-	legacyPublicationStaleProcessingAge           = 15 * time.Minute
 
 	legacyPublicationBackfillPhaseJobScopes = "job_scopes"
 	legacyPublicationBackfillPhasePosts     = "posts"
 	legacyPublicationBackfillPhaseAuth      = "authorizations"
 	legacyPublicationBackfillPhaseComplete  = "complete"
-)
-
-var (
-	errLegacyPublicationAuthorizationMissing = errors.New("authorization batch binding is missing")
-	errLegacyPublicationAuthorizationInvalid = errors.New("invalid publication job authorization")
 )
 
 type legacyPublicationBackfillState struct {
@@ -447,7 +442,7 @@ func repairProtectedLegacyPublicationJobs(ctx context.Context, tx bun.Tx, attemp
 		return nil
 	}
 	var jobs []models.Job
-	if err := tx.NewSelect().Model(&jobs).Where("id IN (?)", bun.List(uniqueLegacyPublicationJobIDs(jobIDs))).
+	if err := tx.NewSelect().Model(&jobs).Where("id IN (?)", bun.List(jobIDs)).
 		Where("type IN (?)", bun.List([]string{jobregistry.TypePublishPost, jobregistry.TypePublishPublication})).
 		Where("status = ?", "failed").Where("scope_id = ''").Scan(ctx); err != nil {
 		return fmt.Errorf("filter protected failed publication attempt window: %w", err)
@@ -480,25 +475,35 @@ func lockProtectedLegacyPublicationScopeScanState(
 	return &state, nil
 }
 
-// requeueStaleLegacyPublicationJobs mirrors the worker's 15-minute recovery
-// boundary before active migration runs. Provider attempts are fenced first;
-// active migration and request translation then leave protected publish_post
-// jobs on their original operation identity. Recent locks remain owned by
-// another live instance.
+// requeueStaleLegacyPublicationJobs applies the worker's stale lease window
+// before active migration runs. Provider attempts are fenced first; canonical
+// publication jobs then recover through their owner, and active migration and
+// request translation leave protected publish_post jobs on their original
+// operation identity. Recent locks remain owned by another live instance.
 func requeueStaleLegacyPublicationJobs(ctx context.Context, db *bun.DB) error {
 	exists, err := migrationTableExists(ctx, db, "provider_write_attempts")
 	if err != nil {
 		return fmt.Errorf("check provider write attempt schema: %w", err)
 	}
-	cutoff := time.Now().UTC().Add(-legacyPublicationStaleProcessingAge)
+	cutoff := time.Now().UTC().Add(-jobregistry.StaleProcessingAge)
 	if exists {
 		if _, err := providerwrite.New(db).MarkStaleJobAttempts(ctx, cutoff); err != nil {
 			return fmt.Errorf("fence stale legacy publication provider writes: %w", err)
 		}
 	}
+	publicationJobIDs, err := publishrecovery.StaleJobIDs(ctx, db, cutoff)
+	if err != nil {
+		if isMissingLegacyAuthoringTable(err) {
+			return nil
+		}
+		return fmt.Errorf("load stale publication jobs: %w", err)
+	}
+	if err := publishrecovery.Recover(ctx, db, publicationJobIDs, cutoff); err != nil {
+		return err
+	}
 	var jobIDs []string
 	if err := db.NewSelect().Model((*models.Job)(nil)).Column("id").
-		Where("type IN (?)", bun.List([]string{jobregistry.TypePublishPost, jobregistry.TypePublishPublication})).
+		Where("type = ?", jobregistry.TypePublishPost).
 		Where("status = ?", "processing").
 		Where("locked_at IS NOT NULL AND locked_at <= ?", cutoff).
 		Order("id ASC").
@@ -508,7 +513,7 @@ func requeueStaleLegacyPublicationJobs(ctx context.Context, db *bun.DB) error {
 		}
 		return fmt.Errorf("load stale legacy publication jobs: %w", err)
 	}
-	return ReconcileActiveLegacyPublicationJobs(ctx, db, jobIDs)
+	return reconcileStaleLegacyPublishPostJobs(ctx, db, jobIDs, cutoff)
 }
 
 // migratePendingLegacyPublishPostJobs upgrades all active compatibility work
@@ -572,7 +577,7 @@ func migratePendingLegacyPublishPostJob(ctx context.Context, db *bun.DB, jobID s
 	if strings.TrimSpace(current.ScopeID) == "" {
 		return fmt.Errorf("pending legacy publish_post job %s has no aggregate scope", current.ID)
 	}
-	exactProtected, err := legacyPublicationJobHasProtectedAttempt(ctx, db, current.ID)
+	exactProtected, err := publishrecovery.HasProtectedAttempt(ctx, db, current.ID)
 	if err != nil {
 		return fmt.Errorf("check pending legacy publish_post job %s provider attempt: %w", current.ID, err)
 	}
@@ -630,27 +635,7 @@ func authorizePendingLegacyPublicationJob(ctx context.Context, db *bun.DB, jobID
 		if err != nil || !exists {
 			return err
 		}
-		protected, err := legacyPublicationJobHasProtectedAttempt(txCtx, tx, jobID)
-		if err != nil {
-			return err
-		}
-		if protected {
-			matchesAuthorization, err := protectedLegacyPublicationJobUsesCurrentAuthorization(txCtx, tx, jobID)
-			if err != nil {
-				return err
-			}
-			if !matchesAuthorization {
-				return quarantineProtectedLegacyPublicationJob(txCtx, tx, jobID)
-			}
-			if err := verifyPendingLegacyPublicationJobAuthorization(txCtx, tx, jobID); err != nil {
-				return quarantineInvalidLegacyPublicationJob(txCtx, tx, jobID, err)
-			}
-			return resetInterruptedCanonicalPublicationTargets(txCtx, tx, jobID)
-		}
-		if err := ensurePendingLegacyPublicationJobAuthorization(txCtx, tx, jobID); err != nil {
-			return quarantineInvalidLegacyPublicationJob(txCtx, tx, jobID, err)
-		}
-		return resetInterruptedCanonicalPublicationTargets(txCtx, tx, jobID)
+		return publishrecovery.SettlePendingJob(txCtx, tx, jobID)
 	}); err != nil {
 		return fmt.Errorf("authorize pending legacy publication job %s: %w", jobID, err)
 	}
@@ -684,19 +669,15 @@ func lockPendingLegacyPublicationAuthorizationJob(ctx context.Context, tx bun.Tx
 	return lockedID != "", nil
 }
 
-// ReconcileActiveLegacyPublicationJobs is the worker-recovery handoff for the
-// exact stale publication jobs selected while they are still processing. Each
-// job remains invisible to polling workers while its scope is repaired, then
-// becomes pending in the same transaction that preserves a protected legacy
-// operation identity or upgrades and authorizes provably unsent work.
-func ReconcileActiveLegacyPublicationJobs(ctx context.Context, db *bun.DB, jobIDs []string) error {
-	jobIDs = uniqueLegacyPublicationJobIDs(jobIDs)
-	cutoff := time.Now().UTC().Add(-legacyPublicationStaleProcessingAge)
+// reconcileStaleLegacyPublishPostJobs is the startup handoff for stale
+// compatibility publish_post jobs. Workers never claim this kind, so only a
+// process that crashed before the upgrade can leave one processing.
+func reconcileStaleLegacyPublishPostJobs(ctx context.Context, db *bun.DB, jobIDs []string, cutoff time.Time) error {
 	// Repair every exact scope first so a same-aggregate processing job cannot
 	// hide from the transaction that translates its sibling.
 	for _, jobID := range jobIDs {
 		if err := db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-			job, err := lockStaleLegacyPublicationJob(txCtx, tx, jobID, cutoff)
+			job, err := lockStaleLegacyPublishPostJob(txCtx, tx, jobID, cutoff)
 			if err != nil || job == nil {
 				return err
 			}
@@ -723,24 +704,7 @@ func ReconcileActiveLegacyPublicationJobs(ctx context.Context, db *bun.DB, jobID
 	return nil
 }
 
-func uniqueLegacyPublicationJobIDs(jobIDs []string) []string {
-	seen := make(map[string]struct{}, len(jobIDs))
-	unique := make([]string, 0, len(jobIDs))
-	for _, jobID := range jobIDs {
-		jobID = strings.TrimSpace(jobID)
-		if jobID == "" {
-			continue
-		}
-		if _, duplicate := seen[jobID]; duplicate {
-			continue
-		}
-		seen[jobID] = struct{}{}
-		unique = append(unique, jobID)
-	}
-	return unique
-}
-
-func lockStaleLegacyPublicationJob(
+func lockStaleLegacyPublishPostJob(
 	ctx context.Context,
 	tx bun.Tx,
 	jobID string,
@@ -749,7 +713,7 @@ func lockStaleLegacyPublicationJob(
 	var job models.Job
 	query := tx.NewSelect().Model(&job).
 		Where("id = ?", jobID).
-		Where("type IN (?)", bun.List([]string{jobregistry.TypePublishPost, jobregistry.TypePublishPublication})).
+		Where("type = ?", jobregistry.TypePublishPost).
 		Where("status = ?", "processing").
 		Where("locked_at IS NOT NULL AND locked_at <= ?", cutoff)
 	if tx.Dialect().Name() == dialect.PG {
@@ -777,31 +741,8 @@ func reconcileStaleLegacyPublicationJobTx(
 		}
 		return err
 	}
-	if err := lockStaleLegacyPublicationAggregate(ctx, tx, candidate); err != nil {
-		return err
-	}
-	job, err := lockStaleLegacyPublicationJob(ctx, tx, jobID, cutoff)
-	if err != nil || job == nil {
-		return err
-	}
-	if strings.TrimSpace(job.ScopeID) == "" {
-		return errors.New("stale legacy publication job aggregate scope is missing")
-	}
-	if job.Type == jobregistry.TypePublishPost {
-		return reconcileStaleLegacyPublishPostJobTx(ctx, tx, job, cutoff)
-	}
-	return reconcileStaleCanonicalPublicationJobTx(ctx, tx, job, cutoff)
-}
-
-func lockStaleLegacyPublicationAggregate(ctx context.Context, tx bun.Tx, candidate models.Job) error {
 	if strings.TrimSpace(candidate.ScopeID) == "" {
-		return nil
-	}
-	if candidate.Type == jobregistry.TypePublishPublication {
-		return lockLegacyPublicationRow(ctx, tx, candidate.ScopeID)
-	}
-	if candidate.Type != jobregistry.TypePublishPost {
-		return nil
+		return errors.New("stale legacy publication job aggregate scope is missing")
 	}
 	// Match compatibility request lock order: aggregate advisory, linked
 	// publication (when present), then the exact stale job.
@@ -812,302 +753,14 @@ func lockStaleLegacyPublicationAggregate(ctx context.Context, tx bun.Tx, candida
 	if err != nil {
 		return err
 	}
-	return lockLegacyPublicationRow(ctx, tx, root.PublicationID)
-}
-
-func reconcileStaleCanonicalPublicationJobTx(
-	ctx context.Context,
-	tx bun.Tx,
-	job *models.Job,
-	cutoff time.Time,
-) error {
-	protected, err := legacyPublicationJobHasProtectedAttempt(ctx, tx, job.ID)
-	if err != nil {
+	if err := publishrecovery.LockPublicationRow(ctx, tx, root.PublicationID); err != nil {
 		return err
 	}
-	if err := makeStaleLegacyPublicationJobPending(ctx, tx, job.ID, cutoff); err != nil {
+	job, err := lockStaleLegacyPublishPostJob(ctx, tx, jobID, cutoff)
+	if err != nil || job == nil {
 		return err
 	}
-	if protected {
-		matchesAuthorization, err := protectedLegacyPublicationJobUsesCurrentAuthorization(ctx, tx, job.ID)
-		if err != nil {
-			return err
-		}
-		if !matchesAuthorization {
-			return quarantineProtectedLegacyPublicationJob(ctx, tx, job.ID)
-		}
-		if err := verifyPendingLegacyPublicationJobAuthorization(ctx, tx, job.ID); err != nil {
-			return quarantineInvalidLegacyPublicationJob(ctx, tx, job.ID, err)
-		}
-		return resetInterruptedCanonicalPublicationTargets(ctx, tx, job.ID)
-	}
-	if err := ensurePendingLegacyPublicationJobAuthorization(ctx, tx, job.ID); err != nil {
-		return quarantineInvalidLegacyPublicationJob(ctx, tx, job.ID, err)
-	}
-	return resetInterruptedCanonicalPublicationTargets(ctx, tx, job.ID)
-}
-
-func protectedLegacyPublicationJobUsesCurrentAuthorization(ctx context.Context, db bun.IDB, jobID string) (bool, error) {
-	var job models.Job
-	if err := db.NewSelect().Model(&job).Where("id = ?", jobID).Scan(ctx); err != nil {
-		return false, err
-	}
-	payload := map[string]any{}
-	if err := json.Unmarshal([]byte(job.Payload), &payload); err != nil {
-		return false, nil
-	}
-	batchID, _ := payload["authorization_batch_id"].(string)
-	batchID = strings.TrimSpace(batchID)
-	if batchID == "" {
-		return false, nil
-	}
-	var receiptIDs []string
-	if err := db.NewSelect().Model((*models.PublicationAuthorization)(nil)).Column("id").
-		Where("batch_id = ? AND job_id = ?", batchID, jobID).
-		Scan(ctx, &receiptIDs); err != nil {
-		return false, err
-	}
-	receipts := make(map[string]struct{}, len(receiptIDs))
-	for _, receiptID := range receiptIDs {
-		receipts[receiptID] = struct{}{}
-	}
-	var attempts []models.ProviderWriteAttempt
-	if err := db.NewSelect().Model(&attempts).
-		Where("job_id = ?", jobID).
-		Where("status IN (?)", bun.List([]string{providerwrite.StatusSending, providerwrite.StatusAmbiguous, providerwrite.StatusAccepted})).
-		Scan(ctx); err != nil {
-		return false, err
-	}
-	if len(attempts) == 0 {
-		return false, nil
-	}
-	for _, attempt := range attempts {
-		authorizationID := strings.TrimSpace(attempt.AuthorizationID)
-		if _, ok := receipts[authorizationID]; !ok || authorizationID == "" {
-			return false, nil
-		}
-		if !strings.HasPrefix(attempt.OperationID, "authorization:"+authorizationID+":") {
-			return false, nil
-		}
-	}
-	return true, nil
-}
-
-func quarantineProtectedLegacyPublicationJob(ctx context.Context, tx bun.Tx, jobID string) error {
-	return quarantineLegacyPublicationJob(ctx, tx, jobID, "Provider delivery may already have succeeded before authorization receipts were introduced. OpenPost preserved this job and did not retry it.")
-}
-
-func quarantineInvalidLegacyPublicationJob(ctx context.Context, tx bun.Tx, jobID string, err error) error {
-	// Operational errors must still abort startup, rather than silently failing
-	// valid work when the database cannot read its authorization receipts.
-	if !errors.Is(err, errLegacyPublicationAuthorizationInvalid) && !errors.Is(err, errLegacyPublicationAuthorizationMissing) {
-		return err
-	}
-	return quarantineLegacyPublicationJob(ctx, tx, jobID, "OpenPost did not run this job because its authorization could not be verified. Review the post before retrying. Reason: "+err.Error())
-}
-
-func quarantineLegacyPublicationJob(ctx context.Context, tx bun.Tx, jobID, message string) error {
-	result, err := tx.NewUpdate().Model((*models.Job)(nil)).
-		Set("status = ?", "failed").
-		Set("last_error = ?", message).
-		Set("locked_at = NULL").
-		Set("locked_by = ''").
-		Where("id = ? AND status = ?", jobID, "pending").
-		Exec(ctx)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected != 1 {
-		return errors.New("protected legacy publication job could not be quarantined")
-	}
-	return failQuarantinedPublication(ctx, tx, jobID, message)
-}
-
-func resetInterruptedCanonicalPublicationTargets(ctx context.Context, db bun.IDB, jobID string) error {
-	var job models.Job
-	if err := db.NewSelect().Model(&job).Where("id = ?", jobID).Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return err
-	}
-	payload := map[string]any{}
-	if err := json.Unmarshal([]byte(job.Payload), &payload); err != nil {
-		return err
-	}
-	if strings.EqualFold(strings.TrimSpace(stringPayloadField(payload, "action")), publicationauth.ActionReply) {
-		return nil
-	}
-	batchID, _ := payload["authorization_batch_id"].(string)
-	batchID = strings.TrimSpace(batchID)
-	var renditionIDs []string
-	if err := db.NewSelect().Model((*models.PublicationAuthorization)(nil)).Column("rendition_id").
-		Where("batch_id = ? AND job_id = ?", batchID, jobID).
-		Scan(ctx, &renditionIDs); err != nil {
-		return err
-	}
-	if len(renditionIDs) == 0 {
-		return errors.New("active publication job has no authorization targets to recover")
-	}
-	now := time.Now().UTC()
-	if _, err := db.NewUpdate().Model((*models.Rendition)(nil)).
-		Set("status = ?", models.RenditionStatusScheduled).
-		Set("updated_at = ?", now).
-		Where("id IN (?)", bun.List(renditionIDs)).
-		Where("status = ?", models.RenditionStatusPublishing).
-		Exec(ctx); err != nil {
-		return err
-	}
-	if _, err := db.NewUpdate().Model((*models.RenditionSegment)(nil)).
-		Set("status = ?", models.RenditionStatusScheduled).
-		Set("updated_at = ?", now).
-		Where("rendition_id IN (?)", bun.List(renditionIDs)).
-		Where("status = ?", models.RenditionStatusPublishing).
-		Exec(ctx); err != nil {
-		return err
-	}
-	if _, err := db.NewUpdate().Model((*models.Publication)(nil)).
-		Set("status = ?", models.PublicationStatusScheduled).
-		Set("updated_at = ?", now).
-		Where("id = ? AND status = ?", job.ScopeID, models.PublicationStatusPublishing).
-		Exec(ctx); err != nil {
-		return err
-	}
-	_, err := db.NewUpdate().Model((*models.Post)(nil)).
-		Set("status = ?", models.PostStatusScheduled).
-		Where("publication_id = ? AND status = ?", job.ScopeID, models.PostStatusPublishing).
-		Exec(ctx)
-	if err != nil && isMissingLegacyAuthoringTable(err) {
-		return nil
-	}
-	return err
-}
-
-func failQuarantinedPublication(ctx context.Context, db bun.IDB, jobID, message string) error {
-	var job models.Job
-	if err := db.NewSelect().Model(&job).Where("id = ?", jobID).Scan(ctx); err != nil {
-		return err
-	}
-	payload := map[string]any{}
-	// A quarantined malformed payload still has a durable aggregate scope.
-	_ = json.Unmarshal([]byte(job.Payload), &payload)
-	if strings.EqualFold(strings.TrimSpace(stringPayloadField(payload, "action")), publicationauth.ActionReply) {
-		return nil
-	}
-	renditionIDs, err := interruptedQuarantinedRenditionIDs(ctx, db, job, payload)
-	if err != nil || len(renditionIDs) == 0 {
-		return err
-	}
-	return failQuarantinedRenditions(ctx, db, job.ScopeID, renditionIDs, message)
-}
-
-func interruptedQuarantinedRenditionIDs(
-	ctx context.Context,
-	db bun.IDB,
-	job models.Job,
-	payload map[string]any,
-) ([]string, error) {
-	targetSet := map[string]struct{}{}
-	batchID := strings.TrimSpace(stringPayloadField(payload, "authorization_batch_id"))
-	if batchID != "" {
-		var receiptTargets []string
-		if err := db.NewSelect().Model((*models.PublicationAuthorization)(nil)).Column("rendition_id").
-			Where("batch_id = ? AND job_id = ?", batchID, job.ID).
-			Scan(ctx, &receiptTargets); err != nil {
-			return nil, err
-		}
-		for _, renditionID := range receiptTargets {
-			if renditionID = strings.TrimSpace(renditionID); renditionID != "" {
-				targetSet[renditionID] = struct{}{}
-			}
-		}
-	}
-	var attemptTargets []string
-	if err := db.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).Column("rendition_id").
-		Where("job_id = ?", job.ID).
-		Scan(ctx, &attemptTargets); err != nil {
-		return nil, err
-	}
-	for _, renditionID := range attemptTargets {
-		if renditionID = strings.TrimSpace(renditionID); renditionID != "" {
-			targetSet[renditionID] = struct{}{}
-		}
-	}
-	if payloadTarget := strings.TrimSpace(stringPayloadField(payload, "rendition_id")); payloadTarget != "" {
-		targetSet[payloadTarget] = struct{}{}
-	}
-	renditionIDs := make([]string, 0, len(targetSet))
-	for renditionID := range targetSet {
-		renditionIDs = append(renditionIDs, renditionID)
-	}
-	if len(renditionIDs) == 0 {
-		if err := db.NewSelect().Model((*models.Rendition)(nil)).Column("id").
-			Where("publication_id = ? AND status IN (?)", job.ScopeID, bun.List([]string{models.RenditionStatusScheduled, models.RenditionStatusPublishing})).
-			Scan(ctx, &renditionIDs); err != nil {
-			return nil, err
-		}
-		if len(renditionIDs) == 0 {
-			return nil, nil
-		}
-	}
-	return renditionIDs, nil
-}
-
-func failQuarantinedRenditions(
-	ctx context.Context,
-	db bun.IDB,
-	publicationID string,
-	renditionIDs []string,
-	message string,
-) error {
-	now := time.Now().UTC()
-	for _, query := range []*bun.UpdateQuery{
-		db.NewUpdate().Model((*models.Rendition)(nil)).
-			Set("status = ?", models.RenditionStatusFailed).
-			Set("error_message = ?", message).
-			Set("error_retryable = ?", false).
-			Set("error_retry_at = NULL").
-			Set("updated_at = ?", now).
-			Where("id IN (?)", bun.List(renditionIDs)).
-			Where("status IN (?)", bun.List([]string{models.RenditionStatusScheduled, models.RenditionStatusPublishing})),
-		db.NewUpdate().Model((*models.RenditionSegment)(nil)).
-			Set("status = ?", models.RenditionStatusFailed).
-			Set("error_message = ?", message).
-			Set("error_retryable = ?", false).
-			Set("error_retry_at = NULL").
-			Set("updated_at = ?", now).
-			Where("rendition_id IN (?)", bun.List(renditionIDs)).
-			Where("status IN (?)", bun.List([]string{models.RenditionStatusScheduled, models.RenditionStatusPublishing})),
-		db.NewUpdate().Model((*models.Publication)(nil)).
-			Set("status = ?", models.PublicationStatusFailed).
-			Set("updated_at = ?", now).
-			Where("id = ? AND status IN (?)", publicationID, bun.List([]string{models.PublicationStatusScheduled, models.PublicationStatusPublishing})),
-		db.NewUpdate().Model((*models.Post)(nil)).
-			Set("status = ?", models.PostStatusFailed).
-			Where("publication_id = ? AND status IN (?)", publicationID, bun.List([]string{models.PostStatusScheduled, models.PostStatusPublishing})),
-		db.NewUpdate().Model((*models.PostDestination)(nil)).
-			Set("status = ?", "failed").
-			Set("error_message = ?", message).
-			Set("error_retryable = ?", false).
-			Set("error_retry_at = NULL").
-			Where("post_id IN (SELECT id FROM posts WHERE publication_id = ?)", publicationID).
-			Where("social_account_id IN (SELECT social_account_id FROM renditions WHERE id IN (?))", bun.List(renditionIDs)).
-			Where("status = ?", "pending"),
-	} {
-		if _, err := query.Exec(ctx); err != nil && !isMissingLegacyAuthoringTable(err) {
-			return err
-		}
-	}
-	return nil
-}
-
-func stringPayloadField(payload map[string]any, key string) string {
-	value, _ := payload[key].(string)
-	return value
+	return reconcileStaleLegacyPublishPostJobTx(ctx, tx, job, cutoff)
 }
 
 func reconcileStaleLegacyPublishPostJobTx(
@@ -1186,14 +839,14 @@ func recoverStaleLegacyPublishPostJobs(
 	protected := false
 	protectedByJobID := make(map[string]bool, len(jobs))
 	for index := range jobs {
-		hasProtectedAttempt, err := legacyPublicationJobHasProtectedAttempt(ctx, tx, jobs[index].ID)
+		hasProtectedAttempt, err := publishrecovery.HasProtectedAttempt(ctx, tx, jobs[index].ID)
 		if err != nil {
 			return false, nil, err
 		}
 		protectedByJobID[jobs[index].ID] = hasProtectedAttempt
 		protected = protected || hasProtectedAttempt
 		if jobs[index].Status == "processing" {
-			if err := makeStaleLegacyPublicationJobPending(ctx, tx, jobs[index].ID, cutoff); err != nil {
+			if err := publishrecovery.MakeStaleJobPending(ctx, tx, jobs[index].ID, cutoff); err != nil {
 				return false, nil, err
 			}
 			jobs[index].Status = "pending"
@@ -1238,131 +891,6 @@ func quarantineConflictingPendingLegacyPublishPostJob(ctx context.Context, db bu
 		return errors.New("conflicting pending legacy publication job could not be quarantined")
 	}
 	return nil
-}
-
-func makeStaleLegacyPublicationJobPending(
-	ctx context.Context,
-	tx bun.Tx,
-	jobID string,
-	cutoff time.Time,
-) error {
-	result, err := tx.NewUpdate().Model((*models.Job)(nil)).
-		Set("status = ?", "pending").
-		Set("locked_at = NULL").
-		Set("locked_by = ''").
-		Where("id = ? AND status = ?", jobID, "processing").
-		Where("locked_at IS NOT NULL AND locked_at <= ?", cutoff).
-		Exec(ctx)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected != 1 {
-		return errors.New("stale legacy publication job lock changed during recovery")
-	}
-	return nil
-}
-
-func legacyPublicationJobHasProtectedAttempt(ctx context.Context, db bun.IDB, jobID string) (bool, error) {
-	count, err := db.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).
-		Where("job_id = ?", jobID).
-		Where("status IN (?)", bun.List([]string{
-			providerwrite.StatusSending,
-			providerwrite.StatusAmbiguous,
-			providerwrite.StatusAccepted,
-		})).
-		Count(ctx)
-	if err != nil {
-		if isMissingLegacyAuthoringTable(err) {
-			return false, nil
-		}
-		return false, fmt.Errorf("load protected legacy publication provider attempts: %w", err)
-	}
-	return count > 0, nil
-}
-
-func ensurePendingLegacyPublicationJobAuthorization(ctx context.Context, db bun.IDB, jobID string) error {
-	err := verifyPendingLegacyPublicationJobAuthorization(ctx, db, jobID)
-	if !errors.Is(err, errLegacyPublicationAuthorizationMissing) {
-		return err
-	}
-	// Only genuinely unbound legacy work may acquire a new receipt. Never
-	// replace an existing invalid binding, which could authorize changed content.
-	if err := publicationauth.AuthorizeLegacyJobs(ctx, db, publicationauth.LegacyJobsInput{JobID: jobID}); err != nil {
-		return err
-	}
-	return verifyPendingLegacyPublicationJobAuthorization(ctx, db, jobID)
-}
-
-func verifyPendingLegacyPublicationJobAuthorization(ctx context.Context, db bun.IDB, jobID string) error {
-	var job models.Job
-	if err := db.NewSelect().Model(&job).
-		Where("id = ? AND type = ? AND status = ?", jobID, jobregistry.TypePublishPublication, jobregistry.StatusPending).
-		Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		return fmt.Errorf("reload pending legacy publication job: %w", err)
-	}
-	payload := map[string]any{}
-	if err := json.Unmarshal([]byte(job.Payload), &payload); err != nil {
-		return fmt.Errorf("%w: payload is not a JSON object", errLegacyPublicationAuthorizationInvalid)
-	}
-	publicationID, _ := payload["publication_id"].(string)
-	publicationID = strings.TrimSpace(publicationID)
-	batchID, _ := payload["authorization_batch_id"].(string)
-	batchID = strings.TrimSpace(batchID)
-	scheduledAt, _ := payload["authorization_scheduled_at"].(string)
-	if publicationID == "" || publicationID != strings.TrimSpace(job.ScopeID) {
-		return fmt.Errorf("%w: payload publication does not match its aggregate scope", errLegacyPublicationAuthorizationInvalid)
-	}
-	action := strings.TrimSpace(stringPayloadField(payload, "action"))
-	if action != "" && action != publicationauth.ActionPublish && action != publicationauth.ActionReply {
-		return fmt.Errorf("%w: unsupported action", errLegacyPublicationAuthorizationInvalid)
-	}
-	if batchID == "" {
-		return verifyUnboundLegacyPublicationJobAuthorization(ctx, db, job)
-	}
-	authorizedAt, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(scheduledAt))
-	if err != nil {
-		return fmt.Errorf("%w: invalid authorization scheduled time", errLegacyPublicationAuthorizationInvalid)
-	}
-	var receipts []models.PublicationAuthorization
-	err = db.NewSelect().Model(&receipts).Column("scheduled_at").
-		Where("batch_id = ? AND job_id = ? AND publication_id = ?", batchID, job.ID, publicationID).
-		Scan(ctx)
-	if err != nil {
-		return fmt.Errorf("load pending legacy publication authorization receipt: %w", err)
-	}
-	if len(receipts) == 0 {
-		return fmt.Errorf("%w: authorization receipt is missing", errLegacyPublicationAuthorizationInvalid)
-	}
-	for _, receipt := range receipts {
-		// Authorization is immutable; run_at is a mutable retry/continuation
-		// dispatch time. Match receipt precision, as publicationauth does.
-		if !receipt.ScheduledAt.UTC().Truncate(time.Microsecond).Equal(authorizedAt.UTC().Truncate(time.Microsecond)) {
-			return fmt.Errorf("%w: authorization scheduled time does not match its receipt", errLegacyPublicationAuthorizationInvalid)
-		}
-	}
-	return nil
-}
-
-func verifyUnboundLegacyPublicationJobAuthorization(ctx context.Context, db bun.IDB, job models.Job) error {
-	protected, err := legacyPublicationJobHasProtectedAttempt(ctx, db, job.ID)
-	if err != nil {
-		return err
-	}
-	if protected {
-		return fmt.Errorf("%w: protected provider write has no authorization batch binding", errLegacyPublicationAuthorizationInvalid)
-	}
-	discarded, err := discardPendingLegacyPublicationJobsWithoutDestinations(ctx, db, strings.TrimSpace(job.ScopeID))
-	if err != nil || discarded {
-		return err
-	}
-	return errLegacyPublicationAuthorizationMissing
 }
 
 func repairLegacyPublicationJobScope(ctx context.Context, db bun.IDB, job *models.Job) error {

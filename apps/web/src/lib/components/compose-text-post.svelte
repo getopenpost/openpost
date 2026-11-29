@@ -76,6 +76,8 @@
 	import ComposerPublishActions from './composer-publish-actions.svelte';
 	import ComposerEditActions from './composer-edit-actions.svelte';
 	import ComposerAIActionButton from './composer-ai-action-button.svelte';
+	import ComposerVoiceChip from './compose/composer-voice-chip.svelte';
+	import ComposerPromptNote from './compose/composer-prompt-note.svelte';
 	import ComposerDeliveryFeedback from './composer-delivery-feedback.svelte';
 	import ComposerDestinationTabs from './composer-destination-tabs.svelte';
 	import ComposerVariantToolbar from './composer-variant-toolbar.svelte';
@@ -105,7 +107,7 @@
 	import { getPlatformKey, getPlatformName } from '$lib/utils';
 	import { CalendarDate, isEqualDay } from '@internationalized/date';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { ui, type RepurposeHandoff } from '$lib/stores/ui.svelte';
+	import { ui, type PendingPrompt, type RepurposeHandoff } from '$lib/stores/ui.svelte';
 	import ReorderList from '$lib/components/reorder-list.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocaleTag } from '$lib/i18n';
@@ -529,6 +531,8 @@
 	let draftConflict = $state<DraftConflictProblem | null>(null);
 	let conflictDialogOpen = $state(false);
 	let linkUrl = $state('');
+	/** A prompt opened from Prompts, shown above the editor until dismissed. */
+	let writingPrompt = $state.raw<PendingPrompt | null>(null);
 	let composerSettingsOpen = $state(false);
 	let pollEditorPostKey = $state<string | null>(null);
 	const sidePreviewStorageKey = 'openpost-composer-side-preview';
@@ -3005,14 +3009,14 @@
 		const prompt = ui.pendingPrompt;
 		if (prompt && !initialPublication && !loadingWorkspaces) {
 			ui.clearPrompt();
-			const content = prompt.example.trim() || prompt.text;
-			posts = [{ ...posts[0], content }];
-			linkUrl = firstComposerURL(content);
+			// The prompt guides the writer; its example is someone else's post, so
+			// neither becomes the post text.
+			writingPrompt = prompt;
+			posts = [{ ...posts[0], content: '' }];
+			linkUrl = '';
 			activePostIndex = 0;
 			variants = new Map();
 			activeVariantAccountId = null;
-			if (content.trim()) void startFirstComposition('text');
-			scheduleAutoSave();
 		}
 	});
 
@@ -4726,6 +4730,7 @@
 		composerMedia.pasteMediaUploadQueue.reset();
 		composerSession?.reset();
 		posts = [makeEmptyPost()];
+		writingPrompt = null;
 		activePostIndex = 0;
 		publicationId = '';
 		lastSavedSnapshot = '';
@@ -5730,6 +5735,12 @@
 										{/if}
 
 										<div class="min-w-0 flex-1">
+											{#if i === 0 && writingPrompt && !activeVariantAccountId}
+												<ComposerPromptNote
+													prompt={writingPrompt}
+													onDismiss={() => (writingPrompt = null)}
+												/>
+											{/if}
 											<div class="relative">
 												{#key `${post.key}:${activeVariantAccountId ?? 'shared'}`}
 													<PostEditor
@@ -5747,7 +5758,9 @@
 														placeholder={i === 0
 															? editorTextIsYouTubeDescription
 																? m.compose_describe_video()
-																: m.compose_ai_idea_placeholder()
+																: writingPrompt
+																	? m.compose_prompt_placeholder()
+																	: m.compose_ai_idea_placeholder()
 															: m.compose_add_to_thread()}
 														class="relative z-10 w-full border-0 bg-transparent py-2 {isThread
 															? 'pe-12'
@@ -5854,6 +5867,15 @@
 												</button>
 
 												{#if i === 0 && !activeVariantAccountId && !isThread}
+													<ComposerVoiceChip
+														workspaceId={selectedWorkspaceId}
+														voiceProfileId={ai.aiVoiceProfileID}
+														voiceName={ai.aiVoiceName}
+														onChange={(profile, defaultName) => {
+															ai.aiVoiceProfileID = profile?.id ?? '';
+															ai.aiVoiceName = profile?.name ?? defaultName;
+														}}
+													/>
 													<ComposerAIActionButton
 														hasText={Boolean(posts[0]?.content.trim())}
 														building={ai.buildingPost}

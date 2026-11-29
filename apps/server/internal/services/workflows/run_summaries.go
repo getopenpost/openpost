@@ -3,13 +3,12 @@ package workflows
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun/dialect"
-	"github.com/uptrace/bun/driver/pgdriver"
 )
 
 // WorkflowRunSummary retains the immutable diagram and execution status needed
@@ -63,11 +62,7 @@ func (s *Service) RunSummaries(ctx context.Context, actor workspaceaccess.ActorF
    FROM jsonb_each(CASE json_type(results_json) WHEN 'array' THEN results_json WHEN 'null' THEN '[]' ELSE json('invalid workflow run results') END)) AS results_json`)
 	}
 	if err := query.Scan(ctx); err != nil {
-		var postgresError pgdriver.Error
-		if !errors.As(err, &postgresError) {
-			return nil, err
-		}
-		switch postgresError.Field('C') {
+		switch database.ErrorCode(err) {
 		case "22P05", "22003", "22P02":
 			// Go accepts authored JSON values such as escaped NUL that PostgreSQL
 			// cannot project. Decode only the summary fields in that rare case.

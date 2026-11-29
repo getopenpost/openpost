@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/openpost/backend/internal/database/migrations"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
@@ -32,7 +31,7 @@ func RetireTextCards(ctx context.Context, tx bun.Tx, workspaceID string, candida
 	if len(media) == 0 {
 		return nil
 	}
-	pending, err := migrations.WorkspaceEditorRevisionMediaBackfillPending(ctx, tx, workspaceID)
+	pending, err := WorkspaceEditorRevisionMediaBackfillPending(ctx, tx, workspaceID)
 	if err != nil {
 		return err
 	}

@@ -13,11 +13,11 @@ import (
 	"github.com/openpost/backend/internal/textutil"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect"
-	"github.com/uptrace/bun/driver/pgdriver"
 )
 
 const (
@@ -817,14 +817,11 @@ func (s *Service) ListSummaries(ctx context.Context, actor workspaceaccess.Actor
 	err = query.Model((*models.VideoProject)(nil)).ExcludeColumn("document_json").
 		ColumnExpr(family+" AS family_json").Scan(ctx, &rows)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		var postgresError pgdriver.Error
-		if errors.As(err, &postgresError) {
-			switch postgresError.Field('C') {
-			case "22P05", "22003", "22P02":
-				// PostgreSQL JSON rejects some values accepted by the authored JSON contract,
-				// including escaped NUL and unpaired surrogates.
-				return s.listSummariesFromDocuments(ctx, actor, workspaceID, includeTrash)
-			}
+		switch database.ErrorCode(err) {
+		case "22P05", "22003", "22P02":
+			// PostgreSQL JSON rejects some values accepted by the authored JSON contract,
+			// including escaped NUL and unpaired surrogates.
+			return s.listSummariesFromDocuments(ctx, actor, workspaceID, includeTrash)
 		}
 		return nil, fmt.Errorf("list video project summaries: %w", err)
 	}

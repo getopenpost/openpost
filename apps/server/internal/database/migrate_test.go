@@ -1,0 +1,189 @@
+package database_test
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/openpost/backend/internal/database"
+	"github.com/openpost/backend/internal/testdb"
+	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
+)
+
+// Tables in the v7.43.2 schema, without v7's schema_migrations.
+const v7BaselineTables = 212
+
+func appliedSchemaVersions(t *testing.T, db *bun.DB) []int64 {
+	t.Helper()
+	var versions []int64
+	require.NoError(t, db.NewRaw("SELECT version FROM schema_versions ORDER BY version").Scan(t.Context(), &versions))
+	return versions
+}
+
+func latestVersions(t *testing.T) []int64 {
+	t.Helper()
+	latest, err := database.LatestSchemaVersion()
+	require.NoError(t, err)
+	versions := make([]int64, 0, latest)
+	for version := int64(1); version <= latest; version++ {
+		versions = append(versions, version)
+	}
+	return versions
+}
+
+func tableExists(t *testing.T, db *bun.DB, table string) bool {
+	t.Helper()
+	var exists bool
+	require.NoError(t, db.NewRaw("SELECT to_regclass(?) IS NOT NULL", table).Scan(t.Context(), &exists))
+	return exists
+}
+
+func extensionInstalled(t *testing.T, db *bun.DB, name string) bool {
+	t.Helper()
+	var count int
+	require.NoError(t, db.NewRaw("SELECT count(*) FROM pg_extension WHERE extname = ?", name).Scan(t.Context(), &count))
+	return count == 1
+}
+
+// seedV7Database gives an empty database the state v7.43.2 leaves behind: the
+// v7 schema and its migration history at the given version.
+func seedV7Database(t *testing.T, db *bun.DB, latestMigration int64) {
+	t.Helper()
+	_, err := db.ExecContext(t.Context(), database.BaselineSQL())
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `CREATE TABLE schema_migrations (version BIGINT PRIMARY KEY, applied_at BIGINT NOT NULL)`)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO schema_migrations (version, applied_at) SELECT v, 0 FROM generate_series(1, ?::bigint) v`, latestMigration)
+	require.NoError(t, err)
+}
+
+func TestMigrateCreatesTheSchemaOnAnEmptyDatabase(t *testing.T) {
+	t.Parallel()
+	db := testdb.Open(t, testdb.NewEmptyURL(t))
+
+	err := database.RequireCurrentSchema(t.Context(), db)
+	require.ErrorContains(t, err, "openpost migrate")
+
+	require.NoError(t, database.Migrate(t.Context(), db))
+	require.NoError(t, database.RequireCurrentSchema(t.Context(), db))
+	require.Equal(t, latestVersions(t), appliedSchemaVersions(t, db))
+
+	var tables int
+	require.NoError(t, db.NewRaw("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'schema_versions'").Scan(t.Context(), &tables))
+	require.Equal(t, v7BaselineTables, tables)
+	require.False(t, tableExists(t, db, "schema_migrations"), "fresh v8 databases carry no v7 history")
+	for _, extension := range []string{"citext", "pg_trgm", "unaccent"} {
+		require.True(t, extensionInstalled(t, db, extension), extension)
+	}
+
+	// The jobs trigger from the baseline is live.
+	_, err = db.ExecContext(t.Context(), `INSERT INTO jobs (id, type, payload, status, run_at)
+		VALUES ('job-1', 'publish_publication', '{}', 'pending', now())`)
+	require.ErrorContains(t, err, "active publication jobs require scope_id")
+
+	require.NoError(t, database.Migrate(t.Context(), db), "a second run is a no-op")
+	require.Equal(t, latestVersions(t), appliedSchemaVersions(t, db))
+}
+
+func TestMigrateAdoptsAFinalV7Database(t *testing.T) {
+	t.Parallel()
+	db := testdb.Open(t, testdb.NewEmptyURL(t))
+	seedV7Database(t, db, 184)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, email, created_at) VALUES ('user-1', 'kept@example.test', now())`)
+	require.NoError(t, err)
+
+	// Running 0001 again would fail on the existing tables.
+	require.NoError(t, database.Migrate(t.Context(), db))
+	require.NoError(t, database.RequireCurrentSchema(t.Context(), db))
+	require.Equal(t, latestVersions(t), appliedSchemaVersions(t, db))
+	require.True(t, extensionInstalled(t, db, "citext"), "later files still run after adoption")
+
+	var email string
+	require.NoError(t, db.NewRaw("SELECT email FROM users WHERE id = 'user-1'").Scan(t.Context(), &email))
+	require.Equal(t, "kept@example.test", email)
+}
+
+func TestMigrateRefusesAV7DatabaseBeforeItsFinalMigration(t *testing.T) {
+	t.Parallel()
+	db := testdb.Open(t, testdb.NewEmptyURL(t))
+	seedV7Database(t, db, 183)
+
+	err := database.Migrate(t.Context(), db)
+	require.ErrorIs(t, err, database.ErrV7SchemaNotFinal)
+	require.ErrorContains(t, err, "v7 migration 183")
+	require.ErrorContains(t, err, "Start OpenPost v7.43.2 once")
+
+	require.Empty(t, appliedSchemaVersions(t, db))
+	require.False(t, extensionInstalled(t, db, "citext"), "no v8 file runs on a refused database")
+	require.Error(t, database.RequireCurrentSchema(t.Context(), db))
+}
+
+func TestMigrateRollsBackAFailingFile(t *testing.T) {
+	t.Parallel()
+	db := testdb.Open(t, testdb.NewEmptyURL(t))
+	require.NoError(t, database.Migrate(t.Context(), db))
+	next := int64(len(latestVersions(t)) + 1)
+	broken := map[string]string{
+		formatName(next, "broken"): `CREATE TABLE v8_rollback_probe (id integer); SELECT 1 / 0;`,
+	}
+
+	err := database.MigrateWithExtraFiles(t.Context(), db, broken)
+	require.ErrorContains(t, err, "division by zero")
+	require.False(t, tableExists(t, db, "v8_rollback_probe"), "statements before the failure roll back")
+	require.Equal(t, latestVersions(t), appliedSchemaVersions(t, db))
+
+	fixed := map[string]string{formatName(next, "broken"): `CREATE TABLE v8_rollback_probe (id integer);`}
+	require.NoError(t, database.MigrateWithExtraFiles(t.Context(), db, fixed), "the lock was released")
+	require.True(t, tableExists(t, db, "v8_rollback_probe"))
+	require.Equal(t, append(latestVersions(t), next), appliedSchemaVersions(t, db))
+}
+
+func TestConcurrentMigrationsSerializeOnTheAdvisoryLock(t *testing.T) {
+	t.Parallel()
+	url := testdb.NewEmptyURL(t)
+	first, second := testdb.Open(t, url), testdb.Open(t, url)
+
+	// A runner waits while another session holds the lock.
+	holder, err := first.Conn(t.Context())
+	require.NoError(t, err)
+	_, err = holder.ExecContext(t.Context(), "SELECT pg_advisory_lock(?)", int64(0x4f70656e506f7374))
+	require.NoError(t, err)
+	blocked := make(chan error, 1)
+	go func() { blocked <- database.Migrate(context.WithoutCancel(t.Context()), second) }()
+	select {
+	case err := <-blocked:
+		t.Fatalf("migration ran while the lock was held: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	require.False(t, tableExists(t, first, "schema_versions"))
+	_, err = holder.ExecContext(t.Context(), "SELECT pg_advisory_unlock(?)", int64(0x4f70656e506f7374))
+	require.NoError(t, err)
+	require.NoError(t, holder.Close())
+	select {
+	case err := <-blocked:
+		require.NoError(t, err)
+	case <-time.After(time.Minute):
+		t.Fatal("migration did not resume after the lock was released")
+	}
+
+	// Two runners racing on a fresh database apply each file once.
+	raced := testdb.NewEmptyURL(t)
+	runners := []*bun.DB{testdb.Open(t, raced), testdb.Open(t, raced)}
+	var wait sync.WaitGroup
+	errs := make([]error, len(runners))
+	for i, db := range runners {
+		wait.Go(func() { errs[i] = database.Migrate(t.Context(), db) })
+	}
+	wait.Wait()
+	for _, err := range errs {
+		require.NoError(t, err)
+	}
+	require.Equal(t, latestVersions(t), appliedSchemaVersions(t, runners[0]))
+}
+
+func formatName(version int64, name string) string {
+	return fmt.Sprintf("%04d_%s.sql", version, name)
+}

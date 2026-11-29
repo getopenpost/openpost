@@ -1827,7 +1827,6 @@
 	"accounts_create_workspace": "ワークスペースを作成する",
 	"accounts_connected_channels": "接続中のアカウント",
 	"accounts_connection_summary": "{workspace}に{count}件接続中",
-	"accounts_create_post": "投稿を作成する",
 	"accounts_empty_title": "接続中のアカウントがありません",
 	"accounts_empty_body": "開始するには、下からプラットフォームを接続してください。",
 	"accounts_actions_for": "{account}の操作",
@@ -9865,5 +9864,6 @@
 	"settings_sso_domain_invalid": "example.com のようなドメインを入力してください。",
 	"settings_sso_save_provider": "サインインサービスを保存",
 	"settings_sso_choose_provider": "サインインサービスを選択",
-	"settings_sso_domain_needs_provider": "ドメインを追加する前に、上でサインインサービスを追加してください。"
+	"settings_sso_domain_needs_provider": "ドメインを追加する前に、上でサインインサービスを追加してください。",
+	"accounts_field_required": "接続するにはこの項目を入力してください。"
 }

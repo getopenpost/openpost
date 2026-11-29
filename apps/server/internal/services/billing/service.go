@@ -755,11 +755,7 @@ func (s *Service) AcceptPaddleWebhook(ctx context.Context, body []byte, signatur
 }
 
 func enqueueWebhookJob(ctx context.Context, db bun.IDB, body []byte, runAt time.Time) error {
-	job, err := jobregistry.NewJob(JobTypeWebhook, string(body), runAt)
-	if err != nil {
-		return err
-	}
-	if _, err := db.NewInsert().Model(job).Exec(ctx); err != nil {
+	if _, _, err := jobregistry.Enqueue(ctx, db, jobregistry.Spec{Type: JobTypeWebhook, Payload: string(body), RunAt: runAt}); err != nil {
 		return fmt.Errorf("queueing Paddle webhook: %w", err)
 	}
 	return nil

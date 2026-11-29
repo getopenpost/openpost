@@ -564,12 +564,7 @@ func (s *Service) enqueueWorkspaceInvitation(ctx context.Context, db bun.IDB, in
 	if err != nil {
 		return EmailDelivery{Status: EmailDeliveryFailed}, fmt.Errorf("encode workspace invitation email job: %w", err)
 	}
-	job, err := jobregistry.NewJob(JobTypeEmailDelivery, string(payload), s.now())
-	if err != nil {
-		return EmailDelivery{Status: EmailDeliveryFailed}, err
-	}
-	job.ID = jobID
-	if _, err := db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
+	if _, _, err := jobregistry.Enqueue(ctx, db, jobregistry.Spec{Type: JobTypeEmailDelivery, Payload: string(payload), RunAt: s.now(), ID: jobID, Coalesce: true}); err != nil {
 		return EmailDelivery{Status: EmailDeliveryFailed}, err
 	}
 	return EmailDelivery{Status: EmailDeliveryQueued, JobID: jobID}, nil
@@ -682,12 +677,7 @@ func (s *Service) enqueueEmailWithDB(ctx context.Context, db bun.IDB, input crea
 	if err != nil {
 		return fmt.Errorf("encode notification email job: %w", err)
 	}
-	job, err := jobregistry.NewJob(JobTypeEmailDelivery, string(payload), s.now())
-	if err != nil {
-		return err
-	}
-	job.ID = jobID
-	_, err = db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, _, err = jobregistry.Enqueue(ctx, db, jobregistry.Spec{Type: JobTypeEmailDelivery, Payload: string(payload), RunAt: s.now(), ID: jobID, Coalesce: true})
 	return err
 }
 
@@ -739,12 +729,7 @@ func (s *Service) enqueueDigestJobWithDB(ctx context.Context, db bun.IDB, userID
 	if err != nil {
 		return fmt.Errorf("encode notification digest job: %w", err)
 	}
-	job, err := jobregistry.NewJob(JobTypeEmailDelivery, string(payload), windowAt)
-	if err != nil {
-		return err
-	}
-	job.ID = jobID
-	_, err = db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, _, err = jobregistry.Enqueue(ctx, db, jobregistry.Spec{Type: JobTypeEmailDelivery, Payload: string(payload), RunAt: windowAt, ID: jobID, Coalesce: true})
 	return err
 }
 

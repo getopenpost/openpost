@@ -76,12 +76,7 @@ func enqueueAnalysisJob(ctx context.Context, db bun.IDB, jobID, payload string) 
 	err := db.NewSelect().Model(&existing).Where("id = ?", jobID).Scan(ctx)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		job, newJobErr := jobregistry.NewJob(JobTypeAnalyze, payload, time.Now().UTC())
-		if newJobErr != nil {
-			return newJobErr
-		}
-		job.ID = jobID
-		_, err = db.NewInsert().Model(job).Ignore().Exec(ctx)
+		_, _, err = jobregistry.Enqueue(ctx, db, jobregistry.Spec{Type: JobTypeAnalyze, Payload: payload, ID: jobID, Coalesce: true})
 		return err
 	case err != nil:
 		return err

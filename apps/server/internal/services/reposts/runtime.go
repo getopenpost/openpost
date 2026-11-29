@@ -831,10 +831,6 @@ func (s *Service) enqueueExecution(ctx context.Context, executionID, jobType str
 	if err != nil {
 		return err
 	}
-	job, err := jobregistry.NewJob(jobType, string(payload), runAt)
-	if err != nil {
-		return err
-	}
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		var workspaceID string
 		if err := tx.NewSelect().Model((*models.RepostExecution)(nil)).Column("workspace_id").Where("id = ?", executionID).Scan(txCtx, &workspaceID); err != nil {
@@ -843,9 +839,10 @@ func (s *Service) enqueueExecution(ctx context.Context, executionID, jobType str
 		if err := organizationguard.LockWorkspace(txCtx, tx, workspaceID); err != nil {
 			return err
 		}
-		job.ScopeID = executionID
-		job.DedupeKey = jobType
-		_, err := tx.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(txCtx)
+		_, _, err := jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{
+			Type: jobType, Payload: string(payload), RunAt: runAt,
+			Identity: jobregistry.Identity{ScopeID: executionID, DedupeKey: jobType}, Coalesce: true,
+		})
 		return err
 	})
 }
@@ -857,14 +854,8 @@ func (s *Service) enqueue(ctx context.Context, jobType, payload string, runAt ti
 	if err != nil || exists {
 		return err
 	}
-	job, err := jobregistry.NewJob(jobType, payload, runAt)
-	if err != nil {
-		return err
-	}
-	if _, err := s.db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
-		return fmt.Errorf("enqueue %s: %w", jobType, err)
-	}
-	return nil
+	_, _, err = jobregistry.Enqueue(ctx, s.db, jobregistry.Spec{Type: jobType, Payload: payload, RunAt: runAt, Coalesce: true})
+	return err
 }
 
 func (s *Service) recordEvent(ctx context.Context, execution models.RepostExecution, status, message string, metadata map[string]any) {

@@ -434,12 +434,8 @@ func insertPublicationJobTx(
 	if renditionID != "" {
 		payload["rendition_id"] = renditionID
 	}
-	job, err := jobregistry.NewJob(jobTypePublishPublication, mustJSON(payload), runAt)
+	job, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: mustJSON(payload), RunAt: runAt})
 	if err != nil {
-		return "", err
-	}
-	job.ScopeID = publicationID
-	if _, err := tx.NewInsert().Model(job).Exec(ctx); err != nil {
 		return "", err
 	}
 	return job.ID, nil

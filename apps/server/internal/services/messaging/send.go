@@ -137,18 +137,16 @@ func (s *Service) queueMessageWithDB(ctx context.Context, db bun.IDB, conversati
 		ReplyToRemoteID: messageReplyTarget(account.Platform, conversation.LastRemoteMessageID),
 	}
 	payload, _ := json.Marshal(subjectJob{ID: message.ID})
-	job, err := jobregistry.NewJob(JobTypeMessageSend, string(payload), now)
-	if err != nil {
-		return nil, err
-	}
-	job.ScopeID = conversation.WorkspaceID
 	if _, err := db.NewInsert().Model(message).Exec(ctx); err != nil {
 		return nil, err
 	}
-	if _, err := db.NewInsert().Model(job).Exec(ctx); err != nil {
+	if _, _, err := jobregistry.Enqueue(ctx, db, jobregistry.Spec{
+		Type: JobTypeMessageSend, Payload: string(payload), RunAt: now,
+		Identity: jobregistry.Identity{ScopeID: conversation.WorkspaceID},
+	}); err != nil {
 		return nil, err
 	}
-	_, err = db.NewUpdate().Model((*models.Conversation)(nil)).
+	_, err := db.NewUpdate().Model((*models.Conversation)(nil)).
 		Set("last_message_at = ?", now).Set("last_message_preview = ?", body).Set("updated_at = ?", now).
 		Where("id = ? AND workspace_id = ?", conversation.ID, conversation.WorkspaceID).Exec(ctx)
 	if err != nil {

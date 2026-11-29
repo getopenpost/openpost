@@ -7,6 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
 )
 
@@ -193,12 +194,7 @@ func publicationListQuery(
 		query = query.Where("EXISTS (SELECT 1 FROM renditions AS rendition WHERE rendition.publication_id = publication.id AND rendition.platform = ?)", platform)
 	}
 	if search := strings.TrimSpace(input.Search); search != "" {
-		pattern := "%" + escapeLikePattern(strings.ToLower(search)) + "%"
-		query = query.Where(
-			"(LOWER(publication.title) LIKE ? ESCAPE '\\' OR LOWER(publication.source_text) LIKE ? ESCAPE '\\')",
-			pattern,
-			pattern,
-		)
+		query = query.Where(textsearch.Matches("publication.title || ' ' || publication.source_text"), search)
 	}
 	if !ranges.createdFrom.IsZero() {
 		query = query.Where("publication.created_at >= ?", ranges.createdFrom)
@@ -217,12 +213,6 @@ func publicationListQuery(
 			Where(publicationCalendarOccurrenceSQL+" < ?", ranges.calendarBefore)
 	}
 	return query
-}
-
-func escapeLikePattern(value string) string {
-	value = strings.ReplaceAll(value, "\\", "\\\\")
-	value = strings.ReplaceAll(value, "%", "\\%")
-	return strings.ReplaceAll(value, "_", "\\_")
 }
 
 func publicationActivityBucketQuery(query *bun.SelectQuery, bucket string) *bun.SelectQuery {

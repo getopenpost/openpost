@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
 )
 
@@ -54,8 +55,10 @@ func (s *Service) ListConversations(ctx context.Context, actor Actor, input Conv
 			query = query.Where("social_account_id = ?", input.AccountID)
 		}
 		if search := strings.TrimSpace(input.Search); search != "" {
-			pattern := "%" + strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(strings.ToLower(search)) + "%"
-			query = query.Where(`(LOWER(counterpart_name) LIKE ? ESCAPE '\' OR LOWER(counterpart_handle) LIKE ? ESCAPE '\' OR LOWER(last_message_preview) LIKE ? ESCAPE '\' OR EXISTS (SELECT 1 FROM direct_messages AS searched WHERE searched.conversation_id=conversation.id AND searched.deleted_at IS NULL AND LOWER(searched.body) LIKE ? ESCAPE '\'))`, pattern, pattern, pattern, pattern)
+			pattern := textsearch.ContainsPattern(search)
+			query = query.Where("("+textsearch.Contains("counterpart_name")+" OR "+textsearch.Contains("counterpart_handle")+" OR "+textsearch.Matches("last_message_preview")+
+				" OR EXISTS (SELECT 1 FROM direct_messages AS searched WHERE searched.conversation_id = conversation.id AND searched.deleted_at IS NULL AND "+textsearch.Matches("searched.body")+"))",
+				pattern, pattern, search, search)
 		}
 		if input.UnreadOnly {
 			query = query.Where("unread_count > 0")

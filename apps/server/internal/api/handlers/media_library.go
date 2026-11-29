@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
 )
 
@@ -122,16 +123,16 @@ func applyListMediaLifecycleFilter(query *bun.SelectQuery, input *ListMediaInput
 
 func applyListMediaTextFilter(query *bun.SelectQuery, input *ListMediaInput) *bun.SelectQuery {
 	if search := strings.TrimSpace(input.Search); search != "" {
-		pattern := "%" + strings.ToLower(search) + "%"
+		pattern := textsearch.ContainsPattern(search)
 		query = query.WhereGroup(" AND ", func(group *bun.SelectQuery) *bun.SelectQuery {
 			return group.
-				Where("LOWER(original_filename) LIKE ?", pattern).
-				WhereOr("LOWER(alt_text) LIKE ?", pattern).
+				Where(textsearch.Contains("original_filename"), pattern).
+				WhereOr(textsearch.Matches("alt_text"), search).
 				WhereOr(`id IN (
 						SELECT assignment.media_id
 						FROM media_tag_assignments assignment
 						JOIN media_tags tag ON tag.id = assignment.tag_id
-						WHERE LOWER(tag.name) LIKE ?
+						WHERE `+textsearch.Contains("tag.name")+`
 					)`, pattern)
 		})
 	}

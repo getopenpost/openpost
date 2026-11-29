@@ -125,7 +125,7 @@ test.describe("workflows", () => {
   test("workflow guest entry requires sign-in", async ({ page }) => {
     await page.goto("/workflows");
     await expect(page.getByRole("button", { name: "New workflow", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Sign In", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   });
 
   test("workspace viewers can inspect but cannot change workflows", async ({ page, request }) => {

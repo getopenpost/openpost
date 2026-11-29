@@ -66,7 +66,8 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 						{@render icon()}
 					</div>
 				{/if}
-				<h1 class="text-lg/6 font-semibold tracking-tight">{title}</h1>
+				<!-- Error pages focus the heading programmatically; it is not a control. -->
+				<h1 class="text-lg/6 font-semibold tracking-tight focus:outline-none">{title}</h1>
 				{#if description}
 					<CardDescription class="mx-auto max-w-[48ch] text-sm/relaxed">
 						{description}

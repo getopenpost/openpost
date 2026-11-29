@@ -140,7 +140,7 @@ test.describe("profile theme continuity", () => {
       await page.goto("/login");
       await expect(page.locator("html")).toHaveAttribute("data-theme-id", "calm");
       await expect(page.locator("html")).toHaveAttribute("data-theme-scheme", scheme);
-      await expect(page.getByRole("button", { name: "Sign In", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
     }
   });
 });

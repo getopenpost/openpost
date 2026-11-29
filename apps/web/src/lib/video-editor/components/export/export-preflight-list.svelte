@@ -1,10 +1,13 @@
 <!--
-	Preflight checklist: one sentence per check, green when ready, amber or red
-	when something needs attention.
+	Preflight checklist: one "Ready to export" line when every check passes,
+	otherwise the checks that need attention (amber or red), each with its fix
+	when it has one.
 	Adapted from FreeCut (MIT), src/features/export/components/export-preflight-panel.tsx.
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { Button } from '$lib/components/ui/button';
+	import { formatMediaDuration } from '../../media/library-view';
 	import { formatBytes } from '$lib/byte-size';
 	import { ProtectedIcon } from '$lib/themes/icons';
 	import type { ExportPreflightCheck } from '../../media/export-preflight';
@@ -14,12 +17,19 @@
 		checks,
 		codec,
 		audioCodec,
-		format
+		format,
+		fps,
+		fixing = false,
+		ontrimaudio
 	}: {
 		checks: readonly ExportPreflightCheck[];
 		codec: string;
 		audioCodec: string | null;
 		format: string;
+		fps: number;
+		fixing?: boolean;
+		/** Ends audio that plays past the picture; omitted when the timeline cannot change. */
+		ontrimaudio?: () => void;
 	} = $props();
 
 	/** The banner already states the path; the list carries the rest. */
@@ -28,7 +38,14 @@
 		'instant-video',
 		'instant-checking'
 	]);
-	const visible = $derived(checks.filter((check) => !HIDDEN.has(check.id)));
+	const listed = $derived(checks.filter((check) => !HIDDEN.has(check.id)));
+	// Passing checks say nothing new; they collapse into one line.
+	const attention = $derived(listed.filter((check) => check.severity !== 'ok'));
+	const rangeCheck = $derived(listed.find((check) => check.id === 'export-range-ready'));
+
+	function clock(frame: number | undefined): string {
+		return formatMediaDuration((frame ?? 0) / Math.max(1, fps));
+	}
 
 	function message(check: ExportPreflightCheck): string {
 		switch (check.id) {
@@ -80,6 +97,11 @@
 				});
 			case 'long-render':
 				return m.video_editor_preflight_long_render({ minutes: check.minutes ?? 0 });
+			case 'audio-past-picture':
+				return m.video_editor_preflight_audio_past_picture({
+					picture: clock(check.pictureEnd),
+					audio: clock(check.audioEnd)
+				});
 			case 'output-too-large':
 				return m.video_editor_preflight_too_large({
 					size: formatBytes(check.sizeBytes ?? 0, { base: 'iec' }) ?? '-'
@@ -95,7 +117,19 @@
 		{m.video_editor_export_preflight_label()}
 	</h3>
 	<ul class="mt-2 space-y-1.5" aria-live="polite" data-export-preflight>
-		{#each visible as check (check.id)}
+		{#if attention.length === 0}
+			<li class="flex items-start gap-2 text-xs leading-snug" data-severity="ok">
+				<ProtectedIcon icon="success" class="mt-px size-3.5 shrink-0 text-success-foreground" />
+				<span class="text-[var(--video-editor-text)]">
+					{rangeCheck
+						? m.video_editor_preflight_ready_length({
+								time: clock(rangeCheck.frames)
+							})
+						: m.video_editor_preflight_ready()}
+				</span>
+			</li>
+		{/if}
+		{#each attention as check (check.id)}
 			<li class="flex items-start gap-2 text-xs leading-snug" data-severity={check.severity}>
 				{#if check.severity === 'ok'}
 					<ProtectedIcon icon="success" class="mt-px size-3.5 shrink-0 text-success-foreground" />
@@ -121,6 +155,17 @@
 							? 'text-warning-foreground'
 							: 'text-[var(--video-editor-text)]'}>{message(check)}</span
 				>
+				{#if check.id === 'audio-past-picture' && ontrimaudio}
+					<Button
+						size="sm"
+						variant="outline"
+						class="ms-auto h-7 shrink-0 px-2 text-xs"
+						disabled={fixing}
+						onclick={ontrimaudio}
+					>
+						{m.video_editor_trim_audio_to_picture({ time: clock(check.pictureEnd) })}
+					</Button>
+				{/if}
 			</li>
 		{/each}
 	</ul>

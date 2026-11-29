@@ -33,6 +33,8 @@ import {
 	unlinkItems
 } from '../timeline/actions/items';
 import { canTrimItemToPlayhead, trimItemToPlayhead } from '../timeline/actions/trim-playhead';
+import { trimAudioToPicture } from '../timeline/actions/audio-tail';
+import { findAudioTail } from '../timeline/audio-tail';
 import { canDetachAudio, detachAudio } from '../timeline/actions/detach-audio';
 import { repeatItems } from '../timeline/actions/repeat';
 import { canLinkSelection, expandSelectionWithLinkedItems } from '../timeline/utils/linked-items';
@@ -846,6 +848,21 @@ const trimToPlayheadCommand = defineEditorCommand({
 	}
 });
 
+const trimAudioToPictureCommand = defineEditorCommand({
+	id: 'audio.trimToPicture',
+	label: m.video_editor_trim_audio_to_picture_command,
+	scope: 'timeline',
+	description: 'End every audio clip that plays past the last frame of picture at that frame.',
+	args: noArgs,
+	enabled: () =>
+		findAudioTail(timelineStore.items, timelineStore.tracks, timelineStore.fps) !== null ||
+		m.video_editor_command_reason_unavailable(),
+	run: () =>
+		trimAudioToPicture()
+			? { ok: true, changed: true }
+			: commandFailure('rejected', m.video_editor_command_reason_unavailable(), { silent: true })
+});
+
 const joinClipsCommand = defineEditorCommand({
 	id: 'clip.join',
 	label: labels.JOIN_ITEMS,
@@ -1056,6 +1073,7 @@ export const timelineCommands = [
 	duplicateClipsCommand,
 	repeatClipsCommand,
 	trimToPlayheadCommand,
+	trimAudioToPictureCommand,
 	joinClipsCommand,
 	linkClipsCommand,
 	unlinkClipsCommand,

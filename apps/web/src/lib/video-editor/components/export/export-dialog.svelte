@@ -41,9 +41,11 @@
 	} from '../../export/container-formats';
 	import {
 		estimateExportSeconds,
+		exportFixesReachInstant,
 		exportReasons,
 		type ExportReason
 	} from '../../export/export-fixes';
+	import { exportSpeedFactor } from '../../export/export-speed';
 	import {
 		exportOutcomes,
 		matchOutcome,
@@ -315,15 +317,18 @@
 		})
 	);
 	const reasons = $derived(plan ? exportReasons(plan) : []);
+	const fixesReachInstant = $derived(plan ? exportFixesReachInstant(plan) : false);
+	// The model, scaled by how fast exports of this kind really ran on this device.
 	const estimateSeconds = $derived(
-		estimateExportSeconds({
-			kind: plan?.kind ?? 'render',
-			estimatedBytes: preflight.estimatedFileSizeBytes,
-			durationSeconds: preflight.range.frameCount / Math.max(1, fps),
-			width: output.width,
-			height: output.height,
-			fps
-		})
+		exportSpeedFactor(plan?.kind ?? 'render') *
+			estimateExportSeconds({
+				kind: plan?.kind ?? 'render',
+				estimatedBytes: preflight.estimatedFileSizeBytes,
+				durationSeconds: preflight.range.frameCount / Math.max(1, fps),
+				width: output.width,
+				height: output.height,
+				fps
+			})
 	);
 	const reasonContext = $derived<ReasonContext>({
 		fps,
@@ -355,7 +360,10 @@
 	function outcomeDescription(id: ExportOutcomeId): string {
 		switch (id) {
 			case 'source':
-				return m.video_editor_export_outcome_source_hint();
+				// "Copies without re-encoding" is only true when the banner says instant.
+				return plan?.kind === 'render'
+					? m.video_editor_export_outcome_source_render_hint()
+					: m.video_editor_export_outcome_source_hint();
 			case 'best':
 				return m.video_editor_export_outcome_best_hint();
 			case 'recommended':
@@ -514,6 +522,17 @@
 		}
 	}
 
+	async function trimAudioTail(): Promise<void> {
+		if (busyFix !== null) return;
+		busyFix = -1;
+		try {
+			await editorCommands.invoke('audio.trimToPicture');
+			refresh();
+		} finally {
+			busyFix = null;
+		}
+	}
+
 	function safeFileName(): string {
 		const trimmed = fileName.trim().replace(/\.[a-z0-9]{2,4}$/iu, '');
 		return trimmed || selectedSequence?.name || project?.name || m.common_export();
@@ -633,6 +652,7 @@
 					{reasons}
 					context={reasonContext}
 					{busyFix}
+					{fixesReachInstant}
 					onfix={(reason, index) => void applyFix(reason, index)}
 				/>
 			{/if}
@@ -675,6 +695,9 @@
 						{codec}
 						audioCodec={audioCodecNeeded}
 						{format}
+						{fps}
+						fixing={busyFix !== null}
+						ontrimaudio={isActiveSequence ? () => void trimAudioTail() : undefined}
 					/>
 				</div>
 				<div class="min-w-0 space-y-4">

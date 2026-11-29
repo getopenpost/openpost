@@ -1,5 +1,9 @@
 import { captureTelemetryEvent } from '@openpost/telemetry';
+import { m } from '$lib/paraglide/messages';
+import { toUserMessage } from '$lib/errors';
 import { projectForRenderJob } from './render-queue-job';
+import { estimateExportSeconds } from './export-fixes';
+import { recordExportSpeed } from './export-speed';
 import type { RenderExportProgress } from '../media/render-export';
 import { renderQueueStore, type RenderQueueJob, type RenderQueueStore } from './render-queue-store';
 import type { ExportPathReport, RenderExportResult } from '../media/persist-rendered-export';
@@ -203,6 +207,25 @@ async function executeRenderJob(
 	};
 }
 
+/** Teaches the dialog's estimate how long this export took against its model. */
+function learnExportSpeed(
+	job: RenderQueueJob,
+	report: ExportPathReport,
+	fileSize: number,
+	started: number
+): void {
+	const fps = Math.max(1, job.snapshot.fps);
+	const modelled = estimateExportSeconds({
+		kind: report.renderPath,
+		estimatedBytes: fileSize,
+		durationSeconds: (job.settings.range.endFrame - job.settings.range.startFrame) / fps,
+		width: job.settings.width,
+		height: job.settings.height,
+		fps
+	});
+	recordExportSpeed(report.renderPath, modelled, (performance.now() - started) / 1000);
+}
+
 export class RenderQueueRunner {
 	#running = false;
 	#scheduled = false;
@@ -249,12 +272,14 @@ export class RenderQueueRunner {
 		this.#running = true;
 		const controller = new AbortController();
 		this.#controllers.set(job.id, controller);
+		const started = performance.now();
 		try {
 			const result = await this.execute(job, {
 				signal: controller.signal,
 				onProgress: (progress) => this.queue.updateProgress(job.id, progress)
 			});
 			const pathResult = result.kind === 'artifact' ? result.result : undefined;
+			if (pathResult) learnExportSpeed(job, pathResult, result.fileSize, started);
 			captureTelemetryEvent('video export completed', {
 				format: job.settings.format,
 				variant_count: 1,
@@ -277,7 +302,8 @@ export class RenderQueueRunner {
 					format: job.settings.format,
 					error_kind: 'export_failed'
 				});
-				this.queue.markFailed(job.id, error instanceof Error ? error.message : String(error));
+				// The queue shows this sentence with Retry, so it never carries raw exception text.
+				this.queue.markFailed(job.id, toUserMessage(error, m.video_editor_export_failed()));
 			}
 		} finally {
 			sequenceDirectoryHandles.delete(job.id);

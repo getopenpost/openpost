@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InstantBlocker, InstantPlan } from './instant-plan';
-import { exportReasons, keyframeCutsDeltaSeconds } from './export-fixes';
+import { exportFixesReachInstant, exportReasons, keyframeCutsDeltaSeconds } from './export-fixes';
 
 function plan(blockers: InstantBlocker[]): InstantPlan {
 	return {
@@ -76,5 +76,31 @@ describe('exportReasons', () => {
 
 	it('has no reasons when the export is instant', () => {
 		expect(exportReasons({ ...plan([]), kind: 'instant' })).toEqual([]);
+	});
+});
+
+describe('exportFixesReachInstant', () => {
+	it('offers fixes when applying them all makes the export instant', () => {
+		expect(exportFixesReachInstant(plan([keyframe('a', 1, 1.5)]))).toBe(true);
+		expect(
+			exportFixesReachInstant(
+				plan([
+					keyframe('a', 1, 1.5),
+					{ code: 'captions-burn', itemIds: [], fix: { kind: 'use-sidecar-captions' } }
+				])
+			)
+		).toBe(true);
+	});
+
+	it('withholds them when a title or a frame rate forces a render anyway', () => {
+		const overlay: InstantBlocker = {
+			code: 'overlay',
+			itemIds: ['title'],
+			fix: { kind: 'show-on-timeline', itemIds: ['title'] }
+		};
+		expect(exportFixesReachInstant(plan([keyframe('a', 1, 1.5), overlay]))).toBe(false);
+		expect(
+			exportFixesReachInstant(plan([keyframe('a', 1, 1.5), { code: 'frame-rate', itemIds: [] }]))
+		).toBe(false);
 	});
 });

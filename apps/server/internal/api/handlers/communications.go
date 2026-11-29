@@ -43,6 +43,7 @@ type ListEngagementInput struct {
 	Platform      string `query:"platform"`
 	AccountID     string `query:"account_id"`
 	PublicationID string `query:"publication_id"`
+	Search        string `query:"search" maxLength:"200" doc:"Match comment, mention or review text and author name or handle, ignoring case"`
 	UnreadOnly    bool   `query:"unread_only"`
 	Archived      bool   `query:"archived"`
 	Limit         int    `query:"limit" default:"50" minimum:"1" maximum:"100"`
@@ -428,8 +429,8 @@ func (h *EngagementMessagingHandler) listEngagement(ctx context.Context, input *
 	}
 	page, err := h.engagement.ListEngagement(ctx, engagementActor(ctx), engagement.Query{
 		WorkspaceID: input.WorkspaceID, Platform: input.Platform, AccountID: input.AccountID,
-		PublicationID: input.PublicationID, Kind: input.Kind, UnreadOnly: input.UnreadOnly, Archived: input.Archived,
-		Limit: input.Limit, Offset: input.Offset, Cursor: cursor,
+		PublicationID: input.PublicationID, Kind: input.Kind, Search: input.Search, UnreadOnly: input.UnreadOnly,
+		Archived: input.Archived, Limit: input.Limit, Offset: input.Offset, Cursor: cursor,
 	})
 	if err != nil {
 		return nil, engagementHTTPError(err, "failed to load engagement")

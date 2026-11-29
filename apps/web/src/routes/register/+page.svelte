@@ -42,8 +42,14 @@
 	} from '@openpost/query-catalog';
 	import { authQueryAPI } from '$lib/query/auth';
 	import { queryClient } from '$lib/query/client';
+	import {
+		invitationTokenFromRedirect,
+		loadInvitationPreview,
+		type InvitationPreview
+	} from '$lib/invitations';
 
 	let email = $state('');
+	let invitation = $state.raw<InvitationPreview | null>(null);
 	let password = $state('');
 	let confirmPassword = $state('');
 	let error = $state('');
@@ -170,7 +176,18 @@
 
 	onMount(() => {
 		void loadConfiguration();
+		void loadInvitation();
 	});
+
+	// An invitee signs up with the invited address and joins without creating a workspace.
+	async function loadInvitation() {
+		const token = invitationTokenFromRedirect(page.url);
+		if (!token) return;
+		const preview = await loadInvitationPreview(token).catch(() => null);
+		if (!active || !preview || preview.status !== 'pending') return;
+		invitation = preview;
+		email = preview.email;
+	}
 
 	onDestroy(() => {
 		active = false;
@@ -179,6 +196,8 @@
 	});
 
 	function registrationTarget() {
+		const redirect = safeSameOriginRedirect(page.url, '');
+		if (redirect.startsWith('/invite?')) return redirect;
 		const planID = purchaseChoice?.plan_id ?? page.url.searchParams.get('plan');
 		const billingPeriod =
 			purchaseChoice?.billing_period ?? page.url.searchParams.get('billing_period');
@@ -186,7 +205,6 @@
 		const onboardingURL = new URL(onboardingPath || '/onboarding', page.url);
 		if (purchaseChoice) applyPurchaseChoice(onboardingURL, purchaseChoice);
 		const onboarding = `${onboardingURL.pathname}${onboardingURL.search}`;
-		const redirect = safeSameOriginRedirect(page.url, '');
 		if (!redirect) return onboarding;
 		const separator = onboarding.includes('?') ? '&' : '?';
 		return `${onboarding}${separator}redirect=${encodeURIComponent(redirect)}`;
@@ -308,10 +326,16 @@
 	<HostedWaitlist privacyURL={authConfiguration.privacy_url} loginHref={loginTarget()} />
 {:else}
 	<StandaloneShell
-		title={hostedSignup ? m.auth_register_heading() : m.auth_register_selfhost_heading()}
-		description={hostedSignup
-			? m.auth_register_description()
-			: m.auth_register_selfhost_description()}
+		title={invitation
+			? m.invite_landing_heading({ workspace: invitation.workspace_name })
+			: hostedSignup
+				? m.auth_register_heading()
+				: m.auth_register_selfhost_heading()}
+		description={invitation
+			? m.invite_register_description({ inviter: invitation.inviter_name })
+			: hostedSignup
+				? m.auth_register_description()
+				: m.auth_register_selfhost_description()}
 		logoHref="/"
 	>
 		{#if purchaseChoiceLoading}
@@ -368,6 +392,7 @@
 					id="email"
 					bind:value={email}
 					required
+					readonly={Boolean(invitation)}
 					autocomplete="email"
 					placeholder={m.auth_email_placeholder()}
 				/>

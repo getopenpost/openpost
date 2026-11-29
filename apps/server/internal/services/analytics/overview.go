@@ -208,7 +208,11 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 		}
 		now = cursor.RangeEnd.UTC()
 	}
-	start, end, err := s.overviewRange(ctx, workspaceID, days, options.From, options.To, now)
+	location, err := s.workspaceLocation(ctx, workspaceID)
+	if err != nil {
+		return Overview{}, err
+	}
+	start, end, err := s.overviewRange(ctx, workspaceID, days, options.From, options.To, now, location)
 	if err != nil {
 		return Overview{}, err
 	}
@@ -239,7 +243,7 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 		return Overview{}, err
 	}
 	result.LastSyncedAt = lastSyncedAt
-	history, err := s.loadAccountHistory(ctx, workspaceID, start, end)
+	history, err := s.loadFollowerHistory(ctx, workspaceID, start, end, location)
 	if err != nil {
 		return Overview{}, err
 	}
@@ -249,7 +253,7 @@ func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, d
 	result.Summary.Followers = selectedFollowerSummary(selectedAccounts)
 	result.FollowerSeries = combinedFollowerSeries(selectedAccounts)
 	result.Trends.Followers = dailyFollowerTrend(selectedAccounts)
-	result.Trends.Engagement, result.Trends.Views, result.Trends.Visibility, err = s.loadDailyContentTrends(ctx, workspaceID, start, end, options.AccountIDs)
+	result.Trends.Engagement, result.Trends.Views, result.Trends.Visibility, err = s.loadDailyContentTrends(ctx, workspaceID, start, end, options.AccountIDs, location)
 	if err != nil {
 		return Overview{}, err
 	}
@@ -376,22 +380,43 @@ func (s *Service) loadOverviewStates(
 	return stateByID, lastSyncedAt, nil
 }
 
-func (s *Service) loadAccountHistory(
+// followerHistoryQuery keeps the last compatible follower count per account
+// and Workspace-local day. A follower count is compatible when the stored
+// value is an integer and its metadata says count/current_snapshot; rows
+// without metadata ({}) use the legacy meaning of "followers", which is the
+// same (see platform.LegacyAnalyticsMetricMetadata).
+const followerHistoryQuery = `
+SELECT DISTINCT ON (s.social_account_id, d.local_day)
+	s.social_account_id, to_char(d.local_day, 'YYYY-MM-DD') AS day, (s.metrics_json->>'followers')::bigint AS followers
+FROM analytics_account_snapshots AS s
+CROSS JOIN LATERAL (SELECT (s.captured_at AT TIME ZONE ?tz)::date AS local_day) AS d
+WHERE s.workspace_id = ?workspace AND s.captured_at >= ?start AND s.captured_at < ?end
+	AND jsonb_typeof(s.metrics_json->'followers') = 'number'
+	AND s.metrics_json->>'followers' ~ '^-{0,1}[0-9]{1,18}$'
+	AND (s.metric_metadata_json = '{}'::jsonb OR (
+		s.metric_metadata_json->'followers'->>'unit' = 'count'
+		AND s.metric_metadata_json->'followers'->>'aggregation' = 'current_snapshot'))
+ORDER BY s.social_account_id, d.local_day, s.captured_at DESC, s.id DESC`
+
+// loadFollowerHistory returns each account's daily follower series in
+// ascending local-day order.
+func (s *Service) loadFollowerHistory(
 	ctx context.Context,
 	workspaceID string,
 	start, end time.Time,
-) (map[string][]models.AnalyticsAccountSnapshot, error) {
-	var snapshots []models.AnalyticsAccountSnapshot
-	if err := s.db.NewSelect().
-		Model(&snapshots).
-		Where("workspace_id = ? AND captured_at >= ? AND captured_at < ?", workspaceID, start, end).
-		Order("social_account_id ASC", "captured_at ASC").
-		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	location *time.Location,
+) (map[string][]SeriesPoint, error) {
+	var rows []struct {
+		SocialAccountID string `bun:"social_account_id"`
+		Day             string `bun:"day"`
+		Followers       int64  `bun:"followers"`
+	}
+	if err := s.db.NewRaw(followerHistoryQuery, newTrendQueryArgs(workspaceID, start, end, nil, location)).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list account analytics history: %w", err)
 	}
-	history := make(map[string][]models.AnalyticsAccountSnapshot)
-	for _, snapshot := range snapshots {
-		history[snapshot.SocialAccountID] = append(history[snapshot.SocialAccountID], snapshot)
+	history := make(map[string][]SeriesPoint)
+	for _, row := range rows {
+		history[row.SocialAccountID] = append(history[row.SocialAccountID], SeriesPoint{Date: row.Day, Value: row.Followers})
 	}
 	return history, nil
 }
@@ -399,13 +424,13 @@ func (s *Service) loadAccountHistory(
 func (s *Service) buildAccountOverviews(
 	accounts []models.SocialAccount,
 	stateByID map[string]models.AnalyticsSyncState,
-	history map[string][]models.AnalyticsAccountSnapshot,
+	history map[string][]SeriesPoint,
 	summary *Summary,
 ) []AccountOverview {
 	overviews := make([]AccountOverview, 0, len(accounts))
 	for _, account := range accounts {
 		overview := s.buildAccountOverview(account, stateByID[stateID(subjectAccount, account.ID)])
-		overview.FollowerSeries, overview.FollowerDelta = accountFollowerHistory(history[account.ID])
+		overview.FollowerSeries, overview.FollowerDelta = followerSeriesDelta(history[account.ID])
 		addFollowerSummary(&summary.Followers, overview)
 		overviews = append(overviews, overview)
 	}
@@ -708,34 +733,9 @@ func combinedFollowerSeries(accounts []AccountOverview) []SeriesPoint {
 	return series
 }
 
-func accountFollowerHistory(snapshots []models.AnalyticsAccountSnapshot) ([]SeriesPoint, *int64) {
-	daily := make(map[string]int64)
-	order := make([]string, 0)
-	for _, snapshot := range snapshots {
-		values, metadata := decodeAnalyticsMetrics(
-			snapshot.MetricsJSON,
-			snapshot.MetricMetadataJSON,
-			platform.AnalyticsMetricSubjectAccount,
-			snapshot.Platform,
-		)
-		followers, ok := compatibleCountMetricValue(
-			values,
-			metadata,
-			platform.MetricFollowers,
-			platform.AnalyticsMetricAggregationCurrentSnapshot,
-		)
-		if !ok {
-			continue
-		}
-		date := snapshot.CapturedAt.UTC().Format("2006-01-02")
-		if _, exists := daily[date]; !exists {
-			order = append(order, date)
-		}
-		daily[date] = followers
-	}
-	points := make([]SeriesPoint, 0, len(order))
-	for _, date := range order {
-		points = append(points, SeriesPoint{Date: date, Value: daily[date]})
+func followerSeriesDelta(points []SeriesPoint) ([]SeriesPoint, *int64) {
+	if points == nil {
+		points = []SeriesPoint{}
 	}
 	if len(points) < 2 {
 		return points, nil

@@ -10108,5 +10108,8 @@
 	"compose_connect_account": "アカウントを接続",
 	"compose_connect_account_title": "アカウントを接続",
 	"compose_connect_account_description": "下書きは開いたままです。接続したアカウントはこの投稿に追加されます。",
-	"settings_workspace_admin_only": "これらの設定を変更できるのはワークスペースの管理者だけです。"
+	"settings_workspace_admin_only": "これらの設定を変更できるのはワークスペースの管理者だけです。",
+	"checkout_billing_unavailable_heading": "このサーバーでは課金が設定されていません",
+	"checkout_billing_unavailable_description": "このサーバーのワークスペースはプランなしで使えます。プランを販売するには、サーバー設定で課金プロバイダーを追加してください。",
+	"checkout_billing_unavailable_back": "OpenPost に戻る"
 }

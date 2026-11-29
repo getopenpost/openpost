@@ -10108,5 +10108,8 @@
 	"compose_connect_account": "Conectar una cuenta",
 	"compose_connect_account_title": "Conecta una cuenta",
 	"compose_connect_account_description": "Tu borrador sigue abierto. Cuando la cuenta se conecte, se añadirá a esta publicación.",
-	"settings_workspace_admin_only": "Solo los administradores del espacio de trabajo pueden cambiar estos ajustes."
+	"settings_workspace_admin_only": "Solo los administradores del espacio de trabajo pueden cambiar estos ajustes.",
+	"checkout_billing_unavailable_heading": "La facturación no está configurada en este servidor",
+	"checkout_billing_unavailable_description": "Aquí los espacios de trabajo funcionan sin plan. Para vender planes, añade un proveedor de facturación en los ajustes del servidor.",
+	"checkout_billing_unavailable_back": "Volver a OpenPost"
 }

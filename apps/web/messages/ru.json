@@ -10108,5 +10108,8 @@
 	"compose_connect_account": "Подключить аккаунт",
 	"compose_connect_account_title": "Подключите аккаунт",
 	"compose_connect_account_description": "Черновик остаётся открытым. После подключения аккаунт добавится к этому посту.",
-	"settings_workspace_admin_only": "Изменять эти настройки могут только администраторы рабочего пространства."
+	"settings_workspace_admin_only": "Изменять эти настройки могут только администраторы рабочего пространства.",
+	"checkout_billing_unavailable_heading": "Оплата на этом сервере не настроена",
+	"checkout_billing_unavailable_description": "Рабочие пространства здесь работают без тарифа. Чтобы продавать тарифы, добавьте платёжного провайдера в настройках сервера.",
+	"checkout_billing_unavailable_back": "Вернуться в OpenPost"
 }

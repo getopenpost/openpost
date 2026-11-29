@@ -10108,5 +10108,8 @@
 	"compose_connect_account": "连接账号",
 	"compose_connect_account_title": "连接账号",
 	"compose_connect_account_description": "草稿会保持打开。账号连接后会添加到这篇帖子。",
-	"settings_workspace_admin_only": "只有工作区管理员可以更改这些设置。"
+	"settings_workspace_admin_only": "只有工作区管理员可以更改这些设置。",
+	"checkout_billing_unavailable_heading": "此服务器未配置计费",
+	"checkout_billing_unavailable_description": "这里的工作区无需套餐即可使用。如需销售套餐，请在服务器设置中添加计费服务商。",
+	"checkout_billing_unavailable_back": "返回 OpenPost"
 }

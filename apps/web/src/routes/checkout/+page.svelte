@@ -36,11 +36,19 @@
 	import { billingQueryAPI, invalidateBillingDependencies } from '$lib/query/billing';
 	import { queryClient } from '$lib/query/client';
 	import { auth } from '$lib/stores/auth';
+	import { apiProblem, toUserMessage } from '$lib/errors';
 
 	type BillingURL = components['schemas']['BillingURLResponse'];
 	type BrowserCheckoutConfig = components['schemas']['BillingCheckoutConfigResponse'];
 	type CheckoutMode = 'attempt' | 'transaction';
-	type CheckoutState = 'loading' | 'ready' | 'opening' | 'confirming' | 'success' | 'error';
+	type CheckoutState =
+		| 'loading'
+		| 'ready'
+		| 'opening'
+		| 'confirming'
+		| 'success'
+		| 'error'
+		| 'unavailable';
 
 	let selectedPlanID = $state<HostedPlanID>('founder');
 	let billingPeriod = $state<BillingPeriod>('monthly');
@@ -173,7 +181,11 @@
 		checkout = null;
 		error = '';
 		try {
-			const { data, error: apiError } = await client.POST('/billing/checkout', {
+			const {
+				data,
+				error: apiError,
+				response
+			} = await client.POST('/billing/checkout', {
 				body: {
 					workspace_id: workspaceID,
 					plan_id: selectedPlanID,
@@ -188,7 +200,9 @@
 				!data.return_url ||
 				!data.customer_email
 			) {
-				throw new Error(apiError?.detail || m.checkout_load_failed());
+				throw apiError
+					? apiProblem({ error: apiError, response })
+					: new Error(m.checkout_load_failed());
 			}
 			const targetWorkspaceID = data.workspace_id || workspaceID;
 			const targetOrganizationID = organizationIDForWorkspace(targetWorkspaceID) || organizationID;
@@ -204,8 +218,7 @@
 			openAttemptCheckout(instance, data);
 		} catch (caught) {
 			if (sequence !== requestSequence || stopped) return;
-			checkoutState = 'error';
-			error = caught instanceof Error && caught.message ? caught.message : m.checkout_load_failed();
+			failCheckout(caught);
 		}
 	}
 
@@ -214,7 +227,11 @@
 		checkoutState = 'loading';
 		error = '';
 		try {
-			const { data, error: apiError } = await client.GET('/billing/checkout/{attempt_id}', {
+			const {
+				data,
+				error: apiError,
+				response
+			} = await client.GET('/billing/checkout/{attempt_id}', {
 				params: { path: { attempt_id: attemptID } }
 			});
 			if (sequence !== requestSequence || stopped) return;
@@ -227,7 +244,9 @@
 				!data.plan_id ||
 				!data.billing_period
 			) {
-				throw new Error(apiError?.detail || m.checkout_load_failed());
+				throw apiError
+					? apiProblem({ error: apiError, response })
+					: new Error(m.checkout_load_failed());
 			}
 			const planID = normalizeHostedPlanID(data.plan_id);
 			const period = normalizeBillingPeriod(data.billing_period);
@@ -242,8 +261,7 @@
 			openAttemptCheckout(instance, data);
 		} catch (caught) {
 			if (sequence !== requestSequence || stopped) return;
-			checkoutState = 'error';
-			error = caught instanceof Error && caught.message ? caught.message : m.checkout_load_failed();
+			failCheckout(caught);
 		}
 	}
 
@@ -321,8 +339,7 @@
 					});
 				}
 			}
-			checkoutState = 'error';
-			error = caught instanceof Error && caught.message ? caught.message : m.checkout_load_failed();
+			failCheckout(caught);
 		}
 	}
 
@@ -350,9 +367,29 @@
 		if (authoritativeFailure) {
 			queryClient.removeQueries({ queryKey, exact: true });
 		}
-		checkoutConfigWarning =
-			cause instanceof Error && cause.message ? cause.message : m.checkout_load_failed();
+		checkoutConfigWarning = toUserMessage(cause, m.checkout_load_failed());
 		return authoritativeFailure;
+	}
+
+	// A server without a billing provider answers 501. That is how this server
+	// is set up, not a failure to retry: instance admins learn why, everyone
+	// else goes back to the app.
+	function failCheckout(caught: unknown) {
+		const status =
+			typeof caught === 'object' && caught !== null && 'status' in caught
+				? caught.status
+				: undefined;
+		if (status === 501) {
+			paddle?.Checkout.close();
+			if (!$auth.user?.is_admin) {
+				void goto(resolveAppPath('/'), { replaceState: true });
+				return;
+			}
+			checkoutState = 'unavailable';
+			return;
+		}
+		checkoutState = 'error';
+		error = toUserMessage(caught, m.checkout_load_failed());
 	}
 
 	function retryCheckout() {
@@ -493,10 +530,12 @@
 			>
 				<Logo width={132} height={30} showText />
 			</a>
-			<div class="hidden items-center gap-2 text-sm font-medium text-muted-foreground sm:flex">
-				<ThemeIcon role="lock" class="size-4 text-primary" />
-				{m.checkout_secure()}
-			</div>
+			{#if checkoutState !== 'unavailable'}
+				<div class="hidden items-center gap-2 text-sm font-medium text-muted-foreground sm:flex">
+					<ThemeIcon role="lock" class="size-4 text-primary" />
+					{m.checkout_secure()}
+				</div>
+			{/if}
 		</div>
 	</header>
 
@@ -529,6 +568,23 @@
 					{#if checkoutMode === 'attempt'}
 						<Button size="lg" onclick={continueToAccounts}>{m.checkout_connect_account()}</Button>
 					{/if}
+				{:else if checkoutState === 'unavailable'}
+					<div
+						class="flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground"
+					>
+						<ThemeIcon role="settings" class="size-7" />
+					</div>
+					<div class="space-y-2" data-testid="checkout-billing-unavailable">
+						<h1 class="text-2xl font-semibold tracking-tight">
+							{m.checkout_billing_unavailable_heading()}
+						</h1>
+						<p class="text-sm/6 text-muted-foreground">
+							{m.checkout_billing_unavailable_description()}
+						</p>
+					</div>
+					<Button href={resolveAppPath('/')} size="lg"
+						>{m.checkout_billing_unavailable_back()}</Button
+					>
 				{:else if checkoutState === 'confirming'}
 					<ProtectedIcon
 						icon="loading"
@@ -595,22 +651,24 @@
 					{/if}
 				{/if}
 
-				<p class="text-xs/5 text-muted-foreground">
-					{m.checkout_paddle_mor()}
-					<a
-						class="underline underline-offset-2 hover:text-foreground"
-						href="https://openpo.st/terms">{m.checkout_terms()}</a
-					>,
-					<a
-						class="underline underline-offset-2 hover:text-foreground"
-						href="https://openpo.st/privacy">{m.checkout_privacy()}</a
-					>,
-					{m.checkout_and()}
-					<a
-						class="underline underline-offset-2 hover:text-foreground"
-						href="https://openpo.st/refunds">{m.checkout_refunds()}</a
-					>.
-				</p>
+				{#if checkoutState !== 'unavailable'}
+					<p class="text-xs/5 text-muted-foreground">
+						{m.checkout_paddle_mor()}
+						<a
+							class="underline underline-offset-2 hover:text-foreground"
+							href="https://openpo.st/terms">{m.checkout_terms()}</a
+						>,
+						<a
+							class="underline underline-offset-2 hover:text-foreground"
+							href="https://openpo.st/privacy">{m.checkout_privacy()}</a
+						>,
+						{m.checkout_and()}
+						<a
+							class="underline underline-offset-2 hover:text-foreground"
+							href="https://openpo.st/refunds">{m.checkout_refunds()}</a
+						>.
+					</p>
+				{/if}
 			</CardContent>
 		</Card>
 	</main>

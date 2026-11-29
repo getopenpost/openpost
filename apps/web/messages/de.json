@@ -10108,5 +10108,8 @@
 	"compose_connect_account": "Konto verbinden",
 	"compose_connect_account_title": "Konto verbinden",
 	"compose_connect_account_description": "Dein Entwurf bleibt geöffnet. Sobald das Konto verbunden ist, wird es diesem Beitrag hinzugefügt.",
-	"settings_workspace_admin_only": "Nur Workspace-Admins können diese Einstellungen ändern."
+	"settings_workspace_admin_only": "Nur Workspace-Admins können diese Einstellungen ändern.",
+	"checkout_billing_unavailable_heading": "Die Abrechnung ist auf diesem Server nicht eingerichtet",
+	"checkout_billing_unavailable_description": "Workspaces funktionieren hier ohne Tarif. Um Tarife zu verkaufen, richte in den Servereinstellungen einen Abrechnungsanbieter ein.",
+	"checkout_billing_unavailable_back": "Zurück zu OpenPost"
 }

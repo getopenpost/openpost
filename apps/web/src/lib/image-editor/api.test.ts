@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { imageEditorQueryKeys } from '@openpost/query-catalog';
 import { client } from '$lib/api/client';
 import { queryClient } from '$lib/query/client';
+import { toUserMessage } from '$lib/errors';
 import { registerQueryAuthorizationBoundary } from '$lib/query/authorization-boundary';
 import {
 	createImageEditorDesign,
@@ -196,6 +197,43 @@ describe('Image Editor mutation cache reconciliation', () => {
 		expect(queryClient.getQueryData(designKey)).toBeUndefined();
 		expect(queryClient.getQueryData(revisionKey)).toBeUndefined();
 		expect(queryClient.getQueryData(otherKey)).toBeDefined();
+	});
+});
+
+describe('Image Editor request failures', () => {
+	beforeEach(() => {
+		mocks.post.mockReset();
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+	});
+
+	it('never shows internal server text for a failed request', async () => {
+		mocks.post.mockResolvedValue({
+			error: { status: 500, detail: 'storage unavailable' },
+			response: new Response(null, { status: 500 })
+		});
+
+		const failure = await createImageEditorDesign('workspace-1', {
+			preset_key: 'square'
+		}).catch((cause: unknown) => cause);
+
+		const message = toUserMessage(failure, 'Could not create the design.');
+		expect(message).toContain('Could not create the design.');
+		expect(message).not.toContain('storage unavailable');
+	});
+
+	it('keeps a validation explanation the user can act on', async () => {
+		mocks.post.mockResolvedValue({
+			error: { status: 422, detail: 'width must be at most 4096' },
+			response: new Response(null, { status: 422 })
+		});
+
+		const failure = await createImageEditorDesign('workspace-1', {
+			preset_key: 'custom'
+		}).catch((cause: unknown) => cause);
+
+		expect(toUserMessage(failure, 'Could not create the design.')).toContain(
+			'Width must be at most 4096'
+		);
 	});
 });
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { ProtectedIcon } from '$lib/themes/icons';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -28,7 +29,7 @@
 			await onremove(revision);
 			open = false;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.image_editor_checkpoint_remove_failed();
+			error = toUserMessage(cause, m.image_editor_checkpoint_remove_failed());
 		} finally {
 			busy = false;
 		}

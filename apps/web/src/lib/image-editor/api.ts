@@ -1,4 +1,5 @@
 import { client } from '$lib/api/client';
+import { apiProblem } from '$lib/errors';
 import type { components } from '$lib/api/types';
 import { imageEditorQueryKeys, type ImageEditorDesignPage } from '@openpost/query-catalog';
 import type { InfiniteData } from '@tanstack/svelte-query';
@@ -18,10 +19,6 @@ import type {
 	ImageEditorRevisionSummary,
 	ImageEditorTemplate
 } from './types';
-
-function problemMessage(error: { detail?: string } | undefined, fallback: string): string {
-	return error?.detail || fallback;
-}
 
 type ApiImageEditorDocumentResponse = components['schemas']['ImageEditorDocumentResponse'];
 type ApiImageEditorTemplate = components['schemas']['ImageEditorTemplateResponse'];
@@ -93,7 +90,10 @@ function imageEditorBrandKit(data: ApiImageEditorBrandKit): ImageEditorBrandKit 
 		text_styles: data.text_styles ?? [],
 		backgrounds: data.backgrounds ?? [],
 		effect_presets: data.effect_presets ?? [],
-		fonts: (data.fonts ?? []).map((font) => ({ ...font, id: font.id ?? font.media_id })),
+		fonts: (data.fonts ?? []).map((font) => ({
+			...font,
+			id: font.id ?? font.media_id
+		})),
 		logos: data.logos ?? []
 	};
 }
@@ -102,15 +102,6 @@ function imageEditorRevisionSummary(
 	data: ApiImageEditorRevisionSummary
 ): ImageEditorRevisionSummary {
 	return data;
-}
-
-class ImageEditorAPIError extends Error {
-	status: number;
-
-	constructor(message: string, status: number) {
-		super(message);
-		this.status = status;
-	}
 }
 
 export class ImageEditorWorkspaceMismatchError extends Error {
@@ -178,7 +169,10 @@ function updateCachedDesignLists(
 		(current) => {
 			if (!current) return current;
 			if ('pages' in current) {
-				return { ...current, pages: current.pages.map((page) => updateDesignPage(page, update)) };
+				return {
+					...current,
+					pages: current.pages.map((page) => updateDesignPage(page, update))
+				};
 			}
 			return updateDesignPage(current, update);
 		}
@@ -223,7 +217,10 @@ async function reconcileImageEditorDesign(
 			if (options.updateSummary) updateCachedDesignLists(workspaceID, options.updateSummary);
 		},
 		invalidate: [
-			{ queryKey: imageEditorQueryKeys.designLists(workspaceID), refetchType: 'none' },
+			{
+				queryKey: imageEditorQueryKeys.designLists(workspaceID),
+				refetchType: 'none'
+			},
 			...(options.invalidateRevisions
 				? [{ queryKey: revisionKey, refetchType: 'none' } as const]
 				: [])
@@ -257,9 +254,11 @@ export async function createImageEditorDesign(
 	};
 	if (input.source_media_id) body.source_media_id = input.source_media_id;
 	if (input.client_request_id) body.client_request_id = input.client_request_id;
-	const { data, error, response } = await client.POST('/image-editor/designs', { body });
+	const { data, error, response } = await client.POST('/image-editor/designs', {
+		body
+	});
 	settleImageEditorMutation(session, response);
-	if (error || !data) throw new Error(problemMessage(error, 'Could not create the design.'));
+	if (error || !data) throw apiProblem({ error, response });
 	const design = requireImageEditorDesignIdentity(imageEditorDocumentResponse(data), workspaceID);
 	await reconcileImageEditorDesign(session, workspaceID, design.id, { design });
 	return design;
@@ -287,10 +286,7 @@ export async function saveImageEditorDesign(
 	});
 	settleImageEditorMutation(session, response);
 	if (error || !data) {
-		throw new ImageEditorAPIError(
-			problemMessage(error, 'Could not save the design.'),
-			response.status
-		);
+		throw apiProblem({ error, response });
 	}
 	const design = requireImageEditorDesignIdentity(
 		imageEditorDocumentResponse(data),
@@ -312,7 +308,7 @@ export async function deleteImageEditorDesign(workspaceID: string, id: string): 
 		params: { path: { id } }
 	});
 	settleImageEditorMutation(session, response);
-	if (error) throw new Error(problemMessage(error, 'Could not delete the design.'));
+	if (error) throw apiProblem({ error, response });
 	await reconcileImageEditorDesign(session, workspaceID, id, {
 		remove: true,
 		updateSummary: (current) => (current.id === id ? null : current)
@@ -325,7 +321,7 @@ export async function restoreImageEditorDesign(workspaceID: string, id: string):
 		params: { path: { id } }
 	});
 	settleImageEditorMutation(session, response);
-	if (error) throw new Error(problemMessage(error, 'Could not restore the design.'));
+	if (error) throw apiProblem({ error, response });
 	await reconcileImageEditorDesign(session, workspaceID, id);
 }
 
@@ -341,20 +337,30 @@ export async function createImageEditorTemplate(input: {
 		body: imageEditorTemplateInput(input)
 	});
 	settleImageEditorMutation(session, response);
-	if (error || !data) throw new Error(problemMessage(error, 'Could not create the template.'));
+	if (error || !data) throw apiProblem({ error, response });
 	const template = requireImageEditorTemplateWorkspace(
 		imageEditorTemplate(data),
 		input.workspace_id
 	);
 	await reconcileQueryMutation(queryClient, session, {
-		cancel: [{ queryKey: imageEditorQueryKeys.templates(input.workspace_id), exact: true }],
+		cancel: [
+			{
+				queryKey: imageEditorQueryKeys.templates(input.workspace_id),
+				exact: true
+			}
+		],
 		reconcile: () => {
 			queryClient.setQueryData<ImageEditorTemplate[]>(
 				imageEditorQueryKeys.templates(input.workspace_id),
 				(current) => (current ? [...current, template] : current)
 			);
 		},
-		invalidate: [{ queryKey: imageEditorQueryKeys.templates(input.workspace_id), exact: true }]
+		invalidate: [
+			{
+				queryKey: imageEditorQueryKeys.templates(input.workspace_id),
+				exact: true
+			}
+		]
 	});
 	return template;
 }
@@ -375,7 +381,7 @@ export async function updateImageEditorTemplate(
 		body: imageEditorTemplateUpdateInput(input)
 	});
 	settleImageEditorMutation(session, response);
-	if (error || !data) throw new Error(problemMessage(error, 'Could not replace the template.'));
+	if (error || !data) throw apiProblem({ error, response });
 	const template = requireImageEditorTemplateWorkspace(imageEditorTemplate(data), workspaceID);
 	await reconcileQueryMutation(queryClient, session, {
 		cancel: [{ queryKey: imageEditorQueryKeys.templates(workspaceID), exact: true }],
@@ -402,7 +408,7 @@ export async function instantiateImageEditorTemplate(
 		body: { workspace_id: workspaceID, title: title ?? '' }
 	});
 	settleImageEditorMutation(session, response);
-	if (error || !data) throw new Error(problemMessage(error, 'Could not use the template.'));
+	if (error || !data) throw apiProblem({ error, response });
 	const design = requireImageEditorDesignIdentity(imageEditorDocumentResponse(data), workspaceID);
 	await reconcileImageEditorDesign(session, workspaceID, design.id, { design });
 	return design;
@@ -433,7 +439,7 @@ export async function saveImageEditorBrandKit(
 	if (kit.logos.length > 0) body.logos = kit.logos;
 	const { data, error, response } = await client.PUT('/image-editor/brand-kit', { body });
 	settleImageEditorMutation(session, response);
-	if (error || !data) throw new Error(problemMessage(error, 'Could not save the brand kit.'));
+	if (error || !data) throw apiProblem({ error, response });
 	const brandKit = requireImageEditorWorkspace(imageEditorBrandKit(data), kit.workspace_id);
 	const queryKey = imageEditorQueryKeys.brandKit(kit.workspace_id);
 	await reconcileQueryMutation(queryClient, session, {
@@ -456,10 +462,7 @@ export async function createImageEditorCheckpoint(
 	});
 	settleImageEditorMutation(session, response);
 	if (error || !data) {
-		throw new ImageEditorAPIError(
-			problemMessage(error, 'Could not create the checkpoint.'),
-			response.status
-		);
+		throw apiProblem({ error, response });
 	}
 	const revision = imageEditorRevisionSummary(data);
 	await reconcileImageEditorRevisions(session, workspaceID, id);
@@ -475,15 +478,14 @@ export async function deleteImageEditorCheckpoint(
 	const { error, response } = await client.DELETE(
 		'/image-editor/designs/{id}/revisions/{revision_id}',
 		{
-			params: { path: { id, revision_id: revisionID }, query: { confirm: true } }
+			params: {
+				path: { id, revision_id: revisionID },
+				query: { confirm: true }
+			}
 		}
 	);
 	settleImageEditorMutation(session, response);
-	if (error)
-		throw new ImageEditorAPIError(
-			problemMessage(error, 'Could not remove the checkpoint.'),
-			response.status
-		);
+	if (error) throw apiProblem({ error, response });
 	await reconcileQueryMutation(queryClient, session, {
 		cancel: [{ queryKey: imageEditorQueryKeys.revision(workspaceID, id, revisionID) }],
 		reconcile: () =>
@@ -511,10 +513,7 @@ export async function restoreImageEditorRevision(
 	);
 	settleImageEditorMutation(session, response);
 	if (error || !data) {
-		throw new ImageEditorAPIError(
-			problemMessage(error, 'Could not restore this version.'),
-			response.status
-		);
+		throw apiProblem({ error, response });
 	}
 	const design = requireImageEditorDesignIdentity(
 		imageEditorDocumentResponse(data),
@@ -539,7 +538,7 @@ export async function duplicateImageEditorDesign(
 		params: { path: { id } }
 	});
 	settleImageEditorMutation(session, response);
-	if (error || !data) throw new Error(problemMessage(error, 'Could not duplicate the design.'));
+	if (error || !data) throw apiProblem({ error, response });
 	const design = requireImageEditorDesignIdentity(imageEditorDocumentResponse(data), workspaceID);
 	await reconcileImageEditorDesign(session, workspaceID, design.id, { design });
 	return design;
@@ -557,8 +556,7 @@ export async function createImageEditorReturnToken(input: {
 		body: input
 	});
 	settleImageEditorMutation(session, response);
-	if (error || !data)
-		throw new Error(problemMessage(error, 'Could not open OpenPost Image Editor.'));
+	if (error || !data) throw apiProblem({ error, response });
 	return { token: data.token, expires_at: data.expires_at };
 }
 
@@ -576,8 +574,7 @@ export async function completeImageEditorReturnToken(
 		}
 	);
 	settleImageEditorMutation(session, response);
-	if (error || !data)
-		throw new Error(problemMessage(error, 'Could not return OpenPost Image Editor exports.'));
+	if (error || !data) throw apiProblem({ error, response });
 	return data.return_url;
 }
 
@@ -597,8 +594,7 @@ export async function consumeImageEditorReturnToken(token: string): Promise<{
 		}
 	);
 	settleImageEditorMutation(session, response);
-	if (error || !data)
-		throw new Error(problemMessage(error, 'Could not restore OpenPost Image Editor exports.'));
+	if (error || !data) throw apiProblem({ error, response });
 	return {
 		workspace_id: data.workspace_id,
 		return_url: data.return_url,
@@ -616,10 +612,14 @@ export async function saveImageEditorEffectPreset(
 	const session = captureQueryMutationSession();
 	const { data, error, response } = await client.PUT('/image-editor/effect-presets/{id}', {
 		params: { path: { id: preset.id } },
-		body: { workspace_id: workspaceID, name: preset.name, effects: preset.effects }
+		body: {
+			workspace_id: workspaceID,
+			name: preset.name,
+			effects: preset.effects
+		}
 	});
 	settleImageEditorMutation(session, response);
-	if (error || !data) throw new Error(problemMessage(error, 'Could not save the effect preset.'));
+	if (error || !data) throw apiProblem({ error, response });
 	const kit = requireImageEditorWorkspace(imageEditorBrandKit(data), workspaceID);
 	const queryKey = imageEditorQueryKeys.brandKit(workspaceID);
 	await reconcileQueryMutation(queryClient, session, {
@@ -638,7 +638,7 @@ export async function deleteImageEditorEffectPreset(
 		params: { path: { id }, query: { workspace_id: workspaceID } }
 	});
 	settleImageEditorMutation(session, response);
-	if (error || !data) throw new Error(problemMessage(error, 'Could not delete the effect preset.'));
+	if (error || !data) throw apiProblem({ error, response });
 	const kit = requireImageEditorWorkspace(imageEditorBrandKit(data), workspaceID);
 	const queryKey = imageEditorQueryKeys.brandKit(workspaceID);
 	await reconcileQueryMutation(queryClient, session, {

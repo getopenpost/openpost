@@ -249,6 +249,47 @@ it('suggests a sentence said again after a short aside, without a pause before t
 	]);
 });
 
+it('finds a repeat when transcribed word timings overlap slightly', () => {
+	// Whisper output from the talk fixture: "to" starts 20 ms before "need" ends.
+	const timings: Array<[string, number, number]> = [
+		['You', 20.44, 20.62],
+		['need', 20.62, 20.78],
+		['to', 20.78, 21.02],
+		['post', 21.02, 21.36],
+		['every', 21.36, 21.74],
+		['single', 21.74, 22.06],
+		['week.', 22.06, 23.16],
+		['Actually,', 24.38, 24.78],
+		['let', 24.96, 25.1],
+		['me', 25.1, 25.34],
+		['say', 25.34, 25.5],
+		['that', 25.5, 25.84],
+		['again,', 25.84, 26.22],
+		['you', 26.32, 26.52],
+		['need', 26.52, 26.7],
+		['to', 26.68, 26.98],
+		['post', 26.98, 27.26],
+		['every', 27.26, 27.64],
+		['single', 27.64, 28.02],
+		['week,', 28.02, 28.32],
+		['no', 28.52, 28.76],
+		['matter', 28.76, 29.18],
+		['what.', 29.18, 30]
+	];
+	talk(timings.map(([text, start, end]) => [text, start - 20, end - 20]));
+	const { repeat } = speechCleanupCandidates({
+		items: timelineStore.items,
+		tracks: timelineStore.tracks,
+		fps: FPS,
+		words: timelineTranscript(),
+		quietRanges: () => [],
+		sensitivity: 'balanced'
+	});
+	expect(repeat.map((candidate) => candidate.text)).toEqual([
+		'You need to post every single week.'
+	]);
+});
+
 it('re-lays out caption cues by words per line and turns on karaoke', async () => {
 	talk([
 		['one', 0.1, 0.3],

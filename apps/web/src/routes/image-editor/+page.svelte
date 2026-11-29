@@ -322,7 +322,7 @@
 				file.name.replace(/\.[^.]+$/u, '') || m.image_editor_untitled_design()
 			);
 			const design = targetWorkspace
-				? await migrateGuestImageEditorDesign(local.id, targetWorkspace)
+				? await migrateGuestImageEditorDesign(local.id, targetWorkspace, { discardLocal: true })
 				: local;
 			if (targetWorkspace && workspaceID !== targetWorkspace) return;
 			trackPublicImageEditorEvent('image_editor_design_started', { entry: 'image' });

@@ -8,6 +8,8 @@ export async function createImageDesignFromFrame(file: File, workspaceId: string
 	);
 	if (!workspaceId) return local.id;
 	const { migrateGuestImageEditorDesign } = await import('$lib/image-editor/guest-migration');
-	const cloud = await migrateGuestImageEditorDesign(local.id, workspaceId);
+	const cloud = await migrateGuestImageEditorDesign(local.id, workspaceId, {
+		discardLocal: true
+	});
 	return cloud.id;
 }

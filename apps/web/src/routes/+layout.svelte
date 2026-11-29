@@ -2,6 +2,7 @@
 	import AppBrandingRuntime from '$lib/components/app-branding-runtime.svelte';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import './layout.css';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 	import PwaManager from '$lib/components/pwa-manager.svelte';
 	import NavigationProgress from '$lib/components/navigation-progress.svelte';
 	import { ModeWatcher } from 'mode-watcher';
@@ -621,124 +622,132 @@
 </svelte:head>
 
 <QueryClientProvider client={queryClient}>
-	<!-- Routes that run before a workspace exists (onboarding, invite, checkout)
+	<!-- One provider groups tooltip delays app-wide: after one opens, neighbours open at once. -->
+	<Tooltip.Provider>
+		<!-- Routes that run before a workspace exists (onboarding, invite, checkout)
 	use the default theme; a loaded workspace's own theme still wins there. -->
-	<ThemeAppShell
-		publicDefault={isPublicRoute ||
-			routeSkipsWorkspaceBootstrap ||
-			isOrganizationOwnershipSettingsRoute($page.url)}
-	/>
-	<AppBrandingRuntime
-		enabled={!isPreviewRoute &&
-			!isPublicProfileRoute &&
-			!publicRoutes.some((route) => currentPath.startsWith(route)) &&
-			![
-				'/onboarding',
-				'/checkout',
-				'/ownership-transfer',
-				'/draft-import',
-				'/legal-acceptance'
-			].includes(currentPath)}
-	/>
-	<NavigationProgress />
-	{#if !isPreviewRoute}
-		<PwaManager />
-	{/if}
-	<ModeWatcher disableHeadScriptInjection themeColors={{ light: '#faf9f7', dark: '#251f1c' }} />
-	<!-- Touch dismisses toasts with a swipe, so the close button is for fine pointers. -->
-	<Toaster position="bottom-center" richColors closeButton={finePointer.current} />
-	<TelemetryConsent
-		title={m.telemetry_consent_title()}
-		description={m.telemetry_consent_description()}
-		allowLabel={m.telemetry_consent_accept()}
-		cookielessLabel={m.telemetry_consent_cookieless()}
-		cookielessDescription={m.telemetry_consent_cookieless_description()}
-		optionsLabel={m.telemetry_consent_options()}
-		offLabel={m.telemetry_consent_decline()}
-		privacyLabel={m.telemetry_consent_privacy()}
-		privacyHref="https://openpo.st/privacy"
-		closeLabel={m.common_close()}
-	/>
-	{#if !isPreviewRoute && !isErrorRoute}<ConnectivityNotice />{/if}
-	{#key authState.user?.id ?? 'anonymous'}
-		{#if isPreviewRoute}
-			{@render children()}
-		{:else if authState.isLoading || pendingRedirect || ssoChallengeInFlight || (!isPublicProfileRoute && !routeSkipsWorkspaceBootstrap && authState.isAuthenticated && !authState.user?.legal_acceptance_required && (!onboardingChecked || onboardingCheckedActorID !== (authState.user?.id ?? '')))}
-			<AppLoading label={m.common_loading()} />
-		{:else if authState.initializationError}
-			<div class="flex min-h-dvh items-center justify-center px-4 py-12">
-				<InlineNotice tone="error" message={authState.initializationError} class="w-full max-w-lg">
-					{#snippet actions()}
-						<Button
-							variant="outline"
-							size="sm"
-							onclick={() =>
-								void auth.initialize({
-									optional: isPublicRoute,
-									preferredWorkspaceID: workspaceCtx.preferredWorkspaceID()
-								})}
-						>
-							{m.common_retry()}
-						</Button>
-					{/snippet}
-				</InlineNotice>
-			</div>
-		{:else if !authState.isAuthenticated}
-			{#if !isPublicProfileRoute && !(currentPath === '/' && isManagedEdition) && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
-				<div class="fixed end-4 top-4 z-20">
-					<LanguageSwitcher compact />
-				</div>
-			{/if}
-			{#if currentPath === '/' && isManagedEdition}
-				<PublicHome />
-			{:else if currentPath === '/'}
-				<!-- The self-hosted root is the auth card: logo, product name and both ways in. -->
-				<StandaloneShell
-					title={appBranding.profile.display_name}
-					description={m.landing_tagline()}
-					logoHref="/"
-				>
-					<div class="grid gap-2 sm:grid-cols-2">
-						<Button href={resolve('/login')} class="min-h-11 w-full">{m.landing_sign_in()}</Button>
-						<Button href={resolve('/register')} variant="outline" class="min-h-11 w-full"
-							>{m.landing_create_account()}</Button
-						>
-					</div>
-				</StandaloneShell>
-			{:else}
+		<ThemeAppShell
+			publicDefault={isPublicRoute ||
+				routeSkipsWorkspaceBootstrap ||
+				isOrganizationOwnershipSettingsRoute($page.url)}
+		/>
+		<AppBrandingRuntime
+			enabled={!isPreviewRoute &&
+				!isPublicProfileRoute &&
+				!publicRoutes.some((route) => currentPath.startsWith(route)) &&
+				![
+					'/onboarding',
+					'/checkout',
+					'/ownership-transfer',
+					'/draft-import',
+					'/legal-acceptance'
+				].includes(currentPath)}
+		/>
+		<NavigationProgress />
+		{#if !isPreviewRoute}
+			<PwaManager />
+		{/if}
+		<ModeWatcher disableHeadScriptInjection themeColors={{ light: '#faf9f7', dark: '#251f1c' }} />
+		<!-- Touch dismisses toasts with a swipe, so the close button is for fine pointers. -->
+		<Toaster position="bottom-center" richColors closeButton={finePointer.current} />
+		<TelemetryConsent
+			title={m.telemetry_consent_title()}
+			description={m.telemetry_consent_description()}
+			allowLabel={m.telemetry_consent_accept()}
+			cookielessLabel={m.telemetry_consent_cookieless()}
+			cookielessDescription={m.telemetry_consent_cookieless_description()}
+			optionsLabel={m.telemetry_consent_options()}
+			offLabel={m.telemetry_consent_decline()}
+			privacyLabel={m.telemetry_consent_privacy()}
+			privacyHref="https://openpo.st/privacy"
+			closeLabel={m.common_close()}
+		/>
+		{#if !isPreviewRoute && !isErrorRoute}<ConnectivityNotice />{/if}
+		{#key authState.user?.id ?? 'anonymous'}
+			{#if isPreviewRoute}
 				{@render children()}
-			{/if}
-		{:else if isStandaloneRoute}
-			{#if !isWorkflowEditor && !isPublicProfileRoute && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
-				<div class="fixed end-4 top-4 z-20">
-					<LanguageSwitcher compact />
-				</div>
-			{/if}
-			{@render children()}
-		{:else}
-			{#if WorkspaceShell}
-				<WorkspaceShell {children} />
-			{:else if shellLoadFailed}
+			{:else if authState.isLoading || pendingRedirect || ssoChallengeInFlight || (!isPublicProfileRoute && !routeSkipsWorkspaceBootstrap && authState.isAuthenticated && !authState.user?.legal_acceptance_required && (!onboardingChecked || onboardingCheckedActorID !== (authState.user?.id ?? '')))}
+				<AppLoading label={m.common_loading()} />
+			{:else if authState.initializationError}
 				<div class="flex min-h-dvh items-center justify-center px-4 py-12">
-					<InlineNotice tone="error" message={m.workspace_load_failed()} class="w-full max-w-lg">
+					<InlineNotice
+						tone="error"
+						message={authState.initializationError}
+						class="w-full max-w-lg"
+					>
 						{#snippet actions()}
-							<Button variant="outline" onclick={() => window.location.reload()}
-								>{m.common_refresh()}</Button
+							<Button
+								variant="outline"
+								size="sm"
+								onclick={() =>
+									void auth.initialize({
+										optional: isPublicRoute,
+										preferredWorkspaceID: workspaceCtx.preferredWorkspaceID()
+									})}
 							>
+								{m.common_retry()}
+							</Button>
 						{/snippet}
 					</InlineNotice>
 				</div>
+			{:else if !authState.isAuthenticated}
+				{#if !isPublicProfileRoute && !(currentPath === '/' && isManagedEdition) && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
+					<div class="fixed end-4 top-4 z-20">
+						<LanguageSwitcher compact />
+					</div>
+				{/if}
+				{#if currentPath === '/' && isManagedEdition}
+					<PublicHome />
+				{:else if currentPath === '/'}
+					<!-- The self-hosted root is the auth card: logo, product name and both ways in. -->
+					<StandaloneShell
+						title={appBranding.profile.display_name}
+						description={m.landing_tagline()}
+						logoHref="/"
+					>
+						<div class="grid gap-2 sm:grid-cols-2">
+							<Button href={resolve('/login')} class="min-h-11 w-full">{m.landing_sign_in()}</Button
+							>
+							<Button href={resolve('/register')} variant="outline" class="min-h-11 w-full"
+								>{m.landing_create_account()}</Button
+							>
+						</div>
+					</StandaloneShell>
+				{:else}
+					{@render children()}
+				{/if}
+			{:else if isStandaloneRoute}
+				{#if !isWorkflowEditor && !isPublicProfileRoute && currentPath !== '/image-editor' && !currentPath.startsWith('/image-editor/') && !isPublicLocalEditorRoute}
+					<div class="fixed end-4 top-4 z-20">
+						<LanguageSwitcher compact />
+					</div>
+				{/if}
+				{@render children()}
 			{:else}
-				<AppLoading label={m.common_loading()} />
+				{#if WorkspaceShell}
+					<WorkspaceShell {children} />
+				{:else if shellLoadFailed}
+					<div class="flex min-h-dvh items-center justify-center px-4 py-12">
+						<InlineNotice tone="error" message={m.workspace_load_failed()} class="w-full max-w-lg">
+							{#snippet actions()}
+								<Button variant="outline" onclick={() => window.location.reload()}
+									>{m.common_refresh()}</Button
+								>
+							{/snippet}
+						</InlineNotice>
+					</div>
+				{:else}
+					<AppLoading label={m.common_loading()} />
+				{/if}
 			{/if}
+		{/key}
+		{#if authState.sessionExpired && SessionExpiredDialog}<SessionExpiredDialog />{/if}
+		<UnsavedChangesDialog changes={unsavedChanges} />
+		{#if authState.isAuthenticated && workspaceCtx.currentWorkspace && !isPreviewRoute && !isErrorRoute && !pendingRedirect && (!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor)}
+			<CommandPaletteHost
+				shellDialogs={!isStandaloneRoute && WorkspaceShell !== null}
+				isInstanceAdmin={Boolean(authState.user?.is_admin)}
+			/>
 		{/if}
-	{/key}
-	{#if authState.sessionExpired && SessionExpiredDialog}<SessionExpiredDialog />{/if}
-	<UnsavedChangesDialog changes={unsavedChanges} />
-	{#if authState.isAuthenticated && workspaceCtx.currentWorkspace && !isPreviewRoute && !isErrorRoute && !pendingRedirect && (!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor)}
-		<CommandPaletteHost
-			shellDialogs={!isStandaloneRoute && WorkspaceShell !== null}
-			isInstanceAdmin={Boolean(authState.user?.is_admin)}
-		/>
-	{/if}
+	</Tooltip.Provider>
 </QueryClientProvider>

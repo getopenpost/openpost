@@ -8,6 +8,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import * as Menubar from '$lib/components/ui/menubar';
 	import EditorHeader from '$lib/components/editor-header.svelte';
 	import EditorMenubar from '$lib/components/editor-menubar.svelte';
@@ -297,45 +298,57 @@
 	{/snippet}
 	{#snippet actions()}
 		{#if project}
-			<Button
-				type="button"
-				variant={layout.leftPanel === 'ai' ? 'secondary' : 'ghost'}
-				size="icon-sm"
-				aria-label={m.video_editor_rail_assistant()}
-				aria-pressed={layout.leftPanel === 'ai'}
-				title={m.video_editor_rail_assistant()}
-				onclick={() => layout.toggleLeftPanel('ai')}
-			>
-				<ThemeIcon role="assistant" />
-			</Button>
+			<Tip label={m.video_editor_rail_assistant()} hint={m.video_editor_assistant_hint()}>
+				{#snippet trigger(props)}
+					<Button
+						{...props}
+						type="button"
+						variant={layout.leftPanel === 'ai' ? 'secondary' : 'ghost'}
+						size="icon-sm"
+						aria-label={m.video_editor_rail_assistant()}
+						aria-pressed={layout.leftPanel === 'ai'}
+						onclick={() => layout.toggleLeftPanel('ai')}
+					>
+						<ThemeIcon role="assistant" />
+					</Button>
+				{/snippet}
+			</Tip>
 		{/if}
 		{#if project || editorSession.saveError}
 			<EditorStatusChip />
 		{/if}
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon-sm"
-			class="hidden sm:inline-flex"
-			disabled={!commandHistory.canUndo}
-			aria-label={m.video_editor_undo()}
-			title={`${m.video_editor_undo()} (${shortcut('UNDO')})`}
-			onclick={() => shell.run('history.undo')}
-		>
-			<ThemeIcon role="undo" />
-		</Button>
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon-sm"
-			class="hidden sm:inline-flex"
-			disabled={!commandHistory.canRedo}
-			aria-label={m.video_editor_redo()}
-			title={`${m.video_editor_redo()} (${shortcut('REDO')})`}
-			onclick={() => shell.run('history.redo')}
-		>
-			<ThemeIcon role="redo" />
-		</Button>
+		<Tip label={m.video_editor_undo()} shortcut={shortcut('UNDO')}>
+			{#snippet trigger(props)}
+				<Button
+					{...props}
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					class="hidden sm:inline-flex"
+					disabled={!commandHistory.canUndo}
+					aria-label={m.video_editor_undo()}
+					onclick={() => shell.run('history.undo')}
+				>
+					<ThemeIcon role="undo" />
+				</Button>
+			{/snippet}
+		</Tip>
+		<Tip label={m.video_editor_redo()} shortcut={shortcut('REDO')}>
+			{#snippet trigger(props)}
+				<Button
+					{...props}
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					class="hidden sm:inline-flex"
+					disabled={!commandHistory.canRedo}
+					aria-label={m.video_editor_redo()}
+					onclick={() => shell.run('history.redo')}
+				>
+					<ThemeIcon role="redo" />
+				</Button>
+			{/snippet}
+		</Tip>
 		<!--
 			Export slot: the one filled header action, with the running-export pill
 			and the queue and previous exports popover.

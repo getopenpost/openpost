@@ -24,7 +24,3 @@ const (
 	DevNullMaxImageBytes     = 10 * 1024 * 1024
 	DevNullMaxImageDimension = 6000
 )
-
-// DevNullMaxBodyBytes is the byte-oriented alias kept for capability fields
-// that carry byte budgets; the character limit above is authoritative.
-const DevNullMaxBodyBytes = DevNullMaxBodyCharacters

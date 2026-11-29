@@ -185,7 +185,6 @@
 		<h3 id="account-imports-heading" class="text-sm font-semibold">
 			{m.account_imports_heading()}
 		</h3>
-		<p class="text-xs leading-5 text-muted-foreground">{m.account_imports_description()}</p>
 	</div>
 	{#if imports.isPending}
 		<p class="text-sm text-muted-foreground">{m.common_loading()}</p>

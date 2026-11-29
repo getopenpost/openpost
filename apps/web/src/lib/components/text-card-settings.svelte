@@ -65,9 +65,6 @@
 		onValueChange={(value) => onChange('text_card', value)}
 	/>
 	{#if mode !== 'off'}
-		<p class="text-xs text-muted-foreground">
-			{mode === 'always' ? m.text_card_carousel_hint() : m.text_card_auto_hint()}
-		</p>
 		<TextCardPreview
 			{request}
 			{savedPreview}

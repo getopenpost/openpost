@@ -294,7 +294,7 @@
 					>
 				</form>
 			{:else}
-				<p class="text-sm text-muted-foreground">{timezone} · {m.batch_timing_note()}</p>
+				<p class="text-sm text-muted-foreground">{timezone}</p>
 				<ol class="divide-y">
 					{#each items as item (item.publication_id)}{@const outcome =
 							outcomes[item.publication_id]}

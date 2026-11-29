@@ -214,7 +214,6 @@
 		<Dialog.Header>
 			<Dialog.Title>{m.feedback_title()}</Dialog.Title>
 			<Dialog.Description>{m.feedback_description()}</Dialog.Description>
-			<p class="text-sm leading-6 text-muted-foreground">{m.feedback_response_promise()}</p>
 		</Dialog.Header>
 		{#if config && feedbackConfigQuery.isError}
 			<InlineNotice

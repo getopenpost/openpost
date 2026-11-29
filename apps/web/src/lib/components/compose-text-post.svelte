@@ -5726,7 +5726,6 @@
 							/>
 							{#if composerMedia.imageFitCandidates(activeVariantAccount).length}
 								<div class="space-y-2 border-t py-3" data-testid="composer-image-fit">
-									<p class="text-sm text-muted-foreground">{m.compose_image_fit_help()}</p>
 									<div class="flex flex-wrap gap-2">
 										{#each composerMedia.imageFitCandidates(activeVariantAccount) as id (id)}
 											<Button

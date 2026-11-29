@@ -786,9 +786,6 @@
 							})}
 						</p>
 					</div>
-					{#if mode !== 'filter'}<p class="text-xs text-muted-foreground">
-							{m.social_set_picker_body()}
-						</p>{/if}
 				</div>
 				{#if loading}<p class="text-xs text-muted-foreground" role="status">
 						{m.common_loading()}

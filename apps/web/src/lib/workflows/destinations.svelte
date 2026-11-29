@@ -97,7 +97,7 @@
 	{#if setID && !reads.sets.pending && !reads.sets.error && !selectedSet}
 		<InlineNotice tone="error" message={m.workflows_set_missing()} />
 	{:else if setID}
-		<p class="text-xs leading-5 text-muted-foreground">{m.workflows_set_help()}</p>
+
 	{/if}
 	{#if reads.capabilities.pending || reads.sets.pending}<p
 			role="status"

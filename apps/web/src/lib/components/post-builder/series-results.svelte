@@ -224,7 +224,6 @@
 </script>
 
 <section class="grid gap-4" aria-label={m.series_title()}>
-	<p class="text-sm text-muted-foreground">{m.series_description()}</p>
 	{#each concepts as item, index (item.id)}
 		{@const child = children[index]?.data}
 		<article class="grid min-w-0 gap-3 rounded-lg border p-4">

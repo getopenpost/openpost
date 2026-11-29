@@ -122,7 +122,6 @@
 					apply();
 				}}
 			>
-				<p class="text-xs text-muted-foreground">{m.analytics_range_custom_help()}</p>
 				<div class="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
 					<label class="grid min-w-0 gap-1 text-sm"
 						><span>{m.media_from()}</span><Input

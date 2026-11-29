@@ -30,7 +30,6 @@
 			| '/settings?tab=brand';
 		icon: ThemeIconRole;
 		title: string;
-		description: string;
 	};
 
 	interface RecentItem {
@@ -97,52 +96,44 @@
 		{
 			href: '/image-editor',
 			icon: 'image',
-			title: m.editor_start_image_title(),
-			description: m.studio_description_image()
+			title: m.editor_start_image_title()
 		},
 		{
 			href: '/video-editor',
 			icon: 'video',
-			title: m.editor_start_video_title(),
-			description: m.studio_description_video()
+			title: m.editor_start_video_title()
 		},
 		{
 			href: '/video-editor/new?preset=quick-trim',
 			icon: 'editors',
-			title: m.video_editor_quick_trim_title(),
-			description: m.studio_description_quick_trim()
+			title: m.video_editor_quick_trim_title()
 		},
 		{
 			href: '/record',
 			icon: 'camera',
-			title: m.record_title(),
-			description: m.studio_description_record()
+			title: m.record_title()
 		}
 	]);
 	const libraryTools = $derived<StudioTool[]>([
 		{
 			href: '/templates',
 			icon: 'layout',
-			title: m.templates_title(),
-			description: m.studio_description_templates()
+			title: m.templates_title()
 		},
 		{
 			href: '/voice-profiles',
 			icon: 'user',
-			title: m.ideate_voice_profiles(),
-			description: m.studio_description_voice()
+			title: m.ideate_voice_profiles()
 		},
 		{
 			href: '/prompts',
 			icon: 'idea',
-			title: m.sidebar_prompts(),
-			description: m.studio_description_prompts()
+			title: m.sidebar_prompts()
 		},
 		{
 			href: '/settings?tab=brand',
 			icon: 'appearance',
-			title: m.brand_kit_title(),
-			description: m.studio_description_brand()
+			title: m.brand_kit_title()
 		}
 	]);
 </script>
@@ -159,13 +150,10 @@
 				<li>
 					<a
 						href={resolveAppPath(tool.href)}
-						class="flex h-full min-h-16 items-start gap-3 rounded-lg border bg-card p-3 transition-colors hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+						class="flex h-full min-h-14 items-center gap-3 rounded-lg border bg-card px-3 py-3 transition-colors hover:bg-card-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 					>
-						<ThemeIcon role={tool.icon} class="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-						<span class="min-w-0">
-							<span class="block text-sm font-semibold">{tool.title}</span>
-							<span class="mt-0.5 block text-sm text-muted-foreground">{tool.description}</span>
-						</span>
+						<ThemeIcon role={tool.icon} class="size-5 shrink-0 text-muted-foreground" />
+						<span class="min-w-0 truncate text-sm font-semibold">{tool.title}</span>
 					</a>
 				</li>
 			{/each}

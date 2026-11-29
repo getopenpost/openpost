@@ -230,7 +230,6 @@
 				value={source.priority ?? 50}
 				oninput={(event) => onchange({ ...source, priority: Number(event.currentTarget.value) })}
 			/>
-			<p class="text-xs text-muted-foreground">{m.workflows_comment_priority_help()}</p>
 		</div>
 		<label class="flex min-h-11 items-center gap-2 text-sm"
 			><Checkbox

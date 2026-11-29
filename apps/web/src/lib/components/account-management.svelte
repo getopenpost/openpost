@@ -1624,7 +1624,6 @@
 {:else}
 	<PageContainer
 		title={m.accounts_heading()}
-		description={m.accounts_description()}
 		themeIconRole="users"
 		{loading}
 		loadingLayout="sections"
@@ -1640,7 +1639,6 @@
 					<EmptyState
 						themeIconRole="users"
 						title={m.accounts_no_workspaces_title()}
-						description={m.accounts_no_workspaces_body()}
 						actionLabel={m.accounts_create_workspace()}
 						actionHref={links.createWorkspaceHref}
 						variant="muted"
@@ -1765,26 +1763,22 @@
 													</DropdownMenu.Content>
 												</DropdownMenu.Root>{/if}
 										</div>
-										<div
-											class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
-										>
-											<span class="inline-flex min-w-0 items-center gap-1.5">
-												<span>{m.accounts_shortcut()}</span>
-												<code
-													class="max-w-44 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
-													>{accountSlug(account)}</code
-												>
-											</span>
-											{#if accountServer(account)}
-												<span class="truncate">{m.accounts_server()}: {accountServer(account)}</span
-												>
-											{/if}
-											{#if !account.is_active}
-												<span class="text-amber-700 dark:text-amber-300"
-													>{m.accounts_connection_paused()}</span
-												>
-											{/if}
-										</div>
+										{#if accountServer(account) || !account.is_active}
+											<div
+												class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+											>
+												{#if accountServer(account)}
+													<span class="truncate"
+														>{m.accounts_server()}: {accountServer(account)}</span
+													>
+												{/if}
+												{#if !account.is_active}
+													<span class="text-amber-700 dark:text-amber-300"
+														>{m.accounts_connection_paused()}</span
+													>
+												{/if}
+											</div>
+										{/if}
 									</article>
 								{/each}
 							</div>
@@ -1906,9 +1900,11 @@
 											</Badge>
 										{/if}
 									</div>
-									<p class="truncate text-sm text-muted-foreground">
-										{providerDescription(provider)}
-									</p>
+									{#if isConnectorProvider(provider)}
+										<p class="truncate text-sm text-muted-foreground">
+											{providerDescription(provider)}
+										</p>
+									{/if}
 									{#if provider.status !== 'planned' && !providerReadiness(provider).quiet}
 										<p
 											data-testid={`provider-readiness-${providerTestID(provider)}`}
@@ -1989,9 +1985,6 @@
 													{providerStatusLabel(provider)}
 												</span>
 											</div>
-											<p class="truncate text-sm text-muted-foreground">
-												{providerDescription(provider)}
-											</p>
 											<p
 												data-testid={`provider-readiness-${providerTestID(provider)}`}
 												class="mt-1 text-xs leading-5 text-muted-foreground"
@@ -2032,7 +2025,9 @@
 	title={oauthConfirmProvider
 		? providerTitle(oauthConfirmProvider)
 		: m.accounts_callback_social_account()}
-	description={oauthConfirmProvider ? providerDescription(oauthConfirmProvider) : null}
+	description={oauthConfirmProvider && isConnectorProvider(oauthConfirmProvider)
+		? providerDescription(oauthConfirmProvider)
+		: null}
 	onConfirm={confirmOAuthConnection}
 />
 
@@ -2041,9 +2036,6 @@
 	title={compatModalProvider === 'pixelfed'
 		? m.accounts_connect_pixelfed()
 		: m.accounts_connect_mastodon()}
-	description={compatModalProvider === 'pixelfed'
-		? m.accounts_pixelfed_description()
-		: m.accounts_mastodon_description()}
 	fields={[
 		{
 			id: `${compatModalProvider}-server`,
@@ -2293,7 +2285,6 @@
 							maxlength={100}
 							bind:value={editAccountAlias}
 						/>
-						<p class="text-xs text-muted-foreground">{m.accounts_internal_label_hint()}</p>
 					</div>
 					{#if accountMetadataRefreshError}
 						<InlineNotice
@@ -2335,9 +2326,6 @@
 									<h3 id="account-feature-settings-heading" class="text-sm font-semibold">
 										{m.account_features_details_heading()}
 									</h3>
-									<p class="text-xs leading-5 text-muted-foreground">
-										{m.account_features_details_description()}
-									</p>
 								</div>
 								<AccountFeaturePresentation
 									accountId={editingAccount.id}
@@ -2352,9 +2340,6 @@
 										};
 									}}
 								/>
-								<p class="text-xs leading-5 text-muted-foreground">
-									{m.account_setup_provider_auth_note()}
-								</p>
 							</section>
 						{/if}
 					{/if}

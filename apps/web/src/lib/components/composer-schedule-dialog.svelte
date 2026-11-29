@@ -466,9 +466,6 @@
 					{/snippet}
 					<div class="border-t p-3">
 						<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-							<p class="min-w-0 text-xs leading-5 text-muted-foreground">
-								{m.compose_delay_applies_to_post()}
-							</p>
 							<Select.Root
 								type="single"
 								value={randomDelayOverride}

@@ -125,7 +125,6 @@
 				bind:value={context}
 				rows={7}
 			/>
-			<p class="text-xs text-muted-foreground">{m.workflows_comment_context_help()}</p>
 		</div>
 	{:else if !handoff}<div class="space-y-2">
 			<Label for="campaign-response">{m.workflows_comment_saved()}</Label><Textarea
@@ -157,7 +156,6 @@
 				]}
 				onchange={(value) => (mode = value)}
 			/>
-			<p class="text-xs text-muted-foreground">{m.workflows_comment_auto_help()}</p>
 		</div>{/if}
 	{#if error}<InlineNotice tone="error" message={error} />{/if}
 	<div class="flex flex-wrap gap-2">
@@ -175,7 +173,6 @@
 	</div>
 	{#if preview?.key === previewKey}<section class="space-y-3 border-t pt-4">
 			<h3 class="text-sm font-medium">{m.workflows_comment_review_preview()}</h3>
-			<p class="text-xs text-muted-foreground">{m.workflows_comment_sample_help()}</p>
 			{#each preview.items as item (item.id)}<blockquote class="border-s ps-3 text-sm" dir="auto">
 					{item.body}
 				</blockquote>{:else}<p class="text-sm text-muted-foreground">

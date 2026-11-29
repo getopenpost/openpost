@@ -134,9 +134,6 @@
 					<h3 class="text-sm font-semibold tracking-tight">
 						{m.account_setup_inbox_title()}
 					</h3>
-					<p class="text-xs leading-5 text-muted-foreground">
-						{m.account_setup_inbox_description()}
-					</p>
 				</div>
 				<div class="divide-y overflow-hidden rounded-lg border bg-card">
 					{#each inboxKeys as key (key)}

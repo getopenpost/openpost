@@ -649,8 +649,8 @@ test.describe("destructive operations", () => {
     await dialog.getByLabel("Enter Canonical Workspace exactly").fill("Canonical Workspace");
     await dialog.getByLabel("Current password").fill("wrong-password");
     await dialog.getByRole("button", { name: "Delete workspace" }).click();
-    // Authorization failures show a generic reason; the server's detail stays internal.
-    await expect(dialog.getByText(/^Could not delete this workspace\./)).toBeVisible();
+    // A rejected password says so; the server's detail stays internal.
+    await expect(dialog.getByText("That password didn’t match. Try again.")).toBeVisible();
     await expect(dialog.getByLabel("Enter Canonical Workspace exactly")).toHaveValue(
       "Canonical Workspace",
     );

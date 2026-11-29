@@ -1116,6 +1116,7 @@
 	"workspace_settings_not_ready": "Workspace settings are not ready yet.",
 	"workspace_settings_save_failed": "Could not save workspace settings.",
 	"workspace_delete_failed": "Could not delete this workspace.",
+	"workspace_delete_password_incorrect": "That password didn’t match. Try again.",
 	"workspace_delete_title": "Delete this workspace?",
 	"workspace_delete_description": "This permanently removes the workspace, its posts, accounts, media, schedules, and analytics. This cannot be undone.",
 	"workspace_delete_dialog_description": "Review what will be removed and retained. OpenPost checks the workspace again before it deletes any data.",

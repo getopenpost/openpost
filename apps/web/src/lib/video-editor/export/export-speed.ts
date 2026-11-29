@@ -3,6 +3,7 @@
  * estimate comes from a model of copy and encode speed; finished exports teach
  * it the gap between the model and this machine, its storage and its network.
  */
+import { z } from 'zod';
 import type { InstantPlanKind } from './instant-plan';
 
 const STORAGE_KEY = 'openpost:video-editor:export-speed';
@@ -11,18 +12,20 @@ const SMOOTHING = 0.5;
 const MIN_FACTOR = 0.5;
 const MAX_FACTOR = 30;
 
-type SpeedFactors = Partial<Record<InstantPlanKind, number>>;
+const factor = z.number().finite().optional();
+const speedFactorsSchema = z.object({
+	instant: factor,
+	'instant-video': factor,
+	render: factor
+});
+type SpeedFactors = z.infer<typeof speedFactorsSchema>;
 
 function read(): SpeedFactors {
 	try {
-		const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-		if (!parsed || typeof parsed !== 'object') return {};
-		const factors: SpeedFactors = {};
-		for (const kind of ['instant', 'instant-video', 'render'] as const) {
-			const value: unknown = Reflect.get(parsed, kind);
-			if (typeof value === 'number' && Number.isFinite(value)) factors[kind] = value;
-		}
-		return factors;
+		const parsed = speedFactorsSchema.safeParse(
+			JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
+		);
+		return parsed.success ? parsed.data : {};
 	} catch {
 		return {};
 	}

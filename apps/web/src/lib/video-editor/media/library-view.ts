@@ -116,23 +116,23 @@ export function formatMediaDuration(seconds: number): string {
 		: `${minutes}:${String(remaining).padStart(2, '0')}`;
 }
 
-const MEDIA_FORMAT_NAMES: Record<string, string> = {
-	quicktime: 'MOV',
-	'x-matroska': 'MKV',
-	webm: 'WebM',
-	mpeg: 'MP3',
-	'x-wav': 'WAV',
-	wave: 'WAV',
-	'svg+xml': 'SVG',
-	'x-m4a': 'M4A',
-	aac: 'AAC'
-};
+const MEDIA_FORMAT_NAMES = new Map([
+	['quicktime', 'MOV'],
+	['x-matroska', 'MKV'],
+	['webm', 'WebM'],
+	['mpeg', 'MP3'],
+	['x-wav', 'WAV'],
+	['wave', 'WAV'],
+	['svg+xml', 'SVG'],
+	['x-m4a', 'M4A'],
+	['aac', 'AAC']
+]);
 
 /** "MP4 video", "WAV audio" or "PNG image" from a MIME type, never the raw type. */
 export function formatMediaType(mimeType: string): string {
 	const [kind = '', subtype = ''] = mimeType.toLowerCase().split(';')[0]!.trim().split('/');
 	if (!subtype) return '';
-	const format = MEDIA_FORMAT_NAMES[subtype] ?? subtype.replace(/^x-/u, '').toUpperCase();
+	const format = MEDIA_FORMAT_NAMES.get(subtype) ?? subtype.replace(/^x-/u, '').toUpperCase();
 	if (kind === 'video') return m.video_editor_media_type_video({ format });
 	if (kind === 'audio') return m.video_editor_media_type_audio({ format });
 	if (kind === 'image') return m.video_editor_media_type_image({ format });

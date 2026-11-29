@@ -12,8 +12,14 @@ import { setAnimatedProperties } from './keyframes';
 
 export type ReframeMode = 'fit' | 'fill';
 
+/** A width and height in pixels: a source, the canvas or a fitted box. */
+export interface ReframeSize {
+	width: number;
+	height: number;
+}
+
 /** Media size for Fit and Fill; text and shapes have no intrinsic size. */
-export function reframeSourceSize(item: TimelineItem): { width: number; height: number } | null {
+export function reframeSourceSize(item: TimelineItem): ReframeSize | null {
 	if (item.type !== 'video' && item.type !== 'image') return null;
 	const media = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
 	const width = item.sourceWidth ?? media?.width;
@@ -22,11 +28,7 @@ export function reframeSourceSize(item: TimelineItem): { width: number; height: 
 }
 
 /** The centred box that fits inside (`fit`) or covers (`fill`) a frame. */
-export function reframeBox(
-	size: { width: number; height: number },
-	frame: { width: number; height: number },
-	mode: ReframeMode
-): { width: number; height: number } {
+export function reframeBox(size: ReframeSize, frame: ReframeSize, mode: ReframeMode): ReframeSize {
 	const scale = (mode === 'fit' ? Math.min : Math.max)(
 		frame.width / size.width,
 		frame.height / size.height
@@ -47,7 +49,10 @@ export function reframeTargets(itemIds?: readonly string[]): TimelineItem[] {
 
 /** Centres and fits or fills every target in one undo entry. Returns how many changed. */
 export function reframeItems(mode: ReframeMode, itemIds?: readonly string[]): number {
-	const frame = { width: sequenceStore.activeWidth, height: sequenceStore.activeHeight };
+	const frame: ReframeSize = {
+		width: sequenceStore.activeWidth,
+		height: sequenceStore.activeHeight
+	};
 	let changed = 0;
 	executeAtomic('REFRAME_CLIPS', () => {
 		for (const item of reframeTargets(itemIds)) {

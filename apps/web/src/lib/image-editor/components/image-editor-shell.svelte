@@ -11,7 +11,7 @@
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import * as Menubar from '$lib/components/ui/menubar';
 	import * as Sheet from '$lib/components/ui/sheet';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import {
@@ -2041,12 +2041,6 @@
 		)
 	);
 
-	function commandTooltip(id: ImageEditorCommandID): string {
-		const reason = commandEnabled(id) ? '' : commandDisabledReason(id);
-		const shortcut = commandShortcut(id);
-		return [commandLabel(id), shortcut, reason].filter(Boolean).join(' · ');
-	}
-
 	function undoEditor(): void {
 		const label = editor.undoLabel;
 		editor.undo();
@@ -2543,6 +2537,7 @@
 		label={commandLabel(current.id)}
 		active={railSlotActive(slot, editor.activeTool)}
 		disabled={!commandEnabled(current.id)}
+		reason={commandDisabledReason(current.id)}
 		shortcut={layout === 'rail' ? commandShortcut(current.id) : ''}
 		{layout}
 		onclick={() => executeEditorCommand(current.id)}
@@ -2595,15 +2590,20 @@
 	/>
 	<EditorHeader>
 		{#snippet identity()}
-			<Button
-				variant="ghost"
-				size="icon-sm"
-				class="size-11 shrink-0 md:size-8 [@media(pointer:coarse)]:size-11"
-				onclick={goBack}
-				aria-label={returnToken ? m.editor_back_to_post() : m.image_editor_title()}
-			>
-				<ThemeIcon role="chevron-left" class="size-5" />
-			</Button>
+			<IconTooltip label={returnToken ? m.editor_back_to_post() : m.common_back()}>
+				{#snippet trigger(props)}
+					<Button
+						{...props}
+						variant="ghost"
+						size="icon-sm"
+						class="size-11 shrink-0 md:size-8 [@media(pointer:coarse)]:size-11"
+						onclick={goBack}
+						aria-label={returnToken ? m.editor_back_to_post() : m.common_back()}
+					>
+						<ThemeIcon role="chevron-left" class="size-5" />
+					</Button>
+				{/snippet}
+			</IconTooltip>
 			<EditorMenubar class="hidden md:flex" ariaLabel={m.image_editor_menus()}>
 				<EditorTitleMenu
 					name={editor.document?.title || m.image_editor_untitled_design()}
@@ -2629,7 +2629,7 @@
 						<Menubar.Item
 							onSelect={() => executeEditorCommand(command.id)}
 							disabled={!commandEnabled(command.id)}
-							title={commandDisabledReason(command.id) || undefined}
+							reason={commandDisabledReason(command.id) || undefined}
 						>
 							{#if command.id === 'save'}<ThemeIcon role="save" />{/if}
 							{#if command.id === 'export_design'}<ThemeIcon role="download" />{/if}
@@ -2649,7 +2649,7 @@
 								<Menubar.Item
 									onSelect={() => executeEditorCommand(command.id)}
 									disabled={!commandEnabled(command.id)}
-									title={commandDisabledReason(command.id) || undefined}
+									reason={commandDisabledReason(command.id) || undefined}
 								>
 									{commandMenuLabel(command.id)}
 									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
@@ -2683,7 +2683,7 @@
 								<Menubar.Item
 									onSelect={() => executeEditorCommand(command.id)}
 									disabled={!commandEnabled(command.id)}
-									title={commandDisabledReason(command.id) || undefined}
+									reason={commandDisabledReason(command.id) || undefined}
 								>
 									{commandMenuLabel(command.id)}
 									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
@@ -2699,7 +2699,7 @@
 								<Menubar.Item
 									onSelect={() => executeEditorCommand(command.id)}
 									disabled={!commandEnabled(command.id)}
-									title={commandDisabledReason(command.id) || undefined}
+									reason={commandDisabledReason(command.id) || undefined}
 								>
 									{commandLabel(command.id)}
 									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
@@ -2714,7 +2714,7 @@
 								<Menubar.Item
 									onSelect={() => executeEditorCommand(command.id)}
 									disabled={!commandEnabled(command.id)}
-									title={commandDisabledReason(command.id) || undefined}
+									reason={commandDisabledReason(command.id) || undefined}
 								>
 									{commandLabel(command.id)}
 									<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
@@ -2766,7 +2766,7 @@
 									<Menubar.Item
 										onSelect={() => executeEditorCommand(command.id)}
 										disabled={!commandEnabled(command.id)}
-										title={commandDisabledReason(command.id) || undefined}
+										reason={commandDisabledReason(command.id) || undefined}
 									>
 										{commandLabel(command.id)}
 										{#if commandShortcut(command.id)}
@@ -2957,7 +2957,7 @@
 										class="[@media(pointer:coarse)]:min-h-11"
 										onSelect={() => executeEditorCommand(command.id)}
 										disabled={!commandEnabled(command.id)}
-										title={commandDisabledReason(command.id) || undefined}
+										reason={commandDisabledReason(command.id) || undefined}
 									>
 										{commandMenuLabel(command.id)}
 										{#if commandShortcut(command.id)}<span
@@ -3181,7 +3181,7 @@
 				>
 				<ul class="mt-1 max-h-24 max-w-[min(32rem,85vw)] space-y-0.5 overflow-auto text-start">
 					{#each externalImportItems.filter((item) => item.status === 'failed') as item (item.id)}
-						<li class="truncate" title={`${item.file.name}: ${item.error ?? ''}`}>
+						<li class="break-words">
 							<span class="font-medium">{item.file.name}</span>: {item.error}
 						</li>
 					{/each}
@@ -3226,28 +3226,24 @@
 			class="no-scrollbar hidden min-h-0 flex-col items-center gap-1 overflow-y-auto border-e bg-card py-2 lg:flex"
 			aria-label={m.image_editor_tools()}
 		>
-			<Tooltip.Root>
-				<Tooltip.Trigger>
-					{#snippet child({ props })}
-						<Button
-							{...props}
-							bind:ref={assetOverlayTrigger}
-							variant={assetOverlayOpen ? 'secondary' : 'ghost'}
-							size="icon-sm"
-							onclick={() => {
-								if (assetOverlayOpen) closeAssetOverlay();
-								else assetOverlayOpen = true;
-							}}
-							aria-label={m.image_editor_add()}
-							aria-pressed={assetOverlayOpen}
-							title={m.image_editor_add()}
-						>
-							<ThemeIcon role="add" class="size-4" />
-						</Button>
-					{/snippet}
-				</Tooltip.Trigger>
-				<Tooltip.Content side="right">{m.image_editor_add()}</Tooltip.Content>
-			</Tooltip.Root>
+			<IconTooltip label={m.image_editor_add()} side="right">
+				{#snippet trigger(props)}
+					<Button
+						{...props}
+						bind:ref={assetOverlayTrigger}
+						variant={assetOverlayOpen ? 'secondary' : 'ghost'}
+						size="icon-sm"
+						onclick={() => {
+							if (assetOverlayOpen) closeAssetOverlay();
+							else assetOverlayOpen = true;
+						}}
+						aria-label={m.image_editor_add()}
+						aria-pressed={assetOverlayOpen}
+					>
+						<ThemeIcon role="add" class="size-4" />
+					</Button>
+				{/snippet}
+			</IconTooltip>
 			{#each railSlots as railSlot (railSlot.slot)}
 				{#if railSlot.slot === 'select' || railSlot.slot === 'draw' || railSlot.slot === 'view'}
 					{@render railSlotFamily(railSlot.slot, 'rail')}
@@ -3256,6 +3252,7 @@
 						label={commandLabel(railSlot.command.id)}
 						active={editor.activeTool === 'shape'}
 						disabled={!commandEnabled(railSlot.command.id)}
+						reason={commandDisabledReason(railSlot.command.id)}
 						shortcut={commandShortcut(railSlot.command.id)}
 						onclick={() => executeEditorCommand(railSlot.command.id)}
 					>
@@ -3292,29 +3289,32 @@
 					</ToolFamilyButton>
 				{:else}
 					{@const ToolIcon = commandIcons.get(railSlot.command.id) ?? fallbackToolGlyph}
-					<Tooltip.Root>
-						<Tooltip.Trigger>
-							{#snippet child({ props })}
-								<Button
-									{...props}
-									variant={editor.activeTool === commandTool(railSlot.command)
-										? 'secondary'
-										: 'ghost'}
-									size="icon-sm"
-									onclick={() => executeEditorCommand(railSlot.command.id)}
-									aria-label={commandLabel(railSlot.command.id)}
-									aria-pressed={editor.activeTool === commandTool(railSlot.command)}
-									disabled={!commandEnabled(railSlot.command.id)}
-									title={commandDisabledReason(railSlot.command.id) || undefined}
-								>
-									{@render toolGlyph(ToolIcon)}
-								</Button>
-							{/snippet}
-						</Tooltip.Trigger>
-						<Tooltip.Content side="right">
-							{commandTooltip(railSlot.command.id)}
-						</Tooltip.Content>
-					</Tooltip.Root>
+					<Tip
+						label={commandLabel(railSlot.command.id)}
+						shortcut={commandShortcut(railSlot.command.id)}
+						hint={commandEnabled(railSlot.command.id)
+							? ''
+							: commandDisabledReason(railSlot.command.id)}
+						side="right"
+					>
+						{#snippet trigger(props)}
+							<!-- aria-disabled keeps the reason reachable on hover and focus. -->
+							<Button
+								{...props}
+								variant={editor.activeTool === commandTool(railSlot.command)
+									? 'secondary'
+									: 'ghost'}
+								size="icon-sm"
+								class="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+								onclick={() => executeEditorCommand(railSlot.command.id)}
+								aria-label={commandLabel(railSlot.command.id)}
+								aria-pressed={editor.activeTool === commandTool(railSlot.command)}
+								aria-disabled={!commandEnabled(railSlot.command.id)}
+							>
+								{@render toolGlyph(ToolIcon)}
+							</Button>
+						{/snippet}
+					</Tip>
 				{/if}
 			{/each}
 		</nav>
@@ -3361,29 +3361,48 @@
 						? 'bottom-[9.5rem] lg:bottom-[calc(var(--image-editor-pages-height)_+_0.75rem)]'
 						: 'bottom-14 lg:bottom-12'} z-10 flex items-center gap-1 rounded-lg bg-background/90 p-1 shadow ring-1 ring-black/10"
 			>
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
-					onclick={() => (editor.zoom = Math.max(0.1, editor.zoom - 0.1))}
-					aria-label={m.image_editor_zoom_out()}><ThemeIcon role="remove" /></Button
+				<IconTooltip label={m.image_editor_zoom_out()} side="top">
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							variant="ghost"
+							size="icon-xs"
+							class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
+							onclick={() => (editor.zoom = Math.max(0.1, editor.zoom - 0.1))}
+							aria-label={m.image_editor_zoom_out()}><ThemeIcon role="remove" /></Button
+						>
+					{/snippet}
+				</IconTooltip>
+				<IconTooltip
+					label={commandMenuLabel('fit_canvas')}
+					shortcut={commandShortcut('fit_canvas')}
+					side="top"
 				>
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					class="size-8 min-w-12 px-2 text-xs md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:min-w-11"
-					onclick={() => editor.fitZoom()}
-					aria-label={`${m.image_editor_zoom()} ${Math.round(editor.zoom * 100)}%`}
-				>
-					{Math.round(editor.zoom * 100)}%
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
-					onclick={() => (editor.zoom = Math.min(4, editor.zoom + 0.1))}
-					aria-label={m.image_editor_zoom_in()}><ThemeIcon role="add" /></Button
-				>
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							variant="ghost"
+							size="icon-xs"
+							class="size-8 min-w-12 px-2 text-xs md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:min-w-11"
+							onclick={() => editor.fitZoom()}
+							aria-label={`${m.image_editor_zoom()} ${Math.round(editor.zoom * 100)}%`}
+						>
+							{Math.round(editor.zoom * 100)}%
+						</Button>
+					{/snippet}
+				</IconTooltip>
+				<IconTooltip label={m.image_editor_zoom_in()} side="top">
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							variant="ghost"
+							size="icon-xs"
+							class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
+							onclick={() => (editor.zoom = Math.min(4, editor.zoom + 0.1))}
+							aria-label={m.image_editor_zoom_in()}><ThemeIcon role="add" /></Button
+						>
+					{/snippet}
+				</IconTooltip>
 			</div>
 			{#if !focusedCanvas}
 				<div
@@ -3396,7 +3415,6 @@
 						<!-- svelte-ignore a11y_no_noninteractive_element_interactions -- focusable ARIA Window Splitter -->
 						<div
 							aria-label={`${m.image_editor_resize()} ${m.image_editor_pages()}`}
-							title={`${m.image_editor_resize()} ${m.image_editor_pages()}`}
 							role="separator"
 							tabindex="0"
 							aria-orientation="horizontal"
@@ -3428,7 +3446,6 @@
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -- focusable ARIA Window Splitter -->
 				<div
 					aria-label={m.image_editor_resize_inspector_panel()}
-					title={m.image_editor_resize_inspector_panel()}
 					role="separator"
 					tabindex="0"
 					aria-orientation="vertical"
@@ -3448,7 +3465,6 @@
 				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -- focusable ARIA Window Splitter -->
 				<div
 					aria-label={m.image_editor_resize_layers_properties()}
-					title={m.image_editor_resize_layers_properties()}
 					role="separator"
 					tabindex="0"
 					aria-orientation="horizontal"
@@ -3534,7 +3550,7 @@
 					<DropdownMenu.Item
 						onclick={() => executeEditorCommand(command.id)}
 						disabled={!commandEnabled(command.id)}
-						title={commandDisabledReason(command.id) || undefined}
+						reason={commandDisabledReason(command.id) || undefined}
 					>
 						{@render toolGlyph(Icon)}{commandLabel(command.id)}
 						<span class="ms-auto text-xs text-muted-foreground">{commandShortcut(command.id)}</span>
@@ -3558,7 +3574,7 @@
 					<DropdownMenu.Item
 						onclick={() => executeEditorCommand(command.id)}
 						disabled={!commandEnabled(command.id)}
-						title={commandDisabledReason(command.id) || undefined}
+						reason={commandDisabledReason(command.id) || undefined}
 					>
 						{@render toolGlyph(Icon)}{commandLabel(command.id)}
 						<span class="ms-auto text-xs text-muted-foreground">{commandShortcut(command.id)}</span>
@@ -3583,7 +3599,7 @@
 					<DropdownMenu.Item
 						onclick={() => executeEditorCommand(command.id)}
 						disabled={!commandEnabled(command.id)}
-						title={commandDisabledReason(command.id) || undefined}
+						reason={commandDisabledReason(command.id) || undefined}
 					>
 						{@render toolGlyph(Icon)}{commandLabel(command.id)}
 						<span class="ms-auto text-xs text-muted-foreground">{commandShortcut(command.id)}</span>
@@ -3637,6 +3653,7 @@
 					label={commandLabel(railSlot.command.id)}
 					active={editor.activeTool === 'shape'}
 					disabled={!commandEnabled(railSlot.command.id)}
+					reason={commandDisabledReason(railSlot.command.id)}
 					layout="bottom"
 					onclick={() => executeEditorCommand(railSlot.command.id)}
 				>
@@ -3674,16 +3691,25 @@
 				</ToolFamilyButton>
 			{:else}
 				{@const ToolIcon = commandIcons.get(railSlot.command.id) ?? fallbackToolGlyph}
-				<Button
-					variant={editor.activeTool === commandTool(railSlot.command) ? 'secondary' : 'ghost'}
-					class="h-12 w-16 shrink-0 snap-start flex-col gap-0 px-0 text-xs md:h-12"
-					onclick={() => executeEditorCommand(railSlot.command.id)}
-					disabled={!commandEnabled(railSlot.command.id)}
-					title={commandDisabledReason(railSlot.command.id) || undefined}
+				<Tip
+					label={commandLabel(railSlot.command.id)}
+					hint={commandDisabledReason(railSlot.command.id)}
+					disabled={commandEnabled(railSlot.command.id)}
+					side="top"
 				>
-					{@render toolGlyph(ToolIcon)}
-					{commandLabel(railSlot.command.id)}
-				</Button>
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							variant={editor.activeTool === commandTool(railSlot.command) ? 'secondary' : 'ghost'}
+							class="h-12 w-16 shrink-0 snap-start flex-col gap-0 px-0 text-xs aria-disabled:opacity-50 md:h-12"
+							onclick={() => executeEditorCommand(railSlot.command.id)}
+							aria-disabled={!commandEnabled(railSlot.command.id)}
+						>
+							{@render toolGlyph(ToolIcon)}
+							{commandLabel(railSlot.command.id)}
+						</Button>
+					{/snippet}
+				</Tip>
 			{/if}
 		{/each}
 		<Button

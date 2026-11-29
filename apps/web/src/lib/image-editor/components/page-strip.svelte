@@ -7,6 +7,8 @@
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Input } from '$lib/components/ui/input';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { Tip } from '$lib/components/ui/tooltip';
+	import IconTooltip from './icon-tooltip.svelte';
 	import TemplatePreview from './template-preview.svelte';
 	import ImageEditorResizeDialog from './image-editor-resize-dialog.svelte';
 	import { imageEditorPageDimensions } from '../page-dimensions';
@@ -287,7 +289,6 @@
 					})}, ${pageSize.width} × ${pageSize.height} px`}
 					aria-current={page.id === editor.activePageID ? 'page' : undefined}
 					aria-keyshortcuts="Space Enter ArrowLeft ArrowRight Alt+ArrowLeft Alt+ArrowRight Escape"
-					title={m.interaction_reorder_hint()}
 				>
 					<span class="page-thumb min-h-0 flex-1 overflow-hidden">
 						<TemplatePreview
@@ -303,7 +304,6 @@
 					</span>
 					<span
 						class="flex w-full shrink-0 items-center justify-center border-t px-1 py-0.5 text-[10px] leading-3 tabular-nums"
-						title={displayPageName(page.name, index)}
 					>
 						{index + 1}
 					</span>
@@ -312,58 +312,86 @@
 		{/if}
 	{/snippet}
 	{#snippet pageActionButtons(buttonClass: string)}
-		<Button
-			variant="ghost"
-			size="icon-xs"
-			class={buttonClass}
-			onclick={() => editor.addPage()}
-			disabled={!editor.canEdit}
-		>
-			<ThemeIcon role="add" />
-			<span class="sr-only">{m.image_editor_add_page()}</span>
-		</Button>
-		<Button
-			variant="ghost"
-			size="icon-xs"
-			class={buttonClass}
-			onclick={() => editor.duplicatePage()}
-			disabled={!editor.canEdit}
-		>
-			<ThemeIcon role="copy" />
-			<span class="sr-only">{m.image_editor_duplicate_page()}</span>
-		</Button>
-		<Button
-			variant="ghost"
-			size="icon-xs"
-			class={buttonClass}
-			onclick={() => (resizePageOpen = true)}
-			disabled={!editor.canEdit}
-		>
-			<ProtectedIcon icon="editor-crop" />
-			<span class="sr-only">{m.image_editor_resize_page()}</span>
-		</Button>
-		<Button
-			variant="ghost"
-			size="icon-xs"
-			class={buttonClass}
-			onclick={() => editor.deletePage()}
-			disabled={!editor.canEdit || (editor.document?.pages.length ?? 0) <= 1}
-		>
-			<ThemeIcon role="delete" />
-			<span class="sr-only">{m.image_editor_delete_page()}</span>
-		</Button>
+		<IconTooltip label={m.image_editor_add_page()}>
+			{#snippet trigger(props)}
+				<Button
+					{...props}
+					variant="ghost"
+					size="icon-xs"
+					class={buttonClass}
+					onclick={() => editor.addPage()}
+					disabled={!editor.canEdit}
+					aria-label={m.image_editor_add_page()}
+				>
+					<ThemeIcon role="add" />
+				</Button>
+			{/snippet}
+		</IconTooltip>
+		<IconTooltip label={m.image_editor_duplicate_page()}>
+			{#snippet trigger(props)}
+				<Button
+					{...props}
+					variant="ghost"
+					size="icon-xs"
+					class={buttonClass}
+					onclick={() => editor.duplicatePage()}
+					disabled={!editor.canEdit}
+					aria-label={m.image_editor_duplicate_page()}
+				>
+					<ThemeIcon role="copy" />
+				</Button>
+			{/snippet}
+		</IconTooltip>
+		<IconTooltip label={m.image_editor_resize_page()}>
+			{#snippet trigger(props)}
+				<Button
+					{...props}
+					variant="ghost"
+					size="icon-xs"
+					class={buttonClass}
+					onclick={() => (resizePageOpen = true)}
+					disabled={!editor.canEdit}
+					aria-label={m.image_editor_resize_page()}
+				>
+					<ProtectedIcon icon="editor-crop" />
+				</Button>
+			{/snippet}
+		</IconTooltip>
+		<IconTooltip label={m.image_editor_delete_page()}>
+			{#snippet trigger(props)}
+				<Button
+					{...props}
+					variant="ghost"
+					size="icon-xs"
+					class={buttonClass}
+					onclick={() => editor.deletePage()}
+					disabled={!editor.canEdit || (editor.document?.pages.length ?? 0) <= 1}
+					aria-label={m.image_editor_delete_page()}
+				>
+					<ThemeIcon role="delete" />
+				</Button>
+			{/snippet}
+		</IconTooltip>
 	{/snippet}
 	{#if expanded}
 		<div class="flex h-8 items-center gap-1 border-b px-2 lg:h-8 [@media(pointer:coarse)]:h-11">
-			<Button
-				variant="ghost"
-				size="icon-xs"
-				class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
-				onclick={() => (editor.pagesExpanded = !editor.pagesExpanded)}
-				aria-label={expanded ? m.image_editor_collapse_pages() : m.image_editor_expand_pages()}
+			<IconTooltip
+				label={expanded ? m.image_editor_collapse_pages() : m.image_editor_expand_pages()}
+				side="top"
 			>
-				<ThemeIcon role={expanded ? 'chevron-down' : 'chevron-up'} />
-			</Button>
+				{#snippet trigger(props)}
+					<Button
+						{...props}
+						variant="ghost"
+						size="icon-xs"
+						class="size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
+						onclick={() => (editor.pagesExpanded = !editor.pagesExpanded)}
+						aria-label={expanded ? m.image_editor_collapse_pages() : m.image_editor_expand_pages()}
+					>
+						<ThemeIcon role={expanded ? 'chevron-down' : 'chevron-up'} />
+					</Button>
+				{/snippet}
+			</IconTooltip>
 			<span class="sr-only text-sm font-medium text-foreground sm:not-sr-only"
 				>{m.image_editor_pages()}</span
 			>
@@ -455,17 +483,21 @@
 				</DropdownMenu.Root>
 			</div>
 			<div class="ms-auto hidden items-center gap-1 sm:flex">
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					class="size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
-					aria-label={m.image_editor_rename_page()}
-					title={m.image_editor_rename_page()}
-					disabled={!editor.canEdit || activeIndex < 0 || Boolean(editingPageID)}
-					onclick={beginRenamePage}
-				>
-					<ThemeIcon role="edit" />
-				</Button>
+				<IconTooltip label={m.image_editor_rename_page()}>
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							variant="ghost"
+							size="icon-xs"
+							class="size-8 lg:size-7 [@media(pointer:coarse)]:size-11"
+							aria-label={m.image_editor_rename_page()}
+							disabled={!editor.canEdit || activeIndex < 0 || Boolean(editingPageID)}
+							onclick={beginRenamePage}
+						>
+							<ThemeIcon role="edit" />
+						</Button>
+					{/snippet}
+				</IconTooltip>
 
 				{@render pageActionButtons('size-8 md:size-8 lg:size-7 [@media(pointer:coarse)]:size-11')}
 			</div>
@@ -483,22 +515,31 @@
 			class="flex h-[26px] items-center gap-0.5 px-1 [@media(pointer:coarse)]:h-11"
 			data-testid="page-status-row"
 		>
-			<span
-				class="min-w-0 flex-1 truncate text-center font-mono text-[11px] text-muted-foreground tabular-nums"
-				role="status"
-				title={activePageLabel}>{activeIndex + 1}/{pages.length}</span
-			>
-			<Button
-				type="button"
-				variant="ghost"
-				size="icon-xs"
-				class="size-[22px] [@media(pointer:coarse)]:size-11"
-				hidden={compact}
-				aria-label={m.image_editor_expand_pages()}
-				onclick={() => (editor.pagesExpanded = true)}
-			>
-				<ThemeIcon role="chevron-up" />
-			</Button>
+			<Tip label={activePageLabel} side="top">
+				{#snippet trigger(props)}
+					<span
+						{...props}
+						class="min-w-0 flex-1 truncate text-center font-mono text-[11px] text-muted-foreground tabular-nums"
+						role="status">{activeIndex + 1}/{pages.length}</span
+					>
+				{/snippet}
+			</Tip>
+			<IconTooltip label={m.image_editor_expand_pages()} side="top">
+				{#snippet trigger(props)}
+					<Button
+						{...props}
+						type="button"
+						variant="ghost"
+						size="icon-xs"
+						class="size-[22px] [@media(pointer:coarse)]:size-11"
+						hidden={compact}
+						aria-label={m.image_editor_expand_pages()}
+						onclick={() => (editor.pagesExpanded = true)}
+					>
+						<ThemeIcon role="chevron-up" />
+					</Button>
+				{/snippet}
+			</IconTooltip>
 		</div>
 	{/if}
 </div>

@@ -1,5 +1,7 @@
 <!-- One card for a saved design, whether it lives in the workspace or only in this browser. -->
 <script lang="ts">
+	import TruncatedName from './truncated-name.svelte';
+	import IconTooltip from './icon-tooltip.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import ProjectStorageStatus from '$lib/components/project-storage-status.svelte';
 	import { getAuthenticatedMediaURL } from '$lib/media-url';
@@ -71,7 +73,7 @@
 			{/if}
 		</div>
 		<div class="space-y-1 border-t px-3 py-2.5">
-			<p class="truncate text-sm font-medium" {title}>{title}</p>
+			<p class="flex text-sm font-medium"><TruncatedName text={title} /></p>
 			<div
 				class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
 			>
@@ -83,14 +85,19 @@
 		</div>
 	</a>
 	{#if ondelete}
-		<Button
-			variant="ghost"
-			size="icon-sm"
-			class="absolute end-2 top-2 bg-background/90 [@media(pointer:coarse)]:size-11"
-			onclick={ondelete}
-			aria-label={deleteLabel}
-		>
-			<ThemeIcon role="delete" />
-		</Button>
+		<IconTooltip label={deleteLabel ?? ''}>
+			{#snippet trigger(props)}
+				<Button
+					{...props}
+					variant="ghost"
+					size="icon-sm"
+					class="absolute end-2 top-2 bg-background/90 [@media(pointer:coarse)]:size-11"
+					onclick={ondelete}
+					aria-label={deleteLabel}
+				>
+					<ThemeIcon role="delete" />
+				</Button>
+			{/snippet}
+		</IconTooltip>
 	{/if}
 </div>

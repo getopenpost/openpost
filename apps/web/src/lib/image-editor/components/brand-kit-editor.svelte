@@ -1,4 +1,5 @@
 <script lang="ts">
+	import IconTooltip from './icon-tooltip.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -270,7 +271,7 @@
 			fontFamily = '';
 			fontLicenseAcknowledged = false;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.brand_font_upload_failed();
+			error = toUserMessage(cause, m.brand_font_upload_failed());
 		} finally {
 			if (objectURL) URL.revokeObjectURL(objectURL);
 			uploadingFont = false;
@@ -357,15 +358,20 @@
 								onChange={(value) => updateColor(index, 'value', value)}
 							/>
 						</div>
-						<Button
-							variant="ghost"
-							size="icon"
-							class="col-start-2 row-start-1 size-11 sm:col-start-3"
-							aria-label={m.brand_remove_color()}
-							onclick={() => (colors = colors.filter((_, itemIndex) => itemIndex !== index))}
-						>
-							<ThemeIcon role="delete" />
-						</Button>
+						<IconTooltip label={m.brand_remove_color()}>
+							{#snippet trigger(props)}
+								<Button
+									{...props}
+									variant="ghost"
+									size="icon"
+									class="col-start-2 row-start-1 size-11 sm:col-start-3"
+									aria-label={m.brand_remove_color()}
+									onclick={() => (colors = colors.filter((_, itemIndex) => itemIndex !== index))}
+								>
+									<ThemeIcon role="delete" />
+								</Button>
+							{/snippet}
+						</IconTooltip>
 					</div>
 				{/each}
 				<Button
@@ -392,16 +398,21 @@
 							brandColors={colors}
 							onChange={(value) => updateBackground(index, value)}
 						/>
-						<Button
-							variant="ghost"
-							size="icon"
-							class="size-11"
-							aria-label={m.brand_remove_background()}
-							onclick={() =>
-								(backgrounds = backgrounds.filter((_, itemIndex) => itemIndex !== index))}
-						>
-							<ThemeIcon role="delete" />
-						</Button>
+						<IconTooltip label={m.brand_remove_background()}>
+							{#snippet trigger(props)}
+								<Button
+									{...props}
+									variant="ghost"
+									size="icon"
+									class="size-11"
+									aria-label={m.brand_remove_background()}
+									onclick={() =>
+										(backgrounds = backgrounds.filter((_, itemIndex) => itemIndex !== index))}
+								>
+									<ThemeIcon role="delete" />
+								</Button>
+							{/snippet}
+						</IconTooltip>
 					</div>
 				{/each}
 				<Button
@@ -444,15 +455,20 @@
 									itemIndex === index ? { ...item, name: event.currentTarget.value } : item
 								))}
 						/>
-						<Button
-							variant="ghost"
-							size="icon"
-							class="size-11 shrink-0"
-							aria-label={m.brand_remove_logo()}
-							onclick={() => (logos = logos.filter((_, itemIndex) => itemIndex !== index))}
-						>
-							<ThemeIcon role="delete" />
-						</Button>
+						<IconTooltip label={m.brand_remove_logo()}>
+							{#snippet trigger(props)}
+								<Button
+									{...props}
+									variant="ghost"
+									size="icon"
+									class="size-11 shrink-0"
+									aria-label={m.brand_remove_logo()}
+									onclick={() => (logos = logos.filter((_, itemIndex) => itemIndex !== index))}
+								>
+									<ThemeIcon role="delete" />
+								</Button>
+							{/snippet}
+						</IconTooltip>
 					</li>
 				{/each}
 			</ul>
@@ -484,15 +500,20 @@
 								</Button>
 							{/if}
 						</div>
-						<Button
-							variant="ghost"
-							size="icon"
-							class="size-11"
-							aria-label={m.brand_remove_font()}
-							onclick={() => (fonts = fonts.filter((_, itemIndex) => itemIndex !== index))}
-						>
-							<ThemeIcon role="delete" />
-						</Button>
+						<IconTooltip label={m.brand_remove_font()}>
+							{#snippet trigger(props)}
+								<Button
+									{...props}
+									variant="ghost"
+									size="icon"
+									class="size-11"
+									aria-label={m.brand_remove_font()}
+									onclick={() => (fonts = fonts.filter((_, itemIndex) => itemIndex !== index))}
+								>
+									<ThemeIcon role="delete" />
+								</Button>
+							{/snippet}
+						</IconTooltip>
 					</div>
 				{/each}
 			</div>

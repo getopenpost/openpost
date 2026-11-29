@@ -14,7 +14,7 @@
 
 <div data-slot="command-input-wrapper" class="p-2 pb-1">
 	<InputGroup.Root
-		class="h-10! rounded-lg border-primary/30 bg-background shadow-none focus-within:border-primary focus-within:ring-primary/20"
+		class="h-10! rounded-lg border-primary/30 [@media(pointer:coarse)]:h-11! bg-background shadow-none focus-within:border-primary focus-within:ring-primary/20"
 	>
 		<CommandPrimitive.Input
 			{value}

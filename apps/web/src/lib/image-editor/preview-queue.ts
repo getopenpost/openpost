@@ -84,3 +84,20 @@ function createImageEditorPreviewQueue(
 }
 
 export const queueImageEditorPreview = createImageEditorPreviewQueue(renderImageEditorPreview);
+
+const MAX_RETAINED_PREVIEWS = 120;
+const retainedPreviews = new Map<string, Blob>();
+
+/** The last preview rendered under this key, shown while a fresh render is pending. */
+export function retainedImageEditorPreview(key: string): Blob | undefined {
+	return retainedPreviews.get(key);
+}
+
+export function retainImageEditorPreview(key: string, blob: Blob): void {
+	retainedPreviews.delete(key);
+	retainedPreviews.set(key, blob);
+	for (const oldest of retainedPreviews.keys()) {
+		if (retainedPreviews.size <= MAX_RETAINED_PREVIEWS) break;
+		retainedPreviews.delete(oldest);
+	}
+}

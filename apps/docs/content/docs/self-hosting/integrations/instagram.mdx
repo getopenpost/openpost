@@ -103,8 +103,9 @@ Meta's [Instagram API documentation](https://developers.facebook.com/docs/instag
   </Tab>
 </Tabs>
 
-<details>
-<summary>New Meta apps: Unified Login with config_id (Facebook login only)</summary>
+### New Meta apps: Unified Login with config_id
+
+This applies to Facebook login only.
 
 Meta forces newer apps onto its **Unified Login** setup. If your app was created recently, the dashboard shows: "API setup with Instagram login is not available for newer apps. Your app uses API setup with Unified login instead." The standalone Instagram authorize endpoint then rejects the app with "Invalid platform app", and the Facebook dialog rejects explicit permission lists with "Invalid Scopes". Apps created before the change keep working with the scope-based flow above.
 
@@ -127,8 +128,6 @@ Then add `config_id` to your Instagram entry in `OPENPOST_PROVIDER_APPS`. The fi
 ```
 
 See Meta's [Instagram API with Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login) and [Facebook Login for Business](https://developers.facebook.com/docs/facebook-login/facebook-login-for-business/) documentation. End-to-end verification against a freshly created Meta app is still pending ([issue #495](https://github.com/getopenpost/openpost/issues/495)). If your new app behaves differently, please report it there.
-
-</details>
 
 ## Save the credentials in OpenPost
 

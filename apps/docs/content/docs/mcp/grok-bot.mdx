@@ -59,29 +59,9 @@ Choose a workspace from the returned list and ask the Bot to review its schedule
 
 **The Bot reports success on a draft.** Open the post in OpenPost and check its destinations. A request being accepted is not publication.
 
-<WhatsNext>
-  <Card
-    href="/automate/api"
-    icon="Globe"
-    title="HTTP API"
-    description="Tokens, scopes and requests."
-  />
-  <Card
-    href="/mcp/grok"
-    icon="Plug"
-    title="Connect Grok"
-    description="Web connector or Grok Build."
-  />
-  <Card
-    href="/mcp/mcp-guide/use-cases"
-    icon="ListChecks"
-    title="Tasks"
-    description="What to ask an assistant."
-  />
-</WhatsNext>
+## Prompt kit
 
-<details>
-<summary>Prompt kit: profile, API skill, and weekly routine</summary>
+Copy these into the Bot's profile, its API skill, and its weekly routine.
 
 Name:
 
@@ -136,4 +116,23 @@ Weekly routine instructions:
 Every Monday at 09:00 in the owner's chosen IANA timezone, review the chosen OpenPost workspace. Ask the owner for the workspace and timezone before enabling this routine. Read stored posts, jobs, provider readiness, and the last seven days of available analytics through the documented API. Summarize upcoming posts, failed deliveries, blocked accounts, and available results with links. Never create, change, schedule, publish, retry, or send external messages. If there is nothing to report, say that no relevant changes were found. Request approval for any suggested action and re-read current state before acting.
 ```
 
-</details>
+<WhatsNext>
+  <Card
+    href="/automate/api"
+    icon="Globe"
+    title="HTTP API"
+    description="Tokens, scopes and requests."
+  />
+  <Card
+    href="/mcp/grok"
+    icon="Plug"
+    title="Connect Grok"
+    description="Web connector or Grok Build."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks"
+    description="What to ask an assistant."
+  />
+</WhatsNext>

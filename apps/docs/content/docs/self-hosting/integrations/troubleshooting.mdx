@@ -6,7 +6,7 @@ icon: Unplug
 
 Find the symptom below. If the account connects but a post fails, open the failed variant, read its error, and use [publishing troubleshooting](/guides/troubleshooting).
 
-## A network is missing or says it is not configured
+## The network is not configured
 
 **Cause.** OpenPost has no provider app for that network, or it is not the one you meant.
 
@@ -19,7 +19,7 @@ Find the symptom below. If the account connects but a post fails, open the faile
 
 **Where next.** [Provider apps](/self-hosting/configuration#provider-apps) explains each method and which one wins.
 
-## The provider says the callback URL does not match
+## The callback URL is rejected
 
 **Cause.** The redirect URI in the developer portal differs from the one OpenPost sends.
 
@@ -27,15 +27,15 @@ Find the symptom below. If the account connects but a post fails, open the faile
 
 **Where next.** The callback has the form `https://post.example.com/api/v1/accounts/PROVIDER/callback`, as described in [Register the right callback](/self-hosting/integrations#register-the-right-callback).
 
-## The sign-in window closed or the connection expired
+## The connection expired or the window closed
 
 **Cause.** The OAuth round trip lost its session or its popup.
 
 **Fix.** Start again from **Accounts**. Keep the same OpenPost session and workspace open while finishing the provider's sign-in, and allow its popup if the browser blocks it.
 
-**Where next.** If it keeps failing, check [the callback](#the-provider-says-the-callback-url-does-not-match).
+**Where next.** If it keeps failing, check [the callback](#the-callback-url-is-rejected).
 
-## A Page, channel or account is missing
+## A Page or account is missing
 
 **Cause.** The signed-in person cannot manage the destination, or did not include it in the consent flow. Public visibility does not grant publishing access.
 
@@ -58,7 +58,7 @@ Find the symptom below. If the account connects but a post fails, open the faile
 
 **Where next.** Pinterest, Telegram and Discord bot mode also need [OpenPost readiness records](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest) before anyone can connect.
 
-## The provider cannot download media
+## Media cannot be downloaded
 
 **Cause.** The media URL is not public, not HTTPS, or has the wrong type.
 
@@ -78,7 +78,7 @@ Find the symptom below. If the account connects but a post fails, open the faile
 
 **Where next.** Before retrying a failed post, check whether the provider already published it.
 
-## You still cannot connect
+## Report a setup problem
 
 [Open a GitHub issue](https://github.com/getopenpost/openpost/issues) with the provider, OpenPost version, failed step, visible error, and whether text and media behave differently. Replace your domain with `post.example.com` when sharing callback examples. Remove secrets, tokens, webhook URLs, cookies and authorization codes from screenshots and logs.
 

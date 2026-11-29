@@ -8,7 +8,7 @@ import { colors, scheme, themeTypography, themeV2 } from "./shared.js";
 const inter = bundledThemeFont("inter");
 const mono = bundledThemeFont("geist-mono");
 
-export const linearDark = scheme(
+const linearDark = scheme(
   {
     colors: colors({
       canvas: "oklch(0.145 0.005 260)",

@@ -12,7 +12,7 @@ const UPSCALE_FACTOR = 2;
  * an extreme aspect ratio (a 7000x400 banner, say) from sliding under it.
  */
 const UPSCALE_MAX_OUTPUT_DIMENSION = 4096;
-export const UPSCALE_MAX_OUTPUT_PIXELS = 3840 * 2160;
+const UPSCALE_MAX_OUTPUT_PIXELS = 3840 * 2160;
 
 export interface UpscaleSize {
 	width: number;

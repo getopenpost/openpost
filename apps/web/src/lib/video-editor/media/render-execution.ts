@@ -231,7 +231,7 @@ function renderOnMainThread(
 			});
 }
 
-export async function renderExportArtifact(
+async function renderExportArtifact(
 	job: RenderExecutionJob,
 	dependencies: RenderExecutionDependencies = defaultDependencies
 ): Promise<RenderExecutionOutcome> {

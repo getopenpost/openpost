@@ -49,7 +49,7 @@ export function clampTrackHeight(height: number): number {
 	return Math.max(MIN_TRACK_HEIGHT, Math.min(MAX_TRACK_HEIGHT, Math.round(height)));
 }
 
-export function defaultTrackHeight(track: Pick<TimelineTrack, 'kind'>): number {
+function defaultTrackHeight(track: Pick<TimelineTrack, 'kind'>): number {
 	return track.kind === 'audio' ? DEFAULT_AUDIO_TRACK_HEIGHT : DEFAULT_VIDEO_TRACK_HEIGHT;
 }
 

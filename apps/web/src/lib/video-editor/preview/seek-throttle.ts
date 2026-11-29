@@ -8,10 +8,10 @@
  * against actually-presented frames instead of every animation frame.
  */
 
-export const SEEK_MIN_INTERVAL_MS = 32;
+const SEEK_MIN_INTERVAL_MS = 32;
 
 /** Handle for a scheduled trailing flush; cancel() unschedules it. */
-export interface ScheduledFlush {
+interface ScheduledFlush {
 	cancel(): void;
 }
 

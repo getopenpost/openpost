@@ -19,7 +19,7 @@ import type {
 import type { SceneCut } from './scene-types';
 import type { SceneAnalysis, SceneAnalysisProgress } from './types';
 
-export const SCENE_BROWSER_DETECTOR_VERSION = 2;
+const SCENE_BROWSER_DETECTOR_VERSION = 2;
 
 interface AnalyzeSceneOptions {
 	signal?: AbortSignal;

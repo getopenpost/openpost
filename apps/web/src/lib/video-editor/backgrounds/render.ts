@@ -76,7 +76,7 @@ export interface PatternMetrics {
 	stripeWidth: number;
 }
 
-export function patternMetrics(density: number): PatternMetrics {
+function patternMetrics(density: number): PatternMetrics {
 	const tile = Math.max(4, Math.round(24 * (0.5 + density * 0.8)));
 	const stroke = Math.max(1, Math.round(tile * 0.12));
 	const radius = Math.max(2, Math.round(tile * 0.22 * (0.5 + density)));

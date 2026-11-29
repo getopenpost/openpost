@@ -3,10 +3,10 @@ export interface AudioPitchFieldSource {
 	audioPitchCents?: number;
 }
 
-export const AUDIO_PITCH_SEMITONES_MIN = -12;
-export const AUDIO_PITCH_SEMITONES_MAX = 12;
-export const AUDIO_PITCH_CENTS_MIN = -100;
-export const AUDIO_PITCH_CENTS_MAX = 100;
+const AUDIO_PITCH_SEMITONES_MIN = -12;
+const AUDIO_PITCH_SEMITONES_MAX = 12;
+const AUDIO_PITCH_CENTS_MIN = -100;
+const AUDIO_PITCH_CENTS_MAX = 100;
 
 const AUDIO_PITCH_ACTIVE_EPSILON = 0.0001;
 

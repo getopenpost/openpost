@@ -1,11 +1,10 @@
 export const THEME_SCHEMES = ["light", "dark"] as const;
 export type ThemeScheme = (typeof THEME_SCHEMES)[number];
-export type ThemeSchemePreference = ThemeScheme | "system";
 
 export { DITHER_BUTTON_OPACITY as THEME_DITHER_BUTTON_OPACITY } from "@openpost/dither";
 export const THEME_DITHER_MAX_OPACITY = 0.22;
 
-export const THEME_FAMILY_IDS = [
+const THEME_FAMILY_IDS = [
   "workshop",
   "studio",
   "notebook",
@@ -140,7 +139,7 @@ export const THEME_ICON_ROLES = [
 ] as const;
 export type ThemeIconRole = (typeof THEME_ICON_ROLES)[number];
 
-export const THEME_ACTION_INTENTS = [
+const THEME_ACTION_INTENTS = [
   "focal",
   "primary",
   "ordinary",

@@ -9,7 +9,7 @@ import { colors, scheme, themeTypography, themeV2 } from "./shared.js";
 const inter = bundledThemeFont("inter");
 const mono = bundledThemeFont("geist-mono");
 
-export const firecrawlLight = scheme({
+const firecrawlLight = scheme({
   colors: colors({
     canvas: "oklch(1 0 0)",
     ink: "oklch(0.25 0.005 90)",

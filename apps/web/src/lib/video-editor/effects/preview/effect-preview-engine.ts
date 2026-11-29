@@ -255,7 +255,7 @@ export async function getClipPreviewSample(
 }
 
 /** Push neutral defaults toward a useful poster value without leaving the declared range. */
-export function getShowcaseParams(definition: GpuShaderDefinition): GpuParamValues {
+function getShowcaseParams(definition: GpuShaderDefinition): GpuParamValues {
 	if (definition.preview)
 		return {
 			...defaultGpuParams(definition.schema),
@@ -278,7 +278,7 @@ export function getShowcaseParams(definition: GpuShaderDefinition): GpuParamValu
 }
 
 /** Blend from registry defaults to the poster target. Non-numeric choices use the target. */
-export function blendGpuPreviewParams(
+function blendGpuPreviewParams(
 	effectId: string,
 	target: GpuParamValues,
 	strength: number

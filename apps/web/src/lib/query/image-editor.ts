@@ -12,8 +12,6 @@ import {
 	imageEditorBrandKitQueryOptions,
 	imageEditorConfigQueryOptions,
 	imageEditorDesignQueryOptions,
-	imageEditorDesignsQueryOptions,
-	imageEditorPublicTemplatesQueryOptions,
 	imageEditorQueryKeys,
 	imageEditorRevisionQueryOptions,
 	imageEditorRevisionsQueryOptions,
@@ -290,28 +288,9 @@ export async function refreshImageEditorDesign(workspaceId: string, designId: st
 	return queryImageEditorDesign(workspaceId, designId);
 }
 
-export function queryImageEditorDesigns(
-	workspaceId: string,
-	filters: Parameters<typeof imageEditorDesignsQueryOptions>[2] = {}
-) {
-	return queryClient.query(
-		imageEditorDesignsQueryOptions<WebImageEditorQueryData>(
-			imageEditorQueryAPI,
-			workspaceId,
-			filters
-		)
-	);
-}
-
 export function queryImageEditorTemplates(workspaceId: string) {
 	return queryClient.query(
 		imageEditorTemplatesQueryOptions<WebImageEditorQueryData>(imageEditorQueryAPI, workspaceId)
-	);
-}
-
-export function queryPublicImageEditorTemplates() {
-	return queryClient.query(
-		imageEditorPublicTemplatesQueryOptions<WebImageEditorQueryData>(imageEditorQueryAPI)
 	);
 }
 

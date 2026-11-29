@@ -18,7 +18,7 @@ const geist = familyTypography("geist", {
   titleWeight: 500,
 });
 
-export const vercelLight = scheme({
+const vercelLight = scheme({
   colors: colors({
     canvas: "oklch(0.985 0 90)",
     ink: "oklch(0.205 0 90)",

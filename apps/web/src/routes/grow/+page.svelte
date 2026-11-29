@@ -992,10 +992,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 					class="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
 					data-testid="growth-grid"
 				>
-					{#each visibleItems as rec, index (rec.id)}
+					{#each visibleItems as rec (rec.id)}
 						<GrowthProfileCard
 							recommendation={rec}
-							position={index + 1}
 							onFollow={() => {}}
 							onDismiss={handleDismiss}
 							onOpenProfile={handleOpenProfile}
@@ -1046,10 +1045,9 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 				class="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
 				data-testid="growth-grid"
 			>
-				{#each visibleItems as rec, index (rec.id)}
+				{#each visibleItems as rec (rec.id)}
 					<GrowthProfileCard
 						recommendation={rec}
-						position={index + 1}
 						onFollow={canFollow ? handleFollow : () => {}}
 						onDismiss={handleDismiss}
 						onOpenProfile={handleOpenProfile}

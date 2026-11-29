@@ -5,7 +5,7 @@ import { colors, scheme, themeV2 } from "./shared.js";
 const dmSans = bundledThemeFont("dm-sans");
 const inter = bundledThemeFont("inter");
 
-export const calcomLight = scheme({
+const calcomLight = scheme({
   colors: colors({
     canvas: "oklch(0.96 0.003 250)",
     ink: "oklch(0.26 0.007 250)",

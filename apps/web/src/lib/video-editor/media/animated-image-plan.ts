@@ -66,7 +66,7 @@ export interface AnimatedFrameLookupInput {
  * EXCLUSIVE end, so elapsed 0 shows the final frame and each cycle restarts on
  * the last frame instead of freezing on the first.
  */
-export function animatedFrameIndexAtElapsed(input: AnimatedFrameLookupInput): number {
+function animatedFrameIndexAtElapsed(input: AnimatedFrameLookupInput): number {
 	const { cumulativeDelaysMs, totalDurationMs } = input;
 	if (cumulativeDelaysMs.length <= 1 || !(totalDurationMs > 0)) return 0;
 	const looped = ((input.elapsedMs % totalDurationMs) + totalDurationMs) % totalDurationMs;
@@ -93,7 +93,7 @@ export interface AnimatedImageTimingInput {
 }
 
 /** Elapsed animation-clock milliseconds for a timeline frame (forward loop). */
-export function animatedImageElapsedMs(input: AnimatedImageTimingInput): number {
+function animatedImageElapsedMs(input: AnimatedImageTimingInput): number {
 	if (!(input.totalDurationMs > 0)) return 0;
 	const localSeconds = (input.frame - input.fromFrame) / input.fps;
 	const sourceFps = input.sourceFps && input.sourceFps > 0 ? input.sourceFps : input.fps;

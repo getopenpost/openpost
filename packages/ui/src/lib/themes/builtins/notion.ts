@@ -8,7 +8,7 @@ import { bundledThemeFont } from "../bundled-fonts.js";
 const inter = bundledThemeFont("inter");
 const geistMono = bundledThemeFont("geist-mono");
 
-export const notionLight = scheme({
+const notionLight = scheme({
   colors: colors({
     canvas: "oklch(0.971 0.002 68)",
     ink: "oklch(0.2 0.004 80)",

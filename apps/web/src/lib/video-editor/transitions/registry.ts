@@ -75,13 +75,6 @@ export class TransitionRegistry {
 	}
 
 	/**
-	 * Unregister a transition by ID.
-	 */
-	unregister(id: string): boolean {
-		return this.entries.delete(id);
-	}
-
-	/**
 	 * Get just the renderer for a transition ID.
 	 */
 	getRenderer(id: string): TransitionRenderer | undefined {
@@ -107,13 +100,6 @@ export class TransitionRegistry {
 	 */
 	getDefinitions(): TransitionDefinition[] {
 		return Array.from(this.entries.values()).map((e) => e.definition);
-	}
-
-	/**
-	 * Get count of registered transitions.
-	 */
-	get size(): number {
-		return this.entries.size;
 	}
 }
 

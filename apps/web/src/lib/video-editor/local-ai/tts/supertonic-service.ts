@@ -42,7 +42,7 @@ interface SupertonicRuntime {
 	};
 }
 
-export interface SupertonicGenerateOptions {
+interface SupertonicGenerateOptions {
 	text: string;
 	voice: SupertonicTtsVoice;
 	language: SupertonicTtsLanguageSelection;
@@ -201,7 +201,7 @@ function createOutputFileName(text: string, voice: SupertonicTtsVoice): string {
 	return `ai-tts-${sanitizeAiOutputFileNameSegment(text, 'speech')}-${voice.toLowerCase()}-supertonic-${timestamp}.wav`;
 }
 
-export function getSupertonicVoiceOption(voice: SupertonicTtsVoice): {
+function getSupertonicVoiceOption(voice: SupertonicTtsVoice): {
 	value: SupertonicTtsVoice;
 	label: string;
 } {

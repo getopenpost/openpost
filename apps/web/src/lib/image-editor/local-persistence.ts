@@ -447,7 +447,7 @@ async function storeGuestAsset(
 	return guestMediaItem(record);
 }
 
-export async function getGuestImageEditorMediaBlob(mediaID: string): Promise<Blob> {
+async function getGuestImageEditorMediaBlob(mediaID: string): Promise<Blob> {
 	const record = await getGuestMediaRecord(mediaID);
 	if (!record) throw new Error(m.image_editor_public_image_missing());
 	const mediaGeneration = localImageEditorMediaGeneration(record.design_id);

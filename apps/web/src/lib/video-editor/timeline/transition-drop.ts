@@ -47,7 +47,7 @@ export function clearTransitionDragData(): void {
 	cachedTransitionDragData = null;
 }
 
-export function isTransitionClip(item: Pick<TimelineItem, 'type'>): boolean {
+function isTransitionClip(item: Pick<TimelineItem, 'type'>): boolean {
 	return item.type === 'video' || item.type === 'image' || item.type === 'composition';
 }
 

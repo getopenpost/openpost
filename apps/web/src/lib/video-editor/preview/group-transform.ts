@@ -71,7 +71,7 @@ export interface GroupScaleSnapResult {
 	snapLines: CanvasSnapLine[];
 }
 
-export const MIN_GROUP_ITEM_SIZE = 20;
+const MIN_GROUP_ITEM_SIZE = 20;
 
 export function changedGroupTransformValues(
 	current: GroupTransform,

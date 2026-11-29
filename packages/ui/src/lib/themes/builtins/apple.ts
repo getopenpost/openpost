@@ -5,7 +5,7 @@ import { colors, familyTypography, scheme, themeV2 } from "./shared.js";
 const inter = bundledThemeFont("inter");
 const interTight = bundledThemeFont("inter-tight");
 
-export const appleLight = scheme({
+const appleLight = scheme({
   colors: colors({
     canvas: "oklch(0.965 0.004 250)",
     ink: "oklch(0.17 0.004 250)",

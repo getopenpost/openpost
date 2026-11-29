@@ -19,13 +19,13 @@ export function clamp01(v: number): number {
 	return Math.max(0, Math.min(1, v));
 }
 
-export function smoothStep(edge0: number, edge1: number, x: number): number {
+function smoothStep(edge0: number, edge1: number, x: number): number {
 	const width = Math.max(edge1 - edge0, Number.EPSILON);
 	const t = clamp01((x - edge0) / width);
 	return t * t * (3 - 2 * t);
 }
 
-export function getNumericProperty(
+function getNumericProperty(
 	properties: Record<string, unknown> | undefined,
 	key: string,
 	fallback: number
@@ -42,11 +42,11 @@ export function seededRandom(seed: number): number {
 	return x - Math.floor(x);
 }
 
-export function fadeOpacity(progress: number, isOutgoing: boolean): number {
+function fadeOpacity(progress: number, isOutgoing: boolean): number {
 	return isOutgoing ? Math.cos((progress * Math.PI) / 2) : Math.sin((progress * Math.PI) / 2);
 }
 
-export function crossDissolveT(progress: number): number {
+function crossDissolveT(progress: number): number {
 	return 0.5 - 0.5 * Math.cos(clamp01(progress) * Math.PI);
 }
 

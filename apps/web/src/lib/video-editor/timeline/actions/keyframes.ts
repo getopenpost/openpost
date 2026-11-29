@@ -1157,10 +1157,7 @@ export function keyframeClearOptions(item: TimelineItem): KeyframeClearOption[] 
 }
 
 /** Count stored keys, counting a coupled vector point once rather than once per axis. */
-export function keyframeCountForClear(
-	item: TimelineItem,
-	property?: KeyframeClearProperty
-): number {
+function keyframeCountForClear(item: TimelineItem, property?: KeyframeClearProperty): number {
 	const options = keyframeClearOptions(item);
 	return options
 		.filter((option) => property === undefined || option.property === property)

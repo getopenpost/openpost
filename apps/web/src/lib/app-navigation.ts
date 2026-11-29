@@ -30,7 +30,7 @@ export type AppRouteFamily =
 	| 'settings'
 	| 'local-editors';
 
-export const appRouteFamilies = {
+const appRouteFamilies = {
 	root: ['/'],
 	publications: ['/publications', '/calendar'],
 	communications: ['/inbox', '/grow'],
@@ -128,7 +128,7 @@ export function isAppRouteInFamily(pathname: string, family: AppRouteFamily): bo
 	);
 }
 
-export function isLocalEditorRoute(pathname: string): boolean {
+function isLocalEditorRoute(pathname: string): boolean {
 	return isAppRouteInFamily(pathname, 'local-editors');
 }
 

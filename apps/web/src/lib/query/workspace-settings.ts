@@ -5,9 +5,7 @@ import { queryGET } from './transport';
 
 type QueryTransport = Pick<typeof client, 'GET'>;
 
-export function createWorkspaceSettingsQueryAPI(
-	transport: QueryTransport
-): WorkspaceSettingsQueryAPI {
+function createWorkspaceSettingsQueryAPI(transport: QueryTransport): WorkspaceSettingsQueryAPI {
 	return {
 		async getWorkspaceTeam(workspaceId, signal) {
 			const { data } = await queryGET({

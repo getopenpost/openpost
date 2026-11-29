@@ -161,7 +161,8 @@
 							value={account.id}
 							class="max-w-full shrink-0 grow-0 gap-1.5 px-3"
 							aria-label={[
-								label,
+								// The network follows as its own part, so the visible disambiguation is not repeated.
+								accountLabel(account),
 								getPlatformName(account.platform),
 								custom ? m.compose_custom_state() : '',
 								issues.length === 1

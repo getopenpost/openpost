@@ -4,7 +4,7 @@ import { colors, familyTypography, scheme, themeV2 } from "./shared.js";
 
 const inter = bundledThemeFont("inter");
 
-export const ferrariDark = scheme(
+const ferrariDark = scheme(
   {
     colors: colors({
       canvas: "oklch(0 0 0)",

@@ -80,7 +80,7 @@ export type ImageSequenceResult =
 
 export const IMAGE_SEQUENCE_BATCH_SIZE = 8;
 const ZIP_MAX_FRAMES = 2500;
-export const ZIP_MAX_ESTIMATED_BYTES = 500 * 1024 * 1024;
+const ZIP_MAX_ESTIMATED_BYTES = 500 * 1024 * 1024;
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
 	if (signal?.aborted) throw new DOMException('Export cancelled.', 'AbortError');
@@ -107,7 +107,7 @@ export function sanitizeSequenceBaseName(projectName: string): string {
 	return base;
 }
 
-export function formatSequenceFileName(
+function formatSequenceFileName(
 	baseName: string,
 	index: number,
 	totalFrames: number,

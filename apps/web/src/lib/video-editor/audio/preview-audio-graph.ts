@@ -15,7 +15,7 @@ import {
 
 import { createPreviewLoudnessStage, type PreviewLoudnessStage } from './loudness-limiter-node';
 
-export const PREVIEW_AUDIO_GAIN_RAMP_SECONDS = 0.008;
+const PREVIEW_AUDIO_GAIN_RAMP_SECONDS = 0.008;
 
 interface PreviewClipAudioEqStageNodes {
 	band1BypassNode: GainNode;

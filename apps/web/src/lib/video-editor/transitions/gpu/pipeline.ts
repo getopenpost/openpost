@@ -379,10 +379,6 @@ export class TransitionPipeline {
 		return this.outputCanvas;
 	}
 
-	has(transitionId: string): boolean {
-		return this.ensureTransitionPipeline(transitionId) !== undefined;
-	}
-
 	destroy(): void {
 		this.leftTexture?.destroy();
 		this.rightTexture?.destroy();

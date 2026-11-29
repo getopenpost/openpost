@@ -23,7 +23,7 @@ const SIMPLE_FILLERS = [
 
 const PHRASE_FILLERS = ['you know', 'i mean', 'kind of', 'sort of', 'you see'] as const;
 
-export const SUGGESTED_FILLER_WORDS = [
+const SUGGESTED_FILLER_WORDS = [
 	'actually',
 	'basically',
 	'like',

@@ -5,7 +5,7 @@ import { isNoiseReductionActive, resolveNoiseReductionSettings } from './audio-n
 import { getAudioPitchShiftSemitones, isAudioPitchShiftActive } from './audio-pitch';
 import { getAudioEffects, hasActiveAudioEffects } from './audio-effects';
 
-export function previewAudioEqStages(
+function previewAudioEqStages(
 	item: TimelineItem,
 	trackAudioEq?: AudioEqSettings | null,
 	busAudioEq?: AudioEqSettings | null
@@ -26,7 +26,7 @@ export function previewAudioEqStagesForTimeline(
 	return previewAudioEqStages(item, trackAudioEqForItem(item, tracks), busAudioEq);
 }
 
-export function trackAudioEqForItem(
+function trackAudioEqForItem(
 	item: TimelineItem,
 	tracks: readonly TimelineTrack[]
 ): AudioEqSettings | undefined {
@@ -34,7 +34,7 @@ export function trackAudioEqForItem(
 }
 
 /** Native media playback cannot preserve pitch while changing clip tempo. */
-export function requiresProcessedPreviewAudio(
+function requiresProcessedPreviewAudio(
 	item: TimelineItem,
 	trackAudioEq?: AudioEqSettings | null,
 	busAudioEq?: AudioEqSettings | null

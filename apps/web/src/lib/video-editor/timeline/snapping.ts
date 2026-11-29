@@ -14,9 +14,9 @@ import type {
 import { resolveTransitionWindow } from './transition-planner';
 import { effectiveMediaTracks } from './utils/track-groups';
 
-export const BASE_SNAP_THRESHOLD_PIXELS = 8;
-export const MAX_SNAP_THRESHOLD_PIXELS = 12;
-export const MAX_SNAP_THRESHOLD_FRAMES = 120;
+const BASE_SNAP_THRESHOLD_PIXELS = 8;
+const MAX_SNAP_THRESHOLD_PIXELS = 12;
+const MAX_SNAP_THRESHOLD_FRAMES = 120;
 
 export type SnapTargetType =
 	| 'grid'
@@ -58,7 +58,7 @@ export function calculateAdaptiveSnapThreshold(
 	);
 }
 
-export function generateGridSnapPoints(
+function generateGridSnapPoints(
 	durationInFrames: number,
 	fps: number,
 	zoomLevel: number

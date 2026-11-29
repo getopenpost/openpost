@@ -15,7 +15,7 @@ export interface MotionLayerAssignment {
 	layer: MotionAnimationLayer;
 }
 
-export function applyMotionLayersToItems(assignments: MotionLayerAssignment[]): number {
+function applyMotionLayersToItems(assignments: MotionLayerAssignment[]): number {
 	if (assignments.length === 0) return 0;
 	return execute('APPLY_MOTION_LAYERS', () => {
 		let count = 0;

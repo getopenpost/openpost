@@ -132,7 +132,7 @@ export interface GpuProgramDefinition extends GpuEffectDefinition {
 /** Clamp a stored param into its schema range; NaN falls back to the schema
  * default so corrupt project files can never produce NaN frames (±Infinity
  * clamps to the nearest bound). */
-export function clampGpuParam(param: GpuNumberParamSchema, value: number): number {
+function clampGpuParam(param: GpuNumberParamSchema, value: number): number {
 	if (Number.isNaN(value)) return param.default;
 	return Math.min(param.max, Math.max(param.min, value));
 }

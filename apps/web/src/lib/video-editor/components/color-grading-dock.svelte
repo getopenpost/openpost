@@ -21,6 +21,8 @@
 	import { getAnimatablePropertiesForItem } from '$lib/video-editor/timeline/animated-properties';
 	import { isEffectKeyframeProperty } from '$lib/video-editor/effects/effect-keyframes';
 	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
+	import { isColorTimelineItem } from '$lib/video-editor/timeline/color-mini-timeline';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import ColorClipNavigator from './color-clip-navigator.svelte';
 	import ColorCurvesPanel from './color-curves-panel.svelte';
 	import ColorLooks from './color-looks.svelte';
@@ -54,8 +56,20 @@
 	let status = $state('');
 	let keyframeWidth = $state(editorSettings.value.colorKeyframeColumnWidth);
 	let bodyWidth = $state(0);
-	const activePalette = $derived(editorSettings.value.colorPalette);
 	const keyframesVisible = $derived(editorSettings.value.colorKeyframesVisible);
+	// The keyframe column never squeezes the controls below 560px.
+	const effectiveKeyframeWidth = $derived(
+		Math.max(320, Math.min(keyframeWidth, Math.max(320, bodyWidth - 560)))
+	);
+	const controlsWidth = $derived(bodyWidth - (keyframesVisible ? effectiveKeyframeWidth : 0));
+	/** Wide docks show the curves beside the wheels, as Resolve does, instead of empty space. */
+	const curvesBesideWheels = $derived(controlsWidth >= 1100);
+	// With the curves beside the wheels, the Curves tab would only repeat them.
+	const activePalette = $derived(
+		curvesBesideWheels && editorSettings.value.colorPalette === 'curves'
+			? 'primaries'
+			: editorSettings.value.colorPalette
+	);
 	const colorTarget = $derived.by(() => {
 		const sequenceGradeItemId =
 			timelineStore.items.find((item) => item.type === 'adjustment' && item.sequenceColorGrade)
@@ -96,7 +110,9 @@
 	);
 	const palettes = $derived<readonly ColorPaletteOption<ColorPalette>[]>([
 		{ id: 'primaries', label: m.video_editor_color_primaries() },
-		{ id: 'curves', label: m.video_editor_color_tab_curves() },
+		...(curvesBesideWheels
+			? []
+			: [{ id: 'curves' as const, label: m.video_editor_color_tab_curves() }]),
 		{ id: 'qualifier', label: m.video_editor_color_tab_qualifier() },
 		{ id: 'windows', label: m.video_editor_color_tab_window() },
 		{ id: 'lut', label: m.video_editor_color_tab_lut() },
@@ -124,10 +140,15 @@
 				)
 			: []
 	);
-	// The keyframe column never squeezes the controls below 560px.
-	const effectiveKeyframeWidth = $derived(
-		Math.max(320, Math.min(keyframeWidth, Math.max(320, bodyWidth - 560)))
+	const firstClip = $derived(
+		timelineStore.items.filter(isColorTimelineItem).toSorted((a, b) => a.from - b.from)[0]
 	);
+
+	function gradeFirstClip(): void {
+		if (!firstClip) return;
+		setCurrentFrame(firstClip.from);
+		onselectitems([firstClip.id], firstClip.id);
+	}
 
 	function copyGrade(): void {
 		if (!colorTarget.itemId) return;
@@ -221,6 +242,24 @@
 				{m.video_editor_color_whole_video_start()}
 			</button>
 		</div>
+	{:else if colorScope === 'clip' && !targetItem}
+		<div class="empty" data-color-empty>
+			{#if firstClip}
+				<p class="empty-title">{m.video_editor_color_empty_title()}</p>
+				<button type="button" class="dock-action" onclick={gradeFirstClip}>
+					{m.video_editor_color_empty_action()}
+				</button>
+			{:else}
+				<p class="empty-title">{m.video_editor_color_empty_no_clips()}</p>
+				<button
+					type="button"
+					class="dock-action"
+					onclick={() => void editorCommands.invoke('workspace.edit')}
+				>
+					{m.video_editor_back_to_edit()}
+				</button>
+			{/if}
+		</div>
 	{:else}
 		<div class="dock-body" bind:clientWidth={bodyWidth}>
 			{#key `${colorScope}:${colorTarget.itemId ?? ''}`}
@@ -230,7 +269,24 @@
 					aria-label={palettes.find((palette) => palette.id === activePalette)?.label}
 					data-color-active-palette={activePalette}
 				>
-					{#if activePalette === 'primaries'}
+					{#if activePalette === 'primaries' && curvesBesideWheels}
+						<div class="primaries-split">
+							<div class="wheels">
+								<ColorWorkspace
+									itemId={colorTarget.itemId}
+									itemIds={colorTarget.itemIds}
+									{onedit}
+								/>
+							</div>
+							<div class="curves">
+								<ColorCurvesPanel
+									itemId={colorTarget.itemId}
+									itemIds={colorTarget.itemIds}
+									{onedit}
+								/>
+							</div>
+						</div>
+					{:else if activePalette === 'primaries'}
 						<ColorWorkspace itemId={colorTarget.itemId} itemIds={colorTarget.itemIds} {onedit} />
 					{:else if activePalette === 'curves'}
 						<ColorCurvesPanel itemId={colorTarget.itemId} itemIds={colorTarget.itemIds} {onedit} />
@@ -374,6 +430,20 @@
 	/* Sliders read best at a hand's width; a 1920px dock would stretch them to 1200px. */
 	.controls:not([data-color-active-palette='primaries']) > :global(*) {
 		max-width: 40rem;
+	}
+	.primaries-split {
+		display: flex;
+		height: 100%;
+		min-height: 0;
+	}
+	.primaries-split .wheels {
+		min-width: 0;
+		flex: 1;
+	}
+	.primaries-split .curves {
+		width: 22rem;
+		flex-shrink: 0;
+		border-inline-start: 1px solid var(--video-editor-border);
 	}
 	.keyframe-column {
 		position: relative;

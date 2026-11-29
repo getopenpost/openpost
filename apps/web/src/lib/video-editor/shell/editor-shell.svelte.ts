@@ -32,6 +32,7 @@ import { editorWorkspace, type EditorWorkspaceId } from '../workspaces/editor-wo
 import { addAdjustmentLayer, setCurrentFrame } from '../timeline/actions/items';
 import { transitionsStore } from '../timeline/actions/transitions.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import { colorClipAtFrame, isColorTimelineItem } from '../timeline/color-mini-timeline';
 import { expandSelectionWithLinkedItems } from '../timeline/utils/linked-items';
 import { inspectorView } from '../inspector/inspector-view.svelte';
 import type { Project } from '../project/types';
@@ -216,7 +217,22 @@ export class EditorShell {
 		shuttleScrubResume.cancel();
 		editorSession.pausePlayback();
 		editorWorkspace.set(workspace);
+		if (workspace === 'color') this.#selectColorClipAtPlayhead();
 		emitEditorSound('select', false);
+	}
+
+	/** The Color page opens on the clip under the playhead when nothing gradeable is selected. */
+	#selectColorClipAtPlayhead(): void {
+		const selected = editorSelection.itemId
+			? timelineStore.itemById.get(editorSelection.itemId)
+			: undefined;
+		if (selected && isColorTimelineItem(selected)) return;
+		const clip = colorClipAtFrame(
+			timelineStore.items,
+			timelineStore.tracks,
+			timelineStore.currentFrame
+		);
+		if (clip) editorSelection.selectItem(clip.id);
 	}
 
 	/** Opens a sequence tab directly; the breadcrumb no longer applies. */

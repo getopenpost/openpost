@@ -7921,7 +7921,6 @@
 	"video_editor_mask_convert_smooth": "Плавно",
 	"video_editor_mask_convert_corner": "Угол",
 	"video_editor_mask_delete_points": "Удалить",
-	"video_editor_power_window": "Область коррекции",
 	"video_editor_power_window_gizmo": "предпросмотр области коррекции",
 	"video_editor_power_window_center": "Центр области",
 	"video_editor_power_window_ellipse": "Эллипс",

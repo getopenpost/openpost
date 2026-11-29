@@ -6,6 +6,7 @@
 	import NavigationProgress from '$lib/components/navigation-progress.svelte';
 	import { ModeWatcher } from 'mode-watcher';
 	import { onMount, untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { auth } from '$lib/stores/auth';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { markHealthyNavigation } from '../hooks.client';
@@ -208,6 +209,7 @@
 				(route) => currentPath === route || currentPath.startsWith(`${route}/`)
 			)
 	);
+	const finePointer = new MediaQuery('(pointer: fine)', true);
 	let WorkspaceShell = $state<
 		typeof import('$lib/components/workspace-shell.svelte').default | null
 	>(null);
@@ -621,7 +623,8 @@
 		<PwaManager />
 	{/if}
 	<ModeWatcher disableHeadScriptInjection themeColors={{ light: '#faf9f7', dark: '#251f1c' }} />
-	<Toaster position="bottom-center" richColors closeButton />
+	<!-- Touch dismisses toasts with a swipe, so the close button is for fine pointers. -->
+	<Toaster position="bottom-center" richColors closeButton={finePointer.current} />
 	<TelemetryConsent
 		title={m.telemetry_consent_title()}
 		description={m.telemetry_consent_description()}

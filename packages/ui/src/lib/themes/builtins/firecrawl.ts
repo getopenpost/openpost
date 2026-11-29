@@ -172,7 +172,7 @@ export const firecrawlLight = scheme({
 
 export const firecrawlTheme: ThemeManifest = themeV2(
   "firecrawl",
-  "Firecrawl",
+  "Ember",
   "Warm vellum workspace with one burning orange signal.",
   "lucide",
   { light: firecrawlLight },

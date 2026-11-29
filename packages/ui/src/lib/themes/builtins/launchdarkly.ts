@@ -212,7 +212,7 @@ export const launchdarklyDark = scheme(
 
 export const launchdarklyTheme: ThemeManifest = themeV2(
   "launchdarkly",
-  "LaunchDarkly",
+  "Control Room",
   "Neon control room: charcoal cockpit, pill-soft panels, one violet signal.",
   "lucide",
   {

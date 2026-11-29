@@ -7,15 +7,17 @@
 	} from '@openpost/query-catalog';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
-	import { Button } from '$lib/components/ui/button';
+	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { ThemeIcon } from '$lib/themes/icons';
+	import { showToast } from '$lib/toast';
+	import { toUserMessage } from '$lib/errors';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { untrack } from 'svelte';
 	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import FileUploadButton from '$lib/components/file-upload-button.svelte';
 	import { showToast } from '$lib/toast';
-	import SettingsFormFooter from '$lib/components/settings-form-footer.svelte';
+	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
 	import { m } from '$lib/paraglide/messages';
 
 	type Slot = 'logo' | 'dark_logo' | 'wordmark' | 'dark_wordmark';
@@ -54,7 +56,6 @@
 	}
 	let busy = $state(false);
 	let error = $state('');
-	let saved = $state(false);
 	let pendingReads = $state(0);
 	let generation = 0;
 	const versions = { logo: 0, dark_logo: 0, wordmark: 0, dark_wordmark: 0 } satisfies Record<
@@ -90,7 +91,6 @@
 		versions[slot]++;
 		delete slots[slot];
 		delete previews[slot];
-		saved = false;
 		if (slot === 'logo') remove('dark_logo');
 		if (slot === 'wordmark') remove('dark_wordmark');
 	}
@@ -99,7 +99,6 @@
 		const currentGeneration = generation;
 		pendingReads++;
 		error = '';
-		saved = false;
 		try {
 			if (file.size > 1024 * 1024 || !['image/png', 'image/jpeg', 'image/webp'].includes(file.type))
 				throw new Error(m.app_branding_image_help());
@@ -134,13 +133,11 @@
 	async function save(reset = false) {
 		busy = true;
 		error = '';
-		saved = false;
 		try {
 			await onSave(reset ? null : profile, allow, initialRevision);
-			saved = true;
-			showToast(m.app_branding_saved(), 'success');
+			showToast(m.app_branding_saved());
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.app_branding_save_error();
+			error = toUserMessage(cause, m.app_branding_save_error());
 		} finally {
 			busy = false;
 		}
@@ -158,13 +155,13 @@
 
 <div class="space-y-6" data-testid="app-branding-editor">
 	{#if error}<InlineNotice tone="error" message={error} />{/if}
-	{#if !organization && !settings.allow_workspace_override}<InlineNotice
-			tone="info"
-			message={m.app_branding_locked()}
-		/>{:else if !organization && !settings.workspace_override}<InlineNotice
-			tone="info"
-			message={m.app_branding_inheriting()}
-		/>{/if}
+	{#if !organization && !settings.allow_workspace_override}
+		<p class="text-sm text-muted-foreground">
+			{m.app_branding_locked({ scope: m.app_branding_organization() })}
+		</p>
+	{:else if !organization && !settings.workspace_override}
+		<p class="text-sm text-muted-foreground">{m.app_branding_inheriting()}</p>
+	{/if}
 	<form
 		class="space-y-6"
 		onsubmit={(event) => {
@@ -181,7 +178,6 @@
 					maxlength={60}
 					required
 					aria-describedby="app-branding-name-help"
-					oninput={() => (saved = false)}
 				/>
 				<p id="app-branding-name-help" class="text-sm text-muted-foreground">
 					{m.app_branding_name_help()}
@@ -198,36 +194,59 @@
 							(field.slot === 'dark_logo' && !slots.logo) ||
 							(field.slot === 'dark_wordmark' && !slots.wordmark)}
 						<div class="min-w-0 space-y-2">
-							<Label for={`app-branding-${field.slot}`}>{field.label}</Label>
-							<FileUploadButton
-								id={`app-branding-${field.slot}`}
-								label={m.app_branding_choose_image()}
-								ariaLabel={field.label}
-								accept="image/png,image/jpeg,image/webp"
-								disabled={disabled || !canEdit || busy}
-								ariaDescribedBy="app-branding-image-help"
-								class="flex w-fit"
-								onfile={(file) => void upload(field.slot, file)}
-							/>
-							{#if previews[field.slot]}
-								<div class="flex min-h-14 items-center gap-3">
-									<div
-										class="flex h-12 w-24 items-center justify-center rounded-md border bg-muted/30 p-1"
-									>
+							<p class="text-sm font-medium">{field.label}</p>
+							<div class="flex flex-wrap items-center gap-3">
+								<div
+									class="flex h-14 w-24 shrink-0 items-center justify-center rounded-md border bg-muted/30 p-1"
+								>
+									{#if previews[field.slot]}
 										<img
 											src={previews[field.slot]}
 											alt={field.label}
 											class="max-h-full max-w-full object-contain"
 										/>
-									</div>
+									{:else}
+										<ThemeIcon role="image" class="size-5 text-muted-foreground" />
+									{/if}
+								</div>
+								<label
+									class={[
+										buttonVariants({ variant: 'outline' }),
+										'cursor-pointer focus-within:ring-2 focus-within:ring-ring/30',
+										(disabled || !canEdit || busy) && 'pointer-events-none opacity-50'
+									]}
+								>
+									<ThemeIcon role="upload" class="size-4" />
+									{previews[field.slot] ? m.app_branding_replace() : m.app_branding_upload()}
+									<input
+										id={`app-branding-${field.slot}`}
+										type="file"
+										class="sr-only"
+										accept="image/png,image/jpeg,image/webp"
+										aria-label={field.label}
+										{disabled}
+										aria-describedby="app-branding-image-help"
+										onchange={(event) => {
+											const file = event.currentTarget.files?.[0];
+											event.currentTarget.value = '';
+											if (file) void upload(field.slot, file);
+										}}
+									/>
+								</label>
+								{#if previews[field.slot]}
 									<Button
 										variant="ghost"
-										size="sm"
-										class="min-h-11"
 										aria-label={m.app_branding_remove_image({ name: field.label })}
 										onclick={() => remove(field.slot)}>{m.app_branding_remove()}</Button
 									>
-								</div>
+								{/if}
+							</div>
+							{#if disabled}
+								<p class="text-xs text-muted-foreground">
+									{field.slot === 'dark_logo'
+										? m.app_branding_dark_logo_needs_logo()
+										: m.app_branding_dark_wordmark_needs_wordmark()}
+								</p>
 							{/if}
 						</div>
 					{/each}
@@ -272,23 +291,24 @@
 			</div>
 		</section>
 		{#if canEdit}
-			<div
-				class="flex flex-wrap items-center justify-between gap-3 border-t pt-4 [&_[data-slot=settings-form-footer]]:border-0 [&_[data-slot=settings-form-footer]]:pt-0"
-			>
+			<div>
 				<Button
 					variant="outline"
 					disabled={busy || pendingReads > 0}
 					onclick={() => void save(true)}
 					>{organization ? m.app_branding_reset() : m.app_branding_restore()}</Button
 				>
-				<SettingsFormFooter
-					type="submit"
-					label={m.common_save()}
-					savingLabel={m.common_saving()}
-					saving={busy}
-					disabled={!dirty || pendingReads > 0 || !name.trim()}
-				/>
 			</div>
+			<SettingsSaveBar
+				type="submit"
+				dirty={dirty || pendingReads > 0}
+				saving={busy}
+				invalidReason={pendingReads > 0
+					? m.common_loading()
+					: !name.trim()
+						? m.app_branding_name_required()
+						: ''}
+			/>
 		{/if}
 	</form>
 </div>

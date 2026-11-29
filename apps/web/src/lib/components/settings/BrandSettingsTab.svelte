@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { Button } from '$lib/components/ui/button';
 	import BrandKitEditor from '$lib/image-editor/components/brand-kit-editor.svelte';
 	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '$lib/query/image-editor';
@@ -23,11 +24,7 @@
 	const kit = $derived(brandQuery.data ?? null);
 	const loading = $derived(active && brandQuery.isPending && !brandQuery.data);
 	const error = $derived(
-		brandQuery.isError
-			? brandQuery.error instanceof Error
-				? brandQuery.error.message
-				: m.media_hub_load_failed()
-			: ''
+		brandQuery.isError ? toUserMessage(brandQuery.error, m.media_hub_load_failed()) : ''
 	);
 	const reportInitialLoad = registerSettingsInitialLoad(SETTINGS_INITIAL_LOAD_PARTICIPANT.brand);
 	$effect(() => reportInitialLoad(loading));
@@ -53,7 +50,7 @@
 		/>
 	{:else}
 		<div class="space-y-8">
-			<InlineNotice tone="info" message={m.brand_read_only()} />
+			<p class="text-sm text-muted-foreground">{m.brand_read_only()}</p>
 			<div class="grid gap-8 lg:grid-cols-2">
 				<section class="space-y-4">
 					<div class="flex items-center gap-2">

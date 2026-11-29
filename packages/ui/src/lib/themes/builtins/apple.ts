@@ -167,7 +167,7 @@ export const appleLight = scheme({
 
 export const appleTheme: ThemeManifest = themeV2(
   "apple",
-  "Apple",
+  "White Room",
   "White-room restraint with a single deliberate blue action and fully rounded pills.",
   "heroicons-outline",
   {

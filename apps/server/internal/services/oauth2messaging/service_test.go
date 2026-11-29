@@ -16,8 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
@@ -45,28 +43,15 @@ func testService(t *testing.T) *Service {
 // receipt, and authorization queries exercise Hosted's types and constraints.
 func messagingTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	if dsn := os.Getenv("OPENPOST_TEST_POSTGRES_URL"); dsn != "" {
-		db, err := testdb.OpenWithDriver("postgres", dsn)
-		require.NoError(t, err)
-		db.SetMaxOpenConns(1)
-		schema := "x_messaging_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-		_, err = db.ExecContext(t.Context(), "CREATE SCHEMA "+schema)
-		require.NoError(t, err)
-		t.Cleanup(func() {
-			_, dropErr := db.ExecContext(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
-			require.NoError(t, dropErr)
-			require.NoError(t, db.Close())
-		})
-		_, err = db.ExecContext(t.Context(), "SET search_path TO "+schema)
-		require.NoError(t, err)
-		require.NoError(t, database.CreateSchema(db))
-		_, err = db.NewInsert().Model(&models.Workspace{ID: "workspace", Name: "Messaging"}).Exec(t.Context())
+	if os.Getenv(testdb.URLEnv) != "" {
+		db := testdb.New(t)
+		_, err := db.NewInsert().Model(&models.Workspace{ID: "workspace", Name: "Messaging"}).Exec(t.Context())
 		require.NoError(t, err)
 		_, err = db.NewInsert().Model(&models.User{ID: "owner", Email: "owner@example.test"}).Exec(t.Context())
 		require.NoError(t, err)
 		return db
 	}
-	return testdb.NewSQLiteNoFK(t)
+	return testdb.NewNoFK(t)
 }
 func seedGrant(t *testing.T, s *Service, expires time.Time) {
 	t.Helper()

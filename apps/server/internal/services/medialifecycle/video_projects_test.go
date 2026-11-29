@@ -7,10 +7,9 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func TestVideoProjectRetentionDeletesExpiredStateAndProtectsReferencedMedia(t *testing.T) {
@@ -67,24 +66,7 @@ func TestVideoProjectRetentionDeletesExpiredStateAndProtectsReferencedMedia(t *t
 
 func newVideoProjectLifecycleTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	sqlDB, err := sql.Open(sqliteshim.ShimName, "file:video-project-lifecycle?mode=memory&cache=shared")
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
-	db := bun.NewDB(sqlDB, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	for _, model := range []any{
-		(*models.MediaAttachment)(nil),
-		(*models.VideoProject)(nil),
-		(*models.VideoProjectRevision)(nil),
-		(*models.VideoProjectMutation)(nil),
-		(*models.VideoProjectConflict)(nil),
-		(*models.VideoProjectCheckpoint)(nil),
-		(*models.ProjectAsset)(nil),
-	} {
-		_, err := db.NewCreateTable().Model(model).IfNotExists().Exec(t.Context())
-		require.NoError(t, err)
-	}
-	return db
+	return testdb.NewNoFK(t)
 }
 
 func rowExists(t *testing.T, db *bun.DB, model any, query string, args ...any) bool {

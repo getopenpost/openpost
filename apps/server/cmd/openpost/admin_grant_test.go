@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -12,12 +11,9 @@ import (
 
 func TestGrantInstanceAdminPromotesExistingAccount(t *testing.T) {
 	ctx := context.Background()
-	db, err := testdb.OpenWithDriver("sqlite", "file:"+t.Name()+"?mode=memory&cache=private")
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	require.NoError(t, database.CreateSchema(db))
+	db := testdb.New(t)
 
-	_, err = grantInstanceAdmin(ctx, db, "   ")
+	_, err := grantInstanceAdmin(ctx, db, "   ")
 	require.ErrorContains(t, err, "requires --email")
 
 	insertUser := func(t *testing.T, email string, isAdmin bool) {

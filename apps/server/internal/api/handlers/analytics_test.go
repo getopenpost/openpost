@@ -166,7 +166,7 @@ func TestAnalyticsOverviewAllowsViewerButRefreshRequiresEditor(t *testing.T) {
 // production schema rather than a partial table list that can bypass cleanup.
 func newAnalyticsHandlerTestDB(t *testing.T, workspaceIDs ...string) *bun.DB {
 	t.Helper()
-	db := testdb.NewSQLite(t)
+	db := testdb.New(t)
 	for _, model := range []any{&models.User{ID: "user-1", Email: "analytics@example.com"}, &models.Organization{ID: "analytics-org", Name: "Analytics"}} {
 		_, err := db.NewInsert().Model(model).Exec(t.Context())
 		require.NoError(t, err)

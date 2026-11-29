@@ -17,7 +17,7 @@ func (admissionGate) IsEffectiveEnabled(context.Context, string, string) (bool, 
 }
 func admissionTestService(t *testing.T) *Service {
 	t.Helper()
-	db := testdb.NewSQLite(t)
+	db := testdb.New(t)
 	for _, row := range []any{
 		&models.User{ID: "u", Email: "reply@example.test", PasswordHash: "hash"},
 		&models.Organization{ID: "o", Name: "Org", CreatedByID: "u"},

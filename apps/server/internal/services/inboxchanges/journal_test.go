@@ -2,52 +2,21 @@ package inboxchanges_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
-	"os"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/pgdialect"
-	"github.com/uptrace/bun/driver/pgdriver"
 )
 
-func journalDB(t *testing.T, postgres bool) *bun.DB {
+func journalDB(t *testing.T, _ bool) *bun.DB {
 	t.Helper()
-	var db *bun.DB
-	if !postgres {
-		var err error
-		db, err = testdb.OpenWithDriver("sqlite", "file:"+uuid.NewString()+"?mode=memory&cache=shared")
-		require.NoError(t, err)
-		t.Cleanup(func() { require.NoError(t, db.Close()) })
-	} else {
-		dsn := os.Getenv("OPENPOST_TEST_POSTGRES_URL")
-		if dsn == "" {
-			t.Skip("OPENPOST_TEST_POSTGRES_URL is not configured")
-		}
-		admin := bun.NewDB(sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(dsn))), pgdialect.New())
-		schema := "inbox_journal_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-		_, err := admin.NewRaw(`CREATE SCHEMA ?`, bun.Ident(schema)).Exec(t.Context())
-		require.NoError(t, err)
-		db = bun.NewDB(sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(dsn), pgdriver.WithConnParams(map[string]any{"search_path": schema}))), pgdialect.New())
-		db.SetMaxOpenConns(4)
-		t.Cleanup(func() {
-			require.NoError(t, db.Close())
-			_, err := admin.NewRaw(`DROP SCHEMA ? CASCADE`, bun.Ident(schema)).Exec(context.Background())
-			require.NoError(t, err)
-			require.NoError(t, admin.Close())
-		})
-	}
-	require.NoError(t, database.CreateSchema(db))
+	db := testdb.New(t)
 	for _, row := range []any{&models.User{ID: "u", Email: "journal@example.test", PasswordHash: "hash"}, &models.Organization{ID: "o", Name: "Org", CreatedByID: "u"}, &models.Workspace{ID: "w", Name: "Workspace", OrganizationID: "o"}} {
 		_, err := db.NewInsert().Model(row).Exec(t.Context())
 		require.NoError(t, err)

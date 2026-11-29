@@ -58,7 +58,7 @@ func (f *fakePaddleAPI) CreateCustomerPortalSession(_ context.Context, input *pa
 
 func newBillingTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	db := testdb.NewSQLiteBase(t)
+	db := testdb.NewNoFK(t)
 	_, err := db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "OpenPost", CreatedByID: "owner", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}).Exec(context.Background())
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(context.Background())

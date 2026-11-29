@@ -2,19 +2,16 @@ package reposts
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 type testTokenSource struct{}
@@ -213,19 +210,7 @@ func preparedRepostExecutionWithRule(t *testing.T, rule Rule, publishedAt time.T
 
 func repostTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	sqldb, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString()))
-	require.NoError(t, err)
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	for _, model := range []any{
-		(*models.Organization)(nil), (*models.Workspace)(nil), (*models.User)(nil), (*models.WorkspaceMember)(nil), (*models.SocialAccount)(nil),
-		(*models.Publication)(nil), (*models.Rendition)(nil), (*models.RepostPolicy)(nil), (*models.RepostPolicyAccount)(nil),
-		(*models.RepostAccountGrant)(nil), (*models.RepostExecution)(nil), (*models.AnalyticsSyncState)(nil), (*models.UsageCounter)(nil),
-		(*models.PublicationLifecycleEvent)(nil), (*models.Job)(nil), (*models.ProviderWriteAttempt)(nil),
-	} {
-		_, err := db.NewCreateTable().Model(model).IfNotExists().Exec(t.Context())
-		require.NoError(t, err)
-	}
+	db := testdb.NewNoFK(t)
 	require.NoError(t, insertModels(t.Context(), db, &models.Organization{ID: "organization-1", Name: "Reposts", CreatedByID: "user-1", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}))
 	return db
 }

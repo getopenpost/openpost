@@ -21,7 +21,7 @@ func accountSaverActor(userID string) workspaceaccess.ActorFacts {
 
 // createTestDB creates an in-memory SQLite database for testing.
 func createTestDB(t *testing.T) *bun.DB {
-	return testdb.NewSQLiteNoFK(t)
+	return testdb.NewNoFK(t)
 }
 
 func seedWorkspaceMember(t *testing.T, db *bun.DB, workspaceID, userID string) {

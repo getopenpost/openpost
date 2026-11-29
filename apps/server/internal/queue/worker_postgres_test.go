@@ -2,57 +2,26 @@ package queue
 
 import (
 	"context"
-	"database/sql"
-	"fmt"
 	"io"
-	"os"
 	"testing"
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
-	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/pgdialect"
-	"github.com/uptrace/bun/driver/pgdriver"
 )
 
 func TestPostgresWorkersClaimDifferentDueJobsWithoutWaiting(t *testing.T) {
-	dsn := os.Getenv("OPENPOST_TEST_POSTGRES_URL")
-	if dsn == "" {
-		t.Skip("OPENPOST_TEST_POSTGRES_URL is not configured")
-	}
-
 	ctx := t.Context()
-	adminSQL := sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(dsn)))
-	adminDB := bun.NewDB(adminSQL, pgdialect.New())
-	t.Cleanup(func() { require.NoError(t, adminDB.Close()) })
-	require.NoError(t, adminDB.PingContext(ctx))
-
-	schema := fmt.Sprintf("queue_claim_%d", time.Now().UnixNano())
-	_, err := adminDB.ExecContext(ctx, `CREATE SCHEMA "`+schema+`"`)
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		_, cleanupErr := adminDB.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS "`+schema+`" CASCADE`)
-		require.NoError(t, cleanupErr)
-	})
-
-	scopedSQL := sql.OpenDB(pgdriver.NewConnector(
-		pgdriver.WithDSN(dsn),
-		pgdriver.WithConnParams(map[string]any{"search_path": schema}),
-	))
-	scopedSQL.SetMaxOpenConns(4)
-	db := bun.NewDB(scopedSQL, pgdialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	require.NoError(t, db.PingContext(ctx))
-	_, err = db.NewCreateTable().Model((*models.Job)(nil)).Exec(ctx)
-	require.NoError(t, err)
+	db := testdb.New(t)
+	db.SetMaxOpenConns(4)
 
 	runAt := time.Now().UTC().Add(-time.Minute)
 	jobs := []models.Job{
 		{ID: "first", Type: jobTypeStorageDelete, Payload: `{"keys":["first"]}`, Status: jobStatusPending, RunAt: runAt, MaxAttempts: 3},
 		{ID: "second", Type: jobTypeStorageDelete, Payload: `{"keys":["second"]}`, Status: jobStatusPending, RunAt: runAt, MaxAttempts: 3},
 	}
-	_, err = db.NewInsert().Model(&jobs).Exec(ctx)
+	_, err := db.NewInsert().Model(&jobs).Exec(ctx)
 	require.NoError(t, err)
 
 	lockTx, err := db.BeginTx(ctx, nil)

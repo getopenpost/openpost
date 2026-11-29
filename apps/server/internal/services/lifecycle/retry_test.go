@@ -14,7 +14,7 @@ import (
 
 func TestRetryEligibilityFollowsTheDeliveryProjection(t *testing.T) {
 	t.Parallel()
-	db := testdb.NewSQLiteNoFK(t)
+	db := testdb.NewNoFK(t)
 	ctx := t.Context()
 	now := time.Now().UTC()
 	renditions := []models.Rendition{

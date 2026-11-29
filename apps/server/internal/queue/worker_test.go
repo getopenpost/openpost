@@ -60,7 +60,7 @@ func (*emptyReader) Read([]byte) (int, error) { return 0, io.EOF }
 func createTestDB(t *testing.T) *bun.DB {
 	t.Helper()
 
-	db := testdb.NewSQLiteBase(t, (*publicationbuilder.BuildRecord)(nil), (*models.ExternalWebhookSubscription)(nil), (*models.ExternalWebhookDelivery)(nil))
+	db := testdb.NewNoFK(t)
 	now := time.Now().UTC()
 	_, err := db.NewInsert().Model(&models.Organization{ID: "organization-1", Name: "Queue", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)
@@ -498,7 +498,7 @@ func (reviewRecoveryGate) IsEffectiveEnabled(context.Context, string, string) (b
 	return true, nil
 }
 func TestReviewReplyCrashRecoveryKeepsItsDurableIntent(t *testing.T) {
-	db := testdb.NewSQLite(t)
+	db := testdb.New(t)
 	for _, row := range []any{
 		&models.User{ID: "u", Email: "review-recovery@example.test"},
 		&models.Organization{ID: "o", Name: "Org", CreatedByID: "u"},

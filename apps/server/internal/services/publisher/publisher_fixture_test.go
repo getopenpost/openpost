@@ -24,7 +24,7 @@ type publisherUsageTestServer struct {
 func newPublisherUsageTestServer(t *testing.T, adapter *fakePublisherAdapter) *publisherUsageTestServer {
 	t.Helper()
 
-	db := testdb.NewSQLiteNoFK(t)
+	db := testdb.NewNoFK(t)
 
 	encryptor := crypto.NewTokenEncryptor("test-secret-key")
 	encAccess, err := encryptor.Encrypt("access-token")

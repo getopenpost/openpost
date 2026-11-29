@@ -8,7 +8,6 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
-	_ "github.com/uptrace/bun/driver/sqliteshim"
 )
 
 // TestRoleLevelMatrix pins the whole role-to-capability matrix in one place. The
@@ -124,7 +123,7 @@ func TestUnknownLevelDegradesToRead(t *testing.T) {
 // authorization path against stored membership, so the capability is proven
 // where it is actually enforced and not only in the helper.
 func TestAuthorizeHonorsClientRole(t *testing.T) {
-	db := testdb.NewSQLiteNoFK(t)
+	db := testdb.NewNoFK(t)
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "workspace-1",

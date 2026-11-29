@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,18 +13,15 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/services/mediastore"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func newSystemTestServer(t *testing.T, storages ...mediastore.BlobStorage) (*echo.Echo, *bun.DB, *Readiness) {
 	t.Helper()
 
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file:"+t.Name()+"?mode=memory&cache=private")
-	require.NoError(t, err)
-	db := bun.NewDB(sqldb, sqlitedialect.New())
+	db := testdb.New(t)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	readiness := NewReadiness()
@@ -35,9 +31,6 @@ func newSystemTestServer(t *testing.T, storages ...mediastore.BlobStorage) (*ech
 	}
 	RegisterHealth(api, db, readiness, storage)
 	RegisterVersion(api, BuildInfo{Version: "v1.2.3", Revision: "abcdef", Edition: "cloud"})
-	t.Cleanup(func() {
-		_ = db.Close()
-	})
 	return e, db, readiness
 }
 

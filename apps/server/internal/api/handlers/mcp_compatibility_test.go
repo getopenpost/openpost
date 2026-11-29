@@ -61,7 +61,7 @@ func TestMCPBase64UploadRejectsInvalidOrUnauthorizedFiles(t *testing.T) {
 func TestMCPInboxReadsOrphansAndEnforcesScopeBeforeMutations(t *testing.T) {
 	t.Parallel()
 	srv := newMCPTestServer(t)
-	db := testdb.NewSQLite(t)
+	db := testdb.New(t)
 	for _, row := range []any{
 		&models.User{ID: "user-1", Email: "inbox@example.test"},
 		&models.Organization{ID: "organization-1", Name: "Inbox", CreatedByID: "user-1"},

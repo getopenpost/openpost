@@ -5716,8 +5716,6 @@
 	"video_editor_scope_short_parade": "Parade",
 	"video_editor_scope_short_vectorscope": "Vettore",
 	"video_editor_scope_short_waveform": "Forma d'onda",
-	"video_editor_color_grade_copied": "Copiati {count} effetti di color grading.",
-	"video_editor_color_grade_pasted": "Incollati {count} effetti di color grading.",
 	"video_editor_color_preset_name": "Nome della preimpostazione di color grading",
 	"video_editor_color_save_preset": "Salva o aggiorna la preimpostazione di color grading",
 	"video_editor_color_presets": "Preimpostazioni di color grading salvate",
@@ -9788,6 +9786,5 @@
 	"video_editor_motion_retime_no_change": "Nessuna modifica. Con questa durata i fotogrammi chiave cadrebbero sullo stesso fotogramma.",
 	"video_editor_scope_waiting": "Nessun fotogramma da misurare. Gli scope si aggiornano quando l’anteprima mostra questa clip.",
 	"video_editor_scope_select_clip": "Seleziona una clip per vederne gli scope.",
-	"video_editor_color_clip_tile_hint": "{name}. Maiusc-clic seleziona una serie di clip; Cmd o Ctrl-clic ne aggiunge o rimuove una.",
 	"video_editor_speech_remove_action_seconds": "{action} ({duration} s)"
 }

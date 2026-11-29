@@ -5695,8 +5695,6 @@
 	"video_editor_scope_short_parade": "Парад",
 	"video_editor_scope_short_vectorscope": "Вектор",
 	"video_editor_scope_short_waveform": "Волна",
-	"video_editor_color_grade_copied": "Скопировано эффектов цветокоррекции: {count}.",
-	"video_editor_color_grade_pasted": "Вставлено эффектов цветокоррекции: {count}.",
 	"video_editor_color_preset_name": "Имя пресета цветокоррекции",
 	"video_editor_color_save_preset": "Сохранить или обновить пресет цветокоррекции",
 	"video_editor_color_presets": "Пресеты цветокоррекции",
@@ -9788,6 +9786,5 @@
 	"video_editor_motion_retime_no_change": "Ничего не изменилось: при такой длительности ключи окажутся на одном кадре.",
 	"video_editor_scope_waiting": "Пока нечего измерять. Индикаторы обновятся, когда в предпросмотре появится этот клип.",
 	"video_editor_scope_select_clip": "Выберите клип, чтобы увидеть его индикаторы.",
-	"video_editor_color_clip_tile_hint": "{name}. Shift-щелчок выделяет ряд клипов, Cmd- или Ctrl-щелчок добавляет или убирает один.",
 	"video_editor_speech_remove_action_seconds": "{action} ({duration} с)"
 }

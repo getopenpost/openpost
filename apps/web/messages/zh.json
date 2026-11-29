@@ -5600,8 +5600,6 @@
 	"video_editor_scope_short_parade": "分量图",
 	"video_editor_scope_short_vectorscope": "矢量",
 	"video_editor_scope_short_waveform": "波形",
-	"video_editor_color_grade_copied": "已复制 {count} 个调色效果。",
-	"video_editor_color_grade_pasted": "已粘贴 {count} 个调色效果。",
 	"video_editor_color_preset_name": "调色预设名称",
 	"video_editor_color_save_preset": "保存或更新调色预设",
 	"video_editor_color_presets": "已保存的调色预设",
@@ -9788,6 +9786,5 @@
 	"video_editor_motion_retime_no_change": "未作更改。按此时长，关键帧会落在同一帧上。",
 	"video_editor_scope_waiting": "暂无可测量的画面。预览显示此片段时示波器会更新。",
 	"video_editor_scope_select_clip": "选择一个片段以查看其示波器。",
-	"video_editor_color_clip_tile_hint": "{name}。按住 Shift 点击可选择一组连续片段；按住 Cmd 或 Ctrl 点击可添加或移除一个片段。",
 	"video_editor_speech_remove_action_seconds": "{action}（{duration} 秒）"
 }

@@ -5600,8 +5600,6 @@
 	"video_editor_scope_short_parade": "パレード",
 	"video_editor_scope_short_vectorscope": "ベクトル",
 	"video_editor_scope_short_waveform": "波形",
-	"video_editor_color_grade_copied": "グレードエフェクト {count} 件をコピーしました。",
-	"video_editor_color_grade_pasted": "グレードエフェクト {count} 件をペーストしました。",
 	"video_editor_color_preset_name": "グレードプリセット名",
 	"video_editor_color_save_preset": "グレードプリセットを保存または更新",
 	"video_editor_color_presets": "保存済みグレードプリセット",
@@ -9788,6 +9786,5 @@
 	"video_editor_motion_retime_no_change": "変更はありません。この長さではキーフレームが同じフレームに重なります。",
 	"video_editor_scope_waiting": "まだ測定するフレームがありません。プレビューにこのクリップが表示されるとスコープが更新されます。",
 	"video_editor_scope_select_clip": "スコープを表示するクリップを選択してください。",
-	"video_editor_color_clip_tile_hint": "{name}。Shift キーを押しながらクリックで連続したクリップを選択、Cmd または Ctrl キーで 1 つ追加・解除します。",
 	"video_editor_speech_remove_action_seconds": "{action}（{duration} 秒）"
 }

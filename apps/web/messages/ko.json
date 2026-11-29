@@ -5600,8 +5600,6 @@
 	"video_editor_scope_short_parade": "퍼레이드",
 	"video_editor_scope_short_vectorscope": "벡터",
 	"video_editor_scope_short_waveform": "파형",
-	"video_editor_color_grade_copied": "그레이드 효과 {count}개를 복사했습니다.",
-	"video_editor_color_grade_pasted": "그레이드 효과 {count}개를 붙여넣었습니다.",
 	"video_editor_color_preset_name": "그레이드 프리셋 이름",
 	"video_editor_color_save_preset": "그레이드 프리셋 저장 또는 업데이트",
 	"video_editor_color_presets": "저장된 그레이드 프리셋",
@@ -9788,6 +9786,5 @@
 	"video_editor_motion_retime_no_change": "변경된 내용이 없습니다. 이 길이에서는 키프레임이 같은 프레임에 겹칩니다.",
 	"video_editor_scope_waiting": "아직 측정할 프레임이 없습니다. 미리보기에 이 클립이 표시되면 스코프가 업데이트됩니다.",
 	"video_editor_scope_select_clip": "스코프를 보려면 클립을 선택하세요.",
-	"video_editor_color_clip_tile_hint": "{name}. Shift-클릭으로 연속된 클립을 선택하고, Cmd 또는 Ctrl-클릭으로 하나를 추가하거나 제거합니다.",
 	"video_editor_speech_remove_action_seconds": "{action} ({duration}초)"
 }

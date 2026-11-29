@@ -5,6 +5,8 @@
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { mergeProps } from 'bits-ui';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import * as Popover from '$lib/components/ui/popover';
@@ -211,6 +213,12 @@
 		return m.video_editor_speech_repeats();
 	}
 
+	function chipHint(kind: SpeechCleanupKind): string {
+		if (kind === 'filler') return m.video_editor_speech_fillers_hint();
+		if (kind === 'pause') return m.video_editor_speech_pauses_hint();
+		return m.video_editor_speech_repeats_hint();
+	}
+
 	function stageLabel(stage: string): string {
 		if (stage === 'downloading') return m.video_editor_transcribe_downloading();
 		if (stage === 'preparing') return m.video_editor_transcribe_preparing();
@@ -250,16 +258,19 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Button
-						{...props}
-						bind:ref={menuButton}
-						size="icon-xs"
-						variant="ghost"
-						aria-label={m.video_editor_speech_menu()}
-						title={m.video_editor_speech_menu()}
-					>
-						<ThemeIcon role="more-horizontal" class="size-4" />
-					</Button>
+					<Tip label={m.video_editor_speech_menu()}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...mergeProps(props, tipProps)}
+								bind:ref={menuButton}
+								size="icon-xs"
+								variant="ghost"
+								aria-label={m.video_editor_speech_menu()}
+							>
+								<ThemeIcon role="more-horizontal" class="size-4" />
+							</Button>
+						{/snippet}
+					</Tip>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content class="video-editor-theme w-56" align="end">
@@ -436,41 +447,50 @@
 			{#each SPEECH_CLEANUP_KINDS as kind (kind)}
 				{@const count = counts[kind]}
 				{@const pending = kind === 'pause' && cleanup?.pausesPending}
-				<button
-					type="button"
-					class="speech-chip"
-					aria-pressed={highlight === kind}
-					disabled={count === 0 && !pending}
-					title={count === 0 && !pending ? m.video_editor_speech_none_found() : undefined}
-					data-speech-chip={kind}
-					onclick={() => (highlight = highlight === kind ? null : kind)}
-				>
-					{chipLabel(kind)}
-					{#if pending}<span class="text-[var(--video-editor-muted)]">…</span
-						>{:else if count > 0}<span class="tabular-nums">{count}</span>{/if}
-				</button>
+				{@const none = count === 0 && !pending}
+				<Tip label={none ? m.video_editor_speech_none_found() : chipHint(kind)}>
+					{#snippet trigger(props)}
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<span {...props} class="inline-flex" tabindex={none ? 0 : undefined}>
+							<button
+								type="button"
+								class="speech-chip"
+								aria-pressed={highlight === kind}
+								disabled={none}
+								data-speech-chip={kind}
+								onclick={() => (highlight = highlight === kind ? null : kind)}
+							>
+								{chipLabel(kind)}
+								{#if pending}<span class="text-[var(--video-editor-muted)]">…</span
+									>{:else if count > 0}<span class="tabular-nums">{count}</span>{/if}
+							</button>
+						</span>
+					{/snippet}
+				</Tip>
 			{/each}
 			{#if counts.filler + counts.pause + counts.repeat > 0}
 				<div class="flex w-full items-center gap-1 pt-0.5">
 					{#if highlight && counts[highlight] > 0}
-						<Button
-							size="xs"
-							variant="outline"
-							title={m.video_editor_speech_chip_summary({
+						<Tip
+							label={m.video_editor_speech_chip_summary({
 								count: counts[highlight],
 								duration: formatSpeechSeconds(highlightSeconds)
 							})}
-							onclick={() => applyChip(highlight!)}
-							>{highlight === 'pause'
-								? m.video_editor_speech_shorten_pauses()
-								: m.video_editor_speech_remove_action_seconds({
-										action:
-											highlight === 'filler'
-												? m.video_editor_speech_remove_fillers()
-												: m.video_editor_speech_remove_repeats(),
-										duration: formatSpeechSeconds(highlightSeconds)
-									})}</Button
 						>
+							{#snippet trigger(props)}
+								<Button {...props} size="xs" variant="outline" onclick={() => applyChip(highlight!)}
+									>{highlight === 'pause'
+										? m.video_editor_speech_shorten_pauses()
+										: m.video_editor_speech_remove_action_seconds({
+												action:
+													highlight === 'filler'
+														? m.video_editor_speech_remove_fillers()
+														: m.video_editor_speech_remove_repeats(),
+												duration: formatSpeechSeconds(highlightSeconds)
+											})}</Button
+								>
+							{/snippet}
+						</Tip>
 					{/if}
 					<Button
 						size="xs"

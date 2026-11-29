@@ -9,6 +9,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { Button } from '$lib/components/ui/button';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
@@ -128,37 +129,47 @@
 						<span class="w-4 shrink-0 text-[var(--video-editor-muted)] tabular-nums"
 							>{index + 1}</span
 						>
-						<button
-							type="button"
-							class="min-w-0 flex-1 truncate text-start tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-default"
-							disabled={row.from === null}
-							title={row.from === null ? undefined : m.video_editor_quick_trim_go_to()}
-							onclick={() => seek(row)}
-						>
-							<bdi dir="ltr">{formatRangeTime(row.start)} – {formatRangeTime(row.end)}</bdi>
-						</button>
+						<Tip label={m.video_editor_quick_trim_go_to()} disabled={row.from === null}>
+							{#snippet trigger(props)}
+								<button
+									{...props}
+									type="button"
+									class="min-w-0 flex-1 truncate text-start tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-default"
+									disabled={row.from === null}
+									onclick={() => seek(row)}
+								>
+									<bdi dir="ltr">{formatRangeTime(row.start)} – {formatRangeTime(row.end)}</bdi>
+								</button>
+							{/snippet}
+						</Tip>
 						<span class="shrink-0 text-[var(--video-editor-muted)] tabular-nums">
 							{m.video_editor_export_seconds({ value: (row.end - row.start).toFixed(1) })}
 						</span>
-						<Button
-							size="icon-xs"
-							variant="ghost"
-							aria-label={keepMode
-								? m.video_editor_quick_trim_drop_keep({
-										start: formatRangeTime(row.start),
-										end: formatRangeTime(row.end)
-									})
-								: m.video_editor_quick_trim_drop_remove({
-										start: formatRangeTime(row.start),
-										end: formatRangeTime(row.end)
-									})}
-							title={keepMode
+						<Tip
+							label={keepMode
 								? m.video_editor_quick_trim_drop_keep_short()
 								: m.video_editor_quick_trim_drop_remove_short()}
-							onclick={() => removeRow(row)}
 						>
-							<ThemeIcon role={keepMode ? 'close' : 'undo'} class="size-3.5" />
-						</Button>
+							{#snippet trigger(props)}
+								<Button
+									{...props}
+									size="icon-xs"
+									variant="ghost"
+									aria-label={keepMode
+										? m.video_editor_quick_trim_drop_keep({
+												start: formatRangeTime(row.start),
+												end: formatRangeTime(row.end)
+											})
+										: m.video_editor_quick_trim_drop_remove({
+												start: formatRangeTime(row.start),
+												end: formatRangeTime(row.end)
+											})}
+									onclick={() => removeRow(row)}
+								>
+									<ThemeIcon role={keepMode ? 'close' : 'undo'} class="size-3.5" />
+								</Button>
+							{/snippet}
+						</Tip>
 					</li>
 				{/each}
 			</ol>

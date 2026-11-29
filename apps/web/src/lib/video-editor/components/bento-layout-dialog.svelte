@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -269,13 +270,13 @@
 
 			<div class="grid gap-2 sm:grid-cols-[1fr_auto]">
 				<section class="rounded-lg border border-border p-2" aria-labelledby="bento-order-title">
-					<h3
-						id="bento-order-title"
-						class="text-xs font-medium"
-						title={m.video_editor_bento_order_hint()}
-					>
-						{m.video_editor_bento_order()}
-					</h3>
+					<Tip label={m.video_editor_bento_order_hint()}>
+						{#snippet trigger(props)}
+							<h3 {...props} id="bento-order-title" class="text-xs font-medium">
+								{m.video_editor_bento_order()}
+							</h3>
+						{/snippet}
+					</Tip>
 					<div class="mt-2 grid gap-1 sm:grid-cols-2">
 						{#each chainOrder as chain, index (chain[0])}
 							<div class="flex min-w-0 items-center gap-1 rounded bg-muted p-1 ps-2">

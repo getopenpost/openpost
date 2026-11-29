@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { onDestroy, onMount } from 'svelte';
 	import EditorColorWheel from '$lib/components/editor-color-wheel.svelte';
 	import { Slider } from '$lib/components/ui/slider';
@@ -512,7 +513,11 @@
 		{#if param}
 			<div class="field" data-color-field={name}>
 				<div class="field-head">
-					<span class="field-label" title={gpuParamLabel(param)}>{gpuParamLabel(param)}</span>
+					<Tip label={gpuParamLabel(param)}>
+						{#snippet trigger(props)}
+							<span {...props} class="field-label">{gpuParamLabel(param)}</span>
+						{/snippet}
+					</Tip>
 					<PropertyKeyControl
 						label={gpuParamLabel(param)}
 						frames={keyFrames([name])}
@@ -523,18 +528,22 @@
 						onseek={seekKey}
 					/>
 					{#if parameterIsMixed(name) || !Object.is(parameterValue(name), Number(defaults[name] ?? 0))}
-						<button
-							type="button"
-							class="reset"
-							disabled={!controlsEnabled}
-							title={m.video_editor_color_reset_parameter({ parameter: gpuParamLabel(param) })}
-							aria-label={m.video_editor_color_reset_parameter({
-								parameter: gpuParamLabel(param)
-							})}
-							onclick={() => resetParameter(name)}
-						>
-							<ThemeIcon role="undo" class="size-3" />
-						</button>
+						<Tip label={m.video_editor_color_reset_parameter({ parameter: gpuParamLabel(param) })}>
+							{#snippet trigger(props)}
+								<button
+									{...props}
+									type="button"
+									class="reset"
+									disabled={!controlsEnabled}
+									aria-label={m.video_editor_color_reset_parameter({
+										parameter: gpuParamLabel(param)
+									})}
+									onclick={() => resetParameter(name)}
+								>
+									<ThemeIcon role="undo" class="size-3" />
+								</button>
+							{/snippet}
+						</Tip>
 					{/if}
 				</div>
 				<ScrubField
@@ -566,52 +575,80 @@
 
 	<div class="wheel-row">
 		<div class="tool-strip" role="group" aria-label={m.video_editor_color_balance()}>
-			<button
-				type="button"
-				class="tool"
-				disabled={!itemId || !onautobalance || !controlsEnabled}
-				title={m.video_editor_color_auto_balance()}
-				aria-label={m.video_editor_color_auto_balance()}
-				onclick={() => onautobalance?.()}
+			<Tip
+				label={m.video_editor_color_tool_auto_balance()}
+				hint={m.video_editor_color_tool_auto_balance_hint()}
 			>
-				<span class="auto-badge">A</span>
-			</button>
-			<button
-				type="button"
-				class="tool"
-				disabled={!itemId || !onpick || !controlsEnabled}
-				title={m.video_editor_color_pick_white_balance()}
-				aria-label={m.video_editor_color_pick_white_balance()}
-				onclick={() => onpick?.('white-balance')}
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="tool"
+						disabled={!itemId || !onautobalance || !controlsEnabled}
+						aria-label={m.video_editor_color_auto_balance()}
+						onclick={() => onautobalance?.()}
+					>
+						<span class="auto-badge">A</span>
+					</button>
+				{/snippet}
+			</Tip>
+			<Tip
+				label={m.video_editor_color_tool_white_balance()}
+				hint={m.video_editor_color_tool_white_balance_hint()}
 			>
-				<ProtectedIcon icon="editor-eyedropper" class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="tool"
-				disabled={!itemId || !onpick || !controlsEnabled}
-				title={m.video_editor_color_pick_black_point()}
-				aria-label={m.video_editor_color_pick_black_point()}
-				onclick={() => onpick?.('black-point')}
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="tool"
+						disabled={!itemId || !onpick || !controlsEnabled}
+						aria-label={m.video_editor_color_pick_white_balance()}
+						onclick={() => onpick?.('white-balance')}
+					>
+						<ProtectedIcon icon="editor-eyedropper" class="size-3.5" />
+					</button>
+				{/snippet}
+			</Tip>
+			<Tip
+				label={m.video_editor_color_tool_black_point()}
+				hint={m.video_editor_color_tool_black_point_hint()}
 			>
-				<span class="relative">
-					<ProtectedIcon icon="editor-eyedropper" class="size-3.5" />
-					<span class="pick-dot pick-dot-black"></span>
-				</span>
-			</button>
-			<button
-				type="button"
-				class="tool"
-				disabled={!itemId || !onpick || !controlsEnabled}
-				title={m.video_editor_color_pick_white_point()}
-				aria-label={m.video_editor_color_pick_white_point()}
-				onclick={() => onpick?.('white-point')}
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="tool"
+						disabled={!itemId || !onpick || !controlsEnabled}
+						aria-label={m.video_editor_color_pick_black_point()}
+						onclick={() => onpick?.('black-point')}
+					>
+						<span class="relative">
+							<ProtectedIcon icon="editor-eyedropper" class="size-3.5" />
+							<span class="pick-dot pick-dot-black"></span>
+						</span>
+					</button>
+				{/snippet}
+			</Tip>
+			<Tip
+				label={m.video_editor_color_tool_white_point()}
+				hint={m.video_editor_color_tool_white_point_hint()}
 			>
-				<span class="relative">
-					<ProtectedIcon icon="editor-eyedropper" class="size-3.5" />
-					<span class="pick-dot pick-dot-white"></span>
-				</span>
-			</button>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="tool"
+						disabled={!itemId || !onpick || !controlsEnabled}
+						aria-label={m.video_editor_color_pick_white_point()}
+						onclick={() => onpick?.('white-point')}
+					>
+						<span class="relative">
+							<ProtectedIcon icon="editor-eyedropper" class="size-3.5" />
+							<span class="pick-dot pick-dot-white"></span>
+						</span>
+					</button>
+				{/snippet}
+			</Tip>
 		</div>
 		<div bind:this={wheelGrid} class="wheels">
 			{#each wheelDescriptors as descriptor (descriptor.hue)}
@@ -632,20 +669,24 @@
 							onseek={seekKey}
 						/>
 						{#if wheelNames(descriptor).some((name) => !Object.is(parameterValue(name), Number(defaults[name] ?? 0)))}
-							<button
-								type="button"
-								class="reset"
-								disabled={!controlsEnabled}
-								aria-label={m.video_editor_color_reset_parameter({
-									parameter: label(descriptor.level)
-								})}
-								title={m.video_editor_color_reset_parameter({
-									parameter: label(descriptor.level)
-								})}
-								onclick={() => resetWheel(descriptor)}
+							<Tip
+								label={m.video_editor_color_reset_parameter({ parameter: label(descriptor.level) })}
 							>
-								<ThemeIcon role="undo" class="size-3" />
-							</button>
+								{#snippet trigger(props)}
+									<button
+										{...props}
+										type="button"
+										class="reset"
+										disabled={!controlsEnabled}
+										aria-label={m.video_editor_color_reset_parameter({
+											parameter: label(descriptor.level)
+										})}
+										onclick={() => resetWheel(descriptor)}
+									>
+										<ThemeIcon role="undo" class="size-3" />
+									</button>
+								{/snippet}
+							</Tip>
 						{/if}
 					</div>
 					<div class="relative shrink-0" style:width="{wheelSize}px" style:height="{wheelSize}px">

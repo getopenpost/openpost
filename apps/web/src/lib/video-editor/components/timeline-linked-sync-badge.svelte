@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import {
 		formatLinkedSyncOffset,
 		linkedSyncBadgeMinimumWidth
@@ -17,12 +18,16 @@
 </script>
 
 {#if clipWidthPx >= minimumWidth}
-	<span
-		role="img"
-		class="relative z-10 me-1 shrink-0 rounded bg-[var(--video-editor-warning)] px-1 py-0.5 font-mono text-[8px] font-semibold text-[var(--video-editor-warning-text)] ring-1 ring-[var(--video-editor-shadow)]"
-		title={description}
-		aria-label={description}
-	>
-		{label}
-	</span>
+	<Tip label={description} side="top">
+		{#snippet trigger(props)}
+			<span
+				{...props}
+				role="img"
+				class="relative z-10 me-1 shrink-0 rounded bg-[var(--video-editor-warning)] px-1 py-0.5 font-mono text-[8px] font-semibold text-[var(--video-editor-warning-text)] ring-1 ring-[var(--video-editor-shadow)]"
+				aria-label={description}
+			>
+				{label}
+			</span>
+		{/snippet}
+	</Tip>
 {/if}

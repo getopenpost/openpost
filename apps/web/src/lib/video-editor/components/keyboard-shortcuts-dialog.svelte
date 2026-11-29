@@ -5,6 +5,7 @@
 	 * Adapted from FreeCut (MIT), src/features/settings/components/hotkey-editor.tsx.
 	 */
 	import { onMount } from 'svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { m } from '$lib/paraglide/messages';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Button } from '$lib/components/ui/button';
@@ -603,15 +604,19 @@
 					{#if keyFilter}
 						<span class="inline-flex items-center gap-1 ps-1">
 							{@render keycaps(keyFilter)}
-							<button
-								type="button"
-								class="inline-flex size-5 items-center justify-center rounded text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-								aria-label={m.video_editor_shortcuts_key_filter_clear()}
-								title={m.video_editor_shortcuts_key_filter_clear()}
-								onclick={() => (keyFilter = null)}
-							>
-								<ThemeIcon role="close" class="size-3" />
-							</button>
+							<Tip label={m.video_editor_shortcuts_key_filter_clear()}>
+								{#snippet trigger(props)}
+									<button
+										{...props}
+										type="button"
+										class="inline-flex size-5 items-center justify-center rounded text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+										aria-label={m.video_editor_shortcuts_key_filter_clear()}
+										onclick={() => (keyFilter = null)}
+									>
+										<ThemeIcon role="close" class="size-3" />
+									</button>
+								{/snippet}
+							</Tip>
 						</span>
 					{/if}
 				</div>
@@ -702,10 +707,14 @@
 											>
 												<span class="min-w-0 truncate">{label(group.primaryId)}</span>
 												{#if groupIsCustom(group)}
-													<span
-														class="size-1.5 shrink-0 rounded-full bg-[var(--video-editor-focus)]"
-														title={m.video_editor_shortcuts_custom()}
-													></span>
+													<Tip label={m.video_editor_shortcuts_custom()}>
+														{#snippet trigger(props)}
+															<span
+																{...props}
+																class="size-1.5 shrink-0 rounded-full bg-[var(--video-editor-focus)]"
+															></span>
+														{/snippet}
+													</Tip>
 												{/if}
 												<span class="shortcut-leader" aria-hidden="true"></span>
 												{#if bound.length === 0}

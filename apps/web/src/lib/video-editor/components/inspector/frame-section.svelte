@@ -10,6 +10,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import type { KeyframeProperty, TimelineItem } from '$lib/video-editor/project/types';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
 	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
 	import {
@@ -55,6 +56,9 @@
 	const aspectLocked = $derived(
 		items.length > 0 &&
 			items.every((item) => item.transform?.aspectRatioLocked ?? item.type !== 'text')
+	);
+	const aspectLabel = $derived(
+		aspectLocked ? m.video_editor_property_unlock_aspect() : m.video_editor_property_lock_aspect()
 	);
 
 	/** Media size, for Fit and Fill; text and shapes have no intrinsic size. */
@@ -249,21 +253,21 @@
 		>
 			{@render axis('width', 'W', m.video_editor_property_width(), width)}
 			{@render axis('height', 'H', m.video_editor_property_height(), height)}
-			<button
-				type="button"
-				disabled={locked}
-				class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] aria-pressed:text-[var(--video-editor-text)] [@media(pointer:coarse)]:size-11"
-				aria-label={aspectLocked
-					? m.video_editor_property_unlock_aspect()
-					: m.video_editor_property_lock_aspect()}
-				title={aspectLocked
-					? m.video_editor_property_unlock_aspect()
-					: m.video_editor_property_lock_aspect()}
-				aria-pressed={aspectLocked}
-				onclick={toggleAspectLock}
-			>
-				<ThemeIcon role={aspectLocked ? 'link' : 'unlink'} class="size-3.5" />
-			</button>
+			<Tip label={aspectLabel}>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						disabled={locked}
+						class="grid size-[22px] shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] aria-pressed:text-[var(--video-editor-text)] [@media(pointer:coarse)]:size-11"
+						aria-label={aspectLabel}
+						aria-pressed={aspectLocked}
+						onclick={toggleAspectLock}
+					>
+						<ThemeIcon role={aspectLocked ? 'link' : 'unlink'} class="size-3.5" />
+					</button>
+				{/snippet}
+			</Tip>
 			{#snippet keyframe()}
 				<PropertyKeyframeButton
 					{items}

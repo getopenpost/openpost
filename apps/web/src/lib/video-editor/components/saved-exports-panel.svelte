@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { exportFolderName } from '../workspace-fs/export-storage';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -215,7 +216,11 @@
 									/>
 								{/if}
 								<div class="min-w-0 flex-1">
-									<p class="truncate text-sm leading-tight" title={entry.name}>{entry.name}</p>
+									<Tip label={entry.name}>
+										{#snippet trigger(props)}
+											<p {...props} class="truncate text-sm leading-tight">{entry.name}</p>
+										{/snippet}
+									</Tip>
 									<p class="text-xs text-[var(--video-editor-muted)] tabular-nums">
 										{entry.kind === 'directory'
 											? m.video_editor_saved_exports_folder()
@@ -226,52 +231,66 @@
 								{#if entry.kind === 'file'}
 									<div class="flex shrink-0 gap-0.5">
 										{#if onpost && !isArchive(entry.name)}
-											<Button
-												variant="ghost"
-												size="icon-xs"
-												disabled={Boolean(postingPath)}
-												onclick={() => onpost(pathKey(entry), entry.name)}
-												aria-label={m.video_editor_use_in_post()}
-												title={m.video_editor_use_in_post()}
-											>
-												{#if postingPath === pathKey(entry)}
-													<ProtectedIcon
-														icon="loading"
-														class="animate-spin motion-reduce:animate-none"
-													/>
-												{:else}
-													<ThemeIcon role="send" />
-												{/if}
-											</Button>
+											<Tip label={m.video_editor_use_in_post()}>
+												{#snippet trigger(props)}
+													<Button
+														{...props}
+														variant="ghost"
+														size="icon-xs"
+														disabled={Boolean(postingPath)}
+														onclick={() => onpost(pathKey(entry), entry.name)}
+														aria-label={m.video_editor_use_in_post()}
+													>
+														{#if postingPath === pathKey(entry)}
+															<ProtectedIcon
+																icon="loading"
+																class="animate-spin motion-reduce:animate-none"
+															/>
+														{:else}
+															<ThemeIcon role="send" />
+														{/if}
+													</Button>
+												{/snippet}
+											</Tip>
 										{/if}
 										{#if onopen && !isArchive(entry.name)}
-											<Button
-												variant="ghost"
-												size="icon-xs"
-												onclick={() => onopen(pathKey(entry))}
-												aria-label={m.video_editor_export_open()}
-												title={m.video_editor_export_open()}
-											>
-												<ThemeIcon role="external-link" />
-											</Button>
+											<Tip label={m.video_editor_export_open()}>
+												{#snippet trigger(props)}
+													<Button
+														{...props}
+														variant="ghost"
+														size="icon-xs"
+														onclick={() => onopen(pathKey(entry))}
+														aria-label={m.video_editor_export_open()}
+													>
+														<ThemeIcon role="external-link" />
+													</Button>
+												{/snippet}
+											</Tip>
 										{/if}
-										<Button
-											variant="ghost"
-											size="icon-xs"
-											disabled={Boolean(busyPath)}
-											onclick={() => void download(entry)}
-											aria-label={m.video_editor_saved_exports_download_named({ name: entry.name })}
-											title={m.video_editor_export_download()}
-										>
-											{#if busyPath === pathKey(entry)}
-												<ProtectedIcon
-													icon="loading"
-													class="animate-spin motion-reduce:animate-none"
-												/>
-											{:else}
-												<ThemeIcon role="download" />
-											{/if}
-										</Button>
+										<Tip label={m.video_editor_export_download()}>
+											{#snippet trigger(props)}
+												<Button
+													{...props}
+													variant="ghost"
+													size="icon-xs"
+													disabled={Boolean(busyPath)}
+													onclick={() => void download(entry)}
+													aria-label={m.video_editor_saved_exports_download_named({
+														name: entry.name
+													})}
+												>
+													{#if busyPath === pathKey(entry)}
+														<ProtectedIcon
+															icon="loading"
+															class="animate-spin motion-reduce:animate-none"
+														/>
+													{:else}
+														<ThemeIcon role="download" />
+													{/if}
+												</Button>
+											{/snippet}
+										</Tip>
 									</div>
 								{/if}
 							</div>

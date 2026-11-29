@@ -48,6 +48,33 @@ export function getBlendModeOptions(inUse: readonly BlendMode[] = []): AppSelect
 		color: m.video_editor_blend_color(),
 		luminosity: m.video_editor_blend_luminosity()
 	} satisfies Record<BlendMode, string>;
+	const modeHints = {
+		normal: m.video_editor_blend_normal_hint(),
+		dissolve: m.video_editor_blend_dissolve_hint(),
+		darken: m.video_editor_blend_darken_hint(),
+		multiply: m.video_editor_blend_multiply_hint(),
+		'color-burn': m.video_editor_blend_color_burn_hint(),
+		'linear-burn': m.video_editor_blend_linear_burn_hint(),
+		lighten: m.video_editor_blend_lighten_hint(),
+		screen: m.video_editor_blend_screen_hint(),
+		'color-dodge': m.video_editor_blend_color_dodge_hint(),
+		'linear-dodge': m.video_editor_blend_linear_dodge_hint(),
+		overlay: m.video_editor_blend_overlay_hint(),
+		'soft-light': m.video_editor_blend_soft_light_hint(),
+		'hard-light': m.video_editor_blend_hard_light_hint(),
+		'vivid-light': m.video_editor_blend_vivid_light_hint(),
+		'linear-light': m.video_editor_blend_linear_light_hint(),
+		'pin-light': m.video_editor_blend_pin_light_hint(),
+		'hard-mix': m.video_editor_blend_hard_mix_hint(),
+		difference: m.video_editor_blend_difference_hint(),
+		exclusion: m.video_editor_blend_exclusion_hint(),
+		subtract: m.video_editor_blend_subtract_hint(),
+		divide: m.video_editor_blend_divide_hint(),
+		hue: m.video_editor_blend_hue_hint(),
+		saturation: m.video_editor_blend_saturation_hint(),
+		color: m.video_editor_blend_color_hint(),
+		luminosity: m.video_editor_blend_luminosity_hint()
+	} satisfies Record<BlendMode, string>;
 	const groupLabels = {
 		normal: m.video_editor_blend_group_normal(),
 		darken: m.video_editor_blend_group_darken(),
@@ -62,6 +89,7 @@ export function getBlendModeOptions(inUse: readonly BlendMode[] = []): AppSelect
 			.map((mode) => ({
 				value: mode,
 				label: modeLabels[mode],
+				hint: modeHints[mode],
 				group: group.label === 'normal' ? undefined : groupLabels[group.label]
 			}))
 	);

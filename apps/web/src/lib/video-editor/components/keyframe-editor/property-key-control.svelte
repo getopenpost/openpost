@@ -7,6 +7,9 @@
 	 */
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '$lib/components/ui/tooltip';
+	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
+	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
 
 	let {
 		label,
@@ -33,45 +36,105 @@
 	const onKey = $derived(frames.includes(currentFrame));
 	const previous = $derived(frames.findLast((frame) => frame < currentFrame));
 	const next = $derived(frames.find((frame) => frame > currentFrame));
+	function shortcut(id: EditorShortcutId): string {
+		const binding = keyboardShortcuts.bindings[id];
+		return binding ? formatShortcutBinding(binding) : '';
+	}
 	const keyState = $derived(onKey ? 'on' : frames.length > 0 ? 'animated' : 'off');
 </script>
 
 <div class="key-control" data-key-state={keyState} data-collapse-nav={collapseNav}>
-	<button
-		type="button"
-		class="key-nav"
-		aria-label={m.video_editor_keyframe_previous_for({ property: label })}
-		title={m.video_editor_keyframe_previous_for({ property: label })}
-		disabled={previous === undefined}
-		onclick={() => previous !== undefined && onseek(previous)}
+	<Tip
+		label={frames.length === 0
+			? ''
+			: previous === undefined
+				? m.video_editor_keyframe_no_previous()
+				: m.video_editor_keyframe_previous_for({ property: label })}
+		shortcut={previous === undefined ? '' : shortcut('KEYFRAME_PREVIOUS')}
 	>
-		<ThemeIcon role="chevron-left" class="size-3" />
-	</button>
-	<button
-		type="button"
-		class="key-toggle"
-		aria-pressed={onKey}
-		aria-label={onKey
+		{#snippet trigger(props)}
+			{#if previous === undefined}
+				<!-- A disabled button gets no pointer events, so the wrapper opens the tooltip. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<span {...props} class="inline-flex" tabindex={frames.length > 0 ? 0 : undefined}>
+					<button
+						type="button"
+						class="key-nav"
+						aria-label={m.video_editor_keyframe_previous_for({ property: label })}
+						disabled
+					>
+						<ThemeIcon role="chevron-left" class="size-3" />
+					</button>
+				</span>
+			{:else}
+				<button
+					{...props}
+					type="button"
+					class="key-nav"
+					aria-label={m.video_editor_keyframe_previous_for({ property: label })}
+					onclick={() => previous !== undefined && onseek(previous)}
+				>
+					<ThemeIcon role="chevron-left" class="size-3" />
+				</button>
+			{/if}
+		{/snippet}
+	</Tip>
+	<Tip
+		label={onKey
 			? m.video_editor_keyframe_remove_for({ property: label })
 			: m.video_editor_keyframe_add_for({ property: label })}
-		title={onKey
-			? m.video_editor_keyframe_remove_for({ property: label })
-			: m.video_editor_keyframe_add_for({ property: label })}
-		{disabled}
-		onclick={ontoggle}
+		shortcut={shortcut('EDIT_KEYFRAME_ADD')}
 	>
-		<ProtectedIcon icon="editor-keyframe" class="size-3" />
-	</button>
-	<button
-		type="button"
-		class="key-nav"
-		aria-label={m.video_editor_keyframe_next_for({ property: label })}
-		title={m.video_editor_keyframe_next_for({ property: label })}
-		disabled={next === undefined}
-		onclick={() => next !== undefined && onseek(next)}
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class="key-toggle"
+				aria-pressed={onKey}
+				aria-label={onKey
+					? m.video_editor_keyframe_remove_for({ property: label })
+					: m.video_editor_keyframe_add_for({ property: label })}
+				{disabled}
+				onclick={ontoggle}
+			>
+				<ProtectedIcon icon="editor-keyframe" class="size-3" />
+			</button>
+		{/snippet}
+	</Tip>
+	<Tip
+		label={frames.length === 0
+			? ''
+			: next === undefined
+				? m.video_editor_keyframe_no_next()
+				: m.video_editor_keyframe_next_for({ property: label })}
+		shortcut={next === undefined ? '' : shortcut('KEYFRAME_NEXT')}
 	>
-		<ThemeIcon role="chevron-right" class="size-3" />
-	</button>
+		{#snippet trigger(props)}
+			{#if next === undefined}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<span {...props} class="inline-flex" tabindex={frames.length > 0 ? 0 : undefined}>
+					<button
+						type="button"
+						class="key-nav"
+						aria-label={m.video_editor_keyframe_next_for({ property: label })}
+						disabled
+					>
+						<ThemeIcon role="chevron-right" class="size-3" />
+					</button>
+				</span>
+			{:else}
+				<button
+					{...props}
+					type="button"
+					class="key-nav"
+					aria-label={m.video_editor_keyframe_next_for({ property: label })}
+					onclick={() => next !== undefined && onseek(next)}
+				>
+					<ThemeIcon role="chevron-right" class="size-3" />
+				</button>
+			{/if}
+		{/snippet}
+	</Tip>
 </div>
 
 <style>

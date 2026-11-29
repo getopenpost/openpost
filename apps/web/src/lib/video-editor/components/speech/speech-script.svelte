@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -707,13 +708,17 @@
 				data-transcript-paragraph={first.id}
 				use:measureParagraph
 			>
-				<button
-					type="button"
-					class="h-7 self-start text-start text-xs text-[var(--video-editor-muted)] tabular-nums hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
-					title={timelineStore.itemById.get(first.sourceItemId)?.label}
-					onclick={() => setCurrentFrame(first.timelineStartFrame)}
-					>{formatSpeechTime(first.timelineStartFrame, fps)}</button
-				>
+				<Tip label={timelineStore.itemById.get(first.sourceItemId)?.label ?? ''}>
+					{#snippet trigger(props)}
+						<button
+							{...props}
+							type="button"
+							class="h-7 self-start text-start text-xs text-[var(--video-editor-muted)] tabular-nums hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+							onclick={() => setCurrentFrame(first.timelineStartFrame)}
+							>{formatSpeechTime(first.timelineStartFrame, fps)}</button
+						>
+					{/snippet}
+				</Tip>
 				<p class="text-sm leading-6 break-words text-[var(--video-editor-text)]" dir="auto">
 					{#each paragraph as index (words[index]!.id)}
 						{@const word = words[index]!}
@@ -721,16 +726,20 @@
 						{@const pause = marks.pauses.get(index)}
 						{@const mark = marks.byWord.get(word.id)}
 						{#if gap}
-							<button
-								type="button"
-								class="speech-deleted"
-								title={m.video_editor_speech_restore_hint()}
-								aria-label={m.video_editor_speech_restore_words({
-									text: gap.words.map((entry) => entry.text).join(' ')
-								})}
-								onclick={() => restore(gap)}
-								>{gap.words.map((entry) => entry.text).join(' ')}</button
-							>
+							<Tip label={m.video_editor_speech_restore_hint()}>
+								{#snippet trigger(props)}
+									<button
+										{...props}
+										type="button"
+										class="speech-deleted"
+										aria-label={m.video_editor_speech_restore_words({
+											text: gap.words.map((entry) => entry.text).join(' ')
+										})}
+										onclick={() => restore(gap)}
+										>{gap.words.map((entry) => entry.text).join(' ')}</button
+									>
+								{/snippet}
+							</Tip>
 							<!-- eslint-disable-next-line svelte/no-useless-mustaches -- Keep a word separator after the deleted words. -->
 							{' '}
 						{/if}
@@ -812,42 +821,61 @@
 						>
 					</form>
 				{:else}
-					<Button
-						size="xs"
-						variant="ghost"
-						class="text-destructive hover:text-destructive"
-						disabled={!canCut}
-						title={canCut ? undefined : m.video_editor_transcript_cut_unavailable()}
-						onclick={() => void deleteWords()}
-						>{m.video_editor_speech_delete_seconds({
-							duration: formatSpeechSeconds(selectedSeconds)
-						})}</Button
-					>
+					<Tip label={canCut ? '' : m.video_editor_transcript_cut_unavailable()}>
+						{#snippet trigger(props)}
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<span {...props} class="inline-flex" tabindex={canCut ? undefined : 0}>
+								<Button
+									size="xs"
+									variant="ghost"
+									class="text-destructive hover:text-destructive"
+									disabled={!canCut}
+									onclick={() => void deleteWords()}
+									>{m.video_editor_speech_delete_seconds({
+										duration: formatSpeechSeconds(selectedSeconds)
+									})}</Button
+								>
+							</span>
+						{/snippet}
+					</Tip>
 					<Button size="xs" variant="ghost" disabled={!canCorrect} onclick={() => beginCorrection()}
 						>{m.video_editor_speech_correct()}</Button
 					>
-					<Button
-						size="icon-xs"
-						variant="ghost"
-						disabled={!canAddText}
-						aria-label={m.video_editor_speech_add_text()}
-						title={m.video_editor_speech_add_text()}
-						onclick={addText}><ThemeIcon role="add" class="size-3.5" /></Button
-					>
-					<Button
-						size="icon-xs"
-						variant="ghost"
-						aria-label={m.common_copy()}
-						title={m.common_copy()}
-						onclick={() => void copyWords(false)}><ThemeIcon role="copy" class="size-3.5" /></Button
-					>
-					<Button
-						size="icon-xs"
-						variant="ghost"
-						aria-label={m.common_close()}
-						title={m.common_close()}
-						onclick={clearSelection}><ThemeIcon role="close" class="size-3.5" /></Button
-					>
+					<Tip label={m.video_editor_speech_add_text()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								size="icon-xs"
+								variant="ghost"
+								disabled={!canAddText}
+								aria-label={m.video_editor_speech_add_text()}
+								onclick={addText}><ThemeIcon role="add" class="size-3.5" /></Button
+							>
+						{/snippet}
+					</Tip>
+					<Tip label={m.common_copy()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								size="icon-xs"
+								variant="ghost"
+								aria-label={m.common_copy()}
+								onclick={() => void copyWords(false)}
+								><ThemeIcon role="copy" class="size-3.5" /></Button
+							>
+						{/snippet}
+					</Tip>
+					<Tip label={m.common_close()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								size="icon-xs"
+								variant="ghost"
+								aria-label={m.common_close()}
+								onclick={clearSelection}><ThemeIcon role="close" class="size-3.5" /></Button
+							>
+						{/snippet}
+					</Tip>
 				{/if}
 			</div>
 		{/if}

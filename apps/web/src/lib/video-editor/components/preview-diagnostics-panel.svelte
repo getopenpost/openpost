@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { mergeProps } from 'bits-ui';
 	import { Button } from '$lib/components/ui/button';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import * as Popover from '$lib/components/ui/popover';
 	import { writeClipboardText } from '$lib/clipboard';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
@@ -55,17 +57,20 @@
 
 <Popover.Root>
 	<Popover.Trigger>
-		{#snippet child({ props })}
-			<Button
-				{...props}
-				type="button"
-				variant="ghost"
-				size="icon-xs"
-				aria-label={m.video_editor_diagnostics_title()}
-				title={m.video_editor_diagnostics_title()}
-			>
-				<ThemeIcon role="analytics" class="size-3.5" />
-			</Button>
+		{#snippet child({ props: popoverProps })}
+			<Tip label={m.video_editor_diagnostics_title()}>
+				{#snippet trigger(tipProps)}
+					<Button
+						{...mergeProps(popoverProps, tipProps)}
+						type="button"
+						variant="ghost"
+						size="icon-xs"
+						aria-label={m.video_editor_diagnostics_title()}
+					>
+						<ThemeIcon role="analytics" class="size-3.5" />
+					</Button>
+				{/snippet}
+			</Tip>
 		{/snippet}
 	</Popover.Trigger>
 	<Popover.Content

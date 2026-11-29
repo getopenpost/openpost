@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LibraryFavorite from './library-favorite.svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
 	import { m } from '$lib/paraglide/messages';
@@ -132,9 +133,13 @@
 <section class="saved-library" aria-labelledby="saved-animation-title">
 	<div class="library-heading">
 		<div>
-			<h3 id="saved-animation-title" title={m.video_editor_saved_animation_description()}>
-				{m.video_editor_saved_animation_title()}
-			</h3>
+			<Tip label={m.video_editor_saved_animation_description()} side="bottom">
+				{#snippet trigger(props)}
+					<h3 {...props} id="saved-animation-title">
+						{m.video_editor_saved_animation_title()}
+					</h3>
+				{/snippet}
+			</Tip>
 		</div>
 		<button type="button" class="save-button" disabled={!canSave} onclick={openSave}>
 			{m.video_editor_saved_animation_save()}
@@ -219,17 +224,23 @@
 							>
 								{m.video_editor_saved_animation_delete()}
 							</button>
-							<button
-								type="button"
-								class="accent"
-								disabled={reason !== null}
-								title={reason ?? m.video_editor_saved_animation_apply_hint()}
-								onclick={() => applyPreset(preset)}
-							>
-								{mode === 'replace'
-									? m.video_editor_saved_animation_replace()
-									: m.video_editor_saved_animation_add()}
-							</button>
+							<Tip label={reason ?? m.video_editor_saved_animation_apply_hint()}>
+								{#snippet trigger(props)}
+									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+									<span {...props} class="inline-flex" tabindex={reason !== null ? 0 : undefined}>
+										<button
+											type="button"
+											class="accent"
+											disabled={reason !== null}
+											onclick={() => applyPreset(preset)}
+										>
+											{mode === 'replace'
+												? m.video_editor_saved_animation_replace()
+												: m.video_editor_saved_animation_add()}
+										</button>
+									</span>
+								{/snippet}
+							</Tip>
 						</div>
 					{/if}
 				</article>
@@ -297,7 +308,14 @@
 		outline: 2px solid var(--video-editor-focus);
 		outline-offset: 2px;
 	}
-	.save-button,
+	.save-button {
+		border: 1px solid var(--video-editor-border);
+		background: transparent;
+		color: var(--video-editor-text);
+	}
+	.save-button:hover:not(:disabled) {
+		background: var(--video-editor-control-hover);
+	}
 	.accent {
 		border: 1px solid var(--video-editor-primary);
 		background: var(--video-editor-primary);

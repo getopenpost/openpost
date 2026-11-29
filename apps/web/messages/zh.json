@@ -3728,7 +3728,6 @@
 	"engagement_reply": "回复",
 	"engagement_reply_placeholder": "写回复…",
 	"engagement_send_reply": "发送回复",
-	"engagement_send_shortcut": "发送回复（Cmd+Enter 或 Ctrl+Enter）",
 	"engagement_replying_as": "以 {account} 身份回复",
 	"engagement_reply_sending": "正在以 {account} 身份发送…",
 	"engagement_replied": "已回复",

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import {
 		notificationPreferencesQueryOptions,
 		notificationQueryKeys
@@ -374,13 +375,18 @@
 												onCheckedChange={(checked) => updateInApp(eventType, checked)}
 											/>
 										{:else}
-											<span
-												class="inline-flex items-center text-muted-foreground"
-												title={m.notifications_in_app_required()}
-											>
-												<ThemeIcon role="lock" class="size-4" aria-hidden="true" />
-												<span class="sr-only">{m.notifications_in_app_required()}</span>
-											</span>
+											<Tip label={m.notifications_in_app_required()}>
+												{#snippet trigger(tipProps)}
+													<span
+														{...tipProps}
+														tabindex="-1"
+														class="inline-flex items-center text-muted-foreground"
+													>
+														<ThemeIcon role="lock" class="size-4" aria-hidden="true" />
+														<span class="sr-only">{m.notifications_in_app_required()}</span>
+													</span>
+												{/snippet}
+											</Tip>
 										{/if}
 									</span>
 								</td>

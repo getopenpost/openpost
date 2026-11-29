@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { toUserMessage } from '$lib/errors';
 	import { Button } from '$lib/components/ui/button';
 	import BrandKitEditor from '$lib/image-editor/components/brand-kit-editor.svelte';
@@ -73,17 +74,22 @@
 							<h3 class="mb-2 text-sm font-medium">{m.brand_logos()}</h3>
 							<div class="flex flex-wrap gap-2">
 								{#each kit.logos as logo (logo.id)}
-									<span
-										class="grid size-16 place-items-center overflow-hidden rounded-lg border bg-muted/50 p-1"
-										title={logo.name}
-									>
-										<MediaPreviewImage
-											mediaId={logo.media_id}
-											alt={logo.name || m.brand_logo()}
-											thumbnailSize="sm"
-											class="max-h-full max-w-full object-contain"
-										/>
-									</span>
+									<Tip label={logo.name}>
+										{#snippet trigger(tipProps)}
+											<span
+												{...tipProps}
+												tabindex="-1"
+												class="grid size-16 place-items-center overflow-hidden rounded-lg border bg-muted/50 p-1"
+											>
+												<MediaPreviewImage
+													mediaId={logo.media_id}
+													alt={logo.name || m.brand_logo()}
+													thumbnailSize="sm"
+													class="max-h-full max-w-full object-contain"
+												/>
+											</span>
+										{/snippet}
+									</Tip>
 								{/each}
 							</div>
 						</div>
@@ -92,7 +98,16 @@
 						<h3 class="mb-2 text-sm font-medium">{m.brand_page_backgrounds()}</h3>
 						<div class="flex flex-wrap gap-2">
 							{#each kit.backgrounds as background (background)}
-								<span class="size-11 rounded-lg border" style:background title={background}></span>
+								<Tip label={background}>
+									{#snippet trigger(tipProps)}
+										<span
+											{...tipProps}
+											tabindex="-1"
+											class="size-11 rounded-lg border"
+											style:background
+										></span>
+									{/snippet}
+								</Tip>
 							{/each}
 						</div>
 					</div>

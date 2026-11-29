@@ -648,10 +648,7 @@
 		{/if}
 
 		{#if queue.length > 0}
-			<div class="flex flex-wrap items-center justify-between gap-3">
-				<p class="text-xs text-muted-foreground">
-					{m.media_upload_paste_hint()}
-				</p>
+			<div class="flex flex-wrap items-center justify-end gap-3">
 				<Button onclick={uploadReady} disabled={busy || readyCount === 0 || !workspaceId}>
 					{#if busy}<ProtectedIcon
 							icon="loading"
@@ -662,10 +659,6 @@
 						: m.media_upload_files_action({ count: readyCount })}
 				</Button>
 			</div>
-		{:else}
-			<p class="text-center text-xs text-muted-foreground">
-				{m.media_upload_paste_hint()}
-			</p>
 		{/if}
 	</div>
 {:else if mode === 'camera'}

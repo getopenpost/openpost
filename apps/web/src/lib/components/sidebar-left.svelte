@@ -38,6 +38,8 @@
 	let profileMenuOpen = $state(false);
 	const sidebar = Sidebar.useSidebar();
 	const currentPath = $derived(page.url.pathname);
+	// The composer and post pages own the screen's one filled action, so New post steps back.
+	const editingPost = $derived(currentPath === '/' || /^\/publications\/[^/]+$/.test(currentPath));
 	const currentWorkspaceName = $derived(
 		workspaceCtx.currentWorkspace?.name ?? m.sidebar_select_workspace()
 	);
@@ -234,7 +236,7 @@
 		{#if workspaceCtx.currentWorkspace?.can_edit}
 			<Button
 				href={resolve('/')}
-				variant="focal"
+				variant={editingPost ? 'outline' : 'focal'}
 				size="sm"
 				class="w-full gap-2 group-data-[collapsible=icon]:px-0"
 				aria-label={m.sidebar_new_post()}

@@ -4,6 +4,7 @@ import { pollDurationLabel } from '$lib/components/compose/polls';
 import {
 	createPreviewModel,
 	normalizePreviewPlatform,
+	supportsPreviewFormat,
 	type PreviewBusinessPost,
 	type PreviewCard,
 	type PreviewFormat,
@@ -51,6 +52,8 @@ export interface ComposerPreviewInput {
 	subtitle?: string;
 	linkUrl?: string;
 	location?: string;
+	/** When the post goes out, shown where the network shows its timestamp. */
+	createdAtLabel?: string;
 }
 
 const coverFrameMilliseconds = z
@@ -132,9 +135,17 @@ export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel 
 		parseSettingText(mergedSettings, 'video_description') ||
 		parseSettingText(mergedSettings, 'community');
 
+	const format = previewFormat(platform, input.mode, media, input.outputProfile);
 	return createPreviewModel({
 		platform,
-		format: previewFormat(platform, input.mode, media, input.outputProfile),
+		// A preserved multi-post thread must never collapse to its first post in the preview.
+		format:
+			format === 'post' &&
+			previewSegments.length > 1 &&
+			platform !== 'unsupported' &&
+			supportsPreviewFormat(platform, 'thread')
+				? 'thread'
+				: format,
 		identity: {
 			displayName: input.account.account_username || getPlatformName(input.account.platform),
 			handle: input.account.account_username || input.account.slug || platform,
@@ -156,7 +167,8 @@ export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel 
 			parseSettingText(mergedSettings, 'location'),
 		title,
 		subtitle,
-		business: platform === 'googlebusiness' ? previewBusinessPost(mergedSettings) : undefined
+		business: platform === 'googlebusiness' ? previewBusinessPost(mergedSettings) : undefined,
+		createdAtLabel: input.createdAtLabel
 	});
 }
 

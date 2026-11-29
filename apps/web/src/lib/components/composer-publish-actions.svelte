@@ -2,6 +2,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import AsyncActionButton from './async-action-button.svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { cn } from '$lib/utils';
 
@@ -20,11 +21,17 @@
 		quickScheduleDisabledReason?: string;
 		scheduleDisabledReason?: string;
 		publishDisabledReason?: string;
+		/** Why the primary action cannot run yet. The blocked primary stays focusable and lists them. */
+		blockedReasons?: string[];
+		/** Keyboard shortcut for the primary action, shown in its tooltip. */
+		shortcutHint?: string;
 		class?: string;
 		onSchedule: () => void;
 		onQuickSchedule: () => void | Promise<void>;
 		onPublish: () => void | Promise<void>;
 		onDelete?: (event: MouseEvent) => void | Promise<void>;
+		/** Runs when someone activates the blocked primary, for example to show the first issue. */
+		onBlocked?: () => void;
 	}
 
 	let {
@@ -42,31 +49,75 @@
 		quickScheduleDisabledReason = '',
 		scheduleDisabledReason = '',
 		publishDisabledReason = '',
+		blockedReasons = [],
+		shortcutHint = '',
 		class: className = '',
 		onSchedule,
 		onQuickSchedule,
 		onPublish,
-		onDelete
+		onDelete,
+		onBlocked
 	}: Props = $props();
+	const blockedDescriptionId = $props.id();
+	const blocked = $derived(!canQuickSchedule && !busy && blockedReasons.length > 0);
 </script>
+
+{#snippet itemLabel(label: string, reason: string)}
+	<span class="flex min-w-0 flex-col">
+		<span>{label}</span>
+		{#if reason}<span class="text-xs text-muted-foreground">{reason}</span>{/if}
+	</span>
+{/snippet}
 
 <div
 	class={cn('flex min-w-0 items-center justify-end gap-1.5 md:gap-2', className)}
 	data-testid="composer-action-controls"
 >
-	<AsyncActionButton
-		type="button"
-		size="sm"
-		class="h-11 min-w-0 flex-1 gap-1.5 px-3 md:h-8 md:flex-none"
-		disabled={!canQuickSchedule}
-		state={busy || quickScheduleBusy ? 'pending' : 'idle'}
-		onclick={onQuickSchedule}
-		label={quickScheduleLabel}
-		icon="calendar"
-		title={canQuickSchedule ? quickScheduleLabel : quickScheduleDisabledReason}
-		announce={false}
-		data-testid="composer-primary-delivery-action"
-	/>
+	{#if blocked}
+		<Tooltip.Root>
+			<Tooltip.Trigger>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						type="button"
+						size="sm"
+						class="h-11 min-w-0 flex-1 cursor-not-allowed gap-1.5 border-transparent bg-disabled px-3 text-disabled-foreground shadow-none hover:bg-disabled active:transform-none md:h-8 md:flex-none"
+						aria-disabled="true"
+						aria-describedby={blockedDescriptionId}
+						onclick={() => onBlocked?.()}
+						data-testid="composer-primary-delivery-action"
+					>
+						<ThemeIcon role="calendar" class="size-3.5" />
+						<span class="truncate">{quickScheduleLabel}</span>
+					</Button>
+				{/snippet}
+			</Tooltip.Trigger>
+			<Tooltip.Content class="max-w-xs">
+				<ul class="space-y-1 text-sm">
+					{#each blockedReasons as reason (reason)}<li>{reason}</li>{/each}
+				</ul>
+			</Tooltip.Content>
+		</Tooltip.Root>
+		<span id={blockedDescriptionId} class="sr-only">{blockedReasons.join(' ')}</span>
+	{:else}
+		<AsyncActionButton
+			type="button"
+			size="sm"
+			class="h-11 min-w-0 flex-1 gap-1.5 px-3 md:h-8 md:flex-none"
+			disabled={!canQuickSchedule}
+			state={busy || quickScheduleBusy ? 'pending' : 'idle'}
+			onclick={onQuickSchedule}
+			label={quickScheduleLabel}
+			icon="calendar"
+			title={canQuickSchedule
+				? shortcutHint
+					? `${quickScheduleLabel} (${shortcutHint})`
+					: quickScheduleLabel
+				: quickScheduleDisabledReason}
+			announce={false}
+			data-testid="composer-primary-delivery-action"
+		/>
+	{/if}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
 			{#snippet child({ props })}
@@ -86,21 +137,13 @@
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-56" align="end">
-			<DropdownMenu.Item
-				disabled={!canOpenSchedule}
-				title={canOpenSchedule ? undefined : scheduleDisabledReason}
-				onclick={onSchedule}
-			>
+			<DropdownMenu.Item disabled={!canOpenSchedule} onclick={onSchedule}>
 				<ThemeIcon role="calendar" class="size-4" />
-				{scheduleLabel}
+				{@render itemLabel(scheduleLabel, canOpenSchedule ? '' : scheduleDisabledReason)}
 			</DropdownMenu.Item>
-			<DropdownMenu.Item
-				disabled={!canPublish}
-				title={canPublish ? undefined : publishDisabledReason}
-				onclick={onPublish}
-			>
+			<DropdownMenu.Item disabled={!canPublish} onclick={onPublish}>
 				<ThemeIcon role="send" class="size-4" />
-				{publishLabel}
+				{@render itemLabel(publishLabel, canPublish ? '' : publishDisabledReason)}
 			</DropdownMenu.Item>
 			{#if onDelete}
 				<DropdownMenu.Separator />

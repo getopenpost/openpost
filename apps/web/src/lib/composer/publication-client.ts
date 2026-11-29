@@ -17,6 +17,7 @@ import {
 import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
 import {
 	ComposerClientError,
+	type ComposerClientErrorCategory,
 	type ComposerPublicationClient,
 	type PublicationDraft
 } from './session';
@@ -374,13 +375,19 @@ function parseCreationPreset(value: string): PublicationDraft['creation_preset']
 
 function clientError(problem: Problem | undefined, status: number): ComposerClientError {
 	const conflict = parseDraftConflict(problem);
-	if (conflict) {
-		return new ComposerClientError('conflict', conflict.detail, conflict.conflict.current_revision);
-	}
-	const message = problem?.detail || '';
-	if (status === 403) return new ComposerClientError('access_denied', message);
-	if (status === 404) return new ComposerClientError('not_found', message);
-	if (status === 409) return new ComposerClientError('invalid_state', message);
-	if (status === 422 || status === 400) return new ComposerClientError('invalid', message);
-	return new ComposerClientError('unavailable', message);
+	const message = conflict?.detail ?? (problem?.detail || '');
+	const error = conflict
+		? new ComposerClientError('conflict', message, conflict.conflict.current_revision)
+		: new ComposerClientError(clientErrorCategory(status), message);
+	if (status > 0) error.status = status;
+	if (message) error.detail = message;
+	return error;
+}
+
+function clientErrorCategory(status: number): ComposerClientErrorCategory {
+	if (status === 403) return 'access_denied';
+	if (status === 404) return 'not_found';
+	if (status === 409) return 'invalid_state';
+	if (status === 422 || status === 400) return 'invalid';
+	return 'unavailable';
 }

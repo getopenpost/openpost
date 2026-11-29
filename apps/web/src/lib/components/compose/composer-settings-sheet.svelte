@@ -59,7 +59,6 @@
 	>
 		<Sheet.Header class="border-b px-5 py-5 pe-16 text-start">
 			<Sheet.Title>{m.compose_post_settings()}</Sheet.Title>
-			<Sheet.Description>{m.compose_post_settings_body()}</Sheet.Description>
 		</Sheet.Header>
 		{#if onOpenVersionHistory || onCopyAsDraft}
 			<div class="grid gap-1 border-b p-3">

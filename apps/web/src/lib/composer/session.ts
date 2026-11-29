@@ -85,6 +85,10 @@ export class ComposerSessionError extends Error {
 }
 
 export class ComposerClientError extends Error {
+	/** HTTP status and problem detail of the API response, read by `toUserMessage`. */
+	status?: number;
+	detail?: string;
+
 	constructor(
 		readonly category: ComposerClientErrorCategory,
 		message: string,

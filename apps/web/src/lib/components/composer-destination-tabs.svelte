@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
+	import { Button } from '$lib/components/ui/button';
 	import { Tabs, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
+	import { ThemeIcon } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
 	import { getPlatformName } from '$lib/utils';
 	import type { SocialAccount } from '$lib/api/client';
@@ -11,29 +13,80 @@
 		activeAccountId: string | null;
 		onActivate: (accountId: string | null) => void;
 		accountLabel: (account: SocialAccount) => string;
-		issueCountFor: (account: SocialAccount) => number;
+		issuesFor: (account: SocialAccount) => string[];
 		isCustomFor: (account: SocialAccount) => boolean;
 	}
 
-	let { accounts, activeAccountId, onActivate, accountLabel, issueCountFor, isCustomFor }: Props =
+	let { accounts, activeAccountId, onActivate, accountLabel, issuesFor, isCustomFor }: Props =
 		$props();
 	// `bind:ref` must never start as `undefined`: the TabsList wrapper declares a
 	// `null` fallback for `ref`, and Svelte rejects binding `undefined` to a prop
 	// with a fallback (props_invalid_value), which unmounts this whole section.
 	let tabsElement: HTMLElement | null = $state(null);
+	let overflowStart = $state(false);
+	let overflowEnd = $state(false);
+	let rightToLeft = $state(false);
 
 	const activeTabIsCustom = $derived.by(() => {
 		const account = accounts.find((account) => account.id === activeAccountId);
 		return account ? isCustomFor(account) : false;
+	});
+	// Two accounts with the same handle are told apart by their network.
+	const tabLabels = $derived.by(() => {
+		const counts = new Map<string, number>();
+		for (const account of accounts) {
+			const label = accountLabel(account);
+			counts.set(label, (counts.get(label) ?? 0) + 1);
+		}
+		return new Map(
+			accounts.map((account) => {
+				const label = accountLabel(account);
+				return [
+					account.id,
+					(counts.get(label) ?? 0) > 1 ? `${label} · ${getPlatformName(account.platform)}` : label
+				];
+			})
+		);
+	});
+	const fadeMask = $derived.by(() => {
+		if (!overflowStart && !overflowEnd) return undefined;
+		const [left, right] = rightToLeft ? [overflowEnd, overflowStart] : [overflowStart, overflowEnd];
+		return `linear-gradient(to right, ${left ? 'transparent, black 2.5rem' : 'black'}, ${
+			right ? 'black calc(100% - 2.5rem), transparent' : 'black'
+		})`;
 	});
 
 	function activate(value: string) {
 		onActivate(value === 'all' ? null : value);
 	}
 
+	function measureOverflow() {
+		const tabs = tabsElement;
+		if (!tabs) return;
+		const scrolled = Math.abs(tabs.scrollLeft);
+		const maximum = tabs.scrollWidth - tabs.clientWidth;
+		rightToLeft = getComputedStyle(tabs).direction === 'rtl';
+		overflowStart = scrolled > 1;
+		overflowEnd = scrolled < maximum - 1;
+	}
+
+	function scrollTabs(direction: 'start' | 'end') {
+		const tabs = tabsElement;
+		if (!tabs) return;
+		const distance = tabs.clientWidth * 0.7 * (direction === 'end' ? 1 : -1);
+		tabs.scrollBy({ left: rightToLeft ? -distance : distance, behavior: 'smooth' });
+	}
+
+	function observeTabs(node: HTMLElement) {
+		const observer = new ResizeObserver(measureOverflow);
+		observer.observe(node);
+		return () => observer.disconnect();
+	}
+
 	$effect(() => {
 		const accountId = activeAccountId;
 		const custom = activeTabIsCustom;
+		void accounts.length;
 		if (!tabsElement) return;
 		void tick().then(() => {
 			if (activeAccountId !== accountId || activeTabIsCustom !== custom) return;
@@ -41,58 +94,108 @@
 			// bits-ui exposes the selected tab through `data-state`, not `data-active`.
 			const selected = tabs?.querySelector<HTMLElement>('[data-state="active"]');
 			if (!tabs || !selected) return;
+			// Keep the selected tab clear of the faded edges and their scroll buttons.
+			const edge = 40;
 			const tabBounds = selected.getBoundingClientRect();
 			const viewport = tabs.getBoundingClientRect();
-			if (tabBounds.left < viewport.left) tabs.scrollLeft += tabBounds.left - viewport.left;
-			else if (tabBounds.right > viewport.right)
-				tabs.scrollLeft += tabBounds.right - viewport.right;
+			if (tabBounds.left < viewport.left + edge)
+				tabs.scrollLeft += tabBounds.left - viewport.left - edge;
+			else if (tabBounds.right > viewport.right - edge)
+				tabs.scrollLeft += tabBounds.right - viewport.right + edge;
+			measureOverflow();
 		});
 	});
 </script>
 
-<Tabs value={activeAccountId ?? 'all'} onValueChange={activate} class="flex min-w-0 flex-1">
-	<TabsList
-		bind:ref={tabsElement}
-		class="destination-tabs-scrollbar w-full min-w-0 justify-start gap-1 overflow-x-auto"
-		aria-label={m.compose_destination_tabs()}
-	>
-		<TabsTrigger id="composer-destination-all" value="all" class="max-w-full shrink-0 grow-0 px-3">
-			{m.compose_all_channels()}
-		</TabsTrigger>
-		{#each accounts as account (account.id)}
-			{@const issueCount = issueCountFor(account)}
-			{@const custom = isCustomFor(account)}
+<div class="relative flex min-w-0 flex-1 items-center" {@attach observeTabs}>
+	{#if overflowStart}
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon-sm"
+			class="absolute start-0 z-10 hidden bg-background/90 text-muted-foreground md:inline-flex"
+			aria-label={m.compose_destination_tabs_previous()}
+			tabindex={-1}
+			onclick={() => scrollTabs('start')}
+		>
+			<ThemeIcon role="chevron-left" class="size-4 rtl:rotate-180" />
+		</Button>
+	{/if}
+	<Tabs value={activeAccountId ?? 'all'} onValueChange={activate} class="flex min-w-0 flex-1">
+		<TabsList
+			bind:ref={tabsElement}
+			class="destination-tabs-scrollbar w-full min-w-0 justify-start gap-1 overflow-x-auto"
+			style={fadeMask ? `mask-image:${fadeMask};-webkit-mask-image:${fadeMask}` : undefined}
+			onscroll={measureOverflow}
+			aria-label={m.compose_destination_tabs()}
+		>
 			<TabsTrigger
-				id="composer-destination-{account.id}"
-				value={account.id}
-				class="max-w-full shrink-0 grow-0 gap-1.5 px-3"
-				aria-label={custom
-					? `${accountLabel(account)}, ${getPlatformName(account.platform)}, ${m.compose_custom_state()}`
-					: `${accountLabel(account)}, ${getPlatformName(account.platform)}`}
+				id="composer-destination-all"
+				value="all"
+				class="max-w-full shrink-0 grow-0 px-3"
 			>
-				<SocialAccountIdentity
-					class="max-w-52"
-					name={accountLabel(account)}
-					platform={account.platform}
-					avatarUrl={account.account_avatar_url}
-					size="sm"
-					compactOnMobile
-					showPlatform={false}
-				/>
-				{#if custom}
-					<span
-						class="size-1.5 shrink-0 rounded-full bg-primary"
-						aria-hidden="true"
-						title={m.compose_custom_state()}
-						data-testid="composer-destination-custom"
-					></span>
-				{/if}
-				{#if issueCount > 0}
-					<span class="rounded-full bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive"
-						>{issueCount}</span
-					>
-				{/if}
+				{m.compose_all_channels()}
 			</TabsTrigger>
-		{/each}
-	</TabsList>
-</Tabs>
+			{#each accounts as account (account.id)}
+				{@const issues = issuesFor(account)}
+				{@const custom = isCustomFor(account)}
+				{@const label = tabLabels.get(account.id) ?? accountLabel(account)}
+				<TabsTrigger
+					id="composer-destination-{account.id}"
+					value={account.id}
+					class="max-w-full shrink-0 grow-0 gap-1.5 px-3"
+					title={issues.length > 0 ? issues.join('\n') : undefined}
+					aria-label={[
+						label,
+						getPlatformName(account.platform),
+						custom ? m.compose_custom_state() : '',
+						issues.length === 1
+							? m.compose_destination_issue_count_one()
+							: issues.length > 1
+								? m.compose_destination_issue_count_other({ count: issues.length })
+								: ''
+					]
+						.filter(Boolean)
+						.join(', ')}
+				>
+					<SocialAccountIdentity
+						class="max-w-52"
+						name={label}
+						platform={account.platform}
+						avatarUrl={account.account_avatar_url}
+						size="sm"
+						compactOnMobile
+						showPlatform={false}
+					/>
+					{#if custom}
+						<span
+							class="size-1.5 shrink-0 rounded-full bg-primary"
+							aria-hidden="true"
+							title={m.compose_custom_state()}
+							data-testid="composer-destination-custom"
+						></span>
+					{/if}
+					{#if issues.length > 0}
+						<span
+							class="rounded-full bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive"
+							aria-hidden="true">{issues.length}</span
+						>
+					{/if}
+				</TabsTrigger>
+			{/each}
+		</TabsList>
+	</Tabs>
+	{#if overflowEnd}
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon-sm"
+			class="absolute end-0 z-10 hidden bg-background/90 text-muted-foreground md:inline-flex"
+			aria-label={m.compose_destination_tabs_next()}
+			tabindex={-1}
+			onclick={() => scrollTabs('end')}
+		>
+			<ThemeIcon role="chevron-right" class="size-4 rtl:rotate-180" />
+		</Button>
+	{/if}
+</div>

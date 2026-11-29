@@ -7,6 +7,7 @@
 	import { onDestroy } from 'svelte';
 	import { canEncodeVideo, type VideoCodec } from 'mediabunny';
 	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -356,6 +357,21 @@
 		}
 	}
 
+	function outcomeHint(id: ExportOutcomeId): string {
+		switch (id) {
+			case 'source':
+				return m.video_editor_export_outcome_source_hint();
+			case 'best':
+				return m.video_editor_export_outcome_best_hint();
+			case 'recommended':
+				return m.video_editor_export_outcome_recommended_hint();
+			case 'small':
+				return m.video_editor_export_outcome_small_hint();
+			case 'vertical':
+				return m.video_editor_export_outcome_vertical_hint();
+		}
+	}
+
 	function update(patch: Partial<ExportPresetSelection>): void {
 		manual = { ...videoSettings, ...patch };
 	}
@@ -391,28 +407,23 @@
 		submitError = '';
 	}
 
-	const resolutionOptions = $derived([
-		{
-			value: 'source',
-			label: m.video_editor_export_resolution_source({
-				size: `${canvas.width} × ${canvas.height}`
-			})
-		},
-		...(canvas.height > canvas.width
-			? [
-					{ value: '1080x1920', label: '1080 × 1920' },
-					{ value: '720x1280', label: '720 × 1280' }
-				]
-			: [
-					{ value: '1920x1080', label: '1920 × 1080' },
-					{ value: '1280x720', label: '1280 × 720' },
-					{ value: '854x480', label: '854 × 480' }
-				]),
-		...(resolution !== 'source' &&
-		!['1080x1920', '720x1280', '1920x1080', '1280x720', '854x480'].includes(resolution)
-			? [{ value: resolution, label: resolution.replace('x', ' × ') }]
-			: [])
-	]);
+	// The sequence size comes first; a preset of the same size would only repeat it.
+	const resolutionOptions = $derived.by(() => {
+		const sequenceSize = `${canvas.width}x${canvas.height}`;
+		const presets = (
+			canvas.height > canvas.width
+				? ['1080x1920', '720x1280']
+				: ['1920x1080', '1280x720', '854x480']
+		).filter((value) => value !== sequenceSize || resolution === value);
+		return [
+			{ value: 'source', label: `${canvas.width} × ${canvas.height}` },
+			...presets.map((value) => ({ value, label: value.replace('x', ' × ') })),
+			...(resolution !== 'source' &&
+			!['1080x1920', '720x1280', '1920x1080', '1280x720', '854x480'].includes(resolution)
+				? [{ value: resolution, label: resolution.replace('x', ' × ') }]
+				: [])
+		];
+	});
 
 	function sequenceProjects(): ExportableSequence[] {
 		if (!project) return [];
@@ -693,22 +704,27 @@
 								aria-labelledby="export-outcome-label"
 							>
 								{#each outcomes as outcome (outcome)}
-									<button
-										type="button"
-										role="radio"
-										aria-checked={activeOutcome === outcome}
-										data-export-outcome={outcome}
-										class={[
-											'min-h-10 rounded-lg border px-2.5 py-2 text-start text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
-											outcome === 'source' && 'col-span-2',
-											activeOutcome === outcome
-												? 'border-[var(--video-editor-focus-border)] bg-[var(--video-editor-accent-faint)]'
-												: 'border-[var(--video-editor-border)] hover:bg-[var(--video-editor-control-hover)]'
-										]}
-										onclick={() => chooseOutcome(outcome)}
-									>
-										{outcomeLabel(outcome)}
-									</button>
+									<Tip label={outcomeHint(outcome)} side="top">
+										{#snippet trigger(props)}
+											<button
+												{...props}
+												type="button"
+												role="radio"
+												aria-checked={activeOutcome === outcome}
+												data-export-outcome={outcome}
+												class={[
+													'min-h-10 rounded-lg border px-2.5 py-2 text-start text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
+													outcome === 'source' && 'col-span-2',
+													activeOutcome === outcome
+														? 'border-[var(--video-editor-focus-border)] bg-[var(--video-editor-accent-faint)]'
+														: 'border-[var(--video-editor-border)] hover:bg-[var(--video-editor-control-hover)]'
+												]}
+												onclick={() => chooseOutcome(outcome)}
+											>
+												{outcomeLabel(outcome)}
+											</button>
+										{/snippet}
+									</Tip>
 								{/each}
 							</div>
 						</section>

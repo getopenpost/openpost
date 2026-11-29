@@ -9445,7 +9445,6 @@
 	"video_editor_export_reason_source_mismatch": "{name} proviene da una sorgente con impostazioni video diverse.",
 	"video_editor_export_reason_transition": "La transizione su {name} richiede un rendering completo.",
 	"video_editor_export_reason_video_codec": "La sorgente è {codec}.",
-	"video_editor_export_resolution_source": "Dimensioni della sequenza ({size})",
 	"video_editor_export_seconds": "{value} s",
 	"video_editor_export_type": "Tipo di esportazione",
 	"video_editor_export_type_audio": "Audio",

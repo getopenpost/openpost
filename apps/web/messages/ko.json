@@ -9368,7 +9368,6 @@
 	"video_editor_export_reason_source_mismatch": "{name}은(는) 비디오 설정이 다른 원본에서 왔습니다.",
 	"video_editor_export_reason_transition": "{name}의 전환 효과는 전체 렌더링이 필요합니다.",
 	"video_editor_export_reason_video_codec": "원본은 {codec}입니다.",
-	"video_editor_export_resolution_source": "시퀀스 크기 ({size})",
 	"video_editor_export_seconds": "{value}초",
 	"video_editor_export_type": "내보내기 유형",
 	"video_editor_export_type_audio": "오디오",

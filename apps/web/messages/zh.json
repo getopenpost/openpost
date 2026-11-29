@@ -9368,7 +9368,6 @@
 	"video_editor_export_reason_source_mismatch": "{name} 来自视频设置不同的源。",
 	"video_editor_export_reason_transition": "{name} 上的转场需要完整渲染。",
 	"video_editor_export_reason_video_codec": "源素材为 {codec}。",
-	"video_editor_export_resolution_source": "序列尺寸（{size}）",
 	"video_editor_export_seconds": "{value} 秒",
 	"video_editor_export_type": "导出类型",
 	"video_editor_export_type_audio": "音频",

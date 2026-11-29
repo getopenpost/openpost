@@ -9368,7 +9368,6 @@
 	"video_editor_export_reason_source_mismatch": "{name} farklı video ayarlarına sahip bir kaynaktan geliyor.",
 	"video_editor_export_reason_transition": "{name} üzerindeki geçiş tam işleme gerektiriyor.",
 	"video_editor_export_reason_video_codec": "Kaynak {codec}.",
-	"video_editor_export_resolution_source": "Sekans boyutu ({size})",
 	"video_editor_export_seconds": "{value} sn",
 	"video_editor_export_type": "Dışa aktarma türü",
 	"video_editor_export_type_audio": "Ses",

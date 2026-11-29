@@ -74,11 +74,12 @@
 		if (workspaceId) void goto(shell.composerMediaHref(workspaceId, mediaId));
 	}
 
+	// The person asked for a post: the way there stays until they take it or dismiss it.
 	function announcePosted(name: string, mediaId: string): void {
 		showToast(m.video_editor_export_posted({ name }), 'success', {
 			actionLabel: m.video_editor_open_composer(),
 			onAction: () => openComposer(mediaId),
-			duration: 10_000
+			duration: Number.POSITIVE_INFINITY
 		});
 	}
 

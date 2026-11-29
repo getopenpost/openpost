@@ -9368,7 +9368,6 @@
 	"video_editor_export_reason_source_mismatch": "{name} vem de uma origem com outras definições de vídeo.",
 	"video_editor_export_reason_transition": "A transição em {name} exige uma renderização completa.",
 	"video_editor_export_reason_video_codec": "A origem é {codec}.",
-	"video_editor_export_resolution_source": "Tamanho da sequência ({size})",
 	"video_editor_export_seconds": "{value} s",
 	"video_editor_export_type": "Tipo de exportação",
 	"video_editor_export_type_audio": "Áudio",

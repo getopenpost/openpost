@@ -111,6 +111,19 @@
 	const canCorrect = $derived(
 		selected.length > 0 && selected.every((word) => word.mediaId === selected[0]?.mediaId)
 	);
+	/** A clicked word with no range selected is the caret: Backspace and Delete remove it. */
+	const deleteTargets = $derived(
+		selected.length > 0 ? selected : focus >= 0 && words[focus] ? [words[focus]!] : []
+	);
+	/** One tab stop into the script: the caret, else the word at the playhead. */
+	const rovingIndex = $derived(focus >= 0 ? focus : Math.max(0, activeIndex));
+	const canDelete = $derived(
+		deleteTargets.length > 0 &&
+			deleteTargets.every((word) => {
+				const source = timelineStore.itemById.get(word.sourceItemId);
+				return source && !lockedTracks.has(source.trackId);
+			})
+	);
 	const canCut = $derived(
 		selected.length > 0 &&
 			selected.every((word) => {
@@ -394,7 +407,11 @@
 		lastPress = { index, time: event.timeStamp };
 		selectWord(index, event.shiftKey);
 		if (doublePress) selecting = true;
-		panel.focus({ preventScroll: true });
+		// Focus the pressed word, the script's one tab stop, so arrows continue from it.
+		event.preventDefault();
+		(panel.querySelector<HTMLElement>(`[data-transcript-word="${index}"]`) ?? panel).focus({
+			preventScroll: true
+		});
 		dragging = true;
 		let pointer = { x: event.clientX, y: event.clientY };
 		const extendSelection = () => {
@@ -461,8 +478,8 @@
 		event.preventDefault();
 	}
 	async function deleteWords(): Promise<void> {
-		if (!canCut) return;
-		const wordIds = selected.map((word) => word.id);
+		if (!canDelete) return;
+		const wordIds = deleteTargets.map((word) => word.id);
 		const result = await editorCommands.invoke('speech.removeWords', { wordIds });
 		if (!result.ok) return;
 		clearSelection();
@@ -542,6 +559,14 @@
 		const index = Math.max(0, Math.min(words.length - 1, focus + direction));
 		selectWord(index, extend);
 		scrollToWord(index);
+		// Keyboard focus follows the caret so the script stays one tab stop.
+		if (document.activeElement?.closest('[data-transcript-word]')) {
+			requestAnimationFrame(() =>
+				panel
+					.querySelector<HTMLElement>(`[data-transcript-word="${index}"]`)
+					?.focus({ preventScroll: true })
+			);
+		}
 	}
 	/** Typing a character over a selection starts correcting it with that character. */
 	function typeOver(event: KeyboardEvent) {
@@ -722,6 +747,7 @@
 							type="button"
 							class="transcript-word"
 							data-transcript-word={index}
+							tabindex={index === rovingIndex ? 0 : -1}
 							data-selected={index >= selectionStart &&
 								index <= selectionEnd &&
 								selectionStart >= 0}

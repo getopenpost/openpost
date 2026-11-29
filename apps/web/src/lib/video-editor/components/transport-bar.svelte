@@ -10,6 +10,8 @@
 	import { createImageDesignFromFrame } from '../preview/frame-image-editor';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
+	import { Tip } from '$lib/components/ui/tooltip';
+	import { parseTimecodeInput } from '../timeline/utils/parse-timecode';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import * as Popover from '$lib/components/ui/popover';
 	import { Slider } from '$lib/components/ui/slider';
@@ -91,6 +93,35 @@
 		formatTimelinePreviewTimecode($timelinePreviewScrub.frame ?? playhead.frame, fps)
 	);
 	const durationTimecode = $derived(formatTimelinePreviewTimecode(totalFrames, fps));
+
+	let timeDraft = $state<string | null>(null);
+	let timeInvalid = $state(false);
+	let timeInput = $state<HTMLInputElement | null>(null);
+
+	function startTimeEdit(): void {
+		editorSession.pausePlayback();
+		timeInvalid = false;
+		timeDraft = timecode;
+		requestAnimationFrame(() => timeInput?.select());
+	}
+
+	function timeKeydown(event: KeyboardEvent): void {
+		event.stopPropagation();
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			timeDraft = null;
+			return;
+		}
+		if (event.key !== 'Enter') return;
+		event.preventDefault();
+		const frame = parseTimecodeInput(timeDraft ?? '', fps, timelineStore.currentFrame);
+		if (frame === null) {
+			timeInvalid = true;
+			return;
+		}
+		setCurrentFrame(Math.min(frame, Math.max(0, totalFrames)));
+		timeDraft = null;
+	}
 
 	function previewElement(): HTMLElement | null {
 		return document.querySelector<HTMLElement>('[data-video-preview]');
@@ -302,15 +333,37 @@
 		</div>
 	</div>
 
-	<span
-		role="img"
-		class="voiceover-secondary shrink-0 font-mono text-xs whitespace-nowrap tabular-nums"
-		aria-label={`${timecode} / ${durationTimecode}`}
-	>
+	<span class="voiceover-secondary shrink-0 font-mono text-xs whitespace-nowrap tabular-nums">
 		{#if $timelinePreviewScrub.frame !== null}<span class="me-1 text-muted-foreground"
 				>{m.video_editor_skim_time()}</span
 			>{/if}
-		{timecode}
+		{#if timeDraft !== null}
+			<input
+				bind:this={timeInput}
+				class="w-[11ch] rounded border border-[var(--video-editor-focus-border)] bg-transparent px-1 font-mono text-xs tabular-nums focus:outline-none"
+				aria-label={m.video_editor_go_to_time()}
+				aria-invalid={timeInvalid}
+				spellcheck="false"
+				autocomplete="off"
+				bind:value={timeDraft}
+				oninput={() => (timeInvalid = false)}
+				onkeydown={timeKeydown}
+				onblur={() => (timeDraft = null)}
+			/>
+		{:else}
+			<Tip label={m.video_editor_go_to_time()}>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="rounded px-1 hover:bg-[var(--video-editor-control)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+						aria-label={`${m.video_editor_go_to_time()}, ${timecode} / ${durationTimecode}`}
+						data-transport-timecode
+						onclick={startTimeEdit}>{timecode}</button
+					>
+				{/snippet}
+			</Tip>
+		{/if}
 		<span class="text-muted-foreground max-[479px]:hidden">/ {durationTimecode}</span>
 	</span>
 

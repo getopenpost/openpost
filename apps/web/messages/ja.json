@@ -9368,7 +9368,6 @@
 	"video_editor_export_reason_source_mismatch": "{name} は動画設定の異なるソースから来ています。",
 	"video_editor_export_reason_transition": "{name} のトランジションにはフルレンダリングが必要です。",
 	"video_editor_export_reason_video_codec": "ソースは {codec} です。",
-	"video_editor_export_resolution_source": "シーケンスのサイズ ({size})",
 	"video_editor_export_seconds": "{value} 秒",
 	"video_editor_export_type": "書き出しの種類",
 	"video_editor_export_type_audio": "音声",

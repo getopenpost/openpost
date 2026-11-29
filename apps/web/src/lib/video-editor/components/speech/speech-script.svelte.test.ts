@@ -167,6 +167,19 @@ it('deletes a Shift-click selection with Delete and restores it with undo', asyn
 	await expect.element(screen.getByRole('button', { name: 'world', exact: true })).toBeVisible();
 });
 
+it('removes the clicked word with Backspace and keeps the script one tab stop', async () => {
+	speech();
+	const screen = await render(SpeechScript, { onedit: vi.fn() });
+	const words = screen.container.querySelectorAll('[data-transcript-word]');
+	expect([...words].filter((word) => word.getAttribute('tabindex') === '0')).toHaveLength(1);
+	await screen.getByRole('button', { name: 'world', exact: true }).click();
+	await expect.element(screen.getByRole('button', { name: 'world', exact: true })).toHaveFocus();
+	await userEvent.keyboard('{ArrowRight}');
+	await expect.element(screen.getByRole('button', { name: 'again', exact: true })).toHaveFocus();
+	await userEvent.keyboard('{ArrowLeft}{Backspace}');
+	await expect.poll(videoFrames).toBeLessThan(180);
+});
+
 it('cuts the displayed source instance and leaves a later duplicate intact', async () => {
 	speech();
 	const original = timelineStore.itemById.get('speech')!;

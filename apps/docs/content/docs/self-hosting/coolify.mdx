@@ -35,9 +35,12 @@ OPENPOST_PUBLIC_URL=https://post.example.com
 OPENPOST_MEDIA_URL=https://post.example.com/media
 OPENPOST_JWT_SECRET=YOUR_GENERATED_JWT_SECRET
 OPENPOST_ENCRYPTION_KEY=YOUR_GENERATED_ENCRYPTION_KEY
+OPENPOST_TRUSTED_PROXY_CIDRS=YOUR_PROXY_ADDRESS/32
 ```
 
 Replace `post.example.com` with your domain. `OPENPOST_DISABLE_REGISTRATIONS` is optional and defaults to `false`. See [public addresses](/self-hosting/configuration#public-addresses).
+
+Set `OPENPOST_TRUSTED_PROXY_CIDRS` to the address of Coolify's proxy, the `coolify-proxy` container, on the `coolify` network. `docker network inspect coolify` shows it. Without it OpenPost sees plain `http` and rejects browser writes. See [trust the proxy](/self-hosting/reverse-proxy#trust-the-proxy).
 
   </Step>
   <Step title="Set the service domain.">
@@ -68,7 +71,7 @@ Replace `post.example.com` with your domain. `OPENPOST_DISABLE_REGISTRATIONS` is
 <details>
 <summary>Sign-in is rejected behind Coolify's proxy</summary>
 
-OpenPost ignores forwarded schemes until it trusts the proxy that sends them, so a browser write can fail with `cross-site session request rejected`. The supplied file does not pass `OPENPOST_TRUSTED_PROXY_CIDRS` through. Add `OPENPOST_TRUSTED_PROXY_CIDRS: ${OPENPOST_TRUSTED_PROXY_CIDRS}` to the service's `environment` block in your fork, then set the variable to the address the proxy connects from. See [trust the proxy](/self-hosting/reverse-proxy#trust-the-proxy).
+OpenPost ignores forwarded schemes until it trusts the proxy that sends them, so a browser write can fail with `cross-site session request rejected`. Check that `OPENPOST_TRUSTED_PROXY_CIDRS` contains the address Coolify's proxy connects from, then redeploy. The proxy container's address can change when it is recreated; trust the whole network only when it holds nothing but the proxy and OpenPost. See [trust the proxy](/self-hosting/reverse-proxy#trust-the-proxy).
 
 </details>
 

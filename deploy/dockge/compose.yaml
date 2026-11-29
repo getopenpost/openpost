@@ -20,6 +20,9 @@ services:
       OPENPOST_JWT_SECRET: ${OPENPOST_JWT_SECRET}
       OPENPOST_ENCRYPTION_KEY: ${OPENPOST_ENCRYPTION_KEY}
       OPENPOST_DISABLE_REGISTRATIONS: ${OPENPOST_DISABLE_REGISTRATIONS:-false}
+      # Addresses the reverse proxy connects from, comma-separated. Empty trusts
+      # no forwarded headers. See the reverse proxy guide.
+      OPENPOST_TRUSTED_PROXY_CIDRS: ${OPENPOST_TRUSTED_PROXY_CIDRS:-}
     # Process liveness only. Gate traffic and rollouts on /api/v1/ready.
     healthcheck:
       test:

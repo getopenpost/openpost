@@ -6,7 +6,7 @@ test("page options provide working document and assistant links", async ({ page 
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const [route, title] of [
     ["/docs/mcp/coding-assistants", "Coding assistants"],
-    ["/docs/video-editor/quick-cut-and-recorder", "Quick trim and Recorder"],
+    ["/docs/video-editor/quick-trim", "Trim with Quick trim"],
   ]) {
     await page.goto(route);
     const trigger = page.getByRole("button", { name: "Open page options" });
@@ -56,7 +56,7 @@ for (const width of [320]) {
     );
     await active.focus();
     await page.keyboard.press("Shift+Tab");
-    await expect(navigation.getByRole("link", { name: "Image Editor" })).toBeFocused();
+    await expect(navigation.getByRole("link", { name: "Developers" })).toBeFocused();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
@@ -67,13 +67,13 @@ test("search filters keep guides, automation, and API reference separate", async
   await expect(page.locator(".docs-search-filters").getByRole("button")).toHaveText([
     "All docs",
     "Guides",
-    "Self-hosting",
-    "AI assistants",
-    "Workflows",
-    "Automate",
     "Video Editor",
     "Image Editor",
+    "Automations",
+    "AI assistants",
+    "Developers",
     "API reference",
+    "Self-hosting",
   ]);
   await page.getByRole("combobox", { name: "Search" }).fill("publication");
   await page.getByRole("button", { name: "All docs", exact: true }).focus();
@@ -85,13 +85,26 @@ test("search filters keep guides, automation, and API reference separate", async
     "true",
   );
   await expect(page.getByRole("option", { name: /^Docs Guides/ }).first()).toBeVisible();
-  await expect(page.getByRole("option", { name: /^Docs Automate/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Automate", exact: true }).click();
-  await expect(page.getByRole("option", { name: /^Docs Automate/ }).first()).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Docs Developers/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Developers", exact: true }).click();
+  await expect(page.getByRole("option", { name: /^Docs Developers/ }).first()).toBeVisible();
   await expect(page.getByRole("option", { name: /^Docs Guides/ })).toHaveCount(0);
   await page.getByRole("button", { name: "API reference", exact: true }).click();
   await expect(page.getByRole("option", { name: /^Docs API reference/ }).first()).toBeVisible();
-  await expect(page.getByRole("option", { name: /^Docs Automate/ })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: /^Docs Developers/ })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Search" }).fill("xyzzyq");
+  await expect(page.getByText("No results for “xyzzyq”.")).toBeVisible();
+  await page.getByRole("dialog").getByRole("link", { name: "Publish your first post" }).click();
+  await expect(page).toHaveURL(/\/docs\/guides\/quickstart$/);
+  await expect(page.getByRole("combobox", { name: "Search" })).not.toBeVisible();
+});
+
+test("search ranks guides above assistant and API pages", async ({ page }) => {
+  await page.goto("/docs/");
+  await page.getByRole("button", { name: /Search documentation/ }).click();
+  await expect(page.getByRole("option", { name: "Publish your first post" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Search" }).fill("captions");
+  await expect(page.getByRole("option").first()).toContainText("Video Editor");
   await page.getByRole("button", { name: /Close/i }).click();
   await expect(page.getByRole("combobox", { name: "Search" })).not.toBeVisible();
 });
@@ -154,7 +167,7 @@ const sectionGuides = [
   ["/mcp/mcp-guide/media", "Upload media"],
   ["/mcp/mcp-guide/use-cases", "Tasks and troubleshooting"],
   ["/mcp/skills", "Install and use the OpenPost skill"],
-  ["/automate", "Automate"],
+  ["/automate", "Developers"],
   ["/automate/sdk", "TypeScript SDK"],
   ["/automate/sdk/publications", "Create and publish posts with the SDK"],
   ["/automate/sdk/reliability", "Handle SDK jobs, conflicts, and errors"],
@@ -180,10 +193,12 @@ const sectionGuides = [
   ["/video-editor", "Video Editor"],
   ["/video-editor/start", "Start a project"],
   ["/video-editor/timeline", "Edit on the timeline"],
-  ["/video-editor/color-motion-and-effects", "Color, motion, and effects"],
-  ["/video-editor/transcript-and-audio", "Transcript, captions, and audio"],
+  ["/video-editor/color", "Color"],
+  ["/video-editor/speech", "Speech and captions"],
   ["/video-editor/export-and-publish", "Export and publish"],
-  ["/video-editor/quick-cut-and-recorder", "Quick trim and Recorder"],
+  ["/video-editor/quick-trim", "Trim with Quick trim"],
+  ["/video-editor/recorder", "Record your screen and camera"],
+  ["/guides", "Guides"],
   ["/video-editor/browser-and-recovery", "Browser support and recovery"],
 ] as const;
 
@@ -253,6 +268,21 @@ test("mobile sidebar closes with Escape and restores its trigger", async ({ page
   await page.keyboard.press("Escape");
   await expect(sidebar).not.toBeVisible();
   await expect(trigger).toBeFocused();
+});
+
+test("mobile drawer switches documentation sections", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/docs/video-editor/timeline");
+  await page
+    .locator("#nd-subnav")
+    .getByRole("button", { name: "Open Sidebar", exact: true })
+    .click();
+  const sidebar = page.locator("#nd-sidebar-mobile");
+  await sidebar.getByRole("button", { name: /Video Editor/ }).click();
+  await page.getByRole("link", { name: "Image Editor" }).last().click();
+  await expect(page).toHaveURL(/\/docs\/image-editor$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Image Editor" })).toBeVisible();
 });
 
 // One phone-width sweep across representative pages replaces per-section

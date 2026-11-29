@@ -230,9 +230,6 @@
 						>
 					{/each}
 				</div>
-				{#if format === 'xlsx'}
-
-				{/if}
 			</div>
 
 			<div class="grid gap-4 sm:grid-cols-2">

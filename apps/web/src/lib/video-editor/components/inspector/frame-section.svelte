@@ -21,6 +21,7 @@
 		resolveInActiveSequence,
 		sharedNumber
 	} from '$lib/video-editor/inspector/resolved-at-playhead';
+	import { blurredBackdropOf, reframeItems } from '$lib/video-editor/timeline/actions/reframe';
 	import { setAnimatedProperties } from '$lib/video-editor/timeline/actions/keyframes';
 	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
 	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
@@ -80,7 +81,7 @@
 		return { width: Math.round(size.width * scale), height: Math.round(size.height * scale) };
 	}
 
-	const fitMode = $derived.by<'fit' | 'fill' | null>(() => {
+	const fitMode = $derived.by<'fit' | 'fill' | 'fit-blur' | null>(() => {
 		if (!fitsMedia) return null;
 		for (const mode of ['fit', 'fill'] as const) {
 			if (
@@ -94,7 +95,7 @@
 					);
 				})
 			)
-				return mode;
+				return mode === 'fit' && items.every((item) => blurredBackdropOf(item)) ? 'fit-blur' : mode;
 		}
 		return null;
 	});
@@ -139,7 +140,19 @@
 		if (changed) onedit();
 	}
 
-	function setFit(mode: 'fit' | 'fill'): void {
+	function setFit(mode: 'fit' | 'fill' | 'fit-blur'): void {
+		if (mode === 'fit-blur') {
+			if (locked) return;
+			if (
+				reframeItems(
+					'fit-blur',
+					items.map((item) => item.id)
+				) > 0
+			) {
+				onedit();
+			}
+			return;
+		}
 		apply('FIT_CLIPS', (item) => ({ x: 0, y: 0, ...fittedBox(item, mode) }));
 	}
 
@@ -170,11 +183,13 @@
 	const summary = $derived(
 		fitMode === 'fit'
 			? m.video_editor_frame_fit()
-			: fitMode === 'fill'
-				? m.video_editor_frame_fill()
-				: width !== null && height !== null
-					? `${Math.round(width)} × ${Math.round(height)}`
-					: m.video_editor_property_mixed()
+			: fitMode === 'fit-blur'
+				? m.video_editor_frame_fit_blur()
+				: fitMode === 'fill'
+					? m.video_editor_frame_fill()
+					: width !== null && height !== null
+						? `${Math.round(width)} × ${Math.round(height)}`
+						: m.video_editor_property_mixed()
 	);
 </script>
 
@@ -213,7 +228,8 @@
 				disabled={locked}
 				options={[
 					{ value: 'fit', label: m.video_editor_frame_fit() },
-					{ value: 'fill', label: m.video_editor_frame_fill() }
+					{ value: 'fill', label: m.video_editor_frame_fill() },
+					{ value: 'fit-blur', label: m.video_editor_frame_fit_blur() }
 				]}
 				onchange={setFit}
 			/>

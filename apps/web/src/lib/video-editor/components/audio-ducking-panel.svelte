@@ -117,6 +117,8 @@
 		: enabled
 			? `${duckDb ?? m.video_editor_property_mixed()} dB`
 			: undefined}
+	canExpand={enabled !== false}
+	onexpandblocked={() => setEnabled(true)}
 	{defaultOpen}
 >
 	{#snippet actions()}
@@ -142,6 +144,7 @@
 			/>
 			<NumberControl
 				label={m.video_editor_duck_attack()}
+				tooltip={m.video_editor_duck_attack_hint()}
 				disabled={locked}
 				value={attack}
 				defaultValue={DUCKING_DEFAULT_ATTACK_SEC}
@@ -153,6 +156,7 @@
 			/>
 			<NumberControl
 				label={m.video_editor_duck_release()}
+				tooltip={m.video_editor_duck_release_hint()}
 				disabled={locked}
 				value={release}
 				defaultValue={DUCKING_DEFAULT_RELEASE_SEC}

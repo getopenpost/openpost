@@ -188,3 +188,155 @@ it('moves an unselected video from near its top corner without creating a fade',
 	expect(timelineStore.items[0]!.from).toBeGreaterThan(0);
 	expect(timelineStore.items[0]!.fadeIn ?? 0).toBe(0);
 });
+
+it('keeps overlay trims off ripple by default and limits opt-in ripple trims to the trimmed track', async () => {
+	timelineStore._setTracks([
+		{
+			id: 'v2',
+			name: 'V2',
+			kind: 'video',
+			height: 64,
+			locked: false,
+			visible: true,
+			muted: false,
+			solo: false,
+			order: 0
+		},
+		{
+			id: 'v1',
+			name: 'V1',
+			kind: 'video',
+			height: 64,
+			locked: false,
+			visible: true,
+			muted: false,
+			solo: false,
+			order: 1
+		}
+	]);
+	timelineStore._setItems([
+		{
+			id: 'talk',
+			label: 'talk',
+			type: 'text',
+			text: 'talk',
+			color: '#ffffff',
+			trackId: 'v1',
+			from: 0,
+			durationInFrames: 300
+		},
+		{
+			id: 'broll',
+			label: 'broll',
+			type: 'text',
+			text: 'broll',
+			color: '#ffffff',
+			trackId: 'v2',
+			from: 30,
+			durationInFrames: 120
+		},
+		{
+			id: 'after',
+			label: 'after',
+			type: 'text',
+			text: 'after',
+			color: '#ffffff',
+			trackId: 'v2',
+			from: 180,
+			durationInFrames: 60
+		}
+	]);
+	const screen = await render(Fixture, { onedit: vi.fn() });
+	const broll = screen.getByRole('button', { name: /^broll\./ }).element();
+	const rect = broll.getBoundingClientRect();
+	const edgeX = rect.right - 2;
+	const lowerY = rect.bottom - 8;
+
+	// Default mode: hovering the lower half of the out edge must still be a normal trim, not ripple.
+	broll.dispatchEvent(
+		new PointerEvent('pointermove', { bubbles: true, clientX: edgeX, clientY: lowerY })
+	);
+	await expect
+		.poll(() => document.querySelector('[data-smart-trim]')?.getAttribute('data-smart-trim'))
+		.toBe('trim-end');
+	broll.dispatchEvent(
+		new PointerEvent('pointerdown', {
+			pointerId: 11,
+			button: 0,
+			bubbles: true,
+			cancelable: true,
+			clientX: edgeX,
+			clientY: lowerY
+		})
+	);
+	window.dispatchEvent(
+		new PointerEvent('pointermove', {
+			pointerId: 11,
+			button: 0,
+			bubbles: true,
+			cancelable: true,
+			clientX: edgeX - 30,
+			clientY: lowerY
+		})
+	);
+	await new Promise(requestAnimationFrame);
+	window.dispatchEvent(
+		new PointerEvent('pointerup', {
+			pointerId: 11,
+			button: 0,
+			bubbles: true,
+			cancelable: true,
+			clientX: edgeX - 30,
+			clientY: lowerY
+		})
+	);
+	const afterNormal = timelineStore.itemById.get('broll')!;
+	expect(afterNormal.durationInFrames).toBeLessThan(120);
+	expect(timelineStore.itemById.get('after')!.from).toBe(180);
+	expect(timelineStore.itemById.get('talk')!.durationInFrames).toBe(300);
+
+	// Opt-in ripple mode: trimming V2 shifts downstream clips on V2 only and never cuts V1.
+	timelineStore._setRippleTrimEnabled(true);
+	const rect2 = broll.getBoundingClientRect();
+	const edgeX2 = rect2.right - 2;
+	broll.dispatchEvent(
+		new PointerEvent('pointermove', { bubbles: true, clientX: edgeX2, clientY: lowerY })
+	);
+	await expect
+		.poll(() => document.querySelector('[data-smart-trim]')?.getAttribute('data-smart-trim'))
+		.toBe('ripple-end');
+	broll.dispatchEvent(
+		new PointerEvent('pointerdown', {
+			pointerId: 12,
+			button: 0,
+			bubbles: true,
+			cancelable: true,
+			clientX: edgeX2,
+			clientY: lowerY
+		})
+	);
+	window.dispatchEvent(
+		new PointerEvent('pointermove', {
+			pointerId: 12,
+			button: 0,
+			bubbles: true,
+			cancelable: true,
+			clientX: edgeX2 - 30,
+			clientY: lowerY
+		})
+	);
+	await new Promise(requestAnimationFrame);
+	window.dispatchEvent(
+		new PointerEvent('pointerup', {
+			pointerId: 12,
+			button: 0,
+			bubbles: true,
+			cancelable: true,
+			clientX: edgeX2 - 30,
+			clientY: lowerY
+		})
+	);
+	expect(timelineStore.itemById.get('after')!.from).toBeLessThan(180);
+	expect(timelineStore.itemById.get('talk')!.from).toBe(0);
+	expect(timelineStore.itemById.get('talk')!.durationInFrames).toBe(300);
+});

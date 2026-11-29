@@ -300,6 +300,9 @@
 	<ContextMenu.Item onclick={() => run('clips.reframe', { mode: 'fit', itemIds })}>
 		{m.video_editor_reframe_fit()}
 	</ContextMenu.Item>
+	<ContextMenu.Item onclick={() => run('clips.reframe', { mode: 'fit-blur', itemIds })}>
+		{m.video_editor_reframe_fit_blur()}
+	</ContextMenu.Item>
 {/snippet}
 
 {#if multiple}

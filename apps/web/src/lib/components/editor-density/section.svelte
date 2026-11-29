@@ -7,6 +7,7 @@
 	 * end (an enable switch, an overflow menu) and never toggle the section.
 	 */
 	import { untrack, type Snippet } from 'svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { cn } from '$lib/utils';
 	import { rememberSectionOpen, sectionOpen } from './section-state';
@@ -17,6 +18,8 @@
 		summary,
 		defaultOpen = true,
 		disabled = false,
+		canExpand = true,
+		onexpandblocked,
 		class: className = '',
 		actions,
 		children
@@ -28,6 +31,10 @@
 		summary?: string;
 		defaultOpen?: boolean;
 		disabled?: boolean;
+		/** Set false when the section has no body until its header switch is enabled. */
+		canExpand?: boolean;
+		/** Called when the user clicks the header while `canExpand` is false. */
+		onexpandblocked?: () => void;
 		class?: string;
 		actions?: Snippet;
 		children: Snippet;
@@ -35,10 +42,17 @@
 
 	// The remembered state seeds the section once; later toggles own it.
 	let open = $state(untrack(() => sectionOpen(id, defaultOpen)));
+	const effectiveOpen = $derived(canExpand && open);
 	const contentId = $derived(`editor-section-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`);
 
 	function toggle(): void {
 		if (disabled) return;
+		if (!canExpand) {
+			onexpandblocked?.();
+			open = true;
+			rememberSectionOpen(id, true);
+			return;
+		}
 		open = !open;
 		rememberSectionOpen(id, open);
 	}
@@ -47,7 +61,7 @@
 <section
 	class={cn('border-t border-[var(--video-editor-border)]', className)}
 	data-editor-section={id}
-	data-open={open}
+	data-open={effectiveOpen}
 >
 	<div
 		class="flex min-h-[var(--editor-25,25px)] items-center gap-1 pe-1.5 [@media(pointer:coarse)]:min-h-11"
@@ -55,7 +69,7 @@
 		<button
 			type="button"
 			class="flex min-h-[var(--editor-25,25px)] min-w-0 flex-1 items-center gap-1.5 ps-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
-			aria-expanded={open}
+			aria-expanded={effectiveOpen}
 			aria-controls={contentId}
 			{disabled}
 			onclick={toggle}
@@ -64,17 +78,22 @@
 				role="chevron-down"
 				class={cn(
 					'size-3 shrink-0 text-[var(--video-editor-muted)] transition-transform motion-reduce:transition-none',
-					!open && '-rotate-90 rtl:rotate-90'
+					!effectiveOpen && '-rotate-90 rtl:rotate-90'
 				)}
 			/>
 			<span class="shrink-0 truncate text-xs font-medium text-[var(--video-editor-text)]"
 				>{label}</span
 			>
-			{#if !open && summary}
-				<span
-					class="min-w-0 flex-1 truncate text-end text-xs text-[var(--video-editor-muted)]"
-					title={summary}>{summary}</span
-				>
+			{#if !effectiveOpen && summary}
+				<Tip label={summary} side="top">
+					{#snippet trigger(props)}
+						<span
+							{...props}
+							class="min-w-0 flex-1 truncate text-end text-xs text-[var(--video-editor-muted)]"
+							>{summary}</span
+						>
+					{/snippet}
+				</Tip>
 			{/if}
 		</button>
 		{#if actions}
@@ -83,7 +102,7 @@
 			>
 		{/if}
 	</div>
-	{#if open}
+	{#if effectiveOpen}
 		<div id={contentId} class="flex flex-col pb-2">
 			{@render children()}
 		</div>

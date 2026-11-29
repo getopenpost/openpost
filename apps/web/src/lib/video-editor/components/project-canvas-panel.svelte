@@ -95,6 +95,9 @@
 					<Button size="sm" variant="outline" onclick={() => reframe('fit')}>
 						{m.video_editor_reframe_fit()}
 					</Button>
+					<Button size="sm" variant="outline" onclick={() => reframe('fit-blur')}>
+						{m.video_editor_reframe_fit_blur()}
+					</Button>
 					<Button size="sm" variant="ghost" onclick={() => (reframeOffer = false)}>
 						{m.video_editor_reframe_keep()}
 					</Button>

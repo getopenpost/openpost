@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { cn } from '$lib/utils';
 	import { getLocaleTag } from '$lib/i18n';
@@ -90,7 +91,7 @@
 	)}
 	data-editor-slider-row
 >
-	{#if showLabel}<span class="min-w-0 flex-1 truncate text-[11px]" title={label}>{label}</span>{/if}
+	{#if showLabel}<span class="min-w-0 flex-1 truncate text-[11px]">{label}</span>{/if}
 	<Slider
 		{label}
 		value={sliderValue}
@@ -124,17 +125,21 @@
 		{onValueCancel}
 	/>
 	{#if resetLabel !== undefined && resetValue !== undefined}
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon-xs"
-			class="shrink-0 [@media(pointer:coarse)]:size-11"
-			disabled={disabled || value === resetValue}
-			aria-label={`${resetLabel}: ${label}`}
-			title={`${resetLabel}: ${label}`}
-			onclick={reset}
-		>
-			<ThemeIcon role="undo" />
-		</Button>
+		<Tip label={`${resetLabel}: ${label}`}>
+			{#snippet trigger(props)}
+				<Button
+					{...props}
+					type="button"
+					variant="ghost"
+					size="icon-xs"
+					class="shrink-0 [@media(pointer:coarse)]:size-11"
+					disabled={disabled || value === resetValue}
+					aria-label={`${resetLabel}: ${label}`}
+					onclick={reset}
+				>
+					<ThemeIcon role="undo" />
+				</Button>
+			{/snippet}
+		</Tip>
 	{/if}
 </div>

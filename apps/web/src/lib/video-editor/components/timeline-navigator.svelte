@@ -309,8 +309,8 @@
 			></span>
 		{/each}
 		<div
-			class="absolute top-0 z-10 flex h-full touch-none items-center justify-between rounded-sm border border-[var(--video-editor-focus-border)] bg-[var(--video-editor-selection)] shadow-[0_0_0_1px_var(--video-editor-border)] {dragTarget
-				? 'cursor-grabbing'
+			class="absolute top-0 z-10 flex h-full touch-none items-center justify-between rounded-sm border border-[var(--video-editor-border)] bg-[var(--video-editor-control-hover)]/80 focus-visible:border-[var(--video-editor-focus-border)] focus-visible:outline-none {dragTarget
+				? 'cursor-grabbing bg-[var(--video-editor-control-hover)]'
 				: 'cursor-grab hover:bg-[var(--video-editor-control-hover)]'}"
 			style="left:{renderedThumbLeft}px;width:{renderedThumbWidth}px"
 			role="scrollbar"

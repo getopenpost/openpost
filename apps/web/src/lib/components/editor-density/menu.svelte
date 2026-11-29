@@ -8,7 +8,7 @@
 	} from '$lib/components/ui/dropdown-menu';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { cn } from '$lib/utils';
-	import { longestLabel, widestMenuWidthPx } from './menu-measure';
+	import { widestMenuWidthPx } from './menu-measure';
 
 	let {
 		label,
@@ -33,7 +33,7 @@
 </script>
 
 <MenuRoot>
-	<MenuTrigger {disabled} aria-label={label} title={longestLabel(options.map((o) => o.label))}>
+	<MenuTrigger {disabled} aria-label={label}>
 		{#snippet child({ props })}
 			<button
 				{...props}

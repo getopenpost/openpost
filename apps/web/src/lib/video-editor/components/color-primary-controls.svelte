@@ -71,21 +71,24 @@
 	const channelNames = ['red', 'green', 'blue'] as const;
 
 	const parameterDisplays = {
-		temperature: { scale: 40, bias: 0, step: 10, decimals: 1 },
-		tint: { scale: 1, bias: 0, step: 0.1, decimals: 2 },
-		contrast: { scale: 1, bias: 0, step: 0.005, decimals: 3 },
-		pivot: { scale: 1, bias: 0, step: 0.005, decimals: 3 },
-		midDetail: { scale: 1, bias: 0, step: 0.5, decimals: 2 },
-		colorBoost: { scale: 1, bias: 0, step: 0.5, decimals: 2 },
-		shadows: { scale: 1, bias: 0, step: 0.5, decimals: 2 },
-		highlights: { scale: 1, bias: 0, step: 0.5, decimals: 2 },
-		saturation: { scale: 0.5, bias: 50, step: 0.5, decimals: 2 },
-		exposure: { scale: 1, bias: 0, step: 0.05, decimals: 2 },
-		blackPoint: { scale: 1, bias: 0, step: 0.005, decimals: 3 },
-		whitePoint: { scale: 1, bias: 0, step: 0.005, decimals: 3 },
-		hue: { scale: 1, bias: 0, step: 0.5, decimals: 2 },
-		lumMix: { scale: 1, bias: 0, step: 0.5, decimals: 2 }
-	} satisfies Record<string, { scale: number; bias: number; step: number; decimals: number }>;
+		temperature: { scale: 1, bias: 0, step: 1, decimals: 0, suffix: '' },
+		tint: { scale: 1, bias: 0, step: 1, decimals: 0, suffix: '' },
+		contrast: { scale: 1, bias: 0, step: 0.01, decimals: 2, suffix: '' },
+		pivot: { scale: 1, bias: 0, step: 0.01, decimals: 2, suffix: '' },
+		midDetail: { scale: 1, bias: 0, step: 1, decimals: 0, suffix: '%' },
+		colorBoost: { scale: 1, bias: 0, step: 1, decimals: 0, suffix: '%' },
+		shadows: { scale: 1, bias: 0, step: 1, decimals: 0, suffix: '%' },
+		highlights: { scale: 1, bias: 0, step: 1, decimals: 0, suffix: '%' },
+		saturation: { scale: 1, bias: 0, step: 1, decimals: 0, suffix: '%' },
+		exposure: { scale: 1, bias: 0, step: 0.05, decimals: 2, suffix: 'EV' },
+		blackPoint: { scale: 1, bias: 0, step: 0.005, decimals: 3, suffix: '' },
+		whitePoint: { scale: 1, bias: 0, step: 0.005, decimals: 3, suffix: '' },
+		hue: { scale: 1, bias: 0, step: 1, decimals: 0, suffix: '' },
+		lumMix: { scale: 1, bias: 0, step: 1, decimals: 0, suffix: '%' }
+	} satisfies Record<
+		string,
+		{ scale: number; bias: number; step: number; decimals: number; suffix: string }
+	>;
 	const parameterDisplayByName = new Map(Object.entries(parameterDisplays));
 	const parameterAccents = {
 		temperature: 'neutral',
@@ -310,7 +313,8 @@
 				scale: 1,
 				bias: 0,
 				step: Number(param?.step ?? 1),
-				decimals: Number(param?.step ?? 1) >= 1 ? 0 : 2
+				decimals: Number(param?.step ?? 1) >= 1 ? 0 : 2,
+				suffix: ''
 			}
 		);
 	}
@@ -555,10 +559,28 @@
 					max={range.max}
 					step={display.step}
 					precision={display.decimals}
+					suffix={display.suffix}
 					placeholder={m.image_editor_mixed_value()}
 					onValueChange={(next) => updateParameter(name, parameterFromDisplay(name, next))}
 					onValueCommit={(next) => commitParameter(name, parameterFromDisplay(name, next))}
 					onValueCancel={() => cancelParameter(name)}
+				/>
+				<Slider
+					disabled={!controlsEnabled}
+					class="wheel-thumb [&_[data-slot=slider-thumb]]:shadow-none"
+					min={range.min}
+					max={range.max}
+					step={display.step}
+					value={displayParameter(name) ??
+						Number(defaults[name] ?? 0) * display.scale + display.bias}
+					ariaValueText={parameterIsMixed(name) ? m.image_editor_mixed_value() : undefined}
+					ariaLabel={gpuParamLabel(param)}
+					onValueChange={(nextValue) =>
+						updateParameter(name, parameterFromDisplay(name, nextValue))}
+					onValueCommit={(nextValue) =>
+						commitParameter(name, parameterFromDisplay(name, nextValue))}
+					onValueCancel={() => cancelParameter(name)}
+					onKeydown={(event) => event.stopPropagation()}
 				/>
 			</div>
 		{/if}

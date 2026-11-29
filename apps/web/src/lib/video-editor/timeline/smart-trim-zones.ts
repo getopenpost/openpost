@@ -2,9 +2,9 @@
  * Smart trim zones: the pointer position on a clip edge chooses trim, ripple
  * or roll without switching tools. The thin band at a cut between touching
  * clips rolls the cut; the rest of the edge zone trims, or ripples when the
- * caller prefers ripple (OpenPost: the lower half of the clip) or a
- * transition bridges the edge. The current intent is retained for a couple of
- * pixels so the cursor does not flicker at zone borders.
+ * caller explicitly opted into ripple edit mode or a transition bridges the
+ * edge. The current intent is retained for a couple of pixels so the cursor
+ * does not flicker at zone borders.
  *
  * Adapted from FreeCut (MIT), src/features/timeline/utils/smart-trim-zones.ts.
  */

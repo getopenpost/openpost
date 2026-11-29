@@ -9,8 +9,13 @@ import { executeAtomic } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { isTrackEffectivelyLocked } from '../utils/track-groups';
 import { setAnimatedProperties } from './keyframes';
+import { ensureOpenTrackForRange } from './track-placement';
 
-export type ReframeMode = 'fit' | 'fill';
+export type ReframeMode = 'fit' | 'fill' | 'fit-blur';
+
+const BLUR_BACKDROP_RADIUS = 28;
+const BLUR_BACKDROP_SAMPLES = 16;
+const BLUR_EFFECT_ID = 'gpu-gaussian-blur';
 
 /** A width and height in pixels: a source, the canvas or a fitted box. */
 export interface ReframeSize {
@@ -28,7 +33,11 @@ export function reframeSourceSize(item: TimelineItem): ReframeSize | null {
 }
 
 /** The centred box that fits inside (`fit`) or covers (`fill`) a frame. */
-export function reframeBox(size: ReframeSize, frame: ReframeSize, mode: ReframeMode): ReframeSize {
+export function reframeBox(
+	size: ReframeSize,
+	frame: ReframeSize,
+	mode: 'fit' | 'fill'
+): ReframeSize {
 	const scale = (mode === 'fit' ? Math.min : Math.max)(
 		frame.width / size.width,
 		frame.height / size.height
@@ -47,17 +56,84 @@ export function reframeTargets(itemIds?: readonly string[]): TimelineItem[] {
 	);
 }
 
-/** Centres and fits or fills every target in one undo entry. Returns how many changed. */
+/** The blurred fill copy that Fit with blur placed under this clip, if any. */
+export function blurredBackdropOf(item: TimelineItem): TimelineItem | undefined {
+	return timelineStore.items.find(
+		(other) =>
+			other.id !== item.id &&
+			other.trackId !== item.trackId &&
+			other.mediaId === item.mediaId &&
+			other.from === item.from &&
+			other.durationInFrames === item.durationInFrames &&
+			other.effects?.some(
+				(effect) => effect.type === 'gpu' && effect.effectId === BLUR_EFFECT_ID
+			) === true
+	);
+}
+
+function addBlurredBackdrop(item: TimelineItem, size: ReframeSize, frame: ReframeSize): void {
+	const fillBox = reframeBox(size, frame, 'fill');
+	const backdropTrack = ensureOpenTrackForRange({
+		kind: 'video',
+		itemType: item.type,
+		from: item.from,
+		durationInFrames: item.durationInFrames,
+		stacking: 'bottom'
+	});
+	const backdrop: TimelineItem = {
+		...item,
+		id: crypto.randomUUID(),
+		trackId: backdropTrack.id,
+		label: `${item.label} (blur)`,
+		linkedGroupId: undefined,
+		audioDetached: true,
+		volume: -60,
+		audioDucking: undefined,
+		audioEffects: undefined,
+		transformParent: undefined,
+		cornerPin: undefined,
+		crop: undefined,
+		originId: undefined,
+		transform: {
+			x: 0,
+			y: 0,
+			width: fillBox.width,
+			height: fillBox.height,
+			rotation: 0,
+			opacity: 1,
+			aspectRatioLocked: true
+		},
+		keyframes: undefined,
+		effects: [
+			{
+				id: crypto.randomUUID(),
+				type: 'gpu',
+				effectId: BLUR_EFFECT_ID,
+				enabled: true,
+				params: { radius: BLUR_BACKDROP_RADIUS, samples: BLUR_BACKDROP_SAMPLES }
+			}
+		]
+	};
+	timelineStore._addItem(backdrop);
+}
+
+/** Centres and fits, fills, or fits-with-blur every target in one undo entry. Returns how many changed. */
 export function reframeItems(mode: ReframeMode, itemIds?: readonly string[]): number {
 	const frame: ReframeSize = {
 		width: sequenceStore.activeWidth,
 		height: sequenceStore.activeHeight
 	};
+	const targets = reframeTargets(itemIds);
 	let changed = 0;
 	executeAtomic('REFRAME_CLIPS', () => {
-		for (const item of reframeTargets(itemIds)) {
-			const box = reframeBox(reframeSourceSize(item)!, frame, mode);
-			if (setAnimatedProperties(item.id, item.from, { x: 0, y: 0, ...box }, () => false)) {
+		for (const item of targets) {
+			const size = reframeSourceSize(item)!;
+			const box = reframeBox(size, frame, mode === 'fill' ? 'fill' : 'fit');
+			const moved = setAnimatedProperties(item.id, item.from, { x: 0, y: 0, ...box }, () => false);
+			if (mode === 'fit-blur' && !blurredBackdropOf(item)) {
+				addBlurredBackdrop(item, size, frame);
+				changed += 1;
+			} else if (moved) {
 				changed += 1;
 			}
 		}

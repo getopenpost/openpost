@@ -19,6 +19,7 @@
 	import AppLoading from '$lib/components/app-loading.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import StandaloneShell from '$lib/components/standalone-shell.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { provideUiMessages } from '@openpost/ui/messages';
 	import { onboardingPathForPlan, paddleTransactionIDFromSearchParams } from '$lib/billing';
@@ -691,23 +692,19 @@
 			{#if currentPath === '/' && isManagedEdition}
 				<PublicHome />
 			{:else if currentPath === '/'}
-				<div class="flex min-h-[80dvh] items-center justify-center">
-					<div class="mx-auto max-w-md px-4 py-12 text-center">
-						<p class="mb-6 text-muted-foreground">{m.landing_tagline()}</p>
-						<div class="flex justify-center gap-4">
-							<a
-								href={resolve('/login')}
-								class="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-								>{m.landing_sign_in()}</a
-							>
-							<a
-								href={resolve('/register')}
-								class="inline-flex min-h-11 items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium hover:bg-accent hover:text-accent-foreground"
-								>{m.landing_create_account()}</a
-							>
-						</div>
+				<!-- The self-hosted root is the auth card: logo, product name and both ways in. -->
+				<StandaloneShell
+					title={appBranding.profile.display_name}
+					description={m.landing_tagline()}
+					logoHref="/"
+				>
+					<div class="grid gap-2 sm:grid-cols-2">
+						<Button href={resolve('/login')} class="min-h-11 w-full">{m.landing_sign_in()}</Button>
+						<Button href={resolve('/register')} variant="outline" class="min-h-11 w-full"
+							>{m.landing_create_account()}</Button
+						>
 					</div>
-				</div>
+				</StandaloneShell>
 			{:else}
 				{@render children()}
 			{/if}

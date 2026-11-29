@@ -38,7 +38,7 @@ export function publicationDeleteKind(
 	return null;
 }
 
-export function publicationOpensReadOnly(publication: Pick<Publication, 'status'>): boolean {
+function publicationOpensReadOnly(publication: Pick<Publication, 'status'>): boolean {
 	return publication.status === 'published' || publication.status === 'publishing';
 }
 

@@ -91,7 +91,7 @@ import {
 	cropWithPropertyPixels,
 	type CropKeyframeProperty
 } from '$lib/video-editor/media/crop-properties';
-export { activeValueAt, interpolateAt } from '../keyframe-interpolation';
+export { interpolateAt } from '../keyframe-interpolation';
 
 export interface KeyframeEdit {
 	ref: KeyframeRef;
@@ -603,54 +603,6 @@ export function setPositionSpatialTangents(
 			}
 		};
 		timelineStore._updateItems([{ id: itemId, patch: vectorKeyframesPatch(item, position) }]);
-		return true;
-	});
-}
-
-/** Change the outgoing interpolation for the segment that starts at `frame`. */
-export function setKeyframeEasing(
-	itemId: string,
-	property: KeyframeProperty,
-	frame: number,
-	easing: EasingType,
-	customConfig?: EasingConfig
-): boolean {
-	// Named curves are defined once in the vocabulary; only custom curves store parameters.
-	const easingConfig = easingConfigFor(easing, customConfig);
-	return execute('SET_KEYFRAME_EASING', () => {
-		const item = editableKeyframeItem(itemId);
-		const vector = item ? activeVectorProxy(item, property) : null;
-		if (item && vector) {
-			const keyframes = vector.keyframes.map(cloneVectorKeyframe);
-			const index = keyframes.findIndex((keyframe) => keyframe.frame === frame);
-			const keyframe = keyframes[index];
-			if (!keyframe) return false;
-			const nextKeyframe = { ...keyframe, easing };
-			if (easingConfig) nextKeyframe.easingConfig = cloneEasingConfig(easingConfig) ?? undefined;
-			else delete nextKeyframe.easingConfig;
-			keyframes[index] = nextKeyframe;
-			timelineStore._updateItems([
-				{
-					id: itemId,
-					patch: vectorPropertyKeyframesPatch(item, vector.property, keyframes)
-				}
-			]);
-			return true;
-		}
-		const track = item?.keyframes?.[property];
-		if (!item || !track) return false;
-		const index = track.frames.indexOf(frame);
-		if (index === -1) return false;
-
-		const nextTrack = withCompleteMetadata(track, property);
-		nextTrack.easings[index] = easing;
-		nextTrack.easingConfigs[index] = easingConfig ?? null;
-		timelineStore._updateItems([
-			{
-				id: itemId,
-				patch: { keyframes: { ...item.keyframes, [property]: nextTrack } }
-			}
-		]);
 		return true;
 	});
 }

@@ -130,7 +130,7 @@ interface SmartPlacement {
 }
 
 /** A layer that fills roughly the whole page and should refill the new page. */
-export function isImageEditorBackgroundLayer(
+function isImageEditorBackgroundLayer(
 	layer: ImageEditorLayer,
 	size: { width: number; height: number }
 ): boolean {

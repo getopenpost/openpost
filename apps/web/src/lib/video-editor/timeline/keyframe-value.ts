@@ -1,5 +1,5 @@
 import type { KeyframeProperty, TimelineItem } from '../project/types';
-import { DEFAULT_PROJECT_HEIGHT, DEFAULT_PROJECT_WIDTH } from '../project/defaults';
+import { DEFAULT_PROJECT_HEIGHT, DEFAULT_PROJECT_WIDTH } from '../project/project-presets';
 import { TEXT_DEFAULTS } from '../typography/text-style';
 import { cropPropertyValuePixels, cropSourceDimensions } from '../media/crop-properties';
 import { effectPropertyBaseValue, isEffectKeyframeProperty } from '../effects/effect-keyframes';

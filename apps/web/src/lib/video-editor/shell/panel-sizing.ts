@@ -86,7 +86,7 @@ const PIXEL_BOUNDS = {
 } satisfies Record<LayoutBucket, PanelPixelBounds>;
 
 /** The program preview keeps this share of the window width at every size. */
-export const MINIMUM_PREVIEW_FRACTION = 0.4;
+const MINIMUM_PREVIEW_FRACTION = 0.4;
 const MINIMUM_PREVIEW_PIXELS = 360;
 const MINIMUM_TIMELINE_PIXELS = 220;
 const MAXIMUM_TIMELINE_FRACTION = 0.65;
@@ -101,7 +101,7 @@ export function presetFractions(preset: LayoutPreset, bucket: LayoutBucket): Pan
 	return { ...PRESET_FRACTIONS[preset][bucket] };
 }
 
-export function defaultPanelFractions(bucket: LayoutBucket): PanelFractions {
+function defaultPanelFractions(bucket: LayoutBucket): PanelFractions {
 	return presetFractions('balanced', bucket);
 }
 

@@ -154,7 +154,7 @@ export function applyImageEditorBrand(
 }
 
 /** The brand colors in their roles for a design whose page background is `sourceBackground`. */
-export function imageEditorBrandPalette(
+function imageEditorBrandPalette(
 	kit: ImageEditorBrandKit,
 	sourceBackground: string
 ): ImageEditorBrandPalette | null {

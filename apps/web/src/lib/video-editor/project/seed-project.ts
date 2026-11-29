@@ -49,13 +49,13 @@ function canvasFor(media: MediaMetadata | undefined) {
 	};
 }
 
-export interface SeededTimeline {
+interface SeededTimeline {
 	items: TimelineItem[];
 	markers: TimelineMarker[];
 }
 
 /** Clips and markers for the imported media, laid end to end on V1. */
-export function seededTimeline(
+function seededTimeline(
 	project: Project,
 	sources: readonly SeedSource[],
 	media: readonly MediaMetadata[],

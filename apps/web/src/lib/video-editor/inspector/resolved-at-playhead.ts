@@ -19,7 +19,7 @@ function itemAnimates(item: TimelineItem): boolean {
 	return Boolean(item.motionLayers?.length);
 }
 
-export interface InspectorResolveContext {
+interface InspectorResolveContext {
 	frame: () => number;
 	fps: number;
 	frameWidth: number;
@@ -28,7 +28,7 @@ export interface InspectorResolveContext {
 }
 
 /** Each item resolved at the playhead, keyed by id. */
-export function resolveAtPlayhead(
+function resolveAtPlayhead(
 	items: readonly TimelineItem[],
 	context: InspectorResolveContext
 ): Map<string, TimelineItem> {

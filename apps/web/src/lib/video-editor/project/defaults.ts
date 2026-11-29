@@ -17,15 +17,18 @@ import { clampBackground } from '../backgrounds/types';
 import { mediaTracks, normalizeTrackGroups } from '../timeline/utils/track-groups';
 import { m } from '$lib/paraglide/messages';
 import { normalizeAudioEffects } from '../audio/audio-effects';
-import { isValidProjectCreationSettings, type ProjectCreationSettings } from './project-presets';
+import {
+	DEFAULT_PROJECT_HEIGHT,
+	DEFAULT_PROJECT_WIDTH,
+	isValidProjectCreationSettings,
+	type ProjectCreationSettings
+} from './project-presets';
 import { createUUID } from '$lib/crypto-random-uuid';
 import { normalizeItemKeyframeOrder } from './keyframe-order';
 import { DEFAULT_AUDIO_TRACK_HEIGHT, DEFAULT_VIDEO_TRACK_HEIGHT } from '../timeline/track-resize';
 
 export { CURRENT_SCHEMA_VERSION } from './migrations';
 
-export const DEFAULT_PROJECT_WIDTH = 1920;
-export const DEFAULT_PROJECT_HEIGHT = 1080;
 export const DEFAULT_PROJECT_FPS = 30;
 
 /** New projects and sequences start with V1 above A1; more tracks appear on demand. */

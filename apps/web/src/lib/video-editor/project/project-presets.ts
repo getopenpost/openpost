@@ -14,6 +14,10 @@ export interface ProjectPreset extends ProjectCreationSettings {
 	id: ProjectPresetId;
 }
 
+/** Canvas size used when a project or item carries no dimensions of its own. */
+export const DEFAULT_PROJECT_WIDTH = 1920;
+export const DEFAULT_PROJECT_HEIGHT = 1080;
+
 export const DEFAULT_PROJECT_CREATION_SETTINGS: ProjectCreationSettings = {
 	width: 1920,
 	height: 1080,

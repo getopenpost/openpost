@@ -20,7 +20,6 @@ const recordSchema = z.object({
 	savedAt: z.number()
 });
 export type UnsavedDraft = z.infer<typeof recordSchema>;
-export type UnsavedDraftSegment = z.infer<typeof segmentSchema>;
 
 let store: ReturnType<typeof createStore> | undefined;
 function draftStore() {

@@ -6,7 +6,7 @@ import type { TimelineItem } from '../project/types';
 export type RenderQuality = 'draft' | 'standard' | 'high';
 
 /** Ceilings per preset. A render never exceeds these. */
-export const VIDEO_BITRATE_CEILINGS = {
+const VIDEO_BITRATE_CEILINGS = {
 	draft: 4_000_000,
 	standard: 8_000_000,
 	high: 16_000_000

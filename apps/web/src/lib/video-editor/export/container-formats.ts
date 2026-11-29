@@ -49,14 +49,6 @@ export function createOutputFormat(container: ExportContainer): OutputFormat {
 	}
 }
 
-export function containerMimeType(container: ExportContainer): string {
-	return createOutputFormat(container).mimeType;
-}
-
-export function containerExtension(container: ExportContainer): string {
-	return container;
-}
-
 /** The container a source file is stored in, from its MIME type and name. */
 export function containerForSource(
 	mimeType: string | undefined,
@@ -113,25 +105,4 @@ export function audioContainerCodec(container: AudioContainer): AudioCodec {
 		case 'ogg':
 			return 'opus';
 	}
-}
-
-export function normalizeVideoCodec(codec: string | null | undefined): VideoCodec | null {
-	if (!codec) return null;
-	const normalized = codec.toLowerCase();
-	if (normalized === 'h264' || normalized.startsWith('avc1') || normalized.startsWith('avc3')) {
-		return 'avc';
-	}
-	if (normalized === 'h265' || normalized.startsWith('hvc1') || normalized.startsWith('hev1')) {
-		return 'hevc';
-	}
-	if (normalized.startsWith('vp09')) return 'vp9';
-	if (normalized.startsWith('av01')) return 'av1';
-	return VIDEO_CODECS.find((candidate) => candidate === normalized) ?? null;
-}
-
-export function normalizeAudioCodec(codec: string | null | undefined): AudioCodec | null {
-	if (!codec) return null;
-	const normalized = codec.toLowerCase();
-	if (normalized.startsWith('mp4a.40')) return 'aac';
-	return AUDIO_CODECS.find((candidate) => candidate === normalized) ?? null;
 }

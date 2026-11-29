@@ -38,7 +38,7 @@ import { get } from 'svelte/store';
 const ids = z.array(z.string().min(1));
 
 /** The active sequence as the exporter sees it. */
-export function activeSequenceProject(): Project | null {
+function activeSequenceProject(): Project | null {
 	if (!editorSession.project) return null;
 	const activeId = sequenceStore.activeSequenceId;
 	return (

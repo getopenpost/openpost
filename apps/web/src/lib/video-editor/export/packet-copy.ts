@@ -102,7 +102,7 @@ const INTERLEAVE_WINDOW_SECONDS = 1;
 const COMMON_FRAME_RATES = [24000 / 1001, 24, 25, 30000 / 1001, 30, 48, 50, 60000 / 1001, 60];
 
 /** Snap a measured rate to the broadcast rate it approximates, so MP4 gets a clean timescale. */
-export function canonicalFrameRate(fps: number): number {
+function canonicalFrameRate(fps: number): number {
 	return COMMON_FRAME_RATES.find((rate) => Math.abs(rate - fps) < 0.01) ?? fps;
 }
 

@@ -10,7 +10,6 @@ export { default as EditorTabs } from './editor-tabs.svelte';
 export { default as HintButton } from './hint-button.svelte';
 export { default as Knob } from './knob.svelte';
 export { default as LazyPanel } from './lazy-panel.svelte';
-export { default as EditorMenu } from './menu.svelte';
 export { default as NumberControl } from './number-control.svelte';
 export { default as ScrubField } from './scrub-field.svelte';
 export { default as Section } from './section.svelte';

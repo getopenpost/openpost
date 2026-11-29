@@ -33,7 +33,7 @@ const GAIN_MIN = 0;
 const GAIN_MAX = 16;
 const WHITE_BALANCE_LIMIT = 100;
 
-export function isColorGradeEffect(effect: ItemEffect): effect is GpuEffect {
+function isColorGradeEffect(effect: ItemEffect): effect is GpuEffect {
 	return effect.type === 'gpu' && getGpuEffect(effect.effectId)?.category === 'color';
 }
 

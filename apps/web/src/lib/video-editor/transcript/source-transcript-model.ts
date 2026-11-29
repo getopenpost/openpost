@@ -289,17 +289,6 @@ export function correctSourceWords(
 	return normalizeTranscriptWords([...words.filter((word) => !inside(word)), ...replacement]);
 }
 
-/** Source ranges the words of one media occupy, merged across short joins. */
-export function transcriptSpeechRanges(
-	words: readonly TranscriptWord[],
-	joinGapSeconds = 0.04
-): SourceRange[] {
-	return mergeSourceRanges(
-		words.map((word) => ({ start: word.startSeconds, end: word.endSeconds })),
-		joinGapSeconds
-	);
-}
-
 /** Words inside a source window, timed from the window start (as caption cues are built). */
 export function wordsInSourceWindow(
 	words: readonly TranscriptWord[],

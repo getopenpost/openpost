@@ -5,7 +5,6 @@ export const MAX_TRACK_HEIGHT = 140;
 
 /** Track height presets offered as S, M and L in the track and timeline menus. */
 export const TRACK_HEIGHT_PRESETS = { s: 44, m: 64, l: 96 } as const;
-export type TrackHeightPreset = keyof typeof TRACK_HEIGHT_PRESETS;
 /** Visual tracks show a filmstrip above the waveform band, so they start taller. */
 export const DEFAULT_VIDEO_TRACK_HEIGHT = TRACK_HEIGHT_PRESETS.m;
 export const DEFAULT_AUDIO_TRACK_HEIGHT = TRACK_HEIGHT_PRESETS.s;

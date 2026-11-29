@@ -1298,7 +1298,7 @@ export function supportedExportVideoCodecs(
 		.filter((codec) => codec !== 'prores');
 }
 
-export function defaultVideoCodec(format: NonNullable<RenderExportOptions['format']>): VideoCodec {
+function defaultVideoCodec(format: NonNullable<RenderExportOptions['format']>): VideoCodec {
 	return format === 'webm' ? 'vp9' : 'avc';
 }
 

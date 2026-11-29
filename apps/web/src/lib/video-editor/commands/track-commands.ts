@@ -52,7 +52,7 @@ function toolCommand(
 	});
 }
 
-export const toolCommands = [
+const toolCommands = [
 	toolCommand('tool.select', 'select', m.video_editor_tool_select, 'SELECTION_TOOL'),
 	toolCommand('tool.blade', 'razor', m.video_editor_tool_blade, 'RAZOR_TOOL'),
 	toolCommand('tool.slip', 'slip', m.video_editor_tool_slip, 'SLIP_TOOL'),
@@ -90,7 +90,7 @@ function viewToggle(id: string, label: () => string, toggle: () => boolean) {
 	});
 }
 
-export const timelineViewCommands = [
+const timelineViewCommands = [
 	viewToggle('timeline.toggleAudioSkimming', m.video_editor_audio_skimming, () => {
 		previewPlaybackSettings.toggleAudioSkimming();
 		return previewPlaybackSettings.audioSkimmingEnabled;
@@ -259,7 +259,7 @@ export function trackClipCount(id: string): number {
 	);
 }
 
-export const trackCommands = [
+const trackCommands = [
 	addTrackCommand,
 	removeTrackCommand,
 	renameTrackCommand,

@@ -33,11 +33,7 @@ export function reframeSourceSize(item: TimelineItem): ReframeSize | null {
 }
 
 /** The centred box that fits inside (`fit`) or covers (`fill`) a frame. */
-export function reframeBox(
-	size: ReframeSize,
-	frame: ReframeSize,
-	mode: 'fit' | 'fill'
-): ReframeSize {
+function reframeBox(size: ReframeSize, frame: ReframeSize, mode: 'fit' | 'fill'): ReframeSize {
 	const scale = (mode === 'fit' ? Math.min : Math.max)(
 		frame.width / size.width,
 		frame.height / size.height

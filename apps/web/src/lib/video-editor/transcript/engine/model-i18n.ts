@@ -11,13 +11,6 @@ export function transcriptionModelUiLabel(model: TranscriptionModel): string {
 	return m.video_editor_transcribe_model_whisper_large();
 }
 
-export function transcriptionModelUiDescription(model: TranscriptionModel): string {
-	if (model === 'parakeet-tdt-v3') return m.video_editor_transcribe_model_parakeet_description();
-	if (model === 'whisper-base') return m.video_editor_transcribe_model_whisper_base_description();
-	if (model === 'whisper-small') return m.video_editor_transcribe_model_whisper_small_description();
-	return m.video_editor_transcribe_model_whisper_large_description();
-}
-
 export function transcriptionQuantizationUiLabel(value: TranscriptionQuantization): string {
 	if (value === 'hybrid') return m.video_editor_transcribe_quality_balanced();
 	return value.toUpperCase();

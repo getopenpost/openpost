@@ -73,6 +73,7 @@ interface InstantJobInput {
  * A queued "Same as source" export of the whole sequence when it is a pure
  * packet copy (video and audio copied); otherwise null.
  */
+// fallow-ignore-next-line unused-export -- editor-shell.svelte.ts loads it through a destructured dynamic import, which Fallow does not trace.
 export async function buildInstantSourceJob(
 	input: InstantJobInput
 ): Promise<RenderQueueJob | null> {

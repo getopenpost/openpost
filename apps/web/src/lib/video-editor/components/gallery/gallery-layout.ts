@@ -67,7 +67,7 @@ export const DEFAULT_GALLERY_METRICS: GalleryMetrics = {
 /** Above this many visible items the gallery renders only the rows on screen. */
 export const GALLERY_VIRTUALIZE_THRESHOLD = 200;
 
-export function normalizeGalleryQuery(query: string): string {
+function normalizeGalleryQuery(query: string): string {
 	return query.trim().toLocaleLowerCase();
 }
 
@@ -102,7 +102,7 @@ export function countGalleryItems(sections: readonly GalleryLayoutSection<Galler
 	return count;
 }
 
-export function galleryColumns(width: number, minCardWidth: number, gap: number): number {
+function galleryColumns(width: number, minCardWidth: number, gap: number): number {
 	if (width <= 0) return 2;
 	return Math.max(2, Math.floor((width + gap) / (minCardWidth + gap)));
 }

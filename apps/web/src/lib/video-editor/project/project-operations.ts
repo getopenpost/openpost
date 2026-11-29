@@ -80,7 +80,7 @@ const productionRuntime: ProjectOperationsRuntime = {
 		writeBlob(requireWorkspaceRoot(), projectThumbnailPath(projectId), thumbnail)
 };
 
-export const { duplicateProjectWithMedia } = createProjectOperations(productionRuntime);
+const { duplicateProjectWithMedia } = createProjectOperations(productionRuntime);
 
 export interface StoredProjectRef {
 	projectId: string;

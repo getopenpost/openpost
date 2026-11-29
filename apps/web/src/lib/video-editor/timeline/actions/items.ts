@@ -1091,10 +1091,6 @@ export interface SetItemsSpeedResult {
 	noop: number;
 }
 
-export function setItemsSpeed(itemIds: string[], speed: number): SetItemsSpeedResult {
-	return execute('SET_ITEMS_SPEED', () => setItemsSpeedLive(itemIds, speed));
-}
-
 /** Apply a rate stretch during an inspector gesture without growing undo history. */
 export function setItemsSpeedLive(itemIds: string[], speed: number): SetItemsSpeedResult {
 	const clamped = clampSpeed(speed);

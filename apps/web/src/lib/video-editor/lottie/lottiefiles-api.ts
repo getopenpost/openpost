@@ -67,10 +67,6 @@ const NODE_FIELDS = `
   createdBy { name username }
 `;
 
-export function offsetToCursor(offset: number): string {
-	return btoa(`arrayconnection:${offset}`);
-}
-
 function rootField(
 	category: LottieBrowseCategory,
 	isSearch: boolean

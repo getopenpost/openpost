@@ -30,7 +30,7 @@ export class MediaTagWorkspaceMismatchError extends Error {
 }
 
 /** A rejected tag request; `toUserMessage` shows the server's reason for validation and conflicts. */
-export class MediaTagRequestError extends Error {
+class MediaTagRequestError extends Error {
 	readonly status: number;
 	readonly detail?: string;
 

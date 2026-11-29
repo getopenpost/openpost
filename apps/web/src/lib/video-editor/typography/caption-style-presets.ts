@@ -235,7 +235,7 @@ export const CAPTION_STYLE_PRESETS = [
 
 export const DEFAULT_CAPTION_STYLE_PRESET_ID: CaptionStylePresetId = 'netflix';
 /** Vertical video starts bold and large, the way short-form captions read. */
-export const VERTICAL_CAPTION_STYLE_PRESET_ID: CaptionStylePresetId = 'tiktok';
+const VERTICAL_CAPTION_STYLE_PRESET_ID: CaptionStylePresetId = 'tiktok';
 
 export function isPortraitCanvas(canvasWidth: number, canvasHeight: number): boolean {
 	return canvasHeight > canvasWidth;

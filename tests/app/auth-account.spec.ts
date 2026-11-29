@@ -416,7 +416,7 @@ test.describe("mfa recovery", () => {
     await openRecoveryCodeForm(page);
     await page.getByLabel("Recovery code").fill(initialCodes[0]!);
     await page.getByRole("button", { name: "Verify recovery code" }).click();
-    await expect(page.getByText("invalid recovery code")).toBeVisible();
+    await expect(page.getByText("That recovery code didn’t work.")).toBeVisible();
     await page.getByLabel("Recovery code").fill(replacementCodes[0]!);
     await page.getByRole("button", { name: "Verify recovery code" }).click();
     await expect(page).toHaveURL(/\/$/u);
@@ -426,7 +426,7 @@ test.describe("mfa recovery", () => {
     await openRecoveryCodeForm(page);
     await page.getByLabel("Recovery code").fill(replacementCodes[0]!);
     await page.getByRole("button", { name: "Verify recovery code" }).click();
-    await expect(page.getByText("invalid recovery code")).toBeVisible();
+    await expect(page.getByText("That recovery code didn’t work.")).toBeVisible();
     await page.getByLabel("Recovery code").fill(replacementCodes[1]!);
     await page.getByRole("button", { name: "Verify recovery code" }).click();
     await expect(page).toHaveURL(/\/$/u);

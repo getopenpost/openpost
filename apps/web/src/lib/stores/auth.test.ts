@@ -9,9 +9,12 @@ import {
 } from '@openpost/query-catalog';
 import {
 	captureQueryAuthorizationIdentity,
+	captureQueryMutationSession,
+	queryMutationSessionIsCurrent,
 	settleQueryUnauthorized
 } from '$lib/query/authorization-boundary';
 import { createAuthStore, registerAuthQueryAuthorizationBoundary } from './auth';
+import { m } from '$lib/paraglide/messages';
 
 const apiMocks = {
 	post: vi.fn()
@@ -97,12 +100,13 @@ describe('auth recovery-code verification', () => {
 	it('keeps the pending login unauthenticated when the code is rejected', async () => {
 		auth.clearLocal();
 		apiMocks.post.mockResolvedValue({
-			error: { detail: 'invalid recovery code' }
+			error: { status: 401, detail: 'invalid recovery code' },
+			response: new Response(null, { status: 401 })
 		});
 
 		const result = await auth.verifyRecoveryCode('mfa-challenge', 'USED-CODE');
 
-		expect(result).toEqual({ success: false, error: 'invalid recovery code' });
+		expect(result).toEqual({ success: false, error: m.auth_login_recovery_code_failed() });
 		let current: { isAuthenticated: boolean; user: User | null } | undefined;
 		const unsubscribe = auth.subscribe((state) => {
 			current = state;
@@ -136,7 +140,7 @@ describe('auth recovery-code verification', () => {
 		expect(current).toMatchObject({ isAuthenticated: false, user: null });
 	});
 
-	it('clears the actor when a forced bootstrap reports an expired session', () => {
+	it('keeps the actor and asks to sign in again when a forced bootstrap reports an expired session', () => {
 		const isolatedAuth = createAuthStore({
 			isBrowser: true,
 			getPasskeyAssertion: vi.fn(),
@@ -188,7 +192,11 @@ describe('auth recovery-code verification', () => {
 			current = state;
 		});
 		unsubscribe();
-		expect(current).toMatchObject({ isAuthenticated: false, user: null });
+		expect(current).toMatchObject({
+			isAuthenticated: true,
+			sessionExpired: true,
+			user: { id: user.id }
+		});
 	});
 
 	it('preserves a newer same-actor projection when an older workspace bootstrap resolves', () => {
@@ -442,11 +450,13 @@ describe('auth recovery-code verification', () => {
 		});
 	});
 
-	it('tears down the captured account after an authenticated query reports 401', () => {
+	function sessionExpiryHarness() {
 		const clear = vi.fn();
 		const resetWorkspaceState = vi.fn();
+		const post = vi.fn();
 		const isolatedAuth = createAuthStore({
 			isBrowser: true,
+			client: { GET: client.GET, POST: post },
 			getPasskeyAssertion: vi.fn(),
 			notificationInbox: { clear: vi.fn() },
 			identifyTelemetryUser: vi.fn(),
@@ -462,7 +472,7 @@ describe('auth recovery-code verification', () => {
 			},
 			resetWorkspaceState
 		});
-		isolatedAuth.setUser({
+		const user = {
 			...userProfileDefaults,
 			id: 'expired-user',
 			email: 'expired@example.com',
@@ -474,22 +484,76 @@ describe('auth recovery-code verification', () => {
 			legal_acceptance_required: false,
 			email_verified: true,
 			created_at: '2026-08-09T00:00:00Z'
-		});
+		};
+		isolatedAuth.setUser(user);
 		const restoreBoundary = registerAuthQueryAuthorizationBoundary(isolatedAuth);
+		const current = () => {
+			let state:
+				| { isAuthenticated: boolean; sessionExpired: boolean; user: User | null }
+				| undefined;
+			isolatedAuth.subscribe((value) => {
+				state = value;
+			})();
+			return state!;
+		};
+		return { isolatedAuth, user, post, clear, resetWorkspaceState, restoreBoundary, current };
+	}
 
+	it('keeps the open page and its pending mutations when a query reports a rejected session', async () => {
+		const { isolatedAuth, user, post, clear, resetWorkspaceState, restoreBoundary, current } =
+			sessionExpiryHarness();
 		try {
-			const identity = captureQueryAuthorizationIdentity();
-			settleQueryUnauthorized(identity);
+			const pendingSave = captureQueryMutationSession();
+			settleQueryUnauthorized(captureQueryAuthorizationIdentity());
+
+			expect(current()).toMatchObject({
+				isAuthenticated: true,
+				sessionExpired: true,
+				user: { id: user.id }
+			});
+			expect(clear).not.toHaveBeenCalled();
+			expect(resetWorkspaceState).not.toHaveBeenCalled();
+
+			post.mockResolvedValueOnce({ data: { user }, error: undefined });
+			await expect(isolatedAuth.login(user.email, 'password')).resolves.toEqual({ success: true });
+
+			expect(current()).toMatchObject({ isAuthenticated: true, sessionExpired: false });
+			expect(queryMutationSessionIsCurrent(pendingSave)).toBe(true);
+			expect(clear).not.toHaveBeenCalled();
 		} finally {
 			restoreBoundary();
 		}
+	});
 
-		let current: { isAuthenticated: boolean; user: User | null } | undefined;
-		const unsubscribe = isolatedAuth.subscribe((state) => {
-			current = state;
-		});
-		unsubscribe();
-		expect(current).toMatchObject({ isAuthenticated: false, user: null });
+	it('drops the expired account when a different person signs in', async () => {
+		const { isolatedAuth, user, post, clear, restoreBoundary, current } = sessionExpiryHarness();
+		try {
+			const pendingSave = captureQueryMutationSession();
+			settleQueryUnauthorized(captureQueryAuthorizationIdentity());
+			post.mockResolvedValueOnce({
+				data: { user: { ...user, id: 'someone-else', email: 'else@example.com' } },
+				error: undefined
+			});
+			await isolatedAuth.login('else@example.com', 'password');
+
+			expect(current()).toMatchObject({ sessionExpired: false, user: { id: 'someone-else' } });
+			expect(queryMutationSessionIsCurrent(pendingSave)).toBe(false);
+			expect(clear).toHaveBeenCalledTimes(1);
+		} finally {
+			restoreBoundary();
+		}
+	});
+
+	it('tears down the expired account when the person leaves for the sign-in page', () => {
+		const { isolatedAuth, clear, resetWorkspaceState, restoreBoundary, current } =
+			sessionExpiryHarness();
+		try {
+			settleQueryUnauthorized(captureQueryAuthorizationIdentity());
+			isolatedAuth.endExpiredSession();
+		} finally {
+			restoreBoundary();
+		}
+		expect(current()).toMatchObject({ isAuthenticated: false, sessionExpired: false, user: null });
 		expect(clear).toHaveBeenCalledTimes(1);
 		expect(resetWorkspaceState).toHaveBeenCalledTimes(1);
 	});
@@ -725,11 +789,14 @@ describe('auth recovery-code verification', () => {
 		firstResponse.resolve({ data: { user: staleUser } });
 		await expect(staleLogin).resolves.toEqual({ success: false });
 		await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(3));
-		secondResponse.resolve({ error: { detail: 'Invalid credentials' } });
+		secondResponse.resolve({
+			error: { status: 401, detail: 'invalid credentials' },
+			response: new Response(null, { status: 401 })
+		});
 
 		await expect(latestLogin).resolves.toEqual({
 			success: false,
-			error: 'Invalid credentials'
+			error: m.auth_login_invalid_credentials()
 		});
 		expect(post.mock.calls.map(([path]) => path)).toEqual([
 			'/auth/login',

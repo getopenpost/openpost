@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpenPostQueryError } from '@openpost/query-catalog';
-import { isAbortError, toUserMessage, UserFacingError } from './errors';
+import { apiProblem, isAbortError, toUserMessage, UserFacingError } from './errors';
 
 const CONTEXT = 'The export could not finish.';
 
@@ -101,6 +101,51 @@ describe('toUserMessage with API problem responses', () => {
 
 		expect(message).not.toContain('pq:');
 		expect(message).not.toBe(CONTEXT);
+	});
+});
+
+describe('toUserMessage sentences', () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it('ends a context without punctuation before adding the reason', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const message = toUserMessage(new TypeError('Failed to fetch'), 'Failed to save draft');
+
+		expect(message.startsWith('Failed to save draft. ')).toBe(true);
+	});
+});
+
+describe('apiProblem', () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it('tells a rate-limited person how long to wait, from Retry-After', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const problem = apiProblem({
+			error: { status: 429, detail: 'too many login attempts' },
+			response: new Response(null, { status: 429, headers: { 'Retry-After': '900' } })
+		});
+
+		const message = toUserMessage(problem, 'Sign-in failed.');
+
+		expect(message).toContain('15');
+		expect(message).not.toContain('too many login attempts');
+	});
+
+	it('keeps the server detail for a validation failure and hides internal text otherwise', () => {
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const invalid = apiProblem({
+			error: { status: 400, detail: 'password must be at least 12 characters' },
+			response: new Response(null, { status: 400 })
+		});
+		const locked = apiProblem({
+			error: { status: 503, detail: 'sql: database is locked' },
+			response: new Response(null, { status: 503 })
+		});
+
+		expect(toUserMessage(invalid, 'Registration failed.')).toContain(
+			'Password must be at least 12 characters'
+		);
+		expect(toUserMessage(locked, 'Registration failed.')).not.toContain('sql:');
 	});
 });
 

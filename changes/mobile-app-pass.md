@@ -8,3 +8,4 @@
 - On phones, Posts list rows show when each post goes out and the accounts it goes to under its text.
 - On tablets in portrait, the calendar stacks the day's posts under the month instead of squeezing them into a narrow column. The month arrows point the right way in right-to-left languages.
 - On phones, More opens as a sheet from the bottom edge, and tapping the Workspace name at the top switches Workspaces.
+- On phones, the on-screen keyboard gives the composer the screen: the bottom navigation and header rows step aside while you type.

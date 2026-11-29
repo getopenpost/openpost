@@ -5098,6 +5098,7 @@
 		<div
 			class="sticky top-0 z-20 border-b bg-background/94 px-3 py-2 backdrop-blur-md"
 			data-testid="mobile-composer-controls"
+			data-keyboard-collapse
 		>
 			<div class="flex min-w-0 flex-wrap items-center gap-1.5">
 				{@render socialSetControl()}

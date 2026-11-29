@@ -299,7 +299,8 @@
 			next.clear();
 			next.add(media.id);
 			clearSequenceSelection();
-			onsourceopen(media.id);
+			// A click selects; a double click or Enter opens the source monitor.
+			if (event.detail !== 1) onsourceopen(media.id);
 		}
 		selectedMediaIds = next;
 		selectionAnchorId = media.id;

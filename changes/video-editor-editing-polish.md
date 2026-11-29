@@ -15,3 +15,7 @@
 ### Added
 
 - Quick trim with one file opens a focused mode: the source monitor to mark In and Out, a Keep ranges / Remove ranges list in source time, the timeline as the result, and Export in the header. Ranges snap to clean cuts, so three kept ranges export instantly without re-encoding. "Full editor" leaves the mode, and agents can keep or remove ranges with `quickTrim.keepRange` and `quickTrim.removeRange`.
+
+### Changed
+
+- A single click on a Video Editor media card selects it; a double click or Enter opens the source monitor. Panels show placeholders while they load, clips show a quiet dithered filmstrip placeholder until frames are ready, and timeline toolbar toggles use a neutral "on" state so Export stays the only accent.

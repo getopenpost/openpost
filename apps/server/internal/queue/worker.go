@@ -776,11 +776,6 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 		jitter := float64((time.Now().UnixNano()%401)-200) / 1000
 		backoff := publisher.RetryDelay(job.Attempts, failure.retryAfter, jitter)
 		job.RunAt = time.Now().Add(backoff).UTC()
-		if registered && definition.Failure == jobregistry.FailurePublish && w.publisher != nil {
-			if retryErr := w.publisher.UpdateJobRetryAt(ctx, job.Type, job.Payload, job.RunAt); retryErr != nil {
-				log.Printf("[Worker %s] failed to align publish retry time for job %s: %v\n", w.workerID, job.ID, retryErr)
-			}
-		}
 	}
 	job.LastError = failure.message
 
@@ -809,23 +804,35 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 
 	var rows int64
 	var dbErr error
-	var markTerminalFailure func(context.Context, bun.IDB, string) error
+	// Domain projections of this failure commit with the lease-fenced job
+	// write, so an attempt that lost its lease cannot change them.
+	var projectFailure func(context.Context, bun.IDB) error
 	switch {
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublicationBuild && w.publicationBuilder != nil:
-		markTerminalFailure = w.publicationBuilder.MarkTerminalJobFailure
+		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
+			return w.publicationBuilder.MarkTerminalJobFailure(txCtx, tx, job.Payload)
+		}
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeRepurposeSuggestions && w.repurposeSuggestions != nil:
-		markTerminalFailure = w.repurposeSuggestions.MarkTerminalJobFailure
+		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
+			return w.repurposeSuggestions.MarkTerminalJobFailure(txCtx, tx, job.Payload)
+		}
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypeImageGeneration && w.imageGeneration != nil:
-		markTerminalFailure = w.imageGeneration.MarkTerminalJobFailure
+		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
+			return w.imageGeneration.MarkTerminalJobFailure(txCtx, tx, job.Payload)
+		}
+	case job.Status == jobStatusPending && !failure.preserveAttempts && registered && definition.Failure == jobregistry.FailurePublish && w.publisher != nil:
+		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
+			return w.publisher.UpdateJobRetryAt(txCtx, tx, job.ID, job.Type, job.Payload, job.RunAt)
+		}
 	}
-	if markTerminalFailure != nil {
+	if projectFailure != nil {
 		dbErr = w.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 			var err error
 			rows, err = persistFailure(tx)
 			if err != nil || rows == 0 {
 				return err
 			}
-			return markTerminalFailure(txCtx, tx, job.Payload)
+			return projectFailure(txCtx, tx)
 		})
 	} else {
 		rows, dbErr = persistFailure(w.db)

@@ -28,6 +28,7 @@
  * Lower `order` sorts a provider's groups first (the app's built-ins use 0).
  */
 import { untrack } from 'svelte';
+import { z } from 'zod';
 import type { ThemeIconRole } from '$lib/themes';
 
 export interface CommandPaletteItem {
@@ -70,11 +71,14 @@ interface RegisteredProvider {
 export const commandPaletteRecentStorageKey = 'openpost-command-palette-recent';
 export const commandPaletteRecentLimit = 5;
 
+/** Stored recent command ids; anything else in the key is ignored. */
+const recentIdsSchema = z.array(z.string());
+
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
 function browserStorage(): StorageLike | null {
 	try {
-		return typeof localStorage === 'undefined' ? null : localStorage;
+		return globalThis.localStorage ?? null;
 	} catch {
 		return null;
 	}
@@ -180,13 +184,10 @@ export class CommandPaletteState {
 
 	#readRecent(): string[] {
 		try {
-			const parsed: unknown = JSON.parse(
-				this.#storage()?.getItem(commandPaletteRecentStorageKey) ?? '[]'
+			const parsed = recentIdsSchema.safeParse(
+				JSON.parse(this.#storage()?.getItem(commandPaletteRecentStorageKey) ?? '[]')
 			);
-			if (!Array.isArray(parsed)) return [];
-			return parsed
-				.filter((value): value is string => typeof value === 'string')
-				.slice(0, commandPaletteRecentLimit);
+			return parsed.success ? parsed.data.slice(0, commandPaletteRecentLimit) : [];
 		} catch {
 			return [];
 		}

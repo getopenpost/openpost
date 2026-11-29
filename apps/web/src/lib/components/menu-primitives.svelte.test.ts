@@ -9,6 +9,8 @@ async function openPostActions() {
 	const onArchive = vi.fn();
 	const screen = await render(Fixture, { onPublish, onArchive });
 	await screen.getByRole('button', { name: 'Post actions' }).click();
+	// Keys only reach the menu once its content has taken focus.
+	await expect.poll(() => document.activeElement?.getAttribute('role')).toBe('menu');
 	return { screen, onPublish, onArchive };
 }
 

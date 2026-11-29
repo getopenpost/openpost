@@ -32,6 +32,7 @@ describe('post search guard', () => {
 		expect(postMatchesSearch(post(), 'LAUNCH')).toBe(true);
 		expect(
 			postMatchesSearch(
+				// SAFETY: the search guard reads only each segment's body.
 				post({ source_text: '', segments: [{ body: 'A launch thread' }] as never }),
 				'launch'
 			)
@@ -49,6 +50,7 @@ describe('post palette items', () => {
 	});
 
 	it('falls back to the first segment, the title, then the untitled label', () => {
+		// SAFETY: postLabel reads only each segment's body.
 		const segments = [{ body: ' ' }, { body: 'Thread opener' }] as PalettePost['segments'];
 		expect(postLabel(post({ source_text: '', segments }), 'Untitled')).toBe('Thread opener');
 		expect(postLabel(post({ source_text: '', title: 'Title' }), 'Untitled')).toBe('Title');

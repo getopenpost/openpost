@@ -10108,5 +10108,6 @@
 	"invite_email_mismatch": "Esta invitación es para {email}, pero iniciaste sesión como {current}.",
 	"compose_connect_account": "Conectar una cuenta",
 	"compose_connect_account_title": "Conecta una cuenta",
-	"compose_connect_account_description": "Tu borrador sigue abierto. Cuando la cuenta se conecte, se añadirá a esta publicación."
+	"compose_connect_account_description": "Tu borrador sigue abierto. Cuando la cuenta se conecte, se añadirá a esta publicación.",
+	"settings_workspace_admin_only": "Solo los administradores del espacio de trabajo pueden cambiar estos ajustes."
 }

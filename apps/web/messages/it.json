@@ -10108,5 +10108,6 @@
 	"invite_email_mismatch": "Questo invito è per {email}, ma hai effettuato l’accesso come {current}.",
 	"compose_connect_account": "Collega un account",
 	"compose_connect_account_title": "Collega un account",
-	"compose_connect_account_description": "La bozza resta aperta. Una volta collegato, l’account viene aggiunto a questo post."
+	"compose_connect_account_description": "La bozza resta aperta. Una volta collegato, l’account viene aggiunto a questo post.",
+	"settings_workspace_admin_only": "Solo gli amministratori del workspace possono modificare queste impostazioni."
 }

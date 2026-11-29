@@ -10108,5 +10108,6 @@
 	"invite_email_mismatch": "Diese Einladung gilt für {email}, du bist aber als {current} angemeldet.",
 	"compose_connect_account": "Konto verbinden",
 	"compose_connect_account_title": "Konto verbinden",
-	"compose_connect_account_description": "Dein Entwurf bleibt geöffnet. Sobald das Konto verbunden ist, wird es diesem Beitrag hinzugefügt."
+	"compose_connect_account_description": "Dein Entwurf bleibt geöffnet. Sobald das Konto verbunden ist, wird es diesem Beitrag hinzugefügt.",
+	"settings_workspace_admin_only": "Nur Workspace-Admins können diese Einstellungen ändern."
 }

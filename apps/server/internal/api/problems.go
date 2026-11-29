@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/api/handlers"
 )
 
 // Problem responses carry text people may read. Server faults keep their
@@ -19,9 +20,12 @@ const (
 
 var installProblemDetailsOnce sync.Once
 
-// InstallProblemDetails replaces Huma's error constructor for the process.
+// InstallProblemDetails replaces Huma's error constructor for the process:
+// every error is a problem with a stable code, and server faults drop their
+// causes before that problem is built.
 func InstallProblemDetails() {
 	installProblemDetailsOnce.Do(func() {
+		handlers.InstallProblemDetails()
 		base := huma.NewErrorWithContext
 		huma.NewErrorWithContext = func(ctx huma.Context, status int, msg string, errs ...error) huma.StatusError {
 			return publicProblem(base, ctx, status, msg, errs...)

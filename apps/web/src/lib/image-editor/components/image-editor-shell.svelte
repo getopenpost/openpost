@@ -1904,8 +1904,8 @@
 	const shortcutHelpGroups = (['file', 'edit', 'layer', 'select', 'view', 'tools'] as const)
 		.map((category) => ({
 			category,
-			commands: IMAGE_EDITOR_COMMANDS.filter(
-				(command) => command.category === category && command.shortcuts.length > 0
+			commands: imageEditorCommandsForCategory(category).filter(
+				(command) => command.shortcuts.length > 0
 			)
 		}))
 		.filter((group) => group.commands.length > 0);

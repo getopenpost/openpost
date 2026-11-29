@@ -123,7 +123,8 @@ export function mediaTaskMeta(task: MediaTask): string {
 	if (task.completed != null && task.total) {
 		return `${Math.min(task.completed, task.total)} / ${task.total}`;
 	}
-	if (task.progress !== null) {
+	// A task that has not reported progress yet reads as working, never "0%".
+	if (task.progress !== null && task.progress > 0) {
 		const percent = `${Math.round(task.progress * 100)}%`;
 		if (task.etaSeconds != null && task.etaSeconds > 0) {
 			const seconds = Math.max(1, Math.round(task.etaSeconds));

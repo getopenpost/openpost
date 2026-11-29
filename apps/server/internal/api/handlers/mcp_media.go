@@ -105,7 +105,7 @@ func (h *MCPHandler) listMedia(ctx context.Context, userID string, args map[stri
 		if filter == "" || filter == "all" {
 			query = query.Where("workspace_id = ?", input.WorkspaceID)
 		}
-		return query, nil
+		return excludeRetiredMediaReservations(query), nil
 	}
 
 	countQuery := h.db.NewSelect().Model((*models.MediaAttachment)(nil))

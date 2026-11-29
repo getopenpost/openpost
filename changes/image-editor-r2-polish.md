@@ -3,3 +3,4 @@
 - Image Editor: clicking a transparent part of the selected image keeps it selected instead of grabbing the layer underneath, and shift-click on the canvas adds or removes layers from the selection.
 - Image Editor: the layer list shows lock and visibility controls on hover and keeps a locked or hidden layer's icon visible, with a distinct open lock for unlocked layers.
 - Image Editor: Open an image in a workspace creates one design instead of an extra local-only copy.
+- Media: uploading a file that already exists no longer leaves a broken tile in the library, and any file that fails processing shows a failure state on its tile.

@@ -210,6 +210,15 @@
 			)
 	);
 	const finePointer = new MediaQuery('(pointer: fine)', true);
+	let SessionExpiredDialog = $state<
+		typeof import('$lib/components/session-expired-dialog.svelte').default | null
+	>(null);
+	$effect(() => {
+		if (!authState.sessionExpired || SessionExpiredDialog) return;
+		void import('$lib/components/session-expired-dialog.svelte').then((module) => {
+			SessionExpiredDialog = module.default;
+		});
+	});
 	let WorkspaceShell = $state<
 		typeof import('$lib/components/workspace-shell.svelte').default | null
 	>(null);
@@ -715,6 +724,7 @@
 			{/if}
 		{/if}
 	{/key}
+	{#if authState.sessionExpired && SessionExpiredDialog}<SessionExpiredDialog />{/if}
 	<UnsavedChangesDialog changes={unsavedChanges} />
 	{#if authState.isAuthenticated && workspaceCtx.currentWorkspace && !isPreviewRoute && !isErrorRoute && !pendingRedirect && (!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor)}
 		<CommandPaletteHost

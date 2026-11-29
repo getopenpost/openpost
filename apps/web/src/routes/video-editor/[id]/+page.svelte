@@ -214,6 +214,8 @@
 	const TOAST_GAP_PX = 12;
 	/** Toasts sit in the timeline's lower corner, clear of the transport and the scrollbar. */
 	const TIMELINE_SCROLLBAR_PX = 28;
+	/** The source monitor's timecode, scrubber, transport and Keep range rows in Quick trim. */
+	const QUICK_TRIM_TRANSPORT_PX = 160;
 	onMount(() => {
 		layout.measureViewport();
 		return routeToastsTo(EDITOR_TOASTER_ID);
@@ -355,11 +357,12 @@
 	data-agent-status={shell.agent.state}
 >
 	<EditorTopBar />
+	<!-- Quick trim has no timeline, so its toasts rise above the source transport instead. -->
 	<Toaster
 		id={EDITOR_TOASTER_ID}
 		position={rightToLeft ? 'bottom-left' : 'bottom-right'}
 		offset={{
-			bottom: TIMELINE_SCROLLBAR_PX + TOAST_GAP_PX,
+			bottom: (layout.quickTrim ? QUICK_TRIM_TRANSPORT_PX : TIMELINE_SCROLLBAR_PX) + TOAST_GAP_PX,
 			[rightToLeft ? 'left' : 'right']: TOAST_GAP_PX
 		}}
 		visibleToasts={1}

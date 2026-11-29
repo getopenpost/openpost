@@ -8928,6 +8928,8 @@
 	"workflows_inspect_build": "Oluşturmayı incele",
 	"workflows_build_details": "Oluşturma ayrıntıları",
 	"image_editor_trash_restore_independent": "Geri yüklenen tasarımlar, Medya üzerinden açılan düzenlemelerden ayrı kaydedilir.",
+	"image_editor_trash_empty": "Çöp kutusu boş",
+	"image_editor_design_edited": "Düzenlendi: {time}",
 	"workflows_node_keyboard_help": "Enter veya Boşluk bir düğümü seçer. Ok tuşları düğümü taşır; Escape seçimi temizler. Adımı yapılandırmak veya silmek için adım düğmesini kullanın.",
 	"workflows_node_keyboard_readonly_help": "Enter veya Boşluk bir düğümü seçer. Escape seçimi temizler. İncelemek için adım düğmesini kullanın.",
 	"workflows_no_variable_match": "Eşleşen değişken yok. Başka bir arama deneyin.",

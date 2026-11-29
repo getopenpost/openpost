@@ -8977,6 +8977,8 @@
 	"workflows_inspect_build": "Проверить создание",
 	"workflows_build_details": "Сведения о создании",
 	"image_editor_trash_restore_independent": "Восстановленные дизайны сохраняются отдельно от правок, открытых через Медиа.",
+	"image_editor_trash_empty": "Корзина пуста",
+	"image_editor_design_edited": "Изменено {time}",
 	"workflows_node_keyboard_help": "Enter или Space выбирает узел. Стрелки перемещают его; Escape снимает выбор. Используйте кнопку шага для настройки или удаления.",
 	"workflows_node_keyboard_readonly_help": "Enter или Space выбирает узел. Escape снимает выбор. Используйте кнопку шага для просмотра.",
 	"workflows_no_variable_match": "Подходящие переменные не найдены. Попробуйте другой запрос.",

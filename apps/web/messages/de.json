@@ -8928,6 +8928,8 @@
 	"workflows_inspect_build": "Build prüfen",
 	"workflows_build_details": "Build-Details",
 	"image_editor_trash_restore_independent": "Wiederhergestellte Designs werden getrennt von über Medien geöffneten Bearbeitungen gespeichert.",
+	"image_editor_trash_empty": "Der Papierkorb ist leer",
+	"image_editor_design_edited": "Bearbeitet {time}",
 	"workflows_node_keyboard_help": "Eingabe oder Leertaste wählt einen Knoten aus. Pfeiltasten verschieben ihn; Escape hebt die Auswahl auf. Über die Schrittschaltfläche kannst du den Schritt konfigurieren oder löschen.",
 	"workflows_node_keyboard_readonly_help": "Eingabe oder Leertaste wählt einen Knoten aus. Escape hebt die Auswahl auf. Über die Schrittschaltfläche kannst du ihn prüfen.",
 	"workflows_no_variable_match": "Keine passenden Variablen. Versuche eine andere Suche.",

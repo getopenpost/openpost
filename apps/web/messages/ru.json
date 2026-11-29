@@ -6291,6 +6291,7 @@
 	"video_editor_collapse_tools_panel": "Свернуть панель инструментов",
 	"video_editor_expand_tools_panel": "Развернуть инструменты",
 	"video_editor_enter_theater_mode": "Включить режим кинотеатра",
+	"video_editor_theater_mode": "Режим кинотеатра",
 	"video_editor_exit_theater_mode": "Выйти из режима кинотеатра",
 	"video_editor_shortcuts_command_toggle_left_sidebar": "Показать или скрыть панель файлов",
 	"video_editor_shortcuts_command_toggle_right_sidebar": "Переключить инструменты",

@@ -28,16 +28,21 @@
 		/** Formatted shortcut, such as ⌘K. */
 		shortcut?: string;
 		side?: 'top' | 'bottom' | 'left' | 'right';
-		/** Skip the tooltip, for example while a menu from the same control is open. */
+		/** Render the control without a tooltip. Toggling it re-creates the control; for a
+		 *  tooltip that only sometimes has something to say, pass an empty `label` instead. */
 		disabled?: boolean;
 		trigger: Snippet<[TriggerProps]>;
 	} = $props();
+
+	let open = $state(false);
 </script>
 
-{#if disabled || !label}
+{#if disabled}
 	{@render trigger({} as TriggerProps)}
 {:else}
-	<Root>
+	<!-- An empty label keeps the trigger mounted and only stops the tooltip from opening, so a
+	     reason that comes and goes never re-creates the control or drops its focus. -->
+	<Root bind:open={() => open && !!label, (value) => (open = value && !!label)}>
 		<Trigger>
 			{#snippet child({ props })}
 				{@render trigger(props)}

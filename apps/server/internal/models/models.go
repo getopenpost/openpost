@@ -6,15 +6,6 @@ import (
 	"github.com/uptrace/bun"
 )
 
-// Post status values stored in the `posts.status` column.
-const (
-	PostStatusDraft      = "draft"
-	PostStatusScheduled  = "scheduled"
-	PostStatusPublishing = "publishing"
-	PostStatusPublished  = "published"
-	PostStatusFailed     = "failed"
-)
-
 // Publication status values stored in the `publications.status` column.
 const (
 	PublicationStatusDraft      = "draft"

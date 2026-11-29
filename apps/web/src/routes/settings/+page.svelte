@@ -15,6 +15,7 @@
 	import {
 		getSettingsDestination,
 		normalizeSettingsTab,
+		settingsDestinationIcons,
 		settingsTabRedirect,
 		type SettingsTabID
 	} from '$lib/settings-navigation';
@@ -178,13 +179,17 @@
 </script>
 
 <svelte:head>
-	<title>{appBranding.title(m.settings_page_title())}</title>
+	<title
+		>{appBranding.title(
+			m.settings_section_page_title({ section: activeSettingsDestination.label })
+		)}</title
+	>
 </svelte:head>
 
 <div class="settings-page">
 	<PageContainer
-		title={m.sidebar_settings()}
-		themeIconRole="settings"
+		title={activeSettingsDestination.label}
+		themeIconRole={settingsDestinationIcons[activeSettingsTab]}
 		loading={settingsLoading}
 		loadingMessage={workspaceSettingsInitialLoading
 			? m.settings_loading_workspace()
@@ -375,8 +380,9 @@
 		.settings-page :global([data-slot='page-container']) {
 			display: grid;
 			grid-template-columns: 14rem minmax(0, 1fr);
+			grid-template-rows: auto 1fr;
 			grid-template-areas:
-				'header header'
+				'nav header'
 				'nav content';
 			column-gap: 2.5rem;
 			align-items: start;
@@ -388,6 +394,8 @@
 
 		.settings-page :global([data-slot='page-navigation']) {
 			grid-area: nav;
+			position: sticky;
+			top: 1.5rem;
 		}
 
 		.settings-page :global([data-slot='page-content']) {

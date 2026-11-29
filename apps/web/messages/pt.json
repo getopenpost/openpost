@@ -1817,7 +1817,7 @@
 	"activity_report_destination": "Conta",
 	"activity_report_status": "Estado",
 	"activity_report_reason": "Motivo",
-	"accounts_page_title": "Contas ligadas - OpenPost",
+	"accounts_page_title": "Contas - OpenPost",
 	"accounts_heading": "Contas sociais",
 	"accounts_description": "Liga as contas onde este workspace publica.",
 	"accounts_load_failed": "Não foi possível carregar as contas ligadas",
@@ -9826,5 +9826,10 @@
 	"image_editor_magic_resize_create_other": "Criar {count} cópias",
 	"image_editor_magic_resize_done_one": "Cópia criada",
 	"image_editor_magic_resize_done_other": "{count} cópias criadas",
-	"image_editor_magic_resize_failed": "Não foi possível criar as cópias."
+	"image_editor_magic_resize_failed": "Não foi possível criar as cópias.",
+	"unsaved_changes_title": "Descartar as alterações por guardar?",
+	"unsaved_changes_wait_title": "Aguarda que termine",
+	"unsaved_changes_keep_editing": "Continuar a editar",
+	"unsaved_changes_discard": "Descartar alterações",
+	"settings_section_page_title": "{section} · Definições - OpenPost"
 }

@@ -1853,7 +1853,7 @@
 	"activity_report_destination": "Account",
 	"activity_report_status": "Status",
 	"activity_report_reason": "Reason",
-	"accounts_page_title": "Connected Accounts - OpenPost",
+	"accounts_page_title": "Accounts - OpenPost",
 	"accounts_heading": "Social accounts",
 	"accounts_description": "Connect the accounts this workspace publishes to.",
 	"accounts_load_failed": "Failed to load connected accounts",
@@ -9826,5 +9826,10 @@
 	"image_editor_magic_resize_create_other": "Create {count} copies",
 	"image_editor_magic_resize_done_one": "Copy created",
 	"image_editor_magic_resize_done_other": "{count} copies created",
-	"image_editor_magic_resize_failed": "The copies could not be created."
+	"image_editor_magic_resize_failed": "The copies could not be created.",
+	"unsaved_changes_title": "Discard unsaved changes?",
+	"unsaved_changes_wait_title": "Wait for this to finish",
+	"unsaved_changes_keep_editing": "Keep editing",
+	"unsaved_changes_discard": "Discard changes",
+	"settings_section_page_title": "{section} · Settings - OpenPost"
 }

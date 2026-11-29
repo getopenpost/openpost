@@ -115,7 +115,7 @@
 </script>
 
 <svelte:head>
-	<title>{appBranding.title(m.accounts_heading())}</title>
+	<title>{appBranding.title(m.accounts_page_title())}</title>
 </svelte:head>
 
 <PageContainer

@@ -6,7 +6,6 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -14,10 +13,9 @@ import (
 	"testing"
 
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 type encryptedFixture struct {
@@ -30,37 +28,29 @@ type encryptedFixture struct {
 
 func rotationTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	sqlDB, err := sql.Open(sqliteshim.ShimName, "file:"+t.Name()+"?mode=memory&cache=shared")
+	db := testdb.NewNoFK(t)
+	// Fixtures seed only the primary key and the encrypted column, so relax the
+	// other NOT NULL constraints on the production tables under test.
+	_, err := db.ExecContext(t.Context(), `DO $$
+DECLARE col record;
+BEGIN
+	FOR col IN
+		SELECT c.table_name, c.column_name FROM information_schema.columns c
+		WHERE c.table_schema = current_schema() AND c.is_nullable = 'NO'
+		AND c.table_name IN ('provider_inbox_receipts', 'x_messaging_grants', 'x_messaging_auth_requests', 'x_messaging_receipts',
+			'workflow_connections', 'users', 'identity_providers', 'oidc_auth_requests', 'oidc_native_handoffs', 'mastodon_instances',
+			'provider_apps', 'instance_settings', 'ai_prompt_overrides', 'oauth_grants', 'social_accounts', 'oauth_account_selections',
+			'rendition_media_deliveries', 'auth_challenges', 'jobs')
+		AND NOT EXISTS (
+			SELECT 1 FROM information_schema.key_column_usage k
+			JOIN information_schema.table_constraints tc ON tc.constraint_name = k.constraint_name AND tc.table_schema = k.table_schema
+			WHERE tc.constraint_type = 'PRIMARY KEY' AND k.table_schema = c.table_schema
+			AND k.table_name = c.table_name AND k.column_name = c.column_name)
+	LOOP
+		EXECUTE format('ALTER TABLE %I ALTER COLUMN %I DROP NOT NULL', col.table_name, col.column_name);
+	END LOOP;
+END $$`)
 	require.NoError(t, err)
-	db := bun.NewDB(sqlDB, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-
-	statements := []string{
-		`CREATE TABLE provider_inbox_receipts (id TEXT PRIMARY KEY, payload_encrypted BLOB)`,
-		`CREATE TABLE x_messaging_grants (social_account_id TEXT PRIMARY KEY, access_token_encrypted BLOB, refresh_token_encrypted BLOB)`,
-		`CREATE TABLE x_messaging_auth_requests (state TEXT PRIMARY KEY, verifier_encrypted BLOB)`,
-		`CREATE TABLE x_messaging_receipts (event_uuid TEXT PRIMARY KEY, payload_encrypted BLOB)`,
-		`CREATE TABLE workflow_connections (id TEXT PRIMARY KEY, ciphertext BLOB)`,
-		`CREATE TABLE users (id TEXT PRIMARY KEY, totp_secret_encrypted BLOB)`,
-		`CREATE TABLE identity_providers (id TEXT PRIMARY KEY, client_secret_encrypted BLOB)`,
-		`CREATE TABLE oidc_auth_requests (id TEXT PRIMARY KEY, pkce_verifier_encrypted BLOB)`,
-		`CREATE TABLE oidc_native_handoffs (id TEXT PRIMARY KEY, token_encrypted BLOB)`,
-		`CREATE TABLE mastodon_instances (id TEXT PRIMARY KEY, client_secret_encrypted BLOB)`,
-		`CREATE TABLE provider_apps (id TEXT PRIMARY KEY, client_secret_encrypted BLOB, bot_token_encrypted BLOB, webhook_secret_encrypted BLOB)`,
-		`CREATE TABLE instance_settings (key TEXT PRIMARY KEY, value_encrypted BLOB)`,
-		`CREATE TABLE ai_prompt_overrides (key TEXT PRIMARY KEY, value_encrypted BLOB)`,
-		`CREATE TABLE oauth_grants (id TEXT PRIMARY KEY, access_token_encrypted BLOB, refresh_token_encrypted BLOB)`,
-		`CREATE TABLE social_accounts (id TEXT PRIMARY KEY, access_token_encrypted BLOB, refresh_token_encrypted BLOB)`,
-		`CREATE TABLE x_oauth_request_tokens (request_token TEXT PRIMARY KEY, request_secret TEXT NOT NULL, created_at TIMESTAMP NOT NULL)`,
-		`CREATE TABLE oauth_account_selections (id TEXT PRIMARY KEY, access_token_encrypted BLOB, refresh_token_encrypted BLOB)`,
-		`CREATE TABLE rendition_media_deliveries (rendition_id TEXT, media_id TEXT, session_state_encrypted BLOB, PRIMARY KEY (rendition_id, media_id))`,
-		`CREATE TABLE auth_challenges (id TEXT PRIMARY KEY, type TEXT, payload TEXT)`,
-		`CREATE TABLE jobs (id TEXT PRIMARY KEY, type TEXT, payload TEXT)`,
-	}
-	for _, statement := range statements {
-		_, err := db.ExecContext(t.Context(), statement)
-		require.NoError(t, err)
-	}
 	return db
 }
 

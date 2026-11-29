@@ -58,7 +58,7 @@ func (f *countingGrowthProvider) FollowGrowthCandidate(_ context.Context, _, _, 
 
 func newFeatureEnforcementDB(t *testing.T) *bun.DB {
 	t.Helper()
-	return testdb.NewSQLite(t)
+	return testdb.New(t)
 }
 
 func seedFeatureUserWorkspace(t *testing.T, db *bun.DB) {

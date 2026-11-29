@@ -2,7 +2,6 @@ package accountpreflight
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"testing"
 	"time"
@@ -10,10 +9,9 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 type preflightTokens struct {
@@ -44,24 +42,7 @@ func (adapter *preflightAdapter) GetProfile(context.Context, string) (*platform.
 
 func preflightTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	dsn := fmt.Sprintf("file:preflight-%d?mode=memory&cache=shared", time.Now().UnixNano())
-	raw, err := sql.Open(sqliteshim.ShimName, dsn)
-	require.NoError(t, err)
-	db := bun.NewDB(raw, sqlitedialect.New())
-	t.Cleanup(func() { _ = db.Close() })
-	for _, model := range []any{
-		(*models.SocialAccount)(nil), (*models.Publication)(nil), (*models.Rendition)(nil), (*models.Job)(nil),
-		(*models.Organization)(nil), (*models.Workspace)(nil), (*models.WorkspaceMember)(nil),
-		(*models.OAuthGrant)(nil), (*models.UserNotification)(nil), (*models.UserNotificationPreference)(nil),
-	} {
-		_, err := db.NewCreateTable().Model(model).Exec(t.Context())
-		require.NoError(t, err)
-	}
-	_, err = db.NewCreateIndex().Index("jobs_active_dedupe_unique_idx").Table("jobs").Column("type", "scope_id", "dedupe_key").Unique().Where("status IN ('pending', 'processing') AND scope_id <> '' AND dedupe_key <> ''").Exec(t.Context())
-	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `CREATE UNIQUE INDEX user_notifications_dedup_test_idx
-		ON user_notifications (user_id, dedup_key) WHERE dedup_key <> ''`)
-	require.NoError(t, err)
+	db := testdb.NewNoFK(t)
 	return db
 }
 

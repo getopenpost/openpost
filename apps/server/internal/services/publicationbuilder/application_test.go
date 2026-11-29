@@ -2,10 +2,8 @@ package publicationbuilder
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,10 +13,9 @@ import (
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 type packageBuilderFunc func(context.Context, BuildInput) (BuildResult, error)
@@ -190,27 +187,10 @@ func TestApplicationRetryRequeuesFailedBuildAndClearsPreviousWorkerOwnership(t *
 
 func newBuilderApplicationTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	sqldb, err := sql.Open(sqliteshim.ShimName, "file:"+strings.ReplaceAll(t.Name(), "/", "_")+"?mode=memory&cache=shared")
-	require.NoError(t, err)
-	sqldb.SetMaxOpenConns(1)
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	t.Cleanup(func() { _ = db.Close() })
+	db := testdb.NewNoFK(t)
 	ctx := context.Background()
-	for _, model := range []any{
-		(*models.Workspace)(nil),
-		(*models.MediaAttachment)(nil),
-		(*BuildRecord)(nil),
-		(*buildAssetRecord)(nil),
-		(*models.Job)(nil),
-	} {
-		_, err = db.NewCreateTable().Model(model).IfNotExists().Exec(ctx)
-		require.NoError(t, err)
-	}
-	_, err = db.NewInsert().Model(&models.Workspace{ID: "workspace-1", Name: "Test"}).Exec(ctx)
+	_, err := db.NewInsert().Model(&models.Workspace{ID: "workspace-1", Name: "Test"}).Exec(ctx)
 	require.NoError(t, err)
-	_, err = db.NewCreateIndex().Index("publication_builds_idempotency_test_idx").Table("publication_builds").Column("workspace_id", "created_by_id", "idempotency_key").Unique().Exec(ctx)
-	require.NoError(t, err)
-	require.NoError(t, jobregistry.EnsureActiveDedupeIndex(ctx, db))
 	return db
 }
 

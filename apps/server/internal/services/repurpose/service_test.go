@@ -21,7 +21,7 @@ func (fn generatorFunc) Generate(ctx context.Context, input ai.GenerateRequest) 
 
 func testService(t *testing.T, generator ai.Generator) (*Service, workspaceaccess.ActorFacts) {
 	t.Helper()
-	db := testdb.NewSQLiteNoFK(t)
+	db := testdb.NewNoFK(t)
 	for _, model := range []any{
 		&models.User{ID: "user", Email: "one@example.com"},
 		&models.User{ID: "other", Email: "other@example.com"},

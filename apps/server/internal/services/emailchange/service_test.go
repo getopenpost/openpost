@@ -2,19 +2,16 @@ package emailchange
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func TestVerifiedEmailChangeKeepsOldAddressUntilCompletionAndRevokesOtherSessions(t *testing.T) {
@@ -114,22 +111,7 @@ func TestConcurrentResendsRotateTheCodeOnlyOnce(t *testing.T) {
 
 func newTestService(t *testing.T) (*bun.DB, *Service, time.Time) {
 	t.Helper()
-	sqldb, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=private", strings.ReplaceAll(t.Name(), "/", "_")))
-	require.NoError(t, err)
-	sqldb.SetMaxOpenConns(1)
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	_, err = db.Exec("PRAGMA foreign_keys=ON")
-	require.NoError(t, err)
-	for _, model := range []any{
-		(*models.User)(nil),
-		(*models.EmailChangeChallenge)(nil),
-		(*models.UserSession)(nil),
-		(*models.PasswordResetToken)(nil),
-	} {
-		_, err = db.NewCreateTable().Model(model).IfNotExists().Exec(context.Background())
-		require.NoError(t, err)
-	}
+	db := testdb.New(t)
 	now := time.Date(2026, time.August, 9, 12, 0, 0, 0, time.UTC)
 	return db, NewService(db, Config{
 		Secret: strings.Repeat("s", 32),

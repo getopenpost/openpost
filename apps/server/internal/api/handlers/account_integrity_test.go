@@ -15,7 +15,7 @@ import (
 // are accepted for readability and already exist in the migrated schema.
 func createHandlerTestDB(t testing.TB, _ ...interface{}) *bun.DB {
 	t.Helper()
-	return testdb.NewSQLiteNoFK(t)
+	return testdb.NewNoFK(t)
 }
 
 func seedHandlerAccount(t *testing.T, db *bun.DB, id, platform string) {

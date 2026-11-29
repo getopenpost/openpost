@@ -2,43 +2,23 @@ package editoragent
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
-	"os"
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func relayTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	raw, err := sql.Open(sqliteshim.ShimName, ":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw.SetMaxOpenConns(1)
-	db := bun.NewDB(raw, sqlitedialect.New())
-	t.Cleanup(func() { _ = db.Close() })
+	db := testdb.New(t)
 	for _, statement := range []string{
-		"CREATE TABLE users (id TEXT PRIMARY KEY)",
-		"CREATE TABLE workspaces (id TEXT PRIMARY KEY)",
-		"INSERT INTO users (id) VALUES ('editor'), ('caller')",
-		"INSERT INTO workspaces (id) VALUES ('workspace')",
+		"INSERT INTO users (id, email) VALUES ('editor', 'editor@example.test'), ('caller', 'caller@example.test')",
+		"INSERT INTO workspaces (id, name) VALUES ('workspace', 'Workspace')",
 	} {
 		if _, err := db.Exec(statement); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, name := range []string{"150_editor_agent_relay.sql", "181_editor_agent_session_metadata.sql"} {
-		migration, err := os.ReadFile("../../database/migrations/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.Exec(string(migration)); err != nil {
 			t.Fatal(err)
 		}
 	}

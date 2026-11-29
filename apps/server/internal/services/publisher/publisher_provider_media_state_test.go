@@ -2,20 +2,17 @@ package publisher
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/tokenmanager"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 type publisherMediaStateTestServer struct {
@@ -30,31 +27,7 @@ type publisherMediaStateTestServer struct {
 func newPublisherMediaStateTestServer(t *testing.T, platformName string, adapter platform.Adapter) *publisherMediaStateTestServer {
 	t.Helper()
 
-	sqldb, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString()))
-	require.NoError(t, err)
-	sqldb.SetMaxOpenConns(1)
-
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	for _, model := range []interface{}{
-		(*models.Workspace)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.MediaAttachment)(nil),
-		(*models.Publication)(nil),
-		(*models.Rendition)(nil),
-		(*models.RenditionMedia)(nil),
-		(*models.RenditionSegment)(nil),
-		(*models.RenditionSegmentMedia)(nil),
-		(*models.RenditionMediaDelivery)(nil),
-		(*models.RenditionMediaDeliveryRelation)(nil),
-		(*models.ProviderWriteAttempt)(nil),
-		(*models.UsageCounter)(nil),
-	} {
-		_, err = db.NewCreateTable().Model(model).IfNotExists().Exec(context.Background())
-		require.NoError(t, err)
-	}
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
+	db := testdb.NewNoFK(t)
 
 	encryptor := crypto.NewTokenEncryptor("test-secret-key")
 	encAccess, err := encryptor.Encrypt("access-token")

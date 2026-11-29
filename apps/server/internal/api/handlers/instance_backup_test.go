@@ -16,7 +16,6 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
-	"github.com/openpost/backend/internal/database/migrations"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/instancebackup"
 	"github.com/stretchr/testify/require"
@@ -30,7 +29,7 @@ type instanceBackupTestServer struct {
 
 func newInstanceBackupTestServer(t *testing.T, isAdmin bool, authenticator middleware.Authenticator) *instanceBackupTestServer {
 	t.Helper()
-	db := createHandlerTestDB(t, (*models.User)(nil), (*migrations.SchemaMigration)(nil))
+	db := createHandlerTestDB(t)
 	_, err := db.NewInsert().Model(&models.User{
 		ID: "user-1", Email: "user@example.com", PasswordHash: "hash", IsAdmin: isAdmin, CreatedAt: time.Now().UTC(),
 	}).Exec(context.Background())

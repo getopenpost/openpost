@@ -28,7 +28,7 @@ func (a profileAdapter) RefreshAccountMetadata(context.Context, string, platform
 }
 func fixture(t *testing.T) (*Service, *bun.DB, models.SocialAccount) {
 	t.Helper()
-	db := testdb.NewSQLite(t)
+	db := testdb.New(t)
 	now := time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 	for _, m := range []any{&models.Organization{ID: "org", Name: "Org"}, &models.Workspace{ID: "ws", OrganizationID: "org", Name: "WS"}} {
 		_, err := db.NewInsert().Model(m).Exec(t.Context())

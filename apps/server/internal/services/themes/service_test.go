@@ -227,7 +227,7 @@ func pngImage(t *testing.T, width, height int) []byte {
 
 func newThemeTestService(t *testing.T) (*Service, *bun.DB) {
 	t.Helper()
-	db := testdb.NewSQLite(t)
+	db := testdb.New(t)
 	seedThemeTestAccess(t, db)
 
 	service := New(db)

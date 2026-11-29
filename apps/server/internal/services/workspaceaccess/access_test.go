@@ -2,11 +2,9 @@ package workspaceaccess
 
 import (
 	"context"
-	"fmt"
 	"testing"
 	"time"
 
-	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -14,10 +12,7 @@ import (
 
 func TestAuthorizeCombinesCredentialPolicyMembershipAndLevel(t *testing.T) {
 	ctx := context.Background()
-	db, err := testdb.OpenWithDriver("sqlite", fmt.Sprintf("file:workspace-access-policy-%d?mode=memory&cache=shared", time.Now().UnixNano()))
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	require.NoError(t, database.CreateSchema(db))
+	db := testdb.New(t)
 
 	now := time.Now().UTC()
 	user := models.User{ID: "user-1", Email: "user@example.com", PasswordHash: "hash", CreatedAt: now}

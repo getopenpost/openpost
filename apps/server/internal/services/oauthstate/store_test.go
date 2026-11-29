@@ -3,13 +3,11 @@ package oauthstate
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/uptrace/bun"
 )
@@ -43,15 +41,7 @@ func (*synchronizeConsumeSelectsHook) AfterQuery(context.Context, *bun.QueryEven
 
 func TestConsumeReturnsPayloadToOneConcurrentConsumer(t *testing.T) {
 	ctx := context.Background()
-	db, err := testdb.OpenWithDriver("sqlite", "file:"+filepath.Join(t.TempDir(), "oauth-state.db")+"?mode=rwc")
-	if err != nil {
-		t.Fatalf("open test database: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-
-	if _, err := db.NewCreateTable().Model((*models.AuthChallenge)(nil)).Exec(ctx); err != nil {
-		t.Fatalf("create auth challenges table: %v", err)
-	}
+	db := testdb.New(t)
 
 	store := NewStore(db)
 	state, err := store.Create(ctx, Payload{

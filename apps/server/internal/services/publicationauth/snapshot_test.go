@@ -17,13 +17,7 @@ import (
 
 func seedSnapshotFixture(t *testing.T) *bun.DB {
 	t.Helper()
-	db := testdb.NewSQLiteBase(t,
-		(*models.Publication)(nil), (*models.Rendition)(nil), (*models.RenditionSegment)(nil),
-		(*models.SocialAccount)(nil), (*models.MediaAttachment)(nil), (*models.RenditionMedia)(nil),
-		(*models.RenditionSegmentMedia)(nil), (*models.PublicationAuthorization)(nil),
-		(*models.Workspace)(nil), (*models.PublicationLifecycleEvent)(nil),
-		(*models.ExternalWebhookSubscription)(nil), (*models.ExternalWebhookDelivery)(nil),
-	)
+	db := testdb.NewNoFK(t)
 	ctx := t.Context()
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	insert := func(model any) {

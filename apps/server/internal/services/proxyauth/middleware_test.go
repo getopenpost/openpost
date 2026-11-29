@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -13,7 +12,6 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/handlers"
 	apimiddleware "github.com/openpost/backend/internal/api/middleware"
-	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/proxyauth"
@@ -155,10 +153,7 @@ func TestMiddlewareRejectsIncompleteOrInvalidProxyCredentials(t *testing.T) {
 
 func proxyAuthTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	db, err := testdb.Open("file:" + strings.ReplaceAll(t.Name(), "/", "-") + "?mode=memory&cache=shared")
-	require.NoError(t, err)
-	require.NoError(t, database.CreateSchema(db))
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	db := testdb.New(t)
 	return db
 }
 

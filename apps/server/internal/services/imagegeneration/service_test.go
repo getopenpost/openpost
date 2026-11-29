@@ -3,7 +3,6 @@ package imagegeneration
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -14,15 +13,13 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/ai"
-	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/aiusage"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 type imageProvider struct {
@@ -64,12 +61,8 @@ func (i *imageImporter) ImportGeneratedImage(ctx context.Context, input MediaImp
 }
 func testImageService(t *testing.T) (*Service, *imageProvider, *imageImporter, workspaceaccess.ActorFacts) {
 	t.Helper()
-	connection, err := sql.Open(sqliteshim.ShimName, ":memory:")
-	require.NoError(t, err)
-	db := bun.NewDB(connection, sqlitedialect.New())
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	require.NoError(t, database.CreateSchema(db))
+	db := testdb.NewNoFK(t)
+	var err error
 	for _, model := range []any{&models.User{ID: "user", Email: "user@example.test"}, &models.User{ID: "other", Email: "other@example.test"}, &models.Workspace{ID: "ws", OrganizationID: "org", Name: "Workspace"}, &models.Workspace{ID: "foreign", OrganizationID: "foreign-org", Name: "Other"}, &models.WorkspaceMember{UserID: "user", WorkspaceID: "ws", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive}, &models.WorkspaceMember{UserID: "other", WorkspaceID: "ws", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive}} {
 		_, err = db.NewInsert().Model(model).Exec(t.Context())
 		require.NoError(t, err)

@@ -28,7 +28,7 @@ func (s *stubTokenSource) GetValidAccessToken(context.Context, string) (string, 
 
 func newPostImportTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	db := testdb.NewSQLite(t)
+	db := testdb.New(t)
 	now := time.Now().UTC()
 	_, err := db.NewInsert().Model(&models.Organization{ID: "organization-1", Name: "Imports", CreatedByID: "user-1", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)

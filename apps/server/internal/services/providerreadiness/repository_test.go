@@ -57,7 +57,7 @@ func TestRepositoryAuthorizationRequiresTheAccountsExactGrantOwner(t *testing.T)
 
 func newProviderReadinessRepositoryTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	return testdb.NewSQLite(t)
+	return testdb.New(t)
 }
 
 func TestRepositoryTelegramAuthorizationUsesVerifiedInstallation(t *testing.T) {

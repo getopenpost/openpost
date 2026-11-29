@@ -1,37 +1,19 @@
 package providerapps
 
 import (
-	"context"
-	"database/sql"
-	"fmt"
 	"testing"
 
-	"github.com/google/uuid"
-	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func createProviderAppsTestDB(t *testing.T) *bun.DB {
 	t.Helper()
 
-	sqldb, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString()))
-	require.NoError(t, err)
-
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	_, err = db.NewCreateTable().
-		Model((*models.ProviderApp)(nil)).
-		IfNotExists().
-		Exec(context.Background())
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
-	return db
+	return testdb.NewNoFK(t)
 }
 
 func TestInstagramLoginAppsKeepSeparateSecrets(t *testing.T) {

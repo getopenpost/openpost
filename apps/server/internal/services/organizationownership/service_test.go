@@ -37,7 +37,7 @@ func (r *ownershipTestReauth) ConsumeReauthGrant(_ context.Context, raw, userID,
 
 func newOwnershipTestService(t *testing.T) (*Service, *bun.DB) {
 	t.Helper()
-	db := testdb.NewSQLite(t)
+	db := testdb.New(t)
 	now := time.Date(2026, 8, 14, 18, 0, 0, 0, time.UTC)
 	users := []models.User{{ID: "owner", Email: "owner@example.com"}, {ID: "nominee", Email: "nominee@example.com"}, {ID: "outsider", Email: "outsider@example.com"}}
 	_, err := db.NewInsert().Model(&users).Exec(t.Context())

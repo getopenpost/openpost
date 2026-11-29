@@ -32,17 +32,24 @@
 	const whole = $derived(media ? isWholeSource(kept, media.duration) : true);
 	const removed = $derived(media ? complementRanges(kept, media.duration) : []);
 	const keepMode = $derived(layout.quickTrimMode === 'keep');
-	const rows = $derived(
-		keepMode
-			? whole
-				? []
-				: kept.map((range) => ({ ...range, key: range.itemId }))
-			: removed.map((range) => ({
-					...range,
-					key: `${range.start}:${range.end}`,
-					from: null as number | null
-				}))
-	);
+	/** One listed range; only kept ranges sit on the timeline and can be jumped to. */
+	interface TrimRow {
+		key: string;
+		start: number;
+		end: number;
+		from: number | null;
+	}
+	const rows = $derived.by((): TrimRow[] => {
+		if (!keepMode) {
+			return removed.map((range) => ({
+				key: `${range.start}:${range.end}`,
+				start: range.start,
+				end: range.end,
+				from: null
+			}));
+		}
+		return whole ? [] : kept.map((range) => ({ ...range, key: range.itemId }));
+	});
 	const total = $derived(kept.reduce((sum, range) => sum + (range.end - range.start), 0));
 	const markKeys = $derived(
 		[keyboardShortcuts.bindings.MARK_IN, keyboardShortcuts.bindings.MARK_OUT]

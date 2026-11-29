@@ -168,7 +168,7 @@ func (h *PublicationHandler) loadLifecycleHistoryItems(
 		cursor,
 	)
 	if err := query.Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) || isMissingPublicationHistoryTable(err) {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
@@ -227,7 +227,7 @@ func (h *PublicationHandler) loadEditHistoryItems(
 		Limit(int64(limit))
 	query = applyRevisionPublicationHistoryCursor(query, publicationHistoryEditRank, cursor)
 	if err := query.Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) || isMissingPublicationHistoryTable(err) {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
@@ -440,9 +440,6 @@ func (h *PublicationHandler) loadHistoryAuthorizations(
 		Group("history_authorization.batch_id").
 		Scan(ctx, &rows)
 	if err != nil {
-		if isMissingPublicationHistoryTable(err) {
-			return map[string]publicationHistoryAuthorization{}, nil
-		}
 		return nil, err
 	}
 	out := make(map[string]publicationHistoryAuthorization, len(rows))
@@ -473,9 +470,6 @@ func (h *PublicationHandler) loadHistoryRenditions(
 	}
 	var rows []models.Rendition
 	if err := h.db.NewSelect().Model(&rows).Where("id IN (?)", bun.List(ids)).Scan(ctx); err != nil {
-		if isMissingPublicationHistoryTable(err) {
-			return map[string]models.Rendition{}, nil
-		}
 		return nil, err
 	}
 	out := make(map[string]models.Rendition, len(rows))
@@ -504,9 +498,6 @@ func (h *PublicationHandler) loadHistoryAccounts(
 	if err := h.db.NewSelect().Model(&rows).
 		Where("workspace_id = ?", workspaceID).
 		Where("id IN (?)", bun.List(ids)).Scan(ctx); err != nil {
-		if isMissingPublicationHistoryTable(err) {
-			return map[string]models.SocialAccount{}, nil
-		}
 		return nil, err
 	}
 	out := make(map[string]models.SocialAccount, len(rows))
@@ -532,9 +523,6 @@ func (h *PublicationHandler) loadPublicationHistoryActorNames(
 	}
 	var users []models.User
 	if err := h.db.NewSelect().Model(&users).Where("id IN (?)", bun.List(ids)).Scan(ctx); err != nil {
-		if isMissingPublicationHistoryTable(err) {
-			return map[string]string{}, nil
-		}
 		return nil, err
 	}
 	out := make(map[string]string, len(users))
@@ -725,12 +713,4 @@ func parsePublicationHistoryCursor(value string) (publicationHistoryCursor, erro
 		return publicationHistoryCursor{}, errInvalidHistoryCursor
 	}
 	return publicationHistoryCursor{Timestamp: timestamp.UTC(), Rank: rank, ID: parts[2]}, nil
-}
-
-func isMissingPublicationHistoryTable(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table") || strings.Contains(message, "does not exist")
 }

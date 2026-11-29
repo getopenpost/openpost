@@ -204,9 +204,6 @@ func (h *PublicationHandler) loadPublicationListSegments(
 		Where("publication_id IN (?)", bun.List(publicationIDs)).
 		Order("publication_id ASC", "position ASC").
 		Scan(ctx); err != nil {
-		if isMissingPublicationSegmentTable(err) {
-			return segmentsByPublication, mediaBySegment, nil
-		}
 		return nil, nil, huma.Error500InternalServerError("failed to load publication segments")
 	}
 	for _, segment := range segments {
@@ -229,9 +226,6 @@ func (h *PublicationHandler) loadPublicationListSegments(
 		Where("ps.publication_id IN (?)", bun.List(publicationIDs)).
 		Order("ps.publication_id ASC", "ps.position ASC", "psm.display_order ASC").
 		Scan(ctx, &mediaRows); err != nil {
-		if isMissingPublicationSegmentTable(err) {
-			return segmentsByPublication, mediaBySegment, nil
-		}
 		return nil, nil, huma.Error500InternalServerError("failed to load publication segment media")
 	}
 	for _, row := range mediaRows {
@@ -284,9 +278,6 @@ func (h *PublicationHandler) loadPublicationListRenditions(
 		Where("r.publication_id IN (?)", bun.List(publicationIDs)).
 		Order("r.publication_id ASC", "rm.rendition_id ASC", "rm.display_order ASC").
 		Scan(ctx, &mediaRows); err != nil {
-		if isMissingPublicationSegmentTable(err) {
-			return renditionsByPublication, mediaByRendition, publicationMedia, nil
-		}
 		return nil, nil, nil, huma.Error500InternalServerError("failed to load rendition media")
 	}
 	seenPublicationMedia := make(map[string]map[string]struct{}, len(publicationIDs))
@@ -341,9 +332,6 @@ func (h *PublicationHandler) loadPublicationListRenditionSegments(
 		Where("r.publication_id IN (?)", bun.List(publicationIDs)).
 		Order("rendition_segment.rendition_id ASC", "rendition_segment.position ASC").
 		Scan(ctx); err != nil {
-		if isMissingPublicationSegmentTable(err) {
-			return segmentsByRendition, mediaBySegment, nil
-		}
 		return nil, nil, huma.Error500InternalServerError("failed to load rendition segments")
 	}
 	for _, segment := range segments {

@@ -2,52 +2,21 @@ package notifications
 
 import (
 	"context"
-	"database/sql"
-	"fmt"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/transactionalmail"
+	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func notificationsTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	sqldb, err := sql.Open(sqliteshim.ShimName, fmt.Sprintf("file:%s?mode=memory&cache=shared", uuid.NewString()))
-	require.NoError(t, err)
-	sqldb.SetMaxOpenConns(1)
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	t.Cleanup(func() { _ = db.Close() })
+	db := testdb.NewSQLiteNoFK(t)
 	ctx := context.Background()
-	for _, model := range []any{
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.UserNotification)(nil),
-		(*models.UserNotificationPreference)(nil),
-		(*models.UserWorkspaceQueueReminder)(nil),
-		(*models.UserNotificationDigestItem)(nil),
-		(*models.UserNotificationMute)(nil),
-		(*models.Job)(nil),
-		(*models.WorkspaceInvitation)(nil),
-		(*models.WorkspaceInvitationDeliveryEvent)(nil),
-		(*models.WorkspaceActivation)(nil),
-		(*models.Publication)(nil),
-		(*models.Rendition)(nil),
-	} {
-		_, err := db.NewCreateTable().Model(model).IfNotExists().Exec(ctx)
-		require.NoError(t, err)
-	}
-	_, err = db.ExecContext(ctx, `CREATE UNIQUE INDEX user_notifications_dedup_test_idx
-		ON user_notifications (user_id, dedup_key) WHERE dedup_key <> ''`)
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.User{ID: "user-1", Email: "one@example.com", PasswordHash: "hash"}).Exec(ctx)
+	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "one@example.com", PasswordHash: "hash"}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Organization{ID: "organization-1", Name: "Notifications"}).Exec(ctx)
 	require.NoError(t, err)

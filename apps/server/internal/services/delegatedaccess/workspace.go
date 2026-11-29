@@ -50,7 +50,7 @@ func grantSatisfiesOrganizationPolicy(ctx context.Context, db bun.IDB, grant mod
 	}
 	var policy models.OrganizationSSOPolicy
 	err := db.NewSelect().Model(&policy).Where("organization_id = ?", grant.OrganizationID).Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) || missingPolicyTable(err) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return true, nil
 	}
 	if err != nil {
@@ -79,13 +79,4 @@ func grantSatisfiesOrganizationPolicy(ctx context.Context, db bun.IDB, grant mod
 
 func delegatedTokenModeAllowed(mode string) bool {
 	return mode == models.OrganizationSSOTokensScoped || mode == "allow"
-}
-
-func missingPolicyTable(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table: organization_sso_policies") ||
-		(strings.Contains(message, `relation "organization_sso_policies"`) && strings.Contains(message, "does not exist"))
 }

@@ -64,9 +64,9 @@ func testPublicationEventsPaginatesSafeActorAttributedHistory(t *testing.T, db *
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.PublicationAuthorization{
 		ID: "authorization-1", BatchID: "batch-1", WorkspaceID: "ws-1", PublicationID: "publication-1",
-		RenditionID: "rendition-1", Action: "publish", ActorOrigin: "browser", ActorUserID: "user-1",
+		RenditionID: "rendition-1", Action: "publish", ActorOrigin: "browser", ActorUserID: "user-1", ActorSessionID: "session-1",
 		PublicationRevision: 2, SocialAccountID: "account-1", TargetKey: "x", ScheduledAt: now,
-		ContentHash: "secret-content-hash", MediaHash: "secret-media-hash", SettingsHash: "secret-settings-hash",
+		ContentHash: "sha256:secret-content-hash", MediaHash: "sha256:secret-media-hash", SettingsHash: "sha256:secret-settings-hash",
 		PolicyMode: "scheduled", ConfirmedAt: now.Add(-2 * time.Hour), CreatedAt: now.Add(-2 * time.Hour),
 	}).Exec(ctx)
 	require.NoError(t, err)

@@ -175,7 +175,6 @@ func publicationApplicationRequest(
 func TestSchedulingRechecksQuotaInsideQueueTransaction(t *testing.T) {
 	t.Parallel()
 	srv := newMCPTestServer(t)
-	createIdempotencyRecordTable(t, srv.db)
 	handler := srv.handler.publicationHandler()
 	handler.entitlement = entitlements.NewStaticService(entitlements.PlanSnapshot{Limits: map[entitlements.LimitKey]int64{entitlements.LimitScheduledPostsMonthly: 1}})
 	scheduledAt := time.Now().UTC().Add(time.Hour)

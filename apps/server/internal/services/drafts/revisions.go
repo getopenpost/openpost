@@ -142,7 +142,7 @@ func LatestEditorName(
 		Order("revision DESC").
 		Limit(1).
 		Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) || isMissingOptionalTable(err) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil {
@@ -153,7 +153,7 @@ func LatestEditorName(
 	}
 	var user models.User
 	err = db.NewSelect().Model(&user).Where("id = ?", change.ChangedBy).Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) || isMissingOptionalTable(err) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil {
@@ -163,14 +163,6 @@ func LatestEditorName(
 		return name, nil
 	}
 	return strings.TrimSpace(user.Email), nil
-}
-
-func isMissingOptionalTable(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table") || strings.Contains(message, "does not exist")
 }
 
 func UniqueDomains(domains []string) []string {

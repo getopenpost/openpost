@@ -442,7 +442,7 @@ func TestMemeRenderRetainsGIFOverlayAndParent(t *testing.T) {
 	image, err := base64.StdEncoding.DecodeString("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 	require.NoError(t, err)
 	for _, id := range []string{"overlay-gif", "parent-gif"} {
-		_, err = srv.db.NewInsert().Model(&models.MediaAttachment{ID: id, WorkspaceID: "ws-1", FilePath: id + ".gif", MimeType: "image/gif", ProcessingStatus: mediaReadyStatus, Size: int64(len(image)), Width: 1, Height: 1}).Exec(t.Context())
+		_, err = srv.db.NewInsert().Model(&models.MediaAttachment{ID: id, WorkspaceID: "ws-1", FilePath: id + ".gif", FileHash: id, MimeType: "image/gif", ProcessingStatus: mediaReadyStatus, Size: int64(len(image)), Width: 1, Height: 1}).Exec(t.Context())
 		require.NoError(t, err)
 		srv.storage.objects[id+".gif"] = image
 	}

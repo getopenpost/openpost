@@ -8,13 +8,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/database"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 	"github.com/uptrace/bun/driver/pgdriver"
 )
 
-func createHandlerPostgresTestDB(t testing.TB, modelsToCreate ...any) *bun.DB {
+// createHandlerPostgresTestDB opens an isolated schema with the complete
+// production migrations applied. The listed models document the fixture.
+func createHandlerPostgresTestDB(t testing.TB, _ ...any) *bun.DB {
 	t.Helper()
 	dsn := os.Getenv("OPENPOST_TEST_POSTGRES_URL")
 	if dsn == "" {
@@ -32,9 +35,6 @@ func createHandlerPostgresTestDB(t testing.TB, modelsToCreate ...any) *bun.DB {
 	})
 	_, err = db.ExecContext(t.Context(), `SET search_path TO "`+schema+`"`)
 	require.NoError(t, err)
-	for _, model := range modelsToCreate {
-		_, err = db.NewCreateTable().Model(model).Exec(t.Context())
-		require.NoError(t, err)
-	}
+	require.NoError(t, database.CreateSchema(db))
 	return db
 }

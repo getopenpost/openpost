@@ -129,7 +129,6 @@ func newPublicationDiscoveryTestServer(
 		(*models.Publication)(nil),
 	)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	createPublicationBuildVoiceTables(t, db)
 	members := []models.WorkspaceMember{
 		{
 			WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin,

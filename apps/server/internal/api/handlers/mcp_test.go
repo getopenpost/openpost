@@ -198,9 +198,7 @@ func TestMCPLocalMediaUploadTicketIsHiddenAndOneUse(t *testing.T) {
 	for _, state := range []string{"live", "member removed", "session revoked"} {
 		t.Run(state, func(t *testing.T) {
 			srv := newMCPTestServer(t)
-			_, err := srv.db.NewCreateTable().Model((*models.UserSession)(nil)).Exec(t.Context())
-			require.NoError(t, err)
-			_, err = srv.db.NewInsert().Model(&models.UserSession{ID: "session-1", UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now()}).Exec(t.Context())
+			_, err := srv.db.NewInsert().Model(&models.UserSession{ID: "session-1", UserID: "user-1", ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now()}).Exec(t.Context())
 			require.NoError(t, err)
 			srv.handler.auth = mcpScopeAuthenticator{
 				"mcp-token": {UserID: "user-1", Scope: "mcp:full", WorkspaceID: "ws-1", SessionID: "session-1", ClientID: "client-1"},

@@ -148,10 +148,10 @@
 
 	const iconButton =
 		'inline-flex size-7 shrink-0 items-center justify-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:size-11';
-	// Toggles read as on with an accent icon on a soft wash, quieter than the tool fill.
+	// Toggles read as on with a neutral wash and full-contrast icon: Export stays the only accent.
 	const toggleButton = iconButton.replace(
 		'aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)]',
-		'aria-pressed:bg-[var(--video-editor-accent-faint)] aria-pressed:text-[var(--video-editor-accent)]'
+		'aria-pressed:bg-[var(--video-editor-control-hover)] aria-pressed:text-[var(--video-editor-text)] aria-pressed:ring-1 aria-pressed:ring-[var(--video-editor-border)] aria-pressed:ring-inset'
 	);
 	const separator = 'mx-1 h-4 w-px shrink-0 bg-[var(--video-editor-border)]';
 </script>

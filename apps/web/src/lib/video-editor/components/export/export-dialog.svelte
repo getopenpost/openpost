@@ -1,7 +1,6 @@
 <!--
-	Export dialog: the path banner with its fixes, what to export (type, range,
-	file name), how (outcome presets, format), a preflight checklist, and the
-	two destinations. Export queues a frozen snapshot and closes; progress
+	Export dialog: the outcome banner and any problems, what to export (type,
+	range, file name), how (presets, format), and the two destinations. Export queues a frozen snapshot and closes; progress
 	continues in the header.
 -->
 <script lang="ts">
@@ -13,7 +12,7 @@
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Input } from '$lib/components/ui/input';
 	import AppSelect from '$lib/components/app-select.svelte';
-	import { Disclosure, SelectRow, SegmentedRow, StatusLine } from '$lib/components/editor-density';
+	import { Disclosure, SelectRow, SegmentedRow } from '$lib/components/editor-density';
 	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { ThemeIcon } from '$lib/themes/icons';
@@ -357,24 +356,6 @@
 		}
 	}
 
-	function outcomeDescription(id: ExportOutcomeId): string {
-		switch (id) {
-			case 'source':
-				// "Copies without re-encoding" is only true when the banner says instant.
-				return plan?.kind === 'render'
-					? m.video_editor_export_outcome_source_render_hint()
-					: m.video_editor_export_outcome_source_hint();
-			case 'best':
-				return m.video_editor_export_outcome_best_hint();
-			case 'recommended':
-				return m.video_editor_export_outcome_recommended_hint();
-			case 'small':
-				return m.video_editor_export_outcome_small_hint();
-			case 'vertical':
-				return m.video_editor_export_outcome_vertical_hint();
-		}
-	}
-
 	function update(patch: Partial<ExportPresetSelection>): void {
 		manual = { ...videoSettings, ...patch };
 	}
@@ -656,6 +637,15 @@
 					onfix={(reason, index) => void applyFix(reason, index)}
 				/>
 			{/if}
+			<ExportPreflightList
+				checks={preflight.checks}
+				{codec}
+				audioCodec={audioCodecNeeded}
+				{format}
+				{fps}
+				fixing={busyFix !== null}
+				ontrimaudio={isActiveSequence ? () => void trimAudioTail() : undefined}
+			/>
 			<div class="mt-4 grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
 				<div class="min-w-0 space-y-5">
 					<SegmentedControl
@@ -690,15 +680,6 @@
 							>
 						</span>
 					</label>
-					<ExportPreflightList
-						checks={preflight.checks}
-						{codec}
-						audioCodec={audioCodecNeeded}
-						{format}
-						{fps}
-						fixing={busyFix !== null}
-						ontrimaudio={isActiveSequence ? () => void trimAudioTail() : undefined}
-					/>
 				</div>
 				<div class="min-w-0 space-y-4">
 					{#if kind === 'video'}
@@ -718,7 +699,7 @@
 										aria-checked={activeOutcome === outcome}
 										data-export-outcome={outcome}
 										class={[
-											'min-h-14 rounded-lg border px-2.5 py-2 text-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
+											'min-h-10 rounded-lg border px-2.5 py-2 text-start text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]',
 											outcome === 'source' && 'col-span-2',
 											activeOutcome === outcome
 												? 'border-[var(--video-editor-focus-border)] bg-[var(--video-editor-accent-faint)]'
@@ -726,17 +707,14 @@
 										]}
 										onclick={() => chooseOutcome(outcome)}
 									>
-										<span class="block text-sm font-medium">{outcomeLabel(outcome)}</span>
-										<span class="mt-0.5 block text-xs text-[var(--video-editor-muted)]"
-											>{outcomeDescription(outcome)}</span
-										>
+										{outcomeLabel(outcome)}
 									</button>
 								{/each}
 							</div>
 						</section>
 						<Disclosure
 							label={m.video_editor_export_change_format()}
-							summary={`${videoFormat.toUpperCase()} · ${codecLabel(codec)} · ${output.width}×${output.height}`}
+							summary={`${videoFormat.toUpperCase()} · ${Math.min(output.width, output.height)}p`}
 							bind:open={formatOpen}
 						>
 							<div class="space-y-1 pt-1">
@@ -856,14 +834,6 @@
 								onchange={(value) => (sequenceDestination = value)}
 							/>
 						{/if}
-						<StatusLine
-							segments={[
-								framesFormat === 'png-sequence' ? m.video_editor_export_sequence_alpha_hint() : '',
-								sequenceDestination === 'zip'
-									? m.video_editor_export_sequence_zip_hint()
-									: m.video_editor_export_sequence_directory_hint()
-							].filter(Boolean)}
-						/>
 					{/if}
 					{#if hasCaptions && kind === 'video'}
 						<SelectRow

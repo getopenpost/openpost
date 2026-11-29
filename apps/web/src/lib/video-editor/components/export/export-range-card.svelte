@@ -1,6 +1,6 @@
 <!--
-	Export range: the whole timeline, the In/Out marks or the selected clips,
-	with In, Out and Duration as timecode.
+	Export range: the whole timeline, the In/Out marks or the selected clips.
+	In, Out and Duration show only for part of the timeline.
 	Adapted from FreeCut (MIT), src/features/export/components/export-range-summary.tsx.
 -->
 <script lang="ts" module>
@@ -52,20 +52,22 @@
 		</h3>
 	</div>
 	<SegmentedControl label={m.video_editor_export_range_label()} value={mode} {options} {onchange} />
-	<dl class="grid grid-cols-3 gap-2 text-xs">
-		<div>
-			<dt class="text-[var(--video-editor-muted)]">{m.video_editor_export_range_in()}</dt>
-			<dd class="mt-0.5 font-mono tabular-nums">{formatTimecode(range.startFrame, fps)}</dd>
-		</div>
-		<div>
-			<dt class="text-[var(--video-editor-muted)]">{m.video_editor_export_range_out()}</dt>
-			<dd class="mt-0.5 font-mono tabular-nums">{formatTimecode(range.endFrame, fps)}</dd>
-		</div>
-		<div>
-			<dt class="text-[var(--video-editor-muted)]">{m.video_editor_export_range_duration()}</dt>
-			<dd class="mt-0.5 font-mono tabular-nums">
-				{formatTimecode(Math.max(0, range.endFrame - range.startFrame), fps)}
-			</dd>
-		</div>
-	</dl>
+	{#if mode !== 'all'}
+		<dl class="grid grid-cols-3 gap-2 text-xs">
+			<div>
+				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_export_range_in()}</dt>
+				<dd class="mt-0.5 font-mono tabular-nums">{formatTimecode(range.startFrame, fps)}</dd>
+			</div>
+			<div>
+				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_export_range_out()}</dt>
+				<dd class="mt-0.5 font-mono tabular-nums">{formatTimecode(range.endFrame, fps)}</dd>
+			</div>
+			<div>
+				<dt class="text-[var(--video-editor-muted)]">{m.video_editor_export_range_duration()}</dt>
+				<dd class="mt-0.5 font-mono tabular-nums">
+					{formatTimecode(Math.max(0, range.endFrame - range.startFrame), fps)}
+				</dd>
+			</div>
+		</dl>
+	{/if}
 </section>

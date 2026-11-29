@@ -10039,5 +10039,9 @@
 	"ideate_voice_accounts_one": "1 cuenta",
 	"compose_voice_chip_label": "Voz de escritura: {voice}",
 	"ideate_voice_empty": "Aún no hay voces",
-	"prompts_write_from": "Escribir a partir de este prompt: {prompt}"
+	"prompts_write_from": "Escribir a partir de este prompt: {prompt}",
+	"studio_recent": "Recientes",
+	"templates_see_all": "Todas las plantillas",
+	"studio_description_brand": "Guarda tus colores, fuentes y logotipos en un solo lugar.",
+	"templates_delete_named": "Eliminar {name}"
 }

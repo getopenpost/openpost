@@ -10039,5 +10039,9 @@
 	"ideate_voice_empty": "No voices yet",
 	"compose_voice_chip_label": "Writing voice: {voice}",
 	"ideate_voice_default_badge": "Default",
-	"compose_prompt_dismiss": "Dismiss prompt"
+	"compose_prompt_dismiss": "Dismiss prompt",
+	"templates_see_all": "All templates",
+	"studio_recent": "Recent",
+	"templates_delete_named": "Delete {name}",
+	"studio_description_brand": "Keep your colors, fonts and logos in one place."
 }

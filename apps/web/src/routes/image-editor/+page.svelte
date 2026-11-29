@@ -54,6 +54,7 @@
 		retainLocalImageEditorMediaForDesign
 	} from '$lib/image-editor/local-media-url';
 	import type { ImageEditorPreset, ImageEditorTemplate } from '$lib/image-editor/types';
+	import { imageEditorTemplateName as templateName } from '$lib/image-editor/template-name';
 	import { m } from '$lib/paraglide/messages';
 	import { showToast } from '$lib/toast';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
@@ -365,43 +366,6 @@
 	}
 
 	const presetName = imageEditorPresetName;
-
-	function templateName(template: ImageEditorTemplate): string {
-		switch (template.id) {
-			case 'builtin-quick-announcement':
-				return m.image_editor_template_quick_announcement();
-			case 'builtin-quote-card':
-				return m.image_editor_template_quote_card();
-			case 'builtin-how-to-carousel':
-				return m.image_editor_template_how_to_carousel();
-			case 'builtin-bold-announcement':
-				return m.image_editor_template_bold_announcement();
-			case 'builtin-photo-caption':
-				return m.image_editor_template_photo_caption();
-			case 'builtin-quiet-quote':
-				return m.image_editor_template_quiet_quote();
-			case 'builtin-carousel-opener':
-				return m.image_editor_template_carousel_opener();
-			case 'builtin-carousel-step':
-				return m.image_editor_template_numbered_steps();
-			case 'builtin-story-prompt':
-				return m.image_editor_template_story_prompt();
-			case 'builtin-story-photo':
-				return m.image_editor_template_story_photo();
-			case 'builtin-linkedin-insight':
-				return m.image_editor_template_linkedin_insight();
-			case 'builtin-linkedin-launch':
-				return m.image_editor_template_linkedin_launch();
-			case 'builtin-x-update':
-				return m.image_editor_template_x_update();
-			case 'builtin-youtube-focus':
-				return m.image_editor_template_youtube_focus();
-			case 'builtin-youtube-list':
-				return m.image_editor_template_youtube_list();
-			default:
-				return template.name;
-		}
-	}
 </script>
 
 {#snippet templateCard(template: ImageEditorTemplate)}
@@ -466,14 +430,16 @@
 		description={m.editor_start_image_description()}
 		bind:heading={pageHeading}
 	>
-		{#snippet utility()}
+		{#snippet back()}
 			{#if authState.isAuthenticated}<Button
 					href={resolveAppPath('/studio')}
 					variant="ghost"
 					size="sm"
+					class="text-foreground"
 				>
-					<ThemeIcon role="chevron-left" class="size-4" />
-					{m.editor_back_to_studio()}
+					<ThemeIcon role="chevron-left" class="size-4 rtl:-scale-x-100" />
+					<span class="hidden sm:inline">{m.editor_back_to_studio()}</span>
+					<span class="sr-only sm:hidden">{m.editor_back_to_studio()}</span>
 				</Button>{:else}<Button href="/login?redirect=%2Fimage-editor" variant="ghost" size="sm"
 					>{m.landing_sign_in()}</Button
 				>{/if}
@@ -497,7 +463,7 @@
 						icon="loading"
 						class="animate-spin motion-reduce:animate-none"
 					/>{:else}<ThemeIcon role="add" />{/if}
-				{m.editor_start_new_project()}
+				{m.media_new_design()}
 			</Button>
 			<Button
 				variant="outline"
@@ -774,16 +740,24 @@
 			{/if}
 
 			<section class="mt-12" aria-labelledby="templates-heading">
-				<div class="mb-4">
-					<SectionHeading level={2} size="section" id="templates-heading">
-						{m.image_editor_starter_templates()}
-					</SectionHeading>
-					<p class="mt-1 text-sm text-muted-foreground">
-						{m.image_editor_public_templates_description()}
-					</p>
+				<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+					<div>
+						<SectionHeading level={2} size="section" id="templates-heading">
+							{m.image_editor_starter_templates()}
+						</SectionHeading>
+						<p class="mt-1 text-sm text-muted-foreground">
+							{m.image_editor_public_templates_description()}
+						</p>
+					</div>
+					{#if workspaceID}
+						<Button variant="ghost" size="sm" href={resolveAppPath('/templates?type=designs')}>
+							{m.templates_see_all()}
+							<ThemeIcon role="arrow-right" class="size-4 rtl:-scale-x-100" />
+						</Button>
+					{/if}
 				</div>
 				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-					{#each templates as template (template.id)}
+					{#each workspaceID ? templates.slice(0, 4) : templates as template (template.id)}
 						{@render templateCard(template)}
 					{/each}
 				</div>

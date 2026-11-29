@@ -10,7 +10,7 @@ test.describe("screenshot templates", () => {
     );
     const workspace = await createWorkspace(page.request, token, "Screenshot templates");
     await authenticatePage(page, token);
-    await page.goto("/templates");
+    await page.goto("/templates?type=screenshots");
     await expect(page.getByRole("button", { name: "Messages", exact: true })).toBeVisible({
       timeout: 30000,
     });

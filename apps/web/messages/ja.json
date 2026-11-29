@@ -10039,5 +10039,9 @@
 	"prompts_yours": "自分のプロンプト",
 	"prompts_search": "プロンプトを検索",
 	"prompts_write_from": "このプロンプトで書く: {prompt}",
-	"compose_voice_chip_label": "ボイス: {voice}"
+	"compose_voice_chip_label": "ボイス: {voice}",
+	"templates_delete_named": "{name} を削除",
+	"templates_see_all": "すべてのテンプレート",
+	"studio_recent": "最近の作業",
+	"studio_description_brand": "色、フォント、ロゴを一か所にまとめます。"
 }

@@ -10039,5 +10039,9 @@
 	"compose_prompt_show_example": "Ver exemplo",
 	"ideate_voice_empty": "Nenhuma voz ainda",
 	"ideate_voice_accounts_many": "{count} contas",
-	"prompts_write_from": "Escrever a partir deste prompt: {prompt}"
+	"prompts_write_from": "Escrever a partir deste prompt: {prompt}",
+	"templates_see_all": "Todos os modelos",
+	"studio_description_brand": "Mantenha suas cores, fontes e logotipos em um só lugar.",
+	"templates_delete_named": "Excluir {name}",
+	"studio_recent": "Recentes"
 }

@@ -10039,5 +10039,9 @@
 	"prompts_write_from": "Escrever a partir deste prompt: {prompt}",
 	"compose_voice_heading": "Escrever como",
 	"compose_prompt_dismiss": "Dispensar sugestão",
-	"prompts_no_match": "Nenhum prompt corresponde à pesquisa"
+	"prompts_no_match": "Nenhum prompt corresponde à pesquisa",
+	"templates_see_all": "Todos os modelos",
+	"studio_description_brand": "Mantenha as suas cores, tipos de letra e logótipos num só lugar.",
+	"templates_delete_named": "Eliminar {name}",
+	"studio_recent": "Recentes"
 }

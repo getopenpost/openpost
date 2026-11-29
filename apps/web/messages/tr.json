@@ -10039,5 +10039,9 @@
 	"compose_voice_default_option": "{voice} (varsayılan)",
 	"prompts_write_from": "Bu istemle yaz: {prompt}",
 	"prompts_no_match": "Aramanızla eşleşen istem yok",
-	"compose_prompt_show_example": "Örneği göster"
+	"compose_prompt_show_example": "Örneği göster",
+	"templates_see_all": "Tüm şablonlar",
+	"templates_delete_named": "{name} öğesini sil",
+	"studio_description_brand": "Renklerinizi, yazı tiplerinizi ve logolarınızı tek yerde tutun.",
+	"studio_recent": "Son çalışmalar"
 }

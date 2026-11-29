@@ -10039,5 +10039,9 @@
 	"prompts_search": "搜索提示词",
 	"compose_prompt_show_example": "显示示例",
 	"ideate_voice_empty": "还没有文风",
-	"compose_voice_heading": "使用文风"
+	"compose_voice_heading": "使用文风",
+	"studio_recent": "最近",
+	"templates_see_all": "所有模板",
+	"studio_description_brand": "把颜色、字体和标志集中在一处。",
+	"templates_delete_named": "删除 {name}"
 }

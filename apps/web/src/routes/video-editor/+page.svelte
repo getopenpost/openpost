@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '$lib/app-path';
 	import EditorStart from '$lib/components/editor-start.svelte';
+	import EditorFormatButton from '$lib/components/editor-format-button.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -56,7 +57,6 @@
 		type ProjectStorage
 	} from '$lib/video-editor/project/project-list';
 	import {
-		formatProjectAspectRatio,
 		PROJECT_PRESETS,
 		type ProjectCreationSettings
 	} from '$lib/video-editor/project/project-presets';
@@ -560,11 +560,6 @@
 			);
 		});
 	}
-
-	function formatFrameStyle(width: number, height: number): string {
-		const scale = Math.min(3 / width, 2 / height);
-		return `width: ${width * scale}rem; height: ${height * scale}rem;`;
-	}
 </script>
 
 <svelte:head>
@@ -602,7 +597,7 @@
 	class="video-editor-theme flex min-h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
 >
 	<EditorStart title={m.editor_start_video_title()} description="">
-		{#snippet utility()}
+		{#snippet center()}
 			{#if gate.state === 'ready'}<WorkspaceIndicator {gate} />{/if}
 		{/snippet}
 		{#snippet actions()}
@@ -638,31 +633,24 @@
 		{/snippet}
 
 		<section aria-label={m.video_editor_format()} class="mb-8">
-			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
 				{#each PROJECT_PRESETS as preset (preset.id)}
-					<button
-						type="button"
-						class="format-tile"
+					<EditorFormatButton
+						label={projectPresetName(preset.id)}
+						width={preset.width}
+						height={preset.height}
 						disabled={operation !== null}
 						onclick={() => void createWithFormat(preset)}
-					>
-						<span class="format-tile-frame" aria-hidden="true">
-							<span style={formatFrameStyle(preset.width, preset.height)}></span>
-						</span>
-						<span class="text-sm font-medium">{projectPresetName(preset.id)}</span>
-						<span class="text-xs text-[var(--video-editor-muted)] tabular-nums"
-							>{formatProjectAspectRatio(preset.width, preset.height)}</span
-						>
-					</button>
+					/>
 				{/each}
-				<button type="button" class="format-tile" onclick={() => openNewVideo('custom')}>
-					<span class="format-tile-frame" aria-hidden="true">
-						<span class="grid place-items-center border-dashed" style={formatFrameStyle(4, 3)}>
-							<ThemeIcon role="add" class="size-4" />
-						</span>
-					</span>
-					<span class="text-sm font-medium">{m.video_editor_project_preset_custom()}</span>
-				</button>
+				<EditorFormatButton
+					label={m.video_editor_project_preset_custom()}
+					width={4}
+					height={3}
+					custom
+					detail={m.video_editor_project_preset_custom_size()}
+					onclick={() => openNewVideo('custom')}
+				/>
 			</div>
 		</section>
 
@@ -769,44 +757,3 @@
 	onpurge={purge}
 	onemptytrash={emptyLocalTrash}
 />
-
-<style>
-	.format-tile {
-		display: flex;
-		min-width: 0;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 0.125rem;
-		border: 1px solid var(--video-editor-border);
-		border-radius: 0.75rem;
-		background: var(--video-editor-panel);
-		padding: 0.75rem;
-		text-align: start;
-		transition: border-color 160ms ease-out;
-	}
-	.format-tile:hover {
-		border-color: var(--video-editor-focus);
-	}
-	.format-tile:focus-visible {
-		outline: 2px solid var(--video-editor-focus);
-		outline-offset: 2px;
-	}
-	.format-tile-frame {
-		display: flex;
-		height: 2.5rem;
-		width: 3rem;
-		align-items: center;
-		justify-content: center;
-		margin-block-end: 0.5rem;
-	}
-	.format-tile-frame > span {
-		border: 1.5px solid currentColor;
-		border-radius: 3px;
-		opacity: 0.6;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.format-tile {
-			transition: none;
-		}
-	}
-</style>

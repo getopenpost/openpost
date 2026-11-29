@@ -10039,5 +10039,9 @@
 	"ideate_voice_create": "Stimme erstellen",
 	"ideate_voice_accounts_many": "{count} Konten",
 	"prompts_no_match": "Keine Prompts passen zu deiner Suche",
-	"compose_prompt_hide_example": "Beispiel ausblenden"
+	"compose_prompt_hide_example": "Beispiel ausblenden",
+	"studio_description_brand": "Farben, Schriften und Logos an einem Ort.",
+	"studio_recent": "Zuletzt bearbeitet",
+	"templates_delete_named": "{name} löschen",
+	"templates_see_all": "Alle Vorlagen"
 }

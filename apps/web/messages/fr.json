@@ -10039,5 +10039,9 @@
 	"ideate_voice_empty": "Aucun style pour l'instant",
 	"ideate_voice_accounts_many": "{count} comptes",
 	"prompts_search": "Rechercher des prompts",
-	"compose_voice_default_option": "{voice} (par défaut)"
+	"compose_voice_default_option": "{voice} (par défaut)",
+	"templates_see_all": "Tous les modèles",
+	"studio_description_brand": "Gardez vos couleurs, polices et logos au même endroit.",
+	"studio_recent": "Récents",
+	"templates_delete_named": "Supprimer {name}"
 }

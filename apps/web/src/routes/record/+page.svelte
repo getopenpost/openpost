@@ -6,7 +6,7 @@
 	import { Disclosure } from '$lib/components/editor-density';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
-	import Logo from '$lib/components/Logo.svelte';
+	import StudioToolHeader from '$lib/components/studio-tool-header.svelte';
 	import { showToast } from '$lib/toast';
 	import { recordingExtension } from '$lib/video-editor/recorder/record-mime';
 	import {
@@ -319,18 +319,7 @@
 	dir="ltr"
 	class="video-editor-theme flex min-h-dvh flex-col bg-[var(--video-editor-canvas)] text-[var(--video-editor-text)]"
 >
-	<header
-		class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-[var(--video-editor-border)] px-3 py-2"
-	>
-		<a
-			href="/"
-			aria-label={m.sidebar_openpost_home()}
-			class="flex min-h-11 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-focus)]"
-		>
-			<Logo class="h-5 w-auto" />
-			<span class="text-sm font-semibold">{m.record_title()}</span>
-		</a>
-	</header>
+	<StudioToolHeader tool={m.record_title()} />
 
 	<main class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4">
 		<!-- Preview -->

@@ -21,6 +21,7 @@
 	import { queryClient } from '$lib/query/client';
 	import { imageEditorQueryKeys, type ImageEditorConfig } from '@openpost/query-catalog';
 	import type { ImageEditorPreset, ImageEditorTemplate } from '$lib/image-editor/types';
+	import { imageEditorTemplateName as templateName } from '$lib/image-editor/template-name';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -345,44 +346,6 @@
 
 	const presetName = imageEditorPresetName;
 
-	function templateName(template: ImageEditorTemplate): string {
-		if (!template.built_in) return template.name;
-		switch (template.id) {
-			case 'builtin-quick-announcement':
-				return m.image_editor_template_quick_announcement();
-			case 'builtin-quote-card':
-				return m.image_editor_template_quote_card();
-			case 'builtin-how-to-carousel':
-				return m.image_editor_template_how_to_carousel();
-			case 'builtin-bold-announcement':
-				return m.image_editor_template_bold_announcement();
-			case 'builtin-photo-caption':
-				return m.image_editor_template_photo_caption();
-			case 'builtin-quiet-quote':
-				return m.image_editor_template_quiet_quote();
-			case 'builtin-carousel-opener':
-				return m.image_editor_template_carousel_opener();
-			case 'builtin-carousel-step':
-				return m.image_editor_template_numbered_steps();
-			case 'builtin-story-prompt':
-				return m.image_editor_template_story_prompt();
-			case 'builtin-story-photo':
-				return m.image_editor_template_story_photo();
-			case 'builtin-linkedin-insight':
-				return m.image_editor_template_linkedin_insight();
-			case 'builtin-linkedin-launch':
-				return m.image_editor_template_linkedin_launch();
-			case 'builtin-x-update':
-				return m.image_editor_template_x_update();
-			case 'builtin-youtube-focus':
-				return m.image_editor_template_youtube_focus();
-			case 'builtin-youtube-list':
-				return m.image_editor_template_youtube_list();
-			default:
-				return template.name;
-		}
-	}
-
 	function templateMatchesSearch(template: ImageEditorTemplate, query: string): boolean {
 		if (!query) return true;
 		return `${templateName(template)} ${template.category}`.toLocaleLowerCase().includes(query);
@@ -425,14 +388,15 @@
 		title={m.editor_start_image_title()}
 		description={m.editor_start_image_description()}
 	>
-		{#snippet utility()}
-			<Button
-				variant="ghost"
-				size="sm"
-				onclick={goBack}
-				aria-label={returnToken ? m.editor_back_to_post() : m.common_back()}
-			>
-				<ThemeIcon role="arrow-left" />{returnToken ? m.editor_back_to_post() : m.common_back()}
+		{#snippet back()}
+			<Button variant="ghost" size="sm" class="text-foreground" onclick={goBack}>
+				<ThemeIcon role="arrow-left" class="rtl:-scale-x-100" />
+				<span class="hidden sm:inline"
+					>{returnToken ? m.editor_back_to_post() : m.common_back()}</span
+				>
+				<span class="sr-only sm:hidden"
+					>{returnToken ? m.editor_back_to_post() : m.common_back()}</span
+				>
 			</Button>
 		{/snippet}
 		{#snippet actions()}
@@ -444,7 +408,7 @@
 						icon="loading"
 						class="animate-spin motion-reduce:animate-none"
 					/>{:else}<ThemeIcon role="add" />{/if}
-				{m.editor_start_new_project()}
+				{m.media_new_design()}
 			</Button>
 		{/snippet}
 

@@ -10039,5 +10039,9 @@
 	"ideate_voice_create": "Crea voce",
 	"compose_prompt_hide_example": "Nascondi esempio",
 	"ideate_voice_back": "Tutte le voci",
-	"compose_prompt_show_example": "Mostra esempio"
+	"compose_prompt_show_example": "Mostra esempio",
+	"templates_see_all": "Tutti i modelli",
+	"studio_recent": "Recenti",
+	"templates_delete_named": "Elimina {name}",
+	"studio_description_brand": "Tieni colori, font e loghi in un unico posto."
 }

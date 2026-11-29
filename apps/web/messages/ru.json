@@ -10039,5 +10039,9 @@
 	"compose_prompt_placeholder": "Раскройте тему своими словами…",
 	"ideate_voice_create": "Создать стиль",
 	"prompts_search": "Поиск промптов",
-	"compose_prompt_hide_example": "Скрыть пример"
+	"compose_prompt_hide_example": "Скрыть пример",
+	"studio_description_brand": "Цвета, шрифты и логотипы в одном месте.",
+	"studio_recent": "Недавние",
+	"templates_see_all": "Все шаблоны",
+	"templates_delete_named": "Удалить {name}"
 }

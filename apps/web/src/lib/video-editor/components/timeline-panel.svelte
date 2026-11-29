@@ -3449,9 +3449,10 @@
 								{#if mediaPlacement.request && drops.mediaDropPreview && !rejectedMove}
 									<span class="ms-1 tabular-nums"
 										>{m.video_editor_media_placement_position({
-											track:
-												trackBadgeById.get(drops.mediaDropPreview.trackId) ??
-												m.video_editor_media_placement_new_track_badge(),
+											track: drops.mediaDropPreview.newTrack
+												? m.video_editor_media_placement_new_track_badge()
+												: (trackBadgeById.get(drops.mediaDropPreview.trackId) ??
+													m.video_editor_media_placement_new_track_badge()),
 											time: formatTimelinePreviewTimecode(
 												drops.mediaDropPreview.from,
 												timelineStore.fps

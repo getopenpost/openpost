@@ -115,8 +115,6 @@
 	const deleteTargets = $derived(
 		selected.length > 0 ? selected : focus >= 0 && words[focus] ? [words[focus]!] : []
 	);
-	/** One tab stop into the script: the caret, else the word at the playhead. */
-	const rovingIndex = $derived(focus >= 0 ? focus : Math.max(0, activeIndex));
 	const canDelete = $derived(
 		deleteTargets.length > 0 &&
 			deleteTargets.every((word) => {
@@ -152,6 +150,8 @@
 	);
 	// Parked playhead: updates a few times per second while playing.
 	const activeIndex = $derived(activeWordAt(timelineStore.currentFrame));
+	/** One tab stop into the script: the caret, else the word at the playhead. */
+	const rovingIndex = $derived(focus >= 0 ? focus : Math.max(0, activeIndex));
 
 	/** The first word index at or after a timeline frame. */
 	function wordIndexAtFrame(frame: number): number {

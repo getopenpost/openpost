@@ -498,7 +498,6 @@
 	"version_saved_in_browser": "In diesem Browser gespeichert",
 	"version_restore_point_label": "Vor Wieder­herstellung · Revision {revision}",
 	"version_preview_loading": "Versions­vorschau wird geladen",
-	"version_preview_select": "Wähle eine Version, um sie in der Vorschau zu sehen und ihre Änderungen zu prüfen.",
 	"version_preview_page": "Seite {current} von {total}",
 	"version_preview_scrub": "Vorschau­position",
 	"version_changes": "Änderungen gegenüber der aktuellen Version",

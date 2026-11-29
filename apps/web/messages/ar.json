@@ -498,7 +498,6 @@
 	"version_saved_in_browser": "محفوظ في هذا المتصفح",
 	"version_restore_point_label": "قبل الاستعادة · المراجعة {revision}",
 	"version_preview_loading": "جارٍ تحميل معاينة النسخة",
-	"version_preview_select": "حدد نسخة لمعاينتها وفحص تغييراتها.",
 	"version_preview_page": "الصفحة {current} من {total}",
 	"version_preview_scrub": "موضع المعاينة",
 	"version_changes": "التغييرات مقارنة بالنسخة الحالية",

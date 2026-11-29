@@ -54,6 +54,7 @@
 	import { ImageEditorMagicScan, MAXIMUM_MAGIC_SCAN_PIXELS } from '../magic-scan';
 	import { ImageEditorCropSession, type CropHandle } from '../crop-session.svelte';
 	import type { ImageEditorLayer } from '../types';
+	import { showToast } from '$lib/toast';
 
 	let {
 		onExternalFiles,
@@ -223,6 +224,10 @@
 		panX: 0,
 		panY: 0
 	};
+	/** Coordinates show only while a drag draws, selects or places a guide; zoom has its own control. */
+	const measuring = $derived(
+		Boolean(selectionGesture || polygonalSelection || guideGesture || floatingTransformGesture)
+	);
 
 	function attachCanvas(node: HTMLCanvasElement) {
 		canvasElement = node;
@@ -1510,7 +1515,12 @@
 		}
 		if (gesture.tool === 'pencil') {
 			point.pressure = pointerPressure(event);
-			editor.addPencilStroke([...gesture.points, point]);
+			if (!editor.addPencilStroke([...gesture.points, point]) && editor.pixelSelection) {
+				showToast(m.image_editor_pencil_outside_selection(), 'neutral', {
+					actionLabel: m.image_editor_deselect_pixels(),
+					onAction: () => editor.clearPixelSelection()
+				});
+			}
 			selectionGesture = null;
 			if (
 				event.currentTarget instanceof HTMLDivElement &&
@@ -2173,6 +2183,18 @@
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			commitPixelContent('delete');
+			return;
+		}
+		if (
+			event.key === 'Escape' &&
+			!event.defaultPrevented &&
+			editor.pixelSelection &&
+			!selectionGesture &&
+			editor.activeTool !== 'crop' &&
+			!editableTarget(event.target)
+		) {
+			event.preventDefault();
+			editor.clearPixelSelection();
 			return;
 		}
 		if (editor.activeTool === 'crop' && !editableTarget(event.target)) {
@@ -3218,14 +3240,12 @@
 				</ContextMenu.Content>
 			</ContextMenu.Root>
 		</div>
-		{#if cursorPoint}
+		{#if cursorPoint && measuring}
 			<div
 				class="pointer-events-none absolute start-3 bottom-3 hidden rounded bg-[color-mix(in_oklch,var(--editor-canvas)_80%,transparent)] px-2 py-1 font-mono text-[10px] whitespace-nowrap text-[var(--editor-muted)] tabular-nums lg:block"
 				aria-hidden="true"
 			>
-				{Math.round(cursorPoint.x)}, {Math.round(cursorPoint.y)} px · {Math.round(
-					editor.zoom * 100
-				)}%
+				{Math.round(cursorPoint.x)}, {Math.round(cursorPoint.y)} px
 			</div>
 		{/if}
 	{/if}

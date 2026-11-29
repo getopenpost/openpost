@@ -553,14 +553,18 @@
 				<span class="min-w-0 flex-1 truncate">{addedMessage}</span>
 			</div>
 		{/if}
-		<Input
-			bind:ref={guestFileInput}
-			type="file"
-			accept="image/png,image/jpeg,image/webp,image/gif"
-			multiple
-			class="sr-only !size-px !p-0"
-			onchange={uploadGuestMedia}
-		/>
+		<!-- Device-only storage: a cloud design uploads through the MediaPicker so layers get workspace media IDs. -->
+		{#if guestMode}
+			<Input
+				bind:ref={guestFileInput}
+				type="file"
+				accept="image/png,image/jpeg,image/webp,image/gif"
+				multiple
+				class="sr-only !size-px !p-0"
+				tabindex={-1}
+				onchange={uploadGuestMedia}
+			/>
+		{/if}
 		{#if !guestMode || guestSource === 'library'}
 			<form
 				class="mb-2 flex gap-1"

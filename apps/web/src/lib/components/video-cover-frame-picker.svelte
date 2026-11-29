@@ -178,7 +178,6 @@
 		preload="metadata"
 		onloadedmetadata={loadCandidates}
 	></video>
-	<p class="text-xs text-muted-foreground">{m.compose_cover_frame_help()}</p>
 
 	<div class="overflow-hidden rounded-md bg-black">
 		<video

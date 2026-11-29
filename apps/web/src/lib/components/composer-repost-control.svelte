@@ -217,7 +217,6 @@
 	>
 		<div class="border-b p-4">
 			<h3 class="font-medium">{m.composer_repost_settings()}</h3>
-			<p class="mt-1 text-sm text-muted-foreground">{m.composer_repost_settings_body()}</p>
 		</div>
 
 		<RadioGroup.Root

@@ -113,7 +113,6 @@
 				<h2 id="required-destination-fields-title" class="text-sm font-semibold">
 					{m.compose_required_details()}
 				</h2>
-				<p class="mt-1 text-xs text-muted-foreground">{m.compose_required_details_body()}</p>
 			</div>
 		</div>
 

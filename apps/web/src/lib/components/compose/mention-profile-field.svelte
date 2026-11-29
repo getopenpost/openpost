@@ -86,7 +86,6 @@
 			onchange({ ...value, text: query, target: undefined });
 		}}
 	/>
-	{#if native}<p class="text-xs text-muted-foreground">{m.saved_mentions_native_hint()}</p>{/if}
 	{#if loading}<p class="text-xs text-muted-foreground" role="status">
 			{m.editor_searching()}
 		</p>{/if}

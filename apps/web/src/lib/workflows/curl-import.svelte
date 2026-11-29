@@ -16,7 +16,6 @@
 		>{m.workflows_import_curl()}</Button
 	>
 	{#if open}<div class="mt-3 space-y-3">
-			<p class="text-xs leading-5 text-muted-foreground">{m.workflows_curl_help()}</p>
 			<Label for="workflow-curl">{m.workflows_curl_command()}</Label><Textarea
 				id="workflow-curl"
 				rows={4}

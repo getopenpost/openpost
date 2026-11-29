@@ -39240,7 +39240,8 @@
 		},
 		"/diagnostics/config": {
 			"get": {
-				"description": "Whether this instance sends privacy-limited diagnostic reports to OpenPost. No receiver URL, token, or installation identifier is exposed.",
+				"deprecated": true,
+				"description": "Deprecated: read GET /diagnostics/public-config, which returns the same switch without authentication. Whether this instance sends privacy-limited diagnostic reports to OpenPost. No receiver URL, token, or installation identifier is exposed.",
 				"operationId": "get-diagnostics-config",
 				"responses": {
 					"200": {
@@ -53327,6 +53328,8 @@
 		},
 		"/publication-builds/{id}/commit": {
 			"post": {
+				"deprecated": true,
+				"description": "Deprecated: choose an alternative with POST /publication-builds/{id}/options/{option_id}/commit instead.",
 				"operationId": "commit-publication-build",
 				"parameters": [
 					{

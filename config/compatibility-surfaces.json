@@ -43,8 +43,15 @@
         "minimum_until": null,
         "retirement_condition": "Redirect ownership may move, but every former hostname must continue serving one proven permanent redirect without a chain."
       },
-      "notice": { "announced_on": null, "announced_version": null, "locations": [] },
-      "removal": { "earliest_on": null, "removal_version": null },
+      "notice": {
+        "announced_on": null,
+        "announced_version": null,
+        "locations": []
+      },
+      "removal": {
+        "earliest_on": null,
+        "removal_version": null
+      },
       "telemetry": {
         "hostnames": [
           "docs.openpo.st",
@@ -1086,6 +1093,132 @@
           "mcp-media": {
             "status": "not-applicable",
             "evidence": "The media proxy cannot read or update workspace settings."
+          },
+          "n8n": {
+            "status": "pending",
+            "evidence": null
+          },
+          "api": {
+            "status": "pending",
+            "evidence": null
+          }
+        }
+      }
+    },
+    {
+      "id": "rest.publication-builds.whole-build-commit",
+      "kind": "rest",
+      "owner": "publication-builder",
+      "status": "deprecated",
+      "decision": "Deprecate. The web and mobile apps commit one chosen alternative; the whole-build handoff has no first-party caller.",
+      "operations": [
+        {
+          "method": "POST",
+          "path": "/publication-builds/{id}/commit",
+          "operation_id": "commit-publication-build",
+          "introduced_version": "v4.21.0",
+          "introduced_commit": "ebbf32ce0374f5da2ce1530bde60f17d8846fea7"
+        }
+      ],
+      "replacement": {
+        "status": "available",
+        "operations": ["POST /publication-builds/{id}/options/{option_id}/commit"],
+        "notes": "The option commit creates the same idempotent draft from the alternative the author chose."
+      },
+      "migration_path": "Read the build, choose an option ID, and commit it with POST /publication-builds/{id}/options/{option_id}/commit.",
+      "notice": {
+        "announced_on": "2026-11-29",
+        "announced_version": "v7.43.0",
+        "locations": ["CHANGELOG.md", "OpenAPI deprecated marker", "migration documentation"]
+      },
+      "removal": {
+        "earliest_on": "2027-02-27",
+        "removal_version": null
+      },
+      "telemetry": {
+        "route_patterns": ["/api/v1/publication-builds/:id/commit"],
+        "observation_started_on": "2026-11-29",
+        "observation_ended_on": null,
+        "evidence": [],
+        "consumers": {
+          "web": {
+            "status": "pending",
+            "evidence": null
+          },
+          "cli": {
+            "status": "pending",
+            "evidence": null
+          },
+          "mcp": {
+            "status": "pending",
+            "evidence": null
+          },
+          "mcp-media": {
+            "status": "not-applicable",
+            "evidence": "The media proxy does not call this operation."
+          },
+          "n8n": {
+            "status": "pending",
+            "evidence": null
+          },
+          "api": {
+            "status": "pending",
+            "evidence": null
+          }
+        }
+      }
+    },
+    {
+      "id": "rest.diagnostics.authenticated-config",
+      "kind": "rest",
+      "owner": "diagnostics",
+      "status": "deprecated",
+      "decision": "Deprecate. The public diagnostics switch returns the same body without credentials and is what the app reads.",
+      "operations": [
+        {
+          "method": "GET",
+          "path": "/diagnostics/config",
+          "operation_id": "get-diagnostics-config",
+          "introduced_version": "v4.32.0",
+          "introduced_commit": "00c8f471d4b93624592776c852af54926e879734"
+        }
+      ],
+      "replacement": {
+        "status": "available",
+        "operations": ["GET /diagnostics/public-config"],
+        "notes": "Both operations return the browser-safe diagnostics status from the same reporter."
+      },
+      "migration_path": "Read GET /diagnostics/public-config; it needs no token.",
+      "notice": {
+        "announced_on": "2026-11-29",
+        "announced_version": "v7.43.0",
+        "locations": ["CHANGELOG.md", "OpenAPI deprecated marker", "migration documentation"]
+      },
+      "removal": {
+        "earliest_on": "2027-02-27",
+        "removal_version": null
+      },
+      "telemetry": {
+        "route_patterns": ["/api/v1/diagnostics/config"],
+        "observation_started_on": "2026-11-29",
+        "observation_ended_on": null,
+        "evidence": [],
+        "consumers": {
+          "web": {
+            "status": "pending",
+            "evidence": null
+          },
+          "cli": {
+            "status": "pending",
+            "evidence": null
+          },
+          "mcp": {
+            "status": "pending",
+            "evidence": null
+          },
+          "mcp-media": {
+            "status": "not-applicable",
+            "evidence": "The media proxy does not call this operation."
           },
           "n8n": {
             "status": "pending",

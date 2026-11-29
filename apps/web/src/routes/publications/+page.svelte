@@ -993,9 +993,18 @@
 	{/if}
 {/snippet}
 
-{#snippet destinationMarks(post: ActivityItem, accountDestinations: ActivityDestination[])}
+{#snippet destinationMarks(
+	post: ActivityItem,
+	accountDestinations: ActivityDestination[],
+	placement: 'row' | 'meta' = 'row'
+)}
 	{#if post.destinations?.length}
-		<span class="hidden shrink-0 items-center gap-1 sm:flex">
+		<span
+			class={[
+				'shrink-0 items-center gap-1',
+				placement === 'row' ? 'hidden sm:flex' : 'flex sm:hidden'
+			]}
+		>
 			<span class="sr-only">{accountCountLabel(accountDestinations.length)}</span>
 			<span class="flex items-center -space-x-1.5" aria-hidden="true">
 				{#each accountDestinations.slice(0, 4) as destination (destination.social_account_id)}
@@ -1245,13 +1254,31 @@
 												{/if}
 											</span>
 										{/if}
-										<a
-											href={resolveAppPath(post.href)}
-											dir="auto"
-											class="min-w-0 flex-1 truncate rounded-sm text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-										>
-											{truncate(postText(post), 140)}
-										</a>
+										<div class="min-w-0 flex-1">
+											<a
+												href={resolveAppPath(post.href)}
+												dir="auto"
+												class="block truncate rounded-sm text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+											>
+												{truncate(postText(post), 140)}
+											</a>
+											<!-- Phones have no room for the trailing columns, so time, thread size and accounts sit under the text. -->
+											<div
+												class="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground sm:hidden"
+												data-testid="publication-row-meta"
+											>
+												<time
+													datetime={publicationActivityOccurrence(post)}
+													class="min-w-0 truncate"
+												>
+													{formatDateTime(publicationActivityOccurrence(post))}
+												</time>
+												{#if post.isThread}
+													<span class="shrink-0">{threadPostCount(post.postCount)}</span>
+												{/if}
+												{@render destinationMarks(post, accountDestinations, 'meta')}
+											</div>
+										</div>
 										{#if post.isThread}
 											<span class="hidden shrink-0 text-xs text-muted-foreground sm:inline">
 												{threadPostCount(post.postCount)}

@@ -45,6 +45,8 @@
 
 	const editor = useImageEditor();
 	let layer = $derived(editor.selectedLayers[0] ?? null);
+	/** A mixed selection shows only shared properties, never one layer type's controls. */
+	let singleType = $derived(editor.selectedLayers.every((item) => item.type === layer?.type));
 	let layerLocked = $derived(layer ? editor.isLayerLocked(layer.id) : false);
 	let selectionLocked = $derived(
 		editor.selectedLayers.every((item) => editor.isLayerLocked(item.id))
@@ -359,11 +361,11 @@
 						{applicationFeedback}
 					</p>
 				{/if}
-				{#if layer.image?.animation}
+				{#if singleType && layer.image?.animation}
 					<!-- An animated layer's frames are its main edit, so they lead the inspector. -->
 					{#key layer.id}<AnimationProperties {layer} />{/key}
 				{/if}
-				{#if layer.type === 'text' && layer.text}
+				{#if singleType && layer.type === 'text' && layer.text}
 					<TextContentProperties>
 						<div class="grid grid-cols-2 gap-2">
 							<label class="grid gap-1 text-xs">
@@ -617,7 +619,7 @@
 						>
 					</TextContentProperties>
 				{/if}
-				{#if layer.type === 'shape' && layer.shape}
+				{#if singleType && layer.type === 'shape' && layer.shape}
 					<section class="space-y-2 border-t pt-4">
 						<label class="grid gap-1 text-xs">
 							<span>{m.image_editor_shape_kind()}</span>
@@ -746,7 +748,7 @@
 					</section>
 				{/if}
 
-				{#if layer.type === 'image' && layer.image}
+				{#if singleType && layer.type === 'image' && layer.image}
 					<section class="space-y-2 border-t pt-4">
 						<h3 class="text-xs font-medium text-muted-foreground">
 							{m.image_editor_image()}
@@ -1154,7 +1156,7 @@
 				{#if layer.type !== 'group'}
 					{#key layer.id}<LayerEffectsPanel {layer} />{/key}
 				{/if}
-				{#if layer.image}
+				{#if singleType && layer.image}
 					<LensEffectProperties {layer} />
 					{#if !layer.image.animation}
 						{#key layer.id}<AnimationProperties {layer} />{/key}

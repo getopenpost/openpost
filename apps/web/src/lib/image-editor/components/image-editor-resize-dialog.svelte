@@ -64,27 +64,22 @@
 	const otherModes: Array<{
 		value: ImageEditorResizeMode;
 		label: () => string;
-		description: () => string;
 	}> = [
 		{
 			value: 'fit',
-			label: m.image_editor_resize_fit,
-			description: m.image_editor_resize_fit_description
+			label: m.image_editor_resize_fit
 		},
 		{
 			value: 'fill',
-			label: m.image_editor_resize_fill,
-			description: m.image_editor_resize_fill_description
+			label: m.image_editor_resize_fill
 		},
 		{
 			value: 'preserve',
-			label: m.image_editor_resize_keep_size,
-			description: m.image_editor_resize_keep_size_description
+			label: m.image_editor_resize_keep_size
 		},
 		{
 			value: 'stretch',
-			label: m.image_editor_resize_stretch,
-			description: m.image_editor_resize_stretch_description
+			label: m.image_editor_resize_stretch
 		}
 	];
 
@@ -232,7 +227,7 @@
 	const cardClass =
 		'flex min-h-16 min-w-0 cursor-pointer items-center gap-3 rounded-lg border p-2.5 text-start text-sm transition-colors hover:bg-muted has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring';
 	const optionClass =
-		'grid min-h-14 cursor-pointer grid-cols-[auto_1fr] items-start gap-x-2 rounded-lg border p-3 text-sm has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5';
+		'grid min-h-11 cursor-pointer grid-cols-[auto_1fr] items-center gap-x-2 rounded-lg border px-3 py-2 text-sm has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5';
 </script>
 
 {#snippet glyph(glyphWidth: number, glyphHeight: number)}
@@ -253,7 +248,6 @@
 	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
 		<Dialog.Header>
 			<Dialog.Title>{m.image_editor_resize()}</Dialog.Title>
-			<Dialog.Description>{m.image_editor_resize_body()}</Dialog.Description>
 		</Dialog.Header>
 		<div class="grid gap-5 md:grid-cols-[minmax(0,1fr)_13rem]">
 			<div class="grid min-w-0 content-start gap-5">
@@ -305,23 +299,15 @@
 					<legend class="mb-2 text-sm font-medium">{m.image_editor_resize_layout()}</legend>
 					<RadioGroup.Root bind:value={mode} class="grid gap-2">
 						<label class={optionClass}>
-							<RadioGroup.Item value="smart" class="mt-0.5" />
-							<span class="grid gap-0.5">
-								<span class="font-medium">{m.image_editor_resize_smart()}</span>
-								<span class="text-xs text-muted-foreground">
-									{m.image_editor_resize_smart_description()}
-								</span>
-							</span>
+							<RadioGroup.Item value="smart" />
+							<span class="font-medium">{m.image_editor_resize_smart()}</span>
 						</label>
 						<Disclosure summary={m.image_editor_resize_scale_content()} open={mode !== 'smart'}>
 							<div class="grid gap-2 pt-2">
 								{#each otherModes as option (option.value)}
 									<label class={optionClass}>
-										<RadioGroup.Item value={option.value} class="mt-0.5" />
-										<span class="grid gap-0.5">
-											<span class="font-medium">{option.label()}</span>
-											<span class="text-xs text-muted-foreground">{option.description()}</span>
-										</span>
+										<RadioGroup.Item value={option.value} />
+										<span class="font-medium">{option.label()}</span>
 									</label>
 								{/each}
 							</div>

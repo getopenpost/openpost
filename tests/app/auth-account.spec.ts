@@ -556,7 +556,7 @@ test.describe("organization ownership", () => {
     await page.getByLabel("Successor").click();
     await page.getByRole("option", { name: new RegExp(nomineeEmail) }).click();
     await page
-      .getByLabel("Enter Ownership browser proof to confirm")
+      .getByLabel("Type Ownership browser proof to confirm")
       .fill("Ownership browser proof");
     await page.getByLabel("Current password").fill(password);
     const passwordReauth = page.waitForResponse(
@@ -642,7 +642,7 @@ test.describe("destructive operations", () => {
     await expect(dialog.getByText("Removed permanently")).toBeVisible();
     await expect(dialog.getByText("Retained records")).toBeVisible();
     await expect(
-      dialog.getByText("This Workspace cannot be recovered after deletion."),
+      dialog.getByText("This workspace cannot be recovered after deletion."),
     ).toBeVisible();
     await page.setViewportSize({ width: 320, height: 760 });
     await expect(dialog).toBeVisible();

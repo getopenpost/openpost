@@ -200,6 +200,7 @@
 	import { ComposerCapabilityResolver } from './compose/capability-resolver.svelte';
 	import ComposerAIWorkspace from './compose/composer-ai-workspace.svelte';
 	import ComposerSettingsSheet from './compose/composer-settings-sheet.svelte';
+	import * as Sheet from '$lib/components/ui/sheet';
 	import WorkspaceSwitchDialog from './compose/workspace-switch-dialog.svelte';
 	import { ComposerDestinationAction } from './compose/destination-action.svelte';
 	import DestinationActionDialog from './compose/destination-action-dialog.svelte';
@@ -552,6 +553,19 @@
 		query.addEventListener('change', update);
 		return () => query.removeEventListener('change', update);
 	});
+
+	// Below the side preview's width the preview opens in a sheet instead of a separate window.
+	let compactPreviewOpen = $state(false);
+
+	function showPreview(account?: SocialAccount) {
+		if (wideLayout) {
+			if (account) openAccountPreview(account);
+			else toggleSidePreview();
+			return;
+		}
+		if (account) sidePreviewAccountId = account.id;
+		compactPreviewOpen = true;
+	}
 
 	function toggleSidePreview() {
 		sidePreviewVisible = !sidePreviewVisible;
@@ -5117,11 +5131,24 @@
 				{/if}
 				{@render saveIndicator()}
 				{@render validationMenu()}
+				{#if sidePreviewAccount}
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon"
+						class="ms-auto size-11 text-muted-foreground"
+						onclick={() => showPreview()}
+						aria-label={m.compose_show_preview()}
+						data-testid="composer-phone-preview"
+					>
+						<ThemeIcon role="eye" class="size-4" />
+					</Button>
+				{/if}
 				<Button
 					type="button"
 					variant="ghost"
 					size="icon"
-					class="size-11 text-muted-foreground"
+					class={['size-11 text-muted-foreground', !sidePreviewAccount && 'ms-auto']}
 					onclick={() => (composerSettingsOpen = true)}
 					aria-label={m.compose_post_settings()}
 				>
@@ -5189,12 +5216,12 @@
 								{...props}
 								variant="ghost"
 								size="icon"
-								class="hidden text-muted-foreground xl:inline-flex"
-								onclick={toggleSidePreview}
-								aria-label={sidePreviewVisible
+								class={['text-muted-foreground', !wideLayout && !sidePreviewAccount && 'hidden']}
+								onclick={() => showPreview()}
+								aria-label={wideLayout && sidePreviewVisible
 									? m.compose_hide_preview()
 									: m.compose_show_preview()}
-								aria-pressed={sidePreviewVisible}
+								aria-pressed={wideLayout ? sidePreviewVisible : undefined}
 								data-testid="composer-side-preview-toggle"
 							>
 								<ThemeIcon role="eye" class="size-4" />
@@ -5203,7 +5230,9 @@
 					</Tooltip.Trigger>
 					<Tooltip.Content>
 						<p class="text-sm">
-							{sidePreviewVisible ? m.compose_hide_preview() : m.compose_show_preview()}
+							{wideLayout && sidePreviewVisible
+								? m.compose_hide_preview()
+								: m.compose_show_preview()}
 						</p>
 					</Tooltip.Content>
 				</Tooltip.Root>
@@ -5408,7 +5437,7 @@
 									restorableImages={composerMedia.restorableImages}
 									restorablePending={!!composerMedia.fittingImageId}
 									multiAccount={selectedAccounts.length > 1}
-									onPreview={() => openAccountPreview(activeVariantAccount!)}
+									onPreview={() => showPreview(activeVariantAccount!)}
 									onUseOriginalImage={composerMedia.restoreOriginalImage}
 									onSettings={() =>
 										capabilityResolver.openDestinationSettings(activeVariantAccount!)}
@@ -5984,22 +6013,7 @@
 				<div
 					class="flex shrink-0 items-center justify-between gap-2 border-b bg-background/60 px-4 py-3"
 				>
-					{#if !activeVariantAccount && selectedAccounts.length > 1}
-						<AppSelect
-							class="h-8 min-w-0 flex-1 text-sm"
-							ariaLabel={m.compose_preview_as()}
-							value={sidePreviewAccount.id}
-							options={selectedAccounts.map((account) => ({
-								value: account.id,
-								label: `${accountLabel(account)} · ${getPlatformName(account.platform)}`
-							}))}
-							onValueChange={(value) => (sidePreviewAccountId = value)}
-						/>
-					{:else}
-						<p class="min-w-0 truncate text-sm font-medium">
-							{m.compose_preview()} · {getPlatformName(sidePreviewAccount.platform)}
-						</p>
-					{/if}
+					{@render previewHeading(sidePreviewAccount)}
 					<Button
 						variant="ghost"
 						size="icon-sm"
@@ -6018,6 +6032,43 @@
 		{/if}
 	</div>
 </div>
+
+{#snippet previewHeading(account: SocialAccount)}
+	{#if !activeVariantAccount && selectedAccounts.length > 1}
+		<AppSelect
+			class="h-8 min-w-0 flex-1 text-sm"
+			ariaLabel={m.compose_preview_as()}
+			value={account.id}
+			options={selectedAccounts.map((option) => ({
+				value: option.id,
+				label: `${accountLabel(option)} · ${getPlatformName(option.platform)}`
+			}))}
+			onValueChange={(value) => (sidePreviewAccountId = value)}
+		/>
+	{:else}
+		<p class="min-w-0 truncate text-sm font-medium">
+			{m.compose_preview()} · {getPlatformName(account.platform)}
+		</p>
+	{/if}
+{/snippet}
+
+{#if !wideLayout && sidePreviewAccount}
+	<Sheet.Root bind:open={compactPreviewOpen}>
+		<Sheet.Content
+			side={desktopComposerControls.current ? 'right' : 'bottom'}
+			class="w-full! gap-0 p-0 max-sm:max-h-[90dvh] max-sm:rounded-t-xl sm:max-w-md!"
+			data-testid="composer-compact-preview"
+		>
+			<Sheet.Header class="border-b px-4 py-3 pe-16 text-start">
+				<Sheet.Title class="sr-only">{m.compose_preview()}</Sheet.Title>
+				{@render previewHeading(sidePreviewAccount)}
+			</Sheet.Header>
+			<div class="min-h-0 flex-1 overflow-y-auto p-4">
+				<ComposerPreview model={previewForAccount(sidePreviewAccount)} />
+			</div>
+		</Sheet.Content>
+	</Sheet.Root>
+{/if}
 
 <ComposerAIWorkspace {ai} accounts={selectedAccounts} workspaceId={selectedWorkspaceId} />
 

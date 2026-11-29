@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -225,8 +226,7 @@ func writeError(err error, operation string) error {
 			return err
 		}
 	}
-	message := strings.ToLower(err.Error())
-	if strings.Contains(message, "unique") || strings.Contains(message, "duplicate key") {
+	if database.IsUniqueViolation(err) {
 		return fmt.Errorf("%w: duplicate theme name", ErrConflict)
 	}
 	return fmt.Errorf("%w: %s", ErrUnavailable, operation)

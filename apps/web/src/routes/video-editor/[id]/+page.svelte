@@ -57,6 +57,7 @@
 	import EditorTopBar from '$lib/video-editor/components/shell/editor-top-bar.svelte';
 	import EditorAssetsPanel from '$lib/video-editor/components/shell/editor-assets-panel.svelte';
 	import QuickTrimPanel from '$lib/video-editor/components/shell/quick-trim-panel.svelte';
+	import { offerReframeOnPlacement } from '$lib/video-editor/shell/reframe-offer.svelte';
 	import { quickTrimCommands } from '$lib/video-editor/commands/quick-trim-commands';
 	import { keptRanges, quickTrimMedia } from '$lib/video-editor/timeline/actions/quick-trim';
 	import EditorInspectorPanel from '$lib/video-editor/components/shell/editor-inspector-panel.svelte';
@@ -94,6 +95,7 @@
 		})
 	);
 	const { layout, dialogs, tasks } = shell;
+	offerReframeOnPlacement(() => projectId);
 	provideEditorBrandKit({
 		get projectId() {
 			return projectId;

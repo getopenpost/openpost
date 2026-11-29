@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { publicationMasonry } from '$lib/publication-masonry';
 	import { publicationPreviewMedia } from '$lib/publication-preview';
@@ -1358,6 +1359,15 @@
 			</div>
 		{/snippet}
 		{#snippet actions()}
+			{#if activeTab === 'scheduled'}<Button
+					variant="ghost"
+					size="sm"
+					class="gap-1.5"
+					href={resolve('/settings') + '?tab=schedule#posting-schedule'}
+					><ThemeIcon role="calendar" class="size-4" /><span class="max-sm:sr-only"
+						>{m.settings_posting_schedule()}</span
+					></Button
+				>{/if}
 			{#if workspaceCtx.currentWorkspace?.can_edit}
 				{#if activeTab === 'drafts'}
 					<Button

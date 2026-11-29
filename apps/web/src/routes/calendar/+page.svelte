@@ -1446,18 +1446,18 @@
 										>{m.messages_clear_filters()}</Button
 									>
 								{/if}
-								<div class="border-t pt-2">
-									<Button
-										variant="ghost"
-										size="sm"
-										class="w-full justify-start gap-2"
-										href={resolve('/settings') + '?tab=schedule#posting-schedule'}
-									>
-										<ThemeIcon role="settings" class="size-4" />{m.settings_posting_schedule()}
-									</Button>
-								</div>
 							</Popover.Content>
 						</Popover.Root>
+						<Button
+							variant="ghost"
+							size="sm"
+							class="gap-1.5"
+							href={resolve('/settings') + '?tab=schedule#posting-schedule'}
+						>
+							<ThemeIcon role="calendar" class="size-4" /><span class="max-sm:sr-only"
+								>{m.settings_posting_schedule()}</span
+							>
+						</Button>
 						<Button
 							variant="ghost"
 							size="icon-sm"

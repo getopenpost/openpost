@@ -404,6 +404,18 @@
       "source_refs": ["apps/web/src/lib/video-editor/cloud/project-repository.ts"]
     },
     {
+      "id": "composer-unsaved-drafts",
+      "technology": "IndexedDB",
+      "owner": "OpenPost composer",
+      "identifier_kind": "exact",
+      "identifier": "openpost-unsaved-drafts",
+      "purpose": "Keeps composer text and media references the server has not confirmed yet, so a lost session, a reload or a closed tab does not lose typing.",
+      "scope": "Application origin and browser profile; each record is keyed by user, Workspace and post.",
+      "duration": "Each record is removed once the server confirms the save, after 7 days, on sign-out, or when site data is cleared.",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/composer/unsaved-draft-storage.ts"]
+    },
+    {
       "id": "local-video-project-device-id",
       "technology": "localStorage",
       "owner": "OpenPost Video Editor cloud sync",

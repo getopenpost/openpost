@@ -27,6 +27,51 @@ export class UserFacingError extends Error {
 	}
 }
 
+/**
+ * A failed API response. Keeps the status, the problem `detail` and the
+ * Retry-After wait so `toUserMessage` can explain it; never shown raw.
+ */
+export class ApiProblem extends Error {
+	readonly status: number;
+	readonly detail: string;
+	readonly retryAfterSeconds: number | undefined;
+	constructor(status: number, detail: string, retryAfterSeconds?: number) {
+		super(detail || `HTTP ${status}`);
+		this.name = 'ApiProblem';
+		this.status = status;
+		this.detail = detail;
+		this.retryAfterSeconds = retryAfterSeconds;
+	}
+}
+
+/** Wraps an openapi-fetch failure (`{ error, response }`) as an `ApiProblem`. */
+export function apiProblem(result: { error?: unknown; response?: Response }): ApiProblem {
+	const body = result.error;
+	const bodyStatus =
+		typeof body === 'object' && body !== null && 'status' in body ? body.status : undefined;
+	const status = result.response?.status ?? (typeof bodyStatus === 'number' ? bodyStatus : 0);
+	const detail =
+		typeof body === 'object' && body !== null && 'detail' in body && typeof body.detail === 'string'
+			? body.detail
+			: '';
+	const retryAfter = Number.parseInt(result.response?.headers.get('Retry-After') ?? '', 10);
+	return new ApiProblem(
+		status,
+		detail,
+		Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined
+	);
+}
+
+function retryAfterSeconds(error: unknown): number | undefined {
+	let current: unknown = error;
+	for (let depth = 0; depth < 4 && current instanceof Error; depth += 1) {
+		if (current instanceof ApiProblem && current.retryAfterSeconds)
+			return current.retryAfterSeconds;
+		current = current.cause;
+	}
+	return undefined;
+}
+
 /** Why something failed, in terms a user can act on. */
 type ErrorReason =
 	| 'network'
@@ -162,6 +207,18 @@ function problemDetail(error: unknown): string | undefined {
 	return undefined;
 }
 
+// Some translated contexts are fragments ("Failed to save draft"); a reason
+// after them must start a new sentence.
+const SENTENCE_END = /[.!?…。！？؟]$/u;
+// Japanese and Chinese end sentences with a full-width stop.
+const CJK = /[\u3040-\u30ff\u3400-\u9fff]/u;
+
+function asSentence(text: string): string {
+	const trimmed = text.trim();
+	if (!trimmed || SENTENCE_END.test(trimmed)) return trimmed;
+	return `${trimmed}${CJK.test(trimmed) ? '。' : '.'}`;
+}
+
 const logged = new WeakSet<object>();
 
 function logOnce(error: unknown, context: string): void {
@@ -191,7 +248,12 @@ export function toUserMessage(error: unknown, context: string): string {
 		current = current.cause;
 	}
 	const detail = problemDetail(error);
-	if (detail) return m.error_with_reason({ context, reason: detail });
+	if (detail) return m.error_with_reason({ context: asSentence(context), reason: detail });
 	const reason = errorReason(error);
-	return reason ? m.error_with_reason({ context, reason: reasonMessage(reason) }) : context;
+	if (!reason) return context;
+	const wait = reason === 'rate-limited' ? retryAfterSeconds(error) : undefined;
+	const explanation = wait
+		? m.error_reason_rate_limited_wait({ minutes: Math.max(1, Math.ceil(wait / 60)) })
+		: reasonMessage(reason);
+	return m.error_with_reason({ context: asSentence(context), reason: explanation });
 }

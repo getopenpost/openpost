@@ -41,6 +41,14 @@
 		type SharedPoll
 	} from './compose/polls';
 	import { onDestroy, onMount, tick } from 'svelte';
+	import { get } from 'svelte/store';
+	import { auth } from '$lib/stores/auth';
+	import { onSaveRecovery } from '$lib/save-recovery';
+	import {
+		readUnsavedDraft,
+		removeUnsavedDraft,
+		writeUnsavedDraft
+	} from '$lib/composer/unsaved-draft-storage';
 	import { z } from 'zod';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { page } from '$app/stores';
@@ -2646,6 +2654,9 @@
 				initialAccountIds.length > 0
 			);
 			if (resolveAfter) await capabilityResolver.resolveCapabilities();
+			if (!initialToolDraft && !ui.pendingRepurposeHandoff && initialMediaIds.length === 0) {
+				await restoreUnsavedDraft(selectedWorkspaceId, '');
+			}
 		}
 	}
 
@@ -2737,6 +2748,7 @@
 		refreshSavedTextCardPreviews();
 		if (resolveAfter) await capabilityResolver.resolveCapabilities();
 		lastSavedSnapshot = getSaveSnapshot();
+		await restoreUnsavedDraft(publication.workspace_id, publication.id, publication.revision);
 	}
 
 	async function initializeComposer() {
@@ -2837,6 +2849,7 @@
 		);
 		document.addEventListener('visibilitychange', handleVisibilityChange);
 		window.addEventListener('pagehide', handlePageHide);
+		const stopSaveRecovery = onSaveRecovery(resumePendingSave);
 		void (async () => {
 			await initializeComposer();
 			// Pick up a workspace-switch notice stashed by the pre-remount instance.
@@ -2850,6 +2863,7 @@
 		return () => {
 			document.removeEventListener('visibilitychange', handleVisibilityChange);
 			window.removeEventListener('pagehide', handlePageHide);
+			stopSaveRecovery();
 			unregisterComposerResetGuard();
 			unregisterWorkspaceSwitchGuard();
 		};
@@ -3427,6 +3441,10 @@
 		const mutationSession = captureQueryMutationSession();
 		const startingPublicationId = options.saveAsCopy ? '' : publicationId;
 		const snapshot = getSaveSnapshot();
+		const actorId = get(auth).user?.id ?? '';
+		if (!options.saveAsCopy) void backUpUnsavedDraft(actorId, workspaceId, startingPublicationId);
+		// The session-expired dialog owns this failure; the save resumes after sign-in.
+		if (get(auth).sessionExpired) return null;
 		clearSavedIndicator();
 		isSaving = true;
 		error = '';
@@ -3453,6 +3471,9 @@
 
 			if (!saveMutationViewIsCurrent(mutationSession, generation, workspaceId)) return null;
 			const createdPublication = !startingPublicationId;
+			if (!options.saveAsCopy && getSaveSnapshot() === snapshot) {
+				void removeUnsavedDraft(actorId, workspaceId, startingPublicationId);
+			}
 			publicationId = savedPublicationId;
 			revision = saved.revision;
 			reviewState = saved.review_state ?? '';
@@ -3475,13 +3496,87 @@
 			return savedPublicationId;
 		} catch (cause) {
 			console.error('Failed to save text post draft:', cause);
-			if (saveMutationViewIsCurrent(mutationSession, generation, workspaceId)) {
+			if (
+				saveMutationViewIsCurrent(mutationSession, generation, workspaceId) &&
+				!get(auth).sessionExpired
+			) {
 				error = toUserMessage(cause, m.compose_save_draft_failed());
 			}
 			return null;
 		} finally {
 			if (operationSequence === saveOperationSequence) isSaving = false;
 		}
+	}
+
+	// Unconfirmed text is kept on this device until the server saves it, so a
+	// lost session, a reload or a closed tab never loses typing.
+	async function backUpUnsavedDraft(actor: string, workspace: string, id: string) {
+		await writeUnsavedDraft({
+			actor,
+			workspace,
+			publicationId: id,
+			revision: id ? revision : undefined,
+			segments: posts.map((post) => ({
+				key: post.key,
+				content: post.content,
+				mediaIds: [...post.mediaIds]
+			}))
+		});
+	}
+
+	async function restoreUnsavedDraft(workspace: string, id: string, savedRevision?: number) {
+		const actor = get(auth).user?.id ?? '';
+		const draft = await readUnsavedDraft(actor, workspace, id);
+		if (!draft || composerDestroyed || publicationId !== id || selectedWorkspaceId !== workspace)
+			return;
+		// The server moved on since this backup; its newer content wins.
+		if (id && draft.revision !== savedRevision) {
+			await removeUnsavedDraft(actor, workspace, id);
+			return;
+		}
+		const unchanged =
+			draft.segments.length === posts.length &&
+			draft.segments.every(
+				(segment, index) =>
+					segment.content === posts[index].content &&
+					segment.mediaIds.join() === posts[index].mediaIds.join()
+			);
+		if (
+			unchanged ||
+			draft.segments.every((segment) => !segment.content.trim() && !segment.mediaIds.length)
+		) {
+			await removeUnsavedDraft(actor, workspace, id);
+			return;
+		}
+		posts = draft.segments.map((segment, index) => {
+			const existing = posts.find((post) => post.key === segment.key) ?? posts[index];
+			if (!existing)
+				return {
+					...makeEmptyPost(),
+					key: segment.key,
+					content: segment.content,
+					mediaIds: segment.mediaIds
+				};
+			if (existing.content === segment.content) return { ...existing, mediaIds: segment.mediaIds };
+			return {
+				...existing,
+				content: segment.content,
+				mentions: undefined,
+				mediaIds: segment.mediaIds
+			};
+		});
+		activePostIndex = 0;
+		success = m.compose_unsaved_restored();
+		scheduleAutoSave();
+	}
+
+	function resumePendingSave() {
+		if (composerDestroyed || !autoSavesDraft || !hasContent || draftConflict) return;
+		if (getSaveSnapshot() === lastSavedSnapshot) {
+			if (error && !isSaving) error = '';
+			return;
+		}
+		void saveDraft();
 	}
 
 	function publicationDateKeys(...timestamps: Array<string | null | undefined>) {

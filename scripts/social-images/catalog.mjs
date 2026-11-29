@@ -109,6 +109,7 @@ function pageDescription(page, source) {
 
 const discoveryEntrypoints = new Map([
   ["index.mdx", "user-guide"],
+  ["guides/index.mdx", "user-guide"],
   ["guides/quickstart.mdx", "user-guide"],
   ["guides/accounts.mdx", "user-guide"],
   ["video-editor/index.mdx", "video-editor"],

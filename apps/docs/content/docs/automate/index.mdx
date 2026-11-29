@@ -1,20 +1,88 @@
 ---
-title: Automate
-description: Choose the SDK, HTTP API, CLI, or n8n for an integration.
-icon: Code2
+title: Developers
+description: Create drafts, schedule posts, and check results from your own code, scripts, or n8n.
+icon: Braces
+full: true
 ---
 
-Choose the interface for your integration. Each uses OpenPost's workspace permissions, provider checks, and publishing jobs.
+<BeforeYouStart>
 
-| Interface                       | Use it for                                             |
-| ------------------------------- | ------------------------------------------------------ |
-| [TypeScript SDK](/automate/sdk) | JavaScript or TypeScript on Node.js, Bun, or Workers   |
-| [HTTP API](/automate/api)       | Other languages or raw HTTP requests                   |
-| [CLI](/automate/cli)            | Shell commands, scripts, and CI jobs                   |
-| [n8n](/automate/n8n)            | Visual workflows with timers, webhooks, or other nodes |
+- An API token, or a signed-in CLI profile
+- Access to the workspace you want to automate
 
-For automation in OpenPost, use [Workflows](/workflows). For an assistant operating your account, use [AI assistants](/mcp).
+</BeforeYouStart>
 
-Start by listing the workspaces your credentials can access. Then create an unpublished draft and inspect its accounts, text, media, and settings before adding scheduling or publishing.
+## Choose an interface
 
-Before running unattended work, read [Handle SDK jobs, conflicts, and errors](/automate/sdk/reliability), [Handle API revisions, retries, and jobs](/automate/api/reliability), and [Handle n8n retries and failures](/automate/n8n/reliability). They explain revisions, safe retries, and how to check each destination after a background job. The [API reference](/api-reference) lists the HTTP operations and schemas.
+<Cards>
+  <Card
+    href="/automate/sdk"
+    icon="Braces"
+    title="TypeScript SDK"
+    description="JavaScript or TypeScript on Node.js, Bun, or Workers."
+  />
+  <Card
+    href="/automate/api"
+    icon="Globe"
+    title="HTTP API"
+    description="Any language, over plain HTTP requests."
+  />
+  <Card
+    href="/automate/cli"
+    icon="Terminal"
+    title="Command-line interface"
+    description="Shell commands, scripts, and CI jobs."
+  />
+  <Card
+    href="/automate/n8n"
+    icon="Boxes"
+    title="n8n workflows"
+    description="Visual workflows with timers, webhooks, and other nodes."
+  />
+</Cards>
+
+Each one uses the same workspace permissions, account checks, and publishing jobs as the app.
+
+## Your first integration
+
+<Steps>
+  <Step title="List the workspaces your credentials can open.">
+    This confirms the token works and shows which workspace IDs you can use.
+  </Step>
+  <Step title="Create an unpublished draft.">
+    Check its accounts, text, media, and settings in the app before you add scheduling.
+  </Step>
+  <Step title="Schedule or publish, then check each destination.">
+    Publishing runs in the background. Read the result for every account, not only the request's
+    response.
+  </Step>
+</Steps>
+
+<Callout type="warning" title="Before anything runs unattended">
+  Read how revisions, retries, and background jobs work for [the SDK](/automate/sdk/reliability),
+  [the HTTP API](/automate/api/reliability), or [n8n](/automate/n8n/reliability). A retry should
+  never write twice, and every post has its own outcome.
+</Callout>
+
+## More ways to build
+
+<Cards>
+  <Card
+    href="/api-reference"
+    icon="FileCode"
+    title="API reference"
+    description="Every HTTP operation, with its request and response."
+  />
+  <Card
+    href="/workflows"
+    mark="/docs/assets/brand/features/workflows.svg"
+    title="Automations"
+    description="Build workflows inside OpenPost, no code needed."
+  />
+  <Card
+    href="/mcp"
+    mark="/docs/assets/brand/features/automation.svg"
+    title="AI assistants"
+    description="Let an assistant work in your workspace."
+  />
+</Cards>

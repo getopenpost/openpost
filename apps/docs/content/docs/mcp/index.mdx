@@ -1,25 +1,97 @@
 ---
 title: AI assistants
-description: Choose how an assistant connects to your OpenPost account.
+description: Let ChatGPT, Claude, Codex, or another assistant read and work in your OpenPost workspace.
 icon: Bot
+full: true
 ---
 
-Choose a connection your assistant can use. Keep one connection per task so the instance, workspace, and permissions are clear.
+<BeforeYouStart>
 
-| Connection                    | Requirements                           | Use it for                                   |
+- An OpenPost workspace
+- An assistant that supports MCP, or a terminal for the CLI
+
+</BeforeYouStart>
+
+## Connect in three steps
+
+<Steps>
+  <Step title="Pick your assistant below.">Each page has the exact setup for that client.</Step>
+  <Step title="Sign in and choose what it may do.">
+    Start with read access. Grant write access when you want it to create drafts or make other
+    changes.
+  </Step>
+  <Step title="Check the connection.">
+    Ask the assistant to list your workspaces. Then name one and ask for a schedule review without
+    changes.
+  </Step>
+</Steps>
+
+## Chat assistants
+
+<FeatureTiles>
+  <FeatureTile
+    href="/mcp/chatgpt"
+    mark="/docs/clients/chatgpt.svg"
+    monochrome
+    title="ChatGPT"
+    description="Review schedules and write drafts."
+  />
+  <FeatureTile
+    href="/mcp/claude"
+    mark="/docs/clients/claude.svg"
+    title="Claude web"
+    description="Add a custom connector."
+  />
+  <FeatureTile
+    href="/mcp/claude-desktop"
+    mark="/docs/clients/claude.svg"
+    title="Claude Desktop"
+    description="Use account settings or a local bridge."
+  />
+  <FeatureTile
+    href="/mcp/grok"
+    mark="/docs/clients/grok.svg"
+    monochrome
+    title="Grok"
+    description="Add a custom connector."
+  />
+  <FeatureTile
+    href="/mcp/perplexity"
+    mark="/docs/clients/perplexity.svg"
+    title="Perplexity"
+    description="Add a remote connector."
+  />
+</FeatureTiles>
+
+## Coding assistants
+
+<FeatureTiles>
+  <FeatureTile href="/mcp/codex" mark="/docs/clients/codex.svg" title="Codex" />
+  <FeatureTile href="/mcp/claude-code" mark="/docs/clients/claude.svg" title="Claude Code" />
+  <FeatureTile href="/mcp/cursor" mark="/docs/clients/cursor.svg" monochrome title="Cursor" />
+  <FeatureTile href="/mcp/vs-code" mark="/docs/clients/vscode.svg" title="VS Code" />
+  <FeatureTile
+    href="/mcp/github-copilot"
+    mark="/docs/clients/github-copilot.svg"
+    monochrome
+    title="GitHub Copilot"
+  />
+  <FeatureTile href="/mcp/gemini-cli" mark="/docs/clients/gemini.svg" title="Gemini CLI" />
+  <FeatureTile href="/mcp/devin" mark="/docs/clients/devin.svg" monochrome title="Devin" />
+  <FeatureTile href="/mcp/antigravity" mark="/docs/clients/antigravity.svg" title="Antigravity" />
+  <FeatureTile href="/mcp/opencode" mark="/docs/clients/opencode.svg" monochrome title="OpenCode" />
+  <FeatureTile href="/mcp/openclaw" mark="/docs/clients/openclaw.svg" title="OpenClaw" />
+  <FeatureTile href="/mcp/hermes" mark="/docs/clients/hermes.png" title="Hermes Agent" />
+</FeatureTiles>
+
+## Choose a connection
+
+| Connection                    | You need                               | Use it for                                   |
 | ----------------------------- | -------------------------------------- | -------------------------------------------- |
 | [MCP](/mcp/mcp-guide)         | Remote HTTP MCP or a local MCP command | OpenPost tools inside a conversation         |
 | [OpenPost skill](/mcp/skills) | Agent Skills and terminal access       | OpenPost instructions for a coding assistant |
 | [CLI](/automate/cli)          | Terminal access                        | Scripts, CI, and exact command sequences     |
 
-MCP supplies live tool schemas and uses OAuth or a token. The skill supplies operating instructions for the installed CLI, which uses a saved profile or `OPENPOST_TOKEN`. It does not install the CLI, authenticate MCP, or store credentials. You do not need the skill when the assistant already has a working MCP connection.
+The skill teaches a coding assistant how to use the installed CLI. You don't need it when the assistant already has a working MCP connection.
 
-## Choose your client
-
-Chat assistants: [ChatGPT](/mcp/chatgpt), [Claude web](/mcp/claude), [Claude Desktop](/mcp/claude-desktop), [Grok](/mcp/grok), and [Perplexity](/mcp/perplexity). See [all chat assistants](/mcp/chat-assistants).
-
-Coding assistants: [Codex](/mcp/codex), [Claude Code](/mcp/claude-code), [Cursor](/mcp/cursor), [VS Code](/mcp/vs-code), [GitHub Copilot](/mcp/github-copilot), [Gemini CLI](/mcp/gemini-cli), [Devin](/mcp/devin), [Antigravity](/mcp/antigravity), [OpenCode](/mcp/opencode), [OpenClaw](/mcp/openclaw), and [Hermes Agent](/mcp/hermes). See [all coding assistants](/mcp/coding-assistants).
-
-After connecting, ask the assistant to list your workspaces. Name one and request a schedule review without changes. Grant write access when you need a draft or another change.
-
-For an application integration, use the [SDK](/automate/sdk) or [HTTP API](/automate/api).
+Building an application instead? Use the [SDK](/automate/sdk) or the [HTTP API](/automate/api).

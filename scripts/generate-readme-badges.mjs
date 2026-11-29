@@ -1,9 +1,11 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ditherThreshold } from "../packages/dither/src/paint.ts";
+import { readCatalogs, translationCoverage } from "./translation-coverage.mjs";
 
 const DEFAULT_REPOSITORY = "getopenpost/openpost";
-const BADGE_NAMES = ["downloads", "release", "stars", "follow-dev"];
+const BADGE_NAMES = ["downloads", "release", "stars", "translations", "follow-dev"];
 const NPM_PACKAGES = ["@getopenpost/sdk", "@getopenpost/cli", "@getopenpost/n8n-nodes-openpost"];
 // The npm downloads API only serves explicit ranges, so start at the registry
 // epoch and let the API clamp to each package's first published day. One point
@@ -24,6 +26,10 @@ const COLORS = {
   stars: {
     light: ["#fff1bc", "#ffd45c", "#382600", "#201500"],
     dark: ["#3c3214", "#ffd45c", "#fff7d6", "#211900"],
+  },
+  translations: {
+    light: ["#e2e9ff", "#a9bdf5", "#16244a", "#0e1631"],
+    dark: ["#1b2440", "#86a5f7", "#e8eeff", "#0e1631"],
   },
   "follow-dev": {
     light: ["#e8e8e8", "#d0d0d0", "#242424", "#111111"],
@@ -95,16 +101,34 @@ async function npmJSON(url, fetchImpl = fetch) {
   return body;
 }
 
+// GHCR has no API for pull counts; the package page carries the exact total
+// in the title of its "Total downloads" figure.
+const GHCR_TOTAL_PATTERN = /Total downloads<\/span>\s*<h3 title="(\d+)"/u;
+
+async function fetchDockerPulls(repository, fetchImpl = fetch) {
+  const [owner, name] = repository.split("/");
+  const url = `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/pkgs/container/${encodeURIComponent(name.toLowerCase())}`;
+  const response = await fetchImpl(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`GHCR package page request failed (${response.status})`);
+  const match = GHCR_TOTAL_PATTERN.exec(await response.text());
+  const pulls = match ? Number(match[1]) : Number.NaN;
+  if (!Number.isSafeInteger(pulls) || pulls < 0) {
+    throw new Error("GHCR package page did not show a valid download count");
+  }
+  return pulls;
+}
+
 export async function fetchBadgeData(
   repository,
   { token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN, fetchImpl = fetch } = {},
 ) {
   const encodedRepository = repository.split("/").map(encodeURIComponent).join("/");
   const base = `https://api.github.com/repos/${encodedRepository}`;
-  const [repo, release, npmTotals] = await Promise.all([
+  const [repo, release, npmTotals, dockerDownloads] = await Promise.all([
     githubJSON(base, token, fetchImpl),
     githubJSON(`${base}/releases/latest`, token, fetchImpl),
     fetchNpmDownloads(fetchImpl),
+    fetchDockerPulls(repository, fetchImpl),
   ]);
 
   let downloads = 0;
@@ -146,10 +170,14 @@ export async function fetchBadgeData(
     if (!Number.isSafeInteger(npmDownloads))
       throw new Error("npm downloads exceeded the safe integer limit");
   }
+  const totalDownloads = githubDownloads + npmDownloads + dockerDownloads;
+  if (!Number.isSafeInteger(totalDownloads))
+    throw new Error("Downloads exceeded the safe integer limit");
   return {
-    downloads: githubDownloads + npmDownloads,
+    downloads: totalDownloads,
     downloadsGithub: githubDownloads,
     downloadsNpm: npmDownloads,
+    downloadsDocker: dockerDownloads,
     release: release.tag_name,
     stars: repo.stargazers_count,
   };
@@ -197,6 +225,10 @@ function ditherPattern() {
   return `<pattern id="dither" width="8" height="28" patternUnits="userSpaceOnUse">${rects.join("")}</pattern>`;
 }
 
+export function formatTranslations({ languages, percent }) {
+  return `${languages} languages · ${percent}%`;
+}
+
 export function renderBadge(kind, value, mode, detail) {
   if (!BADGE_NAMES.includes(kind)) throw new Error(`Unknown badge: ${kind}`);
   const isFollowBadge = kind === "follow-dev";
@@ -229,8 +261,9 @@ async function writeBadges(data, outputDir) {
   const detailFor = (kind) =>
     kind === "downloads" &&
     Number.isSafeInteger(data.downloadsGithub) &&
-    Number.isSafeInteger(data.downloadsNpm)
-      ? `GitHub ${data.downloadsGithub} + npm ${data.downloadsNpm}`
+    Number.isSafeInteger(data.downloadsNpm) &&
+    Number.isSafeInteger(data.downloadsDocker)
+      ? `GitHub ${data.downloadsGithub} + npm ${data.downloadsNpm} + Docker ${data.downloadsDocker}`
       : undefined;
   for (const kind of BADGE_NAMES) {
     for (const mode of ["light", "dark"]) {
@@ -249,7 +282,13 @@ if (import.meta.main) {
   try {
     const options = parseArguments(process.argv.slice(2));
     if (!options) process.exit(0);
-    const data = await fetchBadgeData(options.repository);
+    const { baseLocale, catalogs } = await readCatalogs(
+      resolve(dirname(fileURLToPath(import.meta.url)), ".."),
+    );
+    const data = {
+      ...(await fetchBadgeData(options.repository)),
+      translations: formatTranslations(translationCoverage(catalogs, baseLocale)),
+    };
     await writeBadges(data, options.outputDir);
     console.log(`Updated ${BADGE_NAMES.length * 2} README badges for ${options.repository}.`);
   } catch (error) {

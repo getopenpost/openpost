@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import sharp from "sharp";
-import { fetchBadgeData, renderBadge } from "./generate-readme-badges.mjs";
+import { fetchBadgeData, formatTranslations, renderBadge } from "./generate-readme-badges.mjs";
+import { translationCoverage } from "./translation-coverage.mjs";
 
 function response(body, status = 200) {
   return {
@@ -10,13 +11,23 @@ function response(body, status = 200) {
     async json() {
       return body;
     },
+    async text() {
+      return typeof body === "string" ? body : JSON.stringify(body);
+    },
   };
+}
+
+function ghcrPage(total) {
+  return response(
+    `<span class="d-block color-fg-muted text-small tmp-mb-1">Total downloads</span>\n  <h3 title="${total}">${total}</h3>`,
+  );
 }
 
 test("fetches truthful counts and paginates every release page", async () => {
   const requests = [];
   const fetchImpl = async (url) => {
     requests.push(url);
+    if (url.endsWith("/pkgs/container/openpost")) return ghcrPage(7);
     if (url.includes("api.npmjs.org")) {
       if (url.includes("n8n-nodes-openpost")) return response({ downloads: 5 });
       if (url.includes("sdk")) return response({ downloads: 3 });
@@ -36,9 +47,10 @@ test("fetches truthful counts and paginates every release page", async () => {
     fetchImpl,
   });
   assert.deepEqual(data, {
-    downloads: 22,
+    downloads: 29,
     downloadsGithub: 12,
     downloadsNpm: 10,
+    downloadsDocker: 7,
     release: "v1.2.3",
     stars: 42,
   });
@@ -55,7 +67,9 @@ test("fails closed on API errors", async () => {
     () =>
       fetchBadgeData("getopenpost/openpost", {
         fetchImpl: async (url) =>
-          url.includes("api.npmjs.org") ? response({ downloads: 0 }) : response({}, 500),
+          url.includes("api.npmjs.org") || url.includes("/pkgs/container/")
+            ? ghcrPage(0)
+            : response({}, 500),
       }),
     /GitHub API request failed \(500\)/u,
   );
@@ -63,6 +77,7 @@ test("fails closed on API errors", async () => {
     () =>
       fetchBadgeData("getopenpost/openpost", {
         fetchImpl: async (url) => {
+          if (url.includes("/pkgs/container/")) return ghcrPage(0);
           if (url.endsWith("/openpost")) return response({ stargazers_count: 1 });
           if (url.endsWith("/releases/latest")) return response({ tag_name: "v1.0.0" });
           if (url.includes("api.npmjs.org")) return response({}, 500);
@@ -75,6 +90,7 @@ test("fails closed on API errors", async () => {
     () =>
       fetchBadgeData("getopenpost/openpost", {
         fetchImpl: async (url) => {
+          if (url.includes("/pkgs/container/")) return ghcrPage(0);
           if (url.endsWith("/openpost")) return response({ stargazers_count: 1 });
           if (url.endsWith("/releases/latest")) return response({ tag_name: "v1.0.0" });
           if (url.includes("api.npmjs.org")) return response({ downloads: "many" });
@@ -87,6 +103,7 @@ test("fails closed on API errors", async () => {
 
 test("excludes draft releases and rejects malformed release assets", async () => {
   const baseResponses = (releases) => async (url) => {
+    if (url.includes("/pkgs/container/")) return ghcrPage(0);
     if (url.includes("api.npmjs.org")) return response({ downloads: 0 });
     if (url.endsWith("/openpost")) return response({ stargazers_count: 1 });
     if (url.endsWith("/releases/latest")) return response({ tag_name: "v1.0.0" });
@@ -143,4 +160,36 @@ test("renders readable values and a real pixel texture in both schemes", async (
       "the outline does not cross the label",
     );
   }
+});
+
+test("fails closed when the GHCR page no longer shows a download count", async () => {
+  await assert.rejects(
+    () =>
+      fetchBadgeData("getopenpost/openpost", {
+        fetchImpl: async (url) => {
+          if (url.includes("/pkgs/container/")) return response("<h3>Total downloads</h3>");
+          if (url.includes("api.npmjs.org")) return response({ downloads: 0 });
+          if (url.endsWith("/openpost")) return response({ stargazers_count: 1 });
+          if (url.endsWith("/releases/latest")) return response({ tag_name: "v1.0.0" });
+          return response([]);
+        },
+      }),
+    /GHCR package page did not show a valid download count/u,
+  );
+});
+
+test("counts only messages a locale actually translates", () => {
+  const catalogs = new Map([
+    ["en", { $schema: "x", a: "Save", b: "Share", c: "Cancel", d: "Done" }],
+    ["de", { a: "Speichern", b: "Share", c: " " }],
+    ["fr", { a: "Enregistrer", b: "Partager", c: "Annuler", d: "Terminé" }],
+  ]);
+  const coverage = translationCoverage(catalogs, "en");
+  assert.deepEqual(coverage.locales, [
+    { locale: "de", translated: 1, total: 4 },
+    { locale: "fr", translated: 4, total: 4 },
+  ]);
+  // 5 of 8 messages is 62.5%, shown as 62% so partial work never reads as done.
+  assert.equal(coverage.percent, 62);
+  assert.equal(formatTranslations(coverage), "3 languages · 62%");
 });

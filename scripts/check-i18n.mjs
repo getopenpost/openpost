@@ -1,22 +1,14 @@
-import { readFile, readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { referencedMessageKeys } from "./i18n-source-usage.mjs";
+import { readCatalogs, translationCoverage } from "./translation-coverage.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const messagesDirectory = path.join(root, "apps/web", "messages");
-const settings = JSON.parse(
-  await readFile(path.join(root, "apps/web", "project.inlang", "settings.json"), "utf8"),
-);
-const locales = settings.locales;
-const catalogs = new Map();
+const { baseLocale, catalogs } = await readCatalogs(root);
+const locales = [...catalogs.keys()];
 
-for (const locale of locales) {
-  const content = await readFile(path.join(messagesDirectory, `${locale}.json`), "utf8");
-  catalogs.set(locale, JSON.parse(content));
-}
-
-const referenceLocale = settings.baseLocale;
+const referenceLocale = baseLocale;
 const referenceCatalog = catalogs.get(referenceLocale);
 const referenceKeys = new Set(Object.keys(referenceCatalog));
 const unchangedThemeMessages = new Set([
@@ -86,14 +78,13 @@ if (missingSourceMessages.size > 0) {
 for (const locale of locales.filter((locale) => locale !== referenceLocale)) {
   const catalog = catalogs.get(locale);
   const keys = new Set(Object.keys(catalog));
-  const missing = [...referenceKeys].filter((key) => !keys.has(key)).sort();
+  // Missing messages fall back to English at runtime, so new copy may land in
+  // en.json alone. Messages English no longer has are stale and must go.
   const extra = [...keys].filter((key) => !referenceKeys.has(key)).sort();
-
-  if (missing.length > 0 || extra.length > 0) {
+  if (extra.length > 0) {
     failed = true;
-    console.error(`${locale}.json does not match ${referenceLocale}.json:`);
-    if (missing.length > 0) console.error(`  Missing: ${missing.join(", ")}`);
-    if (extra.length > 0) console.error(`  Extra: ${extra.join(", ")}`);
+    console.error(`${locale}.json has messages ${referenceLocale}.json no longer has:`);
+    console.error(`  ${extra.join(", ")}`);
   }
 
   const placeholderMismatches = [...referenceKeys].filter(
@@ -110,14 +101,16 @@ for (const locale of locales.filter((locale) => locale !== referenceLocale)) {
     }
   }
 
-  const invalidMessages = [...referenceKeys].flatMap((key) => {
-    const message = catalog[key];
-    if (typeof message !== "string" || message.trim().length === 0) {
-      return [[key, "empty or non-string message"]];
-    }
-    const artifact = translationArtifact(message);
-    return artifact ? [[key, artifact]] : [];
-  });
+  const invalidMessages = [...referenceKeys]
+    .filter((key) => keys.has(key))
+    .flatMap((key) => {
+      const message = catalog[key];
+      if (typeof message !== "string" || message.trim().length === 0) {
+        return [[key, "empty or non-string message"]];
+      }
+      const artifact = translationArtifact(message);
+      return artifact ? [[key, artifact]] : [];
+    });
   if (invalidMessages.length > 0) {
     failed = true;
     console.error(`${locale}.json contains invalid translation artifacts:`);
@@ -145,11 +138,17 @@ for (const locale of locales.filter((locale) => locale !== referenceLocale)) {
     );
   }
 
-  if (catalog.language_label === referenceCatalog.language_label) {
+  if (!catalog.language_label || catalog.language_label === referenceCatalog.language_label) {
     failed = true;
     console.error(`${locale}.json must localize language_label for the locale picker.`);
   }
 }
 
 if (failed) process.exit(1);
-console.log(`Translation catalogs match (${referenceKeys.size} messages per locale).`);
+const coverage = translationCoverage(catalogs, referenceLocale);
+const perLocale = coverage.locales
+  .map(({ locale, translated, total }) => `${locale} ${Math.floor((translated / total) * 100)}%`)
+  .join(", ");
+console.log(
+  `Translation catalogs are consistent (${referenceKeys.size} messages, ${coverage.percent}% translated: ${perLocale}).`,
+);

@@ -11,7 +11,7 @@ import (
 	"github.com/labstack/echo/v4"
 	echoMiddleware "github.com/labstack/echo/v4/middleware"
 	"github.com/openpost/backend/internal/api/middleware"
-	"github.com/openpost/backend/internal/database/migrations"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/services/instancebackup"
 	"github.com/uptrace/bun"
 )
@@ -110,7 +110,7 @@ func (h *InstanceBackupHandler) authorize(c echo.Context) error {
 }
 
 func (h *InstanceBackupHandler) current() (instancebackup.Current, error) {
-	latest, err := migrations.LatestVersion()
+	latest, err := database.LatestSchemaVersion()
 	if err != nil {
 		return instancebackup.Current{}, err
 	}

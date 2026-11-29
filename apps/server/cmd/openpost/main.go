@@ -33,7 +33,6 @@ import (
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/connectors"
 	"github.com/openpost/backend/internal/database"
-	"github.com/openpost/backend/internal/database/migrations"
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/jobregistry"
@@ -71,6 +70,7 @@ import (
 	"github.com/openpost/backend/internal/services/mastodonapps"
 	"github.com/openpost/backend/internal/services/mcpoauth"
 	"github.com/openpost/backend/internal/services/mediaanalysis"
+	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediasigner"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/memegeneration"
@@ -114,6 +114,9 @@ const (
 	processShutdownTimeout    = 10 * time.Second
 	workerCancellationReserve = 3 * time.Second
 	encryptionRotationTimeout = 15 * time.Minute
+
+	// databaseDriver is reported to diagnostics and status output.
+	databaseDriver = "postgres"
 )
 
 func newWorkerID() string {
@@ -166,7 +169,7 @@ func main() {
 		InstallationIDFile: diagnostics.DefaultInstallationIDFile(),
 		Version:            version,
 		Revision:           runningBuildRevision(),
-		DBDriver:           cfg.DatabaseDriver,
+		DBDriver:           databaseDriver,
 		StorageDriver:      cfg.StorageDriver,
 	})
 	defer closeDiagnostics(diagnosticsReporter)
@@ -187,28 +190,9 @@ func main() {
 		}
 	}
 
-	instanceBackupPaths := instancebackup.Paths{
-		DatabaseFile: database.SQLiteFilePath(cfg.DatabaseDSN()),
-		MediaDir:     cfg.MediaPath,
-	}
-	if cfg.DatabaseDriver == config.DatabaseDriverSQLite && cfg.StorageDriver == config.StorageDriverLocal && command.role == processRoleAll && instanceBackupPaths.DatabaseFile != "" {
-		latestSchema, err := migrations.LatestVersion()
-		if err != nil {
-			fatalfWithDiagnostics(diagnosticsReporter, "failed to read backup schema version: %v", err)
-		}
-		applied, err := instancebackup.ApplyPending(instanceBackupPaths, instancebackup.Current{
-			DatabaseDriver:           cfg.DatabaseDriver,
-			StorageDriver:            cfg.StorageDriver,
-			SchemaVersion:            latestSchema,
-			EncryptionKeyFingerprint: instancebackup.KeyFingerprint(cfg.EncryptionKey),
-		}, time.Now())
-		if err != nil {
-			fatalfWithDiagnostics(diagnosticsReporter, "failed to apply the staged backup restore: %v", err)
-		}
-		if applied {
-			log.Println("Applied the staged backup restore; the previous data was kept in a pre-restore folder")
-		}
-	}
+	// Instance backups still cover SQLite installs only, so PostgreSQL keeps
+	// them unavailable until they move to COPY.
+	instanceBackupPaths := instancebackup.Paths{MediaDir: cfg.MediaPath}
 
 	db, closeDatabase := openApplicationDatabase(cfg, command, diagnosticsReporter)
 
@@ -939,7 +923,7 @@ func main() {
 		Paths:           instanceBackupPaths,
 		MediaSnapshotMu: mediaSnapshotMu,
 		AppVersion:      version,
-		DatabaseDriver:  cfg.DatabaseDriver,
+		DatabaseDriver:  databaseDriver,
 		StorageDriver:   cfg.StorageDriver,
 		EncryptionKey:   cfg.EncryptionKey,
 		ProcessRole:     string(command.role),
@@ -1209,7 +1193,7 @@ func runCheckConfigCommand(cfg *config.Config, diagnosticsReporter *diagnostics.
 	if err := json.NewEncoder(os.Stdout).Encode(map[string]string{
 		"status":          "ok",
 		"edition":         cfg.Edition,
-		"database_driver": cfg.DatabaseDriver,
+		"database_driver": databaseDriver,
 		"storage_driver":  cfg.StorageDriver,
 	}); err != nil {
 		fatalWithDiagnostics(diagnosticsReporter, err)
@@ -1217,11 +1201,7 @@ func runCheckConfigCommand(cfg *config.Config, diagnosticsReporter *diagnostics.
 }
 
 func openApplicationDatabase(cfg *config.Config, command processCommand, diagnosticsReporter *diagnostics.Reporter) (*bun.DB, func()) {
-	db, err := database.InitDBWithDriverAndRole(
-		cfg.DatabaseDriver,
-		cfg.DatabaseDSN(),
-		string(command.role),
-	)
+	db, err := database.Open(cfg.DatabaseURL, string(command.role))
 	if err != nil {
 		diagnosticsReporter.ReportStartupFailureSync("db_init", diagnostics.CodeStartupFailed)
 		fatalWithDiagnostics(diagnosticsReporter, err)
@@ -1233,9 +1213,12 @@ func openApplicationDatabase(cfg *config.Config, command processCommand, diagnos
 	}
 
 	if command.role.autoMigrates() {
-		if err := database.CreateSchemaLocked(context.Background(), db, cfg.DatabaseDriver, cfg.DatabaseDSN()); err != nil {
+		if err := database.Migrate(context.Background(), db); err != nil {
 			diagnosticsReporter.ReportStartupFailureSync("db_migrate", diagnostics.CodeStartupFailed)
 			fatalfWithDiagnostics(diagnosticsReporter, "database schema initialization failed: %v", err)
+		}
+		if err := medialifecycle.AdvanceEditorRevisionMediaBackfill(context.Background(), db); err != nil {
+			fatalfWithDiagnostics(diagnosticsReporter, "design revision media index failed: %v", err)
 		}
 	} else if err := database.RequireCurrentSchema(context.Background(), db); err != nil {
 		fatalWithDiagnostics(diagnosticsReporter, err)
@@ -1246,7 +1229,7 @@ func openApplicationDatabase(cfg *config.Config, command processCommand, diagnos
 func reportMigrationStatus(cfg *config.Config, diagnosticsReporter *diagnostics.Reporter) {
 	if err := json.NewEncoder(os.Stdout).Encode(map[string]string{
 		"status":          "migrated",
-		"database_driver": cfg.DatabaseDriver,
+		"database_driver": databaseDriver,
 	}); err != nil {
 		fatalWithDiagnostics(diagnosticsReporter, err)
 	}

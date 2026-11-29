@@ -10117,9 +10117,7 @@
 	"invite_email_mismatch": "This invitation is for {email}, but you’re signed in as {current}.",
 	"compose_connect_account": "Connect an account",
 	"compose_connect_account_title": "Connect an account",
-	"compose_connect_account_description": "Your draft stays open. Once the account connects, it’s added to this post.",
 	"settings_workspace_admin_only": "Only workspace admins can change these settings.",
 	"checkout_billing_unavailable_heading": "Billing isn’t configured on this server",
-	"checkout_billing_unavailable_description": "Workspaces here work without a plan. To sell plans, add a billing provider in the server settings.",
 	"checkout_billing_unavailable_back": "Back to OpenPost"
 }

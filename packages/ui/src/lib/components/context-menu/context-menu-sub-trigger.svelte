@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { menuSubTriggerClass, SUBMENU_OPEN_DELAY_MS } from '../menu-styles.js';
 	import { cn } from '../../utils.js';
 	import { ContextMenu as ContextMenuPrimitive } from 'bits-ui';
 	import { ThemeIcon } from '../../themes/icons/index.js';
@@ -7,6 +8,7 @@
 		ref = $bindable(null),
 		class: className,
 		inset,
+		openDelay = SUBMENU_OPEN_DELAY_MS,
 		children,
 		...restProps
 	}: ContextMenuPrimitive.SubTriggerProps & { inset?: boolean } = $props();
@@ -16,12 +18,10 @@
 	bind:ref
 	data-slot="context-menu-sub-trigger"
 	data-inset={inset}
-	class={cn(
-		'flex min-h-7 cursor-default items-center gap-2 rounded-md px-2 py-1 text-xs outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-inset:ps-7.5 data-open:bg-accent data-open:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*=size-])]:size-3.5',
-		className
-	)}
+	{openDelay}
+	class={cn(menuSubTriggerClass, className)}
 	{...restProps}
 >
 	{@render children?.()}
-	<ThemeIcon role="chevron-right" class="ms-auto" />
+	<ThemeIcon role="chevron-right" class="ms-auto text-muted-foreground" />
 </ContextMenuPrimitive.SubTrigger>

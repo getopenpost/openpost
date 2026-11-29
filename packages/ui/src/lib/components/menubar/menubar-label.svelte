@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { menuLabelClass } from '../menu-styles.js';
 	import { cn } from '../../utils.js';
 	import { type WithElementRef } from 'bits-ui';
 	import type { HTMLAttributes } from 'svelte/elements';
@@ -18,7 +19,7 @@
 	bind:this={ref}
 	data-slot="menubar-label"
 	data-inset={inset}
-	class={cn('px-2 py-1.5 text-xs text-muted-foreground data-inset:ps-7.5', className)}
+	class={cn(menuLabelClass, className)}
 	{...restProps}
 >
 	{@render children?.()}

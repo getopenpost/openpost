@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { menuSeparatorClass } from '../menu-styles.js';
 	import { cn } from '../../utils.js';
 	import { ContextMenu as ContextMenuPrimitive } from 'bits-ui';
 
@@ -12,6 +13,6 @@
 <ContextMenuPrimitive.Separator
 	bind:ref
 	data-slot="context-menu-separator"
-	class={cn('-mx-1 my-1 h-px bg-border/50', className)}
+	class={cn(menuSeparatorClass, className)}
 	{...restProps}
 />

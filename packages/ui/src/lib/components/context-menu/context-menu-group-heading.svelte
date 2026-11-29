@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { menuGroupHeadingClass } from '../menu-styles.js';
 	import { ContextMenu as ContextMenuPrimitive } from 'bits-ui';
 	import { cn } from '../../utils.js';
 	import type { ComponentProps } from 'svelte';
@@ -13,6 +14,6 @@
 <ContextMenuPrimitive.GroupHeading
 	bind:ref
 	data-slot="context-menu-group-heading"
-	class={cn('px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground', className)}
+	class={cn(menuGroupHeadingClass, className)}
 	{...restProps}
 />

@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { documentDirection } from '../menu-styles.js';
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
 
 	let {
 		open = $bindable(false),
-		dir = typeof document !== 'undefined' && document.documentElement.dir === 'rtl' ? 'rtl' : 'ltr',
+		dir = documentDirection(),
 		...restProps
 	}: DropdownMenuPrimitive.RootProps = $props();
 </script>

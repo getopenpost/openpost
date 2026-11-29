@@ -1827,7 +1827,7 @@
 	"activity_report_destination": "Аккаунт",
 	"activity_report_status": "Статус",
 	"activity_report_reason": "Причина",
-	"accounts_page_title": "Подключённые аккаунты — OpenPost",
+	"accounts_page_title": "Аккаунты — OpenPost",
 	"accounts_heading": "Аккаунты соцсетей",
 	"accounts_description": "Подключите аккаунты, в которых публикует это рабочее пространство.",
 	"accounts_load_failed": "Не удалось загрузить подключённые аккаунты",
@@ -9826,5 +9826,10 @@
 	"image_editor_magic_resize_create_other": "Создать копии: {count}",
 	"image_editor_magic_resize_done_one": "Копия создана",
 	"image_editor_magic_resize_done_other": "Создано копий: {count}",
-	"image_editor_magic_resize_failed": "Не удалось создать копии."
+	"image_editor_magic_resize_failed": "Не удалось создать копии.",
+	"unsaved_changes_title": "Отменить несохранённые изменения?",
+	"unsaved_changes_wait_title": "Дождитесь завершения",
+	"unsaved_changes_keep_editing": "Продолжить редактирование",
+	"unsaved_changes_discard": "Отменить изменения",
+	"settings_section_page_title": "{section} · Настройки — OpenPost"
 }

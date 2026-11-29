@@ -1,4 +1,5 @@
 import { m } from '$lib/paraglide/messages';
+import type { ThemeIconRole } from '$lib/themes';
 
 export type SettingsDestinationGroup = 'you' | 'workspace' | 'plan' | 'advanced';
 export type SettingsLoadingVariant = 'profile' | 'cards' | 'list' | 'form';
@@ -249,3 +250,28 @@ function resolveSettingsDestination(destination: DeclaredSettingsDestination): S
 		loadingVariant: destination.loadingVariant
 	};
 }
+
+/** The rail and page-header icon for each destination. */
+export const settingsDestinationIcons = {
+	profile: 'user',
+	notifications: 'notification',
+	security: 'security',
+	developer: 'code',
+	general: 'settings',
+	brand: 'image',
+	schedule: 'time',
+	members: 'users',
+	plan: 'billing',
+	appearance: 'appearance',
+	sso: 'key',
+	audit: 'history',
+	ownership: 'organization',
+	instance: 'storage',
+	configuration: 'controls',
+	'ai-prompts': 'sparkles',
+	users: 'users',
+	'instance-audit': 'history',
+	'app-branding': 'settings',
+	accounts: 'settings',
+	reposts: 'settings'
+} satisfies Record<SettingsDestinationID, ThemeIconRole>;

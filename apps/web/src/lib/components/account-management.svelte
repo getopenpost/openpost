@@ -650,8 +650,9 @@
 		accountMetadataRefreshing = false;
 	}
 
-	function handleEditAccountDialogOpen(nextOpen: boolean) {
-		if (!nextOpen && accountEditDirty && unsavedChanges && !unsavedChanges.confirmDiscard()) return;
+	async function handleEditAccountDialogOpen(nextOpen: boolean) {
+		if (!nextOpen && accountEditDirty && unsavedChanges && !(await unsavedChanges.confirmDiscard()))
+			return;
 		if (nextOpen) editAccountDialogOpen = true;
 		else resetAccountEditor();
 	}

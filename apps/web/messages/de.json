@@ -1817,7 +1817,7 @@
 	"activity_report_destination": "Konto",
 	"activity_report_status": "Status",
 	"activity_report_reason": "Grund",
-	"accounts_page_title": "Verbundene Konten – OpenPost",
+	"accounts_page_title": "Konten – OpenPost",
 	"accounts_heading": "Social-Media-Konten",
 	"accounts_description": "Verbinde die Konten, über die dieser Workspace veröffentlicht.",
 	"accounts_load_failed": "Verbundene Konten konnten nicht geladen werden",
@@ -9826,5 +9826,10 @@
 	"image_editor_magic_resize_create_other": "{count} Kopien erstellen",
 	"image_editor_magic_resize_done_one": "Kopie erstellt",
 	"image_editor_magic_resize_done_other": "{count} Kopien erstellt",
-	"image_editor_magic_resize_failed": "Die Kopien konnten nicht erstellt werden."
+	"image_editor_magic_resize_failed": "Die Kopien konnten nicht erstellt werden.",
+	"unsaved_changes_title": "Ungespeicherte Änderungen verwerfen?",
+	"unsaved_changes_wait_title": "Warte, bis der Vorgang abgeschlossen ist",
+	"unsaved_changes_keep_editing": "Weiter bearbeiten",
+	"unsaved_changes_discard": "Änderungen verwerfen",
+	"settings_section_page_title": "{section} · Einstellungen – OpenPost"
 }

@@ -25,7 +25,9 @@ export const appBranding = {
 		return state.dark;
 	},
 	title(value: string) {
-		return value.replaceAll('OpenPost', () => this.profile.display_name);
+		// Read the name up front so every title tracks it, even one without the brand.
+		const name = this.profile.display_name;
+		return value.replaceAll('OpenPost', () => name);
 	},
 	apply(identity: string, active: boolean, profile: AppBrandingProfile, dark: boolean) {
 		state.identity = identity;

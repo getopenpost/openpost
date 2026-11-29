@@ -37,6 +37,7 @@
 	import { queryClient } from '$lib/query/client';
 	import { provideApplicationThemePreview } from '$lib/themes/application-preview.svelte';
 	import ThemeAppShell from '$lib/components/themes/theme-app-shell.svelte';
+	import UnsavedChangesDialog from '$lib/components/unsaved-changes-dialog.svelte';
 	import { createPublicationQueryInvalidationBridge } from '$lib/query/publication-invalidation';
 	import { ui } from '$lib/stores/ui.svelte';
 
@@ -96,16 +97,25 @@
 	const unsavedChanges = setUnsavedChanges(new UnsavedChangesContext());
 	const publicationQueryInvalidationBridge = createPublicationQueryInvalidationBridge(queryClient);
 
+	// In-app navigation away from unsaved work asks through the app's own
+	// dialog. The navigation is cancelled first and replayed once the user
+	// chooses to discard; closing the tab falls back to the browser prompt.
+	let navigationConfirmed = false;
 	beforeNavigate((navigation) => {
-		if (!unsavedChanges.hasChanges) return;
-		if (navigation.type === 'leave') return;
-		if (
-			!unsavedChanges.hasBlockingChanges &&
-			currentPath === '/settings' &&
-			navigation.to?.url.pathname === '/settings'
-		)
+		if (navigationConfirmed) {
+			navigationConfirmed = false;
 			return;
-		if (!unsavedChanges.confirmDiscard()) navigation.cancel();
+		}
+		if (!unsavedChanges.hasChanges || navigation.type === 'leave' || !navigation.to) return;
+		const target = navigation.to.url;
+		const delta = navigation.type === 'popstate' ? navigation.delta : undefined;
+		navigation.cancel();
+		void unsavedChanges.confirmDiscard().then((discard) => {
+			if (!discard) return;
+			navigationConfirmed = true;
+			if (delta) history.go(delta);
+			else void goto(target);
+		});
 	});
 
 	afterNavigate((navigation) => {
@@ -502,6 +512,19 @@
 		}
 	}
 
+	// Ownership stays reachable without a usable workspace (none left, or one
+	// behind SSO), so it skips the onboarding and SSO gates. The app shell still
+	// shows the current workspace: load the list in the background, once per actor.
+	let ownershipWorkspaceActorID = '';
+	$effect(() => {
+		if (!isOrganizationOwnershipRoute) return;
+		const actorID = authState.user?.id ?? '';
+		if (authState.isLoading || !authState.isAuthenticated || !actorID) return;
+		if (ownershipWorkspaceActorID === actorID || workspaceCtx.currentWorkspace) return;
+		ownershipWorkspaceActorID = actorID;
+		void workspaceCtx.initialize().catch(() => undefined);
+	});
+
 	$effect(() => {
 		const actorID = authState.user?.id ?? '';
 		if (observedOnboardingActorID === null) observedOnboardingActorID = actorID;
@@ -688,4 +711,5 @@
 			{/if}
 		{/if}
 	{/key}
+	<UnsavedChangesDialog changes={unsavedChanges} />
 </QueryClientProvider>

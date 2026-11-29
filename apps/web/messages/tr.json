@@ -1817,7 +1817,7 @@
 	"activity_report_destination": "Hesap",
 	"activity_report_status": "Durum",
 	"activity_report_reason": "Neden",
-	"accounts_page_title": "Bağlı Hesaplar - OpenPost",
+	"accounts_page_title": "Hesaplar - OpenPost",
 	"accounts_heading": "Sosyal hesaplar",
 	"accounts_description": "Bu çalışma alanının yayın yaptığı hesapları bağla.",
 	"accounts_load_failed": "Bağlı hesaplar yüklenemedi",
@@ -9826,5 +9826,10 @@
 	"image_editor_magic_resize_create_other": "{count} kopya oluştur",
 	"image_editor_magic_resize_done_one": "Kopya oluşturuldu",
 	"image_editor_magic_resize_done_other": "{count} kopya oluşturuldu",
-	"image_editor_magic_resize_failed": "Kopyalar oluşturulamadı."
+	"image_editor_magic_resize_failed": "Kopyalar oluşturulamadı.",
+	"unsaved_changes_title": "Kaydedilmemiş değişiklikler atılsın mı?",
+	"unsaved_changes_wait_title": "Bitmesini bekleyin",
+	"unsaved_changes_keep_editing": "Düzenlemeye devam et",
+	"unsaved_changes_discard": "Değişiklikleri at",
+	"settings_section_page_title": "{section} · Ayarlar - OpenPost"
 }

@@ -1817,7 +1817,7 @@
 	"activity_report_destination": "アカウント",
 	"activity_report_status": "ステータス",
 	"activity_report_reason": "理由",
-	"accounts_page_title": "接続中のアカウント - OpenPost",
+	"accounts_page_title": "アカウント - OpenPost",
 	"accounts_heading": "ソーシャルアカウント",
 	"accounts_description": "このワークスペースの公開先アカウントを接続します。",
 	"accounts_load_failed": "接続中のアカウントを読み込めませんでした",
@@ -9826,5 +9826,10 @@
 	"image_editor_magic_resize_create_other": "{count}件のコピーを作成",
 	"image_editor_magic_resize_done_one": "コピーを作成しました",
 	"image_editor_magic_resize_done_other": "{count}件のコピーを作成しました",
-	"image_editor_magic_resize_failed": "コピーを作成できませんでした。"
+	"image_editor_magic_resize_failed": "コピーを作成できませんでした。",
+	"unsaved_changes_title": "保存していない変更を破棄しますか？",
+	"unsaved_changes_wait_title": "完了するまでお待ちください",
+	"unsaved_changes_keep_editing": "編集を続ける",
+	"unsaved_changes_discard": "変更を破棄",
+	"settings_section_page_title": "{section} · 設定 - OpenPost"
 }

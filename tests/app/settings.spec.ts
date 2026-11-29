@@ -133,6 +133,19 @@ test.describe("integration settings", () => {
 });
 
 test.describe("workspace settings", () => {
+  test("opening Ownership directly keeps the current workspace in the app shell", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `ownership-shell-${Date.now()}@example.com`);
+    await createWorkspace(request, auth.token, "Ownership shell");
+    await authenticatePage(page, auth.token);
+    await page.goto("/settings?tab=ownership");
+
+    await expect(page.getByRole("heading", { level: 1, name: "Ownership" })).toBeVisible();
+    await expect(page.getByTestId("workspace-menu-trigger")).toContainText("Ownership shell");
+  });
+
   test("workspace timezone and required client review survive a reload", async ({
     page,
     request,

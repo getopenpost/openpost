@@ -1853,7 +1853,7 @@
 	"activity_report_destination": "الحساب",
 	"activity_report_status": "الحالة",
 	"activity_report_reason": "السبب",
-	"accounts_page_title": "الحسابات المتصلة - OpenPost",
+	"accounts_page_title": "الحسابات - OpenPost",
 	"accounts_heading": "الحسابات الاجتماعية",
 	"accounts_description": "اربط الحسابات التي تنشر مساحة العمل هذه عليها.",
 	"accounts_load_failed": "تعذّر تحميل الحسابات المتصلة",
@@ -9826,5 +9826,10 @@
 	"image_editor_magic_resize_create_other": "إنشاء {count} نسخ",
 	"image_editor_magic_resize_done_one": "تم إنشاء النسخة",
 	"image_editor_magic_resize_done_other": "تم إنشاء {count} نسخ",
-	"image_editor_magic_resize_failed": "تعذر إنشاء النسخ."
+	"image_editor_magic_resize_failed": "تعذر إنشاء النسخ.",
+	"unsaved_changes_title": "هل تريد تجاهل التغييرات غير المحفوظة؟",
+	"unsaved_changes_wait_title": "انتظر حتى تنتهي العملية",
+	"unsaved_changes_keep_editing": "متابعة التعديل",
+	"unsaved_changes_discard": "تجاهل التغييرات",
+	"settings_section_page_title": "{section} · الإعدادات - OpenPost"
 }

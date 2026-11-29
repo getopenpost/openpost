@@ -18,6 +18,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/pgnotify"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/notifications"
@@ -25,7 +26,9 @@ import (
 
 const (
 	defaultRefreshLeaseDuration = 2 * time.Minute
-	defaultRefreshWaitInterval  = 25 * time.Millisecond
+	// defaultRefreshWaitInterval is the safety re-check of a caller waiting
+	// for another process's refresh; the lease release notifies op_grant.
+	defaultRefreshWaitInterval = time.Second
 )
 
 var errObsoleteRefreshTarget = errors.New("token refresh target is obsolete")
@@ -265,27 +268,27 @@ func (tm *TokenManager) acquireRefreshLease(ctx context.Context, grantID string,
 }
 
 func (tm *TokenManager) waitForGrantRefresh(ctx context.Context, grantID string, initialVersion int64) (string, bool, error) {
-	ticker := time.NewTicker(tm.waitInterval)
-	defer ticker.Stop()
+	// Subscribe before re-reading, so a release between the caller's read and
+	// this wait is either seen by the read or wakes the wait.
+	sub := pgnotify.Of(tm.db).Subscribe(pgnotify.ChannelGrants, func(payload string) bool { return payload == grantID })
+	defer sub.Close()
 	for {
-		select {
-		case <-ctx.Done():
-			return "", false, ctx.Err()
-		case <-ticker.C:
-			var grant models.OAuthGrant
-			if err := tm.db.NewSelect().Model(&grant).Where("id = ?", grantID).Scan(ctx); err != nil {
-				return "", false, err
-			}
-			if !grant.RevokedAt.IsZero() {
-				return "", false, fmt.Errorf("oauth grant %s was revoked during refresh", grant.ID)
-			}
-			if grant.TokenVersion != initialVersion {
-				token, err := tm.crypto.Decrypt(grant.AccessTokenEnc)
-				return token, false, err
-			}
-			if grant.RefreshLeaseOwner == "" || grant.RefreshLeaseExpiresAt.Before(time.Now().UTC()) {
-				return "", true, nil
-			}
+		var grant models.OAuthGrant
+		if err := tm.db.NewSelect().Model(&grant).Where("id = ?", grantID).Scan(ctx); err != nil {
+			return "", false, err
+		}
+		if !grant.RevokedAt.IsZero() {
+			return "", false, fmt.Errorf("oauth grant %s was revoked during refresh", grant.ID)
+		}
+		if grant.TokenVersion != initialVersion {
+			token, err := tm.crypto.Decrypt(grant.AccessTokenEnc)
+			return token, false, err
+		}
+		if grant.RefreshLeaseOwner == "" || grant.RefreshLeaseExpiresAt.Before(time.Now().UTC()) {
+			return "", true, nil
+		}
+		if err := pgnotify.Wait(ctx, sub, tm.waitInterval); err != nil {
+			return "", false, err
 		}
 	}
 }
@@ -387,6 +390,7 @@ func (tm *TokenManager) persistRefreshedGrant(ctx context.Context, account *mode
 	if err != nil {
 		return "", fmt.Errorf("failed to update oauth grant: %w", err)
 	}
+	tm.notifyGrant(ctx, grant.ID)
 	if err := ScheduleGrantRefreshJob(ctx, tm.db, grant.ID, expiresAt); err != nil {
 		log.Printf("[TokenManager] Failed to schedule refresh job for %s grant %s: %v", account.Platform, grant.ID, err)
 	}
@@ -422,6 +426,7 @@ func (tm *TokenManager) releaseRefreshLease(ctx context.Context, grantID, worksp
 		claimedAccounts, claimErr = claimRefreshFailureAccounts(txCtx, tx, grantID, workspaceID)
 		return claimErr
 	})
+	tm.notifyGrant(ctx, grantID)
 	if err != nil || tm.notifications == nil {
 		return
 	}
@@ -500,6 +505,15 @@ func (tm *TokenManager) releaseTransientRefreshLease(ctx context.Context, grantI
 		Set("updated_at = ?", now).
 		Where("id = ? AND workspace_id = ? AND refresh_lease_owner = ?", grantID, workspaceID, owner).
 		Exec(ctx)
+	tm.notifyGrant(ctx, grantID)
+}
+
+// notifyGrant wakes callers in every process that wait for this grant's
+// refresh. The write is committed; a lost notification costs one re-check.
+func (tm *TokenManager) notifyGrant(ctx context.Context, grantID string) {
+	if err := pgnotify.Notify(context.WithoutCancel(ctx), tm.db, pgnotify.ChannelGrants, grantID); err != nil {
+		log.Printf("[TokenManager] notify grant waiters: %v", err)
+	}
 }
 
 func isTransientRefreshError(err error) bool {

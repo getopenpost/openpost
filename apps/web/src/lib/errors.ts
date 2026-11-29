@@ -135,6 +135,18 @@ function ownReason(error: unknown): ErrorReason | undefined {
 	return typeof status === 'number' ? statusReason(status) : undefined;
 }
 
+/** The HTTP status of an API failure in the error or its cause chain, if any. */
+export function errorStatus(error: unknown): number | undefined {
+	let current: unknown = error;
+	for (let depth = 0; depth < 4 && current !== undefined && current !== null; depth += 1) {
+		if (typeof current === 'object' && 'status' in current && typeof current.status === 'number') {
+			return current.status;
+		}
+		current = current instanceof Error ? current.cause : undefined;
+	}
+	return undefined;
+}
+
 /** The most specific known reason in the error or its cause chain. */
 function errorReason(error: unknown): ErrorReason | undefined {
 	let current: unknown = error;

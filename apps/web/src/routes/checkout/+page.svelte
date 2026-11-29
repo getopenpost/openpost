@@ -36,7 +36,7 @@
 	import { billingQueryAPI, invalidateBillingDependencies } from '$lib/query/billing';
 	import { queryClient } from '$lib/query/client';
 	import { auth } from '$lib/stores/auth';
-	import { apiProblem, toUserMessage } from '$lib/errors';
+	import { apiProblem, errorStatus, toUserMessage } from '$lib/errors';
 
 	type BillingURL = components['schemas']['BillingURLResponse'];
 	type BrowserCheckoutConfig = components['schemas']['BillingCheckoutConfigResponse'];
@@ -218,7 +218,7 @@
 			openAttemptCheckout(instance, data);
 		} catch (caught) {
 			if (sequence !== requestSequence || stopped) return;
-			failCheckout(caught);
+			failCheckout(errorStatus(caught), toUserMessage(caught, m.checkout_load_failed()));
 		}
 	}
 
@@ -261,7 +261,7 @@
 			openAttemptCheckout(instance, data);
 		} catch (caught) {
 			if (sequence !== requestSequence || stopped) return;
-			failCheckout(caught);
+			failCheckout(errorStatus(caught), toUserMessage(caught, m.checkout_load_failed()));
 		}
 	}
 
@@ -339,7 +339,7 @@
 					});
 				}
 			}
-			failCheckout(caught);
+			failCheckout(errorStatus(caught), toUserMessage(caught, m.checkout_load_failed()));
 		}
 	}
 
@@ -374,11 +374,7 @@
 	// A server without a billing provider answers 501. That is how this server
 	// is set up, not a failure to retry: instance admins learn why, everyone
 	// else goes back to the app.
-	function failCheckout(caught: unknown) {
-		const status =
-			typeof caught === 'object' && caught !== null && 'status' in caught
-				? caught.status
-				: undefined;
+	function failCheckout(status: number | undefined, message: string) {
 		if (status === 501) {
 			paddle?.Checkout.close();
 			if (!$auth.user?.is_admin) {
@@ -389,7 +385,7 @@
 			return;
 		}
 		checkoutState = 'error';
-		error = toUserMessage(caught, m.checkout_load_failed());
+		error = message;
 	}
 
 	function retryCheckout() {

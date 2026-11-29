@@ -14,3 +14,5 @@
 - Temporary mutes use a duration instead of a date field.
 - Appearance is one page under Workspace with themes and app branding. Picking a theme card selects it, and one Apply action uses it.
 - Built-in themes named after companies have new names. Saved choices keep working.
+- Members shows each person's name, picture and role in one row with a menu for access changes. The last active admin can no longer be demoted, deactivated or removed from the list, and the page says why.
+- Invitations validate the email under the field and show "No pending invitations" when there are none.

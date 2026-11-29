@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
+	import * as Avatar from '$lib/components/ui/avatar';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Button } from '$lib/components/ui/button';
 	import CopyButton from '$lib/components/copy-button.svelte';
 	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
 	import AppSelect from '$lib/components/app-select.svelte';
 	import FormField from '$lib/components/form-field.svelte';
 	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
@@ -29,6 +30,8 @@
 		workspaceSettingsQueryAPI
 	} from '$lib/query/workspace-settings';
 	import { m } from '$lib/paraglide/messages';
+	import { toUserMessage } from '$lib/errors';
+	import { runScopedMutation, throwIfProblem } from '$lib/query/run-mutation';
 	import { showToast } from '$lib/toast';
 	import { auth } from '$lib/stores/auth';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
@@ -80,6 +83,7 @@
 	let auditLoading = $state(false);
 	let auditError = $state('');
 	let inviteEmail = $state('');
+	let inviteEmailTouched = $state(false);
 	let inviteRole = $state<WorkspaceRole>('editor');
 	let search = $state('');
 	let roleFilter = $state<'all' | WorkspaceRole>('all');
@@ -106,6 +110,27 @@
 			Boolean(active && workspaceID && (scopeStale || waitingForTeam || waitingForAudit))
 		);
 	});
+	const inviteEmailError = $derived(
+		!inviteEmail.trim()
+			? m.settings_invite_email_required()
+			: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inviteEmail.trim())
+				? ''
+				: m.settings_invite_email_invalid()
+	);
+	const activeAdminCount = $derived(
+		team?.members.filter((member) => member.role === 'admin' && member.status === 'active')
+			.length ?? 0
+	);
+	function isLastActiveAdmin(member: TeamMember) {
+		return member.role === 'admin' && member.status === 'active' && activeAdminCount <= 1;
+	}
+	function initials(value: string) {
+		const parts = value
+			.replace(/@.*/, '')
+			.split(/[\s._-]+/)
+			.filter(Boolean);
+		return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase();
+	}
 	const draftDirty = $derived(Boolean(inviteEmail.trim()) || inviteRole !== 'editor');
 	const normalizedSearch = $derived(search.trim().toLocaleLowerCase());
 	const filteredMembers = $derived.by(() => {
@@ -121,7 +146,11 @@
 				member.status !== statusFilter
 			)
 				return false;
-			return !normalizedSearch || member.email.toLocaleLowerCase().includes(normalizedSearch);
+			return (
+				!normalizedSearch ||
+				member.email.toLocaleLowerCase().includes(normalizedSearch) ||
+				(member.display_name ?? '').toLocaleLowerCase().includes(normalizedSearch)
+			);
 		});
 	});
 	const filteredInvitations = $derived.by(() => {
@@ -288,7 +317,7 @@
 			if (error instanceof OpenPostQueryError && (error.status === 401 || error.status === 403)) {
 				clearTeamAfterAuthorizationLoss(targetWorkspaceID);
 			}
-			loadError = error instanceof Error ? error.message : m.settings_team_load_failed();
+			loadError = toUserMessage(error, m.settings_team_load_failed());
 		} finally {
 			if (sequence === requestSequence) loading = false;
 		}
@@ -321,51 +350,63 @@
 				if (error instanceof OpenPostQueryError && (error.status === 401 || error.status === 403)) {
 					clearTeamAfterAuthorizationLoss(targetWorkspaceID);
 				}
-				auditError = error instanceof Error ? error.message : m.settings_action_failed();
+				auditError = toUserMessage(error, m.settings_access_history_load_failed());
 			}
 		} finally {
 			if (sequence === requestSequence) auditLoading = false;
 		}
 	}
 
+	// Every team mutation shares the actor guard, one busy key and one error
+	// slot. A newer mutation or a workspace switch makes older results stale.
+	function runTeamMutation<T>(
+		key: string,
+		context: string,
+		targetWorkspaceID: string,
+		run: (isCurrent: () => boolean) => Promise<T>
+	) {
+		const sequence = ++mutationSequence;
+		const isCurrent = () => sequence === mutationSequence && workspaceID === targetWorkspaceID;
+		return runScopedMutation({
+			context,
+			isCurrent,
+			setBusy: (busy) => (busyKey = busy ? key : ''),
+			setError: (message) => (actionError = message),
+			run: () => run(isCurrent)
+		});
+	}
+
 	async function createInvitation(event: SubmitEvent) {
 		event.preventDefault();
-		if (!canManage || !inviteEmail.trim()) return;
+		inviteEmailTouched = true;
+		if (!canManage || inviteEmailError || busyKey) return;
 		const targetWorkspaceID = workspaceID;
 		const targetOrganizationID = organizationID;
 		const actorID = get(auth).user?.id ?? '';
 		if (!actorID) return;
-		const sequence = ++mutationSequence;
-		const isSameActor = () => get(auth).user?.id === actorID;
-		const isCurrent = () =>
-			isSameActor() && sequence === mutationSequence && workspaceID === targetWorkspaceID;
-		busyKey = 'invite';
-		actionError = '';
 		createdInviteURL = '';
 		createdInviteDeliveryStatus = '';
-		try {
-			const { data, error } = await client.POST('/workspaces/{id}/invitations', {
-				params: { path: { id: targetWorkspaceID } },
-				body: { email: inviteEmail.trim(), role: inviteRole }
-			});
-			if (error || !data) throw new Error(error?.detail || m.settings_action_failed());
-			if (!isSameActor()) return;
-			await reloadAfterMutation(targetWorkspaceID, targetOrganizationID, actorID, sequence);
-			if (!isCurrent()) return;
-			const invitation = data;
-			const nextInviteURL = invitation.accept_url || '';
-			inviteEmail = '';
-			inviteRole = 'editor';
-			createdInviteURL = nextInviteURL;
-			createdInviteDeliveryStatus = invitation.email_delivery_status;
-			showToast(m.settings_invite_created());
-		} catch (error) {
-			if (isCurrent()) {
-				actionError = error instanceof Error ? error.message : m.settings_action_failed();
+		await runTeamMutation(
+			'invite',
+			m.settings_invite_failed(),
+			targetWorkspaceID,
+			async (isCurrent) => {
+				const result = await client.POST('/workspaces/{id}/invitations', {
+					params: { path: { id: targetWorkspaceID } },
+					body: { email: inviteEmail.trim(), role: inviteRole }
+				});
+				throwIfProblem(result, m.settings_invite_failed());
+				if (!result.data) throw new Error(m.settings_invite_failed());
+				await reloadAfterMutation(targetWorkspaceID, targetOrganizationID, actorID, isCurrent);
+				if (!isCurrent()) return;
+				inviteEmail = '';
+				inviteRole = 'editor';
+				inviteEmailTouched = false;
+				createdInviteURL = result.data.accept_url || '';
+				createdInviteDeliveryStatus = result.data.email_delivery_status;
+				showToast(m.settings_invite_created());
 			}
-		} finally {
-			if (isCurrent()) busyKey = '';
-		}
+		);
 	}
 
 	async function updateMember(
@@ -378,48 +419,40 @@
 		const actorID = get(auth).user?.id ?? '';
 		if (!actorID) return false;
 		const selfMutation = member.user_id === actorID;
-		const sequence = ++mutationSequence;
-		const isSameActor = () => get(auth).user?.id === actorID;
-		const isCurrent = () =>
-			isSameActor() && sequence === mutationSequence && workspaceID === targetWorkspaceID;
-		busyKey = `member:${member.user_id}`;
-		actionError = '';
-		try {
-			const { error } = await client.PATCH('/workspaces/{id}/members/{user_id}', {
-				params: { path: { id: targetWorkspaceID, user_id: member.user_id } },
-				body: update
-			});
-			if (error) throw new Error(error.detail || m.settings_action_failed());
-			if (!isSameActor()) return false;
-			if (selfMutation && update.status === 'inactive') {
-				await invalidateMutationQueries(targetWorkspaceID, targetOrganizationID, actorID);
-				await reconcileSelfMembershipChange(targetWorkspaceID, actorID, true);
+		const result = await runTeamMutation(
+			`member:${member.user_id}`,
+			m.settings_member_update_failed(),
+			targetWorkspaceID,
+			async (isCurrent) => {
+				throwIfProblem(
+					await client.PATCH('/workspaces/{id}/members/{user_id}', {
+						params: { path: { id: targetWorkspaceID, user_id: member.user_id } },
+						body: update
+					}),
+					m.settings_member_update_failed()
+				);
+				if (selfMutation && update.status === 'inactive') {
+					await invalidateMutationQueries(targetWorkspaceID, targetOrganizationID, actorID);
+					await reconcileSelfMembershipChange(targetWorkspaceID, actorID, true);
+					if (!isCurrent()) return false;
+					showToast(m.settings_member_deactivated());
+					await onMembershipChanged();
+					return isCurrent();
+				}
+				await reloadAfterMutation(targetWorkspaceID, targetOrganizationID, actorID, isCurrent);
+				if (selfMutation) await reconcileSelfMembershipChange(targetWorkspaceID, actorID, false);
 				if (!isCurrent()) return false;
-				showToast(m.settings_member_deactivated());
-				await onMembershipChanged();
-				return isCurrent();
+				if (update.role) showToast(m.settings_member_role_updated());
+				if (update.status === 'inactive') showToast(m.settings_member_deactivated());
+				if (update.status === 'active') showToast(m.settings_member_reactivated());
+				if (selfMutation) {
+					await onMembershipChanged();
+					return isCurrent();
+				}
+				return true;
 			}
-			await reloadAfterMutation(targetWorkspaceID, targetOrganizationID, actorID, sequence);
-			if (selfMutation) {
-				await reconcileSelfMembershipChange(targetWorkspaceID, actorID, false);
-			}
-			if (!isCurrent()) return false;
-			if (update.role) showToast(m.settings_member_role_updated());
-			if (update.status === 'inactive') showToast(m.settings_member_deactivated());
-			if (update.status === 'active') showToast(m.settings_member_reactivated());
-			if (selfMutation) {
-				await onMembershipChanged();
-				return isCurrent();
-			}
-			return true;
-		} catch (error) {
-			if (isCurrent()) {
-				actionError = error instanceof Error ? error.message : m.settings_action_failed();
-			}
-			return false;
-		} finally {
-			if (isCurrent()) busyKey = '';
-		}
+		);
+		return result.ok && result.value;
 	}
 
 	async function removeMember(
@@ -431,38 +464,32 @@
 		const actorID = get(auth).user?.id ?? '';
 		if (!actorID) return false;
 		const selfMutation = member.user_id === actorID;
-		const sequence = ++mutationSequence;
-		const isSameActor = () => get(auth).user?.id === actorID;
-		const isCurrent = () =>
-			isSameActor() && sequence === mutationSequence && workspaceID === targetWorkspaceID;
-		busyKey = `member:${member.user_id}`;
-		actionError = '';
-		try {
-			const { error } = await client.DELETE('/workspaces/{id}/members/{user_id}', {
-				params: { path: { id: targetWorkspaceID, user_id: member.user_id } }
-			});
-			if (error) throw new Error(error.detail || m.settings_action_failed());
-			if (!isSameActor()) return false;
-			if (selfMutation) {
-				await invalidateMutationQueries(targetWorkspaceID, targetOrganizationID, actorID);
-				await reconcileSelfMembershipChange(targetWorkspaceID, actorID, true);
+		const result = await runTeamMutation(
+			`member:${member.user_id}`,
+			m.settings_member_remove_failed(),
+			targetWorkspaceID,
+			async (isCurrent) => {
+				throwIfProblem(
+					await client.DELETE('/workspaces/{id}/members/{user_id}', {
+						params: { path: { id: targetWorkspaceID, user_id: member.user_id } }
+					}),
+					m.settings_member_remove_failed()
+				);
+				if (selfMutation) {
+					await invalidateMutationQueries(targetWorkspaceID, targetOrganizationID, actorID);
+					await reconcileSelfMembershipChange(targetWorkspaceID, actorID, true);
+					if (!isCurrent()) return false;
+					showToast(m.settings_member_removed());
+					await onMembershipChanged();
+					return isCurrent();
+				}
+				await reloadAfterMutation(targetWorkspaceID, targetOrganizationID, actorID, isCurrent);
 				if (!isCurrent()) return false;
 				showToast(m.settings_member_removed());
-				await onMembershipChanged();
-				return isCurrent();
+				return true;
 			}
-			await reloadAfterMutation(targetWorkspaceID, targetOrganizationID, actorID, sequence);
-			if (!isCurrent()) return false;
-			showToast(m.settings_member_removed());
-			return true;
-		} catch (error) {
-			if (isCurrent()) {
-				actionError = error instanceof Error ? error.message : m.settings_action_failed();
-			}
-			return false;
-		} finally {
-			if (isCurrent()) busyKey = '';
-		}
+		);
+		return result.ok && result.value;
 	}
 
 	async function resendInvitation(invitation: WorkspaceInvitation) {
@@ -470,38 +497,25 @@
 		const targetOrganizationID = organizationID;
 		const actorID = get(auth).user?.id ?? '';
 		if (!actorID) return;
-		const sequence = ++mutationSequence;
-		const isSameActor = () => get(auth).user?.id === actorID;
-		const isCurrent = () =>
-			isSameActor() && sequence === mutationSequence && workspaceID === targetWorkspaceID;
-		busyKey = `invitation:${invitation.id}`;
-		actionError = '';
 		createdInviteURL = '';
 		createdInviteDeliveryStatus = '';
-		try {
-			const { data, error } = await client.POST(
-				'/workspaces/{id}/invitations/{invitation_id}/resend',
-				{
-					params: {
-						path: { id: targetWorkspaceID, invitation_id: invitation.id }
-					}
-				}
-			);
-			if (error || !data) throw new Error(error?.detail || m.settings_action_failed());
-			if (!isSameActor()) return;
-			await reloadAfterMutation(targetWorkspaceID, targetOrganizationID, actorID, sequence);
-			if (!isCurrent()) return;
-			const nextInviteURL = data.accept_url || '';
-			createdInviteURL = nextInviteURL;
-			createdInviteDeliveryStatus = data.email_delivery_status;
-			showToast(m.settings_invitation_resent());
-		} catch (error) {
-			if (isCurrent()) {
-				actionError = error instanceof Error ? error.message : m.settings_action_failed();
+		await runTeamMutation(
+			`invitation:${invitation.id}`,
+			m.settings_invite_failed(),
+			targetWorkspaceID,
+			async (isCurrent) => {
+				const result = await client.POST('/workspaces/{id}/invitations/{invitation_id}/resend', {
+					params: { path: { id: targetWorkspaceID, invitation_id: invitation.id } }
+				});
+				throwIfProblem(result, m.settings_invite_failed());
+				if (!result.data) throw new Error(m.settings_invite_failed());
+				await reloadAfterMutation(targetWorkspaceID, targetOrganizationID, actorID, isCurrent);
+				if (!isCurrent()) return;
+				createdInviteURL = result.data.accept_url || '';
+				createdInviteDeliveryStatus = result.data.email_delivery_status;
+				showToast(m.settings_invitation_resent());
 			}
-		} finally {
-			if (isCurrent()) busyKey = '';
-		}
+		);
 	}
 
 	async function revokeInvitation(
@@ -512,32 +526,24 @@
 		if (!targetWorkspaceID || targetWorkspaceID !== workspaceID) return false;
 		const actorID = get(auth).user?.id ?? '';
 		if (!actorID) return false;
-		const sequence = ++mutationSequence;
-		const isSameActor = () => get(auth).user?.id === actorID;
-		const isCurrent = () =>
-			isSameActor() && sequence === mutationSequence && workspaceID === targetWorkspaceID;
-		busyKey = `invitation:${invitation.id}`;
-		actionError = '';
-		try {
-			const { error } = await client.DELETE('/workspaces/{id}/invitations/{invitation_id}', {
-				params: {
-					path: { id: targetWorkspaceID, invitation_id: invitation.id }
-				}
-			});
-			if (error) throw new Error(error.detail || m.settings_action_failed());
-			if (!isSameActor()) return false;
-			await reloadAfterMutation(targetWorkspaceID, targetOrganizationID, actorID, sequence);
-			if (!isCurrent()) return false;
-			showToast(m.settings_invitation_revoked());
-			return true;
-		} catch (error) {
-			if (isCurrent()) {
-				actionError = error instanceof Error ? error.message : m.settings_action_failed();
+		const result = await runTeamMutation(
+			`invitation:${invitation.id}`,
+			m.settings_invitation_revoke_failed(),
+			targetWorkspaceID,
+			async (isCurrent) => {
+				throwIfProblem(
+					await client.DELETE('/workspaces/{id}/invitations/{invitation_id}', {
+						params: { path: { id: targetWorkspaceID, invitation_id: invitation.id } }
+					}),
+					m.settings_invitation_revoke_failed()
+				);
+				await reloadAfterMutation(targetWorkspaceID, targetOrganizationID, actorID, isCurrent);
+				if (!isCurrent()) return false;
+				showToast(m.settings_invitation_revoked());
+				return true;
 			}
-			return false;
-		} finally {
-			if (isCurrent()) busyKey = '';
-		}
+		);
+		return result.ok && result.value;
 	}
 
 	async function invalidateMutationQueries(
@@ -582,15 +588,10 @@
 		targetWorkspaceID: string,
 		targetOrganizationID: string,
 		actorID: string,
-		sequence: number
+		isCurrent: () => boolean
 	) {
 		await invalidateMutationQueries(targetWorkspaceID, targetOrganizationID, actorID);
-		if (
-			get(auth).user?.id !== actorID ||
-			sequence !== mutationSequence ||
-			workspaceID !== targetWorkspaceID
-		)
-			return;
+		if (get(auth).user?.id !== actorID || !isCurrent()) return;
 		loadedWorkspaceID = '';
 		await loadTeam({ targetWorkspaceID, preserveCurrent: true });
 	}
@@ -635,14 +636,14 @@
 	function destructiveBody() {
 		if (destructiveAction?.kind === 'revoke') return m.settings_revoke_invitation_body();
 		if (destructiveAction?.kind === 'deactivate') {
-			return m.settings_member_deactivate_body({
-				email: destructiveAction.member.email
-			});
+			return destructiveAction.member.user_id === currentUserID
+				? m.settings_member_deactivate_self_body()
+				: m.settings_member_deactivate_body({ email: destructiveAction.member.email });
 		}
 		if (destructiveAction?.kind === 'remove') {
-			return m.settings_member_remove_body({
-				email: destructiveAction.member.email
-			});
+			return destructiveAction.member.user_id === currentUserID
+				? m.settings_member_remove_self_body()
+				: m.settings_member_remove_body({ email: destructiveAction.member.email });
 		}
 		return '';
 	}
@@ -749,8 +750,28 @@
 	}
 </script>
 
+{#snippet memberIdentity(member: TeamMember)}
+	<Avatar.Root class="size-9 shrink-0">
+		{#if member.avatar_url}<Avatar.Image src={member.avatar_url} alt="" />{/if}
+		<Avatar.Fallback class="bg-muted text-xs font-medium text-muted-foreground">
+			{initials(member.display_name || member.email)}
+		</Avatar.Fallback>
+	</Avatar.Root>
+	<div class="min-w-0 flex-1">
+		<p class="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+			<span class="truncate">{member.display_name || member.email}</span>
+			{#if member.user_id === currentUserID}<span class="shrink-0 font-normal text-muted-foreground"
+					>{m.settings_member_you()}</span
+				>{/if}
+		</p>
+		{#if member.display_name}
+			<p class="truncate text-xs text-muted-foreground">{member.email}</p>
+		{/if}
+	</div>
+{/snippet}
+
 {#if team}
-	<p class="mb-4 text-sm text-muted-foreground">
+	<p class="mb-6 text-sm text-muted-foreground">
 		{team.current_seats === 1
 			? m.settings_seat_reserved()
 			: m.settings_seats_reserved({ count: team.current_seats })}
@@ -784,14 +805,20 @@
 {/if}
 
 {#if loading && !team}
-	<PageLoading layout="grid" label={m.common_loading()} items={2} />
+	<PageLoading layout="list" label={m.common_loading()} items={3} />
 {:else if team}
 	{#if canManage}
 		<form
+			novalidate
 			onsubmit={createInvitation}
-			class="mb-5 grid gap-3 rounded-lg border bg-muted/10 p-4 lg:grid-cols-[minmax(0,1fr)_220px_auto]"
+			class="mb-8 grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem] lg:grid-cols-[minmax(0,1fr)_12rem_auto] lg:items-start"
 		>
-			<FormField id="team-invite-email" label={m.settings_invite_email()} required>
+			<FormField
+				id="team-invite-email"
+				label={m.settings_invite_email()}
+				error={inviteEmailError}
+				touched={inviteEmailTouched}
+			>
 				{#snippet children({ id, describedBy, invalid })}
 					<Input
 						{id}
@@ -800,9 +827,9 @@
 						data-testid="team-invite-email"
 						type="email"
 						bind:value={inviteEmail}
+						onblur={() => (inviteEmailTouched = Boolean(inviteEmail.trim()))}
 						placeholder="teammate@example.com"
 						autocomplete="email"
-						required
 					/>
 				{/snippet}
 			</FormField>
@@ -822,33 +849,35 @@
 					/>
 				{/snippet}
 			</FormField>
-			<div class="flex items-end">
-				<Button type="submit" disabled={Boolean(busyKey) || !inviteEmail.trim()}>
+			<div class="lg:pt-7">
+				<Button
+					type="submit"
+					class="w-full lg:w-auto"
+					disabled={Boolean(busyKey) || !inviteEmail.trim()}
+				>
 					{#if busyKey === 'invite'}
 						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
 					{:else}
-						<ThemeIcon role="growth" class="size-4" />
+						<ThemeIcon role="send" class="size-4" />
 					{/if}
 					{m.settings_send_invite()}
 				</Button>
 			</div>
 		</form>
 	{:else}
-		<div class="mb-5">
-			<InlineNotice tone="info" message={m.settings_team_read_only()} />
-		</div>
+		<p class="mb-6 text-sm text-muted-foreground">{m.settings_team_read_only()}</p>
 	{/if}
 
 	{#if createdInviteURL}
 		<div data-testid="team-invite-link" data-feedback-redact>
 			<InlineNotice
 				tone={invitationDelivery(createdInviteDeliveryStatus || 'unavailable').tone}
-				class="mb-5"
+				class="mb-6"
 			>
 				<p class="font-medium">
 					{invitationDelivery(createdInviteDeliveryStatus || 'unavailable').createdMessage}
 				</p>
-				<div class="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+				<div class="mt-2 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
 					<p class="min-w-0 flex-1 rounded-md bg-background px-3 py-2 font-mono text-xs break-all">
 						{createdInviteURL}
 					</p>
@@ -864,94 +893,64 @@
 		</div>
 	{/if}
 
-	<div class="mb-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px_180px]">
-		<div class="space-y-2">
-			<Label for="team-search">{m.settings_team_search()}</Label>
-			<div class="relative">
-				<ThemeIcon
-					role="search"
-					class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-				/>
-				<Input
-					id="team-search"
-					data-testid="team-search"
-					bind:value={search}
-					class="ps-9"
-					placeholder={m.settings_team_search_placeholder()}
-				/>
-			</div>
-		</div>
-		<div class="space-y-2">
-			<Label for="team-role-filter">{m.settings_team_filter_role()}</Label>
-			<AppSelect
-				id="team-role-filter"
-				bind:value={roleFilter}
-				options={roleOptions}
-				ariaLabel={m.settings_team_filter_role()}
+	<div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]">
+		<div class="relative col-span-2 min-w-0 sm:col-span-1">
+			<ThemeIcon
+				role="search"
+				class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+			/>
+			<Input
+				id="team-search"
+				data-testid="team-search"
+				bind:value={search}
+				class="ps-9"
+				aria-label={m.settings_team_search()}
+				placeholder={m.settings_team_search_placeholder()}
 			/>
 		</div>
-		<div class="space-y-2">
-			<Label for="team-status-filter">{m.settings_team_filter_status()}</Label>
-			<AppSelect
-				id="team-status-filter"
-				bind:value={statusFilter}
-				options={statusOptions}
-				ariaLabel={m.settings_team_filter_status()}
-			/>
-		</div>
+		<AppSelect
+			id="team-role-filter"
+			bind:value={roleFilter}
+			options={roleOptions}
+			ariaLabel={m.settings_team_filter_role()}
+		/>
+		<AppSelect
+			id="team-status-filter"
+			bind:value={statusFilter}
+			options={statusOptions}
+			ariaLabel={m.settings_team_filter_status()}
+		/>
 	</div>
 
 	{#if !hasResults}
-		<p class="rounded-md border bg-muted/20 p-5 text-sm text-muted-foreground">
-			{m.settings_team_no_results()}
-		</p>
+		<p class="py-6 text-sm text-muted-foreground">{m.settings_team_no_results()}</p>
 	{:else}
-		<div class="grid gap-5 xl:grid-cols-2">
+		<div class="space-y-8">
 			{#if statusFilter !== 'pending' && statusFilter !== 'expired'}
-				<div>
-					<h3 class="mb-2 text-sm font-semibold">
+				<section aria-labelledby="team-members-heading" class="min-w-0">
+					<h2 id="team-members-heading" class="mb-2 text-sm font-semibold">
 						{m.settings_members_heading()}
-					</h3>
-					<div data-testid="team-members-list" class="space-y-2">
+					</h2>
+					<ul data-testid="team-members-list" class="divide-y border-y">
 						{#each filteredMembers as member (member.user_id)}
-							<div class="rounded-md border p-3">
-								<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-									<div class="min-w-0">
-										<p class="truncate text-sm font-medium">
-											{member.email}
-											{#if member.user_id === currentUserID}<span class="text-muted-foreground">
-													{m.settings_member_you()}</span
-												>{/if}
-										</p>
-										<p class="mt-1 text-xs text-muted-foreground">
-											{m.settings_member_since({
-												date: formatDate(member.created_at)
-											})}
-										</p>
-									</div>
-									<span
-										class={[
-											'inline-flex w-fit rounded-full border px-2 py-0.5 text-xs font-medium',
-											member.status === 'active'
-												? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
-												: 'bg-muted text-muted-foreground'
-										]}
-									>
-										{member.status === 'active'
-											? m.settings_member_status_active()
-											: m.settings_member_status_inactive()}
-									</span>
+							{@const lastAdmin = isLastActiveAdmin(member)}
+							<li class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 py-3">
+								<div class="flex min-w-0 flex-[1_1_14rem] items-center gap-3">
+									{@render memberIdentity(member)}
 								</div>
-								<div class="mt-3 flex flex-col gap-2 border-t pt-3 sm:flex-row sm:items-center">
+								<div class="flex min-w-0 items-center gap-2 sm:ms-auto">
+									{#if member.status !== 'active'}
+										<span class="rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+											>{m.settings_member_status_inactive()}</span
+										>
+									{/if}
 									{#if canManage}
 										<AppSelect
 											value={member.role}
 											options={editableRoleOptions}
-											ariaLabel={m.settings_member_role_for({
-												email: member.email
-											})}
-											disabled={Boolean(busyKey)}
-											class="w-full sm:w-40"
+											ariaLabel={m.settings_member_role_for({ email: member.email })}
+											disabled={Boolean(busyKey) || lastAdmin}
+											class="w-36"
 											onValueChange={(role) => {
 												if (
 													role === 'admin' ||
@@ -963,161 +962,159 @@
 												}
 											}}
 										/>
-										<div class="flex flex-wrap gap-1 sm:ms-auto">
-											{#if member.status === 'active'}
-												<Button
-													type="button"
-													variant="outline"
-													size="sm"
-													disabled={Boolean(busyKey)}
-													onclick={() =>
-														requestDestructiveAction({
-															kind: 'deactivate',
-															member
+										<DropdownMenu.Root>
+											<DropdownMenu.Trigger>
+												{#snippet child({ props })}
+													<Button
+														{...props}
+														variant="ghost"
+														size="icon"
+														disabled={Boolean(busyKey)}
+														aria-label={m.settings_member_actions({
+															name: member.display_name || member.email
 														})}
+													>
+														{#if busyKey === `member:${member.user_id}`}
+															<ProtectedIcon
+																icon="loading"
+																class="size-4 animate-spin motion-reduce:animate-none"
+															/>
+														{:else}
+															<ThemeIcon role="more-horizontal" class="size-4" />
+														{/if}
+													</Button>
+												{/snippet}
+											</DropdownMenu.Trigger>
+											<DropdownMenu.Content align="end" class="w-56">
+												{#if member.status === 'active'}
+													<DropdownMenu.Item
+														disabled={lastAdmin}
+														onSelect={() =>
+															requestDestructiveAction({ kind: 'deactivate', member })}
+													>
+														{m.settings_member_deactivate()}
+													</DropdownMenu.Item>
+												{:else}
+													<DropdownMenu.Item
+														onSelect={() => void updateMember(member, { status: 'active' })}
+													>
+														{m.settings_member_reactivate()}
+													</DropdownMenu.Item>
+												{/if}
+												<DropdownMenu.Item
+													variant="destructive"
+													disabled={lastAdmin}
+													onSelect={() => requestDestructiveAction({ kind: 'remove', member })}
 												>
-													{m.settings_member_deactivate()}
-												</Button>
-											{:else}
-												<Button
-													type="button"
-													variant="outline"
-													size="sm"
-													disabled={Boolean(busyKey)}
-													onclick={() => void updateMember(member, { status: 'active' })}
-												>
-													{#if busyKey === `member:${member.user_id}`}<ProtectedIcon
-															icon="loading"
-															class="size-4 animate-spin motion-reduce:animate-none"
-														/>{:else}<ThemeIcon role="refresh" class="size-4" />{/if}
-													{m.settings_member_reactivate()}
-												</Button>
-											{/if}
-											<Button
-												type="button"
-												variant="ghost"
-												size="sm"
-												class="text-destructive hover:text-destructive"
-												disabled={Boolean(busyKey)}
-												onclick={() => requestDestructiveAction({ kind: 'remove', member })}
-											>
-												{m.settings_member_remove()}
-											</Button>
-										</div>
+													{m.settings_member_remove()}
+												</DropdownMenu.Item>
+											</DropdownMenu.Content>
+										</DropdownMenu.Root>
 									{:else}
-										<span
-											class="inline-flex w-fit rounded-full border px-2 py-0.5 text-xs font-medium"
-											>{roleLabel(member.role)}</span
-										>
+										<span class="text-sm text-muted-foreground">{roleLabel(member.role)}</span>
 									{/if}
 								</div>
-							</div>
+							</li>
 						{/each}
-					</div>
-				</div>
+					</ul>
+					{#if canManage && filteredMembers.some(isLastActiveAdmin)}
+						<p class="mt-2 text-xs text-muted-foreground">{m.settings_member_last_admin()}</p>
+					{/if}
+				</section>
 			{/if}
 
 			{#if statusFilter !== 'active' && statusFilter !== 'inactive'}
-				<div>
-					<h3 class="mb-2 text-sm font-semibold">
+				<section aria-labelledby="team-invitations-heading" class="min-w-0">
+					<h2 id="team-invitations-heading" class="mb-2 text-sm font-semibold">
 						{m.settings_pending_invitations()}
-					</h3>
-					<div data-testid="team-invitations-list" class="space-y-2">
-						{#each filteredInvitations as invitation (invitation.id)}
-							<div class="rounded-md border p-3">
-								<div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-									<div class="min-w-0">
-										<p class="truncate text-sm font-medium">
-											{invitation.email}
-										</p>
-										<p class="mt-1 text-xs text-muted-foreground">
+					</h2>
+					{#if filteredInvitations.length === 0}
+						<p class="border-y py-4 text-sm text-muted-foreground">
+							{m.settings_no_pending_invitations()}
+						</p>
+					{:else}
+						<ul data-testid="team-invitations-list" class="divide-y border-y">
+							{#each filteredInvitations as invitation (invitation.id)}
+								{@const delivery = invitationDelivery(invitation.email_delivery_status)}
+								<li class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 py-3">
+									<div class="min-w-0 flex-[1_1_14rem]">
+										<p class="truncate text-sm font-medium">{invitation.email}</p>
+										<p class="text-xs text-muted-foreground">
 											{m.settings_invitation_details({
 												role: roleLabel(invitation.role),
 												date: formatDate(invitation.expires_at)
 											})}
 										</p>
-										<p class="mt-1 text-xs text-muted-foreground">
-											{m.settings_invitation_last_sent({
-												date: formatDate(invitation.last_sent_at)
-											})}
-										</p>
 										<p
 											data-testid={`invitation-email-delivery-${invitation.id}`}
 											class={[
-												'mt-1 text-xs font-medium',
-												invitationDelivery(invitation.email_delivery_status).needsAction
-													? 'text-amber-700 dark:text-amber-300'
-													: 'text-muted-foreground'
+												'text-xs',
+												delivery.needsAction ? 'text-warning-foreground' : 'text-muted-foreground'
 											]}
 										>
-											{invitationDelivery(invitation.email_delivery_status).label}
+											{delivery.label}{#if delivery.needsAction}. {m.settings_invitation_delivery_action()}{/if}
 										</p>
-										{#if invitationDelivery(invitation.email_delivery_status).needsAction}
-											<p class="mt-1 text-xs text-muted-foreground">
-												{m.settings_invitation_delivery_action()}
-											</p>
+									</div>
+									<div class="flex items-center gap-2 sm:ms-auto">
+										<span class="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">
+											{invitationStatusLabel(invitation.status)}
+										</span>
+										{#if canManage && invitationCanRecover(invitation.status)}
+											<DropdownMenu.Root>
+												<DropdownMenu.Trigger>
+													{#snippet child({ props })}
+														<Button
+															{...props}
+															variant="ghost"
+															size="icon"
+															disabled={Boolean(busyKey)}
+															aria-label={m.settings_member_actions({ name: invitation.email })}
+														>
+															{#if busyKey === `invitation:${invitation.id}`}
+																<ProtectedIcon
+																	icon="loading"
+																	class="size-4 animate-spin motion-reduce:animate-none"
+																/>
+															{:else}
+																<ThemeIcon role="more-horizontal" class="size-4" />
+															{/if}
+														</Button>
+													{/snippet}
+												</DropdownMenu.Trigger>
+												<DropdownMenu.Content align="end">
+													<DropdownMenu.Item onSelect={() => void resendInvitation(invitation)}>
+														{m.settings_invitation_resend()}
+													</DropdownMenu.Item>
+													<DropdownMenu.Item
+														variant="destructive"
+														onSelect={() =>
+															requestDestructiveAction({ kind: 'revoke', invitation })}
+													>
+														{m.settings_revoke()}
+													</DropdownMenu.Item>
+												</DropdownMenu.Content>
+											</DropdownMenu.Root>
 										{/if}
 									</div>
-									<span
-										class="inline-flex w-fit rounded-full border px-2 py-0.5 text-xs font-medium"
-									>
-										{invitationStatusLabel(invitation.status)}
-									</span>
-								</div>
-								{#if canManage && invitationCanRecover(invitation.status)}
-									<div class="mt-3 flex flex-wrap justify-end gap-1 border-t pt-3">
-										<Button
-											type="button"
-											variant="outline"
-											size="sm"
-											disabled={Boolean(busyKey)}
-											onclick={() => void resendInvitation(invitation)}
-										>
-											{#if busyKey === `invitation:${invitation.id}`}<ProtectedIcon
-													icon="loading"
-													class="size-4 animate-spin motion-reduce:animate-none"
-												/>{:else}<ThemeIcon role="refresh" class="size-4" />{/if}
-											{m.settings_invitation_resend()}
-										</Button>
-										<Button
-											type="button"
-											variant="ghost"
-											size="sm"
-											class="text-destructive hover:text-destructive"
-											disabled={Boolean(busyKey)}
-											onclick={() =>
-												requestDestructiveAction({
-													kind: 'revoke',
-													invitation
-												})}
-										>
-											{m.settings_revoke()}
-										</Button>
-									</div>
-								{/if}
-							</div>
-						{/each}
-					</div>
-				</div>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</section>
 			{/if}
 		</div>
 	{/if}
 
 	{#if canManage}
-		<div class="mt-6 border-t pt-5">
-			<div class="mb-3 flex items-start gap-3">
-				<div class="rounded-md border bg-muted/30 p-2">
-					<ThemeIcon role="history" class="size-4" />
-				</div>
-				<div>
-					<h3 class="text-sm font-semibold">{m.settings_access_history()}</h3>
-					<p class="text-sm text-muted-foreground">
-						{m.settings_access_history_body()}
-					</p>
-				</div>
+		<section class="mt-10 space-y-3" aria-labelledby="team-access-history-heading">
+			<div>
+				<h2 id="team-access-history-heading" class="text-base font-semibold">
+					{m.settings_access_history()}
+				</h2>
+				<p class="mt-1 text-sm text-muted-foreground">{m.settings_access_history_body()}</p>
 			</div>
 			{#if auditError}
-				<InlineNotice tone={auditReady ? 'warning' : 'error'} message={auditError} class="mb-3">
+				<InlineNotice tone={auditReady ? 'warning' : 'error'} message={auditError}>
 					{#snippet actions()}
 						<Button
 							variant="outline"
@@ -1133,16 +1130,14 @@
 			{#if auditLoading && !auditReady}
 				<PageLoading layout="list" label={m.common_loading()} items={3} />
 			{:else if auditReady && auditEvents.length === 0}
-				<p class="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground">
-					{m.settings_access_history_empty()}
-				</p>
+				<p class="text-sm text-muted-foreground">{m.settings_access_history_empty()}</p>
 			{:else if auditReady}
-				<ol class="space-y-2">
+				<ol class="divide-y border-y">
 					{#each auditEvents as event (event.id)}
 						<li
-							class="flex flex-col gap-1 rounded-md border px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between"
+							class="flex min-w-0 flex-col gap-1 py-2.5 text-sm sm:flex-row sm:items-center sm:justify-between"
 						>
-							<span>{auditDescription(event)}</span><time
+							<span class="min-w-0 break-words">{auditDescription(event)}</span><time
 								class="shrink-0 text-xs text-muted-foreground"
 								datetime={event.created_at}>{formatDate(event.created_at)}</time
 							>
@@ -1150,7 +1145,7 @@
 					{/each}
 				</ol>
 			{/if}
-		</div>
+		</section>
 	{/if}
 {/if}
 

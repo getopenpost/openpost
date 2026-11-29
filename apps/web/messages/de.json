@@ -2851,7 +2851,7 @@
 	"settings_no_invitations": "Keine ausstehenden Einladungen.",
 	"settings_team_read_only": "Du kannst den Workspace-Zugriff prüfen. Nur Workspace-Admins können Personen einladen oder Zugriff ändern.",
 	"settings_team_search": "Team durchsuchen",
-	"settings_team_search_placeholder": "Nach E-Mail-Adresse suchen",
+	"settings_team_search_placeholder": "Nach Name oder E-Mail suchen",
 	"settings_team_filter_role": "Nach Rolle filtern",
 	"settings_team_filter_status": "Nach Status filtern",
 	"settings_team_all_roles": "Alle Rollen",
@@ -9840,5 +9840,17 @@
 	"app_branding_replace": "Ersetzen",
 	"app_branding_dark_logo_needs_logo": "Füge zuerst ein quadratisches Logo hinzu.",
 	"app_branding_dark_wordmark_needs_wordmark": "Füge zuerst eine Wortmarke hinzu.",
-	"notifications_email_unavailable": "Der E-Mail-Versand ist auf diesem Server nicht eingerichtet, daher sind die E-Mail-Optionen deaktiviert."
+	"notifications_email_unavailable": "Der E-Mail-Versand ist auf diesem Server nicht eingerichtet, daher sind die E-Mail-Optionen deaktiviert.",
+	"settings_invite_failed": "Die Einladung konnte nicht gesendet werden.",
+	"settings_member_update_failed": "Der Zugriff dieses Mitglieds konnte nicht geändert werden.",
+	"settings_member_remove_failed": "Dieses Mitglied konnte nicht entfernt werden.",
+	"settings_invitation_revoke_failed": "Diese Einladung konnte nicht zurückgezogen werden.",
+	"settings_invite_email_required": "Gib eine E-Mail-Adresse ein.",
+	"settings_invite_email_invalid": "Gib eine E-Mail-Adresse wie name@example.com ein.",
+	"settings_member_last_admin": "Ein Workspace braucht mindestens eine aktive Admin-Person. Ernenne zuerst jemand anderen zur Admin-Person, bevor du die letzte änderst oder entfernst.",
+	"settings_member_actions": "Aktionen für {name}",
+	"settings_no_pending_invitations": "Keine offenen Einladungen.",
+	"settings_access_history_load_failed": "Der Zugriffsverlauf konnte nicht geladen werden.",
+	"settings_member_remove_self_body": "Du verlierst sofort den Zugriff auf diesen Workspace. Eine Admin-Person kann dich später erneut einladen.",
+	"settings_member_deactivate_self_body": "Du verlierst den Zugriff auf diesen Workspace, bis eine andere Admin-Person dich reaktiviert. Deine Arbeit bleibt erhalten."
 }

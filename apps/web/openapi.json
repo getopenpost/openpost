@@ -27950,12 +27950,20 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"avatar_url": {
+						"description": "Profile avatar URL; empty when the user has none",
+						"type": "string"
+					},
 					"created_at": {
 						"description": "When access was first granted",
 						"type": "string"
 					},
 					"deactivated_at": {
 						"description": "When access was temporarily deactivated",
+						"type": "string"
+					},
+					"display_name": {
+						"description": "User display name; empty when the user has not set one",
 						"type": "string"
 					},
 					"email": {
@@ -27981,7 +27989,16 @@
 						"type": "string"
 					}
 				},
-				"required": ["user_id", "email", "role", "status", "created_at", "updated_at"],
+				"required": [
+					"user_id",
+					"email",
+					"display_name",
+					"avatar_url",
+					"role",
+					"status",
+					"created_at",
+					"updated_at"
+				],
 				"type": "object"
 			},
 			"WorkspaceResponse": {

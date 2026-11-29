@@ -90,3 +90,18 @@ func TestLastAdminAndUnauthorizedMutationSafeguards(t *testing.T) {
 	_, err = service.List(t.Context(), "workspace-1", "admin-1", Filters{})
 	require.Equal(t, ErrorForbidden, ErrorKindOf(err))
 }
+
+func TestListShowsMemberIdentityAndSearchesDisplayNames(t *testing.T) {
+	service, db := newTeamTestService(t, 10)
+	_, err := db.NewInsert().Model(&models.User{
+		ID: "editor-1", Email: "ana@example.com", DisplayName: "Ana Lima", AvatarURL: "/avatars/ana.png",
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	seedTeamMember(t, db, "editor-1", models.WorkspaceRoleEditor, service.now())
+
+	team, err := service.List(t.Context(), "workspace-1", "admin-1", Filters{Query: "lima"})
+	require.NoError(t, err)
+	require.Len(t, team.Members, 1)
+	require.Equal(t, "Ana Lima", team.Members[0].DisplayName)
+	require.Equal(t, "/avatars/ana.png", team.Members[0].AvatarURL)
+}

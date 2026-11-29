@@ -2851,7 +2851,7 @@
 	"settings_no_invitations": "Bekleyen davet yok.",
 	"settings_team_read_only": "Çalışma alanı erişimini inceleyebilirsin. Yalnızca çalışma alanı yöneticileri kişi davet edebilir veya erişimi değiştirebilir.",
 	"settings_team_search": "Ekipte ara",
-	"settings_team_search_placeholder": "E-postayla ara",
+	"settings_team_search_placeholder": "Ada veya e-postaya göre ara",
 	"settings_team_filter_role": "Role göre filtrele",
 	"settings_team_filter_status": "Duruma göre filtrele",
 	"settings_team_all_roles": "Tüm roller",
@@ -9840,5 +9840,17 @@
 	"app_branding_replace": "Değiştir",
 	"app_branding_dark_logo_needs_logo": "Önce kare bir logo ekleyin.",
 	"app_branding_dark_wordmark_needs_wordmark": "Önce bir yazı logosu ekleyin.",
-	"notifications_email_unavailable": "Bu sunucuda e-posta gönderimi ayarlanmadığı için e-posta seçenekleri kapalı."
+	"notifications_email_unavailable": "Bu sunucuda e-posta gönderimi ayarlanmadığı için e-posta seçenekleri kapalı.",
+	"settings_invite_failed": "Davet gönderilemedi.",
+	"settings_member_update_failed": "Bu üyenin erişimi değiştirilemedi.",
+	"settings_member_remove_failed": "Bu üye kaldırılamadı.",
+	"settings_invitation_revoke_failed": "Bu davet iptal edilemedi.",
+	"settings_invite_email_required": "Bir e-posta adresi girin.",
+	"settings_invite_email_invalid": "name@example.com gibi bir e-posta adresi girin.",
+	"settings_member_last_admin": "Bir çalışma alanında en az bir etkin yönetici olmalı. Sonuncuyu değiştirmeden veya kaldırmadan önce başka birini yönetici yapın.",
+	"settings_member_actions": "{name} için işlemler",
+	"settings_no_pending_invitations": "Bekleyen davet yok.",
+	"settings_access_history_load_failed": "Erişim geçmişi yüklenemedi.",
+	"settings_member_remove_self_body": "Bu çalışma alanına erişiminizi hemen kaybedersiniz. Bir yönetici sizi daha sonra yeniden davet edebilir.",
+	"settings_member_deactivate_self_body": "Başka bir yönetici sizi yeniden etkinleştirene kadar bu çalışma alanına erişemezsiniz. Çalışmalarınız korunur."
 }

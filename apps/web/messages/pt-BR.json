@@ -2887,7 +2887,7 @@
 	"settings_no_invitations": "Nenhum convite pendente.",
 	"settings_team_read_only": "Você pode revisar o acesso ao espaço de trabalho. Só admins do espaço podem convidar pessoas ou mudar acessos.",
 	"settings_team_search": "Pesquisar equipe",
-	"settings_team_search_placeholder": "Pesquisar por email",
+	"settings_team_search_placeholder": "Buscar por nome ou e-mail",
 	"settings_team_filter_role": "Filtrar por função",
 	"settings_team_filter_status": "Filtrar por status",
 	"settings_team_all_roles": "Todas as funções",
@@ -9840,5 +9840,17 @@
 	"app_branding_replace": "Substituir",
 	"app_branding_dark_logo_needs_logo": "Adicione primeiro um logotipo quadrado.",
 	"app_branding_dark_wordmark_needs_wordmark": "Adicione primeiro um logotipo de texto.",
-	"notifications_email_unavailable": "O envio de e-mail não está configurado neste servidor, então as opções de e-mail estão desativadas."
+	"notifications_email_unavailable": "O envio de e-mail não está configurado neste servidor, então as opções de e-mail estão desativadas.",
+	"settings_invite_failed": "Não foi possível enviar o convite.",
+	"settings_member_update_failed": "Não foi possível alterar o acesso deste membro.",
+	"settings_member_remove_failed": "Não foi possível remover este membro.",
+	"settings_invitation_revoke_failed": "Não foi possível cancelar este convite.",
+	"settings_invite_email_required": "Informe um endereço de e-mail.",
+	"settings_invite_email_invalid": "Informe um endereço como nome@exemplo.com.",
+	"settings_member_last_admin": "Um espaço de trabalho precisa de pelo menos um administrador ativo. Torne outra pessoa administradora antes de alterar ou remover a última.",
+	"settings_member_actions": "Ações para {name}",
+	"settings_no_pending_invitations": "Nenhum convite pendente.",
+	"settings_access_history_load_failed": "Não foi possível carregar o histórico de acessos.",
+	"settings_member_remove_self_body": "Você vai perder o acesso a este espaço de trabalho imediatamente. Um administrador pode convidar você de novo depois.",
+	"settings_member_deactivate_self_body": "Você vai perder o acesso a este espaço de trabalho até outro administrador reativar você. Seu trabalho é mantido."
 }

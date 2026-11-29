@@ -22,6 +22,7 @@
 	import { authQueryAPI } from '$lib/query/auth';
 	import { publicProfileQueryAPI } from '$lib/query/public-profiles';
 	import { auth } from '$lib/stores/auth';
+	import { getLocaleTag } from '$lib/i18n';
 
 	type ActivityCell = NonNullable<PublicProfile['activity']>[number] | null;
 
@@ -54,7 +55,9 @@
 				: ''
 	);
 	const profileName = $derived(profile?.display_name || profile?.username || 'OpenPost');
-	const title = $derived(profile ? `${profileName} (@${profile.username})` : 'Public profile');
+	const title = $derived(
+		profile ? `${profileName} (@${profile.username})` : m.public_profile_page_title()
+	);
 	const activityCells = $derived.by<ActivityCell[]>(() => {
 		const days = profile?.activity ?? [];
 		if (days.length === 0) return [];
@@ -72,7 +75,7 @@
 			if (date.getUTCMonth() === previousMonth) continue;
 			previousMonth = date.getUTCMonth();
 			labels.push({
-				label: new Intl.DateTimeFormat(undefined, {
+				label: new Intl.DateTimeFormat(getLocaleTag(), {
 					month: 'short',
 					timeZone: 'UTC'
 				}).format(date),
@@ -104,18 +107,21 @@
 			.map((part) => part[0]?.toUpperCase())
 			.join('');
 	});
+	// The newest dates sit at the inline end. In RTL documents scrollLeft runs
+	// from 0 down to negative values, so measure distance from the end instead.
 	const showRecentActivity: Attachment<HTMLElement> = (node) => {
 		let followsRecent = true;
-		let knownScrollEnd = Math.max(0, node.scrollWidth - node.clientWidth);
+		const rtl = () => getComputedStyle(node).direction === 'rtl';
+		const scrollEnd = () => Math.max(0, node.scrollWidth - node.clientWidth);
+		let knownScrollEnd = scrollEnd();
 		const revealRecent = () => {
-			knownScrollEnd = Math.max(0, node.scrollWidth - node.clientWidth);
-			if (followsRecent) node.scrollLeft = knownScrollEnd;
+			knownScrollEnd = scrollEnd();
+			if (followsRecent) node.scrollLeft = rtl() ? -knownScrollEnd : knownScrollEnd;
 		};
 		const trackScroll = () => {
-			const scrollEnd = Math.max(0, node.scrollWidth - node.clientWidth);
 			// Resize can clamp scrolling before its observer runs. That is not a request for older dates.
-			if (scrollEnd !== knownScrollEnd) return;
-			followsRecent = scrollEnd - node.scrollLeft <= 1;
+			if (scrollEnd() !== knownScrollEnd) return;
+			followsRecent = knownScrollEnd - Math.abs(node.scrollLeft) <= 1;
 		};
 		const frame = requestAnimationFrame(revealRecent);
 		const observer = new ResizeObserver(revealRecent);
@@ -128,14 +134,38 @@
 		};
 	};
 
+	let avatarFailed = $state(false);
+
 	function formatNumber(value: number): string {
-		return new Intl.NumberFormat(undefined, {
+		return new Intl.NumberFormat(getLocaleTag(), {
 			notation: value >= 10_000 ? 'compact' : 'standard'
 		}).format(value);
 	}
 
-	function plural(value: number, singular: string): string {
-		return `${value} ${value === 1 ? singular : `${singular}s`}`;
+	function postsLabel(count: number): string {
+		return count === 1
+			? m.public_profile_posts_one()
+			: m.public_profile_posts_many({ count: formatNumber(count) });
+	}
+
+	function daysLabel(count: number): string {
+		return count === 1
+			? m.public_profile_days_one()
+			: m.public_profile_days_many({ count: formatNumber(count) });
+	}
+
+	function formatJoined(value: string): string {
+		return m.public_profile_joined({
+			date: new Intl.DateTimeFormat(getLocaleTag(), { month: 'long', year: 'numeric' }).format(
+				new Date(value)
+			)
+		});
+	}
+
+	function formatDay(value: string): string {
+		return new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'medium', timeZone: 'UTC' }).format(
+			new Date(`${value}T00:00:00Z`)
+		);
 	}
 
 	function formatPlan(planID: string): string {
@@ -151,9 +181,7 @@
 	<title>{title} - {appBranding.profile.display_name}</title>
 	<meta
 		name="description"
-		content={profile
-			? `See ${profileName}'s public publishing profile on OpenPost.`
-			: 'Public OpenPost publishing profile.'}
+		content={profile ? m.public_profile_meta_named({ name: profileName }) : m.public_profile_meta()}
 	/>
 	<meta name="robots" content={profile ? 'index, follow' : 'noindex'} />
 </svelte:head>
@@ -173,12 +201,12 @@
 			{#if $auth.isAuthenticated}
 				<Button href={`${resolve('/settings' as const)}?tab=profile`} variant="outline" size="sm">
 					{m.settings_profile()}
-					<ArrowRight data-icon="inline-end" />
+					<ArrowRight data-icon="inline-end" class="rtl:-scale-x-100" />
 				</Button>
 			{:else if !$auth.isLoading}
 				<Button href={resolve('/register' as const)} variant="outline" size="sm">
-					Create your profile
-					<ArrowRight data-icon="inline-end" />
+					{m.public_profile_create()}
+					<ArrowRight data-icon="inline-end" class="rtl:-scale-x-100" />
 				</Button>
 			{/if}
 		</div>
@@ -222,7 +250,7 @@
 					<h1 data-theme-type="title" data-app-title class="mt-4 text-balance">
 						{m.public_profile_unavailable_body()}
 					</h1>
-					<Button href={resolve('/' as const)} class="mt-8">Visit OpenPost</Button>
+					<Button href={resolve('/' as const)} class="mt-8">{m.public_profile_visit()}</Button>
 				</div>
 			</div>
 		{:else if loadState === 'error'}
@@ -259,8 +287,13 @@
 			{/if}
 			<section class="profile-intro text-center" aria-labelledby="profile-name">
 				<div class="mx-auto size-20 overflow-hidden rounded-2xl border bg-muted">
-					{#if profile.avatar_url}
-						<img src={profile.avatar_url} alt="" class="size-full object-cover" />
+					{#if profile.avatar_url && !avatarFailed}
+						<img
+							src={profile.avatar_url}
+							alt=""
+							class="size-full object-cover"
+							onerror={() => (avatarFailed = true)}
+						/>
 					{:else}
 						<div
 							class="grid size-full place-items-center text-2xl font-semibold text-muted-foreground"
@@ -273,7 +306,7 @@
 					{profileName}
 				</h1>
 				<div class="mt-2 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-					<span>@{profile.username}</span>
+					<bdi>@{profile.username}</bdi>
 					{#if profile.plan_id}
 						<span aria-hidden="true">·</span>
 						<span class="profile-plan">{formatPlan(profile.plan_id)}</span>
@@ -282,27 +315,30 @@
 			</section>
 
 			{#if showsActivity}
-				<section class="mt-6 overflow-hidden rounded-xl border" aria-label="Publishing statistics">
+				<section
+					class="mt-6 overflow-hidden rounded-xl border"
+					aria-label={m.public_profile_stats_label()}
+				>
 					<dl class="profile-stats grid grid-cols-2 sm:grid-cols-5">
 						<div>
-							<dt>Lifetime posts</dt>
+							<dt>{m.public_profile_lifetime_posts()}</dt>
 							<dd>{formatNumber(profile.lifetime_posts ?? 0)}</dd>
 						</div>
 						<div>
-							<dt>Peak posts</dt>
-							<dd>{plural(profile.peak_posts ?? 0, 'post')}</dd>
+							<dt>{m.public_profile_peak_posts()}</dt>
+							<dd>{postsLabel(profile.peak_posts ?? 0)}</dd>
 						</div>
 						<div>
-							<dt>Active days</dt>
+							<dt>{m.public_profile_active_days()}</dt>
 							<dd>{formatNumber(profile.active_days ?? 0)}</dd>
 						</div>
 						<div>
-							<dt>Current streak</dt>
-							<dd>{plural(profile.current_streak ?? 0, 'day')}</dd>
+							<dt>{m.public_profile_current_streak()}</dt>
+							<dd>{daysLabel(profile.current_streak ?? 0)}</dd>
 						</div>
 						<div>
-							<dt>Longest streak</dt>
-							<dd>{plural(profile.longest_streak ?? 0, 'day')}</dd>
+							<dt>{m.public_profile_longest_streak()}</dt>
+							<dd>{daysLabel(profile.longest_streak ?? 0)}</dd>
 						</div>
 					</dl>
 				</section>
@@ -310,18 +346,13 @@
 				<section class="mt-8" aria-labelledby="activity-title">
 					<div class="flex items-center justify-between gap-4">
 						<h2 id="activity-title" class="text-lg font-semibold tracking-[-0.02em]">
-							Publishing activity
+							{m.public_profile_activity()}
 						</h2>
 						{#if profile.joined_at}
-							<p class="text-xs text-muted-foreground">
-								Joined {new Intl.DateTimeFormat(undefined, {
-									month: 'long',
-									year: 'numeric'
-								}).format(new Date(profile.joined_at))}
-							</p>
+							<p class="text-xs text-muted-foreground">{formatJoined(profile.joined_at)}</p>
 						{/if}
 					</div>
-					<p class="sr-only">One square per day. Stronger color means more publications.</p>
+					<p class="sr-only">{m.public_profile_activity_hint()}</p>
 					<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need this scroll region to reach older activity dates.) -->
 					<div
 						class="activity-scroll focus-ring mt-4 overflow-x-auto rounded-sm pb-2"
@@ -339,7 +370,9 @@
 							<div
 								class="activity-grid"
 								role="img"
-								aria-label={`${profile.active_days ?? 0} active publishing days in the last year`}
+								aria-label={m.public_profile_activity_summary({
+									count: formatNumber(profile.active_days ?? 0)
+								})}
 							>
 								{#each activityCells as day, index (`${day?.date ?? 'pad'}-${index}`)}
 									<i
@@ -350,7 +383,7 @@
 										class:level-3={day?.level === 3}
 										class:level-4={day?.level === 4}
 										style:--cell-delay={`${Math.min(index, 90) * 7}ms`}
-										title={day ? `${day.date}: ${plural(day.count, 'post')}` : undefined}
+										title={day ? `${formatDay(day.date)}: ${postsLabel(day.count)}` : undefined}
 									></i>
 								{/each}
 							</div>
@@ -359,21 +392,18 @@
 				</section>
 			{:else if profile.joined_at}
 				<p class="mt-6 text-center text-sm text-muted-foreground">
-					Joined {new Intl.DateTimeFormat(undefined, {
-						month: 'long',
-						year: 'numeric'
-					}).format(new Date(profile.joined_at))}
+					{formatJoined(profile.joined_at)}
 				</p>
 			{/if}
 
 			{#if showsPlatforms || showsWorkspaces}
 				<section
 					class="mt-8 grid gap-8 border-t pt-6 md:grid-cols-2"
-					aria-label="Publishing insights"
+					aria-label={m.public_profile_insights_label()}
 				>
 					{#if showsPlatforms}
 						<div>
-							<h2 class="text-base font-semibold">Most used platforms</h2>
+							<h2 class="text-base font-semibold">{m.public_profile_top_platforms()}</h2>
 							{#if topPlatforms.length}
 								<ul class="mt-2">
 									{#each topPlatforms as platform (platform.key)}
@@ -382,35 +412,34 @@
 												<PlatformIcon platform={platform.key} class="size-5" />
 												<span class="truncate">{getPlatformName(platform.key)}</span>
 											</span>
-											<span class="text-sm text-muted-foreground"
-												>{plural(platform.count, 'post')}</span
+											<span class="text-sm text-muted-foreground">{postsLabel(platform.count)}</span
 											>
 										</li>
 									{/each}
 								</ul>
 							{:else}
 								<p class="mt-5 text-sm text-muted-foreground">
-									No published platform activity yet.
+									{m.public_profile_no_platforms()}
 								</p>
 							{/if}
 						</div>
 					{/if}
 					{#if showsWorkspaces}
 						<div>
-							<h2 class="text-base font-semibold">Most active workspaces</h2>
+							<h2 class="text-base font-semibold">{m.public_profile_top_workspaces()}</h2>
 							{#if topWorkspaces.length}
 								<ul class="mt-2">
 									{#each topWorkspaces as workspace (workspace.key)}
 										<li class="rank-row">
-											<span class="min-w-0 truncate font-medium">{workspace.name}</span>
+											<span class="min-w-0 truncate font-medium" dir="auto">{workspace.name}</span>
 											<span class="text-sm text-muted-foreground"
-												>{plural(workspace.count, 'post')}</span
+												>{postsLabel(workspace.count)}</span
 											>
 										</li>
 									{/each}
 								</ul>
 							{:else}
-								<p class="mt-5 text-sm text-muted-foreground">No public workspace activity yet.</p>
+								<p class="mt-5 text-sm text-muted-foreground">{m.public_profile_no_workspaces()}</p>
 							{/if}
 						</div>
 					{/if}
@@ -445,7 +474,7 @@
 	}
 
 	.profile-stats > div + div {
-		border-left: 1px solid var(--border);
+		border-inline-start: 1px solid var(--border);
 	}
 
 	.profile-stats dt {
@@ -551,7 +580,7 @@
 
 	@media (max-width: 639px) {
 		.profile-stats > div:nth-child(odd) {
-			border-left: 0;
+			border-inline-start: 0;
 		}
 		.profile-stats > div {
 			border-bottom: 1px solid var(--border);
@@ -559,7 +588,7 @@
 		.profile-stats > div:last-child {
 			grid-column: 1 / -1;
 			border-bottom: 0;
-			border-left: 0;
+			border-inline-start: 0;
 		}
 	}
 

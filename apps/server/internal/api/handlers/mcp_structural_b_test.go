@@ -56,6 +56,27 @@ func TestMCPListMediaCursorPagination(t *testing.T) {
 	require.Contains(t, mcpErrorMessage(t, invalid), "cursor")
 }
 
+func TestMCPListMediaUsedFilterMatchesTheMediaLibrary(t *testing.T) {
+	t.Parallel()
+
+	srv := newMCPTestServer(t)
+	base := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
+	mcpSeedMedia(t, srv, "media-in-post", base)
+	mcpSeedMedia(t, srv, "media-idle", base.Add(-time.Hour))
+	_, err := srv.db.ExecContext(t.Context(),
+		`INSERT INTO publication_segment_media (segment_id, media_id) VALUES ('segment-1', 'media-in-post')`)
+	require.NoError(t, err)
+
+	for filter, want := range map[string]string{"used": "media-in-post", "unused": "media-idle"} {
+		result := mcpStructuredContent(t, mcpCallOperation(t, srv, "web-token", "media-"+filter, mcpToolListMedia, map[string]any{
+			"workspace_id": "ws-1", "filter": filter,
+		}))
+		items := result["media"].([]any)
+		require.Len(t, items, 1, filter)
+		require.Equal(t, want, items[0].(map[string]any)["id"], filter)
+	}
+}
+
 func TestMCPGetPostMetricsReadsStoredSnapshots(t *testing.T) {
 	t.Parallel()
 

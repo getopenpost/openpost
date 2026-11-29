@@ -174,12 +174,10 @@
 		void editorCommands.invoke(id, args);
 	}
 
+	/** Menus show the first bound shortcut only; alternates live in Keyboard shortcuts. */
 	function key(...ids: EditorShortcutId[]): string {
-		return ids
-			.map((id) => keyboardShortcuts.bindings[id])
-			.filter(Boolean)
-			.map((binding) => formatShortcutBinding(binding))
-			.join(' / ');
+		const binding = ids.map((id) => keyboardShortcuts.bindings[id]).find(Boolean);
+		return binding ? formatShortcutBinding(binding) : '';
 	}
 </script>
 

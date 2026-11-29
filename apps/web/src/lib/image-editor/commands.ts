@@ -1,3 +1,6 @@
+import { formatShortcut, shortcutBinding } from '$lib/shortcuts';
+import type { ImageEditorTool } from './types';
+
 export type ImageEditorCommandID =
 	| 'save'
 	| 'save_to_openpost'
@@ -66,8 +69,6 @@ export type ImageEditorCommandID =
 	| 'tool_hand'
 	| 'tool_zoom';
 
-import type { ImageEditorTool } from './types';
-
 export type ImageEditorCommandCategory =
 	| 'file'
 	| 'edit'
@@ -110,7 +111,6 @@ export interface ImageEditorCommandShortcut {
 	primary?: boolean;
 	shift?: boolean;
 	alt?: boolean;
-	display?: string;
 }
 
 export interface ImageEditorCommandDescriptor {
@@ -388,10 +388,7 @@ export const IMAGE_EDITOR_COMMANDS: readonly ImageEditorCommandDescriptor[] = [
 	{
 		id: 'delete',
 		category: 'edit',
-		shortcuts: [
-			{ key: 'delete', display: 'Delete' },
-			{ key: 'backspace', display: '⌫' }
-		],
+		shortcuts: [{ key: 'backspace' }, { key: 'delete' }],
 		availability: 'selection',
 		menuOrder: 60
 	},
@@ -571,7 +568,7 @@ export const IMAGE_EDITOR_COMMANDS: readonly ImageEditorCommandDescriptor[] = [
 	{
 		id: 'tool_pencil',
 		category: 'tools',
-		shortcuts: [{ key: 'b', display: 'B / P' }, { key: 'p' }],
+		shortcuts: [{ key: 'b' }, { key: 'p' }],
 		availability: 'editable',
 		tool: 'pencil',
 		mobileGroup: 'draw',
@@ -731,18 +728,11 @@ export function imageEditorCommandForKeyboardEvent(
 	return null;
 }
 
+/** Menus and tooltips show the first binding in the shared shortcut format. */
 export function imageEditorShortcutLabel(
 	command: ImageEditorCommandDescriptor,
-	primaryLabel: string
+	platform?: string
 ): string {
 	const shortcut = command.shortcuts[0];
-	if (!shortcut) return '';
-	if (shortcut.display) return shortcut.display;
-	return [
-		shortcut.primary ? primaryLabel : '',
-		shortcut.shift ? '⇧' : '',
-		shortcut.key.length === 1 ? shortcut.key.toUpperCase() : shortcut.key
-	]
-		.filter(Boolean)
-		.join(' ');
+	return shortcut ? formatShortcut(shortcutBinding(shortcut), platform) : '';
 }

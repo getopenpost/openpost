@@ -2049,7 +2049,7 @@
 
 	function commandShortcut(id: ImageEditorCommandID): string {
 		const command = IMAGE_EDITOR_COMMANDS.find((candidate) => candidate.id === id);
-		return command ? imageEditorShortcutLabel(command, shortcutModifier) : '';
+		return command ? imageEditorShortcutLabel(command) : '';
 	}
 
 	function commandLabel(id: ImageEditorCommandID): string {

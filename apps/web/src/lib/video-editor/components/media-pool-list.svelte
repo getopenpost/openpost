@@ -1302,13 +1302,13 @@
 				</Popover.Trigger>
 				<Popover.Content align="end" class="video-editor-theme w-56 space-y-2">
 					<div class="space-y-1">
-						<span class="block px-1 text-[10px] text-muted-foreground">
+						<span class="block px-1 text-xs text-muted-foreground">
 							{m.video_editor_media_filter()}
 						</span>
 						<Select.Root type="single" value={filter} onValueChange={changeFilter}>
 							<Select.Trigger
 								aria-label={m.video_editor_media_filter()}
-								class="h-[25px]! w-full! rounded-md! border-field-border! bg-field! px-1.5! py-0! text-[10px]! text-field-foreground! shadow-none! hover:translate-y-0! hover:bg-field-hover! aria-expanded:translate-y-0!"
+								class="h-[25px]! w-full! rounded-md! border-field-border! bg-field! px-1.5! py-0! text-xs! text-field-foreground! shadow-none! hover:translate-y-0! hover:bg-field-hover! aria-expanded:translate-y-0!"
 							>
 								{filter === 'all'
 									? m.video_editor_media_filter_all()
@@ -1332,13 +1332,13 @@
 						</Select.Root>
 					</div>
 					<div class="space-y-1">
-						<span class="block px-1 text-[10px] text-muted-foreground">
+						<span class="block px-1 text-xs text-muted-foreground">
 							{m.video_editor_media_sort()}
 						</span>
 						<Select.Root type="single" value={sort} onValueChange={changeSort}>
 							<Select.Trigger
 								aria-label={m.video_editor_media_sort()}
-								class="h-[25px]! w-full! rounded-md! border-field-border! bg-field! px-1.5! py-0! text-[10px]! text-field-foreground! shadow-none! hover:translate-y-0! hover:bg-field-hover! aria-expanded:translate-y-0!"
+								class="h-[25px]! w-full! rounded-md! border-field-border! bg-field! px-1.5! py-0! text-xs! text-field-foreground! shadow-none! hover:translate-y-0! hover:bg-field-hover! aria-expanded:translate-y-0!"
 							>
 								{sort === 'added'
 									? m.video_editor_media_sort_added()
@@ -1359,8 +1359,7 @@
 						</Select.Root>
 					</div>
 					<div class="flex items-center justify-between gap-2" data-editor-shortcuts-disabled>
-						<span class="px-1 text-[10px] text-muted-foreground">{m.video_editor_media_view()}</span
-						>
+						<span class="px-1 text-xs text-muted-foreground">{m.video_editor_media_view()}</span>
 						<div
 							class="flex shrink-0 overflow-hidden rounded-md border border-border bg-muted"
 							role="group"
@@ -1401,7 +1400,7 @@
 		</div>
 		{#if mediaRecovery.scanning}
 			<div
-				class="flex items-center gap-1.5 rounded-md border border-border bg-muted px-1.5 py-1 text-[10px] text-muted-foreground"
+				class="flex items-center gap-1.5 rounded-md border border-border bg-muted px-1.5 py-1 text-xs text-muted-foreground"
 				role="status"
 				aria-live="polite"
 			>
@@ -1414,7 +1413,7 @@
 		{:else if showHealthChip}
 			<button
 				type="button"
-				class="flex w-full items-center gap-1.5 rounded-md border border-warning/25 bg-warning/10 px-1.5 py-1 text-start text-[10px] text-warning-foreground hover:bg-warning/15 focus-visible:outline-2 focus-visible:outline-ring"
+				class="flex w-full items-center gap-1.5 rounded-md border border-warning/25 bg-warning/10 px-1.5 py-1 text-start text-xs text-warning-foreground hover:bg-warning/15 focus-visible:outline-2 focus-visible:outline-ring"
 				title={m.video_editor_media_recovery_warning({ count: healthIssueTotal })}
 				aria-label={m.video_editor_media_recovery_warning({ count: healthIssueTotal })}
 				onclick={() => mediaRecovery.show()}
@@ -1436,7 +1435,7 @@
 				role="status"
 				aria-label={m.video_editor_media_selected_count({ count: selectedAssetCount })}
 			>
-				<span class="min-w-0 flex-1 truncate text-[10px] font-medium tabular-nums">
+				<span class="min-w-0 flex-1 truncate text-xs font-medium tabular-nums">
 					{m.video_editor_media_selected_count({ count: selectedAssetCount })}
 				</span>
 				{#if selectedProxyMedia.length > 0}
@@ -1487,13 +1486,13 @@
 			role="status"
 		>
 			<ProtectedIcon icon="warning" class="size-3.5 shrink-0 text-warning-foreground" />
-			<p class="min-w-0 flex-1 text-[10px]">
+			<p class="min-w-0 flex-1 text-xs">
 				{m.video_editor_media_recovery_warning({ count: mediaRecovery.issueCount })}
 			</p>
 			<Button
 				size="sm"
 				variant="ghost"
-				class="h-[25px]! shrink-0 px-2! text-[10px]!"
+				class="h-[25px]! shrink-0 px-2! text-xs!"
 				onclick={() => mediaRecovery.show()}
 			>
 				{m.video_editor_media_recovery_review()}
@@ -1505,7 +1504,7 @@
 		<section class="mb-2" aria-labelledby="video-editor-sequences-heading">
 			<h3
 				id="video-editor-sequences-heading"
-				class="px-1 py-1.5 text-[10px] font-medium tracking-wider text-muted-foreground uppercase"
+				class="px-1 py-1.5 text-xs font-medium text-muted-foreground"
 			>
 				{m.video_editor_sequences()}
 			</h3>
@@ -1587,8 +1586,9 @@
 											onclick={(event) => selectSequence(event, sequence)}
 										>
 											<span class="block truncate text-xs font-medium">{sequence.name}</span>
-											<span class="block text-[10px] text-muted-foreground">
-												{sequence.durationInFrames}f · {sequence.width}×{sequence.height}
+											<span class="block text-xs text-muted-foreground tabular-nums">
+												{formatMediaDuration(sequence.durationInFrames / (sequence.fps || 30))} · {sequence.width}
+												× {sequence.height}
 											</span>
 										</button>
 									{/if}
@@ -1767,7 +1767,7 @@
 											{/if}
 											{#if assetViewMode === 'grid' && ready && media.duration > 0}
 												<span
-													class="absolute end-1 bottom-1 rounded bg-[var(--video-editor-overlay)] px-1 font-mono text-[10px] leading-4 text-[var(--video-editor-overlay-text)]"
+													class="absolute end-1 bottom-1 rounded bg-[var(--video-editor-overlay)] px-1 font-mono text-xs leading-4 text-[var(--video-editor-overlay-text)]"
 												>
 													{formatMediaDuration(media.duration)}
 												</span>
@@ -1776,14 +1776,11 @@
 										<span class="block min-w-0 flex-1">
 											<span class="block truncate text-xs font-medium">{media.fileName}</span>
 											{#if failed}
-												<span
-													class="block truncate text-[11px] text-warning-foreground"
-													role="alert"
-												>
+												<span class="block truncate text-xs text-warning-foreground" role="alert">
 													{importFailureLabel(entry?.error)}
 												</span>
 											{:else if issue}
-												<span class="flex items-center gap-1 text-[11px] text-warning-foreground">
+												<span class="flex items-center gap-1 text-xs text-warning-foreground">
 													{#if recoveryBusyIds.has(id)}
 														<ProtectedIcon
 															icon="loading"
@@ -1795,7 +1792,7 @@
 													<span class="truncate">{sourceIssueLabel(issue)}</span>
 												</span>
 											{:else if ready && (assetViewMode === 'list' || media.duration <= 0)}
-												<span class="block truncate text-[11px] text-muted-foreground">
+												<span class="block truncate text-xs text-muted-foreground">
 													{formatMediaListSummary(media)}
 												</span>
 											{/if}

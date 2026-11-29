@@ -7,11 +7,12 @@ import '../../routes/layout.css';
 async function openPostActions() {
 	const onPublish = vi.fn();
 	const onArchive = vi.fn();
-	const screen = await render(Fixture, { onPublish, onArchive });
+	const onToggle = vi.fn();
+	const screen = await render(Fixture, { onPublish, onArchive, onToggle });
 	await screen.getByRole('button', { name: 'Post actions' }).click();
 	// Keys only reach the menu once its content has taken focus.
 	await expect.poll(() => document.activeElement?.getAttribute('role')).toBe('menu');
-	return { screen, onPublish, onArchive };
+	return { screen, onPublish, onArchive, onToggle };
 }
 
 it('keeps a disabled item reachable with its reason announced and on hover, not inline', async () => {
@@ -29,6 +30,23 @@ it('keeps a disabled item reachable with its reason announced and on hover, not 
 	await userEvent.keyboard('{Enter}');
 	expect(onPublish).not.toHaveBeenCalled();
 	await expect.element(publish).toBeVisible();
+});
+
+it('gives a disabled toggle row the same announced, hover-only reason and keeps it unchecked', async () => {
+	const { screen, onToggle } = await openPostActions();
+	const toggle = screen.getByRole('menuitemcheckbox', { name: /Auto-publish/ });
+	await expect.element(toggle).toHaveAttribute('aria-disabled', 'true');
+	await expect.element(toggle).toHaveAccessibleDescription('Connect a channel first');
+	await expect.element(toggle).toHaveAttribute('title', 'Connect a channel first');
+	expect(
+		screen.getByText('Connect a channel first').element().getBoundingClientRect().width
+	).toBeLessThanOrEqual(1);
+
+	await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
+	await expect.element(toggle).toHaveFocus();
+	await userEvent.keyboard('{Enter}');
+	expect(onToggle).not.toHaveBeenCalled();
+	await expect.element(toggle).toHaveAttribute('aria-checked', 'false');
 });
 
 it('jumps to an item by its first letter and returns focus to the trigger on Escape', async () => {

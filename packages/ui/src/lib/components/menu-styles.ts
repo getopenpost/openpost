@@ -37,7 +37,7 @@ export const menuItemClass =
 
 /** Checkbox and radio rows put their check at the inline end, like every other menu. */
 export const menuToggleItemClass =
-  "relative flex min-h-7 [@media(pointer:coarse)]:min-h-11 cursor-default items-center gap-2 rounded-md py-1 pe-8 ps-2 text-xs/relaxed outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-inset:ps-7.5 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
+  "relative flex min-h-7 [@media(pointer:coarse)]:min-h-11 cursor-default items-center gap-2 rounded-md py-1 pe-8 ps-2 text-xs/relaxed outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-inset:ps-7.5 data-disabled:pointer-events-none data-disabled:opacity-50 data-blocked:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5";
 
 export const menuToggleIndicatorClass =
   "pointer-events-none absolute end-2 flex items-center justify-center";

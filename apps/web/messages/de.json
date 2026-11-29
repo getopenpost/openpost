@@ -9879,5 +9879,15 @@
 	"media_picker_start_template": "Mit einer Vorlage beginnen",
 	"media_picker_design_image": "Bild gestalten",
 	"workflows_nothing_to_undo": "Nichts zum Rückgängigmachen.",
-	"workflows_nothing_to_redo": "Nichts zum Wiederholen."
+	"workflows_nothing_to_redo": "Nichts zum Wiederholen.",
+	"publication_menu_view": "Ansehen",
+	"publication_menu_duplicate": "Als Entwurf duplizieren",
+	"publication_menu_duplicating_reason": "Die Entwurfskopie wird erstellt.",
+	"publication_menu_copy_link": "Link kopieren",
+	"publication_menu_copy_post_link": "Beitragslink kopieren",
+	"publication_link_copied": "Link kopiert.",
+	"publication_link_copy_failed": "Der Link konnte nicht kopiert werden. Versuche es erneut.",
+	"publication_draft_created": "Entwurf erstellt.",
+	"publication_open_draft": "Entwurf öffnen",
+	"publication_menu_actions_for": "Aktionen für {title}"
 }

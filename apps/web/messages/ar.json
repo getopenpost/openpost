@@ -9879,5 +9879,15 @@
 	"media_picker_start_template": "البدء من قالب",
 	"media_picker_design_image": "تصميم صورة",
 	"workflows_nothing_to_undo": "لا يوجد ما يمكن التراجع عنه.",
-	"workflows_nothing_to_redo": "لا يوجد ما يمكن إعادته."
+	"workflows_nothing_to_redo": "لا يوجد ما يمكن إعادته.",
+	"publication_menu_view": "عرض",
+	"publication_menu_duplicate": "تكرار كمسودة",
+	"publication_menu_duplicating_reason": "جارٍ إنشاء نسخة المسودة.",
+	"publication_menu_copy_link": "نسخ الرابط",
+	"publication_menu_copy_post_link": "نسخ رابط المنشور",
+	"publication_link_copied": "تم نسخ الرابط.",
+	"publication_link_copy_failed": "تعذّر نسخ الرابط. حاول مرة أخرى.",
+	"publication_draft_created": "تم إنشاء المسودة.",
+	"publication_open_draft": "فتح المسودة",
+	"publication_menu_actions_for": "إجراءات {title}"
 }

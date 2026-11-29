@@ -1,0 +1,109 @@
+import type { ObjectMenuEntry } from '$lib/components/object-menu-entries.svelte';
+import type { components } from '$lib/api/types';
+import { m } from '$lib/paraglide/messages';
+
+type Publication = components['schemas']['PublicationResponse'];
+
+export type PublicationDeleteKind = 'delete' | 'remove' | null;
+
+/** The provider permalink of the first destination that delivered, if the row data has one. */
+export function publicationProviderUrl(
+	publication: Pick<Publication, 'status' | 'renditions'>
+): string | undefined {
+	if (publication.status !== 'published') return undefined;
+	for (const rendition of publication.renditions ?? []) {
+		const url = rendition.delivery?.external_url || rendition.external_url;
+		if (url) return url;
+	}
+	return undefined;
+}
+
+/** Absolute app URL of a post. `appPath` is the already base-resolved path of the post page. */
+export function publicationAppUrl(origin: string, appPath: string): string {
+	return new URL(appPath, origin).href;
+}
+
+/**
+ * Posts that were never delivered can be deleted. A published post only loses its OpenPost
+ * record ("remove"); posts on social networks are untouched. Publishing posts and read-only
+ * viewers get nothing.
+ */
+export function publicationDeleteKind(
+	publication: Pick<Publication, 'status'>,
+	canEdit: boolean
+): PublicationDeleteKind {
+	if (!canEdit) return null;
+	if (['draft', 'scheduled', 'failed'].includes(publication.status)) return 'delete';
+	if (publication.status === 'published') return 'remove';
+	return null;
+}
+
+export function publicationOpensReadOnly(publication: Pick<Publication, 'status'>): boolean {
+	return publication.status === 'published' || publication.status === 'publishing';
+}
+
+export type PublicationMenuOptions = {
+	canEdit: boolean;
+	/** Row menus lead with Edit or View. The detail page is already that view. */
+	onOpen?: () => void;
+	onDuplicate: () => void;
+	duplicating?: boolean;
+	onCopyLink: () => void;
+	onDelete: (event: MouseEvent) => void;
+	/** Page-specific entries (diagnostics, dismiss) placed after Copy link. */
+	extra?: ObjectMenuEntry[];
+};
+
+/** One item model for the Posts list row "..." menu, its right-click menu and the detail menu. */
+export function publicationMenuEntries(
+	publication: Pick<Publication, 'status' | 'renditions'>,
+	options: PublicationMenuOptions
+): ObjectMenuEntry[] {
+	const entries: ObjectMenuEntry[] = [];
+	if (options.onOpen) {
+		const readOnly = publicationOpensReadOnly(publication) || !options.canEdit;
+		entries.push({
+			kind: 'item',
+			id: 'open',
+			label: readOnly ? m.publication_menu_view() : m.common_edit(),
+			icon: readOnly ? 'eye' : 'edit',
+			run: options.onOpen
+		});
+	}
+	if (options.canEdit) {
+		entries.push({
+			kind: 'item',
+			id: 'duplicate',
+			label: m.publication_menu_duplicate(),
+			icon: 'copy',
+			disabled: options.duplicating,
+			reason: options.duplicating ? m.publication_menu_duplicating_reason() : undefined,
+			run: options.onDuplicate
+		});
+	}
+	entries.push({
+		kind: 'item',
+		id: 'copy-link',
+		label: publicationProviderUrl(publication)
+			? m.publication_menu_copy_post_link()
+			: m.publication_menu_copy_link(),
+		icon: 'link',
+		run: options.onCopyLink
+	});
+	if (options.extra?.length) entries.push(...options.extra);
+	const deleteKind = publicationDeleteKind(publication, options.canEdit);
+	if (deleteKind) {
+		entries.push(
+			{ kind: 'separator', id: 'before-delete' },
+			{
+				kind: 'item',
+				id: 'delete',
+				label: deleteKind === 'remove' ? m.publication_remove_local() : m.common_delete(),
+				icon: 'delete',
+				destructive: true,
+				run: options.onDelete
+			}
+		);
+	}
+	return entries;
+}

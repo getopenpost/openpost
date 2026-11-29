@@ -30,9 +30,11 @@ func TestServerFaultsNeverEchoTheirCause(t *testing.T) {
 	require.Equal(t, "5", busy.Header().Get("Retry-After"))
 	require.Contains(t, busy.Body.String(), "Try again in a few seconds.")
 	require.NotContains(t, busy.Body.String(), "sql:")
+	require.Contains(t, busy.Body.String(), `"code":"service_unavailable"`)
 
 	broken := httptest.NewRecorder()
 	e.ServeHTTP(broken, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/broken", nil))
 	require.Equal(t, http.StatusInternalServerError, broken.Code, broken.Body.String())
 	require.NotContains(t, broken.Body.String(), "relation")
+	require.Contains(t, broken.Body.String(), `"code":"internal_error"`)
 }

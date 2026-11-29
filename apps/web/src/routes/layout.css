@@ -257,3 +257,11 @@
 	--dither-chart-tracking: normal;
 	--dither-chart-label-size: 0.8125rem;
 }
+
+/* The phone workspace shell scrolls the document, so give back pull to refresh. Editors and
+   desktop keep the base rule that stops the page from rubber-banding behind fixed frames. */
+@media (max-width: 47.999rem) {
+	html:has([data-document-scroll]) {
+		overscroll-behavior-y: auto;
+	}
+}

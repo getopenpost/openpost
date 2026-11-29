@@ -1,3 +1,4 @@
 ### Fixed
 
 - On phones, Add media, Upload media and the profile picture dialog now fill the screen instead of opening half off the edge. Every dialog keeps one placement rule in both reading directions.
+- On phones, the workspace scrolls the whole page, so pull to refresh, tap to top and collapsing browser bars work. An open conversation in the Messages inbox fills the screen with its reply box in view.

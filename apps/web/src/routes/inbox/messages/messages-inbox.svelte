@@ -83,6 +83,7 @@
 	let appliedMessageScope = '';
 	let appliedMessageData: InfiniteData<MessagePage> | undefined;
 	let messageViewport = $state<HTMLElement>();
+	let conversationCard = $state<HTMLElement>();
 	let atLatestMessage = $state(true);
 	let hasNewMessages = $state(false);
 	let appliedLatestMessageId = '';
@@ -319,7 +320,16 @@
 		selectedFallback = conversation;
 		replyBody = '';
 		sendUncertain = false;
+		void revealConversationOnPhone();
 		await markConversationRead(conversation);
+	}
+
+	// Phones scroll the document. An open conversation takes one screen below the top bar,
+	// so bring all of it into view, reply box included.
+	async function revealConversationOnPhone() {
+		if (!window.matchMedia('(max-width: 47.999rem)').matches) return;
+		await tick();
+		conversationCard?.scrollIntoView({ block: 'end' });
 	}
 
 	function clearSelectedConversation() {
@@ -1071,7 +1081,12 @@
 			/>
 		{:else}
 			<div
-				class="min-h-0 flex-1 overflow-hidden rounded-lg border bg-card transition-opacity lg:grid lg:grid-cols-[20rem_minmax(0,1fr)]"
+				bind:this={conversationCard}
+				class={[
+					'min-h-0 flex-1 overflow-hidden rounded-lg border bg-card transition-opacity lg:grid lg:grid-cols-[20rem_minmax(0,1fr)]',
+					selectedId &&
+						'max-md:h-[calc(100dvh-3rem-env(safe-area-inset-top)-var(--mobile-bottom-nav-clearance)-1rem)] max-md:min-h-80 max-md:flex-none max-md:scroll-mb-[calc(var(--mobile-bottom-nav-clearance)+0.5rem)]'
+				]}
 				class:opacity-70={loading}
 				aria-busy={loading || loadingMore}
 			>

@@ -6,6 +6,7 @@
 	import { ControlRow, NumberControl } from '$lib/components/editor-density';
 	import { m } from '$lib/paraglide/messages';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import type { EditorCommandArguments } from '$lib/video-editor/commands/types';
 	import type { EasingConfig, EasingType } from '$lib/video-editor/project/types';
 	import type { AnimationKeyframeApplication } from '$lib/video-editor/timeline/actions/keyframes';
 	import EasingCurve from '../keyframe-editor/easing-curve.svelte';
@@ -35,7 +36,7 @@
 		application.mixedEasing ? m.video_editor_motion_easing_mixed() : easingLabel(application.easing)
 	);
 
-	function retime(args: Record<string, unknown>): void {
+	function retime(args: EditorCommandArguments): void {
 		void editorCommands
 			.invoke('motion.retimePreset', {
 				itemIds: [...itemIds],

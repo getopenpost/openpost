@@ -5177,6 +5177,7 @@
 	"video_editor_transition_placement_outgoing": "Before cut",
 	"video_editor_transition_placement_center": "Centered",
 	"video_editor_transition_placement_incoming": "After cut",
+	"video_editor_transition_placement_too_short": "The clips are too short for this placement at this length.",
 	"video_editor_transition_timing": "Timing",
 	"video_editor_transition_direction": "Direction",
 	"video_editor_transition_direction_from_left": "From left",

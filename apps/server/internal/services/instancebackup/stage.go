@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -14,10 +13,11 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
-	"github.com/uptrace/bun/driver/sqliteshim"
+	"github.com/openpost/backend/internal/sqliteimport"
 )
 
 var (
@@ -88,8 +88,7 @@ func stageInto(ctx context.Context, pendingDir string, current Current, upload i
 	if err := extractArchive(reader, pendingDir, manifest); err != nil {
 		return Manifest{}, err
 	}
-	databasePath := filepath.Join(pendingDir, filepath.FromSlash(databaseEntry))
-	if err := checkDatabase(ctx, databasePath, manifest); err != nil {
+	if err := checkDatabase(ctx, pendingDir, manifest); err != nil {
 		return Manifest{}, err
 	}
 	if err := reader.Close(); err != nil {
@@ -135,17 +134,53 @@ func readManifest(reader *zip.ReadCloser) (Manifest, error) {
 }
 
 func checkCompatible(manifest Manifest, current Current) error {
-	if manifest.DatabaseBytes <= 0 || manifest.MediaBytes < 0 || manifest.MediaFiles < 0 || manifest.DatabaseBytes > 64<<30 || manifest.MediaBytes > (64<<30)-manifest.DatabaseBytes {
+	if manifest.DatabaseBytes < 0 || manifest.MediaBytes < 0 || manifest.MediaFiles < 0 || manifest.DatabaseBytes > 64<<30 || manifest.MediaBytes > (64<<30)-manifest.DatabaseBytes {
 		return ErrInvalidArchive
 	}
-	if manifest.FormatVersion != FormatVersion {
+	if manifest.StorageDriver != current.StorageDriver {
 		return ErrUnsupportedBackup
 	}
-	if manifest.DatabaseDriver != current.DatabaseDriver || manifest.StorageDriver != current.StorageDriver {
+	switch {
+	case manifest.FormatVersion == formatVersionV7 && manifest.DatabaseDriver == driverSQLite:
+		// v7 backups restore through the SQLite importer, which reads v7.40
+		// and later.
+		if manifest.DatabaseBytes == 0 {
+			return ErrInvalidArchive
+		}
+		if manifest.SchemaVersion < sqliteimport.MinSourceVersion {
+			return ErrUnsupportedBackup
+		}
+		if manifest.SchemaVersion > sqliteimport.MaxSourceVersion {
+			return ErrBackupTooNew
+		}
+	case manifest.FormatVersion == FormatVersion && manifest.DatabaseDriver == driverPostgres:
+		if len(manifest.SchemaVersions) == 0 || len(manifest.Tables) == 0 {
+			return ErrInvalidArchive
+		}
+		for _, version := range manifest.SchemaVersions {
+			if !slices.Contains(current.SchemaVersions, version) {
+				return ErrBackupTooNew
+			}
+		}
+		var total int64
+		seen := map[string]bool{}
+		for _, table := range manifest.Tables {
+			if !tableNamePattern.MatchString(table.Name) || seen[table.Name] || len(table.Columns) == 0 || table.Rows < 0 || table.Bytes < 0 {
+				return ErrInvalidArchive
+			}
+			for _, column := range table.Columns {
+				if !tableNamePattern.MatchString(column) {
+					return ErrInvalidArchive
+				}
+			}
+			seen[table.Name] = true
+			total += table.Bytes
+		}
+		if total != manifest.DatabaseBytes {
+			return ErrInvalidArchive
+		}
+	default:
 		return ErrUnsupportedBackup
-	}
-	if manifest.SchemaVersion > current.SchemaVersion {
-		return ErrBackupTooNew
 	}
 	if manifest.EncryptionKeyFingerprint != current.EncryptionKeyFingerprint {
 		return ErrKeyMismatch
@@ -154,20 +189,36 @@ func checkCompatible(manifest Manifest, current Current) error {
 }
 
 func extractArchive(reader *zip.ReadCloser, pendingDir string, manifest Manifest) error {
+	tables := map[string]Table{}
+	for _, table := range manifest.Tables {
+		tables[tablePrefix+table.Name+tableSuffix] = table
+	}
+	foundTables := map[string]bool{}
 	var foundDatabase bool
 	var mediaFiles int
 	var mediaBytes int64
 	for _, file := range reader.File {
+		table, isTable := tables[file.Name]
 		switch {
 		case file.Name == manifestEntry:
-		case file.Name == databaseEntry:
+		case manifest.FormatVersion == formatVersionV7 && file.Name == sqliteEntry:
 			foundDatabase = true
-			target := filepath.Join(pendingDir, filepath.FromSlash(databaseEntry))
+			target := filepath.Join(pendingDir, filepath.FromSlash(sqliteEntry))
 			written, digest, err := extractFile(file, target, manifest.DatabaseBytes)
 			if err != nil {
 				return err
 			}
 			if written != manifest.DatabaseBytes || digest != manifest.DatabaseSHA256 {
+				return ErrInvalidArchive
+			}
+		case isTable && !foundTables[file.Name]:
+			foundTables[file.Name] = true
+			target := filepath.Join(pendingDir, filepath.FromSlash(file.Name))
+			written, digest, err := extractFile(file, target, table.Bytes)
+			if err != nil {
+				return err
+			}
+			if written != table.Bytes || digest != table.SHA256 {
 				return ErrInvalidArchive
 			}
 		case strings.HasPrefix(file.Name, mediaPrefix):
@@ -190,7 +241,10 @@ func extractArchive(reader *zip.ReadCloser, pendingDir string, manifest Manifest
 			return ErrInvalidArchive
 		}
 	}
-	if !foundDatabase || mediaFiles != manifest.MediaFiles || mediaBytes != manifest.MediaBytes {
+	if manifest.FormatVersion == formatVersionV7 && !foundDatabase {
+		return ErrInvalidArchive
+	}
+	if len(foundTables) != len(tables) || mediaFiles != manifest.MediaFiles || mediaBytes != manifest.MediaBytes {
 		return ErrInvalidArchive
 	}
 	return nil
@@ -245,22 +299,13 @@ func extractFile(file *zip.File, target string, maxBytes int64) (int64, string, 
 	return written, hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-func checkDatabase(ctx context.Context, databasePath string, manifest Manifest) error {
-	handle, err := sql.Open(sqliteshim.ShimName, "file:"+filepath.ToSlash(databasePath)+"?mode=ro")
-	if err != nil {
-		return ErrInvalidArchive
+// checkDatabase opens a v7 SQLite entry the way the importer will.
+func checkDatabase(ctx context.Context, pendingDir string, manifest Manifest) error {
+	if manifest.FormatVersion != formatVersionV7 {
+		return nil
 	}
-	defer handle.Close()
-
-	var integrity string
-	if err := handle.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&integrity); err != nil || integrity != "ok" {
-		return ErrInvalidArchive
-	}
-	var schemaVersion sql.NullInt64
-	if err := handle.QueryRowContext(ctx, "SELECT MAX(version) FROM schema_migrations").Scan(&schemaVersion); err != nil {
-		return ErrInvalidArchive
-	}
-	if schemaVersion.Int64 != manifest.SchemaVersion {
+	version, err := sqliteimport.SourceVersion(ctx, filepath.Join(pendingDir, filepath.FromSlash(sqliteEntry)))
+	if err != nil || version != manifest.SchemaVersion {
 		return ErrInvalidArchive
 	}
 	return nil

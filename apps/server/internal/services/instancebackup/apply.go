@@ -1,6 +1,7 @@
 package instancebackup
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,12 @@ import (
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/uptrace/bun"
+
+	"github.com/openpost/backend/internal/database"
+	"github.com/openpost/backend/internal/sqliteimport"
 )
 
 type RestorePoint struct {
@@ -19,71 +26,51 @@ type RestorePoint struct {
 	Bytes     int64
 }
 
-// ApplyPending runs before opening SQLite or starting workers. Staged inputs and
-// the recovery copy remain immutable until commit. A durable journal makes an
-// interrupted installation roll back on the next start, without guessing which
-// database or media files were already replaced.
-func ApplyPending(paths Paths, current Current, now time.Time) (bool, error) {
+// ApplyPending runs at startup, before migrations and before any worker,
+// when a confirmed restore is staged. It saves the current data as a restore
+// point once, replaces every table in one transaction, then replaces media.
+// An interrupted restore repeats from the staged files on the next start;
+// they stay unchanged until the restore completes.
+func ApplyPending(ctx context.Context, db *bun.DB, paths Paths, current Current, now time.Time) (bool, error) {
 	pending, err := ReadPending(paths)
 	if err != nil {
 		return false, fmt.Errorf("read staged restore: %w", err)
 	}
-	if pending == nil {
+	if pending == nil || !pending.Confirmed {
 		return false, nil
 	}
 	if err := paths.Validate(); err != nil {
 		return false, err
 	}
-	journal := filepath.Join(paths.PendingDir(), "applying.json")
-	raw, err := os.ReadFile(journal)
-	if err == nil {
-		var point string
-		if err := json.Unmarshal(raw, &point); err != nil || !restorePointNamePattern.MatchString(point) {
-			return false, errors.New("invalid restore recovery journal")
-		}
-		if err := recoverPrevious(paths, point, pending); err != nil {
-			return false, err
-		}
-		log.Printf("Recovered the previous data after an interrupted restore; staged backup requires confirmation again")
-		return false, nil
-	}
-	if !errors.Is(err, fs.ErrNotExist) {
-		return false, err
-	}
-	if !pending.Confirmed {
-		return false, nil
-	}
-
 	if err := checkCompatible(pending.Manifest, current); err != nil {
 		return false, err
 	}
-	return applyConfirmed(paths, pending, now)
-}
-
-func applyConfirmed(paths Paths, pending *Pending, now time.Time) (bool, error) {
 	journal := filepath.Join(paths.PendingDir(), "applying.json")
-	name := restorePointPrefix + now.UTC().Format("20060102T150405Z")
-	point := filepath.Join(paths.dataDir(), name)
-	// Never merge into or overwrite an existing recovery copy.
-	if err := os.Mkdir(point, 0o700); err != nil {
-		return false, err
-	}
-	if err := copyCurrent(paths, point); err != nil {
-		_ = os.RemoveAll(point)
-		return false, fmt.Errorf("save previous data: %w", err)
-	}
-	raw, _ := json.Marshal(name)
-	if err := writeAtomic(journal, raw); err != nil {
-		return false, err
-	}
-	if err := replaceData(paths, filepath.Join(paths.PendingDir(), filepath.FromSlash(databaseEntry)), filepath.Join(paths.PendingDir(), "media")); err != nil {
-		if recoveryErr := recoverPrevious(paths, name, pending); recoveryErr != nil {
-			return false, fmt.Errorf("restore failed: %w; recovery incomplete, previous data is in %s: %w", err, point, recoveryErr)
+	if _, err := os.Stat(journal); errors.Is(err, fs.ErrNotExist) {
+		name, err := saveRestorePoint(ctx, db, paths, current, now)
+		if err != nil {
+			return false, fmt.Errorf("save the current data before restoring: %w", err)
 		}
-		return false, fmt.Errorf("restore failed; previous data recovered: %w", err)
+		raw, _ := json.Marshal(name)
+		if err := writeAtomic(journal, raw); err != nil {
+			return false, err
+		}
+		log.Printf("Saved the current data to %s before restoring", name)
+	} else if err != nil {
+		return false, err
+	} else {
+		log.Printf("Resuming an interrupted restore from the staged backup")
 	}
-	// Removing the staged marker commits the restore. A leftover journal is then
-	// harmless, even if cleanup is interrupted.
+
+	if err := withConn(ctx, db, func(conn *pgx.Conn) error {
+		return restoreDatabase(ctx, conn, paths.PendingDir(), pending.Manifest)
+	}); err != nil {
+		return false, fmt.Errorf("restore the database: %w", err)
+	}
+	if err := replaceMedia(paths, filepath.Join(paths.PendingDir(), "media")); err != nil {
+		return false, fmt.Errorf("restore media: %w", err)
+	}
+	// Removing the staged marker completes the restore.
 	if err := os.Remove(filepath.Join(paths.PendingDir(), pendingMarkerName)); err != nil {
 		return false, err
 	}
@@ -96,66 +83,179 @@ func applyConfirmed(paths Paths, pending *Pending, now time.Time) (bool, error) 
 	return true, nil
 }
 
-func copyCurrent(paths Paths, point string) error {
-	for _, suffix := range []string{"", "-wal", "-shm"} {
-		source := paths.DatabaseFile + suffix
-		if _, err := os.Stat(source); errors.Is(err, fs.ErrNotExist) && suffix != "" {
-			continue
-		} else if err != nil {
-			return err
-		}
-		if err := copyTree(source, filepath.Join(point, "database"+suffix)); err != nil {
-			return err
-		}
+// saveRestorePoint writes the current database and media as an ordinary
+// backup ZIP into a new pre-restore folder.
+func saveRestorePoint(ctx context.Context, db *bun.DB, paths Paths, current Current, now time.Time) (string, error) {
+	name := restorePointPrefix + now.UTC().Format("20060102T150405Z")
+	point := filepath.Join(paths.DataDir, name)
+	// Never merge into or overwrite an existing recovery copy.
+	if err := os.Mkdir(point, 0o700); err != nil {
+		return "", err
 	}
-	if err := copyOptionalTree(paths.MediaDir, filepath.Join(point, "media")); err != nil {
-		return err
+	file, err := os.OpenFile(filepath.Join(point, restorePointBackup), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		_ = os.RemoveAll(point)
+		return "", err
 	}
-	return syncTreeDirectories(point)
+	_, err = WriteArchive(ctx, db, ExportOptions{
+		AppVersion:               "pre-restore",
+		StorageDriver:            current.StorageDriver,
+		EncryptionKeyFingerprint: current.EncryptionKeyFingerprint,
+		Paths:                    paths,
+		Now:                      func() time.Time { return now },
+	}, file)
+	if err == nil {
+		err = file.Sync()
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.RemoveAll(point)
+		return "", err
+	}
+	return name, syncTreeDirectories(point)
 }
 
-func recoverPrevious(paths Paths, name string, pending *Pending) error {
-	point := filepath.Join(paths.dataDir(), name)
-	if err := replaceData(paths, filepath.Join(point, "database"), filepath.Join(point, "media")); err != nil {
+// restoreDatabase replaces the application schema and its rows in one
+// transaction, so a failure leaves the current database as it was.
+func restoreDatabase(ctx context.Context, conn *pgx.Conn, pendingDir string, manifest Manifest) error {
+	// Schema files may create session-temporary helpers; a pooled session
+	// can still hold them from an earlier run.
+	if _, err := conn.Exec(ctx, "DISCARD TEMP"); err != nil {
 		return err
 	}
-	for _, suffix := range []string{"-wal", "-shm"} {
-		source := filepath.Join(point, "database"+suffix)
-		if _, err := os.Stat(source); errors.Is(err, fs.ErrNotExist) {
-			continue
-		} else if err != nil {
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := dropApplicationObjects(ctx, tx); err != nil {
+		return err
+	}
+	if manifest.FormatVersion == formatVersionV7 {
+		if _, err := sqliteimport.Load(ctx, tx, filepath.Join(pendingDir, filepath.FromSlash(sqliteEntry)), sqliteimport.Options{}); err != nil {
 			return err
 		}
-		if err := copyTree(source, paths.DatabaseFile+suffix); err != nil {
-			return err
+		return tx.Commit(ctx)
+	}
+	if err := database.ApplySchemaTx(ctx, tx, manifest.SchemaVersions); err != nil {
+		return err
+	}
+	if err := loadTables(ctx, tx, pendingDir, manifest.Tables); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// dropApplicationObjects removes every table, view, sequence, routine, text
+// search object and type of the current schema that no extension owns. Extensions stay, because the
+// database role may not be allowed to create them again.
+func dropApplicationObjects(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `
+		SELECT format('DROP %s IF EXISTS %I.%I CASCADE',
+			CASE c.relkind WHEN 'v' THEN 'VIEW' WHEN 'm' THEN 'MATERIALIZED VIEW' WHEN 'S' THEN 'SEQUENCE' ELSE 'TABLE' END,
+			n.nspname, c.relname)
+		FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = current_schema() AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
+			AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype IN ('e', 'a', 'i'))
+		UNION ALL
+		SELECT format('DROP ROUTINE IF EXISTS %s CASCADE', p.oid::regprocedure)
+		FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+		WHERE n.nspname = current_schema() AND p.prokind IN ('f', 'p')
+			AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')
+		UNION ALL
+		SELECT format('DROP TEXT SEARCH CONFIGURATION IF EXISTS %I.%I CASCADE', n.nspname, c.cfgname)
+		FROM pg_ts_config c JOIN pg_namespace n ON n.oid = c.cfgnamespace
+		WHERE n.nspname = current_schema()
+			AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')
+		UNION ALL
+		SELECT format('DROP TEXT SEARCH DICTIONARY IF EXISTS %I.%I CASCADE', n.nspname, c.dictname)
+		FROM pg_ts_dict c JOIN pg_namespace n ON n.oid = c.dictnamespace
+		WHERE n.nspname = current_schema()
+			AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')
+		UNION ALL
+		SELECT format('DROP %s IF EXISTS %I.%I CASCADE', CASE t.typtype WHEN 'd' THEN 'DOMAIN' ELSE 'TYPE' END, n.nspname, t.typname)
+		FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+		WHERE n.nspname = current_schema()
+			AND (t.typtype IN ('e', 'd', 'r', 'm') OR (t.typtype = 'c' AND EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = t.typrelid AND c.relkind = 'c')))
+			AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = t.oid AND d.deptype IN ('e', 'i'))`)
+	if err != nil {
+		return fmt.Errorf("list the current schema: %w", err)
+	}
+	statements, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return fmt.Errorf("list the current schema: %w", err)
+	}
+	for _, statement := range statements {
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			return fmt.Errorf("clear the current schema: %w", err)
 		}
 	}
-	if err := writePending(paths, pendingMarker{Manifest: pending.Manifest, StagedAt: pending.StagedAt}); err != nil {
-		return err
-	}
-	if err := os.Remove(filepath.Join(paths.PendingDir(), "applying.json")); err != nil {
-		return err
-	}
-	if err := syncDirectory(paths.PendingDir()); err != nil {
-		return err
-	}
-	// Keep the complete recovery copy for inspection and manual recovery.
 	return nil
 }
 
-func replaceData(paths Paths, databaseSource, mediaSource string) error {
-	// Check the source before touching current data.
-	if _, err := os.Stat(databaseSource); err != nil {
-		return err
+// loadTables copies every table file back with foreign keys lifted for the
+// copy and validated again before the counts are checked.
+func loadTables(ctx context.Context, tx pgx.Tx, pendingDir string, tables []Table) error {
+	rows, err := tx.Query(ctx, `
+		SELECT child.relname, con.conname, pg_get_constraintdef(con.oid)
+		FROM pg_constraint con
+		JOIN pg_class child ON child.oid = con.conrelid
+		JOIN pg_namespace n ON n.oid = child.relnamespace
+		WHERE con.contype = 'f' AND n.nspname = current_schema()`)
+	if err != nil {
+		return fmt.Errorf("list foreign keys: %w", err)
 	}
-	for _, suffix := range []string{"-wal", "-shm"} {
-		if err := os.Remove(paths.DatabaseFile + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+	type foreignKey struct{ table, name, definition string }
+	keys, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (foreignKey, error) {
+		var key foreignKey
+		err := row.Scan(&key.table, &key.name, &key.definition)
+		return key, err
+	})
+	if err != nil {
+		return fmt.Errorf("list foreign keys: %w", err)
+	}
+	for _, key := range keys {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s", pgx.Identifier{key.table}.Sanitize(), pgx.Identifier{key.name}.Sanitize())); err != nil {
+			return fmt.Errorf("lift foreign key %s: %w", key.name, err)
 		}
 	}
-	if err := copyTree(databaseSource, paths.DatabaseFile); err != nil {
+	for _, table := range tables {
+		file, err := os.Open(filepath.Join(pendingDir, filepath.FromSlash(tablePrefix+table.Name+tableSuffix)))
+		if err != nil {
+			return err
+		}
+		tag, err := tx.Conn().PgConn().CopyFrom(ctx, file, copyStatement(table, "FROM STDIN"))
+		_ = file.Close()
+		if err != nil {
+			return fmt.Errorf("restore table %s: %w", table.Name, err)
+		}
+		if tag.RowsAffected() != table.Rows {
+			return fmt.Errorf("restore table %s: the backup lists %d rows, copied %d", table.Name, table.Rows, tag.RowsAffected())
+		}
+	}
+	for _, key := range keys {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("ALTER TABLE %s ADD CONSTRAINT %s %s", pgx.Identifier{key.table}.Sanitize(), pgx.Identifier{key.name}.Sanitize(), key.definition)); err != nil {
+			return fmt.Errorf("restore foreign key %s on %s: %w", key.name, key.table, err)
+		}
+	}
+	if err := database.ResetSequencesTx(ctx, tx); err != nil {
 		return err
 	}
+	for _, table := range tables {
+		var count int64
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM "+pgx.Identifier{table.Name}.Sanitize()).Scan(&count); err != nil {
+			return fmt.Errorf("count table %s: %w", table.Name, err)
+		}
+		if count != table.Rows {
+			return fmt.Errorf("restore table %s: the backup lists %d rows, the database has %d", table.Name, table.Rows, count)
+		}
+	}
+	return nil
+}
+
+func replaceMedia(paths Paths, mediaSource string) error {
 	if paths.MediaDir == "" {
 		return nil
 	}
@@ -288,7 +388,7 @@ func syncTreeDirectories(root string) error {
 }
 
 func ListRestorePoints(paths Paths) ([]RestorePoint, error) {
-	entries, err := os.ReadDir(paths.dataDir())
+	entries, err := os.ReadDir(paths.DataDir)
 	if err != nil {
 		return nil, err
 	}
@@ -304,7 +404,7 @@ func ListRestorePoints(paths Paths) ([]RestorePoint, error) {
 		points = append(points, RestorePoint{
 			Name:      entry.Name(),
 			CreatedAt: createdAt,
-			Bytes:     directorySize(filepath.Join(paths.dataDir(), entry.Name())),
+			Bytes:     directorySize(filepath.Join(paths.DataDir, entry.Name())),
 		})
 	}
 	sort.Slice(points, func(i, j int) bool { return points[i].CreatedAt.After(points[j].CreatedAt) })
@@ -315,7 +415,7 @@ func DeleteRestorePoint(paths Paths, name string) error {
 	if !restorePointNamePattern.MatchString(name) {
 		return fs.ErrNotExist
 	}
-	target := filepath.Join(paths.dataDir(), name)
+	target := filepath.Join(paths.DataDir, name)
 	if _, err := os.Stat(target); err != nil {
 		return err
 	}

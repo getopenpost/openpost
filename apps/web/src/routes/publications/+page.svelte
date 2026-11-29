@@ -25,6 +25,7 @@
 	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { publicationActivityOccurrence } from '$lib/publication-calendar';
+	import { accountCountLabel } from '$lib/calendar/account-count';
 	import { publicationView, isPublicationListTab } from '$lib/stores/publication-view.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Tabs, TabsList, TabsTrigger, TabsContent } from '$lib/components/ui/tabs';
@@ -34,7 +35,10 @@
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PublicationDeliveryCard from '$lib/components/publication-delivery-card.svelte';
 	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
-	import { deliveryRecoveryAction, deliveryStateLabel } from '$lib/delivery-presentation';
+	import { deliveryRecoveryAction } from '$lib/delivery-presentation';
+	import { buildDeliveryReport } from '$lib/delivery-report';
+	import { toUserMessage } from '$lib/errors';
+	import { publicationDraftCopy } from '$lib/composer/publication-client';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocaleTag } from '$lib/i18n';
 	import { resolveAppPath } from '$lib/app-path';
@@ -45,6 +49,7 @@
 		activityPublicationsInfiniteQueryOptions,
 		failedJobsInfiniteQueryOptions,
 		openPostQueryKeys,
+		seedPublicationDetail,
 		workspaceAccountsQueryOptions,
 		type ActivityPublicationBucket
 	} from '@openpost/query-catalog';
@@ -97,6 +102,7 @@
 	});
 	let accounts = $state.raw<SocialAccount[]>([]);
 	let retryingDestination = $state('');
+	let retryingGroup = $state('');
 	let successMessage = $state('');
 	let hasLoaded = $state(false);
 	let error = $state('');
@@ -189,6 +195,7 @@
 				key: string;
 				label: string;
 				postIDs: SvelteSet<string>;
+				items: { post: ActivityItem; destination: ActivityDestination }[];
 				samplePost: ActivityItem;
 				sampleDestination: ActivityDestination;
 			}
@@ -198,15 +205,20 @@
 				['retry', 'manual_resolution'].includes(deliveryRecoveryAction(item.delivery, item.status))
 			)) {
 				const recovery = deliveryRecoveryAction(destination.delivery, destination.status);
-				const key = `${destination.social_account_id}:${recovery}:${destination.delivery?.error_code || destination.delivery?.error_kind || 'failed'}`;
+				// A post that needs editing is its own recovery unit; transient and
+				// review failures group by account and cause across posts.
+				const scope = failureNeedsEdit(destination) ? `edit:${post.id}` : 'all';
+				const key = `${destination.social_account_id}:${recovery}:${scope}:${destination.delivery?.error_code || destination.delivery?.error_kind || 'failed'}`;
 				const group = groups.get(key) ?? {
 					key,
 					label: destinationName(destination),
 					postIDs: new SvelteSet<string>(),
+					items: [],
 					samplePost: post,
 					sampleDestination: destination
 				};
 				group.postIDs.add(post.id);
+				group.items.push({ post, destination });
 				groups.set(key, group);
 			}
 		}
@@ -580,32 +592,19 @@
 		return label === tabLabels[activeTab] ? '' : label;
 	}
 
-	function buildDeliveryReport(post: ActivityItem) {
-		const lines = [
-			m.activity_report_heading(),
-			`${m.activity_report_post()}: ${post.id}`,
-			`${m.activity_report_created()}: ${post.created_at}`
-		];
-		if (post.scheduled_at) lines.push(`${m.activity_report_scheduled()}: ${post.scheduled_at}`);
-		for (const destination of post.destinations ?? []) {
-			lines.push(
-				'',
-				`${m.activity_report_destination()}: ${destinationName(destination)} (${destination.platform})`
-			);
-			lines.push(
-				`${m.activity_report_status()}: ${deliveryStateLabel(destinationState(destination))}`
-			);
-			if (destination.error_message) {
-				lines.push(`${m.activity_report_reason()}: ${destination.error_message}`);
-			}
-		}
-		return lines.join('\n');
+	function failureNeedsEdit(destination: ActivityDestination) {
+		return (
+			deliveryRecoveryAction(destination.delivery, destination.status) === 'retry' &&
+			(destination.error_action === 'edit' || destination.delivery?.error_kind === 'validation')
+		);
 	}
 
 	function destinationActionLabel(destination: ActivityDestination) {
 		switch (deliveryRecoveryAction(destination.delivery, destination.status)) {
 			case 'retry':
-				return m.publication_delivery_retry();
+				return failureNeedsEdit(destination)
+					? m.publication_delivery_edit_retry()
+					: m.publication_delivery_retry();
 			case 'manual_resolution':
 				return m.publication_delivery_review_destination();
 			default:
@@ -729,7 +728,7 @@
 				}
 			} catch (cause) {
 				if (actionSequence === destinationActionSequence && activityViewIsCurrent(operation)) {
-					error = cause instanceof Error ? cause.message : m.activity_delivery_failed();
+					error = toUserMessage(cause, m.activity_delivery_failed());
 				}
 			} finally {
 				if (actionSequence === destinationActionSequence && activityViewIsCurrent(operation)) {
@@ -743,6 +742,55 @@
 				resolveAppPath(`/settings?tab=accounts&account_id=${destination.social_account_id}`)
 			);
 			return;
+		}
+	}
+
+	// Reused across clicks so a second tap cannot create a second draft.
+	const editRetryKeys = new SvelteMap<string, string>();
+
+	/** Validation failures cannot succeed on retry: open an editable copy in the composer. */
+	async function editAndRetry(post: ActivityItem) {
+		const workspaceId = currentWorkspaceID;
+		if (!workspaceId) return;
+		error = '';
+		successMessage = '';
+		let key = editRetryKeys.get(post.id);
+		if (!key) {
+			key = crypto.randomUUID();
+			editRetryKeys.set(post.id, key);
+		}
+		try {
+			const { data, error: createError } = await client.POST('/publications', {
+				params: { header: { 'Idempotency-Key': key } },
+				body: publicationDraftCopy(post.publication)
+			});
+			if (createError || !data) throw new Error(createError?.detail);
+			seedPublicationDetail(queryClient, data, workspaceId);
+			ui.invalidatePublications(
+				{ workspaceId, scopes: ['drafts', 'activity'] },
+				{ immediate: true }
+			);
+			await goto(resolveAppPath(`/publications/${encodeURIComponent(data.id)}`));
+		} catch (cause) {
+			error = toUserMessage(cause, m.publication_edit_retry_failed());
+		}
+	}
+
+	async function runGroupAction(group: {
+		items: { post: ActivityItem; destination: ActivityDestination }[];
+		key: string;
+	}) {
+		const [first] = group.items;
+		if (!first) return;
+		if (failureNeedsEdit(first.destination)) {
+			await editAndRetry(first.post);
+			return;
+		}
+		retryingGroup = group.key;
+		try {
+			for (const item of group.items) await runDestinationAction(item.post, item.destination);
+		} finally {
+			retryingGroup = '';
 		}
 	}
 
@@ -810,7 +858,7 @@
 		<Disclosure
 			summary={m.activity_delivery_details()}
 			open={post.status === 'failed'}
-			class="mt-1 max-w-2xl rounded-lg"
+			class="mt-1 rounded-lg"
 			summaryClass="text-xs font-normal text-muted-foreground hover:text-foreground"
 		>
 			{#snippet summaryEnd()}
@@ -818,24 +866,15 @@
 					<span class="font-normal text-muted-foreground">{summaryParts.join(' · ')}</span>
 				{/if}
 			{/snippet}
-			<div
-				class={[
-					'border-t px-3',
-					post.status === 'failed'
-						? 'border-destructive/15 bg-destructive/[0.035]'
-						: 'border-border bg-card/50'
-				]}
-			>
+			<div class="border-t border-border">
 				{#if post.status === 'failed'}
-					<div
-						class="flex flex-wrap items-center justify-between gap-2 border-b border-destructive/10 px-3 py-2"
-					>
+					<div class="flex flex-wrap items-center justify-between gap-2 border-b py-2">
 						<div class="ms-auto flex items-center gap-1">
 							<CopyButton
 								variant="ghost"
 								size="sm"
 								class="h-8 text-xs"
-								value={buildDeliveryReport(post)}
+								value={buildDeliveryReport(post, destinationName)}
 								scopeKey={`${workspaceCtx.currentWorkspace?.id}:${post.id}`}
 								label={m.activity_copy_report()}
 								successLabel={m.activity_report_copied()}
@@ -853,16 +892,13 @@
 						</div>
 					</div>
 				{/if}
-				<div class="divide-y divide-border/70 px-3">
+				<div class="divide-y divide-border/70">
 					{#each post.destinations as destination (destination.id)}
 						<PublicationDeliveryCard
 							rendition={destination}
 							destinationLabel={destinationName(destination)}
+							accountAvatarUrl={destinationAccount(destination)?.account_avatar_url}
 							variant="compact"
-							retrying={retryingDestination ===
-								`${post.id}:${destination.social_account_id}:${destination.target_key}`}
-							onRetry={() => runDestinationAction(post, destination)}
-							onManualResolution={() => runDestinationAction(post, destination)}
 						/>
 					{/each}
 				</div>
@@ -874,7 +910,7 @@
 {#snippet destinationMarks(post: ActivityItem, accountDestinations: ActivityDestination[])}
 	{#if post.destinations?.length}
 		<span class="hidden shrink-0 items-center gap-1 sm:flex">
-			<span class="sr-only">{m.calendar_account_count({ count: accountDestinations.length })}</span>
+			<span class="sr-only">{accountCountLabel(accountDestinations.length)}</span>
 			<span class="flex items-center -space-x-1.5" aria-hidden="true">
 				{#each accountDestinations.slice(0, 4) as destination (destination.social_account_id)}
 					{@const account = destinationAccount(destination)}
@@ -1195,12 +1231,6 @@
 	>
 		{#snippet navigation()}
 			<div class="flex flex-col gap-3">
-				<TabsList class="no-scrollbar">
-					<TabsTrigger value="scheduled">{m.activity_tab_scheduled()}</TabsTrigger>
-					<TabsTrigger value="published">{m.activity_tab_published()}</TabsTrigger>
-					<TabsTrigger value="failed">{m.activity_tab_failed()}</TabsTrigger>
-					<TabsTrigger value="drafts">{m.activity_tab_drafts()}</TabsTrigger>
-				</TabsList>
 				<div class="flex w-full flex-wrap items-center gap-2">
 					<PublicationViewSwitch view={inventoryView} />
 					<ListSearch
@@ -1208,27 +1238,13 @@
 						label={m.engagement_search_posts()}
 						class="min-w-0 flex-1 sm:w-56"
 					/>
-					<Tooltip.Root>
-						<Tooltip.Trigger>
-							{#snippet child({ props })}
-								<Button
-									{...props}
-									variant="outline"
-									size="icon-sm"
-									aria-label={m.common_refresh()}
-									onclick={() => loadData()}
-									disabled={loading}
-								>
-									<ThemeIcon
-										role="refresh"
-										class={`size-4 ${loading ? 'animate-spin motion-reduce:animate-none' : ''}`}
-									/>
-								</Button>
-							{/snippet}
-						</Tooltip.Trigger>
-						<Tooltip.Content><p class="text-sm">{m.common_refresh()}</p></Tooltip.Content>
-					</Tooltip.Root>
 				</div>
+				<TabsList class="no-scrollbar">
+					<TabsTrigger value="scheduled">{m.activity_tab_scheduled()}</TabsTrigger>
+					<TabsTrigger value="published">{m.activity_tab_published()}</TabsTrigger>
+					<TabsTrigger value="failed">{m.activity_tab_failed()}</TabsTrigger>
+					<TabsTrigger value="drafts">{m.activity_tab_drafts()}</TabsTrigger>
+				</TabsList>
 			</div>
 		{/snippet}
 		{#snippet actions()}
@@ -1327,9 +1343,8 @@
 								<Button
 									variant="outline"
 									size="sm"
-									onclick={() => runDestinationAction(group.samplePost, group.sampleDestination)}
-									disabled={retryingDestination ===
-										`${group.samplePost.id}:${group.sampleDestination.social_account_id}:${group.sampleDestination.target_key}`}
+									onclick={() => runGroupAction(group)}
+									disabled={retryingGroup === group.key}
 								>
 									{destinationActionLabel(group.sampleDestination)}
 								</Button>

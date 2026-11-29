@@ -53,6 +53,7 @@
 				{workspaceId}
 				{sources}
 				{busy}
+				prominent={options.length === 1}
 				{onUse}
 				{onChange}
 			/>{/each}

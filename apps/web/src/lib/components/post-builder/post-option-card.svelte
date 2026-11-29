@@ -24,6 +24,7 @@
 		workspaceId,
 		sources = [],
 		busy = false,
+		prominent = true,
 		onUse,
 		onChange
 	}: {
@@ -32,6 +33,8 @@
 		workspaceId: string;
 		sources?: NonNullable<import('$lib/post-builder/client').PublicationBuildResult['sources']>;
 		busy?: boolean;
+		/** Fill the use action only when it is the one choice on screen. */
+		prominent?: boolean;
 		onUse: (option: PublicationPostOption) => void;
 		onChange: (option: PublicationPostOption) => void;
 	} = $props();
@@ -242,7 +245,8 @@
 		{/if}
 		<Button
 			size="xs"
-			class="ms-auto px-1"
+			variant={prominent ? 'default' : 'outline'}
+			class="ms-auto px-2"
 			onclick={() => onUse(option)}
 			disabled={busy || rendering || !!error}>{m.ideate_use_post()}</Button
 		>

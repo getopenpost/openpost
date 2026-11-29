@@ -4,6 +4,475 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [7.43.2] - 2026-11-29
+
+### Added
+
+- Arabic is now an interface language. Choosing العربية switches the app to a right-to-left layout with mirrored navigation, dialogs, sheets, menus and directional icons, and formats dates and numbers in Arabic with Western digits. The Video Editor, Image Editor, Quick Cut, Recorder and the workflow canvas keep their left-to-right timelines and canvases.
+- Bluesky posts and thread segments can now include an animated GIF. OpenPost converts it to a silent MP4 and publishes it as a video embed with GIF presentation, so it loops like a GIF on Bluesky. A GIF must be the only attachment; OpenPost rejects a GIF mixed with images or video before uploading anything to Bluesky.
+- Self-hosted instances can let OpenPost reach services on their own private network, such as a Mastodon, Pixelfed or PeerTube server on the same host or behind a VPN. List only those networks in `OPENPOST_ALLOWED_PRIVATE_CIDRS`, for example `10.7.7.0/24`. Every other private and local address stays blocked, an invalid CIDR stops startup, and Hosted rejects the setting.
+- Failed workflow runs can be retried from the failed step, keeping the results of steps that already finished, or run again with the saved workflow. Each retry is a new run, so the failed run keeps its history.
+- "Test this step" on Build draft with AI writes the posts from test data and shows a preview for each account without creating a draft.
+- Automations flags steps that cannot run yet, such as AI steps on a server without AI or accounts that are no longer connected, and asks before publishing or running such a workflow.
+- Workflow lists show when the last live run failed, and the Runs list shows the failed step and reason with a filter for failed runs and runs waiting for review.
+- Bluesky image posts and thread segments now support up to 10 JPEG, PNG, or WebP images. Posts with 1–4 images retain the existing image embed; posts with 5–10 images use the Bluesky gallery embed with ordered alt text and aspect ratios.
+- Support up to 20 items in Instagram carousels across validation, publishing, and docs.
+- Add per-token minute and hour operation rate limits for MCP tool calls.
+- Show a live character counter on inline media alt-text editors based on active destination limits.
+- Image Editor canvas right-click menu with cut, copy, paste, duplicate, group, arrange, align, hide, lock, fill page, remove background and delete. The Layers list uses the same menu, and the Layer menu gains Bring to front ⇧⌘], Bring forward ⌘], Send backward ⌘[, Send to back ⇧⌘[, Hide ⇧⌘H and Lock ⇧⌘L.
+- An align and distribute row sits at the top of Properties for any selection. One layer aligns to the page; several align to each other.
+- Fill page makes a selected image cover the whole page. The first large photo added to an empty page fills it, small images such as logos arrive at a quarter of the page width, and new images use Cover so resizing never distorts them.
+- The color picker shows the colors already used in the design and the workspace brand colors. New shapes start in the first brand color.
+- Apply brand in the Image Editor recolors and re-fonts every page of a design from the workspace brand kit in one step that Undo reverses, mapping template backgrounds, accents and text to brand colors and headline and body text to brand text styles.
+- Brand kits keep logos. The Image Editor Add panel has a Brand section to apply the brand, place a logo or add text in a brand text style, and links to Settings > Brand.
+- Page background has Apply to all pages.
+- File > Resize into copies creates one new design per chosen social format, laid out with Fit or Fill, and leaves the original unchanged.
+- Image Editor: export a design as a multi-page PDF for LinkedIn carousels and printing. Page size follows the design, not the export scale.
+- Image Editor: export at 2x, export only the selected pages, or send the export straight to a new post.
+- Image Editor: Apply brand offers light, dark and bold palette variations, and Resize can add a resized copy as a new page.
+- Image Editor resize now offers format presets, a live preview and Resize and copy, which keeps the original and adds the new size as a page.
+- Smart layout keeps logos and text at their nearest edge and refills full-page photos and shapes, so a 4:5 post becomes a story without white bands or cropping.
+- Inbox search now finds comments, mentions and reviews by their text and by the author's name or handle, on every tab. "Mark all matching read" respects the search.
+- Inbox triage keys: J and K move between comments, R opens a reply, E archives, and Cmd+Enter or Ctrl+Enter sends a reply.
+- Press ⌘K (Ctrl+K on Windows and Linux) anywhere in the app to jump to any page or settings tab, create a post, video, image or automation, switch workspace, or run the open editor's commands.
+- Media Library cards, planner drafts and Posts list rows have a visible "…" button that opens the same actions as right-click, so touch and keyboard users can reach Rename, Duplicate and the rest.
+- Developer API tokens can be created without an expiry. Choose **Never** in **Settings → Personal → Developer**, or send `never_expires: true` to `POST /api/v1/api-tokens`. These tokens work until they are revoked, and `openpost auth token list` shows them as `never`. The default stays 90 days, dated tokens still last at most one year, and an organization's token lifetime policy still applies.
+- Video Editor commands for agents and menus: project canvas and rename, sequence creation and duplication, In and Out, markers, Workspace Media import, color, looks and LUTs, EQ presets, ducking, noise reduction, crop, motion presets and template fields.
+- AI agents can run every Video Editor command through MCP `video_edit`, including the Speech panel's transcript cleanup and captions, up to 50 per batch with references to earlier results.
+- Agents can create and open video projects in the connected tab, so one browser tab processes many videos one after another.
+- New `item_inspect` and `transcript_inspect` tools read an item's inspector sections and the timeline transcript with word timings. `editor_reference` is searchable and paged, and lists the editor's commands with their argument schemas.
+- Quick trim with one file opens a focused mode: the source monitor to mark In and Out, a Keep ranges / Remove ranges list in source time, the timeline as the result, and Export in the header. Ranges snap to clean cuts, so three kept ranges export instantly without re-encoding. "Full editor" leaves the mode, and agents can keep or remove ranges with `quickTrim.keepRange` and `quickTrim.removeRange`.
+- The Video Editor export dialog leads with the export path: Instant export, Instant video or Full render, with up to three reasons and a one-click fix for each (snap cuts to keyframes, close a gap, use the source size or codec, use an SRT file, or show the item on the timeline).
+- Export presets name the outcome (Same as source, Best quality, Recommended, Small file, Vertical), with a range card, a file name and a checklist of what is ready.
+- Exports queue and close the dialog. A pill in the header shows progress, and one popover holds the queue and previous exports with Download, Open, Use in a post, Retry and Cancel.
+- Quick trim: choose one or more recordings and they open back to back in the Video Editor with Snap cuts to keyframes on, ready to export without re-encoding.
+- Extract In/Out (`'`), disabled clips (Shift+E), cut-list import and export (CSV, TSV, chapters, SRT), frame capture as PNG, JPEG or clipboard from the preview, and Find clips… on media items.
+- Files with several audio tracks list them in the media info, and the clip inspector's Source track chooses which one a clip plays in exports, waveforms and transcripts.
+- Agents can plan a video export with `export_preflight`, which returns the export path, typed blockers and fixes, and pass format, codec, quality, size, range and caption options to `export_start`.
+- Video Editor: Enhance voice on speech clips. One switch plus Strength applies a voice EQ, gentle compression, noise reduction and loudness normalization to -14 LUFS with a -1 dBTP true-peak limiter, the same in preview and export. The detailed EQ, effects and noise reduction sections show what it set.
+- Video Editor: the EQ opens in a wide, movable and resizable window with the response curve on top and one card per band; clip, track and master EQ all use it.
+- Video Editor: the clip inspector header has the clip's type, an editable name, an enable switch, and Copy attributes, Paste attributes, Reset all, Save as style and Delete.
+- Video Editor: with nothing selected, the inspector shows the project's format, frame rate and length, with "Change format…".
+- When a clip placed in the Video Editor points the other way from the frame (16:9 footage in a vertical project, or the reverse), the editor offers to fill the frame once per project.
+- The Video Editor's **Speech** panel replaces Captions: transcribe one clip or the whole timeline, edit by text, clean up and caption in one place. Click a word to seek, select words to delete (with the cut's length), correct, add as text or copy, and type over a selection to correct it. Deleted words stay in the script struck through and put the cut back when clicked.
+- Cleanup chips count fillers, pauses and repeated takes and highlight them in the script. Each removes in one undoable step with "Removed 7.4 s · Undo"; pauses shorten to 0.3 s. **Review** groups every suggestion with one sensitivity slider and a preview per row.
+- A **Captions** switch builds caption layers from the transcript, with style presets, words per line, lines and karaoke. Vertical videos start with a style clear of the TikTok, Reels and Shorts buttons, and a **Safe area** overlay shows those zones in the preview.
+- Agents can run `speech.transcribe`, `speech.removeWords`, `speech.correctWords`, `speech.removeFillers`, `speech.shortenPauses`, `speech.removeRepeats`, `speech.suggestCleanup`, `speech.cleanup`, `captions.enable`, `captions.style` and `captions.export`, the same commands the panel uses.
+
+### Fixed
+
+- Connecting Instagram or a Facebook Page no longer fails with "OpenPost could not list the available accounts" when a selected Business Portfolio has client Pages that were not granted to OpenPost, as happens for agencies. OpenPost now skips Business Portfolio requests that Meta refuses and offers the Pages it could load; it only fails when no Page is available.
+- TikTok videos sent to the TikTok inbox with the Upload posting method no longer fail after the upload succeeds, and retries no longer send duplicate videos to the inbox. OpenPost keeps the upload's publish ID and waits for TikTok to finish processing it. TikTok photo posts with the Upload posting method now publish instead of failing with "tiktok file upload supports video attachments only".
+- Instagram carousel posts no longer stay pending for up to 24 hours after Meta times out downloading one of their items. OpenPost retries the unfinished step.
+- When Meta rate-limits an account, OpenPost waits at least 15 minutes, or Meta's own estimate of up to an hour, before checking a pending Instagram post again. It used to check every 10 seconds, which kept the account rate-limited. Pending posts are also checked less often the longer they stay pending.
+- Ideas **Generate options** no longer fails on OpenAI-compatible AI gateways backed by Anthropic or Gemini that reject the strict response schema as too large or too branching. OpenPost now shortens the schema for custom endpoints and retries a rejected schema once as plain JSON, still validating every result. Failed builds also log the provider's rejection reason for operators.
+- Media library: previews of media in the trash load instead of returning an error.
+- Calendar: opening the filters moves focus into the popover for single-workspace users too.
+- Media limits guide: videos can be up to 16 GiB; images and other files stay at 50 MB.
+- Settings: deleting a workspace with a mistyped password says the password didn't match, instead of suggesting you lack access.
+- Long file names, post titles and account names stay on one line instead of wrapping mid-word, and show the full name on hover when they are cut off.
+- The node settings dialog fits the screen on phones and in right-to-left languages.
+- Insert buttons between workflow steps no longer sit under the connecting line.
+- Retry transient HTTP 429 and 5xx errors per chunk during TikTok video uploads without restarting the upload.
+- Reject Meta's sentinel `"0"` container ID on Instagram publishes and separate standalone Instagram Login grants from Facebook Login grants.
+- Fence Pinterest creation timeout error code `21` as an ambiguous write so OpenPost never auto-replays `POST /v5/pins`, and retry explicit HTTP 400 code `1` refusals.
+- Wait for YouTube Shorts video processing to complete before applying custom thumbnails, and revoke YouTube OAuth grants at Google on disconnect.
+- Retry transient HTTP 404 responses on LinkedIn first comments and classify HTTP 422 duplicate-URN rejections clearly.
+- Classify Threads invalid link attachment (`4279047`) and Facebook `robots.txt` media-crawler blocks (`FileUrlProcessingError`) with actionable diagnostics, and fail closed when Meta long-lived token exchange fails.
+- Notify account connectors and workspace administrators once per break when background token refreshes fail permanently.
+- Enforce Google Business Event and Offer settings during pre-publish validation, normalize Discord bot-token 401 errors across read/reconcile paths, route default `slog` logging through secret/JWT redaction, block NAT64/SIIT SSRF prefixes, and surface blocking capability errors in the composer validation summary.
+- The Coolify, Dokploy, Portainer and Dockge Compose files now pass `OPENPOST_TRUSTED_PROXY_CIDRS` through, so an instance behind a container proxy can trust it without editing the file. Set the variable to the proxy's address; without it, browser writes behind an HTTPS proxy are rejected with `cross-site session request rejected`.
+- Composer and post page errors show translated reasons inline instead of raw server text, and error toasts no longer cover the header actions.
+- Copy fixes: "Publish now", "Custom selection", "1 account" and "Attempt 1".
+- Disabled options in editor segmented controls and disabled toggle rows in menus now explain why on hover and to screen readers.
+- The timeline and keyframe zoom sliders name themselves in a styled tooltip instead of a browser tooltip.
+- External applications lose access to a workspace's posts as soon as their workspace grant is revoked. Publication commands previously still accepted their per-account grants. Account listings for a revoked grant now come back empty instead of failing with a server error.
+- Image Editor page thumbnails show a plain placeholder instead of a transparency checkerboard while the page preview renders.
+- The pointer position readout no longer sits under the zoom control.
+- The Color workspace tabs no longer clip or wrap, and Layers keeps four rows in Color mode.
+- The dark-mode pasteboard is dark gray instead of black.
+- Edit menus list Cut before Copy.
+- Clicking the canvas takes focus back from header buttons, so Space pans instead of reopening a menu.
+- Image Editor: an image added from the Add panel to a workspace design now saves, instead of leaving the design showing "Save failed".
+- Color pickers accept hex values typed or pasted without `#` and `rgb()` values, and mark an unreadable value instead of silently reverting it. New brand colors start with distinct hues instead of the same orange.
+- Exporting to Media now confirms with a toast that opens Media or starts a new post with the exported pages in order.
+- The Image Editor export dialog names the outcome (page count, files, dimensions and a readable file size), previews every page, hides Quality for PNG and GIF, explains why GIF is unavailable, keeps its footer visible while the body scrolls, and shows the resume note only after an export stops. Animated designs open on GIF, and export can start while the preview is still rendering.
+- Selected radio buttons show a visible dot in the calm theme.
+- Settings > Brand has a Brand kit heading, confirms saves with a toast, aligns color rows and uses upload buttons instead of raw file inputs.
+- Returning to a post from the Image Editor no longer raises "This draft changed elsewhere" when the editor was opened right after typing.
+- The editor Assistant says why it is unavailable (plan, server setup, edit access or connection) and offers View plans or Retry. AI images explain the missing setup without naming a provider and no longer cover the zoom controls.
+- The Image Editor Color tabs read Adjust, Curves, Wheels and Scopes without clipping, the wheels are labeled Shadows, Midtones, Highlights and Overall, and adjustment labels such as Temperature fit.
+- Image Editor design cards look the same for workspace and browser-only designs and show page count and last edit date, load behind skeleton cards and fit two per row on phones. Starting a design from a post lists your existing designs so one can be attached, and the media picker action reads Design an image.
+- In Arabic, sliders outside editor canvases fill from the right, and percentages such as background opacity and export quality use the locale's percent format.
+- Image Editor: Apply brand keeps each page's own palette match instead of forcing the active page's palette onto every page.
+- Image Editor: a resumed export reuses only pages uploaded at the same scale, and GIF exports always render at 1x.
+- Image Editor: Unlock from the canvas menu names the locked layer that is actually under the pointer.
+- Image Editor: screen readers announce layer type and state without stray commas.
+- Image Editor: clicking a transparent part of the selected image keeps it selected instead of grabbing the layer underneath, and shift-click on the canvas adds or removes layers from the selection.
+- Image Editor: the layer list shows lock and visibility controls on hover and keeps a locked or hidden layer's icon visible, with a distinct open lock for unlocked layers.
+- Image Editor: Open an image in a workspace creates one design instead of an extra local-only copy.
+- Media: uploading a file that already exists no longer leaves a broken tile in the library, and any file that fails processing shows a failure state on its tile.
+- Image Editor: a failed export explains the problem in plain words instead of showing raw server text.
+- Image Editor: Apply brand keeps text that already uses a brand color and never leaves text too faint to read on the new background.
+- Image Editor: Escape clears a pixel selection, and a pencil stroke drawn outside the selection says why nothing appeared.
+- Image Editor: canvas coordinates show only while drawing or selecting.
+- Image Editor: Back returns to Your designs, or to Media when the design was opened there.
+- Image Editor: the assistant button no longer shows a connected dot while the assistant is unavailable.
+- Media: the upload drop zone no longer offers several files when only one is allowed.
+- Image Editor: a selection that mixes layer types shows only shared properties.
+- Image Editor: page thumbnails keep their last image while they refresh, and show a loading placeholder instead of an empty page the first time.
+- Image Editor: failed requests explain the problem in plain words instead of showing raw server text.
+- Image Editor: new text wraps inside its box instead of running past the page edge when the font had not loaded yet.
+- Image Editor: **Flatten page** and **Merge down** no longer fail intermittently with "The design changed. Nothing was replaced. Try again." shortly after a design autosaves or attaches its cover preview.
+- The Image Editor start screen now shows "No designs yet" with a shortcut to the format list instead of a bare heading, says "Trash is empty" when Trash has nothing in it, and has a single "Custom size" disclosure that matches the rest of the app.
+- Image Editor design cards show their size and when they were last edited instead of an "Online" label, and designs without a saved preview show a page shape in the right proportions.
+- The note that local designs stay in this browser now appears only when Local storage is selected.
+- Self-hosting: upgrading no longer fails at migration 183 on servers with a large jobs table. The migration no longer rewrites every job row, and migrations may run longer than the 10-second database read limit that app requests keep.
+- Scheduled posts publish on time while other background work runs: publishing has its own worker lane instead of waiting behind AI builds, image generation, media probes and sweeps.
+- Every background job now runs with a deadline. A job that hangs past it stops renewing its lease, so crash recovery retries it and its lane moves on to the next job.
+- A job that loses its lease to another worker stops at once instead of running twice.
+- Retrying one destination of a post no longer changes the retry time shown for the post's other destinations, and an interrupted attempt can no longer overwrite the retry time of a newer one.
+- The MCP `search_docs` tool now points assistants at the current docs pages instead of redirected ones, and finds the Video Editor, Image Editor, Automations, the CLI and MCP tool references, single sign-on and self-hosted backups.
+- Media tiles show keyboard focus, name their favorite buttons after the item, and open their actions from a visible menu or Shift+F10.
+- File sizes, dates and tags read in the right order in Arabic, and alt text follows its own writing direction.
+- Disabled menu items show why they are disabled under their label, and keyboard and screen-reader users can reach that reason.
+- Typing a letter in an open menu jumps to the matching item again.
+- Closing an Image Editor menu with Esc returns focus to the menu you opened, not to File.
+- Publishing no longer falls back to sending a thread's flattened first post when its segments cannot be loaded. The job fails with the database error instead, and media, history and delivery reads report real database errors rather than empty results.
+- On phones, Add media, Upload media and the profile picture dialog now fill the screen instead of opening half off the edge. Every dialog keeps one placement rule in both reading directions.
+- On phones, the workspace scrolls the whole page, so pull to refresh, tap to top and collapsing browser bars work. An open conversation in the Messages inbox fills the screen with its reply box in view.
+- On phones, notifications appear above the bottom navigation instead of covering it, and dismiss with a swipe instead of a close button.
+- On phones, the Inbox search, read filter and filter button share one row.
+- The Video Editor start page and other pages with an import button no longer scroll sideways on phones and tablets.
+- On phones, Posts list rows show when each post goes out and the accounts it goes to under its text.
+- On tablets in portrait, the calendar stacks the day's posts under the month instead of squeezing them into a narrow column.
+- In right-to-left languages, back, next and expand arrows in the calendar, Studio, composer, voice profiles, image and Video Editors point the right way again.
+- The n8n node's binary media upload no longer fails with "Invalid URL" on instances using local media storage. The node now sends the upload to the OpenPost origin with its API token.
+- Server faults never show their internal cause (such as "sql: database is locked"). A busy database answers 503 with a retry hint, and sign-in limits say how long to wait.
+- Accepting a workspace invitation twice, for example after a page reload, no longer reports that the invitation cannot be accepted.
+- When a session ends mid-edit, the page and its unsaved text stay put. Signing in again from the dialog resumes the pending save, and the composer keeps unconfirmed text on the device until the server saves it.
+- Saves that failed while offline retry when the connection returns.
+- Sign-in and sign-up errors are translated and say how long to wait after too many attempts.
+- Invitation links name the workspace and who invited you, prefill your email, and join without asking you to create a workspace first. Joining ends on "You joined <workspace>".
+- The first-run composer connects an account in place and keeps the draft, and a disabled Queue next slot says why next to the button.
+- A failed account connection shows its error once, in the dialog where it happened.
+- Workspace editors see General and Posting schedule settings read-only, with a note that only admins can change them, instead of a form that fails on save.
+- New workspaces default to the browser's timezone, shown and editable on the onboarding card.
+- Sign-in copy uses sentence case and one verb pair (Sign in, Sign out). The password field has no fake placeholder, and the register checklist drops the maximum-length rule (still checked on submit).
+- The work account block on sign-in shows only when an organization has single sign-on set up. Without email delivery, the forgot-password page tells you to ask your server admin instead of showing a form that cannot send.
+- Error pages no longer show raw HTTP codes, and the media library says "No media yet" when it is empty.
+- A new workspace can queue its first post before anyone sets up a posting schedule: Queue next slot uses the suggested daily times until a schedule exists.
+- Checkout on a server without billing tells admins "Billing isn't configured on this server" with no retry, and sends everyone else back to the app.
+- Primary navigation items are links, so they open in a new tab and are announced as links. /posts, /ideas and /compose open the pages they name.
+- Onboarding, invitation and checkout pages use the app's default theme (font and accent) instead of switching themes before a workspace exists, and registering from an invitation joins that workspace instead of asking to create one.
+- The self-hosted home page for signed-out visitors is the sign-in card with the logo, product name and both ways in, filling the screen.
+- Video Editor: dragging a clip onto another track drops it on the track under the pointer instead of snapping back to its own track.
+- Video Editor: the source monitor takes keyboard focus the first time it opens on narrow windows, the arrow keys move its scrubber and In/Out handles, and Home and End jump to the ends.
+- Video Editor: each effect's menu button is announced as "More actions for" the effect, separate from its collapse toggle.
+- Templates: the Designs, Screenshots and Meme tabs switch their content again.
+- Menus: the reason a menu item is unavailable is read as its description instead of being added to its name.
+- Generating a suggested schedule no longer duplicates existing times, and only workspace admins can do it.
+- Public profiles are fully translated, format dates and counts in the reader's language, open the activity strip on the newest dates in Arabic, and show initials when an avatar fails to load.
+- Hardened post publishing, retries, and background workers against lost-lease overwrites, stalled queues, and concurrent database lock deadlocks: workers now cancel in-flight work on lease loss, preserve confirmed post IDs when a slow upload finishes near stale recovery, clear stale retry indicators once retries exhaust, isolate malformed stale jobs, and validate every unpublished thread part before the first write.
+- Fixed Pixelfed text-card publishing ownership checks, cross-part caption isolation in threads, Telegram and Discord bot replies, YouTube/TikTok reply policy checks, deleting partially published failed posts, preserving other variants' scheduled or pending jobs during **Retry failed**, and transient token-refresh errors falsely triggering reconnect alerts.
+- Scheduling or publishing from the TypeScript SDK no longer fails with `503 Service Unavailable`. The database now accepts the SDK origin on publication authorization receipts. Upgrades apply migration 184 automatically.
+- Text cards and screenshot templates no longer leave wide gaps after emoji and CJK characters, and text cards show emoji in color.
+- Screenshot templates made on mobile now match the web, including right-to-left text.
+- Opening Settings > Ownership directly keeps the current workspace in the sidebar.
+- Leaving a page with unsaved changes now asks in the app's own dialog, including when switching between settings pages.
+- Agent transcript reads and transcription status work in cloud projects.
+- Video exports started by an MCP assistant or the built-in Assistant now reach Workspace Media, and the assistant receives the media ID to attach the video to a Post. Pass `destination: "project"` to `export_start` to keep an export in the project only. Results also report whether the export copied the source without re-encoding (`render_path`) and any warnings.
+- Agent `text.set` edits on styled multi-line text, such as the Lower Third preset, now change the rendered copy and keep each line's style. Library text slot fills keep per-line styling too.
+- Agent `text.style` and `item.transform` edits on animated properties now add a key at the requested frame instead of a static value the animation hides.
+- Typing in one line of multi-line text in the Video Editor inspector no longer rebuilds the field after each change.
+- Video Editor: Detect beats, Cut on beats and Sync clips to beats find the beats of music with soft or sustained kicks instead of reporting none.
+- The editor no longer says an agent is connected when none is.
+- Proxy progress is reported once, in the status chip, instead of in the preview and the media panel.
+- Panel separators and canvas size fields have accurate names, the canvas tools take two tab stops instead of thirteen, and tabbing through the timeline no longer jumps it to the end.
+- Video Editor shortcuts keep working after you click a button, slider, tab or the ruler. A focused control keeps only its own keys (Enter and Space when you reached it with the keyboard, arrows on sliders and tabs), and open menus and dialogs keep theirs. Shift+Arrow on a focused trim edge now trims ten frames instead of moving the clip on the canvas.
+- Opening a Video Editor dialog closes any other one, so a late-loading dialog never appears under the Export dialog. The shortcut and settings dialogs load ahead of time.
+- The Video Editor status chip always shows the save state first (Unsaved changes, Saving…, Saved) with background work beside it, names the first task instead of "2 background tasks", and no longer shows "0%" before a task reports progress. Its popover shows when the project was last saved and links to version history. Closing or reloading the tab warns while changes are not stored, and hiding the page saves at once.
+- The Video Editor clip menu is shorter and fits the screen: everyday edits sit at the top, Audio, Captions, Color, Enhance and Arrange open as submenus, the deletes come last, and a multi-selection leads with Nest selection, Repeat selection and Link. Unavailable Enhance actions say why. "Dissolve compound clip" is now "Unnest sequence", and "Clear" is "Clear keyframes".
+- Right-clicking a track header opens the same menu as its "…" button. Track actions (height, grouping, closing gaps, deleting empty tracks) live only there, and Timeline options keeps timeline-wide settings.
+- New tracks get numbered names instead of a template's name, and default track names stay hidden in every language.
+- The Video Editor preview options menu no longer repeats the transport bar. It holds Safe area and Theater mode as checkboxes, mark in and out, and frame capture, and lists the step and stop buttons only when the bar is too narrow to show them. Voiceover settings stay on the microphone button, and the zoom menu shows a chevron and a check on the current zoom.
+- "+" on a Video Editor media card places the clip at the playhead on the targeted track in one click; from the keyboard it still starts placement mode. A format tile on the Video Editor start page creates the project at once instead of asking for the format again.
+- Video Editor media panel copy: the Sequences heading is sentence case at the editor text size, sequences show their length as 0:03 instead of "90f", media details say "MP4 video" instead of "video/mp4", the search reads "Search media", the start page's Custom tile drops its repeated subtitle, and Find clips no longer mentions an engine picker that is not there.
+- Video Editor export is honest about its path. "Same as source" no longer says it copies without re-encoding when the banner says the export renders, and the banner offers fixes such as Snap cuts to keyframes only when applying them makes the export instant. The time estimate is rounded to whole seconds and learns from finished exports on this device. Checks collapse to one "Ready to export" line when nothing needs attention, and a new check warns when music plays past the last frame of picture, with a one-click "End audio at 0:35" (also in the clip menu as Trim audio to picture end). Failed exports say what went wrong in plain words, with Retry, instead of "Failed to fetch".
+- Switching a Video Editor project to another shape, such as 9:16, offers one inline choice for every photo and video: Fill frame or Keep whole video, with Undo. A multi-selection gets the same two actions in its clip menu, and agents get them as `clips.reframe`.
+- The exports panel no longer shows unreadable dark-theme text in the light theme, and finished exports no longer show raw storage paths.
+- Clearing the export queue no longer cancels the render in progress.
+- A video export no longer disappears from the queue, without a finished notice, when the project changes while it runs.
+- LottieFiles animations without a GIF preview no longer show blank tiles.
+- Effect and transition thumbnails in the rail now load.
+- Scene search keeps its toolbar on one row and says "1 scene" instead of "1 scene(s)".
+- Files that cannot be imported say so on their card instead of showing an empty info table.
+- Video Editor: the blend mode list no longer reads "Normal: Normal"; modes are grouped under headings and the list keeps the common ones.
+- Video Editor: paired X/Y and W/H fields fit five-digit values at narrow inspector widths.
+- Quick Cut no longer writes files that turn grey after the first cut: cuts that start between keyframes are re-encoded instead of spliced.
+- Quick Cut keeps AAC audio in MP4 files when it re-encodes exact cuts, instead of switching to Opus.
+- MP3 export is no longer offered as ready when this browser cannot encode MP3.
+- A freshly applied slide or pop animation shows its curve (for example Snappy spring) instead of "Mixed".
+- The keyframe editor offers Split only when the panel is tall enough for both views, and the graph ruler counts in round frame steps.
+- Dragging an audio effect slider in the Video Editor creates one undo step and saves the change, instead of one undo step per mouse movement.
+- The keyframe segment easing menu opens fully instead of being cut off inside the timeline.
+- A Workspace video that cannot be added to a new Video Editor project shows the problem in the Media panel instead of pushing the editor down.
+- Video Editor: the Cold and Warm effect presets now shift white balance instead of rotating hues, so skin and orange trams keep their color.
+- Video Editor: nesting silent footage no longer adds an empty audio clip, and selecting a linked picture and audio pair shows the picture settings, including template fields, with the audio settings beside them.
+- Video Editor: the inspector opens at 340 to 400px, so field labels and segmented choices no longer truncate. Drag its edge to resize it.
+- Video Editor: the Color page opens on the clip under the playhead, shows the curves beside the wheels on wide screens, offers a way forward when no clip is selected, and uses calm sentence-case labels in the window controls.
+- Video Editor: a transition after a clip used to its last frame now fits into the neighboring still or clip with spare footage, and when neither clip has spare footage the editor says so instead of claiming no clip touches it.
+- Video Editor: after marking In, clicks on the source scrubber seek again. The marked range moves from a thin bar below the scrubber.
+- Video Editor: editing a multi-line title on the canvas keeps its layout. Each line edits on its own, select-all stays in one line, and the edit is one undo step.
+- Video Editor: Export offers "Make it instant", "Move cuts" and other fixes only when applying them really makes the export instant. Moving cuts never brings back source that a transcript edit or a ripple delete removed.
+- Video Editor: the keyboard placement status no longer stays over the Export dialog or other dialogs. It names the track and time as you move, and the arrow keys stop at the outermost track.
+- Video Editor: music generation asks before a large model download and names its size. Downloads, transcription and voice show plain progress with bytes or elapsed time instead of sitting at 0%, with no engine names.
+- Video Editor: toasts sit in the timeline's lower corner, one at a time, so they no longer cover the playback controls.
+- Video Editor: click the transport timecode to type a time such as `45`, `1:30`, `00:01:02:15` or `+2s` and jump there.
+- Video Editor: in the transcript, a clicked word is removed with Backspace or Delete, and the script is one tab stop that arrow keys move through.
+- Video Editor: an export for a post keeps "Open composer" on screen until you use or dismiss it. Export presets explain themselves in tooltips, and the sequence size option no longer truncates.
+- Video Editor: trimming the end of an overlay clip no longer cuts the clips on the main track.
+- Video Editor: Find clips drops its results and asks you to search again when the transcript or audio track changes, instead of offering clips cut from the old words.
+- Video Editor exports no longer fail with "A timeline clip ended before its planned audio duration" after a cut that keeps the end of a recording whose audio stops slightly before its video. The missing tail now plays as silence.
+- Pause cleanup only proposes stretches where the audio is quiet. A gap in the transcript that contains speech is no longer offered as a silent section, and the "Transcript gaps" mode is gone. The transcript view marks such gaps as untranscribed speech.
+- Transcription reports when detected speech has no text ("18 s of speech has no text") instead of showing success.
+- Transcript words and captions no longer carry Whisper's leading spaces, so corrections and exported captions have single spaces.
+- SRT and WebVTT files can be imported from Import media or the transcript panel. They line up with the selected clip, or start at the beginning of the sequence.
+- Embedded subtitles from a file that is not on the timeline are added at the playhead instead of failing.
+- Video Editor: Repeats still finds a repeated start after filler or pause cuts split the take.
+- Video Editor: a word deleted in the Speech script always stays visible struck through, with Restore, even when the cut clipped its edge.
+- Video Editor: caption and title previews load their font before drawing, so a reopened project shows the same captions as the export.
+- Video Editor: "Lines: 2" captions break lines to fit the caption box, so the export never shows a third line.
+- Video Editor: Generate (AI voice and music) moved to its own tab under Media, and Editor settings has a Models page listing downloaded models, linked from every model picker.
+- Video Editor: when the Assistant is unavailable it says why, offers the next step (plans, configuration or retry) and hides the prompt box.
+- Video Editor: lazily loaded panels show a skeleton while loading and a retry when loading fails; transcription shows "Finishing the transcript" instead of sitting at 100%.
+- Video Editor: each line of a two-line text template (Lower Third, Speaker) can be a template field, from a Template field switch in the Text section or the layer menu, which now says why a layer has no fields. Agents get `template.addField` and `template.removeField`.
+- Video Editor: each applied motion preset has Easing and Length controls in the Animate tab, so an Overshoot slide-in takes two clicks. Agents get `motion.retimePreset`.
+- Video Editor: the motion presets panel uses the editor type scale, shows each preset as a glyph that plays on hover or focus, and adds a preset as a separate layer with Alt-click instead of a second button per tile.
+- Video Editor: Fit in the keyframe sheet frames the keys, short animations open framed, and the sheet shows only animated properties when the clip has keys.
+- Video Editor: the Color page clip row shows one graded thumbnail per clip with its number and start time, and Shift or Cmd-click selects several clips so a look or pasted grade reaches all of them.
+- Video Editor: Looks preview the frame under the playhead, a look sets Primaries Temperature and Tint instead of adding a second hidden Temperature control, empty scopes say why, and color controls keep a readable width with sentence-case labels.
+- Video Editor: the timeline ruler shows frames when zoomed in past one label per second, text clips keep Frame among the visible sections, Appearance summarises the clip opacity instead of the animated value, caption files are named after the project, the cleanup button names what it removes, and Safe area sits above the caption styles.
+- Video Editor: Repeats finds a repeated sentence even when transcribed word timings overlap by a few hundredths of a second.
+- Vertical and 4:5 projects show 9:16 and 4:5 instead of raw pixel sizes.
+- Video Editor: fade handles, the linked-sync offset badge, level meters, scope overlays, on-canvas guides and the source waveform follow the light and dark editor themes.
+- Video Editor: Left and Right step the playhead one frame (Shift: ten) after selecting a clip instead of moving the clip. Press Enter on a focused clip to move it with the arrow keys.
+- Video Editor: combined clips draw the waveform in a band below the filmstrip instead of over it.
+
+### Security
+
+- Update gorilla/websocket, used by the Discord integration, to fix GO-2026-6278, a weak random number generator for WebSocket mask keys.
+
+### Changed
+
+- Analytics opens with one answer, such as "LinkedIn led visibility with 3.8K, ahead of X at 1.2K", over one line with the date range in your language, the account and post counts and how much was measured.
+- Each network keeps one color in every chart, legend and the Data notes, and Audience now groups followers by network.
+- Account performance is a sortable table that follows the selected tile and marks the leader. Insight cards without a finding are hidden, and unmeasured values show "-".
+- Chart labels use the interface font in sentence case, the loading skeleton matches the page, and on phones Export and Refresh share one menu.
+- The export dialog keeps one filled action, explains YouTube terms in a footnote and shows every account as included when "All accounts" is checked.
+- Messages: the inbox opens on unread conversations. When none are left it says you're all caught up and offers Show all conversations.
+- Media library: the search box is labelled Search media.
+- Workflows: the canvas zoom and fit controls share one toolbar.
+- Icon-only buttons across the composer, calendar, inbox, Media, Templates, Automations and the sidebar now show their name in a tooltip, with the shortcut where one exists.
+- Disabled actions say why on hover, for example why Add media or Publish is unavailable.
+- Status dots and glyphs, such as unread, paused or a workflow step's result, name their state on hover.
+- Run failures read as sentences and link to the fix, such as the AI setup guide or Accounts.
+- Publish changes is disabled until the workflow has unpublished changes, and the editor shows when saved changes are not yet published.
+- `/automations` opens Automations, whose tabs are now links, so Back and shared links keep the tab.
+- Node cards summarize their setup, saved default step names follow the reader's language, and the node picker leads with content steps and hides comment actions outside comment workflows.
+- Templates are grouped into publishing, comment replies and reposts with readable repost descriptions.
+- The schedule trigger offers fixed intervals from every 15 minutes to every week.
+- Settings, Inbox, Analytics, Grow, Posts, Media, Studio, Accounts and Automations drop the explainer lines under headings, controls and empty states. Labels carry the meaning; only state, problems you can act on, and provider or legal notices remain.
+- Accounts no longer show each account's CLI shortcut on its card. It stays under Developer shortcut in the account details.
+- Error pages show a title and recovery actions without a repeated description.
+- Icon buttons, account avatars and truncated names on these pages show the shared tooltip instead of the browser's native one, and Studio cards explain each tool on hover.
+- Editing a scheduled post shows when it goes out next to Save changes. Pick a new time with the same Schedule dialog, or use the menu to publish now or move the post back to drafts. The preview shows the scheduled time instead of "Now".
+- "Queue next slot" names the slot it will use, for example "Queue · Tomorrow 09:00".
+- A new post no longer preselects destinations that need media, such as YouTube, while the post has none. The destination picker marks them "Needs a video" or "Needs media".
+- A blocked primary action stays focusable and lists what stops it. Activating it takes you to the first problem, and Publish now and Schedule in the menu say why they are unavailable.
+- Threads show every post in the X, Threads and Bluesky tabs and in the side preview. Networks that join a thread into one post say so in one line. Thread posts are numbered, and Cmd or Ctrl+Enter adds a post (add Shift to queue or save).
+- The side preview has a network picker and follows the open destination tab, so the editor column no longer jumps.
+- Destination tabs scroll with faded edges and arrows instead of clipping. Accounts with the same handle show their network. Each tab's issues appear in its accessible name, in a tooltip and in a notice inside the tab.
+- When an edit on All does not reach a customized destination, a notice says so and offers "Apply too" or "Keep separate".
+- The media picker's Library tab uses one row with search and a Filters menu.
+- The documentation has a new look: a task-first home page, section landing pages with demos and screenshots, numbered steps, callouts, cards and a calmer reading rhythm in light and dark.
+- Documentation sections now follow how you use OpenPost: Guides, Video Editor, Image Editor, Automations, AI assistants, Developers, API reference, then Self-hosting. On phones, the menu switches sections.
+- Documentation search ranks user guides above API and assistant pages, shows popular pages before you type, and suggests pages when nothing matches.
+- The Image Editor and Video Editor share one header. The design or project name opens its menu (Rename, version history, export and the rest), and double-clicking the name renames it in place. The Video Editor gains Edit, Clip, Timeline, View and Help menus. Edit and Color sit as tabs in the middle of both headers. The Assistant opens from the header in both editors, and the save state is a quiet icon that shows words only when something needs attention.
+- Ideas checks whether this server can write with AI before showing the form. When it can't, the page says so plainly, links to the setup guide and offers to write a post instead, rather than failing on Generate with an engine name.
+- A disabled Generate button now says what it needs, several post options no longer show several filled "Use this post" buttons, and the builder is called Ideas everywhere.
+- Ideas errors explain the problem in plain words instead of showing server text.
+- The Image Editor Add panel is titled "Add", shows short source labels that fit, uses one close control, searches as you type, and shows an explicit Replace selected image toggle.
+- Image Editor layers show distinct icons for rectangles, rounded rectangles, ellipses and lines.
+- The Image Editor start page and the templates gallery drop their helper sentences, so formats and templates lead.
+- Image Editor export shows the format and size without byte counts, GIF limits or destination descriptions, and the resize dialogs drop their explanations.
+- The brand kit settings and the editor's Brand section show section titles without descriptions.
+- Image Editor panels and dialogs drop helper sentences and revision numbers; tool hints and disabled reasons stay available to tooltips and screen readers.
+- The Text tool places text where you click and opens it for typing with the placeholder selected, so typing replaces it. Text is white over dark pixels. Tool shortcuts stay off while you type, Enter edits the selected text, and text layers are named after their first words until you rename them.
+- Image Editor icon buttons show tooltips with their shortcuts. More actions appears only below desktop width, where the menubar is hidden, and Send feedback moves into Help.
+- The Image Editor mirrors its panels and menus in right-to-left languages; the canvas stays left-to-right.
+- Help lists only commands that have a shortcut, grouped by menu. The View menu item is now "Properties panel".
+- Background removal shows its progress over the canvas instead of pushing it down, and ends with a toast that offers Undo.
+- Image Editor: the start screen and the composer's Design an image screen share one layout, with template search, featured templates including the carousel, and Show all templates in both.
+- Image Editor: tooltips name every icon-only control with its shortcut, say why a tool or align action is unavailable, explain blend modes, export formats and color tools, and show the full text of cut-off layer, design and template names.
+- Inbox comments are compact rows, newest question first, with Reply and Like beside each comment and the other actions in a menu. Unread comments carry a dot, and an Unread or All switch sits beside search so the current view is always visible.
+- A sent reply now shows under its comment, first as sending and then as replied, and the toast names the network.
+- Inbox errors explain the problem in plain words instead of showing server text.
+- Finished background jobs are now pruned hourly: completed jobs after 30 days and failed jobs after 90 days, measured from their last run. Pending and running jobs are never pruned, and posts, destinations, lifecycle events and delivery receipts keep their own history. Operators who need longer job history should export it before upgrading.
+- Background jobs now record when they were created, and `GET /api/v1/jobs` returns it in `created_at`. Cursor pages of the job feed skip the total count and report `X-Total-Count: 0`; the first page still reports the total.
+- The Media Library keeps search, one View menu (favorites, sort, layout, more filters) and Select on one row at every width, and search filters as you type.
+- Tags appear as chips above the library and on each tile. Active filters show as removable chips.
+- Tagging works from one picker that finds or creates a tag, for one item or a whole selection.
+- Files dropped anywhere on the Media page upload at once, and closing the upload window asks before it stops unfinished uploads.
+- Delete moves media to Trash at once with Undo instead of asking first.
+- The list layout is a compact table with type, size, dimensions, tags, use and date, and its name, size and date headers sort the list.
+- Media details add Use in post, Replace file for unused media, and previous and next (also with the arrow keys).
+- In selection mode, Cmd or Ctrl+A selects every item on the page, Shift-click selects a range and Escape stops selecting.
+- Stock search appears in the upload window only when a provider is configured, and otherwise explains who can add one.
+- Every menu shares one opaque surface, one row height, aligned icon and text columns, and one shortcut format: ⌘ ⌥ ⇧ glyphs on macOS and Ctrl+Shift+K elsewhere.
+- Menus fit the screen: they flip when there is no room, scroll only as a last resort, and open submenus toward the reading direction in Arabic.
+- On phones, More opens as a sheet from the bottom edge, and tapping the Workspace name at the top switches Workspaces.
+- On phones, the on-screen keyboard gives the composer the screen: the bottom navigation and header rows step aside while you type.
+- Below 1280 pixels wide, Preview in the composer opens in a sheet beside or under the post instead of a new browser tab, and phones get a Preview button.
+- Notifications open on the list itself. Temporary mutes live only in Notification settings, the header says "Mark all read", and "Delete all" sits beside the read filter.
+- Each notification shows its own icon, with failures in red and account problems in amber, and a title that opens it. The page and the bell use the same timestamps, and the bell now offers the notification's own action, such as Reconnect or Retry.
+- A suggested weekly pattern fills only the chosen days and asks before replacing existing posting times.
+- Posts (Scheduled) and Calendar link straight to the posting schedule.
+- Failed posts lead with the reason. Validation failures offer "Edit and retry", each failure group has one action, and engine codes move to the diagnostic report.
+- Published and failed post pages show real account avatars, show the post text once, link to each live post and keep secondary actions in one menu.
+- The calendar's month chips keep the time and icons visible, and the week view fits all seven days, shows a short time-zone name and opens at the current hour. List, Grid and Calendar keep the view switch in the same place.
+- Opening a prompt starts a new post with the prompt shown above an empty editor. Its example stays folded away and never becomes your post text.
+- Prompts is titled Prompts, shows categories in sentence case, and adds search and a Your prompts filter instead of a Built-in label on every card.
+- Voice profiles open on a list of voices with the default marked and the accounts that use each one, with New voice in the header.
+- The composer shows the voice its AI writes in next to Ideas and lets you switch voice there.
+- Screenshot templates (messages, group chats, receipts and status pages) now render on the server, so web, mobile and Workflows produce the same image. The preview updates as you type and keeps the last image on screen while the next one renders.
+- Workflow and MCP post builds now finish planned screenshot templates and memes themselves instead of leaving the draft waiting for an image.
+- Text card previews render about 25 times faster and keep the current cards visible while you type.
+- Meme previews render 4 to 13 times faster.
+- The Video Editor exports MP4 (H.264) by default. It uses the hardware encoder where one is available and is accepted by every supported network.
+- Each settings page shows its own title, and the browser tab names the page.
+- Settings forms that hold names or credentials share one save bar. It appears only when something changed, offers Discard, and says why Save is unavailable.
+- General shows field errors under the field, puts name and color side by side, and explains up front why the workspace cannot be deleted yet.
+- Server validation messages read as sentences.
+- Settings > Preferences holds light and dark mode, language, landing page and sounds; Profile keeps only who you are.
+- Notifications, posting schedule options and queue reminders save as you change them, with a quiet "Saved" status. Queue reminders moved next to the posting schedule.
+- Temporary mutes use a duration instead of a date field.
+- Appearance is one page under Workspace with themes and app branding. Picking a theme card selects it, and one Apply action uses it.
+- Built-in themes named after companies have new names. Saved choices keep working.
+- Members shows each person's name, picture and role in one row with a menu for access changes. The last active admin can no longer be demoted, deactivated or removed from the list, and the page says why.
+- Invitations validate the email under the field and show "No pending invitations" when there are none.
+- Settings copy uses lowercase "workspace", "organization" and "owner" mid-sentence, says "audit log" and "events" instead of "evidence", and drops engine terms such as "UserInfo" and "Opaque user ID".
+- Ownership separates transferring ownership from deleting the organization, says why Nominate is unavailable, and keeps the workspace selected.
+- Single sign-on checks the provider form and domain under the fields, explains why Add domain is unavailable, and saves the access policy through the save bar.
+- Settings errors read as translated sentences; server validation messages stay visible.
+- Accounts: connect dialogs check each field under it instead of browser bubbles, provider icons line up, account chips are readable, and the extra "Create a post" button is gone.
+- Organization audit puts its filters in one popover with a workspace picker, shows results first and moves the privacy note below them.
+- Security opens with one sentence about two-step sign-in instead of a log-style summary, and its expandable sections share one style.
+- Tooltips now wait a moment before the first one opens, then open at once as you move along a toolbar. They can carry a short explanation under the control's name, so screens stay free of helper text while the context is one hover away. Both editor headers use them for the Assistant, save state, Undo and Redo.
+- REST errors are problem details with a stable `code`, such as `not_found`, `validation_failed`, `workspace_access_denied` or `workspace_role_required`. Upload, avatar and backup routes outside the typed API now answer with the same `application/problem+json` shape and keep their `error` member for older clients. Workspace access messages are the same on every route.
+- MCP tool failures are now tool results with `isError: true`, a readable message and a JSON block that carries the same stable code, so assistants can explain and recover. JSON-RPC errors are reserved for malformed requests, unknown tools and arguments that do not match a tool's schema.
+- Studio opens with your recent designs, videos and template drafts, gives Recorder its own icon, and links the Brand kit.
+- Image Editor, Video Editor, Quick trim and Recorder share one header with the tool name, language and Back to Studio, and both editors use the same format cards with size and ratio. The Image Editor's main action reads New design.
+- Templates is the one home for Image Editor designs, screenshots and memes, in underline tabs; the Image Editor shows four starter templates and links to the rest. Your template drafts show a preview and when you last edited them.
+- Agent requests reach the open editor through long polling, so a simple read takes tens of milliseconds instead of about half a second.
+- `editor_sessions` names each project, its storage and revision, and drops closed tabs within seconds. Agent history shows when a person undid the agent's change.
+- `timeline_inspect` lists tracks from top to bottom with V1 and A1 labels and track targets, and `library_search` pages beyond 30 results.
+- The Video Editor drops helper sentences under panels, sections and controls: the inspector, Speech, Generate, Scenes, Quick trim, the recorder, voiceover, editor settings, keyboard shortcuts and the Assistant panel now let their labels speak. Model download sizes appear only as one short line right before a download.
+- AI voice choices are named by what they speak ("English", "31 languages") instead of by model name.
+- The Video Editor export dialog now states the outcome in plain words ("Instant export · about 1 s" or "Export · about 12 s"). Why a full render is needed stays behind Details, and moving cuts slightly to make an export instant is one small link.
+- The export dialog lists problems only when something fails. Passing checks, preset descriptions and In, Out and Duration for the whole timeline are gone.
+- Finished-export toasts and the export queue show the format and size ("MP4 · 1080p") instead of codecs, frame counts and render internals.
+- Video Editor: timeline toggles (snap, linked selection, skimming) show a quiet tinted pressed state instead of a filled one.
+- Video Editor: the clip EQ reads "Flat" and hides its bypass switch until the EQ changes anything.
+- Video Editor: track headers show only the V1 or A1 badge for default track names, and a renamed track's name next to it.
+- Video Editor: the voiceover button in the transport uses a neutral microphone instead of a red record icon.
+- The Video Editor header is calmer: back, the project title as the project menu (rename, project settings, version history, duplicate, export project file, send to OpenPost, view and layout options, keyboard shortcuts, editor settings and feedback), one status chip, Undo, Redo and Export. The More actions menu, the Edit, Color and Motion switcher and the separate clean-up and exports buttons are gone; Alt+1, Alt+2 and Alt+3 and the project menu still switch pages, and Esc or Back to edit returns from them.
+- One status chip reports saving, background tasks with progress and Cancel, failures, and an agent only while one is editing the project.
+- Panel and timeline sizes follow the window: the media panel, inspector and timeline are remembered as proportions for laptop, desktop and large screens, the preview keeps at least 40% of the width, and the timeline shows at least four tracks at 1280x800. Docking is two checkboxes, with layout presets and Reset layout.
+- In right-to-left languages the panels mirror while the timeline, ruler and transport stay left to right.
+- The Video Editor opens faster: its export dialog, settings, recorder, cleanup, version history, Color and Motion workspaces, keyframe tools and every gallery except Media now load when first used, and the text-to-speech runtime loads only when a voice is generated.
+- Video Editor keyboard shortcuts, menus and the connected agent now run the same editor commands, so a shortcut acts on the focused surface (source monitor, transcript, keyframe editor) and otherwise on the timeline, and typing in a field never triggers an edit.
+- A single click on a Video Editor media card selects it; a double click or Enter opens the source monitor. Panels show placeholders while they load, clips show a quiet dithered filmstrip placeholder until frames are ready, and timeline toolbar toggles use a neutral "on" state so Export stays the only accent.
+- Quick Cut is now part of the Video Editor. Quick Cut links open Quick trim, and saved Quick Cut projects open as editor projects with their cuts, disabled segments, markers, transcripts and track choices.
+- Send to OpenPost uses the export dialog's settings and shows its upload progress in the header.
+- Every Video Editor browser (effects, transitions, text, elements and scenes) is now the same gallery: one search, section chips, a favorites chip, poster thumbnails with one live preview on hover, a star, arrow-key navigation and a tooltip that says what a click does ("Apply to talk.mp4" or "Add at 0:12").
+- Elements is one scrolling gallery with Shapes, Backgrounds, Stickers, Animations and Timers. Text is grouped into Titles, Lower thirds and Callouts with "Add text" first. Effects and Transitions are two tabs, and Transitions shows twelve common transitions first with "Show all".
+- Library is no longer a separate panel: favorites are a filter in every gallery and saved items appear at the top of the gallery they belong to.
+- The nine Iris transitions are now one Iris with a Shape option, and the five shape reveals are one Shape reveal. Existing projects convert on open.
+- The CSS "Basic" effects are now their GPU equivalents everywhere, including existing projects, the inspector and the editor agent.
+- Media cards show the duration on the thumbnail, a waveform for audio, and one "..." menu (also on right-click) with Info, Rename, Relink, Enhance and Delete. Stock appears only when a stock provider is configured.
+- The video editor start page shows a poster frame for each project.
+- Video Editor: inspector sliders use a lighter editor slider, so selecting a clip in a large project opens its settings faster.
+- Video Editor: the inspector has two tabs, Edit and Animate. Effects is a section of Edit. Sections are grouped by what most people need: essentials open, the rest collapsed with a one-line summary, and an Advanced drawer.
+- Video Editor: every inspector value uses the same control row (drag, type, arrows, reset), with units in the field, and a drag records one undo step.
+- Video Editor: selecting several clips edits all of them, says "Showing settings shared by N clips", and shows "Mixed" where values differ. Audio effects, ducking and noise reduction no longer change only the first clip.
+- Video Editor: the audio mixer shows a channel strip for every track that carries sound, including video tracks with a voice.
+- Video Editor: fades from black sit next to opacity, text style chips own stroke and shadow, and each item type has one corner radius. "Create voice from text" moved to the text section's menu.
+- Video Editor exports of untouched cuts, including several cuts and joins of files recorded with the same settings, now copy the original video and audio instead of re-encoding them. With a music bed or edited audio, the video is still copied and only the audio is re-encoded. The export dialog says which path it will take.
+- Rendered exports aim for the source bitrate within each quality preset, so a re-encode is no longer larger than the recording it came from.
+- Video Editor: one keyframe editor for the Edit timeline, the Color page and compositions. It opens as a sheet under the tracks (Keyframes button or Shift+K) with sheet, graph and split views, value fields and previous, add and next key buttons on every property, marquee selection, drag to move keys, Alt-drag to scale their timing, double-click to add a key, and a Record switch that keys every value you change.
+- Video Editor: easing is one set of twelve named curves (Linear, Hold, Smooth, Ease in, Ease out, Snappy, Anticipate, Overshoot and four springs) plus a custom curve and saved curves, picked from a thumbnail grid that applies to every selected segment. Existing projects keep their exact motion.
+- Video Editor: the Color page has a full-width clip navigator with graded thumbnails and a scrubbable playhead, labelled palette tabs, Copy grade, Paste grade and Looks with real graded previews in one header, keyframes beside the controls instead of over them, keyframe buttons on the wheels and balance fields, a square curves plot, compare controls over the viewer, and scopes with Wave, Parade, Vector, Histogram and All. Up and Down move between clips.
+- Video Editor: Qualifier, Window and LUT show their controls right away and apply on the first change.
+- Video Editor inspector values share one control row: drag the label or the field to scrub (Shift for bigger steps, Alt for finer ones), type and press Enter, or press Esc to cancel. Units sit inside the field, numbers follow your language's decimal separator, and a reset arrow appears only when a value differs from its default.
+- Video Editor inspector sections remember whether they are open on this device.
+- The Video Editor timeline, keyframe editor, value graph and easing editor follow the light and dark theme.
+- Video Editor messages appear bottom right above the inspector instead of over the timeline, and errors explain what went wrong in plain language instead of technical text.
+- Video Editor: every icon button, status glyph, cut-off name and disabled control now has a styled tooltip with its name, shortcut or reason, and effects, blend modes, easings and editing terms carry a one-line hint. Export is the only filled accent; Play and Save animation are quiet.
+- Video Editor: the Motion page and its second timeline are gone. Compositions, including existing Motion compositions, open as nested sequence tabs in the Edit timeline (double-click the clip, or Open sequence), where their layers are ordinary tracks edited with the same tools, inspector and keyframe sheet. A "Back to" breadcrumb in the sequence switcher returns to the sequence it was opened from.
+- Video Editor: "Nest selection" replaces "Create compound clip" and the Motion composition commands. A nested sequence is transparent wherever it has no content, so the tracks below stay visible. The Animate tab's "Animated scene" card nests the selection and opens it.
+- Video Editor: "Add controller" is in the timeline's empty-space menu, and the inspector's Advanced drawer sets a clip's transform parent.
+- Video Editor: an open nested sequence shows and edits its own canvas size and background in the inspector.
+- Video Editor: projects last left on the Motion page open in Edit.
+- Video Editor: dragging the playhead, skimming the timeline and scrubbing the source monitor now show a continuous stream of frames instead of freezing until the pointer stops.
+- Video Editor: preview proxies for 4K and other heavy footage are kept between sessions, so reopening a project no longer re-encodes them.
+- Video Editor: playback, clip selection and dragging stay responsive on long timelines; the inspector and transcript no longer redraw on every frame during playback.
+- Quick trim is now a focused trim view: the source monitor, the range list and one Export. Export copies the trimmed video at once, without a dialog, when no re-encoding is needed; "Export options" opens the full Export dialog.
+- Video Editor: ripple trim is an opt-in Ripple edit toggle in the timeline toolbar and only moves clips on the trimmed track. Alt-drag a trim to turn it off for one edit.
+- Video Editor: the trim preview labels its panels Ends at, Starts at and Gap instead of OUT, IN and GAP.
+- Video Editor: Frame offers Fit with blur, which fits the clip and fills the frame behind it with a muted, blurred copy. Choosing it again does not add another copy.
+- Video Editor: media bin video cards show a poster frame, newly placed clips are selected, and clip inspector hints use the shared tooltips.
+- Video Editor keyboard shortcuts open in their own dialog, from the project menu or with `?`. It shows a full keyboard with Shift, Cmd and Option layers, keys colored by group, a selected-command card with record, unassign and reset, dense rows with search and custom and conflict filters, and preset import and export.
+- Editor settings keep one size across tabs, use flat rows, link to app Settings for the language and reset one section at a time. Interface sounds are off until you turn them on.
+- Transcripts now belong to the source media. Transcribing a clip adds to that file's transcript, the transcript panel reads from it, and deleting the caption layer no longer removes the text. Correcting words updates the transcript and the caption layers made from it, keeping their bold, italic and alignment. Older projects keep working from their caption layers.
+- Editor settings > Models is the one list of downloaded models. It shows what each model is for, its real size or the size of its first download, total storage, and Remove all. Feature panels no longer embed their own model lists; transcription shows a one-line size note before the first download.
+- Transcription defaults to Whisper Base and no longer offers Whisper Tiny.
+- Clip context menu > Enhance holds Clean voice, Remove background noise, Split at scene changes, Upscale and Smooth motion. Upscale and Smooth motion render an enhanced copy into Media and move the clip onto it, keeping its trim and crop. They are no longer in the media library's tile menus.
+- Music clips have a Beats submenu with Detect beats, Cut on beats and Sync clips to beats. The timeline toolbar's Beat markers panel is gone; beat detection reports in the task list.
+- The "Clean up recording" dialog and the inspector's Transcript tab are gone; their work happens in the Speech panel. Caption style in the inspector uses the editor's standard rows and no longer scrolls sideways.
+- Repeated takes are found when a sentence is said again after a short aside, such as "let me say that again".
+- The Video Editor start page has one New video button, format cards, and a single list of cloud and on-device projects with their format, length and storage. Every project has the same menu: open, rename, project settings, duplicate, keep offline, export project file, move to OpenPost and move to trash with Undo.
+- New videos are created from one dialog that asks for a name and format and remembers where you save. Cloud projects keep the name you type.
+- Project settings (name, format and background) use the same format picker on the start page, in the editor's project menu and in the canvas panel.
+- Video Editor: when a ripple delete also cuts a clip on a sync-locked track, such as a music bed, a notice names the clip and how much was removed, with Undo.
+- Video Editor: published controls are now Template fields. Inside a nested sequence, a text layer's text and color and a shape's fill and stroke color become template fields from the layer's ⋯ menu > Template field; the sequence's inspector lists, renames and removes them. Each instance of the sequence shows its template fields with per-instance overrides marked by an orange dot, a reset arrow per field and Reset all overrides.
+- Video Editor: new projects and sequences start with one visual track (V1) and one audio track (A1). Placing, dragging, pasting, source monitor edits and agent inserts share one placement rule: the targeted track first, then V1 for video and A1 for audio, stacking b-roll above the talking head instead of hiding it underneath.
+- Video Editor: source monitor edits create the same clip as Place, a video clip that carries its own sound, instead of separate linked video and audio clips.
+- Video Editor: agents can omit `track_id` on `media.insert` to use the placement rule.
+- Video Editor: the timeline toolbar is one row with the sequence switcher, visible Select, Blade and Trim tools with a hint chip, split, ripple delete, snapping, linked selection, audio skimming, markers, mixer, keyframes and zoom with a one-click Fit.
+- Video Editor: track headers show V1/A1 badges that set the target track, always-visible state icons, and dim hidden or muted tracks with a dither pattern. The track menu sets the height and adds tracks above or below.
+- Video Editor: the pointer position on a clip edge chooses trim, ripple or roll without switching tools, with matching cursors and a hint.
+- Video Editor: the first clip on an empty sequence zooms the timeline to fit.
+- Video Editor: the clip menu is grouped as Edit, Clip, Audio, Enhance and Arrange, adds Paste and Duplicate, and Arrange > Repeat… places 1 to 100 copies of the selection with a gap and an optional end boundary.
+
+### Deprecated
+
+- `POST /publication-builds/{id}/commit` is deprecated. Commit the alternative you chose with `POST /publication-builds/{id}/options/{option_id}/commit`.
+- `GET /diagnostics/config` is deprecated. Read `GET /diagnostics/public-config`, which returns the same switch without a token.
+- Both keep working for at least 90 days and two stable releases. See [Move off deprecated operations](https://openpo.st/docs/automate/api/reliability#move-off-deprecated-operations).
+
+### Removed
+
+- Video Editor: "Retime 0.9x", the 17-preset and easings.dev curve lists, and the per-property auto-key "A" buttons.
+- Video Editor: expressions, property links (pick-whip), separate X/Y dimension lanes, live behaviours (float, breath, shake, sway, spin) and their Bake action. Opening an older project bakes them into ordinary keyframes over each clip's range, so it looks the same and stays editable in the keyframe editor. Motion presets, applied motion layers and text motion stay.
+- The Video Editor no longer converts FreeCut project files. OpenPost projects from every earlier version still open and upgrade as before.
+- Auto-split at scene changes is now a single action. It always uses the frame-by-frame detector and confirms cuts with the local scene model only when that model is already downloaded, so splitting never starts a model download. The Fast and Detailed choices are gone.
+- The MOSS voice list no longer offers a voice imitating a real public figure. A saved choice of that voice now generates with the default MOSS voice.
+- The Video Editor no longer offers the MOSS Nano voice engine. Kokoro and Supertonic remain, and a saved MOSS choice falls back to Kokoro.
+- Upscale no longer asks for a footage type. The Animation and 3D render variants are gone; every upscale uses the general model.
+- AI scene captions no longer add a subtitle layer of scene descriptions. Scene descriptions stay available for scene search, and existing scene-caption layers become plain subtitles that keep their text and timing.
+- The CLAP filler-confidence model (164 MB) is no longer downloaded; fillers come from the transcript. Its cached files are removed when you open **Models**.
+
 ## [7.42.5] - 2026-11-22
 
 ### Fixed

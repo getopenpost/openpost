@@ -33,13 +33,14 @@
 			? assistantUnavailable(assistantStatus.data?.reason, assistantStatus.isError).message
 			: ''
 	);
+	// The panel is the assistant, so its availability outranks an agent connection.
 	const statusLabel = $derived(
-		status === 'working'
-			? m.editor_agent_status_working()
-			: status === 'connected'
-				? m.editor_agent_status_connected()
-				: unavailableMessage
-					? `${m.video_editor_agent_assistant()}: ${unavailableMessage}`
+		unavailableMessage
+			? `${m.video_editor_agent_assistant()}: ${unavailableMessage}`
+			: status === 'working'
+				? m.editor_agent_status_working()
+				: status === 'connected'
+					? m.editor_agent_status_connected()
 					: m.video_editor_agent_assistant()
 	);
 </script>
@@ -63,7 +64,7 @@
 						aria-label={statusLabel}
 					>
 						<ThemeIcon role="assistant" />
-						{#if status !== 'disconnected'}
+						{#if status !== 'disconnected' && !unavailableMessage}
 							<span
 								class="absolute end-1.5 bottom-1.5 size-1.5 rounded-full bg-success-foreground {status ===
 								'working'

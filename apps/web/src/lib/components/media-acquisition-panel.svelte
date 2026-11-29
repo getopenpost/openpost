@@ -521,7 +521,9 @@
 				>
 					<ThemeIcon role="upload" class="size-6 text-primary" />
 				</span>
-				<span class="text-base font-semibold">{m.media_upload_drop_title()}</span>
+				<span class="text-base font-semibold"
+					>{maxFiles === 1 ? m.media_upload_drop_title_one() : m.media_upload_drop_title()}</span
+				>
 				<span class="mt-4 rounded-full bg-muted/60 px-3 py-1 text-xs text-muted-foreground">
 					{uploadLimits}
 				</span>

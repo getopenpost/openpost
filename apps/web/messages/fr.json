@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "Enregistrer le service de connexion",
 	"settings_sso_choose_provider": "Choisissez un service de connexion",
 	"settings_sso_domain_needs_provider": "Ajoutez un service de connexion ci-dessus avant d’ajouter un domaine.",
-	"accounts_field_required": "Remplissez ce champ pour vous connecter."
+	"accounts_field_required": "Remplissez ce champ pour vous connecter.",
+	"settings_audit_all_workspaces": "Tous les espaces de travail",
+	"settings_audit_action_placeholder": "Toute action"
 }

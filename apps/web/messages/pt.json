@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "Guardar serviço de início de sessão",
 	"settings_sso_choose_provider": "Escolhe um serviço de início de sessão",
 	"settings_sso_domain_needs_provider": "Adiciona acima um serviço de início de sessão antes de adicionar um domínio.",
-	"accounts_field_required": "Preenche este campo para ligar."
+	"accounts_field_required": "Preenche este campo para ligar.",
+	"settings_audit_all_workspaces": "Todos os espaços de trabalho",
+	"settings_audit_action_placeholder": "Qualquer ação"
 }

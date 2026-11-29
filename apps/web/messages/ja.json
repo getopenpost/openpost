@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "サインインサービスを保存",
 	"settings_sso_choose_provider": "サインインサービスを選択",
 	"settings_sso_domain_needs_provider": "ドメインを追加する前に、上でサインインサービスを追加してください。",
-	"accounts_field_required": "接続するにはこの項目を入力してください。"
+	"accounts_field_required": "接続するにはこの項目を入力してください。",
+	"settings_audit_all_workspaces": "すべてのワークスペース",
+	"settings_audit_action_placeholder": "すべての操作"
 }

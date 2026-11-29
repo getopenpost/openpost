@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "حفظ خدمة تسجيل الدخول",
 	"settings_sso_choose_provider": "اختر خدمة تسجيل دخول",
 	"settings_sso_domain_needs_provider": "أضف خدمة تسجيل دخول أعلاه قبل إضافة نطاق.",
-	"accounts_field_required": "املأ هذا الحقل للربط."
+	"accounts_field_required": "املأ هذا الحقل للربط.",
+	"settings_audit_all_workspaces": "كل مساحات العمل",
+	"settings_audit_action_placeholder": "أي إجراء"
 }

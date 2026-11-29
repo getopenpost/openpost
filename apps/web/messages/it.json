@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "Salva servizio di accesso",
 	"settings_sso_choose_provider": "Scegli un servizio di accesso",
 	"settings_sso_domain_needs_provider": "Aggiungi sopra un servizio di accesso prima di aggiungere un dominio.",
-	"accounts_field_required": "Compila questo campo per collegare."
+	"accounts_field_required": "Compila questo campo per collegare.",
+	"settings_audit_all_workspaces": "Tutti gli spazi di lavoro",
+	"settings_audit_action_placeholder": "Qualsiasi azione"
 }

@@ -4211,7 +4211,7 @@
 	"settings_audit_action": "Action",
 	"settings_audit_actor": "Person",
 	"settings_audit_actor_hint": "User ID, optional",
-	"settings_audit_workspace": "Workspace ID",
+	"settings_audit_workspace": "Workspace",
 	"settings_audit_workspace_hint": "Workspace in this organization",
 	"settings_audit_resource": "Resource",
 	"settings_audit_from": "From",
@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "Save sign-in service",
 	"settings_sso_choose_provider": "Choose a sign-in service",
 	"settings_sso_domain_needs_provider": "Add a sign-in service above before you add a domain.",
-	"accounts_field_required": "Fill in this field to connect."
+	"accounts_field_required": "Fill in this field to connect.",
+	"settings_audit_all_workspaces": "All workspaces",
+	"settings_audit_action_placeholder": "Any action"
 }

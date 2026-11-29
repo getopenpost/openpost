@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "로그인 서비스 저장",
 	"settings_sso_choose_provider": "로그인 서비스 선택",
 	"settings_sso_domain_needs_provider": "도메인을 추가하기 전에 위에서 로그인 서비스를 추가하세요.",
-	"accounts_field_required": "연결하려면 이 필드를 입력하세요."
+	"accounts_field_required": "연결하려면 이 필드를 입력하세요.",
+	"settings_audit_all_workspaces": "모든 워크스페이스",
+	"settings_audit_action_placeholder": "모든 작업"
 }

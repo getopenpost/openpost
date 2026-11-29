@@ -107,9 +107,9 @@ func allowSQLiteSDKPublicationAuthorizationOrigin(ctx context.Context, db *bun.D
 		statements := make([]string, 0, 4+len(schemaObjects))
 		statements = append(statements,
 			rebuildSQL,
-			"INSERT INTO publication_authorizations_rebuild_183 SELECT * FROM publication_authorizations",
+			"INSERT INTO publication_authorizations_rebuild_184 SELECT * FROM publication_authorizations",
 			"DROP TABLE publication_authorizations",
-			"ALTER TABLE publication_authorizations_rebuild_183 RENAME TO publication_authorizations",
+			"ALTER TABLE publication_authorizations_rebuild_184 RENAME TO publication_authorizations",
 		)
 		for _, object := range schemaObjects {
 			statements = append(statements, object.SQL)
@@ -150,5 +150,5 @@ func sqliteSDKPublicationAuthorizationSQL(createSQL string) (string, error) {
 	}
 	rebuilt := strings.Replace(trimmed, publicationAuthorizationOriginCheckBefore, publicationAuthorizationOriginCheckAfter, 1)
 	rebuilt = strings.Replace(rebuilt, publicationAuthorizationTokenCheckBefore, publicationAuthorizationTokenCheckAfter, 1)
-	return "CREATE TABLE publication_authorizations_rebuild_183" + strings.TrimPrefix(rebuilt, prefix), nil
+	return "CREATE TABLE publication_authorizations_rebuild_184" + strings.TrimPrefix(rebuilt, prefix), nil
 }

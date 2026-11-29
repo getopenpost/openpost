@@ -15,7 +15,7 @@ func TestSDKPublicationAuthorizationOriginMigrationKeepsReceipts(t *testing.T) {
 	require.NoError(t, runTestMigrations(t, db))
 	ctx := t.Context()
 
-	// Restore the migration 075 checks and forget migration 183, as on an
+	// Restore the migration 075 checks and forget migration 184, as on an
 	// instance upgrading from the previous release.
 	var createSQL string
 	require.NoError(t, db.NewSelect().TableExpr("sqlite_master").Column("sql").
@@ -39,7 +39,7 @@ func TestSDKPublicationAuthorizationOriginMigrationKeepsReceipts(t *testing.T) {
 	for _, object := range schemaObjects {
 		statements = append(statements, object.SQL)
 	}
-	statements = append(statements, "PRAGMA foreign_keys=ON", "DELETE FROM schema_migrations WHERE version = 183")
+	statements = append(statements, "PRAGMA foreign_keys=ON", "DELETE FROM schema_migrations WHERE version = 184")
 	for _, statement := range statements {
 		_, err := db.ExecContext(ctx, statement)
 		require.NoError(t, err)
@@ -108,7 +108,7 @@ func TestSDKPublicationAuthorizationOriginMigrationPostgres(t *testing.T) {
 			` + publicationAuthorizationTokenCheckBefore + ` OR
 			(actor_origin = 'mcp' AND actor_user_id <> '' AND (actor_token_id <> '' OR actor_session_id <> '')) OR
 			(actor_origin IN ('worker', 'legacy') AND actor_user_id <> ''))`,
-		"DELETE FROM schema_migrations WHERE version = 183",
+		"DELETE FROM schema_migrations WHERE version = 184",
 		"INSERT INTO workspaces (id, name) VALUES ('workspace-1', 'Launch')",
 		"INSERT INTO users (id, email) VALUES ('user-1', 'user@example.test')",
 	} {

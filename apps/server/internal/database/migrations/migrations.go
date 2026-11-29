@@ -476,7 +476,7 @@ func prepareMigration(ctx context.Context, db *bun.DB, migration migration) erro
 	case 180:
 		description = "legacy All channels Social Sets"
 		err = removeLegacyAllChannelsSocialSets(ctx, db)
-	case 183:
+	case 184:
 		description = "SDK publication authorization origin"
 		err = allowSDKPublicationAuthorizationOrigin(ctx, db)
 	}

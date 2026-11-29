@@ -6443,7 +6443,7 @@
 	"video_editor_transcribe_language": "语言",
 	"video_editor_transcribe_quality": "模型质量",
 	"video_editor_transcribe_model_parakeet": "Parakeet（快速）",
-	"video_editor_transcribe_model_parakeet_description": "覆盖 25 种欧洲语言的最快模型，需 WebGPU。",
+	"video_editor_transcribe_model_parakeet_description": "25 种欧洲语言中最快。需要 GPU 加速。",
 	"video_editor_transcribe_model_whisper_base": "Whisper Base",
 	"video_editor_transcribe_model_whisper_base_description": "速度与语种覆盖兼顾。",
 	"video_editor_transcribe_model_whisper_small": "Whisper Small",
@@ -6539,7 +6539,7 @@
 	"video_editor_local_music_checking": "正在检查此浏览器…",
 	"video_editor_local_music_desktop_required": "音乐生成需要最新版桌面版 Chrome 或 Edge。",
 	"video_editor_local_music_secure_context": "音乐生成需要 HTTPS 或 localhost 环境。",
-	"video_editor_local_music_webgpu_required": "音乐生成需要 WebGPU 和硬件加速。",
+	"video_editor_local_music_webgpu_required": "生成音乐需要开启 GPU 加速的浏览器，例如 Chrome 或 Edge。",
 	"video_editor_local_music_generate": "生成音乐",
 	"video_editor_local_music_cancel": "取消生成",
 	"video_editor_local_music_empty": "生成的曲目会显示在这里供你试听。",
@@ -10089,5 +10089,6 @@
 	"video_editor_motion_retime_no_change": "未作更改。按此时长，关键帧会落在同一帧上。",
 	"video_editor_scope_waiting": "暂无可测量的画面。预览显示此片段时示波器会更新。",
 	"video_editor_scope_select_clip": "选择一个片段以查看其示波器。",
-	"video_editor_color_clip_tile_hint": "{name}。按住 Shift 点击可选择一组连续片段；按住 Cmd 或 Ctrl 点击可添加或移除一个片段。"
+	"video_editor_color_clip_tile_hint": "{name}。按住 Shift 点击可选择一组连续片段；按住 Cmd 或 Ctrl 点击可添加或移除一个片段。",
+	"video_editor_speech_remove_action_seconds": "{action}（{duration} 秒）"
 }

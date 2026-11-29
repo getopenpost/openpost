@@ -6443,7 +6443,7 @@
 	"video_editor_transcribe_language": "언어",
 	"video_editor_transcribe_quality": "모델 품질",
 	"video_editor_transcribe_model_parakeet": "Parakeet (빠름)",
-	"video_editor_transcribe_model_parakeet_description": "25개 유럽 언어에서 가장 빠릅니다. WebGPU 필요.",
+	"video_editor_transcribe_model_parakeet_description": "유럽 25개 언어에서 가장 빠릅니다. GPU 가속이 필요합니다.",
 	"video_editor_transcribe_model_whisper_base": "Whisper Base",
 	"video_editor_transcribe_model_whisper_base_description": "적당한 속도와 넓은 언어 지원.",
 	"video_editor_transcribe_model_whisper_small": "Whisper Small",
@@ -6539,7 +6539,7 @@
 	"video_editor_local_music_checking": "이 브라우저 확인 중…",
 	"video_editor_local_music_desktop_required": "음악 생성에는 최신 데스크톱 Chrome 또는 Edge가 필요합니다.",
 	"video_editor_local_music_secure_context": "음악 생성에는 HTTPS 또는 localhost가 필요합니다.",
-	"video_editor_local_music_webgpu_required": "음악 생성에는 WebGPU와 하드웨어 가속이 필요합니다.",
+	"video_editor_local_music_webgpu_required": "음악을 만들려면 Chrome이나 Edge처럼 GPU 가속이 켜진 브라우저가 필요합니다.",
 	"video_editor_local_music_generate": "음악 생성",
 	"video_editor_local_music_cancel": "생성 취소",
 	"video_editor_local_music_empty": "생성된 트랙이 검토할 수 있게 여기에 표시됩니다.",
@@ -10089,5 +10089,6 @@
 	"video_editor_motion_retime_no_change": "변경된 내용이 없습니다. 이 길이에서는 키프레임이 같은 프레임에 겹칩니다.",
 	"video_editor_scope_waiting": "아직 측정할 프레임이 없습니다. 미리보기에 이 클립이 표시되면 스코프가 업데이트됩니다.",
 	"video_editor_scope_select_clip": "스코프를 보려면 클립을 선택하세요.",
-	"video_editor_color_clip_tile_hint": "{name}. Shift-클릭으로 연속된 클립을 선택하고, Cmd 또는 Ctrl-클릭으로 하나를 추가하거나 제거합니다."
+	"video_editor_color_clip_tile_hint": "{name}. Shift-클릭으로 연속된 클립을 선택하고, Cmd 또는 Ctrl-클릭으로 하나를 추가하거나 제거합니다.",
+	"video_editor_speech_remove_action_seconds": "{action} ({duration}초)"
 }

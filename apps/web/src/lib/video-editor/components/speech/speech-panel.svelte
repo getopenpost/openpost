@@ -471,7 +471,11 @@
 							onclick={() => applyChip(highlight!)}
 							>{highlight === 'pause'
 								? m.video_editor_speech_shorten_pauses()
-								: m.video_editor_speech_remove_seconds({
+								: m.video_editor_speech_remove_action_seconds({
+										action:
+											highlight === 'filler'
+												? m.video_editor_speech_remove_fillers()
+												: m.video_editor_speech_remove_repeats(),
 										duration: formatSpeechSeconds(highlightSeconds)
 									})}</Button
 						>
@@ -513,13 +517,14 @@
 					/>
 				{/snippet}
 				{#if captionsOn}
-					<CaptionStyleControls layers={captionLayers} variant="panel" {onedit} />
+					<!-- Safe area first: at 1280x800 the style controls would push it out of view. -->
 					<SwitchRow
 						class="px-2.5"
 						label={m.video_editor_preview_safe_area()}
 						checked={previewPlaybackSettings.safeArea}
 						onchange={(on) => previewPlaybackSettings.setSafeArea(on)}
 					/>
+					<CaptionStyleControls layers={captionLayers} variant="panel" {onedit} />
 				{:else}
 					<p class="px-2.5 text-xs text-[var(--video-editor-muted)]">
 						{m.video_editor_speech_captions_hint()}

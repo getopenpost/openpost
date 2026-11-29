@@ -6571,7 +6571,7 @@
 	"video_editor_transcribe_language": "اللغة",
 	"video_editor_transcribe_quality": "جودة النموذج",
 	"video_editor_transcribe_model_parakeet": "Parakeet (سريع)",
-	"video_editor_transcribe_model_parakeet_description": "الأسرع لـ 25 لغة أوروبية. يتطلب WebGPU.",
+	"video_editor_transcribe_model_parakeet_description": "الأسرع لـ 25 لغة أوروبية. يحتاج إلى تسريع وحدة الرسوميات.",
 	"video_editor_transcribe_model_whisper_base": "Whisper Base",
 	"video_editor_transcribe_model_whisper_base_description": "سرعة جيدة وتغطية واسعة للغات.",
 	"video_editor_transcribe_model_whisper_small": "Whisper Small",
@@ -6667,7 +6667,7 @@
 	"video_editor_local_music_checking": "جارٍ فحص هذا المتصفح…",
 	"video_editor_local_music_desktop_required": "يتطلب إنشاء الموسيقى أحدث إصدار من Chrome أو Edge لسطح المكتب.",
 	"video_editor_local_music_secure_context": "يتطلب إنشاء الموسيقى HTTPS أو localhost.",
-	"video_editor_local_music_webgpu_required": "يتطلب إنشاء الموسيقى WebGPU وتسريع الأجهزة.",
+	"video_editor_local_music_webgpu_required": "تحتاج الموسيقى إلى متصفح مفعّل فيه تسريع وحدة الرسوميات، مثل Chrome أو Edge.",
 	"video_editor_local_music_generate": "إنشاء موسيقى",
 	"video_editor_local_music_cancel": "إلغاء الإنشاء",
 	"video_editor_local_music_empty": "ستظهر المقاطع المنشأة هنا للمراجعة.",
@@ -10089,5 +10089,6 @@
 	"video_editor_motion_retime_no_change": "لم يتغير شيء. بهذه المدة ستقع الإطارات المفتاحية على الإطار نفسه.",
 	"video_editor_scope_waiting": "لا يوجد إطار للقياس بعد. تتحدث المخططات عندما تعرض المعاينة هذا المقطع.",
 	"video_editor_scope_select_clip": "اختر مقطعًا لرؤية مخططاته.",
-	"video_editor_color_clip_tile_hint": "{name}. انقر مع Shift لتحديد سلسلة مقاطع، ومع Cmd أو Ctrl لإضافة مقطع أو إزالته."
+	"video_editor_color_clip_tile_hint": "{name}. انقر مع Shift لتحديد سلسلة مقاطع، ومع Cmd أو Ctrl لإضافة مقطع أو إزالته.",
+	"video_editor_speech_remove_action_seconds": "{action} ({duration} ث)"
 }

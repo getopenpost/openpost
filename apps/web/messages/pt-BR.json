@@ -6564,7 +6564,7 @@
 	"video_editor_transcribe_language": "Idioma",
 	"video_editor_transcribe_quality": "Qualidade do modelo",
 	"video_editor_transcribe_model_parakeet": "Parakeet (rápido)",
-	"video_editor_transcribe_model_parakeet_description": "O mais rápido para 25 idiomas europeus. Requer WebGPU.",
+	"video_editor_transcribe_model_parakeet_description": "O mais rápido para 25 idiomas europeus. Precisa de aceleração por GPU.",
 	"video_editor_transcribe_model_whisper_base": "Whisper Base",
 	"video_editor_transcribe_model_whisper_base_description": "Boa velocidade e ampla cobertura de idiomas.",
 	"video_editor_transcribe_model_whisper_small": "Whisper Small",
@@ -6660,7 +6660,7 @@
 	"video_editor_local_music_checking": "Verificando este navegador…",
 	"video_editor_local_music_desktop_required": "A geração de música precisa do Chrome ou do Edge atual em um computador.",
 	"video_editor_local_music_secure_context": "A geração de música precisa de HTTPS ou localhost.",
-	"video_editor_local_music_webgpu_required": "A geração de música precisa de WebGPU e aceleração de hardware.",
+	"video_editor_local_music_webgpu_required": "A música precisa de um navegador com a aceleração por GPU ativada, como o Chrome ou o Edge.",
 	"video_editor_local_music_generate": "Gerar música",
 	"video_editor_local_music_cancel": "Cancelar geração",
 	"video_editor_local_music_empty": "As faixas geradas aparecem aqui para revisão.",
@@ -10089,5 +10089,6 @@
 	"video_editor_motion_retime_no_change": "Nada mudou. Com essa duração, os quadros-chave ficariam no mesmo quadro.",
 	"video_editor_scope_waiting": "Ainda não há quadro para medir. Os scopes atualizam quando a prévia mostra este clipe.",
 	"video_editor_scope_select_clip": "Selecione um clipe para ver os scopes.",
-	"video_editor_color_clip_tile_hint": "{name}. Shift-clique seleciona uma sequência de clipes; Cmd ou Ctrl-clique adiciona ou remove um."
+	"video_editor_color_clip_tile_hint": "{name}. Shift-clique seleciona uma sequência de clipes; Cmd ou Ctrl-clique adiciona ou remove um.",
+	"video_editor_speech_remove_action_seconds": "{action} ({duration} s)"
 }

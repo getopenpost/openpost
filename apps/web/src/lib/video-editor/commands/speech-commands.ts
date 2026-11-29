@@ -11,6 +11,7 @@ import { m } from '$lib/paraglide/messages';
 import { writeClipboardText } from '$lib/clipboard';
 import { toUserMessage } from '$lib/errors';
 import { editorSettings } from '../settings/editor-settings.svelte';
+import { editorSession } from '../editor.svelte';
 import { downloadFile } from '../preview/frame-capture';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { CAPTION_STYLE_PRESETS } from '../typography/caption-style-presets';
@@ -56,6 +57,12 @@ function scopeClips(args: { itemIds?: readonly string[]; scope?: 'clip' | 'timel
 	return args.itemIds
 		? speechScopeClipIds('clip', args.itemIds)
 		: speechScopeClipIds(args.scope ?? 'timeline');
+}
+
+/** Caption files are named after the project, as exports are. */
+function captionFileBaseName(): string {
+	const name = (editorSession.project?.name ?? '').replace(/[\\/:*?"<>|]+/g, '-').trim();
+	return name || m.video_editor_transcript();
 }
 
 function scopeWords(args: { itemIds?: readonly string[]; scope?: 'clip' | 'timeline' }) {
@@ -312,7 +319,7 @@ export const speechCommands = [
 					new Blob([content], {
 						type: args.format === 'vtt' ? 'text/vtt' : 'application/x-subrip'
 					}),
-					`${m.video_editor_transcript()}.${args.format}`
+					`${captionFileBaseName()}.${args.format}`
 				);
 			return { ok: true, content };
 		}

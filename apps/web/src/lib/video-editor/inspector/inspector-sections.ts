@@ -110,10 +110,10 @@ const RULES = {
 	text: [
 		['text', 'essential'],
 		['text-box', 'more'],
+		['frame', 'more'],
 		['appearance', 'more'],
 		['effects', 'more'],
 		['text-layout', 'advanced'],
-		['frame', 'advanced'],
 		['anchor', 'advanced'],
 		['parent', 'advanced'],
 		['corner-pin', 'advanced']

@@ -6438,7 +6438,7 @@
 	"video_editor_transcribe_language": "Sprache",
 	"video_editor_transcribe_quality": "Modellqualität",
 	"video_editor_transcribe_model_parakeet": "Parakeet (schnell)",
-	"video_editor_transcribe_model_parakeet_description": "Am schnellsten für 25 europäische Sprachen. Benötigt WebGPU.",
+	"video_editor_transcribe_model_parakeet_description": "Am schnellsten für 25 europäische Sprachen. Braucht GPU-Beschleunigung.",
 	"video_editor_transcribe_model_whisper_base": "Whisper Base",
 	"video_editor_transcribe_model_whisper_base_description": "Gute Geschwindigkeit und breite Sprachabdeckung.",
 	"video_editor_transcribe_model_whisper_small": "Whisper Small",
@@ -6534,7 +6534,7 @@
 	"video_editor_local_music_checking": "Dieser Browser wird geprüft…",
 	"video_editor_local_music_desktop_required": "Musikgenerierung braucht aktuelles Desktop-Chrome oder -Edge.",
 	"video_editor_local_music_secure_context": "Musikgenerierung braucht HTTPS oder localhost.",
-	"video_editor_local_music_webgpu_required": "Musikgenerierung braucht WebGPU und Hardwarebeschleunigung.",
+	"video_editor_local_music_webgpu_required": "Musik braucht einen Browser mit aktivierter GPU-Beschleunigung, etwa Chrome oder Edge.",
 	"video_editor_local_music_generate": "Musik generieren",
 	"video_editor_local_music_cancel": "Generierung abbrechen",
 	"video_editor_local_music_empty": "Generierte Titel erscheinen hier zur Prüfung.",
@@ -10089,5 +10089,6 @@
 	"video_editor_motion_retime_no_change": "Nichts geändert. Bei dieser Länge lägen Keyframes auf demselben Frame.",
 	"video_editor_scope_waiting": "Noch kein Bild zum Messen. Die Scopes aktualisieren sich, sobald die Vorschau diesen Clip zeigt.",
 	"video_editor_scope_select_clip": "Wähle einen Clip, um seine Scopes zu sehen.",
-	"video_editor_color_clip_tile_hint": "{name}. Umschalt-Klick wählt eine Reihe von Clips, Cmd- oder Strg-Klick fügt einen hinzu oder entfernt ihn."
+	"video_editor_color_clip_tile_hint": "{name}. Umschalt-Klick wählt eine Reihe von Clips, Cmd- oder Strg-Klick fügt einen hinzu oder entfernt ihn.",
+	"video_editor_speech_remove_action_seconds": "{action} ({duration} s)"
 }

@@ -10108,5 +10108,8 @@
 	"compose_connect_account": "Connecter un compte",
 	"compose_connect_account_title": "Connecter un compte",
 	"compose_connect_account_description": "Votre brouillon reste ouvert. Une fois connecté, le compte est ajouté à cette publication.",
-	"settings_workspace_admin_only": "Seuls les administrateurs de l’espace de travail peuvent modifier ces paramètres."
+	"settings_workspace_admin_only": "Seuls les administrateurs de l’espace de travail peuvent modifier ces paramètres.",
+	"checkout_billing_unavailable_heading": "La facturation n’est pas configurée sur ce serveur",
+	"checkout_billing_unavailable_description": "Ici, les espaces de travail fonctionnent sans offre. Pour vendre des offres, ajoutez un fournisseur de facturation dans les paramètres du serveur.",
+	"checkout_billing_unavailable_back": "Retour à OpenPost"
 }

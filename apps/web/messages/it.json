@@ -10108,5 +10108,8 @@
 	"compose_connect_account": "Collega un account",
 	"compose_connect_account_title": "Collega un account",
 	"compose_connect_account_description": "La bozza resta aperta. Una volta collegato, l’account viene aggiunto a questo post.",
-	"settings_workspace_admin_only": "Solo gli amministratori del workspace possono modificare queste impostazioni."
+	"settings_workspace_admin_only": "Solo gli amministratori del workspace possono modificare queste impostazioni.",
+	"checkout_billing_unavailable_heading": "La fatturazione non è configurata su questo server",
+	"checkout_billing_unavailable_description": "Qui i workspace funzionano senza un piano. Per vendere piani, aggiungi un fornitore di fatturazione nelle impostazioni del server.",
+	"checkout_billing_unavailable_back": "Torna a OpenPost"
 }

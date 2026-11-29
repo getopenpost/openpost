@@ -61,8 +61,14 @@
 	import { MediaQuery, SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { client, type SocialAccount, type Workspace } from '$lib/api/client';
 	import { loadCapabilityCatalog, loadWorkspaceAccounts } from '$lib/api/performance-cache';
-	import { publicationDetailQueryOptions } from '@openpost/query-catalog';
+	import {
+		nextPostingSlotQueryOptions,
+		publicationDetailQueryOptions,
+		schedulingQueryKeys
+	} from '@openpost/query-catalog';
+	import { createQuery } from '@tanstack/svelte-query';
 	import { queryAPI } from '$lib/query/api';
+	import { schedulingQueryAPI } from '$lib/query/scheduling';
 	import { queryClient } from '$lib/query/client';
 	import {
 		captureQueryMutationSession,
@@ -1134,7 +1140,6 @@
 			throw new UserFacingError(m.compose_load_workspace_settings_failed());
 		}
 		workspaceSettingsError = '';
-		if (!isEditMode) void loadQueuePreview(workspaceId);
 	}
 
 	async function retryComposerWorkspaceSettings() {
@@ -4486,21 +4491,19 @@
 	}
 
 	// The next free queue slot, shown on the primary action before anyone presses it.
-	let queuePreview = $state<{ workspaceId: string; slot: string } | null>(null);
-	async function loadQueuePreview(workspaceId: string) {
-		try {
-			const { data } = await client.GET('/posting-schedules/next-slot', {
-				params: { query: { workspace_id: workspaceId } }
-			});
-			if (composerDestroyed || selectedWorkspaceId !== workspaceId) return;
-			queuePreview = { workspaceId, slot: data?.slot_time ?? '' };
-		} catch {
-			// The primary keeps its generic label; pressing it reports the failure.
-		}
-	}
+	// A failed read keeps the generic label; pressing the primary reports the failure.
+	const queueSlotQuery = createQuery(() => ({
+		...nextPostingSlotQueryOptions(schedulingQueryAPI, selectedWorkspaceId),
+		enabled:
+			!isEditMode &&
+			Boolean(selectedWorkspaceId) &&
+			workspaceCtx.settingsReady &&
+			workspaceCtx.currentWorkspace?.id === selectedWorkspaceId
+	}));
 	const queueSlotLabel = $derived.by(() => {
-		if (!queuePreview?.slot || queuePreview.workspaceId !== selectedWorkspaceId) return '';
-		const [datePart, timePart = ''] = queuePreview.slot.split('T');
+		const slot = isEditMode ? '' : (queueSlotQuery.data?.slot_time ?? '');
+		if (!slot) return '';
+		const [datePart, timePart = ''] = slot.split('T');
 		const [year, month, day] = datePart.split('-').map(Number);
 		const time = timePart.slice(0, 5);
 		if (!year || !month || !day || !/^\d{2}:\d{2}$/.test(time)) return '';
@@ -4891,7 +4894,13 @@
 	}
 
 	function resetAfterSuccessfulPublication() {
-		if (selectedWorkspaceId) void loadQueuePreview(selectedWorkspaceId);
+		// The published post takes the previewed queue slot.
+		if (selectedWorkspaceId) {
+			void queryClient.invalidateQueries({
+				queryKey: schedulingQueryKeys.nextPostingSlot(selectedWorkspaceId),
+				exact: true
+			});
+		}
 		composerMedia.pasteMediaUploadQueue.reset();
 		composerSession?.reset();
 		posts = [makeEmptyPost()];

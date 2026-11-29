@@ -69,6 +69,18 @@ export function createSchedulingQueryAPI(transport: QueryTransport): SchedulingQ
 			});
 			return data;
 		},
+		async getNextPostingSlot(workspaceId, signal) {
+			const { data } = await queryGET({
+				signal,
+				fallback: m.compose_next_free_slot_failed(),
+				request: (requestSignal) =>
+					transport.GET('/posting-schedules/next-slot', {
+						params: { query: { workspace_id: workspaceId } },
+						signal: requestSignal
+					})
+			});
+			return data;
+		},
 		async getRepostAutomation(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,

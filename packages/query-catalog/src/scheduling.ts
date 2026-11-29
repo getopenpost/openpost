@@ -8,6 +8,7 @@ import { openPostQueryPolicy, queryStaleTime } from "./policies";
 export type SchedulingPublication = components["schemas"]["PublicationResponse"];
 export type PublicationHistoryEvent = components["schemas"]["PublicationLifecycleEventResponse"];
 export type PostingSchedule = components["schemas"]["PostingScheduleResponse"];
+export type NextPostingSlot = components["schemas"]["NextAvailableSlotOutputBody"];
 export type RepostAutomationSettings = components["schemas"]["SettingsResponse"];
 export type PublishingOptions = components["schemas"]["PublishingOptionsOutputBody"];
 
@@ -58,6 +59,7 @@ export interface SchedulingQueryAPI {
     signal: AbortSignal,
   ): Promise<PublicationHistoryPageResult>;
   listPostingSchedules(workspaceId: string, signal: AbortSignal): Promise<PostingSchedule[]>;
+  getNextPostingSlot(workspaceId: string, signal: AbortSignal): Promise<NextPostingSlot>;
   getRepostAutomation(workspaceId: string, signal: AbortSignal): Promise<RepostAutomationSettings>;
   getPublishingOptions(
     workspaceId: string,
@@ -89,6 +91,8 @@ export const schedulingQueryKeys = {
       normalizePublicationHistoryPage(page),
     ),
   postingSchedules: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "posting-schedules"),
+  nextPostingSlot: (workspaceId: string) =>
+    openPostWorkspaceKey(workspaceId, "posting-schedules", "next-slot"),
   repostAutomation: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "repost-automation"),
   publishingOptions: (workspaceId: string, input: PublishingOptionsInput) =>
     openPostWorkspaceKey(workspaceId, "publishing-options", normalizePublishingOptionsInput(input)),
@@ -145,6 +149,20 @@ export function postingSchedulesQueryOptions(
     enabled: Boolean(workspaceId),
     queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
       api.listPostingSchedules(workspaceId, signal),
+  };
+}
+
+export function nextPostingSlotQueryOptions(
+  api: Pick<SchedulingQueryAPI, "getNextPostingSlot">,
+  workspaceId: string,
+) {
+  const queryKey = schedulingQueryKeys.nextPostingSlot(workspaceId);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceId),
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.getNextPostingSlot(workspaceId, signal),
   };
 }
 

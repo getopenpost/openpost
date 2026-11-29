@@ -56,6 +56,18 @@ export function createWorkspaceSettingsQueryAPI(
 					})
 			});
 			return data;
+		},
+		async getWorkspaceDeletionPreview(workspaceId, signal) {
+			const { data } = await queryGET({
+				signal,
+				fallback: 'Unable to load Workspace deletion preview',
+				request: (requestSignal) =>
+					transport.GET('/workspaces/{id}/deletion-preview', {
+						params: { path: { id: workspaceId } },
+						signal: requestSignal
+					})
+			});
+			return data;
 		}
 	};
 }

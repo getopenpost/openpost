@@ -8,6 +8,7 @@ export type WorkspaceTeam = components["schemas"]["WorkspaceTeamOutputBody"];
 export type WorkspaceAccessAudit = components["schemas"]["WorkspaceAccessAuditResponse"];
 export type WorkspaceSetup = components["schemas"]["WorkspaceSetupResponse"];
 export type WorkspaceSettings = components["schemas"]["GetWorkspaceSettingsOutputBody"];
+export type WorkspaceDeletionPreview = components["schemas"]["WorkspaceDeletionPreview"];
 
 export interface WorkspaceSettingsQueryAPI {
   getWorkspaceTeam(workspaceId: string, signal: AbortSignal): Promise<WorkspaceTeam>;
@@ -18,6 +19,10 @@ export interface WorkspaceSettingsQueryAPI {
   ): Promise<WorkspaceAccessAudit[]>;
   getWorkspaceSetup(workspaceId: string, signal: AbortSignal): Promise<WorkspaceSetup>;
   getWorkspaceSettings(workspaceId: string, signal: AbortSignal): Promise<WorkspaceSettings>;
+  getWorkspaceDeletionPreview(
+    workspaceId: string,
+    signal: AbortSignal,
+  ): Promise<WorkspaceDeletionPreview>;
 }
 
 export const workspaceSettingsQueryKeys = {
@@ -25,6 +30,7 @@ export const workspaceSettingsQueryKeys = {
   accessAudit: (workspaceId: string, limit: number) =>
     openPostWorkspaceKey(workspaceId, "access-audit", { limit }),
   setup: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "setup"),
+  deletionPreview: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "deletion-preview"),
   settings: openPostBootstrapQueryKeys.workspaceSettings,
 };
 
@@ -93,5 +99,19 @@ export function workspaceSettingsQueryOptions(
     enabled: Boolean(workspaceId),
     queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
       api.getWorkspaceSettings(workspaceId, signal),
+  };
+}
+
+export function workspaceDeletionPreviewQueryOptions(
+  api: Pick<WorkspaceSettingsQueryAPI, "getWorkspaceDeletionPreview">,
+  workspaceId: string,
+) {
+  const queryKey = workspaceSettingsQueryKeys.deletionPreview(workspaceId);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceId),
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.getWorkspaceDeletionPreview(workspaceId, signal),
   };
 }

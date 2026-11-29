@@ -60,7 +60,15 @@ function text(id: string, color: string, size: number, y = 100, locked = false):
 		visible: true,
 		locked,
 		opacity: 1,
-		transform: { x: 80, y, width: 800, height: size * 1.2, rotation: 0, scale_x: 1, scale_y: 1 },
+		transform: {
+			x: 80,
+			y,
+			width: 800,
+			height: size * 1.2,
+			rotation: 0,
+			flip_x: false,
+			flip_y: false
+		},
 		text: {
 			text: id,
 			font_family: 'Geist Variable',
@@ -74,7 +82,7 @@ function text(id: string, color: string, size: number, y = 100, locked = false):
 			stroke_width: 0,
 			shadow: { color: '#00000000', blur: 0, offset_x: 0, offset_y: 0 }
 		}
-	} as ImageEditorLayer;
+	};
 }
 
 function shape(id: string, color: string, y: number, height: number): ImageEditorLayer {
@@ -85,9 +93,9 @@ function shape(id: string, color: string, y: number, height: number): ImageEdito
 		visible: true,
 		locked: false,
 		opacity: 1,
-		transform: { x: 0, y, width: 1080, height, rotation: 0, scale_x: 1, scale_y: 1 },
+		transform: { x: 0, y, width: 1080, height, rotation: 0, flip_x: false, flip_y: false },
 		shape: { kind: 'rectangle', fill: color, stroke: color, stroke_width: 0, radius: 0 }
-	} as ImageEditorLayer;
+	};
 }
 
 function page(id: string, layers: ImageEditorLayer[]): ImageEditorPage {

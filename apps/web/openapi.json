@@ -64629,7 +64629,7 @@
 						"description": "Service Unavailable"
 					}
 				},
-				"summary": "Start a new run from the failed step of a finished run, or from the start with the saved draft",
+				"summary": "Retry a finished workflow run from its failed step",
 				"tags": ["Workflows"],
 				"x-openpost-automation": {
 					"access": "write",

@@ -302,7 +302,10 @@ describe('route mutation sessions', () => {
 			.map(({ search }) => search ?? '');
 		expect(nextWorkspaceSearches).not.toContain('old workspace search');
 
-		// Positive control: the picker still searches the Workspace it now shows.
+		// Positive control: the picker still searches the Workspace it now shows. A Workspace
+		// switch remounts the view, so its filters start closed and empty.
+		await screen.getByRole('button', { name: 'Filters', exact: true }).click();
+		await screen.getByRole('combobox', { name: 'All posts' }).click();
 		await screen.getByPlaceholder('Search posts').fill('fresh workspace search');
 		await vi.waitFor(
 			() =>

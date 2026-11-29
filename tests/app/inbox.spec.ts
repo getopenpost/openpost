@@ -118,19 +118,20 @@ test.describe("inbox mentions and reviews", () => {
     await reviewRow.getByRole("button", { name: "Reply", exact: true }).click();
     const text = reviewRow.getByRole("textbox", { name: "Write a reply…", exact: true });
     await text.fill("🚀".repeat(1025));
-    await expect(
-      reviewRow.getByRole("button", { name: "Queue reply", exact: true }),
-    ).toBeDisabled();
+    await expect(reviewRow.getByRole("button", { name: "Send reply", exact: true })).toBeDisabled();
     await expect(reviewRow.getByText("4100/4096 UTF-8 bytes")).toBeVisible();
     await text.fill("Thanks 日本語");
-    await expect(reviewRow.getByRole("button", { name: "Queue reply", exact: true })).toBeEnabled();
+    await expect(reviewRow.getByRole("button", { name: "Send reply", exact: true })).toBeEnabled();
     // The fixture has an owner reply, so removal may target only that reply.
+    await reviewRow.getByRole("button", { name: "More actions for Anonymous reviewer" }).click();
+    const menu = page.getByRole("menu");
     await expect(
-      reviewRow.getByRole("button", { name: "Remove your reply", exact: true }),
+      menu.getByRole("menuitem", { name: "Remove your reply", exact: true }),
     ).toBeVisible();
-    await expect(reviewRow.getByRole("button", { name: /^Delete/ })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: /^Delete/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Mark all matching read", exact: true }).click();
-    await expect(page.getByText("Marked 1 matching items as read.")).toBeVisible();
+    await expect(page.getByText("Marked 1 matching item as read.")).toBeVisible();
     const stored = await request.get(`/api/v1/engagement?workspace_id=${workspace.id}`, {
       headers: { Authorization: `Bearer ${auth.token}` },
     });

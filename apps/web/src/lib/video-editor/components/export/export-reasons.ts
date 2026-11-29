@@ -45,6 +45,19 @@ function seconds(value: number): string {
 	return rounded.replace(/\.0$/u, '');
 }
 
+/**
+ * An estimate in whole seconds, never below 1 s: storage, decoding and the
+ * network make sub-second promises unreliable.
+ */
+export function formatEstimateRounded(value: number): string {
+	if (!Number.isFinite(value) || value < 90) {
+		return m.video_editor_export_seconds({
+			value: String(Math.max(1, Math.ceil(Number.isFinite(value) ? value : 1)))
+		});
+	}
+	return formatEstimate(value);
+}
+
 /** "0.4 s", "12 s", "3 min". */
 export function formatEstimate(value: number): string {
 	if (!Number.isFinite(value) || value <= 0) return m.video_editor_export_seconds({ value: '0.1' });

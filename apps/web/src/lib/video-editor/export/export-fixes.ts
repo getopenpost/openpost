@@ -131,6 +131,20 @@ export function exportReasons(plan: InstantPlan, limit = 3): ExportReason[] {
 }
 
 /**
+ * Whether the offered fixes together make the export instant. When something
+ * without a fix (a title, a transition, a frame rate) forces a render anyway,
+ * fixes that change the edit or the settings gain nothing and are not offered.
+ */
+export function exportFixesReachInstant(plan: InstantPlan): boolean {
+	if (plan.kind !== 'render') return false;
+	return exportReasons(plan, Number.POSITIVE_INFINITY).every(
+		(reason) =>
+			reason.kind === 'cuts' ||
+			(reason.blocker.fix !== undefined && reason.blocker.fix.kind !== 'show-on-timeline')
+	);
+}
+
+/**
  * Seconds an export is likely to take on this device: packet copy is bound by
  * storage throughput, a render by frames encoded.
  */

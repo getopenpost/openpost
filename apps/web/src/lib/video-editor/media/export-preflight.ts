@@ -7,6 +7,7 @@ import type { MediaPreparationStatus } from './pool.svelte';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { InstantPlan, InstantPlanKind } from '../export/instant-plan';
 import { renderVideoBitrate } from '../export/render-bitrate';
+import { findAudioTail } from '../timeline/audio-tail';
 
 export type ExportPreflightSeverity = 'ok' | 'info' | 'warning' | 'error';
 export type ExportPreflightCheckId =
@@ -34,7 +35,8 @@ export type ExportPreflightCheckId =
 	| 'worker-audio-context-fallback'
 	| 'main-thread-render'
 	| 'long-render'
-	| 'output-too-large';
+	| 'output-too-large'
+	| 'audio-past-picture';
 
 export interface ExportPreflightCheck {
 	id: ExportPreflightCheckId;
@@ -46,6 +48,9 @@ export interface ExportPreflightCheck {
 	sizeBytes?: number;
 	fromCodec?: string;
 	toCodec?: string;
+	/** `audio-past-picture`: the picture ends at `pictureEnd`, audio plays to `audioEnd` (frames). */
+	pictureEnd?: number;
+	audioEnd?: number;
 }
 
 export interface ExportPreflightSettings {
@@ -269,6 +274,19 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 	}
 	if (audioFormat && range.frameCount > 0 && !audible) {
 		checks.push({ id: 'no-audible-content', severity: 'error' });
+	}
+
+	// A music bed longer than the cut leaves black frames at the end of the file.
+	if (!audioFormat && !isImageSequenceFormat(input.settings.format) && range.frameCount > 0) {
+		const tail = findAudioTail(input.items, input.tracks, input.fps);
+		if (tail && range.startFrame < tail.pictureEnd && range.endFrame > tail.pictureEnd) {
+			checks.push({
+				id: 'audio-past-picture',
+				severity: 'warning',
+				pictureEnd: tail.pictureEnd,
+				audioEnd: Math.min(tail.audioEnd, range.endFrame)
+			});
+		}
 	}
 
 	const mediaIds = referencedMediaIds(input.items);

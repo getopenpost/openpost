@@ -24,6 +24,7 @@
 	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
 	import { joinableItemNeighbors } from '$lib/video-editor/timeline/join-items';
 	import { canDetachAudio } from '../timeline/actions/detach-audio';
+	import { findAudioTail } from '../timeline/audio-tail';
 	import type { CaptionConsolidationOptions } from '$lib/video-editor/timeline/actions/captions';
 	import type { TimelineItem } from '$lib/video-editor/project/types';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
@@ -188,6 +189,17 @@
 	const multiple = $derived(items.length > 1);
 	// Two menus side by side need about 512px; below that submenus render inline.
 	const inlineSubmenus = $derived((innerWidth.current ?? 1280) < 640);
+	/** A music bed that plays past the last frame of picture. */
+	const audioTailIncludesClip = $derived(
+		isMusicClip &&
+			mediaItemsEditable &&
+			(findAudioTail(
+				timelineStore.items,
+				timelineStore.tracks,
+				timelineStore.fps
+			)?.itemIds.includes(primaryId) ??
+				false)
+	);
 	const hasAudioMenu = $derived(
 		hasSound &&
 			((primaryItem !== undefined && canDetachAudio(primaryItem)) ||
@@ -399,6 +411,11 @@
 		{#if mediaItemIds.length > 0}
 			<ContextMenu.Item onclick={() => run('speech.openPanel', { itemIds: mediaItemIds })}>
 				{m.video_editor_speech_edit()}
+			</ContextMenu.Item>
+		{/if}
+		{#if audioTailIncludesClip}
+			<ContextMenu.Item onclick={() => run('audio.trimToPicture')}>
+				{m.video_editor_trim_audio_to_picture_command()}
 			</ContextMenu.Item>
 		{/if}
 		{#if isMusicClip && mediaItemsEditable}

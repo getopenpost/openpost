@@ -845,6 +845,18 @@
       "source_refs": ["apps/web/src/lib/video-editor/project/project-operations.ts"]
     },
     {
+      "id": "local-video-editor-export-speed",
+      "technology": "localStorage",
+      "owner": "OpenPost Video Editor",
+      "identifier_kind": "exact",
+      "identifier": "openpost:video-editor:export-speed",
+      "purpose": "Remembers how fast exports ran on this device so the export time estimate matches it.",
+      "scope": "Application origin.",
+      "duration": "Until site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/video-editor/export/export-speed.ts"]
+    },
+    {
       "id": "cache-video-editor-cloud-posters",
       "technology": "Cache Storage",
       "owner": "OpenPost Video Editor",

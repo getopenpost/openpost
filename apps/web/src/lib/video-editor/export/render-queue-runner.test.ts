@@ -49,6 +49,21 @@ function job(id: string): RenderQueueJob {
 }
 
 describe('RenderQueueRunner', () => {
+	it('records a failed export as a sentence people can act on, never the raw error', async () => {
+		const queue = createRenderQueueStore();
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const runner = new RenderQueueRunner(queue, async () => {
+			throw new TypeError('Failed to fetch');
+		});
+		runner.start();
+		queue.enqueue([job('offline')]);
+		await waitUntil(() => expect(get(queue).jobs[0]?.status).toBe('failed'));
+		const error = get(queue).jobs[0]?.error ?? '';
+		expect(error).not.toContain('Failed to fetch');
+		expect(error).toBe('The export could not finish. Check your connection and try again.');
+		runner.stop();
+	});
+
 	it('drains serially, reports progress, and cancels the active job before continuing', async () => {
 		const queue = createRenderQueueStore();
 		const calls: string[] = [];

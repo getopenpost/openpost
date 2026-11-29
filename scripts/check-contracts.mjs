@@ -13,8 +13,10 @@ const env = {
 const generatedPaths = [
   "apps/web/openapi.json",
   "apps/docs/content/docs/guides/media-limits.mdx",
+  "apps/docs/content/docs/self-hosting/settings-reference.mdx",
+  "apps/docs/content/docs/mcp/mcp-guide/tool-reference.mdx",
   "packages/api-contract/src/schema.d.ts",
-  "docs/reference/cli.md",
+  "apps/docs/content/docs/automate/cli/reference.mdx",
   "packages/n8n-nodes-openpost/generated/selectedContract.ts",
   "packages/n8n-nodes-openpost/nodes/OpenPost/v1/actions/generated/requestMappers.ts",
   "packages/n8n-nodes-openpost/nodes/OpenPost/v1/descriptions/generated/descriptions.ts",

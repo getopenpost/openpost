@@ -71,7 +71,33 @@ await cachedDocsInputs({
     );
     if (mediaFormatter.status !== 0) throw new Error("Failed to format media limits");
 
-    const cliDocs = path.join(root, "docs", "reference", "cli.md");
+    for (const [command, target] of [
+      [
+        "./cmd/openpost-settings-reference",
+        "apps/docs/content/docs/self-hosting/settings-reference.mdx",
+      ],
+      ["./cmd/openpost-mcp-tools", "apps/docs/content/docs/mcp/mcp-guide/tool-reference.mdx"],
+    ]) {
+      const generated = spawnSync("go", ["run", command], {
+        cwd: path.join(root, "apps/server"),
+        encoding: "utf8",
+        env: generatorEnvironment,
+        maxBuffer: 20 * 1024 * 1024,
+      });
+      if (generated.status !== 0) {
+        throw new Error(`Failed to generate ${target}: ${generated.stderr}`);
+      }
+      await writeFile(path.join(root, target), generated.stdout);
+      const formatter = spawnSync("bunx", ["oxfmt", "--write", target], {
+        cwd: root,
+        stdio: "inherit",
+        env: generatorEnvironment,
+      });
+      if (formatter.status !== 0) throw new Error(`Failed to format ${target}`);
+      console.log(`Generated ${target}`);
+    }
+
+    const cliDocs = path.join(root, "apps/docs/content/docs/automate/cli/reference.mdx");
     const result = spawnSync("go", ["run", "./cmd/openpost-docs", cliDocs], {
       cwd: path.join(root, "apps/cli"),
       stdio: "inherit",
@@ -80,11 +106,15 @@ await cachedDocsInputs({
     if (result.status !== 0) {
       throw new Error(`Failed to generate CLI reference docs with exit code ${result.status}`);
     }
-    const cliFormatter = spawnSync("bunx", ["oxfmt", "--write", "docs/reference/cli.md"], {
-      cwd: root,
-      stdio: "inherit",
-      env: generatorEnvironment,
-    });
+    const cliFormatter = spawnSync(
+      "bunx",
+      ["oxfmt", "--write", "apps/docs/content/docs/automate/cli/reference.mdx"],
+      {
+        cwd: root,
+        stdio: "inherit",
+        env: generatorEnvironment,
+      },
+    );
     if (cliFormatter.status !== 0) {
       throw new Error(`Failed to format CLI reference with exit code ${cliFormatter.status}`);
     }

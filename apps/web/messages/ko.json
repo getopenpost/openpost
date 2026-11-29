@@ -9816,5 +9816,15 @@
 	"image_editor_color_wheels": "휠",
 	"image_editor_midtones": "중간 톤",
 	"image_editor_overall": "전체",
-	"app_branding_choose_image": "이미지 선택"
+	"app_branding_choose_image": "이미지 선택",
+	"image_editor_magic_resize_command": "사본으로 크기 조정…",
+	"image_editor_magic_resize_title": "사본으로 크기 조정",
+	"image_editor_magic_resize_description": "각 형식이 새 디자인이 됩니다. 이 디자인은 그대로 유지됩니다.",
+	"image_editor_magic_resize_layout": "레이아웃",
+	"image_editor_magic_resize_progress": "{total}개 중 {done}개 만드는 중",
+	"image_editor_magic_resize_create_one": "사본 만들기",
+	"image_editor_magic_resize_create_other": "사본 {count}개 만들기",
+	"image_editor_magic_resize_done_one": "사본을 만들었습니다",
+	"image_editor_magic_resize_done_other": "사본 {count}개를 만들었습니다",
+	"image_editor_magic_resize_failed": "사본을 만들지 못했습니다."
 }

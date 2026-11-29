@@ -38,6 +38,7 @@
 		isAbortError
 	} from './image-editor-errors';
 	import ImageEditorResizeDialog from './image-editor-resize-dialog.svelte';
+	import ImageEditorMagicResizeDialog from './image-editor-magic-resize-dialog.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { auth } from '$lib/stores/auth';
 	import { Input } from '$lib/components/ui/input';
@@ -299,6 +300,7 @@
 	let checkpointDialogOpen = $state(false);
 	let templateDialogOpen = $state(false);
 	let resizeDialogOpen = $state(false);
+	let magicResizeDialogOpen = $state(false);
 	let externalDropBusy = $state(false);
 	let externalDropProgress = $state('');
 	let externalDropError = $state('');
@@ -353,6 +355,7 @@
 			checkpointDialogOpen ||
 			templateDialogOpen ||
 			resizeDialogOpen ||
+			magicResizeDialogOpen ||
 			guideDialogOpen ||
 			exportDialogOpen ||
 			helpDialogOpen ||
@@ -1812,6 +1815,7 @@
 		create_checkpoint: () => (checkpointDialogOpen = true),
 		save_template: () => void versionsDialogs?.openTemplateDialog(),
 		resize_design: () => (resizeDialogOpen = true),
+		resize_into_copies: () => (magicResizeDialogOpen = true),
 		export_project: () => void exportProject(),
 		import_project: () => projectFileInput?.click(),
 		export_design: () => exportDialog?.openExport('download'),
@@ -2056,6 +2060,7 @@
 			create_checkpoint: m.image_editor_create_checkpoint(),
 			save_template: m.image_editor_save_template(),
 			resize_design: m.image_editor_resize_design(),
+			resize_into_copies: m.image_editor_magic_resize_command(),
 			export_project: m.image_editor_export_project(),
 			import_project: m.image_editor_import_project(),
 			export_design: m.image_editor_export(),
@@ -3811,6 +3816,9 @@
 />
 
 <ImageEditorResizeDialog bind:open={resizeDialogOpen} />
+{#if !guestMode}
+	<ImageEditorMagicResizeDialog bind:open={magicResizeDialogOpen} saveNow={() => saveNow()} />
+{/if}
 
 <ImageEditorGuideDialog bind:open={guideDialogOpen} />
 

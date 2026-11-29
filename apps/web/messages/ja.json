@@ -9816,5 +9816,15 @@
 	"image_editor_color_wheels": "ホイール",
 	"image_editor_midtones": "中間調",
 	"image_editor_overall": "全体",
-	"app_branding_choose_image": "画像を選択"
+	"app_branding_choose_image": "画像を選択",
+	"image_editor_magic_resize_command": "コピーとしてサイズ変更…",
+	"image_editor_magic_resize_title": "コピーとしてサイズ変更",
+	"image_editor_magic_resize_description": "各フォーマットが新しいデザインになります。このデザインはそのままです。",
+	"image_editor_magic_resize_layout": "レイアウト",
+	"image_editor_magic_resize_progress": "{total}件中{done}件を作成中",
+	"image_editor_magic_resize_create_one": "コピーを作成",
+	"image_editor_magic_resize_create_other": "{count}件のコピーを作成",
+	"image_editor_magic_resize_done_one": "コピーを作成しました",
+	"image_editor_magic_resize_done_other": "{count}件のコピーを作成しました",
+	"image_editor_magic_resize_failed": "コピーを作成できませんでした。"
 }

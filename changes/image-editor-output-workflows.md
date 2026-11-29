@@ -3,6 +3,7 @@
 - Apply brand in the Image Editor recolors and re-fonts every page of a design from the workspace brand kit in one step that Undo reverses, mapping template backgrounds, accents and text to brand colors and headline and body text to brand text styles.
 - Brand kits keep logos. The Image Editor Add panel has a Brand section to apply the brand, place a logo or add text in a brand text style, and links to Settings > Brand.
 - Page background has Apply to all pages.
+- File > Resize into copies creates one new design per chosen social format, laid out with Fit or Fill, and leaves the original unchanged.
 
 ### Fixed
 

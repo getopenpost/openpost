@@ -1,5 +1,6 @@
 <!-- Applies the workspace brand kit to every page as one undoable step, then offers Undo. -->
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { showToast } from '$lib/toast';
@@ -26,14 +27,18 @@
 	}
 </script>
 
-<Button
-	variant="outline"
-	size="sm"
-	class={['h-8 [@media(pointer:coarse)]:h-11', className]}
-	disabled={!editor.canEdit}
-	title={m.image_editor_apply_brand_help()}
-	onclick={apply}
->
-	<ThemeIcon role="appearance" />
-	{pageCount > 1 ? m.image_editor_apply_brand_all_pages() : m.image_editor_apply_brand()}
-</Button>
+<Tip label={m.image_editor_apply_brand_help()}>
+	{#snippet trigger(props)}
+		<Button
+			{...props}
+			variant="outline"
+			size="sm"
+			class={['h-8 [@media(pointer:coarse)]:h-11', className]}
+			disabled={!editor.canEdit}
+			onclick={apply}
+		>
+			<ThemeIcon role="appearance" />
+			{pageCount > 1 ? m.image_editor_apply_brand_all_pages() : m.image_editor_apply_brand()}
+		</Button>
+	{/snippet}
+</Tip>

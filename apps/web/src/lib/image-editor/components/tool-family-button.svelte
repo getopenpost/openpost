@@ -3,12 +3,13 @@
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { m } from '$lib/paraglide/messages';
-	import IconTooltip from './icon-tooltip.svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 
 	let {
 		label,
 		active,
 		disabled = false,
+		reason = '',
 		layout = 'rail',
 		shortcut = '',
 		onclick,
@@ -18,6 +19,8 @@
 		label: string;
 		active: boolean;
 		disabled?: boolean;
+		/** Why the tool is unavailable, shown in its tooltip. */
+		reason?: string;
 		layout?: 'rail' | 'bottom';
 		shortcut?: string;
 		onclick: () => void;
@@ -50,10 +53,12 @@
 </script>
 
 <DropdownMenu.Root bind:open>
-	<IconTooltip
+	<Tip
 		{label}
-		shortcut={[shortcut, m.image_editor_tool_family_hint()].filter(Boolean).join(' · ')}
+		{shortcut}
+		hint={disabled ? reason : m.image_editor_tool_family_hint()}
 		side={layout === 'bottom' ? 'top' : 'right'}
+		disabled={open}
 	>
 		{#snippet trigger(tooltipProps)}
 			<DropdownMenu.Trigger {...tooltipProps}>
@@ -64,14 +69,14 @@
 						variant={active ? 'secondary' : 'ghost'}
 						size="icon-sm"
 						class={layout === 'bottom'
-							? 'relative h-12 min-w-11 flex-1 flex-col gap-0 px-0 text-xs'
-							: 'relative size-8 shrink-0 px-0 [@media(pointer:coarse)]:size-11'}
+							? 'relative h-12 min-w-11 flex-1 flex-col gap-0 px-0 text-xs aria-disabled:opacity-50'
+							: 'relative size-8 shrink-0 px-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 [@media(pointer:coarse)]:size-11'}
 						data-testid="image-editor-tool-family"
 						aria-label={label}
 						aria-pressed={active}
 						aria-haspopup="menu"
 						aria-expanded={open}
-						{disabled}
+						aria-disabled={disabled}
 						onclick={handleClick}
 						onkeydown={handleKeydown}
 						oncontextmenu={openVariants}
@@ -85,7 +90,7 @@
 				{/snippet}
 			</DropdownMenu.Trigger>
 		{/snippet}
-	</IconTooltip>
+	</Tip>
 	<DropdownMenu.Content side={layout === 'bottom' ? 'top' : 'right'} align="start" class="min-w-44">
 		{@render menu()}
 	</DropdownMenu.Content>

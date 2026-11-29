@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { Button } from '$lib/components/ui/button';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Input } from '$lib/components/ui/input';
 	import AppSelect from '$lib/components/app-select.svelte';
 	import { m } from '$lib/paraglide/messages';
@@ -74,7 +76,7 @@
 			feedback = m.image_editor_effect_preset_saved();
 		} catch (cause) {
 			if (editor.workspaceID === workspaceID)
-				error = cause instanceof Error ? cause.message : m.image_editor_effect_preset_failed();
+				error = toUserMessage(cause, m.image_editor_effect_preset_failed());
 		} finally {
 			busy = false;
 		}
@@ -95,7 +97,7 @@
 			feedback = m.image_editor_effect_preset_deleted();
 		} catch (cause) {
 			if (editor.workspaceID === workspaceID)
-				error = cause instanceof Error ? cause.message : m.image_editor_effect_preset_failed();
+				error = toUserMessage(cause, m.image_editor_effect_preset_failed());
 		} finally {
 			busy = false;
 		}
@@ -123,13 +125,20 @@
 						error = '';
 					}}
 				/>
-				<Button
-					variant="outline"
-					size="xs"
-					disabled={!compatible || !editor.canEdit || editor.isLayerLocked(layer.id) || busy}
-					title={preset && !compatible ? m.image_editor_effect_preset_incompatible() : undefined}
-					onclick={apply}>{m.image_editor_effect_preset_apply()}</Button
-				>
+				<Tip label={m.image_editor_effect_preset_incompatible()} disabled={!preset || compatible}>
+					{#snippet trigger(props)}
+						<!-- The wrapper keeps the reason reachable while the button is disabled. -->
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<span {...props} tabindex={preset && !compatible ? 0 : undefined} class="inline-flex">
+							<Button
+								variant="outline"
+								size="xs"
+								disabled={!compatible || !editor.canEdit || editor.isLayerLocked(layer.id) || busy}
+								onclick={apply}>{m.image_editor_effect_preset_apply()}</Button
+							>
+						</span>
+					{/snippet}
+				</Tip>
 			</div>
 		{/if}
 		{#if canManage}

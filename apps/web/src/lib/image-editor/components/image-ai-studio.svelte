@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
+	import { toUserMessage } from '$lib/errors';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { OpenPostQueryError } from '@openpost/query-catalog';
@@ -169,7 +171,7 @@
 				[400, 401, 403, 404, 409, 413, 422].includes(cause.status)
 			)
 				pendingRequest = null;
-			error = cause instanceof Error ? cause.message : m.image_ai_failed();
+			error = toUserMessage(cause, m.image_ai_failed());
 		} finally {
 			busy = false;
 		}
@@ -197,7 +199,7 @@
 			appliedID = result.id;
 			notice = m.image_ai_applied();
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.image_ai_failed();
+			error = toUserMessage(cause, m.image_ai_failed());
 		} finally {
 			busy = false;
 		}
@@ -461,29 +463,31 @@
 							{#if runs.length > 1}<section class="space-y-2 border-t border-border pt-4">
 									<h3 class="text-xs font-medium">{m.image_ai_recent()}</h3>
 									<div class="grid grid-cols-3 gap-2">
-										{#each runs as run (run.id)}<button
-												type="button"
-												class="min-w-0 rounded border border-border p-1 text-start text-xs focus-visible:outline-2 focus-visible:outline-ring {selected?.id ===
-												run.id
-													? 'bg-navigation-active text-navigation-active-foreground'
-													: 'hover:bg-muted'}"
-												aria-pressed={selected?.id === run.id}
-												title={run.prompt}
-												onclick={() => {
-													selectedID = run.id;
-													showOriginal = false;
-													notice = '';
-													error = '';
-												}}
-												>{#if run.result_media_id}<img
-														src={getAuthenticatedMediaURL(`/media/${run.result_media_id}`)}
-														alt=""
-														class="aspect-square w-full rounded object-cover"
-														loading="lazy"
-													/>{:else}<span
-														class="flex aspect-square items-center justify-center p-1 text-center"
-														>{stateLabel(run)}</span
-													>{/if}<span class="mt-1 block truncate">{run.prompt}</span></button
+										{#each runs as run (run.id)}<Tip label={run.prompt}
+												>{#snippet trigger(props)}<button
+														{...props}
+														type="button"
+														class="min-w-0 rounded border border-border p-1 text-start text-xs focus-visible:outline-2 focus-visible:outline-ring {selected?.id ===
+														run.id
+															? 'bg-navigation-active text-navigation-active-foreground'
+															: 'hover:bg-muted'}"
+														aria-pressed={selected?.id === run.id}
+														onclick={() => {
+															selectedID = run.id;
+															showOriginal = false;
+															notice = '';
+															error = '';
+														}}
+														>{#if run.result_media_id}<img
+																src={getAuthenticatedMediaURL(`/media/${run.result_media_id}`)}
+																alt=""
+																class="aspect-square w-full rounded object-cover"
+																loading="lazy"
+															/>{:else}<span
+																class="flex aspect-square items-center justify-center p-1 text-center"
+																>{stateLabel(run)}</span
+															>{/if}<span class="mt-1 block truncate">{run.prompt}</span></button
+													>{/snippet}</Tip
 											>{/each}
 									</div>
 								</section>{/if}

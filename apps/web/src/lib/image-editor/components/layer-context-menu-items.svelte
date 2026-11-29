@@ -47,7 +47,7 @@
 		<ContextMenu.Item
 			{variant}
 			disabled={!commands.enabled(id)}
-			title={commands.disabledReason(id) || undefined}
+			reason={commands.disabledReason(id) || undefined}
 			onSelect={() => commands.execute(id)}
 		>
 			{commands.label(id)}

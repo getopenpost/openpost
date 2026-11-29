@@ -1,4 +1,6 @@
 <script lang="ts">
+	import IconTooltip from './icon-tooltip.svelte';
+	import { toUserMessage } from '$lib/errors';
 	import { inspectImageEditorMediaAnimation } from '../media-ingestion';
 	import {
 		captureQueryMutationSession,
@@ -1096,9 +1098,7 @@
 					? m.image_editor_magic_scan_too_large({
 							limit: MAXIMUM_MAGIC_SCAN_PIXELS
 						})
-					: cause instanceof Error
-						? cause.message
-						: m.image_editor_magic_scan_failed();
+					: toUserMessage(cause, m.image_editor_magic_scan_failed());
 			canvasAnnouncement = magicScanError;
 		} finally {
 			if (magicScanAbort === controller) {
@@ -2427,16 +2427,20 @@
 					aria-label={m.image_editor_crop_orientation()}
 				>
 					{#each crop.orientationControls as control (control.label)}
-						<Button
-							variant="ghost"
-							size="icon"
-							class="size-8 text-[var(--editor-text)] hover:text-[var(--editor-text)] [@media(pointer:coarse)]:size-11"
-							aria-label={control.label}
-							title={control.label}
-							onclick={control.action}
-						>
-							<ProtectedIcon icon={control.icon} />
-						</Button>
+						<IconTooltip label={control.label}>
+							{#snippet trigger(props)}
+								<Button
+									{...props}
+									variant="ghost"
+									size="icon"
+									class="size-8 text-[var(--editor-text)] hover:text-[var(--editor-text)] [@media(pointer:coarse)]:size-11"
+									aria-label={control.label}
+									onclick={control.action}
+								>
+									<ProtectedIcon icon={control.icon} />
+								</Button>
+							{/snippet}
+						</IconTooltip>
 					{/each}
 				</div>
 				<Button

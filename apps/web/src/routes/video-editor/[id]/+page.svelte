@@ -110,6 +110,7 @@
 	const sourceMonitorMediaId = $derived(
 		layout.quickTrim ? (quickTrimSource?.id ?? null) : layout.sourceMediaId
 	);
+	let sourceMonitor = $state<{ seekToSeconds(seconds: number): void }>();
 	const showSourceMonitor = $derived(activeWorkspace === 'edit' && sourceMonitorMediaId !== null);
 	const selectedSupportsEffects = $derived(
 		editorSelection.itemId !== null &&
@@ -396,7 +397,7 @@
 					bind:clientHeight={layout.workAreaHeight}
 					style:--asset-browser-width={`${layout.effectiveAssetBrowserWidth}px`}
 					style:--inspector-panel-width={`${layout.effectiveInspectorPanelWidth}px`}
-					style:--timeline-height={`${layout.effectiveTimelineHeight}px`}
+					style:--timeline-height={layout.quickTrim ? '0px' : `${layout.effectiveTimelineHeight}px`}
 					style:grid-template-columns={layout.editGridColumns}
 				>
 					<div
@@ -406,7 +407,7 @@
 					>
 						{#if activeWorkspace === 'edit'}
 							{#if layout.quickTrim}
-								<QuickTrimPanel />
+								<QuickTrimPanel onseek={(seconds) => sourceMonitor?.seekToSeconds(seconds)} />
 							{:else}
 								<EditorAssetsPanel {agentSessionId} />
 							{/if}
@@ -427,13 +428,17 @@
 										: 'flex'}"
 							>
 								{#if showSourceMonitor && sourceMonitorMediaId}
+									<!-- Quick trim is the source monitor alone; the full editor adds the program beside it. -->
 									<div
-										class="relative flex h-[min(44%,22rem)] min-h-0 w-full shrink-0 xl:h-auto xl:w-[var(--source-monitor-width)] xl:max-w-[calc(100%_-_300px)]"
+										class={layout.quickTrim
+											? 'relative flex min-h-0 w-full min-w-0 flex-1'
+											: 'relative flex h-[min(44%,22rem)] min-h-0 w-full shrink-0 xl:h-auto xl:w-[var(--source-monitor-width)] xl:max-w-[calc(100%_-_300px)]'}
 										style:--source-monitor-width={`${layout.effectiveSourceMonitorWidth}px`}
 									>
 										{#key sourceMonitorMediaId}
 											{#await import('$lib/video-editor/components/source-monitor.svelte') then { default: SourceMonitor }}
 												<SourceMonitor
+													bind:this={sourceMonitor}
 													mediaId={sourceMonitorMediaId}
 													onclose={() => layout.closeSourceMonitor()}
 													onedit={shell.scheduleAutosave}
@@ -454,20 +459,23 @@
 												/>
 											{/await}
 										{/key}
-										<PanelResizeHandle
-											edge="right"
-											value={layout.effectiveSourceMonitorWidth}
-											minimum={300}
-											maximum={layout.sourceMonitorMaximum}
-											defaultValue={480}
-											label={m.video_editor_source_monitor()}
-											visibleFrom="xl"
-											onresize={(value) => (layout.sourceMonitorWidth = value)}
-											oncommit={(value) => layout.persistPanelSize('sourceMonitorWidth', value)}
-										/>
+										{#if !layout.quickTrim}
+											<PanelResizeHandle
+												edge="right"
+												value={layout.effectiveSourceMonitorWidth}
+												minimum={300}
+												maximum={layout.sourceMonitorMaximum}
+												defaultValue={480}
+												label={m.video_editor_source_monitor()}
+												visibleFrom="xl"
+												onresize={(value) => (layout.sourceMonitorWidth = value)}
+												oncommit={(value) => layout.persistPanelSize('sourceMonitorWidth', value)}
+											/>
+										{/if}
 									</div>
 								{/if}
 								<section
+									hidden={layout.quickTrim}
 									id="video-editor-program-panel"
 									dir="ltr"
 									data-video-preview
@@ -579,7 +587,7 @@
 							{/await}
 						</div>
 					{/if}
-					{#if activeWorkspace !== 'color'}
+					{#if activeWorkspace !== 'color' && !layout.quickTrim}
 						<footer
 							dir="ltr"
 							class="relative flex shrink-0 flex-col overflow-hidden border-t border-[var(--video-editor-border)] bg-[var(--video-editor-canvas)] {activeWorkspace ===

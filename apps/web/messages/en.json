@@ -9527,6 +9527,7 @@
 	"video_editor_export_outcome_vertical": "Vertical 1080 × 1920",
 	"video_editor_export_path_checking": "Estimating time…",
 	"video_editor_export_path_instant": "Instant export",
+	"video_editor_export_options": "Export options",
 	"video_editor_export_phase_uploading": "Uploading to OpenPost",
 	"video_editor_export_pill_failed": "Export failed",
 	"video_editor_export_pill_progress": "Exporting {percent}%",

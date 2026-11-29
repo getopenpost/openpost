@@ -908,14 +908,8 @@
 							style={`left:${selectionLeft}%;width:${selectionWidth}%`}
 							aria-label={m.video_editor_source_move_range()}
 							data-source-range-move
-							onpointerdown={(event) => {
-								props.onpointerdown?.(event);
-								startRangeDrag(event);
-							}}
-							onpointermove={(event) => {
-								props.onpointermove?.(event);
-								dragRange(event);
-							}}
+							onpointerdowncapture={startRangeDrag}
+							onpointermovecapture={dragRange}
 							onkeydown={handleRangeKeydown}
 						></button>
 					{/snippet}

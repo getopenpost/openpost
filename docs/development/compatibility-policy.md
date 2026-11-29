@@ -35,6 +35,8 @@ The Post compatibility surfaces are removed. Publication and Rendition are the o
 | `POST /auth/oidc/{provider_id}/logout`                                              | Retain    | It is the active local-session revocation and optional provider logout contract.                                                                                 |
 | `/prompts` routes                                                                   | Retain    | The Writing prompts page and text-and-thread composer are maintained consumers.                                                                                  |
 | Publication request `intent` aliases                                                | Retain    | `creation_preset` is preferred, but no formal alias sunset has started and external clients may still send `intent`.                                             |
+| `POST /publication-builds/{id}/commit`                                              | Deprecate | Committing one chosen alternative through `/options/{option_id}/commit` replaces the whole-build handoff, which no first-party client calls.                     |
+| `GET /diagnostics/config`                                                           | Deprecate | `GET /diagnostics/public-config` returns the same switch without credentials and is what the app reads.                                                          |
 | Workspace-settings `media_cleanup_days`                                             | Deprecate | The lifecycle is fixed; the compatibility field remains until the announced 90-day, two-stable-release, and consumer-evidence gates pass.                        |
 
 ## Changing the registry

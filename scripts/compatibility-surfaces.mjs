@@ -12,6 +12,7 @@ const requiredCompatibilityEntryIDs = [
   "rest.accounts.mastodon-servers",
   "rest.auth.oidc-logout",
   "rest.billing.dual-scope",
+  "rest.diagnostics.authenticated-config",
   "rest.organizations.discovery-team",
   "rest.posts.legacy-drafts",
   "rest.posts.legacy-read",
@@ -19,6 +20,7 @@ const requiredCompatibilityEntryIDs = [
   "rest.posts.legacy-write",
   "rest.posts.schedule-overview",
   "rest.prompts",
+  "rest.publication-builds.whole-build-commit",
   "schema.publications.intent-alias",
   "schema.workspaces.media-cleanup-days",
 ];

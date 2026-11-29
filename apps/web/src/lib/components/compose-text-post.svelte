@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { joinPostText, postTextForDestination } from '@openpost/platform-text/mentions';
-	import SavedMentionDialog from './compose/saved-mention-dialog.svelte';
 	import { searchSavedMentions, savedMentionCandidate } from '$lib/query/saved-mentions';
 	import type { SavedMention } from '@openpost/query-catalog';
 	import PostEditor from '@openpost/ui/components/post-editor';
@@ -86,9 +85,7 @@
 	import ComposerMediaActions from './composer-media-actions.svelte';
 	import PasteUploadList from './paste-upload-list.svelte';
 	import SaveIndicator from './save-indicator.svelte';
-	import ComposerScheduleDialog from './composer-schedule-dialog.svelte';
 	import ComposerValidationMenu from './composer-validation-menu.svelte';
-	import DestinationSettingsDialog from './destination-settings-dialog.svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import TextCardPreview from './text-card-preview.svelte';
 	import {
@@ -4760,16 +4757,19 @@
 
 {#if mentionDialog}
 	{#key mentionDialog.workspaceId}
-		<SavedMentionDialog
-			dialogId={mentionDialog.id}
-			workspaceId={mentionDialog.workspaceId}
-			{accounts}
-			initialName={mentionDialog.name}
-			onclose={() => {
-				mentionDialog = null;
-			}}
-			oninsert={insertSavedMention}
-		/>
+		<!-- Heavy, rarely opened dialogs load on first use so the composer route stays small. -->
+		{#await import('./compose/saved-mention-dialog.svelte') then { default: SavedMentionDialog }}
+			<SavedMentionDialog
+				dialogId={mentionDialog.id}
+				workspaceId={mentionDialog.workspaceId}
+				{accounts}
+				initialName={mentionDialog.name}
+				onclose={() => {
+					mentionDialog = null;
+				}}
+				oninsert={insertSavedMention}
+			/>
+		{/await}
 	{/key}
 {/if}
 
@@ -5216,30 +5216,34 @@
 		</div>
 	{/if}
 
-	<ComposerScheduleDialog
-		workspaceId={selectedWorkspaceId}
-		bind:open={showScheduleDialog}
-		bind:selectedDate
-		bind:selectedTime
-		{timeSlots}
-		timezone={scheduleTimezoneLabel}
-		weekStartsOn={workspaceCtx.weekStartsOn}
-		externalError={scheduleInputError}
-		suggesting={suggestingSlot}
-		submitting={isSubmitting}
-		canSchedule={canSchedulePublication}
-		blockedReason={canSchedulePublication ? '' : scheduleDisabledReason}
-		bind:randomDelayOverride
-		randomDelayOptions={randomDelaySelectOptions}
-		defaultRandomDelayMinutes={workspaceCtx.settings.random_delay_minutes}
-		onSuggest={suggestNextSlot}
-		submitLabel={isEditMode && !autoSavesDraft ? m.compose_reschedule() : undefined}
-		onSchedule={async () => {
-			if (isEditMode && !autoSavesDraft) await saveEditedPost(false);
-			else await publish(false);
-		}}
-		onClear={() => (scheduleInputError = '')}
-	/>
+	{#if showScheduleDialog}
+		{#await import('./composer-schedule-dialog.svelte') then { default: ComposerScheduleDialog }}
+			<ComposerScheduleDialog
+				workspaceId={selectedWorkspaceId}
+				bind:open={showScheduleDialog}
+				bind:selectedDate
+				bind:selectedTime
+				{timeSlots}
+				timezone={scheduleTimezoneLabel}
+				weekStartsOn={workspaceCtx.weekStartsOn}
+				externalError={scheduleInputError}
+				suggesting={suggestingSlot}
+				submitting={isSubmitting}
+				canSchedule={canSchedulePublication}
+				blockedReason={canSchedulePublication ? '' : scheduleDisabledReason}
+				bind:randomDelayOverride
+				randomDelayOptions={randomDelaySelectOptions}
+				defaultRandomDelayMinutes={workspaceCtx.settings.random_delay_minutes}
+				onSuggest={suggestNextSlot}
+				submitLabel={isEditMode && !autoSavesDraft ? m.compose_reschedule() : undefined}
+				onSchedule={async () => {
+					if (isEditMode && !autoSavesDraft) await saveEditedPost(false);
+					else await publish(false);
+				}}
+				onClear={() => (scheduleInputError = '')}
+			/>
+		{/await}
+	{/if}
 
 	{#if workspaceLoadError}
 		<AppToast
@@ -6103,84 +6107,88 @@
 	onCreateVideo={editorHandoff.openVideoEditorFromComposer}
 />
 
-<DestinationSettingsDialog
-	bind:open={settingsDialogOpen}
-	textCardSavedPreview={settingsAccount ? savedCardPreviews[settingsAccount.id] : undefined}
-	textCardText={settingsAccount
-		? authoredPreviewForAccount(settingsAccount)
-				.segments.map((segment) => segment.text)
-				.join('\n\n')
-		: ''}
-	textCardAttachmentCount={settingsAccount
-		? authoredPreviewForAccount(settingsAccount).media.length
-		: 0}
-	account={settingsAccount}
-	settings={settingsDialogFields}
-	emptySettingsHint={settingsDialogEmptyHint}
-	values={settingsDialogValues}
-	mediaItems={settingsDialogMedia}
-	mediaValues={settingsDialogMediaValues}
-	optionGroups={settingsAccount
-		? (capabilityResolver.destinationOptionsByAccount[settingsAccount.id] ?? {})
-		: {}}
-	optionNextCursors={settingsAccount
-		? (capabilityResolver.destinationOptionCursorsByAccount[settingsAccount.id] ?? {})
-		: {}}
-	optionsLoading={settingsAccount
-		? capabilityResolver.destinationOptionsLoadingAccountIds.has(settingsAccount.id)
-		: false}
-	optionsError={settingsAccount
-		? (capabilityResolver.destinationOptionsErrors[settingsAccount.id] ?? '')
-		: ''}
-	scopeLabel={isThread ? m.compose_thread_post({ number: activePostIndex + 1 }) : ''}
-	formatValue={settingsAccount
-		? requestedOutputProfiles[settingsAccount.id] ||
-			capabilityResolver.resolvedCapabilities[settingsAccount.id]?.output_profile ||
-			''
-		: ''}
-	formatOptions={settingsAccount && accountUsesManualFormat(settingsAccount)
-		? destinationFormatOptions(settingsAccount)
-		: []}
-	formatRequired={settingsAccount
-		? (capabilityResolver.resolvedCapabilities[settingsAccount.id]?.format_selection_required ??
-			false)
-		: false}
-	onFormatChange={(value) => {
-		if (settingsAccount) selectDestinationFormat(settingsAccount, value);
-	}}
-	onChange={(key, value) => {
-		if (settingsAccount) updateAccountSetting(settingsAccount, key, value);
-	}}
-	onMediaChange={(mediaID, key, value) => {
-		if (settingsAccount) updateMediaAccountSetting(settingsAccount, mediaID, key, value);
-	}}
-	onOptionSearch={(setting, search) => {
-		if (settingsAccount && setting.options_source) {
-			void capabilityResolver.loadDestinationOptions(
-				settingsAccount,
-				true,
-				setting.options_source,
-				search
-			);
-		}
-	}}
-	onOptionLoadMore={(setting) => {
-		if (settingsAccount && setting.options_source) {
-			void capabilityResolver.loadDestinationOptions(
-				settingsAccount,
-				true,
-				setting.options_source,
-				'',
-				true
-			);
-		}
-	}}
-	onRetry={() => {
-		if (settingsAccount) void capabilityResolver.loadDestinationOptions(settingsAccount, true);
-	}}
-	onFileChange={uploadDestinationSettingFile}
-	onEditCover={editorHandoff.editDestinationCover}
-/>
+{#if settingsDialogOpen}
+	{#await import('./destination-settings-dialog.svelte') then { default: DestinationSettingsDialog }}
+		<DestinationSettingsDialog
+			bind:open={settingsDialogOpen}
+			textCardSavedPreview={settingsAccount ? savedCardPreviews[settingsAccount.id] : undefined}
+			textCardText={settingsAccount
+				? authoredPreviewForAccount(settingsAccount)
+						.segments.map((segment) => segment.text)
+						.join('\n\n')
+				: ''}
+			textCardAttachmentCount={settingsAccount
+				? authoredPreviewForAccount(settingsAccount).media.length
+				: 0}
+			account={settingsAccount}
+			settings={settingsDialogFields}
+			emptySettingsHint={settingsDialogEmptyHint}
+			values={settingsDialogValues}
+			mediaItems={settingsDialogMedia}
+			mediaValues={settingsDialogMediaValues}
+			optionGroups={settingsAccount
+				? (capabilityResolver.destinationOptionsByAccount[settingsAccount.id] ?? {})
+				: {}}
+			optionNextCursors={settingsAccount
+				? (capabilityResolver.destinationOptionCursorsByAccount[settingsAccount.id] ?? {})
+				: {}}
+			optionsLoading={settingsAccount
+				? capabilityResolver.destinationOptionsLoadingAccountIds.has(settingsAccount.id)
+				: false}
+			optionsError={settingsAccount
+				? (capabilityResolver.destinationOptionsErrors[settingsAccount.id] ?? '')
+				: ''}
+			scopeLabel={isThread ? m.compose_thread_post({ number: activePostIndex + 1 }) : ''}
+			formatValue={settingsAccount
+				? requestedOutputProfiles[settingsAccount.id] ||
+					capabilityResolver.resolvedCapabilities[settingsAccount.id]?.output_profile ||
+					''
+				: ''}
+			formatOptions={settingsAccount && accountUsesManualFormat(settingsAccount)
+				? destinationFormatOptions(settingsAccount)
+				: []}
+			formatRequired={settingsAccount
+				? (capabilityResolver.resolvedCapabilities[settingsAccount.id]?.format_selection_required ??
+					false)
+				: false}
+			onFormatChange={(value) => {
+				if (settingsAccount) selectDestinationFormat(settingsAccount, value);
+			}}
+			onChange={(key, value) => {
+				if (settingsAccount) updateAccountSetting(settingsAccount, key, value);
+			}}
+			onMediaChange={(mediaID, key, value) => {
+				if (settingsAccount) updateMediaAccountSetting(settingsAccount, mediaID, key, value);
+			}}
+			onOptionSearch={(setting, search) => {
+				if (settingsAccount && setting.options_source) {
+					void capabilityResolver.loadDestinationOptions(
+						settingsAccount,
+						true,
+						setting.options_source,
+						search
+					);
+				}
+			}}
+			onOptionLoadMore={(setting) => {
+				if (settingsAccount && setting.options_source) {
+					void capabilityResolver.loadDestinationOptions(
+						settingsAccount,
+						true,
+						setting.options_source,
+						'',
+						true
+					);
+				}
+			}}
+			onRetry={() => {
+				if (settingsAccount) void capabilityResolver.loadDestinationOptions(settingsAccount, true);
+			}}
+			onFileChange={uploadDestinationSettingFile}
+			onEditCover={editorHandoff.editDestinationCover}
+		/>
+	{/await}
+{/if}
 
 <WorkspaceSwitchDialog
 	state={workspaceSwitchState}

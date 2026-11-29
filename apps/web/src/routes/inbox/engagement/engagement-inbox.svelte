@@ -1520,10 +1520,16 @@
 				{/if}
 			</div>
 			{#if !isRead}
-				<span
-					class="absolute -start-0.5 -top-0.5 size-2.5 rounded-full border-2 border-card bg-primary"
-					aria-hidden="true"
-				></span>
+				<Tip label={m.inbox_read_filter_unread()}>
+					{#snippet trigger(tipProps)}
+						<span
+							{...tipProps}
+							tabindex="-1"
+							class="absolute -start-0.5 -top-0.5 size-2.5 rounded-full border-2 border-card bg-primary"
+							aria-hidden="true"
+						></span>
+					{/snippet}
+				</Tip>
 			{/if}
 		</div>
 		<div class="min-w-0 flex-1">
@@ -1537,13 +1543,18 @@
 					</span>
 				{/if}
 				<!-- Phones show the time under the text so the author's name keeps its room. -->
-				<time
-					datetime={time}
-					title={formatFullTimestamp(time)}
-					class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
-				>
-					{formatActivityTime(time, nowMs)}
-				</time>
+				<Tip label={formatFullTimestamp(time)}>
+					{#snippet trigger(tipProps)}
+						<time
+							{...tipProps}
+							tabindex="-1"
+							datetime={time}
+							class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
+						>
+							{formatActivityTime(time, nowMs)}
+						</time>
+					{/snippet}
+				</Tip>
 				{#if hasTimestamp(item.edited_at) && !isDeleted}
 					<span class="shrink-0 text-xs text-muted-foreground">{m.engagement_edited()}</span>
 				{/if}
@@ -1555,19 +1566,23 @@
 					]}
 				>
 					{#if item.can_reply && !isDeleted}
-						<Button
-							variant="ghost"
-							size="sm"
-							aria-keyshortcuts="r"
-							aria-label={m.engagement_reply()}
-							title={m.engagement_shortcut_hint({ action: m.engagement_reply(), key: 'R' })}
-							aria-expanded={replyItemId === item.id}
-							onclick={() => openReply(item)}
-						>
-							<ThemeIcon role="reply" class="size-4" /><span class="hidden sm:inline"
-								>{m.engagement_reply()}</span
-							>
-						</Button>
+						<Tip label={m.engagement_reply()} shortcut={formatShortcut('r')}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									variant="ghost"
+									size="sm"
+									aria-keyshortcuts="r"
+									aria-label={m.engagement_reply()}
+									aria-expanded={replyItemId === item.id}
+									onclick={() => openReply(item)}
+								>
+									<ThemeIcon role="reply" class="size-4" /><span class="hidden sm:inline"
+										>{m.engagement_reply()}</span
+									>
+								</Button>
+							{/snippet}
+						</Tip>
 					{/if}
 					{#if (item.can_like && !item.liked) || (item.can_unlike && item.liked)}
 						<Tip label={item.liked ? m.engagement_unlike() : m.engagement_like()}>
@@ -1710,23 +1725,32 @@
 				{/if}
 			{/if}
 
-			<time
-				datetime={time}
-				title={formatFullTimestamp(time)}
-				class="mt-1 block text-xs text-muted-foreground sm:hidden"
-				aria-hidden="true"
-			>
-				{formatActivityTime(time, nowMs)}
-			</time>
+			<Tip label={formatFullTimestamp(time)}>
+				{#snippet trigger(tipProps)}
+					<time
+						{...tipProps}
+						tabindex="-1"
+						datetime={time}
+						class="mt-1 block text-xs text-muted-foreground sm:hidden"
+						aria-hidden="true"
+					>
+						{formatActivityTime(time, nowMs)}
+					</time>
+				{/snippet}
+			</Tip>
 			{#if replied || sentReply}
 				<div class="mt-2 border-s-2 border-primary/40 ps-3" data-testid="engagement-reply-state">
 					<p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
 						<ThemeIcon role={replied ? 'check' : 'reply'} class="size-3.5" />
 						{#if replied}
 							<span>{m.engagement_replied()}</span>
-							<time datetime={item.replied_at} title={formatFullTimestamp(item.replied_at)}
-								>{formatActivityTime(item.replied_at, nowMs)}</time
-							>
+							<Tip label={formatFullTimestamp(item.replied_at)}>
+								{#snippet trigger(tipProps)}
+									<time {...tipProps} tabindex="-1" datetime={item.replied_at}
+										>{formatActivityTime(item.replied_at, nowMs)}</time
+									>
+								{/snippet}
+							</Tip>
 						{:else}
 							<span role="status">{m.engagement_reply_sending({ account: replyingAs(item) })}</span>
 						{/if}

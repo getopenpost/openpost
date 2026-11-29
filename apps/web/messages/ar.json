@@ -3770,7 +3770,6 @@
 	"engagement_replying_as": "الرد باسم {account}",
 	"engagement_reply_sending": "جارٍ الإرسال باسم {account}…",
 	"engagement_replied": "تم الرد",
-	"engagement_shortcut_hint": "{action} ({key})",
 	"engagement_hide": "إخفاء",
 	"engagement_delete": "حذف على {platform}",
 	"engagement_delete_confirm_description": "سيؤدي هذا إلى حذف العنصر نهائيًا على {platform}. لا يمكن التراجع عن ذلك.",

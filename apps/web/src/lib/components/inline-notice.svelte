@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import type { Snippet } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
@@ -73,14 +74,19 @@
 		<div class="flex shrink-0 flex-wrap items-center gap-2">{@render actions()}</div>
 	{/if}
 	{#if onDismiss}
-		<Button
-			variant="ghost"
-			size="icon-sm"
-			class="-my-1 -me-1 shrink-0 text-current hover:text-current"
-			onclick={onDismiss}
-			aria-label={dismissLabel}
-		>
-			<ThemeIcon role="close" class="size-4" />
-		</Button>
+		<Tip label={dismissLabel}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					variant="ghost"
+					size="icon-sm"
+					class="-my-1 -me-1 shrink-0 text-current hover:text-current"
+					onclick={onDismiss}
+					aria-label={dismissLabel}
+				>
+					<ThemeIcon role="close" class="size-4" />
+				</Button>
+			{/snippet}
+		</Tip>
 	{/if}
 </div>

@@ -3729,7 +3729,6 @@
 	"engagement_replying_as": "{account} として返信",
 	"engagement_reply_sending": "{account} として送信中…",
 	"engagement_replied": "返信済み",
-	"engagement_shortcut_hint": "{action}（{key}）",
 	"engagement_hide": "非表示",
 	"engagement_delete": "{platform}上で削除",
 	"engagement_delete_confirm_description": "{platform}上の項目を完全に削除します。この操作は取り消せません。",

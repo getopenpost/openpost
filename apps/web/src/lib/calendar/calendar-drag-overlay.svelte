@@ -50,7 +50,7 @@
 			{#if accounts.length > 0}
 				<span class="flex shrink-0 items-center -space-x-1">
 					{#each accounts.slice(0, 3) as account (account.id)}
-						<span title={account.label} class="flex shrink-0">
+						<span class="flex shrink-0">
 							<SocialAccountAvatar
 								name={account.label}
 								platform={account.platform}

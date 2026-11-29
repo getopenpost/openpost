@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { referenceTokens } from './reference-path';
 	import { onMount } from 'svelte';
 	import { EditorState, Compartment } from '@codemirror/state';
@@ -270,13 +271,18 @@
 					</Command.Root>
 				</Popover.Content>
 			</Popover.Root>
-			<Button
-				size="icon-sm"
-				variant="ghost"
-				aria-label={syntax ? m.workflows_show_tokens() : m.workflows_show_source()}
-				aria-pressed={syntax}
-				onclick={() => (syntax = !syntax)}><span class="font-mono text-xs">{'{}'}</span></Button
-			>
+			<Tip label={syntax ? m.workflows_show_tokens() : m.workflows_show_source()}>
+				{#snippet trigger(tipProps)}
+					<Button
+						{...tipProps}
+						size="icon-sm"
+						variant="ghost"
+						aria-label={syntax ? m.workflows_show_tokens() : m.workflows_show_source()}
+						aria-pressed={syntax}
+						onclick={() => (syntax = !syntax)}><span class="font-mono text-xs">{'{}'}</span></Button
+					>
+				{/snippet}
+			</Tip>
 		</div>{/if}
 </div>
 

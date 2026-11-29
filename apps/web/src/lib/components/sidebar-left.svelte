@@ -33,6 +33,7 @@
 	import type { Workspace } from '$lib/api/client';
 	import NotificationBell from './notification-bell.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { commandPalette } from '$lib/components/command-palette/palette-store.svelte';
 	import { formatShortcut, isApplePlatform } from '$lib/shortcuts';
 
@@ -179,6 +180,11 @@
 	}
 </script>
 
+{#snippet commandPaletteTooltip()}
+	<span>{m.command_palette_open()}</span>
+	<span class="text-background/70 tabular-nums">{commandPaletteShortcut}</span>
+{/snippet}
+
 {#snippet navigationList(items: ReturnType<typeof withPresentation>[], testId: string)}
 	<Sidebar.Group class="shrink-0 p-0">
 		<Sidebar.GroupContent>
@@ -213,45 +219,62 @@
 <Sidebar.Root collapsible="icon" class="pt-[env(safe-area-inset-top)]">
 	<Sidebar.Header class="gap-2 p-2" data-testid="app-sidebar">
 		<div class="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
-			<a
-				href={resolve('/publications')}
-				class="flex size-9 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none"
-				aria-label={m.app_branding_home({ name: appBranding.profile.display_name })}
-				data-testid="sidebar-home-brand"
-			>
-				<Logo width={24} height={24} showText={false} decorative />
-			</a>
+			<Tip label={m.app_branding_home({ name: appBranding.profile.display_name })} side="right">
+				{#snippet trigger(tipProps)}
+					<a
+						{...tipProps}
+						href={resolve('/publications')}
+						class="flex size-9 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none"
+						aria-label={m.app_branding_home({ name: appBranding.profile.display_name })}
+						data-testid="sidebar-home-brand"
+					>
+						<Logo width={24} height={24} showText={false} decorative />
+					</a>
+				{/snippet}
+			</Tip>
 			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<button
-							{...props}
-							type="button"
-							class="flex min-h-9 min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 text-start group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center hover:bg-navigation-hover focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none data-[state=open]:bg-navigation-hover"
-							aria-label={`${m.sidebar_switch_workspace()}: ${currentWorkspaceName}`}
-							title={m.sidebar_switch_workspace()}
-							data-testid="workspace-menu-trigger"
-						>
-							{#if sidebar.state === 'collapsed'}
-								<Avatar.Root class="size-7 rounded-md">
-									{#if currentWorkspaceAvatarURL}
-										<Avatar.Image src={currentWorkspaceAvatarURL} alt={currentWorkspaceName} />
-									{/if}
-									<Avatar.Fallback
-										class="rounded-md bg-sidebar-accent text-xs font-semibold text-sidebar-foreground"
-									>
-										{currentWorkspaceInitials}
-									</Avatar.Fallback>
-								</Avatar.Root>
-							{:else}
-								<span class="min-w-0 flex-1 truncate text-sm font-semibold"
-									>{currentWorkspaceName}</span
+				<Tip
+					label={sidebar.state === 'collapsed'
+						? currentWorkspaceName
+						: m.sidebar_switch_workspace()}
+					hint={sidebar.state === 'collapsed' ? m.sidebar_switch_workspace() : ''}
+					side={sidebar.state === 'collapsed' ? 'right' : 'bottom'}
+				>
+					{#snippet trigger(tipProps)}
+						<DropdownMenu.Trigger {...tipProps}>
+							{#snippet child({ props })}
+								<button
+									{...props}
+									type="button"
+									class="flex min-h-9 min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 text-start group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center hover:bg-navigation-hover focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none data-[state=open]:bg-navigation-hover"
+									aria-label={`${m.sidebar_switch_workspace()}: ${currentWorkspaceName}`}
+									data-testid="workspace-menu-trigger"
 								>
-								<ThemeIcon role="chevron-down" class="size-4 shrink-0 text-sidebar-foreground/60" />
-							{/if}
-						</button>
+									{#if sidebar.state === 'collapsed'}
+										<Avatar.Root class="size-7 rounded-md">
+											{#if currentWorkspaceAvatarURL}
+												<Avatar.Image src={currentWorkspaceAvatarURL} alt={currentWorkspaceName} />
+											{/if}
+											<Avatar.Fallback
+												class="rounded-md bg-sidebar-accent text-xs font-semibold text-sidebar-foreground"
+											>
+												{currentWorkspaceInitials}
+											</Avatar.Fallback>
+										</Avatar.Root>
+									{:else}
+										<span class="min-w-0 flex-1 truncate text-sm font-semibold"
+											>{currentWorkspaceName}</span
+										>
+										<ThemeIcon
+											role="chevron-down"
+											class="size-4 shrink-0 text-sidebar-foreground/60"
+										/>
+									{/if}
+								</button>
+							{/snippet}
+						</DropdownMenu.Trigger>
 					{/snippet}
-				</DropdownMenu.Trigger>
+				</Tip>
 				<DropdownMenu.Content class="w-64" side="bottom" align="start" sideOffset={6}>
 					<WorkspaceMenuItems
 						onCreate={openCreateWorkspace}
@@ -259,28 +282,36 @@
 					/>
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
-			<NotificationBell compact />
+			<NotificationBell compact tipSide={sidebar.state === 'collapsed' ? 'right' : 'bottom'} />
 		</div>
 
 		{#if workspaceCtx.currentWorkspace?.can_edit}
-			<Button
-				href={resolve('/')}
-				variant={editingPost ? 'outline' : 'focal'}
-				size="sm"
-				class="w-full gap-2 group-data-[collapsible=icon]:px-0"
-				aria-label={m.sidebar_new_post()}
-				data-testid="sidebar-new-post"
-				onclick={handleNewPostClick}
+			<Tip
+				label={sidebar.state === 'collapsed' && !sidebar.isMobile ? m.sidebar_new_post() : ''}
+				side="right"
 			>
-				<ThemeIcon role="compose" class="size-4" />
-				{#if sidebar.state !== 'collapsed'}<span>{m.sidebar_new_post()}</span>{/if}
-			</Button>
+				{#snippet trigger(tipProps)}
+					<Button
+						{...tipProps}
+						href={resolve('/')}
+						variant={editingPost ? 'outline' : 'focal'}
+						size="sm"
+						class="w-full gap-2 group-data-[collapsible=icon]:px-0"
+						aria-label={m.sidebar_new_post()}
+						data-testid="sidebar-new-post"
+						onclick={handleNewPostClick}
+					>
+						<ThemeIcon role="compose" class="size-4" />
+						{#if sidebar.state !== 'collapsed'}<span>{m.sidebar_new_post()}</span>{/if}
+					</Button>
+				{/snippet}
+			</Tip>
 		{/if}
 		<Sidebar.Menu>
 			<Sidebar.MenuItem>
 				<Sidebar.MenuButton
 					class="h-9 text-sm text-sidebar-foreground/70 [@media(pointer:coarse)]:h-11"
-					tooltipContent={`${m.command_palette_open()} (${commandPaletteShortcut})`}
+					tooltipContent={commandPaletteTooltip}
 					aria-keyshortcuts={isApplePlatform() ? 'Meta+K' : 'Control+K'}
 					data-testid="sidebar-command-palette"
 					onclick={openCommandPalette}

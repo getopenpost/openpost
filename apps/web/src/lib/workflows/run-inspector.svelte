@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { z } from 'zod';
 	import type { SocialAccount } from '$lib/api/client';
 	import { untrack } from 'svelte';
@@ -195,19 +196,24 @@
 						disabled={!canAdmin || busy}
 						onclick={() => act('cancel')}>{m.workflows_cancel_run()}</Button
 					>{/if}
-				{#if retryable && run.state === 'failed'}<Button
-						variant="outline"
-						disabled={busy}
-						title={m.workflows_retry_failed_help()}
-						onclick={() => act('failed_step')}
-						><ThemeIcon role="refresh" class="size-4" />{m.workflows_retry_failed()}</Button
-					>{/if}
-				{#if retryable}<Button
-						variant="ghost"
-						disabled={busy}
-						title={m.workflows_run_again_help()}
-						onclick={() => act('start')}>{m.workflows_run_again()}</Button
-					>{/if}
+				{#if retryable && run.state === 'failed'}<Tip label={m.workflows_retry_failed_help()}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...tipProps}
+								variant="outline"
+								disabled={busy}
+								onclick={() => act('failed_step')}
+								><ThemeIcon role="refresh" class="size-4" />{m.workflows_retry_failed()}</Button
+							>
+						{/snippet}
+					</Tip>{/if}
+				{#if retryable}<Tip label={m.workflows_run_again_help()}>
+						{#snippet trigger(tipProps)}
+							<Button {...tipProps} variant="ghost" disabled={busy} onclick={() => act('start')}
+								>{m.workflows_run_again()}</Button
+							>
+						{/snippet}
+					</Tip>{/if}
 			</div>
 		</div>
 		{#if run.mode === 'preview'}<InlineNotice

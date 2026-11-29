@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TruncatedText from '$lib/components/truncated-text.svelte';
 	import { formatRelativeTime } from '$lib/format-relative-time';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -349,7 +350,7 @@
 											{...props}
 											href={resolve(draft.href as '/')}
 											class={[
-												'group/draft [@media(pointer:coarse)]:pe-12hover:bg-sidebar-accent flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-1 text-start focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none',
+												'group/draft flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-1 text-start hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none [@media(pointer:coarse)]:pe-12',
 												activeDraft && 'bg-sidebar-accent/60'
 											]}
 											onpointerenter={() => prefetchDraftComposerData(draft.id, workspaceId)}
@@ -360,10 +361,11 @@
 											aria-current={activeDraft ? 'page' : undefined}
 										>
 											<span class="min-w-0 flex-1">
-												<span
-													class="block truncate text-xs leading-5 font-medium text-sidebar-foreground/88"
-													>{draft.title}</span
-												>
+												<TruncatedText
+													text={draft.title}
+													side="right"
+													class="text-xs leading-5 font-medium text-sidebar-foreground/88"
+												/>
 												<span
 													class="flex items-center gap-1 text-xs leading-4 text-sidebar-foreground/70"
 												>

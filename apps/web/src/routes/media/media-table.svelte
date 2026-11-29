@@ -4,8 +4,10 @@
 	size and date headers sort the list.
 -->
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import MediaThumbnail from '$lib/components/media-thumbnail.svelte';
+	import TruncatedText from '$lib/components/truncated-text.svelte';
 	import ObjectActionsMenu from '$lib/components/object-actions-menu.svelte';
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry
@@ -175,9 +177,7 @@
 								<td class="px-2">
 									<button
 										type="button"
-										class="block w-full truncate rounded-sm text-start font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-										dir="auto"
-										title={name}
+										class="block w-full min-w-0 rounded-sm text-start font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 										aria-label={selecting
 											? selected
 												? m.media_deselect_item({ name })
@@ -186,7 +186,7 @@
 										aria-pressed={selecting ? selected : undefined}
 										onclick={(event) => activate(media, event)}
 									>
-										{name}
+										<TruncatedText text={name} />
 									</button>
 								</td>
 								<td class="truncate px-2 text-muted-foreground">{typeLabel(media)}</td>
@@ -218,14 +218,19 @@
 								</td>
 								<td class="px-1 text-end">
 									{#if trash && canEdit}
-										<Button
-											variant="ghost"
-											size="icon-sm"
-											aria-label={m.media_restore_named({ name })}
-											onclick={() => onRestore(media)}
-										>
-											<ThemeIcon role="refresh" />
-										</Button>
+										<Tip label={m.media_trash_restore()}>
+											{#snippet trigger(tipProps)}
+												<Button
+													{...tipProps}
+													variant="ghost"
+													size="icon-sm"
+													aria-label={m.media_restore_named({ name })}
+													onclick={() => onRestore(media)}
+												>
+													<ThemeIcon role="refresh" />
+												</Button>
+											{/snippet}
+										</Tip>
 									{:else if !selecting && entries.length > 0}
 										<ObjectActionsMenu
 											label={m.media_actions_for({ name })}

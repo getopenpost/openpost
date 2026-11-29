@@ -1,4 +1,5 @@
 <script lang="ts">
+	import TruncatedText from '$lib/components/truncated-text.svelte';
 	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
 	import { cn, getPlatformKey, getPlatformName } from '$lib/utils';
 
@@ -36,7 +37,7 @@
 	<SocialAccountAvatar {name} {platform} {avatarUrl} {handle} {size} />
 	{#if size === 'sm'}
 		<span class="flex min-w-0 items-baseline gap-1.5">
-			<span class="truncate font-medium">{name}</span>
+			<TruncatedText text={name} class="font-medium" />
 			{#if showPlatform || needsTextAttribution}
 				<span
 					data-slot="social-account-platform"
@@ -49,7 +50,7 @@
 		</span>
 	{:else}
 		<span class="min-w-0">
-			<span class="block truncate text-sm font-medium">{name}</span>
+			<TruncatedText text={name} class="text-sm font-medium" />
 			<span
 				data-slot="social-account-platform"
 				class="block truncate text-xs text-muted-foreground"

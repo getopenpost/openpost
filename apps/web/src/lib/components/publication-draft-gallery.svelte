@@ -1,4 +1,6 @@
 <script lang="ts">
+	import TruncatedText from '$lib/components/truncated-text.svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { publicationMasonry } from '$lib/publication-masonry';
 	import type { components } from '$lib/api/types';
 	import type { SocialAccount } from '$lib/api/client';
@@ -124,40 +126,43 @@
 						{@const account = accounts.find(
 							(account) => account.id === destination.social_account_id
 						)}
-						<span
-							class="inline-flex min-w-0 items-center gap-1"
-							title={account
-								? formatSocialAccountName(account.account_username, account.platform, account.alias)
-								: destination.platform}
-						>
+						<span class="inline-flex min-w-0 items-center gap-1">
 							{#if destination.platform === 'youtube'}
 								<span class="shrink-0">YouTube</span>
 							{:else}
 								<PlatformIcon platform={destination.platform} class="size-3.5 shrink-0" />
 							{/if}
-							{#if account}<span class="max-w-24 truncate"
-									>{formatSocialAccountName(
+							{#if account}<TruncatedText
+									class="max-w-24"
+									text={formatSocialAccountName(
 										account.account_username,
 										account.platform,
 										account.alias
-									)}</span
-								>{/if}
+									)}
+								/>{/if}
 						</span>
 					{/each}
 					{#if destinations.length > 2}<span>+{destinations.length - 2}</span>{/if}
 				</div>
-				<time
-					datetime={publication.updated_at || publication.created_at}
-					class="shrink-0"
-					title={new Date(publication.updated_at || publication.created_at).toLocaleString(
+				<Tip
+					label={new Date(publication.updated_at || publication.created_at).toLocaleString(
 						getLocaleTag()
 					)}
 				>
-					{new Date(publication.updated_at || publication.created_at).toLocaleDateString(
-						getLocaleTag(),
-						{ month: 'short', day: 'numeric' }
-					)}
-				</time>
+					{#snippet trigger(tipProps)}
+						<time
+							{...tipProps}
+							tabindex="-1"
+							datetime={publication.updated_at || publication.created_at}
+							class="shrink-0"
+						>
+							{new Date(publication.updated_at || publication.created_at).toLocaleDateString(
+								getLocaleTag(),
+								{ month: 'short', day: 'numeric' }
+							)}
+						</time>
+					{/snippet}
+				</Tip>
 			</div>
 		</article>
 	{/each}

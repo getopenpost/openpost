@@ -413,18 +413,29 @@
 														{presentation.title}
 													</h3>
 												{/if}
-												<time
-													datetime={notification.created_at}
-													class="shrink-0 pt-0.5 text-xs text-muted-foreground"
-													title={fullTime}
-												>
-													{formatActivityTime(notification.created_at, nowMs)}
-												</time>
+												<Tip label={fullTime}>
+													{#snippet trigger(tipProps)}
+														<time
+															{...tipProps}
+															tabindex="-1"
+															datetime={notification.created_at}
+															class="shrink-0 pt-0.5 text-xs text-muted-foreground"
+														>
+															{formatActivityTime(notification.created_at, nowMs)}
+														</time>
+													{/snippet}
+												</Tip>
 												{#if unread}
-													<span
-														class="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
-														aria-hidden="true"
-													></span>
+													<Tip label={m.notifications_status_unread()}>
+														{#snippet trigger(tipProps)}
+															<span
+																{...tipProps}
+																tabindex="-1"
+																class="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
+																aria-hidden="true"
+															></span>
+														{/snippet}
+													</Tip>
 												{/if}
 											</div>
 											{#if presentation.body}

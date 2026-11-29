@@ -468,19 +468,36 @@
 				</Tip>
 			</div>
 			<div class="no-scrollbar flex gap-1 overflow-x-auto">
-				<Button
-					variant="ghost"
-					size="sm"
-					class="shrink-0"
-					disabled={selectedItems.length === 0 || selectedItems.length > MEDIA_POST_LIMIT}
-					title={selectedItems.length > MEDIA_POST_LIMIT
-						? m.media_use_in_post_limit({ count: MEDIA_POST_LIMIT })
-						: undefined}
-					onclick={() => mediaActions.useInPost(selectedItems.map((item) => item.id))}
+				<Tip
+					label={selectedItems.length === 0
+						? m.tip_select_media_first()
+						: selectedItems.length > MEDIA_POST_LIMIT
+							? m.media_use_in_post_limit({ count: MEDIA_POST_LIMIT })
+							: ''}
 				>
-					<ThemeIcon role="compose" />
-					{m.media_use_in_post()}
-				</Button>
+					{#snippet trigger(tipProps)}
+						<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<span
+							{...tipProps}
+							tabindex={selectedItems.length === 0 || selectedItems.length > MEDIA_POST_LIMIT
+								? 0
+								: undefined}
+							class="inline-flex"
+						>
+							<Button
+								variant="ghost"
+								size="sm"
+								class="shrink-0"
+								disabled={selectedItems.length === 0 || selectedItems.length > MEDIA_POST_LIMIT}
+								onclick={() => mediaActions.useInPost(selectedItems.map((item) => item.id))}
+							>
+								<ThemeIcon role="compose" />
+								{m.media_use_in_post()}
+							</Button>
+						</span>
+					{/snippet}
+				</Tip>
 				{#if selectedItems.length > 0}
 					<MediaTagPicker
 						tags={library.tags}

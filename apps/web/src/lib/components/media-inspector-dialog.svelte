@@ -4,6 +4,7 @@
 	keys) step through the visible library without closing.
 -->
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mediaUsageQueryOptions } from '@openpost/query-catalog';
@@ -164,24 +165,34 @@
 						<span class="me-1 text-xs text-muted-foreground tabular-nums">
 							{m.media_position({ index: position.index, total: position.total })}
 						</span>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label={m.media_previous_item()}
-							disabled={!onPrevious}
-							onclick={() => onPrevious?.()}
-						>
-							<ThemeIcon role="chevron-left" />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label={m.media_next_item()}
-							disabled={!onNext}
-							onclick={() => onNext?.()}
-						>
-							<ThemeIcon role="chevron-right" />
-						</Button>
+						<Tip label={m.media_previous_item()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									variant="ghost"
+									size="icon-sm"
+									aria-label={m.media_previous_item()}
+									disabled={!onPrevious}
+									onclick={() => onPrevious?.()}
+								>
+									<ThemeIcon role="chevron-left" />
+								</Button>
+							{/snippet}
+						</Tip>
+						<Tip label={m.media_next_item()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									variant="ghost"
+									size="icon-sm"
+									aria-label={m.media_next_item()}
+									disabled={!onNext}
+									onclick={() => onNext?.()}
+								>
+									<ThemeIcon role="chevron-right" />
+								</Button>
+							{/snippet}
+						</Tip>
 					</div>
 				{/if}
 			</div>
@@ -244,16 +255,27 @@
 							<ThemeIcon role="edit" />
 							{m.common_rename()}
 						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={!canDeleteMedia(media)}
-							title={canDeleteMedia(media) ? undefined : m.media_replace_blocked()}
-							onclick={() => replaceInput?.click()}
-						>
-							<ThemeIcon role="swap" />
-							{m.media_replace_file()}
-						</Button>
+						<Tip label={canDeleteMedia(media) ? '' : m.media_replace_blocked()}>
+							{#snippet trigger(tipProps)}
+								<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+								<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+								<span
+									{...tipProps}
+									tabindex={!canDeleteMedia(media) ? 0 : undefined}
+									class="inline-flex"
+								>
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={!canDeleteMedia(media)}
+										onclick={() => replaceInput?.click()}
+									>
+										<ThemeIcon role="swap" />
+										{m.media_replace_file()}
+									</Button>
+								</span>
+							{/snippet}
+						</Tip>
 						<Input
 							bind:ref={replaceInput}
 							type="file"

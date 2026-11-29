@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { toUserMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
@@ -338,7 +339,16 @@
 						>
 							<span class="truncate">{promptLabel(prompt)}</span>
 							{#if prompt.overridden}
-								<span class="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
+								<Tip label={m.settings_ai_prompts_customized()}>
+									{#snippet trigger(tipProps)}
+										<span
+											{...tipProps}
+											tabindex="-1"
+											class="size-1.5 shrink-0 rounded-full bg-primary"
+											aria-hidden="true"
+										></span>
+									{/snippet}
+								</Tip>
 								<span class="sr-only">{m.settings_ai_prompts_customized()}</span>
 							{/if}
 						</button>

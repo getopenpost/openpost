@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { m } from '$lib/paraglide/messages';
@@ -68,16 +69,21 @@
 					/>
 				</div>
 				{#if options.length > minimum}
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon"
-						class="size-11 shrink-0 text-muted-foreground hover:text-destructive"
-						aria-label={m.compose_poll_remove_option({ number: index + 1 })}
-						onclick={() => removeOption(index)}
-					>
-						<ThemeIcon role="remove" class="size-4" />
-					</Button>
+					<Tip label={m.compose_poll_remove_option({ number: index + 1 })}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...tipProps}
+								type="button"
+								variant="ghost"
+								size="icon"
+								class="size-11 shrink-0 text-muted-foreground hover:text-destructive"
+								aria-label={m.compose_poll_remove_option({ number: index + 1 })}
+								onclick={() => removeOption(index)}
+							>
+								<ThemeIcon role="remove" class="size-4" />
+							</Button>
+						{/snippet}
+					</Tip>
 				{/if}
 			</div>
 		{/each}

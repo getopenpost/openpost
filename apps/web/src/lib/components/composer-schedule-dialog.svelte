@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { CalendarDate, type DateValue } from '@internationalized/date';
 	import { Button } from '$lib/components/ui/button';
 	import { Calendar, Day } from '$lib/components/ui/calendar';
@@ -327,16 +328,20 @@
 						>
 							{#snippet day({ day })}
 								{@const count = postsPerDay.get(day.toString()) ?? 0}
-								<Day
-									class="relative focus-visible:ring-2 focus-visible:outline-none"
-									title={count ? m.calendar_day_posts_summary({ count }) : undefined}
-								>
-									{day.day}
-									{#if count > 0}<span
-											aria-hidden="true"
-											class="absolute bottom-1 size-1 rounded-full bg-current"
-										></span>{/if}
-								</Day>
+								<Tip label={count ? m.calendar_day_posts_summary({ count }) : ''}>
+									{#snippet trigger(tipProps)}
+										<Day
+											{...tipProps}
+											class="relative focus-visible:ring-2 focus-visible:outline-none"
+										>
+											{day.day}
+											{#if count > 0}<span
+													aria-hidden="true"
+													class="absolute bottom-1 size-1 rounded-full bg-current"
+												></span>{/if}
+										</Day>
+									{/snippet}
+								</Tip>
 							{/snippet}
 						</Calendar>
 					</div>
@@ -403,14 +408,18 @@
 									class="tabular-nums"
 								/>
 								{#if selectedDate || selectedTime}
-									<Button
-										type="button"
-										variant="ghost"
-										size="icon"
-										aria-label={m.compose_clear_schedule()}
-										title={m.compose_clear_schedule()}
-										onclick={clearSchedule}><ThemeIcon role="close" class="size-4" /></Button
-									>
+									<Tip label={m.compose_clear_schedule()}>
+										{#snippet trigger(tipProps)}
+											<Button
+												{...tipProps}
+												type="button"
+												variant="ghost"
+												size="icon"
+												aria-label={m.compose_clear_schedule()}
+												onclick={clearSchedule}><ThemeIcon role="close" class="size-4" /></Button
+											>
+										{/snippet}
+									</Tip>
 								{/if}
 							</div>
 						</div>

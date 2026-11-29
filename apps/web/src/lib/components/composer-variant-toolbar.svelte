@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
+	import { mergeProps } from 'bits-ui';
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { ThemeIcon } from '$lib/themes/icons';
@@ -49,51 +51,67 @@
 </script>
 
 <div class="flex shrink-0 items-center gap-1" data-testid="composer-variant-toolbar">
-	<Button
-		type="button"
-		variant="ghost"
-		size="sm"
-		class="h-11 min-w-11 gap-1.5 px-2.5 aria-pressed:bg-action-quiet-hover md:h-9 md:min-w-9"
-		aria-label={m.compose_shared_content()}
-		aria-pressed={contentSynced}
-		aria-describedby={syncDescriptionId}
-		title={contentSynced
-			? `${m.compose_all_synced()}. ${m.compose_unsync()}`
-			: m.compose_sync_back()}
-		disabled={uploadsPending}
-		onclick={onToggleSync}
+	<Tip
+		label={contentSynced ? m.compose_unsync() : m.compose_sync_back()}
+		hint={uploadsPending ? m.tip_wait_for_uploads() : contentSynced ? m.compose_all_synced() : ''}
 	>
-		<ThemeIcon role={contentSynced ? 'link' : 'unlink'} class="size-4" />
-		<span class="hidden md:inline" aria-hidden="true">{m.compose_shared_content()}</span>
-	</Button>
+		{#snippet trigger(tipProps)}
+			<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<span {...tipProps} tabindex={uploadsPending ? 0 : undefined} class="inline-flex">
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					class="h-11 min-w-11 gap-1.5 px-2.5 aria-pressed:bg-action-quiet-hover md:h-9 md:min-w-9"
+					aria-label={m.compose_shared_content()}
+					aria-pressed={contentSynced}
+					aria-describedby={syncDescriptionId}
+					disabled={uploadsPending}
+					onclick={onToggleSync}
+				>
+					<ThemeIcon role={contentSynced ? 'link' : 'unlink'} class="size-4" />
+					<span class="hidden md:inline" aria-hidden="true">{m.compose_shared_content()}</span>
+				</Button>
+			</span>
+		{/snippet}
+	</Tip>
 	<span id={syncDescriptionId} class="sr-only">
 		{contentSynced ? m.compose_unsync() : m.compose_sync_back()}
 	</span>
-	<Button
-		type="button"
-		variant="ghost"
-		size="sm"
-		class="size-11 shrink-0 p-0 md:size-9"
-		aria-label={m.compose_full_preview()}
-		title={m.compose_full_preview()}
-		onclick={() => onPreview()}
-	>
-		<ThemeIcon role="eye" class="size-4" />
-	</Button>
+	<Tip label={m.compose_full_preview()}>
+		{#snippet trigger(tipProps)}
+			<Button
+				{...tipProps}
+				type="button"
+				variant="ghost"
+				size="sm"
+				class="size-11 shrink-0 p-0 md:size-9"
+				aria-label={m.compose_full_preview()}
+				onclick={() => onPreview()}
+			>
+				<ThemeIcon role="eye" class="size-4" />
+			</Button>
+		{/snippet}
+	</Tip>
 	{#if hasExtraActions}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Button
-						{...props}
-						type="button"
-						variant="ghost"
-						size="icon"
-						class="size-11 md:size-9"
-						aria-label={m.compose_variant_options()}
-					>
-						<ThemeIcon role="more-horizontal" class="size-4" />
-					</Button>
+					<Tip label={m.compose_variant_options()}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...mergeProps(tipProps, props)}
+								type="button"
+								variant="ghost"
+								size="icon"
+								class="size-11 md:size-9"
+								aria-label={m.compose_variant_options()}
+							>
+								<ThemeIcon role="more-horizontal" class="size-4" />
+							</Button>
+						{/snippet}
+					</Tip>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content class="w-56" align="end">
@@ -142,16 +160,20 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	{:else}
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon"
-			class="size-11 md:size-9"
-			aria-label={m.compose_platform_settings()}
-			title={m.compose_platform_settings()}
-			onclick={onSettings}
-		>
-			<ThemeIcon role="settings" class="size-4" />
-		</Button>
+		<Tip label={m.compose_platform_settings()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					type="button"
+					variant="ghost"
+					size="icon"
+					class="size-11 md:size-9"
+					aria-label={m.compose_platform_settings()}
+					onclick={onSettings}
+				>
+					<ThemeIcon role="settings" class="size-4" />
+				</Button>
+			{/snippet}
+		</Tip>
 	{/if}
 </div>

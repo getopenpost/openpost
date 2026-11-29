@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { readQueryErrorMessage } from '$lib/query/error-message';
 	import { Button } from '$lib/components/ui/button';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
@@ -173,9 +174,13 @@
 						<dt class="text-sm text-muted-foreground">
 							{m.settings_instance_running_build()}
 						</dt>
-						<dd class="mt-1 truncate font-mono text-sm" title={status.running_build}>
-							{shortBuild(status.running_build)}
-						</dd>
+						<Tip label={status.running_build}>
+							{#snippet trigger(tipProps)}
+								<dd {...tipProps} tabindex="-1" class="mt-1 truncate font-mono text-sm">
+									{shortBuild(status.running_build)}
+								</dd>
+							{/snippet}
+						</Tip>
 					</div>
 					{#if status.latest_version}
 						<div class="min-w-0">

@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Handle, Position, type Node, type NodeProps } from '@xyflow/svelte';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import NodeIcon from './node-icon.svelte';
@@ -83,13 +84,25 @@
 				{#if info.issues}<ProtectedIcon
 						icon="warning"
 						class="size-4 shrink-0 text-destructive"
-					/>{:else if info.state === 'succeeded'}<ThemeIcon
-						role="check"
-						class="size-4 shrink-0 text-success-foreground"
-					/>{:else if info.state === 'failed'}<ProtectedIcon
-						icon="warning"
-						class="size-4 shrink-0 text-destructive"
-					/>{/if}
+					/>{:else if info.state === 'succeeded' || info.state === 'failed'}<Tip
+						label={info.state === 'succeeded' ? m.workflows_succeeded() : m.workflows_failed()}
+					>
+						{#snippet trigger(tipProps)}
+							<span {...tipProps} tabindex="-1" class="inline-flex shrink-0"
+								>{#if info.state === 'succeeded'}<ThemeIcon
+										role="check"
+										class="size-4 text-success-foreground"
+									/>{:else}<ProtectedIcon
+										icon="warning"
+										class="size-4 text-destructive"
+									/>{/if}<span class="sr-only"
+									>{info.state === 'succeeded'
+										? m.workflows_succeeded()
+										: m.workflows_failed()}</span
+								></span
+							>
+						{/snippet}
+					</Tip>{/if}
 			</button>
 		</ContextMenu.Trigger>
 		<ContextMenu.Content class="[@media(pointer:coarse)]:[&_[role=menuitem]]:min-h-11">
@@ -140,15 +153,26 @@
 			style={`top:${port === 'then' ? 25 : 75}%;transform:translateY(-50%)`}
 			>{port === 'then' ? m.workflows_yes() : m.workflows_no()}</span
 		>{/if}
-	{#if info.onadd}<button
-			type="button"
-			class="nodrag nopan absolute -end-11 flex size-6 items-center justify-center rounded-md border bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:size-11"
-			style={`top:${port === 'then' ? 25 : port === 'else' ? 75 : 50}%;transform:translateY(-50%)`}
-			aria-label={port === 'then'
+	{#if info.onadd}<Tip
+			label={port === 'then'
 				? m.workflows_add_yes()
 				: port === 'else'
 					? m.workflows_add_no()
 					: m.workflows_add_after()}
-			onclick={() => info.onadd?.(port)}><ThemeIcon role="add" class="size-4" /></button
-		>{/if}
+		>
+			{#snippet trigger(tipProps)}
+				<button
+					{...tipProps}
+					type="button"
+					class="nodrag nopan absolute -end-11 flex size-6 items-center justify-center rounded-md border bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:size-11"
+					style={`top:${port === 'then' ? 25 : port === 'else' ? 75 : 50}%;transform:translateY(-50%)`}
+					aria-label={port === 'then'
+						? m.workflows_add_yes()
+						: port === 'else'
+							? m.workflows_add_no()
+							: m.workflows_add_after()}
+					onclick={() => info.onadd?.(port)}><ThemeIcon role="add" class="size-4" /></button
+				>
+			{/snippet}
+		</Tip>{/if}
 {/snippet}

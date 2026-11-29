@@ -3729,7 +3729,6 @@
 	"engagement_replying_as": "{account} olarak yanıtlanıyor",
 	"engagement_reply_sending": "{account} olarak gönderiliyor…",
 	"engagement_replied": "Yanıtlandı",
-	"engagement_shortcut_hint": "{action} ({key})",
 	"engagement_hide": "Gizle",
 	"engagement_delete": "{platform} üzerinde sil",
 	"engagement_delete_confirm_description": "Bu işlem öğeyi {platform} üzerinde kalıcı olarak siler. Geri alınamaz.",

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { onDestroy } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { queryClient } from '$lib/query/client';
@@ -226,9 +227,13 @@
 			<section class="space-y-3 rounded-lg border bg-muted/20 p-4">
 				<h3 class="font-medium">{m.settings_backup_export_title()}</h3>
 				<p class="text-sm text-muted-foreground">{m.settings_backup_key_note()}</p>
-				<Button href={BACKUP_EXPORT_URL} download disabled={busy}>
-					{m.settings_backup_export_button()}
-				</Button>
+				<Tip label={m.tip_backup_export_contents()}>
+					{#snippet trigger(tipProps)}
+						<Button {...tipProps} href={BACKUP_EXPORT_URL} download disabled={busy}>
+							{m.settings_backup_export_button()}
+						</Button>
+					{/snippet}
+				</Tip>
 			</section>
 
 			<section class="space-y-3 rounded-lg border bg-muted/20 p-4">
@@ -271,9 +276,13 @@
 						</Button>
 					</div>
 				{:else}
-					<Button variant="outline" disabled={busy} onclick={chooseFile}>
-						{m.settings_backup_choose_file()}
-					</Button>
+					<Tip label={m.tip_backup_restore_check()}>
+						{#snippet trigger(tipProps)}
+							<Button {...tipProps} variant="outline" disabled={busy} onclick={chooseFile}>
+								{m.settings_backup_choose_file()}
+							</Button>
+						{/snippet}
+					</Tip>
 				{/if}
 			</section>
 		</div>

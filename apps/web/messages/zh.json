@@ -3729,7 +3729,6 @@
 	"engagement_replying_as": "以 {account} 身份回复",
 	"engagement_reply_sending": "正在以 {account} 身份发送…",
 	"engagement_replied": "已回复",
-	"engagement_shortcut_hint": "{action}（{key}）",
 	"engagement_hide": "隐藏",
 	"engagement_delete": "在 {platform} 上删除",
 	"engagement_delete_confirm_description": "这会将该内容在 {platform} 上永久删除，且无法撤销。",

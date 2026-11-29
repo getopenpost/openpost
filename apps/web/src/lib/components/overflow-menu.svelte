@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
+	import { mergeProps } from 'bits-ui';
+	import { m } from '$lib/paraglide/messages';
 	import type { Snippet } from 'svelte';
 	import { tick } from 'svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -55,9 +58,20 @@
 <DropdownMenu.Root {open} onOpenChange={handleOpenChange}>
 	<DropdownMenu.Trigger bind:ref={trigger}>
 		{#snippet child({ props })}
-			<Button {...props} type="button" variant="ghost" size="icon" aria-label={label} {disabled}>
-				<ThemeIcon role="more-horizontal" class="size-4" />
-			</Button>
+			<Tip label={m.common_more_actions()}>
+				{#snippet trigger(tipProps)}
+					<Button
+						{...mergeProps(tipProps, props)}
+						type="button"
+						variant="ghost"
+						size="icon"
+						aria-label={label}
+						{disabled}
+					>
+						<ThemeIcon role="more-horizontal" class="size-4" />
+					</Button>
+				{/snippet}
+			</Tip>
 		{/snippet}
 	</DropdownMenu.Trigger>
 	<DropdownMenu.Content {align} class={contentClass}>

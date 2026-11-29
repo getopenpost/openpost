@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/pgnotify"
 	"github.com/uptrace/bun"
 )
 
@@ -17,9 +19,9 @@ const (
 	requestLifetime = 24 * time.Hour
 	leaseLifetime   = 30 * time.Second
 	maxResultBytes  = 2 * 1024 * 1024
-	// dbFallbackInterval bounds how long a waiter trusts in-process signals
-	// before re-reading the database (other server instances never signal this one).
-	dbFallbackInterval = time.Second
+	// safetyRecheck bounds how long a waiter trusts notifications alone. It also
+	// re-offers a leased request whose lease lapsed, which no write announces.
+	safetyRecheck = 5 * time.Second
 	// disconnectedSessionLifetime is how long a session survives after its
 	// long-poll client disappears; a reconnecting poll restores the full lifetime.
 	disconnectedSessionLifetime = 5 * time.Second
@@ -189,10 +191,10 @@ func (r *Relay) reuseTabSession(ctx context.Context, workspaceID, userID string,
 		return nil, fmt.Errorf("reuse editor session: %w", err)
 	}
 	for _, id := range interrupted {
-		requestSignals.signal(id)
+		r.signal(ctx, "r:"+id)
 	}
 	// Wake a poll still waiting under the previous epoch so it fails fast.
-	sessionSignals.signal(session.ID)
+	r.signal(ctx, "s:"+session.ID)
 	return session, nil
 }
 
@@ -259,9 +261,9 @@ func (r *Relay) Close(ctx context.Context, sessionID, userID, epoch string) erro
 	}
 	defer func() {
 		for _, id := range pending {
-			requestSignals.signal(id)
+			r.signal(ctx, "r:"+id)
 		}
-		sessionSignals.signal(sessionID)
+		r.signal(ctx, "s:"+sessionID)
 	}()
 	_, err = r.db.NewUpdate().Model((*Request)(nil)).
 		Set("status = 'failed'").Set("error_json = ?", `{"code":"editor_disconnected"}`).Set("updated_at = ?", now).
@@ -337,7 +339,7 @@ func (r *Relay) Enqueue(ctx context.Context, session *Session, callerID, request
 		}
 		return nil, fmt.Errorf("enqueue editor request: %w", err)
 	}
-	sessionSignals.signal(session.ID)
+	r.signal(ctx, "s:"+session.ID)
 	return request, nil
 }
 
@@ -351,35 +353,26 @@ func (r *Relay) LeaseNext(ctx context.Context, sessionID, userID, epoch string, 
 	if wait == 0 {
 		return r.leaseOnce(ctx, sessionID, userID, epoch)
 	}
-	deadline := time.NewTimer(wait)
-	defer deadline.Stop()
+	deadline := time.Now().Add(wait)
+	// Subscribe before reading so an enqueue between the read and the wait wakes us.
+	sub := r.subscribe("s:" + sessionID)
+	defer sub.Close()
 	for {
-		signal, release := sessionSignals.subscribe(sessionID)
 		request, err := r.leaseOnce(ctx, sessionID, userID, epoch)
 		if err != nil || request != nil {
-			release()
 			if err != nil && ctx.Err() != nil {
 				r.shortenDisconnected(ctx, sessionID, userID, epoch)
 			}
 			return request, err
 		}
-		fallback := time.NewTimer(dbFallbackInterval)
-		select {
-		case <-ctx.Done():
-			fallback.Stop()
-			release()
-			r.shortenDisconnected(ctx, sessionID, userID, epoch)
-			return nil, ctx.Err()
-		case <-deadline.C:
-			fallback.Stop()
-			release()
-			// One last attempt also refreshes the session before returning.
-			return r.leaseOnce(ctx, sessionID, userID, epoch)
-		case <-signal:
-		case <-fallback.C:
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return nil, nil
 		}
-		fallback.Stop()
-		release()
+		if err := pgnotify.Wait(ctx, sub, min(remaining, safetyRecheck)); err != nil {
+			r.shortenDisconnected(ctx, sessionID, userID, epoch)
+			return nil, err
+		}
 	}
 }
 
@@ -442,7 +435,7 @@ func (r *Relay) Respond(ctx context.Context, sessionID, userID, epoch, requestID
 			return err
 		}
 	}
-	requestSignals.signal(requestID)
+	r.signal(ctx, "r:"+requestID)
 	return nil
 }
 
@@ -475,7 +468,7 @@ func (r *Relay) GetRequest(ctx context.Context, requestID, workspaceID, callerID
 			if err != nil {
 				return nil, err
 			}
-			requestSignals.signal(request.ID)
+			r.signal(ctx, "r:"+request.ID)
 			return r.GetRequest(ctx, requestID, workspaceID, callerID)
 		}
 	}
@@ -501,37 +494,42 @@ func (r *Relay) Cancel(ctx context.Context, requestID, workspaceID, callerID str
 	if err != nil {
 		return nil, err
 	}
-	requestSignals.signal(requestID)
-	sessionSignals.signal(request.SessionID)
+	r.signal(ctx, "r:"+requestID)
+	r.signal(ctx, "s:"+request.SessionID)
 	return r.GetRequest(ctx, requestID, workspaceID, callerID)
 }
 
 // Wait blocks until the request reaches a final status or timeout elapses. It
-// wakes on in-process signals and re-reads the database at least once a second.
+// wakes on the request's notification and re-reads at least every safetyRecheck.
 func (r *Relay) Wait(ctx context.Context, requestID, workspaceID, callerID string, timeout time.Duration) (*Request, error) {
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
+	deadline := time.Now().Add(timeout)
+	sub := r.subscribe("r:" + requestID)
+	defer sub.Close()
 	for {
-		signal, release := requestSignals.subscribe(requestID)
 		request, err := r.GetRequest(ctx, requestID, workspaceID, callerID)
 		if err != nil || request.Status == "completed" || request.Status == "failed" || request.Status == "cancelled" || request.Status == "indeterminate" {
-			release()
 			return request, err
 		}
-		fallback := time.NewTimer(dbFallbackInterval)
-		select {
-		case <-ctx.Done():
-			fallback.Stop()
-			release()
-			return nil, ctx.Err()
-		case <-deadline.C:
-			fallback.Stop()
-			release()
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
 			return request, nil
-		case <-signal:
-		case <-fallback.C:
 		}
-		fallback.Stop()
-		release()
+		if err := pgnotify.Wait(ctx, sub, min(remaining, safetyRecheck)); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// subscribe waits for relay notifications for key ("s:<session>" or "r:<request>").
+func (r *Relay) subscribe(key string) *pgnotify.Subscription {
+	return pgnotify.Of(r.db).Subscribe(pgnotify.ChannelEditorAgent, func(payload string) bool { return payload == key })
+}
+
+// signal wakes waiters of key in every process. The state change it announces
+// is already committed, so a failed notification only delays waiters until
+// their safety re-check.
+func (r *Relay) signal(ctx context.Context, key string) {
+	if err := pgnotify.Notify(context.WithoutCancel(ctx), r.db, pgnotify.ChannelEditorAgent, key); err != nil {
+		log.Printf("notify editor agent waiters: %v", err)
 	}
 }

@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
+	"github.com/openpost/backend/internal/testdb"
 )
 
 func registerVideo(t *testing.T, relay *Relay, in RegisterInput) *Session {
@@ -22,9 +25,17 @@ func registerVideo(t *testing.T, relay *Relay, in RegisterInput) *Session {
 	return session
 }
 
-func TestRelayLongPollWakesWhenRequestIsEnqueued(t *testing.T) {
+// The editor's long-poll and the agent's enqueue run in different server
+// processes, each with its own pool.
+func TestRelayLongPollWakesWhenAnotherProcessEnqueues(t *testing.T) {
 	ctx := context.Background()
-	relay := NewRelay(relayTestDB(t))
+	url := testdb.NewURL(t)
+	editorDB := testdb.Open(t, url)
+	pgnotifytest.Attach(t, editorDB, url)
+	agentDB := testdb.Open(t, url)
+	seedRelayFixtures(t, agentDB)
+	relay := NewRelay(editorDB)
+	agentRelay := NewRelay(agentDB)
 	session := registerVideo(t, relay, RegisterInput{})
 	type leased struct {
 		request *Request
@@ -38,7 +49,7 @@ func TestRelayLongPollWakesWhenRequestIsEnqueued(t *testing.T) {
 	}()
 	time.Sleep(50 * time.Millisecond)
 	enqueuedAt := time.Now()
-	request, err := relay.Enqueue(ctx, session, "caller", "key", "video_edit", json.RawMessage(`{}`))
+	request, err := agentRelay.Enqueue(ctx, session, "caller", "key", "video_edit", json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,11 +63,6 @@ func TestRelayLongPollWakesWhenRequestIsEnqueued(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("long poll did not wake")
-	}
-	sessionSignals.mu.Lock()
-	defer sessionSignals.mu.Unlock()
-	if sessionSignals.entries[session.ID] != nil {
-		t.Fatal("session waiter entry leaked")
 	}
 }
 
@@ -109,11 +115,6 @@ func TestRelayWaitWakesWhenRequestIsAnswered(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("wait did not wake")
-	}
-	requestSignals.mu.Lock()
-	defer requestSignals.mu.Unlock()
-	if requestSignals.entries[request.ID] != nil {
-		t.Fatal("request waiter entry leaked")
 	}
 }
 

@@ -4,3 +4,4 @@
 - On phones, the workspace scrolls the whole page, so pull to refresh, tap to top and collapsing browser bars work. An open conversation in the Messages inbox fills the screen with its reply box in view.
 - On phones, notifications appear above the bottom navigation instead of covering it, and dismiss with a swipe instead of a close button.
 - On phones, the Inbox search, read filter and filter button share one row.
+- The Video Editor start page and other pages with an import button no longer scroll sideways on phones and tablets.

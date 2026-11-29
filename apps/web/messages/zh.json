@@ -3295,7 +3295,7 @@
 	"settings_mcp_activity": "最近 MCP 动态",
 	"settings_mcp_activity_body": "来自 ChatGPT、Claude、CLI 代理及其他 MCP 客户端的最近工具调用。",
 	"settings_no_mcp_activity": "暂无 MCP 工具调用记录。",
-	"settings_date_time": "日期与时间",
+	"settings_date_time": "日期和时间",
 	"settings_timezone": "时区",
 	"settings_timezone_body": "工作区首次加载时从浏览器检测并保存在此。",
 	"settings_client_review": "客户审核",
@@ -9831,5 +9831,8 @@
 	"unsaved_changes_wait_title": "请等待完成",
 	"unsaved_changes_keep_editing": "继续编辑",
 	"unsaved_changes_discard": "放弃更改",
-	"settings_section_page_title": "{section} · 设置 - OpenPost"
+	"settings_section_page_title": "{section} · 设置 - OpenPost",
+	"settings_workspace_name_required": "请输入工作区名称。",
+	"settings_save_bar_unsaved": "未保存的更改",
+	"settings_save_bar_discard": "放弃"
 }

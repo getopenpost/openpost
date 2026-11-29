@@ -3338,7 +3338,7 @@
 	"settings_mcp_activity": "Recent MCP activity",
 	"settings_mcp_activity_body": "Recent tool calls from ChatGPT, Claude, the CLI proxy, and other MCP clients.",
 	"settings_no_mcp_activity": "No MCP tool calls have been recorded yet.",
-	"settings_date_time": "Date & time",
+	"settings_date_time": "Date and time",
 	"settings_timezone": "Timezone",
 	"settings_timezone_body": "Detected from your browser when a workspace first loads, then saved here.",
 	"settings_client_review": "Client review",
@@ -9831,5 +9831,8 @@
 	"unsaved_changes_wait_title": "Wait for this to finish",
 	"unsaved_changes_keep_editing": "Keep editing",
 	"unsaved_changes_discard": "Discard changes",
-	"settings_section_page_title": "{section} · Settings - OpenPost"
+	"settings_section_page_title": "{section} · Settings - OpenPost",
+	"settings_workspace_name_required": "Enter a workspace name.",
+	"settings_save_bar_unsaved": "Unsaved changes",
+	"settings_save_bar_discard": "Discard"
 }

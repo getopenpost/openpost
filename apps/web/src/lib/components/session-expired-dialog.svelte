@@ -77,6 +77,15 @@
 		showCloseButton={false}
 		escapeKeydownBehavior="ignore"
 		interactOutsideBehavior="ignore"
+		onOpenAutoFocus={(event) => {
+			// The email is read-only; start where the person types.
+			const field = document.querySelector<HTMLInputElement>(
+				'[data-testid="session-expired-dialog"] input:not([readonly])'
+			);
+			if (!field) return;
+			event.preventDefault();
+			field.focus();
+		}}
 		class="sm:max-w-md"
 		data-testid="session-expired-dialog"
 	>

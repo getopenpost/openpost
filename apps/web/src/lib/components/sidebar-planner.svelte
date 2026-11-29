@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatRelativeTime } from '$lib/format-relative-time';
 	import { ContextMenu } from 'bits-ui';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -29,7 +30,6 @@
 	import { publicationInvalidationForWorkspace } from '$lib/publication-invalidation';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
 	import { requestDestructiveAction } from '$lib/destructive-action';
 	import { ThemeIcon } from '$lib/themes/icons';
 
@@ -247,21 +247,6 @@
 			queryMutationSessionIsCurrent(view.session)
 		);
 	}
-
-	function formatDraftTimestamp(value: string) {
-		const timestamp = new Date(value);
-		const elapsedSeconds = Math.max(0, Math.round((Date.now() - timestamp.getTime()) / 1000));
-		const relative = new Intl.RelativeTimeFormat(getLocaleTag(), { numeric: 'auto' });
-		if (elapsedSeconds < 60) return relative.format(0, 'minute');
-		if (elapsedSeconds < 3600) return relative.format(-Math.round(elapsedSeconds / 60), 'minute');
-		if (elapsedSeconds < 86400) return relative.format(-Math.round(elapsedSeconds / 3600), 'hour');
-		if (elapsedSeconds < 604800) return relative.format(-Math.round(elapsedSeconds / 86400), 'day');
-		return timestamp.toLocaleDateString(getLocaleTag(), {
-			month: 'short',
-			day: 'numeric',
-			year: timestamp.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'
-		});
-	}
 </script>
 
 {#if loadingDrafts || drafts.length > 0 || draftsError}
@@ -346,7 +331,7 @@
 												<span
 													class="flex items-center gap-1 text-xs leading-4 text-sidebar-foreground/70"
 												>
-													<span>{formatDraftTimestamp(draft.createdAt)}</span>
+													<span>{formatRelativeTime(draft.createdAt)}</span>
 													{#if draft.isThread}
 														<span aria-hidden="true">·</span>
 														<span>{m.sidebar_thread_count({ count: draft.postCount })}</span>

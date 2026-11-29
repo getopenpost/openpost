@@ -7866,7 +7866,6 @@
 	"video_editor_mask_convert_smooth": "Suavizar",
 	"video_editor_mask_convert_corner": "Esquina",
 	"video_editor_mask_delete_points": "Eliminar",
-	"video_editor_power_window": "Ventana de potencia",
 	"video_editor_power_window_gizmo": "vista previa de la ventana",
 	"video_editor_power_window_center": "Centro de la ventana",
 	"video_editor_power_window_ellipse": "Elipse",

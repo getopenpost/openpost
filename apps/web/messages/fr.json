@@ -7866,7 +7866,6 @@
 	"video_editor_mask_convert_smooth": "Lisser",
 	"video_editor_mask_convert_corner": "Angle",
 	"video_editor_mask_delete_points": "Supprimer",
-	"video_editor_power_window": "Fenêtre de correction",
 	"video_editor_power_window_gizmo": "aperçu de la fenêtre",
 	"video_editor_power_window_center": "Centre de la fenêtre",
 	"video_editor_power_window_ellipse": "Ellipse",

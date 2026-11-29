@@ -7866,7 +7866,6 @@
 	"video_editor_mask_convert_smooth": "平滑",
 	"video_editor_mask_convert_corner": "尖角",
 	"video_editor_mask_delete_points": "删除",
-	"video_editor_power_window": "能量窗口",
 	"video_editor_power_window_gizmo": "能量窗口预览",
 	"video_editor_power_window_center": "窗口中心",
 	"video_editor_power_window_ellipse": "椭圆",

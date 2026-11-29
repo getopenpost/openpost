@@ -444,7 +444,6 @@
 			<EmptyState
 				themeIconRole="idea"
 				title={m.prompts_empty()}
-				description={m.prompts_empty_body()}
 				actionLabel={m.prompts_add()}
 				onAction={() => openPromptEditor(null)}
 				variant="dashed"

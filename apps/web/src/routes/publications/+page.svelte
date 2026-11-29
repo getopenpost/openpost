@@ -1030,12 +1030,11 @@
 	{/if}
 {/snippet}
 
-{#snippet postList(items: ActivityItem[], emptyTitle: string, emptyDescription: string)}
+{#snippet postList(items: ActivityItem[], emptyTitle: string)}
 	{#if items.length === 0}
 		<EmptyState
 			themeIconRole="file"
 			title={searchTerm ? m.posts_search_results({ count: 0, query: searchTerm }) : emptyTitle}
-			description={searchTerm ? undefined : emptyDescription}
 			actionLabel={searchTerm ? m.posts_clear_search() : m.activity_new_post()}
 			onAction={searchTerm ? () => (searchQuery = '') : () => ui.startNewPost()}
 			variant="muted"
@@ -1456,18 +1455,10 @@
 		{/if}
 		{#if currentViewLoaded}
 			<TabsContent value="scheduled">
-				{@render postList(
-					scheduledPosts,
-					m.activity_empty_scheduled_title(),
-					m.activity_empty_scheduled_body()
-				)}
+				{@render postList(scheduledPosts, m.activity_empty_scheduled_title())}
 			</TabsContent>
 			<TabsContent value="published">
-				{@render postList(
-					publishedPosts,
-					m.activity_empty_published_title(),
-					m.activity_empty_published_body()
-				)}
+				{@render postList(publishedPosts, m.activity_empty_published_title())}
 			</TabsContent>
 			<TabsContent value="failed">
 				{#if failureGroups.length > 0}
@@ -1499,11 +1490,7 @@
 						{/each}
 					</div>
 				{/if}
-				{@render postList(
-					failedPosts,
-					m.activity_empty_failed_title(),
-					m.activity_empty_failed_body()
-				)}
+				{@render postList(failedPosts, m.activity_empty_failed_title())}
 				{#if failedJobs.length > 0}
 					<Disclosure
 						summary={m.activity_technical_details({ count: failedJobsPage.total })}
@@ -1560,7 +1547,7 @@
 				{/if}
 			</TabsContent>
 			<TabsContent value="drafts">
-				{@render postList(drafts, m.activity_empty_drafts_title(), m.activity_empty_drafts_body())}
+				{@render postList(drafts, m.activity_empty_drafts_title())}
 			</TabsContent>
 			{#if publicationsInfinite.hasNextPage}
 				<div class="mt-6 flex min-h-10 items-center justify-between gap-3 border-t pt-4">

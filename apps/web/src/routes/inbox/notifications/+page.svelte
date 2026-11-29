@@ -289,7 +289,6 @@
 		<EmptyState
 			themeIconRole="notification"
 			title={m.notifications_empty_title()}
-			description={m.notifications_empty_description()}
 			variant="muted"
 		/>
 	{:else if inbox.items.length > 0}
@@ -323,7 +322,6 @@
 				<EmptyState
 					themeIconRole="notification"
 					title={m.notifications_no_results_title()}
-					description={m.notifications_no_results_description()}
 					actionLabel={m.notifications_reset_filter()}
 					onAction={() => (readFilter = 'all')}
 					variant="muted"

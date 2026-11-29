@@ -103,7 +103,6 @@
 	{#if query.isSuccess && !query.data.length}<EmptyState
 			themeIconRole="link"
 			title={m.workflows_no_connections()}
-			description={m.workflows_no_connections_help()}
 			actionLabel={canAdmin ? m.workflows_connection_add() : undefined}
 			onAction={canAdmin
 				? () => {
@@ -234,7 +233,6 @@
 						bind:value={host}
 						placeholder="api.example.com"
 					/>
-					<p class="text-xs text-muted-foreground">{m.workflows_connection_host_help()}</p>
 				</div>{/if}
 			{#if kind === 'header'}<div class="space-y-2">
 					<Label for="connection-header">{m.workflows_connection_header()}</Label><Input

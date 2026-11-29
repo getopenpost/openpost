@@ -611,28 +611,30 @@
 				aria-hidden="true"
 				onchange={(event) => void importFile(event)}
 			/>
-			<Tip
-				label={gate.state !== 'ready'
-					? m.video_editor_project_bundle_folder_required()
-					: m.video_editor_project_import()}
-				side="bottom"
-			>
-				{#snippet trigger(props)}
-					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-					<span {...props} class="inline-flex" tabindex={gate.state !== 'ready' ? 0 : undefined}>
-						<Button
-							variant="outline"
-							class="max-sm:size-9 max-sm:px-0"
-							disabled={gate.state !== 'ready' || operation !== null}
-							aria-label={m.video_editor_project_import()}
-							onclick={() => importInput?.click()}
-						>
-							<ThemeIcon role="upload" class="size-4" />
-							<span class="max-sm:hidden">{m.video_editor_project_import()}</span>
-						</Button>
-					</span>
-				{/snippet}
-			</Tip>
+			{#if gate.state === 'ready' || !workspaceId}
+				<Tip
+					label={gate.state !== 'ready'
+						? m.video_editor_project_bundle_folder_required()
+						: m.video_editor_project_import()}
+					side="bottom"
+				>
+					{#snippet trigger(props)}
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<span {...props} class="inline-flex" tabindex={gate.state !== 'ready' ? 0 : undefined}>
+							<Button
+								variant="outline"
+								class="max-sm:size-9 max-sm:px-0"
+								disabled={gate.state !== 'ready' || operation !== null}
+								aria-label={m.video_editor_project_import()}
+								onclick={() => importInput?.click()}
+							>
+								<ThemeIcon role="upload" class="size-4" />
+								<span class="max-sm:hidden">{m.video_editor_project_import()}</span>
+							</Button>
+						</span>
+					{/snippet}
+				</Tip>
+			{/if}
 			<Button href="/video-editor/new?preset=quick-trim" variant="outline">
 				{m.video_editor_quick_trim_title()}
 			</Button>

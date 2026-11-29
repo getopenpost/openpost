@@ -97,10 +97,17 @@
 		return panels.list.slice(2, 4);
 	});
 
-	function displayLabel(panel: EditPreviewPanel): string {
+	/** Panels alternate leading and trailing sides; only a trailing gap has nothing after it. */
+	function gapLabel(index: number): string {
+		return index % 2 === 1
+			? m.video_editor_edit_preview_nothing_after()
+			: m.video_editor_edit_preview_gap_label();
+	}
+
+	function displayLabel(panel: EditPreviewPanel, index: number): string {
 		if (panel.label === 'OUT') return m.video_editor_edit_preview_out();
 		if (panel.label === 'IN') return m.video_editor_edit_preview_in();
-		return m.video_editor_edit_preview_gap_label();
+		return gapLabel(index);
 	}
 </script>
 
@@ -113,14 +120,12 @@
 		data-edit-preview-kind={state.kind}
 	>
 		<div
-			class="flex max-w-full flex-col items-center gap-1 rounded-lg border border-white/15 bg-black/85 px-2 py-2 shadow-xl backdrop-blur supports-[backdrop-filter]:bg-black/70"
+			class="flex max-w-full flex-col items-center gap-1.5 rounded-lg border border-[var(--video-editor-border)] bg-[var(--video-editor-surface)]/95 p-2 text-[var(--video-editor-text)] shadow-lg backdrop-blur"
 		>
-			<div class="flex items-center gap-2 text-[10px] font-semibold tracking-wide text-white">
-				<span class="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-black"
+			<div class="flex items-center gap-1.5 text-xs font-medium text-[var(--video-editor-muted)]">
+				<span
+					class="rounded bg-[var(--video-editor-control)] px-1.5 py-0.5 text-xs font-medium text-[var(--video-editor-text)]"
 					>{overlayLabel}</span
-				>
-				<span class="text-white/70"
-					>{isFourUp ? m.video_editor_edit_preview_baseline_hint() : ''}</span
 				>
 			</div>
 			{#if isFourUp}
@@ -132,27 +137,31 @@
 						{@const corner = cornerPanels[index]}
 						<div class="relative">
 							<div
-								class="flex flex-col overflow-hidden rounded-md border border-white/20 bg-black"
+								class="flex flex-col overflow-hidden rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)]"
 								data-testid="edit-preview-panel"
 								data-edit-preview-label={panel.label}
 								data-edit-preview-frame={panel.frame ?? 'gap'}
 								data-edit-preview-baseline="false"
 							>
 								<div
-									class="flex items-center justify-between gap-1 bg-white px-1.5 py-1 text-[10px] leading-none font-semibold text-black"
+									class="flex items-center justify-between gap-1 border-b border-[var(--video-editor-border)] bg-[var(--video-editor-surface)] px-2 py-1 text-xs leading-none font-medium text-[var(--video-editor-text)]"
 								>
-									<span class="tracking-wide">{displayLabel(panel)}</span>
-									<span class="font-mono tabular-nums"
-										>{panel.timecode ?? m.video_editor_edit_preview_time_missing()}</span
-									>
+									<span class="truncate">{displayLabel(panel, index)}</span>
+									{#if panel.timecode}
+										<span class="font-mono text-[var(--video-editor-muted)] tabular-nums"
+											>{panel.timecode}</span
+										>
+									{/if}
 								</div>
-								<div class="relative aspect-video w-full overflow-hidden bg-zinc-950">
+								<div
+									class="relative aspect-video w-full overflow-hidden bg-[var(--canvas-pasteboard)]"
+								>
 									{#if panel.isGap || !panel.item}
 										<div
-											class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,var(--video-editor-lane)_0_8px,var(--video-editor-lane-alt)_8px_16px)] text-[11px] font-semibold tracking-wide text-[var(--video-editor-muted)]"
+											class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,var(--video-editor-lane)_0_8px,var(--video-editor-lane-alt)_8px_16px)] text-xs font-medium text-[var(--video-editor-muted)]"
 											data-edit-preview-gap="true"
 										>
-											{m.video_editor_edit_preview_gap_label()}
+											{gapLabel(index)}
 										</div>
 									{:else}
 										{@const virtual = fittedItem(panel)}
@@ -173,35 +182,32 @@
 										{/if}
 									{/if}
 								</div>
-								{#if panel.isGap}
-									<div class="bg-amber-500/15 px-1.5 py-1 text-[10px] leading-tight text-amber-100">
-										{m.video_editor_edit_preview_gap()}
-									</div>
-								{/if}
 							</div>
 							{#if corner}
 								<div
-									class="absolute -end-1 -bottom-1 w-[42%] overflow-hidden rounded-md border border-white/40 bg-black shadow-lg sm:w-[38%]"
+									class="absolute -end-1 -bottom-1 w-[42%] overflow-hidden rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] shadow-md sm:w-[38%]"
 									data-testid="edit-preview-baseline"
 									data-edit-preview-label={corner.label}
 									data-edit-preview-frame={corner.frame ?? 'gap'}
 									data-edit-preview-baseline="true"
 								>
 									<div
-										class="flex items-center justify-between gap-1 bg-white/10 px-1 py-0.5 text-[8px] leading-none font-semibold text-white/80"
+										class="flex items-center justify-between gap-1 border-b border-[var(--video-editor-border)] bg-[var(--video-editor-surface)] px-1.5 py-0.5 text-xs leading-none text-[var(--video-editor-muted)]"
 									>
-										<span>{displayLabel(corner)} - {m.video_editor_edit_preview_baseline()}</span>
-										<span class="font-mono"
-											>{corner.timecode ?? m.video_editor_edit_preview_time_missing()}</span
-										>
+										<span class="truncate">{m.video_editor_edit_preview_baseline()}</span>
+										{#if corner.timecode}
+											<span class="font-mono tabular-nums">{corner.timecode}</span>
+										{/if}
 									</div>
-									<div class="relative aspect-video w-full overflow-hidden bg-zinc-950">
+									<div
+										class="relative aspect-video w-full overflow-hidden bg-[var(--canvas-pasteboard)]"
+									>
 										{#if corner.isGap || !corner.item}
 											<div
-												class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,var(--video-editor-lane)_0_6px,var(--video-editor-lane-alt)_6px_12px)] text-[9px] font-semibold text-[var(--video-editor-muted)]"
+												class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,var(--video-editor-lane)_0_6px,var(--video-editor-lane-alt)_6px_12px)] text-xs font-medium text-[var(--video-editor-muted)]"
 												data-edit-preview-gap="true"
 											>
-												{m.video_editor_edit_preview_gap_label()}
+												{gapLabel(index)}
 											</div>
 										{:else}
 											{@const cVirtual = fittedItem(corner)}
@@ -231,29 +237,33 @@
 				<div
 					class="grid w-full max-w-[min(360px,calc(100vw-16px))] grid-cols-2 gap-1.5 sm:max-w-[360px]"
 				>
-					{#each panels.list as panel (panel.label + '-' + panel.frame)}
+					{#each panels.list as panel, index (panel.label + '-' + panel.frame)}
 						<div
-							class="flex flex-col overflow-hidden rounded-md border border-white/20 bg-black"
+							class="flex flex-col overflow-hidden rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)]"
 							data-testid="edit-preview-panel"
 							data-edit-preview-label={panel.label}
 							data-edit-preview-frame={panel.frame ?? 'gap'}
 							data-edit-preview-baseline={panel.isBaseline ? 'true' : 'false'}
 						>
 							<div
-								class="flex items-center justify-between gap-1 bg-white px-1.5 py-1 text-[10px] leading-none font-semibold text-black"
+								class="flex items-center justify-between gap-1 border-b border-[var(--video-editor-border)] bg-[var(--video-editor-surface)] px-2 py-1 text-xs leading-none font-medium text-[var(--video-editor-text)]"
 							>
-								<span class="tracking-wide">{displayLabel(panel)}</span>
-								<span class="font-mono tabular-nums"
-									>{panel.timecode ?? m.video_editor_edit_preview_time_missing()}</span
-								>
+								<span class="truncate">{displayLabel(panel, index)}</span>
+								{#if panel.timecode}
+									<span class="font-mono text-[var(--video-editor-muted)] tabular-nums"
+										>{panel.timecode}</span
+									>
+								{/if}
 							</div>
-							<div class="relative aspect-video w-full overflow-hidden bg-zinc-950">
+							<div
+								class="relative aspect-video w-full overflow-hidden bg-[var(--canvas-pasteboard)]"
+							>
 								{#if panel.isGap || !panel.item}
 									<div
-										class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,var(--video-editor-lane)_0_8px,var(--video-editor-lane-alt)_8px_16px)] text-[11px] font-semibold tracking-wide text-[var(--video-editor-muted)]"
+										class="flex size-full items-center justify-center bg-[repeating-linear-gradient(45deg,var(--video-editor-lane)_0_8px,var(--video-editor-lane-alt)_8px_16px)] text-xs font-medium text-[var(--video-editor-muted)]"
 										data-edit-preview-gap="true"
 									>
-										{m.video_editor_edit_preview_gap_label()}
+										{gapLabel(index)}
 									</div>
 								{:else}
 									{@const virtual = fittedItem(panel)}
@@ -274,18 +284,10 @@
 									{/if}
 								{/if}
 							</div>
-							{#if panel.isGap}
-								<div class="bg-amber-500/15 px-1.5 py-1 text-[10px] leading-tight text-amber-100">
-									{m.video_editor_edit_preview_gap()}
-								</div>
-							{/if}
 						</div>
 					{/each}
 				</div>
 			{/if}
-			<div class="text-center text-[10px] leading-tight text-white/60">
-				{m.video_editor_edit_preview_hint()}
-			</div>
 		</div>
 	</div>
 {/if}

@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { sequenceStore } from '../sequences/sequence-store.svelte';
 	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { ProtectedIcon } from '$lib/themes/icons';
+	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
+	import { keyboardShortcuts } from '../settings/keyboard-shortcuts.svelte';
 	import type { KeyframeProperty, TimelineItem } from '../project/types';
 	import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 	import { editorKeyframes } from '../timeline/keyframe-editor';
@@ -35,11 +38,15 @@
 	const editable = $derived(
 		items.length > 0 && items.every((item) => canSetKeyframeAt(item.id, timelineStore.currentFrame))
 	);
-	const title = $derived(
+	const tipLabel = $derived(
 		atPlayhead
 			? m.video_editor_effects_keyframe_remove({ parameter: label })
 			: m.video_editor_effects_keyframe_add({ parameter: label })
 	);
+	const keyframeShortcut = $derived.by(() => {
+		const binding = keyboardShortcuts.bindings.EDIT_KEYFRAME_ADD;
+		return binding ? formatShortcutBinding(binding) : '';
+	});
 
 	function toggle(): void {
 		if (!editable) return;
@@ -68,17 +75,44 @@
 	}
 </script>
 
-<button
-	type="button"
-	data-property-affordance
-	data-keyed={animated || undefined}
-	class:active={animated}
-	class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] transition-colors hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-35 [&.active]:text-[var(--video-editor-primary)] [@media(pointer:coarse)]:size-11"
-	aria-label={title}
-	{title}
-	aria-pressed={atPlayhead}
-	disabled={!editable}
-	onclick={toggle}
->
-	<ProtectedIcon icon="editor-keyframe" class={`size-2.5 ${atPlayhead ? 'fill-current' : ''}`} />
-</button>
+<Tip label={tipLabel} shortcut={keyframeShortcut}>
+	{#snippet trigger(props)}
+		{#if !editable}
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<span {...props} class="inline-flex" tabindex="0">
+				<button
+					type="button"
+					data-property-affordance
+					data-keyed={animated || undefined}
+					class:active={animated}
+					class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] transition-colors hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-35 [&.active]:text-[var(--video-editor-primary)] [@media(pointer:coarse)]:size-11"
+					aria-label={tipLabel}
+					aria-pressed={atPlayhead}
+					disabled
+				>
+					<ProtectedIcon
+						icon="editor-keyframe"
+						class={`size-2.5 ${atPlayhead ? 'fill-current' : ''}`}
+					/>
+				</button>
+			</span>
+		{:else}
+			<button
+				{...props}
+				type="button"
+				data-property-affordance
+				data-keyed={animated || undefined}
+				class:active={animated}
+				class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] transition-colors hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-35 [&.active]:text-[var(--video-editor-primary)] [@media(pointer:coarse)]:size-11"
+				aria-label={tipLabel}
+				aria-pressed={atPlayhead}
+				onclick={toggle}
+			>
+				<ProtectedIcon
+					icon="editor-keyframe"
+					class={`size-2.5 ${atPlayhead ? 'fill-current' : ''}`}
+				/>
+			</button>
+		{/if}
+	{/snippet}
+</Tip>

@@ -2,6 +2,7 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { ProtectedIcon } from '$lib/themes/icons';
 	import { dismissToast } from '$lib/toast';
 
@@ -35,7 +36,11 @@
 	<div class="flex items-start gap-2">
 		<ProtectedIcon icon="success" class="mt-0.5 size-4 shrink-0 text-success-foreground" />
 		<div class="min-w-0 flex-1">
-			<p class="truncate text-sm font-medium" {title}>{title}</p>
+			<Tip label={title}>
+				{#snippet trigger(props)}
+					<p {...props} class="truncate text-sm font-medium">{title}</p>
+				{/snippet}
+			</Tip>
 			<p class="text-xs text-muted-foreground">{detail}</p>
 		</div>
 	</div>

@@ -46,7 +46,7 @@ function loaders(overrides: Partial<ThemeRuntimeLoaders> = {}): ThemeRuntimeLoad
 	};
 }
 
-function organizationTheme(family: 'studio' | 'notebook' = 'studio'): WebResolvedTheme {
+function organizationTheme(family: 'studio' | 'moss' = 'studio'): WebResolvedTheme {
 	const theme: WebResolvedTheme = resolveBuiltInTheme(family, 'light');
 	theme.id = 'theme-id';
 	theme.revision = '2';
@@ -139,7 +139,7 @@ describe('WebThemeRuntime', () => {
 			sourceUrl: '/api/v1/theme-assets/draft-paper/content?organization_id=organization-id',
 			mimeType: 'image/png'
 		} satisfies ThemeAsset;
-		const editorPreview = organizationTheme('notebook');
+		const editorPreview = organizationTheme('moss');
 		editorPreview.revision = 'draft-3';
 		editorPreview.webResourceScope = 'editor-preview';
 		editorPreview.assets = [resource];
@@ -166,7 +166,7 @@ describe('WebThemeRuntime', () => {
 		const scope = fakeScope();
 		const runtimeLoaders = loaders();
 		const runtime = new WebThemeRuntime(runtimeLoaders);
-		const selected = organizationTheme('notebook');
+		const selected = organizationTheme('moss');
 		selected.assets.push({
 			id: 'remote-paper',
 			slot: 'background-texture',
@@ -182,7 +182,7 @@ describe('WebThemeRuntime', () => {
 
 	it('rejects unsafe raster MIME and paths independently of resource scope', async () => {
 		const runtime = new WebThemeRuntime(loaders());
-		const selected = organizationTheme('notebook');
+		const selected = organizationTheme('moss');
 		selected.assets.push({
 			id: 'preview-paper',
 			slot: 'header-decoration',
@@ -230,7 +230,7 @@ describe('WebThemeRuntime', () => {
 		fonts.resolve();
 		expect(await pending).toBe(true);
 		expect(scope.getAttribute('data-theme-id')).toBe('studio');
-		expect(scope.properties.get('--background')).toBe('oklch(0.99 0.004 250)');
+		expect(scope.properties.get('--background')).toBe('oklch(0.985 0.004 250)');
 	});
 
 	it('releases staged fonts after stale preparation, replacement, and clear', async () => {
@@ -245,22 +245,25 @@ describe('WebThemeRuntime', () => {
 		const runtime = new WebThemeRuntime(
 			loaders({
 				stageFonts,
-				loadIconPack: (pack) => (pack === 'lucide' ? firstPack.promise : Promise.resolve())
+				loadIconPack: (pack) => (pack === 'tabler' ? firstPack.promise : Promise.resolve())
 			})
 		);
 
-		const stale = runtime.apply(resolveBuiltInTheme('workshop', 'light'), scope);
-		expect(await runtime.apply(resolveBuiltInTheme('notebook', 'light'), scope)).toBe(true);
+		// Built-ins share Lucide, so the stale request uses an organization icon pack.
+		const stale = runtime.apply(
+			{ ...resolveBuiltInTheme('workshop', 'light'), iconPack: 'tabler' },
+			scope
+		);
+		expect(await runtime.apply(resolveBuiltInTheme('moss', 'light'), scope)).toBe(true);
 		firstPack.resolve();
 		expect(await stale).toBe(false);
-		expect(
-			scope.getAttribute('data-theme-id'),
-			'stale preparation must preserve latest notebook'
-		).toBe('notebook');
+		expect(scope.getAttribute('data-theme-id'), 'stale preparation must preserve latest moss').toBe(
+			'moss'
+		);
 		expect(releases[0]).toHaveBeenCalledOnce();
 		expect(releases[1]).not.toHaveBeenCalled();
 
-		expect(await runtime.apply(resolveBuiltInTheme('playroom', 'light'), scope)).toBe(true);
+		expect(await runtime.apply(resolveBuiltInTheme('iris', 'light'), scope)).toBe(true);
 		expect(releases[1]).toHaveBeenCalledOnce();
 		expect(releases[2]).not.toHaveBeenCalled();
 		runtime.clear(scope);
@@ -278,10 +281,15 @@ describe('WebThemeRuntime', () => {
 			})
 		);
 
-		expect(await runtime.apply(resolveBuiltInTheme('studio', 'light'), scope)).toBe(true);
+		expect(
+			await runtime.apply(
+				{ ...resolveBuiltInTheme('studio', 'light'), iconPack: 'heroicons-outline' },
+				scope
+			)
+		).toBe(true);
 		expect(scope.getAttribute('data-theme-id')).toBe('workshop');
 		expect(scope.getAttribute('data-theme-fallback')).toBe('resource-failed');
-		expect(scope.properties.get('--action-focal')).toBe('oklch(0.55 0.155 45)');
+		expect(scope.properties.get('--action-focal')).toBe('oklch(0.5 0.165 45)');
 	});
 
 	it('never blocks product access when fallback resource staging also fails', async () => {
@@ -297,13 +305,13 @@ describe('WebThemeRuntime', () => {
 		await expect(runtime.apply(resolveBuiltInTheme('studio', 'light'), scope)).resolves.toBe(true);
 		expect(scope.getAttribute('data-theme-id')).toBe('workshop');
 		expect(scope.getAttribute('data-theme-fallback')).toBe('resource-failed');
-		expect(scope.properties.get('--action-focal')).toBe('oklch(0.55 0.155 45)');
+		expect(scope.properties.get('--action-focal')).toBe('oklch(0.5 0.165 45)');
 	});
 
 	it('rejects protected editor token drift as one invalid manifest', async () => {
 		const scope = fakeScope();
 		const runtime = new WebThemeRuntime(loaders());
-		const selected = resolveBuiltInTheme('notebook', 'light');
+		const selected = resolveBuiltInTheme('moss', 'light');
 		selected.manifest.protectedEditor.timelineWaveform = 'transparent';
 
 		expect(await runtime.apply(selected, scope)).toBe(true);
@@ -340,7 +348,7 @@ describe('WebThemeRuntime', () => {
 			expect(await runtime.apply(unsafeTheme(), scope)).toBe(true);
 			expect(scope.getAttribute('data-theme-id')).toBe('workshop');
 			expect(scope.getAttribute('data-theme-fallback')).toBe('invalid-manifest');
-			expect(scope.properties.get('--background')).toBe('oklch(0.985 0.002 80)');
+			expect(scope.properties.get('--background')).toBe('oklch(0.985 0.003 70)');
 		}
 	});
 });

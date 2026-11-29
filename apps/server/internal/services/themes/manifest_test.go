@@ -25,7 +25,7 @@ func TestStoredManifestRejectsUnknownAndFutureSchemas(t *testing.T) {
 }
 
 func TestDitherRecipeRejectsIndistinguishableCustomTexture(t *testing.T) {
-	manifest := *BuiltIns()["dither"].Schemes.Light
+	manifest := *BuiltIns()["workshop"].Schemes.Light
 	manifest.Colors.ActionFocal = "#7309cb"
 	manifest.Colors.ActionFocalHover = "#6b08b5"
 	manifest.Colors.ActionFocalActive = "#6007a5"

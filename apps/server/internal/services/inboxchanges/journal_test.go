@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -17,10 +18,7 @@ import (
 func journalDB(t *testing.T, _ bool) *bun.DB {
 	t.Helper()
 	db := testdb.New(t)
-	for _, row := range []any{&models.User{ID: "u", Email: "journal@example.test", PasswordHash: "hash"}, &models.Organization{ID: "o", Name: "Org", CreatedByID: "u"}, &models.Workspace{ID: "w", Name: "Workspace", OrganizationID: "o"}} {
-		_, err := db.NewInsert().Model(row).Exec(t.Context())
-		require.NoError(t, err)
-	}
+	journalFixtures(t, db)
 	return db
 }
 func appendChange(ctx context.Context, db bun.IDB, id string) error {
@@ -84,4 +82,88 @@ func TestJournalPostgresCannotSkipLateCommit(t *testing.T) {
 	require.Len(t, page.Changes, 2)
 	require.Equal(t, "slow", page.Changes[0].MessageID)
 	require.Equal(t, "fast", page.Changes[1].MessageID)
+}
+
+func journalFixtures(t *testing.T, db *bun.DB) {
+	t.Helper()
+	for _, row := range []any{&models.User{ID: "u", Email: "journal@example.test", PasswordHash: "hash"}, &models.Organization{ID: "o", Name: "Org", CreatedByID: "u"}, &models.Workspace{ID: "w", Name: "Workspace", OrganizationID: "o"}} {
+		_, err := db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
+}
+
+type waitResult struct {
+	page    inboxchanges.Page
+	err     error
+	elapsed time.Duration
+}
+
+func startWait(t *testing.T, db *bun.DB, cursor string) <-chan waitResult {
+	t.Helper()
+	done := make(chan waitResult, 1)
+	go func() {
+		start := time.Now()
+		page, err := inboxchanges.Wait(t.Context(), db, "w", cursor, 20*time.Second, func(context.Context) error { return nil })
+		done <- waitResult{page, err, time.Since(start)}
+	}()
+	return done
+}
+
+// A web process waiting on its own pool wakes when another process commits.
+func TestWaitWakesOnCommitFromAnotherProcess(t *testing.T) {
+	url := testdb.NewURL(t)
+	waiter := testdb.Open(t, url)
+	pgnotifytest.Attach(t, waiter, url)
+	writer := testdb.Open(t, url)
+	journalFixtures(t, writer)
+	start, err := inboxchanges.Read(t.Context(), waiter, "w", "")
+	require.NoError(t, err)
+
+	done := startWait(t, waiter, start.Cursor)
+	time.Sleep(200 * time.Millisecond)
+	committed := time.Now()
+	require.NoError(t, writer.RunInTx(t.Context(), nil, func(ctx context.Context, tx bun.Tx) error { return appendChange(ctx, tx, "m1") }))
+	select {
+	case result := <-done:
+		require.NoError(t, result.err)
+		require.Len(t, result.page.Changes, 1)
+		require.Less(t, time.Since(committed), 500*time.Millisecond)
+	case <-time.After(5 * time.Second):
+		t.Fatal("wait did not return after a committed change")
+	}
+}
+
+// A change committed while the listener is disconnected reaches the waiter
+// through the reconnect re-check, long before the safety interval.
+func TestWaitSeesChangeMissedWhileListenerWasDisconnected(t *testing.T) {
+	url := testdb.NewURL(t)
+	waiter := testdb.Open(t, url)
+	listener := pgnotifytest.Attach(t, waiter, url)
+	writer := testdb.Open(t, url)
+	journalFixtures(t, writer)
+	start, err := inboxchanges.Read(t.Context(), waiter, "w", "")
+	require.NoError(t, err)
+
+	done := startWait(t, waiter, start.Cursor)
+	time.Sleep(200 * time.Millisecond)
+	_, err = writer.NewRaw(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND query LIKE 'LISTEN %'`).Exec(t.Context())
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		select {
+		case <-listener.Ready():
+			return false
+		default:
+			return true
+		}
+	}, 5*time.Second, time.Millisecond)
+	require.NoError(t, appendChange(t.Context(), writer, "missed"))
+	select {
+	case result := <-done:
+		require.NoError(t, result.err)
+		require.Len(t, result.page.Changes, 1)
+		require.Equal(t, "missed", result.page.Changes[0].MessageID)
+		require.Less(t, result.elapsed, 5*time.Second)
+	case <-time.After(10 * time.Second):
+		t.Fatal("wait did not see the change after the listener reconnected")
+	}
 }

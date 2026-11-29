@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/pgnotify"
 	accountpreflightservice "github.com/openpost/backend/internal/services/accountpreflight"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	billingservice "github.com/openpost/backend/internal/services/billing"
@@ -57,8 +58,12 @@ const (
 	jobStatusFailed           = jobregistry.StatusFailed
 	jobStatusCompleted        = jobregistry.StatusCompleted
 
-	processingHeartbeat                = jobregistry.StaleProcessingAge / 3
-	staleRecoveryInterval              = 30 * time.Second
+	processingHeartbeat   = jobregistry.StaleProcessingAge / 3
+	staleRecoveryInterval = 30 * time.Second
+	// IdleSafetyPoll is the longest an idle lane sleeps without a jobs
+	// notification. Notifications wake lanes at once; this covers a process
+	// without a listener and anything a reconnect could miss.
+	IdleSafetyPoll                     = 30 * time.Second
 	jobRetentionInterval               = time.Hour
 	publicationBuilderUnavailableRetry = time.Minute
 	// jobFinalizationTimeout must outlast SQLite's 5s busy_timeout so a
@@ -78,7 +83,8 @@ type terminalPublishFailureMarker interface {
 	MarkTerminalPublishFailure(ctx context.Context, db bun.IDB, jobID, jobType, jobPayload string) error
 }
 
-// BackgroundWorker polls the configured database for pending jobs.
+// BackgroundWorker claims pending jobs of its lane. It wakes on the jobs
+// notification, at its earliest scheduled job, and at least every interval.
 type BackgroundWorker struct {
 	jobTypes              []string
 	excludedJobTypes      []string
@@ -473,13 +479,14 @@ func NewWorker(db *bun.DB, id string, interval time.Duration, pub *publisher.Ser
 }
 
 func (w *BackgroundWorker) Start(ctx context.Context) {
-	ticker := time.NewTicker(w.interval)
-	defer ticker.Stop()
 	importTicker := time.NewTicker(postImportSweepInterval)
 	defer importTicker.Stop()
 	defer close(w.done)
+	// Subscribe before the first claim so a job committed in between wakes us.
+	jobs := pgnotify.Of(w.db).Subscribe(pgnotify.ChannelJobs, w.inLane)
+	defer jobs.Close()
 
-	log.Printf("Worker %s started polling every %v\n", w.workerID, w.interval)
+	log.Printf("Worker %s started; idle safety poll every %v\n", w.workerID, w.interval)
 	if w.isQuiescing() {
 		return
 	}
@@ -501,19 +508,41 @@ func (w *BackgroundWorker) Start(ctx context.Context) {
 	w.processDueJobs(ctx)
 
 	for {
+		idle := time.NewTimer(w.idleWait(ctx))
 		select {
 		case <-ctx.Done():
+			idle.Stop()
 			log.Printf("Worker %s shutting down\n", w.workerID)
 			return
 		case <-w.quiesce:
+			idle.Stop()
 			log.Printf("Worker %s drained\n", w.workerID)
 			return
-		case <-ticker.C:
-			w.processDueJobs(ctx)
+		case <-jobs.C:
+		case <-idle.C:
 		case <-importTicker.C:
 			w.enqueueDuePostImports(ctx)
 		}
+		idle.Stop()
+		w.processDueJobs(ctx)
 	}
+}
+
+// idleWait is how long an idle lane sleeps when no notification arrives: until
+// its earliest scheduled job, capped by the safety poll that covers a missing
+// listener. A due job this lane could not claim (row-locked elsewhere, or a
+// database error) is retried after a second rather than in a tight loop.
+func (w *BackgroundWorker) idleWait(ctx context.Context) time.Duration {
+	var next sql.NullTime
+	query := w.db.NewSelect().Model((*models.Job)(nil)).ColumnExpr("min(run_at)").Where("status = ?", jobStatusPending)
+	if err := scopeToLane(w, query).Scan(ctx, &next); err != nil || !next.Valid {
+		return w.interval
+	}
+	wait := time.Until(next.Time)
+	if wait <= 0 {
+		return min(time.Second, w.interval)
+	}
+	return min(wait, w.interval)
 }
 
 func (w *BackgroundWorker) enqueueDuePostImports(ctx context.Context) {

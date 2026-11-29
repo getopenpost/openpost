@@ -34,11 +34,8 @@
 	import { planInstantExport, type InstantSourceInfo } from '../../export/instant-plan';
 	import { probeInstantSources } from '../../export/instant-sources';
 	import { audioCodecToEncode, probeAudioEncoder, referencedMedia } from '../../export/export-plan';
-	import {
-		containerForSource,
-		isVideoContainer,
-		type VideoContainer
-	} from '../../export/container-formats';
+	import { isVideoContainer } from '../../export/container-formats';
+	import { sourceOutcome } from '../../export/source-export';
 	import {
 		estimateExportSeconds,
 		exportFixesReachInstant,
@@ -184,46 +181,26 @@
 	});
 
 	/** Container and codec of the sources when copying them would work. */
-	const sourceOutcome = $derived.by((): ExportOutcomeContext['source'] => {
-		if (!exportProject || !instantSources) return undefined;
-		const firstVideo = (timeline?.items ?? []).find(
-			(item) => item.type === 'video' && item.mediaId
-		);
-		const media = firstVideo?.mediaId ? mediaPool.get(firstVideo.mediaId) : undefined;
-		const stream = firstVideo?.mediaId ? instantSources.get(firstVideo.mediaId)?.video : undefined;
-		if (!media || !stream) return undefined;
-		const container = containerForSource(media.mimeType, media.fileName);
-		const sourceFormat: VideoContainer = isVideoContainer(container) ? container : 'mp4';
-		const plan = planInstantExport({
-			project: exportProject,
-			media: mediaPool.mediaList,
-			sources: instantSources,
-			settings: {
-				format: sourceFormat,
-				codec: stream.codec,
-				width: canvas.width,
-				height: canvas.height,
-				range,
-				subtitleMode: hasCaptions ? 'sidecar' : 'none'
-			}
-		});
-		const blockersBesideCuts = plan.blockers.filter(
-			(blocker) => blocker.code !== 'keyframe' && blocker.code !== 'out-point'
-		);
-		// Offer "Same as source" when only cuts stand in the way: the banner fixes those.
-		return plan.kind !== 'render' || blockersBesideCuts.length === 0
-			? { format: sourceFormat, codec: stream.codec }
-			: undefined;
-	});
+	const sourceOutcomeValue = $derived(
+		exportProject && instantSources
+			? sourceOutcome({
+					project: exportProject,
+					media: mediaPool.mediaList,
+					sources: instantSources,
+					range,
+					hasCaptions
+				})
+			: undefined
+	);
 	const outcomeContext = $derived<ExportOutcomeContext>({
 		width: canvas.width,
 		height: canvas.height,
-		source: sourceOutcome
+		source: sourceOutcomeValue
 	});
 	const outcomes = $derived(exportOutcomes(outcomeContext));
 	// Until the person chooses, settings follow the sources: instant when it can be.
 	const videoSettings = $derived(
-		manual ?? outcomeSettings(sourceOutcome ? 'source' : 'recommended', outcomeContext)
+		manual ?? outcomeSettings(sourceOutcomeValue ? 'source' : 'recommended', outcomeContext)
 	);
 	const videoFormat = $derived(videoSettings.format);
 	const codec = $derived(videoSettings.codec);

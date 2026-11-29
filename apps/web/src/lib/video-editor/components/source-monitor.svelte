@@ -739,6 +739,11 @@
 		seek(frame);
 	}
 
+	/** Quick trim's range list jumps the source to a range start. */
+	export function seekToSeconds(seconds: number): void {
+		seekPaused(Math.round(seconds * sourceFps));
+	}
+
 	// Playback, marks and frame steps act on the source while it is hovered or focused.
 	const localCommands = [
 		sourceCommand('togglePlayback', 'PLAY_PAUSE', () => void togglePlayback()),

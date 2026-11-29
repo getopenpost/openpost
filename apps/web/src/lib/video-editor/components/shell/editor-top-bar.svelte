@@ -182,6 +182,9 @@
 					{@render item('media.record')}
 					<Menubar.Separator />
 					{@render item('project.export')}
+					{#if layout.quickTrim}
+						{@render item('project.exportOptions')}
+					{/if}
 					{@render item('project.exportFile', m.video_editor_menu_export_file())}
 					{@render item('project.sendToOpenPost', m.video_editor_send_to_openpost())}
 					{#if !wide.current}
@@ -216,46 +219,49 @@
 							{@render item('clip.resetAttributes', m.video_editor_menu_reset_attributes())}
 						</Menubar.Content>
 					</Menubar.Menu>
-					<Menubar.Menu value="clip">
-						<Menubar.Trigger>{m.video_editor_menu_clip()}</Menubar.Trigger>
-						<Menubar.Content class="video-editor-theme min-w-56" align="start">
-							{@render item('clip.split')}
-							{@render item('clip.trimToPlayhead')}
-							{@render item('clip.join')}
-							<Menubar.Separator />
-							{@render item('clip.reverse')}
-							{@render item('clip.freezeFrame')}
-							{@render item('clip.splitScenes')}
-							<Menubar.Separator />
-							{@render item('clip.detachAudio')}
-							{@render item('clip.link')}
-							{@render item('clip.unlink')}
-							<Menubar.Separator />
-							{@render item('clip.createCompound')}
-							{@render item('clip.dissolveCompound')}
-							<Menubar.Separator />
-							{@render item('transition.addCrossfade')}
-							{@render item('clip.toggleDisabled')}
-						</Menubar.Content>
-					</Menubar.Menu>
-					<Menubar.Menu value="timeline">
-						<Menubar.Trigger>{m.video_editor_menu_timeline()}</Menubar.Trigger>
-						<Menubar.Content class="video-editor-theme min-w-56" align="start">
-							{@render item('text.add')}
-							{@render item('adjustment.add')}
-							{@render item('marker.toggle')}
-							{@render item('track.add')}
-							<Menubar.Separator />
-							{@render item('gap.close')}
-							{@render item('speech.openPanel')}
-							<Menubar.Separator />
-							{@render item('sequence.create')}
-							{@render item('sequence.duplicate', m.video_editor_menu_duplicate_sequence())}
-							<Menubar.Separator />
-							{@render item('preview.saveFrame')}
-							{@render item('preview.copyFrame')}
-						</Menubar.Content>
-					</Menubar.Menu>
+					<!-- Quick trim edits through its range list; clip and timeline tools wait for the full editor. -->
+					{#if !layout.quickTrim}
+						<Menubar.Menu value="clip">
+							<Menubar.Trigger>{m.video_editor_menu_clip()}</Menubar.Trigger>
+							<Menubar.Content class="video-editor-theme min-w-56" align="start">
+								{@render item('clip.split')}
+								{@render item('clip.trimToPlayhead')}
+								{@render item('clip.join')}
+								<Menubar.Separator />
+								{@render item('clip.reverse')}
+								{@render item('clip.freezeFrame')}
+								{@render item('clip.splitScenes')}
+								<Menubar.Separator />
+								{@render item('clip.detachAudio')}
+								{@render item('clip.link')}
+								{@render item('clip.unlink')}
+								<Menubar.Separator />
+								{@render item('clip.createCompound')}
+								{@render item('clip.dissolveCompound')}
+								<Menubar.Separator />
+								{@render item('transition.addCrossfade')}
+								{@render item('clip.toggleDisabled')}
+							</Menubar.Content>
+						</Menubar.Menu>
+						<Menubar.Menu value="timeline">
+							<Menubar.Trigger>{m.video_editor_menu_timeline()}</Menubar.Trigger>
+							<Menubar.Content class="video-editor-theme min-w-56" align="start">
+								{@render item('text.add')}
+								{@render item('adjustment.add')}
+								{@render item('marker.toggle')}
+								{@render item('track.add')}
+								<Menubar.Separator />
+								{@render item('gap.close')}
+								{@render item('speech.openPanel')}
+								<Menubar.Separator />
+								{@render item('sequence.create')}
+								{@render item('sequence.duplicate', m.video_editor_menu_duplicate_sequence())}
+								<Menubar.Separator />
+								{@render item('preview.saveFrame')}
+								{@render item('preview.copyFrame')}
+							</Menubar.Content>
+						</Menubar.Menu>
+					{/if}
 					<Menubar.Menu value="view">
 						<Menubar.Trigger>{m.video_editor_menu_view()}</Menubar.Trigger>
 						<Menubar.Content class="video-editor-theme min-w-56" align="start">
@@ -273,7 +279,7 @@
 		{/if}
 	{/snippet}
 	{#snippet workspaces()}
-		{#if project}
+		{#if project && !layout.quickTrim}
 			<EditorWorkspaceTabs
 				value={editorWorkspace.current}
 				options={[

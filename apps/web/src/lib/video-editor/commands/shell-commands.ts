@@ -121,6 +121,20 @@ export function createShellCommands(shell: EditorShell) {
 			args: noArgs,
 			enabled: () => shell.env.project !== null || m.video_editor_command_reason_unavailable(),
 			run: () => {
+				// Quick trim exports straight away when the trim copies cleanly.
+				if (shell.layout.quickTrim) void shell.exportInstantly();
+				else dialogs.openExport();
+				return ok();
+			}
+		}),
+		defineEditorCommand({
+			id: 'project.exportOptions',
+			agent: false,
+			label: m.video_editor_export_options,
+			scope: 'global',
+			args: noArgs,
+			enabled: () => shell.env.project !== null || m.video_editor_command_reason_unavailable(),
+			run: () => {
 				dialogs.openExport();
 				return ok();
 			}
@@ -345,7 +359,9 @@ export function createShellCommands(shell: EditorShell) {
 			description:
 				'Add Workspace Media items (ids from list_media) to the project media. Reuses an item imported before. Returns mediaIds in the same order; place them with timeline.placeMedia or media.insert.',
 			exclusive: true,
-			args: z.object({ workspaceMediaIds: z.array(z.string().min(1)).min(1).max(20) }),
+			args: z.object({
+				workspaceMediaIds: z.array(z.string().min(1)).min(1).max(20)
+			}),
 			enabled: () =>
 				shell.env.workspaceId !== undefined || m.video_editor_command_reason_unavailable(),
 			run: async (_ctx, args) => {
@@ -428,7 +444,10 @@ export function createShellCommands(shell: EditorShell) {
 			label: m.common_rename,
 			scope: 'timeline',
 			description: 'Rename a sequence by id.',
-			args: z.object({ sequenceId: z.string().min(1), name: z.string().min(1) }),
+			args: z.object({
+				sequenceId: z.string().min(1),
+				name: z.string().min(1)
+			}),
 			run: (_ctx, args) =>
 				renameSequence(args.sequenceId, args.name)
 					? { ok: true as const, changed: true }
@@ -532,7 +551,9 @@ export function createShellCommands(shell: EditorShell) {
 				label,
 				scope: 'timeline',
 				exclusive: true,
-				args: z.object({ itemIds: z.array(z.string().min(1)).min(1).optional() }),
+				args: z.object({
+					itemIds: z.array(z.string().min(1)).min(1).optional()
+				}),
 				enabled: (_ctx, args) => needsItem(args.itemIds?.[0]),
 				run: (_ctx, args) => {
 					const itemIds = args.itemIds ?? (editorSelection.itemId ? [editorSelection.itemId] : []);

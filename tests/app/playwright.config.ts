@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
+import { adminDatabaseURL, e2eDatabaseName, e2eDatabaseURL } from "./database";
+
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 const port = Number(process.env.OPENPOST_APP_E2E_PORT ?? 18180);
@@ -14,7 +16,10 @@ const mastodonPort = port + 14;
 const boundaryURL = `http://${host}:${boundaryPort}`;
 const mastodonCertPath = `/tmp/openpost-app-e2e-${port}-mastodon.crt`;
 const mastodonKeyPath = `/tmp/openpost-app-e2e-${port}-mastodon.key`;
-const dbPath = `/tmp/openpost-app-e2e-${port}.db`;
+// Fails fast, with a clear message, when no PostgreSQL server is configured.
+const adminURL = adminDatabaseURL();
+const databaseName = e2eDatabaseName(port);
+const databaseURL = e2eDatabaseURL(port);
 const reuseExistingServer = process.env.OPENPOST_APP_E2E_REUSE_SERVER === "1";
 const usePrebuiltArtifact = process.env.OPENPOST_E2E_PREBUILT === "1";
 // CI builds the dev-tagged server once (with the frontend embedded) and every
@@ -108,12 +113,13 @@ export default defineConfig({
         OPENPOST_AI_API_KEY: "e2e-unused-openrouter-key",
       },
       command: [
-        `rm -f ${dbPath}`,
+        // Start from a fresh, empty database; the server migrates it on boot.
+        `psql "${adminURL}" -X -v ON_ERROR_STOP=1 -q -c "DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)" -c "CREATE DATABASE ${databaseName}"`,
         ...(usePrebuiltArtifact || serverBinary ? [] : ["bun run build -- frontend"]),
         [
           "cd apps/server &&",
           `OPENPOST_PORT=${port}`,
-          `OPENPOST_DATABASE_PATH="file:${dbPath}?cache=shared&mode=rwc"`,
+          `OPENPOST_DATABASE_URL="${databaseURL}"`,
           'OPENPOST_JWT_SECRET="jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj"',
           'OPENPOST_ENCRYPTION_KEY="eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"',
           'THREADS_CLIENT_ID="e2e-threads-client"',

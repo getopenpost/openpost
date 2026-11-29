@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execute } from "./database";
 import sharp from "sharp";
 import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
 import {
@@ -37,12 +37,9 @@ test.describe("account media", () => {
       { id: randomUUID(), platform: "linkedin", username: "Media person" },
     ];
     for (const account of accounts)
-      execFileSync("sqlite3", [
-        "-cmd",
-        ".timeout 5000",
-        `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
-        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account.id}','${workspace.id}','media-${account.id}','${account.platform}','${account.id}','${account.username}',X'00',1);`,
-      ]);
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account.id}','${workspace.id}','media-${account.id}','${account.platform}','${account.id}','${account.username}','\\x00',true);`,
+      );
     const media = [];
     for (const [index, color] of ["#b74c05", "#376e63", "#4469a4"].entries()) {
       const encoded = await sharp({
@@ -273,12 +270,9 @@ test.describe("alt text failure", () => {
     const workspace = await createWorkspace(request, auth.token, "Alt text failure");
     const headers = { Authorization: `Bearer ${auth.token}` };
     const accountID = randomUUID();
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
-      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','alt-${accountID}','bluesky','${accountID}','altcaptions',X'00',1);`,
-    ]);
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','alt-${accountID}','bluesky','${accountID}','altcaptions','\\x00',true);`,
+    );
     const buffer = await sharp({
       create: { width: 640, height: 360, channels: 3, background: "#6b7f52" },
     })
@@ -375,12 +369,9 @@ test.describe("cover handoff", () => {
     const workspace = await createWorkspace(request, auth.token, "Video covers");
     const accounts = [randomUUID(), randomUUID()];
     for (const [index, id] of accounts.entries()) {
-      execFileSync("sqlite3", [
-        "-cmd",
-        ".timeout 5000",
-        `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
-        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${id}','${workspace.id}','cover-${id}','youtube','${id}','channel${index}',X'00',1);`,
-      ]);
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${id}','${workspace.id}','cover-${id}','youtube','${id}','channel${index}','\\x00',true);`,
+      );
     }
     const headers = { Authorization: `Bearer ${auth.token}` };
     const upload = await request.post("/api/v1/media/upload", {

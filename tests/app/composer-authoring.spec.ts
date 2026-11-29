@@ -9,7 +9,7 @@ import {
   clickComposerDeliveryAction,
 } from "./helpers";
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execute } from "./database";
 import AxeBuilder from "@axe-core/playwright";
 
 test.describe("thread preservation", () => {
@@ -82,12 +82,9 @@ test.describe("mentions", () => {
     const auth = await registerUser(request, `mentions-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, auth.token, "Mentions");
     const accountID = randomUUID();
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
-      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','mentions','bluesky','did:plc:author','author.bsky.social',X'00',1);`,
-    ]);
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','mentions','bluesky','did:plc:author','author.bsky.social','\\x00',true);`,
+    );
     const headers = { Authorization: `Bearer ${auth.token}` };
     const response = await request.post("/api/v1/publications", {
       headers,
@@ -330,12 +327,9 @@ test.describe("polls", () => {
         { id: randomUUID(), platform: "linkedin", username: "polllinkedin" },
       ];
       for (const account of targets)
-        execFileSync("sqlite3", [
-          "-cmd",
-          ".timeout 5000",
-          `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
-          `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account.id}','${workspace.id}','poll-${account.id}','${account.platform}','${account.id}','${account.username}',X'00',1);`,
-        ]);
+        execute(
+          `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account.id}','${workspace.id}','poll-${account.id}','${account.platform}','${account.id}','${account.username}','\\x00',true);`,
+        );
       await page.route("**/api/v1/capabilities/resolve", (route) =>
         route.fulfill({
           json: {
@@ -670,12 +664,9 @@ test.describe("polls", () => {
         username: "latepoll",
       };
       targets.push(late);
-      execFileSync("sqlite3", [
-        "-cmd",
-        ".timeout 5000",
-        `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
-        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${late.id}','${workspace.id}','poll-${late.id}','bluesky','${late.id}','${late.username}',X'00',1);`,
-      ]);
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${late.id}','${workspace.id}','poll-${late.id}','bluesky','${late.id}','${late.username}','\\x00',true);`,
+      );
       const current = await (
         await request.get(`/api/v1/publications/${saved.id}`, { headers })
       ).json();
@@ -822,12 +813,9 @@ test.describe("joined reload", () => {
     const auth = await registerUser(request, `joined-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, auth.token, "Joined thread recovery");
     const accountID = randomUUID();
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
-      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','joined-${accountID}','linkedin','${accountID}','joined',X'00',1);`,
-    ]);
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','joined-${accountID}','linkedin','${accountID}','joined','\\x00',true);`,
+    );
     const headers = { Authorization: `Bearer ${auth.token}` };
     const created = await request.post("/api/v1/publications", {
       headers,

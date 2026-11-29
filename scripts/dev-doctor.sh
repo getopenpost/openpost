@@ -87,6 +87,27 @@ for command in devenv go bun git; do
   fi
 done
 
+if [[ -z "${OPENPOST_TEST_POSTGRES_URL:-}" ]]; then
+  warn "OPENPOST_TEST_POSTGRES_URL is not set; enter the devenv shell so Go tests and application browser suites find PostgreSQL."
+else
+  pg_endpoint="${OPENPOST_TEST_POSTGRES_URL#*@}"
+  pg_endpoint="${pg_endpoint%%/*}"
+  pg_host="${pg_endpoint%%:*}"
+  pg_port="${pg_endpoint##*:}"
+  [[ "$pg_port" == "$pg_endpoint" ]] && pg_port=5432
+  if (exec 3<>"/dev/tcp/${pg_host}/${pg_port}") 2>/dev/null; then
+    pass "PostgreSQL accepts connections at ${pg_host}:${pg_port}."
+  else
+    warn "PostgreSQL is not running at ${pg_host}:${pg_port}; start it with devenv up."
+  fi
+fi
+
+if command -v psql >/dev/null 2>&1; then
+  pass "psql is available."
+else
+  warn "psql is unavailable; application browser suites need it to prepare their database."
+fi
+
 printf '\n'
 if ((warning_count > 0)); then
   printf 'Doctor finished with %d warning(s).\n' "$warning_count"

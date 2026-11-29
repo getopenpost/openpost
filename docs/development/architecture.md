@@ -15,7 +15,7 @@ This page is for contributors changing OpenPost's system boundaries.
 - Go
 - Echo
 - Huma
-- SQLite by default, Postgres for cloud deployments
+- PostgreSQL
 - Bun ORM
 
 HTTP routes are defined with Huma whenever they are part of the typed product API. Echo remains the transport adapter and owns the small number of routes that are not JSON API operations, such as multipart uploads, public media/avatar serving, OAuth/MCP protocol endpoints, and the embedded SPA.

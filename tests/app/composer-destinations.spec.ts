@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execute } from "./database";
 import { expect, test } from "@playwright/test";
 import {
   authenticatePage,
@@ -23,21 +23,14 @@ test.describe("destination order", () => {
       id: randomUUID(),
       platform,
     }));
-    const db = `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`;
     for (const account of accounts)
-      execFileSync("sqlite3", [
-        "-cmd",
-        ".timeout 5000",
-        db,
-        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account.id}','${workspace.id}','audit-${account.id}','${account.platform}','${account.id}','audit-same-name',X'00',1);`,
-      ]);
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account.id}','${workspace.id}','audit-${account.id}','${account.platform}','${account.id}','audit-same-name','\\x00',true);`,
+      );
     // A valid indexed query plan exposes ordering that cannot rely on tied timestamps.
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      db,
+    execute(
       "CREATE INDEX IF NOT EXISTS audit_renditions_read_order ON renditions(publication_id,created_at,id)",
-    ]);
+    );
     const headers = { Authorization: `Bearer ${auth.token}` };
     let expectedIDs = accounts.map((account) => account.id);
     const created = await request.post("/api/v1/publications", {
@@ -123,12 +116,9 @@ test.describe("destination order", () => {
       ),
     ).toEqual(orderBeforeUpsert);
     const addedAccount = { id: randomUUID(), platform: "threads" as const };
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      db,
-      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${addedAccount.id}','${workspace.id}','audit-${addedAccount.id}','threads','${addedAccount.id}','audit-new-name',X'00',1);`,
-    ]);
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${addedAccount.id}','${workspace.id}','audit-${addedAccount.id}','threads','${addedAccount.id}','audit-new-name','\\x00',true);`,
+    );
     accounts.push(addedAccount);
     const append = await request.put(`${path}/renditions`, {
       headers,
@@ -202,12 +192,9 @@ test.describe("editable previews", () => {
       { id: randomUUID(), platform: "x", username: "previewx" },
     ];
     for (const account of accounts)
-      execFileSync("sqlite3", [
-        "-cmd",
-        ".timeout 5000",
-        `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
-        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account.id}','${workspace.id}','preview-${account.id}','${account.platform}','${account.id}','${account.username}',X'00',1);`,
-      ]);
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account.id}','${workspace.id}','preview-${account.id}','${account.platform}','${account.id}','${account.username}','\\x00',true);`,
+      );
     await page.route("**/api/v1/capabilities/resolve", (route) =>
       route.fulfill({
         json: {
@@ -644,13 +631,9 @@ test.describe("text cards", () => {
     const auth = await registerUser(request, `text-card-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, auth.token, "Text card previews");
     const accountID = randomUUID();
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      process.env.OPENPOST_APP_E2E_DB_PATH ??
-        `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
-      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','card-${accountID}','instagram','${accountID}','samplefounder',X'00',1);`,
-    ]);
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${accountID}','${workspace.id}','card-${accountID}','instagram','${accountID}','samplefounder','\\x00',true);`,
+    );
     const response = await request.post("/api/v1/publications", {
       headers: { Authorization: `Bearer ${auth.token}` },
       data: {

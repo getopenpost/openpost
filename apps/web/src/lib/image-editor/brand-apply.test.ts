@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyImageEditorBrand } from './brand-apply';
+import { applyImageEditorBrand, imageEditorBrandPaletteVariations } from './brand-apply';
 import type {
 	ImageEditorBrandKit,
 	ImageEditorDocument,
@@ -213,5 +213,28 @@ describe('applyImageEditorBrand', () => {
 		expect(layer(document, 'brand-ink').text?.color).toBe(ink);
 		// Flame on Paper is about 2.5:1, too faint for body text.
 		expect(layer(document, 'orange').text?.color).toBe(ink);
+	});
+
+	it('keeps a clean neutral background when a kit only has saturated brand colors', () => {
+		const orange = '#ea580c';
+		const green = '#16a34a';
+		const vibrant: ImageEditorBrandKit = {
+			...kit,
+			colors: [
+				{ id: 'orange', name: 'Orange', value: orange },
+				{ id: 'green', name: 'Green', value: green }
+			],
+			backgrounds: []
+		};
+		const document = carousel();
+		const variations = imageEditorBrandPaletteVariations(vibrant, '#f5efdf');
+		expect(variations.map((item) => item.id)).toEqual(['light', 'dark', 'bold']);
+		expect(variations[0].palette.background).toBe('#fafaf9');
+		expect(variations[0].palette.accents).toContain(orange);
+
+		applyImageEditorBrand(document, vibrant, new Set(['page-1']));
+		expect(document.pages[0].background_color).toBe('#fafaf9');
+		expect(layer(document, 'number-1').text?.color).toBe(orange);
+		expect(layer(document, 'headline-1').text?.color).toBe('#1c1917');
 	});
 });

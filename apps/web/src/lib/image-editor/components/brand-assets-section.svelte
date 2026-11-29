@@ -5,18 +5,20 @@
 <script lang="ts">
 	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
+	import * as Dialog from '$lib/components/ui/dialog';
 	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
-	import { resolveAppPath } from '$lib/app-path';
 	import { m } from '$lib/paraglide/messages';
 	import { useImageEditor } from '../editor.svelte';
 	import { imageEditorBrandKitCanApply } from '../brand-apply';
 	import BrandApplyButton from './brand-apply-button.svelte';
+	import BrandKitEditor from './brand-kit-editor.svelte';
 
 	const editor = useImageEditor();
 	const kit = $derived(editor.brandKit);
 	const logos = $derived(kit?.logos ?? []);
 	const textStyles = $derived(kit?.text_styles ?? []);
 	const hasBrand = $derived(imageEditorBrandKitCanApply(kit) || logos.length > 0);
+	let brandKitOpen = $state(false);
 
 	function addStyledText(styleID: string): void {
 		const style = textStyles.find((item) => item.id === styleID);
@@ -32,12 +34,13 @@
 			{m.image_editor_brand()}
 		</h3>
 		{#if kit?.can_edit}
-			<a
-				class="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-				href={resolveAppPath('/settings?tab=brand')}
+			<button
+				type="button"
+				class="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-ring"
+				onclick={() => (brandKitOpen = true)}
 			>
 				{hasBrand ? m.image_editor_edit_brand_kit() : m.image_editor_set_up_brand_kit()}
-			</a>
+			</button>
 		{/if}
 	</div>
 	{#if hasBrand}
@@ -100,3 +103,23 @@
 		{/if}
 	{/if}
 </section>
+
+{#if kit?.can_edit}
+	<Dialog.Root bind:open={brandKitOpen}>
+		<Dialog.Content class="flex max-h-[min(85dvh,46rem)] flex-col overflow-hidden sm:max-w-2xl">
+			<Dialog.Header class="shrink-0">
+				<Dialog.Title>
+					{hasBrand ? m.image_editor_edit_brand_kit() : m.image_editor_set_up_brand_kit()}
+				</Dialog.Title>
+			</Dialog.Header>
+			<div class="min-h-0 flex-1 overflow-y-auto pe-1">
+				<BrandKitEditor
+					{kit}
+					onSaved={(next) => {
+						editor.brandKit = next;
+					}}
+				/>
+			</div>
+		</Dialog.Content>
+	</Dialog.Root>
+{/if}

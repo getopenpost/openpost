@@ -45,6 +45,7 @@
 		type LocalImageEditorDesign
 	} from '$lib/image-editor/local-persistence';
 	import { trackPublicImageEditorEvent } from '$lib/image-editor/public-telemetry';
+	import { imageEditorPresetName } from '$lib/image-editor/preset-name';
 	import {
 		releaseLocalImageEditorMediaForDesign,
 		releaseUnretainedLocalImageEditorMediaForDesign,
@@ -228,14 +229,15 @@
 		try {
 			void requestGuestImageEditorPersistence();
 			const targetWorkspace = storageMode === 'cloud' ? workspaceID : '';
+			const defaultTitle = imageEditorPresetName(preset).trim() || m.image_editor_untitled_design();
 			const design = targetWorkspace
 				? await createImageEditorDesign(targetWorkspace, {
 						preset_key: preset.key,
-						title: m.image_editor_untitled_design(),
+						title: defaultTitle,
 						width_px: preset.width_px,
 						height_px: preset.height_px
 					})
-				: await createGuestImageEditorDesign(preset, m.image_editor_untitled_design());
+				: await createGuestImageEditorDesign(preset, defaultTitle);
 			if (targetWorkspace && workspaceID !== targetWorkspace) return;
 			trackPublicImageEditorEvent('image_editor_design_started', {
 				entry: 'preset',
@@ -527,6 +529,52 @@
 					>{/if}
 			</section>
 		{/if}
+
+		{#if loading}
+			<div class="mt-10">
+				<PageLoading layout="gallery" label={m.image_editor_load()} items={8} />
+			</div>
+		{:else if loadError}
+			<InlineNotice tone="error" message={loadError} class="mt-10 max-w-3xl">
+				{#snippet actions()}
+					<Button size="sm" onclick={() => void retryLoad()}>{m.common_retry()}</Button>
+				{/snippet}
+			</InlineNotice>
+		{:else if !enabled}
+			<div class="mt-10 max-w-xl rounded-xl border bg-card p-6">
+				<ThemeIcon role="appearance" class="size-7 text-muted-foreground" />
+				<h2 class="mt-4 text-lg font-semibold">{m.image_editor_not_enabled()}</h2>
+			</div>
+		{:else}
+			{#if backgroundLoadError}
+				<InlineNotice tone="warning" message={backgroundLoadError} class="mt-10 max-w-3xl">
+					{#snippet actions()}
+						<Button size="sm" variant="outline" onclick={() => void retryLoad()}
+							>{m.common_retry()}</Button
+						>
+					{/snippet}
+				</InlineNotice>
+			{/if}
+			<ImageEditorStartSections
+				bind:formatsSection
+				{presets}
+				{templates}
+				{workspaceTemplates}
+				workspaceTemplatesPending={Boolean(workspaceID) && workspaceTemplatesQuery.isPending}
+				workspaceTemplatesFailed={Boolean(workspaceID) && workspaceTemplatesQuery.isError}
+				onRetryWorkspaceTemplates={() => void workspaceTemplatesQuery.refetch()}
+				{creating}
+				onPreset={(preset) => void startPreset(preset)}
+				onCustom={(width, height) => void startCustom(width, height)}
+				onTemplate={(template) => void startTemplate(template)}
+			/>
+
+			{#if storageMode === 'local'}
+				<p class="mt-10 text-sm text-muted-foreground">
+					{m.image_editor_public_storage_local()}
+				</p>
+			{/if}
+		{/if}
 		{#if workspaceID}
 			<section class="mt-10 mb-10" aria-label={m.media_lifecycle_trash()}>
 				<Button
@@ -585,52 +633,6 @@
 						>{/if}
 				{/if}
 			</section>
-		{/if}
-
-		{#if loading}
-			<div class="mt-10">
-				<PageLoading layout="gallery" label={m.image_editor_load()} items={8} />
-			</div>
-		{:else if loadError}
-			<InlineNotice tone="error" message={loadError} class="mt-10 max-w-3xl">
-				{#snippet actions()}
-					<Button size="sm" onclick={() => void retryLoad()}>{m.common_retry()}</Button>
-				{/snippet}
-			</InlineNotice>
-		{:else if !enabled}
-			<div class="mt-10 max-w-xl rounded-xl border bg-card p-6">
-				<ThemeIcon role="appearance" class="size-7 text-muted-foreground" />
-				<h2 class="mt-4 text-lg font-semibold">{m.image_editor_not_enabled()}</h2>
-			</div>
-		{:else}
-			{#if backgroundLoadError}
-				<InlineNotice tone="warning" message={backgroundLoadError} class="mt-10 max-w-3xl">
-					{#snippet actions()}
-						<Button size="sm" variant="outline" onclick={() => void retryLoad()}
-							>{m.common_retry()}</Button
-						>
-					{/snippet}
-				</InlineNotice>
-			{/if}
-			<ImageEditorStartSections
-				bind:formatsSection
-				{presets}
-				{templates}
-				{workspaceTemplates}
-				workspaceTemplatesPending={Boolean(workspaceID) && workspaceTemplatesQuery.isPending}
-				workspaceTemplatesFailed={Boolean(workspaceID) && workspaceTemplatesQuery.isError}
-				onRetryWorkspaceTemplates={() => void workspaceTemplatesQuery.refetch()}
-				{creating}
-				onPreset={(preset) => void startPreset(preset)}
-				onCustom={(width, height) => void startCustom(width, height)}
-				onTemplate={(template) => void startTemplate(template)}
-			/>
-
-			{#if storageMode === 'local'}
-				<p class="mt-10 text-sm text-muted-foreground">
-					{m.image_editor_public_storage_local()}
-				</p>
-			{/if}
 		{/if}
 	</EditorStart>
 </div>

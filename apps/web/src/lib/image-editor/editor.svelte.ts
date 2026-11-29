@@ -276,7 +276,7 @@ export class ImageEditorController {
 	selectionMode = $state<ImageEditorSelectionMode>('replace');
 	magicSelectTolerance = $state(32);
 	magicSelectContiguous = $state(true);
-	sampleAllLayers = $state(false);
+	sampleAllLayers = $state(true);
 	eyedropperTarget = $state<ImageEditorColorTarget>('foreground');
 	pixelSelection = $state.raw<ImageEditorPixelSelection | null>(null);
 	floatingPixelSelection = $state.raw<FloatingPixelSelectionState | null>(null);
@@ -2639,7 +2639,10 @@ export class ImageEditorController {
 	}
 
 	/** Recolors and re-fonts the design from the brand kit as one undoable step. Returns the change count. */
-	applyBrand(scope: 'all' | 'page' = 'all'): number {
+	applyBrand(
+		scope: 'all' | 'page' = 'all',
+		paletteOverride?: Parameters<typeof applyImageEditorBrand>[4]
+	): number {
 		const kit = this.brandKit;
 		if (!kit || !this.document) return 0;
 		const pageIDs = new Set(
@@ -2647,8 +2650,12 @@ export class ImageEditorController {
 		);
 		let changes = 0;
 		this.mutate(m.image_editor_apply_brand(), (document) => {
-			changes = applyImageEditorBrand(document, kit, pageIDs, (layer, page) =>
-				layerIsEffectivelyLocked(layer, page.layers)
+			changes = applyImageEditorBrand(
+				document,
+				kit,
+				pageIDs,
+				(layer, page) => layerIsEffectivelyLocked(layer, page.layers),
+				paletteOverride
 			);
 		});
 		return changes;

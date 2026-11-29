@@ -2876,34 +2876,66 @@
 			</IconTooltip>
 
 			<div class="flex items-center gap-2">
-				<IconTooltip label={commandMenuLabel('undo')} shortcut={commandShortcut('undo')}>
+				<IconTooltip
+					label={commandMenuLabel('undo')}
+					shortcut={commandShortcut('undo')}
+					hint={!editor.canUndo ? m.image_editor_nothing_to_undo() : ''}
+				>
 					{#snippet trigger(props)}
-						<Button
-							{...props}
-							variant="ghost"
-							size="icon-sm"
-							class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
-							onclick={undoEditor}
-							disabled={!editor.canUndo}
-							aria-label={editor.undoLabel
-								? m.image_editor_undo_named({ name: editor.undoLabel })
-								: m.image_editor_undo()}><ThemeIcon role="undo" /></Button
-						>
+						{#if !editor.canUndo}
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<span {...props} class="hidden xl:inline-flex" tabindex="0">
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									class="size-8 [@media(pointer:coarse)]:size-11"
+									disabled
+									aria-label={m.image_editor_undo()}><ThemeIcon role="undo" /></Button
+								>
+							</span>
+						{:else}
+							<Button
+								{...props}
+								variant="ghost"
+								size="icon-sm"
+								class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
+								onclick={undoEditor}
+								aria-label={editor.undoLabel
+									? m.image_editor_undo_named({ name: editor.undoLabel })
+									: m.image_editor_undo()}><ThemeIcon role="undo" /></Button
+							>
+						{/if}
 					{/snippet}
 				</IconTooltip>
-				<IconTooltip label={commandMenuLabel('redo')} shortcut={commandShortcut('redo')}>
+				<IconTooltip
+					label={commandMenuLabel('redo')}
+					shortcut={commandShortcut('redo')}
+					hint={!editor.canRedo ? m.image_editor_nothing_to_redo() : ''}
+				>
 					{#snippet trigger(props)}
-						<Button
-							{...props}
-							variant="ghost"
-							size="icon-sm"
-							class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
-							onclick={redoEditor}
-							disabled={!editor.canRedo}
-							aria-label={editor.redoLabel
-								? m.image_editor_redo_named({ name: editor.redoLabel })
-								: m.image_editor_redo()}><ThemeIcon role="redo" /></Button
-						>
+						{#if !editor.canRedo}
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<span {...props} class="hidden xl:inline-flex" tabindex="0">
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									class="size-8 [@media(pointer:coarse)]:size-11"
+									disabled
+									aria-label={m.image_editor_redo()}><ThemeIcon role="redo" /></Button
+								>
+							</span>
+						{:else}
+							<Button
+								{...props}
+								variant="ghost"
+								size="icon-sm"
+								class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
+								onclick={redoEditor}
+								aria-label={editor.redoLabel
+									? m.image_editor_redo_named({ name: editor.redoLabel })
+									: m.image_editor_redo()}><ThemeIcon role="redo" /></Button
+							>
+						{/if}
 					{/snippet}
 				</IconTooltip>
 				<DropdownMenu.Root onOpenChange={() => (compactMenuSection = null)}>

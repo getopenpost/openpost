@@ -14,8 +14,6 @@
 	import LensEffectProperties from './lens-effect-properties.svelte';
 	import AnimationProperties from './animation-properties.svelte';
 	import PageBackgroundEditor from './page-background-editor.svelte';
-	import BrandApplyButton from './brand-apply-button.svelte';
-	import { imageEditorBrandKitCanApply } from '../brand-apply';
 	import TextContentProperties from './text-content-properties.svelte';
 	import { textRunStyleAt } from '../text-runs';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
@@ -319,9 +317,6 @@
 		{#if colorWorkspace}
 			<ImageColorWorkspace />
 		{:else if !layer}
-			{#if imageEditorBrandKitCanApply(editor.brandKit)}
-				<BrandApplyButton class="mb-5 w-full" />
-			{/if}
 			<PageBackgroundEditor {onOpenMedia} />
 		{:else}
 			<div class="space-y-5">
@@ -669,12 +664,19 @@
 							/>
 						</label>
 						<Button
-							variant={layer.shape.fill === '#00000000' ? 'secondary' : 'ghost'}
+							variant="ghost"
 							size="xs"
+							class="border {layer.shape.fill === '#00000000'
+								? 'border-primary/40 bg-primary/15 font-medium text-foreground'
+								: 'border-border text-muted-foreground'}"
+							aria-pressed={layer.shape.fill === '#00000000'}
 							disabled={!editor.canEdit || layerLocked || layer.shape.kind === 'line'}
 							onclick={() =>
 								editor.updateLayer(layer.id, {
-									shape: { ...layer.shape!, fill: '#00000000' }
+									shape: {
+										...layer.shape!,
+										fill: layer.shape!.fill === '#00000000' ? '#ffffff' : '#00000000'
+									}
 								})}
 						>
 							{m.image_editor_no_fill()}
@@ -714,12 +716,19 @@
 							</label>
 						</div>
 						<Button
-							variant={layer.shape.stroke_width === 0 ? 'secondary' : 'ghost'}
+							variant="ghost"
 							size="xs"
+							class="border {layer.shape.stroke_width === 0
+								? 'border-primary/40 bg-primary/15 font-medium text-foreground'
+								: 'border-border text-muted-foreground'}"
+							aria-pressed={layer.shape.stroke_width === 0}
 							disabled={!editor.canEdit || layerLocked}
 							onclick={() =>
 								editor.updateLayer(layer.id, {
-									shape: { ...layer.shape!, stroke_width: 0 }
+									shape: {
+										...layer.shape!,
+										stroke_width: layer.shape!.stroke_width === 0 ? 2 : 0
+									}
 								})}
 						>
 							{m.image_editor_no_stroke()}

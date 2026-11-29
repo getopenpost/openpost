@@ -28,3 +28,7 @@ export function imageEditorPageFilename(
 export function imageEditorArchiveFilename(designTitle: string): string {
 	return `${sanitizeFilenamePart(designTitle, 'openpost-design')}.zip`;
 }
+
+export function imageEditorPdfFilename(designTitle: string): string {
+	return `${sanitizeFilenamePart(designTitle, 'openpost-design')}.pdf`;
+}

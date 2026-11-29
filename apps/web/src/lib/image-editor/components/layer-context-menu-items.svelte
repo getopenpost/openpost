@@ -19,10 +19,12 @@
 	interface Props {
 		/** Layers under the pointer, for the "Select layer" submenu when they overlap. */
 		stackedLayerIDs?: readonly string[];
+		/** Locked layer directly under the pointer when no unlocked layer was hit. */
+		lockedLayerID?: string;
 		onRename?: () => void;
 	}
 
-	let { stackedLayerIDs = [], onRename }: Props = $props();
+	let { stackedLayerIDs = [], lockedLayerID = '', onRename }: Props = $props();
 
 	const editor = useImageEditor();
 	const commands = useImageEditorCommands();
@@ -58,6 +60,17 @@
 	{/if}
 {/snippet}
 
+{#if lockedLayerID && editor.canEdit}
+	<ContextMenu.Item
+		onSelect={() => {
+			editor.updateLayer(lockedLayerID, { locked: false });
+			editor.selectLayer(lockedLayerID);
+		}}
+	>
+		{m.image_editor_unlock_layer({ name: layerName(lockedLayerID) })}
+	</ContextMenu.Item>
+	<ContextMenu.Separator />
+{/if}
 {#if stackedLayerIDs.length > 1}
 	<ContextMenu.Sub>
 		<ContextMenu.SubTrigger>{m.image_editor_select_layer()}</ContextMenu.SubTrigger>

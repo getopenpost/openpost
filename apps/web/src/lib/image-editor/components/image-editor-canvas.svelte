@@ -1906,6 +1906,7 @@
 	}
 
 	let contextStackIDs = $state.raw<string[]>([]);
+	let contextLockedLayerID = $state('');
 	const contextMenuAvailable = $derived(editor.canEdit && editor.activeTool === 'select');
 
 	/**
@@ -1920,6 +1921,18 @@
 		const point = documentPoint(event, 'reject');
 		const ids = point ? (adapter?.layerIDsAtPoint(point) ?? []) : [];
 		contextStackIDs = ids;
+		contextLockedLayerID = '';
+		if (ids.length === 0 && point && editor.activePage) {
+			const lockedHitID = adapter?.lockedLeafLayerIDAtPoint(point);
+			const lockedHit = editor.activePage.layers.find((layer) => layer.id === lockedHitID);
+			// An inherited lock is released on the locked ancestor, not on the hit layer.
+			let lockOwner = lockedHit;
+			while (lockOwner && !lockOwner.locked && lockOwner.parent_id) {
+				const parentID = lockOwner.parent_id;
+				lockOwner = editor.activePage.layers.find((layer) => layer.id === parentID);
+			}
+			if (lockOwner?.locked) contextLockedLayerID = lockOwner.id;
+		}
 		if (ids.length === 0) editor.selectLayer('');
 		else if (!ids.some((id) => editor.selectedLayerIDs.includes(id))) editor.selectLayer(ids[0]);
 	}
@@ -2586,17 +2599,17 @@
 						/>
 					</label>
 					<Button
-						variant={(
+						variant="ghost"
+						size="sm"
+						class="h-7 border px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)] {(
 							editor.activeTool === 'bucket'
 								? editor.bucketContiguous
 								: editor.activeTool === 'magic_eraser'
 									? editor.magicEraserContiguous
 									: editor.magicSelectContiguous
 						)
-							? 'secondary'
-							: 'ghost'}
-						size="sm"
-						class="h-7 px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)]"
+							? 'border-primary/40 bg-primary/15 font-medium'
+							: 'border-transparent'}"
 						aria-pressed={editor.activeTool === 'bucket'
 							? editor.bucketContiguous
 							: editor.activeTool === 'magic_eraser'
@@ -2616,9 +2629,11 @@
 					</Button>
 					{#if editor.activeTool !== 'magic_eraser'}
 						<Button
-							variant={editor.sampleAllLayers ? 'secondary' : 'ghost'}
+							variant="ghost"
 							size="sm"
-							class="h-7 px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)]"
+							class="h-7 border px-1.5 text-xs text-[var(--editor-text)] hover:text-[var(--editor-text)] {editor.sampleAllLayers
+								? 'border-primary/40 bg-primary/15 font-medium'
+								: 'border-transparent'}"
 							aria-pressed={editor.sampleAllLayers}
 							onclick={() => (editor.sampleAllLayers = !editor.sampleAllLayers)}
 						>
@@ -3240,7 +3255,10 @@
 					class="max-w-72 min-w-52"
 					data-testid="image-editor-canvas-context-menu"
 				>
-					<LayerContextMenuItems stackedLayerIDs={contextStackIDs} />
+					<LayerContextMenuItems
+						stackedLayerIDs={contextStackIDs}
+						lockedLayerID={contextLockedLayerID}
+					/>
 				</ContextMenu.Content>
 			</ContextMenu.Root>
 		</div>

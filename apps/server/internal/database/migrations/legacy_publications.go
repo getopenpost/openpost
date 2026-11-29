@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/publishrecovery"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect"
 )
@@ -109,7 +110,7 @@ func migrateLinkedLegacyPublicationJobs(
 	if err := ensureLegacyPublicationAggregateJobsRewritten(ctx, tx, post.ID); err != nil {
 		return err
 	}
-	discarded, err := discardPendingLegacyPublicationJobsWithoutDestinations(ctx, tx, post.PublicationID)
+	discarded, err := publishrecovery.DiscardPendingJobsWithoutDestinations(ctx, tx, post.PublicationID)
 	if err != nil || discarded {
 		return err
 	}
@@ -245,7 +246,7 @@ func lockLegacyPublicationTopology(
 		return models.Post{}, nil, err
 	}
 	postIDs := legacyPostIDs(posts)
-	if err := lockLegacyPublicationRow(ctx, tx, root.PublicationID); err != nil {
+	if err := publishrecovery.LockPublicationRow(ctx, tx, root.PublicationID); err != nil {
 		return models.Post{}, nil, err
 	}
 	// SQLite has no row-level SELECT FOR UPDATE. Acquire its database writer
@@ -315,30 +316,13 @@ func validateLegacyPublicationMutationLocks(
 		if jobs[index].Status == "pending" && legacyPublicationJobAction(&jobs[index]) == publicationauth.ActionReply {
 			return errLegacyPublicationProviderRecovery
 		}
-		protected, err := legacyPublicationJobHasProtectedAttempt(ctx, tx, jobs[index].ID)
+		protected, err := publishrecovery.HasProtectedAttempt(ctx, tx, jobs[index].ID)
 		if err != nil {
 			return err
 		}
 		if protected {
 			return errLegacyPublicationProviderRecovery
 		}
-	}
-	return nil
-}
-
-func lockLegacyPublicationRow(ctx context.Context, tx bun.Tx, publicationID string) error {
-	if strings.TrimSpace(publicationID) == "" {
-		return nil
-	}
-	if tx.Dialect().Name() == dialect.SQLite {
-		_, err := tx.NewUpdate().Model((*models.Publication)(nil)).
-			Set("id = id").Where("id = ?", publicationID).Exec(ctx)
-		return err
-	}
-	if tx.Dialect().Name() == dialect.PG {
-		var lockedPublicationID string
-		return tx.NewSelect().Model((*models.Publication)(nil)).Column("id").
-			Where("id = ?", publicationID).For("UPDATE").Scan(ctx, &lockedPublicationID)
 	}
 	return nil
 }
@@ -566,7 +550,7 @@ func migrateLegacyPostProjectionTx(
 	if err := ensureLegacyPublicationAggregateJobsRewritten(ctx, tx, current.ID); err != nil {
 		return err
 	}
-	discarded, err := discardPendingLegacyPublicationJobsWithoutDestinations(ctx, tx, publication.ID)
+	discarded, err := publishrecovery.DiscardPendingJobsWithoutDestinations(ctx, tx, publication.ID)
 	if err != nil || discarded {
 		return err
 	}
@@ -1075,28 +1059,6 @@ func rewriteLegacyPublicationJobs(ctx context.Context, db bun.IDB, postID, publi
 		}
 	}
 	return nil
-}
-
-func discardPendingLegacyPublicationJobsWithoutDestinations(
-	ctx context.Context,
-	db bun.IDB,
-	publicationID string,
-) (bool, error) {
-	count, err := db.NewSelect().Model((*models.Rendition)(nil)).
-		Where("publication_id = ?", publicationID).
-		Count(ctx)
-	if err != nil {
-		return false, fmt.Errorf("count legacy publication destinations: %w", err)
-	}
-	if count > 0 {
-		return false, nil
-	}
-	if _, err := db.NewDelete().Model((*models.Job)(nil)).
-		Where("type = ? AND status = ? AND scope_id = ?", jobregistry.TypePublishPublication, jobregistry.StatusPending, publicationID).
-		Exec(ctx); err != nil {
-		return false, fmt.Errorf("remove non-executable legacy publication jobs: %w", err)
-	}
-	return true, nil
 }
 
 func mapKeys(values map[string]struct{}) []string {

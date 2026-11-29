@@ -31,6 +31,11 @@ import {
 } from '../timeline/actions/effects';
 import { updateItemProperties } from '../timeline/actions/items';
 import { applyMotionPreset } from '../timeline/actions/motion-presets';
+import {
+	animationKeyframeApplications,
+	retimeAnimationApplication
+} from '../timeline/actions/keyframes';
+import { NAMED_EASINGS } from '../timeline/easing';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
 import { commandFailure, defineEditorCommand } from './types';
@@ -408,6 +413,62 @@ const motionPresetCommand = defineEditorCommand({
 	}
 });
 
+const retimeEasingNames = NAMED_EASINGS.map((entry) => entry.id);
+
+const motionRetimeCommand = defineEditorCommand({
+	id: 'motion.retimePreset',
+	label: m.video_editor_motion_retime,
+	scope: 'timeline',
+	description:
+		'Change the easing (named curve or cubic-bezier) or the length of a motion preset already applied to clips. Name it by applicationId from item_inspect or by presetId.',
+	args: z
+		.object({
+			itemIds,
+			applicationId: z.string().min(1).optional(),
+			presetId: z.enum(MOTION_PRESET_IDS).optional(),
+			easing: z
+				.enum([retimeEasingNames[0]!, ...retimeEasingNames.slice(1), 'cubic-bezier'])
+				.optional(),
+			bezier: z
+				.object({
+					x1: z.number().min(0).max(1),
+					y1: z.number().min(-2).max(3),
+					x2: z.number().min(0).max(1),
+					y2: z.number().min(-2).max(3)
+				})
+				.optional(),
+			durationSeconds: z.number().positive().max(60).optional()
+		})
+		.refine((args) => args.applicationId || args.presetId, 'name applicationId or presetId'),
+	enabled: (_ctx, args) => editableItems(args.itemIds, visual),
+	run: (_ctx, args) => {
+		const items = args.itemIds.flatMap((id) => timelineStore.itemById.get(id) ?? []);
+		const application = animationKeyframeApplications(items).find((entry) =>
+			args.applicationId
+				? entry.applicationId === args.applicationId
+				: entry.presetId === args.presetId
+		);
+		if (!application) return commandFailure('no-preset', m.video_editor_motion_retime_missing());
+		const changed = retimeAnimationApplication(args.itemIds, application.applicationId, {
+			...(args.easing && {
+				easing: {
+					type: args.easing,
+					config:
+						args.easing === 'cubic-bezier' && args.bezier
+							? { type: 'cubic-bezier' as const, bezier: args.bezier }
+							: null
+				}
+			}),
+			...(args.durationSeconds !== undefined && {
+				durationFrames: Math.round(args.durationSeconds * timelineStore.fps)
+			})
+		});
+		return changed
+			? { ok: true as const, changed: true, applicationId: application.applicationId }
+			: commandFailure('no-change', m.video_editor_motion_retime_no_change());
+	}
+});
+
 export const lookCommands = [
 	adjustColorCommand,
 	lutCommand,
@@ -416,5 +477,6 @@ export const lookCommands = [
 	duckingCommand,
 	noiseReductionCommand,
 	cropCommand,
-	motionPresetCommand
+	motionPresetCommand,
+	motionRetimeCommand
 ];

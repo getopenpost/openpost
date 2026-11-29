@@ -10,7 +10,7 @@ import {
 import { applyMotionGeneratorSettings } from '../motion-generator';
 import { createMotionAnimationLayer } from '../motion-layer-eval';
 
-export interface MotionLayerAssignment {
+interface MotionLayerAssignment {
 	itemId: string;
 	layer: MotionAnimationLayer;
 }

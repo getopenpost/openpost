@@ -23,14 +23,14 @@ import type {
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { ImageSequenceExportOptions, ImageSequenceResult } from './image-sequence-export';
 
-export interface RenderExecutionOutcome {
+interface RenderExecutionOutcome {
 	artifact: RenderedExportArtifact;
 	thread: 'worker' | 'main-thread';
 	/** Why the export left the worker. The artifact says which export path ran. */
 	threadFallbackReason?: string;
 }
 
-export interface RenderExecutionJob {
+interface RenderExecutionJob {
 	mode: 'video' | 'audio';
 	project: Project;
 	videoOptions?: WorkerVideoExportOptions;

@@ -52,7 +52,7 @@ function lastIndexStrictlyBefore(cumulativeDelaysMs: readonly number[], timeMs: 
 	return low;
 }
 
-export interface AnimatedFrameLookupInput {
+interface AnimatedFrameLookupInput {
 	/** Elapsed clip milliseconds (timeline position already scaled by speed). */
 	elapsedMs: number;
 	reversed: boolean;

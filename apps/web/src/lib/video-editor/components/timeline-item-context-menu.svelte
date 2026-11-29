@@ -515,29 +515,17 @@
 			</ContextMenu.Item>
 			<ContextMenu.Item
 				disabled={!enhance.upscale || enhance.busy}
+				reason={enhance.upscale ? undefined : m.video_editor_media_upscale_too_large()}
 				onclick={() => run('clip.upscale', { itemIds: [primaryId] })}
 			>
-				<span class="flex min-w-0 flex-col">
-					{m.video_editor_enhance_upscale()}
-					{#if !enhance.upscale}
-						<span class="text-xs text-muted-foreground">
-							{m.video_editor_media_upscale_too_large()}
-						</span>
-					{/if}
-				</span>
+				{m.video_editor_enhance_upscale()}
 			</ContextMenu.Item>
 			<ContextMenu.Item
 				disabled={!enhance.smoothMotion || enhance.busy}
+				reason={enhance.smoothMotion ? undefined : m.video_editor_media_interpolate_unknown_fps()}
 				onclick={() => run('clip.smoothMotion', { itemIds: [primaryId] })}
 			>
-				<span class="flex min-w-0 flex-col">
-					{m.video_editor_enhance_smooth_motion()}
-					{#if !enhance.smoothMotion}
-						<span class="text-xs text-muted-foreground">
-							{m.video_editor_media_interpolate_unknown_fps()}
-						</span>
-					{/if}
-				</span>
+				{m.video_editor_enhance_smooth_motion()}
 			</ContextMenu.Item>
 		{/if}
 	{/snippet}

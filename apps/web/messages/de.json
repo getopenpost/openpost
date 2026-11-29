@@ -3181,7 +3181,6 @@
 	"settings_use_portal": "Kunden­portal nutzen",
 	"settings_account_security": "Konto­sicherheit",
 	"settings_account_security_body": "Anmelde­methoden, aktive Sitzungen und Konto­daten verwalten.",
-	"settings_active_methods": "Zusätzliche Anmelde­methoden:",
 	"settings_active_sessions": "Aktive Sitzungen",
 	"settings_active_sessions_body": "Prüfe angemeldete Browser und melde sie ab, ohne dein Passwort zu ändern.",
 	"settings_no_sessions": "Keine aktiven Web­sitzungen gefunden.",
@@ -3358,7 +3357,6 @@
 	"settings_no_active_plan": "Kein aktiver Tarif",
 	"settings_compare_plan": "Tarif vergleichen oder wechseln",
 	"settings_choose_plan": "Tarif wählen",
-	"settings_none_configured": "keine hinzugefügt",
 	"settings_unknown_ip": "Unbekannte IP",
 	"settings_last_used": "Zuletzt verwendet",
 	"settings_expires": "Läuft ab",
@@ -3436,7 +3434,6 @@
 	"settings_passkey_name_placeholder": "MacBook, iPhone, YubiKey",
 	"settings_passkey_last_used": "Zuletzt verwendet am {date}",
 	"settings_passkey_added_on": "Hinzugefügt am {date}",
-	"settings_passkey_count": "Passkeys: {count}",
 	"settings_token_name_placeholder": "ChatGPT-App, MacBook-CLI, GitHub-CI",
 	"settings_token_prefix": "Präfix",
 	"settings_token_created": "Erstellt am {date}",
@@ -9867,5 +9864,7 @@
 	"settings_sso_domain_needs_provider": "Füge oben einen Anmeldedienst hinzu, bevor du eine Domain hinzufügst.",
 	"accounts_field_required": "Fülle dieses Feld aus, um zu verbinden.",
 	"settings_audit_all_workspaces": "Alle Workspaces",
-	"settings_audit_action_placeholder": "Beliebige Aktion"
+	"settings_audit_action_placeholder": "Beliebige Aktion",
+	"settings_security_lead_on": "Die Anmeldung in zwei Schritten ist aktiv: {methods}.",
+	"settings_security_lead_off": "Die Anmeldung in zwei Schritten ist aus. Füge unten eine Authenticator-App oder einen Passkey hinzu."
 }

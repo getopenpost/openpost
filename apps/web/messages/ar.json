@@ -3224,7 +3224,6 @@
 	"settings_use_portal": "استخدام بوابة العملاء",
 	"settings_account_security": "أمان الحساب",
 	"settings_account_security_body": "أدر طرق تسجيل الدخول والجلسات النشطة وبيانات الحساب.",
-	"settings_active_methods": "طرق تسجيل دخول إضافية:",
 	"settings_active_sessions": "الجلسات النشطة",
 	"settings_active_sessions_body": "راجع المتصفحات المسجّل دخولها وأنهِ جلساتها دون تغيير كلمة المرور.",
 	"settings_no_sessions": "لم يتم العثور على جلسات ويب نشطة.",
@@ -3401,7 +3400,6 @@
 	"settings_no_active_plan": "لا توجد خطة نشطة",
 	"settings_compare_plan": "مقارنة الخطة أو تغييرها",
 	"settings_choose_plan": "اختيار خطة",
-	"settings_none_configured": "لم تتم إضافة أي عنصر",
 	"settings_unknown_ip": "عنوان IP غير معروف",
 	"settings_last_used": "آخر استخدام",
 	"settings_expires": "تنتهي الصلاحية",
@@ -3479,7 +3477,6 @@
 	"settings_passkey_name_placeholder": "MacBook، iPhone، YubiKey",
 	"settings_passkey_last_used": "آخر استخدام {date}",
 	"settings_passkey_added_on": "تمت الإضافة {date}",
-	"settings_passkey_count": "مفاتيح المرور: {count}",
 	"settings_token_name_placeholder": "تطبيق ChatGPT، CLI على MacBook، CI على GitHub",
 	"settings_token_prefix": "البادئة",
 	"settings_token_created": "تم الإنشاء {date}",
@@ -9867,5 +9864,7 @@
 	"settings_sso_domain_needs_provider": "أضف خدمة تسجيل دخول أعلاه قبل إضافة نطاق.",
 	"accounts_field_required": "املأ هذا الحقل للربط.",
 	"settings_audit_all_workspaces": "كل مساحات العمل",
-	"settings_audit_action_placeholder": "أي إجراء"
+	"settings_audit_action_placeholder": "أي إجراء",
+	"settings_security_lead_on": "تسجيل الدخول بخطوتين مفعّل: {methods}.",
+	"settings_security_lead_off": "تسجيل الدخول بخطوتين معطّل. أضف تطبيق مصادقة أو مفتاح مرور أدناه."
 }

@@ -3181,7 +3181,6 @@
 	"settings_use_portal": "고객 포털 사용",
 	"settings_account_security": "계정 보안",
 	"settings_account_security_body": "로그인 방식, 활성 세션, 계정 데이터를 관리하세요.",
-	"settings_active_methods": "추가 로그인 방식:",
 	"settings_active_sessions": "활성 세션",
 	"settings_active_sessions_body": "로그인된 브라우저를 검토하고 비밀번호 변경 없이 로그아웃시키세요.",
 	"settings_no_sessions": "활성 웹 세션을 찾을 수 없습니다.",
@@ -3358,7 +3357,6 @@
 	"settings_no_active_plan": "활성 요금제 없음",
 	"settings_compare_plan": "요금제 비교 또는 변경",
 	"settings_choose_plan": "요금제 선택",
-	"settings_none_configured": "추가된 항목 없음",
 	"settings_unknown_ip": "알 수 없는 IP",
 	"settings_last_used": "마지막 사용",
 	"settings_expires": "만료",
@@ -3436,7 +3434,6 @@
 	"settings_passkey_name_placeholder": "MacBook, iPhone, YubiKey",
 	"settings_passkey_last_used": "마지막 사용: {date}",
 	"settings_passkey_added_on": "추가일: {date}",
-	"settings_passkey_count": "패스키: {count}개",
 	"settings_token_name_placeholder": "ChatGPT 앱, MacBook CLI, GitHub CI",
 	"settings_token_prefix": "접두사",
 	"settings_token_created": "생성일: {date}",
@@ -9867,5 +9864,7 @@
 	"settings_sso_domain_needs_provider": "도메인을 추가하기 전에 위에서 로그인 서비스를 추가하세요.",
 	"accounts_field_required": "연결하려면 이 필드를 입력하세요.",
 	"settings_audit_all_workspaces": "모든 워크스페이스",
-	"settings_audit_action_placeholder": "모든 작업"
+	"settings_audit_action_placeholder": "모든 작업",
+	"settings_security_lead_on": "2단계 로그인이 켜져 있습니다: {methods}.",
+	"settings_security_lead_off": "2단계 로그인이 꺼져 있습니다. 아래에서 인증 앱이나 패스키를 추가하세요."
 }

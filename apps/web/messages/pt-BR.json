@@ -3217,7 +3217,6 @@
 	"settings_use_portal": "Usar portal do cliente",
 	"settings_account_security": "Segurança da conta",
 	"settings_account_security_body": "Gerencie métodos de login, sessões ativas e dados da conta.",
-	"settings_active_methods": "Métodos extras de login:",
 	"settings_active_sessions": "Sessões ativas",
 	"settings_active_sessions_body": "Revise navegadores conectados e desconecte-os sem trocar sua senha.",
 	"settings_no_sessions": "Nenhuma sessão web ativa encontrada.",
@@ -3394,7 +3393,6 @@
 	"settings_no_active_plan": "Sem plano ativo",
 	"settings_compare_plan": "Comparar ou trocar de plano",
 	"settings_choose_plan": "Escolher um plano",
-	"settings_none_configured": "nenhum adicionado",
 	"settings_unknown_ip": "IP desconhecido",
 	"settings_last_used": "Usado pela última vez",
 	"settings_expires": "Expira",
@@ -3472,7 +3470,6 @@
 	"settings_passkey_name_placeholder": "MacBook, iPhone, YubiKey",
 	"settings_passkey_last_used": "Usada pela última vez em {date}",
 	"settings_passkey_added_on": "Adicionada em {date}",
-	"settings_passkey_count": "Passkeys: {count}",
 	"settings_token_name_placeholder": "App ChatGPT, CLI do MacBook, GitHub CI",
 	"settings_token_prefix": "Prefixo",
 	"settings_token_created": "Criado em {date}",
@@ -9867,5 +9864,7 @@
 	"settings_sso_domain_needs_provider": "Adicione acima um serviço de login antes de adicionar um domínio.",
 	"accounts_field_required": "Preencha este campo para conectar.",
 	"settings_audit_all_workspaces": "Todos os espaços de trabalho",
-	"settings_audit_action_placeholder": "Qualquer ação"
+	"settings_audit_action_placeholder": "Qualquer ação",
+	"settings_security_lead_on": "O login em duas etapas está ativado: {methods}.",
+	"settings_security_lead_off": "O login em duas etapas está desativado. Adicione abaixo um app autenticador ou uma chave de acesso."
 }

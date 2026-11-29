@@ -9,7 +9,7 @@
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import SectionHeader from '$lib/components/section-header.svelte';
-	import SettingsFormFooter from '$lib/components/settings-form-footer.svelte';
+	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import * as Tabs from '$lib/components/ui/tabs';
@@ -926,10 +926,11 @@
 		{/if}
 
 		{#if settingsDirty}
-			<SettingsFormFooter
+			<SettingsSaveBar
+				{dirty}
+				{saving}
 				label={m.settings_configuration_save()}
 				savingLabel={m.settings_configuration_saving()}
-				{saving}
 				onSave={saveSettings}
 			/>
 		{/if}

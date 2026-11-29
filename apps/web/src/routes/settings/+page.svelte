@@ -26,9 +26,12 @@
 	import { auth } from '$lib/stores/auth';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { showToast } from '$lib/toast';
+	import SaveIndicator from '$lib/components/save-indicator.svelte';
+	import { SettingsAutosave, setSettingsAutosave } from '$lib/settings-autosave.svelte';
 
 	const settingsPanelLoaders = {
 		profile: () => import('$lib/components/settings/ProfileSettingsTab.svelte'),
+		preferences: () => import('$lib/components/settings/PreferencesSettingsTab.svelte'),
 		notifications: () => import('$lib/components/notification-preferences.svelte'),
 		security: () => import('$lib/components/settings/SecuritySettingsTab.svelte'),
 		developer: () => import('$lib/components/settings/DeveloperSettingsTab.svelte'),
@@ -84,9 +87,7 @@
 	$effect(() => {
 		const tab = activeSettingsTab;
 		if (activeTabRedirect) return;
-		// The Brand page shows the brand kit and app branding together.
-		const tabs: SettingsTabID[] = tab === 'brand' ? ['brand', 'app-branding'] : [tab];
-		for (const entry of tabs) {
+		for (const entry of [tab]) {
 			if (panels[entry] || pendingPanels.has(entry) || panelError) continue;
 			pendingPanels.add(entry);
 			void settingsPanelLoaders[entry]()
@@ -102,11 +103,14 @@
 		}
 	});
 
+	const autosave = setSettingsAutosave(new SettingsAutosave());
+
 	let destructiveDialogOpen = $state(false);
 	let workspaceDeletionRequestSequence = 0;
 	let active = true;
 
 	onDestroy(() => {
+		autosave.dispose();
 		active = false;
 		workspaceDeletionRequestSequence += 1;
 	});
@@ -198,7 +202,17 @@
 		loadingVariant={settingsLoadingVariant}
 		loadingItems={8}
 		mountWhileLoading
+		headerActionLayout="inline"
 	>
+		{#snippet actions()}
+			<SaveIndicator
+				saving={autosave.saving}
+				saved={autosave.saved}
+				savingLabel={m.common_saving()}
+				savedLabel={m.settings_autosave_saved()}
+				testId="settings-autosave-status"
+			/>
+		{/snippet}
 		{#snippet navigation()}
 			<SettingsNavigation
 				active={activeSettingsTab}
@@ -245,13 +259,17 @@
 								{@const ProfileSettingsTab = panels['profile'].default}
 								<ProfileSettingsTab />
 							{/if}
+						{:else if activeSettingsTab === 'preferences'}
+							{#if panels['preferences']}
+								{@const PreferencesSettingsTab = panels['preferences'].default}
+								<PreferencesSettingsTab />
+							{/if}
 						{:else if activeSettingsTab === 'notifications'}
 							{#if panels['notifications']}
 								{@const NotificationPreferences = panels['notifications'].default}
 								<NotificationPreferences
 									workspaceID={workspaceCtx.currentWorkspace?.id ?? ''}
 									workspaceName={workspaceCtx.currentWorkspace?.name ?? ''}
-									canEditQueue={workspaceCtx.currentWorkspace?.can_edit ?? false}
 								/>
 							{/if}
 						{:else if activeSettingsTab === 'security'}
@@ -270,13 +288,9 @@
 								<WorkspacePreferencesSettings onDelete={() => (destructiveDialogOpen = true)} />
 							{/if}
 						{:else if activeSettingsTab === 'brand'}
-							{#if panels['brand'] && panels['app-branding']}
+							{#if panels['brand']}
 								{@const BrandSettingsTab = panels['brand'].default}
-								{@const AppBrandingSettings = panels['app-branding'].default}
-								<div class="space-y-10">
-									<BrandSettingsTab workspaceID={workspaceCtx.currentWorkspace?.id ?? ''} active />
-									<AppBrandingSettings workspaceOnly />
-								</div>
+								<BrandSettingsTab workspaceID={workspaceCtx.currentWorkspace?.id ?? ''} active />
 							{/if}
 						{:else if activeSettingsTab === 'appearance'}
 							{#if panels['appearance']}

@@ -9,3 +9,8 @@
 - Settings forms that hold names or credentials share one save bar. It appears only when something changed, offers Discard, and says why Save is unavailable.
 - General shows field errors under the field, puts name and color side by side, and explains up front why the workspace cannot be deleted yet.
 - Server validation messages read as sentences.
+- Settings > Preferences holds light and dark mode, language, landing page and sounds; Profile keeps only who you are.
+- Notifications, posting schedule options and queue reminders save as you change them, with a quiet "Saved" status. Queue reminders moved next to the posting schedule.
+- Temporary mutes use a duration instead of a date field.
+- Appearance is one page under Workspace with themes and app branding. Picking a theme card selects it, and one Apply action uses it.
+- Built-in themes named after companies have new names. Saved choices keep working.

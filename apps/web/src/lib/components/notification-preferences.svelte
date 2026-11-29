@@ -4,7 +4,7 @@
 		notificationQueryKeys
 	} from '@openpost/query-catalog';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
 	import { client } from '$lib/api/client';
 	import type { components } from '$lib/api/types';
 	import { queryClient } from '$lib/query/client';
@@ -28,9 +28,9 @@
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import SectionHeader from '$lib/components/section-header.svelte';
-	import SettingsFormFooter from '$lib/components/settings-form-footer.svelte';
+	import { toUserMessage } from '$lib/errors';
+	import { getSettingsAutosave } from '$lib/settings-autosave.svelte';
 	import NotificationMutes from '$lib/components/notification-mutes.svelte';
-	import QueueReminderSettings from '$lib/components/queue-reminder-settings.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
@@ -54,16 +54,16 @@
 	let {
 		workspaceID = '',
 		workspaceName = '',
-		canEditQueue = false,
 		notify = showToast
 	}: {
 		workspaceID?: string;
 		workspaceName?: string;
-		canEditQueue?: boolean;
 		notify?: typeof showToast;
 	} = $props();
 
+	const autosave = getSettingsAutosave();
 	let saving = $state(false);
+	let saveTimer: ReturnType<typeof setTimeout> | undefined;
 	let saveRequestSequence = 0;
 	let saveViewRevision = 0;
 	let mutationWorkspaceID = '';
@@ -117,6 +117,18 @@
 		});
 	});
 
+	onDestroy(() => clearTimeout(saveTimer));
+
+	// Preferences save on their own shortly after each change, so a run of
+	// clicks becomes one request.
+	function scheduleSave() {
+		clearTimeout(saveTimer);
+		saveTimer = setTimeout(() => {
+			if (saving) scheduleSave();
+			else if (dirty && digestTime) void (autosave ? autosave.track(save()) : save());
+		}, 400);
+	}
+
 	$effect(() => {
 		const data = preferencesQuery.data;
 		if (!data || data === appliedPreferences || (savedSnapshot && dirty)) return;
@@ -160,6 +172,7 @@
 			...preferences,
 			[eventType]: { ...preferenceForID(eventType), in_app: enabled }
 		};
+		scheduleSave();
 	}
 
 	function updateEmailFrequency(eventType: string, frequency: string | undefined) {
@@ -172,6 +185,7 @@
 				email_frequency: parsedFrequency
 			}
 		};
+		scheduleSave();
 	}
 
 	function parseEmailFrequency(frequency: string | undefined): EmailFrequency | null {
@@ -197,19 +211,18 @@
 			viewRevision: number;
 			workspaceID: string;
 		};
+		const body = {
+			preferences,
+			digest_time: digestTime,
+			digest_timezone: digestTimezone
+		};
 		saving = true;
 		try {
 			const {
 				data,
 				error: apiError,
 				response
-			} = await client.PUT('/notifications/preferences', {
-				body: {
-					preferences,
-					digest_time: digestTime,
-					digest_timezone: digestTimezone
-				}
-			});
+			} = await client.PUT('/notifications/preferences', { body });
 			if (!settleQueryMutationSession(view.session, response)) return;
 			if (apiError || !data) {
 				if (saveViewIsCurrent(view)) {
@@ -230,8 +243,16 @@
 				}
 			});
 			if (!reconciled || !saveViewIsCurrent(view)) return;
-			applyPreferences(data);
-			notify(m.notifications_preferences_saved(), 'success');
+			// Keep edits made while this request was in flight; they save next.
+			if (
+				JSON.stringify(body) ===
+				JSON.stringify({ preferences, digest_time: digestTime, digest_timezone: digestTimezone })
+			)
+				applyPreferences(data);
+			else {
+				savedSnapshot = JSON.stringify(body);
+				scheduleSave();
+			}
 		} finally {
 			if (view.requestSequence === saveRequestSequence && view.viewRevision === saveViewRevision) {
 				saving = false;
@@ -254,9 +275,7 @@
 	}
 
 	function queryErrorMessage(cause: unknown) {
-		return cause instanceof Error && cause.message
-			? cause.message
-			: m.notifications_preferences_load_failed();
+		return toUserMessage(cause, m.notifications_preferences_load_failed());
 	}
 
 	function frequencyLabel(frequency: string) {
@@ -315,20 +334,19 @@
 		<SectionHeader
 			title={m.notifications_delivery_heading()}
 			description={m.notifications_delivery_description()}
-			themeIconRole="notification"
 		/>
 
-		{#if emailAvailable}
-			<p class="text-sm text-muted-foreground">
-				{m.notifications_email_recipient({ email: emailAddress })}
-			</p>
-		{/if}
+		<p class="text-sm text-muted-foreground">
+			{emailAvailable
+				? m.notifications_email_recipient({ email: emailAddress })
+				: m.notifications_email_unavailable()}
+		</p>
 
 		<div class="hidden overflow-hidden rounded-lg border md:block">
 			<table class="w-full table-fixed text-sm">
 				<thead class="border-b bg-muted/35 text-start">
 					<tr>
-						<th class="px-4 py-3 font-medium">{m.notifications_event()}</th>
+						<th class="px-4 py-3 text-start font-medium">{m.notifications_event()}</th>
 						<th class="w-28 px-4 py-3 text-center font-medium">
 							{m.notifications_in_app()}
 						</th>
@@ -356,12 +374,21 @@
 								</th>
 								<td class="px-4 py-3 text-center">
 									<span class="inline-flex min-h-11 min-w-11 items-center justify-center">
-										<Checkbox
-											checked={preference.in_app}
-											disabled={!definition.in_app_mutable}
-											aria-label={`${notificationTopicLabel(eventType)} · ${m.notifications_in_app()}`}
-											onCheckedChange={(checked) => updateInApp(eventType, checked)}
-										/>
+										{#if definition.in_app_mutable}
+											<Checkbox
+												checked={preference.in_app}
+												aria-label={`${notificationTopicLabel(eventType)} · ${m.notifications_in_app()}`}
+												onCheckedChange={(checked) => updateInApp(eventType, checked)}
+											/>
+										{:else}
+											<span
+												class="inline-flex items-center text-muted-foreground"
+												title={m.notifications_in_app_required()}
+											>
+												<ThemeIcon role="lock" class="size-4" aria-hidden="true" />
+												<span class="sr-only">{m.notifications_in_app_required()}</span>
+											</span>
+										{/if}
 									</span>
 								</td>
 								<td class="px-4 py-3 text-center">
@@ -395,17 +422,25 @@
 									</p>
 								</div>
 								<div class="grid grid-cols-2 gap-3">
-									<label
-										class="flex min-h-11 items-center gap-3 rounded-md bg-muted/30 px-3 text-sm"
-									>
-										<Checkbox
-											checked={preference.in_app}
-											disabled={!definition.in_app_mutable}
-											aria-label={`${notificationTopicLabel(eventType)} · ${m.notifications_in_app()}`}
-											onCheckedChange={(checked) => updateInApp(eventType, checked)}
-										/>
-										{m.notifications_in_app()}
-									</label>
+									{#if definition.in_app_mutable}
+										<label
+											class="flex min-h-11 items-center gap-3 rounded-md bg-muted/30 px-3 text-sm"
+										>
+											<Checkbox
+												checked={preference.in_app}
+												aria-label={`${notificationTopicLabel(eventType)} · ${m.notifications_in_app()}`}
+												onCheckedChange={(checked) => updateInApp(eventType, checked)}
+											/>
+											{m.notifications_in_app()}
+										</label>
+									{:else}
+										<p
+											class="flex min-h-11 items-center gap-2 rounded-md bg-muted/30 px-3 text-sm text-muted-foreground"
+										>
+											<ThemeIcon role="lock" class="size-4 shrink-0" aria-hidden="true" />
+											{m.notifications_in_app_required()}
+										</p>
+									{/if}
 									{@render emailFrequencyControl(definition, preference, 'min-h-11 w-full')}
 								</div>
 							</div>
@@ -415,52 +450,50 @@
 			{/each}
 		</div>
 
-		<p class="text-xs leading-5 text-muted-foreground">{m.notifications_critical_help()}</p>
+		<p class="flex items-center gap-2 text-xs leading-5 text-muted-foreground">
+			<ThemeIcon role="lock" class="size-3.5 shrink-0" aria-hidden="true" />
+			{m.notifications_critical_help()}
+		</p>
 
-		<div class="grid gap-4 rounded-lg border bg-muted/20 p-4 sm:grid-cols-2">
-			<div class="space-y-2">
-				<label class="text-sm font-medium" for="notification-digest-time">
-					{m.notifications_digest_time()}
-				</label>
-				<Input id="notification-digest-time" bind:value={digestTime} type="time" required />
+		{#if emailAvailable}
+			<div class="grid gap-4 sm:grid-cols-2">
+				<div class="space-y-2">
+					<label class="text-sm font-medium" for="notification-digest-time">
+						{m.notifications_digest_time()}
+					</label>
+					<Input
+						id="notification-digest-time"
+						bind:value={digestTime}
+						type="time"
+						onchange={scheduleSave}
+					/>
+				</div>
+				<div class="space-y-2">
+					<label class="text-sm font-medium" for="notification-digest-timezone">
+						{m.notifications_digest_timezone()}
+					</label>
+					<Select.Root type="single" bind:value={digestTimezone} onValueChange={scheduleSave}>
+						<Select.Trigger id="notification-digest-timezone" class="w-full">
+							{getTimezoneLabel(digestTimezone, getLocaleTag())}
+						</Select.Trigger>
+						<Select.Content class="max-h-80 overflow-y-auto">
+							{#each Object.entries(groupedDigestTimezones) as [group, values] (group)}
+								<Select.Group>
+									<Select.GroupHeading class="text-xs">{group}</Select.GroupHeading>
+									{#each values as timezone (timezone.value)}
+										<Select.Item value={timezone.value}>{timezone.label}</Select.Item>
+									{/each}
+								</Select.Group>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+				</div>
+				<p class="text-xs leading-5 text-muted-foreground sm:col-span-2">
+					{m.notifications_digest_help()}
+				</p>
 			</div>
-			<div class="space-y-2">
-				<label class="text-sm font-medium" for="notification-digest-timezone">
-					{m.notifications_digest_timezone()}
-				</label>
-				<Select.Root type="single" bind:value={digestTimezone}>
-					<Select.Trigger id="notification-digest-timezone" class="w-full">
-						{getTimezoneLabel(digestTimezone, getLocaleTag())}
-					</Select.Trigger>
-					<Select.Content class="max-h-80 overflow-y-auto">
-						{#each Object.entries(groupedDigestTimezones) as [group, values] (group)}
-							<Select.Group>
-								<Select.GroupHeading class="text-xs">{group}</Select.GroupHeading>
-								{#each values as timezone (timezone.value)}
-									<Select.Item value={timezone.value}>{timezone.label}</Select.Item>
-								{/each}
-							</Select.Group>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</div>
-			<p class="text-xs leading-5 text-muted-foreground sm:col-span-2">
-				{m.notifications_digest_help()}
-			</p>
-		</div>
-
-		<SettingsFormFooter
-			label={m.notifications_save_preferences()}
-			savingLabel={m.notifications_saving_preferences()}
-			{saving}
-			disabled={!dirty}
-			onSave={() => void save()}
-		/>
+		{/if}
 
 		<NotificationMutes {workspaceID} {workspaceName} {notify} queryStatus="parent" />
 	</div>
-{/if}
-
-{#if canEditQueue && workspaceID}
-	<QueueReminderSettings {workspaceID} {notify} />
 {/if}

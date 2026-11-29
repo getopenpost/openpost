@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { readQueryErrorMessage } from '$lib/query/error-message';
+	import { toUserMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
@@ -7,21 +7,19 @@
 	import { client } from '$lib/api/client';
 	import { showToast } from '$lib/toast';
 	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import { soundPreferences } from '$lib/stores/sound-preferences.svelte';
+	import * as Avatar from '$lib/components/ui/avatar';
 	import { Button } from '$lib/components/ui/button';
-	import * as Select from '$lib/components/ui/select';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import FormField from '$lib/components/form-field.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import SectionHeader from '$lib/components/section-header.svelte';
-	import SettingsFormFooter from '$lib/components/settings-form-footer.svelte';
+	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
 	import ProfileAvatarUploader from '$lib/components/profile-avatar-uploader.svelte';
-	import LanguageSwitcher from '$lib/components/language-switcher.svelte';
-	import { buildProfileUpdateBody } from '../../../routes/settings/settings-data';
+	import { runScopedMutation, throwIfProblem } from '$lib/query/run-mutation';
+	import { buildProfileUpdateBody, usernameProblem } from '../../../routes/settings/settings-data';
 	import { m } from '$lib/paraglide/messages';
-	import { setMode, userPrefersMode } from 'mode-watcher';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
@@ -33,7 +31,6 @@
 	import { queryClient } from '$lib/query/client';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 
-	type AppearanceMode = 'system' | 'light' | 'dark';
 	const publicProfileFieldIDs = [
 		'display_name',
 		'avatar',
@@ -56,6 +53,7 @@
 	let savedProfileVisibleFields = $state.raw<string[]>([]);
 	let profileBusy = $state(false);
 	let profileError = $state('');
+	let usernameTouched = $state(false);
 	let avatarUploaderOpen = $state(false);
 	let lastProfileUserID = $state('');
 	let avatarUploaderUserID = '';
@@ -68,7 +66,11 @@
 	const publicProfilesAvailable = $derived(
 		authConfigurationQuery.data?.public_profiles_enabled ?? null
 	);
-	const publicProfilesError = $derived(readQueryErrorMessage(authConfigurationQuery.error) ?? '');
+	const publicProfilesError = $derived(
+		authConfigurationQuery.error
+			? toUserMessage(authConfigurationQuery.error, m.settings_public_profiles_load_failed())
+			: ''
+	);
 
 	const profileEmail = $derived(authState.user?.email ?? '');
 	const profileAvatarURL = $derived(authState.user?.avatar_url ?? '');
@@ -79,6 +81,18 @@
 				(profilePublic !== savedProfilePublic ||
 					sortedValues(profileVisibleFields) !== sortedValues(savedProfileVisibleFields)))
 	);
+	const usernameError = $derived.by(() => {
+		switch (usernameProblem(profileUsername)) {
+			case 'length':
+				return m.settings_username_length();
+			case 'pattern':
+				return m.settings_username_pattern();
+			case 'reserved':
+				return m.settings_username_reserved();
+			default:
+				return '';
+		}
+	});
 	const selectedPublicProfileFields = $derived(
 		publicProfileFieldIDs.filter((field) => profileVisibleFields.includes(field))
 	);
@@ -86,7 +100,7 @@
 	const publicProfilePreviewInitials = $derived(
 		initials(
 			(profileVisibleFields.includes('display_name') ? profileDisplayName : '') ||
-				profileUsername ||
+				(usernameError ? savedProfileUsername : profileUsername) ||
 				'OP'
 		)
 	);
@@ -116,12 +130,6 @@
 		if (field === 'workspaces') return m.settings_public_field_workspaces();
 		if (field === 'plan') return m.settings_public_field_plan();
 		return field;
-	}
-
-	function appearanceLabel(mode: AppearanceMode) {
-		if (mode === 'light') return m.sidebar_appearance_light();
-		if (mode === 'dark') return m.sidebar_appearance_dark();
-		return m.sidebar_appearance_system();
 	}
 
 	function togglePublicProfileField(field: string, checked: boolean) {
@@ -179,9 +187,9 @@
 
 	async function saveProfile(event: SubmitEvent) {
 		event.preventDefault();
-		// The footer submit button reflects profileBusy via its pending face, but
-		// Enter-key submissions bypass button click handlers, so gate here too.
-		if (profileBusy) return;
+		usernameTouched = true;
+		// Enter-key submissions bypass the save button, so gate here too.
+		if (profileBusy || usernameError) return;
 		const identity = auth.captureIdentity();
 		if (!identity || identity.userID !== lastProfileUserID) return;
 		const generation = profileMutationGeneration;
@@ -193,48 +201,54 @@
 			publicProfileEnabled: profilePublic,
 			publicProfileVisibleFields: [...profileVisibleFields]
 		});
-		profileBusy = true;
-		profileError = '';
-		try {
-			const { data, error } = await client.PATCH('/auth/profile', {
-				body
-			});
-			if (error || !data) throw new Error(error?.detail || m.settings_action_failed());
-			if (!auth.isIdentityCurrent(identity)) return;
-			const currentUser = get(auth).user;
-			if (currentUser?.id !== identity.userID) return;
-			auth.setUser({
-				...currentUser,
-				display_name: data.display_name,
-				username: data.username,
-				public_profile_enabled: data.public_profile_enabled,
-				public_profile_visible_fields: data.public_profile_visible_fields
-			});
-			evictPublicProfiles(previousUsername, data.username);
-			await Promise.all([
-				queryClient.invalidateQueries({ queryKey: adminQueryKeys.usersRoot() }),
-				queryClient.invalidateQueries({
-					queryKey: adminQueryKeys.aiPrompts(),
-					exact: true
-				})
-			]);
-			if (!profileMutationIsCurrent(identity, generation)) return;
-			profileDisplayName = data.display_name ?? '';
-			profileUsername = data.username ?? '';
-			profilePublic = Boolean(data.public_profile_enabled);
-			profileVisibleFields = [...(data.public_profile_visible_fields ?? publicProfileFieldIDs)];
-			savedProfileDisplayName = profileDisplayName;
-			savedProfileUsername = profileUsername;
-			savedProfilePublic = profilePublic;
-			savedProfileVisibleFields = [...profileVisibleFields];
-			notify(m.settings_profile_updated());
-		} catch (error) {
-			if (profileMutationIsCurrent(identity, generation)) {
-				profileError = error instanceof Error ? error.message : m.settings_action_failed();
+		await runScopedMutation({
+			context: m.settings_profile_save_failed(),
+			isCurrent: () => profileMutationIsCurrent(identity, generation),
+			setBusy: (busy) => (profileBusy = busy),
+			setError: (message) => (profileError = message),
+			run: async () => {
+				const result = await client.PATCH('/auth/profile', { body });
+				throwIfProblem(result, m.settings_profile_save_failed());
+				const data = result.data;
+				if (!data) throw new Error(m.settings_profile_save_failed());
+				const currentUser = get(auth).user;
+				if (!auth.isIdentityCurrent(identity) || currentUser?.id !== identity.userID) return data;
+				auth.setUser({
+					...currentUser,
+					display_name: data.display_name,
+					username: data.username,
+					public_profile_enabled: data.public_profile_enabled,
+					public_profile_visible_fields: data.public_profile_visible_fields
+				});
+				evictPublicProfiles(previousUsername, data.username);
+				await Promise.all([
+					queryClient.invalidateQueries({ queryKey: adminQueryKeys.usersRoot() }),
+					queryClient.invalidateQueries({ queryKey: adminQueryKeys.aiPrompts(), exact: true })
+				]);
+				return data;
+			},
+			onSuccess: (data) => {
+				profileDisplayName = data.display_name ?? '';
+				profileUsername = data.username ?? '';
+				profilePublic = Boolean(data.public_profile_enabled);
+				profileVisibleFields = [...(data.public_profile_visible_fields ?? publicProfileFieldIDs)];
+				savedProfileDisplayName = profileDisplayName;
+				savedProfileUsername = profileUsername;
+				savedProfilePublic = profilePublic;
+				savedProfileVisibleFields = [...profileVisibleFields];
+				usernameTouched = false;
+				notify(m.settings_profile_updated());
 			}
-		} finally {
-			if (profileMutationIsCurrent(identity, generation)) profileBusy = false;
-		}
+		});
+	}
+
+	function discardProfile() {
+		profileDisplayName = savedProfileDisplayName;
+		profileUsername = savedProfileUsername;
+		profilePublic = savedProfilePublic;
+		profileVisibleFields = [...savedProfileVisibleFields];
+		usernameTouched = false;
+		profileError = '';
 	}
 
 	function handleAvatarUploaded(avatarURL: string) {
@@ -278,28 +292,24 @@
 		const user = authState.user;
 		if (!identity || !user || identity.userID !== user.id || user.id !== lastProfileUserID) return;
 		const generation = profileMutationGeneration;
-		profileBusy = true;
-		profileError = '';
-		try {
-			const { error } = await client.DELETE('/auth/profile/avatar', {});
-			if (error) throw new Error(error.detail || m.settings_action_failed());
-			if (!auth.isIdentityCurrent(identity)) return;
-			const currentUser = get(auth).user;
-			if (currentUser?.id !== identity.userID) return;
-			evictPublicProfiles(currentUser.username);
-			auth.setUser({ ...currentUser, avatar_url: '' });
-			await queryClient.invalidateQueries({
-				queryKey: adminQueryKeys.usersRoot()
-			});
-			if (!profileMutationIsCurrent(identity, generation)) return;
-			notify(m.settings_picture_removed());
-		} catch (error) {
-			if (profileMutationIsCurrent(identity, generation)) {
-				profileError = error instanceof Error ? error.message : m.settings_action_failed();
-			}
-		} finally {
-			if (profileMutationIsCurrent(identity, generation)) profileBusy = false;
-		}
+		await runScopedMutation({
+			context: m.settings_picture_remove_failed(),
+			isCurrent: () => profileMutationIsCurrent(identity, generation),
+			setBusy: (busy) => (profileBusy = busy),
+			setError: (message) => (profileError = message),
+			run: async () => {
+				throwIfProblem(
+					await client.DELETE('/auth/profile/avatar', {}),
+					m.settings_picture_remove_failed()
+				);
+				const currentUser = get(auth).user;
+				if (!auth.isIdentityCurrent(identity) || currentUser?.id !== identity.userID) return;
+				evictPublicProfiles(currentUser.username);
+				auth.setUser({ ...currentUser, avatar_url: '' });
+				await queryClient.invalidateQueries({ queryKey: adminQueryKeys.usersRoot() });
+			},
+			onSuccess: () => notify(m.settings_picture_removed())
+		});
 	}
 
 	$effect(() => {
@@ -350,7 +360,9 @@
 	});
 
 	$effect(() => {
-		unsavedChanges?.set('profile-settings', profileDirty, m.settings_unsaved_changes());
+		unsavedChanges?.set('profile-settings', profileDirty, m.settings_unsaved_changes(), {
+			onDiscard: discardProfile
+		});
 		return () => unsavedChanges?.clear('profile-settings');
 	});
 </script>
@@ -366,22 +378,21 @@
 	/>
 {/if}
 
-<form onsubmit={saveProfile} class="space-y-6">
-	<div class="flex flex-col gap-6 sm:flex-row sm:items-center">
-		<div class="group relative h-24 w-24 shrink-0">
-			{#if profileAvatarURL}
-				<img
-					src={profileAvatarURL}
-					alt={m.settings_profile_avatar_alt()}
-					class="h-24 w-24 rounded-full border bg-muted object-cover"
-				/>
-			{:else}
-				<div
-					class="flex h-24 w-24 items-center justify-center rounded-full border border-dashed bg-muted text-xl font-semibold text-muted-foreground"
-				>
+<form onsubmit={saveProfile} novalidate class="space-y-10">
+	<section class="flex flex-col gap-6 sm:flex-row sm:items-start">
+		<div class="group relative size-24 shrink-0">
+			<Avatar.Root class="size-24 border bg-muted">
+				{#if profileAvatarURL}
+					<Avatar.Image
+						src={profileAvatarURL}
+						alt={m.settings_profile_avatar_alt()}
+						class="object-cover"
+					/>
+				{/if}
+				<Avatar.Fallback class="bg-muted text-xl font-semibold text-muted-foreground">
 					{profileInitials}
-				</div>
-			{/if}
+				</Avatar.Fallback>
+			</Avatar.Root>
 			<button
 				type="button"
 				data-cuelume-toggle="tap"
@@ -389,53 +400,13 @@
 				class="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:inset-auto [@media(pointer:coarse)]:end-0 [@media(pointer:coarse)]:bottom-0 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:border-2 [@media(pointer:coarse)]:border-background [@media(pointer:coarse)]:opacity-100"
 				aria-label={m.settings_change_profile_picture()}
 			>
-				<ThemeIcon role="camera" class="h-6 w-6" />
+				<ThemeIcon role="camera" class="size-6" />
 			</button>
 		</div>
-		<div class="min-w-0 flex-1 space-y-3">
-			<FormField id="profile-display-name" label={m.settings_display_name()}>
-				{#snippet children({ id, describedBy, invalid })}
-					<Input
-						{id}
-						aria-describedby={describedBy}
-						aria-invalid={invalid}
-						bind:value={profileDisplayName}
-						placeholder={m.settings_your_name()}
-						maxlength={120}
-					/>
-				{/snippet}
-			</FormField>
-			<FormField
-				id="profile-username"
-				label={m.settings_username()}
-				description={m.settings_username_help()}
-				required
-			>
-				{#snippet children({ id, describedBy, invalid })}
-					<div class="relative">
-						<span
-							class="pointer-events-none absolute inset-y-0 start-3 flex items-center text-sm text-muted-foreground"
-							aria-hidden="true">@</span
-						>
-						<Input
-							{id}
-							aria-describedby={describedBy}
-							aria-invalid={invalid}
-							bind:value={profileUsername}
-							class="ps-7"
-							required
-							minlength={3}
-							maxlength={30}
-							pattern="[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?"
-							autocomplete="username"
-						/>
-					</div>
-				{/snippet}
-			</FormField>
-			<p class="text-sm text-muted-foreground">{profileEmail}</p>
+		<div class="min-w-0 flex-1 space-y-5">
 			<div class="flex flex-wrap gap-2">
 				<Button type="button" variant="outline" onclick={openAvatarUploader}
-					><ThemeIcon role="camera" class="me-2 h-4 w-4" />{m.settings_change_picture()}</Button
+					><ThemeIcon role="camera" class="size-4" />{m.settings_change_picture()}</Button
 				>
 				{#if profileAvatarURL}<Button
 						type="button"
@@ -443,24 +414,60 @@
 						class="text-destructive hover:text-destructive"
 						onclick={removeAvatar}
 						disabled={profileBusy}
-						><ThemeIcon role="delete" class="me-2 h-4 w-4" />{m.settings_remove()}</Button
+						><ThemeIcon role="delete" class="size-4" />{m.settings_remove()}</Button
 					>{/if}
 			</div>
+			<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+				<FormField id="profile-display-name" label={m.settings_display_name()}>
+					{#snippet children({ id, describedBy, invalid })}
+						<Input
+							{id}
+							aria-describedby={describedBy}
+							aria-invalid={invalid}
+							bind:value={profileDisplayName}
+							placeholder={m.settings_your_name()}
+							maxlength={120}
+						/>
+					{/snippet}
+				</FormField>
+				<FormField
+					id="profile-username"
+					label={m.settings_username()}
+					description={m.settings_username_help()}
+					error={usernameError}
+					touched={usernameTouched}
+					required
+				>
+					{#snippet children({ id, describedBy, invalid })}
+						<div class="relative">
+							<span
+								class="pointer-events-none absolute inset-y-0 start-3 flex items-center text-sm text-muted-foreground"
+								aria-hidden="true">@</span
+							>
+							<Input
+								{id}
+								aria-describedby={describedBy}
+								aria-invalid={invalid}
+								bind:value={profileUsername}
+								oninput={() => (usernameTouched = true)}
+								class="ps-7"
+								maxlength={30}
+								autocomplete="username"
+							/>
+						</div>
+					{/snippet}
+				</FormField>
+			</div>
+			<div class="space-y-1">
+				<p class="text-sm font-medium">{m.common_email()}</p>
+				<p class="text-sm break-all">{profileEmail}</p>
+				<p class="text-xs text-muted-foreground">
+					{m.settings_private_account_details_description()}
+				</p>
+			</div>
 		</div>
-	</div>
+	</section>
 
-	<div class="rounded-xl border bg-muted/20 p-4">
-		<div class="mb-1 flex items-center justify-between gap-3">
-			<p class="font-medium">{m.settings_private_account_details()}</p>
-			<span class="rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
-				>{m.settings_account_scope()}</span
-			>
-		</div>
-		<p class="text-sm leading-6 text-muted-foreground">
-			{m.settings_private_account_details_description()}
-		</p>
-		<p class="mt-3 text-sm font-medium break-all">{profileEmail}</p>
-	</div>
 	{#if publicProfilesError}
 		<InlineNotice
 			tone={publicProfilesAvailable === null ? 'error' : 'warning'}
@@ -480,9 +487,10 @@
 	{/if}
 
 	{#if publicProfilesAvailable === false}
-		<InlineNotice tone="info" message={m.settings_public_profile_unavailable()} />
+		<p class="text-sm text-muted-foreground">{m.settings_public_profile_unavailable()}</p>
 	{:else if publicProfilesAvailable === true}
-		<div class="space-y-5 rounded-xl border bg-muted/25 p-4">
+		<section class="space-y-5">
+			<SectionHeader title={m.settings_public_profile_heading()} />
 			<div class="flex items-start gap-3">
 				<Checkbox
 					id="profile-public"
@@ -491,7 +499,7 @@
 				/>
 				<div class="min-w-0 flex-1">
 					<Label for="profile-public" class="font-medium">{m.settings_public_profile()}</Label>
-					<p id="profile-public-description" class="mt-1 text-sm leading-6 text-muted-foreground">
+					<p id="profile-public-description" class="mt-1 text-sm text-muted-foreground">
 						{m.settings_public_profile_description()}
 					</p>
 					{#if authState.user?.public_profile_enabled && authState.user.username}
@@ -499,7 +507,7 @@
 							href={resolveAppPath(`/u/${authState.user.username}`)}
 							target="_blank"
 							rel="noreferrer"
-							class="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline"
+							class="mt-1 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary hover:underline"
 							>{m.settings_view_public_profile()}<ThemeIcon
 								role="external-link"
 								class="size-4"
@@ -509,18 +517,14 @@
 					{/if}
 				</div>
 			</div>
-			<div class="space-y-3 border-t pt-4">
-				<div>
-					<p class="text-sm font-medium">
-						{m.settings_public_profile_fields()}
-					</p>
-					<p class="mt-1 text-sm leading-6 text-muted-foreground">
-						{m.settings_public_profile_fields_description()}
-					</p>
-				</div>
-				<div class="grid gap-2 sm:grid-cols-2">
+			<fieldset class="space-y-3">
+				<legend class="text-sm font-medium">{m.settings_public_profile_fields()}</legend>
+				<p class="text-sm text-muted-foreground">
+					{m.settings_public_profile_fields_description()}
+				</p>
+				<div class="grid gap-x-4 sm:grid-cols-2">
 					{#each publicProfileFieldIDs as field (field)}
-						<div class="flex min-h-11 items-center gap-3 rounded-md border bg-background px-3 py-2">
+						<div class="flex min-h-11 items-center gap-3">
 							<Checkbox
 								id={`public-profile-field-${field}`}
 								checked={profileVisibleFields.includes(field)}
@@ -535,8 +539,8 @@
 						tone="warning"
 						message={m.settings_public_profile_workspace_warning()}
 					/>{/if}
-			</div>
-			<div class="rounded-lg border bg-background p-4" data-testid="public-profile-preview">
+			</fieldset>
+			<div class="max-w-md rounded-lg border p-4" data-testid="public-profile-preview">
 				<p class="mb-3 text-sm font-medium">
 					{m.settings_public_profile_preview()}
 				</p>
@@ -557,7 +561,7 @@
 								{profileDisplayName}
 							</p>{/if}
 						<p class="truncate text-sm text-muted-foreground">
-							@{profileUsername}
+							@{usernameError ? savedProfileUsername : profileUsername}
 						</p>
 					</div>
 				</div>
@@ -570,67 +574,20 @@
 							>{/each}
 					</div>{/if}
 			</div>
-		</div>
+		</section>
 	{:else if !publicProfilesError}
-		<p class="rounded-xl border bg-muted/20 p-4 text-sm text-muted-foreground" aria-live="polite">
+		<p class="text-sm text-muted-foreground" aria-live="polite">
 			{m.common_loading()}
 		</p>
 	{/if}
 
 	{#if profileError}<InlineNotice tone="error" message={profileError} />{/if}
-	<SettingsFormFooter
-		label={m.settings_save_profile()}
-		savingLabel={m.settings_save_profile()}
-		saving={profileBusy}
-		disabled={!profileDirty}
+	<SettingsSaveBar
 		type="submit"
+		dirty={profileDirty}
+		saving={profileBusy}
+		invalidReason={usernameError}
+		label={m.settings_save_profile()}
+		onDiscard={discardProfile}
 	/>
 </form>
-
-<div class="mt-8 border-t pt-6">
-	<SectionHeader
-		title={m.settings_personal_preferences()}
-		description={m.settings_personal_preferences_description()}
-		themeIconRole="appearance"
-		class="mb-4"
-		>{#snippet actions()}<span class="rounded-full border px-2 py-1 text-xs text-muted-foreground"
-				>{m.settings_browser_scope()}</span
-			>{/snippet}</SectionHeader
-	>
-	<div class="grid gap-4 rounded-xl border p-4 sm:grid-cols-3">
-		<div class="space-y-2">
-			<Label for="personal-appearance">{m.settings_appearance()}</Label><Select.Root
-				type="single"
-				value={userPrefersMode.current}
-				onValueChange={(value) => value && setMode(value as AppearanceMode)}
-				><Select.Trigger id="personal-appearance" class="w-full"
-					>{appearanceLabel(userPrefersMode.current as AppearanceMode)}</Select.Trigger
-				><Select.Content
-					>{#each ['system', 'light', 'dark'] as appearance (appearance)}<Select.Item
-							value={appearance}>{appearanceLabel(appearance as AppearanceMode)}</Select.Item
-						>{/each}</Select.Content
-				></Select.Root
-			>
-		</div>
-		<div class="space-y-2">
-			<Label>{m.settings_language()}</Label>
-			<div class="flex min-h-10 items-center"><LanguageSwitcher /></div>
-		</div>
-		<div
-			class="flex items-start gap-3 rounded-md border bg-muted/20 p-3 sm:border-0 sm:bg-transparent sm:p-0 sm:pt-7"
-		>
-			<Checkbox
-				id="personal-interface-sounds"
-				data-cuelume-toggle={undefined}
-				checked={soundPreferences.enabled}
-				onCheckedChange={(checked) => soundPreferences.setEnabled(checked)}
-			/>
-			<div>
-				<Label for="personal-interface-sounds">{m.settings_interface_sounds()}</Label>
-				<p class="mt-1 text-xs text-muted-foreground">
-					{m.settings_interface_sounds_description()}
-				</p>
-			</div>
-		</div>
-	</div>
-</div>

@@ -123,6 +123,34 @@ export function apiTokenExpiryRequest(
 	};
 }
 
+export type UsernameProblem = 'length' | 'pattern' | 'reserved';
+
+const RESERVED_USERNAMES = new Set([
+	'admin',
+	'api',
+	'app',
+	'auth',
+	'login',
+	'openpost',
+	'register',
+	'settings',
+	'support',
+	'www'
+]);
+
+/**
+ * The server's username rules (`internal/usernames`), checked before saving so
+ * the problem shows under the field. The server lowercases and drops a leading
+ * `@` first, so neither counts against the user.
+ */
+export function usernameProblem(value: string): UsernameProblem | null {
+	const username = value.trim().replace(/^@/, '').toLowerCase();
+	if (username.length < 3 || username.length > 30) return 'length';
+	if (!/^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/.test(username)) return 'pattern';
+	if (RESERVED_USERNAMES.has(username)) return 'reserved';
+	return null;
+}
+
 export function buildProfileUpdateBody(input: {
 	displayName: string;
 	username: string;

@@ -30,7 +30,7 @@
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import SectionHeader from '$lib/components/section-header.svelte';
-	import SettingsFormFooter from '$lib/components/settings-form-footer.svelte';
+	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
 	import AccountPickerList from '$lib/components/account-picker/list.svelte';
 	import AccountPickerRow from '$lib/components/account-picker/row.svelte';
 	import RepostStageEditor from '$lib/components/repost-stage-editor.svelte';
@@ -783,13 +783,7 @@
 			<InlineNotice tone="error" message={saveError} />
 		{/if}
 		{#if settings.can_manage}
-			<SettingsFormFooter
-				label={m.settings_save_changes()}
-				savingLabel={m.settings_save_changes()}
-				{saving}
-				disabled={!dirty || Boolean(validatePolicies())}
-				onSave={saveSettings}
-			/>
+			<SettingsSaveBar {dirty} {saving} invalidReason={validatePolicies()} onSave={saveSettings} />
 		{/if}
 	{/if}
 </div>

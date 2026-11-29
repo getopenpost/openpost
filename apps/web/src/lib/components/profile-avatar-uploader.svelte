@@ -307,8 +307,6 @@
 									ariaLabel={m.avatar_upload_vertical()}
 								/>
 							</label>
-						{:else}
-
 						{/if}
 						<Button variant="outline" onclick={() => fileInput?.click()} disabled={uploading}>
 							<ThemeIcon role="image" />

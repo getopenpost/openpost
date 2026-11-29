@@ -3181,7 +3181,6 @@
 	"settings_use_portal": "Usar el portal del cliente",
 	"settings_account_security": "Seguridad de la cuenta",
 	"settings_account_security_body": "Gestiona los métodos de inicio de sesión, las sesiones activas y los datos de la cuenta.",
-	"settings_active_methods": "Métodos de inicio de sesión adicionales:",
 	"settings_active_sessions": "Sesiones activas",
 	"settings_active_sessions_body": "Revisa los navegadores con sesión iniciada y ciérrales la sesión sin cambiar tu contraseña.",
 	"settings_no_sessions": "No se han encontrado sesiones web activas.",
@@ -3358,7 +3357,6 @@
 	"settings_no_active_plan": "Ningún plan activo",
 	"settings_compare_plan": "Comparar o cambiar de plan",
 	"settings_choose_plan": "Elige un plan",
-	"settings_none_configured": "ninguno añadido",
 	"settings_unknown_ip": "IP desconocida",
 	"settings_last_used": "Último uso",
 	"settings_expires": "Caduca",
@@ -3436,7 +3434,6 @@
 	"settings_passkey_name_placeholder": "MacBook, iPhone, YubiKey",
 	"settings_passkey_last_used": "Último uso el {date}",
 	"settings_passkey_added_on": "Añadida el {date}",
-	"settings_passkey_count": "Claves de acceso: {count}",
 	"settings_token_name_placeholder": "Aplicación de ChatGPT, CLI del MacBook, GitHub CI",
 	"settings_token_prefix": "Prefijo",
 	"settings_token_created": "Creado el {date}",
@@ -9867,5 +9864,7 @@
 	"settings_sso_domain_needs_provider": "Añade arriba un servicio de inicio de sesión antes de añadir un dominio.",
 	"accounts_field_required": "Completa este campo para conectar.",
 	"settings_audit_all_workspaces": "Todos los espacios de trabajo",
-	"settings_audit_action_placeholder": "Cualquier acción"
+	"settings_audit_action_placeholder": "Cualquier acción",
+	"settings_security_lead_on": "El inicio de sesión en dos pasos está activado: {methods}.",
+	"settings_security_lead_off": "El inicio de sesión en dos pasos está desactivado. Añade abajo una app de autenticación o una llave de acceso."
 }

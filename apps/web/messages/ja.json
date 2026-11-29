@@ -3181,7 +3181,6 @@
 	"settings_use_portal": "カスタマーポータルを使用",
 	"settings_account_security": "アカウントのセキュリティ",
 	"settings_account_security_body": "サインイン方法、有効なセッション、アカウントデータを管理します。",
-	"settings_active_methods": "追加のサインイン方法：",
 	"settings_active_sessions": "有効なセッション",
 	"settings_active_sessions_body": "サインイン中のブラウザを確認し、パスワードを変更せずにサインアウトできます。",
 	"settings_no_sessions": "有効なWebセッションが見つかりません。",
@@ -3358,7 +3357,6 @@
 	"settings_no_active_plan": "有効なプランがありません",
 	"settings_compare_plan": "プランを比較・変更",
 	"settings_choose_plan": "プランを選択",
-	"settings_none_configured": "未追加",
 	"settings_unknown_ip": "不明なIP",
 	"settings_last_used": "最終利用",
 	"settings_expires": "有効期限",
@@ -3436,7 +3434,6 @@
 	"settings_passkey_name_placeholder": "MacBook、iPhone、YubiKey",
 	"settings_passkey_last_used": "最終利用 {date}",
 	"settings_passkey_added_on": "追加日 {date}",
-	"settings_passkey_count": "パスキー:{count}件",
 	"settings_token_name_placeholder": "ChatGPT app, MacBook CLI, GitHub CI",
 	"settings_token_prefix": "プレフィックス",
 	"settings_token_created": "{date}に作成",
@@ -9867,5 +9864,7 @@
 	"settings_sso_domain_needs_provider": "ドメインを追加する前に、上でサインインサービスを追加してください。",
 	"accounts_field_required": "接続するにはこの項目を入力してください。",
 	"settings_audit_all_workspaces": "すべてのワークスペース",
-	"settings_audit_action_placeholder": "すべての操作"
+	"settings_audit_action_placeholder": "すべての操作",
+	"settings_security_lead_on": "2段階サインインはオンです: {methods}。",
+	"settings_security_lead_off": "2段階サインインはオフです。下で認証アプリまたはパスキーを追加してください。"
 }

@@ -3181,7 +3181,6 @@
 	"settings_use_portal": "使用客户门户",
 	"settings_account_security": "账号安全",
 	"settings_account_security_body": "管理登录方式、已登录会话和账号数据。",
-	"settings_active_methods": "额外登录方式：",
 	"settings_active_sessions": "已登录会话",
 	"settings_active_sessions_body": "检查已登录的浏览器并退出，无需更改密码。",
 	"settings_no_sessions": "没有找到已登录的网页会话。",
@@ -3358,7 +3357,6 @@
 	"settings_no_active_plan": "没有生效的套餐",
 	"settings_compare_plan": "比较或更改套餐",
 	"settings_choose_plan": "选择套餐",
-	"settings_none_configured": "未添加",
 	"settings_unknown_ip": "未知 IP",
 	"settings_last_used": "上次使用",
 	"settings_expires": "到期",
@@ -3436,7 +3434,6 @@
 	"settings_passkey_name_placeholder": "MacBook、iPhone、YubiKey",
 	"settings_passkey_last_used": "上次使用于 {date}",
 	"settings_passkey_added_on": "添加于 {date}",
-	"settings_passkey_count": "Passkey：{count} 个",
 	"settings_token_name_placeholder": "ChatGPT 应用、MacBook CLI、GitHub CI",
 	"settings_token_prefix": "前缀",
 	"settings_token_created": "创建于 {date}",
@@ -9867,5 +9864,7 @@
 	"settings_sso_domain_needs_provider": "添加域名前，请先在上方添加登录服务。",
 	"accounts_field_required": "请填写此字段以完成连接。",
 	"settings_audit_all_workspaces": "所有工作区",
-	"settings_audit_action_placeholder": "任意操作"
+	"settings_audit_action_placeholder": "任意操作",
+	"settings_security_lead_on": "两步登录已开启：{methods}。",
+	"settings_security_lead_off": "两步登录已关闭。请在下方添加身份验证器应用或通行密钥。"
 }

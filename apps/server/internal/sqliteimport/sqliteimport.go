@@ -404,7 +404,12 @@ func renameMigrated(path string) (string, error) {
 	if err := os.Rename(path, target); err != nil {
 		return "", fmt.Errorf("rename the imported SQLite database: %w", err)
 	}
-	// Keep any WAL and shared-memory files with the database they belong to.
+	// An empty WAL and the shared-memory index can go; a WAL with content
+	// stays with the database it belongs to.
+	if info, err := os.Stat(path + "-wal"); err == nil && info.Size() == 0 {
+		_ = os.Remove(path + "-wal")
+		_ = os.Remove(path + "-shm")
+	}
 	for _, suffix := range []string{"-wal", "-shm"} {
 		if _, err := os.Stat(path + suffix); err == nil {
 			if err := os.Rename(path+suffix, target+suffix); err != nil {

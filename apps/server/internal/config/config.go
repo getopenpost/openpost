@@ -38,8 +38,12 @@ type Config struct {
 	AppE2EDeliveryProjection bool
 	Port                     string
 	// DatabaseURL is the PostgreSQL database, from OPENPOST_DATABASE_URL or
-	// DATABASE_URL. It is required.
+	// DATABASE_URL. Without it, self-hosted processes run the bundled
+	// PostgreSQL when its programs are installed (BundledPostgres).
 	DatabaseURL string
+	// BundledPostgres is set by the process when DatabaseURL is empty and the
+	// image's PostgreSQL programs are available; startup then fills DatabaseURL.
+	BundledPostgres bool
 	// V7SQLiteImportPath is where a v7 SQLite database may still live
 	// (OPENPOST_DATABASE_PATH). v8 only reads it to import that file.
 	V7SQLiteImportPath       string
@@ -724,8 +728,8 @@ func (c *Config) ValidateRuntime() error {
 	}
 
 	if c.Edition != EditionCloud {
-		if strings.TrimSpace(c.DatabaseURL) == "" {
-			return errors.New("OPENPOST_DATABASE_URL is required: set it to the PostgreSQL database URL")
+		if strings.TrimSpace(c.DatabaseURL) == "" && !c.BundledPostgres {
+			return errors.New("OPENPOST_DATABASE_URL is required: set it to a PostgreSQL 17 database URL, or run the official container image, which bundles PostgreSQL")
 		}
 		return nil
 	}

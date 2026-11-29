@@ -5,3 +5,4 @@
 - Image Editor: Open an image in a workspace creates one design instead of an extra local-only copy.
 - Media: uploading a file that already exists no longer leaves a broken tile in the library, and any file that fails processing shows a failure state on its tile.
 - Image Editor: a failed export explains the problem in plain words instead of showing raw server text.
+- Image Editor: Apply brand keeps text that already uses a brand color and never leaves text too faint to read on the new background.

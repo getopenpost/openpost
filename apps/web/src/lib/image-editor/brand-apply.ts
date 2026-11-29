@@ -7,7 +7,9 @@
  *   first appearance, so a template's one accent maps to the brand's main accent;
  * - neutral text and rules become the brand text color, or a muted mix of it when the
  *   source was a secondary gray;
- * - text sitting on an accent field takes whichever brand color reads best on that accent.
+ * - text sitting on an accent field takes whichever brand color reads best on that accent;
+ * - text already in a brand color keeps it, and no text ends below WCAG contrast on the new page
+ *   background (4.5:1, or 3:1 at headline size); it falls back to the brand text color.
  * Text layers take the largest brand text style when they are headline-sized for their page and
  * the smallest otherwise. Images, gradients, background images and locked layers are kept.
  */
@@ -44,6 +46,8 @@ const SAME_AS_BACKGROUND_CONTRAST = 1.15;
 const SECONDARY_INK_SHARE = 0.8;
 /** Text at least this share of the page width is headline-sized. */
 const HEADLINE_SHARE_OF_WIDTH = 0.05;
+const BODY_TEXT_CONTRAST = 4.5;
+const HEADLINE_TEXT_CONTRAST = 3;
 
 /** True when the kit has anything Apply brand can use. */
 export function imageEditorBrandKitCanApply(kit: ImageEditorBrandKit | null | undefined): boolean {
@@ -63,6 +67,9 @@ export function applyImageEditorBrand(
 	isLocked: (layer: ImageEditorLayer, page: ImageEditorPage) => boolean = (layer) => layer.locked
 ): number {
 	const fonts = brandFontChoices(kit);
+	const brandColors = new Set(
+		uniqueColors([...kit.colors.map((color) => color.value), ...kit.backgrounds])
+	);
 	let changes = 0;
 	const accentBySource = new Map<string, string>();
 	for (const page of document.pages) {
@@ -114,15 +121,15 @@ export function applyImageEditorBrand(
 			}
 			if (layer.text) {
 				const field = accentFieldUnder(layer, accentFields);
+				const headline = layer.text.font_size >= pageSize.width * HEADLINE_SHARE_OF_WIDTH;
 				const next = brandedText(layer.text, {
 					palette,
 					field,
 					accentFor,
 					inkFor,
-					font:
-						layer.text.font_size >= pageSize.width * HEADLINE_SHARE_OF_WIDTH
-							? fonts.heading
-							: fonts.body
+					brandColors,
+					minimumContrast: headline ? HEADLINE_TEXT_CONTRAST : BODY_TEXT_CONTRAST,
+					font: headline ? fonts.heading : fonts.body
 				});
 				if (next) {
 					layer.text = next;
@@ -173,20 +180,29 @@ function brandedText(
 		field: string | undefined;
 		accentFor: (color: string) => string;
 		inkFor: (color: string) => string;
+		brandColors: ReadonlySet<string>;
+		minimumContrast: number;
 		font: FontChoice | undefined;
 	}
 ): ImageEditorTextValue | null {
 	const { palette, font } = context;
+	const pageText = (source: string): string => {
+		if (!palette) return source;
+		const parsed = parseHexColor(source);
+		const mapped =
+			parsed && context.brandColors.has(parsed)
+				? parsed
+				: mapTextColor(source, context.accentFor, context.inkFor);
+		return legibleOn(palette, mapped, context.minimumContrast);
+	};
 	let color = text.color;
 	if (palette) {
 		color = context.field
 			? readableOn(context.field, [palette.background, palette.text, ...palette.accents])
-			: mapTextColor(text.color, context.accentFor, context.inkFor);
+			: pageText(text.color);
 	}
 	const runs = text.runs?.map((run) =>
-		run.color && palette && !context.field
-			? { ...run, color: mapTextColor(run.color, context.accentFor, context.inkFor) }
-			: run
+		run.color && palette && !context.field ? { ...run, color: pageText(run.color) } : run
 	);
 	const next: ImageEditorTextValue = { ...text, color };
 	if (runs) next.runs = runs;
@@ -309,6 +325,13 @@ function styleFont(style: ImageEditorBrandTextStyle): FontChoice {
 		font_weight: style.font_weight,
 		font_style: style.font_style === 'italic' ? 'italic' : 'normal'
 	};
+}
+
+function legibleOn(palette: ImageEditorBrandPalette, color: string, minimum: number): string {
+	const parsed = parseHexColor(color);
+	if (!parsed || contrast(parsed, palette.background) >= minimum) return color;
+	if (contrast(palette.text, palette.background) >= minimum) return palette.text;
+	return readableOn(palette.background, [palette.text, ...palette.accents]);
 }
 
 function readableOn(background: string, candidates: readonly string[]): string {

@@ -38,7 +38,7 @@ func (s *Service) prepareRunStep(ctx context.Context, record runRecord, run *Run
 	}
 	run.Steps = append(run.Steps, result)
 	index := len(run.Steps) - 1
-	prepared, err := json.Marshal(run.Steps)
+	prepared, err := marshalStepResults(run.Steps)
 	if err != nil {
 		return index, false, err
 	}

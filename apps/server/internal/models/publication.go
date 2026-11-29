@@ -583,7 +583,7 @@ type Job struct {
 	Type            string    `bun:",notnull" json:"type"` // 'publish_post', 'refresh_token', 'media_cleanup', 'storage_delete'
 	ScopeID         string    `bun:"scope_id,notnull,default:''" json:"scope_id,omitempty"`
 	DedupeKey       string    `bun:"dedupe_key,notnull,default:''" json:"dedupe_key,omitempty"`
-	Payload         string    `bun:",notnull" json:"payload"`
+	Payload         string    `bun:",notnull,default:'{}'" json:"payload"`
 	Status          string    `bun:",default:'pending'" json:"status"` // 'pending', 'processing', 'completed', 'failed'
 	RunAt           time.Time `bun:",notnull" json:"run_at"`
 	Attempts        int       `bun:",default:0" json:"attempts"`

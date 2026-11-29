@@ -17,7 +17,6 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
 )
 
 const (
@@ -804,47 +803,19 @@ func (s *Service) ListSummaries(ctx context.Context, actor workspaceaccess.Actor
 	if err != nil {
 		return nil, err
 	}
-	// Normally only the family crosses the database connection. The compatibility
-	// fallback below reads full documents when PostgreSQL cannot extract valid JSON.
-	family := "document_json -> '$.schemaFamily'"
-	if s.db.Dialect().Name() == dialect.PG {
-		family = "document_json::json -> 'schemaFamily'"
-	}
+	// Only the family crosses the database connection.
 	var rows []struct {
 		models.VideoProject
 		FamilyJSON string
 	}
 	err = query.Model((*models.VideoProject)(nil)).ExcludeColumn("document_json").
-		ColumnExpr(family+" AS family_json").Scan(ctx, &rows)
+		ColumnExpr("document_json -> 'schemaFamily' AS family_json").Scan(ctx, &rows)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		switch database.ErrorCode(err) {
-		case "22P05", "22003", "22P02":
-			// PostgreSQL JSON rejects some values accepted by the authored JSON contract,
-			// including escaped NUL and unpaired surrogates.
-			return s.listSummariesFromDocuments(ctx, actor, workspaceID, includeTrash)
-		}
 		return nil, fmt.Errorf("list video project summaries: %w", err)
 	}
 	summaries := make([]ProjectSummary, 0, len(rows))
 	for i := range rows {
 		summaries = append(summaries, ProjectSummary{VideoProject: rows[i].VideoProject, SchemaFamily: decodeDocumentFamily([]byte(rows[i].FamilyJSON))})
-	}
-	return summaries, nil
-}
-
-func (s *Service) listSummariesFromDocuments(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string, includeTrash bool) ([]ProjectSummary, error) {
-	projects, err := s.List(ctx, actor, workspaceID, includeTrash)
-	if err != nil {
-		return nil, err
-	}
-	summaries := make([]ProjectSummary, 0, len(projects))
-	for i := range projects {
-		var header map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(projects[i].DocumentJSON), &header); err != nil {
-			return nil, fmt.Errorf("read video project family: %w", err)
-		}
-		projects[i].DocumentJSON = ""
-		summaries = append(summaries, ProjectSummary{VideoProject: projects[i], SchemaFamily: decodeDocumentFamily(header["schemaFamily"])})
 	}
 	return summaries, nil
 }
@@ -1192,7 +1163,8 @@ func normalizeDocument(raw json.RawMessage) (json.RawMessage, error) {
 	if err != nil {
 		return nil, ErrInvalid
 	}
-	return normalized, nil
+	// jsonb cannot store NUL; Go encoding already replaced unpaired surrogates.
+	return database.StripJSONNUL(normalized), nil
 }
 
 func stripDeviceState(value any) {
@@ -1270,7 +1242,7 @@ func applyOperations(raw json.RawMessage, operations []MutationOperation) (json.
 	if err != nil || len(out) > MaxDocumentBytes {
 		return nil, ErrInvalid
 	}
-	return out, nil
+	return database.StripJSONNUL(out), nil
 }
 
 func applyJSONPointer(root any, pointer, kind string, value any) (any, error) {

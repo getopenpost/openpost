@@ -379,11 +379,6 @@ func TestTerminalFailureCarriesRefreshAndCleanupWorkspaceIDs(t *testing.T) {
 		ID: "terminal-refresh-grant", Type: jobregistry.TypeRefreshToken,
 		Payload: `{"grant_id":"grant-terminal"}`, RunAt: time.Now().UTC(),
 	}, errors.New("refresh exploded"))
-	// Malformed payloads stay unknown rather than failing the failure path.
-	finishTerminalJob(t, db, worker, &models.Job{
-		ID: "terminal-malformed", Type: jobregistry.TypeRefreshToken,
-		Payload: `not json`, RunAt: time.Now().UTC(),
-	}, errors.New("refresh exploded"))
 
 	// A retryable media_cleanup failure requeues through its recurrence
 	// instead of terminally failing, so it emits no exception. The payload
@@ -391,10 +386,9 @@ func TestTerminalFailureCarriesRefreshAndCleanupWorkspaceIDs(t *testing.T) {
 	require.Equal(t, "workspace-1", mediaCleanupJobWorkspaceID(`{"workspace_id":"workspace-1"}`))
 	require.Empty(t, mediaCleanupJobWorkspaceID(`not json`))
 
-	require.Len(t, recorder.Exceptions, 3)
+	require.Len(t, recorder.Exceptions, 2)
 	require.Equal(t, "workspace-10", recorder.Exceptions[0].WorkspaceID)
 	require.Equal(t, "workspace-1", recorder.Exceptions[1].WorkspaceID)
-	require.Empty(t, recorder.Exceptions[2].WorkspaceID)
 }
 
 func TestTerminalFailureCarriesPublicationBuildWorkspaceID(t *testing.T) {

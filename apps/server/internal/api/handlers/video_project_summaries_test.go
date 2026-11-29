@@ -12,14 +12,7 @@ import (
 )
 
 func TestCloudVideoProjectSummaries(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) {
-		server := newVideoProjectTestServer(t)
-		t.Cleanup(func() { require.NoError(t, server.db.Close()) })
-		testCloudVideoProjectSummaries(t, server)
-	})
-	t.Run("postgres", func(t *testing.T) {
-		testCloudVideoProjectSummaries(t, newPostgresVideoProjectTestServer(t))
-	})
+	testCloudVideoProjectSummaries(t, newPostgresVideoProjectTestServer(t))
 }
 
 func newPostgresVideoProjectTestServer(t testing.TB) *videoProjectTestServer {
@@ -91,21 +84,9 @@ func testCloudVideoProjectSummaries(t *testing.T, server *videoProjectTestServer
 		require.Equal(t, expected, summaries[0]["schema_family"], family)
 	}
 
-	for _, testCase := range []struct{ document, family string }{
-		{`{"schemaFamily":"quick-cut","timeline":{"text":"a\u0000b"}}`, "quick-cut"},
-		{`{"schemaFamily":"quick-cut","timeline":{"value":1e1000000}}`, "quick-cut"},
-		{`{"schemaFamily":"quick-cut","timeline":{"text":"\ud800"}}`, "quick-cut"},
-		{`{"schemaFamily":"quick\u0000cut"}`, "quick\x00cut"},
-		{`{"schemafamily":"quick-cut","timeline":{"text":"a\u0000b"}}`, ""},
-	} {
-		_, err = server.db.NewUpdate().Model((*models.VideoProject)(nil)).Set("document_json = ?", testCase.document).Where("id = ?", "quick").Exec(t.Context())
-		require.NoError(t, err)
-		response = server.request(t, "viewer-token", http.MethodGet, path, nil)
-		require.Equal(t, http.StatusOK, response.Code, "%s: %s", testCase.document, response.Body.String())
-		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &summaries))
-		require.Equal(t, testCase.family, summaries[0]["schema_family"], testCase.document)
+	// document_json is jsonb: it holds only valid JSON without NUL.
+	for _, document := range []string{`{invalid`, `{"schemaFamily":"quick\u0000cut"}`} {
+		_, err = server.db.NewUpdate().Model((*models.VideoProject)(nil)).Set("document_json = ?", document).Where("id = ?", "quick").Exec(t.Context())
+		require.Error(t, err, document)
 	}
-	_, err = server.db.NewUpdate().Model((*models.VideoProject)(nil)).Set("document_json = ?", `{invalid`).Where("id = ?", "quick").Exec(t.Context())
-	require.NoError(t, err)
-	require.Equal(t, http.StatusInternalServerError, server.request(t, "viewer-token", http.MethodGet, path, nil).Code)
 }

@@ -17,8 +17,8 @@ type PublicationReview struct {
 	ReviewerID       string    `bun:",notnull" json:"reviewer_id"`
 	Epoch            int       `bun:",notnull" json:"epoch"`
 	IncludesSchedule bool      `bun:",notnull" json:"includes_schedule"`
-	FingerprintsJSON string    `bun:",notnull" json:"-"`
-	SnapshotJSON     string    `bun:",notnull" json:"-"`
+	FingerprintsJSON string    `bun:",notnull,default:'{}'" json:"-"`
+	SnapshotJSON     string    `bun:",notnull,default:'{}'" json:"-"`
 	Note             string    `bun:",notnull" json:"note"`
 	Decision         string    `bun:",notnull,default:''" json:"decision,omitempty"`
 	Feedback         string    `bun:",notnull,default:''" json:"feedback,omitempty"`

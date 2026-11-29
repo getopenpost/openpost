@@ -205,7 +205,7 @@ type SavedMention struct {
 	WorkspaceID   string    `bun:"workspace_id,notnull"`
 	Name          string    `bun:"name,notnull"`
 	NameKey       string    `bun:"name_key,notnull"`
-	ProfileJSON   string    `bun:"profile_json,notnull"`
+	ProfileJSON   string    `bun:"profile_json,notnull,default:'{}'"`
 	UpdatedAt     time.Time `bun:"updated_at,notnull,default:current_timestamp"`
 }
 

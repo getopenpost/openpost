@@ -1,6 +1,7 @@
 package database_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/openpost/backend/internal/database"
@@ -65,8 +66,13 @@ func TestConnectionsUseUTCWithoutAStatementTimeout(t *testing.T) {
 	require.Equal(t, "UTC", timezone)
 }
 
-func TestJSONTextExprReadsOneKey(t *testing.T) {
-	require.Equal(t, "(job.payload::jsonb ->> 'post_id')", database.JSONTextExpr(nil, "job.payload", "post_id"))
-	require.Panics(t, func() { database.JSONTextExpr(nil, "payload; DROP", "post_id") })
-	require.Panics(t, func() { database.JSONTextExpr(nil, "payload", "a'b") })
+func TestStripJSONNULKeepsEscapedBackslashes(t *testing.T) {
+	t.Parallel()
+	encoded, err := json.Marshal(map[string]string{"nul": "a\x00b", "text": `\u0000`, "both": "\\\x00"})
+	require.NoError(t, err)
+	var decoded map[string]string
+	require.NoError(t, json.Unmarshal(database.StripJSONNUL(encoded), &decoded))
+	require.Equal(t, map[string]string{"nul": "ab", "text": `\u0000`, "both": `\`}, decoded)
+	plain := []byte(`{"a":1}`)
+	require.Equal(t, plain, database.StripJSONNUL(plain))
 }

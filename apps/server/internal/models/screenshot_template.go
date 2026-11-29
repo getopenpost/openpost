@@ -15,7 +15,7 @@ type ScreenshotTemplateDesign struct {
 	Title         string    `bun:",notnull"`
 	TemplateID    string    `bun:",notnull"`
 	Revision      int       `bun:",notnull"`
-	DocumentJSON  string    `bun:",notnull"`
+	DocumentJSON  string    `bun:",notnull,default:'{}'"`
 	CreatedAt     time.Time `bun:",notnull"`
 	UpdatedAt     time.Time `bun:",notnull"`
 }

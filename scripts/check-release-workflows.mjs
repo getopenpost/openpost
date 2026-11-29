@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { load } from "js-yaml";
 
+import { configIdentityNames } from "./public-site-artifact.mjs";
+
 // Release-path workflow contracts that actionlint cannot see. Each one has
 // failed a real tag run after main CI was already green.
 //
@@ -12,6 +14,8 @@ import { load } from "js-yaml";
 //   job's own needs graph, or, for release.yml, by main CI.
 // - `needs.<job>.outputs.<key>` must name a direct need that declares <key>.
 // - No macOS runner gates release publication.
+// - Public site delivery recomputes the config identity main CI sealed, so
+//   every step that computes it sees the same identity variables.
 
 const draftReleaseAccess = [
   /\bgh release (?:view|create|edit|upload|download)\b/u,
@@ -33,6 +37,49 @@ export function releaseWorkflowProblems({ ci, release }) {
   problems.push(...draftPermissionProblems(release));
   problems.push(...publicationRunnerProblems(release));
   return problems;
+}
+
+export function publicSiteIdentityProblems(workflows) {
+  const problems = [];
+  const sites = [];
+  for (const [label, workflow] of Object.entries(workflows)) {
+    const found = identitySites(label, workflow);
+    if (found.length === 0)
+      problems.push(`${label} never computes the public site config identity`);
+    sites.push(...found);
+  }
+  const [reference, ...others] = sites;
+  for (const site of others) {
+    for (const name of configIdentityNames) {
+      const expected = reference.env[name];
+      const actual = site.env[name];
+      if ((expected === undefined) !== (actual === undefined)) {
+        problems.push(
+          `${site.label} computes the public site config identity ${actual === undefined ? "without" : "with"} ${name}, which ${reference.label} ${expected === undefined ? "leaves unset" : "sets"}`,
+        );
+      } else if (literal(expected) && literal(actual) && String(expected) !== String(actual)) {
+        problems.push(
+          `${site.label} computes the public site config identity with ${name}=${actual}, but ${reference.label} uses ${expected}`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
+function identitySites(label, workflow) {
+  const sites = [];
+  for (const [name, job] of jobsOf(workflow)) {
+    for (const step of job.steps ?? []) {
+      if (!(step.run ?? "").includes("public-site-artifact.mjs config")) continue;
+      sites.push({ label: `${label} ${name}`, env: { ...workflow.env, ...job.env, ...step.env } });
+    }
+  }
+  return sites;
+}
+
+function literal(value) {
+  return value !== undefined && !String(value).includes("${{");
 }
 
 function jobsOf(workflow) {
@@ -209,10 +256,19 @@ function publicationRunnerProblems(release) {
 if (import.meta.main) {
   const root = path.resolve(import.meta.dir, "..");
   const read = (file) => load(readFileSync(path.join(root, ".github/workflows", file), "utf8"));
-  const problems = releaseWorkflowProblems({ ci: read("ci.yml"), release: read("release.yml") });
+  const ci = read("ci.yml");
+  const problems = [
+    ...releaseWorkflowProblems({ ci, release: read("release.yml") }),
+    ...publicSiteIdentityProblems({
+      "public-site-delivery.yml": read("public-site-delivery.yml"),
+      "ci.yml": ci,
+    }),
+  ];
   if (problems.length > 0) {
     console.error(`Release workflow contracts failed:\n- ${problems.join("\n- ")}`);
     process.exit(1);
   }
-  console.log("Release workflow permissions, artifacts, outputs, and runners are consistent.");
+  console.log(
+    "Release workflow permissions, artifacts, outputs, runners, and public site identity are consistent.",
+  );
 }

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { releaseWorkflowProblems } from "./check-release-workflows.mjs";
+import { publicSiteIdentityProblems, releaseWorkflowProblems } from "./check-release-workflows.mjs";
 
 const upload = (name) => ({ uses: "actions/upload-artifact@pinned", with: { name } });
 const resolve = (prefix) => ({
@@ -115,5 +115,49 @@ test("a macOS runner cannot gate release publication", () => {
   workflows.release.jobs.binaries.strategy.matrix.include.push({ runner: "macos-latest" });
   expect(releaseWorkflowProblems(workflows)).toEqual([
     "release.yml binaries puts a macOS runner on the publication path",
+  ]);
+});
+
+function identityWorkflows() {
+  const compute = { run: 'config="$(bun scripts/public-site-artifact.mjs config)"' };
+  const delivery = {
+    env: {
+      NODE_VERSION: "24.19.0",
+      VITE_POSTHOG_PROJECT_TOKEN: "${{ vars.POSTHOG_PROJECT_TOKEN }}",
+    },
+    jobs: { qualify: { steps: [compute] } },
+  };
+  const ci = {
+    jobs: {
+      "public-site": {
+        env: { VITE_POSTHOG_PROJECT_TOKEN: "${{ vars.POSTHOG_PROJECT_TOKEN }}" },
+        steps: [{ ...compute, env: { NODE_VERSION: "24.19.0" } }],
+      },
+    },
+  };
+  return { "public-site-delivery.yml": delivery, "ci.yml": ci };
+}
+
+test("public site identity sites set the same variables", () => {
+  expect(publicSiteIdentityProblems(identityWorkflows())).toEqual([]);
+});
+
+test("a public site identity site missing, adding or changing a variable fails", () => {
+  const workflows = identityWorkflows();
+  const site = workflows["ci.yml"].jobs["public-site"];
+  delete site.env.VITE_POSTHOG_PROJECT_TOKEN;
+  site.steps[0].env = { NODE_VERSION: "24.18.0", BUN_VERSION: "1.4.4" };
+  expect(publicSiteIdentityProblems(workflows)).toEqual([
+    "ci.yml public-site computes the public site config identity without VITE_POSTHOG_PROJECT_TOKEN, which public-site-delivery.yml qualify sets",
+    "ci.yml public-site computes the public site config identity with BUN_VERSION, which public-site-delivery.yml qualify leaves unset",
+    "ci.yml public-site computes the public site config identity with NODE_VERSION=24.18.0, but public-site-delivery.yml qualify uses 24.19.0",
+  ]);
+});
+
+test("a workflow that stops computing the public site identity fails", () => {
+  const workflows = identityWorkflows();
+  workflows["ci.yml"].jobs["public-site"].steps = [];
+  expect(publicSiteIdentityProblems(workflows)).toEqual([
+    "ci.yml never computes the public site config identity",
   ]);
 });

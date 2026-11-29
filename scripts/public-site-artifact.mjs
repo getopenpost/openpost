@@ -51,19 +51,19 @@ export function assertQualifiedRun(run, jobs, repository, source) {
     throw new Error("ambiguous original artifact producer");
   return original;
 }
+export const configIdentityNames = [
+  "VITE_POSTHOG_PROJECT_TOKEN",
+  "VITE_POSTHOG_API_HOST",
+  "VITE_POSTHOG_UI_HOST",
+  "VITE_OPENPOST_ENVIRONMENT",
+  "POSTHOG_PROJECT_ID",
+  "POSTHOG_SOURCEMAPS_ENABLED",
+  "POSTHOG_UI_HOST",
+  "BUN_VERSION",
+  "NODE_VERSION",
+];
 export function configIdentity(env = process.env) {
-  const names = [
-    "VITE_POSTHOG_PROJECT_TOKEN",
-    "VITE_POSTHOG_API_HOST",
-    "VITE_POSTHOG_UI_HOST",
-    "VITE_OPENPOST_ENVIRONMENT",
-    "POSTHOG_PROJECT_ID",
-    "POSTHOG_SOURCEMAPS_ENABLED",
-    "POSTHOG_UI_HOST",
-    "BUN_VERSION",
-    "NODE_VERSION",
-  ];
-  return sha256(JSON.stringify(names.map((name) => [name, env[name] || ""])));
+  return sha256(JSON.stringify(configIdentityNames.map((name) => [name, env[name] || ""])));
 }
 export async function inventory(directory, prefix = "") {
   const files = {};

@@ -42,10 +42,44 @@ import {
 	type SelectionPoint
 } from './selection';
 import { imageEditorTransformFromCenterDecomposition } from './collective-transform';
+import type { TPointerEvent } from 'fabric';
 
 type FabricModule = typeof import('fabric');
 type FabricCanvas = InstanceType<FabricModule['Canvas']>;
 type FabricStaticCanvas = InstanceType<FabricModule['StaticCanvas']>;
+
+/**
+ * Fabric picks image layers per pixel, so a click on a transparent pixel of the selected logo
+ * would grab the photo underneath. Inside its own box the selected layer wins unless a layer
+ * stacked above it is hit, or shift asks for a multi-selection. Shift-click must also group while
+ * `selection` stays false, because this editor draws its own marquee.
+ */
+function selectionAwareCanvas(fabric: FabricModule) {
+	return class OpenPostSelectionCanvas extends fabric.Canvas {
+		override findTarget(event: TPointerEvent): ReturnType<FabricCanvas['findTarget']> {
+			const info = super.findTarget(event);
+			const active = this.getActiveObject();
+			if (!active || info.target === active || !active.evented || !active.selectable) return info;
+			if (event.shiftKey || this.getActiveObjects().length > 1) return info;
+			if (info.target?.isInFrontOf(active)) return info;
+			if (!active.containsPoint(this.getScenePoint(event))) return info;
+			return { ...info, target: active };
+		}
+
+		protected override handleMultiSelection(
+			event: TPointerEvent,
+			target?: InstanceType<FabricModule['FabricObject']>
+		): boolean {
+			const selection = this.selection;
+			this.selection = true;
+			try {
+				return super.handleMultiSelection(event, target);
+			} finally {
+				this.selection = selection;
+			}
+		}
+	};
+}
 type FabricObject = InstanceType<FabricModule['FabricObject']> & {
 	__imageEditorLayerID?: string;
 	__imageEditorObjectURL?: string;
@@ -506,7 +540,7 @@ export class OpenPostFabricAdapter {
 					renderOnAddRemove: false,
 					enableRetinaScaling: false
 				})
-			: new this.fabric.Canvas(this.element, {
+			: new (selectionAwareCanvas(this.fabric))(this.element, {
 					width: this.pageDimensions.width,
 					height: this.pageDimensions.height,
 					backgroundColor: 'transparent',
@@ -518,10 +552,7 @@ export class OpenPostFabricAdapter {
 				});
 		this.canvas.on('after:render', this.applyPageColorGrade);
 		this.canvas.on('after:render', this.publishRenderedFrame);
-		if (!this.staticMode) {
-			this.installSelectionTargeting();
-			this.bindEvents();
-		}
+		if (!this.staticMode) this.bindEvents();
 		await this.render(this.document, this.page);
 	}
 
@@ -1283,40 +1314,6 @@ export class OpenPostFabricAdapter {
 		this.gradeRenderer = null;
 		this.canvas = null;
 		this.fabric = null;
-	}
-
-	/**
-	 * Fabric picks image layers per pixel, so a click on a transparent pixel of the selected
-	 * logo would grab the photo underneath. Inside its own box the selected layer wins unless a
-	 * layer stacked above it is hit, or shift asks for a multi-selection. Shift-click must also
-	 * group while `selection` stays false, because this editor draws its own marquee.
-	 */
-	private installSelectionTargeting(): void {
-		const canvas = this.interactiveCanvas();
-		if (!canvas) return;
-		const findTarget = canvas.findTarget.bind(canvas);
-		canvas.findTarget = (event) => {
-			const info = findTarget(event);
-			const active = canvas.getActiveObject();
-			if (!active || info.target === active || !active.evented || !active.selectable) return info;
-			if (event.shiftKey || canvas.getActiveObjects().length > 1) return info;
-			if (info.target?.isInFrontOf(active)) return info;
-			if (!active.containsPoint(canvas.getScenePoint(event))) return info;
-			return { ...info, target: active };
-		};
-		// SAFETY: handleMultiSelection is a protected Fabric method that this adapter wraps on its own canvas.
-		const grouping = canvas as unknown as {
-			handleMultiSelection(event: Event, target?: FabricObject): boolean;
-		};
-		const handleMultiSelection = grouping.handleMultiSelection.bind(canvas);
-		grouping.handleMultiSelection = (event, target) => {
-			canvas.selection = true;
-			try {
-				return handleMultiSelection(event, target);
-			} finally {
-				canvas.selection = false;
-			}
-		};
 	}
 
 	private bindEvents(): void {

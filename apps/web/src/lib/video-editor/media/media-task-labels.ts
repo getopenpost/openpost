@@ -7,7 +7,7 @@ function formatBytes(bytes: number): string {
 	return formatByteSize(bytes, { base: 'iec' }) ?? '—';
 }
 
-export function mediaTaskKindLabel(task: MediaTask): string {
+function mediaTaskKindLabel(task: MediaTask): string {
 	switch (task.kind) {
 		case 'import':
 			return m.video_editor_task_importing();

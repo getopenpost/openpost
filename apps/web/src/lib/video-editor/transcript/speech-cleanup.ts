@@ -50,7 +50,7 @@ export type FillerRemovalPresetId = CleanupSensitivity;
 /** Pauses come from audio levels or from the local speech model. */
 export type CleanupPauseMethod = 'signal' | 'speech';
 
-export const DEFAULT_FILLER_REMOVAL_SETTINGS: FillerRemovalSettings = {
+const DEFAULT_FILLER_REMOVAL_SETTINGS: FillerRemovalSettings = {
 	fillerWords: [...SIMPLE_FILLERS],
 	fillerPhrases: [...PHRASE_FILLERS],
 	paddingMs: 35,
@@ -85,14 +85,14 @@ export const FILLER_REMOVAL_PRESETS: Array<{
 	}
 ];
 
-export interface FillerRange extends SourceRange {
+interface FillerRange extends SourceRange {
 	id: string;
 	mediaId: string;
 	text: string;
 	words: TranscriptSourceWord[];
 }
 
-export type FillerRangesByMediaId = Record<string, FillerRange[]>;
+type FillerRangesByMediaId = Record<string, FillerRange[]>;
 
 function normalizeWord(text: string): string {
 	return text

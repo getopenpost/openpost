@@ -39,7 +39,7 @@ function recipeKind(recipe: LibraryRecipe): SavedKind | null {
 	}
 }
 
-export function isSavedEntry(entry: LibraryEntry, scope = videoLibrary.scope): boolean {
+function isSavedEntry(entry: LibraryEntry, scope = videoLibrary.scope): boolean {
 	return !entry.id.startsWith(`${scope}:`);
 }
 

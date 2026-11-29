@@ -33,7 +33,7 @@ export function captureSourceTranscriptStorage(workspaceId = ''): SourceTranscri
 	return { kind: 'cloud', workspaceId, actorId, session };
 }
 
-export async function sourceTranscriptRoot(
+async function sourceTranscriptRoot(
 	storage: SourceTranscriptStorage,
 	signal?: AbortSignal
 ): Promise<FileSystemDirectoryHandle> {
@@ -52,7 +52,7 @@ export async function sourceTranscriptRoot(
 	return workspace;
 }
 
-export function assertSourceTranscriptStorageCurrent(
+function assertSourceTranscriptStorageCurrent(
 	storage: SourceTranscriptStorage,
 	signal?: AbortSignal
 ): void {

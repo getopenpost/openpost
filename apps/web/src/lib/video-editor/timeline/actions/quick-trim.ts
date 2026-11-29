@@ -27,7 +27,7 @@ export interface KeptRange extends SourceRange {
 const EPSILON = 1e-3;
 
 /** Sorted, clamped and merged ranges, dropping ones shorter than `minimum` seconds. */
-export function normalizeRanges(
+function normalizeRanges(
 	ranges: readonly SourceRange[],
 	duration: number,
 	minimum = 0.05

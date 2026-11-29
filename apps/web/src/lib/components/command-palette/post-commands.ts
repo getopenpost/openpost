@@ -13,7 +13,7 @@ export type PalettePost = Pick<
 	| 'updated_at'
 >;
 
-export const postLabelLimit = 80;
+const postLabelLimit = 80;
 
 /** First non-empty line of the post text, shortened to fit one palette row. */
 export function postLabel(post: PalettePost, untitled: string, limit = postLabelLimit): string {

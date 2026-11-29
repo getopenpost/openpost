@@ -169,11 +169,6 @@ function row(item: TimelineItem, property: KeyframeProperty, naming: RowNaming):
 	};
 }
 
-/** Label of one animatable property, as the keyframe editor shows it. */
-export function keyframePropertyLabel(item: TimelineItem, property: KeyframeProperty): string {
-	return (effectNaming(item, property) ?? builtInNaming(property)).label;
-}
-
 /** Rows for a clip's animatable properties, grouped Transform, Crop, Text, Audio, effects. */
 export function itemKeyframeRows(
 	item: TimelineItem,

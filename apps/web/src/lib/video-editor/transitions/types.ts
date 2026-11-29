@@ -11,8 +11,6 @@
  * cut. Legacy overlap-based transitions may still exist in old projects.
  */
 
-export type TransitionType = 'crossfade';
-
 /**
  * Categories for organizing transitions in the UI
  */
@@ -97,49 +95,6 @@ export interface BezierPoints {
 	y1: number;
 	x2: number;
 	y2: number;
-}
-
-/**
- * A transition between two clips that meet at a cut.
- * The transition is centered around the cut according to `alignment` and
- * consumes hidden source handles from each side without moving clip positions.
- */
-export interface Transition {
-	/** Unique identifier */
-	id: string;
-	/** Type of transition (for UI display) */
-	type: TransitionType;
-	/** Visual presentation style (registry key) */
-	presentation: TransitionPresentation;
-	/** Timing function */
-	timing: TransitionTiming;
-	/** ID of the clip ending */
-	leftClipId: string;
-	/** ID of the clip starting */
-	rightClipId: string;
-	/** Track where both clips reside */
-	trackId: string;
-	/** Duration of the transition in frames */
-	durationInFrames: number;
-	/** Direction for wipe/slide/flip transitions */
-	direction?: WipeDirection | SlideDirection | FlipDirection;
-	/**
-	 * Alignment of the transition relative to the cut point.
-	 * 0 = transition plays entirely in the right (incoming) clip
-	 * 0.5 = centered on cut point (default, backward compatible)
-	 * 1 = transition plays entirely in the left (outgoing) clip
-	 */
-	alignment?: number;
-	/** Bezier control points when timing is 'cubic-bezier' */
-	bezierPoints?: BezierPoints;
-	/** Reference to a preset configuration */
-	presetId?: string;
-	/** Custom properties for extensibility */
-	properties?: Record<string, unknown>;
-	/** Timestamp when transition was created */
-	createdAt?: number;
-	/** Timestamp of last modification */
-	lastModifiedAt?: number;
 }
 
 /**

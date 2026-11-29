@@ -13,7 +13,7 @@ import type {
 } from './types';
 
 /** Long edge of the stored poster in pixels. */
-export const PROJECT_POSTER_MAX_EDGE = 480;
+const PROJECT_POSTER_MAX_EDGE = 480;
 
 const VISIBLE_KINDS: ReadonlySet<TimelineItemKind> = new Set([
 	'video',

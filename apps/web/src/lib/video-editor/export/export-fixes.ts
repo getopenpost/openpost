@@ -62,7 +62,7 @@ function nearer(previous?: SnapOption, next?: SnapOption): SnapOption | undefine
  * The snap for every cut that blocks the instant path, choosing the nearer clean
  * cut so the edit changes as little as possible.
  */
-export function keyframeCutsFor(blockers: readonly InstantBlocker[]): KeyframeCut[] {
+function keyframeCutsFor(blockers: readonly InstantBlocker[]): KeyframeCut[] {
 	const cuts = new Map<string, KeyframeCut>();
 	for (const blocker of blockers) {
 		const fix = blocker.fix;

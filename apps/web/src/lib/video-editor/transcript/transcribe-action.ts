@@ -122,7 +122,7 @@ export async function transcribeSource(
 }
 
 /** How many words a caption line and cue hold; unset values use the cue builder defaults. */
-export interface CaptionCueLayout {
+interface CaptionCueLayout {
 	wordsPerLine?: number;
 	maxLines?: number;
 	/** From the caption box and font size; see `captionMaxCharsPerLine`. */
@@ -133,7 +133,7 @@ export interface CaptionCueLayout {
  * Caption cues for a clip from words timed relative to its transcription window. Cue frames
  * are clip-local and follow the clip's speed and direction.
  */
-export function transcriptCaptionCues(
+function transcriptCaptionCues(
 	source: TimelineItem,
 	words: readonly TranscriptWord[],
 	timelineFps = timelineStore.fps,

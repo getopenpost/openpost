@@ -12,11 +12,11 @@ export type Readiness = { node: string; message: string; fix: Fix };
 const aiKinds = new Set<Step['kind']>(['build_draft', 'ai_text', 'ai_decision']);
 const destinationKinds = new Set<Step['kind']>(['build_draft', 'create_draft']);
 
-export function aiFix(): Fix {
+function aiFix(): Fix {
 	return { label: m.workflows_fix_ai(), href: AI_SETUP_URL, external: true };
 }
 
-export function accountsFix(): Fix {
+function accountsFix(): Fix {
 	return { label: m.workflows_fix_accounts(), href: '/accounts' };
 }
 

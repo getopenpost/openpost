@@ -75,7 +75,7 @@ const WHISPER_FILE_BYTES = {
 } satisfies Record<WhisperModel, WhisperFileBytes>;
 
 /** The dtypes `whisper.worker.ts` requests for a quantization choice on a backend. */
-export function whisperDtypes(
+function whisperDtypes(
 	quantization: TranscriptionQuantization,
 	backend: LocalModelBackend
 ): WhisperDtypes {
@@ -266,6 +266,7 @@ export const LOCAL_MODELS: readonly LocalModelEntry[] = [
 	}
 ];
 
+// fallow-ignore-next-line unused-export -- scene-scan.ts loads it through a destructured dynamic import, which Fallow does not trace.
 export function localModel(id: string): LocalModelEntry | undefined {
 	return LOCAL_MODELS.find((entry) => entry.id === id);
 }

@@ -3,12 +3,11 @@
 	ships with the editor; every other gallery loads when it is first opened.
 -->
 <script lang="ts">
-	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { inspectorView } from '$lib/video-editor/inspector/inspector-view.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale, getTextDirection } from '$lib/paraglide/runtime';
 	import { Button } from '$lib/components/ui/button';
-	import { EditorTabs } from '$lib/components/editor-density';
+	import { EditorTabs, LazyPanel } from '$lib/components/editor-density';
 	import { List as TabsList, Trigger as TabsTrigger } from '$lib/components/ui/tabs';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
@@ -101,6 +100,7 @@
 				return [
 					{ panel: 'media', view: 'project', label: m.video_editor_media_tab() },
 					{ panel: 'media', view: 'scenes', label: m.video_editor_scenes() },
+					{ panel: 'generate', label: m.video_editor_agent_generate() },
 					// Stock appears only when this instance has a stock provider.
 					...(stockAvailability.configured || layout.leftPanel === 'stock'
 						? [{ panel: 'stock' as const, label: m.video_editor_stock_assets() }]
@@ -180,18 +180,6 @@
 		layout.showInspector();
 	}
 </script>
-
-<!-- Lazy panels show gallery-shaped placeholders while their module loads. -->
-{#snippet panelLoading()}
-	<div class="grid grid-cols-2 gap-2 p-2" role="status" aria-label={m.common_loading()}>
-		{#each Array.from({ length: 6 }, (_, index) => index) as index (index)}
-			<div class="flex flex-col gap-1">
-				<Skeleton class="aspect-video w-full rounded" />
-				<Skeleton class="h-3 w-2/3 rounded" />
-			</div>
-		{/each}
-	</div>
-{/snippet}
 
 {#snippet railIcon(option: RailOption<LeftRailGroup | 'ai'>, className?: string)}
 	{#if option.iconKind === 'protected'}
@@ -391,16 +379,38 @@
 								/>
 							</div>
 						{:else}
-							{#await import('../stock-browser-panel.svelte')}
-								{@render panelLoading()}
-							{:then { default: StockBrowserPanel }}
-								<StockBrowserPanel
+							<LazyPanel
+								load={() => import('../stock-browser-panel.svelte')}
+								rows={6}
+								skeleton="gallery"
+							>
+								{#snippet children({ default: StockBrowserPanel })}
+									<StockBrowserPanel
+										{projectId}
+										oninserted={shell.selectInserted}
+										importProjectAsset={importAsset}
+									/>
+								{/snippet}
+							</LazyPanel>
+						{/if}
+					</div>
+				{/if}
+				{#if layout.generatePanelMounted}
+					<div
+						class="contents"
+						hidden={layout.leftPanel !== 'generate'}
+						inert={layout.leftPanel !== 'generate'}
+					>
+						<LazyPanel load={() => import('../local-ai-panel.svelte')}>
+							{#snippet children({ default: LocalAiPanel })}
+								<LocalAiPanel
 									{projectId}
-									oninserted={shell.selectInserted}
+									oninserted={shell.onGeneratedAudioInserted}
+									textVoiceRequest={shell.textVoiceRequest}
 									importProjectAsset={importAsset}
 								/>
-							{/await}
-						{/if}
+							{/snippet}
+						</LazyPanel>
 					</div>
 				{/if}
 				{#if layout.assistantPanelMounted}
@@ -409,17 +419,11 @@
 						hidden={layout.leftPanel !== 'ai'}
 						inert={layout.leftPanel !== 'ai'}
 					>
-						{#await import('../editor-assistant-panel.svelte')}
-							{@render panelLoading()}
-						{:then { default: EditorAssistantPanel }}
-							<EditorAssistantPanel
-								{projectId}
-								sessionId={agentSessionId}
-								oninserted={shell.onGeneratedAudioInserted}
-								textVoiceRequest={shell.textVoiceRequest}
-								importProjectAsset={importAsset}
-							/>
-						{/await}
+						<LazyPanel load={() => import('../editor-assistant-panel.svelte')}>
+							{#snippet children({ default: EditorAssistantPanel })}
+								<EditorAssistantPanel {projectId} sessionId={agentSessionId} />
+							{/snippet}
+						</LazyPanel>
 					</div>
 				{/if}
 				{#if layout.leftPanel === 'media' && layout.mediaPanelView === 'project'}
@@ -463,50 +467,58 @@
 						importProjectAsset={importAsset}
 					/>
 				{:else if layout.leftPanel === 'media'}
-					{#await import('../scene-browser-panel.svelte')}
-						{@render panelLoading()}
-					{:then { default: SceneBrowserPanel }}
-						<SceneBrowserPanel />
-					{/await}
+					<LazyPanel
+						load={() => import('../scene-browser-panel.svelte')}
+						rows={6}
+						skeleton="gallery"
+					>
+						{#snippet children({ default: SceneBrowserPanel })}
+							<SceneBrowserPanel />
+						{/snippet}
+					</LazyPanel>
 				{:else if layout.leftPanel === 'text'}
-					{#await import('../text-gallery.svelte')}
-						{@render panelLoading()}
-					{:then { default: TextGallery }}
-						<TextGallery
-							{importAsset}
-							selectedTextItemId={selectedTextId}
-							onapplied={scheduleAutosave}
-							oninserted={shell.selectInserted}
-						/>
-					{/await}
+					<LazyPanel load={() => import('../text-gallery.svelte')} rows={6} skeleton="gallery">
+						{#snippet children({ default: TextGallery })}
+							<TextGallery
+								{importAsset}
+								selectedTextItemId={selectedTextId}
+								onapplied={scheduleAutosave}
+								oninserted={shell.selectInserted}
+							/>
+						{/snippet}
+					</LazyPanel>
 				{:else if layout.leftPanel === 'elements'}
-					{#await import('../elements-gallery.svelte')}
-						{@render panelLoading()}
-					{:then { default: ElementsGallery }}
-						<ElementsGallery {projectId} oninserted={shell.selectInserted} {importAsset} />
-					{/await}
+					<LazyPanel load={() => import('../elements-gallery.svelte')} rows={6} skeleton="gallery">
+						{#snippet children({ default: ElementsGallery })}
+							<ElementsGallery {projectId} oninserted={shell.selectInserted} {importAsset} />
+						{/snippet}
+					</LazyPanel>
 				{:else if layout.leftPanel === 'effects'}
-					{#await import('../effects-gallery.svelte')}
-						{@render panelLoading()}
-					{:then { default: EffectsGallery }}
-						<EffectsGallery
-							selectedItemIds={selectedIds}
-							oninserted={shell.selectInserted}
-							onedit={onEffectEdit}
-						/>
-					{/await}
+					<LazyPanel load={() => import('../effects-gallery.svelte')} rows={6} skeleton="gallery">
+						{#snippet children({ default: EffectsGallery })}
+							<EffectsGallery
+								selectedItemIds={selectedIds}
+								oninserted={shell.selectInserted}
+								onedit={onEffectEdit}
+							/>
+						{/snippet}
+					</LazyPanel>
 				{:else if layout.leftPanel === 'transitions'}
-					{#await import('../transitions-gallery.svelte')}
-						{@render panelLoading()}
-					{:then { default: TransitionsGallery }}
-						<TransitionsGallery onapply={applyTransition} />
-					{/await}
+					<LazyPanel
+						load={() => import('../transitions-gallery.svelte')}
+						rows={6}
+						skeleton="gallery"
+					>
+						{#snippet children({ default: TransitionsGallery })}
+							<TransitionsGallery onapply={applyTransition} />
+						{/snippet}
+					</LazyPanel>
 				{:else if layout.leftPanel === 'speech'}
-					{#await import('../speech/speech-panel.svelte')}
-						{@render panelLoading()}
-					{:then { default: SpeechPanel }}
-						<SpeechPanel />
-					{/await}
+					<LazyPanel load={() => import('../speech/speech-panel.svelte')}>
+						{#snippet children({ default: SpeechPanel })}
+							<SpeechPanel />
+						{/snippet}
+					</LazyPanel>
 				{/if}
 			</div>
 		</div>

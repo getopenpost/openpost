@@ -18,8 +18,11 @@ export type EditorDialogId =
 	| 'findClips'
 	| 'unsupportedAudio';
 
+export type EditorSettingsSection = 'general' | 'timeline' | 'ai' | 'models' | 'storage';
+
 export class EditorDialogs {
 	settingsOpen = $state(false);
+	settingsSection = $state<EditorSettingsSection>('general');
 	shortcutsOpen = $state(false);
 	projectSettingsOpen = $state(false);
 	historyOpen = $state(false);
@@ -65,9 +68,10 @@ export class EditorDialogs {
 		this.exportRequest += 1;
 	}
 
-	openSettings(): void {
+	openSettings(section?: EditorSettingsSection): void {
 		this.#closeOthers('settings');
 		this.#load('settings');
+		if (section) this.settingsSection = section;
 		this.settingsOpen = true;
 	}
 

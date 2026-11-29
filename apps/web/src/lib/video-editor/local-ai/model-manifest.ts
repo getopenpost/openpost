@@ -145,6 +145,22 @@ export function preferredModelBackend(): LocalModelBackend {
 	return globalThis.navigator?.gpu ? 'webgpu' : 'wasm';
 }
 
+let detectedBackend: Promise<LocalModelBackend> | null = null;
+
+/** The backend the model workers will pick: WebGPU only when the browser grants an adapter. */
+export function detectModelBackend(): Promise<LocalModelBackend> {
+	detectedBackend ??= (async () => {
+		const gpu = globalThis.navigator?.gpu;
+		if (!gpu) return 'wasm';
+		try {
+			return (await gpu.requestAdapter()) ? 'webgpu' : 'wasm';
+		} catch {
+			return 'wasm';
+		}
+	})();
+	return detectedBackend;
+}
+
 export const LOCAL_MODELS: readonly LocalModelEntry[] = [
 	whisperEntry('whisper-base', 'Whisper Base', 'whisper-base_timestamped'),
 	whisperEntry('whisper-small', 'Whisper Small', 'whisper-small_timestamped'),

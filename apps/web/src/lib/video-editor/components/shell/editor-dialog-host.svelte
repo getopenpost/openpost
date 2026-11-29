@@ -53,7 +53,7 @@
 
 {#if dialogs.loaded('settings')}
 	{#await import('../editor-settings-dialog.svelte') then { default: EditorSettingsDialog }}
-		<EditorSettingsDialog bind:open={dialogs.settingsOpen} />
+		<EditorSettingsDialog bind:open={dialogs.settingsOpen} bind:section={dialogs.settingsSection} />
 	{/await}
 {/if}
 

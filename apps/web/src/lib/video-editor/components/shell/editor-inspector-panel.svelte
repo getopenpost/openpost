@@ -4,6 +4,7 @@
 	controls. The Animate tab panel loads on first use.
 -->
 <script lang="ts">
+	import { LazyPanel } from '$lib/components/editor-density';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -30,6 +31,12 @@
 			: undefined
 	);
 	const isText = $derived(item?.type === 'text');
+	// Warm the Animate tab while the user looks at Edit, so switching tabs is instant.
+	$effect(() => {
+		if (!itemId) return;
+		void import('../motion-presets-panel.svelte');
+		if (isText) void import('../text-motion-panel.svelte');
+	});
 	const headingText = $derived.by(() => {
 		if (editorSelection.transitionId) return m.video_editor_transition();
 		if (editorSelection.itemIds.length > 1)
@@ -153,35 +160,45 @@
 		{/snippet}
 		{#snippet transitionProperties()}
 			{#if transition}
-				{#await import('../transition-properties-panel.svelte') then { default: TransitionPropertiesPanel }}
-					<TransitionPropertiesPanel
-						transitionId={transition.id}
-						onedit={scheduleAutosave}
-						onremove={() => editorSelection.selectTransition(null)}
-					/>
-				{/await}
+				<LazyPanel load={() => import('../transition-properties-panel.svelte')}>
+					{#snippet children({ default: TransitionPropertiesPanel })}
+						<TransitionPropertiesPanel
+							transitionId={transition.id}
+							onedit={scheduleAutosave}
+							onremove={() => editorSelection.selectTransition(null)}
+						/>
+					{/snippet}
+				</LazyPanel>
 			{/if}
 		{/snippet}
 		{#snippet animate()}
 			{#if itemId}
-				{#await import('../motion-presets-panel.svelte') then { default: MotionPresetsPanel }}
-					<MotionPresetsPanel
-						{itemId}
-						itemIds={editorSelection.itemIds}
-						frameWidth={sequenceStore.activeWidth}
-						frameHeight={sequenceStore.activeHeight}
-						fps={timelineStore.fps}
-						animationPresets={editorSession.project?.animationPresets ?? []}
-						onsavepreset={(preset) => editorSession.saveAnimationPreset(preset)}
-						ondeletepreset={(presetId) => editorSession.deleteAnimationPreset(presetId)}
-						onmotionclip={shell.animateSelection}
-						onedit={scheduleAutosave}
-					/>
-				{/await}
+				<LazyPanel load={() => import('../motion-presets-panel.svelte')}>
+					{#snippet children({ default: MotionPresetsPanel })}
+						<MotionPresetsPanel
+							{itemId}
+							itemIds={editorSelection.itemIds}
+							frameWidth={sequenceStore.activeWidth}
+							frameHeight={sequenceStore.activeHeight}
+							fps={timelineStore.fps}
+							animationPresets={editorSession.project?.animationPresets ?? []}
+							onsavepreset={(preset) => editorSession.saveAnimationPreset(preset)}
+							ondeletepreset={(presetId) => editorSession.deleteAnimationPreset(presetId)}
+							onmotionclip={shell.animateSelection}
+							onedit={scheduleAutosave}
+						/>
+					{/snippet}
+				</LazyPanel>
 				{#if isText}
-					{#await import('../text-motion-panel.svelte') then { default: TextMotionPanel }}
-						<TextMotionPanel {itemId} itemIds={editorSelection.itemIds} onedit={scheduleAutosave} />
-					{/await}
+					<LazyPanel load={() => import('../text-motion-panel.svelte')}>
+						{#snippet children({ default: TextMotionPanel })}
+							<TextMotionPanel
+								{itemId}
+								itemIds={editorSelection.itemIds}
+								onedit={scheduleAutosave}
+							/>
+						{/snippet}
+					</LazyPanel>
 				{/if}
 			{/if}
 		{/snippet}

@@ -28,6 +28,7 @@ import {
 export type LeftPanel =
 	| 'media'
 	| 'stock'
+	| 'generate'
 	| 'text'
 	| 'effects'
 	| 'transitions'
@@ -41,6 +42,7 @@ export type PersistedPanelSize = 'sourceMonitorWidth' | 'scopesPanelWidth' | 'co
 export const ALL_LEFT_PANELS: readonly LeftPanel[] = [
 	'media',
 	'stock',
+	'generate',
 	'text',
 	'effects',
 	'transitions',
@@ -74,6 +76,7 @@ const DEFAULT_LEFT_GROUP_PANELS = {
 export function leftGroupForPanel(panel: LeftPanel): LeftRailGroup | 'ai' {
 	switch (panel) {
 		case 'stock':
+		case 'generate':
 			return 'media';
 		case 'transitions':
 			return 'effects';
@@ -117,6 +120,7 @@ export class EditorLayout {
 	sourceMediaId = $state<string | null>(null);
 	/** Heavy panels stay mounted (hidden) once opened, keeping their state. */
 	stockPanelMounted = $state(false);
+	generatePanelMounted = $state(false);
 	assistantPanelMounted = $state(false);
 
 	get leftPanel(): LeftPanel {
@@ -126,6 +130,7 @@ export class EditorLayout {
 	set leftPanel(panel: LeftPanel) {
 		this.#leftPanel = panel;
 		if (panel === 'stock') this.stockPanelMounted = true;
+		if (panel === 'generate') this.generatePanelMounted = true;
 		if (panel === 'ai') this.assistantPanelMounted = true;
 	}
 

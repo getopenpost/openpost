@@ -1,41 +1,44 @@
 // Package organizationguard provides the shared database fence used by
 // workspace and Organization job producers. Permanent Organization deletion
-// holds the same row lock before its final job scan and removal.
+// holds the same row lock before its final job scan and removal. Every
+// Organization-scoped fence in the server goes through LockWorkspace or
+// LockOrganization, so all writers agree on one lock and one lock order
+// (Organization before Workspace, publication and job rows).
 package organizationguard
 
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
-	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
 )
 
+// LockWorkspace takes the Organization fence for the Workspace's
+// Organization inside the caller's transaction and returns sql.ErrNoRows when
+// the Workspace or its Organization no longer exists. The lock is a
+// FOR NO KEY UPDATE row lock: it serializes guarded writers and Organization
+// deletion without writing the row, and child inserts that only check the
+// Organization key are not blocked.
 func LockWorkspace(ctx context.Context, db bun.IDB, workspaceID string) error {
-	result, err := db.NewUpdate().Model((*models.Organization)(nil)).
-		Set("name = name").
-		Where("id = (SELECT organization_id FROM workspaces WHERE id = ?)", workspaceID).
-		Exec(ctx)
-	if err != nil {
-		return fmt.Errorf("lock Workspace Organization: %w", err)
-	}
-	if rows, _ := result.RowsAffected(); rows != 1 {
-		return sql.ErrNoRows
-	}
-	return nil
+	return lock(ctx, db, "lock Workspace Organization", "o.id = (SELECT organization_id FROM workspaces WHERE id = ?)", workspaceID)
 }
 
+// LockOrganization takes the same fence as LockWorkspace by Organization ID.
 func LockOrganization(ctx context.Context, db bun.IDB, organizationID string) error {
-	result, err := db.NewUpdate().Model((*models.Organization)(nil)).
-		Set("name = name").
-		Where("id = ?", organizationID).
-		Exec(ctx)
-	if err != nil {
-		return fmt.Errorf("lock Organization: %w", err)
-	}
-	if rows, _ := result.RowsAffected(); rows != 1 {
+	return lock(ctx, db, "lock Organization", "o.id = ?", organizationID)
+}
+
+func lock(ctx context.Context, db bun.IDB, operation, where, arg string) error {
+	var id string
+	err := db.NewSelect().TableExpr("organizations AS o").Column("o.id").
+		Where(where, arg).For("NO KEY UPDATE OF o").Scan(ctx, &id)
+	if errors.Is(err, sql.ErrNoRows) {
 		return sql.ErrNoRows
+	}
+	if err != nil {
+		return fmt.Errorf("%s: %w", operation, err)
 	}
 	return nil
 }

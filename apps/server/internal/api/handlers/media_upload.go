@@ -787,13 +787,13 @@ func mediaAdmissionHTTPError(err error, detail string) error {
 	return huma.Error500InternalServerError(detail)
 }
 
-// serializeMediaAdmission locks the workspace in both supported databases before
-// observing its stored bytes. Pending sessions reserve their declared size.
+// serializeMediaAdmission locks the workspace row before observing its stored
+// bytes. Pending sessions reserve their declared size.
 func (h *MediaHandler) serializeMediaAdmission(ctx context.Context, db bun.IDB, media models.MediaAttachment, excludeID string, meter bool) error {
 	if isInternalMediaAssetKind(media.AssetKind) {
 		return nil
 	}
-	if _, err := db.NewUpdate().Model((*models.Workspace)(nil)).Set("name = name").Where("id = ?", media.WorkspaceID).Exec(ctx); err != nil {
+	if err := lockWorkspaceRow(ctx, db, media.WorkspaceID); err != nil {
 		return err
 	}
 	stored, err := medialifecycle.StoredBytes(ctx, db, media.WorkspaceID, excludeID)

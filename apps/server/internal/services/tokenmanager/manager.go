@@ -240,7 +240,8 @@ func (tm *TokenManager) refreshGrant(ctx context.Context, account *models.Social
 func (tm *TokenManager) acquireRefreshLease(ctx context.Context, grantID string, expectedVersion int64) (*models.OAuthGrant, string, bool, error) {
 	now := time.Now().UTC()
 	owner := uuid.NewString()
-	result, err := tm.db.NewUpdate().Model((*models.OAuthGrant)(nil)).
+	var grant models.OAuthGrant
+	err := tm.db.NewUpdate().Model(&grant).
 		Set("refresh_lease_owner = ?", owner).
 		Set("refresh_lease_expires_at = ?", now.Add(tm.leaseDuration)).
 		Set("last_refresh_started_at = ?", now).
@@ -248,19 +249,19 @@ func (tm *TokenManager) acquireRefreshLease(ctx context.Context, grantID string,
 		Set("updated_at = ?", now).
 		Where("id = ? AND token_version = ? AND revoked_at IS NULL", grantID, expectedVersion).
 		Where("refresh_lease_owner = '' OR refresh_lease_expires_at IS NULL OR refresh_lease_expires_at <= ?", now).
-		Exec(ctx)
-	if err != nil {
+		Returning("*").
+		Scan(ctx)
+	if err == nil {
+		return &grant, owner, true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, "", false, err
 	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return nil, "", false, err
-	}
-	var grant models.OAuthGrant
+	// Another owner holds the lease or the grant moved on; report its state.
 	if err := tm.db.NewSelect().Model(&grant).Where("id = ?", grantID).Scan(ctx); err != nil {
 		return nil, "", false, err
 	}
-	return &grant, owner, rows == 1, nil
+	return &grant, owner, false, nil
 }
 
 func (tm *TokenManager) waitForGrantRefresh(ctx context.Context, grantID string, initialVersion int64) (string, bool, error) {

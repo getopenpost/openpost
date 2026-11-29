@@ -390,7 +390,7 @@ func (h *PublicationHandler) confirmBatchScheduleItemTx(
 	}
 	// Serialize batch placement in a workspace so concurrent confirmations cannot
 	// both reserve an otherwise free authored date.
-	if _, err := tx.NewUpdate().Model((*models.Workspace)(nil)).Set("id = id").Where("id = ?", workspaceID).Exec(ctx); err != nil {
+	if err := lockWorkspaceRow(ctx, tx, workspaceID); err != nil {
 		return publicationEnqueueResult{}, err
 	}
 	conflict, err := h.batchScheduleConflict(ctx, tx, workspaceID, publicationID, at)

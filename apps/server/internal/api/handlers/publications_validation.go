@@ -564,8 +564,8 @@ func (h *PublicationHandler) requirePublicationReadinessWithDB(
 	renditionsQuery := db.NewSelect().Model(&renditions).
 		Where("publication_id = ?", publication.ID).
 		OrderExpr("id ASC")
-	if lock && primaryPublicationQueueUsesRowLock(db.Dialect().Name()) {
-		renditionsQuery = renditionsQuery.For("UPDATE")
+	if lock {
+		renditionsQuery = renditionsQuery.For("NO KEY UPDATE")
 	}
 	if err := renditionsQuery.Scan(ctx); err != nil {
 		return err
@@ -666,8 +666,8 @@ func loadReadinessAccountsWithDB(
 		Where("is_active = ?", true).
 		Where("id IN (?)", bun.List(uniqueIDs)).
 		Order("id ASC")
-	if lock && primaryPublicationQueueUsesRowLock(db.Dialect().Name()) {
-		query = query.For("UPDATE")
+	if lock {
+		query = query.For("NO KEY UPDATE")
 	}
 	if err := query.Scan(ctx); err != nil {
 		return nil, huma.Error500InternalServerError("failed to validate social accounts")

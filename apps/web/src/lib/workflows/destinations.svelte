@@ -31,6 +31,8 @@
 	} = $props();
 	const uid = $props.id();
 	const issue = $derived(required ? builderDestinationIssue(inputs) : '');
+	// A new step starts empty; say what is needed, and show it as an error once the author has chosen.
+	let touched = $state(false);
 	const sets = createQuery(() => workspaceSocialSetsQueryOptions(queryAPI, workspaceID));
 	const capabilities = createQuery(() => capabilityCatalogQueryOptions(queryAPI));
 	// Subscribe to both reads before short-circuiting their combined state.
@@ -54,6 +56,7 @@
 	);
 
 	function selectAccounts(ids: string[]) {
+		touched = true;
 		onchange({ social_set_id: { literal: '' }, account_ids: { literal: ids } });
 	}
 </script>
@@ -64,7 +67,13 @@
 				*</span
 			>{/if}</legend
 	>
-	{#if issue}<p id={`${uid}-error`} role="status" class="text-xs text-destructive">{issue}</p>{/if}
+	{#if issue}<p
+			id={`${uid}-error`}
+			role="status"
+			class="text-xs {touched ? 'text-destructive' : 'text-muted-foreground'}"
+		>
+			{issue}
+		</p>{/if}
 	{#if reads.capabilities.data && reads.sets.data}<SocialSetControl
 			workspaceId={workspaceID}
 			{accounts}
@@ -72,8 +81,10 @@
 			selectedAccountIds={selectedAccounts}
 			selectedSetId={setID}
 			disabled={readonly}
-			onApply={(set) =>
-				onchange({ social_set_id: { literal: set?.id ?? '' }, account_ids: { literal: [] } })}
+			onApply={(set) => {
+				touched = true;
+				onchange({ social_set_id: { literal: set?.id ?? '' }, account_ids: { literal: [] } });
+			}}
 			onToggle={(account) =>
 				selectAccounts(
 					selectedAccounts.includes(account.id)

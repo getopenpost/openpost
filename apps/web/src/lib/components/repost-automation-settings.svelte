@@ -432,7 +432,7 @@
 							class="min-h-11 min-w-11 text-muted-foreground sm:min-h-9 sm:min-w-9"
 							aria-label={m.repost_native_notice()}
 						>
-							<ThemeIcon role="notification" class="size-4" />
+							<ThemeIcon role="help" class="size-4" />
 						</Button>
 					{/snippet}
 				</Tooltip.Trigger>

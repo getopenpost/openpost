@@ -1,7 +1,10 @@
 <script lang="ts">
-	import { Tabs, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
 	import { appBranding } from '$lib/app-branding.svelte';
-	import { goto, replaceState } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import AutomationsNavigation from '$lib/workflows/automations-navigation.svelte';
+	import Choice from '$lib/workflows/choice.svelte';
+	import { describeRunError } from '$lib/workflows/readiness';
+	import { Badge } from '$lib/components/ui/badge';
 	import { page } from '$app/state';
 	import { tick, untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -18,7 +21,13 @@
 	import Disclosure from '$lib/components/disclosure.svelte';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { saveWorkflow, deleteWorkflow, type Workflow, type Definition } from '$lib/workflows/api';
-	import { templates, commentTemplates, sourceLabel, runStateLabel } from '$lib/workflows/catalog';
+	import {
+		templates,
+		commentTemplates,
+		findStep,
+		sourceLabel,
+		runStateLabel
+	} from '$lib/workflows/catalog';
 	import { schedulingQueryAPI } from '$lib/query/scheduling';
 	import RepostHistory from '$lib/workflows/repost-history.svelte';
 	import GraphPreview from '$lib/workflows/graph-preview.svelte';
@@ -55,8 +64,15 @@
 			? ''
 			: (workspaceCtx.currentWorkspace?.id ?? '')
 	);
-	let tab = $state<'workflows' | 'runs' | 'templates'>('workflows'),
-		selectedRun = $state(''),
+	// The tab lives in the URL so Back and shared links return to the same view.
+	const tab = $derived.by((): 'workflows' | 'runs' | 'templates' => {
+		const value = page.url.searchParams.get('tab');
+		if (value === 'runs' || page.url.searchParams.has('run')) return 'runs';
+		if (value === 'templates' || page.url.searchParams.has('template')) return 'templates';
+		return 'workflows';
+	});
+	let selectedRun = $state(''),
+		runFilter = $state<'all' | 'failed' | 'awaiting_approval'>('all'),
 		repostHistoryOpen = $state(false),
 		busy = $state(false),
 		error = $state('');
@@ -111,7 +127,11 @@
 			source.post_scope = 'selected';
 		}
 		replyTemplate = template;
-		tab = 'templates';
+	});
+	// Choosing a tab is a navigation; it closes any open run unless the link names one.
+	afterNavigate(({ from, to }) => {
+		if (from?.url.pathname === to?.url.pathname && !to?.url.searchParams.has('run'))
+			selectedRun = '';
 	});
 	const accountsQuery = createQuery(() => ({
 		...workspaceAccountsQueryOptions(queryAPI, workspaceID),
@@ -140,7 +160,6 @@
 		selectedRun = requestedRun;
 		selectedRunWorkspaceID =
 			requestedWorkspaceID || untrack(() => workspaceCtx.currentWorkspace?.id ?? '');
-		tab = 'runs';
 	});
 	$effect(() => {
 		if (
@@ -175,6 +194,13 @@
 	const loading = $derived(
 		visibleQueries.map((query) => query.isPending && !query.error).some(Boolean)
 	);
+	const visibleRuns = $derived(
+		(runsQuery.data ?? []).filter((run) => runFilter === 'all' || run.state === runFilter)
+	);
+	function failedStepName(run: NonNullable<typeof runsQuery.data>[number]) {
+		const failed = (run.steps ?? []).find((step) => step.state === 'failed');
+		return failed ? findStep(run.definition.steps ?? [], failed.step_id)?.name : undefined;
+	}
 	let runList = $state<HTMLDivElement | null>(null);
 	async function returnToRuns(event: MouseEvent) {
 		const action = event.currentTarget;
@@ -218,27 +244,7 @@
 			disabled={busy || !workspaceID || workspaceCtx.currentWorkspace?.role === 'viewer'}
 			onclick={() => create()}><ThemeIcon role="add" class="size-4" />{m.workflows_new()}</Button
 		>{/snippet}
-	{#snippet navigation()}
-		<Tabs
-			value={tab}
-			onValueChange={(value) => {
-				tab = value as typeof tab;
-				selectedRun = '';
-			}}
-		>
-			<TabsList class="no-scrollbar">
-				<TabsTrigger value="workflows">{m.workflows_your_workflows()}</TabsTrigger>
-				<TabsTrigger value="runs">{m.workflows_runs()}</TabsTrigger>
-				<TabsTrigger value="templates">{m.workflows_templates()}</TabsTrigger>
-				<a
-					href="/workflows/connections"
-					data-slot="tabs-trigger"
-					class="relative inline-flex min-h-11 items-center justify-center text-muted-foreground hover:text-foreground"
-					>{m.workflows_connections()}</a
-				>
-			</TabsList>
-		</Tabs>
-	{/snippet}
+	{#snippet navigation()}<AutomationsNavigation active={tab} />{/snippet}
 	<div class="space-y-6">
 		{#if error}<InlineNotice tone="error" message={error} />{/if}
 		{#each visibleQueries.filter((query) => query.error) as query}<InlineNotice
@@ -264,13 +270,18 @@
 										>{sourceLabel(workflow.definition.source.kind)}</span
 									>{#if workflow.source_error}<span class="mt-1 block text-xs text-destructive"
 											>{m.workflows_source_error()}</span
+										>{:else if workflow.last_run?.state === 'failed'}<span
+											class="mt-1 block text-xs text-destructive"
+											>{m.workflows_last_run_failed({
+												time: new Date(workflow.last_run.created_at).toLocaleString()
+											})}</span
 										>{/if}</span
-								><span class="text-xs text-muted-foreground"
+								><Badge tone={workflow.enabled ? 'success' : 'neutral'} class="shrink-0"
 									>{workflow.enabled
 										? m.workflows_active()
 										: workflow.published_revision
 											? m.workflows_paused()
-											: m.workflows_draft()}</span
+											: m.workflows_draft()}</Badge
 								><ThemeIcon role="chevron-right" class="size-4 shrink-0" /></a
 							>
 							{#if workspaceCtx.currentWorkspace?.role === 'admin'}<Button
@@ -278,6 +289,7 @@
 									size="icon-sm"
 									class="me-3"
 									disabled={workflow.enabled}
+									title={workflow.enabled ? m.workflows_pause_to_delete() : undefined}
 									aria-label={`${m.common_delete()}: ${workflow.name}`}
 									onclick={() => {
 										deleting = workflow;
@@ -298,8 +310,8 @@
 									class="mt-1 block text-sm text-muted-foreground">{m.repost_heading()}</span
 								></span
 							>
-							<span class="text-xs text-muted-foreground"
-								>{policy.enabled ? m.workflows_active() : m.workflows_paused()}</span
+							<Badge tone={policy.enabled ? 'success' : 'neutral'} class="shrink-0"
+								>{policy.enabled ? m.workflows_active() : m.workflows_paused()}</Badge
 							><ThemeIcon role="chevron-right" class="size-4 shrink-0" />
 						</a>
 					{/each}
@@ -309,11 +321,8 @@
 					title={m.workflows_no_workflows()}
 					description={m.workflows_no_workflows_help()}
 					actionLabel={m.workflows_templates()}
-					onAction={() => (tab = 'templates')}
+					onAction={() => goto('/workflows?tab=templates')}
 				/>{/if}
-			<a class="text-sm font-medium text-link hover:underline" href="/workflows/reposts"
-				>{m.repost_heading()}</a
-			>
 		{:else if tab === 'templates'}
 			{#if replyTemplate}{#key replyTemplate}<CommentCampaignSetup
 						template={replyTemplate}
@@ -323,40 +332,59 @@
 						onsubmit={create}
 						onclose={() => (replyTemplate = null)}
 					/>{/key}{:else}
-				<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-					{#each templates() as template (template.id)}<div
-							class="flex flex-col items-start gap-4 rounded-lg border bg-card p-4"
-						>
-							<GraphPreview definition={template.definition} />
-							<div class="min-w-0 flex-1">
-								<h2 class="font-medium">{template.name}</h2>
-								<p class="mt-2 text-sm leading-6 text-muted-foreground">{template.description}</p>
-							</div>
-							<Button
-								variant="outline"
-								disabled={busy || workspaceCtx.currentWorkspace?.role === 'viewer'}
-								onclick={() => {
-									if (template.definition.source.kind === 'comment_received')
-										replyTemplate = template;
-									else void create(template.name, template.definition);
-								}}>{m.workflows_use_template()}</Button
-							>
-						</div>{/each}
-					{#each [{ id: 'repost', name: m.repost_new_rule(), description: m.repost_delay_days( { count: 1 } ) }, { id: 'cycle', name: m.workflows_repost_cycle(), description: `${m.repost_delay_days({ count: 1 })} · ${m.repost_delay_days({ count: 3 })}` }, { id: 'popular', name: m.workflows_repost_popular(), description: m.repost_engagement_gates_body() }] as template (template.id)}
-						<div class="flex flex-col items-start gap-4 rounded-lg border bg-card p-4">
-							<div class="min-w-0 flex-1">
-								<h2 class="font-medium">{template.name}</h2>
-								<p class="mt-2 text-sm leading-6 text-muted-foreground">{template.description}</p>
-							</div>
-							<Button
-								href={`/workflows/reposts?template=${template.id}`}
-								variant="outline"
-								disabled={workspaceCtx.currentWorkspace?.role !== 'admin'}
-								>{m.workflows_use_template()}</Button
-							>
+				{@const all = templates()}
+				{#each [{ id: 'publishing', label: m.workflows_template_group_publishing(), items: all.filter((item) => item.definition.source.kind !== 'comment_received') }, { id: 'replies', label: m.workflows_template_group_replies(), items: all.filter((item) => item.definition.source.kind === 'comment_received') }] as group (group.id)}
+					<section class="space-y-3" aria-labelledby={`templates-${group.id}`}>
+						<h2 id={`templates-${group.id}`} class="text-sm font-medium text-muted-foreground">
+							{group.label}
+						</h2>
+						<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+							{#each group.items as template (template.id)}<div
+									class="flex flex-col items-start gap-4 rounded-lg border bg-card p-4"
+								>
+									<GraphPreview definition={template.definition} />
+									<div class="min-w-0 flex-1">
+										<h3 class="font-medium">{template.name}</h3>
+										<p class="mt-2 text-sm leading-6 text-muted-foreground">
+											{template.description}
+										</p>
+									</div>
+									<Button
+										variant="outline"
+										disabled={busy || workspaceCtx.currentWorkspace?.role === 'viewer'}
+										onclick={() => {
+											if (template.definition.source.kind === 'comment_received')
+												replyTemplate = template;
+											else void create(template.name, template.definition);
+										}}>{m.workflows_use_template()}</Button
+									>
+								</div>{/each}
 						</div>
-					{/each}
-				</div>
+					</section>
+				{/each}
+				<section class="space-y-3" aria-labelledby="templates-reposts">
+					<h2 id="templates-reposts" class="text-sm font-medium text-muted-foreground">
+						{m.repost_heading()}
+					</h2>
+					<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+						{#each [{ id: 'repost', name: m.repost_new_rule(), description: m.workflows_repost_once_help() }, { id: 'cycle', name: m.workflows_repost_cycle(), description: m.workflows_repost_cycle_help() }, { id: 'popular', name: m.workflows_repost_popular(), description: m.repost_engagement_gates_body() }] as template (template.id)}
+							<div class="flex flex-col items-start gap-4 rounded-lg border bg-card p-4">
+								<div class="min-w-0 flex-1">
+									<h3 class="font-medium">{template.name}</h3>
+									<p class="mt-2 text-sm leading-6 text-muted-foreground">
+										{template.description}
+									</p>
+								</div>
+								<Button
+									href={`/workflows/reposts?template=${template.id}`}
+									variant="outline"
+									disabled={workspaceCtx.currentWorkspace?.role !== 'admin'}
+									>{m.workflows_use_template()}</Button
+								>
+							</div>
+						{/each}
+					</div>
+				</section>
 			{/if}
 		{:else if selectedRun}<Button variant="ghost" onclick={returnToRuns}
 				><ThemeIcon role="arrow-left" class="size-4" />{m.workflows_runs()}</Button
@@ -365,23 +393,46 @@
 					{workspaceID}
 					runID={selectedRun}
 					accounts={accountsQuery.data}
+					onrun={(id) => {
+						selectedRun = id;
+						selectedRunWorkspaceID = workspaceID;
+					}}
 				/>{/if}
 		{:else}
-			<Disclosure summary={m.repost_heading()} boxed bind:open={repostHistoryOpen}>
-				<div class="px-4 pb-4">
-					{#if repostHistoryOpen}<RepostHistory {workspaceID} />{/if}
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<Disclosure
+					summary={m.repost_heading()}
+					boxed
+					bind:open={repostHistoryOpen}
+					class="min-w-0 flex-1"
+				>
+					<div class="px-4 pb-4">
+						{#if repostHistoryOpen}<RepostHistory {workspaceID} />{/if}
+					</div>
+				</Disclosure>
+				<div class="w-48 shrink-0">
+					<Choice
+						label={m.workflows_run_filter()}
+						value={runFilter}
+						options={[
+							{ value: 'all', label: m.workflows_run_filter_all() },
+							{ value: 'failed', label: m.workflows_run_filter_failed() },
+							{ value: 'awaiting_approval', label: m.workflows_run_filter_review() }
+						]}
+						onchange={(value) => (runFilter = value as typeof runFilter)}
+					/>
 				</div>
-			</Disclosure>
+			</div>
 			<div
 				bind:this={runList}
 				role="region"
 				tabindex="-1"
 				aria-label={m.workflows_runs()}
-				class="focus-visible:outline-2 focus-visible:outline-ring {runsQuery.data?.length
+				class="focus-visible:outline-2 focus-visible:outline-ring {visibleRuns.length
 					? 'divide-y rounded-lg border bg-card'
 					: ''}"
 			>
-				{#each runsQuery.data ?? [] as run (run.id)}<button
+				{#each visibleRuns as run (run.id)}<button
 						id={`workflow-run-${run.id}`}
 						type="button"
 						class="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
@@ -399,10 +450,22 @@
 									: run.mode === 'test'
 										? m.workflows_test_node()
 										: m.workflows_live()}</span
-							></span
-						><span class="text-sm">{runStateLabel(run.state)}</span></button
+							>{#if run.state === 'failed' && run.error}<span
+									class="mt-1 line-clamp-2 block text-xs text-destructive"
+									>{failedStepName(run)
+										? `${failedStepName(run)}: ${describeRunError(run.error).message}`
+										: describeRunError(run.error).message}</span
+								>{/if}</span
+						><Badge tone={run.state === 'failed' ? 'destructive' : 'neutral'} class="shrink-0"
+							>{runStateLabel(run.state)}</Badge
+						></button
 					>{/each}
 			</div>
+			{#if runsQuery.isSuccess && runsQuery.data.length && !visibleRuns.length}<p
+					class="text-sm text-muted-foreground"
+				>
+					{m.workflows_no_matching_runs()}
+				</p>{/if}
 			{#if !runsQuery.data?.length && runsQuery.isSuccess}<EmptyState
 					themeIconRole="history"
 					title={m.workflows_no_runs()}

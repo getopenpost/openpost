@@ -5,7 +5,6 @@
 	import type { Source, Connection } from './api';
 	import Choice from './choice.svelte';
 	import CommentSourceFields from './comment-source-fields.svelte';
-	import Field from './field.svelte';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -25,6 +24,27 @@
 		onchange: (source: Source) => void;
 	} = $props();
 	const feedIssue = $derived(feedURLIssue(source.url));
+	const intervals = $derived([
+		{ value: '15', label: m.workflows_interval_every_minutes({ count: 15 }) },
+		{ value: '30', label: m.workflows_interval_every_minutes({ count: 30 }) },
+		{ value: '60', label: m.workflows_interval_hourly() },
+		{ value: '360', label: m.workflows_interval_every_hours({ count: 6 }) },
+		{ value: '720', label: m.workflows_interval_every_hours({ count: 12 }) },
+		{ value: '1440', label: m.workflows_interval_daily() },
+		{ value: '10080', label: m.workflows_interval_weekly() }
+	]);
+	// A value saved before these choices existed stays selectable until it is changed.
+	const intervalOptions = $derived(
+		intervals.some((option) => option.value === String(source.interval_minutes))
+			? intervals
+			: [
+					...intervals,
+					{
+						value: String(source.interval_minutes ?? 1440),
+						label: m.workflows_interval_every_minutes({ count: source.interval_minutes ?? 1440 })
+					}
+				]
+	);
 
 	function setAnySource(checked: boolean) {
 		if (checked) {
@@ -66,15 +86,12 @@
 			{accounts}
 			{onchange}
 		/>{:else if source.kind === 'interval'}<div class="space-y-2">
-			<Field
+			<Label for="workflow-interval">{m.workflows_interval_minutes()}</Label><Choice
 				id="workflow-interval"
 				label={m.workflows_interval_minutes()}
-				numeric
-				required
-				min={5}
-				max={43200}
-				value={{ literal: source.interval_minutes ?? '' }}
-				onchange={(value) => onchange({ ...source, interval_minutes: Number(value.literal) })}
+				value={String(source.interval_minutes ?? 1440)}
+				options={intervalOptions}
+				onchange={(value) => onchange({ ...source, interval_minutes: Number(value) })}
 			/>
 		</div>
 	{:else if source.kind === 'github_release'}

@@ -11,7 +11,7 @@
 
 <script lang="ts">
 	import { Handle, Position, type Node, type NodeProps } from '@xyflow/svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import NodeIcon from './node-icon.svelte';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import { m } from '$lib/paraglide/messages';
@@ -65,7 +65,8 @@
 					}
 				}}
 				onclick={info.onselect}
-				class="flex min-h-[76px] w-[220px] items-center gap-3 rounded-xl border bg-card px-3 py-3 text-start text-card-foreground shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring {info.issues
+				class="flex min-h-[76px] w-[220px] items-center gap-3 rounded-xl border bg-card px-3 py-3 text-start text-card-foreground shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring {info.issues ||
+				info.state === 'failed'
 					? 'border-destructive'
 					: selected
 						? 'border-ring ring-1 ring-ring'
@@ -79,14 +80,14 @@
 						>{info.issues ? m.workflows_needs_attention() : info.description}</span
 					></span
 				>
-				{#if info.issues}<ThemeIcon
-						role="feedback"
+				{#if info.issues}<ProtectedIcon
+						icon="warning"
 						class="size-4 shrink-0 text-destructive"
 					/>{:else if info.state === 'succeeded'}<ThemeIcon
 						role="check"
-						class="size-4 shrink-0 text-success"
-					/>{:else if info.state === 'failed'}<ThemeIcon
-						role="feedback"
+						class="size-4 shrink-0 text-success-foreground"
+					/>{:else if info.state === 'failed'}<ProtectedIcon
+						icon="warning"
 						class="size-4 shrink-0 text-destructive"
 					/>{/if}
 			</button>
@@ -141,7 +142,7 @@
 		>{/if}
 	{#if info.onadd}<button
 			type="button"
-			class="nodrag nopan absolute -end-16 flex size-7 items-center justify-center rounded-md border bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:size-11"
+			class="nodrag nopan absolute -end-11 flex size-6 items-center justify-center rounded-md border bg-background text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:size-11"
 			style={`top:${port === 'then' ? 25 : port === 'else' ? 75 : 50}%;transform:translateY(-50%)`}
 			aria-label={port === 'then'
 				? m.workflows_add_yes()

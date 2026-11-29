@@ -483,10 +483,19 @@ export async function guestImageEditorMigrationTarget(id: string): Promise<strin
 	return (await getGuestDesign(id))?.migrated_to ?? '';
 }
 
-export async function markGuestImageEditorDesignMigrated(
+/**
+ * Records that a local design now lives in the workspace. A local design that only staged an
+ * import (Open an image, a video frame) is removed instead, so the library lists it once.
+ */
+export async function finishGuestImageEditorMigration(
 	id: string,
-	workspaceDesignID: string
+	workspaceDesignID: string,
+	options: { discardLocal?: boolean } = {}
 ): Promise<void> {
+	if (options.discardLocal) {
+		await deleteGuestImageEditorDesign(id);
+		return;
+	}
 	const record = await getGuestDesign(id);
 	if (!record) return;
 	await putGuestDesign({ ...record, migrated_to: workspaceDesignID });

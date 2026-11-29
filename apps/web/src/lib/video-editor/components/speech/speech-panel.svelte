@@ -29,6 +29,7 @@
 		transcriptionModelUiLabel
 	} from '../../transcript/engine/model-i18n';
 	import {
+		detectModelBackend,
 		preferredModelBackend,
 		transcriptionDownloadBytes,
 		transcriptionModelEntry
@@ -141,6 +142,9 @@
 	const model = $derived(editorSettings.defaultTranscriptionModel);
 	const language = $derived(editorSettings.defaultTranscriptionLanguage);
 	const resolvedModel = $derived(resolveTranscriptionEngine(model, language || undefined).model);
+	// Quote the size of the weights this device will fetch: WebGPU needs a working adapter.
+	let modelBackend = $state(preferredModelBackend());
+	void detectModelBackend().then((backend) => (modelBackend = backend));
 	let downloadedModels = $state.raw<ReadonlySet<string>>(new Set());
 	const needsDownload = $derived(!downloadedModels.has(transcriptionModelEntry(resolvedModel).id));
 	const downloadNote = $derived(
@@ -148,7 +152,7 @@
 			transcriptionDownloadBytes(
 				resolvedModel,
 				editorSettings.defaultTranscriptionQuantization,
-				preferredModelBackend()
+				modelBackend
 			)
 		)
 	);
@@ -320,23 +324,36 @@
 				{#if needsDownload}
 					<p class="px-0.5 pt-1 text-xs text-[var(--video-editor-muted)]">{downloadNote}</p>
 				{/if}
+				<Button
+					size="xs"
+					variant="ghost"
+					class="mt-1"
+					onclick={() => {
+						modelOpen = false;
+						shell.dialogs.openSettings('models');
+					}}>{m.video_editor_manage_models()}</Button
+				>
 			</Popover.Content>
 		</Popover.Root>
 	</div>
 
 	{#if busy}
+		{@const finishing = (progress?.value ?? 0) >= 0.995 && progress?.stage !== 'downloading'}
+		{@const label = finishing
+			? m.video_editor_transcribe_finishing()
+			: stageLabel(progress?.stage ?? 'preparing')}
 		<div
 			class="flex shrink-0 flex-col gap-1 border-b border-[var(--video-editor-border)] px-2.5 py-2"
 			aria-live="polite"
 			data-speech-progress
 		>
 			<div class="flex items-center gap-2 text-xs">
-				<span class="min-w-0 flex-1 truncate text-[var(--video-editor-text)]"
-					>{stageLabel(progress?.stage ?? 'preparing')}</span
-				>
-				<span class="text-[var(--video-editor-muted)] tabular-nums"
-					>{Math.round((progress?.value ?? 0) * 100)}%</span
-				>
+				<span class="min-w-0 flex-1 truncate text-[var(--video-editor-text)]">{label}</span>
+				{#if !finishing}
+					<span class="text-[var(--video-editor-muted)] tabular-nums"
+						>{Math.round((progress?.value ?? 0) * 100)}%</span
+					>
+				{/if}
 				<Button size="xs" variant="ghost" onclick={() => cancelSpeechTranscription(audibleIds)}
 					>{m.common_cancel()}</Button
 				>
@@ -344,13 +361,15 @@
 			<div
 				class="h-1 overflow-hidden rounded-full bg-[var(--video-editor-control)]"
 				role="progressbar"
-				aria-label={stageLabel(progress?.stage ?? 'preparing')}
+				aria-label={label}
 				aria-valuemin="0"
 				aria-valuemax="100"
-				aria-valuenow={Math.round((progress?.value ?? 0) * 100)}
+				aria-valuenow={finishing ? undefined : Math.round((progress?.value ?? 0) * 100)}
 			>
 				<div
-					class="h-full rounded-full bg-[var(--video-editor-primary)] transition-[width] motion-reduce:transition-none"
+					class="h-full rounded-full bg-[var(--video-editor-primary)] transition-[width] motion-reduce:transition-none {finishing
+						? 'animate-pulse motion-reduce:animate-none'
+						: ''}"
 					style:width={`${Math.max(2, (progress?.value ?? 0) * 100)}%`}
 				></div>
 			</div>

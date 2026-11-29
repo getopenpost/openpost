@@ -44,6 +44,7 @@
 </script>
 
 <script lang="ts">
+	import { LazyPanel } from '$lib/components/editor-density';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import ColorPicker from '$lib/components/color-picker.svelte';
@@ -3942,20 +3943,22 @@
 		onzoom={zoomTimelineFromNavigator}
 	/>
 	{#if keyframeSheet.open && selectedItem}
-		{#await import('./timeline-keyframe-sheet.svelte') then { default: TimelineKeyframeSheet }}
-			<TimelineKeyframeSheet
-				item={selectedItem}
-				properties={availableKeyframeProperties}
-				headerWidth={TRACK_HEADER_WIDTH}
-				{timelineX}
-				scrollLeft={timelineViewport.scrollLeft}
-				{pxPerFrame}
-				viewportWidth={timelineViewport.width}
-				maxHeight={Math.max(160, panelHeight - 140)}
-				{setCurrentFrame}
-				{onedit}
-			/>
-		{/await}
+		<LazyPanel load={() => import('./timeline-keyframe-sheet.svelte')} rows={3}>
+			{#snippet children({ default: TimelineKeyframeSheet })}
+				<TimelineKeyframeSheet
+					item={selectedItem}
+					properties={availableKeyframeProperties}
+					headerWidth={TRACK_HEADER_WIDTH}
+					{timelineX}
+					scrollLeft={timelineViewport.scrollLeft}
+					{pxPerFrame}
+					viewportWidth={timelineViewport.width}
+					maxHeight={Math.max(160, panelHeight - 140)}
+					{setCurrentFrame}
+					{onedit}
+				/>
+			{/snippet}
+		</LazyPanel>
 	{/if}
 </div>
 

@@ -58,7 +58,7 @@
 	} from '$lib/video-editor/typography/caption-style-presets';
 	import { captionStylePresetLabel } from '$lib/video-editor/typography/caption-style-i18n';
 
-	type Section = 'general' | 'timeline' | 'ai' | 'storage';
+	import type { EditorSettingsSection as Section } from '$lib/video-editor/shell/editor-dialogs.svelte';
 	type StorageAction = 'cache' | 'thumbnails' | 'generate-proxies' | 'delete-proxies';
 	type TimelineToggle =
 		| 'snapByDefault'
@@ -67,8 +67,10 @@
 		| 'showFilmstrips'
 		| 'extractFilmstrips';
 
-	let { open = $bindable(false) }: { open?: boolean } = $props();
-	let section = $state<Section>('general');
+	let {
+		open = $bindable(false),
+		section = $bindable('general')
+	}: { open?: boolean; section?: Section } = $props();
 	let working = $state<StorageAction | null>(null);
 	let progress = $state<MaintenanceProgress | null>(null);
 	let feedback = $state<{ tone: 'success' | 'error'; text: string } | null>(null);
@@ -88,6 +90,7 @@
 		{ id: 'general', label: m.video_editor_settings_general, themeIcon: 'settings' },
 		{ id: 'timeline', label: m.video_editor_settings_timeline, themeIcon: 'layout' },
 		{ id: 'ai', label: m.video_editor_settings_ai, themeIcon: 'sparkles' },
+		{ id: 'models', label: m.video_editor_settings_models, themeIcon: 'download' },
 		{ id: 'storage', label: m.video_editor_settings_storage, themeIcon: 'storage' }
 	];
 
@@ -578,7 +581,7 @@
 							</div>
 						</div>
 					</section>
-				{:else}
+				{:else if section === 'storage'}
 					<section aria-labelledby="settings-storage-title">
 						{@render sectionHeader(
 							'settings-storage-title',
@@ -699,15 +702,17 @@
 									</Button>
 								</div>
 							{/if}
-							<div class="py-3">
-								{@render rowText(
-									m.video_editor_settings_local_models(),
-									m.video_editor_settings_local_models_description()
-								)}
-								<div class="mt-2">
-									<LocalModelsList />
-								</div>
-							</div>
+						</div>
+					</section>
+				{:else if section === 'models'}
+					<section aria-labelledby="settings-models-title">
+						{@render sectionHeader(
+							'settings-models-title',
+							m.video_editor_settings_models(),
+							m.video_editor_settings_local_models_description()
+						)}
+						<div class="mt-2">
+							<LocalModelsList />
 						</div>
 					</section>
 				{/if}

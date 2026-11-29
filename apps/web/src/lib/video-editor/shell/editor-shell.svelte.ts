@@ -452,7 +452,7 @@ export class EditorShell {
 			sourceTextItemId: itemId,
 			text
 		};
-		this.layout.leftPanel = 'ai';
+		this.layout.openLeftPanel('generate');
 		this.layout.mobileEditPane = 'assets';
 	};
 }

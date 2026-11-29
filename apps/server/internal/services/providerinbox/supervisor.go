@@ -14,7 +14,7 @@ type transportLease struct {
 	bun.BaseModel `bun:"table:provider_inbox_transport_leases"`
 	AccountID     string `bun:",pk"`
 	Owner         string
-	ExpiresAt     int64
+	ExpiresAt     time.Time
 }
 
 // RunLeasedStream supervises one account transport. The worker scheduler calls
@@ -69,8 +69,8 @@ func (s *Service) acquireTransportLease(ctx context.Context, accountID, owner st
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	now := s.now()
-	lease := transportLease{AccountID: accountID, Owner: owner, ExpiresAt: now.Add(time.Minute).UnixMilli()}
-	result, err := s.db.NewInsert().Model(&lease).On("CONFLICT (account_id) DO UPDATE").Set("owner = EXCLUDED.owner").Set("expires_at = EXCLUDED.expires_at").Where("transport_lease.expires_at <= ?", now.UnixMilli()).Exec(ctx)
+	lease := transportLease{AccountID: accountID, Owner: owner, ExpiresAt: now.Add(time.Minute)}
+	result, err := s.db.NewInsert().Model(&lease).On("CONFLICT (account_id) DO UPDATE").Set("owner = EXCLUDED.owner").Set("expires_at = EXCLUDED.expires_at").Where("transport_lease.expires_at <= ?", now).Exec(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func (s *Service) renewTransportLease(ctx context.Context, accountID, owner stri
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	now := s.now()
-	result, err := s.db.NewUpdate().Model((*transportLease)(nil)).Set("expires_at = ?", now.Add(time.Minute).UnixMilli()).Where("account_id = ? AND owner = ? AND expires_at > ?", accountID, owner, now.UnixMilli()).Exec(ctx)
+	result, err := s.db.NewUpdate().Model((*transportLease)(nil)).Set("expires_at = ?", now.Add(time.Minute)).Where("account_id = ? AND owner = ? AND expires_at > ?", accountID, owner, now).Exec(ctx)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -103,7 +103,7 @@ func (s *Service) renewTransportLease(ctx context.Context, accountID, owner stri
 }
 
 func (s *Service) runTransportLease(ctx context.Context, lease transportLease, eligible func(context.Context) (bool, error), connect func(context.Context) error) error {
-	streamCtx, cancel, renewDeadline := transportLeaseContext(ctx, time.UnixMilli(lease.ExpiresAt).Add(-5*time.Second))
+	streamCtx, cancel, renewDeadline := transportLeaseContext(ctx, lease.ExpiresAt.Add(-5*time.Second))
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- connect(streamCtx) }()

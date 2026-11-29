@@ -188,7 +188,7 @@ func (s *Service) metaEntryReceipts(ctx context.Context, app MetaApp, object str
 			if err != nil {
 				return nil, err
 			}
-			rows = append(rows, receipt{ID: uuid.NewString(), ProviderAppID: app.ID, AccountID: account.ID, OAuthGrantID: account.OAuthGrantID, Kind: payload.kind, EventKey: eventKey(encoded), PayloadEncrypted: encrypted, CreatedAt: s.now()})
+			rows = append(rows, receipt{ID: uuid.NewString(), ProviderAppID: app.ID, AccountID: account.ID, OAuthGrantID: account.OAuthGrantID, Kind: payload.kind, EventKey: eventKey(encoded), PayloadEncrypted: encrypted, CreatedAt: s.now(), NextAttemptAt: s.now()})
 		}
 	}
 	return rows, nil

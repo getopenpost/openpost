@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"log"
 	"net/http"
 	"sync"
@@ -61,23 +62,43 @@ func registerMetaInbox(e *echo.Echo, ingress *providerinbox.Service, apps []plat
 	e.Match([]string{http.MethodGet, http.MethodPost}, "/api/v1/provider-inbox/meta/:appID", handle)
 }
 
+// inboxMaintenanceSafetyPoll bounds the sleep between receipt checks. Intake
+// schedules the drain job itself on commit, so this loop only catches retries
+// whose backoff elapsed and a drain scheduling that failed after commit.
+const inboxMaintenanceSafetyPoll = 15 * time.Second
+
+// runInboxMaintenance schedules the receipt drain when a stored receipt is due
+// and prunes acknowledged receipts daily. It sleeps until the earliest retry,
+// capped by inboxMaintenanceSafetyPoll, instead of probing every second.
 func runInboxMaintenance(ctx context.Context, db *bun.DB, ingress *providerinbox.Service, schedule func(context.Context) error) {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
 	lastPrune := time.Time{}
 	lastMaintenance := time.Time{}
 	for {
-		var pending bool
-		err := db.NewRaw(`SELECT EXISTS(SELECT 1 FROM provider_inbox_receipts WHERE processed_at IS NULL AND next_attempt_at<=?) OR EXISTS(SELECT 1 FROM x_messaging_receipts WHERE processed=?)`, time.Now().UnixMilli(), false).Scan(ctx, &pending)
+		wait := inboxMaintenanceSafetyPoll
+		var next sql.NullTime
+		err := db.NewRaw(`SELECT min(due) FROM (
+			SELECT min(next_attempt_at) AS due FROM provider_inbox_receipts WHERE processed_at IS NULL
+			UNION ALL
+			SELECT min(COALESCE(next_attempt_at, created_at)) FROM x_messaging_receipts WHERE processed = false
+		) AS pending`).Scan(ctx, &next)
 		if err != nil && ctx.Err() == nil {
 			log.Printf("inspect provider inbox work: %v", err)
 		}
-		if pending || time.Since(lastMaintenance) >= time.Minute {
+		due := next.Valid && !next.Time.After(time.Now())
+		if next.Valid && !due {
+			wait = min(wait, time.Until(next.Time))
+		}
+		// The minute cadence also repairs a lost schedule. The drain job is
+		// coalesced, so a receipt that stays due while it runs adds nothing.
+		if due || time.Since(lastMaintenance) >= time.Minute {
 			if err := schedule(ctx); err != nil && ctx.Err() == nil {
 				log.Printf("schedule durable inbox receipt drain: %v", err)
 			} else {
 				lastMaintenance = time.Now()
 			}
+		}
+		if due {
+			wait = min(wait, time.Second)
 		}
 		if time.Since(lastPrune) >= 24*time.Hour {
 			if err := ingress.Prune(ctx); err != nil {
@@ -86,10 +107,12 @@ func runInboxMaintenance(ctx context.Context, db *bun.DB, ingress *providerinbox
 				lastPrune = time.Now()
 			}
 		}
+		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return
-		case <-ticker.C:
+		case <-timer.C:
 		}
 	}
 }

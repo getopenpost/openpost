@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -137,7 +138,8 @@ func (s *Service) StartSession(ctx context.Context, input StartInput) (*StartedS
 		}
 
 		if _, err := s.db.NewInsert().Model(session).Exec(ctx); err != nil {
-			if strings.Contains(strings.ToLower(err.Error()), "unique") {
+			// A generated device or user code collided; draw new codes.
+			if database.IsUniqueViolation(err, "cli_auth_sessions_device_code_hash_key", "cli_auth_sessions_user_code_hash_key") {
 				continue
 			}
 			return nil, err
@@ -426,23 +428,18 @@ func (s *Service) consumeApprovedSessionInTx(
 }
 
 func lockApprovedSession(ctx context.Context, tx bun.Tx, sessionID string) error {
-	// The conditional no-op update acquires a row lock and rejects every poll
-	// after the first consumer has committed the terminal transition.
-	result, err := tx.NewUpdate().Model((*models.CLIAuthSession)(nil)).
-		Set("status = status").
+	// The conditional row lock rejects every poll after the first consumer
+	// has committed the terminal transition: a waiter rechecks the status on
+	// the committed row version and finds no approved session.
+	var lockedID string
+	err := tx.NewSelect().Model((*models.CLIAuthSession)(nil)).Column("id").
 		Where("id = ? AND status = ?", sessionID, statusApproved).
-		Exec(ctx)
-	if err != nil {
-		return err
-	}
-	locked, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if locked != 1 {
+		For("UPDATE").
+		Scan(ctx, &lockedID)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrAlreadyUsed
 	}
-	return nil
+	return err
 }
 
 func approvedSessionTerminalError(

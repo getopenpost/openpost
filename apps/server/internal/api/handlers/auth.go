@@ -17,6 +17,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/publicprofiles"
 	"github.com/openpost/backend/internal/services/auth"
@@ -1234,11 +1235,10 @@ func registrationInsertError(err error) error {
 	if err == nil {
 		return nil
 	}
-	lower := strings.ToLower(err.Error())
-	if (strings.Contains(lower, "unique") || strings.Contains(lower, "duplicate")) && strings.Contains(lower, "username") {
+	switch {
+	case database.IsUniqueViolation(err, "users_username_key"):
 		return errUsernameAlreadyRegistered
-	}
-	if (strings.Contains(lower, "unique") || strings.Contains(lower, "duplicate")) && strings.Contains(lower, "email") {
+	case database.IsUniqueViolation(err, "users_email_key"):
 		return errEmailAlreadyRegistered
 	}
 	return err

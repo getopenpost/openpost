@@ -103,3 +103,23 @@ func authSessionRequest(t *testing.T, e *echo.Echo, method, path, token string) 
 	e.ServeHTTP(rec, req)
 	return rec
 }
+
+func TestRegistrationInsertErrorNamesTheCollidingConstraint(t *testing.T) {
+	db := createHandlerTestDB(t, (*models.User)(nil))
+	ctx := t.Context()
+	_, err := db.ExecContext(ctx, `INSERT INTO users (id, email, username) VALUES ('user-1', 'Taken@Example.test', 'email')`)
+	require.NoError(t, err)
+
+	_, err = db.ExecContext(ctx, `INSERT INTO users (id, email, username) VALUES ('user-2', 'taken@example.test', 'someone')`)
+	require.ErrorIs(t, registrationInsertError(err), errEmailAlreadyRegistered)
+
+	// A username that reads "email" must still map to the username conflict.
+	_, err = db.ExecContext(ctx, `INSERT INTO users (id, email, username) VALUES ('user-3', 'free@example.test', 'EMAIL')`)
+	require.ErrorIs(t, registrationInsertError(err), errUsernameAlreadyRegistered)
+	require.True(t, isUsernameUniqueConflict(err))
+
+	_, err = db.ExecContext(ctx, `INSERT INTO users (id, email) VALUES ('user-1', 'other@example.test')`)
+	require.Error(t, err)
+	require.NotErrorIs(t, registrationInsertError(err), errEmailAlreadyRegistered)
+	require.NotErrorIs(t, registrationInsertError(err), errUsernameAlreadyRegistered)
+}

@@ -32,7 +32,7 @@ func TestQueueReminderEmailRechecksRecoveredQueueBeforeDelivery(t *testing.T) {
 func TestQueueReminderSettingsRequireActiveMembershipAndPropagateAuthorizationErrors(t *testing.T) {
 	db := notificationsTestDB(t)
 	service := NewService(db, Options{})
-	_, err := db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("status = ''").Where("workspace_id = ? AND user_id = ?", "workspace-1", "user-1").Exec(t.Context())
+	_, err := db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("status = ?", models.WorkspaceMemberStatusInactive).Where("workspace_id = ? AND user_id = ?", "workspace-1", "user-1").Exec(t.Context())
 	require.NoError(t, err)
 
 	_, err = service.GetQueueReminderSettings(t.Context(), MuteActor{UserID: "user-1"}, "workspace-1")

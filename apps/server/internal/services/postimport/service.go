@@ -276,7 +276,7 @@ func (s *Service) ListImportedPage(ctx context.Context, workspaceID, accountID, 
 		if json.Unmarshal(payload, &after) != nil || after.PublishedAt.IsZero() || after.ID == "" {
 			return nil, "", ErrInvalidCursor
 		}
-		query = query.Where("(published_at < ? OR (published_at = ? AND id < ?))", after.PublishedAt, after.PublishedAt, after.ID)
+		query = query.Where("(published_at, id) < (?, ?)", after.PublishedAt, after.ID)
 	}
 	err := query.Order("published_at DESC", "id DESC").Limit(int64(limit + 1)).Scan(ctx)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

@@ -617,12 +617,7 @@ func applyStringPublicationHistoryCursor(
 	case rank < cursor.Rank:
 		return query.Where(timestampColumn+" <= ?", cursor.Timestamp)
 	default:
-		return query.Where(
-			"("+timestampColumn+" < ? OR ("+timestampColumn+" = ? AND "+idColumn+" < ?))",
-			cursor.Timestamp,
-			cursor.Timestamp,
-			cursor.ID,
-		)
+		return query.Where("("+timestampColumn+", "+idColumn+") < (?, ?)", cursor.Timestamp, cursor.ID)
 	}
 }
 
@@ -644,12 +639,7 @@ func applyRevisionPublicationHistoryCursor(
 		if err != nil {
 			return query.Where("created_at < ?", cursor.Timestamp)
 		}
-		return query.Where(
-			"(created_at < ? OR (created_at = ? AND revision < ?))",
-			cursor.Timestamp,
-			cursor.Timestamp,
-			revision,
-		)
+		return query.Where("(created_at, revision) < (?, ?)", cursor.Timestamp, revision)
 	}
 }
 

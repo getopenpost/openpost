@@ -310,9 +310,8 @@ func applyCustomSummaryCursor(query *bun.SelectQuery, cursor themePageCursor, na
 	if cursor.Segment != cursorSegmentCustom || cursor.NormalizedName == "" {
 		return query
 	}
-	condition := "(" + nameExpression + " > ? OR (" + nameExpression + " = ? AND (" + timeExpression + " > ? OR (" + timeExpression + " = ? AND theme.id > ?))))"
-	return query.Where(condition,
-		cursor.NormalizedName, cursor.NormalizedName, cursor.CreatedAt, cursor.CreatedAt, cursor.ID)
+	return query.Where("("+nameExpression+", "+timeExpression+", theme.id) > (?, ?, ?)",
+		cursor.NormalizedName, cursor.CreatedAt, cursor.ID)
 }
 
 func summaryFromCustomRow(row customSummaryRow, manifest ThemeManifest, draftRevision int, updatedAt time.Time) ThemeSummary {

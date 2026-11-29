@@ -1,35 +1,76 @@
 ---
 title: Lemmy
-description: Post discussions and links to Lemmy communities, then follow the conversation.
+description: Connect a Lemmy account with its instance login, then post discussions and links to communities.
 icon: lemmy
 ---
 
-Choose a Lemmy community for each post variant. Each variant has its own title, body, and delivery result.
+Choose a Lemmy community for each post variant. Lemmy needs no provider app or callback URL, so there is nothing to save under **Settings → Advanced → Configuration**. OpenPost exchanges your password once for a token and never stores it.
 
-## Connect an instance account
+## What you need
 
-Lemmy needs no developer app or callback URL. Each person connects with their instance username and password. OpenPost exchanges the password once for a token and never stores it.
+<BeforeYouStart>
 
-1. In OpenPost, choose your workspace and open **Settings → Workspace → Social accounts → Lemmy**.
-2. Enter the home instance address (such as `https://lemmy.world`), your username, and your password. Your home server resolves every community you post to, including communities hosted elsewhere.
-3. Publish a test discussion and open the resulting link from the post details.
+- An account on a Lemmy instance, and that instance's address, such as `https://lemmy.world`
+- Your username and password
+- An instance on Lemmy 0.19. OpenPost uses the v3 API, and instances on Lemmy 1.x (v4 API) are refused with an explicit error until a v4 adapter is certified
 
-OpenPost publishes through the Lemmy v3 API used by the 0.19 series. Instances on Lemmy 1.x, which moved to a v4 API, are refused with an explicit error until a v4 adapter is certified.
+</BeforeYouStart>
+
+Your home instance resolves every community you post to, including communities hosted elsewhere. You never need an account on a community's own server.
+
+## Connect and test
+
+<Steps>
+  <Step title="Open Accounts and choose Lemmy.">Select **Connect Lemmy**.</Step>
+  <Step title="Enter your home instance, username and password.">
+    Use the instance address, such as `https://lemmy.world`.
+  </Step>
+  <Step title="Publish a test discussion.">Open the resulting link from the post details.</Step>
+</Steps>
 
 ## Post to a community
 
-Choose a community and enter a title. Add a Markdown body, a link, or an uploaded image. A link and body can appear together.
+Choose a community and enter a title. Add a Markdown body, a link or an uploaded image. A link and body can appear together.
 
 Search for a community, paste `!name@instance`, or choose a saved destination. Read its rules beside the editor. OpenPost checks restrictions before submission and rejects moderator-only communities when you lack permission.
 
-Create a separate variant for each community. Resolve the community before scheduling.
+Create a separate variant for each community, each with its own title, body and delivery result. Resolve the community before scheduling.
 
 ## Follow the conversation
 
-Use Inbox to read, reply, and like comments. OpenPost distinguishes acceptance by your home server from confirmed visibility at a remote community. It reports later removal or instance blocks and does not repost automatically.
+Use Inbox to read, reply to and like comments. OpenPost distinguishes acceptance by your home server from confirmed visibility at a remote community. It reports later removal or instance blocks and does not repost automatically.
 
 ## Troubleshoot
 
-- Check the home instance address, username, and password. Posting to a remote community never needs an account on that community's server.
-- If a community cannot be resolved, check its exact address. The same community viewed through different servers is one destination; two communities with the same name on different origins are different destinations.
-- If publishing fails after a successful connection, open the failed variant in OpenPost. Community restrictions and instance blocks are reported there.
+### The login is refused
+
+Check the home instance address, username and password.
+
+### A community cannot be resolved
+
+Check its exact address. The same community viewed through different servers is one destination. Two communities with the same name on different origins are different destinations.
+
+### Publishing fails after a successful connection
+
+Open the failed variant in OpenPost. Community restrictions and instance blocks are reported there.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/guides/inbox"
+    title="Reply in Inbox"
+    description="Answer comments from one place."
+    icon="Inbox"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

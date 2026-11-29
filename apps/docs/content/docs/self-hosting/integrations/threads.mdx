@@ -1,6 +1,6 @@
 ---
 title: Threads
-description: Create a Threads API app and connect a Threads account to OpenPost.
+description: Create a Threads API app and connect a Threads account so a workspace can publish to it.
 icon: threads
 ---
 
@@ -8,28 +8,52 @@ OpenPost uses the Threads API and its own OAuth callback. A Threads app is confi
 
 ## What you need
 
-- Set `OPENPOST_APP_URL` to your instance's public HTTPS origin. Set `OPENPOST_MEDIA_URL` to a public HTTPS address if you will publish images, videos, or carousels.
-- Have a [Meta developer account](https://developers.facebook.com/) and a Threads account for testing.
-- Check Meta's app mode, tester roles, permission access, and review requirements before inviting other users. A successful test connection does not establish production access.
+<BeforeYouStart>
+
+- `OPENPOST_APP_URL` set to your instance's public HTTPS origin, and `OPENPOST_MEDIA_URL` set to a public HTTPS address if you will publish images, videos or carousels
+- A [Meta developer account](https://developers.facebook.com/) and a Threads account for testing
+- A check of Meta's app mode, tester roles, permission access and review requirements before inviting other users. A successful test connection does not establish production access
+
+</BeforeYouStart>
 
 ## Configure the Threads app
 
-1. In the [Meta for Developers dashboard](https://developers.facebook.com/apps/), create an app with the **Threads API** use case or add the Threads API product to an eligible app. Open its Threads API settings.
-2. Add this **Redirect URL** for OAuth:
+<Steps>
+  <Step title="Create the app.">
+    In the [Meta for Developers dashboard](https://developers.facebook.com/apps/), create an app with the **Threads API** use case, or add the Threads API product to an eligible app. Open its Threads API settings.
+  </Step>
+  <Step title="Add the redirect URL.">
+    Add this **Redirect URL** for OAuth, using your own domain:
 
-   ```text
-   https://post.example.com/api/v1/accounts/threads/callback
-   ```
+```text
+https://post.example.com/api/v1/accounts/threads/callback
+```
 
-3. Configure access for `threads_basic`, `threads_content_publish`, `threads_read_replies`, `threads_manage_replies`, `threads_manage_mentions`, `threads_manage_insights`, and `threads_location_tagging`. OpenPost requests these during authorization. `threads_read_replies` and `threads_manage_replies` support comment and reply features; `threads_manage_mentions` supports the mentions inbox. Complete Meta's review for features and users beyond the app's test roles.
-4. For a development app, open **App roles → Roles**, add the Threads account as a **Threads Tester**, and send the invitation. Sign in to that Threads account, open **Settings → Account → Website permissions → Invites**, and accept it. The account must accept the invitation before it can authorize the app.
-5. Copy the Threads app's **App ID** and **App Secret** from its settings.
+  </Step>
+  <Step title="Configure access for the permissions OpenPost requests.">
+    OpenPost requests `threads_basic`, `threads_content_publish`, `threads_read_replies`, `threads_manage_replies`, `threads_manage_mentions`, `threads_manage_insights` and `threads_location_tagging` during authorization. `threads_read_replies` and `threads_manage_replies` support comment and reply features, and `threads_manage_mentions` supports the mentions inbox. Complete Meta's review for features and users beyond the app's test roles.
+  </Step>
+  <Step title="Invite the tester (development apps).">
+    Open **App roles → Roles**, add the Threads account as a **Threads Tester**, and send the invitation. Sign in to that Threads account, open **Settings → Account → Website permissions → Invites**, and accept it. The account must accept before it can authorize the app.
+  </Step>
+  <Step title="Copy the App ID and App Secret.">
+    They are in the Threads app's settings.
+  </Step>
+</Steps>
 
-Meta's [Threads API documentation](https://developers.facebook.com/docs/threads/) and [official Threads API collection](https://www.postman.com/meta/threads/documentation/dht3nzz/threads-api) describe setup, consent, and publishing.
+Meta's [Threads API documentation](https://developers.facebook.com/docs/threads/) and [official Threads API collection](https://www.postman.com/meta/threads/documentation/dht3nzz/threads-api) describe setup, consent and publishing.
 
-## Save the app in OpenPost
+## Save the credentials in OpenPost
 
-[Save these credentials](/self-hosting/integrations#save-your-provider-credentials) with your own domain and app values:
+<Tabs group="provider-apps">
+  <Tab title="Settings form">
+
+As an instance administrator, open **Settings → Advanced → Configuration → Provider apps**, choose **Threads**, and enter the App ID as the client ID and the App Secret as the client secret. The callback URL is derived from `OPENPOST_APP_URL`. Save, then restart OpenPost.
+
+  </Tab>
+  <Tab title="Environment JSON">
+
+Add this entry to your `OPENPOST_PROVIDER_APPS` array, replacing the domain and credentials:
 
 ```json
 [
@@ -42,16 +66,56 @@ Meta's [Threads API documentation](https://developers.facebook.com/docs/threads/
 ]
 ```
 
+  </Tab>
+</Tabs>
+
+Environment variables win over values saved in the form. See [provider apps](/self-hosting/configuration#provider-apps).
+
 ## Connect and test
 
-1. In **Settings → Workspace → Social accounts**, select **Threads** and complete the Threads consent flow.
-2. Publish a short text post. Confirm its status in OpenPost and open it on Threads.
-3. If you need media, publish one image next. Meta fetches media from your public HTTPS address. Test carousels and other features separately. Optional Comments and replies and Analytics start disabled per account; location tagging requires its own granted permission.
+<Steps>
+  <Step title="Open Accounts and choose Threads.">Complete the Threads consent flow.</Step>
+  <Step title="Publish a short text post.">
+    Confirm its status in OpenPost and open it on Threads.
+  </Step>
+  <Step title="Test media and other features separately.">
+    Meta fetches media from your public HTTPS address, so publish one image next, then carousels.
+    Optional Comments and replies and Analytics start disabled per account. Location tagging needs
+    its own granted permission.
+  </Step>
+</Steps>
 
 ## Troubleshoot
 
-| Problem                                         | Check                                                                                                                                           |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| OAuth fails                                     | Compare the Threads API redirect URL with the JSON and public `OPENPOST_APP_URL` exactly. Check the app's tester roles, mode, and permissions.  |
-| Text works but media fails                      | Fetch the exact public media URL from outside your network and check HTTPS, file bytes, and media type. A localhost or private URL cannot work. |
-| Replies, insights, or locations are unavailable | Check the corresponding Threads permission and account grant. Reconnect accounts authorized before that permission was added.                   |
+### OAuth fails
+
+Compare the Threads API redirect URL with your saved `redirect_uri` and `OPENPOST_APP_URL` exactly. Check the app's tester roles, mode and permissions.
+
+### Text works but media fails
+
+Fetch the exact public media URL from outside your network and check HTTPS, file bytes and media type. A localhost or private URL cannot work.
+
+### Replies, insights or locations are unavailable
+
+Check the corresponding Threads permission and account grant. Reconnect accounts authorized before that permission was added.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

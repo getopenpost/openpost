@@ -1,6 +1,6 @@
 ---
 title: Facebook
-description: Configure Meta OAuth and connect a Facebook Page to OpenPost.
+description: Configure a Meta app and connect a Facebook Page so a workspace can publish to it.
 icon: facebook
 ---
 
@@ -8,41 +8,63 @@ OpenPost connects Facebook Pages, not personal timelines. A person signs in thro
 
 ## What you need
 
-- Set `OPENPOST_APP_URL` to your instance's public HTTPS origin. Set `OPENPOST_MEDIA_URL` to a public HTTPS address before testing image, video, or Story posts.
-- Have a [Meta developer account](https://developers.facebook.com/) and a Facebook Page that your test user can manage. Pages in a Business Portfolio may require full control and business access.
-- Plan for Meta app review and, where required, business verification before people outside your app roles can connect. Development-mode testing with app-role users is not production approval.
+<BeforeYouStart>
+
+- `OPENPOST_APP_URL` set to your instance's public HTTPS origin, and `OPENPOST_MEDIA_URL` set to a public HTTPS address before testing image, video or Story posts
+- A [Meta developer account](https://developers.facebook.com/) and a Facebook Page that your test user can manage. Pages in a Business Portfolio may need full control and business access
+- A plan for Meta app review and, where required, business verification. Development-mode testing with app-role users is not production approval for anyone else
+
+</BeforeYouStart>
 
 ## Configure the Meta app
 
-1. In the [Meta for Developers dashboard](https://developers.facebook.com/apps/), create an app that supports **Facebook Login**, or open one you control. Add the Facebook Login product or use case offered by the dashboard.
-2. In **Facebook Login → Settings**, add this **Valid OAuth Redirect URI**:
+<Steps>
+  <Step title="Create or open an app with Facebook Login.">
+    In the [Meta for Developers dashboard](https://developers.facebook.com/apps/), create an app that supports **Facebook Login**, or open one you control. Add the Facebook Login product or the use case the dashboard offers.
+  </Step>
+  <Step title="Add the redirect URI.">
+    In **Facebook Login → Settings**, add this **Valid OAuth Redirect URI**, using your own domain:
 
-   ```text
-   https://post.example.com/api/v1/accounts/facebook/callback
-   ```
+```text
+https://post.example.com/api/v1/accounts/facebook/callback
+```
 
-3. Request the permissions OpenPost includes in consent:
+  </Step>
+  <Step title="Request the permissions OpenPost asks for.">
+    OpenPost includes these in consent:
 
-   ```text
-   business_management
-   pages_show_list
-   pages_read_engagement
-   pages_read_user_content
-   pages_manage_engagement
-   pages_manage_metadata
-   pages_manage_posts
-   pages_messaging
-   ```
+```text
+business_management
+pages_show_list
+pages_read_engagement
+pages_read_user_content
+pages_manage_engagement
+pages_manage_metadata
+pages_manage_posts
+pages_messaging
+```
 
-   Complete Meta's review for your intended users. Comment access needs `pages_read_user_content`; Messenger conversation reads need `pages_manage_metadata`. OpenPost requests `pages_messaging` even when you do not enable Direct messages.
+Complete Meta's review for your intended users. Comment access needs `pages_read_user_content`, and Messenger conversation reads need `pages_manage_metadata`. OpenPost requests `pages_messaging` even when you do not enable Direct messages.
 
-4. In **App settings → Basic**, copy the **App ID** and **App Secret**. Confirm your test user has a role on the app while it is in development mode and can manage the target Page.
+  </Step>
+  <Step title="Copy the App ID and App Secret.">
+    They are under **App settings → Basic**. While the app is in development mode, confirm your test user has a role on it and can manage the target Page.
+  </Step>
+</Steps>
 
 Meta's [Pages API overview](https://developers.facebook.com/docs/pages-api/) and [Facebook Login documentation](https://developers.facebook.com/docs/facebook-login/) describe Page access and OAuth configuration.
 
-## Save the app in OpenPost
+## Save the credentials in OpenPost
 
-[Save these credentials](/self-hosting/integrations#save-your-provider-credentials) with your own domain and app values:
+<Tabs group="provider-apps">
+  <Tab title="Settings form">
+
+As an instance administrator, open **Settings → Advanced → Configuration → Provider apps**, choose **Facebook Pages**, and enter the App ID as the client ID and the App Secret as the client secret. The callback URL is derived from `OPENPOST_APP_URL`. Save, then restart OpenPost.
+
+  </Tab>
+  <Tab title="Environment JSON">
+
+Add this entry to your `OPENPOST_PROVIDER_APPS` array, replacing the domain and credentials:
 
 ```json
 [
@@ -55,16 +77,58 @@ Meta's [Pages API overview](https://developers.facebook.com/docs/pages-api/) and
 ]
 ```
 
+  </Tab>
+</Tabs>
+
+Environment variables win over values saved in the form. See [provider apps](/self-hosting/configuration#provider-apps).
+
 ## Connect and test
 
-1. In **Settings → Workspace → Social accounts**, select **Facebook**. Sign in as the person who manages the Page and grant the requested permissions.
-2. Choose the Page returned by Meta. Publish a short text test and confirm its status in OpenPost and on the Page.
-3. Test an image or video separately if you need media publishing. Meta fetches the file from your public HTTPS media URL. Optional Comments and replies, Direct messages, and Analytics start disabled per Page; enable and verify only the features your approved app supports.
+<Steps>
+  <Step title="Open Accounts and choose Facebook.">
+    Sign in as the person who manages the Page and grant the requested permissions.
+  </Step>
+  <Step title="Choose the Page Meta returns.">
+    Publish a short text test and confirm its status in OpenPost and on the Page.
+  </Step>
+  <Step title="Test media separately.">
+    Meta fetches the file from your public HTTPS media URL. Optional Comments and replies, Direct
+    messages and Analytics start disabled per Page. Enable and verify only the features your
+    approved app supports.
+  </Step>
+</Steps>
 
 ## Troubleshoot
 
-| Problem                    | Check                                                                                                                                                                             |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Redirect mismatch          | Compare the Meta **Valid OAuth Redirect URI**, the JSON value, and `OPENPOST_APP_URL` exactly.                                                                                    |
-| No Page appears            | Confirm that the signed-in person can manage it, gave access to it in the consent flow, and that the app has the Page permissions. Check Business Portfolio access if applicable. |
-| Connected but a post fails | Read Meta's permission or media error. Confirm `pages_manage_posts` is granted and, for media, fetch the URL from outside your network. Reconnect after changing permissions.     |
+### The redirect is rejected
+
+Compare the Meta **Valid OAuth Redirect URI**, your saved `redirect_uri` and `OPENPOST_APP_URL` exactly.
+
+### No Page appears
+
+Confirm the signed-in person can manage the Page, gave access to it in the consent flow, and that the app has the Page permissions. Check Business Portfolio access if applicable.
+
+### Connected, but a post fails
+
+Read Meta's permission or media error. Confirm `pages_manage_posts` is granted and, for media, fetch the URL from outside your network. Reconnect after changing permissions.
+
+<WhatsNext>
+  <Card
+    href="/self-hosting/integrations/instagram"
+    title="Connect Instagram"
+    description="Use the same Meta app for Instagram."
+    icon="Image"
+  />
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

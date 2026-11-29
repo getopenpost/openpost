@@ -1,24 +1,68 @@
 ---
 title: Configuration
-description: Configure URLs, storage, provider apps, and optional self-hosted services.
+description: Learn which settings live in your environment and which you can change in the app, and what every deployment variable does.
 icon: Settings2
 ---
 
-The Docker Compose example reads `.env` when the container starts. Keep deployment settings there or in your secret store. OpenPost also has **Settings → Instance → Configuration** for settings it can store encrypted in its database. Environment values, including `_FILE` secrets, take precedence over matching database settings. Recreate the container with `docker compose up -d --force-recreate openpost` after changing `.env`. A plain restart keeps the previous environment.
+OpenPost reads its configuration from two places. Environment variables set the basics the server needs before it can open its database. Instance administrators change everything else in **Settings → Advanced → Configuration**.
+
+## How configuration works
+
+The Docker Compose example reads `.env` when the container starts. Keep deployment settings there or in your secret store. Recreate the container after any change, because a plain restart keeps the previous environment:
+
+```sh
+docker compose up -d --force-recreate openpost
+```
+
+Most variables also accept a `_FILE` companion, such as `OPENPOST_JWT_SECRET_FILE=/run/secrets/openpost-jwt-secret`, which reads the value from a mounted file. A direct variable wins over its `_FILE` companion, so leave the direct one unset. `META_GRAPH_API_VERSION` and `LINKEDIN_API_VERSION` are read directly and have no `_FILE` form.
+
+Settings an administrator can also edit in the app follow this order, highest first:
+
+1. A value saved in **Settings → Advanced → Configuration**. It overrides the environment.
+2. The environment variable or its `_FILE` companion.
+3. The built-in default.
+
+Saved values are encrypted with `OPENPOST_ENCRYPTION_KEY`, and secrets are never shown again. A saved change shows as pending until you restart the server. Choose **Use environment or default** on a setting to remove its override. The variables in the tables further down are deployment-owned: set them in the environment only.
+
+<Callout type="note">
+  Hosted-only settings, such as billing, the signup waitlist and per-workspace X cost limits, exist
+  only on OpenPost Hosted (`OPENPOST_EDITION=cloud`). Leave `OPENPOST_EDITION` at its default,
+  `selfhost`.
+</Callout>
+
+## Settings you can change in the app
+
+The full list, with every variable, default and description, is in the [settings reference](/self-hosting/settings-reference). The groups are:
+
+| Group             | What it covers                                                                                                                                 |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Accounts          | Closing registration, public profiles, legal acceptance and policy links, the support address, and the release check.                          |
+| Email             | The sender, the SMTP, Resend or Cloudflare transport, and whether new accounts must verify their address. See [email](/self-hosting/email).    |
+| Authentication    | Google sign-in, the instance-wide OIDC provider, break-glass accounts, and OAuth client registration. See [single sign-on](/self-hosting/sso). |
+| Features          | The Image Editor and meme maker, stock media keys, AI models, feedback, and telemetry. The Video Editor is always on and has no switch.        |
+| Provider behavior | Provider-specific switches such as LinkedIn Pages and TikTok scopes, plus the X read budget and usage retention.                               |
+| Provider apps     | The OAuth applications that connect social accounts. See [Provider apps](#provider-apps).                                                      |
 
 ## Public addresses
 
-| Setting               | What to enter                                                                                                                       |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENPOST_APP_URL`    | The public origin users open, such as `https://post.example.com`. OAuth callbacks derive from this value.                           |
-| `OPENPOST_PUBLIC_URL` | The public origin used for server links and Telegram's webhook. Usually the same as the app URL.                                    |
-| `OPENPOST_MEDIA_URL`  | A public URL for media, such as `https://post.example.com/media`, or the default `/media` path when the public origin serves media. |
+| Variable                         | Default                 | What to enter                                                                                                                                                                   |
+| -------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_APP_URL`               | `http://localhost:8080` | The public origin people open, such as `https://post.example.com`. Social-provider callbacks and CORS derive from it. The server warns at start-up if it is unset.              |
+| `OPENPOST_PUBLIC_URL`            | The app URL             | The origin used for single sign-on callbacks, passkeys, MCP sign-in discovery and Telegram's webhook. Usually the same as the app URL.                                          |
+| `OPENPOST_MEDIA_URL`             | `/media`                | A public URL for media. A relative value resolves against the public origin. Set an absolute URL only for a separate media origin.                                              |
+| `OPENPOST_EXTRA_CORS_ORIGINS`    | Empty                   | Other origins that need browser API access, comma separated. Same-origin use needs none. A wildcard is refused.                                                                 |
+| `OPENPOST_TRUSTED_PROXY_CIDRS`   | Empty                   | Networks of the reverse proxy that connects to OpenPost, such as `127.0.0.1/32,::1/128`. Empty ignores forwarded client IP and scheme headers. An invalid entry stops start-up. |
+| `OPENPOST_ALLOWED_PRIVATE_CIDRS` | Empty                   | Private networks that outbound requests may reach, such as `10.7.7.0/24`. See the warning below.                                                                                |
+| `OPENPOST_PORT`                  | `8080`                  | The port the server listens on.                                                                                                                                                 |
 
-Use HTTPS for a public instance and make sure your proxy forwards API and media requests. Set these URLs before registering provider callbacks. Changing the app URL later can require updating callback URLs in provider portals and reconnecting accounts. [Provider integrations](/self-hosting/integrations) lists the callback for each provider.
+Use HTTPS for a public instance, and make sure your proxy forwards the app, `/api/v1/` and `/media/`. Set these URLs before registering provider callbacks. Changing the app URL later means updating callbacks in each provider portal and reconnecting accounts. Follow [reverse proxy setup](/self-hosting/reverse-proxy) before exposing the instance. [Provider integrations](/self-hosting/integrations) lists each provider's callback.
 
-When a proxy terminates HTTPS, configure `OPENPOST_TRUSTED_PROXY_CIDRS` for its upstream connection networks. Empty ignores forwarded IP and scheme headers. Follow [reverse proxy setup](/self-hosting/reverse-proxy) before upgrading or exposing the instance.
-
-OpenPost refuses outbound requests to private and local addresses, so a URL entered in OpenPost cannot reach your internal network. When OpenPost must reach a service on your own network, such as a Mastodon instance on the same host or behind a VPN, list only that network in `OPENPOST_ALLOWED_PRIVATE_CIDRS`, for example `10.7.7.0/24`. Every listed network becomes reachable from any URL a user enters, so never list a range that holds services users must not reach, such as `169.254.0.0/16` with cloud metadata.
+<Callout type="warning" title="Private networks are open to every user">
+  OpenPost refuses outbound requests to private and local addresses, so a URL a user enters cannot
+  reach your internal network. Every network in `OPENPOST_ALLOWED_PRIVATE_CIDRS` becomes reachable
+  from any URL a user enters. List only the network you need, for example a Mastodon server on the
+  same host, and never a range such as `169.254.0.0/16` that holds cloud metadata.
+</Callout>
 
 ## Deployment secrets
 
@@ -29,34 +73,107 @@ openssl rand -base64 32
 openssl rand -base64 32
 ```
 
-Set `OPENPOST_JWT_SECRET` to the first value and `OPENPOST_ENCRYPTION_KEY` to the second. Store them in your platform's private environment settings or secret store. Keep both stable across restarts and restores. Losing the encryption key can make saved provider credentials unreadable.
+Set `OPENPOST_JWT_SECRET` to the first value and `OPENPOST_ENCRYPTION_KEY` to the second. Both are required, must be at least 32 characters, and may not be a public example placeholder, or the server refuses to start.
 
-Set `OPENPOST_DISABLE_REGISTRATIONS=false` until you create the first administrator. Use `true` afterward if public signup should close.
+<Callout type="warning" title="Keep both secrets stable">
+  Back up both secrets with your data and keep them the same across restarts and restores. Losing
+  the encryption key makes saved provider credentials, settings and other encrypted data unreadable.
+  Changing the JWT secret signs everyone out.
+</Callout>
+
+| Variable                             | Default            | Effect                                                                                                                                                  |
+| ------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_JWT_SECRET`                | None, required     | Signs sign-in tokens and other signed links.                                                                                                            |
+| `OPENPOST_ENCRYPTION_KEY`            | None, required     | Encrypts stored credentials, tokens and values saved in the app.                                                                                        |
+| `OPENPOST_ENCRYPTION_KEY_ID`         | Empty              | A stable, non-secret ID for the current key. Letters, numbers, periods, underscores and hyphens only. Required before you can rotate keys.              |
+| `OPENPOST_ENCRYPTION_PREVIOUS_KEYS`  | Empty              | A JSON object from key ID to previous key, so old data stays readable during a rotation. Needs `OPENPOST_ENCRYPTION_KEY_ID`.                            |
+| `OPENPOST_MEDIA_SIGNING_KEY`         | The encryption key | Signs short-lived media URLs. Set it to the old encryption key before rotating so existing URLs stay valid. At least 32 characters when set separately. |
+| `OPENPOST_PROXY_AUTH_SECRET`         | Empty              | Turns on [trusted proxy sign-in](/self-hosting/sso). At least 32 characters; self-hosted only.                                                          |
+| `OPENPOST_PROXY_AUTH_WORKSPACE_NAME` | `My Workspace`     | The name of the workspace created for each person who arrives through the proxy.                                                                        |
+
+A key file that is unreadable or empty stops start-up instead of falling back to another key. To rotate the encryption key, follow the [key rotation procedure](https://github.com/getopenpost/openpost/blob/main/docs/operations/encryption-key-rotation.md). It ends with the `openpost rotate-encryption-key` command, run with all web and worker processes stopped. Take a tested backup first.
+
+Registration stays open until you close it. `OPENPOST_DISABLE_REGISTRATIONS=true` blocks new accounts after the first one, so the first administrator can always sign up.
 
 ## Storage
 
-The [Compose setup](/self-hosting) stores SQLite at `/data/db/openpost.db` and media at `/data/media` under its `./data` bind mount. The repository's `docker-compose.yml` and platform recipes use an `openpost_data` named volume for the same paths. Back up the storage your deployment actually uses. Do not persist only the database; published media and draft attachments live in the media directory.
+The [Compose setup](/self-hosting) stores SQLite at `/data/db/openpost.db` and media at `/data/media` under its `./data` bind mount. The repository's `docker-compose.yml` and platform recipes use an `openpost_data` named volume for the same paths. Back up the storage your deployment actually uses. Do not persist only the database, because published media and draft attachments live in the media directory. Back up the database, media, Compose file and secrets as one [restore set](/self-hosting/maintenance).
 
-For PostgreSQL, set `OPENPOST_DATABASE_DRIVER=postgres` and `OPENPOST_DATABASE_URL` to the connection string. For S3-compatible storage, set `OPENPOST_STORAGE_DRIVER=s3`, `OPENPOST_S3_ENDPOINT`, `OPENPOST_S3_REGION`, `OPENPOST_S3_BUCKET`, `OPENPOST_S3_ACCESS_KEY_ID`, `OPENPOST_S3_SECRET_ACCESS_KEY`, and `OPENPOST_S3_PUBLIC_BASE_URL`. Set `OPENPOST_S3_FORCE_PATH_STYLE=true` only if your object store needs it. Migrate existing data before changing storage backends. A setting change does not move files or database records.
+| Variable                        | Default                                  | Effect                                                                                                                     |
+| ------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_DATABASE_DRIVER`      | `sqlite`                                 | `sqlite` or `postgres`.                                                                                                    |
+| `OPENPOST_DATABASE_PATH`        | `file:openpost.db?cache=shared&mode=rwc` | The SQLite file or DSN. Also the fallback for Postgres when no URL is set. Compose overrides it to `/data/db/openpost.db`. |
+| `OPENPOST_DATABASE_URL`         | Empty                                    | The PostgreSQL connection string, used when the driver is `postgres`.                                                      |
+| `OPENPOST_STORAGE_DRIVER`       | `local`                                  | `local` or `s3`.                                                                                                           |
+| `OPENPOST_MEDIA_PATH`           | `./media`                                | The directory for local media. Compose overrides it to `/data/media`.                                                      |
+| `OPENPOST_S3_BUCKET`            | Empty                                    | Required with `s3`.                                                                                                        |
+| `OPENPOST_S3_REGION`            | Empty                                    | Required with `s3`. Cloudflare R2 commonly uses `auto`.                                                                    |
+| `OPENPOST_S3_ACCESS_KEY_ID`     | Empty                                    | Required with `s3`.                                                                                                        |
+| `OPENPOST_S3_SECRET_ACCESS_KEY` | Empty                                    | Required with `s3`.                                                                                                        |
+| `OPENPOST_S3_ENDPOINT`          | Empty                                    | The API endpoint for R2 or another S3-compatible store. Leave empty for AWS.                                               |
+| `OPENPOST_S3_PUBLIC_BASE_URL`   | Empty                                    | The public base URL providers use to fetch media.                                                                          |
+| `OPENPOST_S3_FORCE_PATH_STYLE`  | `false`                                  | Set `true` only if your object store needs path-style addressing.                                                          |
 
-Back up the database, media, Compose file, and secrets as one [restore set](/self-hosting/maintenance).
+Migrate existing data before changing storage backends, because changing a setting does not move files or database records. `openpost check-config` validates your environment and prints the edition and drivers it found.
 
 ## Provider apps
 
-Follow [social integration setup](/self-hosting/integrations) for provider credentials, callbacks, account connection, and readiness records. Environment-defined apps take precedence over saved entries and are read-only in Settings.
+A provider app is the developer app that identifies your OpenPost instance to a social network. Follow [social integration setup](/self-hosting/integrations) for each network's credentials, callbacks and readiness records. You can supply the apps three ways. Environment-defined apps win over saved ones, and appear read-only in the app.
+
+<Tabs group="provider-apps">
+  <Tab title="Settings form">
+
+Sign in as the instance administrator, open **Settings → Advanced → Configuration → Provider apps**, choose the provider, and enter its client ID, client secret and redirect URI. Save, then restart OpenPost. The form covers X, LinkedIn, Threads, Facebook Pages, Instagram (including direct login), YouTube, TikTok and Mastodon. Mastodon also needs the instance URL. Saved secrets are encrypted.
+
+  </Tab>
+  <Tab title="Environment JSON">
+
+Set `OPENPOST_PROVIDER_APPS`, or `OPENPOST_PROVIDER_APPS_FILE` with a mounted file, to a JSON array. For Compose with `env_file: .env`, put it on one line:
+
+```dotenv
+OPENPOST_PROVIDER_APPS='[{"provider":"linkedin","client_id":"YOUR_CLIENT_ID","client_secret":"YOUR_CLIENT_SECRET","redirect_uri":"https://post.example.com/api/v1/accounts/linkedin/callback"}]'
+```
+
+Replace the example values, and append other providers to the same array so one entry never replaces another. Use this method for Pinterest, Telegram, Google Business and Discord bot credentials, which the form does not offer. Keep `.env` private and out of Git.
+
+  </Tab>
+  <Tab title="Legacy variables">
+
+Older installs can keep `X_CLIENT_ID`, `X_CLIENT_SECRET` and `X_REDIRECT_URI` (aliases `TWITTER_*`), `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` and `LINKEDIN_REDIRECT_URI`, `THREADS_CLIENT_ID`, `THREADS_CLIENT_SECRET` and `THREADS_REDIRECT_URI`, and the JSON arrays `MASTODON_SERVERS` and `PIXELFED_SERVERS`. New installs should use the JSON array instead.
+
+  </Tab>
+</Tabs>
+
+When `redirect_uri` is omitted, OpenPost derives `OPENPOST_APP_URL` plus `/api/v1/accounts/PROVIDER/callback`. Mastodon and Pixelfed default to the out-of-band address `urn:ietf:wg:oauth:2.0:oob` (`MASTODON_REDIRECT_URI`). Bluesky, dev/null, PeerTube, Lemmy, PieFed and Discord webhooks need no app. Bluesky passwords and Discord webhook URLs belong in the workspace connection dialog, not here.
+
+| Variable                                   | Default                     | Effect                                                                                                                                                                                      |
+| ------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_DISABLED_PROVIDERS`              | Empty                       | An emergency deny-list of provider IDs, such as `youtube,tiktok`, separated by commas, spaces or newlines. Takes effect after restart.                                                      |
+| `OPENPOST_PROVIDER_CERTIFICATION_ENFORCED` | `false`                     | Hosted only. Requires full certification evidence before connecting or publishing.                                                                                                          |
+| `OPENPOST_CONNECTORS_FILE`                 | Empty                       | An absolute path to a [custom connector](https://github.com/getopenpost/openpost/blob/main/docs/reference/configuration/custom-connectors.md) registry. Read at start-up; self-hosted only. |
+| `OPENPOST_LINKEDIN_MEMBER_READS_ENABLED`   | `false`                     | Requests LinkedIn's `r_member_social` scope for member post imports. Enable only after LinkedIn approves it.                                                                                |
+| `META_GRAPH_API_VERSION`                   | `v25.0`                     | The Meta Graph API version for Facebook Pages and Instagram.                                                                                                                                |
+| `LINKEDIN_API_VERSION`                     | The previous calendar month | Overrides the LinkedIn REST API version.                                                                                                                                                    |
+| `OPENPOST_DISCORD_PRESENCE_STREAM_URL`     | Empty                       | An HTTPS Twitch or YouTube URL that makes an instance Discord bot show `Streaming` instead of `Watching`.                                                                                   |
+
+X direct-message inbox support has its own OAuth 2.0 credentials, separate from X publishing: `OPENPOST_X_MESSAGING_CLIENT_ID`, `_CLIENT_SECRET`, `_REDIRECT_URI` and `_WEBHOOK_ID`, plus `OPENPOST_X_MESSAGING_MONTHLY_BUDGET_MICROUSD` (default `0`, which keeps paid inbox subscriptions off) and `OPENPOST_X_MESSAGING_PROVIDER_SPENDING_LIMIT_CONFIRMED` (default `false`). Set up X's own spending limits before confirming them.
 
 ## MCP tools
 
-The MCP endpoint lists every operation directly by default. Set
-`OPENPOST_MCP_MODE=search` to make `/mcp` use the compact search, query, and
-execute surface, or `OPENPOST_MCP_MODE=both` to advertise both surfaces. The
-separate `/mcp/code` endpoint is always compact and needs no environment change.
-See [MCP endpoints and tools](/mcp/mcp-guide#choose-an-endpoint) before changing the default.
+The MCP endpoint lists every operation directly by default. Set `OPENPOST_MCP_MODE=search` to make `/mcp` use the compact search, query and execute surface, or `OPENPOST_MCP_MODE=both` to advertise both. The separate `/mcp/code` endpoint is always compact and needs no change. See [MCP endpoints and tools](/mcp/mcp-guide#choose-an-endpoint) before changing the default.
 
-## Useful controls
+## Other deployment variables
 
-Set up [email](/self-hosting/email) before enabling `OPENPOST_EMAIL_VERIFICATION_REQUIRED=true`. Add `OPENPOST_EXTRA_CORS_ORIGINS` only for other origins that need browser API access. Same-origin use needs no entry.
+| Variable                                      | Default              | Effect                                                                                                                                                                               |
+| --------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OPENPOST_AI_API_KEY`, `OPENPOST_AI_BASE_URL` | Empty                | The AI key and optional gateway. See [AI providers](/self-hosting/ai), which also covers `OPENPOST_IMAGE_CAPTION_*`.                                                                 |
+| `OPENPOST_CLIENT_REVIEWS_ENABLED`             | `false`              | Lets workspaces create new client review requests. Reviews already requested stay enforced when it is off. Turn it on only after every web and worker process runs the same release. |
+| `OPENPOST_DIAGNOSTICS_ENABLED`                | `true`               | Sends privacy-limited crash and failure reports to the OpenPost maintainers. Set `false` to opt out; the environment value always wins.                                              |
+| `OPENPOST_DIAGNOSTICS_RECEIVER_URL`           | Official receiver    | Where diagnostic reports go.                                                                                                                                                         |
+| `OPENPOST_DIAGNOSTICS_STATE_FILE`             | User cache directory | The file that holds this instance's random installation ID.                                                                                                                          |
+
+`OPENPOST_DIAGNOSTICS_INGEST_ENABLED` and `OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL` run the official receiver and do nothing useful on your instance.
 
 ## Workflow AI limits
 
-`OPENPOST_WORKFLOWS_AI_ENABLED=true` enables autonomous workflow AI dispatch. Set it to `false` to stop new AI calls. `OPENPOST_WORKFLOWS_AI_MONTHLY_CALL_LIMIT=1000` bounds calls per Workspace UTC month, including failed calls. Set the limit to `0` only when you intend unlimited operator-funded calls. These settings require a backend restart and do not change provider credentials or cancel calls already dispatched.
+`OPENPOST_WORKFLOWS_AI_ENABLED=true` (the default) enables autonomous workflow AI dispatch. Set it to `false` to stop new AI calls. `OPENPOST_WORKFLOWS_AI_MONTHLY_CALL_LIMIT=1000` bounds calls per workspace per UTC month, including failed calls. Set the limit to `0` only when you intend unlimited operator-funded calls. These settings need a restart and do not change provider credentials or cancel calls already dispatched.

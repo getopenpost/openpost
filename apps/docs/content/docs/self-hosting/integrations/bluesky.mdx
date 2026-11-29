@@ -1,32 +1,88 @@
 ---
 title: Bluesky
-description: Connect a Bluesky account with its handle and an app password.
+description: Connect a Bluesky account with its handle and an app password, with no developer app to register.
 icon: bluesky
 ---
 
-Bluesky needs no developer app or callback URL. Each person connects their own account with a Bluesky app password. OpenPost stores the connection for the selected workspace.
+Bluesky needs no provider app and no callback URL, so there is nothing to save under **Settings → Advanced → Configuration**. Each person connects their own account, and OpenPost stores the connection for the selected workspace.
+
+## What you need
+
+<BeforeYouStart>
+
+- A Bluesky account and its handle, such as `name.bsky.social` or your custom domain
+- Access to the [Bluesky app](https://bsky.app/) to create an app password
+- For a self-hosted PDS: public HTTPS at the host root on port 443, reachable from OpenPost
+
+</BeforeYouStart>
 
 ## Create an app password
 
-1. Sign in to the [Bluesky app](https://bsky.app/) with the account you want to publish from.
-2. Open **Settings → App Passwords**. Bluesky may place this under **Privacy and Security** or **Advanced**, depending on the client version.
-3. Create a password named `OpenPost` and copy it while it is shown. Use an app password, not your main account password.
-4. Note the account's handle, such as `name.bsky.social` or your custom domain.
+<Steps>
+  <Step title="Sign in to Bluesky with the account you want to publish from.">
+    Use the [Bluesky app](https://bsky.app/).
+  </Step>
+  <Step title="Open the app passwords list.">
+    Go to **Settings → App Passwords**. Bluesky may place it under **Privacy and Security** or
+    **Advanced**, depending on the client version.
+  </Step>
+  <Step title="Create a password named OpenPost and copy it.">
+    Copy it while it is shown. Use an app password, never your main account password.
+  </Step>
+</Steps>
 
-Bluesky lets you revoke an app password without changing your main password. See [Bluesky's app-password guidance](https://bsky.app/profile/safety.bsky.app/post/3k7waehomo52m).
+You can revoke an app password without changing your main password. See [Bluesky's app-password guidance](https://bsky.app/profile/safety.bsky.app/post/3k7waehomo52m).
 
 ## Connect and test
 
-1. In OpenPost, choose your workspace and open **Settings → Workspace → Social accounts**.
-2. Select **Bluesky**. Enter the handle and app password, then connect. Use the handle rather than your email address.
-3. Create a short draft for the Bluesky account and publish it. Open the resulting post from the post details to check the text and media on Bluesky.
+<Steps>
+  <Step title="Open Accounts and choose Bluesky.">
+    Select **Connect Bluesky** for the workspace you want.
+  </Step>
+  <Step title="Enter the handle and app password.">
+    Use the handle, not your email address, then connect.
+  </Step>
+  <Step title="Publish a short post.">
+    Create a draft for the Bluesky account and publish it. Open the post details to check the text
+    and media on Bluesky.
+  </Step>
+</Steps>
 
-OpenPost discovers the account's Personal Data Server from its identity record, so you do not enter a server URL. A self-hosted PDS must be reachable by OpenPost over public HTTPS at its host root on port 443.
+OpenPost finds the account's Personal Data Server from its identity record, so you never enter a server URL.
 
 ## Troubleshoot
 
-- Check the handle and create a fresh app password in Bluesky. A revoked app password cannot reconnect.
-- If the account uses a custom PDS, check that its identity record points to the right server and that OpenPost can reach it over HTTPS. OpenPost rejects PDS URLs with credentials, paths, queries, fragments, or custom ports.
-- If publishing fails after a successful connection, open the failed variant in OpenPost. Its provider error is more useful than retrying the login blindly.
+### The connection is refused
+
+Check the handle and create a fresh app password in Bluesky. A revoked app password cannot reconnect.
+
+### A custom PDS is not reachable
+
+Check that the account's identity record points to the right server and that OpenPost can reach it over HTTPS. OpenPost rejects PDS URLs with credentials, paths, queries, fragments or custom ports.
+
+### Publishing fails after a successful connection
+
+Open the failed variant in OpenPost. Its provider error is more useful than reconnecting blindly.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+  <Card
+    href="/self-hosting/integrations"
+    title="Other networks"
+    description="Set up another social network."
+    icon="Plug"
+  />
+</WhatsNext>
 
 Bluesky's [AT Protocol account documentation](https://docs.bsky.app/blog/account-management) explains how account hosting and connected apps differ.

@@ -1,55 +1,132 @@
 ---
 title: Telegram bot
-description: Connect a Telegram channel or group to your self-hosted instance.
+description: Connect a Telegram channel or group to your self-hosted instance through one instance-owned bot.
 icon: telegram
 ---
 
-OpenPost uses one bot owned by the instance. Each workspace connects a specific channel or group by sending a one-time command there. Telegram must be able to reach your OpenPost HTTPS webhook.
+OpenPost uses one bot owned by the instance. Each workspace connects a specific channel or group by sending a one-time command there. Telegram must be able to reach your OpenPost HTTPS webhook, and an administrator must record readiness before members connect: the bot token alone does not enable connection or publishing.
 
-Complete [administrator readiness setup](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest) before inviting workspace members. The bot token alone does not enable connection or publishing.
+## What you need
+
+<BeforeYouStart>
+
+- `OPENPOST_PUBLIC_URL` set to your public HTTPS origin, such as `https://post.example.com`, with the reverse proxy forwarding `/api/v1/webhooks/telegram` to OpenPost
+- A Telegram account to create the bot with [@BotFather](https://t.me/BotFather)
+- Administrator rights on the channel or group where the bot should publish
+- Instance administrator access, for [readiness records](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest)
+
+</BeforeYouStart>
 
 ## Create the bot and prepare the chat
 
-1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, and follow its prompts. Copy the bot token and note its username. Telegram's [BotFather guide](https://core.telegram.org/bots/features#creating-a-new-bot) explains this step.
-2. Add the bot to the channel or group where it should publish. For a channel, make it an administrator with permission to post messages. For a group, it must be allowed to send messages. OpenPost verifies those permissions when connecting and again before publishing.
-3. Find the chat's numeric ID. In [Telegram Web A](https://web.telegram.org/a/), open that chat and copy the number after `#` in the address, including the minus sign. Stop before any underscore. It often starts with `-100` for a channel or supergroup.
+<Steps>
+  <Step title="Create the bot in BotFather.">
+    Open [@BotFather](https://t.me/BotFather), send `/newbot`, and follow its prompts. Copy the bot
+    token and note its username. Telegram's [BotFather
+    guide](https://core.telegram.org/bots/features#creating-a-new-bot) explains this step.
+  </Step>
+  <Step title="Add the bot to the channel or group.">
+    For a channel, make it an administrator with permission to post messages. For a group, it must
+    be allowed to send messages. OpenPost verifies those permissions when connecting and again
+    before publishing.
+  </Step>
+  <Step title="Find the chat's numeric ID.">
+    In [Telegram Web A](https://web.telegram.org/a/), open the chat and copy the number after `#` in
+    the address, including the minus sign. Stop before any underscore. It often starts with `-100`
+    for a channel or supergroup.
+  </Step>
+</Steps>
 
-## Configure OpenPost
+Telegram sends updates to this address, which OpenPost registers on startup:
 
-Set `OPENPOST_PUBLIC_URL` to your public HTTPS origin, such as `https://post.example.com`. Telegram sends updates to `https://post.example.com/api/v1/webhooks/telegram`; your reverse proxy must forward that path to OpenPost.
+```text
+https://post.example.com/api/v1/webhooks/telegram
+```
 
-Set `OPENPOST_PROVIDER_APPS` in the server environment. The current Instance configuration form does not accept Telegram bot credentials:
+## Save the credentials in OpenPost
+
+Telegram is not a callback provider, and the Settings form does not offer it. [Save the bot](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
 
 ```dotenv
 OPENPOST_PROVIDER_APPS=[{"provider":"telegram","bot_token":"your-bot-token","bot_username":"your_bot","webhook_secret":"a-long-random-secret"}]
 ```
 
-Add the Telegram entry to the existing array if you have other providers.
+Replace the token, username and secret. Use letters, numbers, `_` or `-` for the webhook secret, as required by [Telegram's `secret_token` field](https://core.telegram.org/bots/api#setwebhook). Keep the token and secret private. Recreate OpenPost with `docker compose up -d --force-recreate openpost` to load the changed environment.
 
-Keep the token and webhook secret private. Use letters, numbers, `_`, or `-` for the webhook secret, as required by [Telegram's `secret_token` field](https://core.telegram.org/bots/api#setwebhook). Recreate OpenPost with `docker compose up -d --force-recreate openpost` to load the changed environment.
+## Record readiness
 
-## Complete the administrator readiness steps
-
-1. As an instance administrator, record the bot's registration and approval status through the [provider readiness API workflow](https://github.com/getopenpost/openpost/blob/main/docs/reference/providers/provider-launch-matrix.md#recording-certification-evidence). These records belong to OpenPost; they do not mean Telegram requires an OAuth app review.
-2. Once connection readiness passes, restart OpenPost. It registers the HTTPS webhook on startup. If readiness is missing, registration is skipped. Check `docker compose logs --tail=100 openpost` for the result and confirm your public URL is reachable.
-3. Connect a test chat using the steps below. An administrator can perform the first publishing tests with `certification_test` intent, then record the local and live results for immediate and scheduled publishing. Normal publishing requires current evidence for the operation being used.
+<Steps>
+  <Step title="Record the bot's approval status.">
+    As an instance administrator, follow the [provider readiness API
+    workflow](https://github.com/getopenpost/openpost/blob/main/docs/reference/providers/provider-launch-matrix.md#recording-certification-evidence).
+    These records belong to OpenPost. They do not mean Telegram requires an OAuth app review.
+  </Step>
+  <Step title="Restart OpenPost.">
+    Once connection readiness passes, restart so it registers the webhook. If readiness is missing,
+    registration is skipped. Check `docker compose logs --tail=100 openpost` for the result.
+  </Step>
+</Steps>
 
 Keep Telegram unavailable to workspace members until its records and tests pass.
 
 ## Connect and test
 
-1. In OpenPost, choose the workspace and open **Settings → Workspace → Social accounts → Telegram**.
-2. Enter the numeric chat ID and generate the command. OpenPost shows a one-time `/connect` command, valid for 15 minutes.
-3. Send the command in that exact Telegram chat. Then refresh the social accounts list to confirm the chat appears.
-4. After the administrator has completed the readiness tests, publish a short text post to that destination and check both Telegram and the post result. Test scheduled or media posts after the first post succeeds.
+<Steps>
+  <Step title="Open Accounts and choose Telegram.">Select the workspace you want to connect.</Step>
+  <Step title="Enter the chat ID and get the command.">
+    Enter the numeric chat ID, then select **Get connection command**. OpenPost shows a one-time
+    `/connect` command, valid for 15 minutes.
+  </Step>
+  <Step title="Send the command in that exact chat.">
+    Post it as a message in the channel or group, not in a private chat with the bot. Then select
+    **Reload accounts** to confirm the chat appears.
+  </Step>
+  <Step title="Publish a short text post.">
+    An administrator can run the first tests with `certification_test` intent, then record local and
+    live results for immediate and scheduled publishing. Check Telegram and the post result. Test
+    scheduled or media posts afterward.
+  </Step>
+</Steps>
 
-The bot token stays at the instance level. Workspace accounts and publishing jobs use the verified chat connection, not a copy of the bot token.
+The bot token stays at the instance level. Workspace accounts and publishing jobs use the verified chat connection, not a copy of the token.
 
 ## Troubleshoot
 
-- A `503` or unavailable connection can mean the bot configuration, administrator approval record, or webhook readiness is missing. Check provider readiness, the public HTTPS URL, and startup logs.
-- An invalid chat ID needs the exact number from the target chat. Do not paste a `t.me` link or channel name.
-- The command works only once, for the chat ID entered, and expires after 15 minutes. Generate a new command if needed.
-- If the account connects but cannot publish, check that the bot still belongs to the chat and has posting permission. Telegram channel permissions differ from group permissions.
+### Connecting returns 503 or is unavailable
+
+The bot configuration, administrator approval record or webhook readiness is missing. Check provider readiness, the public HTTPS URL and the startup logs.
+
+### The chat ID is invalid
+
+Use the exact number from the target chat. Do not paste a `t.me` link or channel name.
+
+### The command does nothing
+
+It works once, for the chat ID entered, and expires after 15 minutes. Generate a new command and send it in that chat.
+
+### The account connects but cannot publish
+
+Check that the bot still belongs to the chat and has posting permission. Telegram channel permissions differ from group permissions.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest"
+    title="Readiness records"
+    description="Approve bot apps for connection."
+    icon="ClipboardCheck"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>
 
 Telegram's [Bot API](https://core.telegram.org/bots/api) documents webhook delivery and chat administrator rights.

@@ -10,6 +10,7 @@
 	import MediaPicker from '$lib/components/media-picker.svelte';
 	import SectionHeader from '$lib/components/section-header.svelte';
 	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
+	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { client } from '$lib/api/client';
 	import { toUserMessage } from '$lib/errors';
 	import { getAuthenticatedMediaURL } from '$lib/media-url';
@@ -20,12 +21,7 @@
 	import { showToast } from '$lib/toast';
 	import { m } from '$lib/paraglide/messages';
 	import { ThemeIcon } from '$lib/themes/icons';
-	import { getLocaleTag } from '$lib/i18n';
-	import {
-		getTimezoneLabel,
-		timezoneOptions,
-		type TimezoneOption
-	} from '../../../routes/settings/settings-data';
+	import TimezoneSelect from '$lib/components/timezone-select.svelte';
 
 	let {
 		onDelete
@@ -45,15 +41,6 @@
 	const nameError = $derived(
 		workspaceCtx.settings.name.trim() ? '' : m.settings_workspace_name_required()
 	);
-
-	const groupedTimezones = $derived.by(() => {
-		const groups: Record<string, TimezoneOption[]> = {};
-		for (const timezone of timezoneOptions(workspaceCtx.settings.timezone, getLocaleTag())) {
-			if (!groups[timezone.group]) groups[timezone.group] = [];
-			groups[timezone.group].push(timezone);
-		}
-		return groups;
-	});
 
 	async function loadWorkspaceDetails(workspaceID: string, admin: boolean) {
 		const sequence = ++requestSequence;
@@ -161,143 +148,137 @@
 		void saveSettings();
 	}}
 >
-	<section id="workspace" class="scroll-mt-24 space-y-6">
-		<div class="flex flex-wrap items-center gap-4">
-			<Avatar.Root class="size-16 rounded-lg">
-				{#if workspaceCtx.settings.avatar_url}
-					<Avatar.Image
-						src={getAuthenticatedMediaURL(workspaceCtx.settings.avatar_url)}
-						alt={workspaceCtx.currentWorkspace?.name || m.settings_workspace()}
-						class="object-cover"
-					/>
-				{/if}
-				<Avatar.Fallback class="rounded-lg bg-muted text-lg font-semibold text-muted-foreground">
-					{(workspaceCtx.settings.name.trim()[0] ?? 'W').toUpperCase()}
-				</Avatar.Fallback>
-			</Avatar.Root>
-			<div class="flex flex-wrap gap-2">
-				<Button type="button" variant="outline" onclick={() => (imagePickerOpen = true)}>
-					<ThemeIcon role="image" class="size-4" />
-					{m.settings_change_workspace_image()}
-				</Button>
-				{#if workspaceCtx.settings.avatar_url}
-					<Button
-						type="button"
-						variant="ghost"
-						class="text-destructive hover:text-destructive"
-						onclick={() => (workspaceCtx.settings.avatar_url = '')}
-					>
-						<ThemeIcon role="delete" class="size-4" />{m.settings_remove()}
+	{#if !isAdmin}
+		<InlineNotice tone="info" message={m.settings_workspace_admin_only()} />
+	{/if}
+	<!-- A disabled fieldset makes every control read-only for non-admins. -->
+	<fieldset disabled={!isAdmin} class="contents">
+		<section id="workspace" class="scroll-mt-24 space-y-6">
+			<div class="flex flex-wrap items-center gap-4">
+				<Avatar.Root class="size-16 rounded-lg">
+					{#if workspaceCtx.settings.avatar_url}
+						<Avatar.Image
+							src={getAuthenticatedMediaURL(workspaceCtx.settings.avatar_url)}
+							alt={workspaceCtx.currentWorkspace?.name || m.settings_workspace()}
+							class="object-cover"
+						/>
+					{/if}
+					<Avatar.Fallback class="rounded-lg bg-muted text-lg font-semibold text-muted-foreground">
+						{(workspaceCtx.settings.name.trim()[0] ?? 'W').toUpperCase()}
+					</Avatar.Fallback>
+				</Avatar.Root>
+				<div class="flex flex-wrap gap-2">
+					<Button type="button" variant="outline" onclick={() => (imagePickerOpen = true)}>
+						<ThemeIcon role="image" class="size-4" />
+						{m.settings_change_workspace_image()}
 					</Button>
-				{/if}
-			</div>
-		</div>
-		<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-			<FormField
-				id="workspace-name-input"
-				label={m.onboarding_workspace_name()}
-				required
-				error={nameError}
-				touched={nameTouched}
-			>
-				{#snippet children({ id, describedBy, invalid })}
-					<Input
-						{id}
-						aria-describedby={describedBy}
-						aria-invalid={invalid}
-						bind:value={workspaceCtx.settings.name}
-						onblur={() => (nameTouched = true)}
-						maxlength={100}
-					/>
-				{/snippet}
-			</FormField>
-			<div class="space-y-2">
-				<Label for="workspace-color">{m.settings_workspace_color()}</Label>
-				<div class="[&>button]:min-h-11 [&>button]:w-full">
-					<ColorPicker
-						id="workspace-color"
-						label={m.settings_workspace_color()}
-						value={workspaceCtx.settings.color}
-						{brandColors}
-						onChange={(color) => (workspaceCtx.settings.color = color)}
-					/>
+					{#if workspaceCtx.settings.avatar_url}
+						<Button
+							type="button"
+							variant="ghost"
+							class="text-destructive hover:text-destructive"
+							onclick={() => (workspaceCtx.settings.avatar_url = '')}
+						>
+							<ThemeIcon role="delete" class="size-4" />{m.settings_remove()}
+						</Button>
+					{/if}
 				</div>
 			</div>
-		</div>
-	</section>
-
-	<section id="date-time" class="scroll-mt-24 space-y-4">
-		<SectionHeader title={m.settings_date_time()} />
-		<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
-			<div class="space-y-2">
-				<Label for="timezone-select">{m.settings_timezone()}</Label>
-				<Select.Root
-					type="single"
-					value={workspaceCtx.settings.timezone}
-					onValueChange={(value) => (workspaceCtx.settings.timezone = value)}
+			<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+				<FormField
+					id="workspace-name-input"
+					label={m.onboarding_workspace_name()}
+					required
+					error={nameError}
+					touched={nameTouched}
 				>
-					<Select.Trigger id="timezone-select" class="w-full">
-						{getTimezoneLabel(workspaceCtx.settings.timezone, getLocaleTag())}
-					</Select.Trigger>
-					<Select.Content class="max-h-80 overflow-y-auto">
-						{#each Object.entries(groupedTimezones) as [group, values] (group)}
-							<Select.Group>
-								<Select.GroupHeading class="text-xs">{group}</Select.GroupHeading>
-								{#each values as timezone (timezone.value)}
-									<Select.Item value={timezone.value}>{timezone.label}</Select.Item>
-								{/each}
-							</Select.Group>
-						{/each}
-					</Select.Content>
-				</Select.Root>
-			</div>
-			<div class="space-y-2">
-				<Label for="week-start-select">{m.settings_week_starts()}</Label>
-				<Select.Root
-					type="single"
-					value={String(workspaceCtx.settings.week_start)}
-					onValueChange={(value) => (workspaceCtx.settings.week_start = Number(value))}
-				>
-					<Select.Trigger id="week-start-select" class="w-full">
-						{workspaceCtx.settings.week_start === 0 ? m.settings_sunday() : m.settings_monday()}
-					</Select.Trigger>
-					<Select.Content>
-						<Select.Item value="0">{m.settings_sunday()}</Select.Item>
-						<Select.Item value="1">{m.settings_monday()}</Select.Item>
-					</Select.Content>
-				</Select.Root>
-			</div>
-		</div>
-	</section>
-
-	{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review)}
-		<section id="client-review" class="scroll-mt-24 space-y-4">
-			<SectionHeader title={m.settings_client_review()} />
-			<div class="flex items-start gap-3">
-				<Checkbox
-					id="require-client-review"
-					bind:checked={workspaceCtx.settings.require_client_review}
-					aria-describedby="require-client-review-description"
-				/>
-				<div class="min-w-0 flex-1">
-					<Label for="require-client-review" class="font-medium"
-						>{m.settings_require_client_review()}</Label
-					>
-					<p id="require-client-review-description" class="mt-1 text-sm text-muted-foreground">
-						{m.settings_require_client_review_description()}
-					</p>
+					{#snippet children({ id, describedBy, invalid })}
+						<Input
+							{id}
+							aria-describedby={describedBy}
+							aria-invalid={invalid}
+							bind:value={workspaceCtx.settings.name}
+							onblur={() => (nameTouched = true)}
+							maxlength={100}
+						/>
+					{/snippet}
+				</FormField>
+				<div class="space-y-2">
+					<Label for="workspace-color">{m.settings_workspace_color()}</Label>
+					<div class="[&>button]:min-h-11 [&>button]:w-full">
+						<ColorPicker
+							id="workspace-color"
+							label={m.settings_workspace_color()}
+							value={workspaceCtx.settings.color}
+							{brandColors}
+							onChange={(color) => (workspaceCtx.settings.color = color)}
+						/>
+					</div>
 				</div>
 			</div>
 		</section>
-	{/if}
 
-	<SettingsSaveBar
-		type="submit"
-		dirty={workspaceCtx.settingsDirty}
-		{saving}
-		invalidReason={nameError}
-		onDiscard={discardSettings}
-	/>
+		<section id="date-time" class="scroll-mt-24 space-y-4">
+			<SectionHeader title={m.settings_date_time()} />
+			<div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+				<div class="space-y-2">
+					<Label for="timezone-select">{m.settings_timezone()}</Label>
+					<TimezoneSelect
+						id="timezone-select"
+						bind:value={workspaceCtx.settings.timezone}
+						disabled={!isAdmin}
+					/>
+				</div>
+				<div class="space-y-2">
+					<Label for="week-start-select">{m.settings_week_starts()}</Label>
+					<Select.Root
+						type="single"
+						value={String(workspaceCtx.settings.week_start)}
+						onValueChange={(value) => (workspaceCtx.settings.week_start = Number(value))}
+					>
+						<Select.Trigger id="week-start-select" class="w-full">
+							{workspaceCtx.settings.week_start === 0 ? m.settings_sunday() : m.settings_monday()}
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Item value="0">{m.settings_sunday()}</Select.Item>
+							<Select.Item value="1">{m.settings_monday()}</Select.Item>
+						</Select.Content>
+					</Select.Root>
+				</div>
+			</div>
+		</section>
+
+		{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review)}
+			<section id="client-review" class="scroll-mt-24 space-y-4">
+				<SectionHeader title={m.settings_client_review()} />
+				<div class="flex items-start gap-3">
+					<Checkbox
+						id="require-client-review"
+						bind:checked={workspaceCtx.settings.require_client_review}
+						aria-describedby="require-client-review-description"
+					/>
+					<div class="min-w-0 flex-1">
+						<Label for="require-client-review" class="font-medium"
+							>{m.settings_require_client_review()}</Label
+						>
+						<p id="require-client-review-description" class="mt-1 text-sm text-muted-foreground">
+							{m.settings_require_client_review_description()}
+						</p>
+					</div>
+				</div>
+			</section>
+		{/if}
+	</fieldset>
+
+	{#if isAdmin}
+		<SettingsSaveBar
+			type="submit"
+			dirty={workspaceCtx.settingsDirty}
+			{saving}
+			invalidReason={nameError}
+			onDiscard={discardSettings}
+		/>
+	{/if}
 </form>
 
 {#if isAdmin}

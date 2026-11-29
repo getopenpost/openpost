@@ -10108,5 +10108,6 @@
 	"invite_email_mismatch": "Cette invitation est destinée à {email}, mais vous êtes connecté en tant que {current}.",
 	"compose_connect_account": "Connecter un compte",
 	"compose_connect_account_title": "Connecter un compte",
-	"compose_connect_account_description": "Votre brouillon reste ouvert. Une fois connecté, le compte est ajouté à cette publication."
+	"compose_connect_account_description": "Votre brouillon reste ouvert. Une fois connecté, le compte est ajouté à cette publication.",
+	"settings_workspace_admin_only": "Seuls les administrateurs de l’espace de travail peuvent modifier ces paramètres."
 }

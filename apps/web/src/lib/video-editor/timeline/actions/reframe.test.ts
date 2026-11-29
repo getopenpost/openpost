@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
 import { commandHistory } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
-import { reframeItems } from './reframe';
+import { crossesOrientation, reframeItems } from './reframe';
 
 describe('reframeItems', () => {
 	beforeEach(() => {
@@ -71,5 +71,17 @@ describe('reframeItems', () => {
 			width: 1080,
 			height: 608
 		});
+	});
+});
+
+describe('crossesOrientation', () => {
+	it('flags landscape footage in a vertical frame and the reverse, but not near-square sources', () => {
+		const vertical = { width: 1080, height: 1920 };
+		const landscape = { width: 1920, height: 1080 };
+		expect(crossesOrientation(landscape, vertical)).toBe(true);
+		expect(crossesOrientation(vertical, landscape)).toBe(true);
+		expect(crossesOrientation(landscape, landscape)).toBe(false);
+		expect(crossesOrientation({ width: 1080, height: 1080 }, vertical)).toBe(false);
+		expect(crossesOrientation({ width: 1080, height: 1350 }, landscape)).toBe(true);
 	});
 });

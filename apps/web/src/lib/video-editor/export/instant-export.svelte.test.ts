@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALL_FORMATS, BlobSource, Input, VideoSampleSink } from 'mediabunny';
+import { ALL_FORMATS, BlobSource, Input, VideoSampleSink, canEncodeAudio } from 'mediabunny';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import h264AUrl from './fixtures/h264-bframes-a.mp4?url';
 import h264BUrl from './fixtures/h264-bframes-b.mp4?url';
@@ -9,6 +9,9 @@ import type { Project, TimelineItem } from '../project/types';
 import { planExport } from './export-plan';
 
 const FPS = 30;
+// Chromium builds without proprietary codecs (CI) cannot encode AAC; export preflight
+// blocks those exports, so only browsers with an AAC encoder exercise the mix path.
+const encodesAac = await canEncodeAudio('aac').catch(() => false);
 
 async function cloudMedia(id: string, url: string): Promise<MediaMetadata> {
 	const blob = await (await fetch(url)).blob();
@@ -50,7 +53,13 @@ function clip(id: string, from: number, sourceStart: number, frames: number, med
 }
 
 function project(items: TimelineItem[]): Project {
-	const track = { height: 64, locked: false, visible: true, muted: false, solo: false };
+	const track = {
+		height: 64,
+		locked: false,
+		visible: true,
+		muted: false,
+		solo: false
+	};
 	return {
 		id: 'instant',
 		name: 'Instant',
@@ -72,7 +81,10 @@ function project(items: TimelineItem[]): Project {
 }
 
 async function frameCount(blob: Blob): Promise<{ frames: number; audioCodec: string | null }> {
-	const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(blob) });
+	const input = new Input({
+		formats: ALL_FORMATS,
+		source: new BlobSource(blob)
+	});
 	try {
 		let frames = 0;
 		for await (const sample of new VideoSampleSink(
@@ -81,7 +93,10 @@ async function frameCount(blob: Blob): Promise<{ frames: number; audioCodec: str
 			frames++;
 			sample.close();
 		}
-		return { frames, audioCodec: (await (await input.getPrimaryAudioTrack())?.getCodec()) ?? null };
+		return {
+			frames,
+			audioCodec: (await (await input.getPrimaryAudioTrack())?.getCodec()) ?? null
+		};
 	} finally {
 		input.dispose();
 	}
@@ -102,43 +117,67 @@ describe('instant export through the renderer', () => {
 		const plan = await planExport(timeline, settings, media);
 		expect(plan.blockers).toEqual([]);
 		expect(plan.kind).toBe('instant');
-		const artifact = await renderMultiTrackVideoArtifact(timeline, { ...settings, plan });
-		expect(artifact).toMatchObject({ renderPath: 'instant', reencodedSeconds: 0 });
+		const artifact = await renderMultiTrackVideoArtifact(timeline, {
+			...settings,
+			plan
+		});
+		expect(artifact).toMatchObject({
+			renderPath: 'instant',
+			reencodedSeconds: 0
+		});
 		expect(artifact.fallbackReason).toBeUndefined();
-		expect(await frameCount(artifact.blob)).toEqual({ frames: 90, audioCodec: 'aac' });
+		expect(await frameCount(artifact.blob)).toEqual({
+			frames: 90,
+			audioCodec: 'aac'
+		});
 	});
 
-	it('copies video and encodes only the mix when a music bed plays', async () => {
-		const media = [await cloudMedia('a', h264AUrl), await cloudMedia('b', h264BUrl)];
-		const timeline = project([
-			...clip('c1', 0, 30, 30),
-			{
-				id: 'bed',
-				trackId: 'music',
-				label: 'Bed',
-				type: 'audio',
-				mediaId: 'b',
-				from: 0,
-				durationInFrames: 30,
-				sourceFps: FPS,
-				volume: 0.3
-			}
-		]);
-		const plan = await planExport(timeline, { format: 'mp4', subtitleMode: 'none' }, media);
-		expect(plan.kind).toBe('instant-video');
-		expect(plan.audioPlan.reasons.map((reason) => reason.code)).toEqual(['other-audio']);
-		const artifact = await renderMultiTrackVideoArtifact(timeline, { format: 'mp4', plan });
-		expect(artifact.renderPath).toBe('instant-video');
-		expect(await frameCount(artifact.blob)).toEqual({ frames: 30, audioCodec: 'aac' });
-	});
+	it.skipIf(!encodesAac)(
+		'copies video and encodes only the mix when a music bed plays',
+		async () => {
+			const media = [await cloudMedia('a', h264AUrl), await cloudMedia('b', h264BUrl)];
+			const timeline = project([
+				...clip('c1', 0, 30, 30),
+				{
+					id: 'bed',
+					trackId: 'music',
+					label: 'Bed',
+					type: 'audio',
+					mediaId: 'b',
+					from: 0,
+					durationInFrames: 30,
+					sourceFps: FPS,
+					volume: 0.3
+				}
+			]);
+			const plan = await planExport(timeline, { format: 'mp4', subtitleMode: 'none' }, media);
+			expect(plan.kind).toBe('instant-video');
+			expect(plan.audioPlan.reasons.map((reason) => reason.code)).toEqual(['other-audio']);
+			const artifact = await renderMultiTrackVideoArtifact(timeline, {
+				format: 'mp4',
+				plan
+			});
+			expect(artifact.renderPath).toBe('instant-video');
+			expect(await frameCount(artifact.blob)).toEqual({
+				frames: 30,
+				audioCodec: 'aac'
+			});
+		}
+	);
 
-	it('renders when a cut starts between keyframes and says why', async () => {
+	it.skipIf(!encodesAac)('renders when a cut starts between keyframes and says why', async () => {
 		const media = [await cloudMedia('a', h264AUrl)];
 		const timeline = project(clip('c1', 0, 15, 15));
 		const plan = await planExport(timeline, { format: 'mp4', subtitleMode: 'none' }, media);
 		expect(plan.kind).toBe('render');
-		expect(plan.blockers[0]).toMatchObject({ code: 'keyframe', itemIds: ['c1'] });
-		const artifact = await renderMultiTrackVideoArtifact(timeline, { format: 'mp4', plan });
+		expect(plan.blockers[0]).toMatchObject({
+			code: 'keyframe',
+			itemIds: ['c1']
+		});
+		const artifact = await renderMultiTrackVideoArtifact(timeline, {
+			format: 'mp4',
+			plan
+		});
 		expect(artifact.renderPath).toBe('render');
 		expect(artifact.reencodedSeconds).toBeCloseTo(0.5);
 		expect((await frameCount(artifact.blob)).frames).toBe(15);

@@ -60,10 +60,10 @@ export function parseGoTextFacts({ capabilities, textLength, youtube, devnull })
 
   const providerConstants = {
     YouTubeDescriptionMaxBytes: undefined,
-    DevNullMaxBodyBytes: undefined,
+    DevNullMaxBodyCharacters: undefined,
   };
   // Some capability limits reference another provider-limits constant rather
-  // than a literal (DevNullMaxBodyBytes aliases DevNullMaxBodyCharacters), so
+  // than a literal, so
   // follow one-level identifier references to the numeric literal.
   const goIntConstant = (source, name, seen = new Set()) => {
     if (seen.has(name)) return undefined;
@@ -75,7 +75,7 @@ export function parseGoTextFacts({ capabilities, textLength, youtube, devnull })
   };
   for (const [source, name] of [
     [youtube, "YouTubeDescriptionMaxBytes"],
-    [devnull ?? "", "DevNullMaxBodyBytes"],
+    [devnull ?? "", "DevNullMaxBodyCharacters"],
   ]) {
     providerConstants[name] = goIntConstant(source, name);
   }

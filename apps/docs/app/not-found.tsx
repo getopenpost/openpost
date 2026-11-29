@@ -40,6 +40,9 @@ export default function NotFound() {
             alt=""
             width={768}
             height={768}
+            // Every page carries the not-found boundary; a low priority keeps
+            // this art from being preloaded on pages that never show it.
+            fetchPriority="low"
           />
           <figcaption className="op-recovery-status">
             404<span className="sr-only"> · Page not found</span>

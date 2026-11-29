@@ -1,0 +1,732 @@
+/*
+ * Documentation components and page templates. Colours come from
+ * `@openpost/ui/tokens.css`; dither textures come from `lib/dither-textures.ts`
+ * (set on <body>) and keep 2px Bayer cells with no idle animation.
+ */
+
+/* ---------- Home hub ---------- */
+.docs-home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  align-items: center;
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+  padding-block: 0.5rem 2.5rem;
+}
+.docs-home-eyebrow {
+  margin: 0;
+  color: var(--action-link);
+  font-family: var(--theme-font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.02em;
+}
+#nd-page .docs-home-hero h1 {
+  margin: 0.6rem 0 0;
+  font-size: clamp(2.6rem, 5.2vw, 3.9rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+}
+.docs-home-lead {
+  margin: 1rem 0 0;
+  max-width: 34ch;
+  color: var(--color-fd-muted-foreground);
+  font-size: 1.25rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.docs-home-search {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: min(100%, 28rem);
+  min-height: 52px;
+  margin-top: 1.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: var(--theme-radius-lg);
+  background: var(--color-fd-card);
+  color: var(--color-fd-muted-foreground);
+  font-size: 1rem;
+  text-align: start;
+  cursor: text;
+  transition: border-color var(--theme-duration-fast) ease;
+}
+.docs-home-search:hover {
+  border-color: color-mix(in oklch, var(--action-focal) 55%, var(--color-fd-border));
+}
+.docs-home-search kbd {
+  margin-inline-start: auto;
+  font-family: var(--theme-font-mono);
+  font-size: 0.75rem;
+}
+.docs-home-art {
+  position: relative;
+  margin: 0;
+  isolation: isolate;
+}
+.docs-home-art::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 22% 2% 4% 8%;
+  border-radius: var(--theme-radius-media);
+  background: var(--action-focal);
+  opacity: 0.16;
+  mask-image: var(--docs-dither-field);
+  mask-size: 8px 100%;
+  mask-repeat: repeat-x;
+}
+.dark .docs-home-art::before {
+  opacity: 0.24;
+}
+.docs-home-art img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@media (max-width: 767px) {
+  .docs-home-hero {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 1.5rem;
+  }
+  .docs-home-art {
+    order: -1;
+    width: min(70%, 16rem);
+    justify-self: center;
+  }
+  .docs-home-lead {
+    font-size: 1.1rem;
+  }
+  .docs-home-search kbd {
+    display: none;
+  }
+}
+
+/* The sidebar footer holds only the theme switch; size its frame to it. */
+#nd-sidebar div:has(> [data-theme-toggle]) {
+  align-self: flex-start;
+  padding-inline-end: 0.125rem;
+}
+#nd-sidebar [data-theme-toggle] {
+  margin-inline-start: 0;
+  border-inline-start: 0;
+}
+
+/* The phone drawer opens below the fixed header so its own controls stay visible. */
+@media (max-width: 767px) {
+  #nd-sidebar-mobile {
+    top: 56px;
+  }
+}
+
+/* ---------- Section landing hero ---------- */
+.op-section-hero {
+  display: grid;
+  gap: 1.25rem;
+  margin-block: 0.75rem 2.25rem;
+}
+.op-section-hero-action {
+  justify-self: start;
+}
+.op-section-hero-media {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(0.75rem, 2.5vw, 1.5rem);
+  padding-bottom: 0;
+}
+.op-section-hero-media::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: var(--theme-radius-media);
+  background: var(--action-focal);
+  opacity: 0.14;
+  mask-image: var(--docs-dither-field);
+  mask-size: 8px 100%;
+  mask-repeat: repeat-x;
+}
+.dark .op-section-hero-media::before {
+  opacity: 0.22;
+}
+.op-section-hero-media :is(.op-demo, .op-screenshot) {
+  margin: 0;
+}
+.op-section-hero-media :is(.op-demo, .op-screenshot) figcaption {
+  padding-block: 0.75rem;
+}
+
+/* ---------- Steps ---------- */
+#nd-page .prose ol.op-steps {
+  counter-reset: op-step;
+  list-style: none;
+  margin-block: 1.75rem 2rem;
+  padding: 0;
+}
+#nd-page .prose li.op-step {
+  position: relative;
+  counter-increment: op-step;
+  margin: 0;
+  padding: 0 0 1.75rem;
+  padding-inline-start: 3rem;
+}
+#nd-page .prose li.op-step:last-child {
+  padding-bottom: 0;
+}
+.op-step::before {
+  content: counter(op-step);
+  position: absolute;
+  inset-inline-start: 0;
+  top: -0.1rem;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: var(--theme-radius-pill);
+  background: var(--color-fd-card);
+  color: var(--color-fd-foreground);
+  font: 650 0.85rem/1 var(--font-heading);
+}
+/* The rail: a half-density dither column between step numbers. */
+.op-step::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(1rem - 2px);
+  top: 2.3rem;
+  bottom: 0.4rem;
+  width: 4px;
+  background: var(--action-focal);
+  opacity: 0.6;
+  mask-image: var(--docs-dither-half);
+  mask-size: 8px 8px;
+}
+.op-step:last-child::after {
+  display: none;
+}
+#nd-page .prose .op-step-title {
+  margin: 0.15rem 0 0.35rem;
+  color: var(--color-fd-foreground);
+  font-weight: 600;
+}
+.op-step-body > :first-child {
+  margin-top: 0;
+}
+.op-step-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---------- Callout ---------- */
+.op-callout {
+  --callout-surface: var(--info);
+  --callout-ink: var(--info-foreground);
+  position: relative;
+  display: flex;
+  gap: 0.75rem;
+  max-width: 72ch;
+  margin-block: 1.5rem;
+  padding: 0.9rem 1.1rem 0.9rem 1.4rem;
+  overflow: hidden;
+  border-radius: var(--theme-radius-lg);
+  background: color-mix(in oklch, var(--callout-surface) 70%, transparent);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.op-callout::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 6px;
+  background: var(--callout-ink);
+  mask-image: var(--docs-dither-half);
+  mask-size: 8px 8px;
+}
+.op-callout[data-tone="tip"] {
+  --callout-surface: var(--success);
+  --callout-ink: var(--success-foreground);
+}
+.op-callout[data-tone="warning"] {
+  --callout-surface: var(--warning);
+  --callout-ink: var(--warning-foreground);
+}
+.op-callout[data-tone="todo"] {
+  --callout-surface: var(--muted);
+  --callout-ink: var(--muted-foreground);
+  border: 1px dashed var(--color-fd-border);
+}
+.op-callout-icon {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.2rem;
+  color: var(--callout-ink);
+}
+.op-callout-content {
+  min-width: 0;
+}
+#nd-page .prose .op-callout-title {
+  margin: 0;
+  color: var(--color-fd-foreground);
+  font-weight: 600;
+}
+.op-callout-body > :first-child {
+  margin-top: 0.2rem;
+}
+.op-callout-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---------- Before you start ---------- */
+.op-prereqs {
+  margin-block: 1.5rem 2rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--color-fd-border);
+  border-radius: var(--theme-radius-lg);
+  background: var(--color-fd-card);
+}
+#nd-page .prose .op-prereqs-title {
+  margin: 0 0 0.5rem;
+  color: var(--color-fd-muted-foreground);
+  font-family: var(--theme-font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+}
+#nd-page .prose .op-prereqs ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#nd-page .prose .op-prereqs li {
+  position: relative;
+  margin: 0;
+  padding-inline-start: 1.1rem;
+  font-size: 0.95rem;
+}
+.op-prereqs li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0.55em;
+  width: 8px;
+  height: 8px;
+  background: var(--action-focal);
+  mask-image: var(--docs-dither-half);
+  mask-size: 8px 8px;
+}
+.op-prereqs-body > p {
+  margin: 0;
+}
+
+/* ---------- Cards, task cards, feature tiles ---------- */
+.op-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+  margin-block: 1.25rem 2.25rem;
+}
+.op-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+  padding: 1.1rem 1.1rem 1.2rem;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--color-fd-border);
+  border-radius: var(--theme-radius-lg);
+  background: var(--color-fd-card);
+  color: var(--color-fd-foreground);
+  text-decoration: none;
+  transition: border-color var(--theme-duration-normal) var(--theme-easing);
+}
+/* A dither wash rises from the bottom edge on hover: denser, never animated at rest. */
+.op-card::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: 72px;
+  background: var(--action-focal);
+  opacity: 0;
+  mask-image: var(--docs-dither-wash);
+  mask-size: 8px 72px;
+  mask-repeat: repeat-x;
+  transition: opacity var(--theme-duration-normal) var(--theme-easing);
+}
+.op-card:hover {
+  border-color: color-mix(in oklch, var(--action-focal) 45%, var(--color-fd-border));
+}
+.op-card:hover::after {
+  opacity: 0.13;
+  mask-image: var(--docs-dither-wash-hover);
+}
+.dark .op-card:hover::after {
+  opacity: 0.2;
+}
+.op-card:focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
+}
+.op-card-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  isolation: isolate;
+  border-radius: var(--theme-radius-md);
+  background: var(--color-fd-muted);
+  color: var(--action-link);
+}
+.op-card-mark::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-fd-border);
+  mask-image: var(--docs-dither-quarter);
+  mask-size: 8px 8px;
+}
+.op-card-mark img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+.dark .op-card-mark[data-monochrome] img {
+  filter: invert(1);
+}
+.op-card-thumb {
+  display: block;
+  margin: -0.4rem -0.4rem 0;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--color-fd-border);
+  border-radius: var(--theme-radius-md);
+  background: var(--color-fd-muted);
+}
+.op-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+.op-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.op-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.op-card-arrow {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--color-fd-muted-foreground);
+  transition:
+    transform var(--theme-duration-normal) var(--theme-easing),
+    color var(--theme-duration-normal) ease;
+}
+.op-card:hover .op-card-arrow {
+  color: var(--action-link);
+  transform: translateX(2px);
+}
+[dir="rtl"] .op-card-arrow {
+  transform: scaleX(-1);
+}
+.op-card-description {
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.op-card-meta {
+  margin-top: 0.2rem;
+  color: var(--color-fd-muted-foreground);
+  font-family: var(--theme-font-mono);
+  font-size: 0.75rem;
+}
+
+/* Task cards: the hub's entry points. The first one leads. */
+.op-task-cards {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.op-task-cards > .op-card:first-child {
+  grid-column: span 2;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.op-task-cards > .op-card:first-child .op-card-title {
+  font-size: 1.2rem;
+}
+@media (max-width: 1100px) {
+  .op-task-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .op-task-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .op-task-cards > .op-card:first-child {
+    grid-column: auto;
+  }
+  .op-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* On phones every card reads as a row: mark beside the text. */
+  .op-cards .op-card:has(.op-card-mark) {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 0.85rem;
+    padding: 0.9rem 1rem;
+  }
+  .op-cards .op-card-mark {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+  .op-task-cards > .op-card:first-child .op-card-title {
+    font-size: 1rem;
+  }
+}
+
+/* Feature tiles: compact, mark beside the text. */
+.op-feature-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(14.5rem, 1fr));
+  gap: 0.6rem;
+}
+.op-feature-tiles .op-card {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 0.9rem 1rem;
+}
+.op-feature-tiles .op-card-mark {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+.op-feature-tiles .op-card-mark img {
+  width: 22px;
+  height: 22px;
+}
+.op-feature-tiles .op-card-title {
+  font-size: 0.95rem;
+}
+
+/* Journey: the first path through a section, numbered in reading order. */
+.op-journey {
+  counter-reset: op-journey;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin: 1.25rem 0 2.25rem;
+  padding: 0;
+  list-style: none;
+}
+#nd-page .prose ol.op-journey {
+  max-width: none;
+}
+.op-journey > li {
+  counter-increment: op-journey;
+  display: flex;
+}
+.op-journey .op-card {
+  flex: 1;
+  gap: 0.6rem;
+}
+.op-journey .op-card::before {
+  content: counter(op-journey, decimal-leading-zero);
+  color: var(--action-link);
+  font-family: var(--theme-font-mono);
+  font-size: 0.75rem;
+}
+@media (max-width: 640px) {
+  .op-journey {
+    grid-auto-flow: row;
+  }
+}
+
+/* What's next */
+.op-whats-next {
+  margin-top: 3.5rem;
+}
+#nd-page .op-whats-next h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.op-whats-next .op-cards {
+  margin-block: 0.75rem 0;
+}
+
+/* Link grid: short link lists in columns. */
+#nd-page .prose .op-link-grid ul {
+  columns: 2 16rem;
+  column-gap: 2rem;
+  max-width: none;
+  margin-block: 1rem 2rem;
+  padding: 0;
+  list-style: none;
+}
+#nd-page .prose .op-link-grid li {
+  margin: 0;
+  padding: 0;
+  break-inside: avoid;
+  border-bottom: 1px solid var(--color-fd-border);
+}
+#nd-page .prose .op-link-grid a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 44px;
+  padding-block: 0.6rem;
+  text-decoration: none;
+}
+#nd-page .prose .op-link-grid a::after {
+  content: "→";
+  color: var(--color-fd-muted-foreground);
+  transition: transform var(--theme-duration-normal) var(--theme-easing);
+}
+#nd-page .prose .op-link-grid a:hover::after {
+  color: var(--action-link);
+  transform: translateX(2px);
+}
+
+/* ---------- Figures ---------- */
+.op-screenshot,
+.op-demo {
+  margin-block: 1.75rem 2.25rem;
+}
+.op-screenshot-frame,
+.op-demo-frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--color-fd-border);
+  border-radius: var(--theme-radius-media);
+  background: var(--color-fd-muted);
+}
+#nd-page .op-screenshot-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  border-radius: 0;
+}
+.op-demo-frame video {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1280 / 904;
+  object-fit: contain;
+}
+.op-demo-toggle {
+  position: absolute;
+  inset-inline-end: 0.75rem;
+  bottom: 0.75rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: var(--theme-radius-pill);
+  background: color-mix(in oklch, var(--color-fd-background) 88%, transparent);
+  color: var(--color-fd-foreground);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+}
+.op-demo-toggle:hover {
+  border-color: var(--action-focal);
+}
+:is(.op-screenshot, .op-demo) figcaption {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  color: var(--color-fd-muted-foreground);
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+:is(.op-screenshot, .op-demo) figcaption::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 0.45em;
+  background: var(--action-focal);
+  mask-image: var(--docs-dither-half);
+  mask-size: 8px 8px;
+}
+.op-screenshot [data-rmiz-btn-zoom] {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 0.5rem;
+  background: var(--color-fd-background);
+  color: var(--color-fd-foreground);
+  cursor: zoom-in;
+}
+
+/* ---------- Inline and native elements ---------- */
+#nd-page .op-kbd {
+  display: inline-block;
+  box-shadow: none;
+  min-width: 1.6em;
+  padding: 0.1em 0.45em;
+  border: 1px solid var(--color-fd-border);
+  border-bottom-width: 2px;
+  border-bottom-color: var(--color-fd-border);
+  border-radius: 0.4rem;
+  background: var(--color-fd-card);
+  color: var(--color-fd-foreground);
+  font-family: var(--theme-font-mono);
+  font-size: 0.8em;
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+}
+.op-tabs {
+  background: var(--color-fd-card);
+}
+#nd-page .prose details {
+  max-width: 68ch;
+  margin-block: 1.5rem;
+  border-block: 1px solid var(--color-fd-border);
+}
+#nd-page .prose details summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+#nd-page .prose details[open] summary {
+  margin-bottom: 0.25rem;
+}
+
+.docs-title-icon:empty {
+  display: none;
+}

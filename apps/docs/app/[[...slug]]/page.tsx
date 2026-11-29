@@ -16,6 +16,9 @@ import {
   DocumentationHeading,
 } from "@/components/documentation-copy";
 import { PageOptions } from "@/components/page-options";
+import { HomeHero } from "@/components/home-hero";
+import { docsComponents } from "@/components/mdx";
+import { documentationHelp } from "@/lib/sections";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -31,6 +34,13 @@ const featureMarks: Record<string, string> = {
   "guides/accounts.mdx": docsPath("/assets/brand/features/accounts.svg"),
   "guides/workspaces.mdx": docsPath("/assets/brand/features/workspaces.svg"),
   "automate/index.mdx": docsPath("/assets/brand/features/automation.svg"),
+  "workflows/index.mdx": docsPath("/assets/brand/features/workflows.svg"),
+  "workflows/reposts.mdx": docsPath("/assets/brand/features/repost.svg"),
+  "guides/scheduling.mdx": docsPath("/assets/brand/features/calendar.svg"),
+  "guides/ideas.mdx": docsPath("/assets/brand/features/ideas.svg"),
+  "guides/find-people.mdx": docsPath("/assets/brand/features/grow.svg"),
+  "guides/visuals.mdx": docsPath("/assets/brand/features/memes.svg"),
+  "video-editor/recorder.mdx": docsPath("/assets/brand/features/recorder.svg"),
 };
 
 type Props = { params: Promise<{ slug?: string[] }> };
@@ -40,48 +50,59 @@ export default async function Page({ params }: Props) {
   if (!page) notFound();
   const MDX = page.data.body;
 
+  const isHome = page.url === "/";
+  const help = documentationHelp(page.url);
+  const markdownUrl = `/${page.path.replace(/\.mdx?$/, ".md")}`;
+
   return (
-    <DocsPage toc={page.data.toc} full={page.data.full} tabIndex={-1}>
-      <div className="docs-page-heading">
-        <DocsTitle>
-          {featureMarks[page.path] ? (
-            <img
-              src={featureMarks[page.path]}
-              alt=""
-              aria-hidden="true"
-              width={36}
-              height={36}
-              className="docs-feature-mark"
-            />
-          ) : (
-            <span className="docs-title-icon" aria-hidden="true">
-              {documentationIcon(page.data.icon)}
-            </span>
-          )}
-          <span>{page.data.title}</span>
-        </DocsTitle>
-        <div className="page-actions">
+    <DocsPage
+      toc={page.data.toc}
+      full={isHome || page.data.full}
+      footer={{ enabled: !isHome }}
+      tableOfContentPopover={{ enabled: !isHome }}
+      tabIndex={-1}
+    >
+      {isHome ? (
+        <HomeHero title={page.data.title} description={page.data.description} />
+      ) : (
+        <header className="docs-page-heading">
+          <DocsTitle>
+            {featureMarks[page.path] ? (
+              <img
+                src={featureMarks[page.path]}
+                alt=""
+                aria-hidden="true"
+                width={36}
+                height={36}
+                className="docs-feature-mark"
+              />
+            ) : (
+              <span className="docs-title-icon" aria-hidden="true">
+                {documentationIcon(page.data.icon)}
+              </span>
+            )}
+            <span>{page.data.title}</span>
+          </DocsTitle>
+          <DocsDescription>{page.data.description}</DocsDescription>
           {!page.data._openapi && (
-            <MarkdownCopyButton markdownUrl={`/${page.path.replace(/\.mdx?$/, ".md")}`}>
-              Copy page
-            </MarkdownCopyButton>
+            <div className="page-actions">
+              <MarkdownCopyButton markdownUrl={markdownUrl}>Copy page</MarkdownCopyButton>
+              <PageOptions
+                aria-label="Open page options"
+                markdownUrl={markdownUrl}
+                githubUrl={`https://github.com/getopenpost/openpost/edit/main/apps/docs/content/docs/${page.path}`}
+              >
+                Ask AI
+              </PageOptions>
+            </div>
           )}
-          {!page.data._openapi && (
-            <PageOptions
-              aria-label="Open page options"
-              markdownUrl={`/${page.path.replace(/\.mdx?$/, ".md")}`}
-              githubUrl={`https://github.com/getopenpost/openpost/edit/main/apps/docs/content/docs/${page.path}`}
-            >
-              Ask AI
-            </PageOptions>
-          )}
-        </div>
-      </div>
-      <DocsDescription>{page.data.description}</DocsDescription>
+        </header>
+      )}
       <DocsBody>
         <MDX
           components={{
             ...defaultMdxComponents,
+            ...docsComponents,
             pre: DocumentationPre,
             h1: (props) => <DocumentationHeading {...props} as="h1" />,
             h2: (props) => <DocumentationHeading {...props} as="h2" />,
@@ -105,11 +126,11 @@ export default async function Page({ params }: Props) {
           }}
         />
       </DocsBody>
-      <div className="docs-page-help">
+      <footer className="docs-page-help">
         <span>Need a hand?</span>
-        <a href={docsPath("/guides/troubleshooting")}>Troubleshooting</a>
+        <a href={docsPath(help.href)}>{help.label}</a>
         <a href="https://github.com/getopenpost/openpost/issues">Report an issue</a>
-      </div>
+      </footer>
     </DocsPage>
   );
 }

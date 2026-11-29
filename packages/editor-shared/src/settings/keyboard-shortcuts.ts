@@ -496,14 +496,26 @@ export function browserShortcutConflict(binding: string): BrowserShortcutConflic
 	return BROWSER_CONFLICT_MAP.get(normalizeShortcutBinding(binding)) ?? null;
 }
 
-function platformIsMac(platformValue?: string): boolean {
+/** True on macOS and iOS, where shortcuts show ⌘ ⌥ ⇧ glyphs instead of Ctrl, Alt and Shift. */
+export function isApplePlatform(platformValue?: string): boolean {
+	const navigatorValue = globalThis.navigator as
+		| (Navigator & { userAgentData?: { platform?: string } })
+		| undefined;
 	const platform = (
 		platformValue ??
-		(globalThis.navigator?.platform || globalThis.navigator?.userAgent || 'Windows')
+		(navigatorValue?.userAgentData?.platform ||
+			navigatorValue?.platform ||
+			navigatorValue?.userAgent ||
+			'Windows')
 	).toLowerCase();
 	return platform.includes('mac') || platform.includes('iphone') || platform.includes('ipad');
 }
 
+/**
+ * The one display format for keyboard shortcuts in menus, tooltips and help.
+ * macOS: glyphs in Apple order with no separator (`⇧⌘E`, `⌥C`, `⌫`).
+ * Elsewhere: `Ctrl+Shift+E`, `Alt+C`, `Backspace`.
+ */
 export function formatShortcutBinding(binding: string, platformValue?: string): string {
 	return formatShortcutBindingWithLabels(binding, { platform: platformValue });
 }
@@ -518,7 +530,7 @@ const ARIA_KEY_TOKENS = new Map<string, string>([
 ]);
 
 export function formatShortcutAriaKey(binding: string, platformValue?: string): string {
-	const mac = platformIsMac(platformValue);
+	const mac = isApplePlatform(platformValue);
 	return splitShortcutBinding(normalizeShortcutBinding(binding))
 		.map((token) => {
 			if (token === 'mod') return mac ? 'Meta' : 'Control';
@@ -534,23 +546,70 @@ export interface ShortcutBindingLabelOptions {
 	labelForToken?: (token: string) => string | null;
 }
 
+const APPLE_MODIFIER_GLYPHS = new Map<string, string>([
+	['alt', '⌥'],
+	['shift', '⇧'],
+	['mod', '⌘']
+]);
+const OTHER_MODIFIER_LABELS = new Map<string, string>([
+	['mod', 'Ctrl'],
+	['alt', 'Alt'],
+	['shift', 'Shift']
+]);
+const APPLE_KEY_GLYPHS = new Map<string, string>([
+	['backspace', '⌫'],
+	['delete', '⌦'],
+	['enter', '↩'],
+	['tab', '⇥'],
+	['left', '←'],
+	['right', '→'],
+	['up', '↑'],
+	['down', '↓']
+]);
+const OTHER_KEY_GLYPHS = new Map<string, string>([
+	['left', '←'],
+	['right', '→'],
+	['up', '↑'],
+	['down', '↓']
+]);
+
+/** One token (modifier or key) in the shared display format. */
+export function formatShortcutToken(
+	token: string,
+	options: ShortcutBindingLabelOptions = {}
+): string {
+	const mac = isApplePlatform(options.platform);
+	const normalized = normalizeShortcutBinding(token) || token;
+	const modifier = (mac ? APPLE_MODIFIER_GLYPHS : OTHER_MODIFIER_LABELS).get(normalized);
+	if (modifier) return modifier;
+	const layoutLabel = options.labelForToken?.(normalized);
+	if (layoutLabel) return layoutLabel;
+	const glyph = (mac ? APPLE_KEY_GLYPHS : OTHER_KEY_GLYPHS).get(normalized);
+	if (glyph) return glyph;
+	const label = KEY_LABELS.get(normalized);
+	if (label) return label;
+	return normalized.length === 1 ? normalized.toUpperCase() : normalized;
+}
+
+const APPLE_MODIFIER_ORDER = new Map<string, number>([
+	['alt', 0],
+	['shift', 1],
+	['mod', 2]
+]);
+
 export function formatShortcutBindingWithLabels(
 	binding: string,
 	options: ShortcutBindingLabelOptions = {}
 ): string {
-	const mac = platformIsMac(options.platform);
-	return splitShortcutBinding(normalizeShortcutBinding(binding))
-		.map((token) => {
-			if (token === 'mod') return mac ? 'Cmd' : 'Ctrl';
-			if (token === 'alt') return mac ? 'Option' : 'Alt';
-			if (token === 'shift') return 'Shift';
-			const layoutLabel = options.labelForToken?.(token);
-			if (layoutLabel) return layoutLabel;
-			const label = KEY_LABELS.get(token);
-			if (label) return label;
-			return /^[a-z]$/.test(token) ? token.toUpperCase() : token;
-		})
-		.join(' + ');
+	const mac = isApplePlatform(options.platform);
+	const tokens = splitShortcutBinding(normalizeShortcutBinding(binding));
+	if (mac) {
+		tokens.sort(
+			(left, right) =>
+				(APPLE_MODIFIER_ORDER.get(left) ?? 9) - (APPLE_MODIFIER_ORDER.get(right) ?? 9)
+		);
+	}
+	return tokens.map((token) => formatShortcutToken(token, options)).join(mac ? '' : '+');
 }
 
 export const SHORTCUT_PRESET_SCHEMA = 'openpost-video-editor-shortcuts';

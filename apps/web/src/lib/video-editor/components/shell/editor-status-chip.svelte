@@ -1,6 +1,7 @@
 <!--
 	The header's one status chip: save state, background tasks and an attached
-	agent, in that priority. Clicking it lists every task with its progress,
+	agent, in that priority. A quiet glyph while all is well; words only for a
+	failure or running work. Clicking it lists every task with its progress,
 	Cancel and recent failures. Background work is reported only here.
 -->
 <script lang="ts">
@@ -98,6 +99,9 @@
 				: ''
 	);
 
+	// Saved, saving, unsaved and an attached agent read from the glyph alone.
+	const showText = $derived(tone === 'error' || tone === 'busy');
+
 	const lastSavedLabel = $derived(
 		editorSession.lastSavedAt === null
 			? ''
@@ -123,10 +127,13 @@
 				type="button"
 				variant="ghost"
 				size="sm"
-				class="h-7 max-w-64 min-w-0 gap-1.5 rounded-full px-2 text-xs font-normal {tone === 'error'
+				class="h-8 max-w-64 min-w-8 gap-1.5 rounded-full text-xs font-normal {showText
+					? 'px-2'
+					: 'px-0'} {tone === 'error'
 					? 'text-destructive hover:text-destructive'
 					: 'text-[var(--video-editor-muted)]'}"
 				aria-label={`${m.video_editor_status_details()}: ${chipLabel}${chipMeta ? ` ${chipMeta}` : ''}`}
+				title={showText ? undefined : chipLabel}
 				data-editor-status={tone}
 			>
 				{#if tone === 'error'}
@@ -151,8 +158,10 @@
 				{:else}
 					<ProtectedIcon icon="success" class="size-3.5 shrink-0" />
 				{/if}
-				<span class={chipMeta ? 'shrink-0' : 'truncate'}>{chipLabel}</span>
-				{#if chipMeta}
+				{#if showText}
+					<span class={chipMeta ? 'shrink-0' : 'truncate'}>{chipLabel}</span>
+				{/if}
+				{#if showText && chipMeta}
 					<span class="min-w-0 truncate tabular-nums"
 						>{tone === 'busy' ? chipMeta : `· ${chipMeta}`}</span
 					>
@@ -162,7 +171,7 @@
 	</Popover.Trigger>
 	<Popover.Content
 		side="bottom"
-		align="start"
+		align="end"
 		class="video-editor-theme w-80 space-y-3 p-3"
 		data-density="editor"
 	>

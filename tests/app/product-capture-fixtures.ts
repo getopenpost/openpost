@@ -913,7 +913,7 @@ export async function createVideoEditorProject(page: Page, name: string): Promis
   await dialog.getByRole("button", { name: /^YouTube/u }).click();
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page).toHaveURL(/\/video-editor\/[0-9a-f-]+$/u);
-  await expect(page.locator("[data-project-menu]")).toBeVisible();
+  await expect(page.locator("[data-document-menu]")).toBeVisible();
 }
 
 export async function prepareProductPage({

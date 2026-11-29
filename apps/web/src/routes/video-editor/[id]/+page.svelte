@@ -381,6 +381,8 @@
 		{#key projectId}
 			<div
 				id="editor-workspace-panel"
+				role="tabpanel"
+				aria-labelledby={`video-editor-workspace-tab-${activeWorkspace}`}
 				data-workspace={activeWorkspace}
 				class="flex min-h-0 flex-1 flex-col"
 			>

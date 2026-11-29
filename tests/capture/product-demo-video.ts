@@ -217,8 +217,10 @@ export async function videoEditorDemo(page: Page) {
       seconds: 5,
       hold: 1200,
       run: async () => {
-        await page.locator("[data-project-menu]").click();
-        await page.getByRole("menuitemcheckbox", { name: "Color page", exact: true }).click();
+        await page
+          .getByRole("tablist", { name: "Editor workspaces", exact: true })
+          .getByRole("tab", { name: "Color", exact: true })
+          .click();
         const wheel = page.getByRole("slider", { name: "Gain color wheel", exact: true });
         await expect(wheel).toBeVisible();
         const box = (await wheel.boundingBox())!;

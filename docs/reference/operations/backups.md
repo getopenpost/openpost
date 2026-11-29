@@ -38,35 +38,51 @@ Record completion without copying the deleted content into logs or tickets. A ro
 Self-hosted operators choose and must document their own storage encryption, access, retention, deletion, monitoring, key recovery, and restore process. If a deployment adds artifact encryption, its restore drill must start from the encrypted artifact and test current and rotated-key recovery before that deployment describes backups as encrypted.
 
 You need the database, media objects, and secrets for a usable backup. The exact
-commands depend on whether you run the self-hosted SQLite/local-storage default
-or a hosted Postgres/S3-compatible deployment.
+commands depend on whether you run the self-hosted default (bundled PostgreSQL
+and local media) or an external Postgres with S3-compatible storage.
 
 ## What to back up
 
-- SQLite database files or a Postgres dump
+- The bundled PostgreSQL in `/data/postgres`, or a Postgres dump
 - Local media directory or S3-compatible bucket objects
 - Your `.env` file or secret-management equivalent
 - File ownership and permissions for the runtime directories
 
-## Self-hosted SQLite and local media
+## Instance backup
 
-This is the default self-hosting path.
+Instance administrators can download a backup ZIP from **Settings → Advanced → Instance**. It contains every table, exported with `COPY`, and the local media. Restore it into a fresh v8 instance with the same `OPENPOST_ENCRYPTION_KEY`. A v7 backup ZIP restores through the SQLite importer. The server keeps running while the backup is created.
 
-Stop OpenPost first if you want the simplest backup path:
+## Self-hosted bundled PostgreSQL and local media
 
-```bash
-sudo systemctl stop openpost
-```
-
-If your deployment keeps SQLite in WAL mode, copy the database together with any `-wal` and `-shm` files that exist. Those extra files can contain committed data that has not yet been checkpointed into the main `.db` file.
-
-### Database
+This is the default self-hosting path. Never copy `/data/postgres` while the container runs: the files are only consistent when PostgreSQL is stopped. Stop the container first, or use the instance backup above.
 
 ```bash
-cp /var/lib/openpost/openpost.db openpost-backup-$(date +%Y%m%d).db
-cp /var/lib/openpost/openpost.db-wal openpost-backup-$(date +%Y%m%d).db-wal 2>/dev/null || true
-cp /var/lib/openpost/openpost.db-shm openpost-backup-$(date +%Y%m%d).db-shm 2>/dev/null || true
+docker compose stop openpost
 ```
+
+### Database and media
+
+Archive the whole `/data` folder (or the `openpost_data` volume) with your usual tool, for example:
+
+```bash
+tar -czf openpost-data-$(date +%Y%m%d).tar.gz data/
+```
+
+### Secrets
+
+```bash
+cp .env openpost-env-backup-$(date +%Y%m%d)
+```
+
+Restart when the backup finishes:
+
+```bash
+docker compose start openpost
+```
+
+## Release binary with an external Postgres and local media
+
+Back up the database with `pg_dump` as shown below, and the media directory:
 
 ### Media
 
@@ -86,9 +102,9 @@ Restart when the backup finishes:
 sudo systemctl start openpost
 ```
 
-## Postgres-backed deployments
+## External Postgres deployments
 
-For hosted or cloud-mode deployments, back up Postgres with the database tools
+For external Postgres, including hosted or cloud-mode deployments, back up Postgres with the database tools
 provided by your host. A plain `pg_dump` is portable and easy to restore:
 
 ```bash
@@ -172,24 +188,23 @@ dropped after validation. Non-sensitive machine-readable evidence is stored on t
 
 ### Example restore
 
+For a `/data` archive, stop the container, extract the archive into an empty folder or volume, put the original `.env` back, and start the container:
+
 ```bash
-sudo systemctl stop openpost
-sudo mkdir -p /var/lib/openpost/media /opt/openpost
-sudo cp openpost-backup-20260518.db /var/lib/openpost/openpost.db
-sudo cp openpost-backup-20260518.db-wal /var/lib/openpost/openpost.db-wal 2>/dev/null || true
-sudo cp openpost-backup-20260518.db-shm /var/lib/openpost/openpost.db-shm 2>/dev/null || true
-sudo tar -xzf media-backup-20260518.tar.gz -C /
-sudo cp openpost-env-backup-20260518 /opt/openpost/.env
-sudo chown -R openpost:openpost /var/lib/openpost /opt/openpost
-sudo chmod 600 /opt/openpost/.env
-sudo systemctl start openpost
+docker compose stop openpost
+tar -xzf openpost-data-20260518.tar.gz
+cp openpost-env-backup-20260518 .env
+chmod 600 .env
+docker compose up -d openpost
 ```
+
+For an external Postgres, create an empty PostgreSQL 17 database, run `pg_restore --dbname "$NEW_DATABASE_URL" openpost-postgres-20260518.dump`, restore the media directory and `.env`, then start OpenPost.
 
 ## Migrate to another server
 
 1. Install the new OpenPost binary or container deployment first.
 2. Stop OpenPost on both the old and new server.
-3. Copy the database, any `-wal` and `-shm` files or Postgres dump, the media directory or bucket data, and `.env`.
+3. Copy the stopped `/data` folder or the Postgres dump, the media directory or bucket data, and `.env`.
 4. Restore ownership and permissions on the new server.
 5. Start OpenPost on the new server.
 6. Verify provider callbacks, media URLs, and scheduled posts before switching traffic.

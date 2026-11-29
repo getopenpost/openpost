@@ -34,7 +34,7 @@ Threads, Facebook, Instagram, and some TikTok posts need a public HTTPS link to 
 
 ## Backups
 
-Back up the media directory together with the SQLite database when using local storage. For S3/R2-style storage, back up the bucket or configure provider-side versioning and lifecycle protection.
+Back up the media directory together with the database when using local storage. For S3/R2-style storage, back up the bucket or configure provider-side versioning and lifecycle protection.
 
 ## Lifecycle cleanup
 

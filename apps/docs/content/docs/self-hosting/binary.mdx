@@ -1,16 +1,17 @@
 ---
 title: Install from a binary
-description: Run OpenPost as a single binary that serves the app and processes background jobs, with a systemd service on Linux and no Docker.
+description: Run OpenPost from a release binary that serves the app and processes background jobs, with a systemd service on Linux and no Docker.
 icon: SquareTerminal
 ---
 
-Release binaries include the web app, the API and the worker. Use one when you want to run OpenPost without a container runtime. Releases cover Linux x86_64, macOS Apple Silicon and Windows x86_64.
+Release binaries include the web app, the API and the worker. They do not include a database, so you run PostgreSQL 17 yourself. Use one when you want to run OpenPost without a container runtime, or use the Docker image to get a bundled PostgreSQL. Releases cover Linux x86_64, macOS Apple Silicon and Windows x86_64.
 
 ## What you need
 
 <BeforeYouStart>
 
-- Stable, private paths for the database, the media folder and the `.env` file
+- A PostgreSQL 17 database that you own, with `citext`, `pg_trgm` and `unaccent` available (see [use your own PostgreSQL](/self-hosting#use-your-own-postgresql))
+- Stable, private paths for the media folder and the `.env` file
 - A domain and an HTTPS [reverse proxy](/self-hosting/reverse-proxy) before you connect social accounts
 - `ffmpeg` on the `PATH` for video poster frames and Bluesky GIF conversion. The Docker image already includes it.
 
@@ -26,17 +27,15 @@ Release binaries include the web app, the API and the worker. Use one when you w
   </Step>
   <Step title="Create a private .env.">
 
-Generate two independent secrets and write the file beside the binary. Replace `social.example.com` with your domain, and use one origin for all three URLs.
+Generate two independent secrets and write the file beside the binary. Replace `social.example.com` with your domain and `YOUR_DB_PASSWORD` with the database password, percent-encoded if it has special characters.
 
 ```sh
 umask 077
 cat > .env <<EOF
 OPENPOST_PORT=8080
-OPENPOST_DATABASE_PATH=/var/lib/openpost/openpost.db
+OPENPOST_DATABASE_URL=postgres://openpost:YOUR_DB_PASSWORD@localhost:5432/openpost
 OPENPOST_MEDIA_PATH=/var/lib/openpost/media
 OPENPOST_APP_URL=https://social.example.com
-OPENPOST_PUBLIC_URL=https://social.example.com
-OPENPOST_MEDIA_URL=https://social.example.com/media
 OPENPOST_JWT_SECRET=$(openssl rand -hex 32)
 OPENPOST_ENCRYPTION_KEY=$(openssl rand -hex 32)
 EOF
@@ -66,13 +65,12 @@ On macOS Apple Silicon, rename `openpost-server-darwin-arm64` instead. For a sys
   <Tab title="Windows">
 
 ```powershell
-New-Item -ItemType Directory -Force C:\OpenPost, C:\OpenPost\data, C:\OpenPost\media
+New-Item -ItemType Directory -Force C:\OpenPost, C:\OpenPost\media
 ```
 
 Keep the binary and `.env` in `C:\OpenPost`, and use Windows paths in `.env`:
 
 ```dotenv
-OPENPOST_DATABASE_PATH=C:\OpenPost\data\openpost.db
 OPENPOST_MEDIA_PATH=C:\OpenPost\media
 ```
 
@@ -150,7 +148,7 @@ Use a service wrapper such as NSSM or WinSW, or a Task Scheduler entry that star
 
 - **Application:** `C:\OpenPost\openpost-server-windows-amd64.exe`
 - **Startup directory:** `C:\OpenPost`
-- **Service account:** a dedicated local user with read access to `C:\OpenPost` and write access to `C:\OpenPost\data` and `C:\OpenPost\media`
+- **Service account:** a dedicated local user with read access to `C:\OpenPost` and write access to `C:\OpenPost\media`
 
 If your wrapper does not load `.env`, set the same `OPENPOST_*` values as service environment variables.
 
@@ -159,7 +157,7 @@ If your wrapper does not load `.env`, set the same `OPENPOST_*` values as servic
 
 ## Upgrade and back up
 
-Back up the database, media folder and `.env` together first. The [maintenance guide](/self-hosting/maintenance) has the steps.
+Back up the database (with `pg_dump`), media folder and `.env` together first. The [maintenance guide](/self-hosting/maintenance) has the steps.
 
 <Steps>
   <Step title="Stop the service.">On Linux, run `sudo systemctl stop openpost`.</Step>
@@ -171,7 +169,7 @@ Back up the database, media folder and `.env` together first. The [maintenance g
   </Step>
 </Steps>
 
-A rollback may also need the backup made for the previous version, because database migrations are not always backward compatible.
+A rollback may also need the backup made for the previous version, because database migrations are not always backward compatible. Upgrading from a v7 binary with SQLite? Set `OPENPOST_DATABASE_PATH` to the old file once so it imports into PostgreSQL. See [Upgrade to v8](/self-hosting/upgrade-to-v8).
 
 <WhatsNext>
   <Card

@@ -4,7 +4,7 @@ description: Run OpenPost on NixOS as a Podman service from the maintained modul
 icon: nixos
 ---
 
-The maintained NixOS module runs OpenPost as a Podman container, stores SQLite and media under `/var/lib/openpost/data`, and mounts secrets from sops-nix. It publishes the app on `127.0.0.1:8090`, so you bring your own reverse proxy. The image supports `linux/amd64` and `linux/arm64`, and Podman selects the native one.
+The maintained NixOS module runs OpenPost as a Podman container, stores its bundled PostgreSQL and media under `/var/lib/openpost/data`, and mounts secrets from sops-nix. It publishes the app on `127.0.0.1:8090`, so you bring your own reverse proxy. The image supports `linux/amd64` and `linux/arm64`, and Podman selects the native one.
 
 ## What you need
 
@@ -72,7 +72,7 @@ Replace `RELEASE_TAG` with the version you intend to run. `extraEnvironment`, `e
 
 ## Upgrade and back up
 
-Back up `/var/lib/openpost/data` with the encrypted sops source and record the image tag. Keep backups private and off the host. To upgrade, change the image tag and run your normal switch. A rollback may also need the data backup made for the previous version. The [maintenance guide](/self-hosting/maintenance) has the details.
+Stop the container, back up `/var/lib/openpost/data` with the encrypted sops source and record the image tag. The bundled PostgreSQL is only consistent on disk when it is not running. Keep backups private and off the host. To upgrade, change the image tag and run your normal switch. A rollback may also need the data backup made for the previous version. The [maintenance guide](/self-hosting/maintenance) has the details.
 
 <WhatsNext>
   <Card

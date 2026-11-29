@@ -31,17 +31,15 @@ Under **Environment variables**, add these. Use **Load variables from .env file*
 
 ```dotenv
 OPENPOST_APP_URL=http://localhost:8080
-OPENPOST_PUBLIC_URL=http://localhost:8080
-OPENPOST_MEDIA_URL=http://localhost:8080/media
 OPENPOST_JWT_SECRET=YOUR_GENERATED_JWT_SECRET
 OPENPOST_ENCRYPTION_KEY=YOUR_GENERATED_ENCRYPTION_KEY
 ```
 
-Use the address you open OpenPost at. For a public instance, use your HTTPS origin in all three URLs. See [public addresses](/self-hosting/configuration#public-addresses).
+Use the address you open OpenPost at. For a public instance, use your HTTPS origin. See [public addresses](/self-hosting/configuration#public-addresses).
 
   </Step>
   <Step title="Deploy the stack.">
-    Select **Deploy the stack**. The stack stores SQLite and media in the `openpost_data` volume.
+    Select **Deploy the stack**. The stack stores its bundled PostgreSQL and media in the `openpost_data` volume.
   </Step>
 </Steps>
 

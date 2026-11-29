@@ -18,7 +18,7 @@ services:
     image: ghcr.io/getopenpost/openpost:latest
     container_name: openpost
     restart: unless-stopped
-    stop_grace_period: 15s
+    stop_grace_period: 30s
     env_file:
       - .env
     ports:
@@ -27,24 +27,7 @@ services:
       - openpost_data:/data
     environment:
       - OPENPOST_PORT=8080
-      - OPENPOST_DATABASE_PATH=/data/db/openpost.db
       - OPENPOST_MEDIA_PATH=/data/media
-      - OPENPOST_MEDIA_URL=https://openpost.example.com/media
-    # Keep container health on liveness. Gate traffic and rollouts on /api/v1/ready.
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "wget",
-          "--no-verbose",
-          "--tries=1",
-          "--spider",
-          "http://localhost:8080/api/v1/health",
-        ]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
 
 volumes:
   openpost_data:
@@ -129,11 +112,11 @@ Expected response:
 { "status": "ready", "database": "ok" }
 ```
 
-The container health check uses `/api/v1/health`; this explicit readiness check also proves that the database is available. See [Health Checks](../operations/health-checks.md).
+The image's built-in health check uses `/api/v1/health`; this explicit readiness check also proves that the database is available. See [Health Checks](../operations/health-checks.md).
 
 ## Where data is stored
 
-- Database: `/data/db/openpost.db`
+- Database: the bundled PostgreSQL in `/data/postgres`, unless `OPENPOST_DATABASE_URL` points elsewhere
 - Media: `/data/media`
 
 Do not store either on ephemeral container storage.
@@ -149,8 +132,8 @@ docker compose logs -f openpost
 ## Production warnings
 
 - Put OpenPost behind HTTPS before enabling OAuth in production.
-- Set `OPENPOST_APP_URL`, `OPENPOST_PUBLIC_URL`, and `OPENPOST_MEDIA_URL` to public URLs.
-- Back up both the SQLite database and media directory.
+- Set `OPENPOST_APP_URL` to the public URL. OpenPost derives the public and media URLs from it.
+- Back up the database and media directory together. Stop the container before copying `/data/postgres`, or use the instance backup.
 
 ## Next steps
 

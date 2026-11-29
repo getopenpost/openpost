@@ -7,9 +7,9 @@ This page is for NixOS operators. The module requires an existing reverse proxy 
 ## What this example shows
 
 - Running OpenPost as an OCI container
-- Persisting SQLite and media storage under `/var/lib/openpost`
+- Persisting the bundled PostgreSQL and media storage under `/var/lib/openpost`
 - Supplying secrets through `sops`
-- Wiring public callback and media URLs to the deployed domain
+- Setting the public application URL to the deployed domain
 - Exposing the service through your existing reverse proxy layer
 
 ## Current module

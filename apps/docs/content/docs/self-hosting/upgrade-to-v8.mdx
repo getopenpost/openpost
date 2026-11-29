@@ -1,0 +1,120 @@
+---
+title: Upgrade to v8
+description: Move a v7 instance to OpenPost v8, which runs on PostgreSQL, and keep your SQLite data, secrets and a way back.
+icon: CircleArrowUp
+---
+
+OpenPost v8 stores its data in PostgreSQL 17 only. The official image includes a PostgreSQL, so a one-container install keeps working with the same `/data` mount, and your v7 SQLite data imports the first time v8 starts.
+
+## What you need
+
+<BeforeYouStart>
+
+- A v7 instance on v7.43.2 or later. A SQLite file from before v7.40 must start v7.43.2 once first.
+- The `.env` values you run today, especially `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY`
+- A [backup](/self-hosting/maintenance) of `/data`, taken with the container stopped
+- Free disk space for a second copy of the database
+
+</BeforeYouStart>
+
+PostgreSQL installs follow the same rule: run v7.43.2 once so the database reaches migration 184. v8 then adopts the schema without changes. An older database makes v8 explain this and exit without changing anything.
+
+## Upgrade
+
+<Steps>
+  <Step title="Stop OpenPost and back up.">
+    Run `docker compose stop openpost`, then copy `data` and `.env` somewhere safe. Note the image
+    tag you run today.
+  </Step>
+  <Step title="Keep your secrets.">
+    Keep the same `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY`. Changed values make saved
+    provider credentials unreadable or sign everyone out. v7 installs already pass them, so do not
+    remove them.
+  </Step>
+  <Step title="Simplify your Compose file.">
+    Remove `user: 0:0` and the `OPENPOST_DATABASE_DRIVER` and `OPENPOST_DATABASE_PATH` lines. Keep
+    the `/data` mount. `OPENPOST_PUBLIC_URL` and `OPENPOST_MEDIA_URL` can go when they match
+    `OPENPOST_APP_URL`.
+  </Step>
+  <Step title="Start v8.">
+    Set the image to a v8 release tag from [GitHub
+    Releases](https://github.com/getopenpost/openpost/releases), then run `docker compose pull
+    openpost` and `docker compose up -d openpost`.
+  </Step>
+  <Step title="Verify the import.">
+    Follow the logs with `docker compose logs -f openpost`, then check [readiness and your
+    data](#verify-the-import).
+  </Step>
+</Steps>
+
+## What the import does
+
+On first start, when the PostgreSQL database is empty and a SQLite file exists, OpenPost:
+
+1. Copies a backup of the SQLite file.
+2. Creates the schema and copies every table in one transaction.
+3. Verifies the row count of every table against the SQLite file.
+4. Renames the SQLite file to `openpost.db.migrated-to-postgres` only after it succeeds.
+
+If anything fails, OpenPost rolls back and leaves the SQLite file untouched. The source defaults to `/data/db/openpost.db`. Set `OPENPOST_DATABASE_PATH` only when your v7 file lives elsewhere.
+
+## Verify the import
+
+- `curl -fsS http://localhost:8080/api/v1/ready` returns `"status":"ready"` and `"database":"ok"`.
+- `/data/db/openpost.db.migrated-to-postgres` exists and the original `openpost.db` is gone.
+- You can sign in, a scheduled post is still scheduled, and a post with media shows its files.
+- Connected accounts show no reconnect prompt, which confirms the encryption key is unchanged.
+
+## Roll back
+
+The renamed file is a complete v7 database, so going back is safe while v8 has not become your only copy of new work.
+
+<Steps>
+  <Step title="Stop OpenPost.">Run `docker compose stop openpost`.</Step>
+  <Step title="Restore the v7 file.">
+    Rename `data/db/openpost.db.migrated-to-postgres` back to `data/db/openpost.db`, or restore your
+    backup of `data`.
+  </Step>
+  <Step title="Pin v7.43.2 and start.">
+    Set the image to `ghcr.io/getopenpost/openpost:v7.43.2` and run `docker compose up -d openpost`.
+    Anything you created in v8 is not in the SQLite file.
+  </Step>
+</Steps>
+
+If the import failed instead, the SQLite file is untouched. Pin v7.43.2 until you know why, and keep the logs.
+
+## The `latest` tag
+
+`latest` moves to v8 when it is released. A copied Compose file with only `/data` mounted keeps working, because the container imports your SQLite data and runs its own PostgreSQL. Pin a version tag if you want to choose when the upgrade happens, and record the tag with your backups.
+
+## Use an external PostgreSQL instead
+
+To import into your own PostgreSQL, create an empty PostgreSQL 17 database as described in [use your own PostgreSQL](/self-hosting#use-your-own-postgresql), set `OPENPOST_DATABASE_URL` and keep the SQLite file mounted at its v7 path. The same automatic import runs. You can also run it by hand, with `--dry-run` to check first:
+
+```sh
+openpost db import-sqlite --from /data/db/openpost.db --to "$OPENPOST_DATABASE_URL" --dry-run
+openpost db import-sqlite --from /data/db/openpost.db --to "$OPENPOST_DATABASE_URL"
+```
+
+A v7 backup ZIP restores into v8 through the same importer, from **Settings → Advanced → Instance**.
+
+<WhatsNext>
+  <Card
+    href="/self-hosting/maintenance"
+    icon="HardDrive"
+    title="Back up and restore"
+    description="Instance backups, pg_dump and restore."
+  />
+  <Card
+    href="/self-hosting/maintenance#troubleshoot"
+    icon="LifeBuoy"
+    title="Troubleshoot an instance"
+    description="Startup, database and sign-in problems."
+  />
+  <Card
+    href="/self-hosting/configuration#storage"
+    icon="Settings"
+    title="Database settings"
+    description="The connection URL and storage variables."
+  />
+</WhatsNext>

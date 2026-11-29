@@ -17,7 +17,7 @@ The founder brings a launch, product update, lesson, or idea. OpenPost keeps the
 
 An authorized agent can inspect workspace context and prepare destination-specific work through MCP without receiving provider credentials. A person reviews the campaign in OpenPost before allowing a state-changing operation. The durable queue keeps scheduled work, published outcomes, failures, and retries visible.
 
-Use the Hosted service or self-host the same AGPL product as one binary or container. SQLite and local media are the defaults, and Redis is not required.
+Use the Hosted service or self-host the same AGPL product as one container with PostgreSQL included, or bring your own PostgreSQL. Local media is the default, and Redis is not required.
 
 ## Suggested hook
 
@@ -39,7 +39,7 @@ If any destination remains unverified, use a claim that does not imply post:
 - Base content and account-specific variants remain editable in the web app.
 - Publishing uses a durable database-backed queue with visible lifecycle and failure state.
 - Hosted service and self-hosted deployments are the same AGPL product.
-- Self-hosting uses one Go binary or container, SQLite and local media by default, and no required Redis service.
+- Self-hosting uses one container with PostgreSQL included (or your own PostgreSQL), local media by default, and no required Redis service.
 - Hosted service publishing starts at $15/month and includes a card-required 14-day trial.
 - A hosted registration creates one workspace before checkout, but connecting accounts, uploading media, scheduling, publishing, and other provider writes need an active or trialing Paddle subscription.
 

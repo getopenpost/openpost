@@ -1,6 +1,6 @@
-# Single Binary
+# Release binary
 
-OpenPost can run as a single Go binary with the frontend embedded into the executable.
+OpenPost can run as a Go release binary with the frontend embedded into the executable. The binary does not bundle a database: set `OPENPOST_DATABASE_URL` to a PostgreSQL 17 server. The container image bundles one instead.
 
 ## 1. Download a release
 
@@ -24,11 +24,9 @@ encryption_key="$(openssl rand -hex 32)"
 
 cat > .env <<EOF
 OPENPOST_PORT=8080
-OPENPOST_DATABASE_PATH=/var/lib/openpost/openpost.db
+OPENPOST_DATABASE_URL=postgres://openpost:YOUR_DB_PASSWORD@localhost:5432/openpost
 OPENPOST_MEDIA_PATH=/var/lib/openpost/media
 OPENPOST_APP_URL=https://social.example.com
-OPENPOST_PUBLIC_URL=https://social.example.com
-OPENPOST_MEDIA_URL=https://social.example.com/media
 
 OPENPOST_JWT_SECRET=${jwt_secret}
 OPENPOST_ENCRYPTION_KEY=${encryption_key}
@@ -58,23 +56,21 @@ sudo chown -R $(whoami) /var/lib/openpost
 
 Recommended production locations:
 
-- Database: `/var/lib/openpost/openpost.db`
+- Database: an external PostgreSQL 17 database (the binary does not bundle one)
 - Media: `/var/lib/openpost/media`
 
 On Windows, keep the binary, `.env`, database, and media under stable service-owned paths. For example:
 
 ```powershell
-New-Item -ItemType Directory -Force C:\OpenPost, C:\OpenPost\data, C:\OpenPost\media
+New-Item -ItemType Directory -Force C:\OpenPost, C:\OpenPost\media
 ```
 
 Use Windows paths in `.env`:
 
 ```dotenv
-OPENPOST_DATABASE_PATH=C:\OpenPost\data\openpost.db
+OPENPOST_DATABASE_URL=postgres://openpost:YOUR_DB_PASSWORD@localhost:5432/openpost
 OPENPOST_MEDIA_PATH=C:\OpenPost\media
 OPENPOST_APP_URL=https://social.example.com
-OPENPOST_PUBLIC_URL=https://social.example.com
-OPENPOST_MEDIA_URL=https://social.example.com/media
 ```
 
 ## 4. Install or rename it on Linux/macOS
@@ -105,7 +101,7 @@ By default, OpenPost listens on `http://localhost:8080`.
 
 With no argument, the binary runs the `all` role. `./openpost all` is the
 explicit equivalent: it applies pending migrations, serves HTTP, and processes
-durable jobs. This keeps the single-binary self-host workflow intact.
+durable jobs.
 
 For a hosted or independently scaled formation, run these commands from the
 same release and configuration:
@@ -119,7 +115,7 @@ same release and configuration:
 Run `migrate` once before starting the new `web` and `worker` processes. Those
 long-lived roles only verify the schema and fail with an operator-facing error
 if a migration is missing. Concurrent migration commands serialize across the
-shared PostgreSQL database or SQLite volume.
+shared PostgreSQL database.
 
 OpenPost loads `.env` from the process working directory. When running it as a Windows service, either set the service working directory to the folder containing `.env` or configure the environment variables directly in the service wrapper.
 
@@ -152,7 +148,7 @@ Example install layout:
 
 - Binary: `/opt/openpost/openpost`
 - Environment file: `/opt/openpost/.env`
-- Database: `/var/lib/openpost/openpost.db`
+- Database: external PostgreSQL 17
 - Media: `/var/lib/openpost/media`
 
 After creating the unit:
@@ -190,5 +186,5 @@ Do not upgrade without a restorable backup. See [Backups](../operations/backups.
 
 ## Notes
 
-- Put the service behind HTTPS before enabling production OAuth callbacks. Set `OPENPOST_APP_URL` and `OPENPOST_PUBLIC_URL` to the same public browser origin unless you intentionally operate a split-origin deployment.
+- Put the service behind HTTPS before enabling production OAuth callbacks. Set `OPENPOST_APP_URL` to the public browser origin.
 - Protect the `.env` file because `OPENPOST_ENCRYPTION_KEY` is required to decrypt stored provider tokens.

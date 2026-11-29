@@ -11,7 +11,7 @@ Use the linked references for complete environment-variable and provider-applica
 OpenPost settings fall into these groups:
 
 - Server: port, public frontend URL, extra CORS origins
-- Database: SQLite path by default, or Postgres URL for cloud deployments
+- Database: bundled PostgreSQL in the container image, or `OPENPOST_DATABASE_URL` for an external PostgreSQL 17
 - Secrets: JWT signing and token encryption
 - Media: local filesystem path by default, or S3-compatible storage for cloud deployments
 - Social networks: [provider application](provider-applications.md) ownership, client keys, callback addresses, and server-specific settings

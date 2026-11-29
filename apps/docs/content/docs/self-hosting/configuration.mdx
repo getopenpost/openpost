@@ -45,15 +45,15 @@ The full list, with every variable, default and description, is in the [settings
 
 ## Public addresses
 
-| Variable                         | Default                 | What to enter                                                                                                                                                                   |
-| -------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENPOST_APP_URL`               | `http://localhost:8080` | The public origin people open, such as `https://post.example.com`. Social-provider callbacks and CORS derive from it. The server warns at start-up if it is unset.              |
-| `OPENPOST_PUBLIC_URL`            | The app URL             | The origin used for single sign-on callbacks, passkeys, MCP sign-in discovery and Telegram's webhook. Usually the same as the app URL.                                          |
-| `OPENPOST_MEDIA_URL`             | `/media`                | A public URL for media. A relative value resolves against the public origin. Set an absolute URL only for a separate media origin.                                              |
-| `OPENPOST_EXTRA_CORS_ORIGINS`    | Empty                   | Other origins that need browser API access, comma separated. Same-origin use needs none. A wildcard is refused.                                                                 |
-| `OPENPOST_TRUSTED_PROXY_CIDRS`   | Empty                   | Networks of the reverse proxy that connects to OpenPost, such as `127.0.0.1/32,::1/128`. Empty ignores forwarded client IP and scheme headers. An invalid entry stops start-up. |
-| `OPENPOST_ALLOWED_PRIVATE_CIDRS` | Empty                   | Private networks that outbound requests may reach, such as `10.7.7.0/24`. See the warning below.                                                                                |
-| `OPENPOST_PORT`                  | `8080`                  | The port the server listens on.                                                                                                                                                 |
+| Variable                         | Default                    | What to enter                                                                                                                                                                   |
+| -------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_APP_URL`               | `http://localhost:8080`    | The public origin people open, such as `https://post.example.com`. Social-provider callbacks and CORS derive from it. The server warns at start-up if it is unset.              |
+| `OPENPOST_PUBLIC_URL`            | The app URL                | The origin used for single sign-on callbacks, passkeys, MCP sign-in discovery and Telegram's webhook. Leave it unset unless it differs from the app URL.                        |
+| `OPENPOST_MEDIA_URL`             | `/media` under the app URL | A public URL for media. A relative value resolves against the public origin. Set an absolute URL only for a separate media origin.                                              |
+| `OPENPOST_EXTRA_CORS_ORIGINS`    | Empty                      | Other origins that need browser API access, comma separated. Same-origin use needs none. A wildcard is refused.                                                                 |
+| `OPENPOST_TRUSTED_PROXY_CIDRS`   | Empty                      | Networks of the reverse proxy that connects to OpenPost, such as `127.0.0.1/32,::1/128`. Empty ignores forwarded client IP and scheme headers. An invalid entry stops start-up. |
+| `OPENPOST_ALLOWED_PRIVATE_CIDRS` | Empty                      | Private networks that outbound requests may reach, such as `10.7.7.0/24`. See the warning below.                                                                                |
+| `OPENPOST_PORT`                  | `8080`                     | The port the server listens on.                                                                                                                                                 |
 
 Use HTTPS for a public instance, and make sure your proxy forwards the app, `/api/v1/` and `/media/`. Set these URLs before registering provider callbacks. Changing the app URL later means updating callbacks in each provider portal and reconnecting accounts. Follow [reverse proxy setup](/self-hosting/reverse-proxy) before exposing the instance. [Provider integrations](/self-hosting/integrations) lists each provider's callback.
 
@@ -73,7 +73,7 @@ openssl rand -base64 32
 openssl rand -base64 32
 ```
 
-Set `OPENPOST_JWT_SECRET` to the first value and `OPENPOST_ENCRYPTION_KEY` to the second. Both are required, must be at least 32 characters, and may not be a public example placeholder, or the server refuses to start.
+Set `OPENPOST_JWT_SECRET` to the first value and `OPENPOST_ENCRYPTION_KEY` to the second. When you leave them unset, OpenPost generates both on first start and stores them under `/data`. Values you set always win. Set them explicitly when you migrate from v7 and keep the values you already use. They must be at least 32 characters and may not be a public example placeholder.
 
 <Callout type="warning" title="Keep both secrets stable">
   Back up both secrets with your data and keep them the same across restarts and restores. Losing
@@ -93,26 +93,25 @@ Set `OPENPOST_JWT_SECRET` to the first value and `OPENPOST_ENCRYPTION_KEY` to th
 
 A key file that is unreadable or empty stops start-up instead of falling back to another key. To rotate the encryption key, follow the [key rotation procedure](https://github.com/getopenpost/openpost/blob/main/docs/operations/encryption-key-rotation.md). It ends with the `openpost rotate-encryption-key` command, run with all web and worker processes stopped. Take a tested backup first.
 
-Registration stays open until you close it. `OPENPOST_DISABLE_REGISTRATIONS=true` blocks new accounts after the first one, so the first administrator can always sign up.
+Public registration closes after the first account on a self-hosted instance, so the first administrator can always sign up. Set `OPENPOST_DISABLE_REGISTRATIONS=false` to keep it open, or `true` to close it before the first account exists. Invitations keep working.
 
 ## Storage
 
-The [Compose setup](/self-hosting) stores SQLite at `/data/db/openpost.db` and media at `/data/media` under its `./data` bind mount. The repository's `docker-compose.yml` and platform recipes use an `openpost_data` named volume for the same paths. Back up the storage your deployment actually uses. Do not persist only the database, because published media and draft attachments live in the media directory. Back up the database, media, Compose file and secrets as one [restore set](/self-hosting/maintenance).
+The [Compose setup](/self-hosting) stores the bundled PostgreSQL in `/data/postgres` and media in `/data/media` under its `./data` bind mount. The repository's `docker-compose.yml` and platform recipes use an `openpost_data` named volume for the same paths. Back up the storage your deployment actually uses. Do not persist only the database, because published media and draft attachments live in the media directory. Back up the database, media, Compose file and secrets as one [restore set](/self-hosting/maintenance). A release binary has no bundled database and needs `OPENPOST_DATABASE_URL`. Use `postgres://user:password@host:5432/database` and percent-encode special characters in the password; add `?sslmode=require` for TLS. The database needs the `citext`, `pg_trgm` and `unaccent` extensions, which its owner can create.
 
-| Variable                        | Default                                  | Effect                                                                                                                     |
-| ------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `OPENPOST_DATABASE_DRIVER`      | `sqlite`                                 | `sqlite` or `postgres`.                                                                                                    |
-| `OPENPOST_DATABASE_PATH`        | `file:openpost.db?cache=shared&mode=rwc` | The SQLite file or DSN. Also the fallback for Postgres when no URL is set. Compose overrides it to `/data/db/openpost.db`. |
-| `OPENPOST_DATABASE_URL`         | Empty                                    | The PostgreSQL connection string, used when the driver is `postgres`.                                                      |
-| `OPENPOST_STORAGE_DRIVER`       | `local`                                  | `local` or `s3`.                                                                                                           |
-| `OPENPOST_MEDIA_PATH`           | `./media`                                | The directory for local media. Compose overrides it to `/data/media`.                                                      |
-| `OPENPOST_S3_BUCKET`            | Empty                                    | Required with `s3`.                                                                                                        |
-| `OPENPOST_S3_REGION`            | Empty                                    | Required with `s3`. Cloudflare R2 commonly uses `auto`.                                                                    |
-| `OPENPOST_S3_ACCESS_KEY_ID`     | Empty                                    | Required with `s3`.                                                                                                        |
-| `OPENPOST_S3_SECRET_ACCESS_KEY` | Empty                                    | Required with `s3`.                                                                                                        |
-| `OPENPOST_S3_ENDPOINT`          | Empty                                    | The API endpoint for R2 or another S3-compatible store. Leave empty for AWS.                                               |
-| `OPENPOST_S3_PUBLIC_BASE_URL`   | Empty                                    | The public base URL providers use to fetch media.                                                                          |
-| `OPENPOST_S3_FORCE_PATH_STYLE`  | `false`                                  | Set `true` only if your object store needs path-style addressing.                                                          |
+| Variable                        | Default                | Effect                                                                                                                            |
+| ------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_DATABASE_URL`         | Empty                  | The PostgreSQL 17 connection string. When empty, the official image runs a bundled PostgreSQL with its files in `/data/postgres`. |
+| `OPENPOST_DATABASE_PATH`        | `/data/db/openpost.db` | Only the location of a v7 SQLite file to import on first start. See [Upgrade to v8](/self-hosting/upgrade-to-v8).                 |
+| `OPENPOST_STORAGE_DRIVER`       | `local`                | `local` or `s3`.                                                                                                                  |
+| `OPENPOST_MEDIA_PATH`           | `./media`              | The directory for local media. The image sets it to `/data/media`.                                                                |
+| `OPENPOST_S3_BUCKET`            | Empty                  | Required with `s3`.                                                                                                               |
+| `OPENPOST_S3_REGION`            | Empty                  | Required with `s3`. Cloudflare R2 commonly uses `auto`.                                                                           |
+| `OPENPOST_S3_ACCESS_KEY_ID`     | Empty                  | Required with `s3`.                                                                                                               |
+| `OPENPOST_S3_SECRET_ACCESS_KEY` | Empty                  | Required with `s3`.                                                                                                               |
+| `OPENPOST_S3_ENDPOINT`          | Empty                  | The API endpoint for R2 or another S3-compatible store. Leave empty for AWS.                                                      |
+| `OPENPOST_S3_PUBLIC_BASE_URL`   | Empty                  | The public base URL providers use to fetch media.                                                                                 |
+| `OPENPOST_S3_FORCE_PATH_STYLE`  | `false`                | Set `true` only if your object store needs path-style addressing.                                                                 |
 
 Migrate existing data before changing storage backends, because changing a setting does not move files or database records. `openpost check-config` validates your environment and prints the edition and drivers it found.
 

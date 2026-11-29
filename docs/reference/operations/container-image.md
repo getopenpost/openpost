@@ -9,7 +9,7 @@ The [Dockerfile](https://github.com/getopenpost/openpost/blob/main/deploy/docker
 Before publishing an image, CI runs these checks on native AMD64 and ARM64 Linux runners:
 
 - starts OpenPost with a fresh persistent database and checks health and readiness before and after a restart;
-- exercises SQLite, FFmpeg, and FFprobe inside the image;
+- exercises the bundled PostgreSQL, FFmpeg, and FFprobe inside the image;
 - checks the OCI version and revision labels against the running server;
 - generates an SPDX software bill of materials and a full vulnerability report for each architecture;
 - blocks fixable high and critical vulnerabilities.

@@ -21,14 +21,12 @@
 	import { targetsLocked } from '$lib/video-editor/inspector/inspector-gestures';
 	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
 	import {
+		compositionControlKey,
+		compositionControlUnavailableReason,
 		getCompositionControlCandidates,
 		type CompositionControlCandidate
 	} from '$lib/video-editor/sequences/composition-controls';
-	import {
-		addCompositionControl,
-		removeCompositionControl
-	} from '$lib/video-editor/sequences/composition-control-actions';
-	import { defaultTemplateFieldName, templateFieldPropertyLabel } from './template-field-labels';
+	import { defaultTemplateFieldName, templateFieldCandidateLabel } from './template-field-labels';
 
 	let {
 		items,
@@ -87,25 +85,31 @@
 	const templateCandidates = $derived(
 		nestedSequence && !multiple ? getCompositionControlCandidates([primary]) : []
 	);
+	/** Shown instead of the submenu when this layer has nothing to publish. */
+	const templateUnavailable = $derived.by(() => {
+		if (!nestedSequence || multiple || templateCandidates.length > 0) return null;
+		return compositionControlUnavailableReason(primary) === 'gradient'
+			? m.video_editor_template_field_reason_gradient()
+			: m.video_editor_template_field_reason_layer();
+	});
 	const exposedFields = $derived(
-		new Map(
-			(nestedSequence?.compositionControls?.controls ?? [])
-				.filter((control) => control.targetItemId === primary.id)
-				.map((control) => [control.property, control.id])
-		)
+		new Set((nestedSequence?.compositionControls?.controls ?? []).map(compositionControlKey))
 	);
 
 	function toggleTemplateField(candidate: CompositionControlCandidate, expose: boolean): void {
-		if (!nestedSequence) return;
-		const existing = exposedFields.get(candidate.property);
-		const changed = expose
-			? !existing &&
-				addCompositionControl(nestedSequence.id, {
-					...candidate,
-					name: defaultTemplateFieldName(candidate)
-				}) !== null
-			: existing !== undefined && removeCompositionControl(nestedSequence.id, existing);
-		if (changed) onedit();
+		const args = {
+			itemId: candidate.targetItemId,
+			property: candidate.property,
+			...(candidate.spanIndex !== undefined && { spanIndex: candidate.spanIndex })
+		};
+		void editorCommands
+			.invoke(
+				expose ? 'template.addField' : 'template.removeField',
+				expose ? { ...args, name: defaultTemplateFieldName(candidate) } : args
+			)
+			.then((result) => {
+				if (result.ok) onedit();
+			});
 	}
 
 	/** Header actions run through the command registry (undo, notices and autosave). */
@@ -251,16 +255,25 @@
 						{m.video_editor_template_field_menu()}
 					</DropdownMenu.SubTrigger>
 					<DropdownMenu.SubContent class="video-editor-theme w-48">
-						{#each templateCandidates as candidate (candidate.property)}
+						{#each templateCandidates as candidate (compositionControlKey(candidate))}
 							<DropdownMenu.CheckboxItem
-								checked={exposedFields.has(candidate.property)}
+								checked={exposedFields.has(compositionControlKey(candidate))}
 								onCheckedChange={(checked) => toggleTemplateField(candidate, checked)}
 							>
-								{templateFieldPropertyLabel(candidate.property)}
+								{templateFieldCandidateLabel(candidate)}
 							</DropdownMenu.CheckboxItem>
 						{/each}
 					</DropdownMenu.SubContent>
 				</DropdownMenu.Sub>
+			{:else if templateUnavailable}
+				<DropdownMenu.Item disabled title={templateUnavailable}>
+					<span class="flex min-w-0 flex-col">
+						<span>{m.video_editor_template_field_menu()}</span>
+						<span class="text-xs whitespace-normal text-[var(--video-editor-muted)]"
+							>{templateUnavailable}</span
+						>
+					</span>
+				</DropdownMenu.Item>
 			{/if}
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item

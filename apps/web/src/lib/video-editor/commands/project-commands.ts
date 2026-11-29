@@ -14,6 +14,14 @@ import {
 } from '../project/project-presets';
 import type { CompositionControlOverrides, TimelineItem } from '../project/types';
 import { nestSequence } from '../sequences/sequence-actions';
+import {
+	addCompositionControl,
+	removeCompositionControl
+} from '../sequences/composition-control-actions';
+import {
+	compositionControlKey,
+	getCompositionControlCandidates
+} from '../sequences/composition-controls';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { executeAtomic } from '../timeline/commands/command-store.svelte';
 import {
@@ -234,11 +242,69 @@ const setTemplateFieldsCommand = defineEditorCommand({
 	}
 });
 
+const fieldTarget = {
+	/** A text or shape layer inside the open nested sequence. */
+	itemId: z.string().min(1),
+	property: z.enum(['text.text', 'text.color', 'shape.fillColor', 'shape.strokeColor']),
+	/** The line of a multi-line text template, from 0. Omit for plain text and shapes. */
+	spanIndex: z.number().int().min(0).max(31).optional()
+};
+
+/** Template fields belong to the open nested sequence; the main timeline has none. */
+function fieldSequenceReason(itemId: string): true | string {
+	if (!sequenceStore.activeSequence) return m.video_editor_template_fields_hint_nested();
+	return timelineStore.itemById.has(itemId) || m.video_editor_command_reason_select_clip();
+}
+
+const addTemplateFieldCommand = defineEditorCommand({
+	id: 'template.addField',
+	label: m.video_editor_template_field_add,
+	scope: 'timeline',
+	description:
+		'Publish a layer property of the open nested sequence as a template field that every placed copy can override. Multi-line text templates publish each line by spanIndex.',
+	args: z.object({ ...fieldTarget, name: z.string().trim().min(1).max(120).optional() }),
+	enabled: (_ctx, args) => fieldSequenceReason(args.itemId),
+	run: (_ctx, args) => {
+		const sequence = sequenceStore.activeSequence!;
+		const key = compositionControlKey({ targetItemId: args.itemId, ...args });
+		const candidate = getCompositionControlCandidates(timelineStore.items).find(
+			(entry) => compositionControlKey(entry) === key
+		);
+		if (!candidate) return commandFailure('no-field', m.video_editor_template_field_unavailable());
+		const id = addCompositionControl(sequence.id, {
+			...candidate,
+			name: args.name ?? candidate.targetLabel
+		});
+		return id ? { ok: true as const, changed: true, controlId: id } : unavailable('exists');
+	}
+});
+
+const removeTemplateFieldCommand = defineEditorCommand({
+	id: 'template.removeField',
+	label: m.video_editor_template_field_unpublish,
+	scope: 'timeline',
+	description: 'Stop publishing a template field of the open nested sequence.',
+	args: z.object(fieldTarget),
+	enabled: (_ctx, args) => fieldSequenceReason(args.itemId),
+	run: (_ctx, args) => {
+		const sequence = sequenceStore.activeSequence!;
+		const key = compositionControlKey({ targetItemId: args.itemId, ...args });
+		const control = sequence.compositionControls?.controls.find(
+			(entry) => compositionControlKey(entry) === key
+		);
+		return control && removeCompositionControl(sequence.id, control.id)
+			? { ok: true as const, changed: true }
+			: unavailable('missing');
+	}
+});
+
 export const projectCommands = [
 	canvasCommand,
 	setRangeCommand,
 	setMarkerCommand,
 	deleteMarkersCommand,
 	placeTemplateCommand,
-	setTemplateFieldsCommand
+	setTemplateFieldsCommand,
+	addTemplateFieldCommand,
+	removeTemplateFieldCommand
 ];

@@ -40,6 +40,10 @@
 		type TextEffectPresetId
 	} from '$lib/video-editor/timeline/actions/text-layout';
 	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+	import { compositionControlKey } from '$lib/video-editor/sequences/composition-controls';
+	import { defaultTemplateFieldName, textLineLabel } from './template-field-labels';
 	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import {
@@ -84,13 +88,47 @@
 		{ value: '700', label: m.video_editor_text_weight_bold() }
 	];
 
-	function spanLabel(index: number, count: number): string {
-		if (count >= 3) {
-			if (index === 0) return m.video_editor_text_span_eyebrow();
-			if (index === 1) return m.video_editor_text_span_title();
-			return m.video_editor_text_span_subtitle();
-		}
-		return index === 0 ? m.video_editor_text_span_title() : m.video_editor_text_span_subtitle();
+	const spanLabel = textLineLabel;
+
+	// Inside a nested sequence, the text being edited (or this line of a template) can become a
+	// template field that every placed copy of the sequence overrides.
+	const nestedSequence = $derived(sequenceStore.activeSequence);
+	const fieldTarget = $derived(
+		nestedSequence && single && !primary.timer
+			? {
+					itemId: primary.id,
+					property: 'text.text' as const,
+					...(span && { spanIndex: activeSpan })
+				}
+			: null
+	);
+	const isTemplateField = $derived(
+		!!fieldTarget &&
+			(nestedSequence?.compositionControls?.controls ?? []).some(
+				(control) =>
+					compositionControlKey(control) ===
+					compositionControlKey({ ...fieldTarget, targetItemId: fieldTarget.itemId })
+			)
+	);
+
+	function setTemplateField(on: boolean): void {
+		if (!fieldTarget) return;
+		const name = defaultTemplateFieldName({
+			targetItemId: primary.id,
+			targetLabel: primary.label,
+			property: 'text.text',
+			kind: 'text',
+			defaultValue: '',
+			...(span && { spanIndex: activeSpan, spanCount: spans.length })
+		});
+		void editorCommands
+			.invoke(
+				on ? 'template.addField' : 'template.removeField',
+				on ? { ...fieldTarget, name } : fieldTarget
+			)
+			.then((result) => {
+				if (result.ok) onedit();
+			});
 	}
 
 	/** Static or animated text fields on every selected text clip, as one edit. */
@@ -316,6 +354,15 @@
 					}}
 				></Textarea>
 			{/key}
+		{/if}
+		{#if fieldTarget}
+			<SwitchRow
+				label={m.video_editor_template_field_menu()}
+				tooltip={m.video_editor_template_field_switch_hint()}
+				checked={isTemplateField}
+				disabled={locked}
+				onchange={setTemplateField}
+			/>
 		{/if}
 		<ControlRow label={m.video_editor_text_font()} disabled={locked} affordances={false}>
 			<div class="min-w-0 flex-1">

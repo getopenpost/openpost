@@ -6751,8 +6751,8 @@
 	"video_editor_motion_parent_failed": "Esta capa no puede usar ese padre transformador.",
 	"video_editor_motion_overrides_hint": "Los cambios solo se aplican a esta instancia. El punto naranja marca un valor distinto del de la secuencia anidada.",
 	"video_editor_template_fields": "Campos de plantilla",
-	"video_editor_template_fields_hint": "Campos que cada instancia de esta secuencia puede cambiar, como un nombre o un color de marca. Añade uno desde el menú ⋯ de una capa de texto o forma.",
-	"video_editor_template_fields_empty": "Aún no hay campos de plantilla. Selecciona una capa de texto o forma y elige ⋯ > Campo de plantilla.",
+	"video_editor_template_fields_hint": "Campos que cada instancia de esta secuencia puede cambiar, como un nombre o un color de marca. Activa Campo de plantilla bajo el texto de una capa o usa su menú ⋯.",
+	"video_editor_template_fields_empty": "Aún no hay campos de plantilla. Selecciona una capa de texto y activa Campo de plantilla, o usa el menú ⋯ de una capa.",
 	"video_editor_template_fields_overridden": "{count} cambiados",
 	"video_editor_template_field_menu": "Campo de plantilla",
 	"video_editor_template_field_text": "Texto",
@@ -10076,5 +10076,13 @@
 	"editor_agent_open_generate": "Abrir Generar",
 	"video_editor_settings_models": "Modelos",
 	"video_editor_manage_models": "Gestionar modelos",
-	"video_editor_transcribe_finishing": "Terminando la transcripción…"
+	"video_editor_transcribe_finishing": "Terminando la transcripción…",
+	"video_editor_template_fields_hint_nested": "Abre una secuencia anidada para publicar campos de plantilla.",
+	"video_editor_template_field_add": "Convertir en campo de plantilla",
+	"video_editor_template_field_unpublish": "Quitar campo de plantilla",
+	"video_editor_template_field_unavailable": "Esta capa no tiene ninguna propiedad que pueda ser un campo de plantilla.",
+	"video_editor_template_field_line_color": "Color de {line}",
+	"video_editor_template_field_reason_gradient": "Los campos de plantilla necesitan un relleno sólido o un trazo.",
+	"video_editor_template_field_reason_layer": "Solo las capas de texto y forma tienen campos de plantilla.",
+	"video_editor_template_field_switch_hint": "Cada copia colocada de esta secuencia puede cambiar este texto."
 }

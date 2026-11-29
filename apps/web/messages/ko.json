@@ -10039,5 +10039,9 @@
 	"ideate_voice_create": "음성 만들기",
 	"prompts_write_from": "이 프롬프트로 쓰기: {prompt}",
 	"compose_voice_chip_label": "글쓰기 음성: {voice}",
-	"compose_voice_manage": "음성 관리"
+	"compose_voice_manage": "음성 관리",
+	"studio_description_brand": "색상, 글꼴, 로고를 한곳에 모아 둡니다.",
+	"studio_recent": "최근 작업",
+	"templates_delete_named": "{name} 삭제",
+	"templates_see_all": "모든 템플릿"
 }

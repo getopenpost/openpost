@@ -5,3 +5,4 @@
 - On phones, notifications appear above the bottom navigation instead of covering it, and dismiss with a swipe instead of a close button.
 - On phones, the Inbox search, read filter and filter button share one row.
 - The Video Editor start page and other pages with an import button no longer scroll sideways on phones and tablets.
+- On phones, Posts list rows show when each post goes out and the accounts it goes to under its text.

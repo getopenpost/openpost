@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediaanalysis"
 	"github.com/openpost/backend/internal/services/medialifecycle"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -23,7 +24,7 @@ func (h *MediaHandler) listMedia(ctx context.Context, input *ListMediaInput) (*L
 		return nil, huma.Error400BadRequest(errWorkspaceIDRequired)
 	}
 
-	if err := h.ensureMediaWorkspaceAccess(ctx, userID, input.WorkspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return nil, err
 	}
 
@@ -351,7 +352,7 @@ func (h *MediaHandler) getMediaStorage(ctx context.Context, input *GetMediaStora
 	if input.WorkspaceID == "" {
 		return nil, huma.Error400BadRequest(errWorkspaceIDRequired)
 	}
-	if err := h.ensureMediaWorkspaceAccess(ctx, middleware.GetUserID(ctx), input.WorkspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 		return nil, err
 	}
 	var storageUsage struct {
@@ -397,7 +398,7 @@ func (h *MediaHandler) getMediaUsage(ctx context.Context, input *GetMediaUsageIn
 		return nil, huma.Error500InternalServerError("failed to fetch media")
 	}
 
-	if err := h.ensureMediaWorkspaceAccess(ctx, userID, media.WorkspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return nil, err
 	}
 
@@ -453,7 +454,7 @@ func (h *MediaHandler) deleteMedia(ctx context.Context, input *DeleteMediaInput)
 		return nil, huma.Error500InternalServerError("failed to fetch media")
 	}
 
-	if err := h.ensureMediaWorkspaceEditAccess(ctx, userID, media.WorkspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
 
@@ -486,7 +487,7 @@ func (h *MediaHandler) restoreMedia(ctx context.Context, input *RestoreMediaInpu
 		}
 		return nil, huma.Error500InternalServerError("failed to fetch media")
 	}
-	if err := h.ensureMediaWorkspaceEditAccess(ctx, middleware.GetUserID(ctx), media.WorkspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
 	restored, err := medialifecycle.NewService(h.db, h.storage).Restore(ctx, media.ID, media.WorkspaceID)
@@ -523,7 +524,7 @@ func (h *MediaHandler) batchDeleteMedia(ctx context.Context, input *BatchDeleteM
 			continue
 		}
 
-		if err := h.ensureMediaWorkspaceEditAccess(ctx, userID, media.WorkspaceID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 			failedIDs = append(failedIDs, mediaID)
 			continue
 		}
@@ -566,7 +567,7 @@ func (h *MediaHandler) updateMediaFavorite(ctx context.Context, input *UpdateMed
 		return nil, huma.Error500InternalServerError("failed to fetch media")
 	}
 
-	if err := h.ensureMediaWorkspaceEditAccess(ctx, userID, media.WorkspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
 
@@ -598,7 +599,7 @@ func (h *MediaHandler) updateMedia(ctx context.Context, input *UpdateMediaInput)
 		return nil, huma.Error500InternalServerError("failed to fetch media")
 	}
 
-	if err := h.ensureMediaWorkspaceEditAccess(ctx, userID, media.WorkspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
 
@@ -636,7 +637,7 @@ func (h *MediaHandler) retryMediaAnalysis(ctx context.Context, input *RetryMedia
 		}
 		return nil, huma.Error500InternalServerError("failed to fetch media")
 	}
-	if err := h.ensureMediaWorkspaceEditAccess(ctx, middleware.GetUserID(ctx), media.WorkspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
 	if !strings.HasPrefix(media.MimeType, "video/") {

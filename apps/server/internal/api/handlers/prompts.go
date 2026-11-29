@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -190,42 +191,20 @@ func (h *PromptHandler) seedBuiltInPrompts(ctx context.Context) error {
 	return nil
 }
 
-func (h *PromptHandler) checkWorkspaceAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
-	}
-	return nil
-}
-
-func (h *PromptHandler) checkWorkspaceEditAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceEditAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden("workspace editor role required")
-	}
-	return nil
-}
-
 func (h *PromptHandler) promptReadScope(
 	ctx context.Context,
 	userID,
 	requestedWorkspaceID string,
 ) (string, bool, error) {
 	if requestedWorkspaceID != "" {
-		if err := h.checkWorkspaceAccess(ctx, requestedWorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, requestedWorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 			return "", false, err
 		}
 		return requestedWorkspaceID, false, nil
 	}
 	scopedWorkspaceID := middleware.GetWorkspaceID(ctx)
 	if scopedWorkspaceID != "" {
-		if err := h.checkWorkspaceAccess(ctx, scopedWorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, scopedWorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 			return "", false, err
 		}
 		return scopedWorkspaceID, false, nil
@@ -346,7 +325,7 @@ func (h *PromptHandler) CreatePrompt(api huma.API) {
 
 		// Verify workspace access if provided
 		if input.Body.WorkspaceID != "" {
-			if err := h.checkWorkspaceEditAccess(ctx, input.Body.WorkspaceID, userID); err != nil {
+			if err := requireWorkspaceLevel(ctx, h.db, input.Body.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 				return nil, err
 			}
 		} else if middleware.GetWorkspaceID(ctx) != "" {
@@ -443,18 +422,14 @@ func (h *PromptHandler) promptForUpdate(ctx context.Context, id, userID string) 
 		}
 		return &prompt, nil
 	}
-	if err := h.checkWorkspaceEditAccess(ctx, prompt.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, prompt.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
 	if prompt.UserID == userID {
 		return &prompt, nil
 	}
-	allowed, err := workspaceAdminAllowed(ctx, h.db, prompt.WorkspaceID, userID)
-	if err != nil {
-		return nil, huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return nil, huma.Error403Forbidden("you do not have permission to update this prompt")
+	if err := requireWorkspaceLevel(ctx, h.db, prompt.WorkspaceID, userID, workspaceaccess.LevelAdminister); err != nil {
+		return nil, err
 	}
 	return &prompt, nil
 }
@@ -501,7 +476,7 @@ func (h *PromptHandler) DeletePrompt(api huma.API) {
 			return nil, huma.Error403Forbidden("you do not have permission to delete this prompt")
 		}
 		if prompt.WorkspaceID != "" {
-			if err := h.checkWorkspaceEditAccess(ctx, prompt.WorkspaceID, userID); err != nil {
+			if err := requireWorkspaceLevel(ctx, h.db, prompt.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 				return nil, err
 			}
 		}

@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/postgeneration"
 	"github.com/openpost/backend/internal/services/ratelimit"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -88,12 +89,8 @@ func (h *PostBuilderHandler) shorten(ctx context.Context, input *ShortenPostInpu
 	}
 	workspaceID := strings.TrimSpace(input.Body.WorkspaceID)
 	userID := middleware.GetUserID(ctx)
-	allowed, err := workspaceEditAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return nil, huma.Error503ServiceUnavailable("failed to verify workspace access")
-	}
-	if !allowed {
-		return nil, huma.Error403Forbidden("workspace access denied")
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
 	}
 	if h.builder == nil {
 		return nil, huma.Error503ServiceUnavailable("AI post building is not configured")
@@ -118,12 +115,8 @@ func (h *PostBuilderHandler) generate(ctx context.Context, input *GeneratePostIn
 		return nil, huma.Error503ServiceUnavailable("post builder is unavailable")
 	}
 	workspaceID := strings.TrimSpace(input.Body.WorkspaceID)
-	allowed, err := workspaceEditAllowed(ctx, h.db, workspaceID, middleware.GetUserID(ctx))
-	if err != nil {
-		return nil, huma.Error503ServiceUnavailable("failed to verify workspace access")
-	}
-	if !allowed {
-		return nil, huma.Error403Forbidden("workspace access denied")
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
+		return nil, err
 	}
 	if h.builder == nil {
 		return nil, huma.Error503ServiceUnavailable("AI post building is not configured")

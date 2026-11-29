@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/editoragent"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -137,12 +138,8 @@ func (h *EditorAgentHandler) register(ctx context.Context, input *editorAgentReg
 	if err != nil {
 		return nil, err
 	}
-	allowed, err := workspaceEditAllowed(ctx, h.db, input.Body.WorkspaceID, userID)
-	if err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, input.Body.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
-	}
-	if !allowed {
-		return nil, huma.Error403Forbidden("Workspace edit access is required")
 	}
 	session, err := h.relay.Register(ctx, input.Body.WorkspaceID, userID, editoragent.RegisterInput{
 		ProjectID: input.Body.ProjectID, EditorKind: input.Body.EditorKind,

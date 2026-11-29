@@ -33,15 +33,46 @@ func mcpStructuredContent(t *testing.T, out map[string]any) map[string]any {
 	require.Nil(t, out["error"], "expected success, got error: %v", out["error"])
 	result, ok := out["result"].(map[string]any)
 	require.True(t, ok)
+	require.NotEqual(t, true, result["isError"], "expected success, got tool error: %v", result["content"])
 	structured, ok := result["structuredContent"].(map[string]any)
 	require.True(t, ok)
 	return structured
 }
 
+// mcpErrorMessage returns the message of a JSON-RPC protocol error or of an
+// isError tool result.
 func mcpErrorMessage(t *testing.T, out map[string]any) string {
 	t.Helper()
-	require.NotNil(t, out["error"], "expected an error, got success: %v", out["result"])
-	return out["error"].(map[string]any)["message"].(string)
+	if rpcErr, ok := out["error"].(map[string]any); ok {
+		return rpcErr["message"].(string)
+	}
+	_, message := mcpToolFailure(t, out)
+	return message
+}
+
+// mcpToolFailure returns the stable code and message of an isError tool
+// result and checks that the human and JSON content blocks agree.
+func mcpToolFailure(t *testing.T, out map[string]any) (string, string) {
+	t.Helper()
+	require.Nil(t, out["error"], "expected a tool error result, got a JSON-RPC error: %v", out["error"])
+	result, ok := out["result"].(map[string]any)
+	require.True(t, ok, "expected a tool result, got: %v", out)
+	require.Equal(t, true, result["isError"], "expected a tool error, got success: %v", result)
+	_, hasStructured := result["structuredContent"]
+	require.False(t, hasStructured, "tool errors must not claim schema-valid structured content")
+	content, ok := result["content"].([]any)
+	require.True(t, ok)
+	require.Len(t, content, 2)
+	var payload struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(content[1].(map[string]any)["text"].(string)), &payload))
+	require.NotEmpty(t, payload.Error.Code)
+	require.Equal(t, payload.Error.Message, content[0].(map[string]any)["text"])
+	return payload.Error.Code, payload.Error.Message
 }
 
 func TestMCPCreatePostIdempotencyReplays(t *testing.T) {

@@ -101,10 +101,10 @@ func (h *InstanceBackupHandler) authorize(c echo.Context) error {
 		if errors.As(err, &statusErr) {
 			return c.JSON(statusErr.GetStatus(), map[string]string{fieldError: statusErr.Error()})
 		}
-		return c.JSON(http.StatusForbidden, map[string]string{fieldError: "instance admin role required"})
+		return writeProblem(c, http.StatusForbidden, "", "instance admin role required")
 	}
 	if reason := h.unsupportedReason(); reason != "" {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "backup is not available for this setup", "code": "unsupported_" + reason})
+		return writeProblem(c, http.StatusConflict, "unsupported_"+reason, "backup is not available for this setup")
 	}
 	return nil
 }
@@ -128,7 +128,7 @@ func (h *InstanceBackupHandler) status(c echo.Context) error {
 		if errors.As(err, &statusErr) {
 			return c.JSON(statusErr.GetStatus(), map[string]string{fieldError: statusErr.Error()})
 		}
-		return c.JSON(http.StatusForbidden, map[string]string{fieldError: "instance admin role required"})
+		return writeProblem(c, http.StatusForbidden, "", "instance admin role required")
 	}
 	response := instanceBackupStatus{RestorePoints: []instanceRestorePoint{}}
 	if reason := h.unsupportedReason(); reason != "" {
@@ -138,7 +138,7 @@ func (h *InstanceBackupHandler) status(c echo.Context) error {
 	response.Supported = true
 	pending, err := instancebackup.ReadPending(h.config.Paths)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to read the staged restore"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to read the staged restore")
 	}
 	if pending != nil {
 		summary := summarizeBackup(pending.Manifest)
@@ -147,7 +147,7 @@ func (h *InstanceBackupHandler) status(c echo.Context) error {
 	}
 	points, err := instancebackup.ListRestorePoints(h.config.Paths)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to list restore points"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to list restore points")
 	}
 	for _, point := range points {
 		response.RestorePoints = append(response.RestorePoints, instanceRestorePoint{Name: point.Name, CreatedAt: point.CreatedAt, Bytes: point.Bytes})
@@ -160,11 +160,11 @@ func (h *InstanceBackupHandler) export(c echo.Context) error {
 		return err
 	}
 	if !h.busy.TryLock() {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "another backup operation is in progress", "code": "busy"})
+		return writeProblem(c, http.StatusConflict, "busy", "another backup operation is in progress")
 	}
 	defer h.busy.Unlock()
 	if h.restarting {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "the server is restarting", "code": "busy"})
+		return writeProblem(c, http.StatusConflict, "busy", "the server is restarting")
 	}
 
 	filename := "openpost-backup-" + h.now().UTC().Format("20060102-150405") + ".zip"
@@ -195,16 +195,16 @@ func (h *InstanceBackupHandler) upload(c echo.Context) error {
 		return err
 	}
 	if !h.busy.TryLock() {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "another backup operation is in progress", "code": "busy"})
+		return writeProblem(c, http.StatusConflict, "busy", "another backup operation is in progress")
 	}
 	defer h.busy.Unlock()
 	if h.restarting {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "the server is restarting", "code": "busy"})
+		return writeProblem(c, http.StatusConflict, "busy", "the server is restarting")
 	}
 
 	current, err := h.current()
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to read the schema version"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to read the schema version")
 	}
 	body := http.MaxBytesReader(c.Response(), c.Request().Body, instanceBackupMaxUploadBytes)
 	manifest, err := instancebackup.Stage(c.Request().Context(), h.config.Paths, current, body, h.now())
@@ -219,16 +219,16 @@ func (h *InstanceBackupHandler) upload(c echo.Context) error {
 func (h *InstanceBackupHandler) stageFailure(c echo.Context, err error) error {
 	switch {
 	case errors.Is(err, instancebackup.ErrInvalidArchive):
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: err.Error(), "code": "invalid_backup"})
+		return writeProblem(c, http.StatusBadRequest, "invalid_backup", err.Error())
 	case errors.Is(err, instancebackup.ErrUnsupportedBackup):
-		return c.JSON(http.StatusUnprocessableEntity, map[string]string{fieldError: err.Error(), "code": "incompatible_backup"})
+		return writeProblem(c, http.StatusUnprocessableEntity, "incompatible_backup", err.Error())
 	case errors.Is(err, instancebackup.ErrBackupTooNew):
-		return c.JSON(http.StatusUnprocessableEntity, map[string]string{fieldError: err.Error(), "code": "backup_too_new"})
+		return writeProblem(c, http.StatusUnprocessableEntity, "backup_too_new", err.Error())
 	case errors.Is(err, instancebackup.ErrKeyMismatch):
-		return c.JSON(http.StatusUnprocessableEntity, map[string]string{fieldError: err.Error(), "code": "key_mismatch"})
+		return writeProblem(c, http.StatusUnprocessableEntity, "key_mismatch", err.Error())
 	}
 	c.Logger().Errorf("instance backup staging failed: %v", err)
-	return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to prepare the backup for restore", "code": "stage_failed"})
+	return writeProblem(c, http.StatusInternalServerError, "stage_failed", "failed to prepare the backup for restore")
 }
 
 func (h *InstanceBackupHandler) confirm(c echo.Context) error {
@@ -239,28 +239,28 @@ func (h *InstanceBackupHandler) confirm(c echo.Context) error {
 		Confirm string `json:"confirm"`
 	}
 	if err := c.Bind(&body); err != nil || body.Confirm != instanceBackupConfirmWord {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "confirmation text does not match", "code": "confirmation_required"})
+		return writeProblem(c, http.StatusBadRequest, "confirmation_required", "confirmation text does not match")
 	}
 	if !h.busy.TryLock() {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "another backup operation is in progress", "code": "busy"})
+		return writeProblem(c, http.StatusConflict, "busy", "another backup operation is in progress")
 	}
 	defer h.busy.Unlock()
 	if h.restarting {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "the server is restarting", "code": "busy"})
+		return writeProblem(c, http.StatusConflict, "busy", "the server is restarting")
 	}
 
 	pending, err := instancebackup.ReadPending(h.config.Paths)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to read the staged restore"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to read the staged restore")
 	}
 	if pending == nil {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "no backup is staged for restore", "code": "nothing_staged"})
+		return writeProblem(c, http.StatusConflict, "nothing_staged", "no backup is staged for restore")
 	}
 	if h.config.Restart == nil {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "this server cannot restart itself", "code": "restart_unavailable"})
+		return writeProblem(c, http.StatusConflict, "restart_unavailable", "this server cannot restart itself")
 	}
 	if err := instancebackup.ConfirmPending(h.config.Paths); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to confirm the staged restore"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to confirm the staged restore")
 	}
 	h.restarting = true
 	restart := h.config.Restart
@@ -273,14 +273,14 @@ func (h *InstanceBackupHandler) cancel(c echo.Context) error {
 		return err
 	}
 	if !h.busy.TryLock() {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "another backup operation is in progress", "code": "busy"})
+		return writeProblem(c, http.StatusConflict, "busy", "another backup operation is in progress")
 	}
 	defer h.busy.Unlock()
 	if h.restarting {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "the server is restarting", "code": "busy"})
+		return writeProblem(c, http.StatusConflict, "busy", "the server is restarting")
 	}
 	if err := instancebackup.CancelPending(h.config.Paths); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to discard the staged restore"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to discard the staged restore")
 	}
 	return c.NoContent(http.StatusNoContent)
 }
@@ -290,18 +290,18 @@ func (h *InstanceBackupHandler) deleteRestorePoint(c echo.Context) error {
 		return err
 	}
 	if !h.busy.TryLock() {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "another backup operation is in progress", "code": "busy"})
+		return writeProblem(c, http.StatusConflict, "busy", "another backup operation is in progress")
 	}
 	defer h.busy.Unlock()
 	if h.restarting {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "the server is restarting", "code": "busy"})
+		return writeProblem(c, http.StatusConflict, "busy", "the server is restarting")
 	}
 	err := instancebackup.DeleteRestorePoint(h.config.Paths, c.Param("name"))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return c.JSON(http.StatusNotFound, map[string]string{fieldError: "restore point not found"})
+		return writeProblem(c, http.StatusNotFound, "", "restore point not found")
 	case err != nil:
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to delete the restore point"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to delete the restore point")
 	}
 	return c.NoContent(http.StatusNoContent)
 }

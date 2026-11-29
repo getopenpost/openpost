@@ -64,38 +64,38 @@ func (h *ProfileHandler) RegisterRoutes(api huma.API) {
 
 func (h *ProfileHandler) uploadAvatar(c echo.Context) error {
 	if h.storage == nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "avatar storage is not configured"})
+		return writeProblem(c, http.StatusInternalServerError, "", "avatar storage is not configured")
 	}
 	userID := c.Get(string(middleware.UserIDKey)).(string)
 	fileHeader, err := c.FormFile("file")
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "file is required"})
+		return writeProblem(c, http.StatusBadRequest, "", "file is required")
 	}
 	if fileHeader.Size > maxAvatarBytes {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "avatar must be 4MB or smaller"})
+		return writeProblem(c, http.StatusBadRequest, "", "avatar must be 4MB or smaller")
 	}
 	file, err := fileHeader.Open()
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "failed to open avatar file"})
+		return writeProblem(c, http.StatusBadRequest, "", "failed to open avatar file")
 	}
 	defer file.Close()
 
 	content, err := io.ReadAll(io.LimitReader(file, maxAvatarBytes+1))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "failed to read avatar file"})
+		return writeProblem(c, http.StatusBadRequest, "", "failed to read avatar file")
 	}
 	if len(content) == 0 || len(content) > maxAvatarBytes {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "avatar must be 4MB or smaller"})
+		return writeProblem(c, http.StatusBadRequest, "", "avatar must be 4MB or smaller")
 	}
 	contentType := http.DetectContentType(content)
 	ext := avatarExtension(contentType)
 	if ext == "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "avatar must be a PNG, JPEG, GIF, or WebP image"})
+		return writeProblem(c, http.StatusBadRequest, "", "avatar must be a PNG, JPEG, GIF, or WebP image")
 	}
 
 	var user models.User
 	if err := h.db.NewSelect().Model(&user).Where("id = ?", userID).Scan(c.Request().Context()); err != nil {
-		return c.JSON(http.StatusNotFound, map[string]string{fieldError: "user not found"})
+		return writeProblem(c, http.StatusNotFound, "", "user not found")
 	}
 
 	objectKey := "avatar_" + userID + "_" + uuid.New().String() + ext
@@ -103,7 +103,7 @@ func (h *ProfileHandler) uploadAvatar(c echo.Context) error {
 	if _, err := mediastore.SaveWithContentType(ctx, h.storage, objectKey, bytes.NewReader(content), contentType); err != nil {
 		_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
 		log.Printf("failed to save profile avatar for user %s: %v", userID, err)
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to save avatar"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to save avatar")
 	}
 	avatarURL := "/avatars/" + objectKey
 	if _, err := h.db.NewUpdate().
@@ -113,7 +113,7 @@ func (h *ProfileHandler) uploadAvatar(c echo.Context) error {
 		Where("id = ?", userID).
 		Exec(c.Request().Context()); err != nil {
 		_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to update profile avatar"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to update profile avatar")
 	}
 	if strings.TrimSpace(user.AvatarObjectKey) != "" && user.AvatarObjectKey != objectKey {
 		_ = mediastore.DeleteForCleanup(ctx, h.storage, filepath.Base(user.AvatarObjectKey))

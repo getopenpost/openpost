@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 type mcpToolCallParams struct {
@@ -34,9 +35,9 @@ func (h *MCPHandler) callTool(ctx context.Context, principal *middleware.Princip
 	auditToolName, auditArgs := mcpToolAuditTarget(canonicalName, params.Arguments)
 	start := time.Now()
 	if mcpScopeIsReadOnly(principal.Scope) && mcpToolCallChangesState(canonicalName) {
-		rpcErr := &mcpError{Code: -32602, Message: "this token has mcp:read scope and cannot run state-changing operations; authorize mcp:full access to make changes"}
-		h.recordToolCall(ctx, principal, auditToolName, workspaceIDFromMCPArguments(auditArgs), time.Since(start), rpcErr)
-		return nil, rpcErr
+		toolErr := &mcpError{Code: mcpCodeInvalidParams, Kind: mcpToolErrorInsufficientScope, Message: "this token has mcp:read scope and cannot run state-changing operations; authorize mcp:full access to make changes"}
+		h.recordToolCall(ctx, principal, auditToolName, workspaceIDFromMCPArguments(auditArgs), time.Since(start), toolErr)
+		return mcpToolErrorResult(toolErr), nil
 	}
 	if rpcErr := validateMCPToolArguments(canonicalName, params.Arguments); rpcErr != nil {
 		h.recordToolCall(ctx, principal, auditToolName, workspaceIDFromMCPArguments(auditArgs), time.Since(start), rpcErr)
@@ -47,12 +48,15 @@ func (h *MCPHandler) callTool(ctx context.Context, principal *middleware.Princip
 		SessionID: principal.SessionID, TokenID: principal.TokenID,
 		ClientID: principal.ClientID, ClientName: principal.ClientName,
 	})
-	result, auditToolName, auditArgs, rpcErr := h.executeMCPTool(ctx, principal.UserID, principal.Scope, canonicalName, params.Arguments)
+	result, auditToolName, auditArgs, toolErr := h.executeMCPTool(ctx, principal.UserID, principal.Scope, canonicalName, params.Arguments)
+	if toolErr != nil {
+		// The tool ran and failed; tell the model through the result.
+		h.recordToolCall(ctx, principal, auditToolName, workspaceIDFromMCPArguments(auditArgs), time.Since(start), toolErr)
+		return mcpToolErrorResult(toolErr), nil
+	}
+	rpcErr = validateMCPResult(canonicalName, auditToolName, result)
 	if rpcErr == nil {
-		rpcErr = validateMCPResult(canonicalName, auditToolName, result)
-		if rpcErr == nil {
-			result, rpcErr = mcpStructuredJSONText(result)
-		}
+		result, rpcErr = mcpStructuredJSONText(result)
 	}
 	h.recordToolCall(ctx, principal, auditToolName, workspaceIDFromMCPArguments(auditArgs), time.Since(start), rpcErr)
 	return result, rpcErr
@@ -540,37 +544,25 @@ func workspaceIDFromMCPArguments(args map[string]any) string {
 	return ""
 }
 
-func (h *MCPHandler) ensureWorkspaceAccess(ctx context.Context, userID, workspaceID string) *mcpError {
+// ensureWorkspaceLevel applies the token's workspace scope, then the shared
+// REST workspace access check, keeping its stable codes and messages.
+func (h *MCPHandler) ensureWorkspaceLevel(ctx context.Context, userID, workspaceID string, level workspaceaccess.Level) *mcpError {
 	workspaceID = strings.TrimSpace(workspaceID)
-	if strings.TrimSpace(workspaceID) == "" {
-		return &mcpError{Code: -32602, Message: "workspace_id is required"}
+	if scopedWorkspaceID := mcpWorkspaceScopeFromContext(ctx); workspaceID != "" && scopedWorkspaceID != "" && scopedWorkspaceID != workspaceID {
+		return &mcpError{Code: mcpCodeInvalidParams, Kind: problemWorkspaceOutsideScope, Message: "workspace outside token scope"}
 	}
-	if scopedWorkspaceID := mcpWorkspaceScopeFromContext(ctx); scopedWorkspaceID != "" && scopedWorkspaceID != workspaceID {
-		return &mcpError{Code: -32602, Message: "workspace outside token scope"}
-	}
-	allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return &mcpError{Code: -32603, Message: "failed to check workspace access"}
-	}
-	if !allowed {
-		return &mcpError{Code: -32602, Message: "workspace not accessible"}
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, level); err != nil {
+		return mcpErrorFromProblem(err)
 	}
 	return nil
 }
 
+func (h *MCPHandler) ensureWorkspaceAccess(ctx context.Context, userID, workspaceID string) *mcpError {
+	return h.ensureWorkspaceLevel(ctx, userID, workspaceID, workspaceaccess.LevelRead)
+}
+
 func (h *MCPHandler) ensureWorkspaceEditAccess(ctx context.Context, userID, workspaceID string) *mcpError {
-	workspaceID = strings.TrimSpace(workspaceID)
-	if rpcErr := h.ensureWorkspaceAccess(ctx, userID, workspaceID); rpcErr != nil {
-		return rpcErr
-	}
-	allowed, err := workspaceEditAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return &mcpError{Code: -32603, Message: "failed to check workspace access"}
-	}
-	if !allowed {
-		return &mcpError{Code: -32602, Message: "workspace editor role required"}
-	}
-	return nil
+	return h.ensureWorkspaceLevel(ctx, userID, workspaceID, workspaceaccess.LevelEdit)
 }
 
 func newUUID() string {

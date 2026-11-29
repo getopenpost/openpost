@@ -19,47 +19,11 @@ import (
 	"github.com/openpost/backend/internal/services/accountfeatures"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/services/youtubeprofile"
 	"github.com/openpost/backend/internal/textutil"
 	"github.com/uptrace/bun"
 )
-
-func (h *OAuthHandler) checkWorkspaceAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError("failed to check workspace access")
-	}
-	if !allowed {
-		return huma.Error403Forbidden("workspace not accessible")
-	}
-	return nil
-}
-
-func (h *OAuthHandler) checkWorkspaceEditAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceEditAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError("failed to check workspace access")
-	}
-	if !allowed {
-		return huma.Error403Forbidden("workspace editor role required")
-	}
-	return nil
-}
-
-// checkWorkspaceConnectAccess gates starting and completing an account
-// connection. A client may do this without being able to author content, which
-// is the whole point of the role. Disconnecting an account stays at the edit
-// level: it is destructive, and it is not what the role exists for.
-func (h *OAuthHandler) checkWorkspaceConnectAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceConnectAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError("failed to check workspace access")
-	}
-	if !allowed {
-		return huma.Error403Forbidden("workspace role cannot connect accounts")
-	}
-	return nil
-}
 
 func (h *OAuthHandler) ListAccounts(api huma.API) {
 	huma.Register(api, huma.Operation{
@@ -71,7 +35,7 @@ func (h *OAuthHandler) ListAccounts(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, input *ListAccountsInput) (*ListAccountsOutput, error) {
 		userID := middleware.GetUserID(ctx)
-		if err := h.checkWorkspaceAccess(ctx, input.WorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 			return nil, err
 		}
 		accounts, err := h.listWorkspaceAccounts(ctx, input.WorkspaceID)
@@ -511,7 +475,7 @@ func (h *OAuthHandler) getAccessibleAccount(ctx context.Context, accountID, user
 		return account, huma.Error500InternalServerError("failed to fetch account")
 	}
 
-	if err := h.checkWorkspaceAccess(ctx, account.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return account, err
 	}
 	return account, nil
@@ -522,7 +486,7 @@ func (h *OAuthHandler) getEditableAccount(ctx context.Context, accountID, userID
 	if err != nil {
 		return account, err
 	}
-	if err := h.checkWorkspaceEditAccess(ctx, account.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return account, err
 	}
 	return account, nil

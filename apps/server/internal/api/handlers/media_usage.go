@@ -9,6 +9,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -362,7 +363,7 @@ func (h *MediaHandler) mediaMetadata(c echo.Context) error {
 
 	workspaceID := c.QueryParam("workspace_id")
 	if workspaceID == "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: errWorkspaceIDRequired})
+		return writeProblem(c, http.StatusBadRequest, "", errWorkspaceIDRequired)
 	}
 
 	mediaIDsRaw := c.QueryParam("media_ids")
@@ -374,21 +375,19 @@ func (h *MediaHandler) mediaMetadata(c echo.Context) error {
 	for i := range mediaIDs {
 		mediaIDs[i] = strings.TrimSpace(mediaIDs[i])
 		if mediaIDs[i] == "" {
-			return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "media_ids must not contain empty values"})
+			return writeProblem(c, http.StatusBadRequest, "", "media_ids must not contain empty values")
 		}
 	}
 
-	if ok, err := h.userCanAccessWorkspace(c.Request().Context(), workspaceID, userID); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to validate workspace access"})
-	} else if !ok {
-		return c.JSON(http.StatusForbidden, map[string]string{fieldError: errWorkspaceAccessDenied})
+	if err := requireWorkspaceLevel(c.Request().Context(), h.db, workspaceID, userID, workspaceaccess.LevelRead); err != nil {
+		return writeProblemError(c, err)
 	}
 
 	var media []models.MediaAttachment
 	if err := h.db.NewSelect().Model(&media).
 		Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(mediaIDs)).
 		Scan(c.Request().Context()); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to fetch media"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to fetch media")
 	}
 
 	result := make([]MediaMetadataItem, 0, len(media))

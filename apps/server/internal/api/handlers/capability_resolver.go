@@ -23,6 +23,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicurl"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -186,7 +187,7 @@ func (h *CapabilityResolverHandler) RegisterRoutes(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		if err := providerReadinessWorkspaceAccess(ctx, h.db, workspaceID, middleware.GetUserID(ctx)); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 			return nil, err
 		}
 		segments, err := h.resolveSegments(ctx, workspaceID, input.Body.Segments)

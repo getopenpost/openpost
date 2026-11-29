@@ -1377,25 +1377,7 @@ func (h *MemeHandler) requireWorkspaceAccess(ctx context.Context, workspaceID st
 	if h.db == nil {
 		return huma.Error503ServiceUnavailable("meme generation is unavailable")
 	}
-	var (
-		allowed bool
-		err     error
-	)
-	if edit {
-		allowed, err = workspaceEditAllowed(ctx, h.db, workspaceID, middleware.GetUserID(ctx))
-	} else {
-		allowed, err = workspaceReadAllowed(ctx, h.db, workspaceID, middleware.GetUserID(ctx))
-	}
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		if edit {
-			return huma.Error403Forbidden("workspace editor role required")
-		}
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
-	}
-	return nil
+	return requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceEditOrRead(edit))
 }
 
 func (h *MemeHandler) allow(ctx context.Context, action string, limit int) bool {

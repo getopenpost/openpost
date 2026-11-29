@@ -8296,6 +8296,11 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"code": {
+						"description": "A stable, machine-readable error code. Clients branch on this value rather than on detail text.",
+						"examples": ["not_found"],
+						"type": "string"
+					},
 					"detail": {
 						"description": "A human-readable explanation specific to this occurrence of the problem.",
 						"examples": ["Property foo is required but is missing."],
@@ -8333,6 +8338,7 @@
 						"type": "string"
 					}
 				},
+				"required": ["code"],
 				"type": "object"
 			},
 			"Example": {

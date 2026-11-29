@@ -312,7 +312,7 @@ func TestCreateWorkspaceInvitationRequiresAdmin(t *testing.T) {
 	}, "web-token")
 
 	require.Equal(t, http.StatusForbidden, resp.Code)
-	require.Contains(t, resp.Body.String(), "workspace admin role required")
+	require.Contains(t, resp.Body.String(), `"code":"workspace_role_required"`)
 }
 
 func TestWorkspaceMemberLifecycleEndpointsEnforceRolesAndLastAdmin(t *testing.T) {

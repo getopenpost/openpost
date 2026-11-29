@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationcards"
 	"github.com/openpost/backend/internal/services/publicationsource"
 	"github.com/openpost/backend/internal/services/ratelimit"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textcards"
 	"github.com/uptrace/bun"
 )
@@ -66,7 +67,7 @@ func (h *PublicationHandler) previewTextCardForUser(ctx context.Context, userID 
 	if err := h.db.NewSelect().Model(&account).Where("id = ?", input.Body.SocialAccountID).Scan(ctx); err != nil {
 		return nil, huma.Error404NotFound("Account not found")
 	}
-	if err := h.checkWorkspaceAccess(ctx, account.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return nil, err
 	}
 	if _, err := h.loadAccounts(ctx, account.WorkspaceID, []string{account.ID}); err != nil {

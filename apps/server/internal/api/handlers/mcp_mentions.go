@@ -31,7 +31,7 @@ func (h *MCPHandler) lookupMCPMentions(ctx context.Context, userID string, args 
 	}
 	var account models.SocialAccount
 	if err := h.db.NewSelect().Model(&account).Where("id = ? AND workspace_id = ?", input.AccountID, input.WorkspaceID).Scan(ctx); err != nil {
-		return nil, &mcpError{Code: -32602, Message: "connected account not found in this workspace"}
+		return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "connected account not found in this workspace"}
 	}
 	h.providersMu.RLock()
 	providers := cloneProviderAdapters(h.providers)

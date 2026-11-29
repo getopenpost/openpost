@@ -34,6 +34,7 @@ import (
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/usage"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -209,28 +210,26 @@ func (h *MediaHandler) uploadMedia(c echo.Context) error {
 		if typed, ok := err.(huma.StatusError); ok {
 			status = typed.GetStatus()
 		}
-		return c.JSON(status, map[string]string{fieldError: "upload exceeds available media capacity or has invalid multipart data"})
+		return writeProblem(c, status, "", "upload exceeds available media capacity or has invalid multipart data")
 	}
 
 	workspaceID := c.FormValue("workspace_id")
 	if workspaceID == "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: errWorkspaceIDRequired})
+		return writeProblem(c, http.StatusBadRequest, "", errWorkspaceIDRequired)
 	}
 
-	if ok, err := h.userCanEditWorkspace(c.Request().Context(), workspaceID, userID); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: errValidateWorkspaceAccess})
-	} else if !ok {
-		return c.JSON(http.StatusForbidden, map[string]string{fieldError: errWorkspaceAccessDenied})
+	if err := requireWorkspaceLevel(c.Request().Context(), h.db, workspaceID, userID, workspaceaccess.LevelEdit); err != nil {
+		return writeProblemError(c, err)
 	}
 
 	fileHeader, err := c.FormFile("file")
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "file is required"})
+		return writeProblem(c, http.StatusBadRequest, "", "file is required")
 	}
 
 	stockProvenance, err := parseStockMediaProvenance(c.FormValue("stock_provenance"))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: err.Error()})
+		return writeProblem(c, http.StatusBadRequest, "", err.Error())
 	}
 
 	result, err := h.processUpload(c.Request().Context(), workspaceID, fileHeader, mediaUploadBytesInput{
@@ -245,7 +244,7 @@ func (h *MediaHandler) uploadMedia(c echo.Context) error {
 		StockProvenance:  stockProvenance,
 	})
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: err.Error()})
+		return writeProblem(c, http.StatusBadRequest, "", err.Error())
 	}
 
 	return c.JSON(http.StatusOK, result)
@@ -263,32 +262,30 @@ func (h *MediaHandler) batchUploadMedia(c echo.Context) error {
 		if typed, ok := err.(huma.StatusError); ok {
 			status = typed.GetStatus()
 		}
-		return c.JSON(status, map[string]string{fieldError: "upload exceeds available media capacity or has invalid multipart data"})
+		return writeProblem(c, status, "", "upload exceeds available media capacity or has invalid multipart data")
 	}
 
 	workspaceID := c.FormValue("workspace_id")
 	if workspaceID == "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: errWorkspaceIDRequired})
+		return writeProblem(c, http.StatusBadRequest, "", errWorkspaceIDRequired)
 	}
 
-	if ok, err := h.userCanEditWorkspace(c.Request().Context(), workspaceID, userID); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: errValidateWorkspaceAccess})
-	} else if !ok {
-		return c.JSON(http.StatusForbidden, map[string]string{fieldError: errWorkspaceAccessDenied})
+	if err := requireWorkspaceLevel(c.Request().Context(), h.db, workspaceID, userID, workspaceaccess.LevelEdit); err != nil {
+		return writeProblemError(c, err)
 	}
 
 	form, err := c.MultipartForm()
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "failed to parse multipart form"})
+		return writeProblem(c, http.StatusBadRequest, "", "failed to parse multipart form")
 	}
 
 	files := form.File["files"]
 	if len(files) == 0 {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "no files provided"})
+		return writeProblem(c, http.StatusBadRequest, "", "no files provided")
 	}
 
 	if len(files) > 10 {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "max 10 files at once"})
+		return writeProblem(c, http.StatusBadRequest, "", "max 10 files at once")
 	}
 
 	results := []map[string]interface{}{}

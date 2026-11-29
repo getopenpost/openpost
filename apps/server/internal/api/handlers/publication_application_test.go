@@ -117,7 +117,7 @@ func TestPublicationTransportsRejectViewerMutations(t *testing.T) {
 		require.Nil(t, result)
 		require.NotNil(t, mutationErr)
 		require.Equal(t, -32602, mutationErr.Code)
-		require.Equal(t, "workspace editor role required", mutationErr.Message)
+		require.Equal(t, problemWorkspaceRoleRequired, mutationErr.stableCode())
 	}
 
 	var stored models.Publication

@@ -411,6 +411,8 @@ type mcpResponse struct {
 type mcpError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+	// Kind is the stable code of a tool failure. JSON-RPC errors omit it.
+	Kind string `json:"-"`
 }
 
 type mcpContent struct {

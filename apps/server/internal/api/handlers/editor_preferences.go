@@ -112,15 +112,8 @@ func (h *EditorPreferencesHandler) RegisterRoutes(api huma.API) {
 }
 func (h *EditorPreferencesHandler) access(ctx context.Context, workspaceID string, edit bool) (string, error) {
 	userID := middleware.GetUserID(ctx)
-	allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if edit {
-		allowed, err = workspaceEditAllowed(ctx, h.db, workspaceID, userID)
-	}
-	if err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceEditOrRead(edit)); err != nil {
 		return "", err
-	}
-	if !allowed {
-		return "", huma.Error403Forbidden("Workspace access denied")
 	}
 	return userID, nil
 }

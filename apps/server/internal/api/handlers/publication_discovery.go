@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationdiscovery"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/voiceprofiles"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -88,12 +89,8 @@ func (handler *PublicationDiscoveryHandler) discover(
 	if workspaceID == "" {
 		return nil, huma.Error400BadRequest(errWorkspaceIDRequired)
 	}
-	allowed, err := workspaceEditAllowed(ctx, handler.db, workspaceID, userID)
-	if err != nil {
-		return nil, huma.Error503ServiceUnavailable("Workspace access could not be checked")
-	}
-	if !allowed {
-		return nil, huma.Error403Forbidden("workspace editor role required")
+	if err := requireWorkspaceLevel(ctx, handler.db, workspaceID, userID, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
 	}
 	if handler.limiter == nil || !handler.limiter.Allow("publication-discovery:"+userID, publicationDiscoveryRequestsPerMinute, time.Minute) {
 		return nil, huma.Error429TooManyRequests("Publication discovery limit reached; try again in one minute")

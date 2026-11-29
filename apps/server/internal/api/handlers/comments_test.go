@@ -37,7 +37,7 @@ func TestViewerCannotModerateComments(t *testing.T) {
 	resp := srv.request(t, http.MethodPost, "/api/v1/comments/"+commentID+"/hide", nil)
 
 	require.Equal(t, http.StatusForbidden, resp.Code, resp.Body.String())
-	require.Contains(t, resp.Body.String(), "workspace editor role required")
+	require.Contains(t, resp.Body.String(), `"code":"workspace_role_required"`)
 }
 
 func TestRESTCommentActionRejectsCredentialBoundToAnotherWorkspace(t *testing.T) {

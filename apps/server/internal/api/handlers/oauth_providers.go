@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textutil"
 )
 
@@ -159,7 +160,7 @@ func (h *OAuthHandler) ListProviders(api huma.API) {
 	}, func(ctx context.Context, input *ListProvidersInput) (*ListProvidersOutput, error) {
 		infos := h.providerAvailability(ctx)
 		if input.WorkspaceID != "" {
-			if err := h.checkWorkspaceAccess(ctx, input.WorkspaceID, middleware.GetUserID(ctx)); err != nil {
+			if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 				return nil, err
 			}
 			infos = append(infos, h.connectorProviderAvailability(input.WorkspaceID)...)

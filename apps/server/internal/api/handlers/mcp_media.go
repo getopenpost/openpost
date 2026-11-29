@@ -192,7 +192,7 @@ func (h *MCPHandler) callMediaTool(ctx context.Context, userID, toolName string,
 func (h *MCPHandler) loadMCPMedia(ctx context.Context, userID, mediaID string) (models.MediaAttachment, *mcpError) {
 	var media models.MediaAttachment
 	if err := h.db.NewSelect().Model(&media).Where("id = ?", strings.TrimSpace(mediaID)).Scan(ctx); err != nil {
-		return media, &mcpError{Code: -32602, Message: "media not found or unavailable"}
+		return media, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "media not found or unavailable"}
 	}
 	if rpcErr := h.ensureWorkspaceAccess(ctx, userID, media.WorkspaceID); rpcErr != nil {
 		return media, rpcErr

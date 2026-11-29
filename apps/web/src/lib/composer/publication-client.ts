@@ -205,7 +205,10 @@ async function reconcilePublicationDelete(
 
 function queryClientError(cause: unknown): ComposerClientError {
 	if (cause instanceof OpenPostQueryError) {
-		return clientError({ type: 'about:blank', detail: cause.message }, cause.status ?? 0);
+		return clientError(
+			{ type: 'about:blank', code: 'request_failed', detail: cause.message },
+			cause.status ?? 0
+		);
 	}
 	return new ComposerClientError('unavailable', cause instanceof Error ? cause.message : '');
 }

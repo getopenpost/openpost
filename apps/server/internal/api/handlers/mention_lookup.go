@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 type MentionLookupInput struct {
@@ -81,7 +82,7 @@ func (h *DestinationOptionsHandler) lookupAccountMentions(ctx context.Context, i
 }
 
 func (h *DestinationOptionsHandler) authorizeMentionLookupAccount(ctx context.Context, account models.SocialAccount, userID string) error {
-	if err := providerReadinessWorkspaceAccess(ctx, h.db, account.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return err
 	}
 	installationID := middleware.GetInstallationID(ctx)

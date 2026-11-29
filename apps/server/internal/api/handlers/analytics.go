@@ -164,20 +164,5 @@ func (h *AnalyticsHandler) requireWorkspaceAccess(ctx context.Context, workspace
 	if h.db == nil || h.service == nil {
 		return huma.Error500InternalServerError("analytics service is unavailable")
 	}
-	var (
-		ok  bool
-		err error
-	)
-	if edit {
-		ok, err = workspaceEditAllowed(ctx, h.db, workspaceID, middleware.GetUserID(ctx))
-	} else {
-		ok, err = workspaceReadAllowed(ctx, h.db, workspaceID, middleware.GetUserID(ctx))
-	}
-	if err != nil {
-		return huma.Error500InternalServerError("failed to verify workspace access")
-	}
-	if !ok {
-		return huma.Error403Forbidden("workspace access denied")
-	}
-	return nil
+	return requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceEditOrRead(edit))
 }

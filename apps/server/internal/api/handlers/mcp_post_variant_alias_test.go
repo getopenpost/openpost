@@ -32,6 +32,7 @@ func mcpRequireToolSuccess(t *testing.T, srv *mcpTestServer, id, name string, ar
 	require.Nil(t, out["error"], "tool %s must succeed: %v", name, out["error"])
 	result, ok := out["result"].(map[string]any)
 	require.True(t, ok, "tool %s must return a result", name)
+	require.NotEqual(t, true, result["isError"], "tool %s must succeed: %v", name, result["content"])
 	return result
 }
 
@@ -144,21 +145,21 @@ func TestMCPPostVariantAliasEndToEnd(t *testing.T) {
 	reply := mcpCallToolResult(t, srv, "alias-reply", "reply_to_variant", map[string]any{
 		"variant_id": "missing-variant", "body": "hello",
 	})
-	require.Equal(t, "variant not found", reply["error"].(map[string]any)["message"])
+	require.Equal(t, "variant not found", mcpErrorMessage(t, reply))
 
 	comments := mcpCallToolResult(t, srv, "alias-comments", "list_variant_comments", map[string]any{
 		"variant_id": "missing-variant",
 	})
-	require.Equal(t, "variant not found", comments["error"].(map[string]any)["message"])
+	require.Equal(t, "variant not found", mcpErrorMessage(t, comments))
 
 	legacyReply := mcpCallToolResult(t, srv, "alias-legacy-reply", "reply_to_rendition", map[string]any{
 		"rendition_id": "missing-variant", "body": "hello",
 	})
-	require.Equal(t, "variant not found", legacyReply["error"].(map[string]any)["message"])
+	require.Equal(t, "variant not found", mcpErrorMessage(t, legacyReply))
 	legacyComments := mcpCallToolResult(t, srv, "alias-legacy-comments", "list_rendition_comments", map[string]any{
 		"rendition_id": "missing-variant",
 	})
-	require.Equal(t, "variant not found", legacyComments["error"].(map[string]any)["message"])
+	require.Equal(t, "variant not found", mcpErrorMessage(t, legacyComments))
 
 	// The delegated path accepts retired operation names and argument keys.
 	delegatedCreate := mcpRequireToolSuccess(t, srv, "alias-delegated-create", mcpToolExecute, map[string]any{

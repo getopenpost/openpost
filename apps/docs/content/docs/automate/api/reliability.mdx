@@ -22,8 +22,8 @@ Read the current Publication after a conflict. Compare it with your intended cha
 Send a stable `Idempotency-Key` for operations that declare the header in the [API reference](/api-reference). Reuse the same key only when retrying the same logical request with the same input. OpenPost returns `409` when the key was already used with different input.
 
 <Callout type="warning" title="An uncertain write can double-post">
-  If a write times out or returns `5xx`, do not send it again until you read the saved post, unless
-  you send the same `Idempotency-Key` with the same body.
+  If a write times out or returns `5xx`, do not send it again until you read the
+  saved post, unless you send the same `Idempotency-Key` with the same body.
 </Callout>
 
 ## Follow background jobs
@@ -49,6 +49,19 @@ A successful queue response means OpenPost accepted the work. It does not mean e
 | `422`  | Fix the request or provider validation issues                             |
 | `429`  | Honor `Retry-After`                                                       |
 | `5xx`  | Retry safe reads with backoff; inspect state before replaying a write     |
+
+Every error body is an `application/problem+json` [problem details](https://www.rfc-editor.org/rfc/rfc9457) object with `status`, `title`, `detail`, and a stable `code`. Branch on `code`, not on `detail` wording:
+
+```json
+{
+  "title": "Forbidden",
+  "status": 403,
+  "detail": "this action needs edit access to this workspace",
+  "code": "workspace_role_required"
+}
+```
+
+Errors without a more specific meaning use a code named after the status, such as `not_found`, `conflict`, `validation_failed` or `rate_limited`. Workspace checks return `workspace_id_required`, `workspace_access_denied` when the token cannot see the workspace, and `workspace_role_required` when its role is too low. Post commands return `invalid_input`, `not_found`, `revision_conflict`, `invalid_lifecycle_state` or `provider_readiness`.
 
 Record the response's `X-Request-ID` in integration logs. It helps trace one failed request without logging credentials or full payloads.
 

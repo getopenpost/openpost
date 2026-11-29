@@ -5,7 +5,7 @@
 <script lang="ts">
 	import { Tip } from '$lib/components/ui/tooltip';
 	import { appBranding } from '$lib/app-branding.svelte';
-	import { goto, replaceState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
@@ -102,7 +102,12 @@
 		if (!KINDS.some((candidate) => candidate === next)) return;
 		const url = new URL(page.url);
 		url.searchParams.set('type', next);
-		replaceState(resolveAppPath(`${url.pathname}${url.search}`), {});
+		// replaceState is shallow and leaves page.url, which `kind` reads, unchanged.
+		void goto(resolveAppPath(`${url.pathname}${url.search}`), {
+			replaceState: true,
+			keepFocus: true,
+			noScroll: true
+		});
 	}
 
 	function editorURL(id: string) {

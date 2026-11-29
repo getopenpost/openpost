@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -161,53 +160,176 @@ func (s *Service) list(ctx context.Context, input Query) (Page, error) {
 		return Page{Items: []AuditEvent{}}, nil
 	}
 
-	items := make([]AuditEvent, 0, limit*len(sourceResourceTypes))
-	loaders := []struct {
+	branches := []struct {
 		source Source
-		load   func(context.Context, Query, int) ([]AuditEvent, error)
+		build  func(Query, int) *bun.SelectQuery
 	}{
-		{SourceIdentity, s.listIdentity},
-		{SourceOrganizationLifecycle, s.listOrganizationLifecycle},
-		{SourceOrganizationOwnership, s.listOrganizationOwnership},
-		{SourceWorkspaceAccess, s.listWorkspaceAccess},
-		{SourceWorkspaceLifecycle, s.listWorkspaceLifecycle},
-		{SourceImpersonation, s.listImpersonation},
-		{SourceBilling, s.listBilling},
-		{SourceMCP, s.listMCP},
-		{SourcePublicationLifecycle, s.listPublicationLifecycle},
-		{SourcePublicationAuthorization, s.listPublicationAuthorization},
-		{SourceProviderWrite, s.listProviderWrite},
+		{SourceIdentity, s.identityBranch},
+		{SourceOrganizationLifecycle, s.organizationLifecycleBranch},
+		{SourceOrganizationOwnership, s.organizationOwnershipBranch},
+		{SourceWorkspaceAccess, s.workspaceAccessBranch},
+		{SourceWorkspaceLifecycle, s.workspaceLifecycleBranch},
+		{SourceImpersonation, func(input Query, limit int) *bun.SelectQuery { return s.impersonationBranch(input, limit, false) }},
+		{SourceImpersonation, func(input Query, limit int) *bun.SelectQuery { return s.impersonationBranch(input, limit, true) }},
+		{SourceBilling, s.billingBranch},
+		{SourceMCP, s.mcpBranch},
+		{SourcePublicationLifecycle, s.publicationLifecycleBranch},
+		{SourcePublicationAuthorization, s.publicationAuthorizationBranch},
+		{SourceProviderWrite, s.providerWriteBranch},
 	}
-	for _, loader := range loaders {
-		if !sourceSupportsResource(loader.source, input.ResourceType) || (input.WorkspaceID != "" && loader.source == SourceImpersonation) {
+	var union *bun.SelectQuery
+	for _, branch := range branches {
+		if !sourceSupportsResource(branch.source, input.ResourceType) || (input.WorkspaceID != "" && branch.source == SourceImpersonation) {
 			continue
 		}
-		projected, err := loader.load(ctx, input, limit+1)
-		if err != nil {
-			return Page{}, err
+		query := branch.build(input, limit+1)
+		if query == nil {
+			continue
 		}
-		items = append(items, projected...)
+		if union == nil {
+			union = query
+		} else {
+			union = union.UnionAll(query)
+		}
 	}
-	if err := s.annotateOrganizations(ctx, items, input.OrganizationID); err != nil {
+	if union == nil {
+		return Page{Items: []AuditEvent{}}, nil
+	}
+
+	// Each branch reads at most limit+1 rows through its own (time, id)
+	// index; one statement merges them in the cursor order.
+	var rows []auditRow
+	err := s.db.NewSelect().TableExpr("(?) AS u", union).
+		ColumnExpr("u.*").
+		ColumnExpr("COALESCE(NULLIF(u.organization_id, ''), NULLIF(?, ''), w.organization_id, '') AS resolved_organization_id", input.OrganizationID).
+		Join("LEFT JOIN workspaces AS w ON w.id = u.workspace_id AND u.workspace_id <> ''").
+		OrderExpr(`u.occurred_at DESC, u.source COLLATE "C" DESC, u.id COLLATE "C" DESC`).
+		Limit(int64(limit+1)).
+		Scan(ctx, &rows)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Page{}, err
 	}
 
-	sort.Slice(items, func(i, j int) bool { return eventNewer(items[i], items[j]) })
-	page := Page{Items: items}
-	if len(page.Items) > limit {
-		page.Items = page.Items[:limit]
-		last := page.Items[len(page.Items)-1]
-		page.NextCursor = &Cursor{OccurredAt: last.OccurredAt, Source: last.Source, ID: last.ID}
+	page := Page{Items: make([]AuditEvent, 0, min(len(rows), limit))}
+	considered := rows
+	if len(rows) > limit {
+		considered = rows[:limit]
+		// The cursor follows the last row read, not the last row kept, so
+		// a row dropped by the projected filters cannot hide the rest.
+		last := considered[len(considered)-1]
+		page.NextCursor = &Cursor{OccurredAt: last.OccurredAt.UTC(), Source: last.Source, ID: last.ID}
+	}
+	for _, row := range considered {
+		event := row.project()
+		if event.Resource.OrganizationID == "" {
+			event.Resource.OrganizationID = row.ResolvedOrganizationID
+		}
+		if matchesProjectedEvent(event, input) {
+			page.Items = append(page.Items, event)
+		}
 	}
 	return page, nil
 }
 
-func (s *Service) listOrganizationOwnership(ctx context.Context, input Query, limit int) ([]AuditEvent, error) {
-	if input.WorkspaceID != "" {
-		return []AuditEvent{}, nil
+// auditRow is the column set every source projects into the merged query.
+// Columns a source does not have are empty.
+type auditRow struct {
+	OccurredAt             time.Time `bun:"occurred_at"`
+	Source                 Source    `bun:"source"`
+	ID                     string    `bun:"id"`
+	ActorUserID            string    `bun:"actor_user_id"`
+	EffectiveActorUserID   string    `bun:"effective_actor_user_id"`
+	Action                 string    `bun:"action"`
+	WorkspaceID            string    `bun:"workspace_id"`
+	OrganizationID         string    `bun:"organization_id"`
+	Status                 string    `bun:"status"`
+	SubjectUserID          string    `bun:"subject_user_id"`
+	Reference              string    `bun:"reference"`
+	Detail                 string    `bun:"detail"`
+	PreviousRole           string    `bun:"previous_role"`
+	Role                   string    `bun:"role"`
+	PreviousStatus         string    `bun:"previous_status"`
+	Name                   string    `bun:"name"`
+	Count                  int       `bun:"count"`
+	BillingState           string    `bun:"billing_state"`
+	NomineeUserID          string    `bun:"nominee_user_id"`
+	ResolvedOrganizationID string    `bun:"resolved_organization_id"`
+}
+
+// auditColumns maps a source's columns onto auditRow. Empty entries select ”.
+type auditColumns struct {
+	occurred, id, actor, effectiveActor, action, workspace, organization, status, subject, reference,
+	detail, previousRole, role, previousStatus, name, count, billingState, nominee string
+}
+
+func (columns auditColumns) apply(query *bun.SelectQuery, source Source) *bun.SelectQuery {
+	text := func(expr, alias string) {
+		if expr == "" {
+			query = query.ColumnExpr("''::text AS " + alias)
+			return
+		}
+		query = query.ColumnExpr("COALESCE((" + expr + ")::text, '') AS " + alias)
 	}
-	var rows []models.OrganizationOwnershipAuditEvent
-	query := s.db.NewSelect().Model(&rows).OrderExpr("created_at DESC, id DESC").Limit(int64(limit))
+	query = query.ColumnExpr(columns.occurred+" AS occurred_at").ColumnExpr("?::text AS source", string(source))
+	text(columns.id, "id")
+	text(columns.actor, "actor_user_id")
+	text(columns.effectiveActor, "effective_actor_user_id")
+	text(columns.action, "action")
+	text(columns.workspace, "workspace_id")
+	text(columns.organization, "organization_id")
+	text(columns.status, "status")
+	text(columns.subject, "subject_user_id")
+	text(columns.reference, "reference")
+	text(columns.detail, "detail")
+	text(columns.previousRole, "previous_role")
+	text(columns.role, "role")
+	text(columns.previousStatus, "previous_status")
+	text(columns.name, "name")
+	if columns.count == "" {
+		query = query.ColumnExpr("0::bigint AS count")
+	} else {
+		query = query.ColumnExpr(columns.count + "::bigint AS count")
+	}
+	text(columns.billingState, "billing_state")
+	text(columns.nominee, "nominee_user_id")
+	return query
+}
+
+// project reuses each source's projection on the row it selected.
+func (row auditRow) project() AuditEvent {
+	switch row.Source {
+	case SourceIdentity:
+		return projectIdentity(models.IdentityAuditEvent{ID: row.ID, OrganizationID: row.OrganizationID, ProviderID: row.Reference, ActorUserID: row.ActorUserID, SubjectUserID: row.SubjectUserID, Action: row.Action, Detail: row.Detail, CreatedAt: row.OccurredAt})
+	case SourceOrganizationLifecycle:
+		return projectOrganizationLifecycle(models.OrganizationLifecycleAuditEvent{ID: row.ID, OrganizationID: row.OrganizationID, OrganizationName: row.Name, WorkspaceCount: row.Count, BillingState: row.BillingState, ActorUserID: row.ActorUserID, Action: row.Action, CreatedAt: row.OccurredAt})
+	case SourceOrganizationOwnership:
+		return projectOrganizationOwnership(models.OrganizationOwnershipAuditEvent{ID: row.ID, OrganizationID: row.OrganizationID, TransferID: row.Reference, ActorUserID: row.ActorUserID, NomineeUserID: row.NomineeUserID, Action: row.Action, Result: row.Status, CreatedAt: row.OccurredAt})
+	case SourceWorkspaceAccess:
+		return projectWorkspaceAccess(models.WorkspaceAccessAuditEvent{ID: row.ID, WorkspaceID: row.WorkspaceID, ActorUserID: row.ActorUserID, SubjectUserID: row.SubjectUserID, InvitationID: row.Reference, Action: row.Action, PreviousRole: row.PreviousRole, Role: row.Role, PreviousStatus: row.PreviousStatus, Status: row.Status, CreatedAt: row.OccurredAt})
+	case SourceWorkspaceLifecycle:
+		return projectWorkspaceLifecycle(models.WorkspaceLifecycleAuditEvent{ID: row.ID, OrganizationID: row.OrganizationID, WorkspaceID: row.WorkspaceID, WorkspaceName: row.Name, ActorUserID: row.ActorUserID, Action: row.Action, CreatedAt: row.OccurredAt})
+	case SourceImpersonation:
+		return newEvent(row.ID, SourceImpersonation, row.ActorUserID, row.EffectiveActorUserID, row.Action, ResourceImpersonation, row.Reference, "", ResultSucceeded, nil, row.OccurredAt)
+	case SourceBilling:
+		return projectBilling(models.BillingCheckoutAttempt{CheckoutAttemptID: row.ID, UserID: row.ActorUserID, Status: row.Status, WorkspaceID: row.WorkspaceID, OrganizationID: row.OrganizationID, UpdatedAt: row.OccurredAt})
+	case SourceMCP:
+		return projectMCP(models.MCPToolCall{ID: row.ID, UserID: row.ActorUserID, ToolName: row.Action, WorkspaceID: row.WorkspaceID, Status: row.Status, CreatedAt: row.OccurredAt})
+	case SourcePublicationLifecycle:
+		return projectPublicationLifecycle(models.PublicationLifecycleEvent{ID: row.ID, Type: row.Action, PublicationID: row.Reference, WorkspaceID: row.WorkspaceID, Status: row.Status, CreatedAt: row.OccurredAt})
+	case SourcePublicationAuthorization:
+		return projectPublicationAuthorization(models.PublicationAuthorization{ID: row.ID, ActorUserID: row.ActorUserID, Action: row.Action, WorkspaceID: row.WorkspaceID, ConfirmedAt: row.OccurredAt})
+	default:
+		return projectProviderWrite(models.ProviderWriteAttempt{ID: row.ID, Operation: row.Action, WorkspaceID: row.WorkspaceID, Status: row.Status, CreatedAt: row.OccurredAt})
+	}
+}
+
+func (s *Service) organizationOwnershipBranch(input Query, limit int) *bun.SelectQuery {
+	if input.WorkspaceID != "" {
+		return nil
+	}
+	query := auditColumns{occurred: "created_at", id: "id", actor: "actor_user_id", action: "action", organization: "organization_id", status: "result", reference: "transfer_id", nominee: "nominee_user_id"}.
+		apply(s.db.NewSelect().Model((*models.OrganizationOwnershipAuditEvent)(nil)), SourceOrganizationOwnership)
+	query = orderBranch(query, "created_at", "id", limit)
 	if input.OrganizationID != "" {
 		query = query.Where("organization_id = ?", input.OrganizationID)
 	}
@@ -215,171 +337,107 @@ func (s *Service) listOrganizationOwnership(ctx context.Context, input Query, li
 	if input.Result != "" {
 		query = query.Where("result = ?", input.Result)
 	}
-	if err := scan(ctx, query); err != nil {
-		return nil, err
-	}
-	return projectAndFilter(rows, input, projectOrganizationOwnership), nil
+	return query
 }
 
-func (s *Service) listOrganizationLifecycle(ctx context.Context, input Query, limit int) ([]AuditEvent, error) {
+func (s *Service) organizationLifecycleBranch(input Query, limit int) *bun.SelectQuery {
 	if input.WorkspaceID != "" {
-		return []AuditEvent{}, nil
+		return nil
 	}
-	var rows []models.OrganizationLifecycleAuditEvent
-	query := s.db.NewSelect().Model(&rows).OrderExpr("created_at DESC, id DESC").Limit(int64(limit))
+	query := auditColumns{occurred: "created_at", id: "id", actor: "actor_user_id", action: "action", organization: "organization_id", name: "organization_name", count: "workspace_count", billingState: "billing_state"}.
+		apply(s.db.NewSelect().Model((*models.OrganizationLifecycleAuditEvent)(nil)), SourceOrganizationLifecycle)
+	query = orderBranch(query, "created_at", "id", limit)
 	if input.OrganizationID != "" {
 		query = query.Where("organization_id = ?", input.OrganizationID)
 	}
-	query = applyCommonSQLFilters(query, "created_at", "actor_user_id", "action", SourceOrganizationLifecycle, input)
-	if err := scan(ctx, query); err != nil {
-		return nil, err
-	}
-	return projectAndFilter(rows, input, projectOrganizationLifecycle), nil
+	return applyCommonSQLFilters(query, "created_at", "actor_user_id", "action", SourceOrganizationLifecycle, input)
 }
 
-func (s *Service) listWorkspaceLifecycle(ctx context.Context, input Query, limit int) ([]AuditEvent, error) {
-	var rows []models.WorkspaceLifecycleAuditEvent
-	query := s.db.NewSelect().Model(&rows).OrderExpr("created_at DESC, id DESC").Limit(int64(limit))
+func (s *Service) workspaceLifecycleBranch(input Query, limit int) *bun.SelectQuery {
+	query := auditColumns{occurred: "created_at", id: "id", actor: "actor_user_id", action: "action", organization: "organization_id", workspace: "workspace_id", name: "workspace_name"}.
+		apply(s.db.NewSelect().Model((*models.WorkspaceLifecycleAuditEvent)(nil)), SourceWorkspaceLifecycle)
+	query = orderBranch(query, "created_at", "id", limit)
 	if input.OrganizationID != "" {
 		query = query.Where("organization_id = ?", input.OrganizationID)
 	}
 	query = applyWorkspaceFilter(query, "workspace_id", input)
-	query = applyCommonSQLFilters(query, "created_at", "actor_user_id", "action", SourceWorkspaceLifecycle, input)
-	if err := scan(ctx, query); err != nil {
-		return nil, err
-	}
-	return projectAndFilter(rows, input, projectWorkspaceLifecycle), nil
+	return applyCommonSQLFilters(query, "created_at", "actor_user_id", "action", SourceWorkspaceLifecycle, input)
 }
 
-func (s *Service) listIdentity(ctx context.Context, input Query, limit int) ([]AuditEvent, error) {
+func (s *Service) identityBranch(input Query, limit int) *bun.SelectQuery {
 	if input.WorkspaceID != "" {
-		return []AuditEvent{}, nil
+		return nil
 	}
-	var rows []models.IdentityAuditEvent
-	query := s.db.NewSelect().Model(&rows).OrderExpr("created_at DESC, id DESC").Limit(int64(limit))
+	// Events recorded without an Organization inherit their provider's.
+	organization := "COALESCE(NULLIF(identity_audit_event.organization_id, ''), (SELECT provider.organization_id FROM identity_providers AS provider WHERE provider.id = identity_audit_event.provider_id))"
+	query := auditColumns{occurred: "created_at", id: "id", actor: "actor_user_id", action: "action", organization: organization, subject: "subject_user_id", reference: "provider_id", detail: "detail"}.
+		apply(s.db.NewSelect().Model((*models.IdentityAuditEvent)(nil)), SourceIdentity)
+	query = orderBranch(query, "created_at", "id", limit)
 	if input.OrganizationID != "" {
 		query = query.Where("(organization_id = ? OR (COALESCE(organization_id, '') = '' AND provider_id IN (SELECT id FROM identity_providers WHERE organization_id = ?)))", input.OrganizationID, input.OrganizationID)
 	}
 	query = applyCommonSQLFilters(query, "created_at", "actor_user_id", "action", SourceIdentity, input)
-	query = applyIdentityResourceFilter(query, input.ResourceType)
-	if err := scan(ctx, query); err != nil {
-		return nil, err
-	}
-	items := projectAndFilter(rows, input, projectIdentity)
-	if err := s.annotateIdentityOrganizations(ctx, rows, items); err != nil {
-		return nil, err
-	}
-	return items, nil
+	return applyIdentityResourceFilter(query, input.ResourceType)
 }
 
-func (s *Service) annotateIdentityOrganizations(ctx context.Context, rows []models.IdentityAuditEvent, items []AuditEvent) error {
-	providerIDs := make([]string, 0)
-	for _, row := range rows {
-		if row.OrganizationID == "" && row.ProviderID != "" {
-			providerIDs = append(providerIDs, row.ProviderID)
-		}
-	}
-	if len(providerIDs) == 0 {
-		return nil
-	}
-	var providers []models.IdentityProvider
-	if err := s.db.NewSelect().Model(&providers).Column("id", "organization_id").Where("id IN (?)", bun.List(providerIDs)).Scan(ctx); err != nil {
-		return err
-	}
-	organizationByProvider := make(map[string]string, len(providers))
-	for _, provider := range providers {
-		organizationByProvider[provider.ID] = provider.OrganizationID
-	}
-	organizationByEvent := make(map[string]string, len(rows))
-	for _, row := range rows {
-		if row.OrganizationID == "" {
-			organizationByEvent[row.ID] = organizationByProvider[row.ProviderID]
-		}
-	}
-	for index := range items {
-		if items[index].Resource.OrganizationID == "" {
-			items[index].Resource.OrganizationID = organizationByEvent[items[index].ID]
-		}
-	}
-	return nil
-}
-
-func (s *Service) listWorkspaceAccess(ctx context.Context, input Query, limit int) ([]AuditEvent, error) {
-	var rows []models.WorkspaceAccessAuditEvent
-	query := s.db.NewSelect().Model(&rows).
-		Join("JOIN workspaces AS workspace ON workspace.id = workspace_access_audit_event.workspace_id").
-		OrderExpr("workspace_access_audit_event.created_at DESC, workspace_access_audit_event.id DESC").Limit(int64(limit))
+func (s *Service) workspaceAccessBranch(input Query, limit int) *bun.SelectQuery {
+	const alias = "workspace_access_audit_event"
+	query := auditColumns{occurred: alias + ".created_at", id: alias + ".id", actor: alias + ".actor_user_id", action: alias + ".action", workspace: alias + ".workspace_id", status: alias + ".status", subject: alias + ".subject_user_id", reference: alias + ".invitation_id", previousRole: alias + ".previous_role", role: alias + ".role", previousStatus: alias + ".previous_status"}.
+		apply(s.db.NewSelect().Model((*models.WorkspaceAccessAuditEvent)(nil)), SourceWorkspaceAccess).
+		Join("JOIN workspaces AS workspace ON workspace.id = " + alias + ".workspace_id")
+	query = orderBranch(query, alias+".created_at", alias+".id", limit)
 	if input.OrganizationID != "" {
 		query = query.Where("workspace.organization_id = ?", input.OrganizationID)
 	}
-	query = applyWorkspaceFilter(query, "workspace_access_audit_event.workspace_id", input)
-	query = applyCommonSQLFilters(query, "workspace_access_audit_event.created_at", "workspace_access_audit_event.actor_user_id", "workspace_access_audit_event.action", SourceWorkspaceAccess, input)
+	query = applyWorkspaceFilter(query, alias+".workspace_id", input)
+	query = applyCommonSQLFiltersWithID(query, alias+".created_at", alias+".id", alias+".actor_user_id", alias+".action", SourceWorkspaceAccess, input)
 	switch input.ResourceType {
 	case ResourceWorkspaceInvitation:
-		query = query.Where("workspace_access_audit_event.action LIKE ?", "invitation.%")
+		query = query.Where(alias+".action LIKE ?", "invitation.%")
 	case ResourceWorkspaceMember:
-		query = query.Where("workspace_access_audit_event.action LIKE ?", "member.%")
+		query = query.Where(alias+".action LIKE ?", "member.%")
 	}
-	if err := scan(ctx, query); err != nil {
-		return nil, err
-	}
-	return projectAndFilter(rows, input, projectWorkspaceAccess), nil
+	return query
 }
 
-func (s *Service) listImpersonation(ctx context.Context, input Query, limit int) ([]AuditEvent, error) {
+func (s *Service) impersonationBranch(input Query, limit int, consumed bool) *bun.SelectQuery {
 	if input.Result != "" && input.Result != ResultSucceeded ||
 		input.Action != "" && input.Action != "impersonation.grant_created" && input.Action != "impersonation.session_created" {
-		return []AuditEvent{}, nil
+		return nil
 	}
-	created, err := s.listImpersonationKind(ctx, input, limit, false)
-	if err != nil {
-		return nil, err
+	const alias = "user_impersonation_grant"
+	suffix, action, occurredColumn := ":created", "impersonation.grant_created", alias+".created_at"
+	if consumed {
+		suffix, action, occurredColumn = ":consumed", "impersonation.session_created", alias+".used_at"
 	}
-	consumed, err := s.listImpersonationKind(ctx, input, limit, true)
-	if err != nil {
-		return nil, err
+	if input.Action != "" && input.Action != action {
+		return nil
 	}
-	return filterProjected(append(created, consumed...), input), nil
-}
-
-func (s *Service) listImpersonationKind(ctx context.Context, input Query, limit int, consumed bool) ([]AuditEvent, error) {
-	suffix, action, occurredColumn := ":created", "impersonation.grant_created", "user_impersonation_grant.created_at"
-	var rows []models.UserImpersonationGrant
-	query := s.db.NewSelect().Model(&rows)
+	idColumn := alias + ".id || '" + suffix + "'"
+	query := auditColumns{occurred: occurredColumn, id: idColumn, actor: alias + ".admin_user_id", effectiveActor: alias + ".target_user_id", action: "'" + action + "'", reference: alias + ".id"}.
+		apply(s.db.NewSelect().Model((*models.UserImpersonationGrant)(nil)), SourceImpersonation)
 	if input.OrganizationID != "" {
-		query = query.Join("JOIN user_impersonation_grant_organizations AS scope ON scope.grant_id = user_impersonation_grant.id").
+		query = query.Join("JOIN user_impersonation_grant_organizations AS scope ON scope.grant_id = "+alias+".id").
 			Where("scope.organization_id = ?", input.OrganizationID)
 	}
 	if consumed {
-		suffix, action, occurredColumn = ":consumed", "impersonation.session_created", "user_impersonation_grant.used_at"
-		query = query.Where("user_impersonation_grant.used_at IS NOT NULL")
+		query = query.Where(alias + ".used_at IS NOT NULL")
 	}
-	if input.Action != "" && input.Action != action {
-		return []AuditEvent{}, nil
-	}
-	query = query.OrderExpr(occurredColumn + " DESC, user_impersonation_grant.id DESC").Limit(int64(limit))
+	query = orderBranch(query, occurredColumn, idColumn, limit)
 	if input.ActorUserID != "" {
-		query = query.Where("user_impersonation_grant.admin_user_id = ?", input.ActorUserID)
+		query = query.Where(alias+".admin_user_id = ?", input.ActorUserID)
 	}
 	query = applyTimeRange(query, occurredColumn, input)
-	query = applySourceCursor(query, occurredColumn, "user_impersonation_grant.id || '"+suffix+"'", SourceImpersonation, input.Cursor)
-	if err := scan(ctx, query); err != nil {
-		return nil, err
-	}
-	items := make([]AuditEvent, 0, len(rows))
-	for _, row := range rows {
-		occurred := row.CreatedAt
-		if consumed {
-			occurred = row.UsedAt
-		}
-		items = append(items, projectImpersonation(row, suffix, action, occurred))
-	}
-	return items, nil
+	return applySourceCursor(query, occurredColumn, idColumn, SourceImpersonation, input.Cursor)
 }
 
-func (s *Service) listBilling(ctx context.Context, input Query, limit int) ([]AuditEvent, error) {
-	var rows []models.BillingCheckoutAttempt
-	query := s.db.NewSelect().Model(&rows).OrderExpr("updated_at DESC, checkout_attempt_id DESC").Limit(int64(limit))
+func (s *Service) billingBranch(input Query, limit int) *bun.SelectQuery {
+	if input.Action != "" && !strings.HasPrefix(input.Action, "billing.checkout.") {
+		return nil
+	}
+	query := auditColumns{occurred: "updated_at", id: "checkout_attempt_id", actor: "user_id", workspace: "workspace_id", organization: "organization_id", status: "status"}.
+		apply(s.db.NewSelect().Model((*models.BillingCheckoutAttempt)(nil)), SourceBilling)
+	query = orderBranch(query, "updated_at", "checkout_attempt_id", limit)
 	if input.OrganizationID != "" {
 		query = query.Where("organization_id = ?", input.OrganizationID)
 	}
@@ -387,116 +445,96 @@ func (s *Service) listBilling(ctx context.Context, input Query, limit int) ([]Au
 	query = applyTimeRange(query, "updated_at", input)
 	query = applySourceCursor(query, "updated_at", "checkout_attempt_id", SourceBilling, input.Cursor)
 	if input.Action != "" {
-		if !strings.HasPrefix(input.Action, "billing.checkout.") {
-			return []AuditEvent{}, nil
-		}
 		query = query.Where("status = ?", strings.TrimPrefix(input.Action, "billing.checkout."))
 	}
 	query = applyStatusResultFilter(query, "status", input.Result)
 	if input.ActorUserID != "" {
 		query = query.Where("user_id = ?", input.ActorUserID)
 	}
-	if err := scan(ctx, query); err != nil {
-		return nil, err
-	}
-	return projectAndFilter(rows, input, projectBilling), nil
+	return query
 }
 
-func (s *Service) listMCP(ctx context.Context, input Query, limit int) ([]AuditEvent, error) {
-	var rows []models.MCPToolCall
-	query := s.db.NewSelect().Model(&rows).
-		Join("JOIN workspaces AS workspace ON workspace.id = mcp_tool_call.workspace_id").
-		OrderExpr("mcp_tool_call.created_at DESC, mcp_tool_call.id DESC").Limit(int64(limit))
+func (s *Service) mcpBranch(input Query, limit int) *bun.SelectQuery {
+	if input.Action != "" && !strings.HasPrefix(input.Action, "mcp.") {
+		return nil
+	}
+	const alias = "mcp_tool_call"
+	query := auditColumns{occurred: alias + ".created_at", id: alias + ".id", actor: alias + ".user_id", action: alias + ".tool_name", workspace: alias + ".workspace_id", status: alias + ".status"}.
+		apply(s.db.NewSelect().Model((*models.MCPToolCall)(nil)), SourceMCP).
+		Join("JOIN workspaces AS workspace ON workspace.id = " + alias + ".workspace_id")
+	query = orderBranch(query, alias+".created_at", alias+".id", limit)
 	if input.OrganizationID != "" {
 		query = query.Where("workspace.organization_id = ?", input.OrganizationID)
 	}
-	query = applyWorkspaceFilter(query, "mcp_tool_call.workspace_id", input)
-	query = applyTimeRange(query, "mcp_tool_call.created_at", input)
-	query = applySourceCursor(query, "mcp_tool_call.created_at", "mcp_tool_call.id", SourceMCP, input.Cursor)
+	query = applyWorkspaceFilter(query, alias+".workspace_id", input)
+	query = applyTimeRange(query, alias+".created_at", input)
+	query = applySourceCursor(query, alias+".created_at", alias+".id", SourceMCP, input.Cursor)
 	if input.Action != "" {
-		if !strings.HasPrefix(input.Action, "mcp.") {
-			return []AuditEvent{}, nil
-		}
-		query = query.Where("mcp_tool_call.tool_name = ?", strings.TrimPrefix(input.Action, "mcp."))
+		query = query.Where(alias+".tool_name = ?", strings.TrimPrefix(input.Action, "mcp."))
 	}
-	query = applyStatusResultFilter(query, "mcp_tool_call.status", input.Result)
+	query = applyStatusResultFilter(query, alias+".status", input.Result)
 	if input.ActorUserID != "" {
-		query = query.Where("mcp_tool_call.user_id = ?", input.ActorUserID)
+		query = query.Where(alias+".user_id = ?", input.ActorUserID)
 	}
-	if err := scan(ctx, query); err != nil {
-		return nil, err
-	}
-	return projectAndFilter(rows, input, projectMCP), nil
+	return query
 }
 
-func (s *Service) listPublicationLifecycle(ctx context.Context, input Query, limit int) ([]AuditEvent, error) {
+func (s *Service) publicationLifecycleBranch(input Query, limit int) *bun.SelectQuery {
 	if input.ActorUserID != "" {
-		return []AuditEvent{}, nil
+		return nil
 	}
-	var rows []models.PublicationLifecycleEvent
-	query := s.workspaceEvidenceQuery(&rows, "publication_lifecycle_event", SourcePublicationLifecycle, input, limit)
+	const alias = "publication_lifecycle_event"
+	query := s.workspaceEvidenceBranch((*models.PublicationLifecycleEvent)(nil), alias, SourcePublicationLifecycle, input, limit,
+		auditColumns{action: alias + ".type", reference: alias + ".publication_id", status: alias + ".status"})
 	if input.Action != "" {
-		query = query.Where("publication_lifecycle_event.type = ?", input.Action)
+		query = query.Where(alias+".type = ?", input.Action)
 	}
-	query = applyStatusResultFilter(query, "publication_lifecycle_event.status", input.Result)
-	if err := scan(ctx, query); err != nil {
-		return nil, err
-	}
-	return projectAndFilter(rows, input, projectPublicationLifecycle), nil
+	return applyStatusResultFilter(query, alias+".status", input.Result)
 }
 
-func (s *Service) listPublicationAuthorization(ctx context.Context, input Query, limit int) ([]AuditEvent, error) {
-	if input.Result != "" && input.Result != ResultSucceeded {
-		return []AuditEvent{}, nil
+func (s *Service) publicationAuthorizationBranch(input Query, limit int) *bun.SelectQuery {
+	if input.Result != "" && input.Result != ResultSucceeded ||
+		input.Action != "" && !strings.HasPrefix(input.Action, "publication.authorization.") {
+		return nil
 	}
-	var rows []models.PublicationAuthorization
-	query := s.db.NewSelect().Model(&rows).
-		Join("JOIN workspaces AS workspace ON workspace.id = publication_authorization.workspace_id").
-		OrderExpr("publication_authorization.confirmed_at DESC, publication_authorization.id DESC").Limit(int64(limit))
+	const alias = "publication_authorization"
+	query := auditColumns{occurred: alias + ".confirmed_at", id: alias + ".id", actor: alias + ".actor_user_id", action: alias + ".action", workspace: alias + ".workspace_id"}.
+		apply(s.db.NewSelect().Model((*models.PublicationAuthorization)(nil)), SourcePublicationAuthorization).
+		Join("JOIN workspaces AS workspace ON workspace.id = " + alias + ".workspace_id")
+	query = orderBranch(query, alias+".confirmed_at", alias+".id", limit)
 	if input.OrganizationID != "" {
 		query = query.Where("workspace.organization_id = ?", input.OrganizationID)
 	}
-	query = applyWorkspaceFilter(query, "publication_authorization.workspace_id", input)
-	query = applyTimeRange(query, "publication_authorization.confirmed_at", input)
-	query = applySourceCursor(query, "publication_authorization.confirmed_at", "publication_authorization.id", SourcePublicationAuthorization, input.Cursor)
+	query = applyWorkspaceFilter(query, alias+".workspace_id", input)
+	query = applyTimeRange(query, alias+".confirmed_at", input)
+	query = applySourceCursor(query, alias+".confirmed_at", alias+".id", SourcePublicationAuthorization, input.Cursor)
 	if input.Action != "" {
-		if !strings.HasPrefix(input.Action, "publication.authorization.") {
-			return []AuditEvent{}, nil
-		}
-		query = query.Where("publication_authorization.action = ?", strings.TrimPrefix(input.Action, "publication.authorization."))
+		query = query.Where(alias+".action = ?", strings.TrimPrefix(input.Action, "publication.authorization."))
 	}
 	if input.ActorUserID != "" {
-		query = query.Where("publication_authorization.actor_user_id = ?", input.ActorUserID)
+		query = query.Where(alias+".actor_user_id = ?", input.ActorUserID)
 	}
-	if err := scan(ctx, query); err != nil {
-		return nil, err
-	}
-	return projectAndFilter(rows, input, projectPublicationAuthorization), nil
+	return query
 }
 
-func (s *Service) listProviderWrite(ctx context.Context, input Query, limit int) ([]AuditEvent, error) {
-	if input.ActorUserID != "" {
-		return []AuditEvent{}, nil
+func (s *Service) providerWriteBranch(input Query, limit int) *bun.SelectQuery {
+	if input.ActorUserID != "" || input.Action != "" && !strings.HasPrefix(input.Action, "provider_write.") {
+		return nil
 	}
-	var rows []models.ProviderWriteAttempt
-	query := s.workspaceEvidenceQuery(&rows, "provider_write_attempt", SourceProviderWrite, input, limit)
+	const alias = "provider_write_attempt"
+	query := s.workspaceEvidenceBranch((*models.ProviderWriteAttempt)(nil), alias, SourceProviderWrite, input, limit,
+		auditColumns{action: alias + ".operation", status: alias + ".status"})
 	if input.Action != "" {
-		if !strings.HasPrefix(input.Action, "provider_write.") {
-			return []AuditEvent{}, nil
-		}
-		query = query.Where("provider_write_attempt.operation = ?", strings.TrimPrefix(input.Action, "provider_write."))
+		query = query.Where(alias+".operation = ?", strings.TrimPrefix(input.Action, "provider_write."))
 	}
-	query = applyStatusResultFilter(query, "provider_write_attempt.status", input.Result)
-	if err := scan(ctx, query); err != nil {
-		return nil, err
-	}
-	return projectAndFilter(rows, input, projectProviderWrite), nil
+	return applyStatusResultFilter(query, alias+".status", input.Result)
 }
 
-func (s *Service) workspaceEvidenceQuery(model any, alias string, source Source, input Query, limit int) *bun.SelectQuery {
-	query := s.db.NewSelect().Model(model).
-		Join("JOIN workspaces AS workspace ON workspace.id = " + alias + ".workspace_id").
-		OrderExpr(alias + ".created_at DESC, " + alias + ".id DESC").Limit(int64(limit))
+func (s *Service) workspaceEvidenceBranch(model any, alias string, source Source, input Query, limit int, columns auditColumns) *bun.SelectQuery {
+	columns.occurred, columns.id, columns.workspace = alias+".created_at", alias+".id", alias+".workspace_id"
+	query := columns.apply(s.db.NewSelect().Model(model), source).
+		Join("JOIN workspaces AS workspace ON workspace.id = " + alias + ".workspace_id")
+	query = orderBranch(query, alias+".created_at", alias+".id", limit)
 	if input.OrganizationID != "" {
 		query = query.Where("workspace.organization_id = ?", input.OrganizationID)
 	}
@@ -505,14 +543,16 @@ func (s *Service) workspaceEvidenceQuery(model any, alias string, source Source,
 	return applySourceCursor(query, alias+".created_at", alias+".id", source, input.Cursor)
 }
 
-func scan(ctx context.Context, query *bun.SelectQuery) error {
-	if err := query.Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	return nil
+// orderBranch orders a source newest first in the byte order the cursor uses.
+func orderBranch(query *bun.SelectQuery, occurredColumn, idColumn string, limit int) *bun.SelectQuery {
+	return query.OrderExpr(occurredColumn + ` DESC, (` + idColumn + `) COLLATE "C" DESC`).Limit(int64(limit))
 }
 
 func applyCommonSQLFilters(query *bun.SelectQuery, createdColumn, actorColumn, actionColumn string, source Source, input Query) *bun.SelectQuery {
+	return applyCommonSQLFiltersWithID(query, createdColumn, "id", actorColumn, actionColumn, source, input)
+}
+
+func applyCommonSQLFiltersWithID(query *bun.SelectQuery, createdColumn, idColumn, actorColumn, actionColumn string, source Source, input Query) *bun.SelectQuery {
 	if input.Action != "" {
 		query = query.Where(actionColumn+" = ?", input.Action)
 	}
@@ -520,7 +560,7 @@ func applyCommonSQLFilters(query *bun.SelectQuery, createdColumn, actorColumn, a
 		query = query.Where(actorColumn+" = ?", input.ActorUserID)
 	}
 	query = applyTimeRange(query, createdColumn, input)
-	return applySourceCursor(query, createdColumn, "id", source, input.Cursor)
+	return applySourceCursor(query, createdColumn, idColumn, source, input.Cursor)
 }
 
 func applyWorkspaceFilter(query *bun.SelectQuery, column string, input Query) *bun.SelectQuery {
@@ -577,7 +617,7 @@ func applySourceCursor(query *bun.SelectQuery, createdColumn, idColumn string, s
 	if source > cursor.Source {
 		return query.Where(createdColumn+" < ?", cursor.OccurredAt.UTC())
 	}
-	return query.Where("("+createdColumn+" < ? OR ("+createdColumn+" = ? AND "+idColumn+" < ?))", cursor.OccurredAt.UTC(), cursor.OccurredAt.UTC(), cursor.ID)
+	return query.Where("("+createdColumn+", ("+idColumn+`) COLLATE "C") < (?, ?)`, cursor.OccurredAt.UTC(), cursor.ID)
 }
 
 func projectIdentity(row models.IdentityAuditEvent) AuditEvent {
@@ -648,43 +688,10 @@ func projectWorkspaceLifecycle(row models.WorkspaceLifecycleAuditEvent) AuditEve
 	return event
 }
 
-func projectImpersonation(row models.UserImpersonationGrant, suffix, action string, occurred time.Time) AuditEvent {
-	return newEvent(row.ID+suffix, SourceImpersonation, row.AdminUserID, row.TargetUserID, action, ResourceImpersonation, row.ID, "", ResultSucceeded, nil, occurred)
-}
-
 func projectBilling(row models.BillingCheckoutAttempt) AuditEvent {
 	event := newEvent(row.CheckoutAttemptID, SourceBilling, row.UserID, "", "billing.checkout."+safeActionPart(row.Status), ResourceBilling, row.CheckoutAttemptID, row.WorkspaceID, resultFromStatus(row.Status), nil, row.UpdatedAt)
 	event.Resource.OrganizationID = row.OrganizationID
 	return event
-}
-
-func (s *Service) annotateOrganizations(ctx context.Context, items []AuditEvent, scopedOrganizationID string) error {
-	workspaceIDs := make([]string, 0)
-	for index := range items {
-		if items[index].Resource.OrganizationID == "" && scopedOrganizationID != "" {
-			items[index].Resource.OrganizationID = scopedOrganizationID
-		}
-		if items[index].Resource.OrganizationID == "" && items[index].Resource.WorkspaceID != "" {
-			workspaceIDs = append(workspaceIDs, items[index].Resource.WorkspaceID)
-		}
-	}
-	if len(workspaceIDs) == 0 {
-		return nil
-	}
-	var workspaces []models.Workspace
-	if err := s.db.NewSelect().Model(&workspaces).Column("id", "organization_id").Where("id IN (?)", bun.List(workspaceIDs)).Scan(ctx); err != nil {
-		return err
-	}
-	organizationByWorkspace := make(map[string]string, len(workspaces))
-	for _, workspace := range workspaces {
-		organizationByWorkspace[workspace.ID] = workspace.OrganizationID
-	}
-	for index := range items {
-		if items[index].Resource.OrganizationID == "" {
-			items[index].Resource.OrganizationID = organizationByWorkspace[items[index].Resource.WorkspaceID]
-		}
-	}
-	return nil
 }
 
 func projectMCP(row models.MCPToolCall) AuditEvent {
@@ -708,25 +715,6 @@ func newEvent(id string, source Source, actor, effectiveActor, action string, re
 		changed = []AuditChangedField{}
 	}
 	return AuditEvent{ID: id, Source: source, ActorUserID: actor, EffectiveActorUserID: effectiveActor, Action: action, Resource: AuditResource{Type: resourceType, ID: resourceID, WorkspaceID: workspaceID}, Result: result, ChangedFields: changed, OccurredAt: occurred.UTC()}
-}
-
-func projectAndFilter[T any](rows []T, input Query, project func(T) AuditEvent) []AuditEvent {
-	items := make([]AuditEvent, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, project(row))
-	}
-	return filterProjected(items, input)
-}
-
-func filterProjected(items []AuditEvent, input Query) []AuditEvent {
-	result := make([]AuditEvent, 0, len(items))
-	for _, item := range items {
-		if !matchesProjectedEvent(item, input) {
-			continue
-		}
-		result = append(result, item)
-	}
-	return result
 }
 
 func matchesProjectedEvent(item AuditEvent, input Query) bool {
@@ -846,14 +834,4 @@ func eventOlderThanCursor(item AuditEvent, cursor Cursor) bool {
 		return item.Source < cursor.Source
 	}
 	return item.ID < cursor.ID
-}
-
-func eventNewer(left, right AuditEvent) bool {
-	if !left.OccurredAt.Equal(right.OccurredAt) {
-		return left.OccurredAt.After(right.OccurredAt)
-	}
-	if left.Source != right.Source {
-		return left.Source > right.Source
-	}
-	return left.ID > right.ID
 }

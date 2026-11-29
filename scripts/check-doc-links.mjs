@@ -125,6 +125,14 @@ export function markdownTargets(contents) {
       (match) => match[1],
     ),
     ...[...contents.matchAll(/^\[[^\]]+\]:\s*(\S+)/gm)].map((match) => match[1]),
+    // Documentation components such as <Card href> and <Screenshot src darkSrc>.
+    ...[...contents.matchAll(/<[A-Z][\w.]*\b[^>]*>/gu)].flatMap((tag) =>
+      [
+        ...tag[0].matchAll(
+          /\b(?:href|src|darkSrc|image|darkImage|mark|poster|captions)=["']([^"']+)["']/gu,
+        ),
+      ].map((match) => match[1]),
+    ),
   ];
 }
 

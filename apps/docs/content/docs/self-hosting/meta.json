@@ -23,6 +23,7 @@
     "---Optional services---",
     "ai",
     "email",
+    "sso",
     "---Keep it running---",
     "maintenance"
   ]

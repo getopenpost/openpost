@@ -22,10 +22,22 @@ await generateFiles({
     const rootMeta = files.findIndex((file) => file.path === "meta.json");
     if (rootMeta !== -1) files.splice(rootMeta, 1);
     for (const file of files) {
-      const title = { "mcp/meta.json": "MCP", "openpost-image-editor/meta.json": "Image editor" }[
-        file.path
-      ];
-      if (title) file.content = JSON.stringify({ ...JSON.parse(file.content), title }, null, 2);
+      if (!file.path.endsWith("meta.json")) continue;
+      const meta = JSON.parse(file.content);
+      const title = {
+        "mcp/meta.json": "MCP",
+        "openpost-image-editor/meta.json": "Image editor",
+      }[file.path];
+      // Sentence case, like every other docs label; acronyms stay upper case.
+      const sentenceCase = (value: string) =>
+        value
+          .split(" ")
+          .map((word, index) =>
+            index === 0 || /^[A-Z0-9]+$/u.test(word) ? word : word.toLowerCase(),
+          )
+          .join(" ");
+      if (typeof meta.title !== "string" && !title) continue;
+      file.content = JSON.stringify({ ...meta, title: title ?? sentenceCase(meta.title) }, null, 2);
     }
   },
   frontmatter: (title, description) => ({ title, description, full: true }),

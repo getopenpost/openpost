@@ -1,5 +1,5 @@
 {
-  "title": "Workflows",
+  "title": "Automations",
   "icon": "Workflow",
   "root": true,
   "pages": [
@@ -16,6 +16,7 @@
     "testing",
     "review-and-schedule",
     "runs",
+    "reposts",
     "---Examples---",
     "...examples"
   ]

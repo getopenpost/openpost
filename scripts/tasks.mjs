@@ -52,8 +52,9 @@ const checks = {
   docs: stage("documentation policy", [
     bunRun("--filter", "@openpost/docs", "prepare"),
     bunRun("--filter", "@openpost/docs", "check"),
-    bunTest("apps/docs/lib/api-document.test.ts"),
+    bunTest("apps/docs/lib/api-document.test.ts", "apps/docs/lib/search-ranking.test.ts"),
     bun("scripts/check-doc-links.mjs"),
+    bun("scripts/check-doc-redirects.mjs"),
   ]),
   "release-version": stage("release version", [
     bunTest("tests/build/posthog-source-maps.test.ts"),
@@ -540,6 +541,7 @@ function testPlan(requestedScope) {
   const docs = stage("documentation tests", [
     bunTest(
       "scripts/check-doc-links.test.mjs",
+      "scripts/check-doc-redirects.test.mjs",
       "scripts/check-doc-telemetry.test.mjs",
       "scripts/docs-automation-examples.test.mjs",
       "scripts/sync-docs-external.test.mjs",

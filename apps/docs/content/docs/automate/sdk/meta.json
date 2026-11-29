@@ -1,5 +1,5 @@
 {
   "title": "TypeScript SDK",
   "icon": "Braces",
-  "pages": ["!index", "publications", "reliability"]
+  "pages": ["!index", "publications", "reliability", "resources"]
 }

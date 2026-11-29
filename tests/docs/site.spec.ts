@@ -99,8 +99,11 @@ test.describe("retained routes", () => {
     for (const [oldPath, replacement] of [
       ["/guides/video-editor", "/video-editor"],
       ["/guides/image-editor", "/image-editor"],
-      ["/guides/quick-cut", "/video-editor/quick-cut-and-recorder"],
-      ["/guides/recording", "/video-editor/quick-cut-and-recorder"],
+      ["/guides/quick-cut", "/video-editor/quick-trim"],
+      ["/guides/recording", "/video-editor/recorder"],
+      ["/video-editor/quick-cut-and-recorder", "/video-editor/quick-trim"],
+      ["/video-editor/color-motion-and-effects", "/video-editor/color"],
+      ["/video-editor/transcript-and-audio", "/video-editor/speech"],
       ["/guides/automation", "/automate"],
       ["/guides/sdk", "/automate/sdk"],
       ["/guides/cli", "/automate/cli"],

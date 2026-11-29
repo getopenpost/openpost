@@ -4,12 +4,17 @@
   "root": true,
   "pages": [
     "index",
+    "---Get started---",
     "create-a-design",
+    "tools-and-shortcuts",
+    "---Design---",
     "layers",
     "pages-and-carousels",
     "color-and-effects",
+    "animated-gifs",
     "ai-images",
     "templates-and-brand",
+    "---Finish---",
     "export-and-publish",
     "saving-and-recovery"
   ]

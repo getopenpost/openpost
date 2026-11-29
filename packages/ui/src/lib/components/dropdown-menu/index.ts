@@ -15,6 +15,7 @@ import SubContent from "./dropdown-menu-sub-content.svelte";
 import SubTrigger from "./dropdown-menu-sub-trigger.svelte";
 import GroupHeading from "./dropdown-menu-group-heading.svelte";
 import Portal from "./dropdown-menu-portal.svelte";
+import SheetContent from "./dropdown-menu-sheet-content.svelte";
 
 export {
   CheckboxGroup,
@@ -25,6 +26,7 @@ export {
   CheckboxGroup as DropdownMenuCheckboxGroup,
   CheckboxItem as DropdownMenuCheckboxItem,
   Content as DropdownMenuContent,
+  SheetContent as DropdownMenuSheetContent,
   Portal as DropdownMenuPortal,
   Group as DropdownMenuGroup,
   Item as DropdownMenuItem,
@@ -46,6 +48,7 @@ export {
   RadioItem,
   Root,
   Separator,
+  SheetContent,
   Shortcut,
   Sub,
   SubContent,

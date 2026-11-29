@@ -136,16 +136,16 @@ export const BUILT_IN_EFFECT_PRESETS: readonly EffectPreset[] = [
 		id: 'cold',
 		name: 'Cold',
 		effects: [
-			{ kind: 'gpu', effectId: 'gpu-hue-shift', params: { shift: 0.5 } },
-			{ kind: 'gpu', effectId: 'gpu-saturation', params: { amount: 0.8 } }
+			{ kind: 'gpu', effectId: 'gpu-temperature', params: { temperature: -0.5, tint: 0 } },
+			{ kind: 'gpu', effectId: 'gpu-saturation', params: { amount: 0.9 } }
 		]
 	},
 	{
 		id: 'warm',
 		name: 'Warm',
 		effects: [
-			{ kind: 'gpu', effectId: 'gpu-sepia', params: { amount: 0.2 } },
-			{ kind: 'gpu', effectId: 'gpu-saturation', params: { amount: 1.2 } }
+			{ kind: 'gpu', effectId: 'gpu-temperature', params: { temperature: 0.5, tint: 0 } },
+			{ kind: 'gpu', effectId: 'gpu-saturation', params: { amount: 1.1 } }
 		]
 	},
 	{

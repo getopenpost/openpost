@@ -35,6 +35,7 @@ type EditorHandoffHost = Pick<
 	| 'composerHandoffPayload'
 	| 'restoreComposerHandoff'
 	| 'saveDraft'
+	| 'flushPendingDraft'
 	| 'resolveCapabilities'
 	| 'scheduleAutoSave'
 	| 'selectedAccounts'
@@ -126,8 +127,17 @@ export class ComposerEditorHandoff {
 	};
 
 	private requireSavedComposerBeforeHandoff = async (): Promise<void> => {
+		// A pending autosave must land before the save the handoff binds to, or the return
+		// carries a revision that the late autosave has already replaced.
+		await this.host.flushPendingDraft();
 		const saved = await this.host.saveDraft({ allowEmpty: true });
 		if (!saved) throw new Error(this.host.error || m.compose_save_draft_failed());
+	};
+
+	/** Saves edits made while the handoff was preparing, so the bound revision is the last one. */
+	private settleComposerBeforeBinding = async (): Promise<void> => {
+		if (await this.host.flushPendingDraft()) return;
+		await this.requireSavedComposerBeforeHandoff();
 	};
 
 	openImageEditorFromComposer = async () => {
@@ -218,6 +228,8 @@ export class ComposerEditorHandoff {
 				thread_segment: this.host.mediaPickerPostIndex
 			}
 		});
+		if (!this.host.saveMutationViewIsCurrent(mutationSession, generation, workspaceId)) return;
+		await this.settleComposerBeforeBinding();
 		if (!this.host.saveMutationViewIsCurrent(mutationSession, generation, workspaceId)) return;
 		const binding = (
 			await this.host.sessionFor(workspaceId, this.host.publicationId)

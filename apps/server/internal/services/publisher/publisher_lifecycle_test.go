@@ -281,7 +281,12 @@ func TestConfirmedPublicationSurvivesQuotaSettlementFailure(t *testing.T) {
 	adapter := &fakePublisherAdapter{externalID: "confirmed-remote-post"}
 	srv := newPublisherLifecycleTestServer(t, adapter)
 	srv.service.SetEntitlement(entitlements.NewStaticService(entitlements.PlanSnapshot{PlanID: "limited", Limits: map[entitlements.LimitKey]int64{entitlements.LimitPublishedPostsMonthly: 1}}))
-	_, err := srv.db.ExecContext(t.Context(), `CREATE TRIGGER reject_usage_settlement BEFORE UPDATE OF state ON monthly_usage_reservations WHEN NEW.state = 'committed' BEGIN SELECT RAISE(FAIL, 'usage settlement unavailable'); END`)
+	_, err := srv.db.ExecContext(t.Context(), `CREATE FUNCTION reject_usage_settlement() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'usage settlement unavailable'; END $$;
+		CREATE TRIGGER reject_usage_settlement BEFORE UPDATE OF state ON monthly_usage_reservations FOR EACH ROW
+		WHEN (NEW.state = 'committed') EXECUTE FUNCTION reject_usage_settlement();
+		-- NewNoFK sessions run in replica mode, which skips ordinary triggers.
+		ALTER TABLE monthly_usage_reservations ENABLE ALWAYS TRIGGER reject_usage_settlement`)
 	require.NoError(t, err)
 	require.NoError(t, srv.publishPublication(t))
 	var publication models.Publication

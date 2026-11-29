@@ -20,8 +20,8 @@ func TestMediaAttachedOnlyToASegmentBelongsToItsRendition(t *testing.T) {
 	ctx := t.Context()
 	// Generated text cards are attached to rendition segments only.
 	for _, media := range []models.MediaAttachment{
-		{ID: "text-card", WorkspaceID: "ws-1", MimeType: "image/png", FilePath: "media/text-card"},
-		{ID: "unattached", WorkspaceID: "ws-1", MimeType: "image/png", FilePath: "media/unattached"},
+		{ID: "text-card", FileHash: "hash-text-card", WorkspaceID: "ws-1", MimeType: "image/png", FilePath: "media/text-card"},
+		{ID: "unattached", FileHash: "hash-unattached", WorkspaceID: "ws-1", MimeType: "image/png", FilePath: "media/unattached"},
 	} {
 		_, err := srv.db.NewInsert().Model(&media).Exec(ctx)
 		require.NoError(t, err)
@@ -44,9 +44,9 @@ func TestUploadSettingMediaIsScopedToThePublicationWorkspace(t *testing.T) {
 	_, rendition, _ := srv.seedRenditionWithMedia(t, "publication-1", "rendition-1", models.MediaAttachment{ID: "video"})
 	ctx := t.Context()
 	for _, media := range []models.MediaAttachment{
-		{ID: "own-thumbnail", WorkspaceID: "ws-1", MimeType: "image/png", FilePath: "media/own-thumbnail"},
-		{ID: "foreign-thumbnail", WorkspaceID: "ws-2", MimeType: "image/png", FilePath: "media/foreign-thumbnail"},
-		{ID: "foreign-caption", WorkspaceID: "ws-2", MimeType: "text/vtt", FilePath: "media/foreign-caption"},
+		{ID: "own-thumbnail", FileHash: "hash-own-thumbnail", WorkspaceID: "ws-1", MimeType: "image/png", FilePath: "media/own-thumbnail"},
+		{ID: "foreign-thumbnail", FileHash: "hash-foreign-thumbnail", WorkspaceID: "ws-2", MimeType: "image/png", FilePath: "media/foreign-thumbnail"},
+		{ID: "foreign-caption", FileHash: "hash-foreign-caption", WorkspaceID: "ws-2", MimeType: "text/vtt", FilePath: "media/foreign-caption"},
 	} {
 		_, err := srv.db.NewInsert().Model(&media).Exec(ctx)
 		require.NoError(t, err)
@@ -325,12 +325,14 @@ func TestPersistTerminalPreflightFailureCommitsAtomically(t *testing.T) {
 
 	// Fail finalization after the rendition update runs to prove both roll back together.
 	_, err = srv.db.ExecContext(ctx, `
+		CREATE FUNCTION fail_publication_finalize() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'finalize unavailable'; END $$;
 		CREATE TRIGGER fail_publication_finalize
-		BEFORE UPDATE ON publications
-		WHEN NEW.status = 'failed'
-		BEGIN
-			SELECT RAISE(ABORT, 'finalize unavailable');
-		END
+		BEFORE UPDATE ON publications FOR EACH ROW
+		WHEN (NEW.status = 'failed')
+		EXECUTE FUNCTION fail_publication_finalize();
+		-- NewNoFK sessions run in replica mode, which skips ordinary triggers.
+		ALTER TABLE publications ENABLE ALWAYS TRIGGER fail_publication_finalize;
 	`)
 	require.NoError(t, err)
 
@@ -350,7 +352,7 @@ func TestPersistTerminalPreflightFailureCommitsAtomically(t *testing.T) {
 	require.Equal(t, models.PublicationStatusScheduled, publication.Status)
 
 	// Once finalization succeeds, both rendition and publication commit as failed.
-	_, err = srv.db.ExecContext(ctx, `DROP TRIGGER fail_publication_finalize`)
+	_, err = srv.db.ExecContext(ctx, `DROP TRIGGER fail_publication_finalize ON publications`)
 	require.NoError(t, err)
 	err = srv.service.handlePreflightError(ctx, "publication-1", "rendition-1", preflightErr)
 	require.ErrorIs(t, err, preflightErr)

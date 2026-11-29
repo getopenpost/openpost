@@ -6,7 +6,9 @@
 	import { notificationInbox, type Notification } from '$lib/stores/notifications.svelte';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
+	import { formatActivityTime, formatFullTimestamp } from '$lib/relative-time';
+	import { runNotificationAction } from '$lib/notification-actions';
+	import { showToast } from '$lib/toast';
 	import { presentNotification, isSafeLocalNotificationHref } from '$lib/notification-presentation';
 	import * as Sidebar from '$lib/components/ui/sidebar';
 	import * as Popover from '$lib/components/ui/popover';
@@ -83,13 +85,25 @@
 		await goto(resolveAppPath(href));
 	}
 
-	function timestamp(value: string) {
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return value;
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(date);
+	async function runAction(
+		notification: Notification,
+		action: NonNullable<Notification['actions']>[number]
+	) {
+		const requestedWorkspace = workspaceId;
+		if (!requestedWorkspace || pending) return;
+		pending = notification.id;
+		const result = await runNotificationAction(requestedWorkspace, notification, action);
+		pending = '';
+		if (workspaceId !== requestedWorkspace) return;
+		if (result.kind === 'failed') error = result.message;
+		else if (result.kind === 'retried') {
+			showToast(result.message, 'success');
+			await markRead({ ids: [notification.id] });
+		} else if (result.kind === 'open') {
+			if (!(await markRead({ ids: [notification.id] }))) return;
+			open = false;
+			await goto(resolveAppPath(result.href));
+		}
 	}
 </script>
 
@@ -146,7 +160,9 @@
 			<div class="min-w-0">
 				<h2 class="text-sm font-semibold">{m.notifications_heading()}</h2>
 				<p class="text-xs text-muted-foreground" role="status">
-					{m.notifications_unread_count({ count: unreadCount })}
+					{unreadCount === 1
+						? m.notifications_unread_count_one()
+						: m.notifications_unread_count({ count: unreadCount })}
 				</p>
 			</div>
 			<Button
@@ -217,9 +233,24 @@
 										{presentation.body}
 									</p>{/if}
 							{/if}
+							{#if presentation.actions.length}
+								<div class="mt-2 flex flex-wrap gap-2">
+									{#each presentation.actions as action (`${action.label}:${action.href}:${action.operation}`)}
+										<Button
+											variant="outline"
+											size="sm"
+											disabled={pending !== ''}
+											onclick={() => void runAction(notification, action)}>{action.label}</Button
+										>
+									{/each}
+								</div>
+							{/if}
 							<div class="mt-2 flex items-center justify-between gap-2">
-								<time datetime={notification.created_at} class="text-xs text-muted-foreground"
-									>{timestamp(notification.created_at)}</time
+								<time
+									datetime={notification.created_at}
+									title={formatFullTimestamp(notification.created_at)}
+									class="text-xs text-muted-foreground"
+									>{formatActivityTime(notification.created_at)}</time
 								>
 								<Button
 									variant="ghost"

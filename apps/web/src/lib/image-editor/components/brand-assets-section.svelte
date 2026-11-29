@@ -39,9 +39,7 @@
 			</a>
 		{/if}
 	</div>
-	{#if !hasBrand}
-		<p class="text-xs text-muted-foreground">{m.image_editor_brand_empty()}</p>
-	{:else}
+	{#if hasBrand}
 		{#if imageEditorBrandKitCanApply(kit)}
 			<BrandApplyButton class="w-full" />
 		{/if}

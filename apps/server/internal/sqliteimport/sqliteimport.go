@@ -275,7 +275,7 @@ func Load(ctx context.Context, tx pgx.Tx, sqlitePath string, options Options) (R
 			return result, fmt.Errorf("restore foreign key %s on %s: %w", constraint.Name, constraint.Table, err)
 		}
 	}
-	if err := resetSequences(ctx, tx); err != nil {
+	if err := database.ResetSequencesTx(ctx, tx); err != nil {
 		return result, err
 	}
 	if options.beforeVerify != nil {

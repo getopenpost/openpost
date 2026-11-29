@@ -15,9 +15,9 @@
 	import AppSelect from '$lib/components/app-select.svelte';
 	import MediaTagFilter from '$lib/components/media-tag-filter.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
+	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import MediaAcquisitionPanel from './media-acquisition-panel.svelte';
 	import MediaThumbnail from './media-thumbnail.svelte';
-	import MemeGenerator from './meme-generator.svelte';
 	import type { MediaUploadResult } from '$lib/media-upload-client';
 	import type { MediaPickerVideoSelection } from '$lib/media-picker';
 	import { queryImageEditorMedia } from '$lib/query/image-editor';
@@ -34,6 +34,7 @@
 	} from '$lib/meme-generator/types';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
+	import { toUserMessage } from '$lib/errors';
 	import type { VideoConstraint } from '$lib/video/types';
 
 	let {
@@ -107,7 +108,8 @@
 		};
 	} = $props();
 
-	let memeEditor: MemeGenerator | undefined = $state();
+	/** The meme editor, loaded on demand so the composer does not bundle it. */
+	let memeEditor: { flush: () => Promise<boolean> } | undefined = $state();
 	async function changeOpen(next: boolean) {
 		if (!next && !((await memeEditor?.flush()) ?? true)) return;
 		open = next;
@@ -260,7 +262,7 @@
 				void loadMedia();
 			}
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.media_picker_load_failed();
+			error = toUserMessage(cause, m.media_picker_load_failed());
 		}
 	}
 
@@ -303,7 +305,7 @@
 			).filter((item) => mimeAllowed(item.mime_type));
 			loadedForWorkspace = workspaceId;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.media_picker_load_failed();
+			error = toUserMessage(cause, m.media_picker_load_failed());
 		} finally {
 			loading = false;
 		}
@@ -363,7 +365,7 @@
 			}
 			open = false;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.media_picker_add_failed();
+			error = toUserMessage(cause, m.media_picker_add_failed());
 		} finally {
 			actionLoading = false;
 		}
@@ -463,7 +465,7 @@
 			);
 			open = false;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.media_picker_image_editor_failed();
+			error = toUserMessage(cause, m.media_picker_image_editor_failed());
 		} finally {
 			actionLoading = false;
 		}
@@ -479,7 +481,7 @@
 			else await goto(resolveAppPath('/templates'));
 			open = false;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.templates_load_failed();
+			error = toUserMessage(cause, m.templates_load_failed());
 		} finally {
 			actionLoading = false;
 		}
@@ -494,7 +496,7 @@
 			await onCreateVideo(selectedVideoForEditing);
 			open = false;
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.media_picker_video_editor_failed();
+			error = toUserMessage(cause, m.media_picker_video_editor_failed());
 		} finally {
 			actionLoading = false;
 		}
@@ -842,16 +844,30 @@
 		</div>
 	{:else if pickerMode === 'meme'}
 		<div class="meme-picker-body flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-0">
-			<MemeGenerator
-				bind:this={memeEditor}
-				{workspaceId}
-				api={services.memeAPI}
-				language={getLocaleTag()}
-				initialIdea={memeInitialIdea}
-				initialCandidate={memeInitialCandidate}
-				initialPreview={memeInitialPreview}
-				onAttach={handleMemeAttached}
-			/>
+			{#await import('./meme-generator.svelte')}
+				<PageLoading label={m.common_loading()} />
+			{:then module}
+				<module.default
+					bind:this={memeEditor}
+					{workspaceId}
+					api={services.memeAPI}
+					language={getLocaleTag()}
+					initialIdea={memeInitialIdea}
+					initialCandidate={memeInitialCandidate}
+					initialPreview={memeInitialPreview}
+					onAttach={handleMemeAttached}
+				/>
+			{:catch}
+				<div class="p-4">
+					<InlineNotice tone="error" message={m.media_picker_load_failed()}>
+						{#snippet actions()}
+							<Button variant="outline" onclick={() => window.location.reload()}
+								>{m.common_refresh()}</Button
+							>
+						{/snippet}
+					</InlineNotice>
+				</div>
+			{/await}
 		</div>
 	{:else}
 		<div

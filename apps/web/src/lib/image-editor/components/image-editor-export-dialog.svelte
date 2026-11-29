@@ -1,7 +1,7 @@
 <!--
-	Image Editor export: encoded preview, size budget, format settings,
-	destination choice, resumable media uploads, attach handoff and the guest
-	download toast. The shell owns saving and status announcements.
+	Image Editor export: page preview strip, size budget, format settings,
+	destination choice, resumable media uploads, attach handoff and the
+	completion toasts. The shell owns saving and status announcements.
 -->
 <script lang="ts" generics="MutationView">
 	import { onDestroy, untrack } from 'svelte';
@@ -17,10 +17,14 @@
 	import { Slider } from '$lib/components/ui/slider';
 	import AppSelect from '$lib/components/app-select.svelte';
 	import AppToast from '$lib/components/app-toast.svelte';
+	import ActionToast from '$lib/components/action-toast.svelte';
 	import ColorPicker from '$lib/components/color-picker.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { ProtectedIcon } from '$lib/themes/icons';
 	import { uploadMediaFile } from '$lib/media-upload-client';
+	import { formatBytes } from '$lib/byte-size';
+	import { showCustomToast } from '$lib/toast';
+	import { ui } from '$lib/stores/ui.svelte';
 	import { imageEditorErrorMessage } from '$lib/image-editor/animation-error-message';
 	import { completeImageEditorReturnToken } from '../api';
 	import { imageEditorPageAnimations } from '../animation';
@@ -95,7 +99,7 @@
 		document: ImageEditorDocument;
 		pageIDsKey: string;
 		pages: ImageEditorRenderedPage[];
-		objectURL: string;
+		objectURLs: string[];
 		totalBytes: number;
 	} | null>(null);
 	let exportPreviewBusy = $state(false);
@@ -106,6 +110,8 @@
 	let exportPreviewTask: Promise<void> | null = null;
 	let exportPreviewAbort: AbortController | null = null;
 	let toastVisible = $state(false);
+	/** Designs whose animated pages already switched the format to GIF once this session. */
+	const gifDefaultApplied = new Set<string>();
 
 	let exportPages = $derived.by(() => {
 		if (!editor.document) return [];
@@ -116,14 +122,6 @@
 	let exportHasTransparency = $derived(exportPages.some(imageEditorPageHasTransparency));
 	let exportFormat = $derived(editor.document?.export_defaults.format ?? 'png');
 	let exportSupportsTransparency = $derived(exportFormat !== 'jpeg');
-	let exportPixelCount = $derived(
-		editor.document
-			? exportPages.reduce((total, page) => {
-					const size = imageEditorPageDimensions(editor.document!, page);
-					return total + size.width * size.height;
-				}, 0)
-			: 0
-	);
 	let exportSizeLabel = $derived.by(() => {
 		if (!editor.document || exportPages.length === 0) return '';
 		const first = imageEditorPageDimensions(editor.document, exportPages[0]);
@@ -143,12 +141,33 @@
 			: null
 	);
 
+	let exportFormatLabel = $derived(exportFormat === 'jpeg' ? 'JPEG' : exportFormat.toUpperCase());
+	let exportAnimates = $derived(
+		exportPages.length > 0 &&
+			exportPages.every((page) => imageEditorPageAnimations(page).length > 0)
+	);
+	let exportSummary = $derived.by(() => {
+		if (exportPages.length === 0) return '';
+		const files =
+			exportPages.length === 1
+				? m.image_editor_export_files_one({ format: exportFormatLabel })
+				: m.image_editor_export_files_other({
+						count: exportPages.length,
+						format: exportFormatLabel
+					});
+		const bytes = exportPreview
+			? formatBytes(exportPreview.totalBytes, { locale: getLocaleTag() })
+			: undefined;
+		return [files, exportSizeLabel, bytes].filter(Boolean).join(' · ');
+	});
+	let resumedPageCount = $derived(Object.keys(exportSuccessfulByPage).length);
+
 	function exportPageIDsKey(pageIDs: readonly string[]): string {
 		return pageIDs.join('\u0000');
 	}
 
 	function clearEncodedExportPreview(): void {
-		if (exportPreview) URL.revokeObjectURL(exportPreview.objectURL);
+		for (const objectURL of exportPreview?.objectURLs ?? []) URL.revokeObjectURL(objectURL);
 		exportPreview = null;
 	}
 
@@ -174,9 +193,9 @@
 			);
 			controller.signal.throwIfAborted();
 			if (generation !== exportPreviewGeneration || pages.length === 0) return;
-			const objectURL = URL.createObjectURL(pages[0].blob);
+			const objectURLs = pages.map((page) => URL.createObjectURL(page.blob));
 			if (generation !== exportPreviewGeneration || controller.signal.aborted) {
-				URL.revokeObjectURL(objectURL);
+				for (const objectURL of objectURLs) URL.revokeObjectURL(objectURL);
 				return;
 			}
 			clearEncodedExportPreview();
@@ -184,7 +203,7 @@
 				document,
 				pageIDsKey,
 				pages,
-				objectURL,
+				objectURLs,
 				totalBytes: pages.reduce((total, page) => total + page.blob.size, 0)
 			};
 		} catch (cause) {
@@ -271,8 +290,13 @@
 			: null;
 	}
 
-	function formattedExportBytes(bytes: number): string {
-		return new Intl.NumberFormat(getLocaleTag()).format(bytes);
+	/** Export can start while the preview renders; it waits for the same rendered files. */
+	async function waitForExportPreview(signal: AbortSignal): Promise<void> {
+		while (exportPreviewBusy) {
+			signal.throwIfAborted();
+			exportProgress = exportPreviewProgress || m.image_editor_export_preview_encoding();
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		}
 	}
 
 	$effect(() => {
@@ -292,7 +316,25 @@
 		exportMode = guestMode ? 'download' : mode;
 		exportError = '';
 		loadExportResumeLedger();
+		defaultAnimatedDesignsToGIF();
 		open = true;
+	}
+
+	/** An animated design opens Export on GIF once; a later choice of a still format sticks. */
+	function defaultAnimatedDesignsToGIF(): void {
+		const document = editor.document;
+		if (!document || !editor.canEdit || gifDefaultApplied.has(editor.id)) return;
+		if (coverHandoff && exportMode === 'attach') return;
+		const pages = exportAllPages
+			? document.pages
+			: document.pages.filter((page) => page.id === editor.activePageID);
+		if (pages.length === 0 || !pages.every((page) => imageEditorPageAnimations(page).length > 0))
+			return;
+		gifDefaultApplied.add(editor.id);
+		if (document.export_defaults.format === 'gif') return;
+		editor.mutate('Change export format', (draft) => {
+			draft.export_defaults.format = 'gif';
+		});
 	}
 
 	function exportResumeKey(): string {
@@ -344,19 +386,19 @@
 			exportAllPages && !(coverHandoff && exportMode === 'attach')
 				? editor.document.pages.map((page) => page.id)
 				: [editor.activePageID];
-		const preparedPages = preparedExportPages(editor.document, pageIDs);
-		if (!preparedPages) {
-			exportError = m.image_editor_export_preview_required();
-			return;
-		}
 		const view = captureMutationView();
 		exportBusy = true;
 		const controller = new AbortController();
 		exportAbort = controller;
 		const finishMetric = startImageEditorMetric('export');
 		exportError = '';
-		exportProgress = m.image_editor_export_saving();
 		try {
+			await waitForExportPreview(controller.signal);
+			if (!editor.document || !mutationViewIsCurrent(view)) return;
+			const preparedPages = preparedExportPages(editor.document, pageIDs);
+			if (!preparedPages)
+				throw new Error(exportPreviewError || m.image_editor_export_preview_required());
+			exportProgress = m.image_editor_export_saving();
 			const saved = await saveNow();
 			if (!mutationViewIsCurrent(view)) return;
 			if (!saved && exportMode !== 'download') {
@@ -402,10 +444,10 @@
 				}
 				const page = renderedByPage.get(pageID);
 				if (!page) throw new Error(m.image_editor_page_render_failed());
-				exportProgress = m.image_editor_saving_media_progress({
-					done: index + 1,
-					total: pageIDs.length
-				});
+				exportProgress =
+					exportMode === 'attach'
+						? m.image_editor_preparing_attach_progress({ done: index + 1, total: pageIDs.length })
+						: m.image_editor_saving_media_progress({ done: index + 1, total: pageIDs.length });
 				const file = new File([page.blob], page.filename, { type: page.blob.type });
 				const uploaded = await uploadMediaFile({
 					workspaceId: editor.workspaceID,
@@ -460,11 +502,12 @@
 				mode: exportMode,
 				pages: mediaIDs.length
 			});
-			onexported(
-				m.image_editor_exported_pages({
-					count: mediaIDs.length
-				})
-			);
+			const savedMessage =
+				mediaIDs.length === 1
+					? m.image_editor_exported_pages_one()
+					: m.image_editor_exported_pages_other({ count: mediaIDs.length });
+			onexported(savedMessage);
+			announceMediaExport(savedMessage, mediaIDs, editor.workspaceID);
 			finishMetric();
 		} catch (cause) {
 			finishMetric('error');
@@ -485,6 +528,36 @@
 		}
 	}
 
+	function announceMediaExport(title: string, mediaIDs: string[], workspaceID: string): void {
+		showCustomToast(
+			ActionToast,
+			{
+				toastId: crypto.randomUUID(),
+				title,
+				actions: [
+					{
+						label: m.image_editor_open_in_media(),
+						onclick: () => void goto(resolveAppPath('/media'))
+					},
+					{
+						label:
+							mediaIDs.length === 1
+								? m.image_editor_new_post_with_this()
+								: m.image_editor_new_post_with_these(),
+						primary: true,
+						onclick: () => {
+							const query = new URLSearchParams({ workspace_id: workspaceID });
+							for (const mediaID of mediaIDs) query.append('media_id', mediaID);
+							ui.startNewPost();
+							void goto(resolveAppPath(`/?${query}`));
+						}
+					}
+				]
+			},
+			{ duration: 12_000 }
+		);
+	}
+
 	function cancelExport(): void {
 		exportAbort?.abort();
 	}
@@ -498,28 +571,20 @@
 </script>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-2xl">
-		<Dialog.Header>
-			<Dialog.Title>{m.image_editor_export_design()}</Dialog.Title>
-			<Dialog.Description>{m.image_editor_export_body()}</Dialog.Description>
+	<Dialog.Content class="flex flex-col overflow-hidden sm:max-w-2xl">
+		<Dialog.Header class="shrink-0">
+			<Dialog.Title>
+				{exportPages.length > 1
+					? m.image_editor_export_pages_title({ count: exportPages.length })
+					: m.image_editor_export_design()}
+			</Dialog.Title>
+			<Dialog.Description class="tabular-nums">{exportSummary}</Dialog.Description>
 		</Dialog.Header>
-		<div class="space-y-4">
+		<div class="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1">
 			<section
 				class="overflow-hidden rounded-xl border bg-muted/20"
-				aria-labelledby="export-preview-title"
+				aria-label={m.image_editor_export_preview()}
 			>
-				<div class="flex min-h-11 items-center justify-between gap-3 border-b px-3 py-2">
-					<h3 id="export-preview-title" class="text-sm font-medium">
-						{m.image_editor_export_preview()}
-					</h3>
-					{#if exportPreview}
-						<p class="text-xs text-muted-foreground tabular-nums">
-							{m.image_editor_export_preview_bytes({
-								bytes: formattedExportBytes(exportPreview.totalBytes)
-							})}
-						</p>
-					{/if}
-				</div>
 				<div class="grid min-h-32 place-items-center p-3 sm:min-h-52">
 					{#if exportPreviewBusy}
 						<div
@@ -540,55 +605,41 @@
 							</Button>
 						</div>
 					{:else if exportPreview}
-						<img
-							src={exportPreview.objectURL}
-							alt={m.image_editor_export_preview_alt()}
-							class="max-h-36 max-w-full rounded-md object-contain sm:max-h-56"
-						/>
+						<ol
+							class={[
+								'flex max-w-full gap-2 overflow-x-auto',
+								exportPreview.objectURLs.length > 1 ? 'justify-start' : 'justify-center'
+							]}
+						>
+							{#each exportPreview.objectURLs as objectURL, index (objectURL)}
+								<li class="shrink-0">
+									<img
+										src={objectURL}
+										alt={m.image_editor_export_page_preview_alt({ page: index + 1 })}
+										class={[
+											'rounded-md object-contain',
+											exportPreview.objectURLs.length > 1
+												? 'max-h-32 sm:max-h-44'
+												: 'max-h-36 max-w-full sm:max-h-56'
+										]}
+									/>
+								</li>
+							{/each}
+						</ol>
 					{/if}
 				</div>
 			</section>
-			<div class="rounded-xl border bg-muted/35 p-3">
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<div>
-						<p class="text-sm font-semibold">
-							{exportFormat.toUpperCase()} · {exportSizeLabel}
-						</p>
-						<p class="mt-0.5 text-xs text-muted-foreground">
-							{m.image_editor_export_summary({
-								pages: exportPages.length,
-								megapixels: (exportPixelCount / 1_000_000).toFixed(1)
-							})}
-						</p>
-					</div>
-					<span
-						class={[
-							'rounded-full border px-2 py-1 text-xs font-medium',
-							exportHasTransparency && exportSupportsTransparency
-								? 'border-primary/40 bg-primary/8'
-								: ''
-						]}
-					>
-						{exportHasTransparency && exportSupportsTransparency
-							? m.image_editor_transparency_preserved()
-							: exportHasTransparency
-								? m.image_editor_transparency_flattened()
-								: m.image_editor_opaque_output()}
-					</span>
-				</div>
-			</div>
-			{#if exportBudget && !exportBudget.allowed}
-				<p
-					class="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
-					role="alert"
-				>
-					{m.image_editor_export_budget_exceeded()}
-				</p>
+			{#if exportHasTransparency && exportSupportsTransparency}
+				<p class="text-xs text-muted-foreground">{m.image_editor_transparency_preserved()}</p>
 			{/if}
-			{#if Object.keys(exportSuccessfulByPage).length > 0}
-				<p class="rounded-md border border-primary/30 bg-primary/8 p-3 text-sm" role="status">
+			{#if exportBudget && !exportBudget.allowed}
+				<InlineNotice tone="error" message={m.image_editor_export_budget_exceeded()} />
+			{/if}
+			{#if resumedPageCount > 0 && !exportBusy && exportMode !== 'download'}
+				<p class="text-sm text-muted-foreground" role="status">
 					{m.image_editor_export_resume_ready({
-						count: Object.keys(exportSuccessfulByPage).length
+						done: resumedPageCount,
+						total: exportPages.length
 					})}
 				</p>
 			{/if}
@@ -621,10 +672,8 @@
 										{ value: 'webp', label: 'WebP' },
 										{
 											value: 'gif',
-											label: 'GIF',
-											disabled: !exportPages.every(
-												(page) => imageEditorPageAnimations(page).length > 0
-											)
+											label: exportAnimates ? 'GIF' : m.image_editor_export_gif_needs_animation(),
+											disabled: !exportAnimates
 										}
 									]
 								: [])
@@ -632,43 +681,45 @@
 						class="h-10 w-full"
 					/>
 				</label>
-				<label class="grid gap-1.5 text-sm">
-					<span class="font-medium">
-						{m.image_editor_quality({
-							quality: Math.round((editor.document?.export_defaults.quality ?? 0.92) * 100)
-						})}
-					</span>
-					<Slider
-						class="h-10"
-						min={0.5}
-						max={1}
-						step={0.01}
-						value={editor.document?.export_defaults.quality ?? 0.92}
-						disabled={!editor.canEdit || ['png', 'gif'].includes(exportFormat)}
-						ariaLabel={m.image_editor_quality({
-							quality: Math.round((editor.document?.export_defaults.quality ?? 0.92) * 100)
-						})}
-						onValueChange={(quality) => {
-							if (['png', 'gif'].includes(exportFormat) || !editor.document) return;
-							const nextQuality = Number(quality.toFixed(EXPORT_QUALITY_DECIMAL_PLACES));
-							const currentQuality = Number(
-								editor.document.export_defaults.quality.toFixed(EXPORT_QUALITY_DECIMAL_PLACES)
-							);
-							if (nextQuality === currentQuality) return;
-							editor.mutate(
-								'Change export quality',
-								(document) => {
-									document.export_defaults.quality = nextQuality;
-								},
-								'export-quality'
-							);
-						}}
-					/>
-				</label>
+				{#if exportFormat === 'jpeg' || exportFormat === 'webp'}
+					<label class="grid gap-1.5 text-sm">
+						<span class="font-medium">
+							{m.image_editor_quality({
+								quality: Math.round((editor.document?.export_defaults.quality ?? 0.92) * 100)
+							})}
+						</span>
+						<Slider
+							class="h-10"
+							min={0.5}
+							max={1}
+							step={0.01}
+							value={editor.document?.export_defaults.quality ?? 0.92}
+							disabled={!editor.canEdit}
+							ariaLabel={m.image_editor_quality({
+								quality: Math.round((editor.document?.export_defaults.quality ?? 0.92) * 100)
+							})}
+							onValueChange={(quality) => {
+								if (!editor.document) return;
+								const nextQuality = Number(quality.toFixed(EXPORT_QUALITY_DECIMAL_PLACES));
+								const currentQuality = Number(
+									editor.document.export_defaults.quality.toFixed(EXPORT_QUALITY_DECIMAL_PLACES)
+								);
+								if (nextQuality === currentQuality) return;
+								editor.mutate(
+									'Change export quality',
+									(document) => {
+										document.export_defaults.quality = nextQuality;
+									},
+									'export-quality'
+								);
+							}}
+						/>
+					</label>
+				{/if}
 			</div>
 
 			{#if exportFormat === 'gif'}
-				<p class="text-sm text-muted-foreground">{m.image_editor_animation_export_help()}</p>
+				<p class="text-xs text-muted-foreground">{m.image_editor_animation_export_help()}</p>
 			{/if}
 			{#if exportHasTransparency && !exportSupportsTransparency}
 				<InlineNotice tone="warning">
@@ -696,8 +747,14 @@
 
 			{#if !guestMode}
 				<div class="space-y-2">
-					<p class="text-sm font-medium">{m.image_editor_export_destination()}</p>
-					<RadioGroup.Root bind:value={exportMode} class="grid gap-2 sm:grid-cols-2">
+					<p id="image-editor-export-destination" class="text-sm font-medium">
+						{m.image_editor_export_destination()}
+					</p>
+					<RadioGroup.Root
+						bind:value={exportMode}
+						aria-labelledby="image-editor-export-destination"
+						class="grid gap-2 sm:grid-cols-2"
+					>
 						<label
 							class="flex min-h-14 cursor-pointer items-start gap-2 rounded-lg border p-3 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
 						>
@@ -726,7 +783,7 @@
 						</label>
 						{#if returnToken}
 							<label
-								class="flex min-h-14 cursor-pointer items-start gap-2 rounded-lg border p-3 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 sm:col-span-2"
+								class="flex min-h-14 cursor-pointer items-start gap-2 rounded-lg border p-3 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50 sm:col-span-2"
 							>
 								<RadioGroup.Item
 									value="attach"
@@ -746,24 +803,25 @@
 					</RadioGroup.Root>
 				</div>
 			{/if}
-			{#if exportProgress}
-				<p class="text-sm text-muted-foreground" aria-live="polite">{exportProgress}</p>
-			{/if}
 			{#if exportError}
 				<p class="rounded-md bg-destructive/10 p-3 text-sm text-destructive" role="alert">
 					{exportError}
 				</p>
 			{/if}
 		</div>
-		<Dialog.Footer>
+		<Dialog.Footer class="shrink-0 sm:items-center">
+			{#if exportProgress}
+				<p class="text-sm text-muted-foreground tabular-nums sm:me-auto" aria-live="polite">
+					{exportProgress}
+				</p>
+			{/if}
 			<Button variant="ghost" onclick={() => (exportBusy ? cancelExport() : (open = false))}>
 				{m.common_cancel()}
 			</Button>
 			<Button
 				onclick={exportDesign}
 				disabled={exportBusy ||
-					exportPreviewBusy ||
-					!exportPreview ||
+					(!exportPreviewBusy && !exportPreview) ||
 					!editor.document ||
 					!exportBudget?.allowed}
 			>

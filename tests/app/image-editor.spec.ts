@@ -84,9 +84,11 @@ test.describe("image editor", () => {
       await dialog.getByRole("button", { name: "Format", exact: true }).click();
       await page.getByRole("option", { name: format, exact: true }).click();
 
-      const preview = dialog.getByRole("img", { name: "Encoded export preview" });
+      const preview = dialog.getByRole("img", { name: "Page 1 preview" });
       await expect(preview).toBeVisible();
-      await expect(dialog.getByText(/^[\d,.]+ bytes$/)).toBeVisible();
+      await expect(
+        dialog.getByText(/^1 \w+ file · 1080 × 1080 · [\d,.]+ (B|KB|MB)$/),
+      ).toBeVisible();
       await expect
         .poll(() =>
           preview.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight]),
@@ -101,8 +103,6 @@ test.describe("image editor", () => {
           type: blob.type,
         };
       });
-      const exactByteLabel = await dialog.getByText(/^[\d,.]+ bytes$/).textContent();
-      expect(Number(exactByteLabel?.replace(/\D/g, ""))).toBe(previewResult.bytes.length);
       expect(previewResult.type).toBe(
         format === "PNG" ? "image/png" : format === "JPEG" ? "image/jpeg" : "image/webp",
       );
@@ -129,7 +129,7 @@ test.describe("image editor", () => {
       await dialog.getByRole("button", { name: "Format", exact: true }).click();
       await page.getByRole("option", { name: format, exact: true }).click();
     }
-    const latestPreview = dialog.getByRole("img", { name: "Encoded export preview" });
+    const latestPreview = dialog.getByRole("img", { name: "Page 1 preview" });
     await expect(latestPreview).toBeVisible();
     expect(
       await latestPreview.evaluate(async (image: HTMLImageElement) =>

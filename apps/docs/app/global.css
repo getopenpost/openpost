@@ -124,8 +124,12 @@ a {
 #nd-page .prose :is(h1, h2, h3, h4, h5, h6) a {
   text-decoration: none;
 }
+/* Long variable names and URLs wrap instead of running past a phone screen. */
 #nd-page .prose :where(code):not(:where(pre *)) {
   font-size: 0.875em;
+}
+#nd-page .prose :where(code):not(:where(pre *, table *)) {
+  overflow-wrap: anywhere;
 }
 #nd-page .prose :where(table, pre) {
   font-size: 0.85rem;

@@ -174,7 +174,9 @@ describe('invitation landing for someone signed out', () => {
 		});
 
 		await expect.element(screen.getByRole('heading', { name: 'Join Acme Launch' })).toBeVisible();
-		await expect.element(screen.getByText('Rodrigo invited you', { exact: false })).toBeVisible();
+		await expect
+			.element(screen.getByText('Rodrigo invited new@example.com to join as Editor.'))
+			.toBeVisible();
 		const createAccount = screen.getByRole('link', { name: 'Create account' });
 		await expect.element(createAccount).toBeVisible();
 		const href = new URL(createAccount.element().getAttribute('href') ?? '', 'http://localhost');

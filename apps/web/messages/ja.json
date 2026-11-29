@@ -9831,5 +9831,8 @@
 	"unsaved_changes_wait_title": "完了するまでお待ちください",
 	"unsaved_changes_keep_editing": "編集を続ける",
 	"unsaved_changes_discard": "変更を破棄",
-	"settings_section_page_title": "{section} · 設定 - OpenPost"
+	"settings_section_page_title": "{section} · 設定 - OpenPost",
+	"settings_workspace_name_required": "ワークスペース名を入力してください。",
+	"settings_save_bar_unsaved": "未保存の変更",
+	"settings_save_bar_discard": "破棄"
 }

@@ -9831,5 +9831,8 @@
 	"unsaved_changes_wait_title": "Дождитесь завершения",
 	"unsaved_changes_keep_editing": "Продолжить редактирование",
 	"unsaved_changes_discard": "Отменить изменения",
-	"settings_section_page_title": "{section} · Настройки — OpenPost"
+	"settings_section_page_title": "{section} · Настройки — OpenPost",
+	"settings_workspace_name_required": "Введите название рабочего пространства.",
+	"settings_save_bar_unsaved": "Несохранённые изменения",
+	"settings_save_bar_discard": "Отменить"
 }

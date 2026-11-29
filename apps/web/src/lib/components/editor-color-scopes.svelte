@@ -7,7 +7,7 @@
 		type ColorScope,
 		type ScopeChannel
 	} from '$lib/video-editor/effects/scope-cpu-renderer';
-	import { ScopeRenderer } from '$lib/video-editor/effects/gpu-scopes';
+	import { ScopeRenderer } from '$lib/video-editor/effects/gpu-scopes/scope-renderer';
 	import { createDelayedVisibility } from '$lib/query/presentation.svelte';
 	import { readScopeImage, type ScopeSample } from '$lib/editor-color-grade/scopes';
 	import {

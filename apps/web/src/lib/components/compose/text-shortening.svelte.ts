@@ -1,7 +1,7 @@
 import { type PostItem, type VariantPost, normalizeVariantRecord } from './draft-utils';
 import { dismissToast, showToast } from '$lib/toast';
 import { SvelteMap } from 'svelte/reactivity';
-import { type PlatformLimit, uniquePlatformLimits, platformTextLength } from './platform-limits';
+import { type PlatformLimit, uniquePlatformLimits, platformTextLength } from '$lib/platform-limits';
 import { shortenPostText } from '$lib/post-builder/client';
 import { m } from '$lib/paraglide/messages';
 import { type ComposerIssue } from './validation';

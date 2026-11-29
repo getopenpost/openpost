@@ -341,9 +341,10 @@ func TestExpiryBatchIsNotStoppedByOneRun(t *testing.T) {
 		Where("id IN (?)", bun.List([]string{first.ID, second.ID})).Exec(t.Context())
 	require.NoError(t, err)
 
-	_, err = s.db.ExecContext(t.Context(), fmt.Sprintf(`CREATE TRIGGER reject_one_expiry BEFORE UPDATE OF state ON workflow_runs
- WHEN OLD.id = '%s' AND NEW.state = 'failed'
- BEGIN SELECT RAISE(FAIL, 'expiry unavailable'); END`, first.ID))
+	_, err = s.db.ExecContext(t.Context(), fmt.Sprintf(`CREATE FUNCTION reject_one_expiry() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN RAISE EXCEPTION 'expiry unavailable'; END $$;
+ CREATE TRIGGER reject_one_expiry BEFORE UPDATE OF state ON workflow_runs FOR EACH ROW
+ WHEN (OLD.id = '%s' AND NEW.state = 'failed') EXECUTE FUNCTION reject_one_expiry()`, first.ID))
 	require.NoError(t, err)
 	require.NoError(t, s.sweep(context.Background()))
 

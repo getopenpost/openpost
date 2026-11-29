@@ -11,11 +11,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect"
+	"github.com/uptrace/bun/dialect/pgdialect"
 )
 
 const (
@@ -306,8 +308,29 @@ func (s *Service) Sweep(ctx context.Context, workspaceID string, now time.Time) 
 	}
 }
 
+// serializableAttempts bounds retries of a lifecycle transaction that
+// PostgreSQL aborted as a serialization failure or deadlock.
+const serializableAttempts = 5
+
+// runSerializable runs fn at SERIALIZABLE and retries it when PostgreSQL
+// reports a serialization failure (40001) or deadlock (40P01). fn must only
+// change the database, so a retry starts from a clean transaction.
 func (s *Service) runSerializable(ctx context.Context, fn func(context.Context, bun.Tx) error) error {
-	return s.db.RunInTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable}, fn)
+	var err error
+	for attempt := 1; attempt <= serializableAttempts; attempt++ {
+		err = s.db.RunInTx(ctx, &sql.TxOptions{Isolation: sql.LevelSerializable}, fn)
+		if code := database.ErrorCode(err); code != "40001" && code != "40P01" {
+			return err
+		}
+		timer := time.NewTimer(time.Duration(attempt*attempt) * 10 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return errors.Join(err, ctx.Err())
+		case <-timer.C:
+		}
+	}
+	return err
 }
 
 func sweepLifecycleBatch(
@@ -739,31 +762,34 @@ func (snapshot *protectionSnapshot) loadJSON(
 	workspaceID string,
 	candidateIDs []string,
 ) error {
+	// Ship only settings that mention a candidate as a string; the Go walker
+	// still decides which keys count as media references.
+	candidates := pgdialect.Array(candidateIDs)
 	var rows []jsonReferenceRow
 	err := tx.NewRaw(`
 		SELECT 'rendition_settings' AS reference_kind, rendition.id AS owner_id,
 		       publication.status AS owner_status, rendition.settings_json AS payload
 		FROM renditions rendition
 		JOIN publications publication ON publication.id = rendition.publication_id
-		WHERE publication.workspace_id = ?
+		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(rendition.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
 		UNION ALL
 		SELECT 'publication_segment_settings', segment.id, publication.status, segment.settings_json
 		FROM publication_segments segment
 		JOIN publications publication ON publication.id = segment.publication_id
-		WHERE publication.workspace_id = ?
+		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
 		UNION ALL
 		SELECT 'rendition_segment_settings', segment.id, publication.status, segment.settings_json
 		FROM rendition_segments segment
 		JOIN renditions rendition ON rendition.id = segment.rendition_id
 		JOIN publications publication ON publication.id = rendition.publication_id
-		WHERE publication.workspace_id = ?
+		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
 		UNION ALL
 		SELECT 'publication_segment_media_settings', segment_media.segment_id || ':' || segment_media.media_id,
 		       publication.status, segment_media.settings_json
 		FROM publication_segment_media segment_media
 		JOIN publication_segments segment ON segment.id = segment_media.segment_id
 		JOIN publications publication ON publication.id = segment.publication_id
-		WHERE publication.workspace_id = ?
+		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment_media.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
 		UNION ALL
 		SELECT 'rendition_segment_media_settings', segment_media.rendition_segment_id || ':' || segment_media.media_id,
 		       publication.status, segment_media.settings_json
@@ -771,14 +797,14 @@ func (snapshot *protectionSnapshot) loadJSON(
 		JOIN rendition_segments segment ON segment.id = segment_media.rendition_segment_id
 		JOIN renditions rendition ON rendition.id = segment.rendition_id
 		JOIN publications publication ON publication.id = rendition.publication_id
-		WHERE publication.workspace_id = ?
-	`, workspaceID, workspaceID, workspaceID, workspaceID, workspaceID).Scan(ctx, &rows)
+		WHERE publication.workspace_id = ? AND EXISTS (SELECT 1 FROM jsonb_path_query(segment_media.settings_json, 'strict $.**') AS value WHERE jsonb_typeof(value) = 'string' AND btrim(value #>> '{}') = ANY(?))
+	`, workspaceID, candidates, workspaceID, candidates, workspaceID, candidates, workspaceID, candidates, workspaceID, candidates).Scan(ctx, &rows)
 	if err != nil {
 		return fmt.Errorf("load JSON media reference set: %w", err)
 	}
-	candidates := make(map[string]struct{}, len(candidateIDs))
+	candidateSet := make(map[string]struct{}, len(candidateIDs))
 	for _, id := range candidateIDs {
-		candidates[id] = struct{}{}
+		candidateSet[id] = struct{}{}
 	}
 	for _, row := range rows {
 		ids, decodeErr := mediaIDsFromJSONReference(row)
@@ -787,7 +813,7 @@ func (snapshot *protectionSnapshot) loadJSON(
 		}
 		if lifecycleStatusProtected(row.Status) {
 			for _, id := range ids {
-				if _, ok := candidates[id]; ok {
+				if _, ok := candidateSet[id]; ok {
 					snapshot.referenced[id] = struct{}{}
 				}
 			}

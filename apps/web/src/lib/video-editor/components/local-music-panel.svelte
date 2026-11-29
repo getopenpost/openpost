@@ -38,6 +38,10 @@
 	import { mediaTaskId, mediaTasks } from '$lib/video-editor/media/media-tasks.svelte';
 	import type { LocalGenerationProgress } from '$lib/video-editor/local-ai/types';
 	import { modelDownloadNote } from '$lib/video-editor/local-ai/model-i18n';
+	import LocalWorkProgress from './local-work-progress.svelte';
+
+	/** Downloads from this size on ask first. */
+	const LARGE_DOWNLOAD_BYTES = 500_000_000;
 	import type { AudioQuality } from 'ai-music-js';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 
@@ -106,9 +110,18 @@
 	let storageRevision = 0;
 	let generations = $state<Generation[]>([]);
 	let abortController: AbortController | null = null;
+	let confirmingDownload = $state(false);
+	let generationStartedAt = $state(0);
 	const downloadBytes = $derived(
 		audioQuality === 'high' ? ACE_STEP_HIGH_DOWNLOAD_BYTES : ACE_STEP_STANDARD_DOWNLOAD_BYTES
 	);
+
+	function musicStageLabel(stage: LocalGenerationProgress['stage']): string {
+		if (stage === 'downloading') return m.video_editor_local_music_downloading();
+		if (stage === 'preparing') return m.video_editor_local_music_preparing();
+		if (stage === 'finalizing') return m.video_editor_local_music_finalizing();
+		return m.video_editor_local_music_generating();
+	}
 
 	function formatBytes(bytes: number): string {
 		// Music model downloads quote decimal (SI) sizes, matching their listings.
@@ -151,7 +164,7 @@
 		return m.video_editor_local_music_desktop_required();
 	}
 
-	async function generate(): Promise<void> {
+	async function generate(downloadConfirmed = false): Promise<void> {
 		if (
 			generating ||
 			!support?.supported ||
@@ -160,7 +173,13 @@
 			!prompt.trim()
 		)
 			return;
+		// A large first download asks once, with its size, before it starts.
+		if (!downloadConfirmed && (storage?.missingBytes ?? 0) >= LARGE_DOWNLOAD_BYTES) {
+			confirmingDownload = true;
+			return;
+		}
 		generating = true;
+		generationStartedAt = Date.now();
 		error = '';
 		progress = null;
 		const abort = new AbortController();
@@ -186,7 +205,7 @@
 					mediaTasks.update(
 						taskId,
 						{
-							stage: next.message,
+							stage: next.stage,
 							progress: next.progress,
 							receivedBytes: next.receivedBytes,
 							totalBytes: next.totalBytes ?? downloadBytes
@@ -372,7 +391,7 @@
 					required: formatBytes(storage.missingBytes + storage.headroomBytes)
 				})}
 			/>
-		{:else if storage && storage.missingBytes > 0}
+		{:else if storage && storage.missingBytes > 0 && !confirmingDownload && !generating}
 			<p class="text-xs text-[var(--video-editor-muted)]">
 				{modelDownloadNote(storage.missingBytes)}
 			</p>
@@ -385,55 +404,57 @@
 			<InlineNotice tone="error" size="compact" message={error} />
 		{/if}
 
-		{#if generating && progress}
-			<div aria-live="polite">
-				<div
-					class="mb-0.5 flex items-center justify-between gap-2 text-xs text-[var(--video-editor-muted)]"
-				>
-					<span class="min-w-0 truncate">{progress.message}</span>
-					{#if progress.progress !== null}<span>{Math.round(progress.progress * 100)}%</span>{/if}
-				</div>
-				<div
-					class="h-1 overflow-hidden rounded-full bg-[var(--video-editor-control)]"
-					role="progressbar"
-					aria-label={progress.message}
-					aria-valuemin="0"
-					aria-valuemax="100"
-					aria-valuenow={progress.progress === null
-						? undefined
-						: Math.round(progress.progress * 100)}
-				>
-					<div
-						class="h-full rounded-full bg-[var(--video-editor-primary)] {progress.progress === null
-							? 'w-1/3 animate-pulse motion-reduce:animate-none'
-							: ''}"
-						style:width={progress.progress === null
-							? undefined
-							: `${Math.max(2, progress.progress * 100)}%`}
-					></div>
-				</div>
-				{#if progress.receivedBytes && progress.totalBytes}
-					<p class="mt-0.5 text-end text-xs text-[var(--video-editor-muted)]">
-						{formatBytes(progress.receivedBytes)} / {formatBytes(progress.totalBytes)}
-					</p>
-				{/if}
-			</div>
+		{#if generating}
+			<LocalWorkProgress
+				label={musicStageLabel(progress?.stage ?? 'preparing')}
+				fraction={progress?.progress ?? null}
+				receivedBytes={progress?.stage === 'downloading' ? progress.receivedBytes : undefined}
+				totalBytes={progress?.stage === 'downloading' ? progress.totalBytes : undefined}
+				startedAt={generationStartedAt}
+				phase={progress?.stage}
+			/>
 		{/if}
 
-		<Button
-			size="sm"
-			class="w-full"
-			variant={generating ? 'outline' : 'secondary'}
-			disabled={!generating &&
-				(!support?.supported || checkingStorage || storage?.sufficient === false || !prompt.trim())}
-			onclick={generating ? () => abortController?.abort() : () => void generate()}
-		>
-			{#if generating}<ProtectedIcon
-					icon="loading"
-					class="size-3 animate-spin motion-reduce:animate-none"
-				/>{/if}
-			{generating ? m.video_editor_local_music_cancel() : m.video_editor_local_music_generate()}
-		</Button>
+		{#if confirmingDownload && storage}
+			<div class="flex flex-wrap items-center gap-2" data-music-download-confirm>
+				<p class="min-w-0 flex-1 text-xs text-[var(--video-editor-text)]">
+					{m.video_editor_local_music_confirm_download({
+						size: formatBytes(storage.missingBytes)
+					})}
+				</p>
+				<Button size="xs" variant="ghost" onclick={() => (confirmingDownload = false)}>
+					{m.common_cancel()}
+				</Button>
+				<Button
+					size="xs"
+					variant="secondary"
+					onclick={() => {
+						confirmingDownload = false;
+						void generate(true);
+					}}
+				>
+					{m.video_editor_local_music_download()}
+				</Button>
+			</div>
+		{:else}
+			<Button
+				size="sm"
+				class="w-full"
+				variant={generating ? 'outline' : 'secondary'}
+				disabled={!generating &&
+					(!support?.supported ||
+						checkingStorage ||
+						storage?.sufficient === false ||
+						!prompt.trim())}
+				onclick={generating ? () => abortController?.abort() : () => void generate()}
+			>
+				{#if generating}<ProtectedIcon
+						icon="loading"
+						class="size-3 animate-spin motion-reduce:animate-none"
+					/>{/if}
+				{generating ? m.video_editor_local_music_cancel() : m.video_editor_local_music_generate()}
+			</Button>
+		{/if}
 	</div>
 
 	<div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">

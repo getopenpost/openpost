@@ -198,6 +198,7 @@ export function createTimelineDropTargets(deps: TimelineDropTargetsInput) {
 	let mediaDropAutoScrollFrame: number | null = null;
 	let mediaDropSnapTargets: SnapTarget[] | null = null;
 	let handledPlacementRequestId = 0;
+	let placementPreviewShown = false;
 	interface SnappedMediaFrame {
 		from: number;
 		snapTarget: SnapTarget | null;
@@ -235,7 +236,16 @@ export function createTimelineDropTargets(deps: TimelineDropTargetsInput) {
 
 	$effect(() => {
 		const request = mediaPlacement.request;
-		if (!request || request.requestId === handledPlacementRequestId) return;
+		if (!request) {
+			// Placement ended elsewhere (a dialog took focus): drop its preview too.
+			if (placementPreviewShown) {
+				placementPreviewShown = false;
+				clearMediaDropPreview();
+			}
+			return;
+		}
+		placementPreviewShown = true;
+		if (request.requestId === handledPlacementRequestId) return;
 		handledPlacementRequestId = request.requestId;
 		beginAccessibleMediaPlacement(request.payload);
 	});
@@ -1243,7 +1253,8 @@ export function createTimelineDropTargets(deps: TimelineDropTargetsInput) {
 		const candidates = candidatePlacementTracks(payload);
 		if (candidates.length === 0) return;
 		const currentIndex = candidates.findIndex((track) => track.id === mediaDropPreview?.trackId);
-		const nextIndex = (currentIndex + direction + candidates.length) % candidates.length;
+		// Stop at the outermost track instead of wrapping around.
+		const nextIndex = Math.max(0, Math.min(candidates.length - 1, currentIndex + direction));
 		const next = candidates[nextIndex];
 		if (next) updateMediaDropPreview(payload, next.id, mediaDropPreview.from);
 	}

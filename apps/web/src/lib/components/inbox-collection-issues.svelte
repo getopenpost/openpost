@@ -33,9 +33,18 @@
 	<Popover.Root>
 		<Popover.Trigger>
 			{#snippet child({ props })}
-				<Button {...props} variant="outline" data-testid="inbox-collection-issues">
+				<Button
+					{...props}
+					variant="outline"
+					aria-label={m.engagement_collection_issues({ count: issues.length })}
+					data-testid="inbox-collection-issues"
+				>
 					<ProtectedIcon icon="error" class="size-4 text-amber-600 dark:text-amber-400" />
-					{m.engagement_collection_issues({ count: issues.length })}
+					<!-- Phones keep the header on one row: the icon and the count say enough there. -->
+					<span class="hidden sm:inline" aria-hidden="true"
+						>{m.engagement_collection_issues({ count: issues.length })}</span
+					>
+					<span class="tabular-nums sm:hidden" aria-hidden="true">{issues.length}</span>
 				</Button>
 			{/snippet}
 		</Popover.Trigger>

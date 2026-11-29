@@ -25,6 +25,11 @@
 		oidcProvidersQueryOptions
 	} from '@openpost/query-catalog';
 	import { authQueryAPI } from '$lib/query/auth';
+	import {
+		invitationTokenFromRedirect,
+		loadInvitationPreview,
+		type InvitationPreview
+	} from '$lib/invitations';
 
 	let email = $state('');
 	let password = $state('');
@@ -56,10 +61,22 @@
 	const needsMfa = $derived(mfaToken.length > 0);
 	const visibleProviders = $derived(oidcProviders);
 
+	let invitation = $state.raw<InvitationPreview | null>(null);
+
 	onMount(() => {
 		const oidcError = $page.url.searchParams.get('oidc_error');
 		if (oidcError) error = oidcError;
+		void loadInvitation();
 	});
+
+	async function loadInvitation() {
+		const token = invitationTokenFromRedirect($page.url);
+		if (!token) return;
+		const preview = await loadInvitationPreview(token).catch(() => null);
+		if (!active || !preview || preview.status !== 'pending') return;
+		invitation = preview;
+		if (!email) email = preview.email;
+	}
 
 	onDestroy(() => {
 		active = false;
@@ -256,8 +273,16 @@
 </svelte:head>
 
 <StandaloneShell
-	title={needsMfa ? m.auth_login_mfa_heading() : m.auth_login_heading()}
-	description={needsMfa ? m.auth_login_mfa_description() : m.auth_login_description()}
+	title={needsMfa
+		? m.auth_login_mfa_heading()
+		: invitation
+			? m.invite_landing_heading({ workspace: invitation.workspace_name })
+			: m.auth_login_heading()}
+	description={needsMfa
+		? m.auth_login_mfa_description()
+		: invitation
+			? m.invite_login_description({ inviter: invitation.inviter_name })
+			: m.auth_login_description()}
 	logoHref="/"
 >
 	{#if error}

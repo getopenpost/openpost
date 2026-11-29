@@ -50,7 +50,12 @@ describe('invitation acceptance refresh recovery', () => {
 	it('retries a failed workspace refresh without accepting the invitation twice', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		const post = vi.fn().mockResolvedValue({
-			data: { workspace_id: acceptedWorkspace.id, role: 'editor' },
+			data: {
+				workspace_id: acceptedWorkspace.id,
+				workspace_name: acceptedWorkspace.name,
+				role: 'editor',
+				accepted: true
+			},
 			error: null
 		});
 		// SAFETY: This mutable fixture models only the typed Workspace collection used by the page.
@@ -75,6 +80,7 @@ describe('invitation acceptance refresh recovery', () => {
 				page: readable({ url: new URL('http://localhost/invite?token=accepted-token') }),
 				auth,
 				workspace,
+				get: vi.fn().mockResolvedValue({ data: undefined, error: { status: 404 } }),
 				post,
 				navigate: vi.fn(),
 				cache: queryClient
@@ -82,7 +88,7 @@ describe('invitation acceptance refresh recovery', () => {
 		});
 
 		await expect
-			.element(screen.getByRole('heading', { name: 'Invitation accepted' }))
+			.element(screen.getByRole('heading', { name: 'You joined Accepted Workspace' }))
 			.toBeVisible();
 		const refreshError = screen.getByTestId('invite-workspace-refresh-error');
 		await expect.element(refreshError).toBeVisible();
@@ -90,8 +96,90 @@ describe('invitation acceptance refresh recovery', () => {
 		await refreshError.getByRole('button', { name: 'Try again' }).click();
 
 		await expect.element(refreshError).not.toBeInTheDocument();
-		await expect.element(screen.getByRole('link', { name: 'Open Workspace' })).toBeVisible();
+		await expect.element(screen.getByRole('link', { name: 'Open workspace' })).toBeVisible();
 		expect(post).toHaveBeenCalledOnce();
 		expect(workspace.loadWorkspaces).toHaveBeenCalledTimes(2);
+	});
+
+	it('accepts once across a remount and finishes on the joined workspace', async () => {
+		const post = vi.fn().mockResolvedValue({
+			data: {
+				workspace_id: acceptedWorkspace.id,
+				workspace_name: acceptedWorkspace.name,
+				role: 'editor',
+				accepted: true
+			},
+			error: null
+		});
+		const workspace = {
+			workspaces: [acceptedWorkspace],
+			loadWorkspaces: vi.fn().mockResolvedValue({
+				authenticated: true,
+				user,
+				workspaces: [acceptedWorkspace],
+				selected_workspace_id: acceptedWorkspace.id,
+				selected_workspace_settings: null
+			})
+		};
+		const dependencies = {
+			page: readable({ url: new URL('http://localhost/invite?token=remount-token-0001') }),
+			auth,
+			workspace,
+			get: vi.fn().mockResolvedValue({ data: undefined, error: { status: 404 } }),
+			post,
+			navigate: vi.fn(),
+			cache: queryClient
+		};
+
+		const first = await render(InvitePage, { dependencies });
+		first.unmount();
+		const second = await render(InvitePage, { dependencies });
+
+		await expect
+			.element(second.getByRole('heading', { name: 'You joined Accepted Workspace' }))
+			.toBeVisible();
+		await expect.element(second.getByTestId('invite-error')).not.toBeInTheDocument();
+		expect(post).toHaveBeenCalledOnce();
+	});
+});
+
+describe('invitation landing for someone signed out', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		queryClient.clear();
+		auth.clearLocal();
+	});
+
+	it('names the inviter and workspace and carries the invitation through sign-up', async () => {
+		const get = vi.fn().mockResolvedValue({
+			data: {
+				workspace_name: 'Acme Launch',
+				inviter_name: 'Rodrigo',
+				email: 'new@example.com',
+				role: 'editor',
+				status: 'pending'
+			},
+			error: undefined
+		});
+		const screen = await render(InvitePage, {
+			dependencies: {
+				page: readable({ url: new URL('http://localhost/invite?token=landing-token-0001') }),
+				auth,
+				workspace: { workspaces: [], loadWorkspaces: vi.fn() },
+				get,
+				post: vi.fn(),
+				navigate: vi.fn(),
+				cache: queryClient
+			}
+		});
+
+		await expect.element(screen.getByRole('heading', { name: 'Join Acme Launch' })).toBeVisible();
+		await expect.element(screen.getByText('Rodrigo invited you', { exact: false })).toBeVisible();
+		const createAccount = screen.getByRole('link', { name: 'Create account' });
+		await expect.element(createAccount).toBeVisible();
+		const href = new URL(createAccount.element().getAttribute('href') ?? '', 'http://localhost');
+		expect(href.pathname).toBe('/register');
+		expect(href.searchParams.get('redirect')).toBe('/invite?token=landing-token-0001');
+		await expect.element(screen.getByRole('link', { name: 'Sign in' })).toBeVisible();
 	});
 });

@@ -93,18 +93,12 @@ func (h *MCPHandler) listMedia(ctx context.Context, userID string, args map[stri
 	applyMediaFilter := func(query *bun.SelectQuery) (*bun.SelectQuery, *mcpError) {
 		switch filter {
 		case "", "all":
-		case "favorites":
-			query = query.Where("workspace_id = ? AND is_favorite = ?", input.WorkspaceID, true)
-		case "used":
-			query = query.Where("workspace_id = ? AND id IN (SELECT media_id FROM post_media)", input.WorkspaceID)
-		case "unused":
-			query = query.Where("workspace_id = ? AND id NOT IN (SELECT media_id FROM post_media)", input.WorkspaceID)
+		case "favorites", "used", "unused":
+			query = applyListMediaFeatureFilter(query, &ListMediaInput{Filter: filter})
 		default:
 			return nil, &mcpError{Code: -32602, Message: "filter must be one of all, favorites, used, or unused"}
 		}
-		if filter == "" || filter == "all" {
-			query = query.Where("workspace_id = ?", input.WorkspaceID)
-		}
+		query = query.Where("workspace_id = ?", input.WorkspaceID)
 		return excludeRetiredMediaReservations(query), nil
 	}
 

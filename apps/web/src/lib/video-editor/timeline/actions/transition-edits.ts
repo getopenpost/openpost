@@ -1,13 +1,13 @@
 /* Transition edits shared by editor commands, galleries and the agent. */
 import type { TransitionDirection } from '../../project/types';
 import { timelineStore } from '../stores/timeline-store.svelte';
-import { resolveTransitionTargetFromSelection } from '../transition-drop';
+import { resolveTransitionTargetFromSelection, touchingTransitionPair } from '../transition-drop';
 import { effectiveMediaTracks, isTrackEffectivelyLocked } from '../utils/track-groups';
 import type { TimelineActionResult } from './clip-edits';
 import { addTransition, updateTransitionPresentation } from './transitions.svelte';
 import { transitionsStore } from './transitions-store.svelte';
 
-type TransitionFailure = 'missing' | 'locked' | 'no-neighbor' | 'rejected';
+type TransitionFailure = 'missing' | 'locked' | 'no-neighbor' | 'no-handles' | 'rejected';
 
 /** Adds a crossfade between a clip and the next clip that touches it on its track. */
 export function addCrossfadeAfter(input: {
@@ -65,7 +65,15 @@ export function applyTransitionAtClip(input: {
 		fps: timelineStore.fps,
 		presentation: input.presentation
 	});
-	if (!target) return { ok: false, code: 'no-neighbor' };
+	if (!target) {
+		const item = timelineStore.itemById.get(input.itemId);
+		const touches =
+			item !== undefined &&
+			(['right', 'left'] as const).some((edge) =>
+				touchingTransitionPair(item, edge, timelineStore.items)
+			);
+		return { ok: false, code: touches ? 'no-handles' : 'no-neighbor' };
+	}
 	if (target.existingTransitionId) {
 		return updateTransitionPresentation(
 			target.existingTransitionId,
@@ -81,7 +89,11 @@ export function applyTransitionAtClip(input: {
 			target.toItemId,
 			'crossfade',
 			target.suggestedDurationInFrames,
-			{ presentation: input.presentation, direction: input.direction }
+			{
+				presentation: input.presentation,
+				direction: input.direction,
+				alignment: target.alignment
+			}
 		);
 		return { ok: true, transitionId };
 	} catch {

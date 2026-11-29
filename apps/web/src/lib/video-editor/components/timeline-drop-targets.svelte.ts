@@ -320,7 +320,11 @@ export function createTimelineDropTargets(deps: TimelineDropTargetsInput) {
 					target.toItemId,
 					'crossfade',
 					target.suggestedDurationInFrames,
-					{ presentation: payload.presentation, direction: payload.direction }
+					{
+						presentation: payload.presentation,
+						direction: payload.direction,
+						alignment: target.alignment
+					}
 				);
 			}
 			deps.selectTransition(transitionId ?? null);

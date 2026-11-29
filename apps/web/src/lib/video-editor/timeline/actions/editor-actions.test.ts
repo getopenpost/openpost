@@ -76,6 +76,31 @@ describe('transition edits', () => {
 		expect(transitionsStore.list[0]?.presentation).toBe('wipe');
 	});
 
+	it('adds a transition after a clip used to its last frame by fitting it into the still image', () => {
+		const fullLength = clip('talk', 0, { sourceStart: 0, sourceEnd: 60, sourceDuration: 60 });
+		const still = clip('tram', 60, {
+			type: 'image',
+			mediaId: 'tram',
+			sourceStart: undefined,
+			sourceEnd: undefined,
+			sourceDuration: undefined,
+			sourceFps: undefined
+		});
+		timelineStore._setItems([fullLength, still]);
+		const result = applyTransitionAtClip({ itemId: 'talk', presentation: 'fade' });
+		expect(result.ok).toBe(true);
+		expect(transitionsStore.list).toHaveLength(1);
+	});
+
+	it('says the footage is too short, not that no clip touches, when neither clip has spare frames', () => {
+		const full = { sourceStart: 0, sourceEnd: 60, sourceDuration: 60 };
+		timelineStore._setItems([clip('a', 0, full), clip('b', 60, full)]);
+		expect(applyTransitionAtClip({ itemId: 'a', presentation: 'fade' })).toEqual({
+			ok: false,
+			code: 'no-handles'
+		});
+	});
+
 	it('refuses to restyle a transition on a locked track', () => {
 		timelineStore._setItems([clip('left', 0), clip('right', 60)]);
 		const added = addCrossfadeAfter({ itemId: 'left' });

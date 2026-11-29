@@ -37902,7 +37902,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -37910,7 +37910,7 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
 				"summary": "Create billing checkout",
@@ -37942,7 +37942,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -37950,7 +37950,7 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
 				"summary": "Get public Paddle checkout configuration",
@@ -38014,7 +38014,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -38022,7 +38022,7 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
 				"summary": "Resume a billing checkout",
@@ -38154,7 +38154,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -38162,7 +38162,7 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
 				"summary": "Create billing portal session",
@@ -38224,7 +38224,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -38232,7 +38232,7 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
 				"security": [],
@@ -38396,7 +38396,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -38404,7 +38404,7 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
 				"summary": "Confirm the first workspace and purchase",
@@ -50415,7 +50415,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -50423,7 +50423,7 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
 				"summary": "Create organization billing checkout",
@@ -50514,7 +50514,7 @@
 						},
 						"description": "Internal Server Error"
 					},
-					"503": {
+					"501": {
 						"content": {
 							"application/problem+json": {
 								"schema": {
@@ -50522,7 +50522,7 @@
 								}
 							}
 						},
-						"description": "Service Unavailable"
+						"description": "Not Implemented"
 					}
 				},
 				"summary": "Create organization billing portal session",

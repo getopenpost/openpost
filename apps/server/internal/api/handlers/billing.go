@@ -85,7 +85,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Summary:     "Create or validate a hosted plan purchase choice",
 		Description: "Returns canonical plan, price, trial, payment, and expiry facts in an integrity-protected continuation token.",
 		Tags:        []string{"Billing"},
-		Errors:      []int{400, 503},
+		Errors:      []int{400, 501},
 	}, h.createPurchaseChoice)
 
 	huma.Register(api, huma.Operation{
@@ -96,7 +96,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Description: "Creates the signed-in Owner's first Workspace and one checkout attempt bound to the confirmed purchase choice. Exact retries resume the same attempt.",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 409, 503},
+		Errors:      []int{400, 403, 409, 501},
 	}, h.confirmFirstWorkspacePurchase)
 
 	huma.Register(api, huma.Operation{
@@ -116,7 +116,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Summary:     "Create billing checkout",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 503},
+		Errors:      []int{400, 403, 501},
 	}, h.createCheckout)
 
 	huma.Register(api, huma.Operation{
@@ -126,7 +126,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Summary:     "Get public Paddle checkout configuration",
 		Description: "Returns only the browser-safe Paddle.js token and environment needed by Paddle transaction payment links.",
 		Tags:        []string{"Billing"},
-		Errors:      []int{503},
+		Errors:      []int{501},
 	}, h.getCheckoutConfig)
 
 	huma.Register(api, huma.Operation{
@@ -137,7 +137,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Description: "Returns the browser-safe checkout configuration only when the attempt belongs to the signed-in user.",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{404, 503},
+		Errors:      []int{404, 501},
 	}, h.resumeCheckout)
 
 	huma.Register(api, huma.Operation{
@@ -157,7 +157,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Summary:     "Create billing portal session",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 503},
+		Errors:      []int{400, 403, 501},
 	}, h.createPortalSession)
 
 	huma.Register(api, huma.Operation{
@@ -177,7 +177,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Summary:     "Create organization billing checkout",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 503},
+		Errors:      []int{400, 403, 501},
 	}, h.createOrganizationCheckout)
 
 	huma.Register(api, huma.Operation{
@@ -187,7 +187,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Summary:     "Create organization billing portal session",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 503},
+		Errors:      []int{400, 403, 501},
 	}, h.createOrganizationPortalSession)
 }
 
@@ -301,7 +301,7 @@ type PurchaseChoiceOutput struct {
 
 func (h *BillingHandler) createPurchaseChoice(_ context.Context, input *CreatePurchaseChoiceInput) (*PurchaseChoiceOutput, error) {
 	if h.billing == nil {
-		return nil, huma.Error503ServiceUnavailable("purchase choices are not configured for this instance")
+		return nil, huma.NewError(http.StatusNotImplemented, billingNotConfiguredDetail)
 	}
 	var (
 		choice billing.PurchaseChoice
@@ -896,9 +896,15 @@ func portalResponse(result billing.CustomerPortalResult) BillingURLResponse {
 	}
 }
 
+// billingNotConfiguredDetail is the user-safe answer when this server has no
+// billing provider; clients recognize the 501 status, not this text.
+const billingNotConfiguredDetail = "Billing isn't configured on this server."
+
 func billingAPIError(err error) error {
 	if billing.IsConfigurationError(err) {
-		return huma.NewError(http.StatusServiceUnavailable, err.Error())
+		// The missing setting names operator configuration; it stays in the log.
+		log.Printf("billing: %v", err)
+		return huma.NewError(http.StatusNotImplemented, billingNotConfiguredDetail)
 	}
 	return huma.Error400BadRequest(err.Error())
 }

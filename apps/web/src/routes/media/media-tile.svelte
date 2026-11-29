@@ -97,22 +97,19 @@
 				onkeydown={openMenuFromKeyboard}
 			>
 				<div class="relative aspect-square overflow-hidden rounded-t-xl bg-muted/30">
-					{#if trash}
-						<div
-							class="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground"
-						>
-							<ThemeIcon role="delete" class="size-8" />
-							<span class="px-3 text-center text-xs">{m.media_trash_preview_removed()}</span>
-						</div>
-					{:else if isVideo(media.mime_type) || isImage(media.mime_type)}
+					{#if isVideo(media.mime_type) || isImage(media.mime_type)}
 						<MediaThumbnail
 							item={media}
-							still={isImage(media.mime_type) ? `/media/${media.id}/thumb/md` : undefined}
+							still={isImage(media.mime_type)
+								? `/media/${media.id}/thumb/md${trash ? '?trash=1' : ''}`
+								: trash && media.poster_thumbnail_url
+									? `${media.poster_thumbnail_url}?trash=1`
+									: undefined}
 							fallbackAlt={name}
-							class="size-full object-cover"
+							class={cn('size-full object-cover', trash && 'opacity-75')}
 						>
 							{#snippet noStill()}
-								{#if isVideo(media.mime_type) && media.processing_status === 'ready'}
+								{#if !trash && isVideo(media.mime_type) && media.processing_status === 'ready'}
 									<video
 										src={getAuthenticatedMediaURL(media.url)}
 										class="size-full object-cover"
@@ -120,6 +117,12 @@
 										playsinline
 										preload="metadata"
 									></video>
+								{:else if trash}
+									<div
+										class="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground"
+									>
+										<ThemeIcon role="delete" class="size-8" />
+									</div>
 								{/if}
 							{/snippet}
 						</MediaThumbnail>

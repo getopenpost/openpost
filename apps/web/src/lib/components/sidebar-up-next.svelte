@@ -11,6 +11,7 @@
 	import { ui } from '$lib/stores/ui.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocaleTag } from '$lib/i18n';
+	import { formatClockTime } from '$lib/relative-time';
 
 	let { onNavigate }: { onNavigate: (href: string) => void } = $props();
 
@@ -55,7 +56,7 @@
 	function slotLabel(value: string) {
 		const locale = getLocaleTag();
 		const date = new Date(value);
-		const time = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+		const time = formatClockTime(date);
 		const days = Math.round((startOfDay(date) - startOfDay(new Date())) / 86_400_000);
 		if (days === 0 || days === 1) {
 			const day = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day');

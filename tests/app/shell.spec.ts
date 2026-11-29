@@ -367,7 +367,7 @@ test.describe("workspace switcher", () => {
       .click();
     await expect(page).toHaveURL(/\/inbox\/engagement/);
     await expect(
-      page.getByRole("heading", { name: "No engagement yet", exact: true }),
+      page.getByRole("heading", { name: "No comments or replies yet", exact: true }),
     ).toBeVisible();
     await workspaceButton.click();
     await expect(page.getByRole("menuitem", { name: new RegExp(newName) })).toBeVisible();

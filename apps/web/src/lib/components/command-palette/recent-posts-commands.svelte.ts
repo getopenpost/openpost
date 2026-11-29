@@ -62,7 +62,7 @@ function formatDate(value: string): string {
 	return new Date(value).toLocaleString(getLocaleTag(), {
 		month: 'short',
 		day: 'numeric',
-		hour: '2-digit',
+		hour: 'numeric',
 		minute: '2-digit',
 		timeZone: workspaceCtx.settings.timezone || 'UTC'
 	});

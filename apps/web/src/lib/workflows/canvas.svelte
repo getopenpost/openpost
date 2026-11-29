@@ -2,7 +2,6 @@
 	import {
 		SvelteFlow,
 		Background,
-		Controls,
 		MarkerType,
 		type Node,
 		type Edge,
@@ -16,6 +15,7 @@
 	const narrow = new MediaQuery('(max-width: 639px)');
 	import WorkflowNode, { type WorkflowNodeData } from './node.svelte';
 	import RevealStep from './reveal-step.svelte';
+	import CanvasControls from './canvas-controls.svelte';
 	import { workflowGraph, connectionWouldLoop, type Port } from './graph';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import type { Definition, Run } from './api';
@@ -199,12 +199,15 @@
 			{nodeTypes}
 			fitView
 			fitViewOptions={{
-				padding: 0.25,
+				padding: 0.2,
 				maxZoom: 1,
-				nodes: (layoutVersion ? graph.nodes : graph.nodes.slice(0, narrow.current ? 1 : 3)).map(
-					({ id }) => ({ id })
-				)
+				minZoom: 0.55,
+				nodes: (layoutVersion || (!narrow.current && graph.nodes.length <= 8)
+					? graph.nodes
+					: graph.nodes.slice(0, narrow.current ? 2 : 5)
+				).map(({ id }) => ({ id }))
 			}}
+			proOptions={{ hideAttribution: true }}
 			minZoom={0.15}
 			maxZoom={1.75}
 			nodesDraggable={!readonly}
@@ -244,12 +247,7 @@
 				size={1}
 				patternColor="color-mix(in oklch, var(--muted-foreground) 30%, transparent)"
 			/>
-			<Controls
-				showLock={false}
-				position="bottom-left"
-				orientation="horizontal"
-				fitViewOptions={{ padding: 0.2 }}
-			/>
+			<CanvasControls />
 		</SvelteFlow>
 	{/key}
 </div>

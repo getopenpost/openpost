@@ -427,7 +427,7 @@
 		return new Date(value).toLocaleString(getLocaleTag(), {
 			month: 'short',
 			day: 'numeric',
-			hour: '2-digit',
+			hour: 'numeric',
 			minute: '2-digit',
 			timeZone: workspaceCtx.settings.timezone || 'UTC'
 		});
@@ -1099,7 +1099,7 @@
 												/></Label
 											>
 										{/if}
-										{#if activeTab !== 'drafts'}
+										{#if statusBadgeLabel(post)}
 											<span
 												class={[
 													'inline-flex shrink-0 items-center gap-1 font-medium',
@@ -1111,7 +1111,7 @@
 												{:else}
 													<ThemeIcon role={statusIconValue.role} class="size-3.5" />
 												{/if}
-												{statusLabel(post)}
+												{statusBadgeLabel(post)}
 											</span>
 											<span aria-hidden="true" class="text-muted-foreground">·</span>
 										{/if}
@@ -1329,7 +1329,7 @@
 										{/if}
 										<time
 											datetime={publicationActivityOccurrence(post)}
-											class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
+											class="hidden shrink-0 text-end text-xs text-muted-foreground tabular-nums sm:inline-block sm:w-32"
 										>
 											{formatDateTime(publicationActivityOccurrence(post))}
 										</time>
@@ -1465,13 +1465,19 @@
 				dismissLabel={m.common_dismiss()}
 			/>
 		{/if}
-		{#if currentViewLoaded && (searchTerm || publicationsInfinite.hasNextPage)}
+		{@const visibleResultsCount =
+			activeTab === 'failed'
+				? failedPosts.length
+				: publicationsInfinite.hasNextPage
+					? publicationPage.total
+					: activePosts.length}
+		{#if currentViewLoaded && activePosts.length > 0 && (searchTerm || publicationsInfinite.hasNextPage)}
 			<div class="mb-3 flex items-center justify-between gap-3">
 				<div class="min-w-0">
 					<p class="mt-0.5 text-xs text-muted-foreground">
 						{searchQuery
-							? m.posts_search_results({ count: publicationPage.total, query: searchQuery })
-							: m.posts_results_count({ shown: activePosts.length, total: publicationPage.total })}
+							? m.posts_search_results({ count: visibleResultsCount, query: searchQuery })
+							: m.posts_results_count({ shown: activePosts.length, total: visibleResultsCount })}
 					</p>
 				</div>
 				{#if searchQuery}

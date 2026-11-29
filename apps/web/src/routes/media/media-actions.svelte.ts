@@ -255,7 +255,11 @@ export class MediaActions {
 						? m.media_moved_to_trash_one()
 						: m.media_moved_to_trash_many({ count: deleted.length }),
 					'success',
-					{ actionLabel: m.common_undo(), onAction: () => void this.restore(deleted, true) }
+					{
+						duration: 8000,
+						actionLabel: m.common_undo(),
+						onAction: () => void this.restore(deleted, true)
+					}
 				);
 			}
 		} catch (cause) {

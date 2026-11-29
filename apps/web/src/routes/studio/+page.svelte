@@ -158,7 +158,7 @@
 		<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
 			{#each items as tool (tool.href)}
 				<li>
-					<Tip label={tool.title} hint={tool.hint} side="top">
+					<Tip label={tool.hint} side="top">
 						{#snippet trigger(tipProps)}
 							<a
 								{...tipProps}

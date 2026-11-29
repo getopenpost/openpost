@@ -10,6 +10,7 @@
 	import { mediaUsageQueryOptions } from '@openpost/query-catalog';
 	import { resolveAppPath } from '$lib/app-path';
 	import * as Dialog from '$lib/components/ui/dialog';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
@@ -198,7 +199,7 @@
 			</div>
 		</Dialog.Header>
 		{#if deletionBlocked}
-			<InlineNotice tone="info" message={m.media_delete_active_work_body()} />
+			<InlineNotice tone="info" message={m.media_delete_blocked()} />
 		{/if}
 
 		{#if media}
@@ -217,31 +218,17 @@
 				/>
 			{/key}
 			{#if !trashed}
-				<div class="flex flex-wrap gap-2 border-y py-3">
+				<div class="flex flex-wrap items-center gap-2 border-y py-3">
 					{#if canEdit}
 						<Button size="sm" onclick={() => onUseInPost(media!)}>
 							<ThemeIcon role="compose" />
 							{m.media_use_in_post()}
 						</Button>
 					{/if}
-					{#if (media.source === 'screenshot_template' || media.source === 'meme_generator') && canEdit}<Button
-							variant="outline"
-							size="sm"
-							href={resolveAppPath(`/templates?media=${encodeURIComponent(media.id)}`)}
-							><ThemeIcon role="editors" />{m.templates_use_recipe()}</Button
-						>{/if}
 					{#if isImage(media.mime_type) && canEdit && editorEnabled}
 						<Button variant="outline" size="sm" onclick={() => onEditImage(media!)}>
 							<ThemeIcon role="appearance" />
 							{m.media_edit_image_editor()}
-						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							onclick={() => onEditImage(media!, 'remove-background')}
-						>
-							<ThemeIcon role="sparkles" />
-							{m.image_editor_remove_background()}
 						</Button>
 					{/if}
 					{#if isVideo(media.mime_type) && canEdit}
@@ -251,31 +238,6 @@
 						</Button>
 					{/if}
 					{#if canEdit}
-						<Button variant="outline" size="sm" onclick={() => onRename(media!)}>
-							<ThemeIcon role="edit" />
-							{m.common_rename()}
-						</Button>
-						<Tip label={canDeleteMedia(media) ? '' : m.media_replace_blocked()}>
-							{#snippet trigger(tipProps)}
-								<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
-								<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-								<span
-									{...tipProps}
-									tabindex={!canDeleteMedia(media) ? 0 : undefined}
-									class="inline-flex"
-								>
-									<Button
-										variant="outline"
-										size="sm"
-										disabled={!canDeleteMedia(media)}
-										onclick={() => replaceInput?.click()}
-									>
-										<ThemeIcon role="swap" />
-										{m.media_replace_file()}
-									</Button>
-								</span>
-							{/snippet}
-						</Tip>
 						<Input
 							bind:ref={replaceInput}
 							type="file"
@@ -285,25 +247,75 @@
 							accept={media.mime_type.split('/')[0] + '/*'}
 							onchange={replaceChosen}
 						/>
-						<Button variant="outline" size="sm" onclick={() => onDuplicate(media!)}>
-							<ThemeIcon role="copy" />
-							{m.image_editor_duplicate()}
-						</Button>
 					{/if}
-					<Button variant="outline" size="sm" onclick={() => onDownload(media!)}>
-						<ThemeIcon role="download" />
-						{m.image_editor_download()}
-					</Button>
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props })}
+								<Button {...props} variant="outline" size="sm">
+									<ThemeIcon role="more-horizontal" />
+									{m.common_more_actions()}
+								</Button>
+							{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content align="start" class="w-52">
+							{#if (media.source === 'screenshot_template' || media.source === 'meme_generator') && canEdit}
+								<DropdownMenu.Item>
+									{#snippet child({ props })}
+										<a
+											{...props}
+											href={resolveAppPath(`/templates?media=${encodeURIComponent(media!.id)}`)}
+										>
+											<ThemeIcon role="editors" />
+											{m.templates_use_recipe()}
+										</a>
+									{/snippet}
+								</DropdownMenu.Item>
+							{/if}
+							{#if isImage(media.mime_type) && canEdit && editorEnabled}
+								<DropdownMenu.Item onSelect={() => onEditImage(media!, 'remove-background')}>
+									<ThemeIcon role="sparkles" />
+									{m.image_editor_remove_background()}
+								</DropdownMenu.Item>
+							{/if}
+							{#if canEdit}
+								<DropdownMenu.Item onSelect={() => onRename(media!)}>
+									<ThemeIcon role="edit" />
+									{m.common_rename()}
+								</DropdownMenu.Item>
+								<DropdownMenu.Item
+									disabled={!canDeleteMedia(media)}
+									onSelect={() => replaceInput?.click()}
+								>
+									<ThemeIcon role="swap" />
+									{m.media_replace_file()}
+								</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => onDuplicate(media!)}>
+									<ThemeIcon role="copy" />
+									{m.image_editor_duplicate()}
+								</DropdownMenu.Item>
+							{/if}
+							<DropdownMenu.Item onSelect={() => onDownload(media!)}>
+								<ThemeIcon role="download" />
+								{m.image_editor_download()}
+							</DropdownMenu.Item>
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
 					{#if canEdit}
-						<Button variant="destructive" size="sm" onclick={() => onDelete(media!)}>
-							<ThemeIcon role="delete" />
-							{m.common_delete()}
-						</Button>
-					{/if}
-					{#if canEdit && !canDeleteMedia(media)}
-						<p class="basis-full text-xs text-muted-foreground">
-							{m.media_delete_blocked()}
-						</p>
+						<Tip label={canDeleteMedia(media) ? '' : m.media_delete_blocked()}>
+							{#snippet trigger(tipProps)}
+								<span {...tipProps} class="ms-auto inline-flex">
+									<Button
+										variant="ghost"
+										size="sm"
+										class="text-destructive hover:bg-destructive/10 hover:text-destructive"
+										onclick={() => onDelete(media!)}
+									>
+										<ThemeIcon role="delete" />
+										{m.common_delete()}
+									</Button>
+								</span>
+							{/snippet}
+						</Tip>
 					{/if}
 				</div>
 			{/if}
@@ -318,9 +330,5 @@
 			{timeZone}
 			onShowUsage={() => void usage.refetch()}
 		/>
-
-		<Dialog.Footer>
-			<Button variant="outline" onclick={() => onOpenChange(false)}>{m.common_close()}</Button>
-		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

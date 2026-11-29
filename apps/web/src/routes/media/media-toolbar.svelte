@@ -188,8 +188,7 @@
 			aria-pressed={library.selecting}
 			onclick={() => (library.selecting ? library.stopSelecting() : library.startSelecting())}
 		>
-			<ThemeIcon role="check" class="sm:hidden" />
-			<span class="sr-only sm:not-sr-only">{m.media_select()}</span>
+			<span>{m.media_select()}</span>
 		</Button>
 	{/if}
 </div>
@@ -236,7 +235,9 @@
 			>
 				<ThemeIcon role="tag" class="size-3.5" />
 				<span class="truncate"><bdi>{tag.name}</bdi></span>
-				<span class="text-xs text-muted-foreground tabular-nums">{tag.item_count}</span>
+				{#if tag.item_count > 0}
+					<span class="text-xs text-muted-foreground tabular-nums">{tag.item_count}</span>
+				{/if}
 				{#if active}<ThemeIcon role="close" class="size-3.5" />{/if}
 			</Button>
 		{/each}
@@ -259,7 +260,7 @@
 				onclick={onManageTags}
 			>
 				<ThemeIcon role={library.tags.length > 0 ? 'settings' : 'add'} class="size-3.5" />
-				{library.tags.length > 0 ? m.media_manage_tags() : m.media_new_tag()}
+				{m.media_manage_tags()}
 			</Button>
 		{/if}
 		{#if library.activeFilterCount > 1}

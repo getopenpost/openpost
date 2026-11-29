@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/pgnotify"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/uptrace/bun"
@@ -23,22 +24,43 @@ type eventCheckpoint struct {
 	HistoryComplete bool
 }
 
+// collectorSafetyPoll bounds the collector's sleep. Foreground activity and
+// finished collections notify it, and it wakes at the earliest scheduled poll.
+const collectorSafetyPoll = 30 * time.Second
+
 // RunCollector schedules durable account work. It does not hold a worker job
 // open while a person reads a chat, and all devices share the same account job.
 func (s *Service) RunCollector(ctx context.Context) {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
+	sub := pgnotify.Of(s.db).Subscribe(pgnotify.ChannelInboxCollect, nil)
+	defer sub.Close()
 	for {
 		if err := s.enqueueActiveAccounts(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("schedule active inbox collection: %v", err)
 		}
-		select {
-		case <-ctx.Done():
+		if err := pgnotify.Wait(ctx, sub, s.nextCollectionWait(ctx)); err != nil {
 			return
-		case <-ticker.C:
 		}
 	}
 }
+
+// nextCollectionWait is the time until the earliest future poll of an account
+// someone is viewing, after any recorded backoff, capped by the safety poll.
+// Accounts already due were enqueued; their job's finish notifies again.
+func (s *Service) nextCollectionWait(ctx context.Context) time.Duration {
+	now := s.now()
+	var next sql.NullTime
+	err := s.db.NewRaw(`SELECT min(due) FROM (
+		SELECT GREATEST(checkpoint.next_poll_at, (SELECT max(state.next_sync_at) FROM messaging_sync_states AS state WHERE state.social_account_id=social_account.id AND state.status NOT IN ('ok','pending'))) AS due
+		FROM social_accounts AS social_account
+		LEFT JOIN message_event_checkpoints AS checkpoint ON checkpoint.social_account_id=social_account.id
+		WHERE social_account.is_active AND EXISTS (SELECT 1 FROM inbox_activity AS activity JOIN workspace_members AS member ON member.workspace_id=activity.workspace_id AND member.user_id=activity.user_id AND member.status='active' WHERE activity.workspace_id=social_account.workspace_id AND activity.expires_at>? AND activity.view IN ('chats','conversation') AND (activity.social_account_id='' OR activity.social_account_id=social_account.id))
+	) AS candidates WHERE due > ?`, now, now).Scan(ctx, &next)
+	if err != nil || !next.Valid {
+		return collectorSafetyPoll
+	}
+	return min(next.Time.Sub(now), collectorSafetyPoll)
+}
+
 func (s *Service) enqueueActiveAccounts(ctx context.Context) error {
 	now := s.now()
 	if _, err := s.db.NewRaw(`DELETE FROM inbox_activity WHERE expires_at<=?`, now).Exec(ctx); err != nil {
@@ -89,7 +111,7 @@ func (s *Service) collectionCadence(ctx context.Context, account models.SocialAc
 	}
 	if account.Platform == "mastodon" {
 		var streaming bool
-		if err := s.db.NewRaw(`SELECT EXISTS(SELECT 1 FROM provider_inbox_transport_leases WHERE account_id=? AND expires_at>?)`, account.ID, s.now().UnixMilli()).Scan(ctx, &streaming); err == nil && streaming {
+		if err := s.db.NewRaw(`SELECT EXISTS(SELECT 1 FROM provider_inbox_transport_leases WHERE account_id=? AND expires_at>?)`, account.ID, s.now()).Scan(ctx, &streaming); err == nil && streaming {
 			return fallback
 		}
 	}
@@ -124,6 +146,10 @@ func (s *Service) finishCollection(ctx context.Context, accountID, owner string,
 	_, err := s.db.NewRaw(`UPDATE message_event_checkpoints SET lease_owner='',lease_until=NULL,next_poll_at=COALESCE((SELECT next_sync_at FROM messaging_sync_states WHERE social_account_id=? AND status NOT IN ('ok','pending') AND next_sync_at>? ORDER BY next_sync_at DESC LIMIT 1),?),failure_count=`+failures+` WHERE social_account_id=? AND lease_owner=?`, accountID, proposed, proposed, accountID, owner).Exec(ctx)
 	if err != nil {
 		log.Printf("save inbox collection schedule: %v", err)
+		return
+	}
+	if err := pgnotify.Notify(ctx, s.db, pgnotify.ChannelInboxCollect, accountID); err != nil {
+		log.Printf("notify inbox collector: %v", err)
 	}
 }
 

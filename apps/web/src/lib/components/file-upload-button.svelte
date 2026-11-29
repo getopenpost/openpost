@@ -9,6 +9,7 @@
 		accept,
 		busy = false,
 		disabled = false,
+		ariaLabel,
 		ariaDescribedBy,
 		class: className = '',
 		onfile
@@ -18,6 +19,8 @@
 		accept: string;
 		busy?: boolean;
 		disabled?: boolean;
+		/** Names the file input when a separate field label describes it; defaults to the button text. */
+		ariaLabel?: string;
 		ariaDescribedBy?: string;
 		class?: string;
 		onfile: (file: File) => void;
@@ -44,6 +47,7 @@
 		class="sr-only"
 		{accept}
 		disabled={disabled || busy}
+		aria-label={ariaLabel}
 		aria-describedby={ariaDescribedBy}
 		onchange={(event) => {
 			const file = event.currentTarget.files?.[0];

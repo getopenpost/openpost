@@ -4,7 +4,8 @@
 	import {
 		formatMediaBitrate,
 		formatMediaBytes,
-		formatMediaDuration
+		formatMediaDuration,
+		formatMediaType
 	} from '$lib/video-editor/media/library-view';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
 
@@ -19,7 +20,10 @@
 	}: { media: MediaMetadata; open?: boolean; anchor: HTMLElement | null } = $props();
 
 	const rows = $derived([
-		{ label: m.video_editor_media_info_type(), value: media.mimeType || m.common_none() },
+		{
+			label: m.video_editor_media_info_type(),
+			value: formatMediaType(media.mimeType) || m.common_none()
+		},
 		{
 			label: m.video_editor_media_info_duration(),
 			value: media.duration > 0 ? formatMediaDuration(media.duration) : m.common_none()

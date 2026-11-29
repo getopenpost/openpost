@@ -13,6 +13,7 @@
 
 <span
 	bind:this={ref}
+	dir="ltr"
 	data-slot="menubar-shortcut"
 	class={cn(menuShortcutClass, 'group-focus/menubar-item:text-accent-foreground', className)}
 	{...restProps}

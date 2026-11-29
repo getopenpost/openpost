@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -507,11 +508,11 @@ func (h *AuthHandler) validateRegistrationRequest(ctx context.Context, input *Re
 		return false, huma.Error400BadRequest("accept the Terms of Service and Privacy Policy to continue")
 	}
 	if !h.allowAuthAttempt(clientIP(ctx), "register:ip", 10, time.Hour) {
-		return false, huma.Error429TooManyRequests("too many registration attempts")
+		return false, authRateLimited("account creation", time.Hour)
 	}
 	normalizedEmail := strings.TrimSpace(strings.ToLower(input.Body.Email))
 	if !h.allowAuthAttempt(normalizedEmail, "register:email", 5, time.Hour) {
-		return false, huma.Error429TooManyRequests("too many registration attempts")
+		return false, authRateLimited("account creation", time.Hour)
 	}
 	return acceptedLegal, nil
 }
@@ -641,10 +642,10 @@ func (h *AuthHandler) Login(api huma.API) {
 	}, func(ctx context.Context, input *LoginInput) (*AuthOutput, error) {
 		normalizedEmail := strings.TrimSpace(strings.ToLower(input.Body.Email))
 		if !h.allowAuthAttempt(clientIP(ctx), "login:ip", 20, 15*time.Minute) {
-			return nil, huma.Error429TooManyRequests("too many login attempts")
+			return nil, authRateLimited("sign-in", 15*time.Minute)
 		}
 		if !h.allowAuthAttempt(normalizedEmail, "login:email", 10, 15*time.Minute) {
-			return nil, huma.Error429TooManyRequests("too many login attempts")
+			return nil, authRateLimited("sign-in", 15*time.Minute)
 		}
 
 		user := new(models.User)
@@ -655,7 +656,7 @@ func (h *AuthHandler) Login(api huma.API) {
 			if errors.Is(err, sql.ErrNoRows) {
 				_ = h.auth.CheckPassword(input.Body.Password, "")
 			}
-			return nil, huma.Error401Unauthorized("invalid credentials")
+			return nil, huma.Error401Unauthorized("Email or password is incorrect.")
 		}
 		if h.identity != nil {
 			allowed, policyErr := h.identity.PasswordCredentialAllowed(ctx, user.ID)
@@ -664,12 +665,12 @@ func (h *AuthHandler) Login(api huma.API) {
 			}
 			if !allowed {
 				_ = h.auth.CheckPassword(input.Body.Password, "")
-				return nil, huma.Error401Unauthorized("invalid credentials")
+				return nil, huma.Error401Unauthorized("Email or password is incorrect.")
 			}
 		}
 
 		if !h.auth.CheckPassword(input.Body.Password, user.PasswordHash) {
-			return nil, huma.Error401Unauthorized("invalid credentials")
+			return nil, huma.Error401Unauthorized("Email or password is incorrect.")
 		}
 		if h.emailVerificationRequired && user.EmailVerifiedAt.IsZero() {
 			return h.beginEmailVerification(ctx, user, false)
@@ -734,13 +735,13 @@ func (h *AuthHandler) VerifyTOTPLogin(api huma.API) {
 	}, func(ctx context.Context, input *VerifyTOTPLoginInput) (*AuthOutput, error) {
 		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, authChallengeLoginMFA)
 		if err != nil {
-			return nil, huma.Error401Unauthorized("invalid or expired MFA token")
+			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
 		if !h.allowAuthAttempt(clientIP(ctx), "mfa:ip", 20, 15*time.Minute) {
-			return nil, huma.Error429TooManyRequests("too many MFA attempts")
+			return nil, authRateLimited("verification", 15*time.Minute)
 		}
 		if !h.allowAuthAttempt(challenge.UserID, "mfa:user", 10, 15*time.Minute) {
-			return nil, huma.Error429TooManyRequests("too many MFA attempts")
+			return nil, authRateLimited("verification", 15*time.Minute)
 		}
 
 		user, err := h.getUserByID(ctx, challenge.UserID)
@@ -758,11 +759,11 @@ func (h *AuthHandler) VerifyTOTPLogin(api huma.API) {
 
 		secret, err := h.encryptor.Decrypt(user.TOTPSecretEnc)
 		if err != nil || !h.mfa.ValidateTOTP(secret, input.Body.Code) {
-			return nil, huma.Error401Unauthorized("invalid authenticator code")
+			return nil, huma.Error401Unauthorized("That authenticator code didn't work.")
 		}
 
 		if err := consumeChallengeWithDB(ctx, h.db, challenge.ID, challenge.UserID, authChallengeLoginMFA); err != nil {
-			return nil, huma.Error401Unauthorized("invalid or expired MFA token")
+			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
 
 		return h.issueAuthResponse(ctx, user)
@@ -781,13 +782,13 @@ func (h *AuthHandler) VerifyRecoveryCodeLogin(api huma.API) {
 	}, func(ctx context.Context, input *VerifyRecoveryCodeLoginInput) (*AuthOutput, error) {
 		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, authChallengeLoginMFA)
 		if err != nil {
-			return nil, huma.Error401Unauthorized("invalid or expired MFA token")
+			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
 		if !h.allowAuthAttempt(clientIP(ctx), "mfa:ip", 20, 15*time.Minute) {
-			return nil, huma.Error429TooManyRequests("too many MFA attempts")
+			return nil, authRateLimited("verification", 15*time.Minute)
 		}
 		if !h.allowAuthAttempt(challenge.UserID, "mfa:user", 10, 15*time.Minute) {
-			return nil, huma.Error429TooManyRequests("too many MFA attempts")
+			return nil, authRateLimited("verification", 15*time.Minute)
 		}
 
 		var challengePayload loginChallengePayload
@@ -798,7 +799,7 @@ func (h *AuthHandler) VerifyRecoveryCodeLogin(api huma.API) {
 
 		user, err := h.getUserByID(ctx, challenge.UserID)
 		if err != nil || len(user.TOTPSecretEnc) == 0 {
-			return nil, huma.Error401Unauthorized("invalid recovery code")
+			return nil, huma.Error401Unauthorized("That recovery code didn't work.")
 		}
 
 		now := time.Now().UTC()
@@ -819,7 +820,7 @@ func (h *AuthHandler) VerifyRecoveryCodeLogin(api huma.API) {
 			return consumeChallengeWithDB(txCtx, tx, challenge.ID, challenge.UserID, authChallengeLoginMFA)
 		})
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, huma.Error401Unauthorized("invalid recovery code")
+			return nil, huma.Error401Unauthorized("That recovery code didn't work.")
 		}
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to finish MFA login")
@@ -827,6 +828,16 @@ func (h *AuthHandler) VerifyRecoveryCodeLogin(api huma.API) {
 
 		return h.issueAuthResponse(ctx, user)
 	})
+}
+
+// authRateLimited tells the person what was limited and how long to wait.
+// Retry-After carries the window so clients can show the wait in their language.
+func authRateLimited(action string, window time.Duration) error {
+	minutes := int(window.Minutes())
+	return huma.ErrorWithHeaders(
+		huma.Error429TooManyRequests(fmt.Sprintf("Too many %s attempts. Try again in %d minutes.", action, minutes)),
+		http.Header{"Retry-After": []string{strconv.Itoa(int(window.Seconds()))}},
+	)
 }
 
 func (h *AuthHandler) allowAuthAttempt(identifier, prefix string, limit int, window time.Duration) bool {
@@ -855,11 +866,11 @@ func (h *AuthHandler) BeginPasskeyLogin(api huma.API) {
 	}, func(ctx context.Context, input *BeginPasskeyLoginInput) (*PasskeyCeremonyOutput, error) {
 		challenge, err := h.getChallenge(ctx, input.Body.MFAToken, authChallengeLoginMFA)
 		if err != nil {
-			return nil, huma.Error401Unauthorized("invalid or expired MFA token")
+			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
 
 		if !h.allowAuthAttempt(clientIP(ctx), "mfa:ip", 20, 15*time.Minute) || !h.allowAuthAttempt(challenge.UserID, "mfa:user", 10, 15*time.Minute) {
-			return nil, huma.Error429TooManyRequests("too many MFA attempts")
+			return nil, authRateLimited("verification", 15*time.Minute)
 		}
 
 		user, err := h.getUserByID(ctx, challenge.UserID)
@@ -900,7 +911,7 @@ func (h *AuthHandler) BeginPasskeyLogin(api huma.API) {
 			SessionData:       sessionData,
 		})
 		if err != nil {
-			return nil, huma.Error429TooManyRequests("a passkey attempt is already in progress")
+			return nil, huma.Error429TooManyRequests("A passkey sign-in is already in progress. Finish it or wait a moment.")
 		}
 
 		resp := &PasskeyCeremonyOutput{}
@@ -922,11 +933,11 @@ func (h *AuthHandler) FinishPasskeyLogin(api huma.API) {
 	}, func(ctx context.Context, input *FinishPasskeyLoginInput) (*AuthOutput, error) {
 		challenge, err := h.getChallenge(ctx, input.Body.ChallengeID, authChallengePasskeyLogin)
 		if err != nil {
-			return nil, huma.Error401Unauthorized("invalid or expired passkey challenge")
+			return nil, huma.Error401Unauthorized("This passkey request expired. Try again.")
 		}
 
 		if !h.allowAuthAttempt(clientIP(ctx), "mfa:ip", 20, 15*time.Minute) || !h.allowAuthAttempt(challenge.UserID, "mfa:user", 10, 15*time.Minute) {
-			return nil, huma.Error429TooManyRequests("too many MFA attempts")
+			return nil, authRateLimited("verification", 15*time.Minute)
 		}
 
 		user, err := h.getUserByID(ctx, challenge.UserID)
@@ -972,7 +983,7 @@ func (h *AuthHandler) FinishPasskeyLogin(api huma.API) {
 			return consumeChallengeWithDB(txCtx, tx, challenge.ID, user.ID, authChallengePasskeyLogin)
 		})
 		if err != nil {
-			return nil, huma.Error401Unauthorized("invalid or expired MFA token")
+			return nil, huma.Error401Unauthorized("This sign-in step expired. Sign in again.")
 		}
 
 		return h.issueAuthResponse(ctx, user)
@@ -1069,7 +1080,7 @@ func (h *AuthHandler) consumePasskeyReauthChallenge(
 ) (string, string, string, error) {
 	challenge, err := h.getChallenge(ctx, input.Body.ChallengeID, authChallengePasskeyReauth)
 	if err != nil || challenge.UserID != middleware.GetUserID(ctx) {
-		return "", "", "", huma.Error401Unauthorized("invalid or expired passkey challenge")
+		return "", "", "", huma.Error401Unauthorized("This passkey request expired. Try again.")
 	}
 	var payload passkeyChallengePayload
 	if err := json.Unmarshal([]byte(challenge.Payload), &payload); err != nil ||
@@ -1898,7 +1909,7 @@ func (h *AuthHandler) FinishPasskeyRegistration(api huma.API) {
 	}, func(ctx context.Context, input *FinishPasskeyRegistrationInput) (*SecurityStatusOutput, error) {
 		challenge, err := h.getChallenge(ctx, input.Body.ChallengeID, authChallengePasskeySetup)
 		if err != nil {
-			return nil, huma.Error401Unauthorized("invalid or expired passkey challenge")
+			return nil, huma.Error401Unauthorized("This passkey request expired. Try again.")
 		}
 		if challenge.UserID != middleware.GetUserID(ctx) {
 			return nil, huma.Error401Unauthorized("invalid passkey challenge")
@@ -2300,7 +2311,7 @@ func (h *AuthHandler) authorizeSensitiveAction(
 ) error {
 	if strings.TrimSpace(grant) == "" && currentPassword != "" &&
 		!h.allowAuthAttempt(user.ID, "reauth:user", 20, 15*time.Minute) {
-		return huma.Error429TooManyRequests("too many reauthentication attempts")
+		return authRateLimited("confirmation", 15*time.Minute)
 	}
 	if h.identity != nil && strings.TrimSpace(grant) != "" {
 		if err := h.identity.ConsumeReauthGrant(

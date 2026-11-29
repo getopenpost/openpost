@@ -34,6 +34,8 @@ func TestPasskeyLoginAttemptLimit(t *testing.T) {
 			require.Equal(t, http.StatusBadRequest, resp.Code, resp.Body.String())
 		} else {
 			require.Equal(t, http.StatusTooManyRequests, resp.Code, resp.Body.String())
+			require.Equal(t, "900", resp.Header().Get("Retry-After"))
+			require.Contains(t, resp.Body.String(), "Too many verification attempts. Try again in 15 minutes.")
 		}
 	}
 }

@@ -920,6 +920,7 @@ func main() {
 	}
 
 	apiGroup := e.Group("/api/v1")
+	apiroutes.InstallProblemDetails()
 	humaConfig := apiroutes.OpenAPIConfig("1.0.0")
 	api := humaecho.NewV4WithGroup(e, apiGroup, humaConfig)
 	registerMetaInbox(e, inboxIngress, providerAppConfigs)

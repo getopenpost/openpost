@@ -9816,5 +9816,15 @@
 	"image_editor_color_wheels": "Круги",
 	"image_editor_midtones": "Средние тона",
 	"image_editor_overall": "Общий",
-	"app_branding_choose_image": "Выбрать изображение"
+	"app_branding_choose_image": "Выбрать изображение",
+	"image_editor_magic_resize_command": "Изменить размер в копиях…",
+	"image_editor_magic_resize_title": "Изменить размер в копиях",
+	"image_editor_magic_resize_description": "Каждый формат станет новым дизайном. Этот дизайн не изменится.",
+	"image_editor_magic_resize_layout": "Компоновка",
+	"image_editor_magic_resize_progress": "Создание: {done} из {total}",
+	"image_editor_magic_resize_create_one": "Создать копию",
+	"image_editor_magic_resize_create_other": "Создать копии: {count}",
+	"image_editor_magic_resize_done_one": "Копия создана",
+	"image_editor_magic_resize_done_other": "Создано копий: {count}",
+	"image_editor_magic_resize_failed": "Не удалось создать копии."
 }

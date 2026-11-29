@@ -9816,5 +9816,15 @@
 	"image_editor_color_wheels": "العجلات",
 	"image_editor_midtones": "الدرجات المتوسطة",
 	"image_editor_overall": "الكل",
-	"app_branding_choose_image": "اختيار صورة"
+	"app_branding_choose_image": "اختيار صورة",
+	"image_editor_magic_resize_command": "تغيير الحجم إلى نسخ…",
+	"image_editor_magic_resize_title": "تغيير الحجم إلى نسخ",
+	"image_editor_magic_resize_description": "يصبح كل مقاس تصميمًا جديدًا. يبقى هذا التصميم كما هو.",
+	"image_editor_magic_resize_layout": "التخطيط",
+	"image_editor_magic_resize_progress": "جارٍ إنشاء {done} من {total}",
+	"image_editor_magic_resize_create_one": "إنشاء نسخة",
+	"image_editor_magic_resize_create_other": "إنشاء {count} نسخ",
+	"image_editor_magic_resize_done_one": "تم إنشاء النسخة",
+	"image_editor_magic_resize_done_other": "تم إنشاء {count} نسخ",
+	"image_editor_magic_resize_failed": "تعذر إنشاء النسخ."
 }

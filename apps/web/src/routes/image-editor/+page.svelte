@@ -34,6 +34,7 @@
 	import EditorFormatButton from '$lib/components/editor-format-button.svelte';
 	import SectionHeading from '$lib/components/section-heading.svelte';
 	import TemplatePreview from '$lib/image-editor/components/template-preview.svelte';
+	import { imageEditorPresetName } from '$lib/image-editor/preset-name';
 	import ImageEditorDesignCard from '$lib/image-editor/components/image-editor-design-card.svelte';
 	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '$lib/query/image-editor';
 	import {
@@ -363,26 +364,7 @@
 		return { ok: true };
 	}
 
-	function presetName(preset: ImageEditorPreset): string {
-		switch (preset.key) {
-			case 'instagram-square':
-				return m.image_editor_preset_instagram_square();
-			case 'instagram-portrait':
-				return m.image_editor_preset_instagram_portrait();
-			case 'story-reel-slide':
-				return m.image_editor_preset_story_slide();
-			case 'linkedin-square':
-				return m.image_editor_preset_linkedin_square();
-			case 'linkedin-landscape':
-				return m.image_editor_preset_linkedin_landscape();
-			case 'x-landscape':
-				return m.image_editor_preset_x_landscape();
-			case 'youtube-thumbnail':
-				return m.image_editor_preset_youtube_thumbnail();
-			default:
-				return preset.name;
-		}
-	}
+	const presetName = imageEditorPresetName;
 
 	function templateName(template: ImageEditorTemplate): string {
 		switch (template.id) {

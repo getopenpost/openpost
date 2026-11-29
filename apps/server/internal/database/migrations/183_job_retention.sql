@@ -1,7 +1,7 @@
--- Jobs record when they were created. Existing rows use their scheduled time,
--- the closest stored value.
+-- Jobs record when they were created. Existing rows stay empty: rewriting a
+-- large jobs table inside this migration held its lock past the deploy window,
+-- the API omits an empty creation time, and retention prunes by run_at.
 ALTER TABLE jobs ADD COLUMN created_at TIMESTAMP;
-UPDATE jobs SET created_at = run_at WHERE created_at IS NULL;
 
 -- Newest-first job feeds page by (run_at, id), optionally within one kind and
 -- status. Retention deletes finished rows through jobs_status_run_at_idx.

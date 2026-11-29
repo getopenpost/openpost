@@ -92,7 +92,7 @@ export function isRateStretchableType(item: TimelineItem): boolean {
  * Speed-from-pixels for looping media, ported from FreeCut (MIT)
  * `getLoopingMediaStretchPreviewSpeed`: left = faster, right = slower.
  */
-export function loopingStretchSpeed(initialSpeed: number, deltaTimelineFrames: number): number {
+function loopingStretchSpeed(initialSpeed: number, deltaTimelineFrames: number): number {
 	const speedDelta = -(deltaTimelineFrames / 30) * 0.1;
 	return Math.round(clampSpeed(initialSpeed + speedDelta) * 100) / 100;
 }
@@ -369,7 +369,7 @@ export function planRollingTrimGesture(
 	);
 }
 
-export function planSlipGesture(
+function planSlipGesture(
 	item: TimelineItem,
 	deltaTimelineFrames: number,
 	timelineFps: number

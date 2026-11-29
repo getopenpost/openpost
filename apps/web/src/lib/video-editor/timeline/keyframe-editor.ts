@@ -73,7 +73,7 @@ export const GRAPH_PADDING: GraphPadding = {
 	left: 44
 };
 
-export const PROPERTY_VALUE_RANGES = {
+const PROPERTY_VALUE_RANGES = {
 	x: { min: -1000, max: 2000, unit: 'px', decimals: 0 },
 	y: { min: -1000, max: 2000, unit: 'px', decimals: 0 },
 	width: { min: 0, max: 2000, unit: 'px', decimals: 0 },
@@ -119,7 +119,7 @@ export const PROPERTY_VALUE_RANGES = {
 	taperEndLength: { min: 0, max: 100, unit: '%', decimals: 0 }
 } satisfies Record<BuiltInKeyframeProperty, PropertyValueRange>;
 
-export function propertyValueRange(property: KeyframeProperty): PropertyValueRange {
+function propertyValueRange(property: KeyframeProperty): PropertyValueRange {
 	const pathVertex = parsePathVertexKeyframeProperty(property);
 	if (pathVertex) {
 		const isPosition = pathVertex.component === 'positionX' || pathVertex.component === 'positionY';

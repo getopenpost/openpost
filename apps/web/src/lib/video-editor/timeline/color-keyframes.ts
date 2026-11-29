@@ -4,7 +4,7 @@ import type { KeyframeTrack } from '$lib/video-editor/project/types';
 import { evaluateEasing } from './easing';
 import { keyframeSegmentEnd } from './keyframe-search';
 
-export const MIN_PACKED_COLOR = 0;
+const MIN_PACKED_COLOR = 0;
 const MAX_PACKED_RGB = 0xffffff;
 const RGBA_OFFSET = 0x100000000;
 export const MAX_PACKED_COLOR = RGBA_OFFSET + 0xffffffff;
@@ -147,7 +147,7 @@ function interpolateOklch(previous: number, next: number, progress: number): num
 	});
 }
 
-export function normalizeHexColor(value: string): string | null {
+function normalizeHexColor(value: string): string | null {
 	const match = /^#?([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(value.trim());
 	if (!match) return null;
 	const hex = match[1];

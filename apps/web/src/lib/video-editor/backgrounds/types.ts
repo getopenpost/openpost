@@ -16,7 +16,7 @@ export type BackgroundPatch = MeshBackgroundPatch &
 	PatternBackgroundPatch &
 	Partial<Omit<ShaderBackground, 'kind'>>;
 
-export const DEFAULT_MESH_BACKGROUND: BackgroundMeshBackground = {
+const DEFAULT_MESH_BACKGROUND: BackgroundMeshBackground = {
 	kind: 'mesh-gradient',
 	colors: ['#ff7a18', '#af002d', '#319197', '#1a1a2e'],
 	smoothness: 0.55,
@@ -26,7 +26,7 @@ export const DEFAULT_MESH_BACKGROUND: BackgroundMeshBackground = {
 	offsetY: 0
 };
 
-export function isHexColor(value: string): boolean {
+function isHexColor(value: string): boolean {
 	return /^#[0-9a-fA-F]{6}$/.test(value);
 }
 

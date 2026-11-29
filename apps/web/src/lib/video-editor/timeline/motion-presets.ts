@@ -528,9 +528,7 @@ export const MOTION_PRESETS: MotionPreset[] = [
 	}
 ];
 
-export const MOTION_PRESETS_BY_ID = new Map(
-	MOTION_PRESETS.map((preset) => [preset.id, preset] as const)
-);
+const MOTION_PRESETS_BY_ID = new Map(MOTION_PRESETS.map((preset) => [preset.id, preset] as const));
 
 export function motionPresetById(id: MotionPresetId): MotionPreset {
 	const preset = MOTION_PRESETS_BY_ID.get(id);

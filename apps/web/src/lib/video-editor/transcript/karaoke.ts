@@ -7,9 +7,9 @@
 
 import type { SubtitleCue, SubtitleWord, TimelineItem } from '../project/types';
 
-export const KARAOKE_DEFAULT_ACTIVE_COLOR = '#FFD400';
+const KARAOKE_DEFAULT_ACTIVE_COLOR = '#FFD400';
 
-export function isKaraokeEnabled(item: Pick<TimelineItem, 'captionHighlightMode'>): boolean {
+function isKaraokeEnabled(item: Pick<TimelineItem, 'captionHighlightMode'>): boolean {
 	return item.captionHighlightMode === 'karaoke';
 }
 
@@ -43,7 +43,7 @@ function tokensFromPlainText(plainText: string): string[] {
  * word count, and each token equals the corresponding word text.
  * Any mismatch forces a normal-caption fallback so cues never flicker.
  */
-export function hasUsableKaraokeTimings(cue: SubtitleCue, plainText: string): boolean {
+function hasUsableKaraokeTimings(cue: SubtitleCue, plainText: string): boolean {
 	const words = cue.words;
 	if (!words || words.length === 0) return false;
 	for (const word of words) {

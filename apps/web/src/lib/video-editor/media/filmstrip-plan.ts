@@ -15,16 +15,16 @@ export const FILMSTRIP_FRAME_RATE = 1;
 export const FILMSTRIP_EXTRACT_HEIGHT = 100;
 export const FILMSTRIP_EXTRACT_WIDTH = Math.round(FILMSTRIP_EXTRACT_HEIGHT * (16 / 9));
 
-export const MIN_FILMSTRIP_TARGET_FRAMES = 40;
-export const MAX_FILMSTRIP_TARGET_FRAMES = 72;
-export const TARGET_FRAME_BUDGET_SCALE = 4;
+const MIN_FILMSTRIP_TARGET_FRAMES = 40;
+const MAX_FILMSTRIP_TARGET_FRAMES = 72;
+const TARGET_FRAME_BUDGET_SCALE = 4;
 
-export const BACKGROUND_STRIDE_MEDIUM = 2;
-export const BACKGROUND_STRIDE_LONG = 3;
-export const BACKGROUND_STRIDE_VERY_LONG = 4;
-export const MEDIUM_CLIP_FRAME_THRESHOLD = 300;
-export const LONG_CLIP_FRAME_THRESHOLD = 1200;
-export const VERY_LONG_CLIP_FRAME_THRESHOLD = 2400;
+const BACKGROUND_STRIDE_MEDIUM = 2;
+const BACKGROUND_STRIDE_LONG = 3;
+const BACKGROUND_STRIDE_VERY_LONG = 4;
+const MEDIUM_CLIP_FRAME_THRESHOLD = 300;
+const LONG_CLIP_FRAME_THRESHOLD = 1200;
+const VERY_LONG_CLIP_FRAME_THRESHOLD = 2400;
 
 export interface FrameRange {
 	startIndex: number;
@@ -38,10 +38,7 @@ function normalizeTargetFrameCount(targetFrameCount?: number | null): number | n
 }
 
 /** Upper bound on thumbnails for a clip of `totalFrames` source seconds. */
-export function getTargetFrameBudget(
-	totalFrames: number,
-	targetFrameCount?: number | null
-): number {
+function getTargetFrameBudget(totalFrames: number, targetFrameCount?: number | null): number {
 	if (totalFrames <= 0) return 0;
 
 	const normalizedTargetFrameCount = normalizeTargetFrameCount(targetFrameCount);
@@ -68,7 +65,7 @@ export function getTargetFrameBudget(
 }
 
 /** Duration-based stride for sampling the non-priority tail of long clips. */
-export function getBackgroundStride(totalFrames: number): number {
+function getBackgroundStride(totalFrames: number): number {
 	if (totalFrames <= MEDIUM_CLIP_FRAME_THRESHOLD) return 1;
 	if (totalFrames <= LONG_CLIP_FRAME_THRESHOLD) return BACKGROUND_STRIDE_MEDIUM;
 	if (totalFrames <= VERY_LONG_CLIP_FRAME_THRESHOLD) return BACKGROUND_STRIDE_LONG;
@@ -161,7 +158,7 @@ export function prioritizeFilmstripTargetIndices(
  * Dense (capped) indices for the priority range — the window around the
  * playhead or viewport that should fill in first.
  */
-export function buildPriorityIndices(
+function buildPriorityIndices(
 	totalFrames: number,
 	priorityRange: FrameRange | null,
 	maxPriorityDenseFrames = 180

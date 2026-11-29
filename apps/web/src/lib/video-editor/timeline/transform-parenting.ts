@@ -120,7 +120,7 @@ export function createTransformParentBinding(params: {
 	};
 }
 
-export function applyTransformParentBinding(
+function applyTransformParentBinding(
 	local: ResolvedTransform,
 	binding: TransformParentBinding,
 	parentWorld?: ResolvedTransform

@@ -10,7 +10,7 @@ const interTight = bundledThemeFont("inter-tight");
 const inter = bundledThemeFont("inter");
 const geistMono = bundledThemeFont("geist-mono");
 
-export const todoistLight = scheme({
+const todoistLight = scheme({
   colors: colors({
     canvas: "oklch(0.995 0.002 68)",
     ink: "oklch(0.254 0.009 75)",

@@ -26,8 +26,8 @@ export class ScopeRenderer {
 	private srcTexture: GPUTexture | null = null;
 	private srcW = 0;
 	private srcH = 0;
-	private kr = 0.2126;
-	private kb = 0.0722;
+	private readonly kr = 0.2126;
+	private readonly kb = 0.0722;
 	private rangeMin = 0;
 	private rangeMax = 1;
 	private destroyed = false;
@@ -91,11 +91,6 @@ export class ScopeRenderer {
 		} catch {
 			return null;
 		}
-	}
-
-	setMatrix(kr: number, kb: number) {
-		this.kr = kr;
-		this.kb = kb;
 	}
 
 	private ensureTexture(w: number, h: number) {

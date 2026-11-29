@@ -15,7 +15,7 @@ import { isLegacyCssEffectType, legacyCssEffectToGpu } from './legacy-css-effect
 import type { ItemEffect } from './types';
 import type { EffectTemplate } from '../timeline/effect-drop';
 
-export const EFFECT_PRESETS_STORAGE_KEY = 'openpost-video-editor-effect-presets';
+const EFFECT_PRESETS_STORAGE_KEY = 'openpost-video-editor-effect-presets';
 const MAX_PRESETS = 64;
 const MAX_PRESET_BYTES = 8 * 1024 * 1024;
 
@@ -200,7 +200,7 @@ export function persistEffectPresets(
 	}
 }
 
-export function parseEffectPresets(raw: string | null): EffectPreset[] {
+function parseEffectPresets(raw: string | null): EffectPreset[] {
 	if (!raw || raw.length > MAX_PRESET_BYTES) return [];
 	try {
 		const parsed: unknown = JSON.parse(raw);

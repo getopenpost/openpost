@@ -101,7 +101,7 @@ function chunkId(bytes: Uint8Array, offset: number): string {
 }
 
 /** Trim a PCM or float WAV at a whole sample frame without decoding or changing its samples. */
-export async function trimGeneratedWav(blob: Blob, durationSeconds: number): Promise<Blob> {
+async function trimGeneratedWav(blob: Blob, durationSeconds: number): Promise<Blob> {
 	const bytes = new Uint8Array(await blob.arrayBuffer());
 	if (bytes.length < 44 || chunkId(bytes, 0) !== 'RIFF' || chunkId(bytes, 8) !== 'WAVE') {
 		throw new Error('ACE-Step returned an invalid WAV file.');

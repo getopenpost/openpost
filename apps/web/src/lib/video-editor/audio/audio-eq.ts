@@ -133,11 +133,11 @@ export const AUDIO_EQ_LOW_MID_MIN_FREQUENCY_HZ = 20;
 export const AUDIO_EQ_LOW_MID_MAX_FREQUENCY_HZ = 22000;
 export const AUDIO_EQ_MID_FREQUENCY_HZ = 1000;
 export const AUDIO_EQ_MID_Q = 0.9;
-export const AUDIO_EQ_LOW_MID_Q = 1.1;
+const AUDIO_EQ_LOW_MID_Q = 1.1;
 export const AUDIO_EQ_HIGH_MID_FREQUENCY_HZ = 1600;
 export const AUDIO_EQ_HIGH_MID_MIN_FREQUENCY_HZ = 20;
 export const AUDIO_EQ_HIGH_MID_MAX_FREQUENCY_HZ = 22000;
-export const AUDIO_EQ_HIGH_MID_Q = 1.1;
+const AUDIO_EQ_HIGH_MID_Q = 1.1;
 export const AUDIO_EQ_HIGH_FREQUENCY_HZ = 2800;
 export const AUDIO_EQ_HIGH_MIN_FREQUENCY_HZ = 20;
 export const AUDIO_EQ_HIGH_MAX_FREQUENCY_HZ = 22000;
@@ -207,7 +207,7 @@ export function clampAudioEqGainDb(value: number): number {
 	return Math.max(AUDIO_EQ_GAIN_DB_MIN, Math.min(AUDIO_EQ_GAIN_DB_MAX, value));
 }
 
-export function clampAudioEqQ(value: number, fallback = AUDIO_EQ_LOW_MID_Q): number {
+function clampAudioEqQ(value: number, fallback = AUDIO_EQ_LOW_MID_Q): number {
 	if (!Number.isFinite(value)) return fallback;
 	return Math.max(AUDIO_EQ_Q_MIN, Math.min(AUDIO_EQ_Q_MAX, value));
 }
@@ -249,7 +249,7 @@ export function clampAudioEqFrequencyHz(
 	return Math.max(min, Math.min(max, value));
 }
 
-export function clampAudioEqCutSlopeDbPerOct(
+function clampAudioEqCutSlopeDbPerOct(
 	value: number,
 	fallback: AudioEqCutSlopeDbPerOct = 12
 ): AudioEqCutSlopeDbPerOct {
@@ -573,7 +573,7 @@ export function resolveAudioEqSettings(
 	};
 }
 
-export function appendResolvedAudioEqStage(
+function appendResolvedAudioEqStage(
 	stages: ReadonlyArray<ResolvedAudioEqSettings> | undefined,
 	source?: AudioEqSettings | AudioEqFieldSource | null
 ): ResolvedAudioEqSettings[] {

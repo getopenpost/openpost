@@ -18,7 +18,6 @@
 
 	interface Props {
 		recommendation: RecommendationView;
-		position: number;
 		onFollow: (id: string) => void;
 		onDismiss: (id: string) => void;
 		onOpenProfile: (rec: RecommendationView) => void;
@@ -27,7 +26,6 @@
 
 	let {
 		recommendation,
-		position: _position,
 		onFollow,
 		onDismiss,
 		onOpenProfile,

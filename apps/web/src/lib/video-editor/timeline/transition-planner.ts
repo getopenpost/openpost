@@ -129,7 +129,7 @@ export function nonOverlappingTransitions(
 	return accepted;
 }
 
-export function getAvailableTransitionHandle(
+function getAvailableTransitionHandle(
 	item: TimelineItem,
 	side: 'start' | 'end',
 	timelineFps: number

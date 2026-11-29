@@ -29,7 +29,7 @@ import { DEFAULT_AUDIO_TRACK_HEIGHT, DEFAULT_VIDEO_TRACK_HEIGHT } from '../timel
 
 export { CURRENT_SCHEMA_VERSION } from './migrations';
 
-export const DEFAULT_PROJECT_FPS = 30;
+const DEFAULT_PROJECT_FPS = 30;
 
 /** New projects and sequences start with V1 above A1; more tracks appear on demand. */
 export function createDefaultTracks(): TimelineTrack[] {

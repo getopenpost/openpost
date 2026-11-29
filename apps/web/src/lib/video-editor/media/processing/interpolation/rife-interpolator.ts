@@ -57,7 +57,7 @@ const RIFE_MODEL_URL =
  * synthesized ones, but at 4x that alternates one sharp frame with three soft ones, which reads
  * as sharpness pumping. One resolution for all frames is the lesser evil.
  */
-export const RIFE_MAX_RENDER_PIXELS = 1920 * 1088;
+const RIFE_MAX_RENDER_PIXELS = 1920 * 1088;
 
 export type RifeBackend = 'webgpu' | 'wasm';
 
@@ -107,13 +107,11 @@ export class RifeInterpolator {
 
 	// The three public members below are reached only from `frame-interpolation-worker.ts`,
 	// across a `new Worker(new URL(...))` edge that static analysis cannot follow.
-	// fallow-ignore-next-line unused-class-member
 	get activeBackend(): RifeBackend {
 		return this.backend;
 	}
 
 	/** Download weights and probe for WebGPU. Idempotent and concurrency-safe. */
-	// fallow-ignore-next-line unused-class-member
 	ready(): Promise<void> {
 		if (!this.readyPromise) {
 			this.readyPromise = this.load().catch((error) => {
@@ -205,7 +203,6 @@ export class RifeInterpolator {
 	 * allocated planar RGB frame of the same shape. Inputs are not mutated. `timestep` must lie
 	 * strictly between 0 and 1 — see the note on endpoints in the file header.
 	 */
-	// fallow-ignore-next-line unused-class-member
 	async interpolate(
 		left: Float32Array,
 		right: Float32Array,

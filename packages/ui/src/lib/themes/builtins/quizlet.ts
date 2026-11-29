@@ -5,7 +5,7 @@ import { colors, scheme, themeTypography, themeV2, familyTypography } from "./sh
 // violet accent, geometric single-family type that never shouts, and one
 // soft shadow token used sparingly. Primary actions are signature 200px
 // pills; everything else stays square-ish and quiet.
-export const quizletLight = scheme({
+const quizletLight = scheme({
   colors: colors({
     canvas: "oklch(0.97 0.008 270)",
     ink: "oklch(0.28 0.03 275)",

@@ -111,7 +111,7 @@ export function itemOpacity(item: TimelineItem): number {
 	return Math.min(1, Math.max(0, item.transform?.opacity ?? 1));
 }
 
-export function drawTransformedLayer(
+function drawTransformedLayer(
 	context: StackContext,
 	image: CanvasImageSource,
 	sourceWidth: number,

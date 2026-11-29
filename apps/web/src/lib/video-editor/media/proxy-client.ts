@@ -111,7 +111,7 @@ export function cachedProxy(mediaId: string): Blob | null {
 	return cache.get(mediaId)?.blob ?? null;
 }
 
-export async function getProxy(
+async function getProxy(
 	media: MediaMetadata,
 	onProgress?: (progress: number) => void,
 	signal?: AbortSignal

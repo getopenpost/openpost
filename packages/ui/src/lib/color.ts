@@ -86,7 +86,7 @@ export function rgbToHSL({ r, g, b }: RGBColor): HSLColor {
   };
 }
 
-export function hslToRGB({ h, s, l }: HSLColor): RGBColor {
+function hslToRGB({ h, s, l }: HSLColor): RGBColor {
   const hue = ((h % 360) + 360) % 360;
   const saturation = clamp(s, 0, 100) / 100;
   const lightness = clamp(l, 0, 100) / 100;

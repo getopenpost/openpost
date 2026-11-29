@@ -8,7 +8,7 @@ const geistMono = bundledThemeFont("geist-mono");
 // Neon control room: deep charcoal cockpit, hairline-white borders, and a
 // single violet voice. Elevation is glow, never shadow; corners are
 // pill-soft; type stacks as a solid block (weight 500, tight leading).
-export const launchdarklyDark = scheme(
+const launchdarklyDark = scheme(
   {
     colors: colors({
       canvas: "oklch(0.18 0.005 285)",

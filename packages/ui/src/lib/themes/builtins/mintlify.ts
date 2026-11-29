@@ -4,7 +4,7 @@ import { colors, scheme, themeV2 } from "./shared.js";
 
 const inter = bundledThemeFont("inter");
 
-export const mintlifyLight = scheme({
+const mintlifyLight = scheme({
   colors: colors({
     canvas: "oklch(1 0 0)",
     ink: "oklch(0 0 0)",

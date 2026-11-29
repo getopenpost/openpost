@@ -9,7 +9,7 @@ const bodyFont = bundledThemeFont("dm-sans");
 // Green, calm mid-gray body copy, Spark Blue links, sticker-thick 2px
 // borders, zero shadows. Primary buttons carry real press depth through a
 // hard offset focal shadow that compresses on press.
-export const duolingoLight = scheme({
+const duolingoLight = scheme({
   colors: colors({
     canvas: "oklch(1 0 0)",
     ink: "oklch(0.42 0.01 250)",

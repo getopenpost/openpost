@@ -67,22 +67,7 @@ export function acquireSharedGpuCompositor(): {
 }
 
 export function releaseSharedGpuCompositor(): void {
+	// The shared compositor stays alive at zero references so compiled programs
+	// and pooled textures are reused by the next caller.
 	refCount = Math.max(0, refCount - 1);
-	if (refCount === 0) {
-		// Keep shared alive for reuse; do not dispose immediately to preserve compiled programs and pooled textures.
-		// Explicit clear is via disposeSharedGpuCompositor().
-	}
-}
-
-export function disposeSharedGpuCompositor(): void {
-	if (sharedCanvas && contextLostListener) {
-		sharedCanvas.removeEventListener('webglcontextlost', contextLostListener);
-	}
-	if (sharedCompositor) {
-		sharedCompositor.dispose();
-	}
-	sharedCompositor = null;
-	sharedCanvas = null;
-	contextLostListener = null;
-	refCount = 0;
 }

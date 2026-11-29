@@ -71,8 +71,6 @@ export function timezoneOptions(current = '', locale?: string): TimezoneOption[]
 	}));
 }
 
-export const inviteRoleOptions = ['editor', 'viewer', 'admin'] as const;
-
 export type APITokenScope = NonNullable<components['schemas']['CreateAPITokenInputBody']['scope']>;
 
 export const apiTokenScopeOptions = [

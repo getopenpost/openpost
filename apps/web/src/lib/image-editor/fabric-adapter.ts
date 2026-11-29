@@ -621,7 +621,10 @@ export class OpenPostFabricAdapter {
 	async sync(
 		document: ImageEditorDocument,
 		page: ImageEditorPage,
-		animation?: { timeMs: number; frameOverrides?: Readonly<Record<string, number>> }
+		animation?: {
+			timeMs: number;
+			frameOverrides?: Readonly<Record<string, number>>;
+		}
 	): Promise<void> {
 		if (animation) {
 			this.animationTimeMs = animation.timeMs;
@@ -1795,6 +1798,25 @@ export class OpenPostFabricAdapter {
 		this.guideObjects = [];
 	}
 
+	/**
+	 * Web fonts load only when something uses them. Fabric measures and caches glyph widths on
+	 * first use, so a text box measured before its font arrives wraps with fallback widths and
+	 * then draws wider than its box. Load the face first and drop widths cached without it.
+	 */
+	private async ensureTextFontReady(text: NonNullable<ImageEditorLayer['text']>): Promise<void> {
+		const fonts = globalThis.document?.fonts;
+		if (!fonts || !this.fabric) return;
+		const family = imageEditorTextFontFamily(text);
+		const face = `${text.font_style ?? 'normal'} ${text.font_weight} 16px "${family}"`;
+		try {
+			if (fonts.check(face)) return;
+			await fonts.load(face);
+		} catch {
+			return;
+		}
+		this.fabric.cache.clearFontCache(family);
+	}
+
 	private get renderSignal(): AbortSignal {
 		return this.signal
 			? AbortSignal.any([this.signal, this.renderAbort.signal])
@@ -2009,6 +2031,8 @@ export class OpenPostFabricAdapter {
 				if (layer.text.font_asset_id && (!layer.text.curve || layer.text.curve.type === 'none'))
 					this.onMissingMedia(layer.text.font_asset_id, layer.id);
 			}
+			if (signal.aborted) return null;
+			await this.ensureTextFontReady(layer.text);
 			if (signal.aborted) return null;
 			const curve = layer.text.curve;
 			const pathData = curve

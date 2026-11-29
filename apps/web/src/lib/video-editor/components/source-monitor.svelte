@@ -5,6 +5,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { showToast } from '$lib/toast';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
@@ -898,17 +899,27 @@
 					aria-hidden="true"
 				></div>
 				<!-- The move bar sits below the scrubber so clicks on the track always seek. -->
-				<button
-					type="button"
-					class="absolute top-[1.1875rem] z-20 h-1.5 cursor-grab touch-none rounded-full bg-[var(--timeline-selection)] opacity-70 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--canvas-handle)] active:cursor-grabbing"
-					style={`left:${selectionLeft}%;width:${selectionWidth}%`}
-					aria-label={m.video_editor_source_move_range()}
-					title={m.video_editor_source_move_range()}
-					data-source-range-move
-					onpointerdown={startRangeDrag}
-					onpointermove={dragRange}
-					onkeydown={handleRangeKeydown}
-				></button>
+				<Tip label={m.video_editor_source_move_range()}>
+					{#snippet trigger(props)}
+						<button
+							{...props}
+							type="button"
+							class="absolute top-[1.1875rem] z-20 h-1.5 cursor-grab touch-none rounded-full bg-[var(--timeline-selection)] opacity-70 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--canvas-handle)] active:cursor-grabbing"
+							style={`left:${selectionLeft}%;width:${selectionWidth}%`}
+							aria-label={m.video_editor_source_move_range()}
+							data-source-range-move
+							onpointerdown={(event) => {
+								props.onpointerdown?.(event);
+								startRangeDrag(event);
+							}}
+							onpointermove={(event) => {
+								props.onpointermove?.(event);
+								dragRange(event);
+							}}
+							onkeydown={handleRangeKeydown}
+						></button>
+					{/snippet}
+				</Tip>
 			{/if}
 			<Slider
 				class="source-scrubber absolute inset-x-0 top-0 z-10 h-5 w-full"

@@ -44,6 +44,7 @@
 	} from '$lib/video-editor/local-ai/types';
 	import { mediaTaskId, mediaTasks } from '$lib/video-editor/media/media-tasks.svelte';
 	import LocalMusicPanel from './local-music-panel.svelte';
+	import LocalWorkProgress from './local-work-progress.svelte';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import { transcriptionLanguageUiLabel } from '$lib/video-editor/transcript/engine/model-i18n';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
@@ -88,6 +89,7 @@
 	let speed = $state(1);
 	let generating = $state(false);
 	let progress = $state<LocalGenerationProgress | null>(null);
+	let generationStartedAt = $state(0);
 	let error = $state('');
 	let generations = $state<Generation[]>([]);
 	const shell = getEditorShell();
@@ -154,6 +156,7 @@
 	async function generate(): Promise<void> {
 		if (generating || !engineSupported || !text.trim()) return;
 		generating = true;
+		generationStartedAt = Date.now();
 		error = '';
 		progress = null;
 		const abort = new AbortController();
@@ -448,36 +451,15 @@
 				{#if error}
 					<InlineNotice tone="error" size="compact" message={error} />
 				{/if}
-				{#if generating && progress}
-					<div aria-live="polite">
-						<div
-							class="mb-0.5 flex items-center justify-between text-xs text-[var(--video-editor-muted)]"
-						>
-							<span>{stageLabel(progress.stage)}</span>
-							{#if progress.progress !== null}<span>{Math.round(progress.progress * 100)}%</span
-								>{/if}
-						</div>
-						<div
-							class="h-1 overflow-hidden rounded-full bg-[var(--video-editor-control)]"
-							role="progressbar"
-							aria-label={stageLabel(progress.stage)}
-							aria-valuemin="0"
-							aria-valuemax="100"
-							aria-valuenow={progress.progress === null
-								? undefined
-								: Math.round(progress.progress * 100)}
-						>
-							<div
-								class="h-full rounded-full bg-[var(--video-editor-primary)] {progress.progress ===
-								null
-									? 'w-1/3 animate-pulse motion-reduce:animate-none'
-									: ''}"
-								style:width={progress.progress === null
-									? undefined
-									: `${Math.max(2, progress.progress * 100)}%`}
-							></div>
-						</div>
-					</div>
+				{#if generating}
+					<LocalWorkProgress
+						label={stageLabel(progress?.stage ?? 'preparing')}
+						fraction={progress?.progress ?? null}
+						receivedBytes={progress?.stage === 'downloading' ? progress.receivedBytes : undefined}
+						totalBytes={progress?.stage === 'downloading' ? progress.totalBytes : undefined}
+						startedAt={generationStartedAt}
+						phase={progress?.stage}
+					/>
 				{/if}
 				<Button
 					size="sm"

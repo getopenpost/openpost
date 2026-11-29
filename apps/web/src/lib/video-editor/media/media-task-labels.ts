@@ -101,6 +101,18 @@ export function mediaTaskStageLabel(task: MediaTask): string {
 				return m.video_editor_local_ai_finalizing();
 		}
 	}
+	if (task.kind === 'music-generation') {
+		switch (task.stage) {
+			case 'downloading':
+				return m.video_editor_local_music_downloading();
+			case 'preparing':
+				return m.video_editor_local_music_preparing();
+			case 'generating':
+				return m.video_editor_local_music_generating();
+			case 'finalizing':
+				return m.video_editor_local_music_finalizing();
+		}
+	}
 	if (task.kind === 'reverse-conform') {
 		return task.stage === 'rendering'
 			? m.video_editor_task_rendering_reverse()

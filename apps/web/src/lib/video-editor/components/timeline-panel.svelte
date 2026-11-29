@@ -3446,6 +3446,19 @@
 										mediaPlacement.request?.payload.label ??
 										''}</span
 								>
+								{#if mediaPlacement.request && drops.mediaDropPreview && !rejectedMove}
+									<span class="ms-1 tabular-nums"
+										>{m.video_editor_media_placement_position({
+											track:
+												trackBadgeById.get(drops.mediaDropPreview.trackId) ??
+												m.video_editor_media_placement_new_track_badge(),
+											time: formatTimelinePreviewTimecode(
+												drops.mediaDropPreview.from,
+												timelineStore.fps
+											)
+										})}</span
+									>
+								{/if}
 								<span class="ms-1 text-[var(--video-editor-overlay-muted)]">
 									{rejectedMove
 										? m.video_editor_media_placement_unavailable()

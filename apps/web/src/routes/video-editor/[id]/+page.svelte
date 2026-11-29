@@ -209,6 +209,8 @@
 	const EDITOR_TOASTER_ID = 'video-editor';
 	const rightToLeft = getTextDirection(getLocale()) === 'rtl';
 	const TOAST_GAP_PX = 12;
+	/** Toasts sit in the timeline's lower corner, clear of the transport and the scrollbar. */
+	const TIMELINE_SCROLLBAR_PX = 28;
 	onMount(() => {
 		layout.measureViewport();
 		return routeToastsTo(EDITOR_TOASTER_ID);
@@ -354,9 +356,10 @@
 		id={EDITOR_TOASTER_ID}
 		position={rightToLeft ? 'bottom-left' : 'bottom-right'}
 		offset={{
-			bottom: layout.effectiveTimelineHeight + TOAST_GAP_PX,
+			bottom: TIMELINE_SCROLLBAR_PX + TOAST_GAP_PX,
 			[rightToLeft ? 'left' : 'right']: TOAST_GAP_PX
 		}}
+		visibleToasts={1}
 		richColors
 		closeButton
 	/>

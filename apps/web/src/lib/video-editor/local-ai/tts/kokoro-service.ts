@@ -132,6 +132,7 @@ class KokoroTtsService {
 	): Promise<KokoroRuntime> {
 		if (this.runtimePromise) return this.runtimePromise;
 		const downloads: DownloadProgressCache = new Map();
+		const unsized = new Map<string, number>();
 		this.runtimePromise = Promise.all([
 			this.getModule(),
 			this.resolveBackend(),
@@ -149,8 +150,21 @@ class KokoroTtsService {
 					device: backend,
 					dtype: backend === 'webgpu' ? 'fp32' : 'q8',
 					progress_callback: (info: ProgressInfo) => {
-						const progress = updateDownloadProgress(parseProgressInfo(info), downloads);
-						if (!progress) return;
+						const parsed = parseProgressInfo(info);
+						const progress = updateDownloadProgress(parsed, downloads);
+						if (!progress) {
+							// Some hosts send no content-length: report the bytes so far, never a stuck 0%.
+							if (!parsed.file || !parsed.loaded) return;
+							unsized.set(parsed.file, parsed.loaded);
+							onProgress?.({
+								stage: 'downloading',
+								message: 'Loading Kokoro voice model',
+								progress: null,
+								backend,
+								receivedBytes: [...unsized.values()].reduce((sum, value) => sum + value, 0)
+							});
+							return;
+						}
 						onProgress?.({
 							stage: 'downloading',
 							message: 'Loading Kokoro voice model',

@@ -1,15 +1,77 @@
 ---
-title: Color
-description: Correct and grade color, then compare the result before you export.
+title: Color grading
+description: Apply looks, balance exposure and white balance, grade with wheels and curves, and check scopes on the Color page.
 icon: Palette
 ---
 
-<Callout type="todo">It covers the essentials for now.</Callout>
+Give your footage a consistent, finished look without leaving the browser. Open the **Color** page from the header's **Edit / Color** switch, from the inspector's **Open color page** button, or by pressing <Kbd>Alt</Kbd>+<Kbd>2</Kbd>. Press <Kbd>Esc</Kbd> (or <Kbd>Alt</Kbd>+<Kbd>1</Kbd>) to return to **Edit**.
 
-## Adjust color
+## Start with a built-in look
 
-1. Open **Color** and select a clip or sequence grade.
-2. Start with a preset or adjust primaries, wheels, and curves. Scopes show light and color levels. You can sample a neutral, black, or white point from the preview.
-3. Compare **Before**, **After**, or **Split**, then play the edited passage.
+Open **Looks** in the Color dock header to apply one of five built-in starting points to the selected clip:
 
-Copy a grade between clips or save it as a preset. Use one sequence grade for a change across the whole edit.
+- **Original**: resets to the ungraded clip.
+- **Crisp**: subtle contrast and clarity boost for talking-head footage.
+- **Warm**: gently warms skin tones and highlights.
+- **Cool**: shifts the image toward a cooler neutral tone.
+- **Mono**: clean black-and-white grade.
+
+Save your own finished grades in the same **Looks** popover under **Save look**, so you can reuse your brand grade across future videos.
+
+## Grade a clip step by step
+
+The Color page opens with the clip under the playhead selected. Use the clip strip across the middle to jump between clips or <Kbd>Shift</Kbd>-click several clips to paste a grade across all of them at once.
+
+<Steps>
+  <Step title="Balance exposure and white balance in Primaries.">
+    Use **Auto balance** or the **White balance**, **Black point**, and **White point** eyedroppers
+    to sample neutral surfaces right from the preview. Adjust **Temperature**, **Tint**,
+    **Exposure**, **Contrast**, **Pivot**, and **Saturation** with their sliders or numeric fields.
+    Use the four color wheels (**Lift**, **Gamma**, **Gain**, **Offset**) to tint shadows, midtones,
+    and highlights.
+  </Step>
+  <Step title="Shape contrast and color with Curves.">
+    Switch to **Curves** for RGB tone curves and Hue vs Hue, Hue vs Saturation, or Luma vs
+    Saturation adjustments.
+  </Step>
+  <Step title="Isolate a color or region (optional).">
+    Use **Secondary** to target one hue, saturation, or brightness range (for example, warming skin
+    tones without shifting the background), or open **Window** to restrict a grade to a feathered
+    shape mask drawn directly on the preview.
+  </Step>
+  <Step title="Compare before and after.">
+    Use **Before**, **After**, or **Split** above the viewer to compare your grade against the
+    original clip, and drag the split line across the frame.
+  </Step>
+</Steps>
+
+## Check levels with scopes
+
+Toggle the **Scopes** column beside the viewer to monitor brightness and color objectively (Waveform, Parade, Vectorscope, and Histogram). Drag the border between the viewer and scopes to resize the column.
+
+## Copy a grade or grade the whole video
+
+- **Copy and paste between clips**: select a graded clip, choose **Copy grade** in the dock header, select one or more clips in the clip strip, and choose **Paste grade**.
+- **Grade the whole sequence**: switch the dock target to **Whole video** to apply one finishing grade over every clip at once.
+- **Animate a grade**: toggle **Keyframes** in the dock header to open the shared keyframe editor beside the grading controls and animate color changes over time.
+
+## If something goes wrong
+
+- **If the Color page shows nothing to grade,** move the playhead over a visual clip or click a tile in the clip strip.
+- **If scopes appear empty,** check that a visual frame is visible at the playhead and that your browser supports GPU rendering or fallback scope readback.
+- **If a clip looks over-corrected after trying several sliders,** click the **Reset** arrow beside any parameter, or apply **Original** from **Looks**.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/audio"
+    icon="AudioLines"
+    title="Mix audio"
+    description="Enhance voice, duck music, and balance tracks."
+  />
+  <Card
+    href="/video-editor/export-and-publish"
+    icon="Download"
+    title="Export and publish"
+    description="Render and share your finished video."
+  />
+</WhatsNext>

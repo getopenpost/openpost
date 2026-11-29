@@ -1,42 +1,88 @@
 ---
 title: Edit on the timeline
-description: Arrange, trim, split, and review clips without changing the originals.
+description: Arrange, trim, split, and sequence clips without changing the originals.
 icon: Rows3
 ---
 
-Place clips in the order you want, then play the sequence before making detailed changes.
+Cut a rough recording into a tight sequence by placing, trimming, splitting, and arranging clips on tracks. Every timeline edit is non-destructive and undoable; your source files never change.
 
-## Make the basic cuts
+## Place clips on the timeline
 
-- Drag a clip edge to trim its start or end.
-- For an exact cut, select a clip, move the playhead inside it, then choose **Trim start to playhead** or **Trim end to playhead** in Properties. Linked audio and attached captions follow the trim; later clips stay in place.
-- Move the playhead and choose **Split at playhead** to cut a clip.
-- Delete a selection to leave a gap.
-- Use **Ripple delete** to remove it and close the gap.
-- Set In and Out points to preview or export only part of the sequence.
+Select **+** on any card in the **Media** panel to drop it at the playhead and select it right away. You can also drag a file directly onto a track or open the card's **…** menu and choose **Add at playhead** or **Add at end of sequence**.
 
-Example: if a recording starts with three seconds of silence, drag its left edge until speech begins. Play across the new start before continuing.
+OpenPost places video on the targeted video track (V1 by default) and stacks upward onto V2, V3, and higher whenever that range is occupied. For example, place your main talking-head clip on V1, move the playhead to 0:10, and place B-roll; the cutaway lands cleanly on V2 right over your talk without cutting it.
 
-## Place media precisely
+To place only part of a long clip:
 
-Open a media item's menu and choose **Add at playhead** or **Add at end of sequence**. Adding at the playhead uses an available track without moving existing clips.
+<Steps>
+  <Step title="Open the clip in the source monitor.">
+    Double-click a card in the **Media** panel, or choose **… > Open in source monitor**.
+  </Step>
+  <Step title="Mark In and Out.">
+    Press <Kbd>I</Kbd> where the moment begins and <Kbd>O</Kbd> where it ends. Press <Kbd>Alt</Kbd>+<Kbd>X</Kbd> to clear the range.
+  </Step>
+  <Step title="Place the marked range.">
+    Choose **Insert edit** (<Kbd>,</Kbd>) to push later clips forward, **Overwrite edit** (<Kbd>.</Kbd>) to replace what sits at the playhead, or **Add at end of sequence**.
+  </Step>
+</Steps>
 
-To use only part of a source, open it in the source monitor and mark In and Out points. Choose **Add at end of sequence** to append that range, **Insert edit** to shift later clips, or **Overwrite edit** to replace the range at the playhead. Check the video and audio target tracks before inserting.
+## Trim, split, and delete
+
+| Action                      | How to do it                                                                                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Trim start or end**       | Drag a clip's left or right edge in **Select** (<Kbd>V</Kbd>).                                                                                                                |
+| **Roll a cut**              | Drag right on the seam between two touching clips, or hold <Kbd>Alt</Kbd> while trimming, to lengthen one clip and shorten its neighbor at the same time.                     |
+| **Ripple trim**             | Turn on **Ripple edit** in the timeline toolbar, or hold <Kbd>Shift</Kbd> while dragging an edge, to pull later clips on the same track closed without touching other tracks. |
+| **Split at playhead**       | Move the playhead over a clip and press <Kbd>B</Kbd> (or select **Split**).                                                                                                   |
+| **Blade tool**              | Press <Kbd>C</Kbd> and click anywhere on a clip to cut at the pointer. Press <Kbd>Esc</Kbd> or <Kbd>V</Kbd> to return to **Select**.                                          |
+| **Trim to playhead**        | Open **Clip > Trim start to playhead** or **Trim end to playhead** for an exact cut at the playhead.                                                                          |
+| **Delete vs Ripple delete** | Press <Kbd>Backspace</Kbd> to delete and leave a gap. Press <Kbd>Delete</Kbd> (or **Ripple delete**) to delete and close the gap.                                             |
+| **Extract In/Out**          | Mark In (<Kbd>I</Kbd>) and Out (<Kbd>O</Kbd>) on the timeline and press <Kbd>'</Kbd> to remove that range and close the gap.                                                  |
+| **Close a gap**             | Right-click an empty gap on a track and choose **Close gap**.                                                                                                                 |
+
+Use **Trim tools** on the toolbar for specialized trims: **Slip** (<Kbd>Y</Kbd>) shifts which part of the source plays without moving the clip on the timeline, **Slide** (<Kbd>U</Kbd>) moves a clip between its neighbors while adjusting their lengths, and **Rate stretch** (<Kbd>R</Kbd>) speeds up or slows down a clip to fit a gap.
+
+You can also disable a clip temporarily with <Kbd>Shift</Kbd>+<Kbd>E</Kbd> (or **Clip > Enable or disable clip**) to test a cut without deleting it. Disabled clips are skipped on playback and export.
 
 ## Work with tracks
 
-Keep picture, music, voice, captions, and adjustments on separate tracks when you need to change them independently. Lock a track before editing nearby clips. Mute or solo tracks while checking the mix.
+Video tracks sit on top (**V1**, **V2**, and upward) and audio tracks sit below (**A1**, **A2**, and downward). Higher video tracks draw over lower ones, so B-roll, titles, and captions sit above V1.
 
-Linked video and audio move together until you unlink them. The editor rejects a move when its target is locked, incompatible, or already occupied.
+Each track header gives you:
 
-## Review the picture
+- **Track badge (`V1`, `A1`)**: click to target that track for placement and paste.
+- **Name**: double-click or press <Kbd>F2</Kbd> to rename it (for example, "B-roll" or "Music").
+- **Hide / Mute, Solo, and Lock**: always visible on the header. Hidden or muted clips dim on the timeline. Locked tracks block edits so you never bump finished music or voiceovers.
+- **Track menu (`…`)**: adjust track height, add or delete tracks, or group related tracks.
 
-Use the source monitor to mark a useful range before adding it to the sequence. Use the program preview to check the assembled timeline. Canvas guides and snapping help position text and visual layers.
+Toggle **Snapping** (<Kbd>S</Kbd>) in the toolbar to snap clips to the playhead, markers, and clip edges. Turn on **Snap cuts to keyframes** in the timeline's **…** menu when preparing footage for [instant export](/video-editor/export-and-publish); zoomed-in video clips draw keyframe ticks along their top edge.
 
-Play across every cut after changing speed, a transition, or an effect. Preview uses the same effect rules as export, but the export readiness check remains the final test of codec and source support.
+Toggle **Linked selection** (<Kbd>Shift</Kbd>+<Kbd>L</Kbd>) to move linked video and audio together. To split them apart, choose **Clip > Detach audio** or **Unlink audio and video** (<Kbd>Alt</Kbd>+<Kbd>Shift</Kbd>+<Kbd>L</Kbd>).
 
-## Undo and use shortcuts
+## Markers, sequences, and cut lists
 
-Undo and redo cover timeline edits. Open **Editor settings** to search, change, import, export, or reset keyboard shortcuts. The editor warns when a shortcut conflicts with another command or a browser action.
+- **Markers**: press <Kbd>M</Kbd> to drop a marker at the playhead, <Kbd>[</Kbd> and <Kbd>]</Kbd> to jump between them, and <Kbd>Shift</Kbd>+<Kbd>M</Kbd> to remove one. Markers also export as video chapters.
+- **Sequences**: use the sequence switcher at the left of the timeline toolbar to create or switch sequences inside the same project (useful for keeping a 16:9 YouTube cut and a 9:16 Shorts cut together).
+- **Nested sequences**: select several clips and choose **Clip > Nest selection** to group them into one reusable clip. Double-click the clip to edit inside it; see [Animate with keyframes](/video-editor/animation#build-an-animated-scene).
+- **Cut lists**: open **Timeline > Import cut list…** or **Export cut list…** to exchange CSV, TSV, chapter lists, or SRT timing files.
 
-For repeated sections, select the clips and choose **Nest selection**. Template fields let each copy of the nested sequence change its text and colors; see [Color, motion, and effects](/video-editor/animation#template-fields).
+## If something goes wrong
+
+- **If a clip will not move onto a track,** check whether the track is locked or whether you are dragging video onto an audio track.
+- **If trimming one clip shifts later clips unexpectedly,** check whether **Ripple edit** is toggled on in the timeline toolbar or <Kbd>Shift</Kbd> is held.
+- **If zooming feels lost on a long edit,** press <Kbd>\\</Kbd> (or select **Fit** on the right of the toolbar) to see the whole sequence at once.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/inspector"
+    icon="SlidersHorizontal"
+    title="Adjust clips in the inspector"
+    description="Reframe, crop, fade, and change clip speed."
+  />
+  <Card
+    href="/video-editor/quick-trim"
+    icon="Scissors"
+    title="Quick trim"
+    description="Cut one recording and export in a second."
+  />
+</WhatsNext>

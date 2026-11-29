@@ -1,41 +1,67 @@
 ---
 title: Export and publish
-description: Check the export path, save the file, and attach it to a post.
+description: Export instantly without re-encoding or render with presets, captions, and chapters, then attach straight to a post.
 icon: Upload
 ---
 
-Play the full sequence, or the marked In and Out range, before exporting. Then select **Export** in the header.
+Export your finished sequence as a video, audio file, or image sequence, or send it straight to your workspace's Media library and open the post composer. Play across your cuts first, then select **Export** in the header (or press <Kbd>⇧</Kbd>+<Kbd>⌘</Kbd>+<Kbd>E</Kbd>).
 
-## Instant export or full render
+## Instant export vs full render
 
-The top of the export dialog says how the file will be made:
+The banner across the top of the export dialog tells you which export path applies before you start:
 
-- **Instant export** copies the original video and audio without re-encoding. It takes about as long as copying the file, and the quality is identical to the source.
-- **Instant video** copies the video and re-encodes only the audio, for example when a music track is mixed in.
-- **Full render** re-encodes the video. Up to three reasons appear underneath, each with a fix when one exists: **Snap to keyframes** moves cuts onto the nearest keyframes as one undoable edit and shows how much time that adds or removes, **Close gap** removes a gap, **Use source size** and **Use H.264** (or the source codec) change the output settings, and **Show on timeline** selects the item that needs rendering.
+- **Instant export**: copies the original video and audio packets straight through with no re-encoding. Quality matches the source and export finishes in about a second.
+- **Instant video**: copies the video packets untouched and re-encodes only the audio (for example, when you mixed in a background music track).
+- **Full render**: re-encodes the video whenever you added text, burned-in captions, effects, transitions, speed changes, reframing, or mixed incompatible sources.
 
-Text, images, effects, transitions, speed changes and audio adjustments need a full render. Remove them only if you do not want them in the result.
+When a cut prevents instant export, open **Details** in the banner to see the exact reason and a one-click fix:
 
-## Choose what to export
+- **Make it instant**: snaps blocked cuts to clean keyframe boundaries in one undoable edit (showing the time difference first).
+- **Close gap**: removes empty gaps between clips.
+- **Use source size** or **Use source codec**: matches the output settings to your footage.
+- **Show on timeline**: jumps straight to the clip that needs rendering.
 
-- **Type**: Video, Audio, or Frames (a PNG, JPEG or WebP image sequence).
-- **Range**: the whole timeline, the In/Out marks, or the selected clips.
-- **File name**: the extension follows the format.
-- **Preset**: **Same as source** appears when instant export can apply. **Best quality**, **Recommended** and **Small file** re-encode for archiving, everyday posting and quick uploads. **Vertical** appears for vertical canvases.
-- **Change format** sets the container, the codec (H.264, HEVC, VP9 or AV1, when this browser can encode it), quality and resolution.
-- **Captions** appears when the timeline has captions: burn them in, write an SRT file, embed a track, or leave them out. Burned-in captions always need a full render.
-- **Chapters** appears when the timeline has named markers, ready to copy into a video description.
+## Configure your export
 
-The checks under the range list what is ready, such as the frame count, the sources and the encoder, and what needs attention first.
+- **Type**: **Video**, **Audio**, or **Frames** (PNG, JPEG, or WebP image sequence).
+- **Range**: **Whole timeline**, **In/Out** marks, or **Selected clips**.
+- **File name**: updates its extension automatically when you change formats.
+- **Preset**: **Same as source** appears whenever instant export is available. Otherwise choose **Best quality**, **Recommended**, **Small file**, or **Vertical** (on vertical canvases).
+- **Change format**: pick a container (`MP4`, `MOV`, `WebM`, `MKV`), codec (`H.264`, `HEVC`, `VP9`, `AV1` when supported on this device), quality, and resolution.
+- **Captions** (shown when your sequence has captions): **Burn in** (renders onto the picture), **SRT file**, **Embedded track**, or **Off**.
+- **Chapters** (shown when your sequence has named markers): ready to copy into a YouTube or podcast description.
 
-## Follow progress and find the file
+Open the **More export options** menu in the dialog to split an export into one file per marker section, or into fixed 10-, 30-, or 60-second chunks.
 
-**Export** adds the job to the queue and closes the dialog, so you can keep editing. A progress pill appears next to **Export** in the header. When the file is ready, a message says which path ran and offers **Download**, **Use in a post** and **Open**.
+## Follow progress and reuse exports
 
-The arrow next to **Export** opens your exports: jobs in progress, which you can cancel or retry, and previous exports of this project, which you can download, open or use in a post. Use the **More export options** arrow in the dialog to export one file per marker section or every 10, 30 or 60 seconds.
+Select **Export** to queue the job and close the dialog so you can keep editing. A progress pill appears beside **Export** in the header. When the file finishes, the toast reports which path ran and offers **Download**, **Use in a post**, and **Open**.
 
-## Use the export in OpenPost
+Click the arrow beside **Export** in the header to open your export queue and previous exports for this project. From there you can cancel or retry running jobs, download finished files, or attach an earlier export to a post.
 
-**Use in a post** exports with the settings you chose, uploads the file to the current Workspace Media library, and offers **Open composer** with that export attached. Confirm the Workspace and destination accounts before publishing or scheduling.
+## Attach directly to a post
 
-Project Assets do not enter Workspace Media unless you use an export in a post. If **Use in a post** is unavailable, open the project from a Workspace. You can still download the export.
+Choose **Use in a post** in the export dialog (or on a finished export toast) to export with your chosen settings, upload the video to your workspace's Media library, and open the composer with the video attached.
+
+Project media stays private to the video project until you export with **Use in a post**. If **Use in a post** is unavailable, open the project from a workspace; you can still download the exported file to your computer.
+
+## If something goes wrong
+
+- **If an export pauses or stops after reloading the tab,** keep the tab open while rendering, then open the **Export** arrow menu to retry the saved job.
+- **If an option says your browser cannot encode that format,** open **Change format** and switch codec or container (for example, `H.264` in `MP4` or `VP9` in `WebM`).
+- **If instant export falls back to a full render,** open **Details** in the export banner to see which clip or cut blocked packet copying.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    icon="PenLine"
+    title="Write and publish a post"
+    description="Turn your exported video into channel-ready posts."
+  />
+  <Card
+    href="/video-editor/browser-and-recovery"
+    icon="LifeBuoy"
+    title="Browser support and recovery"
+    description="Recover interrupted exports, missing files, and revisions."
+  />
+</WhatsNext>

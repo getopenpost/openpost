@@ -1,31 +1,70 @@
 ---
 title: Trim with Quick trim
-description: Cut a recording down without re-encoding it.
+description: Cut a recording into kept or removed ranges and export in under a second without re-encoding.
 icon: Scissors
 ---
 
-Start with Quick trim when you only need to cut a recording down. To capture new footage, use [Recorder](/video-editor/recorder).
+When you only need to trim the start, end, or middle out of a recording and ship it fast, use **Quick trim**. It gives you a focused source monitor and range list without the full multi-track timeline, and exports by copying packets straight from the original file.
 
-## Trim with Quick trim
+## Trim a recording in Quick trim
 
-Open [Quick trim](https://app.openpo.st/video-editor/new?preset=quick-trim) and choose one or more recordings. They open in Video Editor back to back, with **Snap cuts to keyframes** turned on.
+Open **Quick trim** from the Video Editor start screen (or go to [Quick trim](https://app.openpo.st/video-editor/new?preset=quick-trim)) and choose your video file.
 
-1. Mark In and Out around a part you do not want, then press `'` (**Extract In/Out**) to remove it and close the gap.
-2. Press Shift+E to disable a clip you might want back later. Disabled clips stay in place but do not play or export.
-3. Select **Export**. When every cut sits on a keyframe and nothing changes the picture or the audio, the export says **Instant export** and copies the original video and audio without re-encoding.
+<Steps>
+  <Step title="Choose Keep ranges or Remove ranges.">
+    Pick **Keep ranges** when you want to pull highlights out of a long clip, or **Remove ranges**
+    when you want to cut out mistakes and keep the rest.
+  </Step>
+  <Step title="Mark each range.">
+    Play or scrub the source monitor, press <Kbd>I</Kbd> for **In** and <Kbd>O</Kbd> for **Out**,
+    then select **Keep range** or **Remove range**. Kept ranges draw directly on the scrubber so you
+    can see what stays.
+  </Step>
+  <Step title="Review the list.">
+    Click any range in the list to jump to it, or remove a range you no longer want. The footer
+    shows the exact resulting duration.
+  </Step>
+  <Step title="Export immediately.">
+    Select **Export** in the header. When every cut is clean and needs no re-encoding, OpenPost
+    exports **Same as source** right away with no dialog and shows a toast with the path and elapsed
+    time (for example, `Instant · 0.4 s`).
+  </Step>
+</Steps>
 
-With Snap cuts to keyframes on, trims and Extract In/Out land on keyframes, which appear as ticks on clips when you zoom in. Turn it off in the timeline's **More actions** menu to cut on any frame; the export dialog then offers **Snap to keyframes** as a one-click fix and shows how much time it adds or removes.
+If you want a different format, resolution, or destination, open **Export options** beside **Export** to open the full [Export dialog](/video-editor/export-and-publish).
 
-The timeline's **More actions** menu also imports and exports cut lists as CSV (seconds or timecodes), TSV, YouTube chapters or SRT. To save a still, right-click the preview and choose **Save frame as PNG**, **Save frame as JPEG** or **Copy frame**.
+## Switch to the full editor anytime
 
-For a file with several audio tracks, choose the track a clip plays under **Source track** in the inspector's Audio section. The media info button lists every track in the file.
+Kept ranges in Quick trim are ordinary clips on track V1. Select **Full editor** in the Quick trim panel whenever you want to add titles, captions, B-roll, music, or color grading. Your cuts stay intact on the timeline, with **Snap cuts to keyframes** already enabled.
 
-Links to Quick Cut open Quick trim. A saved Quick Cut project opens as a Video Editor project the first time you use its link, with its cuts, disabled segments, markers, transcripts and track choices.
+If you pick multiple files when starting Quick trim, OpenPost places them back to back in the full editor with **Snap cuts to keyframes** turned on so you can join and trim them seamlessly.
 
-## Find clips in a long recording
+## Other fast-cut tools
 
-On a video or audio item in **Media**, open its menu and choose **Find clips…**. The side sheet transcribes the recording if it has no transcript yet, then suggests short clips. Adjust each clip's start and end by word, choose which to keep, and add them as sequences in this project or as separate projects. Finding clips needs a Workspace.
+- **Extract In/Out**: in the full editor, mark In (<Kbd>I</Kbd>) and Out (<Kbd>O</Kbd>) and press <Kbd>'</Kbd> to remove that range and close the gap in one keystroke.
+- **Disable a clip**: press <Kbd>Shift</Kbd>+<Kbd>E</Kbd> to skip a clip on playback and export without deleting it.
+- **Cut lists**: import or export CSV (seconds or timecodes), TSV, YouTube chapters, or SRT files from the timeline's **…** menu.
+- **Frame capture**: right-click the preview and choose **Save frame as PNG**, **Save frame as JPEG**, or **Copy frame**.
+- **Multi-track recordings**: pick which audio stream a clip plays under **Source track** in the inspector's **Audio** section.
 
-## Capture with Recorder
+Old links to Quick Cut redirect to Quick trim, and existing Quick Cut projects convert automatically into Video Editor projects the first time you open them, keeping their cuts, disabled segments, markers, transcripts, and track choices.
 
-Recorder has its own page: [Record your screen and camera](/video-editor/recorder).
+## If something goes wrong
+
+- **If Export opens the dialog instead of exporting instantly,** one or more cuts sit off a clean cut boundary or require audio/video re-encoding. Select **Make it instant** inside **Details** to snap blocked cuts to clean cuts.
+- **If you want to pull highlights from a 40-minute talk by topic,** use **Find clips…** from the recording's card menu in the **Media** panel instead of scrubbing by hand. See [Import and organize media](/video-editor/media#pull-clips-from-a-long-recording).
+
+<WhatsNext>
+  <Card
+    href="/video-editor/export-and-publish"
+    icon="Upload"
+    title="Export and publish"
+    description="Understand instant export, presets, and publishing to a post."
+  />
+  <Card
+    href="/video-editor/recorder"
+    icon="Video"
+    title="Record your screen and camera"
+    description="Capture new footage straight into OpenPost."
+  />
+</WhatsNext>

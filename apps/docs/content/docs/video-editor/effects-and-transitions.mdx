@@ -1,13 +1,56 @@
 ---
 title: Effects and transitions
-description: Add effects to clips and transitions between them.
+description: Stack visual effects on clips or adjustment layers, and add smooth transitions between touching clips.
 icon: WandSparkles
 ---
 
-<Callout type="todo">It covers the essentials for now.</Callout>
+Add blurs, glows, stylization, distortion, and color effects to any clip, or bridge cuts between clips with transitions from the **Effects** panel on the left rail.
 
-## Add effects or transitions
+## Add and adjust effects
 
-Open **Effects** in the left panel. Select a clip and add a preset, or drag a preset onto timeline clips. In the inspector, reorder, disable, remove, reset, or keyframe supported parameters. Save the current stack as a preset to reuse it.
+Open **Effects** on the left rail and stay on the **Effects** tab.
 
-Use an adjustment layer to apply an effect or grade to several clips below it. Play the full transition before exporting.
+1. Browse by category or use **Search** and the filter menu. Point at a card to preview it live on your selected clip's frame.
+2. Click an effect to apply it to the selected clip, or drag it onto any clip on the timeline.
+3. Open **Effects** in the inspector on the right to tune every parameter, reorder the stack, bypass an effect with its switch, keyframe parameters over time, or remove an effect.
+
+To reuse a multi-effect look across clips, save the current stack as a preset from the inspector's **Effects** section.
+
+## Apply an effect across several clips
+
+When you want the same vignette, film grain, or grade over an entire section without pasting it onto every clip:
+
+1. Choose **Timeline > Add adjustment layer** (or drag an effect onto an empty video track above your clips).
+2. Stretch the adjustment layer across the range you want it to cover.
+3. Add effects or color grades to the adjustment layer. Every clip on tracks below it inherits the look.
+
+## Add transitions between clips
+
+Switch to the **Transitions** tab inside the **Effects** panel. Curated transitions (including **Crossfade**, **Fade to black**, **Slide**, **Wipe**, **Zoom**, and **Iris** with selectable shapes) appear first; choose **Show all** for the full set.
+
+1. Place two clips end-to-end on the same track.
+2. Click a transition while a clip is selected, or drag it straight onto the cut between the two clips.
+3. Select the transition strip on the timeline to adjust its **Duration** and options in the inspector, or drag its edges on the timeline to shorten or lengthen it.
+
+For a quick audio or video crossfade at the selected cut, open **Clip > Add crossfade**.
+
+## If something goes wrong
+
+- **If a transition says the clips are not touching,** drag the clips together with **Snapping** (<Kbd>S</Kbd>) enabled, or accept the one-click close-gap prompt when applying the transition.
+- **If a transition cannot be made longer,** one of the two clips has run out of extra footage past the cut point (handles). Trim a little off the touching edges first so both clips have spare frames to overlap.
+- **If adding an effect turns off instant export,** visual effects require rendering the affected frames. Remove or disable the effect if you want lossless packet-copy export; see [Export and publish](/video-editor/export-and-publish).
+
+<WhatsNext>
+  <Card
+    href="/video-editor/color"
+    icon="Palette"
+    title="Color grading"
+    description="Use the Color page for looks, wheels, curves, and scopes."
+  />
+  <Card
+    href="/video-editor/audio"
+    icon="Volume2"
+    title="Mix audio and voice"
+    description="Clean up dialogue and balance music."
+  />
+</WhatsNext>

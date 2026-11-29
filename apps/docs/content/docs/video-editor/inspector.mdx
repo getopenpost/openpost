@@ -1,10 +1,76 @@
 ---
 title: Adjust clips in the inspector
-description: Change position, crop, speed, fades, and blending for the selected clip.
+description: Reframe, transform, crop, fade, blend, and change speed for one or many selected clips.
 icon: SlidersHorizontal
 ---
 
-<Callout type="todo">
-  It will cover the Edit and Animate tabs, transform, crop, fades, speed, blending, and editing
-  several clips at once. Until it is ready, see [Edit on the timeline](/video-editor/timeline).
-</Callout>
+Adjust how any selected clip looks, moves, and sounds from the inspector on the right. Every change previews live and commits as one undo step when you release the control.
+
+## Read the inspector
+
+With nothing selected, the inspector shows the project's format, frame rate, and total length, plus **Change format…** to switch aspect ratios.
+
+Select a clip to see its header and two tabs:
+
+- **Header**: clip icon, editable name, visibility switch, and **…** menu (**Copy attributes**, **Paste attributes**, **Reset all**, **Save as style**, **Delete**).
+- **Edit** (default): geometry, appearance, audio, effects, crop, speed, and clip-specific controls (such as text, shape, timer, or template fields).
+- **Animate**: text motion, motion presets, saved animations, and nested scenes. See [Animate with keyframes](/video-editor/animation).
+
+Essential sections open by default. Less common sections stay collapsed with a one-line summary (for example, `EQ · Custom` or `Noise reduction · On, 44%`). Expert controls sit under **Advanced** at the bottom.
+
+## Use editor controls quickly
+
+Every numeric row shares the same gestures:
+
+- **Drag the slider** or **drag the label or number** horizontally to scrub smoothly.
+- Hold <Kbd>Shift</Kbd> while scrubbing or using arrow keys for 10x steps; hold <Kbd>Alt</Kbd> for 0.1x precision.
+- **Type a value** and press <Kbd>Enter</Kbd> to commit, or <Kbd>Esc</Kbd> to cancel.
+- **Double-click** a slider or number, or click its **Reset** arrow, to return to the default.
+- Click the **keyframe diamond** next to any animatable property to animate it over time.
+
+## Reframe and transform
+
+In **Frame**, adjust **Scale**, **Position** (X and Y), **Size** (W and H with aspect-ratio lock), and **Rotation**.
+
+When you place landscape footage into a vertical Shorts project (or switch a project's canvas shape), choose how clips fill the frame:
+
+- **Fit**: keeps the entire picture inside the frame.
+- **Fill**: scales the clip to cover the whole frame, cropping the sides.
+- **Fit + blur**: keeps the whole clip centered and places a muted, blurred fill copy underneath it so there are no black bars.
+
+When a newly placed clip crosses orientation with the canvas, a prompt offers **Fill frame** right away, and stays visible until you act or dismiss it. You can also right-click any clip on the timeline to choose **Fill frame**, **Keep whole video**, or **Fit with blur**.
+
+## Appearance, crop, and speed
+
+- **Appearance**: set **Opacity**, **Blend mode**, **Corner radius**, **Fade in from black**, and **Fade out to black**.
+- **Crop media**: trim the top, bottom, left, or right edges of a video or image without changing its scale.
+- **Speed**: speed up or slow down a clip, toggle **Reverse**, or preserve pitch when speeding up speech.
+- **Effects**: manage effects stacked on the clip, reorder or bypass them, and open **Color page** for full color grading. See [Effects and transitions](/video-editor/effects-and-transitions) and [Color grading](/video-editor/color).
+- **Advanced**: set the **Anchor point** for rotation and scaling, **Flip** horizontally or vertically, set a **Mask**, apply **Corner pin**, or attach the clip to a **Parent** layer.
+
+## Edit several clips at once
+
+Select multiple clips on the timeline (drag a marquee or <Kbd>Shift</Kbd>-click) to change shared settings in one pass. The top of the inspector reads **Showing settings shared by N clips**. Properties that differ across the selection display **Mixed**; editing a field updates every compatible clip in one undo step.
+
+To reuse adjustments on other clips later, open the inspector header's **…** menu and choose **Copy attributes**, select the target clips, and choose **Paste attributes**.
+
+## If something goes wrong
+
+- **If controls are grayed out,** the clip's track is locked. Unlock the track on the timeline header.
+- **If a clip looks clipped after resizing the canvas,** open **Frame** and select **Fit**, **Fill**, or **Fit + blur**.
+- **If you only want to copy color and not position,** grade on the [Color page](/video-editor/color) and use **Copy grade** and **Paste grade** there instead of **Copy attributes**.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/text-and-graphics"
+    icon="Type"
+    title="Add text and graphics"
+    description="Style titles, lower thirds, shapes, and timers."
+  />
+  <Card
+    href="/video-editor/audio"
+    icon="Volume2"
+    title="Mix audio and voice"
+    description="Enhance voice, duck music, and balance tracks."
+  />
+</WhatsNext>

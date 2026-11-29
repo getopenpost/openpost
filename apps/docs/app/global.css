@@ -329,24 +329,6 @@ a {
   height: 1.8rem;
   object-fit: contain;
 }
-#nd-page .setup-screenshot {
-  margin-block: 1.5rem 2rem;
-}
-.setup-screenshot img {
-  width: auto;
-  max-width: 100%;
-  max-height: 32rem;
-  margin-inline: auto;
-  object-fit: contain;
-  border: 1px solid var(--color-fd-border);
-  border-radius: 0.75rem;
-}
-#nd-page .setup-screenshot figcaption {
-  margin-top: 0.75rem;
-  font-size: 0.8rem;
-  line-height: 1.6;
-  color: var(--color-fd-muted-foreground);
-}
 .page-actions {
   display: inline-flex;
   flex-shrink: 0;
@@ -649,7 +631,6 @@ a {
   object-fit: contain;
 }
 
-.setup-screenshot [data-rmiz-btn-zoom],
 [data-rmiz-modal] [data-rmiz-btn-unzoom] {
   display: grid;
   place-items: center;

@@ -24,7 +24,6 @@
 		type TrimTool
 	} from '$lib/video-editor/timeline/stores/timeline-tool-store.svelte';
 	import { timelineZoomToSlider } from '$lib/video-editor/timeline/zoom';
-	import { canCreateTrackGroup } from '$lib/video-editor/timeline/actions/tracks';
 	import type { TimelineMarker } from '$lib/video-editor/project/types';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import MarkerListPopover from './marker-list-popover.svelte';
@@ -33,7 +32,6 @@
 	let {
 		zoom,
 		hint = null,
-		selectedTrackIds,
 		mixerOpen,
 		keyframesOpen,
 		keyframesDisabledReason,
@@ -48,7 +46,6 @@
 		zoom: number;
 		/** A transient hint (smart trim intent, keyboard move) shown in the hint chip. */
 		hint?: string | null;
-		selectedTrackIds: readonly string[];
 		mixerOpen: boolean;
 		keyframesOpen: boolean;
 		/** Why keyframes are unavailable, or null when a clip is selected. */
@@ -400,14 +397,8 @@
 					<DropdownMenu.Item onclick={() => run('track.add', { kind: 'audio' })}>
 						{m.video_editor_track_add_audio()}
 					</DropdownMenu.Item>
-					<DropdownMenu.Item
-						disabled={!canCreateTrackGroup(selectedTrackIds)}
-						onclick={() => run('track.group', { trackIds: [...selectedTrackIds] })}
-					>
-						{m.video_editor_track_group_selected()}
-					</DropdownMenu.Item>
 					<DropdownMenu.Sub>
-						<DropdownMenu.SubTrigger>{m.video_editor_track_height()}</DropdownMenu.SubTrigger>
+						<DropdownMenu.SubTrigger>{m.video_editor_track_height_all()}</DropdownMenu.SubTrigger>
 						<DropdownMenu.SubContent class="video-editor-theme w-40">
 							<DropdownMenu.Item onclick={() => run('track.setHeight', { preset: 's' })}>
 								{m.video_editor_track_height_small()}

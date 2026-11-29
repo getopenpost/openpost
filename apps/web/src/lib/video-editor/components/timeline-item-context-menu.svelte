@@ -1,9 +1,14 @@
 <!--
-	Clip context menu, grouped as Edit, Clip, Audio, Enhance and Arrange. Every entry runs a registered command or opens the
-	dialog that owns the edit; availability comes from the same commands and
-	timeline actions the shortcuts use.
+	Clip context menu. The top level holds the everyday edits, and a
+	multi-selection leads with nest, repeat and link. Audio, Captions, Color,
+	Enhance and Arrange open as submenus, and the deletes come last. Every entry
+	runs a registered command or opens the dialog that owns the edit;
+	availability comes from the same commands and timeline actions the
+	shortcuts use.
 -->
 <script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { innerWidth } from 'svelte/reactivity/window';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import { m } from '$lib/paraglide/messages';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
@@ -179,10 +184,111 @@
 		const binding = ids.map((id) => keyboardShortcuts.bindings[id]).find(Boolean);
 		return binding ? formatShortcutBinding(binding) : '';
 	}
+
+	const multiple = $derived(items.length > 1);
+	// Two menus side by side need about 512px; below that submenus render inline.
+	const inlineSubmenus = $derived((innerWidth.current ?? 1280) < 640);
+	const hasAudioMenu = $derived(
+		hasSound &&
+			((primaryItem !== undefined && canDetachAudio(primaryItem)) ||
+				mediaItemIds.length > 0 ||
+				(isMusicClip && mediaItemsEditable))
+	);
+	const hasCaptionsMenu = $derived(
+		primaryItem !== undefined && (canManageCaptions || captionConsolidationTarget !== null)
+	);
+	const hasColorMenu = $derived(Boolean(gradeSourceItem) || canPasteGrade);
+	const hasEnhanceMenu = $derived(primaryItem !== undefined && enhance !== null && canEnhance);
+	const hasSubmenus = $derived(
+		hasAudioMenu || hasCaptionsMenu || hasColorMenu || hasEnhanceMenu || !multiple
+	);
 </script>
 
+<!-- Submenus open beside the menu; on narrow screens they render inline under a heading. -->
+{#snippet submenu(label: string, content: Snippet)}
+	{#if inlineSubmenus}
+		<ContextMenu.Separator />
+		<ContextMenu.Group>
+			<ContextMenu.GroupHeading>{label}</ContextMenu.GroupHeading>
+			{@render content()}
+		</ContextMenu.Group>
+	{:else}
+		<ContextMenu.Sub>
+			<ContextMenu.SubTrigger>{label}</ContextMenu.SubTrigger>
+			<ContextMenu.SubContent class="video-editor-theme w-64">
+				{@render content()}
+			</ContextMenu.SubContent>
+		</ContextMenu.Sub>
+	{/if}
+{/snippet}
+
+{#snippet compoundItems()}
+	{#if primaryItem?.compositionId && !multiple}
+		{@const compositionId = primaryItem.compositionId}
+		<ContextMenu.Item onclick={() => run('sequence.open', { compositionId })}>
+			{m.video_editor_sequence_open()}
+		</ContextMenu.Item>
+		<ContextMenu.Item
+			disabled={!itemsAllEditable}
+			onclick={() => run('clip.dissolveCompound', { itemId: primaryId })}
+		>
+			{m.video_editor_dissolve_compound()}
+		</ContextMenu.Item>
+	{:else if primaryItem}
+		<ContextMenu.Item
+			disabled={!itemsAllEditable}
+			onclick={() => run('clip.createCompound', { itemIds: items.map((item) => item.id) })}
+		>
+			{m.video_editor_create_compound()}
+		</ContextMenu.Item>
+	{/if}
+	<ContextMenu.Item disabled={!itemsAllEditable} onclick={onrepeat}>
+		{m.video_editor_repeat()}…
+	</ContextMenu.Item>
+	{#if canLinkSelection}
+		<ContextMenu.Item onclick={() => run('clip.link', { itemIds })}>
+			{m.video_editor_link_selected()}
+		</ContextMenu.Item>
+	{:else if canUnlinkSelection}
+		<ContextMenu.Item onclick={() => run('clip.unlink', { itemIds })}>
+			{m.video_editor_unlink_selected()}
+		</ContextMenu.Item>
+	{/if}
+	{#if canJoinSelection}
+		<ContextMenu.Item onclick={() => run('clip.join', { itemIds })}>
+			{m.video_editor_join_selected()}
+			<ContextMenu.Shortcut>{key('JOIN_ITEMS')}</ContextMenu.Shortcut>
+		</ContextMenu.Item>
+	{:else if !multiple}
+		{#if joinableNeighbors.previous}
+			{@const previous = joinableNeighbors.previous}
+			<ContextMenu.Item onclick={() => run('clip.join', { itemIds: [previous.id, primaryId] })}>
+				{m.video_editor_join_previous()}
+			</ContextMenu.Item>
+		{/if}
+		{#if joinableNeighbors.next}
+			{@const next = joinableNeighbors.next}
+			<ContextMenu.Item onclick={() => run('clip.join', { itemIds: [primaryId, next.id] })}>
+				{m.video_editor_join_next()}
+			</ContextMenu.Item>
+		{/if}
+	{/if}
+	{#if bentoAvailable}
+		<ContextMenu.Item onclick={onopenbento}>{m.video_editor_bento_open()}…</ContextMenu.Item>
+	{/if}
+{/snippet}
+
+{#if multiple}
+	<ContextMenu.Group>
+		<ContextMenu.GroupHeading>
+			{m.video_editor_menu_selected_count({ count: items.length })}
+		</ContextMenu.GroupHeading>
+		{@render compoundItems()}
+	</ContextMenu.Group>
+	<ContextMenu.Separator />
+{/if}
+
 <ContextMenu.Group>
-	<ContextMenu.GroupHeading>{m.video_editor_menu_edit()}</ContextMenu.GroupHeading>
 	<ContextMenu.Item disabled={!itemsEditable} onclick={() => run('clipboard.cut', { itemIds })}>
 		{m.video_editor_shortcuts_command_cut()}
 		<ContextMenu.Shortcut>{key('CUT')}</ContextMenu.Shortcut>
@@ -206,31 +312,28 @@
 	>
 		{m.video_editor_composition_timeline_duplicate()}
 	</ContextMenu.Item>
-	<ContextMenu.Item
-		variant="destructive"
-		disabled={!itemsEditable}
-		onclick={() => run('clip.delete')}
-	>
-		{m.video_editor_delete_leave_gap()}
-		<ContextMenu.Shortcut>{key('DELETE_SELECTED')}</ContextMenu.Shortcut>
-	</ContextMenu.Item>
-	<ContextMenu.Item
-		variant="destructive"
-		disabled={!itemsEditable}
-		onclick={() => run('clip.rippleDelete')}
-	>
-		{m.video_editor_ripple_delete()}
-		<ContextMenu.Shortcut>{key('RIPPLE_DELETE')}</ContextMenu.Shortcut>
-	</ContextMenu.Item>
 </ContextMenu.Group>
 
 <ContextMenu.Separator />
 <ContextMenu.Group>
-	<ContextMenu.GroupHeading>{m.video_editor_menu_clip()}</ContextMenu.GroupHeading>
 	<ContextMenu.Item disabled={!itemsEditable} onclick={() => run('clip.split')}>
 		{m.video_editor_shortcuts_command_split()}
-		<ContextMenu.Shortcut>{key('SPLIT_AT_PLAYHEAD', 'SPLIT_AT_PLAYHEAD_ALT')}</ContextMenu.Shortcut>
+		<ContextMenu.Shortcut>{key('SPLIT_AT_PLAYHEAD_ALT')}</ContextMenu.Shortcut>
 	</ContextMenu.Item>
+	{#if trimmable && primaryItem && !multiple}
+		<ContextMenu.Item
+			disabled={!canTrimItemToPlayhead(primaryItem.id, 'start')}
+			onclick={() => run('clip.trimToPlayhead', { itemId: primaryItem.id, edge: 'start' })}
+		>
+			{m.video_editor_trim_start_playhead()}
+		</ContextMenu.Item>
+		<ContextMenu.Item
+			disabled={!canTrimItemToPlayhead(primaryItem.id, 'end')}
+			onclick={() => run('clip.trimToPlayhead', { itemId: primaryItem.id, edge: 'end' })}
+		>
+			{m.video_editor_trim_end_playhead()}
+		</ContextMenu.Item>
+	{/if}
 	{#if primaryItem}
 		<ContextMenu.Item
 			disabled={!itemsAllEditable}
@@ -245,39 +348,6 @@
 			<ContextMenu.Shortcut>{key('TOGGLE_CLIP_ENABLED')}</ContextMenu.Shortcut>
 		</ContextMenu.Item>
 	{/if}
-	{#if trimmable && primaryItem}
-		<ContextMenu.Item
-			disabled={!canTrimItemToPlayhead(primaryItem.id, 'start')}
-			onclick={() => run('clip.trimToPlayhead', { itemId: primaryItem.id, edge: 'start' })}
-		>
-			{m.video_editor_trim_start_playhead()}
-		</ContextMenu.Item>
-		<ContextMenu.Item
-			disabled={!canTrimItemToPlayhead(primaryItem.id, 'end')}
-			onclick={() => run('clip.trimToPlayhead', { itemId: primaryItem.id, edge: 'end' })}
-		>
-			{m.video_editor_trim_end_playhead()}
-		</ContextMenu.Item>
-	{/if}
-	{#if canJoinSelection}
-		<ContextMenu.Item onclick={() => run('clip.join', { itemIds })}>
-			{m.video_editor_join_selected()}
-			<ContextMenu.Shortcut>{key('JOIN_ITEMS')}</ContextMenu.Shortcut>
-		</ContextMenu.Item>
-	{:else}
-		{#if joinableNeighbors.previous}
-			{@const previous = joinableNeighbors.previous}
-			<ContextMenu.Item onclick={() => run('clip.join', { itemIds: [previous.id, primaryId] })}>
-				{m.video_editor_join_previous()}
-			</ContextMenu.Item>
-		{/if}
-		{#if joinableNeighbors.next}
-			{@const next = joinableNeighbors.next}
-			<ContextMenu.Item onclick={() => run('clip.join', { itemIds: [primaryId, next.id] })}>
-				{m.video_editor_join_next()}
-			</ContextMenu.Item>
-		{/if}
-	{/if}
 	{#if isMediaClip}
 		<ContextMenu.Item
 			disabled={!mediaItemsEditable}
@@ -287,7 +357,7 @@
 			{primaryItem?.isReversed ? m.video_editor_menu_unreverse() : m.video_editor_clip_reverse()}
 		</ContextMenu.Item>
 	{/if}
-	{#if primaryItem?.type === 'video'}
+	{#if primaryItem?.type === 'video' && !multiple}
 		<ContextMenu.Item
 			disabled={!canFreeze || freezeFramePending}
 			onclick={() => run('clip.freezeFrame', { itemId: primaryId })}
@@ -296,109 +366,106 @@
 			<ContextMenu.Shortcut>{key('FREEZE_FRAME')}</ContextMenu.Shortcut>
 		</ContextMenu.Item>
 	{/if}
-	<ContextMenu.Item
-		disabled={!crossfadeAvailable}
-		onclick={() => run('transition.addCrossfade', { itemId: primaryId })}
-	>
-		{m.video_editor_crossfade()}
-	</ContextMenu.Item>
+	{#if crossfadeAvailable && !multiple}
+		<ContextMenu.Item onclick={() => run('transition.addCrossfade', { itemId: primaryId })}>
+			{m.video_editor_crossfade()}
+		</ContextMenu.Item>
+	{/if}
 	{#if clearableKeyframeCount > 0 || lockedAnimatedSelectionCount > 0}
 		<ContextMenu.Item disabled={clearableKeyframeCount === 0} onclick={onclearkeyframes}>
-			{m.video_editor_clear_keyframes_toolbar()}
+			{m.video_editor_menu_clear_keyframes()}
 			<ContextMenu.Shortcut>{key('CLEAR_KEYFRAMES')}</ContextMenu.Shortcut>
 		</ContextMenu.Item>
 	{/if}
-	{#if primaryItem?.type === 'text' && voiceText}
+	{#if primaryItem?.type === 'text' && voiceText && !multiple}
 		<ContextMenu.Item
 			onclick={() => run('text.createVoice', { itemId: primaryId, text: voiceText })}
 		>
 			{m.video_editor_text_create_voice()}
 		</ContextMenu.Item>
 	{/if}
-	{#if primaryItem && (canManageCaptions || captionConsolidationTarget)}
-		<ContextMenu.Sub>
-			<ContextMenu.SubTrigger>{m.video_editor_tool_captions()}</ContextMenu.SubTrigger>
-			<ContextMenu.SubContent class="video-editor-theme w-60">
-				{#if canManageCaptions}
-					<ContextMenu.Item
-						disabled={transcriptionPendingSet.has(primaryItem.id)}
-						onclick={() =>
-							run('speech.transcribe', {
-								itemIds: [primaryItem.id],
-								captions: true,
-								force: hasTranscriptCaptions
-							})}
-					>
-						{transcriptionPendingSet.has(primaryItem.id)
-							? m.video_editor_captions_updating()
-							: hasTranscriptCaptions
-								? m.video_editor_captions_regenerate()
-								: m.video_editor_captions_generate()}
-					</ContextMenu.Item>
-				{/if}
-				{#if canExtractSubtitles}
-					<ContextMenu.Item
-						onclick={() => run('clip.extractSubtitles', { itemId: primaryItem.id })}
-					>
-						{m.video_editor_extract_embedded_subtitles()}
-					</ContextMenu.Item>
-				{/if}
-				{#if captionConsolidationTarget}
-					<ContextMenu.Item onclick={onconsolidatecaptions}>
-						{m.video_editor_consolidate_captions()}
-					</ContextMenu.Item>
-				{/if}
-			</ContextMenu.SubContent>
-		</ContextMenu.Sub>
-	{/if}
-	{#if gradeSourceItem}
-		{@const source = gradeSourceItem}
-		<ContextMenu.Item onclick={() => run('grade.copy', { itemId: source.id })}>
-			{m.video_editor_color_copy_grade()}
-		</ContextMenu.Item>
-	{/if}
-	{#if canPasteGrade}
-		<ContextMenu.Item onclick={() => run('grade.paste', { itemIds: gradeTargetItemIds })}>
-			{m.video_editor_color_paste_grade()}
-		</ContextMenu.Item>
-	{/if}
 </ContextMenu.Group>
 
-{#if hasSound}
+{#if hasSubmenus && !inlineSubmenus}
 	<ContextMenu.Separator />
-	<ContextMenu.Group>
-		<ContextMenu.GroupHeading>{m.video_editor_menu_audio()}</ContextMenu.GroupHeading>
+{/if}
+{#if hasAudioMenu}
+	{#snippet audioItems()}
 		{#if primaryItem && canDetachAudio(primaryItem)}
 			<ContextMenu.Item onclick={() => run('clip.detachAudio', { itemId: primaryId })}>
 				{m.video_editor_detach_audio()}
 			</ContextMenu.Item>
 		{/if}
-		<ContextMenu.Item onclick={() => run('speech.openPanel', { itemIds: mediaItemIds })}>
-			{m.video_editor_speech_edit()}
-		</ContextMenu.Item>
-		{#if isMusicClip && mediaItemsEditable}
-			<ContextMenu.Sub>
-				<ContextMenu.SubTrigger>{m.video_editor_beats()}</ContextMenu.SubTrigger>
-				<ContextMenu.SubContent class="video-editor-theme w-56">
-					<ContextMenu.Item onclick={() => run('music.detectBeats', { itemId: primaryId })}>
-						{m.video_editor_beats_detect()}
-					</ContextMenu.Item>
-					<ContextMenu.Item onclick={() => run('music.cutOnBeats', { itemId: primaryId })}>
-						{m.video_editor_beats_cut()}
-					</ContextMenu.Item>
-					<ContextMenu.Item onclick={() => run('music.syncToBeats', { itemId: primaryId })}>
-						{m.video_editor_beats_sync()}
-					</ContextMenu.Item>
-				</ContextMenu.SubContent>
-			</ContextMenu.Sub>
+		{#if mediaItemIds.length > 0}
+			<ContextMenu.Item onclick={() => run('speech.openPanel', { itemIds: mediaItemIds })}>
+				{m.video_editor_speech_edit()}
+			</ContextMenu.Item>
 		{/if}
-	</ContextMenu.Group>
+		{#if isMusicClip && mediaItemsEditable}
+			<ContextMenu.Separator />
+			<ContextMenu.Item onclick={() => run('music.detectBeats', { itemId: primaryId })}>
+				{m.video_editor_beats_detect()}
+			</ContextMenu.Item>
+			<ContextMenu.Item onclick={() => run('music.cutOnBeats', { itemId: primaryId })}>
+				{m.video_editor_beats_cut()}
+			</ContextMenu.Item>
+			<ContextMenu.Item onclick={() => run('music.syncToBeats', { itemId: primaryId })}>
+				{m.video_editor_beats_sync()}
+			</ContextMenu.Item>
+		{/if}
+	{/snippet}
+	{@render submenu(m.video_editor_menu_audio(), audioItems)}
 {/if}
-
-{#if primaryItem && enhance && canEnhance}
-	<ContextMenu.Separator />
-	<ContextMenu.Group>
-		<ContextMenu.GroupHeading>{m.video_editor_enhance()}</ContextMenu.GroupHeading>
+{#if hasCaptionsMenu && primaryItem}
+	{#snippet captionItems()}
+		{#if canManageCaptions}
+			<ContextMenu.Item
+				disabled={transcriptionPendingSet.has(primaryItem.id)}
+				onclick={() =>
+					run('speech.transcribe', {
+						itemIds: [primaryItem.id],
+						captions: true,
+						force: hasTranscriptCaptions
+					})}
+			>
+				{transcriptionPendingSet.has(primaryItem.id)
+					? m.video_editor_captions_updating()
+					: hasTranscriptCaptions
+						? m.video_editor_captions_regenerate()
+						: m.video_editor_captions_generate()}
+			</ContextMenu.Item>
+		{/if}
+		{#if canExtractSubtitles}
+			<ContextMenu.Item onclick={() => run('clip.extractSubtitles', { itemId: primaryItem.id })}>
+				{m.video_editor_extract_embedded_subtitles()}
+			</ContextMenu.Item>
+		{/if}
+		{#if captionConsolidationTarget}
+			<ContextMenu.Item onclick={onconsolidatecaptions}>
+				{m.video_editor_consolidate_captions()}
+			</ContextMenu.Item>
+		{/if}
+	{/snippet}
+	{@render submenu(m.video_editor_tool_captions(), captionItems)}
+{/if}
+{#if hasColorMenu}
+	{#snippet colorItems()}
+		{#if gradeSourceItem}
+			{@const source = gradeSourceItem}
+			<ContextMenu.Item onclick={() => run('grade.copy', { itemId: source.id })}>
+				{m.video_editor_color_copy_grade()}
+			</ContextMenu.Item>
+		{/if}
+		{#if canPasteGrade}
+			<ContextMenu.Item onclick={() => run('grade.paste', { itemIds: gradeTargetItemIds })}>
+				{m.video_editor_color_paste_grade()}
+			</ContextMenu.Item>
+		{/if}
+	{/snippet}
+	{@render submenu(m.video_editor_menu_color(), colorItems)}
+{/if}
+{#if hasEnhanceMenu && enhance}
+	{#snippet enhanceItems()}
 		{#if enhance.voice}
 			<ContextMenu.Item onclick={() => run('clip.cleanVoice', { itemIds: mediaItemIds })}>
 				{m.video_editor_enhance_clean_voice()}
@@ -416,57 +483,57 @@
 			</ContextMenu.Item>
 			<ContextMenu.Item
 				disabled={!enhance.upscale || enhance.busy}
-				title={enhance.upscale ? undefined : m.video_editor_media_upscale_too_large()}
 				onclick={() => run('clip.upscale', { itemIds: [primaryId] })}
 			>
-				{m.video_editor_enhance_upscale()}
+				<span class="flex min-w-0 flex-col">
+					{m.video_editor_enhance_upscale()}
+					{#if !enhance.upscale}
+						<span class="text-xs text-muted-foreground">
+							{m.video_editor_media_upscale_too_large()}
+						</span>
+					{/if}
+				</span>
 			</ContextMenu.Item>
 			<ContextMenu.Item
 				disabled={!enhance.smoothMotion || enhance.busy}
-				title={enhance.smoothMotion ? undefined : m.video_editor_media_interpolate_unknown_fps()}
 				onclick={() => run('clip.smoothMotion', { itemIds: [primaryId] })}
 			>
-				{m.video_editor_enhance_smooth_motion()}
+				<span class="flex min-w-0 flex-col">
+					{m.video_editor_enhance_smooth_motion()}
+					{#if !enhance.smoothMotion}
+						<span class="text-xs text-muted-foreground">
+							{m.video_editor_media_interpolate_unknown_fps()}
+						</span>
+					{/if}
+				</span>
 			</ContextMenu.Item>
 		{/if}
-	</ContextMenu.Group>
+	{/snippet}
+	{@render submenu(m.video_editor_enhance(), enhanceItems)}
+{/if}
+{#if !multiple}
+	{#snippet arrangeItems()}
+		{@render compoundItems()}
+	{/snippet}
+	{@render submenu(m.video_editor_menu_arrange(), arrangeItems)}
 {/if}
 
 <ContextMenu.Separator />
 <ContextMenu.Group>
-	<ContextMenu.GroupHeading>{m.video_editor_menu_arrange()}</ContextMenu.GroupHeading>
-	{#if canLinkSelection}
-		<ContextMenu.Item onclick={() => run('clip.link', { itemIds })}>
-			{m.video_editor_link_selected()}
-		</ContextMenu.Item>
-	{:else if canUnlinkSelection}
-		<ContextMenu.Item onclick={() => run('clip.unlink', { itemIds })}>
-			{m.video_editor_unlink_selected()}
-		</ContextMenu.Item>
-	{/if}
-	{#if primaryItem?.compositionId}
-		{@const compositionId = primaryItem.compositionId}
-		<ContextMenu.Item onclick={() => run('sequence.open', { compositionId })}>
-			{m.video_editor_sequence_open()}
-		</ContextMenu.Item>
-		<ContextMenu.Item
-			disabled={!itemsAllEditable}
-			onclick={() => run('clip.dissolveCompound', { itemId: primaryId })}
-		>
-			{m.video_editor_dissolve_compound()}
-		</ContextMenu.Item>
-	{:else if primaryItem}
-		<ContextMenu.Item
-			disabled={!itemsAllEditable}
-			onclick={() => run('clip.createCompound', { itemIds: items.map((item) => item.id) })}
-		>
-			{m.video_editor_create_compound()}
-		</ContextMenu.Item>
-	{/if}
-	<ContextMenu.Item disabled={!itemsAllEditable} onclick={onrepeat}>
-		{m.video_editor_repeat()}…
+	<ContextMenu.Item
+		variant="destructive"
+		disabled={!itemsEditable}
+		onclick={() => run('clip.delete')}
+	>
+		{m.video_editor_delete_leave_gap()}
+		<ContextMenu.Shortcut>{key('DELETE_SELECTED')}</ContextMenu.Shortcut>
 	</ContextMenu.Item>
-	{#if bentoAvailable}
-		<ContextMenu.Item onclick={onopenbento}>{m.video_editor_bento_open()}</ContextMenu.Item>
-	{/if}
+	<ContextMenu.Item
+		variant="destructive"
+		disabled={!itemsEditable}
+		onclick={() => run('clip.rippleDelete')}
+	>
+		{m.video_editor_ripple_delete()}
+		<ContextMenu.Shortcut>{key('RIPPLE_DELETE')}</ContextMenu.Shortcut>
+	</ContextMenu.Item>
 </ContextMenu.Group>

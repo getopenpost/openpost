@@ -25,8 +25,6 @@ export function ensureOpenTrackForRange(options: {
 	itemType: TimelineItemKind;
 	from: number;
 	durationInFrames: number;
-	/** The name of a created track; defaults to the next numbered track name. */
-	label?: string;
 	preferredTrackId?: string;
 	ignoredItemIds?: ReadonlySet<string>;
 	stacking?: 'top' | 'bottom';
@@ -37,7 +35,7 @@ export function ensureOpenTrackForRange(options: {
 		(stacking ? undefined : trackTargets.resolve(timelineStore.tracks, options.kind));
 	const plan = planOpenTrackForRange({
 		...options,
-		label: options.label ?? nextTrackName(timelineStore.tracks, options.kind),
+		label: nextTrackName(timelineStore.tracks, options.kind),
 		preferredTrackId,
 		stacking,
 		tracks: effectiveMediaTracks(timelineStore.tracks),

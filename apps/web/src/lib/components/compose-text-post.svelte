@@ -680,6 +680,31 @@
 	const randomDelayOptions = [0, 5, 10, 15, 30, 45, 60];
 	const desktopComposerControls = new MediaQuery('min-width: 768px');
 	const accountControlLoading = $derived(loadingWorkspaces || loadingAccounts);
+	const canConnectAccounts = $derived(
+		workspaceCtx.currentWorkspace?.id === selectedWorkspaceId &&
+			(workspaceCtx.currentWorkspace?.can_connect ?? false)
+	);
+	let ConnectDialog = $state<
+		typeof import('./compose/composer-connect-dialog.svelte').default | null
+	>(null);
+	let connectDialogOpen = $state(false);
+
+	async function openConnectDialog() {
+		ConnectDialog ??= (await import('./compose/composer-connect-dialog.svelte')).default;
+		connectDialogOpen = true;
+	}
+
+	// A new account joins the draft's destinations; typing and selection stay as they were.
+	async function handleAccountsConnected(accountIDs: string[]) {
+		if (!selectedWorkspaceId) return;
+		const selection = [...new Set([...selectedAccountIds, ...accountIDs])];
+		await loadAccounts(selectedWorkspaceId, selection, true);
+		scheduleAutoSave();
+		capabilityResolver.scheduleCapabilityResolve();
+		composerContentElement
+			?.querySelector<HTMLElement>('[contenteditable="true"], textarea')
+			?.focus();
+	}
 	const selectedWorkspaceSettingsReady = $derived(
 		Boolean(selectedWorkspaceId) &&
 			workspaceCtx.currentWorkspace?.id === selectedWorkspaceId &&
@@ -5087,7 +5112,20 @@
 <!-- ====================================================================== -->
 <!-- Controls shared by the phone and desktop composer toolbars. -->
 {#snippet socialSetControl()}
-	{#if selectedWorkspaceId && accounts.length > 0}
+	{#if selectedWorkspaceId && accounts.length === 0 && !accountControlLoading && !accountLoadError && canConnectAccounts}
+		<!-- First run: the destination slot connects an account in place and keeps the draft. -->
+		<Button
+			type="button"
+			variant="outline"
+			size="sm"
+			class="h-11 shrink-0 gap-1.5 md:h-8"
+			onclick={() => void openConnectDialog()}
+			data-testid="composer-connect-account"
+		>
+			<ThemeIcon role="add" class="size-3.5" />
+			{m.compose_connect_account()}
+		</Button>
+	{:else if selectedWorkspaceId && accounts.length > 0}
 		<SocialSetControl
 			workspaceId={selectedWorkspaceId}
 			{accounts}
@@ -5181,6 +5219,13 @@
 		onBlocked={focusFirstBlocker}
 	/>
 {/snippet}
+
+{#if ConnectDialog}
+	<ConnectDialog
+		bind:open={connectDialogOpen}
+		onConnected={(ids) => void handleAccountsConnected(ids)}
+	/>
+{/if}
 
 <svelte:window
 	onkeydowncapture={(event) => {

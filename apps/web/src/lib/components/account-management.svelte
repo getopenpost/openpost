@@ -103,7 +103,9 @@
 		feedback = null,
 		onFeedbackDismiss = () => undefined,
 		onContinue,
-		onAccountsChanged
+		onAccountsChanged,
+		connectOnly = false,
+		onConnected
 	}: AccountManagementProps = $props();
 
 	type AccountRemovalAction = {
@@ -321,7 +323,8 @@
 		) {
 			return m.accounts_x_connection_start_failed();
 		}
-		return message || fallback;
+		// Thrown errors here carry a translated context; their cause holds the API problem.
+		return toUserMessage(error, message || fallback);
 	}
 
 	function showConnectError(
@@ -469,7 +472,7 @@
 				action.kind === 'disconnect-destination'
 					? m.accounts_disconnect_failed()
 					: m.accounts_remove_authorization_failed();
-			if (result.error) throw new Error(result.error.detail || fallback);
+			if (result.error) throw new Error(fallback, { cause: result.error });
 			if (!isSameActor()) return { ok: false };
 			if (action.kind === 'disconnect-destination') {
 				queryClient.setQueryData<SocialAccount[]>(
@@ -967,6 +970,11 @@
 			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
 			if (!isCurrentRequest()) return;
 			fediverseModalOpen = false;
+			if (onConnected) {
+				onAccountsChanged();
+				onConnected(data?.account_ids ?? []);
+				return;
+			}
 			if (data?.open_fresh_composer) {
 				await goto(
 					resolveAppPath(
@@ -982,11 +990,8 @@
 			onAccountsChanged();
 		} catch (e) {
 			if (!isCurrentRequest()) return;
+			// The dialog that caused the failure is its only surface.
 			fediverseError = toUserMessage(e, m.accounts_login_failed());
-			showConnectError(
-				e instanceof Error ? e : new Error(m.accounts_login_failed()),
-				m.accounts_login_failed()
-			);
 		} finally {
 			if (isCurrentRequest()) fediverseLoading = false;
 		}
@@ -1015,6 +1020,11 @@
 			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
 			if (!isCurrentRequest()) return;
 			fediverseModalOpen = false;
+			if (onConnected) {
+				onAccountsChanged();
+				onConnected(data?.account_ids ?? []);
+				return;
+			}
 			if (data?.open_fresh_composer) {
 				await goto(
 					resolveAppPath(
@@ -1085,6 +1095,11 @@
 			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
 			if (!isCurrentRequest()) return;
 			blueskyModalOpen = false;
+			if (onConnected) {
+				onAccountsChanged();
+				onConnected(data?.account_ids ?? []);
+				return;
+			}
 			if (data?.open_fresh_composer) {
 				await goto(
 					resolveAppPath(
@@ -1100,11 +1115,8 @@
 			onAccountsChanged();
 		} catch (e) {
 			if (!isCurrentRequest()) return;
+			// The dialog that caused the failure is its only surface.
 			blueskyError = toUserMessage(e, m.accounts_login_failed());
-			showConnectError(
-				e instanceof Error ? e : new Error(m.accounts_login_failed()),
-				m.accounts_login_failed()
-			);
 		} finally {
 			if (isCurrentRequest()) blueskyLoading = false;
 		}
@@ -1136,6 +1148,11 @@
 			if (!isCurrentRequest()) return;
 			devnullModalOpen = false;
 			devnullPrivateKey = '';
+			if (onConnected) {
+				onAccountsChanged();
+				onConnected(data?.account_ids ?? []);
+				return;
+			}
 			if (data?.open_fresh_composer) {
 				await goto(
 					resolveAppPath(
@@ -1151,11 +1168,8 @@
 			onAccountsChanged();
 		} catch (e) {
 			if (!isCurrentRequest()) return;
+			// The dialog that caused the failure is its only surface.
 			devnullError = toUserMessage(e, m.accounts_login_failed());
-			showConnectError(
-				e instanceof Error ? e : new Error(m.accounts_login_failed()),
-				m.accounts_login_failed()
-			);
 		} finally {
 			if (isCurrentRequest()) devnullLoading = false;
 		}
@@ -1199,6 +1213,11 @@
 			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
 			if (!isCurrentRequest()) return;
 			discordModalOpen = false;
+			if (onConnected) {
+				onAccountsChanged();
+				onConnected(data?.account_ids ?? []);
+				return;
+			}
 			if (data?.open_fresh_composer) {
 				await goto(
 					resolveAppPath(
@@ -1416,10 +1435,10 @@
 			if (!isCurrentConnectionRequest(request)) return;
 			if (err) {
 				throw new Error(
-					err.detail ||
-						(compatModalProvider === 'pixelfed'
-							? m.accounts_pixelfed_connection_start_failed()
-							: m.accounts_mastodon_connection_start_failed())
+					compatModalProvider === 'pixelfed'
+						? m.accounts_pixelfed_connection_start_failed()
+						: m.accounts_mastodon_connection_start_failed(),
+					{ cause: err }
 				);
 			}
 			onContinue({
@@ -1600,192 +1619,68 @@
 	</div>
 {/if}
 
-<PageContainer
-	title={m.accounts_heading()}
-	description={m.accounts_description()}
-	themeIconRole="users"
-	{loading}
-	loadingLayout="sections"
-	loadingMessage={m.common_loading()}
-	{embedded}
->
-	<div class={embedded ? 'min-w-0' : 'grid min-w-0 gap-8 lg:grid-cols-[13rem_minmax(0,1fr)]'}>
-		{#if !embedded}
-			<SettingsNavigation active="accounts" showInstance={showInstanceSettings} />
-		{/if}
-		<div class:min-w-0={!embedded} class="min-w-0">
-			{#if !workspaces || workspaces.length === 0}
-				<EmptyState
-					themeIconRole="users"
-					title={m.accounts_no_workspaces_title()}
-					description={m.accounts_no_workspaces_body()}
-					actionLabel={m.accounts_create_workspace()}
-					actionHref={links.createWorkspaceHref}
-					variant="muted"
-				/>
-			{:else}
-				{#if error}
-					<InlineNotice
-						tone="error"
-						message={error}
-						dismissLabel={m.common_dismiss()}
-						onDismiss={() => (error = '')}
-						class="mb-6"
+{#if connectOnly}
+	{#if canConnectWorkspace}{@render connectSection()}{/if}
+{:else}
+	<PageContainer
+		title={m.accounts_heading()}
+		description={m.accounts_description()}
+		themeIconRole="users"
+		{loading}
+		loadingLayout="sections"
+		loadingMessage={m.common_loading()}
+		{embedded}
+	>
+		<div class={embedded ? 'min-w-0' : 'grid min-w-0 gap-8 lg:grid-cols-[13rem_minmax(0,1fr)]'}>
+			{#if !embedded}
+				<SettingsNavigation active="accounts" showInstance={showInstanceSettings} />
+			{/if}
+			<div class:min-w-0={!embedded} class="min-w-0">
+				{#if !workspaces || workspaces.length === 0}
+					<EmptyState
+						themeIconRole="users"
+						title={m.accounts_no_workspaces_title()}
+						description={m.accounts_no_workspaces_body()}
+						actionLabel={m.accounts_create_workspace()}
+						actionHref={links.createWorkspaceHref}
+						variant="muted"
 					/>
-				{/if}
-
-				<!-- Connected Accounts -->
-				<div class={accountsReady && accounts.length === 0 ? '' : 'mb-10'}>
-					{#if !(accountsReady && accounts.length === 0)}<SectionHeader
-							title={m.accounts_connected_channels()}
-							description={accountsLoadError && !accountsReady
-								? undefined
-								: m.accounts_connection_summary({
-										count: accounts.length,
-										workspace: selectedWorkspaceName
-									})}
-							class="mb-4"
-						/>{/if}
-
-					{#if accountsLoadError}
-						<div data-testid="accounts-load-error">
-							<InlineNotice tone={accountsReady ? 'warning' : 'error'} message={accountsLoadError}>
-								{#snippet actions()}
-									<Button
-										variant="outline"
-										size="sm"
-										onclick={() => void loadAccounts()}
-										disabled={accountsLoading}
-									>
-										{m.common_retry()}
-									</Button>
-								{/snippet}
-							</InlineNotice>
-						</div>
-					{/if}
-					{#if accountsLoading && !accountsReady}
-						<PageLoading layout="grid" label={m.common_loading()} items={3} />
-					{:else if accountsReady}
-						<div
-							class="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 xl:grid-cols-3"
-						>
-							{#each accounts as account (account.id)}
-								<article
-									data-testid={`account-card-${account.id}`}
-									class="flex min-h-28 flex-col justify-between gap-3 bg-background p-4"
-								>
-									<div class="flex items-start gap-3">
-										<div class="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1">
-											<h3 class="min-w-0 flex-1">
-												<SocialAccountIdentity
-													name={accountDisplayName(account)}
-													platform={account.platform}
-													platformLabel={accountPlatformName(account, providerEntries)}
-													avatarUrl={account.account_avatar_url}
-													size="lg"
-												/>
-											</h3>
-											<div class="flex shrink-0 items-center gap-2 pt-0.5">
-												{#if isConnectorAccount(account)}
-													<Badge
-														class="shrink-0 rounded-full border-border bg-muted text-xs whitespace-nowrap text-muted-foreground shadow-none"
-													>
-														{m.accounts_custom_connector()}
-													</Badge>
-												{/if}
-												{#if !account.is_active}
-													<span
-														role="img"
-														class="size-1.5 rounded-full bg-amber-500"
-														aria-label={m.accounts_connection_paused()}
-													></span>
-												{/if}
-											</div>
-										</div>
-										{#if canEditWorkspace || (canConnectWorkspace && account.platform === 'x')}<DropdownMenu.Root
-											>
-												<DropdownMenu.Trigger>
-													{#snippet child({ props })}
-														<Button
-															{...props}
-															variant="ghost"
-															size="icon-sm"
-															class="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
-															aria-label={m.accounts_actions_for({
-																account: accountContextLabel(account, providerEntries)
-															})}
-														>
-															<ThemeIcon role="more-horizontal" class="size-4" />
-														</Button>
-													{/snippet}
-												</DropdownMenu.Trigger>
-												<DropdownMenu.Content align="end" class="w-64">
-													{#if account.platform === 'x'}
-														<DropdownMenu.Item onclick={() => openEditAccount(account)}
-															>{m.x_messaging_manage()}</DropdownMenu.Item
-														>
-													{/if}
-													<DropdownMenu.Item onclick={() => openEditAccount(account)}
-														>{m.accounts_details()}</DropdownMenu.Item
-													>
-													{#if canEditWorkspace}<DropdownMenu.Separator />
-														{#each accountRemovalKinds(account) as kind (kind)}
-															<DropdownMenu.Item
-																variant="destructive"
-																onclick={() => requestAccountRemoval(account, kind)}
-															>
-																{accountRemovalActionLabel(account, kind)}
-															</DropdownMenu.Item>
-														{/each}{/if}
-												</DropdownMenu.Content>
-											</DropdownMenu.Root>{/if}
-									</div>
-									<div
-										class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
-									>
-										<span class="inline-flex min-w-0 items-center gap-1.5">
-											<span>{m.accounts_shortcut()}</span>
-											<code
-												class="max-w-44 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
-												>{accountSlug(account)}</code
-											>
-										</span>
-										{#if accountServer(account)}
-											<span class="truncate">{m.accounts_server()}: {accountServer(account)}</span>
-										{/if}
-										{#if !account.is_active}
-											<span class="text-amber-700 dark:text-amber-300"
-												>{m.accounts_connection_paused()}</span
-											>
-										{/if}
-									</div>
-								</article>
-							{/each}
-						</div>
-					{/if}
-				</div>
-
-				{#if canConnectWorkspace}
-					<!-- Connect a Platform -->
-					<div>
-						<SectionHeader
-							title={m.accounts_add_channel()}
-							description={m.accounts_add_channel_body()}
-							class="mb-4"
+				{:else}
+					{#if error}
+						<InlineNotice
+							tone="error"
+							message={error}
+							dismissLabel={m.common_dismiss()}
+							onDismiss={() => (error = '')}
+							class="mb-6"
 						/>
+					{/if}
 
-						{#if providersLoadError}
-							<div data-testid="providers-load-error" class="mb-4">
+					<!-- Connected Accounts -->
+					<div class={accountsReady && accounts.length === 0 ? '' : 'mb-10'}>
+						{#if !(accountsReady && accounts.length === 0)}<SectionHeader
+								title={m.accounts_connected_channels()}
+								description={accountsLoadError && !accountsReady
+									? undefined
+									: m.accounts_connection_summary({
+											count: accounts.length,
+											workspace: selectedWorkspaceName
+										})}
+								class="mb-4"
+							/>{/if}
+
+						{#if accountsLoadError}
+							<div data-testid="accounts-load-error">
 								<InlineNotice
-									tone={providersReady ? 'warning' : 'error'}
-									message={providersLoadError}
+									tone={accountsReady ? 'warning' : 'error'}
+									message={accountsLoadError}
 								>
 									{#snippet actions()}
 										<Button
 											variant="outline"
 											size="sm"
-											onclick={() => void loadProviders()}
-											disabled={providersLoading}
+											onclick={() => void loadAccounts()}
+											disabled={accountsLoading}
 										>
 											{m.common_retry()}
 										</Button>
@@ -1793,207 +1688,335 @@
 								</InlineNotice>
 							</div>
 						{/if}
-						{#if lastFailedMessage}
-							<div data-testid="provider-connection-error" class="mb-4">
-								<InlineNotice tone="error" message={lastFailedMessage}>
-									{#snippet actions()}
-										<div class="flex gap-2">
-											{#if lastFailedProvider && providerCanConnect(lastFailedProvider)}
-												<Button size="sm" onclick={() => handleProviderAction(lastFailedProvider!)}>
-													{m.common_retry()}
-												</Button>
-											{:else}
-												<Button
-													variant="outline"
-													size="sm"
-													onclick={() => void loadProviders()}
-													disabled={providersLoading}
+						{#if accountsLoading && !accountsReady}
+							<PageLoading layout="grid" label={m.common_loading()} items={3} />
+						{:else if accountsReady}
+							<div
+								class="grid gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2 xl:grid-cols-3"
+							>
+								{#each accounts as account (account.id)}
+									<article
+										data-testid={`account-card-${account.id}`}
+										class="flex min-h-28 flex-col justify-between gap-3 bg-background p-4"
+									>
+										<div class="flex items-start gap-3">
+											<div class="flex min-w-0 flex-1 flex-wrap items-start gap-x-2 gap-y-1">
+												<h3 class="min-w-0 flex-1">
+													<SocialAccountIdentity
+														name={accountDisplayName(account)}
+														platform={account.platform}
+														platformLabel={accountPlatformName(account, providerEntries)}
+														avatarUrl={account.account_avatar_url}
+														size="lg"
+													/>
+												</h3>
+												<div class="flex shrink-0 items-center gap-2 pt-0.5">
+													{#if isConnectorAccount(account)}
+														<Badge
+															class="shrink-0 rounded-full border-border bg-muted text-xs whitespace-nowrap text-muted-foreground shadow-none"
+														>
+															{m.accounts_custom_connector()}
+														</Badge>
+													{/if}
+													{#if !account.is_active}
+														<span
+															role="img"
+															class="size-1.5 rounded-full bg-amber-500"
+															aria-label={m.accounts_connection_paused()}
+														></span>
+													{/if}
+												</div>
+											</div>
+											{#if canEditWorkspace || (canConnectWorkspace && account.platform === 'x')}<DropdownMenu.Root
 												>
-													{m.common_retry()}
-												</Button>
-											{/if}
-											<Button variant="ghost" size="sm" onclick={clearConnectionFailure}>
-												{m.common_dismiss()}
-											</Button>
+													<DropdownMenu.Trigger>
+														{#snippet child({ props })}
+															<Button
+																{...props}
+																variant="ghost"
+																size="icon-sm"
+																class="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+																aria-label={m.accounts_actions_for({
+																	account: accountContextLabel(account, providerEntries)
+																})}
+															>
+																<ThemeIcon role="more-horizontal" class="size-4" />
+															</Button>
+														{/snippet}
+													</DropdownMenu.Trigger>
+													<DropdownMenu.Content align="end" class="w-64">
+														{#if account.platform === 'x'}
+															<DropdownMenu.Item onclick={() => openEditAccount(account)}
+																>{m.x_messaging_manage()}</DropdownMenu.Item
+															>
+														{/if}
+														<DropdownMenu.Item onclick={() => openEditAccount(account)}
+															>{m.accounts_details()}</DropdownMenu.Item
+														>
+														{#if canEditWorkspace}<DropdownMenu.Separator />
+															{#each accountRemovalKinds(account) as kind (kind)}
+																<DropdownMenu.Item
+																	variant="destructive"
+																	onclick={() => requestAccountRemoval(account, kind)}
+																>
+																	{accountRemovalActionLabel(account, kind)}
+																</DropdownMenu.Item>
+															{/each}{/if}
+													</DropdownMenu.Content>
+												</DropdownMenu.Root>{/if}
 										</div>
-									{/snippet}
-								</InlineNotice>
+										<div
+											class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+										>
+											<span class="inline-flex min-w-0 items-center gap-1.5">
+												<span>{m.accounts_shortcut()}</span>
+												<code
+													class="max-w-44 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
+													>{accountSlug(account)}</code
+												>
+											</span>
+											{#if accountServer(account)}
+												<span class="truncate">{m.accounts_server()}: {accountServer(account)}</span
+												>
+											{/if}
+											{#if !account.is_active}
+												<span class="text-amber-700 dark:text-amber-300"
+													>{m.accounts_connection_paused()}</span
+												>
+											{/if}
+										</div>
+									</article>
+								{/each}
 							</div>
 						{/if}
-						{#if providersLoading && !providersReady}
-							<PageLoading layout="grid" label={m.common_loading()} items={4} />
-						{:else if providersReady && providerEntries.length > 0}
-							{#if directProviders.length > 0}
-								<div class="mb-4 sm:max-w-72">
-									<Input
-										type="search"
-										value={providerSearch}
-										oninput={(event) => (providerSearch = event.currentTarget.value)}
-										placeholder={m.accounts_search_providers()}
-										aria-label={m.accounts_search_providers()}
-										class="h-11 sm:h-9"
-										data-testid="provider-search"
-									/>
-								</div>
-								{#if visibleProviders.length === 0}
-									<p class="py-6 text-center text-sm text-muted-foreground">
-										{m.accounts_no_providers_match()}
-									</p>
-								{:else}
-									<ul
-										class="@container divide-y overflow-hidden rounded-lg border bg-card"
-										data-testid="provider-list"
-									>
-										{#each visibleProviders as provider (providerKey(provider))}
-											<li
-												data-testid={`provider-card-${providerTestID(provider)}`}
-												class="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-navigation-hover {providerCanConnect(
-													provider
-												) || provider.platform === 'youtube'
-													? ''
-													: 'opacity-75'}"
-											>
-												<div class="flex w-14 shrink-0 items-center justify-center">
-													{#if provider.platform === 'youtube'}<YouTubeBrand />{:else}<span
-															class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
-															><PlatformIcon
-																platform={provider.platform}
-																class="size-4 text-white"
-															/></span
-														>{/if}
-												</div>
-												<div class="min-w-0 flex-1">
-													<div class="flex flex-wrap items-center gap-2">
-														<h3 class="text-sm font-medium">
-															{providerTitle(provider)}
-														</h3>
-														{#if isConnectorProvider(provider) || provider.status === 'planned' || !providerReadiness(provider).quiet}
-															<Badge
-																class="rounded-full px-2 py-0.5 text-xs shadow-none {providerStatusClass(
-																	provider
-																)}"
-															>
-																{providerStatusLabel(provider)}
-															</Badge>
-														{/if}
-													</div>
-													<p class="truncate text-sm text-muted-foreground">
-														{providerDescription(provider)}
-													</p>
-													{#if provider.status !== 'planned' && !providerReadiness(provider).quiet}
-														<p
-															data-testid={`provider-readiness-${providerTestID(provider)}`}
-															class="mt-0.5 text-xs leading-5 text-muted-foreground"
-														>
-															{providerReadinessMessage(provider)}
-														</p>
-													{/if}
-												</div>
-												<Button
-													variant={providerCanConnect(provider) ? 'outline' : 'ghost'}
-													class="min-h-11 shrink-0 sm:min-h-9"
-													onclick={() => handleProviderAction(provider)}
-													size="sm"
-													disabled={!providerActionEnabled(provider)}
-												>
-													{#if connectingInstallationID === provider.installation_id}
-														<ProtectedIcon
-															icon="loading"
-															class="size-4 animate-spin motion-reduce:animate-none"
-														/>
-													{/if}
-													{providerActionLabel(provider)}
-												</Button>
-											</li>
-										{/each}
-									</ul>
-								{/if}
-							{/if}
-							{#if setupRequiredProviders.length > 0}
-								<Disclosure
-									summary={`${m.accounts_provider_admin_required()} · ${setupRequiredProviders.length}`}
-									bind:open={setupRequiredOpen}
-									boxed
-									class="mt-4 bg-muted/10"
-								>
-									{#snippet summaryEnd()}
-										<span class="text-xs font-normal text-muted-foreground"
-											>{setupRequiredOpen
-												? m.accounts_provider_admin_hide()
-												: m.accounts_provider_admin_show()}</span
-										>
-									{/snippet}
-									<div class="border-t px-3 py-3">
-										<p class="mb-3 text-xs text-muted-foreground">
-											{viewerIsInstanceAdmin
-												? m.accounts_provider_admin_enable_self()
-												: m.accounts_provider_admin_enable()}
-										</p>
-										<div
-											class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3"
-										>
-											{#each setupRequiredProviders as provider (providerKey(provider))}
-												<div
-													data-testid={`provider-card-${providerTestID(provider)}`}
-													class={provider.platform === 'youtube'
-														? 'flex h-full min-h-28 flex-col rounded-lg border bg-card p-4'
-														: 'flex h-full min-h-28 flex-col rounded-lg border bg-card p-4 opacity-75'}
-												>
-													<div class="flex items-start gap-3">
-														<div class="flex w-14 shrink-0 items-center justify-center">
-															{#if provider.platform === 'youtube'}<YouTubeBrand />{:else}<span
-																	class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
-																	><PlatformIcon
-																		platform={provider.platform}
-																		class="size-4 text-white"
-																	/></span
-																>{/if}
-														</div>
-														<div class="min-w-0 flex-1">
-															<div class="flex flex-wrap items-center gap-2">
-																<h3 class="text-sm font-medium">
-																	{providerTitle(provider)}
-																</h3>
-																<span
-																	class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium {providerStatusClass(
-																		provider
-																	)}"
-																>
-																	{providerStatusLabel(provider)}
-																</span>
-															</div>
-															<p class="truncate text-sm text-muted-foreground">
-																{providerDescription(provider)}
-															</p>
-															<p
-																data-testid={`provider-readiness-${providerTestID(provider)}`}
-																class="mt-1 text-xs leading-5 text-muted-foreground"
-															>
-																{providerReadinessMessage(provider)}
-															</p>
-														</div>
-													</div>
-													<Button
-														class="mt-3 min-h-11 self-end sm:min-h-9"
-														onclick={() => handleProviderAction(provider)}
-														size="sm"
-														disabled={!providerActionEnabled(provider)}
-													>
-														{providerActionLabel(provider)}
-													</Button>
-												</div>
-											{/each}
-										</div>
-									</div>
-								</Disclosure>
-							{/if}
-						{/if}
 					</div>
+
+					{#if canConnectWorkspace}
+						{@render connectSection()}
+					{/if}
+				{/if}
+			</div>
+		</div>
+	</PageContainer>
+{/if}
+
+{#snippet connectSection()}
+	<!-- Connect a Platform -->
+	<div>
+		<SectionHeader
+			title={m.accounts_add_channel()}
+			description={m.accounts_add_channel_body()}
+			class="mb-4"
+		/>
+
+		{#if providersLoadError}
+			<div data-testid="providers-load-error" class="mb-4">
+				<InlineNotice tone={providersReady ? 'warning' : 'error'} message={providersLoadError}>
+					{#snippet actions()}
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={() => void loadProviders()}
+							disabled={providersLoading}
+						>
+							{m.common_retry()}
+						</Button>
+					{/snippet}
+				</InlineNotice>
+			</div>
+		{/if}
+		{#if lastFailedMessage}
+			<div data-testid="provider-connection-error" class="mb-4">
+				<InlineNotice tone="error" message={lastFailedMessage}>
+					{#snippet actions()}
+						<div class="flex gap-2">
+							{#if lastFailedProvider && providerCanConnect(lastFailedProvider)}
+								<Button size="sm" onclick={() => handleProviderAction(lastFailedProvider!)}>
+									{m.common_retry()}
+								</Button>
+							{:else}
+								<Button
+									variant="outline"
+									size="sm"
+									onclick={() => void loadProviders()}
+									disabled={providersLoading}
+								>
+									{m.common_retry()}
+								</Button>
+							{/if}
+							<Button variant="ghost" size="sm" onclick={clearConnectionFailure}>
+								{m.common_dismiss()}
+							</Button>
+						</div>
+					{/snippet}
+				</InlineNotice>
+			</div>
+		{/if}
+		{#if providersLoading && !providersReady}
+			<PageLoading layout="grid" label={m.common_loading()} items={4} />
+		{:else if providersReady && providerEntries.length > 0}
+			{#if directProviders.length > 0}
+				<div class="mb-4 sm:max-w-72">
+					<Input
+						type="search"
+						value={providerSearch}
+						oninput={(event) => (providerSearch = event.currentTarget.value)}
+						placeholder={m.accounts_search_providers()}
+						aria-label={m.accounts_search_providers()}
+						class="h-11 sm:h-9"
+						data-testid="provider-search"
+					/>
+				</div>
+				{#if visibleProviders.length === 0}
+					<p class="py-6 text-center text-sm text-muted-foreground">
+						{m.accounts_no_providers_match()}
+					</p>
+				{:else}
+					<ul
+						class="@container divide-y overflow-hidden rounded-lg border bg-card"
+						data-testid="provider-list"
+					>
+						{#each visibleProviders as provider (providerKey(provider))}
+							<li
+								data-testid={`provider-card-${providerTestID(provider)}`}
+								class="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-navigation-hover {providerCanConnect(
+									provider
+								) || provider.platform === 'youtube'
+									? ''
+									: 'opacity-75'}"
+							>
+								<div class="flex w-14 shrink-0 items-center justify-center">
+									{#if provider.platform === 'youtube'}<YouTubeBrand />{:else}<span
+											class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
+											><PlatformIcon platform={provider.platform} class="size-4 text-white" /></span
+										>{/if}
+								</div>
+								<div class="min-w-0 flex-1">
+									<div class="flex flex-wrap items-center gap-2">
+										<h3 class="text-sm font-medium">
+											{providerTitle(provider)}
+										</h3>
+										{#if isConnectorProvider(provider) || provider.status === 'planned' || !providerReadiness(provider).quiet}
+											<Badge
+												class="rounded-full px-2 py-0.5 text-xs shadow-none {providerStatusClass(
+													provider
+												)}"
+											>
+												{providerStatusLabel(provider)}
+											</Badge>
+										{/if}
+									</div>
+									<p class="truncate text-sm text-muted-foreground">
+										{providerDescription(provider)}
+									</p>
+									{#if provider.status !== 'planned' && !providerReadiness(provider).quiet}
+										<p
+											data-testid={`provider-readiness-${providerTestID(provider)}`}
+											class="mt-0.5 text-xs leading-5 text-muted-foreground"
+										>
+											{providerReadinessMessage(provider)}
+										</p>
+									{/if}
+								</div>
+								<Button
+									variant={providerCanConnect(provider) ? 'outline' : 'ghost'}
+									class="min-h-11 shrink-0 sm:min-h-9"
+									onclick={() => handleProviderAction(provider)}
+									size="sm"
+									disabled={!providerActionEnabled(provider)}
+								>
+									{#if connectingInstallationID === provider.installation_id}
+										<ProtectedIcon
+											icon="loading"
+											class="size-4 animate-spin motion-reduce:animate-none"
+										/>
+									{/if}
+									{providerActionLabel(provider)}
+								</Button>
+							</li>
+						{/each}
+					</ul>
 				{/if}
 			{/if}
-		</div>
+			{#if setupRequiredProviders.length > 0}
+				<Disclosure
+					summary={`${m.accounts_provider_admin_required()} · ${setupRequiredProviders.length}`}
+					bind:open={setupRequiredOpen}
+					boxed
+					class="mt-4 bg-muted/10"
+				>
+					{#snippet summaryEnd()}
+						<span class="text-xs font-normal text-muted-foreground"
+							>{setupRequiredOpen
+								? m.accounts_provider_admin_hide()
+								: m.accounts_provider_admin_show()}</span
+						>
+					{/snippet}
+					<div class="border-t px-3 py-3">
+						<p class="mb-3 text-xs text-muted-foreground">
+							{viewerIsInstanceAdmin
+								? m.accounts_provider_admin_enable_self()
+								: m.accounts_provider_admin_enable()}
+						</p>
+						<div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3">
+							{#each setupRequiredProviders as provider (providerKey(provider))}
+								<div
+									data-testid={`provider-card-${providerTestID(provider)}`}
+									class={provider.platform === 'youtube'
+										? 'flex h-full min-h-28 flex-col rounded-lg border bg-card p-4'
+										: 'flex h-full min-h-28 flex-col rounded-lg border bg-card p-4 opacity-75'}
+								>
+									<div class="flex items-start gap-3">
+										<div class="flex w-14 shrink-0 items-center justify-center">
+											{#if provider.platform === 'youtube'}<YouTubeBrand />{:else}<span
+													class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
+													><PlatformIcon
+														platform={provider.platform}
+														class="size-4 text-white"
+													/></span
+												>{/if}
+										</div>
+										<div class="min-w-0 flex-1">
+											<div class="flex flex-wrap items-center gap-2">
+												<h3 class="text-sm font-medium">
+													{providerTitle(provider)}
+												</h3>
+												<span
+													class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium {providerStatusClass(
+														provider
+													)}"
+												>
+													{providerStatusLabel(provider)}
+												</span>
+											</div>
+											<p class="truncate text-sm text-muted-foreground">
+												{providerDescription(provider)}
+											</p>
+											<p
+												data-testid={`provider-readiness-${providerTestID(provider)}`}
+												class="mt-1 text-xs leading-5 text-muted-foreground"
+											>
+												{providerReadinessMessage(provider)}
+											</p>
+										</div>
+									</div>
+									<Button
+										class="mt-3 min-h-11 self-end sm:min-h-9"
+										onclick={() => handleProviderAction(provider)}
+										size="sm"
+										disabled={!providerActionEnabled(provider)}
+									>
+										{providerActionLabel(provider)}
+									</Button>
+								</div>
+							{/each}
+						</div>
+					</div>
+				</Disclosure>
+			{/if}
+		{/if}
 	</div>
-</PageContainer>
+{/snippet}
 
 <DestructiveConfirmDialog
 	bind:open={accountRemovalDialogOpen}

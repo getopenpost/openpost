@@ -10105,5 +10105,8 @@
 	"invite_link_invalid": "Este enlace de invitación no es válido. Pide uno nuevo a un administrador del espacio de trabajo.",
 	"invite_already_accepted": "Esta invitación a {workspace} ya se aceptó.",
 	"invite_no_longer_valid": "Esta invitación caducó o se retiró. Pide una nueva a {inviter}.",
-	"invite_email_mismatch": "Esta invitación es para {email}, pero iniciaste sesión como {current}."
+	"invite_email_mismatch": "Esta invitación es para {email}, pero iniciaste sesión como {current}.",
+	"compose_connect_account": "Conectar una cuenta",
+	"compose_connect_account_title": "Conecta una cuenta",
+	"compose_connect_account_description": "Tu borrador sigue abierto. Cuando la cuenta se conecte, se añadirá a esta publicación."
 }

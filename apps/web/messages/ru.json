@@ -10105,5 +10105,8 @@
 	"invite_link_invalid": "Эта ссылка-приглашение недействительна. Попросите новую у администратора пространства.",
 	"invite_already_accepted": "Это приглашение в {workspace} уже принято.",
 	"invite_no_longer_valid": "Срок приглашения истёк или оно отозвано. Попросите новое у {inviter}.",
-	"invite_email_mismatch": "Приглашение для {email}, а вы вошли как {current}."
+	"invite_email_mismatch": "Приглашение для {email}, а вы вошли как {current}.",
+	"compose_connect_account": "Подключить аккаунт",
+	"compose_connect_account_title": "Подключите аккаунт",
+	"compose_connect_account_description": "Черновик остаётся открытым. После подключения аккаунт добавится к этому посту."
 }

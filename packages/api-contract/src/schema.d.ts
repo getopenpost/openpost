@@ -6495,6 +6495,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflow-runs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a new run from the failed step of a finished run, or from the start with the saved draft */
+        post: operations["retry-workflow-run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflow-sources/sample": {
         parameters: {
             query?: never;
@@ -16678,11 +16695,15 @@ export interface components {
              * @example https://example.com/api/v1/schemas/SuggestScheduleInputBody.json
              */
             readonly $schema?: string;
+            /** @description Workspace-local days to fill, 0=Sunday to 6=Saturday. Omit for every day. */
+            days?: number[] | null;
             /**
              * Format: int64
              * @description Number of posts per day (1-10)
              */
             posts_per_day: number;
+            /** @description Remove the workspace's current posting times before adding the suggestion. Otherwise existing times are kept and not duplicated. */
+            replace?: boolean;
             /** @description Workspace ID */
             workspace_id: string;
         };
@@ -18063,6 +18084,8 @@ export interface components {
             id: string;
             /** Format: date-time */
             last_checked_at?: string;
+            /** @description The latest live run, included in workflow lists */
+            last_run?: components["schemas"]["WorkflowLastRun"];
             name: string;
             /** Format: int64 */
             published_revision: number;
@@ -18116,6 +18139,12 @@ export interface components {
              */
             readonly $schema?: string;
             deleted: boolean;
+        };
+        WorkflowLastRun: {
+            /** Format: date-time */
+            created_at: string;
+            id: string;
+            state: string;
         };
         WorkflowNodeTestRequest: {
             /**
@@ -18183,6 +18212,19 @@ export interface components {
             /** Format: int64 */
             workflow_revision: number;
             workspace_id: string;
+        };
+        WorkflowRunRetryRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/WorkflowRunRetryRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description failed_step reuses the original snapshot and the outputs of steps that succeeded; start runs the saved draft again with the original source data
+             * @enum {string}
+             */
+            from: "failed_step" | "start";
         };
         WorkflowRunSummary: {
             /** Format: date-time */
@@ -45506,6 +45548,97 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WorkflowRevisionInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "retry-workflow-run": {
+        parameters: {
+            query: {
+                workspace_id: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowRunRetryRequest"];
             };
         };
         responses: {

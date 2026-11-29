@@ -23317,10 +23317,23 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"days": {
+						"description": "Workspace-local days to fill, 0=Sunday to 6=Saturday. Omit for every day.",
+						"items": {
+							"format": "int64",
+							"type": "integer"
+						},
+						"maxItems": 7,
+						"type": ["array", "null"]
+					},
 					"posts_per_day": {
 						"description": "Number of posts per day (1-10)",
 						"format": "int64",
 						"type": "integer"
+					},
+					"replace": {
+						"description": "Remove the workspace's current posting times before adding the suggestion. Otherwise existing times are kept and not duplicated.",
+						"type": "boolean"
 					},
 					"workspace_id": {
 						"description": "Workspace ID",
@@ -27005,6 +27018,10 @@
 						"format": "date-time",
 						"type": "string"
 					},
+					"last_run": {
+						"$ref": "#/components/schemas/WorkflowLastRun",
+						"description": "The latest live run, included in workflow lists"
+					},
 					"name": {
 						"type": "string"
 					},
@@ -27148,6 +27165,23 @@
 					}
 				},
 				"required": ["deleted"],
+				"type": "object"
+			},
+			"WorkflowLastRun": {
+				"additionalProperties": false,
+				"properties": {
+					"created_at": {
+						"format": "date-time",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"state": {
+						"type": "string"
+					}
+				},
+				"required": ["id", "state", "created_at"],
 				"type": "object"
 			},
 			"WorkflowNodeTestRequest": {
@@ -27310,6 +27344,25 @@
 					"created_at",
 					"updated_at"
 				],
+				"type": "object"
+			},
+			"WorkflowRunRetryRequest": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/WorkflowRunRetryRequest.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"from": {
+						"description": "failed_step reuses the original snapshot and the outputs of steps that succeeded; start runs the saved draft again with the original source data",
+						"enum": ["failed_step", "start"],
+						"type": "string"
+					}
+				},
+				"required": ["from"],
 				"type": "object"
 			},
 			"WorkflowRunSummary": {
@@ -64401,6 +64454,131 @@
 				"x-openpost-automation": {
 					"access": "write",
 					"effect": "local-mutation",
+					"exposure": "disabled",
+					"idempotency": "none",
+					"retry": "never"
+				}
+			}
+		},
+		"/workflow-runs/{id}/retry": {
+			"post": {
+				"operationId": "retry-workflow-run",
+				"parameters": [
+					{
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					},
+					{
+						"in": "path",
+						"name": "id",
+						"required": true,
+						"schema": {
+							"type": "string"
+						}
+					}
+				],
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/WorkflowRunRetryRequest"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/WorkflowRun"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"503": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Service Unavailable"
+					}
+				},
+				"summary": "Start a new run from the failed step of a finished run, or from the start with the saved draft",
+				"tags": ["Workflows"],
+				"x-openpost-automation": {
+					"access": "write",
+					"effect": "external-action",
 					"exposure": "disabled",
 					"idempotency": "none",
 					"retry": "never"

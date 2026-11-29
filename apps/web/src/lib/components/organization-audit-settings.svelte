@@ -18,6 +18,8 @@
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Card from '$lib/components/ui/card';
+	import * as Popover from '$lib/components/ui/popover';
+	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
 	import { m } from '$lib/paraglide/messages';
@@ -350,7 +352,20 @@
 		}
 	}
 
+	let filtersOpen = $state(false);
+	const activeFilterCount = $derived(
+		[action, actorUserID, workspaceID, resourceType, resultFilter, from, before].filter(Boolean)
+			.length
+	);
+	const workspaceOptions = $derived([
+		{ value: '', label: m.settings_audit_all_workspaces() },
+		...workspaceCtx.workspaces
+			.filter((workspace) => workspace.organization_id === selectedOrganizationID)
+			.map((workspace) => ({ value: workspace.id, label: workspace.name }))
+	]);
+
 	function applyFilters() {
+		filtersOpen = false;
 		items = [];
 		itemsReady = false;
 		nextCursor = '';
@@ -479,7 +494,6 @@
 </script>
 
 <div class="space-y-6" data-testid={scope.testID}>
-	<p class="text-sm text-muted-foreground">{scope.privacyNotice}</p>
 	{#if instanceWide}
 		<div class="max-w-md space-y-2">
 			<Label for="instance-audit-organization">{m.settings_audit_organization()}</Label>
@@ -500,88 +514,111 @@
 		</div>
 	{/if}
 
-	<Card.Root>
-		<Card.Header
-			><Card.Title class="flex items-center gap-2 text-base"
-				><ThemeIcon role="filter" class="size-4" />{m.settings_audit_filters()}</Card.Title
-			></Card.Header
-		>
-		<Card.Content class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-			<div class="space-y-2">
-				<Label for="audit-action">{m.settings_audit_action()}</Label><Input
-					id="audit-action"
-					bind:value={action}
-					placeholder="member.role_changed"
-				/>
-			</div>
-			<div class="space-y-2">
-				<Label for="audit-actor">{m.settings_audit_actor()}</Label><Input
-					id="audit-actor"
-					bind:value={actorUserID}
-					placeholder={m.settings_audit_actor_hint()}
-				/>
-			</div>
-			<div class="space-y-2">
-				<Label for="audit-workspace">{m.settings_audit_workspace()}</Label><Input
-					id="audit-workspace"
-					bind:value={workspaceID}
-					placeholder={m.settings_audit_workspace_hint()}
-				/>
-			</div>
-			<div class="space-y-2">
-				<Label for="audit-resource">{m.settings_audit_resource()}</Label><AppSelect
-					id="audit-resource"
-					bind:value={resourceType}
-					options={resourceOptions}
-				/>
-			</div>
-			<div class="space-y-2">
-				<Label for="audit-result-filter">{m.settings_audit_result()}</Label><AppSelect
-					id="audit-result-filter"
-					bind:value={resultFilter}
-					options={resultOptions}
-				/>
-			</div>
-			<div class="space-y-2">
-				<Label for="audit-from">{m.settings_audit_from()}</Label><Input
-					id="audit-from"
-					type="datetime-local"
-					bind:value={from}
-				/>
-			</div>
-			<div class="space-y-2">
-				<Label for="audit-before">{m.settings_audit_before()}</Label><Input
-					id="audit-before"
-					type="datetime-local"
-					bind:value={before}
-				/>
-			</div>
-		</Card.Content>
-		<Card.Footer class="flex flex-wrap gap-2"
-			><Button onclick={applyFilters}>{m.settings_audit_apply_filters()}</Button><Button
-				variant="outline"
-				onclick={resetFilters}>{m.settings_audit_clear_filters()}</Button
-			></Card.Footer
-		>
-	</Card.Root>
-
-	<div class="flex flex-wrap gap-2">
-		<Button
-			variant="outline"
-			size="sm"
-			disabled={(!instanceWide && !selectedOrganizationID) || Boolean(exporting)}
-			onclick={() => void exportAudit('json')}
-			data-testid="audit-export-json"
-			><ThemeIcon role="download" class="size-4" />{m.settings_audit_export_json()}</Button
-		>
-		<Button
-			variant="outline"
-			size="sm"
-			disabled={(!instanceWide && !selectedOrganizationID) || Boolean(exporting)}
-			onclick={() => void exportAudit('csv')}
-			data-testid="audit-export-csv"
-			><ThemeIcon role="download" class="size-4" />{m.settings_audit_export_csv()}</Button
-		>
+	<div class="flex flex-wrap items-center gap-2">
+		<Popover.Root bind:open={filtersOpen}>
+			<Popover.Trigger>
+				{#snippet child({ props })}
+					<Button {...props} variant="outline" size="sm">
+						<ThemeIcon role="filter" class="size-4" />
+						{m.settings_audit_filters()}
+						{#if activeFilterCount > 0}
+							<span class="rounded-full bg-muted px-1.5 text-xs">{activeFilterCount}</span>
+						{/if}
+					</Button>
+				{/snippet}
+			</Popover.Trigger>
+			<Popover.Content
+				align="start"
+				collisionPadding={8}
+				class="w-[min(36rem,calc(100vw-1rem))] space-y-4"
+			>
+				<div class="grid gap-3 sm:grid-cols-2">
+					<div class="space-y-2">
+						<Label for="audit-action">{m.settings_audit_action()}</Label><Input
+							id="audit-action"
+							bind:value={action}
+							placeholder={m.settings_audit_action_placeholder()}
+						/>
+					</div>
+					<div class="space-y-2">
+						<Label for="audit-actor">{m.settings_audit_actor()}</Label><Input
+							id="audit-actor"
+							bind:value={actorUserID}
+							placeholder={m.settings_audit_actor_hint()}
+						/>
+					</div>
+					{#if !instanceWide}
+						<div class="space-y-2">
+							<Label for="audit-workspace">{m.settings_audit_workspace()}</Label><AppSelect
+								id="audit-workspace"
+								bind:value={workspaceID}
+								options={workspaceOptions}
+							/>
+						</div>
+					{:else}
+						<div class="space-y-2">
+							<Label for="audit-workspace">{m.settings_audit_workspace()}</Label><Input
+								id="audit-workspace"
+								bind:value={workspaceID}
+								placeholder={m.settings_audit_workspace_hint()}
+							/>
+						</div>
+					{/if}
+					<div class="space-y-2">
+						<Label for="audit-resource">{m.settings_audit_resource()}</Label><AppSelect
+							id="audit-resource"
+							bind:value={resourceType}
+							options={resourceOptions}
+						/>
+					</div>
+					<div class="space-y-2">
+						<Label for="audit-result-filter">{m.settings_audit_result()}</Label><AppSelect
+							id="audit-result-filter"
+							bind:value={resultFilter}
+							options={resultOptions}
+						/>
+					</div>
+					<div class="space-y-2">
+						<Label for="audit-from">{m.settings_audit_from()}</Label><Input
+							id="audit-from"
+							type="datetime-local"
+							bind:value={from}
+						/>
+					</div>
+					<div class="space-y-2">
+						<Label for="audit-before">{m.settings_audit_before()}</Label><Input
+							id="audit-before"
+							type="datetime-local"
+							bind:value={before}
+						/>
+					</div>
+				</div>
+				<div class="flex flex-wrap justify-end gap-2">
+					<Button variant="ghost" size="sm" onclick={resetFilters}
+						>{m.settings_audit_clear_filters()}</Button
+					>
+					<Button size="sm" onclick={applyFilters}>{m.settings_audit_apply_filters()}</Button>
+				</div>
+			</Popover.Content>
+		</Popover.Root>
+		<div class="ms-auto flex flex-wrap gap-2">
+			<Button
+				variant="ghost"
+				size="sm"
+				disabled={(!instanceWide && !selectedOrganizationID) || Boolean(exporting)}
+				onclick={() => void exportAudit('json')}
+				data-testid="audit-export-json"
+				><ThemeIcon role="download" class="size-4" />{m.settings_audit_export_json()}</Button
+			>
+			<Button
+				variant="ghost"
+				size="sm"
+				disabled={(!instanceWide && !selectedOrganizationID) || Boolean(exporting)}
+				onclick={() => void exportAudit('csv')}
+				data-testid="audit-export-csv"
+				><ThemeIcon role="download" class="size-4" />{m.settings_audit_export_csv()}</Button
+			>
+		</div>
 	</div>
 
 	{#if error}
@@ -672,4 +709,5 @@
 					/>{/if}{m.settings_audit_load_older()}</Button
 			>{/if}
 	{/if}
+	<p class="text-xs text-muted-foreground">{scope.privacyNotice}</p>
 </div>

@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "Сохранить службу входа",
 	"settings_sso_choose_provider": "Выберите службу входа",
 	"settings_sso_domain_needs_provider": "Сначала добавьте службу входа выше, затем домен.",
-	"accounts_field_required": "Заполните это поле, чтобы подключиться."
+	"accounts_field_required": "Заполните это поле, чтобы подключиться.",
+	"settings_audit_all_workspaces": "Все рабочие пространства",
+	"settings_audit_action_placeholder": "Любое действие"
 }

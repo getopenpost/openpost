@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "Anmeldedienst speichern",
 	"settings_sso_choose_provider": "Anmeldedienst auswählen",
 	"settings_sso_domain_needs_provider": "Füge oben einen Anmeldedienst hinzu, bevor du eine Domain hinzufügst.",
-	"accounts_field_required": "Fülle dieses Feld aus, um zu verbinden."
+	"accounts_field_required": "Fülle dieses Feld aus, um zu verbinden.",
+	"settings_audit_all_workspaces": "Alle Workspaces",
+	"settings_audit_action_placeholder": "Beliebige Aktion"
 }

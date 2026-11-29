@@ -208,6 +208,7 @@ class EditorSession {
 				animationPresets: normalizeAnimationPresets(project.animationPresets)
 			};
 			this.cloudProject = cloudProject;
+			this.lastSavedAt = project.updatedAt > 0 ? project.updatedAt : null;
 			commandHistory.clearHistory();
 			sequenceStore.load(project.timeline ?? { tracks: [], items: [] }, project.metadata);
 			const savedView = readSequenceView(projectId, cloudWorkspaceId);

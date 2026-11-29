@@ -73,7 +73,9 @@
 
 <aside
 	id="video-editor-quick-trim-panel"
-	class="relative flex min-h-0 w-full min-w-0 flex-1 flex-col border-b border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] lg:col-start-1 lg:row-span-1 lg:row-start-1 lg:h-auto lg:border-e lg:border-b-0"
+	class="relative flex min-h-0 w-full min-w-0 flex-1 flex-col border-b border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] lg:col-start-1 lg:row-start-1 lg:h-auto lg:border-e lg:border-b-0 {layout.leftFullColumn
+		? 'lg:row-span-2'
+		: 'lg:row-span-1'}"
 	aria-labelledby="video-editor-quick-trim-title"
 	data-quick-trim-panel
 >
@@ -139,7 +141,7 @@
 							title={row.from === null ? undefined : m.video_editor_quick_trim_go_to()}
 							onclick={() => seek(row)}
 						>
-							{formatRangeTime(row.start)} – {formatRangeTime(row.end)}
+							<bdi dir="ltr">{formatRangeTime(row.start)} – {formatRangeTime(row.end)}</bdi>
 						</button>
 						<span class="shrink-0 text-[var(--video-editor-muted)] tabular-nums">
 							{m.video_editor_export_seconds({ value: (row.end - row.start).toFixed(1) })}

@@ -14,3 +14,4 @@
 - Video Editor: the Color page clip row shows one graded thumbnail per clip with its number and start time, and Shift or Cmd-click selects several clips so a look or pasted grade reaches all of them.
 - Video Editor: Looks preview the frame under the playhead, a look sets Primaries Temperature and Tint instead of adding a second hidden Temperature control, empty scopes say why, and color controls keep a readable width with sentence-case labels.
 - Video Editor: the timeline ruler shows frames when zoomed in past one label per second, text clips keep Frame among the visible sections, Appearance summarises the clip opacity instead of the animated value, caption files are named after the project, the cleanup button names what it removes, and Safe area sits above the caption styles.
+- Video Editor: Repeats finds a repeated sentence even when transcribed word timings overlap by a few hundredths of a second.

@@ -1,38 +1,62 @@
 ---
 title: Troubleshooting
-description: Fix common connection, media, scheduling, and delivery problems.
+description: Fix the problems people hit most, from accounts that will not connect to posts that did not publish.
 icon: CircleQuestionMark
 ---
 
-Start with the error shown on the affected post or account. Note the provider, destination, and exact error text. Those details tell you whether to fix a connection, change a file, or retry delivery.
+Start with the message OpenPost shows on the post, account, or file. It names the network and usually the fix. Each section below starts with what you see.
 
 ## An account will not connect
 
-1. Sign in to the provider directly and confirm you can access the profile, Page, or channel you want to connect.
-2. In OpenPost, reconnect the account and approve the requested permissions. Use the provider account that owns or manages the destination.
-3. For Bluesky, use an app password. For a custom Mastodon server, use its public HTTPS address.
+1. Sign in to the network directly and check you can reach the profile, Page, or channel you want.
+2. In **Accounts**, try again and approve every permission it asks for, using the profile that manages the destination.
+3. For Bluesky, use your handle and an app password. For Mastodon, Pixelfed, and other servers, enter the server's public address, such as `mastodon.social`.
 
-If you use Hosted, OpenPost manages the provider app. If you self-host, also check the [provider setup guide](/self-hosting/integrations): the callback URL must match your public origin exactly, and the app must have the required permissions or approval.
+If the network shows **Admin setup required**, a self-hosted administrator must add that network first. See [provider setup](/self-hosting/integrations). More detail is in [Connect accounts](/guides/accounts).
 
-See [Connect accounts](/guides/accounts) for connection types and reconnect behavior.
+## A post did not publish
 
-## A provider rejects media
+Open **Posts → Failed** and select the post. Each failed account shows the network's reason. Fix it, for example by reconnecting the account or changing the media, then choose **Retry account**. Accounts that already published are not posted again. See [Retry a failed destination](/guides/posts#retry-a-failed-destination).
 
-- Check the destination's file type, size, duration, and attachment limits in the composer.
-- Preview the media and confirm you attached the finished export, not an editor project.
-- If the error says the provider cannot fetch a URL, check that the media is reachable over public HTTPS. A URL that works only on your local network will fail for providers that download it themselves.
+If the post is still **Scheduled**, it has not failed. Check its time and the workspace **Timezone** in **Settings → General**.
 
-OpenPost may accept an upload that a particular provider cannot publish. Adjust the version for that destination or [prepare a new export](/guides/media-library), then retry the failed destination.
+## A post went out at the wrong time
 
-## A scheduled post did not publish
+Scheduled times follow the workspace timezone, not your device. Check **Settings → General → Timezone**. If **Schedule variation** is on in your posting schedule, posts shift by up to the amount you chose, on purpose.
 
-Open **Publications**, select the post, and inspect the account that failed. Fix the reported permission, connection, or media problem, then retry that destination. You do not need to republish destinations that already succeeded.
+## A network rejects my media
 
-If the post is still **Scheduled**, it has not failed. Check its date, time, and the timezone shown in the composer before retrying anything. See [Schedule and calendar](/guides/publishing#schedule-and-calendar).
+- Check the file type, size, length, and number of attachments the composer shows for that account. See [Media limits](/guides/media-limits).
+- Make sure you attached the finished export, not an unfinished editor project.
+- Some networks, such as Instagram and Threads, download the file from OpenPost themselves. On a self-hosted server, the file must be reachable at a public HTTPS address.
+
+Change that account's version or [export a new file](/video-editor), then retry only that account.
+
+## A file in Media shows an error
+
+**Video processing failed.** means OpenPost could not prepare the video. Editors can choose **Try again** on the tile. **Couldn't process this file. Remove it and upload again.** means the image could not be read; export it again from its app and re-upload.
+
+## I was asked to sign in again
+
+Sign-in sessions end after a while. When yours does, OpenPost opens **Sign in to keep working** on the same page. Your unsaved changes stay put and save once you sign in. If you signed in with the wrong account, choose **Use another account**.
+
+## An invitation link does not work
+
+- **"This invitation is for … but you're signed in as …"**: choose **Use another account** and sign in with the invited email.
+- **"This invitation expired or was withdrawn"**: ask the person who invited you for a new one.
+- **"This invitation … was already accepted"**: you are already in. Choose **Open workspace**.
+
+## Inbox or Analytics is empty for an account
+
+Turn on **Inbox activity**, **Direct messages**, or **Analytics** for that account in **Accounts → ⋯ → Account details**. A new connection takes a little while to collect its first results. If the option asks for a permission, choose **Reconnect account**.
+
+## I cannot change a setting
+
+Greyed-out settings mean you are not an admin of this workspace. Ask an admin. If **Plan and usage** is missing, you are on a self-hosted server, which has no billing.
 
 ## A self-hosted server is not ready
 
-From the directory containing your Compose file, check the service and recent logs:
+From the directory with your Compose file:
 
 ```sh
 docker compose ps
@@ -40,8 +64,8 @@ docker compose logs --tail=100 openpost
 curl -i http://localhost:8080/api/v1/ready
 ```
 
-If the container is stopped, read its error in the logs. If it runs but readiness fails, check free disk space and access to the configured database and media paths. Read [configuration](/self-hosting/configuration) and [backup and recovery](/self-hosting/maintenance) before changing storage or restoring data.
+If the container stopped, read the error in the logs. If it runs but is not ready, check free disk space and access to the database and media folders. See [configuration](/self-hosting/configuration) and [backup and recovery](/self-hosting/maintenance) before changing storage or restoring data.
 
 ## Get help
 
-If the problem remains, [report an issue](https://github.com/getopenpost/openpost/issues) with the affected provider, whether you use Hosted or self-hosting, the steps that failed, and the error text. Remove tokens, passwords, and private media URLs before sharing logs or screenshots.
+If you are still stuck, [open an issue](https://github.com/getopenpost/openpost/issues) with the network, whether you use Hosted or your own server, what you did, and the exact message. On a failed post, **Copy diagnostic report** gives you the details to paste. Remove passwords, tokens, and private links before you share logs or screenshots.

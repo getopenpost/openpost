@@ -20,6 +20,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/services/credentialguard"
@@ -695,7 +696,7 @@ func (s *Service) linkIdentity(
 		LastLoginAt: now,
 	}
 	if _, err := s.db.NewInsert().Model(identity).Exec(ctx); err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "unique") {
+		if database.IsUniqueViolation(err) {
 			return ErrIdentityCollision
 		}
 		return err
@@ -1012,7 +1013,7 @@ func (s *Service) insertJITUser(
 		user.IsAdmin = true
 	}
 	if _, err := tx.NewInsert().Model(user).Exec(ctx); err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "unique") {
+		if database.IsUniqueViolation(err) {
 			return ErrEmailConflict
 		}
 		return err

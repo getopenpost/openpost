@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 )
 
@@ -36,7 +37,7 @@ func (s *Service) ProcessBackchannelLogout(ctx context.Context, providerID, rawL
 		CreatedAt:  s.now(),
 	}
 	if _, err := s.db.NewInsert().Model(event).Exec(ctx); err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "unique") {
+		if database.IsUniqueViolation(err) {
 			// Provider retries are idempotent. The original verified request
 			// already revoked the matching OpenPost sessions.
 			return 0, nil

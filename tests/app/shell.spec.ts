@@ -242,13 +242,13 @@ test.describe("load recovery", () => {
     await expect(refreshError).toContainText(
       "You joined the workspace, but OpenPost could not refresh your workspace list.",
     );
-    await expect(page.getByRole("link", { name: "Open Workspace" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Open workspace" })).toHaveCount(0);
 
     allowWorkspaceRefresh = true;
     await refreshError.getByRole("button", { name: "Try again" }).click();
 
     await expect(refreshError).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Open Workspace" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open workspace" })).toBeVisible();
     expect(acceptanceRequests).toBe(1);
   });
 });

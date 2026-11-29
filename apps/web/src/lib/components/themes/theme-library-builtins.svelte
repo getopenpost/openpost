@@ -53,7 +53,7 @@
 		);
 	}
 
-	function moveFocus(event: KeyboardEvent, index: number) {
+	function moveFocus(event: KeyboardEvent & { currentTarget: HTMLElement }, index: number) {
 		const rtl = document.documentElement.dir === 'rtl';
 		const step =
 			event.key === 'ArrowDown' || event.key === (rtl ? 'ArrowLeft' : 'ArrowRight')
@@ -66,7 +66,7 @@
 		const next = orderedItems[(index + step + orderedItems.length) % orderedItems.length];
 		if (!next) return;
 		onChoose(next.reference);
-		const group = (event.currentTarget as HTMLElement).parentElement;
+		const group = event.currentTarget.parentElement;
 		group?.querySelector<HTMLElement>(`[data-theme-library-card="${next.manifest.id}"]`)?.focus();
 	}
 </script>

@@ -165,18 +165,24 @@
 			: m.settings_sso_domain_invalid()
 	);
 
-	function discardPolicy() {
-		const saved = JSON.parse(savedPolicySnapshot) as {
-			policyMode: typeof policyMode;
-			acceptedProviderIDs: string[];
-			assuranceHours: number;
-			passwordLoginAllowed: boolean;
-			apiTokenMode: OrganizationAPITokenMode;
-			maxTokenDays: number;
-			requireTokenReauth: boolean;
+	function currentPolicyValues() {
+		return {
+			policyMode,
+			acceptedProviderIDs: [...acceptedProviderIDs],
+			assuranceHours,
+			passwordLoginAllowed,
+			apiTokenMode,
+			maxTokenDays,
+			requireTokenReauth
 		};
+	}
+	let savedPolicyValues = $state.raw<ReturnType<typeof currentPolicyValues> | null>(null);
+
+	function discardPolicy() {
+		const saved = savedPolicyValues;
+		if (!saved) return;
 		policyMode = saved.policyMode;
-		acceptedProviderIDs = saved.acceptedProviderIDs;
+		acceptedProviderIDs = [...saved.acceptedProviderIDs];
 		assuranceHours = saved.assuranceHours;
 		passwordLoginAllowed = saved.passwordLoginAllowed;
 		apiTokenMode = saved.apiTokenMode;
@@ -224,6 +230,7 @@
 		maxTokenDays = Math.max(1, Math.round(policyResult.max_token_lifetime_seconds / 86400));
 		requireTokenReauth = policyResult.require_token_reauth;
 		savedPolicySnapshot = policySnapshot;
+		savedPolicyValues = currentPolicyValues();
 		if (!domainProviderID && providerResult[0]) domainProviderID = providerResult[0].id;
 		loadedKey = targetOrganizationID;
 	}
@@ -526,7 +533,10 @@
 			if (saveError) throw new Error(m.settings_sso_policy_save_failed(), { cause: saveError });
 			if (mutationIsCurrent(sequence, targetOrganizationID)) {
 				notice = m.settings_sso_policy_saved();
-				if (policySnapshot === submittedSnapshot) savedPolicySnapshot = submittedSnapshot;
+				if (policySnapshot === submittedSnapshot) {
+					savedPolicySnapshot = submittedSnapshot;
+					savedPolicyValues = currentPolicyValues();
+				}
 			}
 			if (!actorID || get(auth).user?.id !== actorID) return;
 			const auditOptions = organizationIdentityAuditQueryOptions(

@@ -11,8 +11,6 @@
 		isUnsynced: boolean;
 		uploadsPending: boolean;
 		multiAccount: boolean;
-		segmentStrategy?: string;
-		postCount: number;
 		restorableImages?: Array<{ id: string; number: number }>;
 		restorablePending?: boolean;
 		onPreview: () => void;
@@ -31,8 +29,6 @@
 		isUnsynced,
 		uploadsPending,
 		multiAccount,
-		segmentStrategy,
-		postCount,
 		restorableImages = [],
 		restorablePending = false,
 		onPreview,
@@ -51,8 +47,8 @@
 	<Button
 		type="button"
 		variant="ghost"
-		size="icon"
-		class="size-11 p-0 aria-pressed:bg-action-quiet-hover md:size-9"
+		size="sm"
+		class="h-11 min-w-11 gap-1.5 px-2.5 aria-pressed:bg-action-quiet-hover md:h-9 md:min-w-9"
 		aria-label={m.compose_shared_content()}
 		aria-pressed={contentSynced}
 		aria-describedby={syncDescriptionId}
@@ -63,6 +59,7 @@
 		onclick={onToggleSync}
 	>
 		<ThemeIcon role={contentSynced ? 'link' : 'unlink'} class="size-4" />
+		<span class="hidden md:inline" aria-hidden="true">{m.compose_shared_content()}</span>
 	</Button>
 	<span id={syncDescriptionId} class="sr-only">
 		{contentSynced ? m.compose_unsync() : m.compose_sync_back()}
@@ -94,10 +91,6 @@
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-56" align="end">
-			{#if segmentStrategy === 'join' && postCount > 1}<DropdownMenu.Label
-					class="font-normal text-muted-foreground"
-					>{m.compose_segments_joined({ count: postCount })}</DropdownMenu.Label
-				><DropdownMenu.Separator />{/if}
 			<DropdownMenu.Item onclick={onSettings}>{m.compose_platform_settings()}</DropdownMenu.Item>
 			<DropdownMenu.Separator />
 			{#if hasContentOverride}

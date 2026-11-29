@@ -5,6 +5,7 @@ import type { components } from '$lib/api/types';
 import { queryClient } from '$lib/query/client';
 import { registerQueryAuthorizationBoundary } from '$lib/query/authorization-boundary';
 import { createComposerPublicationClient } from './publication-client';
+import { toUserMessage } from '$lib/errors';
 import { ComposerClientError } from './session';
 
 type Publication = components['schemas']['PublicationResponse'];
@@ -105,6 +106,39 @@ describe('composer publication query cache', () => {
 			)
 		).toBeUndefined();
 		expect(queryClient.getQueryData(newActorKey)).toBeDefined();
+	});
+
+	it('turns a raw API failure into a translated reason instead of the server text', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		mocks.post.mockResolvedValue({
+			error: { title: 'Not Found', status: 404, detail: 'publication not found' },
+			response: new Response(null, { status: 404 })
+		});
+
+		const failure = await createComposerPublicationClient('workspace-1')
+			.schedule('publication-1', 3)
+			.catch((cause: unknown) => cause);
+
+		expect(failure).toBeInstanceOf(ComposerClientError);
+		expect(toUserMessage(failure, 'The post could not be scheduled.')).toBe(
+			'The post could not be scheduled. The file or item no longer exists.'
+		);
+	});
+
+	it('keeps the server explanation for a validation failure', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		mocks.post.mockResolvedValue({
+			error: { title: 'Unprocessable Entity', status: 422, detail: 'Add a video for YouTube.' },
+			response: new Response(null, { status: 422 })
+		});
+
+		const failure = await createComposerPublicationClient('workspace-1')
+			.schedule('publication-1', 3)
+			.catch((cause: unknown) => cause);
+
+		expect(toUserMessage(failure, 'The post could not be scheduled.')).toBe(
+			'The post could not be scheduled. Add a video for YouTube.'
+		);
 	});
 
 	it('rejects a created publication returned for another Workspace', async () => {

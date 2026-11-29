@@ -44,6 +44,8 @@
 		randomDelayOptions?: number[];
 		defaultRandomDelayMinutes?: number;
 		onSuggest: () => void | Promise<void>;
+		/** Label of the confirm button; defaults to "Schedule". */
+		submitLabel?: string;
 		onSchedule: () => void | Promise<void>;
 		onClear?: () => void;
 	}
@@ -65,6 +67,7 @@
 		randomDelayOptions = [],
 		defaultRandomDelayMinutes = 0,
 		onSuggest,
+		submitLabel,
 		onSchedule,
 		onClear
 	}: Props = $props();
@@ -513,7 +516,7 @@
 						icon="loading"
 						class="me-2 size-4 animate-spin motion-reduce:animate-none"
 					/>{/if}
-				{m.compose_schedule()}
+				{submitLabel ?? m.compose_schedule()}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

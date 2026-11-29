@@ -2285,7 +2285,8 @@ export interface paths {
         };
         /**
          * Get maintainer diagnostics reporting settings
-         * @description Whether this instance sends privacy-limited diagnostic reports to OpenPost. No receiver URL, token, or installation identifier is exposed.
+         * @deprecated
+         * @description Deprecated: read GET /diagnostics/public-config, which returns the same switch without authentication. Whether this instance sends privacy-limited diagnostic reports to OpenPost. No receiver URL, token, or installation identifier is exposed.
          */
         get: operations["get-diagnostics-config"];
         put?: never;
@@ -4886,7 +4887,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send a ready build to the composer */
+        /**
+         * Send a ready build to the composer
+         * @deprecated
+         * @description Deprecated: choose an alternative with POST /publication-builds/{id}/options/{option_id}/commit instead.
+         */
         post: operations["commit-publication-build"];
         delete?: never;
         options?: never;

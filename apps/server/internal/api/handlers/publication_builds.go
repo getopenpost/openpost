@@ -201,6 +201,8 @@ func (h *PublicationBuildHandler) RegisterRoutes(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "commit-publication-build", Method: http.MethodPost, Path: publicationBuildsPath + "/{id}/commit",
 		Summary: "Send a ready build to the composer", Tags: []string{publicationBuildsTag}, Errors: []int{403, 404, 409, 503},
+		Description: "Deprecated: choose an alternative with POST /publication-builds/{id}/options/{option_id}/commit instead.",
+		Deprecated:  true,
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, h.commit)
 	huma.Register(api, huma.Operation{

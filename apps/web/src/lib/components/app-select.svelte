@@ -5,11 +5,14 @@
 		disabled?: boolean;
 		/** Options sharing a group render under one heading, in order. */
 		group?: string;
+		/** One short sentence shown in a tooltip while the option is hovered or highlighted. */
+		hint?: string;
 	}
 </script>
 
 <script lang="ts">
 	import * as Select from '$lib/components/ui/select';
+	import { Tip } from '$lib/components/ui/tooltip';
 
 	interface Props {
 		value?: string;
@@ -55,11 +58,24 @@
 </script>
 
 {#snippet item(option: AppSelectOption)}
-	<Select.Item
-		value={option.value}
-		disabled={option.disabled}
-		aria-disabled={option.disabled || undefined}>{option.label}</Select.Item
-	>
+	{#if option.hint}
+		<Tip label={option.hint} side="right">
+			{#snippet trigger(props)}
+				<Select.Item
+					{...props}
+					value={option.value}
+					disabled={option.disabled}
+					aria-disabled={option.disabled || undefined}>{option.label}</Select.Item
+				>
+			{/snippet}
+		</Tip>
+	{:else}
+		<Select.Item
+			value={option.value}
+			disabled={option.disabled}
+			aria-disabled={option.disabled || undefined}>{option.label}</Select.Item
+		>
+	{/if}
 {/snippet}
 
 <Select.Root

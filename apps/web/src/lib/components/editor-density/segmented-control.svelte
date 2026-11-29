@@ -19,7 +19,9 @@
 	 * EditorTabs. A radio group: arrows move and select, Home/End jump.
 	 * The selected segment is raised, never filled with the accent colour.
 	 */
+	import type { Attachment } from 'svelte/attachments';
 	import { cn } from '$lib/utils';
+	import { Tip } from '$lib/components/ui/tooltip';
 
 	let {
 		label,
@@ -41,6 +43,19 @@
 		class?: string;
 		onchange: (value: T) => void;
 	} = $props();
+
+	/** Text segments that are cut off show their full label in the tooltip. */
+	let truncated = $state<Record<string, boolean>>({});
+	const measure =
+		(key: string): Attachment<HTMLElement> =>
+		(node) => {
+			const text = node.querySelector('span') ?? node;
+			const update = () => (truncated[key] = text.scrollWidth > text.clientWidth + 1);
+			update();
+			const observer = new ResizeObserver(update);
+			observer.observe(node);
+			return () => observer.disconnect();
+		};
 
 	let group = $state<HTMLDivElement | null>(null);
 
@@ -88,25 +103,34 @@
 >
 	{#each options as option, index (option.value)}
 		{@const checked = option.value === value}
-		<button
-			type="button"
-			role="radio"
-			aria-checked={checked}
-			aria-label={option.icon ? option.label : undefined}
-			title={option.title ?? option.label}
-			tabindex={checked || (value === null && index === 0) ? 0 : -1}
-			disabled={disabled || option.disabled}
-			data-segment-value={option.value}
-			class={cn(
-				'inline-flex min-w-0 items-center justify-center gap-1 rounded-[calc(var(--editor-radius,5px)-1px)] px-1.5 text-[11px] whitespace-nowrap text-[var(--video-editor-muted)] transition-colors hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-45',
-				fill && 'flex-1',
-				checked &&
-					'bg-[var(--video-editor-panel)] font-medium text-[var(--video-editor-text)] shadow-[0_0_0_1px_var(--video-editor-border)]'
-			)}
-			onclick={() => choose(option)}
+		<Tip
+			label={option.label}
+			hint={option.title && option.title !== option.label ? option.title : ''}
+			disabled={!option.icon && !option.title && !truncated[option.value]}
 		>
-			{#if option.icon}{@render option.icon()}{:else}<span class="truncate">{option.label}</span
-				>{/if}
-		</button>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					role="radio"
+					aria-checked={checked}
+					aria-label={option.icon ? option.label : undefined}
+					tabindex={checked || (value === null && index === 0) ? 0 : -1}
+					disabled={disabled || option.disabled}
+					data-segment-value={option.value}
+					class={cn(
+						'inline-flex min-w-0 items-center justify-center gap-1 rounded-[calc(var(--editor-radius,5px)-1px)] px-1.5 text-[11px] whitespace-nowrap text-[var(--video-editor-muted)] transition-colors hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-45',
+						fill && 'flex-1',
+						checked &&
+							'bg-[var(--video-editor-panel)] font-medium text-[var(--video-editor-text)] shadow-[0_0_0_1px_var(--video-editor-border)]'
+					)}
+					onclick={() => choose(option)}
+					{@attach measure(option.value)}
+				>
+					{#if option.icon}{@render option.icon()}{:else}<span class="truncate">{option.label}</span
+						>{/if}
+				</button>
+			{/snippet}
+		</Tip>
 	{/each}
 </div>

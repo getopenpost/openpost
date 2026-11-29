@@ -111,7 +111,7 @@
 		<button
 			type="button"
 			class="flex h-[var(--editor-22,22px)] min-w-0 flex-1 items-center justify-center gap-1.5 rounded border border-[var(--video-editor-border)] px-2 text-xs focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-40 {active
-				? 'bg-[var(--video-editor-primary)] text-[var(--video-editor-primary-text)]'
+				? 'border-transparent bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]'
 				: 'hover:bg-[var(--video-editor-control-hover)]'}"
 			{disabled}
 			aria-pressed={active}

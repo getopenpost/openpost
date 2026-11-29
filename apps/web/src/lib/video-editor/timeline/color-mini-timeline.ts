@@ -1,7 +1,29 @@
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import { paintOrder } from '$lib/video-editor/media/render-plan';
+import type { TimelineItem, TimelineTrack } from '$lib/video-editor/project/types';
 
 export function isColorTimelineItem(item: TimelineItem): boolean {
 	return item.type !== 'audio' && item.type !== 'subtitle' && item.type !== 'controller';
+}
+
+const PICTURE_TYPES = new Set(['video', 'image', 'composition']);
+
+/**
+ * The clip the Color page grades when nothing is selected: the topmost visible
+ * picture (video, image or nested sequence) under the playhead, else any
+ * gradeable item there.
+ */
+export function colorClipAtFrame(
+	items: readonly TimelineItem[],
+	tracks: readonly TimelineTrack[],
+	frame: number
+): TimelineItem | undefined {
+	const candidates = paintOrder([...items], [...tracks])
+		.filter(
+			(item) =>
+				isColorTimelineItem(item) && item.from <= frame && frame < item.from + item.durationInFrames
+		)
+		.toReversed();
+	return candidates.find((item) => PICTURE_TYPES.has(item.type)) ?? candidates[0];
 }
 
 /** Resolve a clip's source-native start to the shared one-frame-per-second filmstrip index. */

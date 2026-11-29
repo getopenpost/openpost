@@ -57,12 +57,12 @@
 			<button
 				type="button"
 				class="flex items-center justify-center gap-1 [@media(pointer:coarse)]:min-h-11 {compact
-					? 'min-h-[22px] px-1.5 text-[10px]'
+					? 'min-h-[22px] px-1.5 text-xs'
 					: 'min-h-9 px-2 text-xs'}"
 				class:border-s={index > 0}
 				class:border-[var(--video-editor-border,var(--border))]={index > 0}
-				class:bg-[var(--video-editor-primary,var(--secondary))]={mode === option.id}
-				class:text-[var(--video-editor-primary-text,var(--secondary-foreground))]={mode ===
+				class:bg-[var(--video-editor-selection,var(--secondary))]={mode === option.id}
+				class:text-[var(--video-editor-selection-text,var(--secondary-foreground))]={mode ===
 					option.id}
 				class:hover:bg-[var(--video-editor-control,var(--muted))]={mode !== option.id}
 				disabled={option.id !== 'after' && disabled}
@@ -81,7 +81,7 @@
 		{/each}
 	</div>
 	{#if showSplit && mode === 'split'}
-		<label class="mt-1 grid grid-cols-[auto_1fr_auto] items-center gap-2 text-[10px]">
+		<label class="mt-1 grid grid-cols-[auto_1fr_auto] items-center gap-2 text-xs">
 			<span>{beforeLabel}</span>
 			<Slider
 				min={0.05}

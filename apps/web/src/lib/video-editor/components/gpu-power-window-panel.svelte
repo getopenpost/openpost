@@ -158,11 +158,6 @@
 	}
 </script>
 
-<div
-	class="pt-1 pb-1 text-[10px] font-medium tracking-wide text-[var(--video-editor-muted)] uppercase"
->
-	{m.video_editor_power_window()}
-</div>
 <div class="pb-1" class:opacity-50={disabled}>
 	<svg
 		class="aspect-video w-full max-w-sm touch-none rounded border border-[var(--video-editor-border)] bg-black"
@@ -254,9 +249,7 @@
 	{/if}
 {/each}
 
-<div
-	class="pt-2 pb-1 text-[10px] font-medium tracking-wide text-[var(--video-editor-muted)] uppercase"
->
+<div class="pt-2 pb-1 text-xs font-medium text-[var(--video-editor-muted)]">
 	{m.video_editor_power_window_matte()}
 </div>
 <div class="flex gap-1 pb-1">
@@ -267,7 +260,7 @@
 		<button
 			type="button"
 			class="flex h-[var(--editor-22,22px)] min-w-0 flex-1 items-center justify-center gap-1.5 rounded border border-[var(--video-editor-border)] px-2 text-xs focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-40 {active
-				? 'bg-[var(--video-editor-primary)] text-[var(--video-editor-primary-text)]'
+				? 'border-transparent bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]'
 				: 'hover:bg-[var(--video-editor-control-hover)]'}"
 			aria-pressed={active}
 			{disabled}
@@ -278,9 +271,7 @@
 	{/each}
 </div>
 
-<div
-	class="pt-2 pb-1 text-[10px] font-medium tracking-wide text-[var(--video-editor-muted)] uppercase"
->
+<div class="pt-2 pb-1 text-xs font-medium text-[var(--video-editor-muted)]">
 	{m.video_editor_power_window_correction()}
 </div>
 {#each CORRECTION_KEYS as name (name)}

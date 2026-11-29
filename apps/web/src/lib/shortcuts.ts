@@ -7,8 +7,12 @@ import { formatShortcutBinding, isApplePlatform } from '@openpost/editor-shared/
 
 export { isApplePlatform };
 
+/**
+ * The result is wrapped in Unicode left-to-right isolates so `⌘K` never
+ * reorders to `K⌘` inside right-to-left text such as Arabic tooltips.
+ */
 export function formatShortcut(binding: string, platform?: string): string {
-	return binding ? formatShortcutBinding(binding, platform) : '';
+	return binding ? `\u2066${formatShortcutBinding(binding, platform)}\u2069` : '';
 }
 
 /** Binding for a structured shortcut such as an Image Editor command descriptor. */

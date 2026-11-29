@@ -852,7 +852,7 @@ func main() {
 			}
 			break
 		}
-		worker = queue.NewWorker(db, newWorkerID(), 1*time.Second, publishSvc, tokenManager, storage)
+		worker = queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, publishSvc, tokenManager, storage)
 		worker.SetWorkflowService(workflowService)
 		worker.SetFeedbackService(feedbackService)
 		worker.SetAnalyticsService(analyticsService)
@@ -865,14 +865,14 @@ func main() {
 		// Each lane claims its registered job kinds one at a time, so scheduled
 		// posts and inbox replies never wait behind builds, probes or sweeps.
 		worker.SetLane(jobregistry.LaneGeneral)
-		publishWorker := queue.NewWorker(db, newWorkerID(), time.Second, publishSvc, tokenManager, storage)
+		publishWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, publishSvc, tokenManager, storage)
 		publishWorker.SetLane(jobregistry.LanePublish)
 		publishWorker.SetTelemetry(telemetryRecorder)
 		publishWorker.SetDiagnosticsReporter(diagnosticsReporter)
-		collectionWorker := queue.NewWorker(db, newWorkerID(), time.Second, nil, tokenManager, storage)
+		collectionWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, nil, tokenManager, storage)
 		collectionWorker.SetLane(jobregistry.LaneInboxCollection)
 		collectionWorker.SetMessagingService(messagingService)
-		sendWorker := queue.NewWorker(db, newWorkerID(), time.Second, nil, tokenManager, storage)
+		sendWorker := queue.NewWorker(db, newWorkerID(), queue.IdleSafetyPoll, nil, tokenManager, storage)
 		sendWorker.SetLane(jobregistry.LaneInboxSend)
 		sendWorker.SetMessagingService(messagingService)
 		sendWorker.SetEngagementService(engagementService)
@@ -952,6 +952,7 @@ func main() {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to configure E2E delivery projection: %v", err)
 	}
 	defer closeDatabase()
+	defer startNotificationListener(cfg.DatabaseURL, string(command.role), db)()
 
 	e.GET("/openapi.json", func(c echo.Context) error {
 		spec := api.OpenAPI()

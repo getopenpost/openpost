@@ -8,12 +8,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/pgnotify"
 	"github.com/uptrace/bun"
 )
 
 const RetainedChanges int64 = 10000
+
+// safetyRecheck bounds how long a waiter trusts notifications alone. The
+// listener wakes every waiter after a reconnect, so this only covers a process
+// without a listener.
+const safetyRecheck = 15 * time.Second
 
 var ErrInvalidCursor = errors.New("invalid inbox cursor")
 
@@ -38,6 +46,7 @@ type cursor struct {
 // Append must run in the same transaction as the visible state change. Updating
 // the head serializes writers until commit, including PostgreSQL writers. A
 // sequence or timestamp alone would let a reader skip a late-committing change.
+// It notifies waiters of the Workspace, which PostgreSQL delivers at commit.
 func Append(ctx context.Context, tx bun.IDB, workspaceID string, changes ...Change) error {
 	if len(changes) == 0 {
 		return nil
@@ -58,8 +67,10 @@ func Append(ctx context.Context, tx bun.IDB, workspaceID string, changes ...Chan
 			return err
 		}
 	}
-	_, err := tx.NewRaw(`DELETE FROM inbox_changes WHERE workspace_id = ? AND revision <= ?`, workspaceID, revision-RetainedChanges).Exec(ctx)
-	return err
+	if _, err := tx.NewRaw(`DELETE FROM inbox_changes WHERE workspace_id = ? AND revision <= ?`, workspaceID, revision-RetainedChanges).Exec(ctx); err != nil {
+		return err
+	}
+	return pgnotify.Notify(ctx, tx, pgnotify.ChannelInbox, workspaceID+":"+strconv.FormatInt(revision, 10))
 }
 
 func encode(workspaceID string, revision int64) string {
@@ -108,18 +119,16 @@ func Read(ctx context.Context, db bun.IDB, workspaceID, token string) (Page, err
 }
 
 // Wait bounds one foreground request and releases its database connection
-// between reads. Authorization is deliberately supplied by the owning service.
-func Wait(ctx context.Context, db bun.IDB, workspaceID, token string, duration time.Duration, authorize func(context.Context) error) (Page, error) {
-	if duration < 0 {
-		duration = 0
-	}
-	if duration > 25*time.Second {
-		duration = 25 * time.Second
-	}
-	deadline := time.NewTimer(duration)
-	defer deadline.Stop()
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
+// between reads. It re-reads when the Workspace's head notification arrives,
+// when the listener reconnects, and at least every safetyRecheck.
+// Authorization is deliberately supplied by the owning service.
+func Wait(ctx context.Context, db *bun.DB, workspaceID, token string, duration time.Duration, authorize func(context.Context) error) (Page, error) {
+	duration = min(max(duration, 0), 25*time.Second)
+	deadline := time.Now().Add(duration)
+	prefix := workspaceID + ":"
+	// Subscribe before the first read so a commit between read and wait wakes us.
+	sub := pgnotify.Of(db).Subscribe(pgnotify.ChannelInbox, func(payload string) bool { return strings.HasPrefix(payload, prefix) })
+	defer sub.Close()
 	for {
 		if err := authorize(ctx); err != nil {
 			return Page{}, err
@@ -128,15 +137,12 @@ func Wait(ctx context.Context, db bun.IDB, workspaceID, token string, duration t
 		if err != nil {
 			return Page{}, err
 		}
-		if page.Reset || len(page.Changes) > 0 || duration == 0 {
+		remaining := time.Until(deadline)
+		if page.Reset || len(page.Changes) > 0 || remaining <= 0 {
 			return page, authorize(ctx)
 		}
-		select {
-		case <-ctx.Done():
-			return Page{}, ctx.Err()
-		case <-deadline.C:
-			return page, authorize(ctx)
-		case <-ticker.C:
+		if err := pgnotify.Wait(ctx, sub, min(remaining, safetyRecheck)); err != nil {
+			return Page{}, err
 		}
 	}
 }

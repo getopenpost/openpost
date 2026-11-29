@@ -59,8 +59,8 @@
 			(media.processing_status === 'processing' || media.analysis_status === 'pending')
 	);
 	const failed = $derived(
-		isVideo(media.mime_type) &&
-			(media.processing_status === 'failed' || media.analysis_status === 'failed')
+		media.processing_status === 'failed' ||
+			(isVideo(media.mime_type) && media.analysis_status === 'failed')
 	);
 
 	function activate(event: MouseEvent): void {
@@ -182,9 +182,11 @@
 							class="absolute inset-x-2 bottom-2 z-[2] rounded-lg bg-destructive/90 px-2 py-2 text-xs text-destructive-foreground shadow-sm"
 						>
 							<p class="line-clamp-2">
-								{media.analysis_error || m.media_video_processing_failed()}
+								{isVideo(media.mime_type)
+									? media.analysis_error || m.media_video_processing_failed()
+									: m.media_processing_failed()}
 							</p>
-							{#if canEdit}
+							{#if canEdit && isVideo(media.mime_type)}
 								<Button
 									type="button"
 									variant="secondary"

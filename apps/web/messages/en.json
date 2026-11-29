@@ -1088,6 +1088,7 @@
 	"media_video_format": "Video format",
 	"media_video_processing": "Processing · {percent}%",
 	"media_video_processing_failed": "Video processing failed.",
+	"media_processing_failed": "Couldn't process this file. Remove it and upload again.",
 	"media_video_retry_started": "Video processing restarted.",
 	"media_video_retry_failed": "Could not restart video processing.",
 	"media_all_sources": "All sources",

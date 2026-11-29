@@ -750,3 +750,40 @@ func TestMediaUploadSessionReusesOnlyImagesWithDimensions(t *testing.T) {
 		})
 	}
 }
+
+func TestDeduplicatedUploadSessionLeavesOnlyTheExistingMediaInTheLibrary(t *testing.T) {
+	t.Parallel()
+	var encoded bytes.Buffer
+	require.NoError(t, png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 23, 17))))
+	content := encoded.Bytes()
+	hash := sha256.Sum256(content)
+	storage := newFakeDirectUploadStorage()
+	storage.objects["existing.png"] = content
+	srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
+	_, err := srv.db.NewInsert().Model(&models.MediaAttachment{
+		ID: "existing", WorkspaceID: "ws-1", FilePath: "existing.png", FileHash: hex.EncodeToString(hash[:]),
+		Size: int64(len(content)), AssetKind: "library", MimeType: "image/png", ProcessingStatus: mediaReadyStatus,
+		Width: 23, Height: 17, CreatedAt: time.Now().UTC(),
+	}).Exec(t.Context())
+	require.NoError(t, err)
+
+	// Without a client hash the server reserves a new row and only dedupes on complete.
+	mediaID := srv.createUploadSession(t, "again.png", "image/png", int64(len(content)))
+	storage.objects[mediaID+".png"] = content
+	response := srv.postJSON(t, "/api/v1/media/upload-session/"+mediaID+"/complete", map[string]any{"workspace_id": "ws-1"})
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	var completed MediaUploadResult
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &completed))
+	require.True(t, completed.Deduped)
+	require.Equal(t, "existing", completed.ID)
+
+	query, err := srv.handler.buildListMediaQuery(&ListMediaInput{WorkspaceID: "ws-1"})
+	require.NoError(t, err)
+	var listed []models.MediaAttachment
+	require.NoError(t, query.Scan(t.Context(), &listed))
+	ids := make([]string, 0, len(listed))
+	for _, item := range listed {
+		ids = append(ids, item.ID)
+	}
+	require.Equal(t, []string{"existing"}, ids, "the retired reservation must not show as a broken library tile")
+}

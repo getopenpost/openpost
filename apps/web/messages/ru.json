@@ -9811,5 +9811,9 @@
 	"editor_agent_no_edit_access": "Чтобы пользоваться ассистентом, нужен доступ на редактирование этого проекта.",
 	"editor_agent_billing_unavailable": "Сейчас не удаётся проверить ваш тариф. Попробуйте чуть позже.",
 	"editor_agent_status_failed": "Не удалось связаться с ассистентом. Проверьте подключение и попробуйте ещё раз.",
-	"editor_agent_view_plans": "Посмотреть тарифы"
+	"editor_agent_view_plans": "Посмотреть тарифы",
+	"image_editor_color_adjust": "Настройка",
+	"image_editor_color_wheels": "Круги",
+	"image_editor_midtones": "Средние тона",
+	"image_editor_overall": "Общий"
 }

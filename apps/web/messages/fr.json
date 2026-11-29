@@ -9811,5 +9811,9 @@
 	"editor_agent_no_edit_access": "Vous devez pouvoir modifier ce projet pour utiliser l’assistant.",
 	"editor_agent_billing_unavailable": "Impossible de vérifier votre forfait pour le moment. Réessayez dans un instant.",
 	"editor_agent_status_failed": "Impossible de joindre l’assistant. Vérifiez votre connexion et réessayez.",
-	"editor_agent_view_plans": "Voir les forfaits"
+	"editor_agent_view_plans": "Voir les forfaits",
+	"image_editor_color_adjust": "Réglages",
+	"image_editor_color_wheels": "Roues",
+	"image_editor_midtones": "Tons moyens",
+	"image_editor_overall": "Global"
 }

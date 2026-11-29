@@ -28,20 +28,20 @@
 </script>
 
 <ContextMenu.Content class="video-editor-theme w-60">
-	<ContextMenu.Item disabled={selectedCount === 0} onclick={oncopy}>
-		{m.video_editor_keyframe_sheet_copy()}
-		<ContextMenu.Shortcut
-			>{formatShortcutBinding(keyboardShortcuts.bindings.COPY)}</ContextMenu.Shortcut
-		>
-	</ContextMenu.Item>
 	<ContextMenu.Item disabled={selectedCount === 0} onclick={oncut}>
-		{m.video_editor_keyframe_sheet_cut()}
+		{m.video_editor_shortcuts_command_cut()}
 		<ContextMenu.Shortcut
 			>{formatShortcutBinding(keyboardShortcuts.bindings.CUT)}</ContextMenu.Shortcut
 		>
 	</ContextMenu.Item>
+	<ContextMenu.Item disabled={selectedCount === 0} onclick={oncopy}>
+		{m.common_copy()}
+		<ContextMenu.Shortcut
+			>{formatShortcutBinding(keyboardShortcuts.bindings.COPY)}</ContextMenu.Shortcut
+		>
+	</ContextMenu.Item>
 	<ContextMenu.Item disabled={!clipboardAvailable} onclick={onpaste}>
-		{m.video_editor_keyframe_sheet_paste()}
+		{m.video_editor_shortcuts_command_paste()}
 		<ContextMenu.Shortcut
 			>{formatShortcutBinding(keyboardShortcuts.bindings.PASTE)}</ContextMenu.Shortcut
 		>

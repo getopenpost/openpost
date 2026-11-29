@@ -7,6 +7,7 @@
 		| 'grid'
 		| 'gallery'
 		| 'sections'
+		| 'dashboard'
 		| 'public-profile'
 		| 'settings'
 		| 'composer'
@@ -72,6 +73,20 @@
 						<Skeleton class="mt-auto h-3 w-1/2" />
 					</div>
 				{/each}
+			</div>
+		{:else if layout === 'dashboard'}
+			<!-- Mirrors Analytics: one summary line, three metric tiles, then the chart. -->
+			<div class="flex flex-col gap-6">
+				<Skeleton class="h-4 w-80 max-w-full" />
+				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+					{#each ['first', 'second', 'third'] as tile (tile)}
+						<Skeleton class="h-36 rounded-xl last:col-span-2 sm:last:col-span-1" />
+					{/each}
+				</div>
+				<div class="flex flex-col gap-4 rounded-xl border p-4 sm:p-5">
+					<Skeleton class="h-5 w-32" />
+					<Skeleton class="h-[17.5rem] rounded-lg" />
+				</div>
 			</div>
 		{:else if layout === 'sections'}
 			<div class="flex flex-col gap-8">

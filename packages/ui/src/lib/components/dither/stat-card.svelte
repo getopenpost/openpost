@@ -298,7 +298,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 0.25rem;
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
 		font-weight: 500;
 		font-variant-numeric: tabular-nums;
 	}

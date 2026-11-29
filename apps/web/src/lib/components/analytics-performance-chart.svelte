@@ -3,6 +3,7 @@
 	import { AreaChart, BarChart } from '@openpost/ui/components/dither';
 	import { getLocaleTag } from '$lib/i18n';
 	import { getPlatformName } from '$lib/utils';
+	import { networkColor, OTHER_NETWORK_COLOR } from '$lib/network-colors';
 
 	type DailyPoint = components['schemas']['DailyBreakdownPoint'];
 	type SeriesPoint = components['schemas']['SeriesPoint'];
@@ -35,7 +36,8 @@
 	const MAX_PLATFORMS = 4;
 	const OTHER = '__other__';
 
-	// Rank networks by their total in the period so each keeps one colour for the whole range.
+	// Rank networks by their total in the period to choose which get their own series. Colours
+	// come from the network itself, so a network looks the same in every chart.
 	const platforms = $derived.by(() => {
 		const totals = new Map<string, number>();
 		for (const point of points) {
@@ -66,10 +68,17 @@
 	const series = $derived([
 		...platforms.named.map((platform) => ({
 			label: getPlatformName(platform),
-			value: (row: Row) => row.values[platform] ?? 0
+			value: (row: Row) => row.values[platform] ?? 0,
+			color: networkColor(platform)
 		})),
 		...(platforms.hasOther
-			? [{ label: otherLabel, value: (row: Row) => row.values[OTHER] ?? 0, color: 'grey' as const }]
+			? [
+					{
+						label: otherLabel,
+						value: (row: Row) => row.values[OTHER] ?? 0,
+						color: OTHER_NETWORK_COLOR
+					}
+				]
 			: [])
 	]);
 	const followerRows = $derived(

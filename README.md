@@ -33,6 +33,12 @@
       <img src="./assets/badges/stars-light.svg" alt="GitHub stars">
     </picture>
   </a>
+  <a href="https://github.com/getopenpost/openpost/tree/main/apps/web/messages">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/badges/translations-dark.svg">
+      <img src="./assets/badges/translations-light.svg" alt="Translations">
+    </picture>
+  </a>
   <a href="https://url.rgo.pt/x">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="./assets/badges/follow-dev-dark.svg">

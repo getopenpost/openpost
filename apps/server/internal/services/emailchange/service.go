@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/uptrace/bun"
@@ -494,6 +495,5 @@ func generateCode() (string, error) {
 }
 
 func isUniqueViolation(err error) bool {
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "unique") || strings.Contains(message, "duplicate")
+	return database.IsUniqueViolation(err)
 }

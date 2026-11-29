@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/database"
 	"github.com/uptrace/bun"
 )
 
@@ -701,11 +702,5 @@ func writeError(err error, action string) error {
 }
 
 func isUniqueViolation(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "unique constraint") ||
-		strings.Contains(message, "duplicate key") ||
-		strings.Contains(message, "sqlstate 23505")
+	return database.IsUniqueViolation(err)
 }

@@ -167,7 +167,7 @@ func (m *middleware) ensureUser(ctx context.Context, tx bun.Tx, identity identit
 		return nil, err
 	}
 
-	emailExists, err := tx.NewSelect().Model((*models.User)(nil)).Where("LOWER(email) = ?", identity.email).Exists(ctx)
+	emailExists, err := tx.NewSelect().Model((*models.User)(nil)).Where("email = ?", identity.email).Exists(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -201,7 +201,7 @@ func (m *middleware) ensureUser(ctx context.Context, tx bun.Tx, identity identit
 func availableUsername(ctx context.Context, db bun.IDB, base, userID string) (string, error) {
 	for attempt := 0; attempt < 100; attempt++ {
 		candidate := usernames.Candidate(base, userID, attempt)
-		exists, err := db.NewSelect().Model((*models.User)(nil)).Where("LOWER(username) = ?", candidate).Exists(ctx)
+		exists, err := db.NewSelect().Model((*models.User)(nil)).Where("username = ?", candidate).Exists(ctx)
 		if err != nil {
 			return "", err
 		}

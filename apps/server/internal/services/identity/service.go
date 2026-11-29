@@ -736,7 +736,7 @@ func (s *Service) ensureJITEmailAvailable(ctx context.Context, email string) err
 	}
 	exists, err := s.db.NewSelect().
 		Model((*models.User)(nil)).
-		Where("LOWER(email) = ?", email).
+		Where("email = ?", email).
 		Exists(ctx)
 	if err != nil {
 		return err
@@ -1046,7 +1046,7 @@ func (s *Service) availableUsername(ctx context.Context, base, stableID string) 
 	for attempt := 0; attempt < 100; attempt++ {
 		candidate := usernames.Candidate(base, stableID, attempt)
 		exists, err := s.db.NewSelect().Model((*models.User)(nil)).
-			Where("LOWER(username) = ?", candidate).
+			Where("username = ?", candidate).
 			Exists(ctx)
 		if err != nil {
 			return "", err

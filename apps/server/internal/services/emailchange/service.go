@@ -401,7 +401,7 @@ func replaceUserEmail(
 	result, err := tx.NewUpdate().Model((*models.User)(nil)).
 		Set("email = ?", challenge.NewEmail).
 		Set("email_verified_at = ?", now).
-		Where("id = ? AND LOWER(email) = ?", userID, challenge.OldEmail).
+		Where("id = ? AND email = ?", userID, challenge.OldEmail).
 		Exec(ctx)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -458,7 +458,7 @@ func (s *Service) codeHash(challengeID, code string) string {
 
 func ensureEmailAvailable(ctx context.Context, db bun.IDB, userID, email string) error {
 	exists, err := db.NewSelect().Model((*models.User)(nil)).
-		Where("LOWER(email) = ? AND id <> ?", email, userID).
+		Where("email = ? AND id <> ?", email, userID).
 		Exists(ctx)
 	if err != nil {
 		return err

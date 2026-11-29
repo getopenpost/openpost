@@ -619,7 +619,7 @@ func ensureRegistrationIdentityAvailable(ctx context.Context, tx bun.Tx, email, 
 		return errEmailAlreadyRegistered
 	}
 	usernameExists, err := tx.NewSelect().Model((*models.User)(nil)).
-		Where("LOWER(username) = ?", username).
+		Where("username = ?", username).
 		Exists(ctx)
 	if err != nil {
 		return err
@@ -1262,7 +1262,7 @@ func (h *AuthHandler) applyUsernameUpdate(
 		return false, huma.Error400BadRequest(err.Error())
 	}
 	exists, err := h.db.NewSelect().Model((*models.User)(nil)).
-		Where("LOWER(username) = ? AND id <> ?", username, userID).
+		Where("username = ? AND id <> ?", username, userID).
 		Exists(ctx)
 	if err != nil {
 		return false, huma.Error500InternalServerError("failed to validate username")

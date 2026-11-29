@@ -337,7 +337,7 @@ func (s *Service) loadBillingUser(ctx context.Context, userID string) (*models.U
 
 func (s *Service) loadBillingUserByEmail(ctx context.Context, email string) (*models.User, error) {
 	var user models.User
-	err := s.db.NewSelect().Model(&user).Where("LOWER(email) = LOWER(?)", strings.TrimSpace(email)).Scan(ctx)
+	err := s.db.NewSelect().Model(&user).Where("email = ?", strings.TrimSpace(email)).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

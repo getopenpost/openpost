@@ -577,7 +577,7 @@ func clearSocialSetDefault(ctx context.Context, db bun.IDB, workspaceID string) 
 func ensureSocialSetNameAvailable(ctx context.Context, db bun.IDB, workspaceID, name, exceptID string) error {
 	query := db.NewSelect().Model((*models.SocialSet)(nil)).
 		Where("workspace_id = ?", workspaceID).
-		Where("LOWER(name) = LOWER(?)", name)
+		Where("name = ?", name)
 	if exceptID != "" {
 		query = query.Where("id != ?", exceptID)
 	}

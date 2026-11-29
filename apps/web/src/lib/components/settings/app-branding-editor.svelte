@@ -16,7 +16,6 @@
 	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { showToast } from '$lib/toast';
 	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
 	import { m } from '$lib/paraglide/messages';
 

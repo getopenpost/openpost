@@ -289,7 +289,7 @@
 					aria-keyshortcuts="Space Enter ArrowLeft ArrowRight Alt+ArrowLeft Alt+ArrowRight Escape"
 					title={m.interaction_reorder_hint()}
 				>
-					<span class="min-h-0 flex-1 overflow-hidden">
+					<span class="page-thumb min-h-0 flex-1 overflow-hidden">
 						<TemplatePreview
 							document={gridDocument}
 							{page}
@@ -517,5 +517,11 @@
 	}
 	.page-insertion {
 		box-shadow: -6px 0 0 -2px var(--primary);
+	}
+	/* The checkerboard marks transparent pixels of a rendered page. Until the
+	   thumbnail exists there is nothing transparent to show, so stay plain. */
+	.page-thumb :global(.template-preview-frame:not(:has(img))) {
+		background-image: none;
+		background-color: var(--muted);
 	}
 </style>

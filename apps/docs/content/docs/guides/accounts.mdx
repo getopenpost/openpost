@@ -1,64 +1,133 @@
 ---
 title: Connect accounts
-description: Add and manage social accounts in a workspace.
+description: Add the networks you post to, choose what OpenPost may do with each one, and keep them connected.
 icon: Link2
 ---
 
-Connect a social account before creating a post for it. In the workspace you want to use, open **Settings → Workspace → Social accounts** and choose a provider. For accounts that use provider sign-in, approve access there and return to OpenPost to select the profile, Page, or channel.
+Connect each social account once per workspace, then pick it in the composer whenever you post. Connections belong to the workspace, so everyone in it can post to them, and a second workspace starts with none.
 
-## Before you connect
+<BeforeYouStart>
 
-| Provider                                                   | Account or credential                                                |
-| ---------------------------------------------------------- | -------------------------------------------------------------------- |
-| Bluesky                                                    | Handle and app password                                              |
-| Mastodon                                                   | Public HTTPS instance, or a preconfigured instance                   |
-| Discord                                                    | Incoming webhook URL                                                 |
-| X, LinkedIn, Threads, Facebook, Instagram, TikTok, YouTube | Provider account and permission to publish to the chosen destination |
+- Editor or admin access to the workspace (clients can connect accounts too)
+- Sign-in details for the account, and permission to post to the Page, channel, or profile you want
 
-On Hosted, OpenPost manages provider applications. If you run your own server, your administrator configures them under [self-hosting](/self-hosting/configuration).
+</BeforeYouStart>
 
-Instagram requires a Business or Creator account. After choosing Instagram, select **Continue with Instagram** to sign in directly without a Facebook Page, or **Continue with Facebook** to connect through a linked Page you manage. Methods that are not configured on your server are disabled. Facebook publishing requires a Page, not a personal profile.
+## Connect an account
 
-TikTok and YouTube may require provider review before public posting. OpenPost shows the actions supported by your connected account and its granted permissions. Provider rules can change, so follow the reason shown beside an unavailable option.
+<Steps>
+  <Step title="Open Accounts.">
+    Choose **Accounts** near the bottom of the sidebar. You can also choose **Connect an account**
+    in the composer and stay with your draft.
+  </Step>
+  <Step title="Find the network.">
+    Under **Add an account**, type in **Search platforms** or scroll the list, then choose
+    **Connect**.
+  </Step>
+  <Step title="Sign in and approve access.">
+    Networks with their own sign-in page open it in the same tab. Approve the permissions, then
+    choose the profile, Page, or channel to add. The others ask for details in a dialog; see the
+    table below.
+  </Step>
+  <Step title="Check the result.">
+    The account appears under **Connected accounts** with its network and handle. It is now
+    available in the composer's account picker.
+  </Step>
+</Steps>
 
-## Turn on optional account features
+On a self-hosted server, a network marked **Admin setup required** needs your administrator to add that network's app first. See [provider setup](/self-hosting/integrations). People who are not instance admins see **Ask admin** instead.
 
-Select the connected account to open its details. Turn on **Analytics**, **Comments and replies**, or **Direct messages** separately if the provider and your plan support them. Some features need another provider permission. For eligible Bluesky and Mastodon accounts, **More → Find people** is also available.
+## What each network needs
 
-## Import posts published directly on an account
+| Network                                                                                      | What you need                                                                                         |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| X, LinkedIn, Threads, Facebook Pages, Instagram, YouTube, TikTok, Pinterest, Google Business | Your sign-in for that network, with access to the destination                                         |
+| Bluesky                                                                                      | Your **Handle** and an **App password** from Bluesky's Settings → App Passwords                       |
+| Mastodon, Pixelfed                                                                           | Your **Server address**, such as `mastodon.social`, then that server's sign-in                        |
+| PeerTube, Lemmy, PieFed                                                                      | The **Instance URL**, your **Username** and **Password**. With several channels, choose one.          |
+| Discord                                                                                      | A channel **Webhook URL** from Channel settings → Integrations → Webhooks, or **Install Discord bot** |
+| Telegram                                                                                     | Add the OpenPost bot as a channel admin, then post the connection command it gives you in that chat   |
 
-Open the account's details and select **Imported posts → Turn on**. OpenPost starts checking for posts published after you turn imports on. It does not backfill older posts.
+A few networks have extra rules:
 
-Imported posts appear in a read-only library in those details, with their text, date, and a link to the original when available. They do not become editable posts or trigger publishing or Workflows. Media stays on the provider.
+- **Instagram** needs a Business or Creator account. Choose **Continue with Instagram** to sign in directly, or **Continue with Facebook** to connect through a Facebook Page you manage.
+- **Facebook** publishes to Pages, not personal profiles.
+- **TikTok and YouTube** can limit new apps to private posts until the network approves them. OpenPost shows only the options your account allows.
 
-| Provider                    | Import availability                                                                                                                                                     |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bluesky, Mastodon, Pixelfed | Original posts from the connected account. Replies and reposts are excluded.                                                                                            |
-| Threads                     | The connected account's original posts, with permission to read its Threads.                                                                                            |
-| Instagram                   | Media captions from the connected professional account.                                                                                                                 |
-| Facebook                    | Posts authored by the connected Page, with permission to read Page content.                                                                                             |
-| Pinterest                   | Original Pins owned by the connected account, with Pins and boards read permission. Saved Pins from other accounts are excluded.                                        |
-| YouTube                     | Public, processed videos from the connected channel.                                                                                                                    |
-| TikTok                      | Public videos, with approved Display API access and video read permission. Publishing access alone is insufficient.                                                     |
-| LinkedIn                    | Public original posts. Page imports require organization read permission and enabled Page support. Member imports require LinkedIn's restricted member read permission. |
-| PeerTube                    | Public videos from the connected channel.                                                                                                                               |
-| Lemmy, PieFed               | Posts authored by the connected person, excluding removed or deleted posts.                                                                                             |
-| Google Business Profile     | Live local posts for the connected location, with Business Profile access.                                                                                              |
-| X                           | Disabled.                                                                                                                                                               |
-| Telegram, Discord           | Unavailable for the connected bot or webhook account type.                                                                                                              |
+## Choose what OpenPost may do
 
-OpenPost checks accounts about once a day. Large result sets continue from a saved page on later checks. Each account has a daily provider request limit, so the library may take more than one check to catch up. Permission errors and provider rate limits leave the account connected and show a reason in **Imported posts**.
+Every account can publish. Other features are off until you turn them on, so OpenPost never reads more than you asked for. When an account needs a choice, OpenPost shows **Finish setup**.
 
-Use **Reconnect** when the reason asks for another permission. Some permissions also require approval from the provider for your server's application, so reconnecting cannot grant unapproved access. Select **Turn off** to stop further imports. The stored library stays available.
+Open the **⋯** menu on an account and choose **Account details**. Under **Optional features**, turn on what you want:
+
+- **Analytics** collects views, engagement, and followers for [Analytics](/guides/analytics).
+- **Inbox activity** brings comments, mentions, and reviews into [Inbox](/guides/inbox).
+- **Direct messages** brings conversations into [Messages](/guides/messages).
+- **Grow** suggests people to follow in [Find people](/guides/find-people). Bluesky and Mastodon only.
+
+A feature the network or your plan does not support stays unavailable, and its tooltip says why. Some need an extra permission; choose **Reconnect account** to grant it. Turning a feature off stops new collection and keeps what was already saved.
+
+## Import posts you published elsewhere
+
+To keep a record of posts you publish directly in a network's own app, open **Account details** and choose **Imported posts → Turn on**. OpenPost checks for new posts about once a day, starting from the moment you turn it on. Older posts are not imported.
+
+Imported posts appear read-only in the account's details, with their text, date, and a link to the original. They never become editable posts, never publish, and never start an automation.
+
+<details>
+<summary>What each network imports</summary>
+
+| Network                     | What is imported                                                                                                                       |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Bluesky, Mastodon, Pixelfed | Your original posts. Replies and reposts are skipped.                                                                                  |
+| Threads                     | Your original posts, with permission to read your Threads.                                                                             |
+| Instagram                   | Captions from your professional account.                                                                                               |
+| Facebook                    | Posts by your Page, with permission to read Page content.                                                                              |
+| Pinterest                   | Pins you created, with Pins and boards read permission. Pins saved from others are skipped.                                            |
+| YouTube, PeerTube           | Public videos from your channel.                                                                                                       |
+| TikTok                      | Public videos, when the server's TikTok app has read access approved. Publishing access alone is not enough.                           |
+| LinkedIn                    | Public original posts. Pages need organization read permission; personal profiles need a restricted permission LinkedIn grants rarely. |
+| Lemmy, PieFed               | Your posts, except removed or deleted ones.                                                                                            |
+| Google Business             | Live local posts for the location.                                                                                                     |
+| X, Telegram, Discord        | Not available.                                                                                                                         |
+
+</details>
+
+A busy account can take a few days to catch up, because each network limits how much OpenPost may read per day. If a permission is missing, **Imported posts** says so and the account stays connected. **Turn off** stops new imports and keeps the ones you have.
 
 ## Reconnect or remove an account
 
-Use **Reconnect** if a token expired or you need to approve another permission. If several destinations share one authorization, disconnecting one leaves the others connected. Removing that authorization disconnects every destination that uses it. To revoke access at the provider too, use the provider's security settings.
+When a network signs OpenPost out, the account shows a warning and posts to it fail until you fix it. Choose **Reconnect account** and sign in again with the same profile. Scheduled posts stay scheduled.
 
-## Bluesky
+To stop posting to an account, open its details and remove it:
 
-Create an app password in **Bluesky → Settings**, then enter the handle and app password in OpenPost. Use the handle, not the account email. No server-side OAuth app is required.
+- **Disconnect this destination** removes one Page or channel and keeps others that share the same sign-in.
+- **Remove connection** removes the sign-in and every destination that uses it.
 
-## Mastodon
+Removing an account does not delete posts already published on the network. To revoke OpenPost's access completely, also remove it in the network's own security settings.
 
-Select a preconfigured server or enter a public HTTPS instance. Each Mastodon server can have its own app and limits.
+## Group accounts into Social Sets
+
+If you post to the same five accounts most days, save them as a Social Set. In the composer, open the account picker and choose **New Social Set**, name it, and pick the accounts. You can also save a default format for each account in the set. Turn on **Use when the composer opens** to start every new post with it. **Manage Social Sets** edits or deletes them later.
+
+Changing a set never changes drafts or scheduled posts that already used it.
+
+## If something goes wrong
+
+- **If Connect does nothing or returns with an error,** sign in to the network directly first and check you can reach the Page or channel. Then try again with the profile that manages it.
+- **If Bluesky rejects your details,** use your handle, not your email, and an app password, not your account password.
+- **If an option is greyed out,** hover it for the reason. It is usually a missing permission or a network that does not offer the feature.
+- **If posts start failing for one account,** reconnect it. See [Troubleshooting](/guides/troubleshooting#an-account-will-not-connect).
+
+<WhatsNext>
+  <Card
+    href="/guides/quickstart"
+    title="Schedule your first post"
+    description="Put the new account to work."
+  />
+  <Card href="/guides/inbox" title="Inbox" description="Answer comments and reviews." />
+  <Card
+    href="/guides/troubleshooting"
+    title="Troubleshooting"
+    description="Fix connection and delivery problems."
+  />
+</WhatsNext>

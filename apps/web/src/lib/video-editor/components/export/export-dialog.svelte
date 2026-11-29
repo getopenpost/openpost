@@ -448,6 +448,10 @@
 		open = true;
 	}
 
+	export function closeExportDialog(): void {
+		open = false;
+	}
+
 	function selectSequence(value: string): void {
 		selectedSequenceId = value === '__main__' ? null : value;
 		fileName = selectedSequence?.name ?? fileName;

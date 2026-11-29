@@ -77,8 +77,10 @@ export type EditorCommandResult<T extends object = object> =
 
 /**
  * How the keyboard dispatcher treats the event target:
- * - `editor`: the shared editor rule (`editorShortcutTargetIsDisabled`), so text
- *   entry, owned surfaces and, unless `allowControls`, focused controls win.
+ * - `editor`: the shared editor rule (`editorShortcutTargetIsDisabled`): text
+ *   entry, owned surfaces and open overlays keep every key, and a focused
+ *   control keeps only its own keys (Enter and Space, arrows). `allowControls`
+ *   lets project commands (save, undo, redo) through overlays and controls.
  * - `text`: only text entry wins; used by surfaces that own their keys.
  * - `any`: gesture cancels that apply wherever focus is.
  */

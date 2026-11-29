@@ -74,7 +74,7 @@ func (h *MediaHandler) serveThumbnailSize(c echo.Context) error {
 	if err := h.authorizeMediaAccess(c, media); err != nil {
 		return err
 	}
-	if !media.TrashedAt.IsZero() {
+	if !media.TrashedAt.IsZero() && c.QueryParam("trash") != "1" {
 		return c.JSON(http.StatusGone, map[string]string{fieldError: "media was deleted"})
 	}
 
@@ -126,7 +126,7 @@ func (h *MediaHandler) serveVideoPoster(c echo.Context) error {
 	if err := h.authorizeMediaAccess(c, media); err != nil {
 		return err
 	}
-	if !media.TrashedAt.IsZero() {
+	if !media.TrashedAt.IsZero() && c.QueryParam("trash") != "1" {
 		return c.JSON(http.StatusGone, map[string]string{fieldError: "media was deleted"})
 	}
 	if strings.TrimSpace(media.ThumbnailObjectKey) == "" {

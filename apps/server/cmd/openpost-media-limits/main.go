@@ -98,39 +98,40 @@ For access or approval failures, see [connecting accounts](/guides/accounts) and
 // hand-authored prose stale. It fails closed when the constants cannot be
 // read: silently falling back to old numbers would reintroduce the drift.
 func serverUploadLimits() (string, error) {
-	maxBytes, maxPixels, err := readUploaderConstants()
+	maxVideoBytes, maxBufferedBytes, maxPixels, err := readUploaderConstants()
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("Workspace uploads accept files up to %s (%s bytes). Images must decode successfully and contain no more than %s (%s pixels). This bounds the memory needed to open compressed files. Destination publishing limits below are separate.\n",
-		humanBytes(maxBytes), groupThousands(maxBytes), humanPixels(maxPixels), groupThousands(maxPixels)), nil
+	return fmt.Sprintf("Workspace uploads accept videos up to %s (%s bytes) and images or other files up to %s (%s bytes). Images must decode successfully and contain no more than %s (%s pixels). This bounds the memory needed to open compressed files. Destination publishing limits below are separate.\n",
+		humanBytes(maxVideoBytes), groupThousands(maxVideoBytes), humanBytes(maxBufferedBytes), groupThousands(maxBufferedBytes), humanPixels(maxPixels), groupThousands(maxPixels)), nil
 }
 
-var uploaderConstantPattern = regexp.MustCompile(`(?m)^\s*(MaxBufferedMediaUploadBytes|mediaUploadMaxImagePixels)\s+int64\s*=\s*(.+?)\s*$`)
+var uploaderConstantPattern = regexp.MustCompile(`(?m)^\s*(MaxMediaUploadBytes|MaxBufferedMediaUploadBytes|mediaUploadMaxImagePixels)\s+int64\s*=\s*(.+?)\s*$`)
 
-func readUploaderConstants() (maxBytes, maxPixels int64, err error) {
+func readUploaderConstants() (maxVideoBytes, maxBufferedBytes, maxPixels int64, err error) {
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
-		return 0, 0, fmt.Errorf("cannot locate media upload constants")
+		return 0, 0, 0, fmt.Errorf("cannot locate media upload constants")
 	}
 	source, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", "internal", "api", "handlers", "media.go"))
 	if err != nil {
-		return 0, 0, fmt.Errorf("read media upload constants: %w", err)
+		return 0, 0, 0, fmt.Errorf("read media upload constants: %w", err)
 	}
 	values := map[string]int64{}
 	for _, match := range uploaderConstantPattern.FindAllStringSubmatch(string(source), -1) {
 		value, parseErr := evalConstExpr(match[2])
 		if parseErr != nil {
-			return 0, 0, fmt.Errorf("parse %s: %w", match[1], parseErr)
+			return 0, 0, 0, fmt.Errorf("parse %s: %w", match[1], parseErr)
 		}
 		values[match[1]] = value
 	}
-	maxBytes, okBytes := values["MaxBufferedMediaUploadBytes"]
+	maxVideoBytes, okVideo := values["MaxMediaUploadBytes"]
+	maxBufferedBytes, okBuffered := values["MaxBufferedMediaUploadBytes"]
 	maxPixels, okPixels := values["mediaUploadMaxImagePixels"]
-	if !okBytes || !okPixels || maxBytes <= 0 || maxPixels <= 0 {
-		return 0, 0, fmt.Errorf("media upload constants not found in handlers/media.go")
+	if !okVideo || !okBuffered || !okPixels || maxVideoBytes <= 0 || maxBufferedBytes <= 0 || maxPixels <= 0 {
+		return 0, 0, 0, fmt.Errorf("media upload constants not found in handlers/media.go")
 	}
-	return maxBytes, maxPixels, nil
+	return maxVideoBytes, maxBufferedBytes, maxPixels, nil
 }
 
 // evalConstExpr evaluates simple integer constant expressions such as
@@ -157,6 +158,9 @@ func evalConstExpr(expr string) (int64, error) {
 }
 
 func humanBytes(value int64) string {
+	if value%(1024*1024*1024) == 0 {
+		return strconv.FormatInt(value/(1024*1024*1024), 10) + " GiB"
+	}
 	if value%(1024*1024) == 0 {
 		return strconv.FormatInt(value/(1024*1024), 10) + " MB"
 	}

@@ -253,3 +253,33 @@ func TestDeniedMediaRequestsDoNotReturnOriginalsOrPreviews(t *testing.T) {
 		}
 	}
 }
+
+func TestTrashedMediaPreviewsServeOnlyForTheTrashView(t *testing.T) {
+	t.Parallel()
+	storage := newFakeDirectUploadStorage()
+	srv := newMediaDirectUploadTestServer(t, storage, entitlements.NewSelfHostedService())
+	for _, key := range []string{"original.bin", "medium.jpg", "poster.jpg"} {
+		storage.objects[key] = []byte("trashed media bytes")
+	}
+	_, err := srv.db.NewInsert().Model(&models.MediaAttachment{ID: "trashed", WorkspaceID: "ws-1", FilePath: "original.bin", MimeType: "video/mp4", ThumbnailsJSON: `{"md":"medium.jpg"}`, ThumbnailObjectKey: "poster.jpg", TrashedAt: time.Now()}).Exec(t.Context())
+	require.NoError(t, err)
+	request := func(path string, authorized bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		if authorized {
+			req.Header.Set("Authorization", "Bearer web-token")
+		}
+		response := httptest.NewRecorder()
+		srv.echo.ServeHTTP(response, req)
+		return response
+	}
+	for _, suffix := range []string{"/thumb/md", "/poster"} {
+		require.Equal(t, http.StatusGone, request("/media/trashed"+suffix, true).Code, suffix)
+		denied := request("/media/trashed"+suffix+"?trash=1", false)
+		require.Equal(t, http.StatusUnauthorized, denied.Code, suffix)
+		require.NotContains(t, denied.Body.String(), "trashed media bytes", suffix)
+		allowed := request("/media/trashed"+suffix+"?trash=1", true)
+		require.Equal(t, http.StatusOK, allowed.Code, suffix)
+		require.Equal(t, "trashed media bytes", allowed.Body.String(), suffix)
+	}
+	require.Equal(t, http.StatusGone, request("/media/trashed?trash=1", true).Code)
+}

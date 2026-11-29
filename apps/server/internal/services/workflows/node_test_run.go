@@ -38,7 +38,8 @@ func (s *Service) TestNode(ctx context.Context, actor workspaceaccess.ActorFacts
 	if step == nil {
 		return Run{}, ErrNotFound
 	}
-	if !isTransform(step.Kind) && !slices.Contains([]string{KindHTTP, KindFeed, KindAIText, KindAIDecision, KindCondition}, step.Kind) {
+	// Build draft tests generate the posts but never commit them to a draft.
+	if !isTransform(step.Kind) && !slices.Contains([]string{KindHTTP, KindFeed, KindAIText, KindAIDecision, KindCondition, KindBuild}, step.Kind) {
 		return Run{}, invalid("use a workflow run to test publication actions")
 	}
 	encoded, err := json.Marshal(request.Data)
@@ -59,7 +60,7 @@ func (s *Service) TestNode(ctx context.Context, actor workspaceaccess.ActorFacts
 	prepared := StepResult{StepID: step.ID, Kind: step.Kind, Name: step.Name, State: StateRunning, Inputs: inputs, Output: map[string]any{}, StartedAt: time.Now().UTC()}
 
 	source, _ := request.Data["source"].(map[string]any)
-	return s.admitRun(ctx, record, definition, authority, ModeTest, source, &prepared)
+	return s.admitRun(ctx, record, definition, authority, ModeTest, source, runSeed{results: []StepResult{prepared}})
 }
 
 func findStep(steps []Step, id string) *Step {

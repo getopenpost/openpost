@@ -112,19 +112,27 @@ type WorkflowStep struct {
 }
 
 type Workflow struct {
-	HasCommentReplies bool       `json:"has_comment_replies,omitempty"`
-	ID                string     `json:"id"`
-	WorkspaceID       string     `json:"workspace_id"`
-	Name              string     `json:"name"`
-	Description       string     `json:"description"`
-	Revision          int        `json:"revision"`
-	PublishedRevision int        `json:"published_revision"`
-	Enabled           bool       `json:"enabled"`
-	Definition        Definition `json:"definition"`
-	SourceError       string     `json:"source_error,omitempty"`
-	LastCheckedAt     *time.Time `json:"last_checked_at,omitempty"`
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
+	HasCommentReplies bool             `json:"has_comment_replies,omitempty"`
+	ID                string           `json:"id"`
+	WorkspaceID       string           `json:"workspace_id"`
+	Name              string           `json:"name"`
+	Description       string           `json:"description"`
+	Revision          int              `json:"revision"`
+	PublishedRevision int              `json:"published_revision"`
+	Enabled           bool             `json:"enabled"`
+	Definition        Definition       `json:"definition"`
+	SourceError       string           `json:"source_error,omitempty"`
+	LastCheckedAt     *time.Time       `json:"last_checked_at,omitempty"`
+	LastRun           *WorkflowLastRun `json:"last_run,omitempty" doc:"The latest live run, included in workflow lists"`
+	CreatedAt         time.Time        `json:"created_at"`
+	UpdatedAt         time.Time        `json:"updated_at"`
+}
+
+// WorkflowLastRun is the health of a workflow's latest live run.
+type WorkflowLastRun struct {
+	ID        string    `json:"id"`
+	State     string    `json:"state"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type WorkflowSaveRequest struct {
@@ -181,6 +189,9 @@ type EffectRequest struct {
 	RunID     string
 	StepID    string
 	ExpiresAt time.Time
+	// Test asks the owner for a result the author can inspect without creating
+	// or changing posts. Only node tests set it.
+	Test bool
 }
 
 type EffectResult struct {

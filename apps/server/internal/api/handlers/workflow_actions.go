@@ -36,6 +36,9 @@ func (a workflowActions) Execute(ctx context.Context, input workflows.EffectRequ
 	if err != nil || !decision.Allowed {
 		return workflows.EffectResult{}, workflows.ErrAccess
 	}
+	if input.Test && input.Kind != workflows.KindBuild {
+		return workflows.EffectResult{}, errors.New("use a workflow run to test publication actions")
+	}
 	var output map[string]any
 	switch input.Kind {
 	case workflows.KindDraft:
@@ -241,6 +244,9 @@ func (a workflowActions) build(ctx context.Context, input workflows.EffectReques
 	case publicationbuilder.BuildStateQueued, publicationbuilder.BuildStateBuilding:
 		return workflows.EffectResult{Pending: true, Output: map[string]any{"build_id": build.ID, "phase": build.Phase}}, nil
 	case publicationbuilder.BuildStateReady:
+		if input.Test {
+			return workflows.EffectResult{Output: workflowBuildTestOutput(build)}, nil
+		}
 		build, err = a.builds.application.Commit(ctx, input.Authority.UserID, build.ID, a.publications.BuilderApplication())
 		if err != nil {
 			return workflows.EffectResult{}, err
@@ -265,6 +271,28 @@ func (a workflowActions) build(ctx context.Context, input workflows.EffectReques
 	output := workflowPublicationOutput(publication)
 	output["build_id"] = build.ID
 	return workflows.EffectResult{Output: output}, nil
+}
+
+// workflowBuildTestOutput shows a node test the posts Builder wrote, one per
+// destination, without committing the build to a draft.
+func workflowBuildTestOutput(build publicationbuilder.Build) map[string]any {
+	posts := []any{}
+	skipped := []any{}
+	canonical := ""
+	if build.Result != nil {
+		canonical = build.Result.CanonicalText
+		for _, destination := range build.Result.Destinations {
+			segments := []any{}
+			for _, segment := range destination.Segments {
+				segments = append(segments, segment.Body)
+			}
+			posts = append(posts, map[string]any{"account_id": destination.AccountID, "platform": destination.Platform, "segments": segments, "warnings": destination.Warnings})
+		}
+		for _, item := range build.Result.Skipped {
+			skipped = append(skipped, map[string]any{"account_id": item.AccountID, "platform": item.Platform, "reason": item.Reason})
+		}
+	}
+	return map[string]any{"build_id": build.ID, "state": build.State, "test": true, "text": canonical, "posts": posts, "skipped": skipped}
 }
 
 func (a workflowActions) commentReply(ctx context.Context, in workflows.EffectRequest) (workflows.EffectResult, error) {

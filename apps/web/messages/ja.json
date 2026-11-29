@@ -10105,5 +10105,8 @@
 	"invite_link_invalid": "この招待リンクは無効です。ワークスペースの管理者に新しいリンクを依頼してください。",
 	"invite_already_accepted": "{workspace} へのこの招待はすでに承諾されています。",
 	"invite_no_longer_valid": "この招待は期限切れか取り消されています。{inviter} さんに新しい招待を依頼してください。",
-	"invite_email_mismatch": "この招待は {email} 宛てですが、{current} でサインインしています。"
+	"invite_email_mismatch": "この招待は {email} 宛てですが、{current} でサインインしています。",
+	"compose_connect_account": "アカウントを接続",
+	"compose_connect_account_title": "アカウントを接続",
+	"compose_connect_account_description": "下書きは開いたままです。接続したアカウントはこの投稿に追加されます。"
 }

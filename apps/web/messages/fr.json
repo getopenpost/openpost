@@ -10105,5 +10105,8 @@
 	"invite_link_invalid": "Ce lien d’invitation n’est pas valide. Demandez-en un nouveau à un administrateur de l’espace de travail.",
 	"invite_already_accepted": "Cette invitation à {workspace} a déjà été acceptée.",
 	"invite_no_longer_valid": "Cette invitation a expiré ou a été retirée. Demandez-en une nouvelle à {inviter}.",
-	"invite_email_mismatch": "Cette invitation est destinée à {email}, mais vous êtes connecté en tant que {current}."
+	"invite_email_mismatch": "Cette invitation est destinée à {email}, mais vous êtes connecté en tant que {current}.",
+	"compose_connect_account": "Connecter un compte",
+	"compose_connect_account_title": "Connecter un compte",
+	"compose_connect_account_description": "Votre brouillon reste ouvert. Une fois connecté, le compte est ajouté à cette publication."
 }

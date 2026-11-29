@@ -10105,5 +10105,8 @@
 	"invite_link_invalid": "Questo link di invito non è valido. Chiedine uno nuovo a un amministratore dell’area di lavoro.",
 	"invite_already_accepted": "Questo invito a {workspace} è già stato accettato.",
 	"invite_no_longer_valid": "Questo invito è scaduto o è stato ritirato. Chiedine uno nuovo a {inviter}.",
-	"invite_email_mismatch": "Questo invito è per {email}, ma hai effettuato l’accesso come {current}."
+	"invite_email_mismatch": "Questo invito è per {email}, ma hai effettuato l’accesso come {current}.",
+	"compose_connect_account": "Collega un account",
+	"compose_connect_account_title": "Collega un account",
+	"compose_connect_account_description": "La bozza resta aperta. Una volta collegato, l’account viene aggiunto a questo post."
 }

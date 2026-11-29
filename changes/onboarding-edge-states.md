@@ -6,3 +6,5 @@
 - Saves that failed while offline retry when the connection returns.
 - Sign-in and sign-up errors are translated and say how long to wait after too many attempts.
 - Invitation links name the workspace and who invited you, prefill your email, and join without asking you to create a workspace first. Joining ends on "You joined <workspace>".
+- The first-run composer connects an account in place and keeps the draft, and a disabled Queue next slot says why next to the button.
+- A failed account connection shows its error once, in the dialog where it happened.

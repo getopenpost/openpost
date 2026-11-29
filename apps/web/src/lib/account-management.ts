@@ -36,4 +36,12 @@ export interface AccountManagementProps {
 	onFeedbackDismiss?: () => void;
 	onContinue: (continuation: AccountManagementContinuation) => void;
 	onAccountsChanged: () => void;
+	/** Shows only the provider list, for connecting from another surface such as the composer. */
+	connectOnly?: boolean;
+	/**
+	 * Called with the new account IDs when a connection finishes in place. When
+	 * set, a first connection stays on the current surface instead of opening a
+	 * fresh composer.
+	 */
+	onConnected?: (accountIDs: string[]) => void;
 }

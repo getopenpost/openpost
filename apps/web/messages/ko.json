@@ -10105,5 +10105,8 @@
 	"invite_link_invalid": "이 초대 링크는 유효하지 않습니다. 작업 공간 관리자에게 새 링크를 요청하세요.",
 	"invite_already_accepted": "{workspace} 초대는 이미 수락되었습니다.",
 	"invite_no_longer_valid": "이 초대는 만료되었거나 취소되었습니다. {inviter}님에게 새 초대를 요청하세요.",
-	"invite_email_mismatch": "이 초대는 {email}용이지만 {current}(으)로 로그인되어 있습니다."
+	"invite_email_mismatch": "이 초대는 {email}용이지만 {current}(으)로 로그인되어 있습니다.",
+	"compose_connect_account": "계정 연결",
+	"compose_connect_account_title": "계정 연결",
+	"compose_connect_account_description": "초안은 그대로 열려 있습니다. 계정이 연결되면 이 게시물에 추가됩니다."
 }

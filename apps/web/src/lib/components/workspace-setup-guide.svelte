@@ -116,10 +116,13 @@
 						: m.workspace_setup_workspace();
 	}
 
-	/** The accounts surface is the connect destination; the settings tab redirect is stale. */
+	/**
+	 * The composer's destination slot connects accounts in place, so its line
+	 * skips that step. Other steps link to their own page.
+	 */
 	const lineHref = $derived.by(() => {
 		if (!setup?.action_href) return '';
-		if (setup.next_action === 'connect_destination') return '/accounts';
+		if (setup.next_action === 'connect_destination') return '';
 		if (setup.next_action === 'create_publication') return '';
 		return setup.action_href;
 	});

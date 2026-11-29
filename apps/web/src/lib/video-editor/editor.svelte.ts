@@ -35,6 +35,7 @@ import { unsupportedProjectSchemaVersion } from './project/project-editability';
 import { migrateProjectDocument } from './project/defaults';
 import { loadProjectFontAssets } from './typography/project-font-assets';
 import { m } from '$lib/paraglide/messages';
+import { toUserMessage } from '$lib/errors';
 import {
 	CloudVideoProjectConflictError,
 	CloudVideoProjectRepository,
@@ -58,6 +59,8 @@ class EditorSession {
 	saveError = $state('');
 	saveConflict = $state(false);
 	projectDirty = $state(false);
+	/** When the project was last stored in this session, for the status chip. */
+	lastSavedAt = $state<number | null>(null);
 	missingFontAssetIds = $state<string[]>([]);
 	motionPresetApplication = $state<{
 		mode: MotionPresetApplyMode;
@@ -85,7 +88,7 @@ class EditorSession {
 		() => timelineStore.isDirty || this.projectDirty,
 		() => this.saveNow(),
 		(error) => {
-			this.saveError = error instanceof Error ? error.message : String(error);
+			this.saveError = toUserMessage(error, m.video_editor_save_failed_detail());
 			logger.error('periodic save failed', error);
 			if (error instanceof ProjectNotFoundError) return 'stop';
 		}
@@ -319,6 +322,11 @@ class EditorSession {
 		this.periodicAutosave.configure(editorSettings.autoSaveIntervalMinutes);
 	}
 
+	/** Edits that are not yet stored: unsaved, saving, or a save that failed. */
+	get hasUnsavedWork(): boolean {
+		return timelineStore.isDirty || this.projectDirty || this.saving || this.saveError !== '';
+	}
+
 	async flushAutosave(): Promise<void> {
 		if (!this.saveRequested && !timelineStore.isDirty && !this.projectDirty) return;
 		await this.saveNow();
@@ -460,12 +468,13 @@ class EditorSession {
 				}
 				this.saveError = '';
 				this.saveConflict = false;
+				this.lastSavedAt = Date.now();
 				if (!this.saveRequested) {
 					timelineStore._clearDirty();
 					this.projectDirty = false;
 				}
 			} catch (error) {
-				this.saveError = error instanceof Error ? error.message : String(error);
+				this.saveError = toUserMessage(error, m.video_editor_save_failed_detail());
 				this.saveConflict = error instanceof CloudVideoProjectConflictError;
 				logger.error('save failed', error);
 				throw error;

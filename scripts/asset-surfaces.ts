@@ -74,8 +74,8 @@ export const assetSurfaceManifest = {
     "logos/discord.svg",
     "logos/devnull.svg",
     "logos/youtube.svg",
-    "screenshots/image-export-detail-light.webp",
-    "screenshots/image-export-detail-dark.webp",
+    "screenshots/image-layers-detail-light.webp",
+    "screenshots/image-layers-detail-dark.webp",
     // Docs components: feature marks, demos and screenshots.
     "brand/features/calendar.svg",
     "brand/features/grow.svg",

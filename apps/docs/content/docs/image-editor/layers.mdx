@@ -1,40 +1,94 @@
 ---
 title: Layers
-description: Add, select, arrange, group, hide, and lock design elements.
+description: Add photos, logos, text and shapes, then select, move, stack, group, align, lock and hide them.
 icon: Layers
 ---
 
-Each text item, image, shape, paint stroke, or group is a layer. Layers near the top of the list appear in front of layers below them.
+Each photo, logo, text box, shape or paint stroke on a page is a layer. Layers higher in the **Layers** list sit in front of the ones below. This page covers adding and arranging them; [Text](/image-editor/text) covers typing and styling words.
 
 ## Add content
 
-Use the left tool rail to add content:
+Choose **Add** (the plus at the top of the left rail). The panel has:
 
-- **Media** adds workspace files, uploads, camera images, or stock media. It can also replace the selected image.
-- **Text** adds a text layer. Use Properties to set its font, size, color, alignment, spacing, and curve.
-- **Shapes** adds basic shapes and lines.
-- **Paint** draws on the active page.
+- **Text** and four shapes: **Rectangle**, **Rounded**, **Ellipse** and **Line**.
+- **Brand**: your logos, brand text styles and **Apply brand**. See [Templates and brand](/image-editor/templates-and-brand).
+- **Upload**, **Stock** and **Camera** to bring in a new image, plus your Media library with search and sorting.
 
-Drag media onto the canvas when you want to choose its placement. Clicking an item adds it with a default size.
+Click an image to add it, or drag it onto the page to place it exactly. You can also drop image files from your computer straight onto the canvas.
 
-## Select and transform
+The first large photo on an empty page fills it. Small images such as logos arrive at a quarter of the page width. When an image layer is selected, turn on **Replace selected image** at the top of the panel, then pick a new picture to swap it in place.
 
-Select a layer on the canvas or in **Layers**. Drag it to move it. Use the canvas handles to resize or rotate it, or enter exact position, size, rotation, and flip values in **Properties**.
+## Select layers
 
-Select several layers to align or distribute them. Group layers when they should move and resize together. Ungroup them when you need to edit one item again.
+- Click a layer on the canvas or its row in **Layers**.
+- <Kbd>⇧</Kbd>-click to add a layer to the selection or take it out.
+- <Kbd>⌥</Kbd>-click to reach a layer under another one. Keep clicking to cycle down the stack.
+- Press <Kbd>⌘ A</Kbd> to select every unlocked layer, and <Kbd>⌘ D</Kbd> to clear the selection.
 
-## Change the stack
+Clicking a see-through part of a selected image keeps it selected. To pick the layer behind instead, click outside the selected image's box or use **Layers**.
 
-Drag a layer in the Layers panel to change what covers what. Use the eye control to hide it without deleting it. Lock a layer to keep it visible while preventing accidental changes.
+## Move, resize and rotate
 
-Example: add a photo, then add a logo. Put the logo above the photo in Layers and lock the photo before positioning the logo.
+Drag a layer to move it, and drag its handles to resize or rotate it. Hold <Kbd>⇧</Kbd> while rotating to snap to 15° steps. Arrow keys nudge by 1 pixel, and <Kbd>⇧</Kbd> + arrow by 10. <Kbd>⌥</Kbd>-drag leaves the original in place and moves a copy.
+
+For exact values, open **Transform** in **Properties**: position, size with **Lock aspect ratio**, **Rotation**, **Flip X** and **Flip Y**.
+
+Layers snap to the page, other layers and guides while you drag. Hold <Kbd>⌘</Kbd> to skip snapping for one drag, or turn it off with **View → Snap objects**.
+
+## Stack, group and align
+
+- **Order.** Drag rows in **Layers**, or use **Layer → Bring to front**, **Bring forward**, **Send backward** and **Send to back**.
+- **Group.** Select two or more layers and press <Kbd>⌘ G</Kbd> so they move and resize together. <Kbd>⇧ ⌘ G</Kbd> ungroups. Right-click a layer to move it into or out of a group.
+- **Align.** The align row at the top of **Properties** works on any selection. One layer aligns to the page; several align and distribute against each other.
+
+Example: for a quote card, put the photo at the bottom, a dark rectangle above it at 60% opacity, then the quote and your logo on top. Group the quote with its author line so they stay together when you move them.
+
+## Lock and hide
+
+Hover a row in **Layers** to see its eye and lock icons.
+
+- **Hide** (the eye, or <Kbd>⇧ ⌘ H</Kbd>) takes a layer out of view and out of exports without deleting it.
+- **Lock** (the padlock, or <Kbd>⇧ ⌘ L</Kbd>) stops a layer from being selected on the canvas, moved or changed. Everything inside a locked group is locked too.
+
+A hidden or locked layer keeps its icon showing in the list, so you can spot it at a glance. Lock the background photo before you arrange text over it, and it will stop grabbing your clicks.
+
+<Screenshot
+  src="/docs/assets/screenshots/image-layers-detail-light.webp"
+  darkSrc="/docs/assets/screenshots/image-layers-detail-dark.webp"
+  alt="A layer row in the Layers panel with its visibility and lock icons."
+  caption="Hover a row to show its eye and lock icons."
+/>
 
 ## Change the selected layer
 
-**Properties** shows the selected layer's controls. Images have crop and color controls; text has type controls; shapes have fill and stroke. Common controls include opacity, position, size, rotation, blend mode, shadows, and masks.
+**Properties** shows the controls for what you selected. When you select layers of different types, it shows only what they share.
 
-To emphasize part of a text layer, select the characters on the canvas or in the text field, then change their weight, style, underline, or color in Properties. With no text selected, those controls set the default for the whole layer. Formatting stays with the text through edits and export.
+- **Images:** **Fit** (Cover, Contain or Stretch), **Fill page**, [crop](/image-editor/color-and-effects#crop-an-image), quick looks and adjustments, and **AI edit image**.
+- **Shapes:** shape type, **Fill** or **No fill**, **Stroke** and **Stroke width**, and **Corner radius** on rectangles.
+- **Every layer:** opacity, a name under **Layer**, and [effects](/image-editor/color-and-effects#add-effects) such as shadows and masks.
 
-Font family and size apply to the whole text layer, including when characters are selected.
+Right-click any layer for a menu with cut, copy, paste, duplicate, arrange, align, hide, lock, rename and delete. Every change can be undone with <Kbd>⌘ Z</Kbd>.
 
-Undo and redo include layer changes. If a layer will be reused across designs, save the whole design as a template instead of copying flattened exports.
+<details>
+<summary>If a layer won't move or change</summary>
+
+- If clicks select the layer behind it, the layer is locked or hidden. Unlock or show it in **Layers**.
+- If the layer menu items are greyed out, hover them to see why. Arrange commands need an unlocked layer, and **Group** needs at least two.
+- A page holds up to 500 layers. Merge or delete some before adding more.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/image-editor/text"
+    icon="Type"
+    title="Text"
+    description="Type, style and curve text."
+  />
+  <Card
+    href="/image-editor/color-and-effects"
+    icon="Palette"
+    title="Color and effects"
+    description="Crop, grade and add shadows."
+  />
+</WhatsNext>

@@ -50,6 +50,7 @@
 		onclose,
 		onedit,
 		oninserted = () => undefined,
+		onmounted = () => undefined,
 		rangeAction,
 		ranges = []
 	}: {
@@ -57,6 +58,8 @@
 		onclose: () => void;
 		onedit: () => void;
 		oninserted?: (ids: string[]) => void;
+		/** Receives the monitor once it is in the document, for focus handoff. */
+		onmounted?: (monitor: HTMLElement) => void;
 		/**
 		 * Quick trim: the edit row becomes one Keep range or Remove range action on
 		 * the marked In to Out, in source seconds, and the monitor stays open.
@@ -262,6 +265,7 @@
 	});
 
 	onMount(() => {
+		if (monitorElement) onmounted(monitorElement);
 		const unregisterLocal = editorCommands.register(localCommands, {
 			surface: {
 				scope: 'source',
@@ -366,11 +370,23 @@
 	}
 
 	function markKeydown(event: KeyboardEvent, edge: 'in' | 'out'): void {
-		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+		const current = edge === 'in' ? inPoint : outPoint;
+		const step = event.shiftKey ? 10 : 1;
+		// setMark clamps Home and End to the other mark.
+		const next =
+			event.key === 'ArrowLeft'
+				? current - step
+				: event.key === 'ArrowRight'
+					? current + step
+					: event.key === 'Home'
+						? 0
+						: event.key === 'End'
+							? durationFrames
+							: null;
+		if (next === null) return;
 		event.preventDefault();
 		event.stopPropagation();
-		const step = (event.key === 'ArrowLeft' ? -1 : 1) * (event.shiftKey ? 10 : 1);
-		setMark(edge, (edge === 'in' ? inPoint : outPoint) + step);
+		setMark(edge, next);
 	}
 
 	function handleSourceMouseEnter(): void {
@@ -724,8 +740,8 @@
 			scope: 'source',
 			shortcuts: [shortcut],
 			phase: 'capture',
-			// The monitor's own scrubber and buttons keep focus while marking.
-			target: 'text',
+			// Letters stay live on the monitor's own controls while marking; its
+			// scrubber and In and Out handles keep their arrow keys.
 			enabled,
 			run: () => {
 				run();

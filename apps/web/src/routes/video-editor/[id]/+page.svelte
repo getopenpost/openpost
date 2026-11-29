@@ -448,6 +448,7 @@
 													onclose={() => layout.closeSourceMonitor()}
 													onedit={shell.scheduleAutosave}
 													oninserted={(itemIds) => editorSelection.selectItems(itemIds)}
+													onmounted={(monitor) => layout.sourceMonitorMounted(monitor)}
 													rangeAction={layout.quickTrim
 														? {
 																mode: layout.quickTrimMode,

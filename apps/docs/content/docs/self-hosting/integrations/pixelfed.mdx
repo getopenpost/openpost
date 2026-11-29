@@ -1,45 +1,106 @@
 ---
 title: Pixelfed
-description: Connect a Pixelfed instance for photo and album publishing.
+description: Connect a Pixelfed instance and publish photos and albums, with optional fixed app credentials.
 icon: pixelfed
 ---
 
-Connect to the Pixelfed instance that hosts your account. No operator-created developer app is needed when automatic registration works.
+Pixelfed accounts belong to individual instances. When automatic registration works, no operator-created developer app is needed. Use a fixed app only for a known team instance or when registration is unavailable.
+
+## What you need
+
+<BeforeYouStart>
+
+- An account on a Pixelfed instance, and that instance's address, such as `https://pixelfed.social`
+- For a fixed app: access to the instance's settings, and administrator access to your OpenPost deployment
+
+</BeforeYouStart>
 
 ## Connect a public instance
 
-1. In OpenPost, choose your workspace and open **Settings → Workspace → Social accounts → Pixelfed**.
-2. Select **Continue to Pixelfed**, then enter the address of the instance that hosts your account, such as `https://pixelfed.social`. Do not enter your profile URL.
-3. Continue to the instance's authorization page and approve OpenPost.
-4. By default, Pixelfed shows an authorization code. Copy it and return to OpenPost. In the Pixelfed connection dialog, select **Code**, paste it into **Authorization code**, and select **Connect account**.
-5. Publish a single-photo test post and open the resulting link from the post details.
+<Steps>
+  <Step title="Open Accounts and choose Pixelfed.">Select **Continue to Pixelfed**.</Step>
+  <Step title="Enter your instance address.">
+    Use the instance that hosts your account, such as `https://pixelfed.social`. Do not enter your
+    profile URL.
+  </Step>
+  <Step title="Approve OpenPost on the instance's authorization page.">
+    By default Pixelfed then shows an authorization code.
+  </Step>
+  <Step title="Paste the code into OpenPost.">
+    In the Pixelfed connection dialog, select **Code**, paste it into **Authorization code**, and
+    select **Connect account**.
+  </Step>
+  <Step title="Publish a single-photo test post.">
+    Open the resulting link from the post details.
+  </Step>
+</Steps>
 
 OpenPost registers the app on that instance through `POST /api/v1/apps` with `read write` scopes and keeps the client secret encrypted. The default redirect is `urn:ietf:wg:oauth:2.0:oob`, which makes Pixelfed display a code instead of redirecting to a callback.
 
 ## Configure a fixed instance app
 
-Use this path if you want to preconfigure a known instance or its app registration endpoint is unavailable to OpenPost.
+<Steps>
+  <Step title="Register the app on the Pixelfed instance.">
+    In your settings, register an application named `OpenPost` with `read` and `write` scopes and the redirect URI `urn:ietf:wg:oauth:2.0:oob`. Save, then copy the client ID and secret. Instance menus can differ.
+  </Step>
+  <Step title="Save the credentials in OpenPost.">
+    The Settings form does not offer Pixelfed, so add the instance to `PIXELFED_SERVERS` in your server environment, on one line in `.env`:
 
-1. On that Pixelfed instance, open your settings and register an application named `OpenPost` with `read` and `write` scopes and the redirect URI `urn:ietf:wg:oauth:2.0:oob`. Save the app and copy its client ID and secret. Instance menus can differ.
-2. Add the instance and credentials to `PIXELFED_SERVERS` in your server environment. Keep the JSON on one line in `.env`:
+```dotenv
+PIXELFED_SERVERS=[{"name":"Team instance","client_id":"your-client-id","client_secret":"your-client-secret","instance_url":"https://pixelfed.example"}]
+```
 
-   ```dotenv
-   PIXELFED_SERVERS=[{"name":"Team instance","client_id":"your-client-id","client_secret":"your-client-secret","instance_url":"https://pixelfed.example"}]
-   ```
+Replace the name, credentials and `instance_url`. You can also use an `OPENPOST_PROVIDER_APPS` entry with `"provider":"pixelfed"` and `instance_url`.
 
-3. Recreate OpenPost with `docker compose up -d --force-recreate openpost` to load the changed environment. The instance should appear as a choice when connecting Pixelfed.
+  </Step>
+  <Step title="Recreate OpenPost.">
+    Run `docker compose up -d --force-recreate openpost`. The instance then appears as a choice when connecting Pixelfed.
+  </Step>
+</Steps>
 
-The Instance settings form does not offer Pixelfed app credentials. Use `PIXELFED_SERVERS` for a fixed instance.
+Environment variables win over values saved elsewhere. See [provider apps](/self-hosting/configuration#provider-apps).
 
 ## Publish photos and albums
 
-Attach up to four photos. Review their order, caption, alt text, content warning, and sensitive-media flag before publishing or scheduling.
+Attach up to four photos. Review their order, caption, alt text, content warning and sensitive-media flag before publishing or scheduling.
 
-Video support depends on the instance and version. OpenPost warns when you attach video. Pixelfed accounts do not offer Mastodon polls, quotes, or interaction policies.
+Video support depends on the instance and version, and OpenPost warns when you attach video. Pixelfed accounts do not offer Mastodon polls, quotes or interaction policies.
 
 ## Troubleshoot
 
-- Enter the instance origin, for example `https://pixelfed.example`, without a username or path. OpenPost accepts public HTTPS instances.
-- If app registration fails, ask the instance administrator whether it accepts new OAuth apps, or configure a fixed app for that instance.
-- If Pixelfed rejects the authorization code, start the connection again and copy the new code. Check that the app's registered redirect URI matches.
-- If a fixed instance is missing, check the `PIXELFED_SERVERS` JSON and the container logs after restart.
+### The instance address is rejected
+
+Enter the instance origin, for example `https://pixelfed.example`, without a username or path. OpenPost accepts public HTTPS instances.
+
+### App registration fails
+
+Ask the instance administrator whether it accepts new OAuth apps, or configure a fixed app for that instance.
+
+### Pixelfed rejects the authorization code
+
+Start the connection again and copy the new code. Check that the app's registered redirect URI matches.
+
+### A fixed instance is missing
+
+Check the `PIXELFED_SERVERS` JSON, then the container logs after the restart.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

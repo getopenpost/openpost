@@ -1,29 +1,195 @@
 ---
 title: Install from a binary
-description: Run OpenPost as a single Go binary with systemd, without Docker.
+description: Run OpenPost as a single binary that serves the app and processes background jobs, with a systemd service on Linux and no Docker.
 icon: SquareTerminal
 ---
 
-OpenPost release binaries include the web app, API, and worker. Use one when you want to run OpenPost without a container runtime. Releases support Linux x86_64, macOS Apple Silicon, and Windows x86_64.
+Release binaries include the web app, the API and the worker. Use one when you want to run OpenPost without a container runtime. Releases cover Linux x86_64, macOS Apple Silicon and Windows x86_64.
 
 ## What you need
 
-- Choose stable, private paths for the database, media, and `.env` file.
-- Put OpenPost behind HTTPS before connecting social accounts.
-- Run the binary as a service so it starts again after a reboot.
+<BeforeYouStart>
+
+- Stable, private paths for the database, the media folder and the `.env` file
+- A domain and an HTTPS [reverse proxy](/self-hosting/reverse-proxy) before you connect social accounts
+- `ffmpeg` on the `PATH` for video poster frames and Bluesky GIF conversion. The Docker image already includes it.
+
+</BeforeYouStart>
 
 ## Install OpenPost
 
-1. Download the asset for your platform from [GitHub Releases](https://github.com/getopenpost/openpost/releases).
-2. Create a private `.env` with the [binary environment template](https://github.com/getopenpost/openpost/blob/main/docs/reference/installation/binary.md#2-create-env). Set stable database and media paths, the three public URLs, and two independent secrets.
-3. Make the binary executable on Linux or macOS, then start it from the directory that contains `.env`. With no role argument, OpenPost runs migrations, serves HTTP, and processes background jobs.
-4. Install the [systemd unit](https://github.com/getopenpost/openpost/blob/main/docs/reference/installation/binary.md#6-run-it-as-a-service) on Linux, or configure a Windows service wrapper. Keep its working directory beside `.env`.
-5. Put a [reverse proxy](/self-hosting/reverse-proxy) in front of port `8080`, open the app, and create the first account. It becomes the instance administrator.
+<Steps>
+  <Step title="Download the release asset for your system.">
+    Get it from [GitHub Releases](https://github.com/getopenpost/openpost/releases):
+    `openpost-server-linux-amd64`, `openpost-server-darwin-arm64` or
+    `openpost-server-windows-amd64.exe`.
+  </Step>
+  <Step title="Create a private .env.">
 
-Larger deployments can run `migrate` once, then start separate `web` and `worker` processes from the same release and configuration. The [binary reference](https://github.com/getopenpost/openpost/blob/main/docs/reference/installation/binary.md#5-run-it) covers these roles.
+Generate two independent secrets and write the file beside the binary. Replace `social.example.com` with your domain, and use one origin for all three URLs.
+
+```sh
+umask 077
+cat > .env <<EOF
+OPENPOST_PORT=8080
+OPENPOST_DATABASE_PATH=/var/lib/openpost/openpost.db
+OPENPOST_MEDIA_PATH=/var/lib/openpost/media
+OPENPOST_APP_URL=https://social.example.com
+OPENPOST_PUBLIC_URL=https://social.example.com
+OPENPOST_MEDIA_URL=https://social.example.com/media
+OPENPOST_JWT_SECRET=$(openssl rand -hex 32)
+OPENPOST_ENCRYPTION_KEY=$(openssl rand -hex 32)
+EOF
+```
+
+<Callout type="warning" title="Keep both secrets">
+  Back up `.env` with your data. Without `OPENPOST_ENCRYPTION_KEY`, connected accounts and saved
+  settings cannot be read. A changed `OPENPOST_JWT_SECRET` signs everyone out.
+</Callout>
+
+  </Step>
+  <Step title="Prepare the folders and the binary.">
+
+<Tabs group="os">
+  <Tab title="Linux and macOS">
+
+```sh
+sudo mkdir -p /var/lib/openpost/media
+sudo chown -R "$(whoami)" /var/lib/openpost
+mv ./openpost-server-linux-amd64 ./openpost
+chmod +x ./openpost
+```
+
+On macOS Apple Silicon, rename `openpost-server-darwin-arm64` instead. For a systemd service, create the service user and folders first (see [Run it as a service](#run-it-as-a-service)).
+
+  </Tab>
+  <Tab title="Windows">
+
+```powershell
+New-Item -ItemType Directory -Force C:\OpenPost, C:\OpenPost\data, C:\OpenPost\media
+```
+
+Keep the binary and `.env` in `C:\OpenPost`, and use Windows paths in `.env`:
+
+```dotenv
+OPENPOST_DATABASE_PATH=C:\OpenPost\data\openpost.db
+OPENPOST_MEDIA_PATH=C:\OpenPost\media
+```
+
+  </Tab>
+</Tabs>
+
+  </Step>
+  <Step title="Start OpenPost from the folder that contains .env.">
+
+OpenPost reads `.env` from its working directory. With no argument it applies database migrations, serves HTTP and processes background jobs.
+
+```sh
+./openpost
+```
+
+On Windows, run `.\openpost-server-windows-amd64.exe` in `C:\OpenPost`.
+
+  </Step>
+  <Step title="Check that it is ready.">
+    Run `curl -fsS http://localhost:8080/api/v1/ready`. Expect `"status":"ready"` and
+    `"database":"ok"`. Then put your reverse proxy in front of port `8080`, open the app and create
+    the first account. It becomes the instance administrator.
+  </Step>
+</Steps>
+
+Larger deployments can run `./openpost migrate` once, then start `./openpost web` and `./openpost worker` as separate processes from the same release and configuration. Those two roles only verify the schema, so run `migrate` first after every upgrade.
+
+## Run it as a service
+
+<Tabs group="os">
+  <Tab title="Linux and macOS">
+
+On Linux, run it under systemd so it starts again after a reboot. Create a service user and move the files:
+
+```sh
+sudo useradd --system --home-dir /opt/openpost openpost
+sudo mkdir -p /opt/openpost /var/lib/openpost/media
+sudo mv openpost .env /opt/openpost/
+sudo chown -R openpost:openpost /opt/openpost /var/lib/openpost
+```
+
+Save this as `/etc/systemd/system/openpost.service`:
+
+```ini
+[Unit]
+Description=OpenPost
+After=network.target
+
+[Service]
+Type=simple
+User=openpost
+Group=openpost
+WorkingDirectory=/opt/openpost
+EnvironmentFile=/opt/openpost/.env
+ExecStart=/opt/openpost/openpost
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now openpost
+sudo systemctl status openpost
+```
+
+On macOS, use `launchd` or a process supervisor with the same working directory.
+
+  </Tab>
+  <Tab title="Windows">
+
+Use a service wrapper such as NSSM or WinSW, or a Task Scheduler entry that starts at boot. For NSSM:
+
+- **Application:** `C:\OpenPost\openpost-server-windows-amd64.exe`
+- **Startup directory:** `C:\OpenPost`
+- **Service account:** a dedicated local user with read access to `C:\OpenPost` and write access to `C:\OpenPost\data` and `C:\OpenPost\media`
+
+If your wrapper does not load `.env`, set the same `OPENPOST_*` values as service environment variables.
+
+  </Tab>
+</Tabs>
 
 ## Upgrade and back up
 
-Back up the database, media directory, and `.env` together. Stop the service, replace the binary, restore its ownership and permissions, then start the service and check `/api/v1/ready`. A rollback may also require the backup made for the previous version because database migrations are not always backward compatible.
+Back up the database, media folder and `.env` together first. The [maintenance guide](/self-hosting/maintenance) has the steps.
 
-After installation, [configure social integrations](/self-hosting/integrations) and follow the [maintenance guide](/self-hosting/maintenance).
+<Steps>
+  <Step title="Stop the service.">On Linux, run `sudo systemctl stop openpost`.</Step>
+  <Step title="Replace the binary with the new release asset.">
+    Keep its ownership and execute permission.
+  </Step>
+  <Step title="Start the service and check readiness.">
+    Run `sudo systemctl start openpost`, then `curl -fsS http://localhost:8080/api/v1/ready`.
+  </Step>
+</Steps>
+
+A rollback may also need the backup made for the previous version, because database migrations are not always backward compatible.
+
+<WhatsNext>
+  <Card
+    href="/self-hosting/reverse-proxy"
+    icon="Globe"
+    title="Set up the reverse proxy"
+    description="HTTPS in front of port 8080."
+  />
+  <Card
+    href="/self-hosting/integrations"
+    icon="Plug"
+    title="Set up social integrations"
+    description="Create the provider apps your networks need."
+  />
+  <Card
+    href="/self-hosting/maintenance#troubleshoot"
+    icon="LifeBuoy"
+    title="Troubleshoot an instance"
+    description="Restarts, failed health checks and sign-in problems."
+  />
+</WhatsNext>

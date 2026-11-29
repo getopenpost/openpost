@@ -1,35 +1,98 @@
 ---
 title: Install on Coolify
-description: Deploy OpenPost on Coolify with the Git-repository Docker Compose build pack.
+description: Deploy OpenPost from Git with Coolify's Docker Compose build pack, then check that it is ready behind your domain.
 icon: coolify
 ---
 
-Deploy OpenPost from Git with Coolify's [Docker Compose build pack](https://coolify.io/docs/applications/builds/docker-compose) and the supplied [`deploy/coolify/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/coolify/docker-compose.yml). The image supports x86_64 and ARM64 servers.
+Coolify's [Docker Compose build pack](https://coolify.io/docs/applications/builds/docker-compose) deploys OpenPost from the supplied [`deploy/coolify/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/coolify/docker-compose.yml). The image supports x86_64 and ARM64 servers.
 
 ## What you need
 
-- A Coolify project and environment.
-- A domain pointed at the server, such as `post.example.com`.
-- Two independent [deployment secrets](/self-hosting/configuration#deployment-secrets).
+<BeforeYouStart>
+
+- A Coolify project and environment
+- A domain pointed at the server, such as `post.example.com`
+- Two independent [deployment secrets](/self-hosting/configuration#deployment-secrets), generated with `openssl rand -base64 32`
+
+</BeforeYouStart>
 
 ## Deploy
 
-1. Create a **Public Repository** resource with `https://github.com/getopenpost/openpost`. Use a deploy key or GitHub App for a private fork.
-2. Set the build pack to **Docker Compose**, with **Base Directory** `/` and **Docker Compose Location** `deploy/coolify/docker-compose.yml`.
-3. Under **Configuration → Environment Variables**, enter the [public URLs](/self-hosting/configuration#public-addresses) and [secrets](/self-hosting/configuration#deployment-secrets) with Runtime scope.
-4. Set the `openpost` service domain to `https://post.example.com:8080`. The port suffix tells Coolify where to route traffic; visitors still use normal HTTPS.
-5. Deploy, then verify:
+<Steps>
+  <Step title="Create the resource.">
+    Create a **Public Repository** resource with `https://github.com/getopenpost/openpost`. Use a deploy key or GitHub App for a private fork.
+  </Step>
+  <Step title="Point it at the Compose file.">
+    Set the build pack to **Docker Compose**, with **Base Directory** `/` and **Docker Compose Location** `deploy/coolify/docker-compose.yml`.
+  </Step>
+  <Step title="Add the environment variables.">
 
-```sh
-curl https://post.example.com/api/v1/ready
+Under **Configuration → Environment Variables**, add these with Runtime scope:
+
+```dotenv
+OPENPOST_APP_URL=https://post.example.com
+OPENPOST_PUBLIC_URL=https://post.example.com
+OPENPOST_MEDIA_URL=https://post.example.com/media
+OPENPOST_JWT_SECRET=YOUR_GENERATED_JWT_SECRET
+OPENPOST_ENCRYPTION_KEY=YOUR_GENERATED_ENCRYPTION_KEY
 ```
 
-Expect `"status":"ready"` and `"database":"ok"`. Check the deployment logs if it fails.
+Replace `post.example.com` with your domain. `OPENPOST_DISABLE_REGISTRATIONS` is optional and defaults to `false`. See [public addresses](/self-hosting/configuration#public-addresses).
 
-Open the app and create the first account. It becomes the instance administrator. The deployment stores SQLite and media in the `openpost_data` volume.
+  </Step>
+  <Step title="Set the service domain.">
+    Set the `openpost` service domain to `https://post.example.com:8080`. The port suffix tells Coolify where to route traffic. Visitors still use normal HTTPS.
+  </Step>
+  <Step title="Deploy.">
+    The deployment stores SQLite and media in the `openpost_data` volume.
+  </Step>
+</Steps>
+
+<Callout type="warning" title="Keep both secrets">
+  Back up `OPENPOST_ENCRYPTION_KEY` and `OPENPOST_JWT_SECRET` outside Coolify. Without the
+  encryption key, connected accounts cannot be read after a restore.
+</Callout>
+
+## Check your installation
+
+<Steps>
+  <Step title="Check readiness.">
+    Run `curl -fsS https://post.example.com/api/v1/ready`. Expect `"status":"ready"` and
+    `"database":"ok"`. If it fails, read the deployment logs.
+  </Step>
+  <Step title="Create the first account.">
+    Open the app and register. It becomes the instance administrator.
+  </Step>
+</Steps>
+
+<details>
+<summary>Sign-in is rejected behind Coolify's proxy</summary>
+
+OpenPost ignores forwarded schemes until it trusts the proxy that sends them, so a browser write can fail with `cross-site session request rejected`. The supplied file does not pass `OPENPOST_TRUSTED_PROXY_CIDRS` through. Add `OPENPOST_TRUSTED_PROXY_CIDRS: ${OPENPOST_TRUSTED_PROXY_CIDRS}` to the service's `environment` block in your fork, then set the variable to the address the proxy connects from. See [trust the proxy](/self-hosting/reverse-proxy#trust-the-proxy).
+
+</details>
 
 ## Upgrade and back up
 
-Pin the image to a release tag before production use. Back up the `openpost_data` volume and private environment settings before changing the tag and redeploying. Follow the [maintenance guide](/self-hosting/maintenance) for readiness checks and restores. Database migrations can require restoring a matching backup when rolling back.
+Coolify reads the Compose file from Git, so pin the image to a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) in your own fork before production use. Back up the `openpost_data` volume and your environment settings before you change the tag and redeploy. The [maintenance guide](/self-hosting/maintenance) covers readiness checks and restores. A rollback can need the database backup that matches the previous image.
 
-After installation, [configure social integrations](/self-hosting/integrations) and [email delivery](/self-hosting/email) if needed.
+<WhatsNext>
+  <Card
+    href="/self-hosting/integrations"
+    icon="Plug"
+    title="Set up social integrations"
+    description="Create the provider apps your networks need."
+  />
+  <Card
+    href="/self-hosting/email"
+    icon="Mail"
+    title="Set up email delivery"
+    description="Password resets and invitations."
+  />
+  <Card
+    href="/self-hosting/maintenance#troubleshoot"
+    icon="LifeBuoy"
+    title="Troubleshoot an instance"
+    description="Restarts, health checks and sign-in problems."
+  />
+</WhatsNext>

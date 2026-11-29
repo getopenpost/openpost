@@ -1,62 +1,104 @@
 ---
 title: Fix a connection
-description: Fix configuration, callback, account access, and media errors.
+description: Find the symptom you see while connecting a social network, then fix the callback, credentials, account access or media cause.
 icon: Unplug
 ---
 
-Find the failed step below. If the account connects but a post fails, inspect its variant's error and use [publishing troubleshooting](/guides/troubleshooting).
+Find the symptom below. If the account connects but a post fails, open the failed variant, read its error, and use [publishing troubleshooting](/guides/troubleshooting).
 
-## The network is not configured
+## A network is missing or says it is not configured
 
-1. Check **Settings → Instance → Configuration → Provider apps** as the instance administrator. Bot apps and Pinterest use `OPENPOST_PROVIDER_APPS` in the deployment instead.
-2. Confirm the provider and client ID match your developer app. Keep all environment entries in one valid JSON array. Environment values take precedence over database entries, including older provider variables.
-3. After editing `.env`, run `docker compose up -d --force-recreate openpost`. A plain restart keeps the old environment. After saving app credentials in Settings, restart OpenPost.
+**Cause.** OpenPost has no provider app for that network, or it is not the one you meant.
 
-See [saving provider credentials](/self-hosting/integrations#save-your-provider-credentials).
+**Fix.**
 
-## The callback URL is rejected
+1. As an instance administrator, open **Settings → Advanced → Configuration → Provider apps**. Bot apps, Pinterest, Telegram and Google Business use `OPENPOST_PROVIDER_APPS` in the deployment instead, because the form does not offer them.
+2. Confirm the provider and client ID match your developer app. Keep all environment entries in one valid JSON array.
+3. Check for a competing value. Environment values win over values saved in the form, including older provider variables.
+4. After editing `.env`, run `docker compose up -d --force-recreate openpost`. A plain restart keeps the old environment. After saving app credentials in Settings, restart OpenPost.
 
-Compare the portal's redirect URI, OpenPost's `redirect_uri`, and `OPENPOST_APP_URL` with the exact path in the [provider guide](/self-hosting/integrations). Check scheme, host, port, path, and trailing slash. Use the callback path, not the app homepage.
+**Where next.** [Provider apps](/self-hosting/configuration#provider-apps) explains each method and which one wins.
 
-After a domain change, update both configurations, restart OpenPost, and start a new connection. Do not reuse an old sign-in tab or authorization code.
+## The provider says the callback URL does not match
 
-## The connection expired or the window closed
+**Cause.** The redirect URI in the developer portal differs from the one OpenPost sends.
 
-Start again from **Social accounts**. Keep the same OpenPost session and workspace open while finishing the provider's sign-in. Allow its popup if the browser blocks it.
+**Fix.** Compare the portal's redirect URI, OpenPost's `redirect_uri` and `OPENPOST_APP_URL` with the exact path in the [provider guide](/self-hosting/integrations). Check scheme, host, port, path and trailing slash. Use the callback path, not the app's homepage. After a domain change, update both configurations, restart OpenPost, and start a new connection. Do not reuse an old sign-in tab or authorization code.
 
-## A Page or account is missing
+**Where next.** The callback has the form `https://post.example.com/api/v1/accounts/PROVIDER/callback`, as described in [Register the right callback](/self-hosting/integrations#register-the-right-callback).
 
-Sign in as someone who can manage the destination. Public visibility does not grant publishing access.
+## The sign-in window closed or the connection expired
 
-| Network                                           | Check                                                                                                             |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| [Facebook](/self-hosting/integrations/facebook)   | Page access and Business Portfolio assignments                                                                    |
-| [Instagram](/self-hosting/integrations/instagram) | Business or Creator account. Facebook Login also needs a linked Page you manage; direct Instagram login does not. |
-| [LinkedIn](/self-hosting/integrations/linkedin)   | Member profile versus Organization Page permissions                                                               |
-| [YouTube](/self-hosting/integrations/youtube)     | Google identity and channel selection                                                                             |
+**Cause.** The OAuth round trip lost its session or its popup.
 
-Reconnect after correcting access. Include the intended destinations in the consent flow.
+**Fix.** Start again from **Accounts**. Keep the same OpenPost session and workspace open while finishing the provider's sign-in, and allow its popup if the browser blocks it.
+
+**Where next.** If it keeps failing, check [the callback](#the-provider-says-the-callback-url-does-not-match).
+
+## A Page, channel or account is missing
+
+**Cause.** The signed-in person cannot manage the destination, or did not include it in the consent flow. Public visibility does not grant publishing access.
+
+**Fix.** Sign in as someone who can manage the destination, include it in the consent flow, and reconnect.
+
+| Network                                           | Check                                                                                                          |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [Facebook](/self-hosting/integrations/facebook)   | Page access and Business Portfolio assignments                                                                 |
+| [Instagram](/self-hosting/integrations/instagram) | Business or Creator account. Facebook login also needs a linked Page you manage, and Instagram login does not. |
+| [LinkedIn](/self-hosting/integrations/linkedin)   | Member profile versus Organization Page permissions                                                            |
+| [YouTube](/self-hosting/integrations/youtube)     | Google identity and channel selection                                                                          |
+
+**Where next.** Each guide's Troubleshoot section covers its own causes.
 
 ## Only test users can connect
 
-Check the developer app's mode, tester list, and approved permissions. Complete the provider's review before inviting other users. Reconnect accounts after approval of new scopes.
+**Cause.** The developer app is in development mode, or the new scopes are not approved yet.
 
-Pinterest, Telegram, and Discord bot mode also need [OpenPost readiness records](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest).
+**Fix.** Check the developer app's mode, tester list and approved permissions. Complete the provider's review before inviting other users, and reconnect accounts after new scopes are approved.
 
-## Media cannot be downloaded
+**Where next.** Pinterest, Telegram and Discord bot mode also need [OpenPost readiness records](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest) before anyone can connect.
+
+## The provider cannot download media
+
+**Cause.** The media URL is not public, not HTTPS, or has the wrong type.
+
+**Fix.**
 
 1. Open a harmless uploaded image's exact URL from outside your network, without an OpenPost session.
-2. Confirm it returns the file over HTTPS with the correct content type. A sign-in page, private hostname, expired link, or VPN-only address will fail.
-3. Compare its type and size with [media requirements](/guides/media-limits). For [TikTok](/self-hosting/integrations/tiktok), check verified domain or URL-prefix settings too.
+2. Confirm it returns the file over HTTPS with the correct content type. A sign-in page, private hostname, expired link or VPN-only address will fail.
+3. Compare its type and size with [media requirements](/guides/media-limits). For [TikTok](/self-hosting/integrations/tiktok), also check the verified domain or URL-prefix settings.
+
+**Where next.** Review [proxy and media access](/self-hosting/reverse-proxy) and `OPENPOST_MEDIA_URL`.
 
 ## An account needs reconnecting
 
-Reconnect from **Social accounts** after changes to passwords, roles, app permissions, or tokens. Confirm the same destination appears.
+**Cause.** A password, role, app permission or token changed, or an app secret was rotated.
 
-After rotating an app secret, update OpenPost, restart it, and check affected accounts. Replace a rotated Discord webhook connection. Follow Telegram's setup again after rotating a bot token.
+**Fix.** Reconnect from **Accounts** and confirm the same destination appears. After rotating an app secret, update OpenPost, restart it, and check affected accounts. Replace a rotated Discord webhook connection, and follow Telegram's setup again after rotating a bot token.
 
-Before retrying a failed post, check whether the provider already published it.
+**Where next.** Before retrying a failed post, check whether the provider already published it.
 
-## Report a setup problem
+## You still cannot connect
 
-[Open a GitHub issue](https://github.com/getopenpost/openpost/issues) with the provider, OpenPost version, failed step, visible error, and whether text and media behave differently. Replace your domain with `post.example.com` when sharing callback examples. Remove secrets, tokens, webhook URLs, cookies, and authorization codes from screenshots and logs.
+[Open a GitHub issue](https://github.com/getopenpost/openpost/issues) with the provider, OpenPost version, failed step, visible error, and whether text and media behave differently. Replace your domain with `post.example.com` when sharing callback examples. Remove secrets, tokens, webhook URLs, cookies and authorization codes from screenshots and logs.
+
+<WhatsNext>
+  <Card
+    href="/self-hosting/integrations"
+    title="Social integrations"
+    description="Pick a network and follow its guide."
+    icon="Plug"
+  />
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/guides/troubleshooting"
+    title="Publishing troubleshooting"
+    description="Fix a post that fails after connecting."
+    icon="LifeBuoy"
+  />
+</WhatsNext>

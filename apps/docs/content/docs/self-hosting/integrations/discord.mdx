@@ -1,54 +1,154 @@
 ---
 title: Discord
-description: Connect a channel webhook or an instance-owned Discord bot.
+description: Connect a Discord channel with a webhook, or install an instance-owned bot that lets a workspace pick channels.
 icon: discord
 ---
 
-Choose a webhook for one fixed channel. Choose bot mode when a workspace needs to select channels in a Discord server. Both modes can publish; the bot needs a Discord developer application and OAuth setup.
+Choose a webhook for one fixed channel, with no developer app. Choose bot mode when a workspace needs to select channels in a Discord server. Bot mode needs a Discord developer application, OAuth setup and administrator readiness records.
+
+|                          | Webhook                          | Bot                                                      |
+| ------------------------ | -------------------------------- | -------------------------------------------------------- |
+| Setup                    | A webhook URL from the channel   | Developer app, bot token, redirect and readiness records |
+| Channels                 | The one channel bound to the URL | Any channel in the server, chosen when composing         |
+| Provider app in OpenPost | None                             | `OPENPOST_PROVIDER_APPS` entry                           |
+
+## What you need
+
+<BeforeYouStart>
+
+- For a webhook: someone who can manage webhooks (`MANAGE_WEBHOOKS`) in the target channel
+- For the bot: `OPENPOST_APP_URL` set to your public HTTPS origin, a [Discord developer application](https://discord.com/developers/applications), and [administrator readiness records](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest)
+- For the bot: a person who can manage the target server to authorize it
+
+</BeforeYouStart>
 
 ## Create a channel webhook
 
-An incoming webhook needs no Discord developer app, bot, or OAuth callback. Someone who can manage webhooks in the target channel must create the URL.
+<Steps>
+  <Step title="Open the channel's settings in Discord.">Choose **Integrations → Webhooks**.</Step>
+  <Step title="Create a webhook.">
+    Give it a name people will recognize and confirm that it points to the intended channel.
+  </Step>
+  <Step title="Copy the webhook URL.">
+    Keep it private. Anyone with the URL can post to that channel until you delete or regenerate the
+    webhook.
+  </Step>
+</Steps>
 
-1. Open the target channel's settings in Discord and choose **Integrations → Webhooks**.
-2. Create a webhook, give it a name people will recognize, and confirm that it points to the intended channel.
-3. Copy the webhook URL. Keep it private. Anyone with the URL can post to that channel until you delete or regenerate the webhook.
+Discord's [incoming webhook guide](https://docs.discord.com/developers/platform/webhooks) explains this one-way connection.
 
-Discord's [incoming webhook guide](https://docs.discord.com/developers/platform/webhooks) explains this one-way connection. Creating a webhook requires the `MANAGE_WEBHOOKS` permission.
+## Configure the Discord app for bot mode
 
-## Connect the webhook
+<Steps>
+  <Step title="Create the application and bot.">
+    In the [Discord Developer Portal](https://discord.com/developers/applications), create an application. Copy its Application ID and Client Secret, then open **Bot** and create or reset the bot token. Keep the secret and token private.
+  </Step>
+  <Step title="Register the redirect.">
+    Under **OAuth2**, add this redirect, replacing the domain with your `OPENPOST_APP_URL` host:
 
-1. In OpenPost, choose your workspace and open **Settings → Workspace → Social accounts → Discord**.
-2. Choose the webhook connection, paste the complete HTTPS Discord webhook URL, and connect. OpenPost checks the webhook and saves its URL encrypted.
-3. Publish a short message to the connected account. Check the target channel and the post's result in OpenPost. Try an attachment only after text delivery works.
+```text
+https://post.example.com/api/v1/accounts/discord/callback
+```
 
-Webhook posts go to the channel bound to that URL. OpenPost supports text, scheduled posts, and up to 10 files per post. It caps each file at 10 MiB; Discord may impose other limits. A webhook cannot read the channel or provide Inbox and analytics data.
+OpenPost requests the `identify`, `guilds` and `bot` scopes, and the bot permissions View Channel, Send Messages, Embed Links, Attach Files and Read Message History.
 
-## Configure bot mode
+  </Step>
+</Steps>
 
-Bot mode needs [administrator readiness records](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest). A channel webhook avoids this setup when you only need one fixed channel.
+Discord's [bot setup guide](https://docs.discord.com/developers/quick-start/getting-started) and [OAuth2 permissions guide](https://docs.discord.com/developers/platform/oauth2-and-permissions) explain these portal settings.
 
-1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application. Copy its Application ID and Client Secret, then open **Bot** and create or reset the bot token. Keep the secret and token private.
-2. Under **OAuth2**, register `https://post.example.com/api/v1/accounts/discord/callback` as a redirect, replacing the domain with your `OPENPOST_APP_URL` host. OpenPost requests the `identify`, `guilds`, and `bot` scopes during connection.
-3. Set the instance provider app in the server environment, then recreate OpenPost with `docker compose up -d --force-recreate openpost`:
+## Save the credentials in OpenPost
 
-   ```dotenv
-   OPENPOST_PROVIDER_APPS=[{"provider":"discord","connection_mode":"bot","client_id":"your-application-id","client_secret":"your-client-secret","bot_token":"your-bot-token"}]
-   ```
+Webhooks need nothing here: the webhook URL goes into the connection dialog and is stored encrypted.
 
-4. Complete [administrator readiness setup](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest). Record the bot app's approval status before a normal connection.
-5. Once connection readiness passes, open **Settings → Workspace → Social accounts → Discord**, choose **Connect Discord bot**, and authorize it for the server. The person connecting it needs permission to manage that server. Select the server in OpenPost, then choose a channel when composing a post.
-6. An administrator can use `certification_test` intent for the first publishing tests, then record current local and live evidence for immediate and scheduled publishing. After readiness passes, publish a short message through the normal composer. If an attachment fails, check the bot's **Attach Files** permission in that channel. Channel-specific overrides can remove permissions granted at installation.
+For bot mode, the Settings form does not offer Discord, so [save the app](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
 
-Add the Discord entry to the existing array if you have other providers.
+```dotenv
+OPENPOST_PROVIDER_APPS=[{"provider":"discord","connection_mode":"bot","client_id":"your-application-id","client_secret":"your-client-secret","bot_token":"your-bot-token"}]
+```
 
-OpenPost requests View Channel, Send Messages, Embed Links, Attach Files, and Read Message History for the bot. Discord's [bot setup guide](https://docs.discord.com/developers/quick-start/getting-started) and [OAuth2 permissions guide](https://docs.discord.com/developers/platform/oauth2-and-permissions) explain those portal settings. The current OpenPost Instance form does not accept Discord bot tokens, so use the environment registry.
+Replace the three values with your own. If you omit `redirect_uri`, OpenPost derives the callback above from `OPENPOST_APP_URL`. Recreate OpenPost with `docker compose up -d --force-recreate openpost`.
+
+## Connect and test
+
+<Tabs group="discord-mode">
+  <Tab title="Webhook">
+
+<Steps>
+  <Step title="Open Accounts and choose Discord.">Select **Connect Discord webhook**.</Step>
+  <Step title="Paste the complete webhook URL.">
+    Use the HTTPS URL from Discord. OpenPost checks the webhook and saves it encrypted.
+  </Step>
+  <Step title="Publish a short message.">
+    Check the target channel and the post's result in OpenPost. Try an attachment only after text
+    delivery works.
+  </Step>
+</Steps>
+
+Webhook posts go to the channel bound to that URL. OpenPost supports text, scheduled posts and up to 10 files per post, each up to 10 MiB. Discord may impose other limits. A webhook cannot read the channel or provide Inbox and analytics data.
+
+  </Tab>
+  <Tab title="Bot">
+
+<Steps>
+  <Step title="Complete the readiness records.">
+    Record the bot app's approval status first, as in [readiness
+    records](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest).
+  </Step>
+  <Step title="Open Accounts and install the bot.">
+    Choose **Discord**, select **Install Discord bot**, and authorize it for the server. The person
+    connecting needs permission to manage that server.
+  </Step>
+  <Step title="Select the server in OpenPost.">Then choose a channel when composing a post.</Step>
+  <Step title="Run the first publishing tests.">
+    An administrator can use `certification_test` intent, then record current local and live
+    evidence for immediate and scheduled publishing. Afterward, publish a short message through the
+    normal composer.
+  </Step>
+</Steps>
+
+If an attachment fails, check the bot's **Attach Files** permission in that channel. Channel-specific overrides can remove permissions granted at installation.
+
+  </Tab>
+</Tabs>
 
 ## Troubleshoot
 
-- Check the channel and webhook in **Integrations → Webhooks**. A deleted or regenerated webhook needs a new connection in OpenPost.
-- Paste the complete URL from Discord, including its token. OpenPost accepts Discord's HTTPS webhook hosts and rejects lookalike domains, custom ports, and extra URL parts.
-- For an attachment failure, retry with a smaller supported file. For any failed post, open its variant to see the provider error before retrying.
-- For bot mode, compare the registered redirect with `OPENPOST_APP_URL`, then check the bot token and its channel permissions. If a server is not offered, confirm the bot was installed there and the connecting person can manage it.
+### A webhook stops working
+
+Check the channel and webhook in **Integrations → Webhooks**. A deleted or regenerated webhook needs a new connection in OpenPost.
+
+### OpenPost rejects the webhook URL
+
+Paste the complete URL from Discord, including its token. OpenPost accepts Discord's HTTPS webhook hosts and rejects lookalike domains, custom ports and extra URL parts.
+
+### An attachment fails
+
+Retry with a smaller supported file. For any failed post, open its variant to see the provider error before retrying.
+
+### Bot mode is unavailable or a server is missing
+
+Compare the registered redirect with `OPENPOST_APP_URL`, then check the bot token, readiness records and the bot's channel permissions. If a server is not offered, confirm the bot was installed there and the connecting person can manage it.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest"
+    title="Readiness records"
+    description="Approve bot apps for connection."
+    icon="ClipboardCheck"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>
 
 Discord's [webhook API reference](https://docs.discord.com/developers/resources/webhook) describes webhook permissions and payloads.

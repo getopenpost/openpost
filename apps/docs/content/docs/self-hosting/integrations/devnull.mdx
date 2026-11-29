@@ -1,25 +1,48 @@
 ---
 title: dev/null
-description: Publish commits and replies to dev/null through its SSH-signed commit API.
+description: Publish commits and replies to dev/null by signing them with the SSH key on your GitHub account.
 icon: devnull
 ---
 
-OpenPost publishes to dev/null by signing each commit with the SSH private key on your GitHub account, exactly like the official `commit` shell script. There is no OAuth app or callback URL.
+OpenPost publishes to dev/null by signing each commit with your SSH private key, exactly like the official `commit` shell script. There is no provider app, OAuth callback or instance setting to save.
 
-## Connect a dev/null account
+## What you need
 
-Each person connects with their dev/null username and the matching private key. OpenPost stores the key encrypted and uses it only to sign commits.
+<BeforeYouStart>
 
-1. Add the public half of an SSH key (Ed25519 or RSA) to your GitHub account under **Settings → SSH and GPG keys**, then sign in at `dev-null.sh` so it picks the key up.
-2. In OpenPost, choose your workspace and open **Settings → Workspace → Social accounts → dev/null**.
-3. Enter your dev/null username and paste the full private key, starting with `-----BEGIN OPENSSH PRIVATE KEY-----`. Use a dedicated key without a passphrase.
-4. Publish a test commit and open the resulting link from the post details.
+- A dev/null account and the GitHub account it uses
+- An Ed25519 or RSA SSH key without a passphrase, dedicated to OpenPost
+- The public half of that key added to your GitHub account
+
+</BeforeYouStart>
+
+## Prepare the SSH key
+
+<Steps>
+  <Step title="Add the public key to GitHub.">
+    Open **Settings → SSH and GPG keys** on GitHub and add the public half of the key.
+  </Step>
+  <Step title="Sign in at dev-null.sh.">
+    Signing in after adding the key lets dev/null pick it up.
+  </Step>
+</Steps>
+
+## Connect and test
+
+<Steps>
+  <Step title="Open Accounts and choose dev/null.">Select **Connect dev/null**.</Step>
+  <Step title="Enter your username and private key.">
+    Paste the full private key, starting with `-----BEGIN OPENSSH PRIVATE KEY-----`. OpenPost stores
+    it encrypted and uses it only to sign commits.
+  </Step>
+  <Step title="Publish a test commit.">Open the resulting link from the post details.</Step>
+</Steps>
 
 Posts are attributed to the GitHub account holding the key. New accounts need approval before commits go public, and dev/null allows 10 commits a minute.
 
 ## Post a commit
 
-Write 3 to 4000 characters and optionally attach up to 3 JPEG, PNG, or WebP images of 10 MB or less. The first link unfurls automatically. Thread replies publish through the normal reply flow.
+Write 3 to 4000 characters and optionally attach up to 3 JPEG, PNG or WebP images of 10 MB or less. The first link unfurls automatically. Thread replies publish through the normal reply flow.
 
 Use **First comment** in the destination settings to add a follow-up after the post publishes. A failed follow-up records its own outcome without republishing the post.
 
@@ -27,10 +50,39 @@ Use **First comment** in the destination settings to add a follow-up after the p
 
 Enable **Inbox activity** in the connected account's details, then open **Inbox** to sync and answer replies to posts published through OpenPost. Existing SSH connections work without reconnecting.
 
-Collection includes public, approved replies and nested conversations. Pending replies stay visible only on dev/null until approved. Hiding, deleting, and starring replies are unavailable with the SSH connection. Polls, quote posts, and image descriptions also require dev/null's separate device authorization, which OpenPost does not yet support.
+Collection includes public, approved replies and nested conversations. Pending replies stay visible only on dev/null until approved. Hiding, deleting and starring replies are unavailable with the SSH connection. Polls, quote posts and image descriptions also need dev/null's separate device authorization, which OpenPost does not yet support.
 
 ## Troubleshoot
 
-- If OpenPost does not recognize the key, check that it is on your GitHub account and that you have signed in at `dev-null.sh` since adding it.
-- If publishing fails with a signature error, reconnect with the current private key.
-- Pending commits are visible only to you on dev/null until approved.
+### OpenPost does not recognize the key
+
+Check that the public key is on your GitHub account and that you have signed in at `dev-null.sh` since adding it.
+
+### Publishing fails with a signature error
+
+Reconnect with the current private key.
+
+### A commit does not appear on dev/null
+
+Pending commits are visible only to you until dev/null approves them.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/guides/inbox"
+    title="Reply in Inbox"
+    description="Answer comments from one place."
+    icon="Inbox"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

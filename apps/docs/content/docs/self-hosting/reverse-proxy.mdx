@@ -1,37 +1,167 @@
 ---
 title: Reverse proxy and public access
-description: Put OpenPost behind HTTPS so sign-in, callbacks, and media fetching work.
+description: Put OpenPost behind HTTPS on its own subdomain so sign-in, provider callbacks and media downloads work.
 icon: Globe
 ---
 
-Run OpenPost behind HTTPS on a stable public origin. Social sign-in, passkeys, MCP, webhooks, and provider media downloads depend on that origin.
+Social sign-in, passkeys, MCP, webhooks and provider media downloads all depend on a stable public HTTPS origin. This page covers the proxy in front of OpenPost, and the settings that make OpenPost trust it.
+
+<BeforeYouStart>
+
+- A dedicated subdomain such as `post.example.com`, pointed at your server
+- OpenPost running and reachable from the proxy on port `8080`
+- A way to issue a TLS certificate. Caddy and Traefik can do it for you.
+
+</BeforeYouStart>
+
+<Callout type="warning" title="Subpaths are not supported">
+  Host OpenPost on its own subdomain. A subpath such as `https://example.com/openpost/` does not
+  work, because the app's assets and sign-in links start at the root.
+</Callout>
 
 ## Set the public origin
 
-Set the [three public URL settings](/self-hosting/configuration#public-addresses) before registering callbacks. Use a dedicated subdomain, such as `https://post.example.com`. OpenPost does not support subpath hosting such as `https://example.com/openpost/`.
+Set the [three public URL settings](/self-hosting/configuration#public-addresses) to your HTTPS origin before you register callbacks:
 
-If the origin changes, update each provider app and reconnect its accounts.
+```dotenv
+OPENPOST_APP_URL=https://post.example.com
+OPENPOST_PUBLIC_URL=https://post.example.com
+OPENPOST_MEDIA_URL=https://post.example.com/media
+```
 
-## What must be reachable
-
-- **OAuth callbacks** must match the provider portal exactly, including the scheme, host, path, and trailing slash. Copy the path from the [provider guide](/self-hosting/integrations).
-- **Media URLs** must return the file without sign-in or an expiring link. Threads, Facebook, Instagram, and TikTok fetch media from `OPENPOST_MEDIA_URL`. TikTok also requires ownership proof for the domain or URL prefix.
-- **Webhooks and MCP** must remain reachable at their documented paths when those features are enabled.
+If the origin changes later, update each provider app and reconnect its accounts.
 
 ## Proxy setup
 
-Use the [Caddy and Nginx examples](https://github.com/getopenpost/openpost/blob/main/docs/reference/installation/reverse-proxy.md). Forward the original host and scheme, the app, `/api/v1/`, and `/media/`. Allow the largest upload you plan to accept and disable request buffering for large video uploads.
+Forward everything to port `8080`, including `/api/v1/` and `/media/`, and keep the original `Host` header. OpenPost ignores `X-Forwarded-Host`.
 
-Set `OPENPOST_TRUSTED_PROXY_CIDRS` to the networks used by the proxy's connection to OpenPost. With Caddy or Nginx on the same host, use `127.0.0.1/32,::1/128`. For containers or tunnels, use their actual upstream addresses or dedicated subnet. The default ignores forwarded IP and scheme headers, so configure this before upgrading an existing HTTPS proxy deployment. Keep the backend private and have the proxy overwrite client-supplied forwarded headers.
+<Tabs group="proxy">
+  <Tab title="Caddy">
+
+Caddy gets a certificate, forwards the original host and sets the forwarded scheme and client address itself:
+
+```txt
+post.example.com {
+  reverse_proxy localhost:8080
+}
+```
+
+Caddy sets no request-body limit unless you configure one.
+
+  </Tab>
+  <Tab title="Nginx">
+
+```nginx
+server {
+  listen 443 ssl;
+  server_name post.example.com;
+  ssl_certificate     /etc/ssl/post.example.com/fullchain.pem;
+  ssl_certificate_key /etc/ssl/post.example.com/privkey.pem;
+  client_max_body_size 16G;
+
+  location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_request_buffering off;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+}
+```
+
+Change the certificate paths to yours. `X-Forwarded-For` is set to `$remote_addr`, which replaces anything a client sent.
+
+  </Tab>
+  <Tab title="Traefik">
+
+Route the subdomain to port `8080` with labels on the OpenPost service. Traefik keeps the original `Host` and sets `X-Forwarded-Proto` by default.
+
+```yaml
+services:
+  openpost:
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.openpost.rule=Host(`post.example.com`)
+      - traefik.http.routers.openpost.entrypoints=websecure
+      - traefik.http.routers.openpost.tls.certresolver=letsencrypt
+      - traefik.http.services.openpost.loadbalancer.server.port=8080
+```
+
+Replace `websecure` and `letsencrypt` with your entrypoint and certificate resolver names. Put OpenPost and Traefik on a dedicated Docker network and do not publish port `8080` to the internet.
+
+  </Tab>
+</Tabs>
+
+## Trust the proxy
+
+By default OpenPost ignores forwarded client addresses and schemes. Without them it sees plain `http` behind your HTTPS proxy and rejects browser writes with `cross-site session request rejected`. Set `OPENPOST_TRUSTED_PROXY_CIDRS` to the addresses the proxy connects from, as a comma-separated list, then recreate OpenPost.
+
+| How OpenPost runs              | Value                                                                                                     |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Binary, proxy on the same host | `127.0.0.1/32,::1/128`                                                                                    |
+| Docker, proxy on the host      | The gateway of OpenPost's Docker network, such as `172.18.0.1/32`. Find it with `docker network inspect`. |
+| Docker, proxy in a container   | The subnet of a dedicated network shared only with the proxy                                              |
+| Tunnel                         | The address the tunnel agent connects from                                                                |
+
+Never trust all networks or a shared subnet that holds untrusted clients. Keep the backend private, for example with `127.0.0.1:8080:8080` in Compose, and have the proxy overwrite client-supplied forwarded headers.
+
+<details>
+<summary>IPv4-mapped IPv6 ranges</summary>
 
 IPv4-mapped IPv6 CIDRs such as `::ffff:10.0.0.0/120` are normalized to their IPv4 equivalent, `10.0.0.0/24`. Mapped prefixes shorter than 96 bits are rejected because they include addresses outside the IPv4-mapped range.
 
-Recreate the backend after changing its environment, then sign in through the HTTPS URL and save a draft. The session cookie should have `Secure`.
+</details>
 
-Before connecting an account, confirm that `https://your-domain.example/api/v1/ready` returns `"status":"ready"`. Test an uploaded media URL from outside your network too.
+## Check the setup
 
-## Tunnels and existing Traefik setups
+<Steps>
+  <Step title="Check readiness through the proxy.">
+    Run `curl -fsS https://post.example.com/api/v1/ready` from outside your network. Expect
+    `"status":"ready"`.
+  </Step>
+  <Step title="Sign in and save a draft.">
+    Open `https://post.example.com`. The session cookie should have the `Secure` flag.
+  </Step>
+  <Step title="Open an uploaded image from outside your network.">
+    Upload an image, then open its URL in a private window. It must load without signing in.
+  </Step>
+</Steps>
 
-A tunnel can provide the public origin for a trial. Set all three URLs to its stable HTTPS address and confirm it accepts the required upload size. For Traefik, route a dedicated subdomain to port `8080` and preserve the original host and scheme.
+If a step fails, see [troubleshooting](/self-hosting/maintenance#troubleshoot).
 
-If a callback or media check fails, use [connection troubleshooting](/self-hosting/integrations/troubleshooting).
+## What must be reachable
+
+- **OAuth callbacks** must match the provider portal exactly, including scheme, host, path and trailing slash. Copy the path from the [provider guide](/self-hosting/integrations).
+- **Media URLs** must return the file without a sign-in or an expiring link. Threads, Facebook, Instagram and TikTok fetch media from `OPENPOST_MEDIA_URL`, and OpenPost blocks the post if that points to a private host. TikTok also needs proof that you own the domain or URL prefix.
+- **Webhooks and MCP** must stay reachable at their documented paths when you use them.
+
+Do not put an extra login wall, such as Cloudflare Access or a platform sign-in, in front of callbacks, webhooks or `/media/`.
+
+## Large uploads
+
+Set the proxy and any CDN in front of it to the largest video you plan to accept. X subscribed accounts can post up to 16 GiB. Keep request buffering off so the proxy does not write a multi-gigabyte upload to disk before OpenPost receives it. With S3 storage, files up to 5 GB go straight to the bucket; larger files and local storage pass through the proxy as a stream.
+
+## Use a tunnel for a trial
+
+A tunnel can provide the public origin for a trial. Set all three URLs to its stable HTTPS address and confirm it accepts the upload size you need. If a callback or media check fails, use [connection troubleshooting](/self-hosting/integrations/troubleshooting).
+
+<WhatsNext>
+  <Card
+    href="/self-hosting/integrations"
+    icon="Plug"
+    title="Set up social integrations"
+    description="Create provider apps with the callback URLs you just exposed."
+  />
+  <Card
+    href="/self-hosting/sso"
+    icon="KeyRound"
+    title="Set up single sign-on"
+    description="OIDC, Google or a trusted proxy."
+  />
+  <Card
+    href="/self-hosting/maintenance#troubleshoot"
+    icon="LifeBuoy"
+    title="Troubleshoot an instance"
+    description="Sign-in loops, failed callbacks and missing media."
+  />
+</WhatsNext>

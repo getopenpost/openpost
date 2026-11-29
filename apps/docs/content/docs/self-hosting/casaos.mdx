@@ -1,40 +1,90 @@
 ---
 title: Install on CasaOS
-description: Import OpenPost as a CasaOS customized app from a ready-to-use Compose file.
+description: Import OpenPost as a CasaOS customized app, set your device address and secrets, and check that it is ready before you connect social accounts.
 icon: casaos
 ---
 
-Import OpenPost as a CasaOS customized app with the supplied [Compose file](https://github.com/getopenpost/openpost/blob/main/deploy/casaos/docker-compose.yml). The image supports x86_64 and ARM64 devices.
+The supplied [Compose file](https://github.com/getopenpost/openpost/blob/main/deploy/casaos/docker-compose.yml) imports as a CasaOS customized app. The image supports x86_64 and ARM64 devices.
 
 ## What you need
 
-- A CasaOS device with the App Store available.
-- Its local IP address. The Compose file uses `10.0.0.1` as an example.
-- A public HTTPS address before you connect social accounts.
+<BeforeYouStart>
 
-Generate two [deployment secrets](/self-hosting/configuration#deployment-secrets) before importing the app.
+- A CasaOS device with the App Store available
+- Its local IP address. The Compose file uses `10.0.0.1` as an example.
+- Two [deployment secrets](/self-hosting/configuration#deployment-secrets), generated with `openssl rand -base64 32`
+- A public HTTPS address before you connect social accounts
+
+</BeforeYouStart>
 
 ## Import the app
 
-1. Download [`deploy/casaos/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/casaos/docker-compose.yml).
-2. Replace `10.0.0.1` with your CasaOS device's IP address in `OPENPOST_APP_URL`, `OPENPOST_PUBLIC_URL`, and `OPENPOST_MEDIA_URL`.
-3. Replace the two `REPLACE-WITH-GENERATED-...` values with the secrets you generated.
-4. In CasaOS, open the App Store, choose **"+" → Install a customized app → Import**, and paste the edited file.
-5. Check the image, port `8080`, and `openpost_data` volume, then install the app.
-6. Open `http://<your-device-ip>:8080` and create the first account. It becomes the instance administrator.
+<Steps>
+  <Step title="Download the Compose file.">
+    Get
+    [`deploy/casaos/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/casaos/docker-compose.yml).
+  </Step>
+  <Step title="Set your device address.">
+    Replace `10.0.0.1` with your device's IP address in `OPENPOST_APP_URL`, `OPENPOST_PUBLIC_URL`
+    and `OPENPOST_MEDIA_URL`.
+  </Step>
+  <Step title="Add your secrets.">
+    Replace the two `REPLACE-WITH-GENERATED-...` values with the secrets you generated.
+  </Step>
+  <Step title="Import it in CasaOS.">
+    Open the App Store, choose **"+" → Install a customized app → Import**, and paste the edited
+    file.
+  </Step>
+  <Step title="Install the app.">
+    Check the image, port `8080` and the `openpost_data` volume, then install.
+  </Step>
+</Steps>
 
-CasaOS stores the environment values in the imported definition instead of a separate `.env` file. Protect your edited copy because it contains both secrets.
+<Callout type="warning" title="Protect your edited file">
+  CasaOS keeps the environment values in the imported definition, not in a separate `.env`. Your
+  edited copy contains both secrets. Keep it private and back it up with your data.
+</Callout>
 
-## Before connecting providers
+## Check your installation
 
-Replace the three local URLs with your [public HTTPS addresses](/self-hosting/reverse-proxy), then import the updated definition. Keep the `openpost_data` volume. Confirm readiness through the public address before connecting providers:
+<Steps>
+  <Step title="Open the app.">
+    Go to `http://<your-device-ip>:8080` and create the first account. It becomes the instance administrator.
+  </Step>
+  <Step title="Check readiness.">
+    Run `curl -fsS http://<your-device-ip>:8080/api/v1/ready`. Expect `"status":"ready"` and `"database":"ok"`.
+  </Step>
+</Steps>
+
+## Before you connect providers
+
+Replace the three local URLs with your [public HTTPS addresses](/self-hosting/reverse-proxy) and import the updated definition. Keep the `openpost_data` volume. Then check readiness through the public address:
 
 ```sh
-curl https://post.example.com/api/v1/ready
+curl -fsS https://post.example.com/api/v1/ready
 ```
 
 ## Upgrade and back up
 
-Pin the image to a release tag. Before importing an updated definition, stop OpenPost and back up `openpost_data` with the edited Compose file. It contains your secrets, so keep the backup private and off the device. Follow the [maintenance guide](/self-hosting/maintenance) to check readiness and restore a matching database backup if a rollback needs it.
+Pin the image to a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases). Before you import an updated definition, stop OpenPost and back up `openpost_data` together with the edited Compose file. Keep the backup private and off the device. The [maintenance guide](/self-hosting/maintenance) covers readiness checks and restores, including a matching database backup if you roll back.
 
-After installation, [configure social integrations](/self-hosting/integrations).
+<WhatsNext>
+  <Card
+    href="/self-hosting/integrations"
+    icon="Plug"
+    title="Set up social integrations"
+    description="Create the provider apps your networks need."
+  />
+  <Card
+    href="/self-hosting/reverse-proxy"
+    icon="Globe"
+    title="Set up public HTTPS"
+    description="Required before connecting social accounts."
+  />
+  <Card
+    href="/self-hosting/maintenance#troubleshoot"
+    icon="LifeBuoy"
+    title="Troubleshoot an instance"
+    description="Restarts, health checks and sign-in problems."
+  />
+</WhatsNext>

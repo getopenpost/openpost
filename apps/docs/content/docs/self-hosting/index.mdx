@@ -1,33 +1,34 @@
 ---
 title: Self-host OpenPost
-description: Run OpenPost on your own server with Docker Compose.
+description: Install OpenPost on your own server, confirm it is ready, and keep the two secrets that protect your data.
 icon: docker
 ---
 
-Run OpenPost with Docker Compose, SQLite, and local media storage. One container serves the app and runs background jobs. Prefer not to run a server? [OpenPost Hosted](https://app.openpo.st) needs no setup.
+One container serves the app and runs background jobs, with SQLite and local media storage by default. Prefer not to run a server? [OpenPost Hosted](https://app.openpo.st) needs no setup.
 
 ## What you need
 
 <BeforeYouStart>
 
-- Docker with the Compose plugin, on the server that will host OpenPost
-- An `amd64` or `arm64` machine; Docker picks the right image
-- For a public instance, a domain and an HTTPS reverse proxy in front of port `8080`
+- A server with Docker and the Compose plugin, or a machine that can run a [release binary](/self-hosting/binary)
+- An `amd64` or `arm64` machine for Docker, which picks the right image
+- For a public instance, a domain and an HTTPS [reverse proxy](/self-hosting/reverse-proxy) in front of port `8080`
 
 </BeforeYouStart>
 
-The proxy must forward all app requests, including `/api/v1/` and `/media/`. Provider callbacks and media URLs must be reachable from outside your network. You can test locally first, but set the final public URLs before connecting social accounts.
+You can test locally first. Set the final public URLs before you connect social accounts, because providers check callbacks and fetch media from them.
 
-## Install with Docker Compose
+## Install OpenPost
 
-Create the data directories first:
+<Steps>
+  <Step title="Create a folder for OpenPost.">
 
 ```sh
-mkdir -p openpost/data/db openpost/data/media
-cd openpost
+mkdir -p openpost && cd openpost
 ```
 
-Create `.env` with fresh secrets:
+  </Step>
+  <Step title="Create .env with fresh secrets.">
 
 ```sh
 cat > .env <<EOF
@@ -40,12 +41,20 @@ EOF
 chmod 600 .env
 ```
 
-For a public deployment, replace all three URLs with the real HTTPS origin before connecting providers. For example, set `OPENPOST_APP_URL=https://post.example.com`, `OPENPOST_PUBLIC_URL=https://post.example.com`, and `OPENPOST_MEDIA_URL=https://post.example.com/media`.
+For a public instance, replace all three URLs with your HTTPS origin, for example `https://post.example.com` and `https://post.example.com/media`. Use the same origin in all three.
 
-<Callout type="warning" title="Keep both secrets">
-  Keep `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY` the same across restarts and restores.
-  Back them up with your data.
-</Callout>
+  </Step>
+  <Step title="Start OpenPost.">
+
+<Tabs group="install">
+  <Tab title="Docker Compose">
+
+Create the data folders. The container runs as user ID 1000, so that user must be able to write to them:
+
+```sh
+mkdir -p data/db data/media
+sudo chown -R 1000:1000 data
+```
 
 Create `docker-compose.yml`:
 
@@ -66,29 +75,68 @@ services:
       OPENPOST_MEDIA_PATH: /data/media
 ```
 
-The example uses `latest`. For production, replace it with a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) and record that tag with your backups. Read [upgrades and backups](/self-hosting/maintenance) before changing it.
-
-Start it:
-
 ```sh
 docker compose up -d
 ```
+
+`latest` is fine for a first look. For production, replace it with a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) and record the tag with your backups.
+
+  </Tab>
+  <Tab title="docker run">
+
+Use this to try OpenPost locally. It keeps data in a named volume:
+
+```sh
+docker volume create openpost_data
+docker run -d --name openpost --restart unless-stopped \
+  -p 8080:8080 --mount source=openpost_data,target=/data --env-file .env \
+  ghcr.io/getopenpost/openpost:latest
+```
+
+The image already stores the database in `/data/db` and media in `/data/media`.
+
+  </Tab>
+  <Tab title="Binary">
+
+Download the asset for your system from [GitHub Releases](https://github.com/getopenpost/openpost/releases) into the same folder, then run it from there so it finds `.env`:
+
+```sh
+chmod +x openpost-server-linux-amd64
+./openpost-server-linux-amd64
+```
+
+Use `openpost-server-darwin-arm64` on Apple Silicon. Without database and media paths in `.env`, OpenPost writes `openpost.db` and `media/` into the current folder. See [Install from a binary](/self-hosting/binary) to run it as a service.
+
+  </Tab>
+</Tabs>
+
+  </Step>
+</Steps>
+
+<Callout type="warning" title="Keep both secrets">
+
+Back up `.env` with your data, and keep both values identical across restarts, upgrades and restores.
+
+- `OPENPOST_ENCRYPTION_KEY` encrypts connected-account tokens and secrets saved in the app. If you lose it, those accounts and settings cannot be read and you must reconnect every account. A web-app restore is refused when the key differs.
+- `OPENPOST_JWT_SECRET` signs sign-in sessions and other signed links. If you lose it, everyone is signed out. Stored data is not affected.
+
+</Callout>
 
 ## Check your installation
 
 <Steps>
   <Step title="Check that the server is ready.">
     Run `curl -fsS http://localhost:8080/api/v1/ready`. Expect `"status":"ready"` and
-    `"database":"ok"`. S3 deployments also report storage readiness. If it fails, check `docker
-    compose logs --tail=100 openpost`.
+    `"database":"ok"`. If it fails, run `docker compose logs --tail=100 openpost` (or `docker logs
+    --tail=100 openpost`) and see [troubleshooting](/self-hosting/maintenance#troubleshoot).
   </Step>
   <Step title="Check it through your proxy.">
-    For a public instance, request the same path through your [HTTPS
-    proxy](/self-hosting/reverse-proxy).
+    For a public instance, request `https://post.example.com/api/v1/ready` through your [HTTPS
+    proxy](/self-hosting/reverse-proxy), with your own domain.
   </Step>
   <Step title="Create the first account.">
-    It becomes the instance administrator. Create a workspace and [configure your social
-    integrations](/self-hosting/integrations).
+    Open the app and register. The first account becomes the instance administrator. Create a
+    workspace, then [configure your social integrations](/self-hosting/integrations).
   </Step>
   <Step title="Publish a test post.">
     Connect an account and [publish a test post](/guides/quickstart). Check the result in OpenPost
@@ -96,31 +144,15 @@ docker compose up -d
   </Step>
 </Steps>
 
-To close public signup afterward, set `OPENPOST_DISABLE_REGISTRATIONS=true` and recreate the container with `docker compose up -d --force-recreate openpost`. Existing accounts can still sign in.
+To close public signup afterward, turn on **Disable new registrations** in **Settings → Advanced → Configuration → Accounts**, or set `OPENPOST_DISABLE_REGISTRATIONS=true` and recreate the container with `docker compose up -d --force-recreate openpost`. Existing accounts can still sign in.
 
 ## Try it with Docker run
 
-Try OpenPost locally with `docker run` before committing to a permanent installation. Use [Docker Compose](#install-with-docker-compose) for a permanent installation.
-
-Create `.env` with the URLs and secrets from the [Compose setup](#install-with-docker-compose), then run the published image. Docker selects `linux/amd64` or `linux/arm64` for the host:
-
-```sh
-docker volume create openpost_data
-docker run -d --name openpost --restart unless-stopped \
-  -p 8080:8080 --mount source=openpost_data,target=/data --env-file .env \
-  -e OPENPOST_DATABASE_PATH=/data/db/openpost.db \
-  -e OPENPOST_MEDIA_PATH=/data/media \
-  -e OPENPOST_MEDIA_URL=http://localhost:8080/media \
-  ghcr.io/getopenpost/openpost:latest
-```
-
-Open `http://localhost:8080`, create the first account, and check `http://localhost:8080/api/v1/ready` for `"status":"ready"` and `"database":"ok"`.
-
-Move to [Docker Compose](#install-with-docker-compose) before connecting social accounts. Keep the same secrets, attach the existing `openpost_data` volume if you need the trial data, and replace the local URLs with the final HTTPS origin. Then configure [provider integrations](/self-hosting/integrations) and [backups](/self-hosting/maintenance).
+The `docker run` tab above is for trials. Before you connect social accounts, move to Docker Compose: keep the same `.env` secrets, copy the trial data from the `openpost_data` volume if you need it, and replace the local URLs with your final HTTPS origin. Then configure [provider integrations](/self-hosting/integrations) and [backups](/self-hosting/maintenance).
 
 ## Prepare for production
 
-Use a versioned image from [GitHub Releases](https://github.com/getopenpost/openpost/releases). [Back up and test a restore](/self-hosting/maintenance) of the database, media, deployment files, and secrets before relying on scheduled posts. Configure [email delivery](/self-hosting/email) before requiring email verification.
+Use a versioned image from [GitHub Releases](https://github.com/getopenpost/openpost/releases). [Back up and test a restore](/self-hosting/maintenance) of the database, media, deployment files and secrets before you rely on scheduled posts. Set up [email delivery](/self-hosting/email) before you require email verification.
 
 ## Choose a platform
 
@@ -137,7 +169,12 @@ Use an existing platform if it already manages your server:
 | [umbrelOS](/self-hosting/umbrelos)   | Portainer stack                            |
 | [NixOS](/self-hosting/nixos)         | Podman service module with sops secrets    |
 
-For other setups, [run the binary](/self-hosting/binary) or [try the Docker image](#try-it-with-docker-run).
+<details>
+<summary>Port 8080 is already in use</summary>
+
+Change the published port, for example `"8090:8080"` in Compose or `-p 8090:8080` in `docker run`. Keep the container port and `OPENPOST_PORT` at `8080`, and use the new port in all three URLs in `.env`.
+
+</details>
 
 <WhatsNext>
   <Card

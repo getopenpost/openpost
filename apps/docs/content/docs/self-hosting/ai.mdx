@@ -1,15 +1,25 @@
 ---
 title: AI providers
-description: Configure OpenRouter or a compatible gateway for text and captions, and fal for images.
+description: Connect OpenRouter or your own OpenAI-compatible gateway for post drafts and alt text, and fal for image generation.
 icon: Sparkles
 ---
 
-Add an OpenRouter key to enable AI post generation and automatic image captions. Writing, scheduling, and publishing work without it.
+AI is optional. Writing, scheduling and publishing work without it. Add a key to turn on AI post drafts, automatic image captions and workflow decisions, and a fal key to turn on image generation.
 
-## Add a key
+<BeforeYouStart>
 
-1. Create an API key in [OpenRouter](https://openrouter.ai/settings/keys). Check the account's billing and model access before inviting others to use generation.
-2. Add the key to the `.env` file used by your OpenPost container. Choose model IDs available to that key:
+- An [OpenRouter](https://openrouter.ai/settings/keys) key, or an OpenAI-compatible gateway you run
+- A [fal](https://fal.ai/dashboard/keys) key, only if you want image generation
+- Billing set up with the provider, because every request is paid by your account
+
+</BeforeYouStart>
+
+## Add a text and caption provider
+
+<Tabs group="ai-provider">
+  <Tab title="OpenRouter">
+
+Create the key, check its billing and model access, then add it to the `.env` your OpenPost container reads:
 
 ```dotenv
 OPENPOST_AI_API_KEY=your-openrouter-key
@@ -18,17 +28,23 @@ OPENPOST_WORKFLOW_DECISION_MODEL=typesafe/jev-1.13
 OPENPOST_IMAGE_CAPTION_MODEL=openai/gpt-6-luna
 ```
 
-Run `docker compose up -d --force-recreate openpost` to recreate the container with the new environment.
+The three model lines show this release's defaults, so you can leave them out. Confirm that [OpenRouter still offers](https://openrouter.ai/models) a model before you rely on it.
 
-The text model builds post copy from an idea. The image caption model writes suggested alt text. The shown IDs match this release's defaults; confirm that [OpenRouter still offers](https://openrouter.ai/models) them before relying on the example.
+| Variable                           | What it does                                                                                                                                              |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_TEXT_GENERATION_MODEL`   | Builds post copy from an idea.                                                                                                                            |
+| `OPENPOST_IMAGE_CAPTION_MODEL`     | Writes suggested alt text for images.                                                                                                                     |
+| `OPENPOST_MEME_GENERATION_MODEL`   | Picks meme templates and writes captions. Defaults to `openai/gpt-6-luna`.                                                                                |
+| `OPENPOST_WORKFLOW_DECISION_MODEL` | Answers Yes/No branches in automations.                                                                                                                   |
+| `OPENPOST_CONTENT_AI_PROVIDER`     | Pins text and meme requests to one exact OpenRouter provider.                                                                                             |
+| `OPENPOST_CONTENT_AI_REQUIRE_ZDR`  | Set `true` to allow only [zero-retention endpoints](https://openrouter.ai/docs/guides/features/zdr). Check that your model and provider support it first. |
 
-You can leave the model values unset to use OpenPost's defaults. `OPENPOST_CONTENT_AI_PROVIDER` optionally selects an exact OpenRouter provider for text and meme generation. `OPENPOST_CONTENT_AI_REQUIRE_ZDR=true` restricts those requests to zero-retention endpoints. Use it only after checking that the selected model and provider support that policy. OpenRouter [documents its per-request zero-retention behavior](https://openrouter.ai/docs/guides/features/zdr). Image captions have separate `OPENPOST_IMAGE_CAPTION_PROVIDER` and `OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR` settings when you need different routing.
+Image captions have their own `OPENPOST_IMAGE_CAPTION_PROVIDER` and `OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR` when they need different routing.
 
-Keep the key in your server secret store. Use `OPENPOST_AI_API_KEY_FILE` for a mounted secret file. Do not include it in posts, prompts, or logs.
+  </Tab>
+  <Tab title="Your own gateway">
 
-## Use your own AI gateway
-
-For a self-hosted instance, set `OPENPOST_AI_BASE_URL` to your gateway's OpenAI-compatible API base, including its path prefix. OpenPost appends `/chat/completions`, so use a base such as `https://gateway.example/v1`, not the full completion URL.
+Set `OPENPOST_AI_BASE_URL` to the gateway's OpenAI-compatible base, including its path prefix. OpenPost appends `/chat/completions`, so use `https://gateway.example/v1`, not the full completion URL.
 
 ```dotenv
 OPENPOST_AI_BASE_URL=https://gateway.example/v1
@@ -39,37 +55,89 @@ OPENPOST_MEME_GENERATION_MODEL=your-text-model
 OPENPOST_WORKFLOW_DECISION_MODEL=your-decision-model
 ```
 
-`OPENPOST_AI_API_KEY` authenticates both OpenRouter and gateway requests. Use `OPENPOST_AI_API_KEY_FILE` for a mounted secret. The legacy names `OPENROUTER_API_KEY` and `OPENROUTER_API_KEY_FILE` remain supported as fallbacks. The new name or its mounted secret takes precedence.
+Set each model to an ID your gateway serves. Captions need image input. Post drafts, meme suggestions and workflow decisions need structured JSON output. A provider's native API must be exposed through an OpenAI-compatible endpoint to work.
 
-Set the models to IDs your gateway serves. Image captions need image input support; post building, meme suggestions and workflow decisions need structured JSON output support. A provider's native API must be exposed through an OpenAI-compatible endpoint to work here.
+A custom endpoint gets no OpenRouter `provider` preferences, `HTTP-Referer` or `X-Title` headers, so the provider pin and zero-retention settings have no effect. Configure routing, retention and privacy at your gateway. OpenRouter web search is not available. Clear `OPENPOST_AI_BASE_URL` to return to OpenRouter.
 
-Custom endpoints receive no OpenRouter `provider` preferences, `HTTP-Referer` or `X-Title` headers. OpenRouter provider pins and ZDR settings have no effect in this mode. Configure routing, retention and privacy at your gateway. OpenRouter web search is unavailable with a custom endpoint.
+  </Tab>
+</Tabs>
 
-Recreate the container with `docker compose up -d --force-recreate openpost`, then follow the checks below. Apply the same environment to separate web and worker roles. Clear `OPENPOST_AI_BASE_URL` to return to OpenRouter. Hosted keeps its existing OpenRouter routing. Image generation through fal is independent of this setting.
+`OPENPOST_AI_API_KEY` authenticates both OpenRouter and gateway requests. Keep it in your secret store and use `OPENPOST_AI_API_KEY_FILE` for a mounted secret. The older `OPENROUTER_API_KEY` and `OPENROUTER_API_KEY_FILE` still work as fallbacks, and the new name wins.
+
+The key, the base URL and the caption settings are environment-only. The text, meme and decision models, the content provider pin and its zero-retention switch can also be changed in **Settings → Advanced → Configuration → Features**. Values saved there override the environment, and a change needs a restart. The [settings reference](/self-hosting/settings-reference) lists each one.
+
+Apply the environment with `docker compose up -d --force-recreate openpost`, using the same values on separate web and worker processes if you run them.
 
 ## Check the setup
 
-1. Open a new post and ask the AI builder to turn a short idea into a draft. Review the generated copy before saving or publishing.
-2. Add an image with no existing alt text to the composer and generate a caption. Review it before publishing. Existing alt text is kept.
+<Steps>
+  <Step title="Draft a post.">
+    Open a new post and ask the AI builder to turn a short idea into a draft. Review the copy before
+    you save or publish.
+  </Step>
+  <Step title="Generate alt text.">
+    Add an image with no alt text to the composer and generate a caption. Review it. Existing alt
+    text is kept.
+  </Step>
+</Steps>
 
-Post generation sends the idea and selected context to the configured model through the configured AI endpoint. Automatic alt text sends a 400 px JPEG thumbnail and up to 1,000 characters of relevant post text, rather than the original image. Background removal, video editing, and local transcription run in the browser and do not require this key.
+If a request fails, check the container logs and your provider or gateway for authentication, model access and balance errors. For OpenRouter, also check the provider slug and the zero-retention setting. A text-only model cannot caption images.
 
-If a request fails, check the container logs and your provider or gateway for authentication, model access and balance errors. For OpenRouter, also check the provider slug and zero-retention setting. A text-only model may not be suitable for image captions.
+<details>
+<summary>What is sent to the provider</summary>
 
-With the default endpoint, workflow AI decisions use Jev through OpenRouter's Decisions API. They route through TypeSafe and retain the content AI zero-data-retention requirement. With a custom endpoint, decisions use chat completions with structured probability output and `OPENPOST_WORKFLOW_DECISION_MODEL`. Existing saved model settings take precedence over environment defaults.
+Post generation sends the idea and the selected context to the configured model. Automatic alt text sends a 400 px JPEG thumbnail and up to 1,000 characters of related post text, not the original image. Background removal, video editing and local transcription run in the browser and need no key.
+
+With the default endpoint, workflow decisions use Jev through OpenRouter's Decisions API, routed through TypeSafe, and keep the content zero-retention requirement. With a custom endpoint they use chat completions with structured probability output and `OPENPOST_WORKFLOW_DECISION_MODEL`.
+
+</details>
 
 ## Image generation with fal
 
-Add a server-side [fal API key](https://fal.ai/dashboard/keys) with access to model inference and billing events:
+<Steps>
+  <Step title="Create a fal key.">
+    Create a server-side [fal API key](https://fal.ai/dashboard/keys) with access to model inference and billing events.
+  </Step>
+  <Step title="Add it to the server.">
 
 ```dotenv
 FAL_KEY=your-fal-key
 ```
 
-You can also set the **fal API key** in instance Settings, or use `FAL_KEY_FILE` for a mounted secret. Restart the server and worker after changing the key. Keep it out of browser code.
+Use `FAL_KEY_FILE` for a mounted secret, or set the **fal API key** in **Settings → Advanced → Configuration → Features**. Restart the server and worker after you change it. Keep it out of browser code.
 
-The Image Editor uses [GPT Image 2.5 Flare](https://fal.ai/models/openai/gpt-image-2.5/flare/text-to-image/api) by default. Users can select Sunburst in the panel. The [edit endpoint](https://fal.ai/models/openai/gpt-image-2.5/flare/edit/api) handles selected image edits and masked fills. These requests use fal independently of the OpenRouter key and routing settings above.
+  </Step>
+  <Step title="Generate an image.">
+    Open an editable project saved to OpenPost and choose **AI images**. Follow [Generate and edit images with AI](/image-editor/ai-images). This makes a paid provider request.
+  </Step>
+</Steps>
 
-Sign in, open an editable project saved to OpenPost and choose **AI images**. Follow [Generate and edit images with AI](/image-editor/ai-images) to submit and review a result. This check makes a paid provider request.
+The Image Editor uses [GPT Image 2.5 Flare](https://fal.ai/models/openai/gpt-image-2.5/flare/text-to-image/api) by default, and people can pick Sunburst in the panel. The [edit endpoint](https://fal.ai/models/openai/gpt-image-2.5/flare/edit/api) handles image edits and masked fills. These requests use fal independently of the OpenRouter key and routing settings.
 
-The web and worker roles need the same key. Requests and provider receipts are saved in the database, so restarting a worker does not regenerate an accepted image. OpenPost records the request's cost in the existing AI usage ledger using [fal billing events](https://fal.ai/docs/platform-apis/v1/models/billing-events). Missing billing access leaves costs pending and eventually unavailable; it never records a missing charge as zero. No image-specific spending limits are enforced by OpenPost.
+<details>
+<summary>Web and worker roles, receipts and cost tracking</summary>
+
+The web and worker roles need the same key. Requests and provider receipts are saved in the database, so restarting a worker does not regenerate an accepted image. OpenPost records each request's cost in its AI usage ledger from [fal billing events](https://fal.ai/docs/platform-apis/v1/models/billing-events). Without billing access, costs stay pending and eventually show as unavailable. A missing charge is never recorded as zero. OpenPost enforces no image-specific spending limit.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/image-editor/ai-images"
+    icon="Image"
+    title="Generate and edit images with AI"
+    description="Use the key you just added."
+  />
+  <Card
+    href="/self-hosting/configuration"
+    icon="Settings"
+    title="Configure your instance"
+    description="URLs, storage, secrets and managed settings."
+  />
+  <Card
+    href="/self-hosting/maintenance#troubleshoot"
+    icon="LifeBuoy"
+    title="Troubleshoot an instance"
+    description="Restarts, health checks and sign-in problems."
+  />
+</WhatsNext>

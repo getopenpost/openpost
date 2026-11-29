@@ -53,10 +53,16 @@
 		<Tooltip.Trigger>
 			{#snippet child({ props })}
 				{@const editorUsage = editorCharacterUsage(content)}
-				<div {...props} class="flex cursor-default items-center gap-1.5">
+				<button
+					{...props}
+					type="button"
+					class="flex cursor-default items-center gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+					aria-label={`${m.compose_character_limits()}: ${editorUsage.count}/${editorUsage.limit}`}
+				>
 					<svg
 						class="h-4 w-4 {getCharCounterColor(editorUsage.count, editorUsage.limit)}"
 						viewBox="0 0 20 20"
+						aria-hidden="true"
 					>
 						<circle
 							cx="10"
@@ -83,7 +89,7 @@
 					<span class="text-xs text-muted-foreground tabular-nums"
 						>{editorUsage.count}/{editorUsage.limit}</span
 					>
-				</div>
+				</button>
 			{/snippet}
 		</Tooltip.Trigger>
 		<Tooltip.Content>

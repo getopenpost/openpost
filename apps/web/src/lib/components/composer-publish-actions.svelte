@@ -77,13 +77,6 @@
 	data-testid="composer-action-controls"
 >
 	{#if blocked}
-		<p
-			class="hidden min-w-0 flex-1 truncate text-end text-xs text-muted-foreground sm:block"
-			aria-hidden="true"
-			data-testid="composer-primary-blocked-reason"
-		>
-			{reasons[0]}
-		</p>
 		<Tooltip.Root>
 			<Tooltip.Trigger>
 				{#snippet child({ props })}

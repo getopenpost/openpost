@@ -30,6 +30,7 @@
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { CalendarDate, type DateValue } from '@internationalized/date';
 	import { ThemeIcon } from '$lib/themes/icons';
+	import { formatClockTime } from '$lib/relative-time';
 	import { formatSocialAccountName, getStatusColor } from '$lib/utils';
 	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
 	import { goto } from '$app/navigation';
@@ -202,12 +203,7 @@
 	}
 
 	function getTime(value: string) {
-		return new Date(value).toLocaleTimeString(getLocaleTag(), {
-			hour: '2-digit',
-			minute: '2-digit',
-			hour12: false,
-			timeZone: viewerTimeZone
-		});
+		return formatClockTime(value, viewerTimeZone);
 	}
 
 	function publicationDayRange() {

@@ -107,6 +107,7 @@
 	const hasResults = $derived(Boolean(options.length || build?.result?.series?.length));
 
 	let error = $state('');
+	let handoffAccountRecovery = $state(false);
 	let busy = $state(false);
 	let using = $state(false);
 	let controller: AbortController | undefined;
@@ -147,6 +148,9 @@
 		availableAssets.filter((source) => !assets.some((asset) => asset.id === source.id))
 	);
 	const hasInput = $derived(Boolean(idea.trim() || notes.trim() || links.trim() || assets.length));
+	const generateDisabled = $derived(
+		active || using || saving || uploading || discovering || !hasInput || !accountIds.length
+	);
 	const discoveryInput = $derived({
 		workspace_id: workspaceId,
 		focus: Array.from(idea.trim()).slice(0, 1000).join('') || undefined,
@@ -351,6 +355,7 @@
 		const current = scope();
 		using = true;
 		error = '';
+		handoffAccountRecovery = false;
 		controller = new AbortController();
 		try {
 			if (recovery.length) await recoverEdits();
@@ -385,7 +390,11 @@
 				}
 			}
 		} catch (cause) {
-			if (current()) error = toUserMessage(cause, m.compose_ai_build_failed());
+			if (current()) {
+				error = toUserMessage(cause, m.ideate_open_draft_failed());
+				handoffAccountRecovery =
+					cause instanceof Error && /\b(account|disconnect|reconnect)/i.test(cause.message);
+			}
 		} finally {
 			if (current()) using = false;
 		}
@@ -939,28 +948,33 @@
 								disabled={active || using}
 							/>{m.series_create()}</label
 						>
-						{#if !hasInput && !active}
-							<p class="text-xs text-muted-foreground sm:ms-auto" id="ideate-generate-reason">
-								{m.ideate_generate_needs_input()}
-							</p>
+						{#if generateDisabled && !hasInput && !active}
+							<Tip label={m.ideate_generate_needs_input()}>
+								{#snippet trigger(props)}
+									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+									<span {...props} tabindex="0" class="inline-flex sm:ms-auto">
+										<Button type="submit" class="min-h-11 w-full sm:min-w-40" disabled
+											>{active
+												? m.ideate_generating()
+												: seriesMode
+													? m.series_plan()
+													: m.ideate_generate()}</Button
+										>
+									</span>
+								{/snippet}
+							</Tip>
+						{:else}
+							<Button
+								type="submit"
+								class="min-h-11 sm:ms-auto sm:min-w-40"
+								disabled={generateDisabled}
+								>{active
+									? m.ideate_generating()
+									: seriesMode
+										? m.series_plan()
+										: m.ideate_generate()}</Button
+							>
 						{/if}
-						<Button
-							type="submit"
-							class="min-h-11 sm:min-w-40"
-							aria-describedby={!hasInput && !active ? 'ideate-generate-reason' : undefined}
-							disabled={active ||
-								using ||
-								saving ||
-								uploading ||
-								discovering ||
-								!hasInput ||
-								!accountIds.length}
-							>{active
-								? m.ideate_generating()
-								: seriesMode
-									? m.series_plan()
-									: m.ideate_generate()}</Button
-						>
 					</div>
 				</form>{:else}<div class="flex items-start justify-between gap-3">
 					<p class="line-clamp-2 text-sm text-muted-foreground">{idea}</p>
@@ -972,7 +986,12 @@
 						>{/if}
 				</div>{/if}
 			{#if error}<InlineNotice tone="error" message={error}
-					>{#snippet actions()}{#if build?.state === 'failed'}<Button
+					>{#snippet actions()}{#if handoffAccountRecovery}<Button
+								variant="ghost"
+								size="sm"
+								href={resolveAppPath('/settings?tab=accounts')}
+								onclick={() => (ideate.open = false)}>{m.sidebar_accounts()}</Button
+							>{:else if build?.state === 'failed'}<Button
 								variant="ghost"
 								size="sm"
 								onclick={() => void retry()}>{m.common_retry()}</Button

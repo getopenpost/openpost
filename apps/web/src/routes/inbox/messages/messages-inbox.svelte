@@ -96,7 +96,7 @@
 	let replyBody = $state('');
 	let archived = $state(false);
 	let search = $state('');
-	let unreadOnly = $state(false);
+	let unreadOnly = $state(true);
 	let sendUncertain = $state(false);
 	let retryingMessageId = $state('');
 	let collectingHistory = $state(false);
@@ -956,17 +956,39 @@
 		<div class="space-y-3">
 			<CommunicationsNavigation active="messages" />
 			<div class="flex min-w-0 flex-wrap items-center gap-2">
-				<Input
-					type="search"
-					value={search}
-					oninput={(event) => {
-						search = event.currentTarget.value;
-						clearSelectedConversation();
-					}}
-					placeholder={m.messages_search()}
-					aria-label={m.messages_search()}
-					class="h-11 min-w-0 flex-1 basis-36 sm:h-9 sm:max-w-72"
-				/>
+				<div class="relative min-w-0 flex-1 basis-36 sm:max-w-72">
+					<Input
+						type="search"
+						value={search}
+						oninput={(event) => {
+							search = event.currentTarget.value;
+							clearSelectedConversation();
+						}}
+						placeholder={m.messages_search()}
+						aria-label={m.messages_search()}
+						class="h-11 sm:h-9 [&::-webkit-search-cancel-button]:hidden {search ? 'pe-9' : ''}"
+					/>
+					{#if search}
+						<Tip label={m.posts_clear_search()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									type="button"
+									variant="ghost"
+									size="icon-sm"
+									class="absolute end-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+									aria-label={m.posts_clear_search()}
+									onclick={() => {
+										search = '';
+										clearSelectedConversation();
+									}}
+								>
+									<ThemeIcon role="close" class="size-3.5" />
+								</Button>
+							{/snippet}
+						</Tip>
+					{/if}
+				</div>
 				<InboxReadSwitch
 					{unreadOnly}
 					onchange={(next) => {
@@ -1000,6 +1022,16 @@
 						{@render conversationFilterControls()}
 					</Popover.Content>
 				</Popover.Root>
+				<Button
+					href="/grow"
+					variant="ghost"
+					size="sm"
+					class="ms-auto hidden h-11 sm:inline-flex sm:h-9"
+					data-testid="inbox-find-people"
+				>
+					<ThemeIcon role="users" class="size-4" />
+					{m.grow_find_people()}
+				</Button>
 			</div>
 		</div>
 	{/snippet}
@@ -1063,7 +1095,15 @@
 					{messagingReason}
 				</p>
 			{/if}
-		{:else if conversationsQuery.data && conversations.length === 0 && hasConversationFilters}
+		{:else if conversationsQuery.data && conversations.length === 0 && unreadOnly && !platformFilter && !accountFilter && !archived && !search && accounts.length > 0}
+			<EmptyState
+				themeIconRole="inbox"
+				title={m.messages_empty_unread_title()}
+				actionLabel={m.messages_empty_show_all()}
+				onAction={() => (unreadOnly = false)}
+				variant="muted"
+			/>
+		{:else if conversationsQuery.data && conversations.length === 0 && hasConversationFilters && accounts.length > 0}
 			<EmptyState
 				themeIconRole="inbox"
 				title={archived ? m.messages_archived_empty_title() : m.messages_filtered_empty_title()}
@@ -1072,7 +1112,18 @@
 				variant="muted"
 			/>
 		{:else if conversationsQuery.data && conversations.length === 0}
-			<EmptyState themeIconRole="inbox" title={m.messages_empty_title()} variant="muted" />
+			<EmptyState
+				themeIconRole="inbox"
+				title={m.messages_empty_title()}
+				actionLabel={accounts.length === 0
+					? m.analytics_no_accounts_action()
+					: messagingAllDisabled
+						? undefined
+						: m.messaging_refresh()}
+				actionHref={accounts.length === 0 ? '/settings?tab=accounts' : undefined}
+				onAction={accounts.length === 0 || messagingAllDisabled ? undefined : () => void refresh()}
+				variant="muted"
+			/>
 		{:else}
 			<div
 				bind:this={conversationCard}
@@ -1361,8 +1412,21 @@
 											rows={2}
 											required
 											disabled={messagingAllDisabled}
+											onkeydown={(event) => {
+												if (
+													event.key === 'Enter' &&
+													!event.shiftKey &&
+													!event.isComposing &&
+													!sending &&
+													replyBody.trim() &&
+													!messagingAllDisabled
+												) {
+													event.preventDefault();
+													void sendMessage();
+												}
+											}}
 										/>
-										<Tip label={sendUncertain ? m.common_retry() : m.messages_send()}>
+										<Tip label={sendUncertain ? m.common_retry() : m.messages_send()} shortcut="↵">
 											{#snippet trigger(tipProps)}
 												<Button
 													{...tipProps}

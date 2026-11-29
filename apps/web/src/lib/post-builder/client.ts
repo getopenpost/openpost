@@ -1,5 +1,6 @@
 import type { components } from '@openpost/api-contract';
 import { applyAPIRequestHeaders, client } from '$lib/api/client';
+import { ApiProblem } from '$lib/errors';
 import { queryTransportRequest } from '$lib/query/transport';
 import type { ScreenshotDocument } from '@openpost/query-catalog';
 
@@ -181,7 +182,7 @@ export async function commitPublicationOption(
 		}
 	});
 	if (result.error || !result.data)
-		throw new Error(result.error?.detail || 'Could not create the draft.');
+		throw postBuilderRequestError(result.error, result.response.status);
 	return result.data;
 }
 
@@ -202,7 +203,7 @@ export async function savePublicationOption(
 		}
 	});
 	if (result.error || !result.data)
-		throw new Error(result.error?.detail || 'Could not save the post edits.');
+		throw postBuilderRequestError(result.error, result.response.status);
 	// SAFETY: The backend enforces the same Build state and phase values as getPublicationBuild.
 	return result.data as PublicationBuild;
 }
@@ -240,18 +241,17 @@ async function apiMutationRequest<T>(
 		signal
 	});
 	if (!response.ok) {
-		let message = `OpenPost could not complete this AI request (${response.status}).`;
+		let problem: { detail?: string; title?: string } | undefined;
 		try {
 			// SAFETY: Problem responses are inspected only for optional string fields and retain a bounded fallback.
-			const problem = (await response.json()) as {
+			problem = (await response.json()) as {
 				detail?: string;
 				title?: string;
 			};
-			message = problem.detail || problem.title || message;
 		} catch {
 			// Keep the bounded fallback when the server did not return a problem document.
 		}
-		throw new Error(message);
+		throw postBuilderRequestError(problem, response.status);
 	}
 	// SAFETY: Each endpoint wrapper fixes T to the matching generated HTTP response contract.
 	return (await response.json()) as T;
@@ -362,7 +362,5 @@ function postBuilderRequestError(
 	error: { detail?: string; title?: string } | undefined,
 	status: number
 ): Error {
-	return new Error(
-		error?.detail || error?.title || `OpenPost could not complete this AI request (${status}).`
-	);
+	return new ApiProblem(status, error?.detail?.trim() || error?.title?.trim() || '');
 }

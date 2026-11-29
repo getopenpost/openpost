@@ -51,7 +51,7 @@
 		<Popover.Content align="end" class="w-96 max-w-[calc(100vw-1rem)] overflow-hidden p-0">
 			<div class="border-b px-4 py-3">
 				<p class="text-sm font-semibold">{m.engagement_collection_issues_title()}</p>
-				<p class="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>
+				<p class="sr-only">{description}</p>
 			</div>
 			<ul class="max-h-80 divide-y overflow-y-auto">
 				{#each issues as issue (issue.key)}

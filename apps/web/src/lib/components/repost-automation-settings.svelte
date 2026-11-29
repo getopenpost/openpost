@@ -27,6 +27,7 @@
 	import * as Select from '$lib/components/ui/select';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
+	import EmptyState from '$lib/components/empty-state.svelte';
 	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
@@ -51,9 +52,10 @@
 		workspaceID: string;
 		selectedPolicyID?: string;
 		template?: string;
+		hideHeading?: boolean;
 	}
 
-	let { workspaceID, selectedPolicyID = '', template = '' }: Props = $props();
+	let { workspaceID, selectedPolicyID = '', template = '', hideHeading = false }: Props = $props();
 	const unsavedChanges = getOptionalUnsavedChanges();
 	let expandedPolicyID = $state('');
 	let appliedTemplate = false;
@@ -416,35 +418,57 @@
 	}
 </script>
 
-<div class="space-y-6" data-testid="repost-automation-settings">
-	<SectionHeader title={m.repost_heading()} themeIconRole="repeat">
-		{#snippet actions()}
-			<Tooltip.Root>
-				<Tooltip.Trigger>
-					{#snippet child({ props })}
-						<Button
-							{...props}
-							variant="ghost"
-							size="icon-sm"
-							class="min-h-11 min-w-11 text-muted-foreground sm:min-h-9 sm:min-w-9"
-							aria-label={m.repost_native_notice()}
-						>
-							<ThemeIcon role="help" class="size-4" />
-						</Button>
-					{/snippet}
-				</Tooltip.Trigger>
-				<Tooltip.Content class="max-w-72">
-					<p class="text-sm">{m.repost_native_notice()}</p>
-				</Tooltip.Content>
-			</Tooltip.Root>
-			{#if settings?.can_manage}
-				<Button variant="outline" size="sm" onclick={() => addPolicy()} disabled={loading}>
-					<ThemeIcon role="add" class="size-4" />
-					{m.repost_add_rule()}
-				</Button>
-			{/if}
-		{/snippet}
-	</SectionHeader>
+<div class={['space-y-6', dirty && 'pb-24 sm:pb-6']} data-testid="repost-automation-settings">
+	{#if !hideHeading}
+		<SectionHeader title={m.repost_heading()} themeIconRole="repeat">
+			{#snippet actions()}
+				<Tooltip.Root>
+					<Tooltip.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant="ghost"
+								size="icon-sm"
+								class="min-h-11 min-w-11 text-muted-foreground sm:min-h-9 sm:min-w-9"
+								aria-label={m.repost_native_notice()}
+							>
+								<ThemeIcon role="help" class="size-4" />
+							</Button>
+						{/snippet}
+					</Tooltip.Trigger>
+					<Tooltip.Content class="max-w-72">
+						<p class="text-sm">{m.repost_native_notice()}</p>
+					</Tooltip.Content>
+				</Tooltip.Root>
+				{#if settings?.can_manage && sourceAccounts.length > 0}
+					<Button variant="outline" size="sm" onclick={() => addPolicy()} disabled={loading}>
+						<ThemeIcon role="add" class="size-4" />
+						{m.repost_add_rule()}
+					</Button>
+				{/if}
+			{/snippet}
+		</SectionHeader>
+	{:else if settings?.can_manage && sourceAccounts.length > 0}
+		<div class="flex items-center justify-end gap-2">
+			<Tip label={m.repost_native_notice()}>
+				{#snippet trigger(tipProps)}
+					<Button
+						{...tipProps}
+						variant="ghost"
+						size="icon-sm"
+						class="min-h-11 min-w-11 text-muted-foreground sm:min-h-9 sm:min-w-9"
+						aria-label={m.repost_native_notice()}
+					>
+						<ThemeIcon role="help" class="size-4" />
+					</Button>
+				{/snippet}
+			</Tip>
+			<Button variant="outline" size="sm" onclick={() => addPolicy()} disabled={loading}>
+				<ThemeIcon role="add" class="size-4" />
+				{m.repost_add_rule()}
+			</Button>
+		</div>
+	{/if}
 
 	{#if loadError && settings}
 		<InlineNotice tone="error" message={loadError}>
@@ -471,310 +495,336 @@
 			<InlineNotice tone="warning" message={m.repost_admin_only()} />
 		{/if}
 
-		{#if sourceAccounts.length === 0}
-			<InlineNotice tone="warning" message={m.repost_no_supported_accounts()}>
-				{#snippet actions()}
-					<Button href="/settings?tab=accounts" variant="outline" size="sm">
-						{m.repost_connect_account()}
-					</Button>
-				{/snippet}
-			</InlineNotice>
-		{/if}
-
-		<div class="space-y-4">
-			{#each policies as policy, index (policy.id)}
-				<Disclosure
-					summary={policy.name}
-					open={expandedPolicyID === policy.id}
-					onToggle={(open) => {
-						if (open) expandedPolicyID = policy.id ?? '';
-						else if (expandedPolicyID === policy.id) expandedPolicyID = '';
-					}}
-					boxed
-					class="rounded-xl bg-background"
-				>
-					{#snippet summaryEnd()}
-						<span class="text-xs font-normal text-muted-foreground"
-							>{policy.enabled ? m.workflows_active() : m.workflows_paused()}</span
-						>
+		{#if sourceAccounts.length === 0 && (settings.policies?.length ?? 0) === 0}
+			<EmptyState
+				themeIconRole="repeat"
+				title={m.repost_no_supported_accounts()}
+				actionLabel={m.repost_connect_account()}
+				actionHref="/settings?tab=accounts"
+				size="lg"
+			/>
+		{:else}
+			{#if sourceAccounts.length === 0}
+				<InlineNotice tone="warning" message={m.repost_no_supported_accounts()}>
+					{#snippet actions()}
+						<Button href="/settings?tab=accounts" variant="outline" size="sm">
+							{m.repost_connect_account()}
+						</Button>
 					{/snippet}
-					<div class="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center">
-						<div class="min-w-0 flex-1">
-							<Label for={`repost-rule-${policy.id}`} class="sr-only">{m.repost_rule_name()}</Label>
-							<Input
-								id={`repost-rule-${policy.id}`}
-								bind:value={policy.name}
-								maxlength={80}
-								disabled={!settings.can_manage}
-								aria-label={m.repost_rule_name()}
-								class="max-w-md font-medium"
-							/>
-						</div>
-						<div class="flex items-center justify-between gap-3 sm:justify-end">
-							<label class="flex min-h-11 items-center gap-2 text-sm">
-								<Checkbox bind:checked={policy.enabled} disabled={!settings.can_manage} />
-								<span>{m.repost_enabled()}</span>
-							</label>
-							{#if settings.can_manage}
-								<Tip label={m.common_remove()}>
-									{#snippet trigger(tipProps)}
-										<Button
-											{...tipProps}
-											variant="ghost"
-											size="icon-sm"
-											class="text-destructive hover:text-destructive"
-											onclick={() => removePolicy(index)}
-											aria-label={m.repost_remove_rule({ name: policy.name })}
-										>
-											<ThemeIcon role="delete" class="size-4" />
-										</Button>
-									{/snippet}
-								</Tip>
-							{/if}
-						</div>
-					</div>
+				</InlineNotice>
+			{/if}
 
-					<div class="space-y-6 p-4 sm:p-5">
-						<div class="grid gap-6 xl:grid-cols-2">
-							<fieldset class="space-y-3">
-								<legend class="text-sm font-medium">{m.repost_source_accounts()}</legend>
-								<label class="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-sm">
-									<Checkbox
-										checked={(policy.source_account_ids ?? []).length === 0}
-										indeterminate={(() => {
-											const count = (policy.source_account_ids ?? []).length;
-											return count > 0 && count < sourceAccounts.length;
-										})()}
-										onCheckedChange={(checked) => setSourceScope(policy, checked === true)}
-										disabled={!settings.can_manage}
-									/>
-									<span>{m.repost_any_compatible_source()}</span>
-								</label>
-								<AccountPickerList
-									accounts={sourceAccounts}
-									searchText={(account) =>
-										`${accountLabel(account)} ${account.username} ${getPlatformName(account.platform)} ${account.workspace_name}`}
+			<div class="space-y-4">
+				{#each policies as policy, index (policy.id)}
+					<Disclosure
+						summary={policy.name}
+						open={expandedPolicyID === policy.id}
+						onToggle={(open) => {
+							if (open) expandedPolicyID = policy.id ?? '';
+							else if (expandedPolicyID === policy.id) expandedPolicyID = '';
+						}}
+						boxed
+						class="rounded-xl bg-background"
+					>
+						{#snippet summaryEnd()}
+							<span class="text-xs font-normal text-muted-foreground"
+								>{policy.enabled ? m.workflows_active() : m.workflows_paused()}</span
+							>
+						{/snippet}
+						<div class="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center">
+							<div class="min-w-0 flex-1">
+								<Label for={`repost-rule-${policy.id}`} class="sr-only"
+									>{m.repost_rule_name()}</Label
 								>
-									{#snippet children(account)}
-										<AccountPickerRow
-											name={accountLabel(account)}
-											platform={account.platform}
-											avatarUrl={account.avatar_url}
-											selected={(policy.source_account_ids ?? []).includes(account.id)}
-											disabled={!settings?.can_manage}
-											onToggle={() => toggleSource(policy, account.id)}
-											class="rounded-md border px-3 py-2"
-										/>
-									{/snippet}
-								</AccountPickerList>
-							</fieldset>
-
-							<fieldset class="space-y-3">
-								<legend class="text-sm font-medium">{m.repost_target_accounts()}</legend>
-								<AccountPickerList
-									accounts={targetAccounts}
-									searchText={(account) =>
-										`${accountLabel(account)} ${account.username} ${getPlatformName(account.platform)} ${account.workspace_name}`}
-								>
-									{#snippet children(account)}
-										<AccountPickerRow
-											name={accountLabel(account)}
-											platform={account.platform}
-											avatarUrl={account.avatar_url}
-											detail={targetAccountDetail(policy, account)}
-											constraint={targetAccountConstraint(policy, account)}
-											selected={(policy.target_account_ids ?? []).includes(account.id)}
-											disabled={!settings?.can_manage || !targetCompatible(policy, account)}
-											onToggle={() => toggleTarget(policy, account.id)}
-											class="rounded-md border px-3 py-2"
-										/>
-									{/snippet}
-								</AccountPickerList>
-							</fieldset>
-						</div>
-
-						<div class="grid gap-4 border-t pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,0.6fr)]">
-							<RepostStageEditor
-								bind:rule={policy.rule}
-								idPrefix={`repost-${policy.id}`}
-								disabled={!settings.can_manage}
-							/>
-							<div class="space-y-2">
-								<Label for={`repost-window-${policy.id}`}>{m.repost_evaluation_window()}</Label>
-								<Select.Root
-									type="single"
-									value={String(policy.rule.evaluation_window_seconds)}
-									onValueChange={(value) => (policy.rule.evaluation_window_seconds = Number(value))}
+								<Input
+									id={`repost-rule-${policy.id}`}
+									bind:value={policy.name}
+									maxlength={80}
 									disabled={!settings.can_manage}
-								>
-									<Select.Trigger
-										id={`repost-window-${policy.id}`}
-										class="w-full"
-										aria-label={m.repost_evaluation_window()}
-									>
-										{delayLabel(policy.rule.evaluation_window_seconds, windowOptions)}
-									</Select.Trigger>
-									<Select.Content>
-										{#each windowOptions as option (option.value)}
-											<Select.Item
-												value={String(option.value)}
-												disabled={option.value <=
-													(policy.rule.stages?.at(-1)?.delay_seconds ?? policy.rule.delay_seconds)}
-												>{option.label}</Select.Item
+									aria-label={m.repost_rule_name()}
+									class="max-w-md font-medium"
+								/>
+							</div>
+							<div class="flex items-center justify-between gap-3 sm:justify-end">
+								<label class="flex min-h-11 items-center gap-2 text-sm">
+									<Checkbox bind:checked={policy.enabled} disabled={!settings.can_manage} />
+									<span>{m.repost_enabled()}</span>
+								</label>
+								{#if settings.can_manage}
+									<Tip label={m.common_remove()}>
+										{#snippet trigger(tipProps)}
+											<Button
+												{...tipProps}
+												variant="ghost"
+												size="icon-sm"
+												class="text-destructive hover:text-destructive"
+												onclick={() => removePolicy(index)}
+												aria-label={m.repost_remove_rule({ name: policy.name })}
 											>
-										{/each}
-									</Select.Content>
-								</Select.Root>
+												<ThemeIcon role="delete" class="size-4" />
+											</Button>
+										{/snippet}
+									</Tip>
+								{/if}
 							</div>
 						</div>
 
-						<Disclosure
-							summary={m.repost_engagement_gates()}
-							class="border-t pt-5"
-							open={policy.rule.min_likes > 0 ||
-								policy.rule.min_comments > 0 ||
-								policy.rule.min_reposts > 0 ||
-								policy.rule.min_views > 0 ||
-								policy.rule.require_plateau}
-						>
-							<div class="space-y-3">
-								<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-									{#each [['min_likes', m.repost_min_likes()], ['min_comments', m.repost_min_comments()], ['min_reposts', m.repost_min_reposts()], ['min_views', m.repost_min_views()]] as threshold (threshold[0])}
-										<div class="space-y-2">
-											<Label for={`${threshold[0]}-${policy.id}`}>{threshold[1]}</Label>
-											<Input
-												id={`${threshold[0]}-${policy.id}`}
-												type="number"
-												min="0"
-												step="1"
-												value={String(policy.rule[threshold[0] as keyof RepostRule])}
-												oninput={(event) =>
-													setThreshold(
-														policy.rule,
-														threshold[0] as keyof RepostRule,
-														(event.target as HTMLInputElement).value
-													)}
+						<div class="space-y-6 p-4 sm:p-5">
+							<div class="grid gap-6 xl:grid-cols-2">
+								<fieldset class="space-y-3">
+									<legend class="text-sm font-medium">{m.repost_source_accounts()}</legend>
+									<label
+										class="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-sm"
+									>
+										<Checkbox
+											checked={(policy.source_account_ids ?? []).length === 0}
+											indeterminate={(() => {
+												const count = (policy.source_account_ids ?? []).length;
+												return count > 0 && count < sourceAccounts.length;
+											})()}
+											onCheckedChange={(checked) => setSourceScope(policy, checked === true)}
+											disabled={!settings.can_manage}
+										/>
+										<span>{m.repost_any_compatible_source()}</span>
+									</label>
+									<AccountPickerList
+										accounts={sourceAccounts}
+										searchText={(account) =>
+											`${accountLabel(account)} ${account.username} ${getPlatformName(account.platform)} ${account.workspace_name}`}
+									>
+										{#snippet children(account)}
+											<AccountPickerRow
+												name={accountLabel(account)}
+												platform={account.platform}
+												avatarUrl={account.avatar_url}
+												selected={(policy.source_account_ids ?? []).includes(account.id)}
+												disabled={!settings?.can_manage}
+												onToggle={() => toggleSource(policy, account.id)}
+												class="rounded-md border px-3 py-2"
+											/>
+										{/snippet}
+									</AccountPickerList>
+								</fieldset>
+
+								<fieldset class="space-y-3">
+									<legend class="text-sm font-medium">{m.repost_target_accounts()}</legend>
+									<AccountPickerList
+										accounts={targetAccounts}
+										searchText={(account) =>
+											`${accountLabel(account)} ${account.username} ${getPlatformName(account.platform)} ${account.workspace_name}`}
+									>
+										{#snippet children(account)}
+											<AccountPickerRow
+												name={accountLabel(account)}
+												platform={account.platform}
+												avatarUrl={account.avatar_url}
+												detail={targetAccountDetail(policy, account)}
+												constraint={targetAccountConstraint(policy, account)}
+												selected={(policy.target_account_ids ?? []).includes(account.id)}
+												disabled={!settings?.can_manage || !targetCompatible(policy, account)}
+												onToggle={() => toggleTarget(policy, account.id)}
+												class="rounded-md border px-3 py-2"
+											/>
+										{/snippet}
+									</AccountPickerList>
+								</fieldset>
+							</div>
+
+							<div
+								class="grid gap-4 border-t pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,0.6fr)]"
+							>
+								<RepostStageEditor
+									bind:rule={policy.rule}
+									idPrefix={`repost-${policy.id}`}
+									disabled={!settings.can_manage}
+								/>
+								<div class="space-y-2">
+									<Label for={`repost-window-${policy.id}`}>{m.repost_evaluation_window()}</Label>
+									<Select.Root
+										type="single"
+										value={String(policy.rule.evaluation_window_seconds)}
+										onValueChange={(value) =>
+											(policy.rule.evaluation_window_seconds = Number(value))}
+										disabled={!settings.can_manage}
+									>
+										<Select.Trigger
+											id={`repost-window-${policy.id}`}
+											class="w-full"
+											aria-label={m.repost_evaluation_window()}
+										>
+											{delayLabel(policy.rule.evaluation_window_seconds, windowOptions)}
+										</Select.Trigger>
+										<Select.Content>
+											{#each windowOptions as option (option.value)}
+												<Select.Item
+													value={String(option.value)}
+													disabled={option.value <=
+														(policy.rule.stages?.at(-1)?.delay_seconds ??
+															policy.rule.delay_seconds)}>{option.label}</Select.Item
+												>
+											{/each}
+										</Select.Content>
+									</Select.Root>
+								</div>
+							</div>
+
+							<Disclosure
+								summary={m.repost_engagement_gates()}
+								class="border-t pt-5"
+								open={policy.rule.min_likes > 0 ||
+									policy.rule.min_comments > 0 ||
+									policy.rule.min_reposts > 0 ||
+									policy.rule.min_views > 0 ||
+									policy.rule.require_plateau}
+							>
+								<div class="space-y-3">
+									<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+										{#each [['min_likes', m.repost_min_likes()], ['min_comments', m.repost_min_comments()], ['min_reposts', m.repost_min_reposts()], ['min_views', m.repost_min_views()]] as threshold (threshold[0])}
+											<div class="space-y-2">
+												<Label for={`${threshold[0]}-${policy.id}`}>{threshold[1]}</Label>
+												<Input
+													id={`${threshold[0]}-${policy.id}`}
+													type="number"
+													min="0"
+													step="1"
+													value={String(policy.rule[threshold[0] as keyof RepostRule])}
+													oninput={(event) =>
+														setThreshold(
+															policy.rule,
+															threshold[0] as keyof RepostRule,
+															(event.target as HTMLInputElement).value
+														)}
+													disabled={!settings.can_manage}
+												/>
+											</div>
+										{/each}
+									</div>
+
+									<RadioGroup.Root
+										class="grid gap-2 sm:grid-cols-2"
+										value={policy.rule.threshold_mode}
+										onValueChange={(value) => (policy.rule.threshold_mode = value as 'all' | 'any')}
+										disabled={!settings.can_manage}
+										aria-label={m.repost_threshold_mode()}
+									>
+										{#each [['all', m.repost_require_all(), m.repost_require_all_body()], ['any', m.repost_require_any(), m.repost_require_any_body()]] as option (option[0])}
+											<label
+												class={[
+													'flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3',
+													policy.rule.threshold_mode === option[0] && 'border-primary bg-primary/5'
+												]}
+											>
+												<RadioGroup.Item value={option[0]} class="mt-0.5" />
+												<span>
+													<span class="block text-sm font-medium">{option[1]}</span>
+													<span class="block text-xs leading-5 text-muted-foreground"
+														>{option[2]}</span
+													>
+												</span>
+											</label>
+										{/each}
+									</RadioGroup.Root>
+
+									<div
+										class="flex flex-col gap-3 rounded-md border bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between"
+									>
+										<label class="flex min-h-11 items-center gap-3 text-sm">
+											<Checkbox
+												bind:checked={policy.rule.require_plateau}
 												disabled={!settings.can_manage}
 											/>
-										</div>
-									{/each}
-								</div>
-
-								<RadioGroup.Root
-									class="grid gap-2 sm:grid-cols-2"
-									value={policy.rule.threshold_mode}
-									onValueChange={(value) => (policy.rule.threshold_mode = value as 'all' | 'any')}
-									disabled={!settings.can_manage}
-									aria-label={m.repost_threshold_mode()}
-								>
-									{#each [['all', m.repost_require_all(), m.repost_require_all_body()], ['any', m.repost_require_any(), m.repost_require_any_body()]] as option (option[0])}
-										<label
-											class={[
-												'flex min-h-11 cursor-pointer items-start gap-3 rounded-md border p-3',
-												policy.rule.threshold_mode === option[0] && 'border-primary bg-primary/5'
-											]}
-										>
-											<RadioGroup.Item value={option[0]} class="mt-0.5" />
 											<span>
-												<span class="block text-sm font-medium">{option[1]}</span>
-												<span class="block text-xs leading-5 text-muted-foreground"
-													>{option[2]}</span
-												>
+												<span class="block font-medium">{m.repost_wait_for_plateau()}</span>
 											</span>
 										</label>
-									{/each}
-								</RadioGroup.Root>
-
-								<div
-									class="flex flex-col gap-3 rounded-md border bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between"
-								>
-									<label class="flex min-h-11 items-center gap-3 text-sm">
-										<Checkbox
-											bind:checked={policy.rule.require_plateau}
-											disabled={!settings.can_manage}
-										/>
-										<span>
-											<span class="block font-medium">{m.repost_wait_for_plateau()}</span>
-										</span>
-									</label>
-									{#if policy.rule.require_plateau}
-										<Select.Root
-											type="single"
-											value={String(policy.rule.plateau_checks)}
-											onValueChange={(value) => (policy.rule.plateau_checks = Number(value))}
-											disabled={!settings.can_manage}
-										>
-											<Select.Trigger
-												class="w-full sm:w-48"
-												aria-label={m.repost_unchanged_checks()}
+										{#if policy.rule.require_plateau}
+											<Select.Root
+												type="single"
+												value={String(policy.rule.plateau_checks)}
+												onValueChange={(value) => (policy.rule.plateau_checks = Number(value))}
+												disabled={!settings.can_manage}
 											>
-												{m.repost_check_count({ count: policy.rule.plateau_checks })}
-											</Select.Trigger>
-											<Select.Content>
-												{#each [2, 3, 4, 6, 8, 12] as count (count)}
-													<Select.Item value={String(count)}
-														>{m.repost_check_count({ count })}</Select.Item
-													>
-												{/each}
-											</Select.Content>
-										</Select.Root>
-									{/if}
+												<Select.Trigger
+													class="w-full sm:w-48"
+													aria-label={m.repost_unchanged_checks()}
+												>
+													{m.repost_check_count({ count: policy.rule.plateau_checks })}
+												</Select.Trigger>
+												<Select.Content>
+													{#each [2, 3, 4, 6, 8, 12] as count (count)}
+														<Select.Item value={String(count)}
+															>{m.repost_check_count({ count })}</Select.Item
+														>
+													{/each}
+												</Select.Content>
+											</Select.Root>
+										{/if}
+									</div>
 								</div>
-							</div>
-						</Disclosure>
-					</div>
-				</Disclosure>
-			{:else}
-				<div class="rounded-xl border border-dashed px-5 py-12 text-center">
-					<ThemeIcon role="repeat" class="mx-auto size-6 text-muted-foreground" />
-					<h3 class="mt-3 font-medium">{m.repost_empty_heading()}</h3>
-					{#if settings.can_manage}
-						<Button class="mt-4" onclick={() => addPolicy()} disabled={targetAccounts.length === 0}>
-							<ThemeIcon role="add" class="size-4" />
-							{m.repost_add_first_rule()}
-						</Button>
-					{/if}
-				</div>
-			{/each}
-		</div>
-
-		{#if activeGrants.length > 0}
-			<section class="space-y-3 border-t pt-6">
-				<SectionHeader title={m.repost_account_access()} themeIconRole="analytics" />
-				<div class="divide-y rounded-xl border">
-					{#each activeGrants as grant (grant.id)}
-						<div class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-							<div class="min-w-0">
-								<p class="truncate text-sm font-medium">
-									{formatSocialAccountLabel(grant.target_username, grant.platform)}
-								</p>
-								<p class="text-sm text-muted-foreground">
-									{grant.direction === 'inbound'
-										? m.repost_grant_inbound({ source: grant.source_workspace_name })
-										: m.repost_grant_outbound({ target: grant.target_workspace_name })}
-								</p>
-							</div>
-							{#if settings.can_manage}
-								<Button
-									variant="ghost"
-									size="sm"
-									class="text-destructive hover:text-destructive"
-									onclick={() => requestGrantRevocation(grant)}
-								>
-									{m.repost_revoke_access()}
-								</Button>
-							{/if}
+							</Disclosure>
 						</div>
-					{/each}
-				</div>
-			</section>
-		{/if}
+					</Disclosure>
+				{:else}
+					<div class="rounded-xl border border-dashed px-5 py-12 text-center">
+						<ThemeIcon role="repeat" class="mx-auto size-6 text-muted-foreground" />
+						<h3 class="mt-3 font-medium">{m.repost_empty_heading()}</h3>
+						{#if settings.can_manage}
+							<Button
+								class="mt-4"
+								onclick={() => addPolicy()}
+								disabled={targetAccounts.length === 0}
+							>
+								<ThemeIcon role="add" class="size-4" />
+								{m.repost_add_first_rule()}
+							</Button>
+						{/if}
+					</div>
+				{/each}
+			</div>
 
-		{#if saveError}
-			<InlineNotice tone="error" message={saveError} />
-		{/if}
-		{#if settings.can_manage}
-			<SettingsSaveBar {dirty} {saving} invalidReason={validatePolicies()} onSave={saveSettings} />
+			{#if activeGrants.length > 0}
+				<section class="space-y-3 border-t pt-6">
+					<SectionHeader title={m.repost_account_access()} themeIconRole="analytics" />
+					<div class="divide-y rounded-xl border">
+						{#each activeGrants as grant (grant.id)}
+							<div class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+								<div class="min-w-0">
+									<p class="truncate text-sm font-medium">
+										{formatSocialAccountLabel(grant.target_username, grant.platform)}
+									</p>
+									<p class="text-sm text-muted-foreground">
+										{grant.direction === 'inbound'
+											? m.repost_grant_inbound({ source: grant.source_workspace_name })
+											: m.repost_grant_outbound({ target: grant.target_workspace_name })}
+									</p>
+								</div>
+								{#if settings.can_manage}
+									<Button
+										variant="ghost"
+										size="sm"
+										class="text-destructive hover:text-destructive"
+										onclick={() => requestGrantRevocation(grant)}
+									>
+										{m.repost_revoke_access()}
+									</Button>
+								{/if}
+							</div>
+						{/each}
+					</div>
+				</section>
+			{/if}
+
+			{#if saveError}
+				<InlineNotice tone="error" message={saveError} />
+			{/if}
+			{#if settings.can_manage}
+				<SettingsSaveBar
+					{dirty}
+					{saving}
+					invalidReason={dirty ? validatePolicies() : ''}
+					onSave={saveSettings}
+				/>
+			{/if}
 		{/if}
 	{/if}
 </div>

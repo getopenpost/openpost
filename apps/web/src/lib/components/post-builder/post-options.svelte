@@ -23,7 +23,14 @@
 		onChange: (option: PublicationPostOption) => void;
 	} = $props();
 	let accountId = $state('');
-	const account = $derived(accounts.find((item) => item.id === accountId) ?? accounts[0]);
+	const includedAccountIds = $derived(
+		new Set(options.flatMap((option) => option.destinations.map((dest) => dest.account_id)))
+	);
+	const account = $derived(
+		accounts.find((item) => item.id === accountId) ??
+			accounts.find((item) => includedAccountIds.has(item.id)) ??
+			accounts[0]
+	);
 </script>
 
 <section
@@ -36,10 +43,19 @@
 		</p>
 		<AppSelect
 			value={account?.id}
-			options={accounts.map((item) => ({
-				value: item.id,
-				label: formatSocialAccountLabel(item.account_username, item.platform, item.alias ?? '')
-			}))}
+			options={accounts.map((item) => {
+				const base = formatSocialAccountLabel(
+					item.account_username,
+					item.platform,
+					item.alias ?? ''
+				);
+				return {
+					value: item.id,
+					label: includedAccountIds.has(item.id)
+						? base
+						: `${base} (${m.ideate_account_not_included()})`
+				};
+			})}
 			onValueChange={(value) => (accountId = value)}
 			ariaLabel={m.ideate_preview_account()}
 			class="min-h-11 w-full sm:w-64"

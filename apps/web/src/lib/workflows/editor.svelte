@@ -557,7 +557,11 @@
 				inspector = true;
 				selectedID = issues[0].node;
 				panel = 'configure';
-				throw new Error(m.workflows_issues_count({ count: issues.length }));
+				throw new Error(
+					issues.length === 1
+						? m.workflows_issues_count_one()
+						: m.workflows_issues_count({ count: issues.length })
+				);
 			}
 			if (kind === 'publish')
 				record = await publishWorkflow(initial.workspace_id, initial.id, record.revision);
@@ -605,7 +609,12 @@
 		{#snippet trigger(tipProps)}
 			<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-			<span {...tipProps} tabindex={disabledReason ? 0 : undefined} class="inline-flex">
+			<span
+				{...tipProps}
+				tabindex={disabledReason ? 0 : undefined}
+				aria-label={disabledReason ? `${label}: ${disabledReason}` : undefined}
+				class="inline-flex"
+			>
 				<Button
 					variant="ghost"
 					size="icon-sm"
@@ -641,6 +650,7 @@
 				>
 			{/snippet}
 		</Tip>
+		<h1 class="sr-only">{doc.name || m.workflows_name()}</h1>
 		<Input
 			id="workflow-name"
 			aria-label={m.workflows_name()}

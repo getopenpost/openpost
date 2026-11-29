@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Tip } from '$lib/components/ui/tooltip';
+	import { formatWallClockTime } from '$lib/relative-time';
 	import { mergeProps } from 'bits-ui';
 	import { joinPostText, postTextForDestination } from '@openpost/platform-text/mentions';
 	import { searchSavedMentions, savedMentionCandidate } from '$lib/query/saved-mentions';
@@ -4441,7 +4442,7 @@
 	function formatScheduleLabel(day: CalendarDate, time: string | null): string {
 		const now = workspaceClock(scheduleTimezoneLabel).date;
 		const diffDays = day.compare(now);
-		const timeSuffix = time ? ` ${time}` : '';
+		const timeSuffix = time ? ` ${formatWallClockTime(time)}` : '';
 
 		if (diffDays === 0) return `${m.common_today()}${timeSuffix}`;
 		if (diffDays === 1) return `${m.common_tomorrow()}${timeSuffix}`;
@@ -5119,7 +5120,7 @@
 		<!-- First run: the destination slot connects an account in place and keeps the draft. -->
 		<Button
 			type="button"
-			variant="outline"
+			variant="default"
 			size="sm"
 			class="h-11 shrink-0 gap-1.5 md:h-8"
 			onclick={() => void openConnectDialog()}
@@ -5253,18 +5254,20 @@
 	{/if}
 	{#if !desktopComposerControls.current}
 		<div
-			class="sticky top-0 z-20 border-b bg-background/94 px-3 py-2 backdrop-blur-md"
+			class="sticky top-0 z-20 border-b bg-background/94 px-3 py-1.5 backdrop-blur-md"
 			data-testid="mobile-composer-controls"
 			data-keyboard-collapse
 		>
-			<div class="flex min-w-0 flex-wrap items-center gap-1.5">
-				{@render socialSetControl()}
+			<div class="flex min-w-0 items-center gap-1">
+				<div class="min-w-0 flex-1">
+					{@render socialSetControl()}
+				</div>
 				{#if accountControlLoading}
 					<Tip label={m.compose_accounts_loading()}>
 						{#snippet trigger(tipProps)}
 							<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
 							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-							<span {...tipProps} tabindex="0" class="inline-flex">
+							<span {...tipProps} tabindex="0" class="inline-flex shrink-0">
 								<Button
 									type="button"
 									variant="outline"
@@ -5293,7 +5296,7 @@
 								type="button"
 								variant="ghost"
 								size="icon"
-								class="ms-auto size-11 text-muted-foreground"
+								class="size-11 shrink-0 text-muted-foreground"
 								onclick={() => showPreview()}
 								aria-label={m.compose_show_preview()}
 								data-testid="composer-phone-preview"
@@ -5310,7 +5313,7 @@
 							type="button"
 							variant="ghost"
 							size="icon"
-							class={['size-11 text-muted-foreground', !sidePreviewAccount && 'ms-auto']}
+							class="size-11 shrink-0 text-muted-foreground"
 							onclick={() => (composerSettingsOpen = true)}
 							aria-label={m.compose_post_settings()}
 						>
@@ -5318,11 +5321,6 @@
 						</Button>
 					{/snippet}
 				</Tip>
-				{#if isEditMode && !autoSavesDraft}
-					{@render editActions('w-full')}
-				{:else}
-					{@render publishActions('w-full')}
-				{/if}
 			</div>
 		</div>
 	{:else}
@@ -6071,22 +6069,40 @@
 													{/snippet}
 												</Tip>
 												{#if !post.poll}
-													<Tip label={m.compose_add_poll()}>
+													{@const anyDestinationSupportsPolls =
+														selectedAccounts.length === 0 ||
+														selectedAccounts.some((account) =>
+															supportsNativePoll(visibleSettings(account))
+														)}
+													{@const pollDisabled =
+														accountControlLoading || !anyDestinationSupportsPolls}
+													<Tip
+														label={m.compose_add_poll()}
+														hint={!accountControlLoading && !anyDestinationSupportsPolls
+															? m.compose_poll_unavailable()
+															: ''}
+													>
 														{#snippet trigger(tipProps)}
-															<button
+															<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+															<span
 																{...tipProps}
-																type="button"
-																class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 md:size-7"
-																disabled={accountControlLoading}
-																aria-busy={accountControlLoading}
-																onclick={() => {
-																	pollCreationAccountID = undefined;
-																	pollEditorPostKey = post.key;
-																}}
-																aria-label={m.compose_add_poll()}
+																tabindex={pollDisabled ? 0 : undefined}
+																class="inline-flex"
 															>
-																<ThemeIcon role="poll" class="h-3.5 w-3.5" />
-															</button>
+																<button
+																	type="button"
+																	class="flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 md:size-7"
+																	disabled={pollDisabled}
+																	aria-busy={accountControlLoading}
+																	onclick={() => {
+																		pollCreationAccountID = undefined;
+																		pollEditorPostKey = post.key;
+																	}}
+																	aria-label={m.compose_add_poll()}
+																>
+																	<ThemeIcon role="poll" class="h-3.5 w-3.5" />
+																</button>
+															</span>
 														{/snippet}
 													</Tip>
 												{/if}
@@ -6219,7 +6235,7 @@
 				{/if}
 			</div>
 		</div>
-		{#if wideLayout && sidePreviewVisible && sidePreviewAccount}
+		{#if wideLayout && sidePreviewVisible && sidePreviewAccount && !activeVariantAccount}
 			{@const sidePreviewModel = previewForAccount(sidePreviewAccount)}
 			<aside
 				class="flex w-[22rem] shrink-0 flex-col border-s bg-muted/20"
@@ -6252,6 +6268,18 @@
 			</aside>
 		{/if}
 	</div>
+	{#if !desktopComposerControls.current}
+		<div
+			class="shrink-0 border-t bg-background/95 px-3 py-2 backdrop-blur-md"
+			data-testid="mobile-composer-action-bar"
+		>
+			{#if isEditMode && !autoSavesDraft}
+				{@render editActions('w-full')}
+			{:else}
+				{@render publishActions('w-full')}
+			{/if}
+		</div>
+	{/if}
 </div>
 
 {#snippet previewHeading(account: SocialAccount)}

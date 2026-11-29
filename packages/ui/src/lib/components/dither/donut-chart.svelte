@@ -582,14 +582,14 @@
 	.legend-value {
 		color: var(--foreground);
 		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
-		font-size: 0.75rem;
+		font-size: 0.8125rem;
 		font-variant-numeric: tabular-nums;
 	}
 	.legend-share {
 		width: 3rem;
 		color: var(--muted-foreground);
 		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
-		font-size: 0.75rem;
+		font-size: 0.8125rem;
 		text-align: end;
 		font-variant-numeric: tabular-nums;
 	}

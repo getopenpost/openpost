@@ -111,12 +111,11 @@
 <Dialog.Root bind:open={() => open, requestOpen}>
 	<Dialog.Content
 		mobileLayout="fullscreen"
-		class="flex flex-col gap-0 overflow-hidden p-0 sm:h-[min(760px,calc(100dvh-2rem))] sm:max-w-4xl"
+		class="flex flex-col gap-0 overflow-hidden p-0 sm:max-h-[min(760px,calc(100dvh-2rem))] sm:max-w-2xl"
 	>
 		<div class="contents" {@attach initialize}></div>
 		<Dialog.Header class="shrink-0 border-b px-5 py-4 pe-14">
 			<Dialog.Title>{m.media_upload_title()}</Dialog.Title>
-			<Dialog.Description>{m.media_upload_description_custom()}</Dialog.Description>
 		</Dialog.Header>
 
 		<div class="flex shrink-0 items-center gap-2 border-b px-4 py-2">

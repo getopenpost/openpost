@@ -3,6 +3,7 @@
 	import LockOpenIcon from '@lucide/svelte/icons/lock-open';
 	import AudioWaveformIcon from '@lucide/svelte/icons/audio-waveform';
 	import UnfoldHorizontalIcon from '@lucide/svelte/icons/unfold-horizontal';
+	import FoldHorizontalIcon from '@lucide/svelte/icons/fold-horizontal';
 	import ArrowLeftToLineIcon from '@lucide/svelte/icons/arrow-left-to-line';
 	import ScissorsLineDashedIcon from '@lucide/svelte/icons/scissors-line-dashed';
 	import CloudIcon from '@lucide/svelte/icons/cloud';
@@ -179,6 +180,7 @@
 			'editor-unlock': LockOpenIcon,
 			'editor-skim': AudioWaveformIcon,
 			'editor-trim-tools': UnfoldHorizontalIcon,
+			'editor-ripple-trim': FoldHorizontalIcon,
 			'editor-ripple-delete': ArrowLeftToLineIcon,
 			'editor-split': ScissorsLineDashedIcon,
 			cookie: CookieIcon,

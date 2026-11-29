@@ -43,8 +43,6 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 	import * as Select from '$lib/components/ui/select';
 	import * as Popover from '$lib/components/ui/popover';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { cssColor } from '@openpost/dither/engine';
-	import { networkSwatch, OTHER_NETWORK_COLOR } from '$lib/network-colors';
 	import PageContainer from '$lib/components/page-container.svelte';
 	import EmptyState from '$lib/components/empty-state.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
@@ -76,7 +74,6 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 	type AnalyticsAccount = components['schemas']['AccountOverview'];
 	type AnalyticsContent = components['schemas']['ContentOverview'];
 	type AnalyticsInsight = components['schemas']['Insight'];
-	type AnalyticsMetricMetadata = components['schemas']['AnalyticsMetricMetadata'];
 	type MetricSummary = components['schemas']['MetricSummary'];
 	type RangeDays = AnalyticsRangeDays;
 	type ChartMetric = 'followers' | 'engagement' | 'visibility';
@@ -311,9 +308,6 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 	const networkCount = $derived(
 		new Set((overview?.performance ?? []).map((item) => item.platform)).size
 	);
-	const chartNetworks = $derived(
-		[...new Set((overview?.performance ?? []).map((item) => item.platform))].sort()
-	);
 	/**
 	 * The network that led the selected metric, summed from Account performance
 	 * so it agrees with the table's leader, when two or more networks were measured.
@@ -349,6 +343,26 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 				? m.analytics_leader_engagement(values)
 				: m.analytics_leader_followers(values);
 	});
+	const activeCoverageLine = $derived.by(() => {
+		if (!displayedSummary) return '';
+		if (chartMetric === 'followers') {
+			return m.analytics_account_coverage({
+				measured: displayedSummary.followers?.measured ?? 0,
+				total: scopedAccounts.length
+			});
+		}
+		const measured =
+			chartMetric === 'visibility'
+				? (displayedSummary.visibility?.measured ?? 0)
+				: (displayedSummary.engagement?.measured ?? 0);
+		const metricLabel =
+			chartMetric === 'visibility' ? m.analytics_visibility() : m.analytics_summary_engagement();
+		return m.analytics_metric_coverage({
+			metric: metricLabel,
+			measured,
+			total: destinationCount
+		});
+	});
 	const summaryLine = $derived(
 		[
 			rangeLabel,
@@ -360,16 +374,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 				: overview.publication_total === 1
 					? m.analytics_post_total_one()
 					: m.analytics_post_total({ count: overview.publication_total }),
-			displayedSummary
-				? destinationCount === 1
-					? m.analytics_destination_coverage_one({
-							measured: displayedSummary.engagement?.measured ?? 0
-						})
-					: m.analytics_destination_coverage({
-							measured: displayedSummary.engagement?.measured ?? 0,
-							total: destinationCount
-						})
-				: ''
+			activeCoverageLine
 		]
 			.filter(Boolean)
 			.join(' · ')
@@ -627,7 +632,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 		return new Intl.DateTimeFormat(getLocaleTag(), {
 			month: 'short',
 			day: 'numeric',
-			hour: '2-digit',
+			hour: 'numeric',
 			minute: '2-digit',
 			timeZone: workspaceCtx.settings.timezone || 'UTC'
 		}).format(new Date(value));
@@ -700,19 +705,6 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 		});
 	}
 
-	function metricUnit(metadata: AnalyticsMetricMetadata | undefined) {
-		switch (metadata?.unit) {
-			case 'milliseconds':
-				return m.analytics_evidence_milliseconds();
-			case 'basis_points':
-				return m.analytics_evidence_basis_points();
-			case 'count':
-				return m.analytics_evidence_count();
-			default:
-				return m.analytics_evidence_unavailable();
-		}
-	}
-
 	function aggregationLabel(aggregation: string | undefined) {
 		switch (aggregation) {
 			case 'current_snapshot':
@@ -726,12 +718,6 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 			default:
 				return m.analytics_evidence_unavailable();
 		}
-	}
-
-	function metricPeriod(metadata: AnalyticsMetricMetadata | undefined) {
-		return metadata?.period_start && metadata.period_end
-			? `${formatDate(metadata.period_start)} – ${formatDate(metadata.period_end)}`
-			: m.analytics_evidence_period_unavailable();
 	}
 
 	function availabilityLabel(availability: string) {
@@ -884,275 +870,235 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 />
 
 {#snippet actions()}
-	<div class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-		<SocialSetControl
-			mode="filter"
-			workspaceId={currentWorkspaceID}
-			accounts={pickerAccounts}
-			selectedAccountIds={queryAccountIDs}
-			bind:selectedSetId={selectedSetID}
-			onApply={(set) => {
-				selectedAccountIDs = (set?.accounts ?? []).map((item) => item.social_account_id);
-			}}
-			onToggle={(account) =>
-				selectAccounts(
-					queryAccountIDs.includes(account.id)
-						? queryAccountIDs.filter((id) => id !== account.id)
-						: [...queryAccountIDs, account.id]
-				)}
-			onClearAll={() => selectAccounts([])}
-		/>
-		<AnalyticsDateRange days={rangeDays} from={rangeFrom} to={rangeTo} onchange={setDateRange} />
-		<Tip label={m.analytics_export()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					variant="outline"
-					size="icon-sm"
-					class="hidden sm:inline-flex"
-					aria-label={m.analytics_export()}
-					disabled={!overview || filterAccounts.length === 0}
-					onclick={() => (exportOpen = true)}
-					data-testid="analytics-export"
-				>
-					<ThemeIcon role="download" class="size-4" />
-				</Button>
-			{/snippet}
-		</Tip>
-		<Popover.Root bind:open={warningsOpen}>
-			<Tip label={warningCount ? m.analytics_warnings() : m.analytics_data_notes()}>
+	{#if accounts.length > 0}
+		<div class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+			<SocialSetControl
+				mode="filter"
+				workspaceId={currentWorkspaceID}
+				accounts={pickerAccounts}
+				selectedAccountIds={queryAccountIDs}
+				bind:selectedSetId={selectedSetID}
+				onApply={(set) => {
+					selectedAccountIDs = (set?.accounts ?? []).map((item) => item.social_account_id);
+				}}
+				onToggle={(account) =>
+					selectAccounts(
+						queryAccountIDs.includes(account.id)
+							? queryAccountIDs.filter((id) => id !== account.id)
+							: [...queryAccountIDs, account.id]
+					)}
+				onClearAll={() => selectAccounts([])}
+			/>
+			<AnalyticsDateRange days={rangeDays} from={rangeFrom} to={rangeTo} onchange={setDateRange} />
+			<Tip label={m.analytics_export()}>
 				{#snippet trigger(tipProps)}
-					<Popover.Trigger {...tipProps}>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant="outline"
-								size="icon-sm"
-								aria-label={warningCount
-									? `${m.analytics_warnings()}: ${warningCount}`
-									: m.analytics_data_notes()}
-								disabled={!overview || filterAccounts.length === 0}
-								data-testid="analytics-warnings"
-							>
-								<ProtectedIcon icon={warningCount ? 'warning' : 'info'} class="size-4" />
-							</Button>
-						{/snippet}
-					</Popover.Trigger>
+					<Button
+						{...tipProps}
+						variant="outline"
+						size="icon-sm"
+						class="hidden sm:inline-flex"
+						aria-label={m.analytics_export()}
+						disabled={!overview || filterAccounts.length === 0}
+						onclick={() => (exportOpen = true)}
+						data-testid="analytics-export"
+					>
+						<ThemeIcon role="download" class="size-4" />
+					</Button>
 				{/snippet}
 			</Tip>
-			<Popover.Content
-				align="end"
-				collisionPadding={8}
-				class="max-h-[min(32rem,var(--bits-popover-content-available-height))] w-[min(28rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain"
-				aria-label={m.analytics_data_notes()}
-			>
-				<div class="mb-3 flex items-center justify-between gap-2">
-					<h2 class="text-sm font-semibold">{m.analytics_data_notes()}</h2>
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label={m.common_close()}
-						onclick={() => (warningsOpen = false)}><ThemeIcon role="close" class="size-4" /></Button
-					>
-				</div>
-				<div class="space-y-3">
-					{#if showAnalyticsDisabledNotice}
-						<div data-testid="analytics-disabled-notice">
+			<Popover.Root bind:open={warningsOpen}>
+				<Tip label={warningCount ? m.analytics_warnings() : m.analytics_data_notes()}>
+					{#snippet trigger(tipProps)}
+						<Popover.Trigger {...tipProps}>
+							{#snippet child({ props })}
+								<Button
+									{...props}
+									variant="outline"
+									size="icon-sm"
+									aria-label={warningCount
+										? `${m.analytics_warnings()}: ${warningCount}`
+										: m.analytics_data_notes()}
+									disabled={!overview || filterAccounts.length === 0}
+									data-testid="analytics-warnings"
+								>
+									<ProtectedIcon icon={warningCount ? 'warning' : 'info'} class="size-4" />
+								</Button>
+							{/snippet}
+						</Popover.Trigger>
+					{/snippet}
+				</Tip>
+				<Popover.Content
+					align="end"
+					collisionPadding={8}
+					class="max-h-[min(32rem,var(--bits-popover-content-available-height))] w-[min(28rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain"
+					aria-label={m.analytics_data_notes()}
+				>
+					<div class="mb-3 flex items-center justify-between gap-2">
+						<h2 class="text-sm font-semibold">{m.analytics_data_notes()}</h2>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label={m.common_close()}
+							onclick={() => (warningsOpen = false)}
+							><ThemeIcon role="close" class="size-4" /></Button
+						>
+					</div>
+					<div class="space-y-3">
+						{#if showAnalyticsDisabledNotice}
+							<div data-testid="analytics-disabled-notice">
+								<InlineNotice
+									tone="warning"
+									class="flex-col items-start"
+									message={m.analytics_feature_disabled_notice()}
+								>
+									{#snippet actions()}
+										<Button
+											href="/settings?tab=accounts"
+											variant="outline"
+											size="sm"
+											data-testid="analytics-disabled-recovery"
+											>{m.feature_disabled_open_details()}</Button
+										>
+									{/snippet}
+									{#if analyticsReason}
+										<p class="mt-1 text-xs leading-5" data-testid="analytics-disabled-reason">
+											{analyticsReason}
+										</p>
+									{/if}
+								</InlineNotice>
+							</div>
+						{/if}
+						{#each accountsNeedingReconnect as account (account.id)}
 							<InlineNotice
 								tone="warning"
 								class="flex-col items-start"
-								message={m.analytics_feature_disabled_notice()}
+								message={`${accountLabel(account)}: ${account.error_message || m.analytics_permission_required()}`}
 							>
 								{#snippet actions()}
-									<Button
-										href="/settings?tab=accounts"
-										variant="outline"
-										size="sm"
-										data-testid="analytics-disabled-recovery"
-										>{m.feature_disabled_open_details()}</Button
+									<Button href="/settings?tab=accounts" variant="outline" size="sm"
+										>{m.analytics_reconnect()}</Button
 									>
 								{/snippet}
-								{#if analyticsReason}
-									<p class="mt-1 text-xs leading-5" data-testid="analytics-disabled-reason">
-										{analyticsReason}
-									</p>
-								{/if}
 							</InlineNotice>
-						</div>
-					{/if}
-					{#each accountsNeedingReconnect as account (account.id)}
-						<InlineNotice
-							tone="warning"
-							class="flex-col items-start"
-							message={`${accountLabel(account)}: ${account.error_message || m.analytics_permission_required()}`}
-						>
-							{#snippet actions()}
-								<Button href="/settings?tab=accounts" variant="outline" size="sm"
-									>{m.analytics_reconnect()}</Button
-								>
-							{/snippet}
-						</InlineNotice>
-					{/each}
-					{#if selectedAccount?.stale}
-						<InlineNotice
-							tone="info"
-							message={selectedAccount.next_sync_at
-								? m.analytics_stale_retry({ date: formatDateTime(selectedAccount.next_sync_at) })
-								: m.analytics_stale()}
-						/>
-					{/if}
+						{/each}
+						{#if selectedAccount?.stale}
+							<InlineNotice
+								tone="info"
+								message={selectedAccount.next_sync_at
+									? m.analytics_stale_retry({ date: formatDateTime(selectedAccount.next_sync_at) })
+									: m.analytics_stale()}
+							/>
+						{/if}
 
-					{#if !hasMeasurements}<InlineNotice
-							tone="info"
-							message={m.analytics_waiting_description()}
-						/>{/if}
-				</div>
-				<div
-					class="mt-3 space-y-3 border-t border-border pt-3 text-xs leading-5 text-muted-foreground"
-				>
-					{#if unavailableSummaryMetrics.length}
-						<p>
-							{m.analytics_unavailable_metrics({
-								metrics: unavailableSummaryMetrics.map((item) => item.label).join(', ')
-							})}
-						</p>
-					{/if}
-					<p>{m.analytics_visibility_definition()}</p>
-					<p class="mt-2">
-						{m.analytics_visibility_missing({
-							count: Math.max(0, destinationCount - (displayedSummary?.visibility?.measured ?? 0))
-						})}
-					</p>
-					<ul class="mt-2 space-y-1">
-						{#each overview?.visibility_breakdown ?? [] as source (`${source.platform}:${source.metric}:${source.basis}`)}
-							<li>
-								{getPlatformName(source.platform)} · {source.basis === 'post_displays'
-									? m.analytics_visibility_post_displays()
-									: source.basis === 'video_views'
-										? m.analytics_visibility_video_views()
-										: m.analytics_visibility_content_views()}: {formatNumber(source.value)} · {m.analytics_destination_coverage(
-									{ measured: source.measured, total: destinationCount }
-								)}
-							</li>
-						{/each}
-						{#each overview?.performance?.filter((item) => item.visibility.measured < item.published) ?? [] as account (account.account_id)}
-							<li>
-								{formatSocialAccountLabel(account.username, account.platform)}: {m.analytics_destination_coverage(
-									{ measured: account.visibility.measured, total: account.published }
-								)} · {account.status === 'unsupported'
-									? m.analytics_unsupported()
-									: account.status === 'permission_required'
-										? m.analytics_permission_required()
-										: account.status === 'rate_limited'
-											? m.analytics_rate_limited()
-											: account.status === 'failed'
-												? m.analytics_collection_failed()
-												: m.analytics_evidence_unavailable()}
-							</li>
-						{/each}
-					</ul>
-					<p>{m.analytics_metric_definitions()}</p>
-					<p>
-						{chartMetric === 'followers'
-							? m.analytics_followers_over_time_description()
-							: chartMetric === 'engagement'
-								? m.analytics_daily_engagement_description()
-								: m.analytics_outcome_period()}
-					</p>
-					{#if chartMetric !== 'followers' && chartNetworks.length}
-						<div data-testid="analytics-network-legend">
-							<p>{m.analytics_network_colors()}</p>
-							<ul class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-								{#each chartNetworks as platform (platform)}
-									<li class="inline-flex items-center gap-1.5">
-										<span
-											class="size-2.5 rounded-sm"
-											style:background={networkSwatch(platform)}
-											aria-hidden="true"
-										></span>{getPlatformName(platform)}
+						{#if !hasMeasurements}<InlineNotice
+								tone="info"
+								message={m.analytics_waiting_description()}
+							/>{/if}
+					</div>
+					<div
+						class="mt-3 space-y-2.5 border-t border-border pt-3 text-xs leading-5 text-muted-foreground"
+					>
+						{#if activeCoverageLine}
+							<p class="font-medium text-foreground">{activeCoverageLine}</p>
+						{/if}
+						{#if unavailableSummaryMetrics.length}
+							<p>
+								{m.analytics_unavailable_metrics({
+									metrics: unavailableSummaryMetrics.map((item) => item.label).join(', ')
+								})}
+							</p>
+						{/if}
+						{#if (overview?.performance?.filter((item) => item.visibility.measured < item.published) ?? []).length > 0}
+							<ul class="space-y-1.5">
+								{#each overview?.performance?.filter((item) => item.visibility.measured < item.published) ?? [] as account (account.account_id)}
+									<li class="flex items-center justify-between gap-2">
+										<span class="min-w-0 truncate">
+											<bdi>{formatSocialAccountLabel(account.username, account.platform)}</bdi>:
+											{account.status === 'unsupported'
+												? m.analytics_unsupported()
+												: account.status === 'permission_required'
+													? m.analytics_permission_required()
+													: account.status === 'rate_limited'
+														? m.analytics_rate_limited()
+														: account.status === 'failed'
+															? m.analytics_collection_failed()
+															: m.analytics_evidence_unavailable()}
+										</span>
+										{#if account.status === 'permission_required' || account.status === 'failed'}
+											<Button
+												href="/settings?tab=accounts"
+												variant="ghost"
+												size="xs"
+												class="shrink-0">{m.analytics_reconnect()}</Button
+											>
+										{/if}
 									</li>
 								{/each}
-								<li class="inline-flex items-center gap-1.5">
-									<span
-										class="size-2.5 rounded-sm"
-										style:background={cssColor(OTHER_NETWORK_COLOR)}
-										aria-hidden="true"
-									></span>{m.analytics_other_networks()}
-								</li>
 							</ul>
-						</div>
-					{/if}
-					{#if displayedSummary && (displayedSummary.followers?.measured ?? 0) < scopedAccounts.length}
-						<p>
-							{m.analytics_account_coverage({
-								measured: displayedSummary.followers?.measured ?? 0,
-								total: scopedAccounts.length
-							})}
-						</p>
-					{/if}
-					<p>{m.analytics_insights_description()}</p>
-				</div>
-			</Popover.Content>
-		</Popover.Root>
+						{/if}
+					</div>
+				</Popover.Content>
+			</Popover.Root>
 
-		<DropdownMenu.Root>
-			<Tip label={m.common_more_actions()}>
+			<DropdownMenu.Root>
+				<Tip label={m.common_more_actions()}>
+					{#snippet trigger(tipProps)}
+						<DropdownMenu.Trigger {...tipProps}>
+							{#snippet child({ props })}
+								<Button
+									{...props}
+									variant="outline"
+									size="icon-sm"
+									class="sm:hidden"
+									aria-label={m.engagement_more_actions()}
+								>
+									<ThemeIcon role="more-horizontal" class="size-4" />
+								</Button>
+							{/snippet}
+						</DropdownMenu.Trigger>
+					{/snippet}
+				</Tip>
+				<DropdownMenu.Content align="end" class="w-56">
+					<DropdownMenu.Item
+						class="min-h-11"
+						disabled={!overview || filterAccounts.length === 0}
+						onSelect={() => (exportOpen = true)}
+					>
+						<ThemeIcon role="download" class="size-4" />{m.analytics_export()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item
+						class="min-h-11"
+						disabled={!overview || accounts.length === 0 || analyticsAllDisabled || refreshing}
+						onSelect={() => void refreshAnalytics()}
+					>
+						<ThemeIcon role="refresh" class="size-4" />{m.analytics_refresh()}
+					</DropdownMenu.Item>
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+
+			<Tip label={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}>
 				{#snippet trigger(tipProps)}
-					<DropdownMenu.Trigger {...tipProps}>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant="outline"
-								size="icon-sm"
-								class="sm:hidden"
-								aria-label={m.engagement_more_actions()}
-							>
-								<ThemeIcon role="more-horizontal" class="size-4" />
-							</Button>
-						{/snippet}
-					</DropdownMenu.Trigger>
+					<Button
+						{...tipProps}
+						variant="outline"
+						size="icon-sm"
+						class="hidden sm:inline-flex"
+						onclick={refreshAnalytics}
+						disabled={!overview || accounts.length === 0 || analyticsAllDisabled}
+						aria-busy={refreshing}
+						aria-disabled={refreshing || undefined}
+						aria-label={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}
+						data-testid="analytics-refresh"
+					>
+						<ThemeIcon
+							role="refresh"
+							class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
+						/>
+					</Button>
 				{/snippet}
 			</Tip>
-			<DropdownMenu.Content align="end" class="w-56">
-				<DropdownMenu.Item
-					class="min-h-11"
-					disabled={!overview || filterAccounts.length === 0}
-					onSelect={() => (exportOpen = true)}
-				>
-					<ThemeIcon role="download" class="size-4" />{m.analytics_export()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item
-					class="min-h-11"
-					disabled={!overview || accounts.length === 0 || analyticsAllDisabled || refreshing}
-					onSelect={() => void refreshAnalytics()}
-				>
-					<ThemeIcon role="refresh" class="size-4" />{m.analytics_refresh()}
-				</DropdownMenu.Item>
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
-
-		<Tip label={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}>
-			{#snippet trigger(tipProps)}
-				<Button
-					{...tipProps}
-					variant="outline"
-					size="icon-sm"
-					class="hidden sm:inline-flex"
-					onclick={refreshAnalytics}
-					disabled={!overview || accounts.length === 0 || analyticsAllDisabled}
-					aria-busy={refreshing}
-					aria-disabled={refreshing || undefined}
-					aria-label={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}
-					data-testid="analytics-refresh"
-				>
-					<ThemeIcon
-						role="refresh"
-						class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
-					/>
-				</Button>
-			{/snippet}
-		</Tip>
-	</div>
+		</div>
+	{/if}
 {/snippet}
 
 {#if toastMessage}
@@ -1628,52 +1574,37 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 											class="border-t border-border bg-muted/20 px-4 py-3"
 										>
 											{#if itemEvidence.length}
-												<div class="divide-y divide-border border-y border-border">
+												<dl class="grid grid-cols-2 gap-3 sm:grid-cols-4">
 													{#each itemEvidence as metric (metric.key)}
-														<div class="py-3 text-xs leading-5">
-															<div class="flex flex-wrap items-baseline justify-between gap-x-3">
-																<p class="font-medium">{metric.label}</p>
-																<p class="font-semibold tabular-nums">{metric.value}</p>
-															</div>
-															<dl class="mt-1 grid gap-x-4 text-muted-foreground sm:grid-cols-2">
-																<div class="flex flex-wrap gap-x-1">
-																	<dt>{m.analytics_evidence_availability()}:</dt>
-																	<dd>{availabilityLabel(metric.availability)}</dd>
-																</div>
-																<div class="flex flex-wrap gap-x-1">
-																	<dt>{m.analytics_evidence_unit()}:</dt>
-																	<dd>{metricUnit(metric.metadata)}</dd>
-																</div>
-																<div class="flex flex-wrap gap-x-1">
-																	<dt>{m.analytics_evidence_aggregation()}:</dt>
-																	<dd>{aggregationLabel(metric.metadata?.aggregation)}</dd>
-																</div>
-																<div class="flex flex-wrap gap-x-1">
-																	<dt>{m.analytics_evidence_period()}:</dt>
-																	<dd>{metricPeriod(metric.metadata)}</dd>
-																</div>
-																<div class="flex flex-wrap gap-x-1 sm:col-span-2">
-																	<dt>{m.analytics_evidence_collection()}:</dt>
-																	<dd>
-																		{metric.collectedAt
-																			? formatDateTime(metric.collectedAt)
-																			: m.analytics_not_collected()}
-																	</dd>
-																</div>
-															</dl>
-															{#if metricCaveat(metric.metadata?.aggregation)}
-																<p class="mt-1 text-muted-foreground">
-																	{metricCaveat(metric.metadata?.aggregation)}
-																</p>
-															{/if}
+														{@const caveat =
+															metric.availability !== 'available'
+																? availabilityLabel(metric.availability)
+																: metricCaveat(metric.metadata?.aggregation)}
+														<div
+															class="rounded-lg border border-border/70 bg-background/70 px-3 py-2"
+														>
+															<dt class="flex items-center gap-1 text-xs text-muted-foreground">
+																<span class="truncate">{metric.label}</span>
+																{#if caveat}
+																	<Tip label={caveat}>
+																		{#snippet trigger(tipProps)}
+																			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+																			<span {...tipProps} tabindex="0" class="inline-flex shrink-0">
+																				<ProtectedIcon icon="info" class="size-3.5" />
+																			</span>
+																		{/snippet}
+																	</Tip>
+																{/if}
+															</dt>
+															<dd class="mt-0.5 text-sm font-semibold text-foreground tabular-nums">
+																{metric.value}
+															</dd>
 														</div>
 													{/each}
-												</div>
-											{:else}
-												<p class="border-y border-border py-3 text-xs text-muted-foreground">
-													{m.analytics_evidence_availability()}: {availabilityLabel(
-														item.metric_availability
-													)}
+												</dl>
+											{:else if item.metric_availability !== 'available'}
+												<p class="py-1 text-xs text-muted-foreground">
+													{availabilityLabel(item.metric_availability)}
 												</p>
 											{/if}
 											<div

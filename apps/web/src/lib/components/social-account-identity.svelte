@@ -37,7 +37,7 @@
 	<SocialAccountAvatar {name} {platform} {avatarUrl} {handle} {size} />
 	{#if size === 'sm'}
 		<span class="flex min-w-0 items-baseline gap-1.5">
-			<TruncatedText text={name} class="font-medium" />
+			<bdi class="min-w-0 truncate font-medium"><TruncatedText text={name} /></bdi>
 			{#if showPlatform || needsTextAttribution}
 				<span
 					data-slot="social-account-platform"
@@ -50,7 +50,7 @@
 		</span>
 	{:else}
 		<span class="min-w-0">
-			<TruncatedText text={name} class="text-sm font-medium" />
+			<bdi class="block min-w-0 truncate text-sm font-medium"><TruncatedText text={name} /></bdi>
 			<span
 				data-slot="social-account-platform"
 				class="block truncate text-xs text-muted-foreground"

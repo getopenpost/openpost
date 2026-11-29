@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Tip } from '$lib/components/ui/tooltip';
+	import { formatClockHour, formatClockTime } from '$lib/relative-time';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import PublicationViewSwitch from '$lib/components/publication-view-switch.svelte';
 	import { goto } from '$app/navigation';
@@ -60,7 +61,6 @@
 	import { workspaceColor } from '$lib/workspace-color';
 	import { m } from '$lib/paraglide/messages';
 	import { ui } from '$lib/stores/ui.svelte';
-	import { publicationView } from '$lib/stores/publication-view.svelte';
 	import {
 		activityBucketForStatus,
 		publicationInvalidationForWorkspace
@@ -122,10 +122,7 @@
 
 	let currentMonth = $state(startOfMonth(workspaceTodayDate('UTC')));
 	let viewMode = $state<CalendarView>('month');
-	// A Published list tab carries over, so switching views keeps that status choice.
-	let selectedStatus = $state<CalendarStatus>(
-		publicationView.listTab === 'published' ? 'published' : 'all'
-	);
+	let selectedStatus = $state<CalendarStatus>('all');
 	let selectedWorkspaceIds = $state<string[]>([]);
 	let selectedPlatform = $state('all');
 	let selectedAccountIds = $state<string[] | null>(null);
@@ -1170,11 +1167,7 @@
 	}
 
 	function formatTime(value: string) {
-		return new Date(value).toLocaleTimeString(getLocaleTag(), {
-			hour: '2-digit',
-			minute: '2-digit',
-			timeZone: viewerTimeZone
-		});
+		return formatClockTime(value, viewerTimeZone);
 	}
 
 	function timeParts(value: string) {
@@ -1197,7 +1190,7 @@
 		return new Date(value).toLocaleString(getLocaleTag(), {
 			month: 'short',
 			day: 'numeric',
-			hour: '2-digit',
+			hour: 'numeric',
 			minute: '2-digit',
 			timeZone: viewerTimeZone
 		});
@@ -1250,7 +1243,13 @@
 	{#snippet chipStatus(item: CalendarItem)}
 		<span class="ms-auto flex shrink-0 items-center gap-1">
 			{#if item.status === 'published'}
-				<ThemeIcon role="lock" class="size-3" />
+				<Tip label={m.calendar_published_locked()}>
+					{#snippet trigger(tipProps)}
+						<span {...tipProps} class="inline-flex items-center">
+							<ThemeIcon role="lock" class="size-3" />
+						</span>
+					{/snippet}
+				</Tip>
 				<span class="sr-only">{m.calendar_status_published()}</span>
 			{:else}
 				<span class="sr-only">{m.calendar_status_scheduled()}</span>
@@ -1291,156 +1290,185 @@
 							</Popover.Trigger>
 							<Popover.Content
 								align="end"
-								class="w-72 space-y-2"
+								class="w-72 space-y-2.5"
 								data-calendar-filters
 								onOpenAutoFocus={(event) => {
 									// Keep a choice made while the popover's opening animation finishes.
 									event.preventDefault();
 									if (document.activeElement === filtersTriggerElement)
-										workspaceFilterTriggerElement?.focus();
+										// The workspace filter only renders for multi-workspace users.
+										(workspaceFilterTriggerElement?.isConnected
+											? workspaceFilterTriggerElement
+											: document.querySelector<HTMLElement>('[data-calendar-filters] button')
+										)?.focus();
 								}}
 							>
-								<DropdownMenu.Root>
-									<DropdownMenu.Trigger>
-										{#snippet child({ props })}
-											<Button
-												{...props}
-												bind:ref={workspaceFilterTriggerElement}
-												variant="outline"
-												class="w-full justify-between"
-											>
-												<span class="truncate">{selectedWorkspaceLabel}</span>
-											</Button>
-										{/snippet}
-									</DropdownMenu.Trigger>
-									<DropdownMenu.Content class="w-64" align="end">
-										<DropdownMenu.Label>{m.calendar_workspace_filter()}</DropdownMenu.Label>
-										<DropdownMenu.CheckboxItem
-											checked={selectedWorkspaceIds.length === 0}
-											onCheckedChange={() => (selectedWorkspaceIds = [])}
-											class="gap-2"
-										>
-											<span>{m.calendar_all_workspaces()}</span>
-										</DropdownMenu.CheckboxItem>
-										<DropdownMenu.Separator />
-										{#each workspaces as workspace (workspace.id)}
+								{#if workspaces.length > 1}
+									<div class="space-y-1">
+										<p class="text-xs font-medium text-muted-foreground">
+											{m.calendar_workspace_filter()}
+										</p>
+										<DropdownMenu.Root>
+											<DropdownMenu.Trigger>
+												{#snippet child({ props })}
+													<Button
+														{...props}
+														bind:ref={workspaceFilterTriggerElement}
+														variant="outline"
+														class="w-full justify-between"
+													>
+														<span class="truncate">{selectedWorkspaceLabel}</span>
+													</Button>
+												{/snippet}
+											</DropdownMenu.Trigger>
+											<DropdownMenu.Content class="w-64" align="end">
+												<DropdownMenu.Label>{m.calendar_workspace_filter()}</DropdownMenu.Label>
+												<DropdownMenu.CheckboxItem
+													checked={selectedWorkspaceIds.length === 0}
+													onCheckedChange={() => (selectedWorkspaceIds = [])}
+													class="gap-2"
+												>
+													<span>{m.calendar_all_workspaces()}</span>
+												</DropdownMenu.CheckboxItem>
+												<DropdownMenu.Separator />
+												{#each workspaces as workspace (workspace.id)}
+													<DropdownMenu.CheckboxItem
+														checked={workspaceSelected(workspace.id)}
+														onCheckedChange={() => toggleWorkspace(workspace.id)}
+														class="gap-2"
+													>
+														<span
+															class="h-2 w-2 rounded-full"
+															data-menu-leading
+															style={workspaceDotStyle(workspace.id)}
+														></span>
+														<span class="truncate">{workspace.name}</span>
+													</DropdownMenu.CheckboxItem>
+												{/each}
+											</DropdownMenu.Content>
+										</DropdownMenu.Root>
+									</div>
+								{/if}
+
+								<div class="space-y-1">
+									<p class="text-xs font-medium text-muted-foreground">
+										{m.calendar_platform_filter()}
+									</p>
+									<DropdownMenu.Root>
+										<DropdownMenu.Trigger>
+											{#snippet child({ props })}
+												<Button {...props} variant="outline" class="w-full justify-between">
+													<span class="truncate">
+														{selectedPlatform === 'all'
+															? m.calendar_all_platforms()
+															: platformLabel(selectedPlatform)}
+													</span>
+												</Button>
+											{/snippet}
+										</DropdownMenu.Trigger>
+										<DropdownMenu.Content class="w-52" align="end">
+											<DropdownMenu.Label>{m.calendar_platform_filter()}</DropdownMenu.Label>
+											<DropdownMenu.RadioGroup bind:value={selectedPlatform}>
+												<DropdownMenu.RadioItem value="all" class="gap-2">
+													<span>{m.calendar_all_platforms()}</span>
+												</DropdownMenu.RadioItem>
+												{#each availablePlatforms as platform (platform)}
+													<DropdownMenu.RadioItem value={platform} class="gap-2">
+														<PlatformIcon {platform} class="size-4" />
+														<span>{platformLabel(platform)}</span>
+													</DropdownMenu.RadioItem>
+												{/each}
+											</DropdownMenu.RadioGroup>
+										</DropdownMenu.Content>
+									</DropdownMenu.Root>
+								</div>
+
+								<div class="space-y-1">
+									<p class="text-xs font-medium text-muted-foreground">
+										{m.calendar_status_filter()}
+									</p>
+									<DropdownMenu.Root>
+										<DropdownMenu.Trigger>
+											{#snippet child({ props })}
+												<Button {...props} variant="outline" class="w-full justify-between">
+													<span class="truncate">{statusFilterLabel()}</span>
+												</Button>
+											{/snippet}
+										</DropdownMenu.Trigger>
+										<DropdownMenu.Content class="w-48" align="end">
+											<DropdownMenu.Label>{m.calendar_status_filter()}</DropdownMenu.Label>
+											<DropdownMenu.RadioGroup bind:value={selectedStatus}>
+												<DropdownMenu.RadioItem value="all">
+													{m.calendar_status_all()}
+												</DropdownMenu.RadioItem>
+												<DropdownMenu.RadioItem value="scheduled">
+													{m.calendar_status_scheduled()}
+												</DropdownMenu.RadioItem>
+												<DropdownMenu.RadioItem value="published">
+													{m.calendar_status_published()}
+												</DropdownMenu.RadioItem>
+											</DropdownMenu.RadioGroup>
+										</DropdownMenu.Content>
+									</DropdownMenu.Root>
+								</div>
+
+								<div class="space-y-1">
+									<p class="text-xs font-medium text-muted-foreground">
+										{m.sidebar_accounts()}
+									</p>
+									<DropdownMenu.Root>
+										<DropdownMenu.Trigger>
+											{#snippet child({ props })}<Button
+													{...props}
+													variant="outline"
+													class="w-full justify-between"
+													><span class="flex min-w-0 items-center gap-2"
+														>{#if selectedAccountIds === null}
+															<span class="truncate">{m.analytics_all_accounts()}</span>
+														{:else}
+															<span
+																class="flex shrink-0 items-center -space-x-1"
+																aria-hidden="true"
+															>
+																{#each selectedFilterAccounts.slice(0, 3) as account (account.id)}
+																	{@render tinyAccountAvatar(account)}
+																{/each}
+															</span>
+															<span class="truncate"
+																>{`${m.sidebar_accounts()} (${selectedAccountIds?.length ?? 0})`}</span
+															>
+														{/if}</span
+													></Button
+												>{/snippet}
+										</DropdownMenu.Trigger>
+										<DropdownMenu.Content class="w-64" align="end">
+											<DropdownMenu.Label>{m.sidebar_accounts()}</DropdownMenu.Label>
 											<DropdownMenu.CheckboxItem
-												checked={workspaceSelected(workspace.id)}
-												onCheckedChange={() => toggleWorkspace(workspace.id)}
+												checked={selectedAccountIds === null}
+												onCheckedChange={() => (selectedAccountIds = null)}
 												class="gap-2"
 											>
-												<span
-													class="h-2 w-2 rounded-full"
-													data-menu-leading
-													style={workspaceDotStyle(workspace.id)}
-												></span>
-												<span class="truncate">{workspace.name}</span>
+												<span>{m.analytics_all_accounts()}</span>
 											</DropdownMenu.CheckboxItem>
-										{/each}
-									</DropdownMenu.Content>
-								</DropdownMenu.Root>
-
-								<DropdownMenu.Root>
-									<DropdownMenu.Trigger>
-										{#snippet child({ props })}
-											<Button {...props} variant="outline" class="w-full justify-between">
-												<span class="truncate">
-													{selectedPlatform === 'all'
-														? m.calendar_all_platforms()
-														: platformLabel(selectedPlatform)}
-												</span>
-											</Button>
-										{/snippet}
-									</DropdownMenu.Trigger>
-									<DropdownMenu.Content class="w-52" align="end">
-										<DropdownMenu.Label>{m.calendar_platform_filter()}</DropdownMenu.Label>
-										<DropdownMenu.RadioGroup bind:value={selectedPlatform}>
-											<DropdownMenu.RadioItem value="all" class="gap-2">
-												<span>{m.calendar_all_platforms()}</span>
-											</DropdownMenu.RadioItem>
-											{#each availablePlatforms as platform (platform)}
-												<DropdownMenu.RadioItem value={platform} class="gap-2">
-													<PlatformIcon {platform} class="size-4" />
-													<span>{platformLabel(platform)}</span>
-												</DropdownMenu.RadioItem>
+											<DropdownMenu.Separator />
+											{#each availableAccounts as account (account.id)}
+												<DropdownMenu.CheckboxItem
+													checked={selectedAccountIds === null ||
+														selectedAccountIds.includes(account.id)}
+													onCheckedChange={() => toggleAccount(account.id)}
+													class="min-h-11 gap-2"
+												>
+													<SocialAccountAvatar
+														name={account.label}
+														platform={account.platform}
+														avatarUrl={account.avatarUrl}
+														size="sm"
+													/><span class="truncate">{account.label}</span>
+												</DropdownMenu.CheckboxItem>
 											{/each}
-										</DropdownMenu.RadioGroup>
-									</DropdownMenu.Content>
-								</DropdownMenu.Root>
-
-								<DropdownMenu.Root>
-									<DropdownMenu.Trigger>
-										{#snippet child({ props })}
-											<Button {...props} variant="outline" class="w-full justify-between">
-												<span class="truncate">{statusFilterLabel()}</span>
-											</Button>
-										{/snippet}
-									</DropdownMenu.Trigger>
-									<DropdownMenu.Content class="w-48" align="end">
-										<DropdownMenu.Label>{m.calendar_status_filter()}</DropdownMenu.Label>
-										<DropdownMenu.RadioGroup bind:value={selectedStatus}>
-											<DropdownMenu.RadioItem value="all">
-												{m.calendar_status_all()}
-											</DropdownMenu.RadioItem>
-											<DropdownMenu.RadioItem value="scheduled">
-												{m.calendar_status_scheduled()}
-											</DropdownMenu.RadioItem>
-											<DropdownMenu.RadioItem value="published">
-												{m.calendar_status_published()}
-											</DropdownMenu.RadioItem>
-										</DropdownMenu.RadioGroup>
-									</DropdownMenu.Content>
-								</DropdownMenu.Root>
-
-								<DropdownMenu.Root>
-									<DropdownMenu.Trigger>
-										{#snippet child({ props })}<Button
-												{...props}
-												variant="outline"
-												class="w-full justify-between"
-												><span class="flex min-w-0 items-center gap-2"
-													>{#if selectedAccountIds === null}
-														<span class="truncate">{m.analytics_all_accounts()}</span>
-													{:else}
-														<span class="flex shrink-0 items-center -space-x-1" aria-hidden="true">
-															{#each selectedFilterAccounts.slice(0, 3) as account (account.id)}
-																{@render tinyAccountAvatar(account)}
-															{/each}
-														</span>
-														<span class="truncate"
-															>{`${m.sidebar_accounts()} (${selectedAccountIds?.length ?? 0})`}</span
-														>
-													{/if}</span
-												></Button
-											>{/snippet}
-									</DropdownMenu.Trigger>
-									<DropdownMenu.Content class="w-64" align="end">
-										<DropdownMenu.Label>{m.sidebar_accounts()}</DropdownMenu.Label>
-										<DropdownMenu.CheckboxItem
-											checked={selectedAccountIds === null}
-											onCheckedChange={() => (selectedAccountIds = null)}
-											class="gap-2"
-										>
-											<span>{m.analytics_all_accounts()}</span>
-										</DropdownMenu.CheckboxItem>
-										<DropdownMenu.Separator />
-										{#each availableAccounts as account (account.id)}
-											<DropdownMenu.CheckboxItem
-												checked={selectedAccountIds === null ||
-													selectedAccountIds.includes(account.id)}
-												onCheckedChange={() => toggleAccount(account.id)}
-												class="min-h-11 gap-2"
-											>
-												<SocialAccountAvatar
-													name={account.label}
-													platform={account.platform}
-													avatarUrl={account.avatarUrl}
-													size="sm"
-												/><span class="truncate">{account.label}</span>
-											</DropdownMenu.CheckboxItem>
-										{/each}
-									</DropdownMenu.Content>
-								</DropdownMenu.Root>
+										</DropdownMenu.Content>
+									</DropdownMenu.Root>
+								</div>
 								{#if hasSelectedFilters}
 									<Button variant="ghost" size="sm" class="w-full" onclick={clearFilters}
 										>{m.messages_clear_filters()}</Button
@@ -1451,12 +1479,10 @@
 						<Button
 							variant="ghost"
 							size="sm"
-							class="gap-1.5"
+							class="hidden gap-1.5 sm:inline-flex"
 							href={resolve('/settings') + '?tab=schedule#posting-schedule'}
 						>
-							<ThemeIcon role="calendar" class="size-4" /><span class="max-sm:sr-only"
-								>{m.settings_posting_schedule()}</span
-							>
+							<ThemeIcon role="calendar" class="size-4" />{m.settings_posting_schedule()}
 						</Button>
 						<Tip label={m.common_refresh()}>
 							{#snippet trigger(tipProps)}
@@ -1464,6 +1490,7 @@
 									{...tipProps}
 									variant="ghost"
 									size="icon-sm"
+									class="hidden sm:inline-flex"
 									aria-label={m.common_refresh()}
 									disabled={loading || Boolean(reschedulingKey)}
 									onclick={() => loadCalendarData(loadKey, true)}
@@ -1477,6 +1504,59 @@
 						</Tip>
 					</div>
 				</div>
+				{#if hasSelectedFilters}
+					<div
+						class="flex flex-wrap items-center gap-1.5"
+						role="group"
+						aria-label={m.media_filters()}
+					>
+						{#if selectedStatus !== 'all'}
+							<button
+								type="button"
+								class="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:h-11"
+								onclick={() => (selectedStatus = 'all')}
+								aria-label={`${m.common_remove()}: ${statusFilterLabel()}`}
+							>
+								<span>{statusFilterLabel()}</span>
+								<ThemeIcon role="close" class="size-3 text-muted-foreground" />
+							</button>
+						{/if}
+						{#if selectedPlatform !== 'all'}
+							<button
+								type="button"
+								class="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:h-11"
+								onclick={() => (selectedPlatform = 'all')}
+								aria-label={`${m.common_remove()}: ${platformLabel(selectedPlatform)}`}
+							>
+								<PlatformIcon platform={selectedPlatform} class="size-3.5" />
+								<span>{platformLabel(selectedPlatform)}</span>
+								<ThemeIcon role="close" class="size-3 text-muted-foreground" />
+							</button>
+						{/if}
+						{#if selectedAccountIds !== null}
+							<button
+								type="button"
+								class="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:h-11"
+								onclick={() => (selectedAccountIds = null)}
+								aria-label={`${m.common_remove()}: ${m.sidebar_accounts()} (${selectedAccountIds.length})`}
+							>
+								<span>{`${m.sidebar_accounts()} (${selectedAccountIds.length})`}</span>
+								<ThemeIcon role="close" class="size-3 text-muted-foreground" />
+							</button>
+						{/if}
+						{#if selectedWorkspaceIds.length > 0}
+							<button
+								type="button"
+								class="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-muted/60 px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:h-11"
+								onclick={() => (selectedWorkspaceIds = [])}
+								aria-label={`${m.common_remove()}: ${selectedWorkspaceLabel}`}
+							>
+								<span>{selectedWorkspaceLabel}</span>
+								<ThemeIcon role="close" class="size-3 text-muted-foreground" />
+							</button>
+						{/if}
+					</div>
+				{/if}
 				<div class="flex flex-wrap items-center gap-2">
 					<div class="flex min-w-0 flex-1 items-center gap-1">
 						<Tip
@@ -1520,21 +1600,31 @@
 					</div>
 					<div class="flex items-center gap-2 sm:ms-auto">
 						<div
-							class="inline-flex gap-0.5 rounded-md bg-muted p-0.5"
+							class="inline-flex gap-0.5 rounded-md border border-border/60 bg-muted p-0.5"
 							role="group"
 							aria-label={m.sidebar_calendar()}
 						>
 							<Button
 								variant="ghost"
 								size="sm"
-								class={cn(viewMode === 'month' && 'bg-background text-foreground')}
+								class={cn(
+									'h-7 px-2.5',
+									viewMode === 'month'
+										? 'bg-background font-medium text-foreground shadow-xs hover:bg-background'
+										: 'text-muted-foreground'
+								)}
 								aria-pressed={viewMode === 'month'}
 								onclick={() => changeView('month')}>{m.calendar_month_view()}</Button
 							>
 							<Button
 								variant="ghost"
 								size="sm"
-								class={cn(viewMode === 'week' && 'bg-background text-foreground')}
+								class={cn(
+									'h-7 px-2.5',
+									viewMode === 'week'
+										? 'bg-background font-medium text-foreground shadow-xs hover:bg-background'
+										: 'text-muted-foreground'
+								)}
 								aria-pressed={viewMode === 'week'}
 								onclick={() => changeView('week')}>{m.calendar_week_view()}</Button
 							>
@@ -1953,12 +2043,12 @@
 											data-week-time-gutter={hour === 0 ? '' : undefined}
 											class="border-e border-b px-2 pt-1 text-end text-xs text-muted-foreground tabular-nums"
 										>
-											{String(hour).padStart(2, '0')}:00
+											{formatClockHour(hour)}
 										</div>
 										{#each weekDays as day (day.key)}
 											<div
 												role="group"
-												aria-label={`${formatAgendaDate(day.date)} ${String(hour).padStart(2, '0')}:00`}
+												aria-label={`${formatAgendaDate(day.date)} ${formatClockHour(hour)}`}
 												class={cn(
 													'week-hour relative h-20 border-e border-b last:border-e-0',
 													day.today && 'bg-primary/[0.025]'
@@ -1968,7 +2058,7 @@
 													type="button"
 													class="absolute inset-0 w-full cursor-crosshair focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:cursor-not-allowed"
 													disabled={isPastDay(day)}
-													aria-label={`${m.calendar_create_post()} ${day.key} ${String(hour).padStart(2, '0')}:00`}
+													aria-label={`${m.calendar_create_post()} ${day.key} ${formatClockHour(hour)}`}
 													onclick={(event) => createPostOnDate(day.date, snappedTime(event, hour))}
 												></button>
 												{#each itemsForHour(day, hour) as item (item.key)}

@@ -11,6 +11,7 @@
 	import { publicationCalendarOccurrence } from '$lib/publication-calendar';
 	import { mediaUsageStatusLabel } from '$lib/media-presentation';
 	import { getLocaleTag } from '$lib/i18n';
+	import { formatClockTime, formatWallClockTime } from '$lib/relative-time';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import Disclosure from '$lib/components/disclosure.svelte';
 	import { Input } from '$lib/components/ui/input';
@@ -145,12 +146,7 @@
 	}
 
 	function formatPostTime(occursAt: string) {
-		return new Date(occursAt).toLocaleTimeString(getLocaleTag(), {
-			hour: '2-digit',
-			minute: '2-digit',
-			hourCycle: 'h23',
-			timeZone: timezone
-		});
+		return formatClockTime(occursAt, timezone);
 	}
 	const effectiveRandomDelayMinutes = $derived.by(() => {
 		if (randomDelayOverride === 'default') return defaultRandomDelayMinutes;
@@ -304,7 +300,7 @@
 					{m.compose_next_free_slot()}
 				</Button>
 				<Button type="button" variant="secondary" size="sm" onclick={selectTomorrow}>
-					{m.compose_tomorrow_time({ time: '09:00' })}
+					{m.compose_tomorrow_time({ time: formatWallClockTime('09:00') })}
 				</Button>
 				<Button type="button" variant="secondary" size="sm" onclick={selectInThreeHours}>
 					{m.compose_in_three_hours()}

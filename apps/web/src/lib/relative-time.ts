@@ -49,3 +49,37 @@ export function formatFullTimestamp(value: string | undefined): string {
 		date
 	);
 }
+
+/** Formats an instant's clock time in the active locale without leading zeroes on 12-hour clocks. */
+export function formatClockTime(value: Date | string, timeZone?: string): string {
+	const date = value instanceof Date ? value : new Date(value);
+	if (Number.isNaN(date.getTime())) return '';
+	const options: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
+	if (timeZone) options.timeZone = timeZone;
+	return new Intl.DateTimeFormat(getLocaleTag(), options).format(date);
+}
+
+/** Formats a wall-clock "HH:MM" string (for example "09:00" or "17:00") in the active locale. */
+export function formatWallClockTime(hhmm: string): string {
+	const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+	if (!match) return hhmm;
+	const hours = Number(match[1]);
+	const minutes = Number(match[2]);
+	if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return hhmm;
+	const anchor = new Date(Date.UTC(2026, 0, 1, hours, minutes));
+	return new Intl.DateTimeFormat(getLocaleTag(), {
+		hour: 'numeric',
+		minute: '2-digit',
+		timeZone: 'UTC'
+	}).format(anchor);
+}
+
+/** Formats an integer hour (0..23) for calendar axes in the active locale. */
+export function formatClockHour(hour: number): string {
+	const anchor = new Date(Date.UTC(2026, 0, 1, hour, 0));
+	return new Intl.DateTimeFormat(getLocaleTag(), {
+		hour: 'numeric',
+		minute: '2-digit',
+		timeZone: 'UTC'
+	}).format(anchor);
+}

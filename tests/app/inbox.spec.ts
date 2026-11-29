@@ -32,7 +32,7 @@ test.describe("inbox bulk read", () => {
     await page.getByRole("button", { name: "Filters", exact: true }).click();
     await page.getByRole("checkbox", { name: "Archived", exact: true }).check();
     await page.keyboard.press("Escape");
-    const button = page.getByRole("button", { name: "Mark all matching read", exact: true });
+    const button = page.getByRole("button", { name: "Mark all read", exact: true });
     await expect(button).toBeEnabled();
     await button.focus();
     await page.keyboard.press("Enter");
@@ -130,7 +130,7 @@ test.describe("inbox mentions and reviews", () => {
     ).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: /^Delete/ })).toHaveCount(0);
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Mark all matching read", exact: true }).click();
+    await page.getByRole("button", { name: "Mark all read", exact: true }).click();
     await expect(page.getByText("Marked 1 matching item as read.")).toBeVisible();
     const stored = await request.get(`/api/v1/engagement?workspace_id=${workspace.id}`, {
       headers: { Authorization: `Bearer ${auth.token}` },
@@ -197,9 +197,9 @@ test.describe("inbox Meta recovery", () => {
     const popup = page.locator('[data-slot="popover-content"]');
     const links = popup.getByRole("link", { name: "Manage accounts", exact: true });
     await expect(links).toHaveCount(3);
-    await expect(
-      popup.getByRole("button", { name: "Refresh engagement", exact: true }),
-    ).toHaveCount(0);
+    await expect(popup.getByRole("button", { name: "Refresh activity", exact: true })).toHaveCount(
+      0,
+    );
     await expect(
       popup.getByText("OpenPost will retry collection for 1 post.", { exact: true }),
     ).toHaveCount(0);

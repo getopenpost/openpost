@@ -386,6 +386,18 @@ class EditorSession {
 		this.scheduleAutosave();
 	}
 
+	/** The project opens in Quick trim until the person leaves it for the full editor. */
+	get quickTrim(): boolean {
+		return this.projectState?.quickTrim === true;
+	}
+
+	setQuickTrim(enabled: boolean): void {
+		if (!this.projectState || this.quickTrim === enabled) return;
+		this.projectState = { ...this.projectState, quickTrim: enabled || undefined };
+		this.projectDirty = true;
+		this.scheduleAutosave();
+	}
+
 	renameProject(name: string): void {
 		if (!this.projectState || this.projectState.name === name) return;
 		this.projectState = { ...this.projectState, name };
@@ -450,7 +462,9 @@ class EditorSession {
 					timeline,
 					metadata: project.metadata,
 					animationPresets: project.animationPresets,
-					fontAssets: project.fontAssets
+					fontAssets: project.fontAssets,
+					snapCutsToKeyframes: project.snapCutsToKeyframes,
+					quickTrim: project.quickTrim
 				};
 				if (this.cloudProject && this.cloudRepository) {
 					const nextProject = {

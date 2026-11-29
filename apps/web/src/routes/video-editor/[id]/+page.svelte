@@ -56,6 +56,9 @@
 	import WorkspaceGatePanel from '$lib/video-editor/components/workspace-gate-panel.svelte';
 	import EditorTopBar from '$lib/video-editor/components/shell/editor-top-bar.svelte';
 	import EditorAssetsPanel from '$lib/video-editor/components/shell/editor-assets-panel.svelte';
+	import QuickTrimPanel from '$lib/video-editor/components/shell/quick-trim-panel.svelte';
+	import { quickTrimCommands } from '$lib/video-editor/commands/quick-trim-commands';
+	import { keptRanges, quickTrimMedia } from '$lib/video-editor/timeline/actions/quick-trim';
 	import EditorInspectorPanel from '$lib/video-editor/components/shell/editor-inspector-panel.svelte';
 	import EditorMobileNav from '$lib/video-editor/components/shell/editor-mobile-nav.svelte';
 	import EditorDialogHost from '$lib/video-editor/components/shell/editor-dialog-host.svelte';
@@ -101,7 +104,13 @@
 	});
 
 	const activeWorkspace = $derived(editorWorkspace.current);
-	const showSourceMonitor = $derived(activeWorkspace === 'edit' && layout.sourceMediaId !== null);
+	// Quick trim keeps its one source in the source monitor.
+	const quickTrimSource = $derived(layout.quickTrim ? quickTrimMedia() : undefined);
+	const quickTrimKept = $derived(quickTrimSource ? keptRanges(quickTrimSource.id) : []);
+	const sourceMonitorMediaId = $derived(
+		layout.quickTrim ? (quickTrimSource?.id ?? null) : layout.sourceMediaId
+	);
+	const showSourceMonitor = $derived(activeWorkspace === 'edit' && sourceMonitorMediaId !== null);
 	const selectedSupportsEffects = $derived(
 		editorSelection.itemId !== null &&
 			timelineStore.itemById.get(editorSelection.itemId)?.type !== 'audio'
@@ -173,7 +182,8 @@
 				...inspectorCommands,
 				...keyframeCommands,
 				...projectCommands,
-				...lookCommands
+				...lookCommands,
+				...quickTrimCommands
 			])
 		);
 		return () => {
@@ -390,7 +400,11 @@
 							: 'flex-row'}"
 					>
 						{#if activeWorkspace === 'edit'}
-							<EditorAssetsPanel {agentSessionId} />
+							{#if layout.quickTrim}
+								<QuickTrimPanel />
+							{:else}
+								<EditorAssetsPanel {agentSessionId} />
+							{/if}
 						{/if}
 
 						<div
@@ -407,18 +421,31 @@
 										? 'flex flex-col xl:flex-row'
 										: 'flex'}"
 							>
-								{#if showSourceMonitor && layout.sourceMediaId}
+								{#if showSourceMonitor && sourceMonitorMediaId}
 									<div
 										class="relative flex h-[min(44%,22rem)] min-h-0 w-full shrink-0 xl:h-auto xl:w-[var(--source-monitor-width)] xl:max-w-[calc(100%_-_300px)]"
 										style:--source-monitor-width={`${layout.effectiveSourceMonitorWidth}px`}
 									>
-										{#key layout.sourceMediaId}
+										{#key sourceMonitorMediaId}
 											{#await import('$lib/video-editor/components/source-monitor.svelte') then { default: SourceMonitor }}
 												<SourceMonitor
-													mediaId={layout.sourceMediaId}
+													mediaId={sourceMonitorMediaId}
 													onclose={() => layout.closeSourceMonitor()}
 													onedit={shell.scheduleAutosave}
 													oninserted={(itemIds) => editorSelection.selectItems(itemIds)}
+													rangeAction={layout.quickTrim
+														? {
+																mode: layout.quickTrimMode,
+																run: (range) =>
+																	shell.run(
+																		layout.quickTrimMode === 'keep'
+																			? 'quickTrim.keepRange'
+																			: 'quickTrim.removeRange',
+																		range
+																	)
+															}
+														: undefined}
+													ranges={quickTrimKept}
 												/>
 											{/await}
 										{/key}
@@ -511,7 +538,7 @@
 							</div>
 						</div>
 
-						{#if activeWorkspace === 'edit'}
+						{#if activeWorkspace === 'edit' && !layout.quickTrim}
 							<EditorInspectorPanel />
 						{/if}
 					</div>

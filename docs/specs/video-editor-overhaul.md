@@ -108,7 +108,7 @@ The planner lives in `apps/web/src/lib/video-editor/export/instant-plan.ts` and 
 
 ## Quick Cut merge
 
-`/quick-cut` redirects to `/video-editor/new?preset=quick-trim`, which imports the chosen files back to back, opens Edit with "Snap cuts to keyframes" on and exports instantly by default. `/video-editor/new` no longer asks "Quick cuts or a full edit?".
+`/quick-cut` redirects to `/video-editor/new?preset=quick-trim`, which imports the chosen files back to back, opens Edit with "Snap cuts to keyframes" on and exports instantly by default. `/video-editor/new` no longer asks "Quick cuts or a full edit?". With one file, the project opens in Quick trim: a Keep ranges / Remove ranges list beside the source monitor (In, Out, then Keep range or Remove range, snapped to clean cuts), the timeline as the result, Export as the only accent, and "Full editor" to leave it. Kept ranges are ordinary V1 clips.
 
 Moves into the editor:
 

@@ -819,7 +819,7 @@
 	"image_editor_remove_missing_media": "Rimuovi il contenuto mancante",
 	"image_editor_magic_target_locked": "Il livello di destinazione o uno dei suoi gruppi principali è bloccato. Sbloccalo prima di modificare i pixel.",
 	"image_editor_layer_cycled": "Selezionato {name}. Fai di nuovo clic tenendo premuto Alt per scorrere i livelli sovrapposti.",
-	"image_editor_remove_background_requires_image": "Seleziona un livello di immagine sbloccato per rimuoverne lo sfondo.",
+	"image_editor_command_requires_image_layer": "Seleziona prima un livello immagine sbloccato.",
 	"image_editor_project_busy_explanation": "Attendi il completamento dell'importazione o dell'esportazione del progetto corrente.",
 	"image_editor_no_guides_to_clear": "Questa pagina non ha guide da cancellare.",
 	"image_editor_project_exported": "È iniziato il download del progetto modificabile.",

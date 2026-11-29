@@ -819,7 +819,7 @@
 	"image_editor_remove_missing_media": "Supprimer le contenu manquant",
 	"image_editor_magic_target_locked": "Le calque cible ou l’un de ses groupes parents est verrouillé. Déverrouillez-le avant de modifier les pixels.",
 	"image_editor_layer_cycled": "{name} sélectionné. Cliquez à nouveau avec Alt pour parcourir les calques superposés.",
-	"image_editor_remove_background_requires_image": "Sélectionnez un calque d’image déverrouillé pour supprimer son arrière-plan.",
+	"image_editor_command_requires_image_layer": "Sélectionnez d’abord un calque d’image déverrouillé.",
 	"image_editor_project_busy_explanation": "Attendez la fin de l’import ou de l’export du projet en cours.",
 	"image_editor_no_guides_to_clear": "Cette page ne contient aucun guide à effacer.",
 	"image_editor_project_exported": "Le téléchargement du projet modifiable a démarré.",

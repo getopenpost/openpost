@@ -819,7 +819,7 @@
 	"image_editor_remove_missing_media": "إزالة المحتوى المفقود",
 	"image_editor_magic_target_locked": "الطبقة المستهدفة أو إحدى مجموعاتها الأصلية مقفلة. ألغِ قفلها قبل تغيير وحدات البكسل.",
 	"image_editor_layer_cycled": "تم تحديد {name}. انقر مع الضغط على Alt مرة أخرى للتنقل بين الطبقات المتداخلة.",
-	"image_editor_remove_background_requires_image": "حدد طبقة صورة غير مقفلة لإزالة خلفيتها.",
+	"image_editor_command_requires_image_layer": "حدّد طبقة صورة غير مقفلة أولًا.",
 	"image_editor_project_busy_explanation": "انتظر حتى يكتمل استيراد المشروع أو تصديره الحالي.",
 	"image_editor_no_guides_to_clear": "لا توجد في هذه الصفحة أدلة لمسحها.",
 	"image_editor_project_exported": "بدأ تنزيل المشروع القابل للتحرير.",

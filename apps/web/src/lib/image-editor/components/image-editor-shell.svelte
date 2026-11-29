@@ -2023,8 +2023,7 @@
 		if (availability === 'group_selection') return m.image_editor_command_requires_group();
 		if (availability === 'clipboard') return m.image_editor_clipboard_empty();
 		if (availability === 'crop_target') return m.image_editor_crop_requires_image();
-		if (availability === 'image_selection')
-			return m.image_editor_remove_background_requires_image();
+		if (availability === 'image_selection') return m.image_editor_command_requires_image_layer();
 		if (availability === 'project_idle') return m.image_editor_project_busy_explanation();
 		if (availability === 'guides') return m.image_editor_no_guides_to_clear();
 		if (!editor.canEdit) return readOnlyReason || m.image_editor_read_only();

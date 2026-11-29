@@ -819,7 +819,7 @@
 	"image_editor_remove_missing_media": "不足している内容を削除",
 	"image_editor_magic_target_locked": "対象レイヤーまたは親グループがロックされています。ピクセルを変更する前にロックを解除してください。",
 	"image_editor_layer_cycled": "{name}を選択しました。重なったレイヤーを切り替えるにはAltを押しながら再度クリックしてください。",
-	"image_editor_remove_background_requires_image": "背景を除去するには、ロックされていない画像レイヤーを選択してください。",
+	"image_editor_command_requires_image_layer": "先にロックされていない画像レイヤーを選択してください。",
 	"image_editor_project_busy_explanation": "現在のプロジェクトのインポートまたは書き出しが終わるまでお待ちください。",
 	"image_editor_no_guides_to_clear": "このページにはクリアするガイドがありません。",
 	"image_editor_project_exported": "編集可能なプロジェクトのダウンロードを開始しました。",

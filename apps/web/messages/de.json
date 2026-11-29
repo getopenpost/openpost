@@ -819,7 +819,7 @@
 	"image_editor_remove_missing_media": "Fehlende Inhalte entfernen",
 	"image_editor_magic_target_locked": "Die Ziel­ebene oder eine ihrer übergeordneten Gruppen ist gesperrt. Entsperre sie, bevor du Pixel änderst.",
 	"image_editor_layer_cycled": "{name} ausgewählt. Mit Alt-Klick erneut durch überlappende Ebenen wechseln.",
-	"image_editor_remove_background_requires_image": "Wähle eine entsperrte Bild­ebene, um ihren Hintergrund zu entfernen.",
+	"image_editor_command_requires_image_layer": "Wähle zuerst eine nicht gesperrte Bildebene aus.",
 	"image_editor_project_busy_explanation": "Warte, bis der laufende Projekt­import oder -export abgeschlossen ist.",
 	"image_editor_no_guides_to_clear": "Diese Seite hat keine Hilfs­linien zum Entfernen.",
 	"image_editor_project_exported": "Der Download des bearbeitbaren Projekts wurde gestartet.",

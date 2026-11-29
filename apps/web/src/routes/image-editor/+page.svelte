@@ -14,7 +14,6 @@
 	import { resolveAppPath } from '$lib/app-path';
 	import { auth } from '$lib/stores/auth';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import ProjectStorageStatus from '$lib/components/project-storage-status.svelte';
 	import {
 		createImageEditorDesign,
 		deleteImageEditorDesign,
@@ -22,8 +21,6 @@
 		instantiateImageEditorTemplate
 	} from '$lib/image-editor/api';
 	import { migrateGuestImageEditorDesign } from '$lib/image-editor/guest-migration';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import { formatRelativeTime } from '$lib/format-relative-time';
 	import { Button } from '$lib/components/ui/button';
 	import AppSelect from '$lib/components/app-select.svelte';
 	import { Input } from '$lib/components/ui/input';
@@ -37,6 +34,7 @@
 	import EditorFormatButton from '$lib/components/editor-format-button.svelte';
 	import SectionHeading from '$lib/components/section-heading.svelte';
 	import TemplatePreview from '$lib/image-editor/components/template-preview.svelte';
+	import ImageEditorDesignCard from '$lib/image-editor/components/image-editor-design-card.svelte';
 	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '$lib/query/image-editor';
 	import {
 		createGuestImageEditorDesign,
@@ -424,11 +422,6 @@
 	}
 </script>
 
-{#snippet designMeta(width: number, height: number, updatedAt: string)}<bdi dir="ltr"
-		>{width} × {height}</bdi
-	>
-	· {m.image_editor_design_edited({ time: formatRelativeTime(updatedAt) })}{/snippet}
-
 {#snippet templateCard(template: ImageEditorTemplate)}
 	<button
 		type="button"
@@ -564,101 +557,44 @@
 						<Button variant="ghost" onclick={() => void loadLocalDesigns()}
 							>{m.common_retry()}</Button
 						>
-					</div>{:else if localLoading}<p role="status" class="mb-3 text-sm text-muted-foreground">
-						{m.common_loading()}
-					</p>{/if}
-				<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+					</div>{/if}
+				{#if (localLoading || (workspaceID && cloudDesignsQuery.isPending)) && cloudDesigns.length + recentDesigns.length === 0}
+					<PageLoading layout="gallery" items={4} label={m.common_loading()} />
+				{/if}
+				<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
 					{#each cloudDesigns as design (design.id)}
-						<div class="group relative overflow-hidden rounded-xl border bg-card">
-							<a
-								href={resolveAppPath(`/image-editor/${design.id}`)}
-								class="block focus-visible:outline-2 focus-visible:outline-ring"
-							>
-								<div class="flex aspect-[4/3] items-center justify-center bg-muted">
-									{#if design.cover_preview_media_id}<img
-											src={getAuthenticatedMediaURL(`/media/${design.cover_preview_media_id}`)}
-											alt={design.title}
-											class="size-full object-contain"
-											loading="lazy"
-										/>{:else}<span
-											class="flex size-20 items-center justify-center"
-											aria-hidden="true"
-											><span
-												class="max-h-full max-w-full rounded-xs border border-foreground/30 bg-background"
-												style:aspect-ratio={`${design.width_px}/${design.height_px}`}
-												style:height={design.height_px > design.width_px ? '100%' : 'auto'}
-												style:width={design.width_px >= design.height_px ? '100%' : 'auto'}
-											></span></span
-										>{/if}
-								</div>
-								<div class="border-t px-3 py-2.5">
-									<p class="mb-1 truncate text-sm font-medium">{design.title}</p>
-									<p class="text-xs text-muted-foreground">
-										{@render designMeta(design.width_px, design.height_px, design.updated_at)}
-									</p>
-								</div>
-							</a>
-							{#if workspaceCtx.currentWorkspace?.can_edit}
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									class="absolute end-2 top-2 bg-background/90"
-									onclick={() => requestDelete(design, workspaceID)}
-									aria-label={m.image_editor_public_delete_design({ title: design.title })}
-								>
-									<ThemeIcon role="delete" />
-								</Button>
-							{/if}
-						</div>
+						<ImageEditorDesignCard
+							href={resolveAppPath(`/image-editor/${design.id}`)}
+							title={design.title}
+							storage="cloud"
+							pageCount={design.page_count}
+							width={design.width_px}
+							height={design.height_px}
+							updatedAt={design.updated_at}
+							previewMediaID={design.cover_preview_media_id}
+							deleteLabel={m.image_editor_public_delete_design({ title: design.title })}
+							ondelete={workspaceCtx.currentWorkspace?.can_edit
+								? () => requestDelete(design, workspaceID)
+								: undefined}
+						/>
 					{/each}
 
 					{#each recentDesigns as design (design.id)}
-						<div class="group relative overflow-hidden rounded-xl border bg-card">
-							<a
-								href={resolveAppPath(`/image-editor/${design.id}`)}
-								class="block focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-							>
-								<div class="aspect-[4/3] bg-neutral-800">
-									<TemplatePreview
-										document={design.document}
-										label={design.document.title}
-										compact
-										cached
-									/>
-								</div>
-								<div class="flex min-h-16 items-center gap-3 border-t px-3 py-2.5">
-									<div class="min-w-0 flex-1">
-										<p class="truncate text-sm font-medium">{design.document.title}</p>
-										<ProjectStorageStatus storage="local" />
-										<p class="mt-0.5 text-xs text-muted-foreground">
-											{@render designMeta(
-												design.document.width_px,
-												design.document.height_px,
-												design.updated_at
-											)}
-										</p>
-									</div>
-									<ThemeIcon role="arrow-right" class="size-4 text-muted-foreground" />
-								</div>
-							</a>
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								class="absolute end-2 top-2 bg-background/90"
-								onclick={() => requestDelete(design)}
-								aria-label={m.image_editor_public_delete_design({ title: design.document.title })}
-							>
-								<ThemeIcon role="delete" />
-							</Button>
-						</div>
+						<ImageEditorDesignCard
+							href={resolveAppPath(`/image-editor/${design.id}`)}
+							title={design.document.title}
+							storage="local"
+							pageCount={design.document.pages.length}
+							width={design.document.width_px}
+							height={design.document.height_px}
+							updatedAt={design.updated_at}
+							document={design.document}
+							deleteLabel={m.image_editor_public_delete_design({ title: design.document.title })}
+							ondelete={() => requestDelete(design)}
+						/>
 					{/each}
 				</div>
-				{#if workspaceID && cloudDesignsQuery.isPending}<p
-						class="mt-3 text-sm text-muted-foreground"
-						role="status"
-					>
-						{m.common_loading()}
-					</p>{/if}
+
 				{#if workspaceID && cloudDesignsQuery.isError}<div class="mt-3" role="alert">
 						<p class="text-sm text-destructive">{m.image_editor_public_load_failed()}</p>
 						<Button variant="ghost" onclick={() => cloudDesignsQuery.refetch()}

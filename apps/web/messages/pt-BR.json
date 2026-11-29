@@ -594,7 +594,7 @@
 	"image_editor_export_preview_required": "Não foi possível preparar a pré-visualização. Tente de novo.",
 	"image_editor_export_all_pages": "Exportar todas as {count} páginas",
 	"image_editor_format": "Formato",
-	"image_editor_quality": "Qualidade {quality}%",
+	"image_editor_quality": "Qualidade {quality}",
 	"image_editor_download": "Baixar",
 	"image_editor_download_description": "Salvar o arquivo renderizado neste dispositivo.",
 	"image_editor_media_description": "Salvar uma cópia reutilizável na biblioteca de Mídia do workspace.",
@@ -728,7 +728,7 @@
 	"image_editor_transparent": "Transparente",
 	"image_editor_solid_color": "Cor sólida",
 	"image_editor_background_color": "Cor de fundo",
-	"image_editor_background_opacity": "Opacidade do fundo {value}%",
+	"image_editor_background_opacity": "Opacidade do fundo {value}",
 	"image_editor_choose_background_image": "Escolher uma imagem da Mídia",
 	"image_editor_replace_background_image": "Substituir imagem de fundo",
 	"image_editor_background_image_missing": "Esta imagem de fundo está ausente ou indisponível. Substitua-a ou mude para um fundo sólido.",
@@ -899,7 +899,7 @@
 	"media_picker_library": "Biblioteca",
 	"media_picker_meme": "Meme",
 	"media_picker_upload": "Enviar",
-	"media_picker_create": "Criar",
+	"media_picker_create": "Criar uma imagem",
 	"media_picker_search": "Pesquise sua mídia",
 	"media_picker_no_match": "Nenhuma mídia correspondente",
 	"media_picker_no_match_body": "Envie um arquivo ou tire uma foto.",
@@ -9815,5 +9815,6 @@
 	"image_editor_color_adjust": "Ajustar",
 	"image_editor_color_wheels": "Rodas",
 	"image_editor_midtones": "Meios-tons",
-	"image_editor_overall": "Geral"
+	"image_editor_overall": "Geral",
+	"app_branding_choose_image": "Escolher imagem"
 }

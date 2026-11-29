@@ -594,7 +594,7 @@
 	"image_editor_export_preview_required": "The preview could not be prepared. Try again.",
 	"image_editor_export_all_pages": "Export all {count} pages",
 	"image_editor_format": "Format",
-	"image_editor_quality": "Quality {quality}%",
+	"image_editor_quality": "Quality {quality}",
 	"image_editor_download": "Download",
 	"image_editor_download_description": "Save the rendered file to this device.",
 	"image_editor_media_description": "Save a reusable copy in the workspace Media library.",
@@ -728,7 +728,7 @@
 	"image_editor_transparent": "Transparent",
 	"image_editor_solid_color": "Solid color",
 	"image_editor_background_color": "Background color",
-	"image_editor_background_opacity": "Background opacity {value}%",
+	"image_editor_background_opacity": "Background opacity {value}",
 	"image_editor_choose_background_image": "Choose an image from Media",
 	"image_editor_replace_background_image": "Replace background image",
 	"image_editor_background_image_missing": "This background image is missing or unavailable. Replace it, or switch to a solid background.",
@@ -899,7 +899,7 @@
 	"media_picker_library": "Library",
 	"media_picker_meme": "Meme",
 	"media_picker_upload": "Upload",
-	"media_picker_create": "Create",
+	"media_picker_create": "Design an image",
 	"media_picker_search": "Search your media",
 	"media_picker_no_match": "No matching media",
 	"media_picker_no_match_body": "Upload a file or take a photo.",
@@ -9815,5 +9815,6 @@
 	"image_editor_color_adjust": "Adjust",
 	"image_editor_color_wheels": "Wheels",
 	"image_editor_midtones": "Midtones",
-	"image_editor_overall": "Overall"
+	"image_editor_overall": "Overall",
+	"app_branding_choose_image": "Choose image"
 }

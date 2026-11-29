@@ -594,7 +594,7 @@
 	"image_editor_export_preview_required": "Die Vorschau konnte nicht vorbereitet werden. Versuche es erneut.",
 	"image_editor_export_all_pages": "Alle {count} Seiten exportieren",
 	"image_editor_format": "Format",
-	"image_editor_quality": "Qualität {quality} %",
+	"image_editor_quality": "Qualität {quality}",
 	"image_editor_download": "Herunterladen",
 	"image_editor_download_description": "Speichere die gerenderte Datei auf diesem Gerät.",
 	"image_editor_media_description": "Speichere eine wieder­verwendbare Kopie in der Workspace-Medien­bibliothek.",
@@ -728,7 +728,7 @@
 	"image_editor_transparent": "Transparent",
 	"image_editor_solid_color": "Vollton­farbe",
 	"image_editor_background_color": "Hintergrund­farbe",
-	"image_editor_background_opacity": "Hintergrund­deckkraft {value} %",
+	"image_editor_background_opacity": "Hintergrund­deckkraft {value}",
 	"image_editor_choose_background_image": "Bild aus Medien wählen",
 	"image_editor_replace_background_image": "Hintergrund­bild ersetzen",
 	"image_editor_background_image_missing": "Dieses Hintergrund­bild fehlt oder ist nicht verfügbar. Ersetze es oder wechsle zu einem einfarbigen Hintergrund.",
@@ -899,7 +899,7 @@
 	"media_picker_library": "Bibliothek",
 	"media_picker_meme": "Meme",
 	"media_picker_upload": "Hochladen",
-	"media_picker_create": "Erstellen",
+	"media_picker_create": "Bild gestalten",
 	"media_picker_search": "Deine Medien durchsuchen",
 	"media_picker_no_match": "Keine passenden Medien",
 	"media_picker_no_match_body": "Lade eine Datei hoch oder mache ein Foto.",
@@ -9815,5 +9815,6 @@
 	"image_editor_color_adjust": "Anpassen",
 	"image_editor_color_wheels": "Farbräder",
 	"image_editor_midtones": "Mitteltöne",
-	"image_editor_overall": "Gesamt"
+	"image_editor_overall": "Gesamt",
+	"app_branding_choose_image": "Bild auswählen"
 }

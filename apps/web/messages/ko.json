@@ -594,7 +594,7 @@
 	"image_editor_export_preview_required": "미리 보기를 준비하지 못했습니다. 다시 시도하세요.",
 	"image_editor_export_all_pages": "{count}페이지 모두 내보내기",
 	"image_editor_format": "형식",
-	"image_editor_quality": "품질 {quality}%",
+	"image_editor_quality": "품질 {quality}",
 	"image_editor_download": "다운로드",
 	"image_editor_download_description": "렌더링된 파일을 이 기기에 저장합니다.",
 	"image_editor_media_description": "작업 공간 미디어 라이브러리에 재사용 가능한 복사본을 저장합니다.",
@@ -728,7 +728,7 @@
 	"image_editor_transparent": "투명",
 	"image_editor_solid_color": "단색",
 	"image_editor_background_color": "배경 색상",
-	"image_editor_background_opacity": "배경 불투명도 {value}%",
+	"image_editor_background_opacity": "배경 불투명도 {value}",
 	"image_editor_choose_background_image": "미디어에서 이미지 선택",
 	"image_editor_replace_background_image": "배경 이미지 교체",
 	"image_editor_background_image_missing": "이 배경 이미지가 없거나 사용할 수 없습니다. 교체하거나 단색 배경으로 전환하세요.",
@@ -899,7 +899,7 @@
 	"media_picker_library": "라이브러리",
 	"media_picker_meme": "밈",
 	"media_picker_upload": "업로드",
-	"media_picker_create": "만들기",
+	"media_picker_create": "이미지 디자인",
 	"media_picker_search": "내 미디어 검색",
 	"media_picker_no_match": "일치하는 미디어 없음",
 	"media_picker_no_match_body": "파일을 업로드하거나 사진을 찍으세요.",
@@ -9815,5 +9815,6 @@
 	"image_editor_color_adjust": "조정",
 	"image_editor_color_wheels": "휠",
 	"image_editor_midtones": "중간 톤",
-	"image_editor_overall": "전체"
+	"image_editor_overall": "전체",
+	"app_branding_choose_image": "이미지 선택"
 }

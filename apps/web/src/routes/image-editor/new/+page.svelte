@@ -32,6 +32,10 @@
 	import { Disclosure } from '$lib/components/editor-density';
 	import SectionHeading from '$lib/components/section-heading.svelte';
 	import TemplatePreview from '$lib/image-editor/components/template-preview.svelte';
+	import ImageEditorDesignCard from '$lib/image-editor/components/image-editor-design-card.svelte';
+	import { createInfiniteQuery } from '@tanstack/svelte-query';
+	import { imageEditorDesignCatalogQueryOptions } from '@openpost/query-catalog';
+	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '$lib/query/image-editor';
 	import { editorHandoffReturnURL } from '$lib/editor-handoff';
 
 	interface ImageEditorSize {
@@ -302,13 +306,29 @@
 		};
 	}
 
-	async function openDesign(id: string): Promise<void> {
+	function designPath(id: string): string {
 		const query = new URLSearchParams();
 		if (returnToken) query.set('return_token', returnToken);
 		if (initialAction) query.set('action', initialAction);
 		const suffix = query.size > 0 ? `?${query.toString()}` : '';
-		await goto(resolveAppPath(`/image-editor/${id}${suffix}`), { replaceState: true });
+		return resolveAppPath(`/image-editor/${id}${suffix}`);
 	}
+
+	async function openDesign(id: string): Promise<void> {
+		await goto(designPath(id), { replaceState: true });
+	}
+
+	// Saved designs open with the same return token, so an existing design can be attached too.
+	const recentDesignsQuery = createInfiniteQuery(() =>
+		imageEditorDesignCatalogQueryOptions<WebImageEditorQueryData>(
+			imageEditorQueryAPI,
+			workspaceID,
+			{ limit: 8 }
+		)
+	);
+	const recentDesigns = $derived(
+		workspaceID ? (recentDesignsQuery.data?.pages[0]?.designs ?? []) : []
+	);
 
 	function goBack(): void {
 		if (returnToken) {
@@ -421,7 +441,7 @@
 <div class="image-editor-theme min-h-dvh bg-background">
 	<EditorStart
 		title={m.editor_start_image_title()}
-		description={m.editor_start_workspace_image_description()}
+		description={m.editor_start_image_description()}
 	>
 		{#snippet utility()}
 			<Button
@@ -507,6 +527,28 @@
 					dismissLabel={m.common_close()}
 					onDismiss={() => (error = '')}
 				/>
+			{/if}
+
+			{#if recentDesigns.length > 0}
+				<section class="mb-10" aria-labelledby="recent-designs-heading">
+					<SectionHeading level={2} size="section" id="recent-designs-heading" class="mb-3">
+						{m.media_your_designs()}
+					</SectionHeading>
+					<div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+						{#each recentDesigns as design (design.id)}
+							<ImageEditorDesignCard
+								href={designPath(design.id)}
+								title={design.title}
+								storage="cloud"
+								pageCount={design.page_count}
+								width={design.width_px}
+								height={design.height_px}
+								updatedAt={design.updated_at}
+								previewMediaID={design.cover_preview_media_id}
+							/>
+						{/each}
+					</div>
+				</section>
 			{/if}
 
 			<section aria-labelledby="preset-heading">

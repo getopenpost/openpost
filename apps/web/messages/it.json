@@ -8998,6 +8998,8 @@
 	"workflows_inspect_build": "Ispeziona la costruzione",
 	"workflows_build_details": "Dettagli della costruzione",
 	"image_editor_trash_restore_independent": "I disegni ripristinati vengono salvati separatamente dalle modifiche aperte tramite Media.",
+	"image_editor_trash_empty": "Il cestino è vuoto",
+	"image_editor_design_edited": "Modificato {time}",
 	"workflows_node_keyboard_help": "Invio o Spazio seleziona un nodo. I tasti freccia lo spostano; Esc annulla la selezione. Usa il pulsante del passaggio per configurarlo o eliminarlo.",
 	"workflows_node_keyboard_readonly_help": "Invio o Spazio seleziona un nodo. Esc annulla la selezione. Usa il pulsante del passaggio per esaminarlo.",
 	"workflows_no_variable_match": "Nessuna variabile corrispondente. Prova un'altra ricerca.",

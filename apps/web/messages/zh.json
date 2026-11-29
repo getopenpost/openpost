@@ -8928,6 +8928,8 @@
 	"workflows_inspect_build": "检查生成",
 	"workflows_build_details": "生成详情",
 	"image_editor_trash_restore_independent": "恢复的设计会与通过媒体打开的编辑分开保存。",
+	"image_editor_trash_empty": "回收站为空",
+	"image_editor_design_edited": "编辑于{time}",
 	"workflows_node_keyboard_help": "按 Enter 或空格选择节点。方向键移动节点，Escape 清除选择。使用步骤按钮配置或删除步骤。",
 	"workflows_node_keyboard_readonly_help": "按 Enter 或空格选择节点。Escape 清除选择。使用步骤按钮查看其内容。",
 	"workflows_no_variable_match": "没有匹配的变量。请尝试其他搜索。",

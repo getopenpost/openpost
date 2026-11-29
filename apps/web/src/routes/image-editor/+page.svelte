@@ -23,6 +23,7 @@
 	} from '$lib/image-editor/api';
 	import { migrateGuestImageEditorDesign } from '$lib/image-editor/guest-migration';
 	import { getAuthenticatedMediaURL } from '$lib/media-url';
+	import { formatRelativeTime } from '$lib/format-relative-time';
 	import { Button } from '$lib/components/ui/button';
 	import AppSelect from '$lib/components/app-select.svelte';
 	import { Input } from '$lib/components/ui/input';
@@ -31,6 +32,8 @@
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import EditorStart from '$lib/components/editor-start.svelte';
+	import EmptyState from '$lib/components/empty-state.svelte';
+	import Disclosure from '$lib/components/disclosure.svelte';
 	import EditorFormatButton from '$lib/components/editor-format-button.svelte';
 	import SectionHeading from '$lib/components/section-heading.svelte';
 	import TemplatePreview from '$lib/image-editor/components/template-preview.svelte';
@@ -121,6 +124,15 @@
 	let pageHeading = $state<HTMLHeadingElement | null>(null);
 	let recentHeading = $state<HTMLHeadingElement | null>(null);
 	let deleteReturnFocus = $state<HTMLElement | null>(null);
+	let formatsSection = $state<HTMLElement | null>(null);
+	const noDesigns = $derived(
+		Boolean(workspaceID) &&
+			!localLoading &&
+			!localLoadError &&
+			cloudDesignsQuery.isSuccess &&
+			cloudDesigns.length === 0 &&
+			recentDesigns.length === 0
+	);
 	const configQuery = createQuery(() => imageEditorConfigQueryOptions(imageEditorQueryAPI));
 	const templatesQuery = createQuery(() =>
 		imageEditorPublicTemplatesQueryOptions<WebImageEditorQueryData>(imageEditorQueryAPI)
@@ -322,6 +334,13 @@
 		}
 	}
 
+	function focusFormats(): void {
+		formatsSection?.scrollIntoView({ block: 'start' });
+		formatsSection?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({
+			preventScroll: true
+		});
+	}
+
 	function requestDelete(design: { id: string }, designWorkspaceID = ''): void {
 		pendingDelete = { id: design.id, workspaceID: designWorkspaceID };
 		deleteReturnFocus = recentDesigns.length > 1 ? recentHeading : pageHeading;
@@ -404,6 +423,11 @@
 		}
 	}
 </script>
+
+{#snippet designMeta(width: number, height: number, updatedAt: string)}<bdi dir="ltr"
+		>{width} × {height}</bdi
+	>
+	· {m.image_editor_design_edited({ time: formatRelativeTime(updatedAt) })}{/snippet}
 
 {#snippet templateCard(template: ImageEditorTemplate)}
 	<button
@@ -556,11 +580,22 @@
 											alt={design.title}
 											class="size-full object-contain"
 											loading="lazy"
-										/>{:else}<ThemeIcon role="image" class="size-8 text-muted-foreground" />{/if}
+										/>{:else}<span
+											class="flex size-20 items-center justify-center"
+											aria-hidden="true"
+											><span
+												class="max-h-full max-w-full rounded-xs border border-foreground/30 bg-background"
+												style:aspect-ratio={`${design.width_px}/${design.height_px}`}
+												style:height={design.height_px > design.width_px ? '100%' : 'auto'}
+												style:width={design.width_px >= design.height_px ? '100%' : 'auto'}
+											></span></span
+										>{/if}
 								</div>
 								<div class="border-t px-3 py-2.5">
 									<p class="mb-1 truncate text-sm font-medium">{design.title}</p>
-									<ProjectStorageStatus storage="cloud" />
+									<p class="text-xs text-muted-foreground">
+										{@render designMeta(design.width_px, design.height_px, design.updated_at)}
+									</p>
 								</div>
 							</a>
 							{#if workspaceCtx.currentWorkspace?.can_edit}
@@ -596,7 +631,11 @@
 										<p class="truncate text-sm font-medium">{design.document.title}</p>
 										<ProjectStorageStatus storage="local" />
 										<p class="mt-0.5 text-xs text-muted-foreground">
-											{new Date(design.updated_at).toLocaleString()}
+											{@render designMeta(
+												design.document.width_px,
+												design.document.height_px,
+												design.updated_at
+											)}
 										</p>
 									</div>
 									<ThemeIcon role="arrow-right" class="size-4 text-muted-foreground" />
@@ -626,6 +665,15 @@
 							>{m.common_retry()}</Button
 						>
 					</div>{/if}
+				{#if noDesigns}
+					<EmptyState
+						themeIconRole="image"
+						headingLevel={3}
+						title={m.media_no_designs()}
+						actionLabel={enabled && presets.length > 0 ? m.image_editor_choose_format() : undefined}
+						onAction={focusFormats}
+					/>
+				{/if}
 				{#if cloudDesignsQuery.hasNextPage || recentDesigns.length === localLimit}<Button
 						class="mt-4"
 						variant="outline"
@@ -657,9 +705,13 @@
 					{m.media_lifecycle_trash()}
 				</Button>
 				{#if trashOpen}
-					<p class="mt-1 text-sm text-muted-foreground">
-						{m.image_editor_trash_restore_independent()}
-					</p>
+					{#if trashedDesigns.length > 0}
+						<p class="mt-1 text-sm text-muted-foreground">
+							{m.image_editor_trash_restore_independent()}
+						</p>
+					{:else if trashedDesignsQuery.isSuccess}
+						<p class="mt-1 text-sm text-muted-foreground">{m.image_editor_trash_empty()}</p>
+					{/if}
 					{#if trashedDesignsQuery.isPending}<p
 							role="status"
 							class="mt-3 text-sm text-muted-foreground"
@@ -726,7 +778,7 @@
 					{/snippet}
 				</InlineNotice>
 			{/if}
-			<section aria-labelledby="formats-heading">
+			<section aria-labelledby="formats-heading" bind:this={formatsSection}>
 				<SectionHeading level={2} size="section" id="formats-heading" class="mb-3">
 					{m.image_editor_choose_format()}
 				</SectionHeading>
@@ -744,39 +796,29 @@
 				</div>
 			</section>
 
-			<details class="mt-4 border-b pb-4">
-				<summary class="min-h-11 cursor-pointer py-3 text-sm font-medium"
-					>{m.image_editor_custom_size()}</summary
-				>
-				<section class="pt-3" aria-labelledby="custom-heading">
-					<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,32rem)] lg:items-end">
-						<div>
-							<SectionHeading level={2} size="section" id="custom-heading">
-								{m.image_editor_custom_size()}
-							</SectionHeading>
-							<p class="mt-1 text-sm text-muted-foreground">{m.image_editor_custom_limits()}</p>
-						</div>
-						<div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-							<label class="grid gap-1 text-xs">
-								<span>{m.image_editor_width()}</span>
-								<Input type="number" min="64" max="4096" bind:value={customWidth} />
-							</label>
-							<label class="grid gap-1 text-xs">
-								<span>{m.image_editor_height()}</span>
-								<Input type="number" min="64" max="4096" bind:value={customHeight} />
-							</label>
-							<Button
-								variant="outline"
-								class="self-end sm:w-auto"
-								onclick={startCustom}
-								disabled={Boolean(creating)}
-							>
-								{m.image_editor_create_custom()}
-							</Button>
-						</div>
+			<Disclosure summary={m.image_editor_custom_size()} class="mt-4 border-b pb-4">
+				<div class="grid gap-4 pt-1 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,32rem)] lg:items-end">
+					<p class="text-sm text-muted-foreground">{m.image_editor_custom_limits()}</p>
+					<div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+						<label class="grid gap-1 text-xs">
+							<span>{m.image_editor_width()}</span>
+							<Input type="number" min="64" max="4096" bind:value={customWidth} />
+						</label>
+						<label class="grid gap-1 text-xs">
+							<span>{m.image_editor_height()}</span>
+							<Input type="number" min="64" max="4096" bind:value={customHeight} />
+						</label>
+						<Button
+							variant="outline"
+							class="self-end sm:w-auto"
+							onclick={startCustom}
+							disabled={Boolean(creating)}
+						>
+							{m.image_editor_create_custom()}
+						</Button>
 					</div>
-				</section>
-			</details>
+				</div>
+			</Disclosure>
 
 			{#if workspaceID && (workspaceTemplates.length > 0 || workspaceTemplatesQuery.isPending || workspaceTemplatesQuery.isError)}
 				<section class="mt-12" aria-labelledby="workspace-templates-heading">
@@ -825,9 +867,11 @@
 				</div>
 			</section>
 
-			<p class="mt-10 max-w-3xl text-sm leading-6 text-muted-foreground">
-				{m.image_editor_public_storage_note()}
-			</p>
+			{#if storageMode === 'local'}
+				<p class="mt-10 max-w-3xl text-sm leading-6 text-muted-foreground">
+					{m.image_editor_public_storage_note()}
+				</p>
+			{/if}
 		{/if}
 	</EditorStart>
 </div>

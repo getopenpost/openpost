@@ -6,6 +6,7 @@ import {
 	actionCategory,
 	sourceIcon,
 	sourceLabel,
+	stepDisplayName,
 	type NodeCategory
 } from './catalog';
 import { workflowIssues, type Issue } from './validation';
@@ -28,6 +29,49 @@ export type GraphNode = {
 	issues: number;
 	state?: string;
 };
+function host(url: unknown): string {
+	if (typeof url !== 'string' || !url.trim()) return '';
+	try {
+		return new URL(url).host;
+	} catch {
+		return '';
+	}
+}
+
+/** One line that says how a node is set up, so the canvas reads without opening each node. */
+export function sourceSummary(source: Definition['source']): string {
+	if (source.kind === 'rss') return host(source.url) || m.workflows_trigger();
+	if (source.kind === 'github_release') return source.repository || m.workflows_trigger();
+	return m.workflows_trigger();
+}
+
+export function stepSummary(step: Step): string {
+	const inputs = step.inputs ?? {};
+	switch (step.kind) {
+		case 'build_draft':
+		case 'create_draft': {
+			if (inputs.social_set_id?.literal) return m.workflows_summary_set();
+			const accounts = inputs.account_ids?.literal;
+			return Array.isArray(accounts) && accounts.length
+				? m.workflows_summary_accounts({ count: accounts.length })
+				: '';
+		}
+		case 'wait':
+		case 'schedule': {
+			const minutes = Number(inputs.minutes?.literal);
+			return Number.isFinite(minutes) && minutes > 0 ? m.workflows_summary_after({ minutes }) : '';
+		}
+		case 'http_request': {
+			const target = host(inputs.url?.literal);
+			return target ? `${String(inputs.method?.literal ?? 'GET')} ${target}` : '';
+		}
+		case 'read_feed':
+			return host(inputs.url?.literal);
+		default:
+			return '';
+	}
+}
+
 type GraphEdge = {
 	id: string;
 	source: string;
@@ -46,7 +90,7 @@ export function workflowGraph(
 			x: 0,
 			y: 0,
 			label: sourceLabel(definition.source.kind),
-			description: m.workflows_trigger(),
+			description: sourceSummary(definition.source),
 			icon: sourceIcon(definition.source.kind),
 			category: 'triggers',
 			source: true,
@@ -71,12 +115,14 @@ export function workflowGraph(
 		for (const step of steps) {
 			const entry = catalog.get(step.kind);
 			const branch = step.kind === 'condition' || step.kind === 'ai_decision';
+			const label = stepDisplayName(step);
+			const kindLabel = entry?.label ?? '';
 			nodes.push({
 				id: step.id,
 				x,
 				y,
-				label: step.name || entry?.label || step.kind,
-				description: entry?.label ?? '',
+				label,
+				description: stepSummary(step) || (label === kindLabel ? '' : kindLabel),
 				icon: entry?.icon ?? 'settings',
 				category: actionCategory(step.kind),
 				branch,

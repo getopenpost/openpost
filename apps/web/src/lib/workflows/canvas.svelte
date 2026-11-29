@@ -60,6 +60,11 @@
 		layoutVersion++;
 	}
 	const nodeTypes = { workflow: WorkflowNode };
+	// Keep the library credit visible without making it a stop between the canvas and its controls.
+	$effect(() => {
+		void layoutVersion;
+		canvasElement?.querySelector('.svelte-flow__attribution a')?.setAttribute('tabindex', '-1');
+	});
 	const graph = $derived(workflowGraph(definition, run, issues));
 	$effect(() => {
 		const ids = graph.nodes.map((node) => node.id);
@@ -94,6 +99,8 @@
 			...edge,
 			sourceHandle: edge.port,
 			type: 'smoothstep',
+			// Edges are projections of step order, never selected, so they must not cover the insert buttons.
+			interactionWidth: 0,
 			markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--muted-foreground)' },
 			style: 'stroke: var(--muted-foreground); stroke-width: 1.5'
 		}))
@@ -257,6 +264,10 @@
 		--xy-controls-button-border-color: var(--border);
 		--xy-edge-label-background-color: var(--background);
 		--xy-edge-label-color: var(--foreground);
+	}
+	/* Edges only show step order; the insert buttons drawn over them must receive the click. */
+	.workflow-canvas :global(.svelte-flow__edge) {
+		pointer-events: none;
 	}
 	.workflow-canvas :global(.svelte-flow__controls-button:focus-visible) {
 		outline: 2px solid var(--ring);

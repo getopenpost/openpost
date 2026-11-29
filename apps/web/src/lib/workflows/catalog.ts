@@ -3,6 +3,7 @@ import { outputFields, type Reference } from './fields';
 import type { Definition, Step, Value, WorkflowData } from './api';
 import type { ThemeIconRole } from '$lib/themes';
 import { m } from '$lib/paraglide/messages';
+import { locales, type Locale } from '$lib/paraglide/runtime';
 const literal = (value: Value['literal']): Value => ({ literal: value });
 const reference = (reference: string): Value => ({ reference });
 export type NodeCategory = 'triggers' | 'ai' | 'flow' | 'content' | 'tools' | 'data';
@@ -40,6 +41,55 @@ export function sourceIcon(kind: Definition['source']['kind']): ThemeIconRole {
 		} as const
 	)[kind];
 }
+// Message functions, not strings, so a saved default name can be recognised in any locale.
+const actionLabels = {
+	private_comment_reply: m.workflows_comment_private_node,
+	comment_handoff: m.workflows_comment_handoff_node,
+	comment_reply: m.workflows_comment_reply,
+	http_request: m.workflows_http,
+	code: m.workflows_code,
+	ai_text: m.workflows_ai_text,
+	ai_decision: m.workflows_ai_decision,
+	set_fields: m.workflows_fields,
+	text: m.workflows_text,
+	parse_json: m.workflows_parse_json,
+	list_filter: m.workflows_list_filter,
+	list_sort: m.workflows_list_sort,
+	list_limit: m.workflows_list_limit,
+	merge: m.workflows_merge,
+	date: m.workflows_date,
+	tracking_link: m.workflows_tracking_link,
+	read_feed: m.workflows_read_feed,
+	create_draft: m.workflows_create_draft,
+	build_draft: m.workflows_build_draft,
+	approval: m.workflows_approval,
+	schedule: m.workflows_schedule,
+	wait: m.workflows_wait,
+	condition: m.workflows_condition,
+	metrics: m.workflows_metrics,
+	reply: m.workflows_reply
+} satisfies Record<
+	Step['kind'],
+	(inputs?: Record<string, never>, options?: { locale?: Locale }) => string
+>;
+
+/**
+ * New steps store their kind's label as the name. While a name is still one of
+ * those defaults, show the label in the reader's language instead.
+ */
+const defaultNames = new Map<Step['kind'], Set<string>>();
+export function stepDisplayName(step: { kind: string; name: string }): string {
+	if (!(step.kind in actionLabels)) return step.name || step.kind;
+	const kind = step.kind as Step['kind'];
+	const label = actionLabels[kind];
+	let names = defaultNames.get(kind);
+	if (!names) {
+		names = new Set(locales.map((locale) => label({}, { locale })));
+		defaultNames.set(kind, names);
+	}
+	return !step.name || names.has(step.name) ? label() : step.name;
+}
+
 export function actionCatalog(): {
 	kind: Step['kind'];
 	label: string;
@@ -49,141 +99,151 @@ export function actionCatalog(): {
 	return [
 		{
 			kind: 'private_comment_reply',
-			label: m.workflows_comment_private_node(),
+			label: actionLabels.private_comment_reply(),
 			description: m.workflows_comment_private_node_help(),
 			icon: 'communications'
 		},
 		{
 			kind: 'comment_handoff',
-			label: m.workflows_comment_handoff_node(),
+			label: actionLabels.comment_handoff(),
 			description: m.workflows_comment_handoff_help(),
 			icon: 'inbox'
 		},
 		{
 			kind: 'comment_reply',
-			label: m.workflows_comment_reply(),
+			label: actionLabels.comment_reply(),
 			description: m.workflows_comment_reply_help(),
 			icon: 'communications'
 		},
 		{
 			kind: 'http_request',
-			label: m.workflows_http(),
+			label: actionLabels.http_request(),
 			description: m.workflows_http_help(),
 			icon: 'link'
 		},
 		{
 			kind: 'code',
-			label: m.workflows_code(),
+			label: actionLabels.code(),
 			description: m.workflows_code_help(),
 			icon: 'code'
 		},
 		{
 			kind: 'ai_text',
-			label: m.workflows_ai_text(),
+			label: actionLabels.ai_text(),
 			description: m.workflows_ai_text_help(),
 			icon: 'sparkles'
 		},
 		{
 			kind: 'ai_decision',
-			label: m.workflows_ai_decision(),
+			label: actionLabels.ai_decision(),
 			description: m.workflows_ai_decision_help(),
 			icon: 'assistant'
 		},
 		{
 			kind: 'set_fields',
-			label: m.workflows_fields(),
+			label: actionLabels.set_fields(),
 			description: m.workflows_fields_help(),
 			icon: 'edit'
 		},
-		{ kind: 'text', label: m.workflows_text(), description: m.workflows_text_help(), icon: 'edit' },
+		{
+			kind: 'text',
+			label: actionLabels.text(),
+			description: m.workflows_text_help(),
+			icon: 'edit'
+		},
 		{
 			kind: 'parse_json',
-			label: m.workflows_parse_json(),
+			label: actionLabels.parse_json(),
 			description: m.workflows_parse_json_help(),
 			icon: 'code'
 		},
 		{
 			kind: 'list_filter',
-			label: m.workflows_list_filter(),
+			label: actionLabels.list_filter(),
 			description: m.workflows_list_filter_help(),
 			icon: 'filter'
 		},
 		{
 			kind: 'list_sort',
-			label: m.workflows_list_sort(),
+			label: actionLabels.list_sort(),
 			description: m.workflows_list_sort_help(),
 			icon: 'sort'
 		},
 		{
 			kind: 'list_limit',
-			label: m.workflows_list_limit(),
+			label: actionLabels.list_limit(),
 			description: m.workflows_list_limit_help(),
 			icon: 'filter'
 		},
 		{
 			kind: 'merge',
-			label: m.workflows_merge(),
+			label: actionLabels.merge(),
 			description: m.workflows_merge_help(),
 			icon: 'repeat'
 		},
 		{
 			kind: 'date',
-			label: m.workflows_date(),
+			label: actionLabels.date(),
 			description: m.workflows_date_help(),
 			icon: 'calendar'
 		},
 		{
 			kind: 'tracking_link',
-			label: m.workflows_tracking_link(),
+			label: actionLabels.tracking_link(),
 			description: m.workflows_tracking_link_help(),
 			icon: 'link'
 		},
 		{
 			kind: 'read_feed',
-			label: m.workflows_read_feed(),
+			label: actionLabels.read_feed(),
 			description: m.workflows_read_feed_help(),
 			icon: 'download'
 		},
 		{
 			kind: 'create_draft',
-			label: m.workflows_create_draft(),
+			label: actionLabels.create_draft(),
 			description: m.workflows_create_draft_help(),
 			icon: 'compose'
 		},
 		{
 			kind: 'build_draft',
-			label: m.workflows_build_draft(),
+			label: actionLabels.build_draft(),
 			description: m.workflows_build_draft_help(),
 			icon: 'sparkles'
 		},
 		{
 			kind: 'approval',
-			label: m.workflows_approval(),
+			label: actionLabels.approval(),
 			description: m.workflows_approval_help(),
 			icon: 'check'
 		},
 		{
 			kind: 'schedule',
-			label: m.workflows_schedule(),
+			label: actionLabels.schedule(),
 			description: m.workflows_schedule_help(),
 			icon: 'calendar'
 		},
-		{ kind: 'wait', label: m.workflows_wait(), description: m.workflows_wait_help(), icon: 'time' },
+		{
+			kind: 'wait',
+			label: actionLabels.wait(),
+			description: m.workflows_wait_help(),
+			icon: 'time'
+		},
 		{
 			kind: 'condition',
-			label: m.workflows_condition(),
+			label: actionLabels.condition(),
 			description: m.workflows_condition_help(),
 			icon: 'share'
 		},
 		{
 			kind: 'metrics',
-			label: m.workflows_metrics(),
+			label: actionLabels.metrics(),
 			description: m.workflows_metrics_help(),
 			icon: 'analytics'
 		},
 		{
 			kind: 'reply',
-			label: m.workflows_reply(),
+			label: actionLabels.reply(),
 			description: m.workflows_reply_help(),
 			icon: 'communications'
 		}

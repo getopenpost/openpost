@@ -64,3 +64,13 @@ export function reframeItems(mode: ReframeMode, itemIds?: readonly string[]): nu
 	});
 	return changed;
 }
+
+/**
+ * Whether a source and the frame point different ways (landscape in a vertical
+ * frame or the reverse). Near-square sources fit either way and never count.
+ */
+export function crossesOrientation(size: ReframeSize, frame: ReframeSize): boolean {
+	const source = size.width / size.height;
+	const target = frame.width / frame.height;
+	return (source > 1.1 && target < 0.9) || (source < 0.9 && target > 1.1);
+}

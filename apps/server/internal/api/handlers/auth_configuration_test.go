@@ -44,7 +44,7 @@ func TestAuthConfigurationOffersWorkAccountsOnlyWithAVerifiedDomain(t *testing.T
 	require.NoError(t, err)
 	domain := &models.IdentityProviderDomain{
 		ID: "domain-1", ProviderID: "provider-1", OrganizationID: "organization-1",
-		Domain: "example.com", VerificationHash: "hash", CreatedAt: now,
+		Domain: "example.com", VerificationHash: "hash", CreatedByUserID: "user-1", CreatedAt: now,
 	}
 	_, err = db.NewInsert().Model(domain).Exec(t.Context())
 	require.NoError(t, err)

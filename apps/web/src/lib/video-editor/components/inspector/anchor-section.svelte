@@ -12,6 +12,7 @@
 		resolveInActiveSequence,
 		sharedNumber
 	} from '$lib/video-editor/inspector/resolved-at-playhead';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
 	import { setAnimatedProperties } from '$lib/video-editor/timeline/actions/keyframes';
 	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
@@ -151,17 +152,21 @@
 		</ControlRow>
 		<ControlRow label={m.video_editor_property_flip()} disabled={locked}>
 			{#each flips as flip (flip.property)}
-				<button
-					type="button"
-					disabled={locked}
-					class="grid h-[var(--editor-22,22px)] flex-1 place-items-center rounded-[var(--editor-radius,5px)] border border-[var(--video-editor-border)] text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:h-11"
-					aria-pressed={items.every((item) => item.transform?.[flip.property] === true)}
-					aria-label={flip.label}
-					title={flip.label}
-					onclick={() => toggleFlip(flip.property)}
-				>
-					<ProtectedIcon icon={flip.icon} class="size-3.5" />
-				</button>
+				<Tip label={flip.label}>
+					{#snippet trigger(props)}
+						<button
+							{...props}
+							type="button"
+							disabled={locked}
+							class="grid h-[var(--editor-22,22px)] flex-1 place-items-center rounded-[var(--editor-radius,5px)] border border-[var(--video-editor-border)] text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:h-11"
+							aria-pressed={items.every((item) => item.transform?.[flip.property] === true)}
+							aria-label={flip.label}
+							onclick={() => toggleFlip(flip.property)}
+						>
+							<ProtectedIcon icon={flip.icon} class="size-3.5" />
+						</button>
+					{/snippet}
+				</Tip>
 			{/each}
 		</ControlRow>
 	</div>

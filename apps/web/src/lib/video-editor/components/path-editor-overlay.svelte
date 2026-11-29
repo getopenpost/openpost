@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { mergeProps } from 'bits-ui';
 	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import type { ShapePathVertex, TimelineItem } from '$lib/video-editor/project/types';
 	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
 	import {
@@ -698,24 +700,35 @@
 		aria-label={toolbarContext === 'mask'
 			? m.image_editor_more_actions()
 			: m.video_editor_canvas_tool_path()}
-		title={drawing
-			? m.video_editor_path_draw_hint()
-			: `${m.video_editor_path_edit_hint()} ${m.video_editor_path_selection_hint()}`}
 	>
 		{#if toolbarContext === 'path'}
-			<button
-				type="button"
-				class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[var(--video-editor-guide-soft)]"
-				aria-pressed={drawing}
-				disabled={!drawing && !canEnterPenMode}
-				onclick={() => setPathToolMode('pen')}>{m.video_editor_path_pen_mode()}</button
+			<Tip label={m.video_editor_path_pen_mode()} hint={m.video_editor_path_draw_hint()} side="top">
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[var(--video-editor-guide-soft)]"
+						aria-pressed={drawing}
+						disabled={!drawing && !canEnterPenMode}
+						onclick={() => setPathToolMode('pen')}>{m.video_editor_path_pen_mode()}</button
+					>
+				{/snippet}
+			</Tip>
+			<Tip
+				label={m.video_editor_path_edit_mode()}
+				hint={`${m.video_editor_path_edit_hint()} ${m.video_editor_path_selection_hint()}`}
+				side="top"
 			>
-			<button
-				type="button"
-				class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[var(--video-editor-guide-soft)]"
-				aria-pressed={!drawing}
-				onclick={() => setPathToolMode('edit')}>{m.video_editor_path_edit_mode()}</button
-			>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white aria-pressed:bg-[var(--video-editor-guide-soft)]"
+						aria-pressed={!drawing}
+						onclick={() => setPathToolMode('edit')}>{m.video_editor_path_edit_mode()}</button
+					>
+				{/snippet}
+			</Tip>
 		{/if}
 		{#if drawing}
 			{#if !mustClose}<button
@@ -724,19 +737,44 @@
 					disabled={storedVertices.length < 2}
 					onclick={() => finishDrawing(false)}>{m.video_editor_path_finish_open()}</button
 				>{/if}
-			<button
-				type="button"
-				class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
-				disabled={storedVertices.length < 3}
-				onclick={() => finishDrawing(true)}>{m.video_editor_path_finish_closed()}</button
+			<Tip
+				label={m.video_editor_path_finish_closed()}
+				hint={toolbarContext === 'mask' ? m.video_editor_path_draw_hint() : ''}
+				side="top"
 			>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="rounded px-2 py-1 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
+						disabled={storedVertices.length < 3}
+						onclick={() => finishDrawing(true)}>{m.video_editor_path_finish_closed()}</button
+					>
+				{/snippet}
+			</Tip>
 		{:else}
 			<DropdownMenu.Root>
-				<DropdownMenu.Trigger
-					class="flex size-7 items-center justify-center rounded hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
-					aria-label={m.image_editor_more_actions()}
-					><ThemeIcon role="more-horizontal" class="size-3.5" /></DropdownMenu.Trigger
-				>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props: menuProps })}
+						<Tip
+							label={m.image_editor_more_actions()}
+							hint={toolbarContext === 'mask'
+								? `${m.video_editor_path_edit_hint()} ${m.video_editor_path_selection_hint()}`
+								: ''}
+							side="top"
+						>
+							{#snippet trigger(tipProps)}
+								<button
+									{...mergeProps(menuProps, tipProps)}
+									type="button"
+									class="flex size-7 items-center justify-center rounded hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+									aria-label={m.image_editor_more_actions()}
+									><ThemeIcon role="more-horizontal" class="size-3.5" /></button
+								>
+							{/snippet}
+						</Tip>
+					{/snippet}
+				</DropdownMenu.Trigger>
 				<DropdownMenu.Content
 					side="top"
 					align="end"

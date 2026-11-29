@@ -8,7 +8,9 @@
 	import { tick } from 'svelte';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Input } from '$lib/components/ui/input';
+	import { mergeProps } from 'bits-ui';
 	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
@@ -74,16 +76,20 @@
 	aria-label={m.video_editor_sequences()}
 >
 	{#if parentName !== null && !renaming}
-		<button
-			type="button"
-			class="flex h-7 max-w-40 min-w-0 shrink-0 items-center gap-1 rounded px-1.5 text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
-			title={m.video_editor_sequence_back_to({ name: parentName })}
-			aria-label={m.video_editor_sequence_back_to({ name: parentName })}
-			onclick={() => void editorCommands.invoke('sequence.returnToParent')}
-		>
-			<ThemeIcon role="arrow-left" class="size-3.5 shrink-0" />
-			<span class="truncate">{parentName}</span>
-		</button>
+		<Tip label={m.video_editor_sequence_back_to({ name: parentName })}>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class="flex h-7 max-w-40 min-w-0 shrink-0 items-center gap-1 rounded px-1.5 text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+					aria-label={m.video_editor_sequence_back_to({ name: parentName })}
+					onclick={() => void editorCommands.invoke('sequence.returnToParent')}
+				>
+					<ThemeIcon role="arrow-left" class="size-3.5 shrink-0" />
+					<span class="truncate">{parentName}</span>
+				</button>
+			{/snippet}
+		</Tip>
 		<span class="shrink-0 text-xs text-[var(--video-editor-muted)]" aria-hidden="true">/</span>
 	{/if}
 	{#if renaming}
@@ -103,37 +109,47 @@
 			class="flex min-w-0 items-center gap-px rounded border border-[var(--video-editor-border)] p-px"
 		>
 			{#each entries as entry (entry.id ?? 'main')}
-				<button
-					type="button"
-					class="h-6 max-w-32 min-w-0 truncate rounded-sm px-2 text-xs focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] {entry.id ===
-					activeId
-						? 'bg-[var(--video-editor-selection)] font-medium text-[var(--video-editor-selection-text)]'
-						: 'text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)]'}"
-					aria-current={entry.id === activeId ? 'page' : undefined}
-					title={entry.name}
-					onclick={() => open(entry.id)}
-					ondblclick={() => entry.id === activeId && beginRename()}
-				>
-					{entry.name}
-				</button>
+				<Tip label={entry.name}>
+					{#snippet trigger(props)}
+						<button
+							{...props}
+							type="button"
+							class="h-6 max-w-32 min-w-0 truncate rounded-sm px-2 text-xs focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] {entry.id ===
+							activeId
+								? 'bg-[var(--video-editor-selection)] font-medium text-[var(--video-editor-selection-text)]'
+								: 'text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)]'}"
+							aria-current={entry.id === activeId ? 'page' : undefined}
+							onclick={() => open(entry.id)}
+							ondblclick={() => entry.id === activeId && beginRename()}
+						>
+							{entry.name}
+						</button>
+					{/snippet}
+				</Tip>
 			{/each}
 		</div>
 	{/if}
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger>
-			{#snippet child({ props })}
-				<button
-					{...props}
-					type="button"
-					class="flex h-7 min-w-0 items-center gap-1 rounded px-1.5 text-xs font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
-					aria-label={`${m.video_editor_sequences()}: ${active.name}`}
-					title={m.video_editor_sequences()}
-				>
-					{#if !inline && !renaming}
-						<span class="max-w-36 truncate">{active.name}</span>
-					{/if}
-					<ThemeIcon role="chevron-down" class="size-3 shrink-0 text-[var(--video-editor-muted)]" />
-				</button>
+			{#snippet child({ props: menuProps })}
+				<Tip label={`${m.video_editor_sequences()}: ${active.name}`}>
+					{#snippet trigger(tipProps)}
+						<button
+							{...mergeProps(menuProps, tipProps)}
+							type="button"
+							class="flex h-7 min-w-0 items-center gap-1 rounded px-1.5 text-xs font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+							aria-label={`${m.video_editor_sequences()}: ${active.name}`}
+						>
+							{#if !inline && !renaming}
+								<span class="max-w-36 truncate">{active.name}</span>
+							{/if}
+							<ThemeIcon
+								role="chevron-down"
+								class="size-3 shrink-0 text-[var(--video-editor-muted)]"
+							/>
+						</button>
+					{/snippet}
+				</Tip>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="video-editor-theme w-56" align="start" collisionPadding={8}>

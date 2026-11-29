@@ -2,6 +2,7 @@
 	/** One property in the keyframe editor's property column: lock, label, value, `‹ ◆ ›`. */
 	import { ScrubField } from '$lib/components/editor-density';
 	import { ThemeIcon } from '$lib/themes/icons';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { m } from '$lib/paraglide/messages';
 	import type { TimelineItem } from '$lib/video-editor/project/types';
 	import { createPropertyGesture } from '$lib/video-editor/timeline/actions/property-gesture';
@@ -77,32 +78,42 @@
 	onclick={onactivate}
 >
 	{#if !compact}
-		<button
-			type="button"
-			class="lock"
-			aria-pressed={locked}
-			aria-label={locked
+		<Tip
+			label={locked
 				? m.video_editor_keyframe_sheet_unlock({ property: row.label })
 				: m.video_editor_keyframe_sheet_lock({ property: row.label })}
-			title={locked
-				? m.video_editor_keyframe_sheet_unlock({ property: row.label })
-				: m.video_editor_keyframe_sheet_lock({ property: row.label })}
-			onclick={(event) => {
-				event.stopPropagation();
-				ontogglelock();
-			}}
 		>
-			<ThemeIcon role="lock" class="size-3" />
-		</button>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class="lock"
+					aria-pressed={locked}
+					aria-label={locked
+						? m.video_editor_keyframe_sheet_unlock({ property: row.label })
+						: m.video_editor_keyframe_sheet_lock({ property: row.label })}
+					onclick={(event) => {
+						event.stopPropagation();
+						ontogglelock();
+					}}
+				>
+					<ThemeIcon role="lock" class="size-3" />
+				</button>
+			{/snippet}
+		</Tip>
 	{/if}
-	<span class="label" title={row.label}>{row.label}</span>
+	<Tip label={row.label}>
+		{#snippet trigger(props)}
+			<span {...props} class="label">{row.label}</span>
+		{/snippet}
+	</Tip>
 	<div class="value">
 		{#if row.color}
-			<span
-				class="swatch"
-				style:background={keyframeValueToHexColor(value)}
-				title={keyframeValueToHexColor(value)}
-			></span>
+			<Tip label={keyframeValueToHexColor(value)}>
+				{#snippet trigger(props)}
+					<span {...props} class="swatch" style:background={keyframeValueToHexColor(value)}></span>
+				{/snippet}
+			</Tip>
 		{:else}
 			<ScrubField
 				boxed

@@ -6,6 +6,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import { Tip } from '$lib/components/ui/tooltip';
+	import { mergeProps } from 'bits-ui';
 	import { showToast } from '$lib/toast';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
@@ -764,6 +765,26 @@
 	];
 </script>
 
+{#snippet patchToggle(
+	patch: { kind: 'video' | 'audio'; on: boolean; available: boolean; letter: string },
+	props: Record<string, unknown>
+)}
+	<button
+		{...props}
+		type="button"
+		class="patch-toggle"
+		aria-pressed={patch.on && patch.available}
+		disabled={!patch.available}
+		aria-label={patch.kind === 'video'
+			? m.video_editor_source_video()
+			: m.video_editor_source_audio()}
+		onclick={() => {
+			if (patch.kind === 'video') videoEnabled = !videoEnabled;
+			else audioEnabled = !audioEnabled;
+		}}>{patch.letter}</button
+	>
+{/snippet}
+
 <section
 	bind:this={monitorElement}
 	class="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto border-e border-border bg-card"
@@ -780,18 +801,27 @@
 		<span class="text-xs font-medium text-muted-foreground">
 			{m.video_editor_source_monitor()}
 		</span>
-		<span class="min-w-0 flex-1 truncate text-xs text-foreground">
-			{media?.fileName ?? m.video_editor_source_missing()}
-		</span>
+		<Tip label={media?.fileName ?? m.video_editor_source_missing()}>
+			{#snippet trigger(props)}
+				<span {...props} class="min-w-0 flex-1 truncate text-xs text-foreground">
+					{media?.fileName ?? m.video_editor_source_missing()}
+				</span>
+			{/snippet}
+		</Tip>
 		{#if !rangeAction}
-			<button
-				type="button"
-				class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-				aria-label={m.video_editor_source_close()}
-				onclick={onclose}
-			>
-				<ThemeIcon role="close" class="size-3.5" />
-			</button>
+			<Tip label={m.video_editor_source_close()}>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+						aria-label={m.video_editor_source_close()}
+						onclick={onclose}
+					>
+						<ThemeIcon role="close" class="size-3.5" />
+					</button>
+				{/snippet}
+			</Tip>
 		{/if}
 	</header>
 
@@ -867,16 +897,25 @@
 
 	<div class="shrink-0 space-y-2 border-t border-border p-2.5">
 		<div class="flex items-center gap-2 font-mono text-[10px] text-muted-foreground">
-			<button
-				type="button"
-				class="rounded bg-muted px-1.5 py-1 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-				onclick={() => (showFrames = !showFrames)}
-				aria-label={showFrames
+			<Tip
+				label={showFrames
 					? m.video_editor_source_show_timecode()
 					: m.video_editor_source_show_frames()}
 			>
-				{displayPosition}
-			</button>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="rounded bg-muted px-1.5 py-1 hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+						onclick={() => (showFrames = !showFrames)}
+						aria-label={showFrames
+							? m.video_editor_source_show_timecode()
+							: m.video_editor_source_show_frames()}
+					>
+						{displayPosition}
+					</button>
+				{/snippet}
+			</Tip>
 			<span class="text-muted-foreground/60">/</span>
 			<span>{displayDuration}</span>
 			<span class="ms-auto">{sourceFps.toFixed(sourceFps % 1 === 0 ? 0 : 2)} fps</span>
@@ -931,112 +970,191 @@
 			{#if marksActive}
 				{#each ['in', 'out'] as const as edge (edge)}
 					{@const frame = edge === 'in' ? inPoint : outPoint}
-					<button
-						type="button"
-						role="slider"
-						class="absolute top-0 z-30 h-5 w-2.5 cursor-ew-resize touch-none border-y-2 border-[var(--timeline-selection)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)] {edge ===
-						'in'
-							? 'border-s-2'
-							: '-translate-x-full border-e-2'}"
-						style={`left:${(frame / durationFrames) * 100}%`}
-						aria-label={edge === 'in'
+					<Tip
+						label={edge === 'in'
 							? m.video_editor_source_in_point()
 							: m.video_editor_source_out_point()}
-						aria-valuemin={edge === 'in' ? 0 : inPoint + 1}
-						aria-valuemax={edge === 'in' ? outPoint - 1 : durationFrames}
-						aria-valuenow={frame}
-						aria-valuetext={formatTimecode(frame)}
-						title={`${edge === 'in' ? m.video_editor_source_in_point() : m.video_editor_source_out_point()} · ${formatTimecode(frame)}`}
-						data-source-mark={edge}
-						onpointerdown={(event) => {
-							event.stopPropagation();
-							pause();
-							if (event.currentTarget instanceof HTMLElement)
-								event.currentTarget.setPointerCapture(event.pointerId);
-						}}
-						onpointermove={(event) => dragMark(event, edge)}
-						onkeydown={(event) => markKeydown(event, edge)}
-					></button>
+						hint={formatTimecode(frame)}
+					>
+						{#snippet trigger(props)}
+							<button
+								{...mergeProps(props, {
+									onpointerdown: (event: PointerEvent) => {
+										event.stopPropagation();
+										pause();
+										if (event.currentTarget instanceof HTMLElement)
+											event.currentTarget.setPointerCapture(event.pointerId);
+									},
+									onpointermove: (event: PointerEvent) => dragMark(event, edge),
+									onkeydown: (event: KeyboardEvent) => markKeydown(event, edge)
+								})}
+								type="button"
+								role="slider"
+								class="absolute top-0 z-30 h-5 w-2.5 cursor-ew-resize touch-none border-y-2 border-[var(--timeline-selection)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)] {edge ===
+								'in'
+									? 'border-s-2'
+									: '-translate-x-full border-e-2'}"
+								style={`left:${(frame / durationFrames) * 100}%`}
+								aria-label={edge === 'in'
+									? m.video_editor_source_in_point()
+									: m.video_editor_source_out_point()}
+								aria-valuemin={edge === 'in' ? 0 : inPoint + 1}
+								aria-valuemax={edge === 'in' ? outPoint - 1 : durationFrames}
+								aria-valuenow={frame}
+								aria-valuetext={formatTimecode(frame)}
+								data-source-mark={edge}
+							></button>
+						{/snippet}
+					</Tip>
 				{/each}
 			{/if}
 		</div>
 
 		<div class="flex flex-wrap items-center justify-center gap-1">
-			<button
-				class="transport-button"
-				type="button"
-				disabled={!marksActive}
-				aria-label={m.video_editor_source_play_in_to_out()}
-				onclick={replayMarkedRange}
+			<Tip
+				label={m.video_editor_source_play_in_to_out()}
+				hint={marksActive ? '' : m.video_editor_source_marks_needed()}
 			>
-				<ProtectedIcon icon="editor-loop" class="size-3.5" />
-			</button>
-			<button
-				class="transport-button"
-				type="button"
-				aria-label={m.video_editor_go_to_start()}
-				title={formatShortcutBinding(keyboardShortcuts.bindings.GO_TO_START)}
-				onclick={() => seek(0)}
+				{#snippet trigger(props)}
+					{#if marksActive}
+						<button
+							{...props}
+							class="transport-button"
+							type="button"
+							aria-label={m.video_editor_source_play_in_to_out()}
+							onclick={replayMarkedRange}
+						>
+							<ProtectedIcon icon="editor-loop" class="size-3.5" />
+						</button>
+					{:else}
+						<!-- A disabled button gets no pointer events, so the wrapper opens the tooltip. -->
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<span {...props} class="inline-flex" tabindex="0">
+							<button
+								class="transport-button"
+								type="button"
+								disabled
+								aria-label={m.video_editor_source_play_in_to_out()}
+							>
+								<ProtectedIcon icon="editor-loop" class="size-3.5" />
+							</button>
+						</span>
+					{/if}
+				{/snippet}
+			</Tip>
+			<Tip
+				label={m.video_editor_go_to_start()}
+				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.GO_TO_START)}
 			>
-				<ProtectedIcon icon="editor-skip-back" class="size-3.5" />
-			</button>
-			<button
-				class="transport-button"
-				type="button"
-				aria-label={m.video_editor_step_back()}
-				title={formatShortcutBinding(keyboardShortcuts.bindings.PREVIOUS_FRAME)}
-				onclick={() => seek(currentFrame - 1)}
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						class="transport-button"
+						type="button"
+						aria-label={m.video_editor_go_to_start()}
+						onclick={() => seek(0)}
+					>
+						<ProtectedIcon icon="editor-skip-back" class="size-3.5" />
+					</button>
+				{/snippet}
+			</Tip>
+			<Tip
+				label={m.video_editor_step_back()}
+				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.PREVIOUS_FRAME)}
 			>
-				<ThemeIcon role="chevron-left" class="size-3.5" />
-			</button>
-			<button
-				class="transport-button primary"
-				type="button"
-				aria-label={playing ? m.video_editor_pause() : m.video_editor_play()}
-				title={formatShortcutBinding(keyboardShortcuts.bindings.PLAY_PAUSE)}
-				onclick={() => void togglePlayback()}
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						class="transport-button"
+						type="button"
+						aria-label={m.video_editor_step_back()}
+						onclick={() => seek(currentFrame - 1)}
+					>
+						<ThemeIcon role="chevron-left" class="size-3.5" />
+					</button>
+				{/snippet}
+			</Tip>
+			<Tip
+				label={playing ? m.video_editor_pause() : m.video_editor_play()}
+				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.PLAY_PAUSE)}
 			>
-				{#if playing}<ProtectedIcon icon="pause" class="size-3.5" />{:else}<ProtectedIcon
-						icon="play"
-						class="size-3.5"
-					/>{/if}
-			</button>
-			<button
-				class="transport-button"
-				type="button"
-				aria-label={m.video_editor_step_forward()}
-				title={formatShortcutBinding(keyboardShortcuts.bindings.NEXT_FRAME)}
-				onclick={() => seek(currentFrame + 1)}
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						class="transport-button primary"
+						type="button"
+						aria-label={playing ? m.video_editor_pause() : m.video_editor_play()}
+						onclick={() => void togglePlayback()}
+					>
+						{#if playing}<ProtectedIcon icon="pause" class="size-3.5" />{:else}<ProtectedIcon
+								icon="play"
+								class="size-3.5"
+							/>{/if}
+					</button>
+				{/snippet}
+			</Tip>
+			<Tip
+				label={m.video_editor_step_forward()}
+				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.NEXT_FRAME)}
 			>
-				<ThemeIcon role="chevron-right" class="size-3.5" />
-			</button>
-			<button
-				class="transport-button"
-				type="button"
-				aria-label={m.video_editor_shortcuts_command_go_to_end()}
-				title={formatShortcutBinding(keyboardShortcuts.bindings.GO_TO_END)}
-				onclick={() => seek(durationFrames - 1)}
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						class="transport-button"
+						type="button"
+						aria-label={m.video_editor_step_forward()}
+						onclick={() => seek(currentFrame + 1)}
+					>
+						<ThemeIcon role="chevron-right" class="size-3.5" />
+					</button>
+				{/snippet}
+			</Tip>
+			<Tip
+				label={m.video_editor_shortcuts_command_go_to_end()}
+				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.GO_TO_END)}
 			>
-				<ProtectedIcon icon="editor-skip-forward" class="size-3.5" />
-			</button>
-			<button
-				class="mark-button"
-				type="button"
-				title={formatShortcutBinding(keyboardShortcuts.bindings.MARK_IN)}
-				onclick={markIn}>{m.video_editor_mark_in()}</button
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						class="transport-button"
+						type="button"
+						aria-label={m.video_editor_shortcuts_command_go_to_end()}
+						onclick={() => seek(durationFrames - 1)}
+					>
+						<ProtectedIcon icon="editor-skip-forward" class="size-3.5" />
+					</button>
+				{/snippet}
+			</Tip>
+			<Tip
+				label={m.video_editor_mark_in()}
+				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.MARK_IN)}
 			>
-			<button
-				class="mark-button"
-				type="button"
-				title={formatShortcutBinding(keyboardShortcuts.bindings.MARK_OUT)}
-				onclick={markOut}>{m.video_editor_mark_out()}</button
+				{#snippet trigger(props)}
+					<button {...props} class="mark-button" type="button" onclick={markIn}
+						>{m.video_editor_mark_in()}</button
+					>
+				{/snippet}
+			</Tip>
+			<Tip
+				label={m.video_editor_mark_out()}
+				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.MARK_OUT)}
 			>
-			<button
-				class="mark-button"
-				type="button"
-				title={formatShortcutBinding(keyboardShortcuts.bindings.CLEAR_IN_OUT)}
-				onclick={clearMarks}>{m.video_editor_source_clear_marks()}</button
+				{#snippet trigger(props)}
+					<button {...props} class="mark-button" type="button" onclick={markOut}
+						>{m.video_editor_mark_out()}</button
+					>
+				{/snippet}
+			</Tip>
+			<Tip
+				label={m.video_editor_source_clear_marks()}
+				shortcut={formatShortcutBinding(keyboardShortcuts.bindings.CLEAR_IN_OUT)}
 			>
+				{#snippet trigger(props)}
+					<button {...props} class="mark-button" type="button" onclick={clearMarks}
+						>{m.video_editor_source_clear_marks()}</button
+					>
+				{/snippet}
+			</Tip>
 		</div>
 
 		{#if rangeAction}
@@ -1061,22 +1179,28 @@
 				{#each [{ kind: 'video', on: videoEnabled, available: hasVideo, letter: 'V' }, { kind: 'audio', on: audioEnabled, available: hasAudio, letter: 'A' }] as const as patch (patch.kind)}
 					{@const target = patch.kind === 'video' ? videoTarget : audioTarget}
 					<div class="patch-chip" class:off={!patch.on || !patch.available}>
-						<button
-							type="button"
-							class="patch-toggle"
-							aria-pressed={patch.on && patch.available}
-							disabled={!patch.available}
-							aria-label={patch.kind === 'video'
+						<Tip
+							label={patch.kind === 'video'
 								? m.video_editor_source_video()
 								: m.video_editor_source_audio()}
-							title={patch.kind === 'video'
-								? m.video_editor_source_video()
-								: m.video_editor_source_audio()}
-							onclick={() => {
-								if (patch.kind === 'video') videoEnabled = !videoEnabled;
-								else audioEnabled = !audioEnabled;
-							}}>{patch.letter}</button
+							hint={patch.available
+								? m.video_editor_source_patch_hint()
+								: patch.kind === 'video'
+									? m.video_editor_source_no_video()
+									: m.video_editor_source_no_audio()}
 						>
+							{#snippet trigger(props)}
+								{#if patch.available}
+									{@render patchToggle(patch, props)}
+								{:else}
+									<!-- A disabled button gets no pointer events, so the wrapper opens the tooltip. -->
+									<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+									<span {...props} class="inline-flex" tabindex="0">
+										{@render patchToggle(patch, {})}
+									</span>
+								{/if}
+							{/snippet}
+						</Tip>
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger disabled={!patch.on || !patch.available}>
 								{#snippet child({ props })}

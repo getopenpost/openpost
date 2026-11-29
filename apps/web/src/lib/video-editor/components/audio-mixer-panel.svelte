@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { m } from '$lib/paraglide/messages';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
@@ -409,13 +410,22 @@
 			{@const locked = isTrackEffectivelyLocked(track.id, timelineStore.tracks)}
 			<div class="channel-strip" data-mixer-track={track.id}>
 				<div class="flex min-w-0 items-center gap-1">
-					<span class="min-w-0 flex-1 truncate text-[10px] font-medium" title={track.name}
-						>{track.name}</span
-					>
-					{#if locked}<ThemeIcon
-							role="lock"
-							class="size-3 shrink-0 text-[var(--video-editor-muted)]"
-						/>{/if}
+					<Tip label={track.name}>
+						{#snippet trigger(props)}
+							<span {...props} class="min-w-0 flex-1 truncate text-xs font-medium"
+								>{track.name}</span
+							>
+						{/snippet}
+					</Tip>
+					{#if locked}
+						<Tip label={m.video_editor_mixer_track_locked()}>
+							{#snippet trigger(props)}
+								<span {...props} class="inline-flex shrink-0">
+									<ThemeIcon role="lock" class="size-3 text-[var(--video-editor-muted)]" />
+								</span>
+							{/snippet}
+						</Tip>
+					{/if}
 				</div>
 				<div class="grid grid-cols-3 gap-1">
 					<button
@@ -489,18 +499,18 @@
 				</div>
 				<div class="flex items-center justify-center gap-1">
 					<span class="db-readout" data-fader-readout={track.id}>{formatMixerDb(db)}</span>
-					<span
-						class="clip-light"
-						data-meter-clip={track.id}
-						data-active="false"
-						title={m.video_editor_mixer_clipping()}
-					></span>
+					<Tip label={m.video_editor_mixer_clipping()}>
+						{#snippet trigger(props)}
+							<span {...props} class="clip-light" data-meter-clip={track.id} data-active="false"
+							></span>
+						{/snippet}
+					</Tip>
 				</div>
 			</div>
 		{/each}
 
 		<div class="channel-strip master-strip" data-mixer-master>
-			<div class="truncate text-[10px] font-semibold">
+			<div class="truncate text-xs font-semibold">
 				{m.video_editor_mixer_master()}
 			</div>
 			<div class="grid grid-cols-2 gap-1">
@@ -563,12 +573,11 @@
 				<span class="db-readout" data-fader-readout="master"
 					>{formatMixerDb(timelineStore.masterVolumeDb)}</span
 				>
-				<span
-					class="clip-light"
-					data-meter-clip="master"
-					data-active="false"
-					title={m.video_editor_mixer_clipping()}
-				></span>
+				<Tip label={m.video_editor_mixer_clipping()}>
+					{#snippet trigger(props)}
+						<span {...props} class="clip-light" data-meter-clip="master" data-active="false"></span>
+					{/snippet}
+				</Tip>
 			</div>
 		</div>
 	</div>

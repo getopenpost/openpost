@@ -4,6 +4,8 @@
 	controls. The Animate tab panel loads on first use.
 -->
 <script lang="ts">
+	import { mergeProps } from 'bits-ui';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { LazyPanel } from '$lib/components/editor-density';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
@@ -23,6 +25,9 @@
 	const shell = getEditorShell();
 	const { layout, tasks } = shell;
 	const scheduleAutosave = shell.scheduleAutosave;
+	const toggleShortcut = $derived(
+		formatShortcutBinding(keyboardShortcuts.bindings.TOGGLE_RIGHT_SIDEBAR)
+	);
 	const itemId = $derived(editorSelection.itemId);
 	const item = $derived(itemId ? timelineStore.itemById.get(itemId) : undefined);
 	const transition = $derived(
@@ -75,19 +80,23 @@
 	{/if}
 	{#if layout.rightSidebarRail}
 		<div class="hidden w-full shrink-0 flex-col items-center gap-2 py-2 lg:flex">
-			<Button
-				size="icon-sm"
-				variant="ghost"
-				class="shrink-0 text-[var(--video-editor-muted)]"
-				aria-label={m.video_editor_expand_tools_panel()}
-				title={`${m.video_editor_expand_tools_panel()} (${formatShortcutBinding(keyboardShortcuts.bindings.TOGGLE_RIGHT_SIDEBAR)})`}
-				aria-expanded={!layout.rightSidebarCollapsed}
-				aria-controls="video-editor-tools-panel"
-				data-layout-toggle="expand-right"
-				onclick={() => layout.expandRightSidebar()}
-			>
-				<ThemeIcon role="chevron-left" />
-			</Button>
+			<Tip label={m.video_editor_expand_tools_panel()} shortcut={toggleShortcut} side="left">
+				{#snippet trigger(props)}
+					<Button
+						{...props}
+						size="icon-sm"
+						variant="ghost"
+						class="shrink-0 text-[var(--video-editor-muted)]"
+						aria-label={m.video_editor_expand_tools_panel()}
+						aria-expanded={!layout.rightSidebarCollapsed}
+						aria-controls="video-editor-tools-panel"
+						data-layout-toggle="expand-right"
+						onclick={() => layout.expandRightSidebar()}
+					>
+						<ThemeIcon role="chevron-left" />
+					</Button>
+				{/snippet}
+			</Tip>
 		</div>
 	{/if}
 	<InspectorPanel
@@ -108,15 +117,19 @@
 			{#if transition}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								size="icon-xs"
-								variant="ghost"
-								aria-label={m.image_editor_more_actions()}
-							>
-								<ThemeIcon role="more-horizontal" />
-							</Button>
+						{#snippet child({ props: menuProps })}
+							<Tip label={m.image_editor_more_actions()}>
+								{#snippet trigger(tipProps)}
+									<Button
+										{...mergeProps(menuProps, tipProps)}
+										size="icon-xs"
+										variant="ghost"
+										aria-label={m.image_editor_more_actions()}
+									>
+										<ThemeIcon role="more-horizontal" />
+									</Button>
+								{/snippet}
+							</Tip>
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content class="video-editor-theme w-56" align="end">
@@ -127,18 +140,22 @@
 				</DropdownMenu.Root>
 			{/if}
 			<div class="hidden shrink-0 items-center gap-1 lg:flex">
-				<Button
-					size="icon-xs"
-					variant="ghost"
-					aria-label={m.video_editor_collapse_tools_panel()}
-					title={`${m.video_editor_collapse_tools_panel()} (${formatShortcutBinding(keyboardShortcuts.bindings.TOGGLE_RIGHT_SIDEBAR)})`}
-					aria-expanded={!layout.rightSidebarCollapsed}
-					aria-controls="video-editor-tools-panel"
-					data-layout-toggle="collapse-right"
-					onclick={() => layout.toggleRightSidebar()}
-				>
-					<ThemeIcon role="chevron-right" />
-				</Button>
+				<Tip label={m.video_editor_collapse_tools_panel()} shortcut={toggleShortcut} side="left">
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							size="icon-xs"
+							variant="ghost"
+							aria-label={m.video_editor_collapse_tools_panel()}
+							aria-expanded={!layout.rightSidebarCollapsed}
+							aria-controls="video-editor-tools-panel"
+							data-layout-toggle="collapse-right"
+							onclick={() => layout.toggleRightSidebar()}
+						>
+							<ThemeIcon role="chevron-right" />
+						</Button>
+					{/snippet}
+				</Tip>
 			</div>
 		{/snippet}
 		{#snippet status()}

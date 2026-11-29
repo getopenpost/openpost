@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Input } from '$lib/components/ui/input';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import {
 		Disclosure,
 		EditorSwitch,
@@ -371,15 +372,19 @@
 						class="h-7 min-h-0 border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] ps-7 text-xs md:text-xs"
 					/>
 				</label>
-				<Button
-					size="xs"
-					variant={compatibleOnly ? 'secondary' : 'ghost'}
-					aria-pressed={compatibleOnly}
-					title={m.video_editor_motion_compatible_only_hint()}
-					onclick={() => (compatibleOnly = !compatibleOnly)}
-				>
-					{m.video_editor_motion_compatible_only()}
-				</Button>
+				<Tip label={m.video_editor_motion_compatible_only_hint()}>
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							size="xs"
+							variant={compatibleOnly ? 'secondary' : 'ghost'}
+							aria-pressed={compatibleOnly}
+							onclick={() => (compatibleOnly = !compatibleOnly)}
+						>
+							{m.video_editor_motion_compatible_only()}
+						</Button>
+					{/snippet}
+				</Tip>
 			</div>
 			<SegmentedRow
 				label={m.video_editor_motion_when_applied()}

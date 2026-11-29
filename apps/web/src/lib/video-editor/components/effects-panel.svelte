@@ -4,6 +4,8 @@
 -->
 <script lang="ts">
 	import { isAbortError } from '$lib/errors';
+	import { mergeProps } from 'bits-ui';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { onDestroy, onMount } from 'svelte';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -184,7 +186,8 @@
 					label: entry.label,
 					group: group.label,
 					gpuEffectId: entry.effectId,
-					previewEffects: entry.effectId ? undefined : entry.effects
+					previewEffects: entry.effectId ? undefined : entry.effects,
+					hint: effectHint(entry.id)
 				}))
 		),
 		...userPresets
@@ -203,6 +206,45 @@
 			pendingKind = effectOptions[0]?.value ?? '';
 		}
 	});
+
+	function effectHint(id: string): string | undefined {
+		switch (id) {
+			case 'preset:crt':
+				return m.video_editor_effect_hint_crt();
+			case 'preset:retro-tv':
+				return m.video_editor_effect_hint_retro_tv();
+			case 'preset:vintage':
+				return m.video_editor_effect_hint_vintage();
+			case 'preset:noir':
+				return m.video_editor_effect_hint_noir();
+			case 'preset:cold':
+				return m.video_editor_effect_hint_cold();
+			case 'preset:warm':
+				return m.video_editor_effect_hint_warm();
+			case 'preset:dramatic':
+				return m.video_editor_effect_hint_dramatic();
+			case 'preset:faded':
+				return m.video_editor_effect_hint_faded();
+			case 'gpu-lut':
+				return m.video_editor_effect_hint_lut();
+			case 'gpu-vignette':
+				return m.video_editor_effect_hint_vignette();
+			case 'gpu-grain':
+				return m.video_editor_effect_hint_grain();
+			case 'gpu-chroma-key':
+				return m.video_editor_effect_hint_chroma_key();
+			case 'gpu-curves':
+				return m.video_editor_effect_hint_curves();
+			case 'gpu-levels':
+				return m.video_editor_effect_hint_levels();
+			case 'gpu-posterize':
+				return m.video_editor_effect_hint_posterize();
+			case 'gpu-dither':
+				return m.video_editor_effect_hint_dither();
+			default:
+				return undefined;
+		}
+	}
 
 	function presetIsVisible(templates: readonly EffectTemplate[]): boolean {
 		return templates.every((template) => gpuEffectVisible(template.effectId));
@@ -665,33 +707,43 @@
 				removeOptionLabel={(name) => m.video_editor_effects_preset_delete_named({ name })}
 			/>
 			{#if effects.length > 0}
-				<button
-					type="button"
-					class="flex size-7 shrink-0 items-center justify-center rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-					aria-label={m.video_editor_effects_preset_save_current()}
-					title={m.video_editor_effects_preset_save_current()}
-					aria-expanded={showPresetSave}
-					onclick={() => (showPresetSave = !showPresetSave)}
-				>
-					<ThemeIcon role="save" class="size-3.5" />
-				</button>
-				<button
-					type="button"
-					class="flex size-7 shrink-0 items-center justify-center rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-					disabled={selectedEffectItemIds.length === 0}
-					aria-label={allEffectsEnabled
+				<Tip label={m.video_editor_effects_preset_save_current()}>
+					{#snippet trigger(props)}
+						<button
+							{...props}
+							type="button"
+							class="flex size-7 shrink-0 items-center justify-center rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+							aria-label={m.video_editor_effects_preset_save_current()}
+							aria-expanded={showPresetSave}
+							onclick={() => (showPresetSave = !showPresetSave)}
+						>
+							<ThemeIcon role="save" class="size-3.5" />
+						</button>
+					{/snippet}
+				</Tip>
+				<Tip
+					label={allEffectsEnabled
 						? m.video_editor_effects_disable_all()
 						: m.video_editor_effects_enable_all()}
-					title={allEffectsEnabled
-						? m.video_editor_effects_disable_all()
-						: m.video_editor_effects_enable_all()}
-					onclick={toggleAllEffects}
 				>
-					{#if allEffectsEnabled}<ThemeIcon role="eye-off" class="size-3.5" />{:else}<ThemeIcon
-							role="eye"
-							class="size-3.5"
-						/>{/if}
-				</button>
+					{#snippet trigger(props)}
+						<button
+							{...props}
+							type="button"
+							class="flex size-7 shrink-0 items-center justify-center rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+							disabled={selectedEffectItemIds.length === 0}
+							aria-label={allEffectsEnabled
+								? m.video_editor_effects_disable_all()
+								: m.video_editor_effects_enable_all()}
+							onclick={toggleAllEffects}
+						>
+							{#if allEffectsEnabled}<ThemeIcon role="eye-off" class="size-3.5" />{:else}<ThemeIcon
+									role="eye"
+									class="size-3.5"
+								/>{/if}
+						</button>
+					{/snippet}
+				</Tip>
 			{/if}
 		</div>
 	{/if}
@@ -716,18 +768,22 @@
 			>
 				<ThemeIcon role="save" class="size-3" />{m.video_editor_effects_preset_save()}
 			</button>
-			<button
-				type="button"
-				class="rounded p-1.5 hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-				aria-label={m.common_cancel()}
-				title={m.common_cancel()}
-				onclick={() => (showPresetSave = false)}
-			>
-				<ThemeIcon role="close" class="size-3" />
-			</button>
+			<Tip label={m.common_cancel()}>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="rounded p-1.5 hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+						aria-label={m.common_cancel()}
+						onclick={() => (showPresetSave = false)}
+					>
+						<ThemeIcon role="close" class="size-3" />
+					</button>
+				{/snippet}
+			</Tip>
 		</div>
 	{/if}
-	{#if presetStatus}<p class="px-1 text-[10px] text-[var(--video-editor-muted)]" role="status">
+	{#if presetStatus}<p class="px-1 text-xs text-[var(--video-editor-muted)]" role="status">
 			{presetStatus}
 		</p>{/if}
 	{#if !itemId || listedEffects.length === 0}
@@ -789,35 +845,44 @@
 										</span>
 									{:else}
 										<div class="flex shrink-0 items-center">
-											<button
-												type="button"
-												class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-												aria-label={effect.enabled
+											<Tip
+												label={effect.enabled
 													? m.video_editor_effects_disable()
 													: m.video_editor_effects_enable()}
-												title={effect.enabled
-													? m.video_editor_effects_disable()
-													: m.video_editor_effects_enable()}
-												onclick={() => toggleStackEffect(effect)}
 											>
-												{#if effect.enabled}
-													<ThemeIcon role="eye" class="size-3.5" />
-												{:else}
-													<ThemeIcon role="eye-off" class="size-3.5" />
-												{/if}
-											</button>
+												{#snippet trigger(props)}
+													<button
+														{...props}
+														type="button"
+														class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+														aria-label={effect.enabled
+															? m.video_editor_effects_disable()
+															: m.video_editor_effects_enable()}
+														onclick={() => toggleStackEffect(effect)}
+													>
+														{#if effect.enabled}
+															<ThemeIcon role="eye" class="size-3.5" />
+														{:else}
+															<ThemeIcon role="eye-off" class="size-3.5" />
+														{/if}
+													</button>
+												{/snippet}
+											</Tip>
 											<DropdownMenu.Root>
 												<DropdownMenu.Trigger>
 													{#snippet child({ props })}
-														<button
-															{...props}
-															type="button"
-															class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-															aria-label={effectLabel(effect)}
-															title={effectLabel(effect)}
-														>
-															<ThemeIcon role="more-horizontal" class="size-3.5" />
-														</button>
+														<Tip label={m.common_more_actions()}>
+															{#snippet trigger(tipProps)}
+																<button
+																	{...mergeProps(props, tipProps)}
+																	type="button"
+																	class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+																	aria-label={effectLabel(effect)}
+																>
+																	<ThemeIcon role="more-horizontal" class="size-3.5" />
+																</button>
+															{/snippet}
+														</Tip>
 													{/snippet}
 												</DropdownMenu.Trigger>
 												<DropdownMenu.Content class="video-editor-theme w-52" align="end">
@@ -920,29 +985,37 @@
 								{/if}
 								{#if effect.effectId === 'gpu-lut'}
 									<div class="mt-1 flex items-center gap-1">
-										<button
-											type="button"
-											class="h-[25px] min-w-0 flex-1 truncate rounded border border-[var(--video-editor-border)] px-2 text-start text-[11px] hover:bg-[var(--video-editor-control-hover)]"
-											title={m.video_editor_effects_lut_size_note()}
-											onclick={() => importLut(effect)}
-											>{typeof effect.params.lutName === 'string' &&
-											effect.params.lutName.length > 0
-												? effect.params.lutName
-												: m.video_editor_effects_choose_lut()}</button
-										>
+										<Tip label={m.video_editor_effects_lut_size_note()}>
+											{#snippet trigger(props)}
+												<button
+													{...props}
+													type="button"
+													class="h-[25px] min-w-0 flex-1 truncate rounded border border-[var(--video-editor-border)] px-2 text-start text-[11px] hover:bg-[var(--video-editor-control-hover)]"
+													onclick={() => importLut(effect)}
+													>{typeof effect.params.lutName === 'string' &&
+													effect.params.lutName.length > 0
+														? effect.params.lutName
+														: m.video_editor_effects_choose_lut()}</button
+												>
+											{/snippet}
+										</Tip>
 										{#if typeof effect.params.lutName === 'string' && effect.params.lutName.length > 0}
-											<button
-												type="button"
-												class="flex size-[22px] shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)]"
-												aria-label={m.video_editor_effects_lut_reset()}
-												title={m.video_editor_effects_lut_reset()}
-												onclick={() => resetLut(effect)}
-												><ThemeIcon role="undo" class="size-3" /></button
-											>
+											<Tip label={m.video_editor_effects_lut_reset()}>
+												{#snippet trigger(props)}
+													<button
+														{...props}
+														type="button"
+														class="flex size-[22px] shrink-0 items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)]"
+														aria-label={m.video_editor_effects_lut_reset()}
+														onclick={() => resetLut(effect)}
+														><ThemeIcon role="undo" class="size-3" /></button
+													>
+												{/snippet}
+											</Tip>
 										{/if}
 									</div>
 									{#if lutStatusEffectId === effect.id && lutStatus}
-										<p class="mt-0.5 text-[10px] text-[var(--video-editor-muted)]" role="status">
+										<p class="mt-0.5 text-xs text-[var(--video-editor-muted)]" role="status">
 											{lutStatus}
 										</p>
 									{/if}

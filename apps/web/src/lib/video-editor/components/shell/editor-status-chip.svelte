@@ -238,17 +238,21 @@
 								>{mediaTaskMeta(task)}</span
 							>
 							{#if task.cancellable}
-								<Button
-									variant="ghost"
-									size="icon-xs"
-									class="shrink-0"
-									disabled={task.status === 'cancelling'}
-									aria-label={`${m.common_cancel()}: ${task.label}`}
-									title={m.common_cancel()}
-									onclick={() => mediaTasks.cancel(task.id)}
-								>
-									<ThemeIcon role="close" class="size-3.5" />
-								</Button>
+								<Tip label={m.common_cancel()}>
+									{#snippet trigger(props)}
+										<Button
+											{...props}
+											variant="ghost"
+											size="icon-xs"
+											class="shrink-0"
+											disabled={task.status === 'cancelling'}
+											aria-label={`${m.common_cancel()}: ${task.label}`}
+											onclick={() => mediaTasks.cancel(task.id)}
+										>
+											<ThemeIcon role="close" class="size-3.5" />
+										</Button>
+									{/snippet}
+								</Tip>
 							{/if}
 						</div>
 						<ProgressMeter
@@ -272,16 +276,20 @@
 							<span class="block text-[var(--video-editor-text)]">{failure.label}</span>
 							<span class="block text-[var(--video-editor-muted)]">{failure.message}</span>
 						</span>
-						<Button
-							variant="ghost"
-							size="icon-xs"
-							class="shrink-0"
-							aria-label={`${m.common_dismiss()}: ${failure.label}`}
-							title={m.common_dismiss()}
-							onclick={() => shell.dismissFailure(failure.id)}
-						>
-							<ThemeIcon role="close" class="size-3.5" />
-						</Button>
+						<Tip label={m.common_dismiss()}>
+							{#snippet trigger(props)}
+								<Button
+									{...props}
+									variant="ghost"
+									size="icon-xs"
+									class="shrink-0"
+									aria-label={`${m.common_dismiss()}: ${failure.label}`}
+									onclick={() => shell.dismissFailure(failure.id)}
+								>
+									<ThemeIcon role="close" class="size-3.5" />
+								</Button>
+							{/snippet}
+						</Tip>
 					</li>
 				{/each}
 			</ul>

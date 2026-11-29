@@ -70,6 +70,8 @@
 
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { mergeProps } from 'bits-ui';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { m } from '$lib/paraglide/messages';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import {
@@ -828,214 +830,258 @@
 			hidden={!canInteract && !isAnyEditing}
 		>
 			<!-- Fade-in handle -->
-			<button
-				bind:this={fadeInHandle}
-				type="button"
-				role="slider"
-				class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeInPercent <=
-				0
-					? 'translate-x-0'
-					: '-translate-x-1/2'} {densityPointerClass} opacity-100"
-				style="left:{fadeInPercent}%; top:{handleTop}"
-				disabled={!canInteract}
-				aria-disabled={!canInteract}
-				tabindex={canInteract ? 0 : -1}
-				aria-label={isAudio
+			<Tip
+				label={isAudio
 					? m.video_editor_adjust_audio_fade_in()
 					: m.video_editor_adjust_video_fade_in()}
-				aria-valuemin={0}
-				aria-valuemax={duration > 0 && fps > 0 ? duration / fps : 10}
-				aria-valuenow={fadeIn}
-				aria-valuetext={isAudio
-					? m.video_editor_fade_in_readout({ seconds: fadeIn.toFixed(2) })
-					: m.video_editor_fade_in_readout({ seconds: fadeIn.toFixed(2) })}
-				title={keyboardHelp}
-				data-fade-handle="in"
-				data-fade-kind={isAudio ? 'audio' : 'video'}
-				onclickcapture={stopControlClick}
-				onpointerdown={(e) => startFadePointerDown(e, 'in')}
-				onkeydown={(e) => adjustFadeWithKeyboard(e, 'in')}
-				ondblclick={(e) => {
-					e.preventDefault();
-					e.stopPropagation();
-					resetFade('in');
-				}}
-				onmouseenter={() => (hoveredFade = 'in')}
-				onmouseleave={() => {
-					if (editing !== 'in' && curveEditing !== 'in')
-						hoveredFade = hoveredFade === 'in' ? null : hoveredFade;
-				}}
-				onfocus={() => (hoveredFade = 'in')}
-				onblur={() => {
-					if (editing !== 'in' && curveEditing !== 'in')
-						hoveredFade = hoveredFade === 'in' ? null : hoveredFade;
-				}}
+				hint={keyboardHelp}
 			>
-				<span
-					class="pointer-events-none h-2.5 w-2.5 rounded-[2px] border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-handle)] shadow-[0_0_0_1px_var(--video-editor-shadow)] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-s-[3px] after:border-e-[3px] after:border-t-[4px] after:border-s-transparent after:border-e-transparent after:border-t-[var(--video-editor-handle)]"
-					aria-hidden="true"
-				></span>
-			</button>
+				{#snippet trigger(props)}
+					<button
+						{...mergeProps(props, {
+							onpointerdown: (e: PointerEvent & { currentTarget: HTMLButtonElement }) =>
+								startFadePointerDown(e, 'in'),
+							onkeydown: (e: KeyboardEvent) => adjustFadeWithKeyboard(e, 'in'),
+							onfocus: () => (hoveredFade = 'in'),
+							onblur: () => {
+								if (editing !== 'in' && curveEditing !== 'in')
+									hoveredFade = hoveredFade === 'in' ? null : hoveredFade;
+							}
+						})}
+						bind:this={fadeInHandle}
+						type="button"
+						role="slider"
+						class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeInPercent <=
+						0
+							? 'translate-x-0'
+							: '-translate-x-1/2'} {densityPointerClass} opacity-100"
+						style="left:{fadeInPercent}%; top:{handleTop}"
+						disabled={!canInteract}
+						aria-disabled={!canInteract}
+						tabindex={canInteract ? 0 : -1}
+						aria-label={isAudio
+							? m.video_editor_adjust_audio_fade_in()
+							: m.video_editor_adjust_video_fade_in()}
+						aria-valuemin={0}
+						aria-valuemax={duration > 0 && fps > 0 ? duration / fps : 10}
+						aria-valuenow={fadeIn}
+						aria-valuetext={isAudio
+							? m.video_editor_fade_in_readout({ seconds: fadeIn.toFixed(2) })
+							: m.video_editor_fade_in_readout({ seconds: fadeIn.toFixed(2) })}
+						data-fade-handle="in"
+						data-fade-kind={isAudio ? 'audio' : 'video'}
+						onclickcapture={stopControlClick}
+						ondblclick={(e) => {
+							e.preventDefault();
+							e.stopPropagation();
+							resetFade('in');
+						}}
+						onmouseenter={() => (hoveredFade = 'in')}
+						onmouseleave={() => {
+							if (editing !== 'in' && curveEditing !== 'in')
+								hoveredFade = hoveredFade === 'in' ? null : hoveredFade;
+						}}
+					>
+						<span
+							class="pointer-events-none h-2.5 w-2.5 rounded-[2px] border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-handle)] shadow-[0_0_0_1px_var(--video-editor-shadow)] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-s-[3px] after:border-e-[3px] after:border-t-[4px] after:border-s-transparent after:border-e-transparent after:border-t-[var(--video-editor-handle)]"
+							aria-hidden="true"
+						></span>
+					</button>
+				{/snippet}
+			</Tip>
 			<!-- Fade-out handle -->
-			<button
-				bind:this={fadeOutHandle}
-				type="button"
-				role="slider"
-				class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeOutLeft >=
-				100
-					? '-translate-x-full'
-					: '-translate-x-1/2'} {densityPointerClass} opacity-100"
-				disabled={!canInteract}
-				aria-disabled={!canInteract}
-				tabindex={canInteract ? 0 : -1}
-				style="left:{fadeOutLeft}%; top:{handleTop}"
-				aria-label={isAudio
+			<Tip
+				label={isAudio
 					? m.video_editor_adjust_audio_fade_out()
 					: m.video_editor_adjust_video_fade_out()}
-				aria-valuemin={0}
-				aria-valuemax={duration > 0 && fps > 0 ? duration / fps : 10}
-				aria-valuenow={fadeOut}
-				aria-valuetext={isAudio
-					? m.video_editor_fade_out_readout({ seconds: fadeOut.toFixed(2) })
-					: m.video_editor_fade_out_readout({ seconds: fadeOut.toFixed(2) })}
-				title={keyboardHelp}
-				data-fade-handle="out"
-				data-fade-kind={isAudio ? 'audio' : 'video'}
-				onclickcapture={stopControlClick}
-				onpointerdown={(e) => startFadePointerDown(e, 'out')}
-				onkeydown={(e) => adjustFadeWithKeyboard(e, 'out')}
-				ondblclick={(e) => {
-					e.preventDefault();
-					e.stopPropagation();
-					resetFade('out');
-				}}
-				onmouseenter={() => (hoveredFade = 'out')}
-				onmouseleave={() => {
-					if (editing !== 'out' && curveEditing !== 'out')
-						hoveredFade = hoveredFade === 'out' ? null : hoveredFade;
-				}}
-				onfocus={() => (hoveredFade = 'out')}
-				onblur={() => {
-					if (editing !== 'out' && curveEditing !== 'out')
-						hoveredFade = hoveredFade === 'out' ? null : hoveredFade;
-				}}
+				hint={keyboardHelp}
 			>
-				<span
-					class="pointer-events-none h-2.5 w-2.5 rounded-[2px] border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-handle)] shadow-[0_0_0_1px_var(--video-editor-shadow)] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-s-[3px] after:border-e-[3px] after:border-t-[4px] after:border-s-transparent after:border-e-transparent after:border-t-[var(--video-editor-handle)]"
-					aria-hidden="true"
-				></span>
-			</button>
+				{#snippet trigger(props)}
+					<button
+						{...mergeProps(props, {
+							onpointerdown: (e: PointerEvent & { currentTarget: HTMLButtonElement }) =>
+								startFadePointerDown(e, 'out'),
+							onkeydown: (e: KeyboardEvent) => adjustFadeWithKeyboard(e, 'out'),
+							onfocus: () => (hoveredFade = 'out'),
+							onblur: () => {
+								if (editing !== 'out' && curveEditing !== 'out')
+									hoveredFade = hoveredFade === 'out' ? null : hoveredFade;
+							}
+						})}
+						bind:this={fadeOutHandle}
+						type="button"
+						role="slider"
+						class="absolute flex h-4 w-4 -translate-y-1/2 cursor-ew-resize touch-none items-center justify-center rounded-[2px] transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none [@media(pointer:coarse)]:h-7 [@media(pointer:coarse)]:w-7 {fadeOutLeft >=
+						100
+							? '-translate-x-full'
+							: '-translate-x-1/2'} {densityPointerClass} opacity-100"
+						disabled={!canInteract}
+						aria-disabled={!canInteract}
+						tabindex={canInteract ? 0 : -1}
+						style="left:{fadeOutLeft}%; top:{handleTop}"
+						aria-label={isAudio
+							? m.video_editor_adjust_audio_fade_out()
+							: m.video_editor_adjust_video_fade_out()}
+						aria-valuemin={0}
+						aria-valuemax={duration > 0 && fps > 0 ? duration / fps : 10}
+						aria-valuenow={fadeOut}
+						aria-valuetext={isAudio
+							? m.video_editor_fade_out_readout({ seconds: fadeOut.toFixed(2) })
+							: m.video_editor_fade_out_readout({ seconds: fadeOut.toFixed(2) })}
+						data-fade-handle="out"
+						data-fade-kind={isAudio ? 'audio' : 'video'}
+						onclickcapture={stopControlClick}
+						ondblclick={(e) => {
+							e.preventDefault();
+							e.stopPropagation();
+							resetFade('out');
+						}}
+						onmouseenter={() => (hoveredFade = 'out')}
+						onmouseleave={() => {
+							if (editing !== 'out' && curveEditing !== 'out')
+								hoveredFade = hoveredFade === 'out' ? null : hoveredFade;
+						}}
+					>
+						<span
+							class="pointer-events-none h-2.5 w-2.5 rounded-[2px] border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-handle)] shadow-[0_0_0_1px_var(--video-editor-shadow)] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-s-[3px] after:border-e-[3px] after:border-t-[4px] after:border-s-transparent after:border-e-transparent after:border-t-[var(--video-editor-handle)]"
+							aria-hidden="true"
+						></span>
+					</button>
+				{/snippet}
+			</Tip>
 
 			<!-- Audio curve dots -->
 			{#if isAudio && audioFadeInCurvePoint}
-				<button
-					bind:this={curveInHandle}
-					type="button"
-					role="slider"
-					class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none {densityPointerClass} {curveEditing ===
-						'in' || hoveredCurve === 'in'
-						? 'opacity-100'
-						: 'opacity-0 group-hover/timeline-item:opacity-100'}"
-					style="left:{(audioFadeInCurvePoint.x / FADE_VIEWBOX_WIDTH) *
-						100}%; top:{audioFadeInCurvePoint.y}%"
-					aria-label={m.video_editor_adjust_audio_fade_in_curve()}
-					aria-describedby={curveKeyboardHelpId}
-					disabled={!canInteract}
-					aria-disabled={!canInteract}
-					tabindex={canInteract ? 0 : -1}
-					aria-valuemin={-1}
-					aria-valuemax={1}
-					aria-valuenow={audioFadeInCurve}
-					aria-valuetext={m.video_editor_audio_fade_curve_value({
+				<Tip
+					label={m.video_editor_adjust_audio_fade_in_curve()}
+					hint={m.video_editor_audio_fade_curve_value({
 						curve: audioFadeInCurve.toFixed(2),
 						bias: audioFadeInCurveX.toFixed(2)
 					})}
-					title={m.video_editor_audio_fade_curve_value({
-						curve: audioFadeInCurve.toFixed(2),
-						bias: audioFadeInCurveX.toFixed(2)
-					})}
-					data-fade-curve-dot="in"
-					data-fade-kind="audio"
-					onclickcapture={stopControlClick}
-					onpointerdown={(e) => startCurvePointerDown(e, 'in')}
-					onkeydown={(e) => adjustCurveWithKeyboard(e, 'in')}
-					ondblclick={(e) => {
-						e.preventDefault();
-						e.stopPropagation();
-						resetCurve('in');
-					}}
-					onmouseenter={() => (hoveredCurve = 'in')}
-					onmouseleave={() => {
-						if (curveEditing !== 'in') hoveredCurve = hoveredCurve === 'in' ? null : hoveredCurve;
-					}}
-					onfocus={() => (hoveredCurve = 'in')}
-					onblur={() => {
-						if (curveEditing !== 'in') hoveredCurve = hoveredCurve === 'in' ? null : hoveredCurve;
-					}}
 				>
-					<span
-						class="pointer-events-none h-2.5 w-2.5 rounded-full border border-[var(--video-editor-keyframe-outline)] shadow-[0_0_0_1px_var(--video-editor-shadow)] {curveEditing ===
-							'in' || hoveredCurve === 'in'
-							? 'bg-[var(--video-editor-accent-strong)]'
-							: 'bg-[var(--video-editor-accent)]'}"
-						aria-hidden="true"
-					></span>
-				</button>
+					{#snippet trigger(props)}
+						<button
+							{...mergeProps(props, {
+								onpointerdown: (e: PointerEvent & { currentTarget: HTMLButtonElement }) =>
+									startCurvePointerDown(e, 'in'),
+								onkeydown: (e: KeyboardEvent) => adjustCurveWithKeyboard(e, 'in'),
+								onfocus: () => (hoveredCurve = 'in'),
+								onblur: () => {
+									if (curveEditing !== 'in')
+										hoveredCurve = hoveredCurve === 'in' ? null : hoveredCurve;
+								}
+							})}
+							bind:this={curveInHandle}
+							type="button"
+							role="slider"
+							class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none {densityPointerClass} {curveEditing ===
+								'in' || hoveredCurve === 'in'
+								? 'opacity-100'
+								: 'opacity-0 group-hover/timeline-item:opacity-100'}"
+							style="left:{(audioFadeInCurvePoint.x / FADE_VIEWBOX_WIDTH) *
+								100}%; top:{audioFadeInCurvePoint.y}%"
+							aria-label={m.video_editor_adjust_audio_fade_in_curve()}
+							aria-describedby={curveKeyboardHelpId}
+							disabled={!canInteract}
+							aria-disabled={!canInteract}
+							tabindex={canInteract ? 0 : -1}
+							aria-valuemin={-1}
+							aria-valuemax={1}
+							aria-valuenow={audioFadeInCurve}
+							aria-valuetext={m.video_editor_audio_fade_curve_value({
+								curve: audioFadeInCurve.toFixed(2),
+								bias: audioFadeInCurveX.toFixed(2)
+							})}
+							data-fade-curve-dot="in"
+							data-fade-kind="audio"
+							onclickcapture={stopControlClick}
+							ondblclick={(e) => {
+								e.preventDefault();
+								e.stopPropagation();
+								resetCurve('in');
+							}}
+							onmouseenter={() => (hoveredCurve = 'in')}
+							onmouseleave={() => {
+								if (curveEditing !== 'in')
+									hoveredCurve = hoveredCurve === 'in' ? null : hoveredCurve;
+							}}
+						>
+							<span
+								class="pointer-events-none h-2.5 w-2.5 rounded-full border border-[var(--video-editor-keyframe-outline)] shadow-[0_0_0_1px_var(--video-editor-shadow)] {curveEditing ===
+									'in' || hoveredCurve === 'in'
+									? 'bg-[var(--video-editor-accent-strong)]'
+									: 'bg-[var(--video-editor-accent)]'}"
+								aria-hidden="true"
+							></span>
+						</button>
+					{/snippet}
+				</Tip>
 			{/if}
 			{#if isAudio && audioFadeOutCurvePoint}
-				<button
-					bind:this={curveOutHandle}
-					type="button"
-					role="slider"
-					class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none {densityPointerClass} {curveEditing ===
-						'out' || hoveredCurve === 'out'
-						? 'opacity-100'
-						: 'opacity-0 group-hover/timeline-item:opacity-100'}"
-					style="left:{(audioFadeOutCurvePoint.x / FADE_VIEWBOX_WIDTH) *
-						100}%; top:{audioFadeOutCurvePoint.y}%"
-					aria-label={m.video_editor_adjust_audio_fade_out_curve()}
-					aria-describedby={curveKeyboardHelpId}
-					disabled={!canInteract}
-					aria-disabled={!canInteract}
-					tabindex={canInteract ? 0 : -1}
-					aria-valuemin={-1}
-					aria-valuemax={1}
-					aria-valuenow={audioFadeOutCurve}
-					aria-valuetext={m.video_editor_audio_fade_curve_value({
+				<Tip
+					label={m.video_editor_adjust_audio_fade_out_curve()}
+					hint={m.video_editor_audio_fade_curve_value({
 						curve: audioFadeOutCurve.toFixed(2),
 						bias: audioFadeOutCurveX.toFixed(2)
 					})}
-					title={m.video_editor_audio_fade_curve_value({
-						curve: audioFadeOutCurve.toFixed(2),
-						bias: audioFadeOutCurveX.toFixed(2)
-					})}
-					data-fade-curve-dot="out"
-					data-fade-kind="audio"
-					onclickcapture={stopControlClick}
-					onpointerdown={(e) => startCurvePointerDown(e, 'out')}
-					onkeydown={(e) => adjustCurveWithKeyboard(e, 'out')}
-					ondblclick={(e) => {
-						e.preventDefault();
-						e.stopPropagation();
-						resetCurve('out');
-					}}
-					onmouseenter={() => (hoveredCurve = 'out')}
-					onmouseleave={() => {
-						if (curveEditing !== 'out') hoveredCurve = hoveredCurve === 'out' ? null : hoveredCurve;
-					}}
-					onfocus={() => (hoveredCurve = 'out')}
-					onblur={() => {
-						if (curveEditing !== 'out') hoveredCurve = hoveredCurve === 'out' ? null : hoveredCurve;
-					}}
 				>
-					<span
-						class="pointer-events-none h-2.5 w-2.5 rounded-full border border-[var(--video-editor-keyframe-outline)] shadow-[0_0_0_1px_var(--video-editor-shadow)] {curveEditing ===
-							'out' || hoveredCurve === 'out'
-							? 'bg-[var(--video-editor-accent-strong)]'
-							: 'bg-[var(--video-editor-accent)]'}"
-						aria-hidden="true"
-					></span>
-				</button>
+					{#snippet trigger(props)}
+						<button
+							{...mergeProps(props, {
+								onpointerdown: (e: PointerEvent & { currentTarget: HTMLButtonElement }) =>
+									startCurvePointerDown(e, 'out'),
+								onkeydown: (e: KeyboardEvent) => adjustCurveWithKeyboard(e, 'out'),
+								onfocus: () => (hoveredCurve = 'out'),
+								onblur: () => {
+									if (curveEditing !== 'out')
+										hoveredCurve = hoveredCurve === 'out' ? null : hoveredCurve;
+								}
+							})}
+							bind:this={curveOutHandle}
+							type="button"
+							role="slider"
+							class="absolute flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 cursor-move touch-none items-center justify-center rounded-full transition-opacity focus-visible:ring-2 focus-visible:ring-[var(--video-editor-focus)] focus-visible:outline-none {densityPointerClass} {curveEditing ===
+								'out' || hoveredCurve === 'out'
+								? 'opacity-100'
+								: 'opacity-0 group-hover/timeline-item:opacity-100'}"
+							style="left:{(audioFadeOutCurvePoint.x / FADE_VIEWBOX_WIDTH) *
+								100}%; top:{audioFadeOutCurvePoint.y}%"
+							aria-label={m.video_editor_adjust_audio_fade_out_curve()}
+							aria-describedby={curveKeyboardHelpId}
+							disabled={!canInteract}
+							aria-disabled={!canInteract}
+							tabindex={canInteract ? 0 : -1}
+							aria-valuemin={-1}
+							aria-valuemax={1}
+							aria-valuenow={audioFadeOutCurve}
+							aria-valuetext={m.video_editor_audio_fade_curve_value({
+								curve: audioFadeOutCurve.toFixed(2),
+								bias: audioFadeOutCurveX.toFixed(2)
+							})}
+							data-fade-curve-dot="out"
+							data-fade-kind="audio"
+							onclickcapture={stopControlClick}
+							ondblclick={(e) => {
+								e.preventDefault();
+								e.stopPropagation();
+								resetCurve('out');
+							}}
+							onmouseenter={() => (hoveredCurve = 'out')}
+							onmouseleave={() => {
+								if (curveEditing !== 'out')
+									hoveredCurve = hoveredCurve === 'out' ? null : hoveredCurve;
+							}}
+						>
+							<span
+								class="pointer-events-none h-2.5 w-2.5 rounded-full border border-[var(--video-editor-keyframe-outline)] shadow-[0_0_0_1px_var(--video-editor-shadow)] {curveEditing ===
+									'out' || hoveredCurve === 'out'
+									? 'bg-[var(--video-editor-accent-strong)]'
+									: 'bg-[var(--video-editor-accent)]'}"
+								aria-hidden="true"
+							></span>
+						</button>
+					{/snippet}
+				</Tip>
 			{/if}
 
 			<TimelineFloatingReadout

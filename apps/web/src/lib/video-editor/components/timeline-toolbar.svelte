@@ -6,7 +6,9 @@
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { mergeProps } from 'bits-ui';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { EditorSlider } from '$lib/components/editor-density';
 	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
@@ -123,11 +125,6 @@
 		return binding ? formatShortcutBinding(binding) : '';
 	}
 
-	function titled(label: string, id?: EditorShortcutId): string {
-		const key = shortcut(id);
-		return key ? `${label} (${key})` : label;
-	}
-
 	function run(id: string, args: EditorCommandArguments = {}): void {
 		void editorCommands.invoke(id, args);
 	}
@@ -171,35 +168,45 @@
 		aria-label={m.video_editor_tools()}
 	>
 		{#each ['select', 'razor'] as const as option (option)}
-			<button
-				type="button"
-				class="{iconButton} size-6!"
-				aria-pressed={tool === option}
-				aria-label={toolLabel(option)}
-				title={titled(toolLabel(option), TOOL_SHORTCUTS[option])}
-				data-timeline-tool={option}
-				onclick={() => run(TOOL_COMMANDS[option])}
-			>
-				<ProtectedIcon icon={TOOL_ICONS[option]} class="size-3.5" />
-			</button>
-		{/each}
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger>
-				{#snippet child({ props })}
+			<Tip label={toolLabel(option)} shortcut={shortcut(TOOL_SHORTCUTS[option])}>
+				{#snippet trigger(props)}
 					<button
 						{...props}
 						type="button"
-						class="{iconButton} h-6! w-auto! gap-0.5 px-1"
-						aria-pressed={activeTrimTool !== null}
-						aria-label={activeTrimTool
-							? `${m.video_editor_tool_trim_tools()}: ${toolLabel(activeTrimTool)}`
-							: m.video_editor_tool_trim_tools()}
-						title={m.video_editor_tool_trim_tools()}
-						data-timeline-tool="trim"
+						class="{iconButton} size-6!"
+						aria-pressed={tool === option}
+						aria-label={toolLabel(option)}
+						data-timeline-tool={option}
+						onclick={() => run(TOOL_COMMANDS[option])}
 					>
-						<ProtectedIcon icon={TOOL_ICONS[activeTrimTool ?? 'slide']} class="size-3.5" />
-						<ThemeIcon role="chevron-down" class="size-2.5" />
+						<ProtectedIcon icon={TOOL_ICONS[option]} class="size-3.5" />
 					</button>
+				{/snippet}
+			</Tip>
+		{/each}
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props: menuProps })}
+					<Tip
+						label={m.video_editor_tool_trim_tools()}
+						hint={m.video_editor_tool_trim_tools_hint()}
+					>
+						{#snippet trigger(tipProps)}
+							<button
+								{...mergeProps(menuProps, tipProps)}
+								type="button"
+								class="{iconButton} h-6! w-auto! gap-0.5 px-1"
+								aria-pressed={activeTrimTool !== null}
+								aria-label={activeTrimTool
+									? `${m.video_editor_tool_trim_tools()}: ${toolLabel(activeTrimTool)}`
+									: m.video_editor_tool_trim_tools()}
+								data-timeline-tool="trim"
+							>
+								<ProtectedIcon icon={TOOL_ICONS[activeTrimTool ?? 'slide']} class="size-3.5" />
+								<ThemeIcon role="chevron-down" class="size-2.5" />
+							</button>
+						{/snippet}
+					</Tip>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content class="video-editor-theme w-56" align="start" collisionPadding={8}>
@@ -237,109 +244,158 @@
 	{/if}
 
 	<span class={separator} aria-hidden="true"></span>
-	<button
-		type="button"
-		class={iconButton}
-		aria-label={m.video_editor_split()}
-		title={titled(m.video_editor_split(), 'SPLIT_AT_PLAYHEAD_ALT')}
-		onclick={() => run('clip.split')}
+	<Tip label={m.video_editor_split()} shortcut={shortcut('SPLIT_AT_PLAYHEAD_ALT')}>
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class={iconButton}
+				aria-label={m.video_editor_split()}
+				onclick={() => run('clip.split')}
+			>
+				<ProtectedIcon icon="editor-split" class="size-3.5" />
+			</button>
+		{/snippet}
+	</Tip>
+	<Tip
+		label={m.video_editor_ripple_delete()}
+		shortcut={shortcut('RIPPLE_DELETE')}
+		hint={m.video_editor_ripple_delete_hint()}
 	>
-		<ProtectedIcon icon="editor-split" class="size-3.5" />
-	</button>
-	<button
-		type="button"
-		class={iconButton}
-		aria-label={m.video_editor_ripple_delete()}
-		title={titled(m.video_editor_ripple_delete(), 'RIPPLE_DELETE')}
-		onclick={() => run('clip.rippleDelete')}
-	>
-		<ProtectedIcon icon="editor-ripple-delete" class="size-3.5" />
-	</button>
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class={iconButton}
+				aria-label={m.video_editor_ripple_delete()}
+				onclick={() => run('clip.rippleDelete')}
+			>
+				<ProtectedIcon icon="editor-ripple-delete" class="size-3.5" />
+			</button>
+		{/snippet}
+	</Tip>
 
 	<span class={separator} aria-hidden="true"></span>
-	<button
-		type="button"
-		class={toggleButton}
-		aria-pressed={timelineStore.snapEnabled}
-		aria-label={m.video_editor_snap()}
-		title={titled(m.video_editor_snap(), 'TOGGLE_SNAP')}
-		onclick={() => run('timeline.toggleSnap')}
+	<Tip
+		label={m.video_editor_snap()}
+		shortcut={shortcut('TOGGLE_SNAP')}
+		hint={m.video_editor_snap_hint()}
 	>
-		<ProtectedIcon icon="editor-snap" class="size-3.5" />
-	</button>
-	<button
-		type="button"
-		class={toggleButton}
-		aria-pressed={timelineStore.linkedSelectionEnabled}
-		aria-label={m.video_editor_linked_selection()}
-		title={titled(m.video_editor_linked_selection(), 'TOGGLE_LINKED_SELECTION')}
-		onclick={() => run('timeline.toggleLinkedSelection')}
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class={toggleButton}
+				aria-pressed={timelineStore.snapEnabled}
+				aria-label={m.video_editor_snap()}
+				onclick={() => run('timeline.toggleSnap')}
+			>
+				<ProtectedIcon icon="editor-snap" class="size-3.5" />
+			</button>
+		{/snippet}
+	</Tip>
+	<Tip
+		label={m.video_editor_linked_selection()}
+		shortcut={shortcut('TOGGLE_LINKED_SELECTION')}
+		hint={m.video_editor_linked_selection_hint()}
 	>
-		<ThemeIcon role="link" class="size-3.5" />
-	</button>
-	<button
-		type="button"
-		class={toggleButton}
-		aria-pressed={previewPlaybackSettings.audioSkimmingEnabled}
-		aria-label={m.video_editor_audio_skimming()}
-		title={m.video_editor_audio_skimming_hint()}
-		onclick={() => run('timeline.toggleAudioSkimming')}
-	>
-		<ProtectedIcon icon="editor-skim" class="size-3.5" />
-	</button>
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class={toggleButton}
+				aria-pressed={timelineStore.linkedSelectionEnabled}
+				aria-label={m.video_editor_linked_selection()}
+				onclick={() => run('timeline.toggleLinkedSelection')}
+			>
+				<ThemeIcon role="link" class="size-3.5" />
+			</button>
+		{/snippet}
+	</Tip>
+	<Tip label={m.video_editor_audio_skimming()} hint={m.video_editor_audio_skimming_hint()}>
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class={toggleButton}
+				aria-pressed={previewPlaybackSettings.audioSkimmingEnabled}
+				aria-label={m.video_editor_audio_skimming()}
+				onclick={() => run('timeline.toggleAudioSkimming')}
+			>
+				<ProtectedIcon icon="editor-skim" class="size-3.5" />
+			</button>
+		{/snippet}
+	</Tip>
 
 	<span class={separator} aria-hidden="true"></span>
-	<button
-		type="button"
-		class={iconButton}
-		aria-label={m.video_editor_add_marker()}
-		title={titled(m.video_editor_add_marker(), 'ADD_MARKER')}
-		onclick={onaddmarker}
-	>
-		<ProtectedIcon icon="editor-marker" class="size-3.5" />
-	</button>
+	<Tip label={m.video_editor_add_marker()} shortcut={shortcut('ADD_MARKER')}>
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class={iconButton}
+				aria-label={m.video_editor_add_marker()}
+				onclick={onaddmarker}
+			>
+				<ProtectedIcon icon="editor-marker" class="size-3.5" />
+			</button>
+		{/snippet}
+	</Tip>
 	<MarkerListPopover {onedit} onselect={onselectmarker} />
 
 	<div class="ms-auto flex shrink-0 items-center gap-0.5">
-		<button
-			type="button"
-			class={toggleButton}
-			aria-pressed={mixerOpen}
-			aria-label={m.video_editor_mixer_toggle()}
-			title={m.video_editor_mixer_toggle_hint()}
-			onclick={ontogglemixer}
+		<Tip label={m.video_editor_mixer_toggle()} hint={m.video_editor_mixer_toggle_hint()}>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class={toggleButton}
+					aria-pressed={mixerOpen}
+					aria-label={m.video_editor_mixer_toggle()}
+					onclick={ontogglemixer}
+				>
+					<ThemeIcon role="controls" class="size-3.5" />
+				</button>
+			{/snippet}
+		</Tip>
+		<!-- A disabled button gets no pointer events, so the wrapper carries the reason. -->
+		<Tip
+			label={keyframesDisabledReason ?? m.video_editor_keyframes()}
+			shortcut={keyframesDisabledReason ? '' : shortcut('TOGGLE_KEYFRAME_EDITOR')}
 		>
-			<ThemeIcon role="controls" class="size-3.5" />
-		</button>
-		<!-- Disabled buttons do not show titles, so the wrapper carries the reason. -->
-		<span
-			title={keyframesDisabledReason ??
-				titled(m.video_editor_keyframes(), 'TOGGLE_KEYFRAME_EDITOR')}
-		>
-			<button
-				type="button"
-				class={iconButton}
-				aria-pressed={keyframesOpen && !keyframesDisabledReason}
-				aria-label={keyframesDisabledReason
-					? `${m.video_editor_keyframes()}. ${keyframesDisabledReason}`
-					: m.video_editor_keyframes()}
-				disabled={keyframesDisabledReason !== null}
-				onclick={ontogglekeyframes}
-			>
-				<ProtectedIcon icon="editor-keyframe" class="size-3.5" />
-			</button>
-		</span>
+			{#snippet trigger(props)}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<span {...props} class="inline-flex" tabindex={keyframesDisabledReason ? 0 : undefined}>
+					<button
+						type="button"
+						class={iconButton}
+						aria-pressed={keyframesOpen && !keyframesDisabledReason}
+						aria-label={keyframesDisabledReason
+							? `${m.video_editor_keyframes()}. ${keyframesDisabledReason}`
+							: m.video_editor_keyframes()}
+						disabled={keyframesDisabledReason !== null}
+						onclick={ontogglekeyframes}
+					>
+						<ProtectedIcon icon="editor-keyframe" class="size-3.5" />
+					</button>
+				</span>
+			{/snippet}
+		</Tip>
 
 		<span class={separator} aria-hidden="true"></span>
-		<button
-			type="button"
-			class={iconButton}
-			aria-label={m.video_editor_zoom_out()}
-			title={titled(m.video_editor_zoom_out(), 'ZOOM_OUT')}
-			onclick={() => run('timeline.zoomOut')}
-		>
-			<ProtectedIcon icon="editor-zoom-out" class="size-3.5" />
-		</button>
+		<Tip label={m.video_editor_zoom_out()} shortcut={shortcut('ZOOM_OUT')}>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class={iconButton}
+					aria-label={m.video_editor_zoom_out()}
+					onclick={() => run('timeline.zoomOut')}
+				>
+					<ProtectedIcon icon="editor-zoom-out" class="size-3.5" />
+				</button>
+			{/snippet}
+		</Tip>
 		<EditorSlider
 			class="w-24 shrink-0"
 			label={m.video_editor_zoom()}
@@ -351,38 +407,53 @@
 			oninput={onzoomslider}
 			oncommit={onzoomslider}
 		/>
-		<button
-			type="button"
-			class={iconButton}
-			aria-label={m.video_editor_zoom_in()}
-			title={titled(m.video_editor_zoom_in(), 'ZOOM_IN')}
-			onclick={() => run('timeline.zoomIn')}
+		<Tip label={m.video_editor_zoom_in()} shortcut={shortcut('ZOOM_IN')}>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class={iconButton}
+					aria-label={m.video_editor_zoom_in()}
+					onclick={() => run('timeline.zoomIn')}
+				>
+					<ProtectedIcon icon="editor-zoom-in" class="size-3.5" />
+				</button>
+			{/snippet}
+		</Tip>
+		<Tip
+			label={m.video_editor_zoom_fit()}
+			shortcut={shortcut('ZOOM_TO_FIT')}
+			hint={m.video_editor_zoom_fit_tip({ percent: zoomPercent })}
 		>
-			<ProtectedIcon icon="editor-zoom-in" class="size-3.5" />
-		</button>
-		<button
-			type="button"
-			class="h-7 shrink-0 rounded px-1.5 text-xs font-medium text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
-			aria-label={m.video_editor_zoom_fit()}
-			title={`${m.video_editor_zoom_fit_hint()} · ${zoomPercent}%`}
-			onclick={onfit}
-		>
-			{m.video_editor_zoom_fit_short()}
-		</button>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class="h-7 shrink-0 rounded px-1.5 text-xs font-medium text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"
+					aria-label={m.video_editor_zoom_fit()}
+					onclick={onfit}
+				>
+					{m.video_editor_zoom_fit_short()}
+				</button>
+			{/snippet}
+		</Tip>
 
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
-				{#snippet child({ props })}
-					<button
-						{...props}
-						type="button"
-						class={iconButton}
-						aria-label={m.video_editor_timeline_options()}
-						title={m.video_editor_timeline_options()}
-						data-timeline-menu
-					>
-						<ThemeIcon role="more-horizontal" class="size-3.5" />
-					</button>
+				{#snippet child({ props: menuProps })}
+					<Tip label={m.video_editor_timeline_options()}>
+						{#snippet trigger(tipProps)}
+							<button
+								{...mergeProps(menuProps, tipProps)}
+								type="button"
+								class={iconButton}
+								aria-label={m.video_editor_timeline_options()}
+								data-timeline-menu
+							>
+								<ThemeIcon role="more-horizontal" class="size-3.5" />
+							</button>
+						{/snippet}
+					</Tip>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content

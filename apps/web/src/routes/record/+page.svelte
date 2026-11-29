@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { recorderErrorMessage } from '$lib/video-editor/recorder/error-message';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { onMount, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import AppSelect from '$lib/components/app-select.svelte';
@@ -690,9 +691,16 @@
 				</Disclosure>
 			</fieldset>
 
-			<Button class="mx-auto min-h-11 min-w-36" disabled={!hasSelection} onclick={handleStart}>
-				{m.record_start()}
-			</Button>
+			<Tip label={hasSelection ? '' : m.record_start_needs_source()}>
+				{#snippet trigger(props)}
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<span {...props} class="mx-auto inline-flex" tabindex={hasSelection ? undefined : 0}>
+						<Button class="min-h-11 min-w-36" disabled={!hasSelection} onclick={handleStart}>
+							{m.record_start()}
+						</Button>
+					</span>
+				{/snippet}
+			</Tip>
 		{:else if isRequesting || isCountdown}
 			<div class="flex justify-center">
 				<Button variant="ghost" class="min-h-11" onclick={handleCancel}>

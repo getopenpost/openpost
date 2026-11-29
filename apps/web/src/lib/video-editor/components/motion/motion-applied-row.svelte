@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { ControlRow, NumberControl } from '$lib/components/editor-density';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { m } from '$lib/paraglide/messages';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import type { EditorCommandArguments } from '$lib/video-editor/commands/types';
@@ -60,14 +61,18 @@
 
 <div class="flex flex-col gap-0.5 py-1" data-motion-applied={application.applicationId}>
 	<div class="flex min-w-0 items-center gap-1">
-		<button
-			type="button"
-			class="min-w-0 flex-1 truncate rounded px-0.5 text-start text-xs font-medium hover:text-[var(--video-editor-primary)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-			title={m.video_editor_motion_jump({ name: application.presetName })}
-			onclick={() => onjump(application.firstFrame)}
-		>
-			{application.presetName}
-		</button>
+		<Tip label={m.video_editor_motion_jump({ name: application.presetName })}>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class="min-w-0 flex-1 truncate rounded px-0.5 text-start text-xs font-medium hover:text-[var(--video-editor-primary)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+					onclick={() => onjump(application.firstFrame)}
+				>
+					{application.presetName}
+				</button>
+			{/snippet}
+		</Tip>
 		<button
 			type="button"
 			class="shrink-0 rounded px-1.5 py-0.5 text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:min-h-11"

@@ -19,6 +19,9 @@
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
 	import { Input } from '$lib/components/ui/input';
+	import { Tip } from '$lib/components/ui/tooltip';
+	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
+	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
 	import { EditorSlider } from '$lib/components/editor-density';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import type {
@@ -546,19 +549,37 @@
 			new Set(allKeyframes.map((key) => keyframeIdentity(key)))
 		);
 	});
+
+	interface ToolOptions {
+		disabled?: boolean;
+		pressed?: boolean;
+		text?: string;
+		attr?: string;
+		/** One sentence shown in the tooltip. */
+		hint?: string;
+		/** Why the tool is disabled, shown in the tooltip instead of the hint. */
+		reason?: string;
+		shortcut?: EditorShortcutId;
+	}
+
+	function shortcutText(id: EditorShortcutId): string {
+		const binding = keyboardShortcuts.bindings[id];
+		return binding ? formatShortcutBinding(binding) : '';
+	}
 </script>
 
-{#snippet toolButton(
+{#snippet toolBody(
 	label: string,
 	icon: Snippet,
 	onclick: (event: MouseEvent) => void,
-	options: { disabled?: boolean; pressed?: boolean; text?: string; attr?: string } = {}
+	options: ToolOptions,
+	props: Record<string, unknown>
 )}
 	<button
+		{...props}
 		type="button"
 		class="tool"
 		aria-label={label}
-		title={label}
 		aria-pressed={options.pressed}
 		data-pressed={options.pressed}
 		disabled={options.disabled}
@@ -568,6 +589,31 @@
 		{@render icon()}
 		{#if options.text}<span class="tool-text">{options.text}</span>{/if}
 	</button>
+{/snippet}
+
+<!-- A disabled button gets no pointer events, so a wrapper carries the tooltip with the reason. -->
+{#snippet toolButton(
+	label: string,
+	icon: Snippet,
+	onclick: (event: MouseEvent) => void,
+	options: ToolOptions = {}
+)}
+	<Tip
+		{label}
+		shortcut={options.shortcut ? shortcutText(options.shortcut) : ''}
+		hint={options.disabled && options.reason ? options.reason : (options.hint ?? '')}
+	>
+		{#snippet trigger(props)}
+			{#if options.disabled}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<span {...props} class="inline-flex" tabindex="0">
+					{@render toolBody(label, icon, onclick, options, {})}
+				</span>
+			{:else}
+				{@render toolBody(label, icon, onclick, options, props)}
+			{/if}
+		{/snippet}
+	</Tip>
 {/snippet}
 
 {#snippet recordIcon()}<span class="record-dot" aria-hidden="true"></span>{/snippet}
@@ -589,7 +635,11 @@
 >
 	<div class="toolbar" role="toolbar" aria-label={m.video_editor_keyframe_editor()}>
 		{#if title}
-			<span class="title" {title}>{title}</span>
+			<Tip label={title}>
+				{#snippet trigger(props)}
+					<span {...props} class="title">{title}</span>
+				{/snippet}
+			</Tip>
 		{/if}
 		<SegmentedControl
 			label={m.video_editor_keyframe_view()}
@@ -602,20 +652,28 @@
 		{@render toolButton(m.video_editor_keyframe_record(), recordIcon, toggleRecord, {
 			pressed: autoKeyframeStore.recording,
 			text: m.video_editor_keyframe_record_short(),
-			attr: 'record'
+			attr: 'record',
+			shortcut: 'KEYFRAME_TOGGLE_AUTO'
 		})}
 		<span class="divider" aria-hidden="true"></span>
 		{@render toolButton(m.video_editor_keyframe_sheet_copy(), copyIcon, () => copySelection(), {
-			disabled: selectedIds.size === 0
+			disabled: selectedIds.size === 0,
+			reason: m.video_editor_keyframe_select_first(),
+			shortcut: 'COPY'
 		})}
 		{@render toolButton(m.video_editor_keyframe_sheet_cut(), cutIcon, () => copySelection(true), {
-			disabled: selectedIds.size === 0
+			disabled: selectedIds.size === 0,
+			reason: m.video_editor_keyframe_select_first(),
+			shortcut: 'CUT'
 		})}
 		{@render toolButton(m.video_editor_keyframe_sheet_paste(), pasteIcon, pasteClipboard, {
-			disabled: !keyframeSelectionStore.clipboard
+			disabled: !keyframeSelectionStore.clipboard,
+			reason: m.video_editor_keyframe_copy_first(),
+			shortcut: 'PASTE'
 		})}
 		{@render toolButton(m.video_editor_keyframe_delete_selected(), deleteIcon, removeSelection, {
-			disabled: selectedIds.size === 0
+			disabled: selectedIds.size === 0,
+			reason: m.video_editor_keyframe_select_first()
 		})}
 		<span class="divider" aria-hidden="true"></span>
 		{@render toolButton(
@@ -632,22 +690,32 @@
 			{
 				disabled: selectedSegments.length === 0,
 				text: m.video_editor_keyframe_easing(),
-				attr: 'easing'
+				attr: 'easing',
+				hint: m.video_editor_keyframe_easing_hint(),
+				reason: m.video_editor_keyframe_select_segment_first()
 			}
 		)}
 		<span class="spacer"></span>
 		{#if store.status}
 			<span class="status" aria-live="polite">{store.status}</span>
 		{/if}
-		<button
-			type="button"
-			class="tool"
-			aria-pressed={animatedOnly}
-			data-pressed={animatedOnly}
-			onclick={() => (store.animatedOnly = !animatedOnly)}
+		<Tip
+			label={m.video_editor_keyframe_animated_only()}
+			hint={m.video_editor_keyframe_animated_only_hint()}
 		>
-			<span>{m.video_editor_keyframe_animated_only()}</span>
-		</button>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class="tool"
+					aria-pressed={animatedOnly}
+					data-pressed={animatedOnly}
+					onclick={() => (store.animatedOnly = !animatedOnly)}
+				>
+					<span>{m.video_editor_keyframe_animated_only()}</span>
+				</button>
+			{/snippet}
+		</Tip>
 		<Input
 			type="search"
 			class="search"
@@ -667,7 +735,9 @@
 				oncommit={(zoom) => store.setZoom(zoom)}
 			/>
 		{/if}
-		{@render toolButton(m.video_editor_keyframe_graph_fit(), fitIcon, fit)}
+		{@render toolButton(m.video_editor_keyframe_graph_fit(), fitIcon, fit, {
+			shortcut: 'KEYFRAME_FIT'
+		})}
 		{@render toolbarEnd?.()}
 	</div>
 

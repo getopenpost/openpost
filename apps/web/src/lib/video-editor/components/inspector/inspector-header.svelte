@@ -4,7 +4,9 @@
 	save as style, template fields inside a nested sequence, delete).
 -->
 <script lang="ts">
+	import { mergeProps } from 'bits-ui';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Input } from '$lib/components/ui/input';
 	import { m } from '$lib/paraglide/messages';
 	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
@@ -188,40 +190,56 @@
 		/>
 	{:else}
 		<h2 class="min-w-0 flex-1">
-			<button
-				type="button"
-				class="w-full min-w-0 truncate rounded px-1 text-start text-sm font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:hover:bg-transparent"
-				title={m.video_editor_inspector_rename()}
-				disabled={locked}
-				onclick={() => (editing = true)}
+			<Tip
+				label={primary.label.trim() || m.video_editor_clip()}
+				hint={m.video_editor_inspector_rename()}
 			>
-				{primary.label.trim() || m.video_editor_clip()}
-			</button>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="w-full min-w-0 truncate rounded px-1 text-start text-sm font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:hover:bg-transparent"
+						disabled={locked}
+						onclick={() => (editing = true)}
+					>
+						{primary.label.trim() || m.video_editor_clip()}
+					</button>
+				{/snippet}
+			</Tip>
 		</h2>
 	{/if}
-	<button
-		type="button"
-		class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 [@media(pointer:coarse)]:size-11"
-		aria-pressed={!enabled}
-		aria-label={enabled ? m.video_editor_inspector_disable() : m.video_editor_inspector_enable()}
-		title={enabled ? m.video_editor_inspector_disable() : m.video_editor_inspector_enable()}
-		disabled={locked}
-		onclick={() => run('clip.setEnabled', { itemIds: ids, enabled: !enabled })}
-	>
-		<ThemeIcon role={enabled ? 'eye' : 'eye-off'} class="size-3.5" />
-	</button>
+	<Tip label={enabled ? m.video_editor_inspector_disable() : m.video_editor_inspector_enable()}>
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 [@media(pointer:coarse)]:size-11"
+				aria-pressed={!enabled}
+				aria-label={enabled
+					? m.video_editor_inspector_disable()
+					: m.video_editor_inspector_enable()}
+				disabled={locked}
+				onclick={() => run('clip.setEnabled', { itemIds: ids, enabled: !enabled })}
+			>
+				<ThemeIcon role={enabled ? 'eye' : 'eye-off'} class="size-3.5" />
+			</button>
+		{/snippet}
+	</Tip>
 	<DropdownMenu.Root onOpenChange={(open) => open && (copied = hasCopiedItemAttributes())}>
 		<DropdownMenu.Trigger>
-			{#snippet child({ props })}
-				<button
-					{...props}
-					type="button"
-					class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-					aria-label={m.image_editor_more_actions()}
-					title={m.image_editor_more_actions()}
-				>
-					<ThemeIcon role="more-horizontal" class="size-3.5" />
-				</button>
+			{#snippet child({ props: menuProps })}
+				<Tip label={m.image_editor_more_actions()}>
+					{#snippet trigger(tipProps)}
+						<button
+							{...mergeProps(menuProps, tipProps)}
+							type="button"
+							class="grid size-6 shrink-0 place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+							aria-label={m.image_editor_more_actions()}
+						>
+							<ThemeIcon role="more-horizontal" class="size-3.5" />
+						</button>
+					{/snippet}
+				</Tip>
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="video-editor-theme w-56" align="end">
@@ -266,13 +284,8 @@
 					</DropdownMenu.SubContent>
 				</DropdownMenu.Sub>
 			{:else if templateUnavailable}
-				<DropdownMenu.Item disabled title={templateUnavailable}>
-					<span class="flex min-w-0 flex-col">
-						<span>{m.video_editor_template_field_menu()}</span>
-						<span class="text-xs whitespace-normal text-[var(--video-editor-muted)]"
-							>{templateUnavailable}</span
-						>
-					</span>
+				<DropdownMenu.Item disabled reason={templateUnavailable}>
+					{m.video_editor_template_field_menu()}
 				</DropdownMenu.Item>
 			{/if}
 			<DropdownMenu.Separator />

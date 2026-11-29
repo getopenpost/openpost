@@ -5,6 +5,8 @@
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { mergeProps } from 'bits-ui';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import * as Popover from '$lib/components/ui/popover';
@@ -151,14 +153,17 @@
 				<Popover.Root>
 					<Popover.Trigger>
 						{#snippet child({ props })}
-							<Button
-								{...props}
-								size="icon-xs"
-								variant="ghost"
-								aria-label={m.video_editor_speech_method()}
-								title={m.video_editor_speech_method()}
-								><ThemeIcon role="settings" class="size-4" /></Button
-							>
+							<Tip label={m.video_editor_speech_method()}>
+								{#snippet trigger(tipProps)}
+									<Button
+										{...mergeProps(props, tipProps)}
+										size="icon-xs"
+										variant="ghost"
+										aria-label={m.video_editor_speech_method()}
+										><ThemeIcon role="settings" class="size-4" /></Button
+									>
+								{/snippet}
+							</Tip>
 						{/snippet}
 					</Popover.Trigger>
 					<Popover.Content
@@ -248,15 +253,19 @@
 									<span class="shrink-0 text-xs text-[var(--video-editor-muted)] tabular-nums"
 										>{formatSpeechTime(candidate.timelineFrame)}</span
 									>
-									<Button
-										size="icon-xs"
-										variant="ghost"
-										aria-label={m.video_editor_speech_preview({ label: rowLabel(candidate) })}
-										title={m.video_editor_speech_preview({ label: rowLabel(candidate) })}
-										onclick={() => preview(candidate)}
-									>
-										<ProtectedIcon icon="play" class="size-3.5" />
-									</Button>
+									<Tip label={m.video_editor_speech_preview({ label: rowLabel(candidate) })}>
+										{#snippet trigger(props)}
+											<Button
+												{...props}
+												size="icon-xs"
+												variant="ghost"
+												aria-label={m.video_editor_speech_preview({ label: rowLabel(candidate) })}
+												onclick={() => preview(candidate)}
+											>
+												<ProtectedIcon icon="play" class="size-3.5" />
+											</Button>
+										{/snippet}
+									</Tip>
 								</li>
 							{/each}
 						</ul>

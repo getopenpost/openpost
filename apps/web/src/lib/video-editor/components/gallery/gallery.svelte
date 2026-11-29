@@ -9,6 +9,8 @@
 -->
 <script lang="ts" generics="T extends GalleryItem">
 	import { tick, type Snippet } from 'svelte';
+	import { mergeProps } from 'bits-ui';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale, getTextDirection } from '$lib/paraglide/runtime';
 	import { Button } from '$lib/components/ui/button';
@@ -374,31 +376,40 @@
 			</span>
 		</button>
 		{#if item.favorite}
-			<button
-				type="button"
-				class="gallery-star"
-				data-on={favorite || undefined}
-				tabindex="-1"
-				aria-label={m.video_editor_library_favorite({ name: item.label })}
-				aria-pressed={favorite}
-				onclick={() => void toggleFavorite(item)}
-			>
-				<ThemeIcon role="favorite" class="size-3" />
-			</button>
+			<Tip label={m.video_editor_library_favorite({ name: item.label })} side="top">
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="gallery-star"
+						data-on={favorite || undefined}
+						tabindex="-1"
+						aria-label={m.video_editor_library_favorite({ name: item.label })}
+						aria-pressed={favorite}
+						onclick={() => void toggleFavorite(item)}
+					>
+						<ThemeIcon role="favorite" class="size-3" />
+					</button>
+				{/snippet}
+			</Tip>
 		{/if}
 		{#if menu && (hasMenu?.(item) ?? true)}
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props })}
-						<button
-							{...props}
-							type="button"
-							class="gallery-more"
-							tabindex="-1"
-							aria-label={m.video_editor_gallery_more_actions({ name: item.label })}
-						>
-							<ThemeIcon role="more-horizontal" class="size-3" />
-						</button>
+						<Tip label={m.common_more_actions()} side="top">
+							{#snippet trigger(tipProps)}
+								<button
+									{...mergeProps(props, tipProps)}
+									type="button"
+									class="gallery-more"
+									tabindex="-1"
+									aria-label={m.video_editor_gallery_more_actions({ name: item.label })}
+								>
+									<ThemeIcon role="more-horizontal" class="size-3" />
+								</button>
+							{/snippet}
+						</Tip>
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end" class="w-44">
@@ -430,15 +441,18 @@
 				<Popover.Root>
 					<Popover.Trigger>
 						{#snippet child({ props })}
-							<Button
-								{...props}
-								size="icon-sm"
-								variant={filterActive ? 'secondary' : 'ghost'}
-								aria-label={m.video_editor_gallery_filter()}
-								title={m.video_editor_gallery_filter()}
-							>
-								<ThemeIcon role="filter" />
-							</Button>
+							<Tip label={m.video_editor_gallery_filter()}>
+								{#snippet trigger(tipProps)}
+									<Button
+										{...mergeProps(props, tipProps)}
+										size="icon-sm"
+										variant={filterActive ? 'secondary' : 'ghost'}
+										aria-label={m.video_editor_gallery_filter()}
+									>
+										<ThemeIcon role="filter" />
+									</Button>
+								{/snippet}
+							</Tip>
 						{/snippet}
 					</Popover.Trigger>
 					<Popover.Content align="end" class="w-60 p-2">
@@ -454,16 +468,20 @@
 				aria-label={m.video_editor_gallery_sections()}
 			>
 				{#if supportsFavorites}
-					<button
-						type="button"
-						class="gallery-chip"
-						aria-pressed={favoritesOnly}
-						aria-label={m.video_editor_library_favorites()}
-						title={m.video_editor_library_favorites()}
-						onclick={() => (favoritesOnly = !favoritesOnly)}
-					>
-						<ThemeIcon role="favorite" class="size-3" />
-					</button>
+					<Tip label={m.video_editor_library_favorites()}>
+						{#snippet trigger(props)}
+							<button
+								{...props}
+								type="button"
+								class="gallery-chip"
+								aria-pressed={favoritesOnly}
+								aria-label={m.video_editor_library_favorites()}
+								onclick={() => (favoritesOnly = !favoritesOnly)}
+							>
+								<ThemeIcon role="favorite" class="size-3" />
+							</button>
+						{/snippet}
+					</Tip>
 				{/if}
 				{#if showSectionChips}
 					<button

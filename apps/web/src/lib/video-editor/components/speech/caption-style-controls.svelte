@@ -5,6 +5,7 @@
 	inspector fields written as one undo entry per gesture.
 -->
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import {
 		ColorRow,
 		ControlRow,
@@ -194,18 +195,22 @@
 			/>
 			<ControlRow label={m.video_editor_text_style()} disabled={locked} affordances={false}>
 				{#each [{ key: 'bold', on: (primary.fontWeight ?? 600) >= 700, label: m.video_editor_caption_bold(), toggle: () => commitAll( { fontWeight: (primary.fontWeight ?? 600) >= 700 ? 600 : 700 } ) }, { key: 'italic', on: primary.fontStyle === 'italic', label: m.video_editor_text_italic(), toggle: () => commitAll( { fontStyle: primary.fontStyle === 'italic' ? 'normal' : 'italic' } ) }, { key: 'underline', on: primary.underline === true, label: m.video_editor_text_underline(), toggle: () => commitAll( { underline: !primary.underline } ) }] as toggle (toggle.key)}
-					<button
-						type="button"
-						disabled={locked}
-						class="h-[var(--editor-22,22px)] min-w-0 flex-1 truncate rounded-[var(--editor-radius,5px)] border border-[var(--video-editor-border)] px-1.5 text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:h-11"
-						class:font-bold={toggle.key === 'bold'}
-						class:italic={toggle.key === 'italic'}
-						class:underline={toggle.key === 'underline'}
-						aria-pressed={toggle.on}
-						aria-label={toggle.label}
-						title={toggle.label}
-						onclick={toggle.toggle}>{toggle.label.slice(0, 1)}</button
-					>
+					<Tip label={toggle.label}>
+						{#snippet trigger(props)}
+							<button
+								{...props}
+								type="button"
+								disabled={locked}
+								class="h-[var(--editor-22,22px)] min-w-0 flex-1 truncate rounded-[var(--editor-radius,5px)] border border-[var(--video-editor-border)] px-1.5 text-xs text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-45 aria-pressed:bg-[var(--video-editor-selection)] aria-pressed:text-[var(--video-editor-selection-text)] [@media(pointer:coarse)]:h-11"
+								class:font-bold={toggle.key === 'bold'}
+								class:italic={toggle.key === 'italic'}
+								class:underline={toggle.key === 'underline'}
+								aria-pressed={toggle.on}
+								aria-label={toggle.label}
+								onclick={toggle.toggle}>{toggle.label.slice(0, 1)}</button
+							>
+						{/snippet}
+					</Tip>
 				{/each}
 			</ControlRow>
 			<SegmentedRow

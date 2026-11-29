@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { formatBytes as formatByteSize } from '$lib/byte-size';
 	import { Button } from '$lib/components/ui/button';
 	import { ProtectedIcon } from '$lib/themes/icons';
@@ -97,17 +98,21 @@
 		<span class="min-w-0 flex-1 text-[var(--video-editor-muted)]">
 			{m.video_editor_models_total({ size: formatBytes(totalBytes) })}
 		</span>
-		<Button
-			size="xs"
-			variant="ghost"
-			disabled={unloadingRuntimes || loadedRuntimeCount === 0}
-			title={m.video_editor_local_models_loaded({ count: loadedRuntimeCount })}
-			onclick={() => void unloadRuntimes()}
-		>
-			{unloadingRuntimes
-				? m.video_editor_local_models_unloading()
-				: m.video_editor_local_models_unload()}
-		</Button>
+		<Tip label={m.video_editor_local_models_loaded({ count: loadedRuntimeCount })}>
+			{#snippet trigger(props)}
+				<Button
+					{...props}
+					size="xs"
+					variant="ghost"
+					disabled={unloadingRuntimes || loadedRuntimeCount === 0}
+					onclick={() => void unloadRuntimes()}
+				>
+					{unloadingRuntimes
+						? m.video_editor_local_models_unloading()
+						: m.video_editor_local_models_unload()}
+				</Button>
+			{/snippet}
+		</Tip>
 		<Button
 			size="xs"
 			variant="ghost"

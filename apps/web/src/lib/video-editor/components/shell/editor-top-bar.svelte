@@ -63,7 +63,7 @@
 		{@const state = enabled(id)}
 		<Menubar.Item
 			disabled={state !== true}
-			title={state === true ? undefined : state}
+			reason={state === true ? undefined : state}
 			data-command={id}
 			onSelect={() => shell.run(id)}
 		>
@@ -82,7 +82,6 @@
 		<Menubar.CheckboxItem
 			{checked}
 			disabled={state !== true}
-			title={state === true ? undefined : state}
 			data-command={id}
 			onCheckedChange={() => shell.run(id)}
 		>

@@ -10,6 +10,7 @@
 	import { EditorTabs, LazyPanel } from '$lib/components/editor-density';
 	import { List as TabsList, Trigger as TabsTrigger } from '$lib/components/ui/tabs';
 	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
@@ -44,6 +45,9 @@
 
 	const shell = getEditorShell();
 	const { layout } = shell;
+	const sidebarShortcut = $derived(
+		formatShortcutBinding(keyboardShortcuts.bindings.TOGGLE_LEFT_SIDEBAR)
+	);
 	const projectId = $derived(shell.env.projectId);
 	const importAsset = $derived(shell.imports.projectAssetImporter);
 	const scheduleAutosave = shell.scheduleAutosave;
@@ -239,19 +243,27 @@
 				<div
 					class="flex shrink-0 flex-col items-center gap-1 border-t border-[var(--video-editor-border)] py-2"
 				>
-					<Button
-						size="icon-sm"
-						variant="ghost"
-						class="shrink-0 text-[var(--video-editor-muted)]"
-						aria-label={m.video_editor_expand_assets_panel()}
-						title={`${m.video_editor_expand_assets_panel()} (${formatShortcutBinding(keyboardShortcuts.bindings.TOGGLE_LEFT_SIDEBAR)})`}
-						aria-expanded={!layout.leftSidebarCollapsed}
-						aria-controls="video-editor-assets-panel"
-						data-layout-toggle="expand-left"
-						onclick={() => layout.expandLeftSidebar()}
+					<Tip
+						label={m.video_editor_expand_assets_panel()}
+						shortcut={sidebarShortcut}
+						side={tooltipSide}
 					>
-						<ThemeIcon role="chevron-right" />
-					</Button>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								size="icon-sm"
+								variant="ghost"
+								class="shrink-0 text-[var(--video-editor-muted)]"
+								aria-label={m.video_editor_expand_assets_panel()}
+								aria-expanded={!layout.leftSidebarCollapsed}
+								aria-controls="video-editor-assets-panel"
+								data-layout-toggle="expand-left"
+								onclick={() => layout.expandLeftSidebar()}
+							>
+								<ThemeIcon role="chevron-right" />
+							</Button>
+						{/snippet}
+					</Tip>
 				</div>
 			{/if}
 		</nav>
@@ -263,18 +275,22 @@
 					{heading}
 				</h2>
 				<div class="hidden shrink-0 items-center gap-1 lg:flex">
-					<Button
-						size="icon-xs"
-						variant="ghost"
-						aria-label={m.video_editor_collapse_assets_panel()}
-						title={`${m.video_editor_collapse_assets_panel()} (${formatShortcutBinding(keyboardShortcuts.bindings.TOGGLE_LEFT_SIDEBAR)})`}
-						aria-expanded={!layout.leftSidebarCollapsed}
-						aria-controls="video-editor-assets-panel"
-						data-layout-toggle="collapse-left"
-						onclick={() => layout.toggleLeftSidebar()}
-					>
-						<ThemeIcon role="chevron-left" />
-					</Button>
+					<Tip label={m.video_editor_collapse_assets_panel()} shortcut={sidebarShortcut}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								size="icon-xs"
+								variant="ghost"
+								aria-label={m.video_editor_collapse_assets_panel()}
+								aria-expanded={!layout.leftSidebarCollapsed}
+								aria-controls="video-editor-assets-panel"
+								data-layout-toggle="collapse-left"
+								onclick={() => layout.toggleLeftSidebar()}
+							>
+								<ThemeIcon role="chevron-left" />
+							</Button>
+						{/snippet}
+					</Tip>
 				</div>
 			</div>
 			<div

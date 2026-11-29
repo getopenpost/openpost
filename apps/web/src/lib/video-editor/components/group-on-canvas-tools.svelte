@@ -5,6 +5,9 @@
 	import { resolvedTransformForItem } from '$lib/video-editor/timeline/animated-properties';
 	import { ProtectedIcon, type ProtectedIconRole } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '$lib/components/ui/tooltip';
+	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
+	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
 	import type { CanvasSnapLine } from '$lib/video-editor/preview/canvas-snapping';
 	import {
 		alignGroupItems,
@@ -373,6 +376,19 @@
 	onDestroy(cancelGesture);
 </script>
 
+{#snippet alignButton(action: CanvasAlignmentAction, props: Record<string, unknown>)}
+	<button
+		{...props}
+		type="button"
+		class="flex size-11 shrink-0 items-center justify-center rounded text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white disabled:opacity-30 md:size-7 [@media(pointer:coarse)]:size-11"
+		aria-label={action.label}
+		disabled={items.length < action.min}
+		onclick={() => align(action.type as GroupAlignment)}
+	>
+		<ProtectedIcon icon={action.icon} class="size-3.5" />
+	</button>
+{/snippet}
+
 <div class:opacity-60={isPlaying} class="pointer-events-none absolute inset-0 z-20">
 	<div
 		class="pointer-events-auto absolute top-2 left-1/2 flex max-w-[calc(100%_-_1rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-md border border-white/15 bg-black/85 p-1 shadow-lg backdrop-blur"
@@ -381,36 +397,50 @@
 		data-group-alignment-toolbar
 	>
 		{#each alignmentActions as action (action.type)}
-			{@const icon = action.icon}
-			<button
-				type="button"
-				class="flex size-11 shrink-0 items-center justify-center rounded text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white disabled:opacity-30 md:size-7 [@media(pointer:coarse)]:size-11"
-				aria-label={action.label}
-				title={action.label}
-				disabled={items.length < action.min}
-				onclick={() => align(action.type as GroupAlignment)}
+			{@const short = items.length < action.min}
+			<Tip
+				label={action.label}
+				hint={short ? m.video_editor_align_needs_layers({ count: action.min }) : ''}
 			>
-				<ProtectedIcon {icon} class="size-3.5" />
-			</button>
+				{#snippet trigger(props)}
+					{#if short}
+						<!-- A disabled button gets no pointer events, so the wrapper opens the tooltip. -->
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<span {...props} class="inline-flex" tabindex="0">
+							{@render alignButton(action, {})}
+						</span>
+					{:else}
+						{@render alignButton(action, props)}
+					{/if}
+				{/snippet}
+			</Tip>
 		{/each}
 		<span class="mx-0.5 h-4 w-px bg-white/15"></span>
-		<button
-			type="button"
-			class={[
-				'flex size-11 shrink-0 items-center justify-center rounded text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white md:size-7 [@media(pointer:coarse)]:size-11',
-				snappingEnabled && 'bg-white/15 text-white'
-			]}
-			aria-label={snappingEnabled
-				? m.video_editor_canvas_snap_disable()
-				: m.video_editor_canvas_snap_enable()}
-			aria-pressed={snappingEnabled}
-			title={snappingEnabled
-				? m.video_editor_canvas_snap_disable()
-				: m.video_editor_canvas_snap_enable()}
-			onclick={ontogglesnapping}
+		<Tip
+			label={snappingEnabled
+				? m.video_editor_canvas_snap_off_tip()
+				: m.video_editor_canvas_snap_on_tip()}
+			shortcut={formatShortcutBinding(keyboardShortcuts.bindings.TOGGLE_CANVAS_SNAP)}
+			hint={m.video_editor_canvas_snap_hint()}
 		>
-			<ProtectedIcon icon="editor-snap" class="size-3.5" />
-		</button>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class={[
+						'flex size-11 shrink-0 items-center justify-center rounded text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white md:size-7 [@media(pointer:coarse)]:size-11',
+						snappingEnabled && 'bg-white/15 text-white'
+					]}
+					aria-label={snappingEnabled
+						? m.video_editor_canvas_snap_disable()
+						: m.video_editor_canvas_snap_enable()}
+					aria-pressed={snappingEnabled}
+					onclick={ontogglesnapping}
+				>
+					<ProtectedIcon icon="editor-snap" class="size-3.5" />
+				</button>
+			{/snippet}
+		</Tip>
 	</div>
 
 	{#each snapLines as line (`${line.type}-${line.position}`)}

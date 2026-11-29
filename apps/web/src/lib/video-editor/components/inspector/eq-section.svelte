@@ -15,6 +15,7 @@
 		readEqTarget,
 		type EqTarget
 	} from '$lib/video-editor/audio/eq-target';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { eqWindow } from '$lib/video-editor/audio/eq-window.svelte';
 	import type { TimelineItem } from '$lib/video-editor/project/types';
 	import { eqPresetLabel } from '../audio-eq/eq-labels';
@@ -102,34 +103,38 @@
 				if (next) commit({ enabled: true, ...next.settings });
 			}}
 		/>
-		<button
-			type="button"
-			class="block w-full rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-graph-bg)] hover:border-[var(--video-editor-focus-border)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] data-[off=true]:opacity-50"
-			data-off={eq.enabled === false}
-			aria-label={m.video_editor_audio_eq_open()}
-			title={m.video_editor_audio_eq_open()}
-			onclick={() => eqWindow.open(target)}
-		>
-			<svg
-				viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-				preserveAspectRatio="none"
-				class="h-12 w-full"
-				aria-hidden="true"
-			>
-				<path
-					d={`M 0 ${HEIGHT / 2} H ${WIDTH}`}
-					style="stroke: var(--video-editor-grid)"
-					stroke-width="1"
-				/>
-				<path
-					d={path}
-					fill="none"
-					style="stroke: var(--video-editor-curve)"
-					stroke-width="1.75"
-					vector-effect="non-scaling-stroke"
-				/>
-			</svg>
-		</button>
+		<Tip label={m.video_editor_audio_eq_open()}>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class="block w-full rounded-md border border-[var(--video-editor-border)] bg-[var(--video-editor-graph-bg)] hover:border-[var(--video-editor-focus-border)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] data-[off=true]:opacity-50"
+					data-off={eq.enabled === false}
+					aria-label={m.video_editor_audio_eq_open()}
+					onclick={() => eqWindow.open(target)}
+				>
+					<svg
+						viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+						preserveAspectRatio="none"
+						class="h-12 w-full"
+						aria-hidden="true"
+					>
+						<path
+							d={`M 0 ${HEIGHT / 2} H ${WIDTH}`}
+							style="stroke: var(--video-editor-grid)"
+							stroke-width="1"
+						/>
+						<path
+							d={path}
+							fill="none"
+							style="stroke: var(--video-editor-curve)"
+							stroke-width="1.75"
+							vector-effect="non-scaling-stroke"
+						/>
+					</svg>
+				</button>
+			{/snippet}
+		</Tip>
 		<Button
 			type="button"
 			size="sm"

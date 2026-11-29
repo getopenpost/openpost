@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { ShaderBackground } from '../project/types';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { getPaperShader, paperControls } from '../effects/paper/catalog';
 	import type { GpuParamSchema } from '../effects/gpu/types';
 	import GpuParamControl from './gpu-param-control.svelte';
@@ -21,14 +22,18 @@
 
 {#if shader.animated}
 	{#each motion as control (control.name)}
-		<div title={m.video_editor_shader_still_hint()}>
-			<GpuParamControl
-				param={control}
-				value={control.name === 'speed' ? background.speed : background.phase}
-				effectLabel={paperLabel(shader.label)}
-				oncommit={(value) => onchange({ [control.name]: value })}
-			/>
-		</div>
+		<Tip label={m.video_editor_shader_still_hint()}>
+			{#snippet trigger(props)}
+				<div {...props}>
+					<GpuParamControl
+						param={control}
+						value={control.name === 'speed' ? background.speed : background.phase}
+						effectLabel={paperLabel(shader.label)}
+						oncommit={(value) => onchange({ [control.name]: value })}
+					/>
+				</div>
+			{/snippet}
+		</Tip>
 	{/each}
 {/if}
 

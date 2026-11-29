@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import AppSelect, { type AppSelectOption } from '$lib/components/app-select.svelte';
+	import { mergeProps } from 'bits-ui';
 	import { Input } from '$lib/components/ui/input';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { m } from '$lib/paraglide/messages';
 	import type { EasingType, SpeedRampPoint, TimelineItem } from '$lib/video-editor/project/types';
 	import {
@@ -254,24 +256,33 @@
 					/>
 				</svg>
 				{#each points as point, index (point.id)}
-					<button
-						type="button"
-						aria-label={pointLabel(index)}
-						title={`${formatSourceTime(point, item)} · ${point.speed}×`}
-						class="absolute grid size-11 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none place-items-center rounded focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-						style:left={`${sourceX(point.sourceFrame) / 2}%`}
-						style:top={`${speedY(point.speed) * 2}%`}
-						onpointerdown={(event) => startDrag(point, event)}
-						onpointermove={moveDrag}
-						onpointerup={finishDrag}
-						onpointercancel={cancelDrag}
-						onlostpointercapture={cancelDrag}
-						onkeydown={(event) => pointKey(point, event)}
+					<Tip
+						label={pointLabel(index)}
+						hint={`${formatSourceTime(point, item)} · ${point.speed}×`}
 					>
-						<span
-							class="size-1.5 rounded-full border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-keyframe)]"
-						></span>
-					</button>
+						{#snippet trigger(props)}
+							<button
+								{...mergeProps(props, {
+									onpointerdown: (event: PointerEvent & { currentTarget: HTMLButtonElement }) =>
+										startDrag(point, event),
+									onpointermove: moveDrag,
+									onkeydown: (event: KeyboardEvent) => pointKey(point, event)
+								})}
+								type="button"
+								aria-label={pointLabel(index)}
+								class="absolute grid size-11 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none place-items-center rounded focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+								style:left={`${sourceX(point.sourceFrame) / 2}%`}
+								style:top={`${speedY(point.speed) * 2}%`}
+								onpointerup={finishDrag}
+								onpointercancel={cancelDrag}
+								onlostpointercapture={cancelDrag}
+							>
+								<span
+									class="size-1.5 rounded-full border border-[var(--video-editor-keyframe-outline)] bg-[var(--video-editor-keyframe)]"
+								></span>
+							</button>
+						{/snippet}
+					</Tip>
 				{/each}
 			</div>
 		</div>
@@ -280,33 +291,40 @@
 			<div
 				class="grid grid-cols-[3.7rem_minmax(0,1fr)_1.1fr_1.75rem] gap-1 text-[9px] text-[var(--video-editor-muted)]"
 			>
-				<span>{m.video_editor_marker_frame()}</span><span>{m.video_editor_clip_speed()}</span><span
-					>{m.video_editor_keyframe_easing()}</span
-				>
+				<span>{m.video_editor_marker_frame()}</span><span>{m.video_editor_clip_speed()}</span>
+				<Tip label={m.video_editor_keyframe_easing()} hint={m.video_editor_keyframe_easing_hint()}>
+					{#snippet trigger(props)}
+						<span {...props}>{m.video_editor_keyframe_easing()}</span>
+					{/snippet}
+				</Tip>
 			</div>
 			{#each points as point, index (point.id)}
 				{@const range = item ? speedPointSourceFrameRange(item, point.id) : null}
 				<div class="grid grid-cols-[3.7rem_minmax(0,1fr)_1.1fr_1.75rem] items-center gap-1">
-					<Input
-						type="number"
-						min={range?.min}
-						max={range?.max}
-						step="1"
-						value={point.sourceFrame}
-						disabled={!range}
-						aria-label={m.video_editor_speed_point_time({ index: index + 1 })}
-						title={formatSourceTime(point, item)}
-						class="h-[var(--editor-22,22px)] w-full rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-1 text-end text-[10px] text-[var(--video-editor-field-text)] tabular-nums outline-none focus:border-[var(--video-editor-focus-border)]"
-						onchange={(event) => {
-							updatePoint(point.id, { sourceFrame: event.currentTarget.valueAsNumber });
-							event.currentTarget.value = String(
-								timelineStore.itemById
-									.get(itemId)
-									?.speedRamp?.find((candidate) => candidate.id === point.id)?.sourceFrame ??
-									point.sourceFrame
-							);
-						}}
-					/>
+					<Tip label={formatSourceTime(point, item)}>
+						{#snippet trigger(props)}
+							<Input
+								{...props}
+								type="number"
+								min={range?.min}
+								max={range?.max}
+								step="1"
+								value={point.sourceFrame}
+								disabled={!range}
+								aria-label={m.video_editor_speed_point_time({ index: index + 1 })}
+								class="h-[var(--editor-22,22px)] w-full rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-field)] px-1 text-end text-[10px] text-[var(--video-editor-field-text)] tabular-nums outline-none focus:border-[var(--video-editor-focus-border)]"
+								onchange={(event) => {
+									updatePoint(point.id, { sourceFrame: event.currentTarget.valueAsNumber });
+									event.currentTarget.value = String(
+										timelineStore.itemById
+											.get(itemId)
+											?.speedRamp?.find((candidate) => candidate.id === point.id)?.sourceFrame ??
+											point.sourceFrame
+									);
+								}}
+							/>
+						{/snippet}
+					</Tip>
 					<div class="relative min-w-0">
 						<Input
 							type="number"
@@ -335,14 +353,19 @@
 							if (isNamedEasing(value)) updatePoint(point.id, { easing: value });
 						}}
 					/>
-					<button
-						type="button"
-						class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-						aria-label={`${m.common_delete()} ${pointLabel(index)}`}
-						onclick={() => removePoint(point.id)}
-					>
-						<ThemeIcon role="delete" class="size-3.25" />
-					</button>
+					<Tip label={`${m.common_delete()} ${pointLabel(index)}`}>
+						{#snippet trigger(props)}
+							<button
+								{...props}
+								type="button"
+								class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+								aria-label={`${m.common_delete()} ${pointLabel(index)}`}
+								onclick={() => removePoint(point.id)}
+							>
+								<ThemeIcon role="delete" class="size-3.25" />
+							</button>
+						{/snippet}
+					</Tip>
 				</div>
 			{/each}
 		</div>

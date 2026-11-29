@@ -6,6 +6,7 @@
 <script lang="ts">
 	/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- band descriptors map typed resolved EQ keys to narrow patches. */
 	import AppSelect from '$lib/components/app-select.svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import {
 		EditorSwitch,
 		NumberControl,
@@ -285,14 +286,19 @@
 						>{band.label()}</span
 					>
 					{#if bandModified(band.key)}
-						<button
-							type="button"
-							class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-							aria-label={m.editor_control_reset({ name: band.label() })}
-							title={m.editor_control_reset({ name: band.label() })}
-							{disabled}
-							onclick={() => resetBand(band.key)}><ThemeIcon role="undo" class="size-3.5" /></button
-						>
+						<Tip label={m.editor_control_reset({ name: band.label() })}>
+							{#snippet trigger(props)}
+								<button
+									{...props}
+									type="button"
+									class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+									aria-label={m.editor_control_reset({ name: band.label() })}
+									{disabled}
+									onclick={() => resetBand(band.key)}
+									><ThemeIcon role="undo" class="size-3.5" /></button
+								>
+							{/snippet}
+						</Tip>
 					{/if}
 					<EditorSwitch
 						label={band.label()}

@@ -5,6 +5,7 @@
 	 * SegmentedRow and longer ones a SelectRow, colors a ColorRow. Numbers and
 	 * colors preview through `ondraft` while dragging and commit once.
 	 */
+	import { Tip } from '$lib/components/ui/tooltip';
 	import {
 		ColorRow,
 		ControlRow,
@@ -85,23 +86,29 @@
 {#snippet keyframeControls()}
 	{#if keyframe}
 		<span class="flex items-center">
-			<button
-				type="button"
-				class={`grid size-[22px] shrink-0 place-items-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-35 ${keyframe.hasTrack ? 'text-[var(--video-editor-primary)]' : 'text-[var(--video-editor-muted)]'}`}
-				disabled={!keyframe.canKeyframe}
-				aria-label={keyframe.atCurrentFrame
+			<Tip
+				label={keyframe.atCurrentFrame
 					? m.video_editor_effects_keyframe_remove({ parameter: keyframeLabel })
 					: m.video_editor_effects_keyframe_add({ parameter: keyframeLabel })}
-				title={keyframe.atCurrentFrame
-					? m.video_editor_effects_keyframe_remove({ parameter: keyframeLabel })
-					: m.video_editor_effects_keyframe_add({ parameter: keyframeLabel })}
-				onclick={keyframe.onToggleKeyframe}
 			>
-				<ProtectedIcon
-					icon="editor-keyframe"
-					class={`size-2.5 ${keyframe.atCurrentFrame ? 'fill-current' : ''}`}
-				/>
-			</button>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class={`grid size-[22px] shrink-0 place-items-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-35 ${keyframe.hasTrack ? 'text-[var(--video-editor-primary)]' : 'text-[var(--video-editor-muted)]'}`}
+						disabled={!keyframe.canKeyframe}
+						aria-label={keyframe.atCurrentFrame
+							? m.video_editor_effects_keyframe_remove({ parameter: keyframeLabel })
+							: m.video_editor_effects_keyframe_add({ parameter: keyframeLabel })}
+						onclick={keyframe.onToggleKeyframe}
+					>
+						<ProtectedIcon
+							icon="editor-keyframe"
+							class={`size-2.5 ${keyframe.atCurrentFrame ? 'fill-current' : ''}`}
+						/>
+					</button>
+				{/snippet}
+			</Tip>
 		</span>
 	{/if}
 {/snippet}

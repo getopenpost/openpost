@@ -4,6 +4,7 @@
 	 * rendered with the real GPU stack when the popover opens. Applying a
 	 * look replaces the clip's grade; the current grade can be saved as one.
 	 */
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { onDestroy } from 'svelte';
 	import * as Popover from '$lib/components/ui/popover';
 	import { Input } from '$lib/components/ui/input';
@@ -209,38 +210,46 @@
 			{#each looks as look (look.id)}
 				{@const treatment = resolveColorGradeThumbnailTreatment(asItemEffects(look.effects))}
 				<div class="look">
-					<button
-						type="button"
-						class="look-button"
-						title={look.name}
-						disabled={targetItemIds.length === 0}
-						onclick={() => apply(look)}
-						data-color-look={look.id}
-					>
-						<span class="look-thumb">
-							{#if tileUrls[look.id] || baseUrl}
-								<img
-									src={tileUrls[look.id] ?? baseUrl}
-									alt=""
-									style:filter={!tileUrls[look.id] && treatment.hasGrade
-										? treatment.filter
-										: undefined}
-								/>
-							{/if}
-						</span>
-						<span class="look-name">{look.name}</span>
-					</button>
+					<Tip label={look.name}>
+						{#snippet trigger(props)}
+							<button
+								{...props}
+								type="button"
+								class="look-button"
+								disabled={targetItemIds.length === 0}
+								onclick={() => apply(look)}
+								data-color-look={look.id}
+							>
+								<span class="look-thumb">
+									{#if tileUrls[look.id] || baseUrl}
+										<img
+											src={tileUrls[look.id] ?? baseUrl}
+											alt=""
+											style:filter={!tileUrls[look.id] && treatment.hasGrade
+												? treatment.filter
+												: undefined}
+										/>
+									{/if}
+								</span>
+								<span class="look-name">{look.name}</span>
+							</button>
+						{/snippet}
+					</Tip>
 					{#if look.saved}
 						{@const preset = look.saved}
-						<button
-							type="button"
-							class="look-delete"
-							aria-label={m.video_editor_color_delete_look({ name: look.name })}
-							title={m.video_editor_color_delete_look({ name: look.name })}
-							onclick={() => remove(preset)}
-						>
-							<ThemeIcon role="close" class="size-3" />
-						</button>
+						<Tip label={m.video_editor_color_delete_look({ name: look.name })}>
+							{#snippet trigger(props)}
+								<button
+									{...props}
+									type="button"
+									class="look-delete"
+									aria-label={m.video_editor_color_delete_look({ name: look.name })}
+									onclick={() => remove(preset)}
+								>
+									<ThemeIcon role="close" class="size-3" />
+								</button>
+							{/snippet}
+						</Tip>
 					{/if}
 				</div>
 			{/each}

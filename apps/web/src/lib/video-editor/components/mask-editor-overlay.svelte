@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { ProtectedIcon } from '$lib/themes/icons';
 	import type { ShapePathVertex, TimelineItem } from '$lib/video-editor/project/types';
 	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
@@ -109,7 +110,41 @@
 		status = '';
 		onedit();
 	}
+
+	const pointActions = $derived([
+		{
+			id: 'smooth',
+			label: m.video_editor_mask_convert_smooth(),
+			icon: 'editor-smooth' as const,
+			run: () => convertSelection(true)
+		},
+		{
+			id: 'corner',
+			label: m.video_editor_mask_convert_corner(),
+			icon: 'editor-corner' as const,
+			run: () => convertSelection(false)
+		},
+		{
+			id: 'delete',
+			label: m.video_editor_mask_delete_points(),
+			icon: 'editor-delete' as const,
+			run: deleteSelection
+		}
+	]);
 </script>
+
+{#snippet pointButton(action: (typeof pointActions)[number], props: Record<string, unknown>)}
+	<button
+		{...props}
+		type="button"
+		class="flex size-[25px] items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
+		disabled={selectedIndices.length === 0}
+		aria-label={action.label}
+		onclick={action.run}
+	>
+		<ProtectedIcon icon={action.icon} class="size-3.5" />
+	</button>
+{/snippet}
 
 <div class="pointer-events-none absolute inset-0 z-20" data-mask-editor>
 	<div
@@ -129,7 +164,6 @@
 				class:bg-white={penMode}
 				class:text-black={penMode}
 				aria-pressed={penMode}
-				title={m.video_editor_mask_mode_draw()}
 				onclick={startDrawNew}
 			>
 				{m.video_editor_mask_mode_draw()}
@@ -141,7 +175,6 @@
 				class:text-black={!penMode}
 				aria-pressed={!penMode}
 				disabled={penMode}
-				title={m.video_editor_mask_mode_edit()}
 				onclick={() => {
 					status = '';
 				}}
@@ -150,36 +183,24 @@
 			</button>
 		</div>
 		{#if !penMode}
-			<button
-				type="button"
-				class="flex size-[25px] items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
-				disabled={selectedIndices.length === 0}
-				aria-label={m.video_editor_mask_convert_smooth()}
-				title={m.video_editor_mask_convert_smooth()}
-				onclick={() => convertSelection(true)}
-			>
-				<ProtectedIcon icon="editor-smooth" class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="flex size-[25px] items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
-				disabled={selectedIndices.length === 0}
-				aria-label={m.video_editor_mask_convert_corner()}
-				title={m.video_editor_mask_convert_corner()}
-				onclick={() => convertSelection(false)}
-			>
-				<ProtectedIcon icon="editor-corner" class="size-3.5" />
-			</button>
-			<button
-				type="button"
-				class="flex size-[25px] items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40"
-				disabled={selectedIndices.length === 0}
-				aria-label={m.video_editor_mask_delete_points()}
-				title={m.video_editor_mask_delete_points()}
-				onclick={deleteSelection}
-			>
-				<ProtectedIcon icon="editor-delete" class="size-3.5" />
-			</button>
+			{#each pointActions as action (action.id)}
+				<Tip
+					label={action.label}
+					hint={selectedIndices.length === 0 ? m.video_editor_mask_select_points() : ''}
+				>
+					{#snippet trigger(props)}
+						{#if selectedIndices.length === 0}
+							<!-- A disabled button gets no pointer events, so the wrapper opens the tooltip. -->
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<span {...props} class="inline-flex" tabindex="0">
+								{@render pointButton(action, {})}
+							</span>
+						{:else}
+							{@render pointButton(action, props)}
+						{/if}
+					{/snippet}
+				</Tip>
+			{/each}
 		{/if}
 	</div>
 	{#if status}

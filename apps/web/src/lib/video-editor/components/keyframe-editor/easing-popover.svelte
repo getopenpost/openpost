@@ -9,6 +9,7 @@
 	import { ScrubField } from '$lib/components/editor-density';
 	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
 	import { Input } from '$lib/components/ui/input';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
 	import type {
@@ -34,7 +35,7 @@
 		type CustomEasingPreset
 	} from '$lib/video-editor/timeline/custom-easing-presets';
 	import EasingCurve from './easing-curve.svelte';
-	import { easingLabel } from './easing-labels';
+	import { easingHint, easingLabel } from './easing-labels';
 
 	let {
 		anchor,
@@ -261,21 +262,25 @@
 			aria-label={m.video_editor_easing_title()}
 		>
 			{#each tiles as entry (entry.id)}
-				<button
-					type="button"
-					role="option"
-					aria-selected={easing === entry.id}
-					class="easing-tile"
-					data-family={entry.family}
-					data-easing-option={entry.id}
-					title={easingLabel(entry.id)}
-					onclick={() => onapply(entry.id)}
-				>
-					<EasingCurve easing={entry.id} width={52} height={32} class="easing-tile-curve" />
-					<span class="w-full truncate text-center text-[11px] leading-tight">
-						{easingLabel(entry.id)}
-					</span>
-				</button>
+				<Tip label={easingLabel(entry.id)} hint={easingHint(entry.id)} side="top">
+					{#snippet trigger(props)}
+						<button
+							{...props}
+							type="button"
+							role="option"
+							aria-selected={easing === entry.id}
+							class="easing-tile"
+							data-family={entry.family}
+							data-easing-option={entry.id}
+							onclick={() => onapply(entry.id)}
+						>
+							<EasingCurve easing={entry.id} width={52} height={32} class="easing-tile-curve" />
+							<span class="w-full truncate text-center text-[11px] leading-tight">
+								{easingLabel(entry.id)}
+							</span>
+						</button>
+					{/snippet}
+				</Tip>
 			{/each}
 		</div>
 		<div class="border-t border-[var(--video-editor-border)]">
@@ -372,28 +377,37 @@
 				<div class="flex flex-wrap gap-1">
 					{#each saved as preset (preset.name)}
 						<div class="saved-chip" data-active={isActiveSaved(preset)}>
-							<button
-								type="button"
-								class="flex min-w-0 items-center gap-1.5 ps-1.5 pe-1"
-								title={preset.name}
-								onclick={() => applySaved(preset)}
-							>
-								<EasingCurve
-									easing={preset.type === 'Spring' ? 'spring' : 'cubic-bezier'}
-									config={easingConfigFromPreset(preset)}
-									width={26}
-									height={18}
-								/>
-								<span class="max-w-24 truncate text-[12px]">{preset.name}</span>
-							</button>
-							<button
-								type="button"
-								class="grid size-6 place-items-center rounded text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)]"
-								aria-label={m.video_editor_easing_delete_saved({ name: preset.name })}
-								onclick={() => deleteSaved(preset.name)}
-							>
-								<ThemeIcon role="close" class="size-3" />
-							</button>
+							<Tip label={preset.name}>
+								{#snippet trigger(props)}
+									<button
+										{...props}
+										type="button"
+										class="flex min-w-0 items-center gap-1.5 ps-1.5 pe-1"
+										onclick={() => applySaved(preset)}
+									>
+										<EasingCurve
+											easing={preset.type === 'Spring' ? 'spring' : 'cubic-bezier'}
+											config={easingConfigFromPreset(preset)}
+											width={26}
+											height={18}
+										/>
+										<span class="max-w-24 truncate text-[12px]">{preset.name}</span>
+									</button>
+								{/snippet}
+							</Tip>
+							<Tip label={m.video_editor_easing_delete_saved({ name: preset.name })}>
+								{#snippet trigger(props)}
+									<button
+										{...props}
+										type="button"
+										class="grid size-6 place-items-center rounded text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)]"
+										aria-label={m.video_editor_easing_delete_saved({ name: preset.name })}
+										onclick={() => deleteSaved(preset.name)}
+									>
+										<ThemeIcon role="close" class="size-3" />
+									</button>
+								{/snippet}
+							</Tip>
 						</div>
 					{/each}
 				</div>

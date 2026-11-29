@@ -4,6 +4,7 @@
 	Alt-click adds the preset as a separate layer.
 -->
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import type { MotionPreset } from '$lib/video-editor/timeline/motion-presets';
 
 	let {
@@ -35,38 +36,44 @@
 	);
 </script>
 
-<button
-	type="button"
-	class="motion-tile"
-	{disabled}
-	{title}
-	aria-label={title}
-	data-kind={kind}
-	data-leaving={leaving}
-	style:--from-x={`${leaving ? 0 : offset.x}px`}
-	style:--from-y={`${leaving ? 0 : offset.y}px`}
-	style:--to-x={`${leaving ? -offset.x : 0}px`}
-	style:--to-y={`${leaving ? -offset.y : 0}px`}
-	onclick={(event) => onapply(event.altKey)}
->
-	<svg class="glyph" viewBox="-20 -14 40 28" aria-hidden="true">
-		<rect class="frame" x="-19" y="-13" width="38" height="26" rx="3" />
-		{#if kind === 'slide'}
-			<rect
-				class="ghost"
-				x={-7 + (leaving ? 0 : offset.x)}
-				y={-5 + (leaving ? 0 : offset.y)}
-				width="14"
-				height="10"
-				rx="2"
-			/>
-		{/if}
-		<g class="card">
-			<rect x="-7" y="-5" width="14" height="10" rx="2" />
-		</g>
-	</svg>
-	<span class="label">{label}</span>
-</button>
+<Tip label={title}>
+	{#snippet trigger(props)}
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<span {...props} class="flex min-w-0 *:flex-1" tabindex={disabled ? 0 : undefined}>
+			<button
+				type="button"
+				class="motion-tile"
+				{disabled}
+				aria-label={title}
+				data-kind={kind}
+				data-leaving={leaving}
+				style:--from-x={`${leaving ? 0 : offset.x}px`}
+				style:--from-y={`${leaving ? 0 : offset.y}px`}
+				style:--to-x={`${leaving ? -offset.x : 0}px`}
+				style:--to-y={`${leaving ? -offset.y : 0}px`}
+				onclick={(event) => onapply(event.altKey)}
+			>
+				<svg class="glyph" viewBox="-20 -14 40 28" aria-hidden="true">
+					<rect class="frame" x="-19" y="-13" width="38" height="26" rx="3" />
+					{#if kind === 'slide'}
+						<rect
+							class="ghost"
+							x={-7 + (leaving ? 0 : offset.x)}
+							y={-5 + (leaving ? 0 : offset.y)}
+							width="14"
+							height="10"
+							rx="2"
+						/>
+					{/if}
+					<g class="card">
+						<rect x="-7" y="-5" width="14" height="10" rx="2" />
+					</g>
+				</svg>
+				<span class="label">{label}</span>
+			</button>
+		</span>
+	{/snippet}
+</Tip>
 
 <style>
 	.motion-tile {

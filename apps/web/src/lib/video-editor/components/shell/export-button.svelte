@@ -11,6 +11,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import * as Popover from '$lib/components/ui/popover';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { showCustomToast, showToast } from '$lib/toast';
 	import { toUserMessage } from '$lib/errors';
@@ -218,21 +219,24 @@
 			<span class="hidden sm:inline">{m.common_export()}</span>
 		</Button>
 		<Popover.Root bind:open={popoverOpen}>
-			<Popover.Trigger>
-				{#snippet child({ props })}
-					<Button
-						{...props}
-						size="sm"
-						variant="default"
-						class="h-8 rounded-s-none border-s border-s-[color-mix(in_oklab,currentColor_25%,transparent)] px-1.5 [@media(pointer:coarse)]:h-9"
-						disabled={!project}
-						aria-label={m.video_editor_exports_title()}
-						title={m.video_editor_exports_title()}
-					>
-						<ThemeIcon role="chevron-down" />
-					</Button>
+			<Tip label={m.video_editor_exports_title()} side="bottom">
+				{#snippet trigger(tipProps)}
+					<Popover.Trigger {...tipProps}>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								size="sm"
+								variant="default"
+								class="h-8 rounded-s-none border-s border-s-[color-mix(in_oklab,currentColor_25%,transparent)] px-1.5 [@media(pointer:coarse)]:h-9"
+								disabled={!project}
+								aria-label={m.video_editor_exports_title()}
+							>
+								<ThemeIcon role="chevron-down" />
+							</Button>
+						{/snippet}
+					</Popover.Trigger>
 				{/snippet}
-			</Popover.Trigger>
+			</Tip>
 			<Popover.Content
 				align="end"
 				class="video-editor-theme flex max-h-[min(36rem,calc(100dvh-5rem))] w-[min(26rem,calc(100vw-2rem))] flex-col gap-0 overflow-hidden border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-0 text-[var(--video-editor-text)]"
@@ -276,7 +280,11 @@
 								<li class="px-3 py-2" data-render-queue-job={job.id}>
 									<div class="flex items-start gap-2">
 										<div class="min-w-0 flex-1">
-											<p class="truncate text-sm font-medium" title={job.name}>{job.name}</p>
+											<Tip label={job.name}>
+												{#snippet trigger(props)}
+													<p {...props} class="truncate text-sm font-medium">{job.name}</p>
+												{/snippet}
+											</Tip>
 											<p class="text-xs text-[var(--video-editor-muted)] tabular-nums">
 												{job.status === 'rendering'
 													? jobSettingsText(job)
@@ -285,34 +293,46 @@
 										</div>
 										<div class="flex shrink-0 gap-0.5">
 											{#if job.status === 'failed' || job.status === 'cancelled'}
-												<Button
-													variant="ghost"
-													size="icon-xs"
-													aria-label={m.video_editor_queue_retry()}
-													title={m.video_editor_queue_retry()}
-													onclick={() => renderQueueStore.retry(job.id)}
-												>
-													<ThemeIcon role="refresh" />
-												</Button>
-												<Button
-													variant="ghost"
-													size="icon-xs"
-													aria-label={m.video_editor_queue_remove()}
-													title={m.video_editor_queue_remove()}
-													onclick={() => renderQueueStore.remove(job.id)}
-												>
-													<ThemeIcon role="close" />
-												</Button>
+												<Tip label={m.video_editor_queue_retry()}>
+													{#snippet trigger(props)}
+														<Button
+															{...props}
+															variant="ghost"
+															size="icon-xs"
+															aria-label={m.video_editor_queue_retry()}
+															onclick={() => renderQueueStore.retry(job.id)}
+														>
+															<ThemeIcon role="refresh" />
+														</Button>
+													{/snippet}
+												</Tip>
+												<Tip label={m.video_editor_queue_remove()}>
+													{#snippet trigger(props)}
+														<Button
+															{...props}
+															variant="ghost"
+															size="icon-xs"
+															aria-label={m.video_editor_queue_remove()}
+															onclick={() => renderQueueStore.remove(job.id)}
+														>
+															<ThemeIcon role="close" />
+														</Button>
+													{/snippet}
+												</Tip>
 											{:else}
-												<Button
-													variant="ghost"
-													size="icon-xs"
-													aria-label={m.video_editor_queue_cancel()}
-													title={m.video_editor_queue_cancel()}
-													onclick={() => renderQueueRunner.cancel(job.id)}
-												>
-													<ThemeIcon role="close" />
-												</Button>
+												<Tip label={m.video_editor_queue_cancel()}>
+													{#snippet trigger(props)}
+														<Button
+															{...props}
+															variant="ghost"
+															size="icon-xs"
+															aria-label={m.video_editor_queue_cancel()}
+															onclick={() => renderQueueRunner.cancel(job.id)}
+														>
+															<ThemeIcon role="close" />
+														</Button>
+													{/snippet}
+												</Tip>
 											{/if}
 										</div>
 									</div>

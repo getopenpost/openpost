@@ -36,12 +36,12 @@
 		applyCanvasMoveSnapping,
 		applyCanvasResizeSnapping,
 		computeCanvasItemBounds,
-		type CanvasSnapLabel,
 		type CanvasSnapLine,
 		type SnapTransform
 	} from '$lib/video-editor/preview/canvas-snapping';
 	import type { AnimatedItemMotionContext } from '$lib/video-editor/timeline/animated-properties';
 	import { ProtectedIcon } from '$lib/themes/icons';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import PathEditorOverlay from './path-editor-overlay.svelte';
 	import MaskEditorOverlay from './mask-editor-overlay.svelte';
 	import CornerPinOverlay from './corner-pin-overlay.svelte';
@@ -473,13 +473,6 @@
 
 	function shapeStrokeExpansion(candidate: TimelineItem): number {
 		return candidate.type === 'shape' && candidate.strokeEnabled ? (candidate.strokeWidth ?? 0) : 0;
-	}
-
-	function snapLineLabel(label: CanvasSnapLabel): string {
-		if (label === 'edge') return m.video_editor_canvas_snap_edge();
-		if (label === 'align') return m.video_editor_canvas_snap_align();
-		if (label === 'center') return m.video_editor_canvas_snap_center();
-		return label;
 	}
 
 	function aspectRatioLocked(shiftKey: boolean): boolean {
@@ -1023,93 +1016,141 @@
 		tabindex="-1"
 		aria-label={m.video_editor_canvas_tools()}
 		onkeydown={toolbarKeydown}
-		title={`${m.video_editor_resize_modifier_hint()} ${m.video_editor_rotation_modifier_hint()}`}
 	>
-		<button
-			type="button"
-			class:active={activeTool === 'transform'}
-			tabindex={activeTool === 'transform' ? 0 : -1}
-			class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-			aria-label={m.video_editor_canvas_tool_transform()}
-			title={m.video_editor_canvas_tool_transform()}
-			onclick={() => setTool('transform')}
-			><ProtectedIcon icon="editor-move" class="size-4" /></button
+		<Tip
+			label={m.video_editor_canvas_tool_transform()}
+			hint={`${m.video_editor_resize_modifier_hint()} ${m.video_editor_rotation_modifier_hint()}`}
 		>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class:active={activeTool === 'transform'}
+					tabindex={activeTool === 'transform' ? 0 : -1}
+					class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+					aria-label={m.video_editor_canvas_tool_transform()}
+					onclick={() => setTool('transform')}
+					><ProtectedIcon icon="editor-move" class="size-4" /></button
+				>
+			{/snippet}
+		</Tip>
 		{#if canCrop}
-			<button
-				type="button"
-				class:active={activeTool === 'crop'}
-				tabindex={activeTool === 'crop' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-				aria-label={m.video_editor_canvas_tool_crop()}
-				title={m.video_editor_canvas_tool_crop()}
-				onclick={() => setTool('crop')}><ProtectedIcon icon="editor-crop" class="size-4" /></button
-			>
+			<Tip label={m.video_editor_canvas_tool_crop()}>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class:active={activeTool === 'crop'}
+						tabindex={activeTool === 'crop' ? 0 : -1}
+						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+						aria-label={m.video_editor_canvas_tool_crop()}
+						onclick={() => setTool('crop')}
+						><ProtectedIcon icon="editor-crop" class="size-4" /></button
+					>
+				{/snippet}
+			</Tip>
 		{/if}
-		<button
-			type="button"
-			class:active={activeTool === 'anchor'}
-			tabindex={activeTool === 'anchor' ? 0 : -1}
-			class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-			aria-label={m.video_editor_canvas_tool_anchor()}
-			title={m.video_editor_canvas_tool_anchor()}
-			onclick={() => setTool('anchor')}><ProtectedIcon icon="editor-focus" class="size-4" /></button
+		<Tip
+			label={m.video_editor_canvas_tool_anchor()}
+			hint={m.video_editor_canvas_tool_anchor_hint()}
 		>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class:active={activeTool === 'anchor'}
+					tabindex={activeTool === 'anchor' ? 0 : -1}
+					class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+					aria-label={m.video_editor_canvas_tool_anchor()}
+					onclick={() => setTool('anchor')}
+					><ProtectedIcon icon="editor-focus" class="size-4" /></button
+				>
+			{/snippet}
+		</Tip>
 		{#if canEditText}
-			<button
-				type="button"
-				class:active={activeTool === 'text'}
-				tabindex={activeTool === 'text' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-				aria-label={m.video_editor_canvas_tool_text()}
-				title={m.video_editor_canvas_tool_text()}
-				onclick={() => setTool('text')}><ProtectedIcon icon="editor-text" class="size-4" /></button
-			>
+			<Tip label={m.video_editor_canvas_tool_text()}>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class:active={activeTool === 'text'}
+						tabindex={activeTool === 'text' ? 0 : -1}
+						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+						aria-label={m.video_editor_canvas_tool_text()}
+						onclick={() => setTool('text')}
+						><ProtectedIcon icon="editor-text" class="size-4" /></button
+					>
+				{/snippet}
+			</Tip>
 		{/if}
 		{#if hasMotion && !isPlaying}
-			<button
-				type="button"
-				class:active={activeTool === 'motion'}
-				tabindex={activeTool === 'motion' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-				aria-label={m.video_editor_canvas_tool_motion()}
-				title={m.video_editor_canvas_tool_motion()}
-				onclick={() => setTool('motion')}
-				><ProtectedIcon icon="editor-animation" class="size-4" /></button
+			<Tip
+				label={m.video_editor_canvas_tool_motion()}
+				hint={m.video_editor_canvas_tool_motion_hint()}
 			>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class:active={activeTool === 'motion'}
+						tabindex={activeTool === 'motion' ? 0 : -1}
+						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+						aria-label={m.video_editor_canvas_tool_motion()}
+						onclick={() => setTool('motion')}
+						><ProtectedIcon icon="editor-animation" class="size-4" /></button
+					>
+				{/snippet}
+			</Tip>
 		{/if}
 		{#if isMaskItem && !isPlaying}
-			<button
-				type="button"
-				class:active={activeTool === 'mask'}
-				tabindex={activeTool === 'mask' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-				aria-label={m.video_editor_canvas_tool_mask()}
-				title={m.video_editor_canvas_tool_mask()}
-				onclick={() => setTool('mask')}><ProtectedIcon icon="editor-mask" class="size-4" /></button
-			>
+			<Tip label={m.video_editor_canvas_tool_mask()}>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class:active={activeTool === 'mask'}
+						tabindex={activeTool === 'mask' ? 0 : -1}
+						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+						aria-label={m.video_editor_canvas_tool_mask()}
+						onclick={() => setTool('mask')}
+						><ProtectedIcon icon="editor-mask" class="size-4" /></button
+					>
+				{/snippet}
+			</Tip>
 		{:else if canEditPath && !isPlaying}
-			<button
-				type="button"
-				class:active={activeTool === 'path'}
-				tabindex={activeTool === 'path' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-				aria-label={m.video_editor_canvas_tool_path()}
-				title={m.video_editor_canvas_tool_path()}
-				onclick={() => setTool('path')}><ProtectedIcon icon="editor-path" class="size-4" /></button
-			>
+			<Tip label={m.video_editor_canvas_tool_path()}>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class:active={activeTool === 'path'}
+						tabindex={activeTool === 'path' ? 0 : -1}
+						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-strong)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+						aria-label={m.video_editor_canvas_tool_path()}
+						onclick={() => setTool('path')}
+						><ProtectedIcon icon="editor-path" class="size-4" /></button
+					>
+				{/snippet}
+			</Tip>
 		{/if}
 		{#if canCornerPin && !isPlaying}
-			<button
-				type="button"
-				class:active={activeTool === 'corner-pin'}
-				tabindex={activeTool === 'corner-pin' ? 0 : -1}
-				class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-pin-edge)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
-				aria-label={m.video_editor_canvas_tool_corner_pin()}
-				title={m.video_editor_canvas_tool_corner_pin()}
-				onclick={() => setTool('corner-pin')}
-				><ProtectedIcon icon="editor-corner-pin" class="size-4" /></button
+			<Tip
+				label={m.video_editor_canvas_tool_corner_pin()}
+				hint={m.video_editor_canvas_tool_corner_pin_hint()}
 			>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class:active={activeTool === 'corner-pin'}
+						tabindex={activeTool === 'corner-pin' ? 0 : -1}
+						class="flex size-7 shrink-0 items-center justify-center rounded-[4px] hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white [&.active]:bg-[var(--video-editor-guide-pin-edge)] [&.active]:text-black [@media(pointer:coarse)]:size-11"
+						aria-label={m.video_editor_canvas_tool_corner_pin()}
+						onclick={() => setTool('corner-pin')}
+						><ProtectedIcon icon="editor-corner-pin" class="size-4" /></button
+					>
+				{/snippet}
+			</Tip>
 		{/if}
 	</div>
 
@@ -1124,7 +1165,6 @@
 			style:top={line.type === 'horizontal' ? `${(line.position / canvasHeight) * 100}%` : '0'}
 			data-canvas-snap-guide={line.type}
 			data-canvas-snap-position={line.position}
-			title={line.label ? snapLineLabel(line.label) : undefined}
 		></div>
 	{/each}
 
@@ -1438,7 +1478,6 @@
 		<div
 			bind:this={textEditor}
 			class="pointer-events-auto absolute z-10 flex overflow-hidden border-transparent bg-transparent whitespace-pre-wrap text-white caret-[var(--video-editor-guide)] focus:outline-none"
-			title={m.video_editor_direct_text_editor()}
 			style={boxStyle}
 			style:font-family={`"${item.fontAssetId ? editorFontAssetFamily(item.fontFamily ?? 'Inter', item.fontAssetId) : loadedTextFontFamily(item.fontFamily ?? 'Inter')}", sans-serif`}
 			style:font-size={`${((item.fontSize ?? Math.max(18, height / 15)) / canvasWidth) * 100}cqw`}

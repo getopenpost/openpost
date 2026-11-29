@@ -6,6 +6,7 @@
 	 * Cmd or Ctrl-click adds or removes one, so a look or a pasted grade reaches
 	 * every selected clip at once. Up and Down move to the previous or next clip.
 	 */
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import {
@@ -345,54 +346,58 @@
 				{@const grade = gradeTileByItem[item.id]}
 				{@const treatment = gradeTreatmentByItem.get(item.id)}
 				{@const gradedUrl = draftItemIds.has(item.id) ? undefined : gradedThumbnailUrls[item.id]}
-				<button
-					type="button"
-					role="option"
-					class="tile"
-					data-selected={selectedIds.has(item.id)}
-					data-playhead={playheadItemId === item.id}
-					aria-selected={selectedIds.has(item.id)}
-					aria-label={m.video_editor_color_clip_tile({
-						index: index + 1,
-						name: item.label,
-						time: formatClock(item.from)
-					})}
-					title={m.video_editor_color_clip_tile_hint({ name: item.label })}
-					onclick={(event) =>
-						choose(item, { range: event.shiftKey, toggle: event.metaKey || event.ctrlKey })}
-					data-color-film-tile={item.id}
-				>
-					<span class="thumb">
-						{#if item.mediaId && (gradedUrl || grade?.baseUrl)}
-							<img
-								src={gradedUrl ?? grade?.baseUrl}
-								alt=""
-								class="thumb-image"
-								style:filter={!gradedUrl && treatment?.hasGrade ? treatment.filter : undefined}
-								data-grade-source={gradedUrl ? 'gpu' : treatment?.hasGrade ? 'css' : undefined}
-							/>
-						{/if}
-						{#if !gradedUrl && treatment?.overlayBackground}
-							<span
-								class="thumb-overlay"
-								style:background={treatment.overlayBackground}
-								data-color-grade-overlay
-							></span>
-						{/if}
-						{#if treatment?.hasGrade}
-							<span
-								class="graded-dot"
-								role="img"
-								aria-label={m.video_editor_color_clip_graded()}
-								data-color-grade-indicator
-							></span>
-						{/if}
-					</span>
-					<span class="caption">
-						<span class="index">{String(index + 1).padStart(2, '0')}</span>
-						<span class="time">{formatClock(item.from)}</span>
-					</span>
-				</button>
+				<Tip label={item.label} hint={m.video_editor_color_clip_tile_select_hint()}>
+					{#snippet trigger(props)}
+						<button
+							{...props}
+							type="button"
+							role="option"
+							class="tile"
+							data-selected={selectedIds.has(item.id)}
+							data-playhead={playheadItemId === item.id}
+							aria-selected={selectedIds.has(item.id)}
+							aria-label={m.video_editor_color_clip_tile({
+								index: index + 1,
+								name: item.label,
+								time: formatClock(item.from)
+							})}
+							onclick={(event) =>
+								choose(item, { range: event.shiftKey, toggle: event.metaKey || event.ctrlKey })}
+							data-color-film-tile={item.id}
+						>
+							<span class="thumb">
+								{#if item.mediaId && (gradedUrl || grade?.baseUrl)}
+									<img
+										src={gradedUrl ?? grade?.baseUrl}
+										alt=""
+										class="thumb-image"
+										style:filter={!gradedUrl && treatment?.hasGrade ? treatment.filter : undefined}
+										data-grade-source={gradedUrl ? 'gpu' : treatment?.hasGrade ? 'css' : undefined}
+									/>
+								{/if}
+								{#if !gradedUrl && treatment?.overlayBackground}
+									<span
+										class="thumb-overlay"
+										style:background={treatment.overlayBackground}
+										data-color-grade-overlay
+									></span>
+								{/if}
+								{#if treatment?.hasGrade}
+									<span
+										class="graded-dot"
+										role="img"
+										aria-label={m.video_editor_color_clip_graded()}
+										data-color-grade-indicator
+									></span>
+								{/if}
+							</span>
+							<span class="caption">
+								<span class="index">{String(index + 1).padStart(2, '0')}</span>
+								<span class="time">{formatClock(item.from)}</span>
+							</span>
+						</button>
+					{/snippet}
+				</Tip>
 			{/each}
 		</div>
 	{/if}

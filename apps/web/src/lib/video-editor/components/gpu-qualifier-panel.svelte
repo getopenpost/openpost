@@ -115,7 +115,6 @@
 				: 'hover:bg-[var(--video-editor-control-hover)]'}"
 			{disabled}
 			aria-pressed={active}
-			title={label}
 			onclick={() => toggleBoolean(name)}
 		>
 			{#if name === 'showMask'}

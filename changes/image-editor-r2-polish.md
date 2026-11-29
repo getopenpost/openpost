@@ -8,3 +8,6 @@
 - Image Editor: Apply brand keeps text that already uses a brand color and never leaves text too faint to read on the new background.
 - Image Editor: Escape clears a pixel selection, and a pencil stroke drawn outside the selection says why nothing appeared.
 - Image Editor: canvas coordinates show only while drawing or selecting.
+- Image Editor: Back returns to Your designs, or to Media when the design was opened there.
+- Image Editor: the assistant button no longer shows a connected dot while the assistant is unavailable.
+- Media: the upload drop zone no longer offers several files when only one is allowed.

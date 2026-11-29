@@ -2580,6 +2580,7 @@
 	"media_upload_description_custom": "Choose a device file, paste or drop it, take a photo, or search a configured stock provider.",
 	"media_upload_device": "Device",
 	"media_upload_drop_title": "Drop files here or choose from your device",
+	"media_upload_drop_title_one": "Drop a file here or choose one from your device",
 	"media_upload_limits_accurate": "Up to 10 files · video up to 16 GiB · images and audio up to 50 MB",
 	"media_upload_limits_images": "Maximum: {maximum} · Images up to 50 MB · 64 megapixels per image",
 	"media_upload_limits_videos": "Maximum: {maximum} · Videos up to 16 GiB",

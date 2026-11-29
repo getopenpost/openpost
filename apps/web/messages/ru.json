@@ -568,7 +568,7 @@
 	"image_editor_export_preview_required": "Не удалось подготовить предпросмотр. Попробуйте ещё раз.",
 	"image_editor_export_all_pages": "Экспортировать все страницы: {count}",
 	"image_editor_format": "Формат",
-	"image_editor_quality": "Качество {quality}%",
+	"image_editor_quality": "Качество {quality}",
 	"image_editor_download": "Скачать",
 	"image_editor_download_description": "Сохранить готовый файл на это устройство.",
 	"image_editor_media_description": "Сохранить копию для повторного использования в медиатеке рабочего пространства.",
@@ -702,7 +702,7 @@
 	"image_editor_transparent": "Прозрачный",
 	"image_editor_solid_color": "Сплошной цвет",
 	"image_editor_background_color": "Цвет фона",
-	"image_editor_background_opacity": "Непрозрачность фона {value}%",
+	"image_editor_background_opacity": "Непрозрачность фона {value}",
 	"image_editor_choose_background_image": "Выбрать изображение из Медиа",
 	"image_editor_replace_background_image": "Заменить фоновое изображение",
 	"image_editor_background_image_missing": "Фоновое изображение отсутствует или недоступно. Замените его или выберите сплошной фон.",
@@ -873,7 +873,7 @@
 	"media_picker_library": "Медиатека",
 	"media_picker_meme": "Мем",
 	"media_picker_upload": "Загрузить",
-	"media_picker_create": "Создать",
+	"media_picker_create": "Создать изображение",
 	"media_picker_search": "Поиск в медиафайлах",
 	"media_picker_no_match": "Подходящие медиафайлы не найдены",
 	"media_picker_no_match_body": "Загрузите файл или сделайте фото.",
@@ -9815,5 +9815,6 @@
 	"image_editor_color_adjust": "Настройка",
 	"image_editor_color_wheels": "Круги",
 	"image_editor_midtones": "Средние тона",
-	"image_editor_overall": "Общий"
+	"image_editor_overall": "Общий",
+	"app_branding_choose_image": "Выбрать изображение"
 }

@@ -152,7 +152,7 @@
 		<InlineNotice tone="info" message={m.settings_workspace_admin_only()} />
 	{/if}
 	<!-- A disabled fieldset makes every control read-only for non-admins. -->
-	<fieldset disabled={!isAdmin} class="contents">
+	<fieldset disabled={!isAdmin} class="m-0 min-w-0 space-y-10 border-0 p-0">
 		<section id="workspace" class="scroll-mt-24 space-y-6">
 			<div class="flex flex-wrap items-center gap-4">
 				<Avatar.Root class="size-16 rounded-lg">

@@ -38,7 +38,6 @@
 	<Dialog.Content class="sm:max-w-2xl" data-testid="composer-connect-dialog">
 		<Dialog.Header>
 			<Dialog.Title>{m.compose_connect_account_title()}</Dialog.Title>
-			<Dialog.Description>{m.compose_connect_account_description()}</Dialog.Description>
 		</Dialog.Header>
 		<AccountManagement
 			connectOnly

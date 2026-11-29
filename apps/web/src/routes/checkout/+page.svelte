@@ -578,9 +578,6 @@
 						<h1 class="text-2xl font-semibold tracking-tight">
 							{m.checkout_billing_unavailable_heading()}
 						</h1>
-						<p class="text-sm/6 text-muted-foreground">
-							{m.checkout_billing_unavailable_description()}
-						</p>
 					</div>
 					<Button href={resolveAppPath('/')} size="lg"
 						>{m.checkout_billing_unavailable_back()}</Button

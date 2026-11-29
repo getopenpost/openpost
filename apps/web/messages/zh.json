@@ -498,7 +498,6 @@
 	"version_saved_in_browser": "已保存在此浏览器",
 	"version_restore_point_label": "还原前 · 修订版 {revision}",
 	"version_preview_loading": "正在加载版本预览",
-	"version_preview_select": "选择一个版本可预览并查看其更改。",
 	"version_preview_page": "第 {current}/{total} 页",
 	"version_preview_scrub": "预览位置",
 	"version_changes": "与当前版本的差异",

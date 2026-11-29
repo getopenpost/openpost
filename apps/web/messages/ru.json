@@ -473,7 +473,6 @@
 	"version_saved_in_browser": "Сохранено в этом браузере",
 	"version_restore_point_label": "До восстановления · ревизия {revision}",
 	"version_preview_loading": "Загружаем предпросмотр версии",
-	"version_preview_select": "Выберите версию для предпросмотра и изучения изменений.",
 	"version_preview_page": "Страница {current} из {total}",
 	"version_preview_scrub": "Позиция предпросмотра",
 	"version_changes": "Отличия от текущей версии",

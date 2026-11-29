@@ -498,7 +498,6 @@
 	"version_saved_in_browser": "Enregistré dans ce navigateur",
 	"version_restore_point_label": "Avant restauration · révision {revision}",
 	"version_preview_loading": "Chargement de l’aperçu de version",
-	"version_preview_select": "Sélectionnez une version pour la prévisualiser et examiner ses modifications.",
 	"version_preview_page": "Page {current} sur {total}",
 	"version_preview_scrub": "Position de l’aperçu",
 	"version_changes": "Modifications par rapport à la version actuelle",

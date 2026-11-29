@@ -498,7 +498,6 @@
 	"version_saved_in_browser": "Salvato in questo browser",
 	"version_restore_point_label": "Prima del ripristino · revisione {revision}",
 	"version_preview_loading": "Caricamento dell'anteprima della versione",
-	"version_preview_select": "Seleziona una versione per visualizzarne l'anteprima e controllarne le modifiche.",
 	"version_preview_page": "Pagina {current} di {total}",
 	"version_preview_scrub": "Posizione di anteprima",
 	"version_changes": "Modifiche rispetto alla versione attuale",

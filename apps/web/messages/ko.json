@@ -498,7 +498,6 @@
 	"version_saved_in_browser": "이 브라우저에 저장됨",
 	"version_restore_point_label": "복원 전 · 리비전 {revision}",
 	"version_preview_loading": "버전 미리보기 불러오는 중",
-	"version_preview_select": "버전을 선택하면 미리보고 변경 내용을 확인할 수 있습니다.",
 	"version_preview_page": "{total}페이지 중 {current}페이지",
 	"version_preview_scrub": "미리보기 위치",
 	"version_changes": "현재 버전과의 차이",

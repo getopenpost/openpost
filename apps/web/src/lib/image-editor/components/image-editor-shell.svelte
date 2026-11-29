@@ -4,6 +4,8 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { replaceEqualDeep } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
+	import { registerCommandProvider } from '$lib/components/command-palette/palette-store.svelte';
+	import { createImageEditorCommandProvider } from '$lib/components/command-palette/image-editor-commands';
 	import { resolveAppPath } from '$lib/app-path';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -2028,6 +2030,21 @@
 		if (!editor.canEdit) return readOnlyReason || m.image_editor_read_only();
 		return '';
 	}
+
+	// The command palette lists this design's commands first.
+	$effect(() =>
+		registerCommandProvider(
+			'image-editor',
+			createImageEditorCommandProvider({
+				visible: commandVisible,
+				label: commandLabel,
+				enabled: commandEnabled,
+				reason: commandDisabledReason,
+				run: executeEditorCommand
+			}),
+			{ order: -10 }
+		)
+	);
 
 	function commandTooltip(id: ImageEditorCommandID): string {
 		const reason = commandEnabled(id) ? '' : commandDisabledReason(id);

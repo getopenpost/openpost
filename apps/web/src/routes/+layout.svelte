@@ -40,6 +40,7 @@
 	import UnsavedChangesDialog from '$lib/components/unsaved-changes-dialog.svelte';
 	import { createPublicationQueryInvalidationBridge } from '$lib/query/publication-invalidation';
 	import { ui } from '$lib/stores/ui.svelte';
+	import CommandPaletteHost from '$lib/components/command-palette/command-palette-host.svelte';
 
 	let { children } = $props();
 	provideUiMessages({
@@ -712,4 +713,10 @@
 		{/if}
 	{/key}
 	<UnsavedChangesDialog changes={unsavedChanges} />
+	{#if authState.isAuthenticated && workspaceCtx.currentWorkspace && !isPreviewRoute && !isErrorRoute && !pendingRedirect && (!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor)}
+		<CommandPaletteHost
+			shellDialogs={!isStandaloneRoute && WorkspaceShell !== null}
+			isInstanceAdmin={Boolean(authState.user?.is_admin)}
+		/>
+	{/if}
 </QueryClientProvider>

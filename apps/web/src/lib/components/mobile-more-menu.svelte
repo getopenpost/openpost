@@ -10,6 +10,7 @@
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import WorkspaceMenuItems from './workspace-menu-items.svelte';
 	import AccountPreferencesMenu from './account-preferences-menu.svelte';
+	import { commandPalette } from './command-palette/palette-store.svelte';
 	const destinations = $derived(
 		primaryNavigation.filter((item) =>
 			['analytics', 'ideate', 'studio', 'media', 'workflows', 'accounts', 'settings'].includes(
@@ -90,6 +91,14 @@
 {:else if section === 'profile'}
 	<AccountPreferencesMenu {onNavigate} />
 {:else}
+	<DropdownMenu.Item
+		class="min-h-11 gap-3"
+		onSelect={() => {
+			onNavigate();
+			commandPalette.open();
+		}}><ThemeIcon role="search" class="size-4" />{m.command_palette_open()}</DropdownMenu.Item
+	>
+	<DropdownMenu.Separator />
 	{#each destinations.filter((item) => item.id !== 'ideate' || workspaceCtx.currentWorkspace?.can_edit) as item (item.id)}
 		<DropdownMenu.Item
 			class="min-h-11 gap-3"

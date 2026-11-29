@@ -177,6 +177,19 @@ export class EditorCommandRegistry {
 		return commands;
 	}
 
+	/**
+	 * Ambient commands (no owning surface), one per id in registration order.
+	 * The command palette lists these; surface commands act on whatever is focused.
+	 */
+	ambientCommands(): AnyEditorCommand[] {
+		const seen = new Set<string>();
+		return this.#registrations.flatMap(({ command, surface }) => {
+			if (surface || seen.has(command.id)) return [];
+			seen.add(command.id);
+			return [command];
+		});
+	}
+
 	agentCommand(id: string): AnyEditorCommand | undefined {
 		return this.agentCommands().find((command) => command.id === id);
 	}

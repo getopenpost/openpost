@@ -1,29 +1,91 @@
 ---
 title: Speech and captions
-description: Transcribe speech, edit by text, clean up pauses, and add captions.
+description: Transcribe speech on your device, cut video by deleting words, remove fillers and pauses, and style captions.
 icon: Captions
 ---
 
-## Transcribe speech
+Turn a raw talking-head recording into a clean, captioned video by editing the words instead of hunting for cuts on the timeline. Everything happens in the **Speech** panel on the left rail.
 
-Open **Speech** in the left rail. Choose **This clip** for the selected clip or **Whole timeline** for every clip, then select **Transcribe**. Transcription runs on your device. Whisper Base is the default; **Model and language** in the panel menu offers Parakeet on supported WebGPU devices and the larger Whisper models. A model downloads the first time you use it, and the panel shows its size before that. Models stay cached until you remove them in **Models** or clear site data. You can also import an SRT or VTT file from the same menu.
+## Transcribe your footage
 
-If part of the speech has no text, the panel says how many seconds are missing and offers to transcribe again with a larger model.
+Open **Speech** on the left rail.
 
-## Edit by text
+<Steps>
+  <Step title="Choose the scope.">
+    Switch between **This clip** (only the selected clip) and **Whole timeline** (every clip with
+    speech).
+  </Step>
+  <Step title="Start transcription.">
+    Select **Transcribe**. The first time you transcribe, the panel shows the model's download size
+    and caches it on your device. Your media stays local.
+  </Step>
+  <Step title="Pick a different model or language if needed.">
+    Open the panel's **…** menu and choose **Model and language** to switch languages or pick a
+    larger model for tougher audio. You can also **Import SRT/VTT** from the same menu if you
+    already have a transcript.
+  </Step>
+</Steps>
 
-The script shows the transcript in paragraphs with timestamps. Click a word to move the playhead there. Drag across words, Shift-click, or double-click a word to select, then choose **Delete** (it shows how long the cut is), **Correct**, **Add as text**, or **Copy**. Typing over a selection corrects the text without cutting the video. Deleted words stay in the script struck through; click them to put the cut back.
+If part of your speech has no text, the panel tells you how many seconds were missed and offers to transcribe again with a larger model.
 
-## Clean up speech
+## Edit video by editing text
 
-The **Fillers**, **Pauses**, and **Repeats** chips count what the panel found. Turn a chip on to highlight its suggestions in the script, then remove them in one step. Pauses are shortened to 0.3 s rather than removed. Pauses come from quiet audio between words, so speech the transcript missed is never cut. **Review** lists every suggestion with a sensitivity slider and a preview for each one. Every cleanup is one step that **Undo** reverses.
+The script shows your transcript in paragraphs with timestamps in the gutter.
 
-## Add captions
+- **Seek**: click any word to jump the playhead there.
+- **Cut**: drag across words, <Kbd>Shift</Kbd>-click, or double-click a word, then select **Delete** (the button shows how many seconds the cut removes). Deleting words cuts both video and linked audio on the timeline.
+- **Restore**: deleted words stay visible struck through in the script. Click any struck-through word to restore that cut.
+- **Correct spelling**: select a word and choose **Correct** (or type over it) to fix the wording without cutting the video.
+- **Reuse lines**: select a phrase and choose **Add as text** to turn it into a title on the timeline, or **Copy** to grab the quote for your post caption.
 
-Turn on **Captions** at the bottom of the Speech panel to show the transcript on the video. Captions follow the transcript, so corrections and cuts update them, and turning them off keeps the transcript. Pick a style, the words per line, the number of lines, and an optional karaoke highlight. Vertical videos start with a bold style placed clear of the TikTok, Reels, and Shorts buttons; turn on **Safe area** to see those zones in the preview. Select the caption layer on the timeline to change its font, size, and colors in the inspector.
+The transcript belongs to the source clips rather than the caption layer, so turning captions off or deleting a caption style never loses your text edits.
 
-## Choose the caption output
+## Remove fillers, pauses, and repeats
 
-Captions can be burned into the picture or exported as SRT or VTT sidecar files. A supported output container can also carry a selectable subtitle track. Review spelling, timing, and line breaks in the preview before export.
+Three cleanup chips sit under the **Speech** header: **Fillers**, **Pauses**, and **Repeats**, each showing how many candidates were found.
 
-To balance voice and music, see [Mix audio](/video-editor/audio).
+- Click a chip to highlight every match inline in the script, then click **Remove** to clean them all in one undoable step.
+- **Pauses** are shortened to **0.3 s** by default instead of cut harshly, and come from quiet audio intersected with transcript gaps so missed speech is never cut.
+- Open **Review** to inspect every suggestion in one sheet, adjust the sensitivity slider, and preview each cut before applying it.
+
+## Add and style captions
+
+Turn on **Captions** at the bottom of the Speech panel to overlay synchronized captions on your video.
+
+- Pick a style preset from the gallery. Vertical 9:16 videos start with a bold preset positioned clear of TikTok, Reels, and Shorts controls.
+- Turn on **Safe area** in the preview to verify captions sit inside platform safe zones.
+- Adjust **Words per line**, **Lines**, and **Karaoke highlight** (highlights each word as it is spoken).
+- Select the caption layer on the timeline to customize its font, size, color, stroke, and background in the inspector.
+
+Captions stay linked to your transcript automatically, so fixing a typo or removing a filler word updates the captions straight away.
+
+## Export captions
+
+When you open [Export](/video-editor/export-and-publish), a **Captions** row appears automatically whenever your sequence has captions:
+
+- **Burn in**: renders styled captions directly into the video picture (triggers a full render).
+- **SRT file** or **VTT file**: saves a separate subtitle file alongside your video (compatible with instant export).
+- **Embedded track**: embeds a toggleable subtitle track when the output container supports it.
+- **Off**: exports the video without captions.
+
+You can also export an SRT or VTT file at any time from the **Speech** panel's **…** menu.
+
+## If something goes wrong
+
+- **If part of your recording is missing from the transcript,** use the retry prompt to switch to a larger model, or run **Enhance voice** first on noisy audio.
+- **If captions overlap the TikTok or Reels buttons,** turn on **Safe area** in the preview and switch to a vertical caption preset or drag the caption layer higher.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/export-and-publish"
+    icon="Download"
+    title="Export and publish"
+    description="Export with burned-in or sidecar captions and send to a post."
+  />
+  <Card
+    href="/video-editor/ai-tools"
+    icon="Sparkles"
+    title="Use AI tools"
+    description="Generate voiceovers, music, and scene search."
+  />
+</WhatsNext>

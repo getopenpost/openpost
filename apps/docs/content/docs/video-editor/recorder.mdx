@@ -1,13 +1,65 @@
 ---
 title: Record your screen and camera
-description: Capture your screen, camera, and microphone as separate synchronized files.
+description: Capture screen, camera, and microphone as separate synchronized tracks straight into your timeline or as standalone files.
 icon: Video
 ---
 
-Open [Recorder](https://app.openpo.st/record) for any supported combination of screen, camera, and microphone. Recorder keeps the sources as separate synchronized files, so you can position and mix them after capture.
+Record a product walkthrough, talking-head update, or tutorial without leaving OpenPost. Recorder captures your screen, webcam, and microphone as separate synchronized tracks so you can reposition your camera bubble, crop the screen, or clean up your mic audio afterward.
 
-Choose the devices, resolution, frame rate, countdown, and planned length. Your browser remains in control of screen, camera, microphone, system-audio, and cursor permissions. Available choices vary by browser, operating system, and device.
+## Start a recording
 
-During capture, Recorder shows elapsed time, bytes written, free local space, and microphone level. It writes recoverable chunks to local scratch storage and stops before storage fills. Already written tracks remain available when a device or capture stream fails.
+You can launch Recorder in two ways:
 
-From standalone Recorder, download each source. From Video Editor, select **Add to timeline** to import the synchronized files as one undoable edit.
+- **Inside a Video Editor project**: open the project menu and choose **Record**, or choose **More ways to add media > Record** in the **Media** panel. When you finish, the synchronized recording lands in your project media and **onto the timeline automatically** as one undoable step.
+- **Standalone**: open [Recorder](https://app.openpo.st/record) directly when you just want to capture files first, then download each track or open them in Video Editor.
+
+## Configure sources and capture
+
+<Steps>
+  <Step title="Pick what to capture.">
+    Enable any combination of **Screen** (full screen, window, or browser tab with optional system
+    audio), **Camera**, and **Microphone**.
+  </Step>
+  <Step title="Choose quality and countdown.">
+    Set your resolution, frame rate, countdown (for example, 3 seconds to switch windows), and
+    planned duration.
+  </Step>
+  <Step title="Record and monitor.">
+    Click **Start recording** and approve your browser's screen, camera, or microphone prompt.
+    During capture, Recorder displays elapsed time, bytes written, free local space, and a live
+    microphone meter.
+  </Step>
+  <Step title="Stop and edit.">
+    Click **Stop**. In Video Editor, your screen, camera, and mic tracks appear on the timeline
+    synced and ready to trim, picture-in-picture, or transcribe.
+  </Step>
+</Steps>
+
+## Built-in crash safety
+
+Recorder writes chunks continuously to local scratch storage as you talk and stops automatically before disk space runs out. If a browser tab crashes, a camera disconnects, or a capture stream fails mid-take, every track already written stays recoverable so you do not lose the recording.
+
+## Record a quick voiceover instead
+
+If you already have visuals on the timeline and only need narration, use the **Record voiceover** button under the Video Editor preview instead of opening the full Recorder. See [Mix audio](/video-editor/audio#record-a-voiceover).
+
+## If something goes wrong
+
+- **If system audio is missing from a screen capture,** share a browser tab or full screen and tick **Share audio** in your browser's picker. Available audio capture options depend on your browser and operating system.
+- **If the browser blocks camera or microphone access,** click the permission icon in your browser's address bar, allow access, and reload the Recorder.
+- **If free space gets low mid-recording,** stop and clear old scratch files or switch to a lower resolution before starting the next take.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/speech"
+    icon="Captions"
+    title="Speech and captions"
+    description="Transcribe your recording and cut out pauses and fillers."
+  />
+  <Card
+    href="/video-editor/quick-trim"
+    icon="Scissors"
+    title="Quick trim"
+    description="Trim a single take and export in under a second."
+  />
+</WhatsNext>

@@ -1,6 +1,7 @@
 <!-- An outline button that opens the file chooser; replaces the browser's raw file input. -->
 <script lang="ts">
 	import { buttonVariants } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 
 	let {
@@ -41,10 +42,10 @@
 		<ThemeIcon role="upload" class="size-4" />
 	{/if}
 	{label}
-	<input
+	<Input
 		{id}
 		type="file"
-		class="sr-only"
+		class="sr-only !size-px !min-h-0 !min-w-0 !p-0"
 		{accept}
 		disabled={disabled || busy}
 		aria-label={ariaLabel}

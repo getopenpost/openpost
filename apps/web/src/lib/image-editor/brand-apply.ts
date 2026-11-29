@@ -91,7 +91,7 @@ export function applyImageEditorBrand(
 		for (const layer of page.layers) {
 			if (isLocked(layer, page)) continue;
 			if (layer.shape && palette) {
-				const fill = mapShapeColor(layer, layer.shape.fill, sourceBackground, pageSize, {
+				const fill = mapFillColor(layer, layer.shape.fill, sourceBackground, pageSize, {
 					palette,
 					accentFor,
 					inkFor
@@ -99,7 +99,7 @@ export function applyImageEditorBrand(
 				const stroke =
 					layer.shape.stroke.toLowerCase() === layer.shape.fill.toLowerCase()
 						? fill
-						: mapShapeColor(layer, layer.shape.stroke, sourceBackground, pageSize, {
+						: mapFillColor(layer, layer.shape.stroke, sourceBackground, pageSize, {
 								palette,
 								accentFor,
 								inkFor
@@ -188,19 +188,14 @@ function brandedText(
 			? { ...run, color: mapTextColor(run.color, context.accentFor, context.inkFor) }
 			: run
 	);
-	const next: ImageEditorTextValue = {
-		...text,
-		color,
-		...(runs ? { runs } : {}),
-		...(font
-			? {
-					font_family: font.font_family,
-					font_asset_id: font.font_asset_id,
-					font_weight: font.font_weight,
-					font_style: font.font_style
-				}
-			: {})
-	};
+	const next: ImageEditorTextValue = { ...text, color };
+	if (runs) next.runs = runs;
+	if (font) {
+		next.font_family = font.font_family;
+		next.font_asset_id = font.font_asset_id;
+		next.font_weight = font.font_weight;
+		next.font_style = font.font_style;
+	}
 	return JSON.stringify(next) === JSON.stringify(text) ? null : next;
 }
 
@@ -224,7 +219,7 @@ function strongestNeutralContrast(page: ImageEditorPage, sourceBackground: strin
 	return strongest;
 }
 
-function mapShapeColor(
+function mapFillColor(
 	layer: ImageEditorLayer,
 	color: string,
 	sourceBackground: string,
@@ -286,10 +281,12 @@ function pageSourceBackground(page: ImageEditorPage): string {
 	);
 }
 
-function brandFontChoices(kit: ImageEditorBrandKit): {
+interface BrandFontChoices {
 	heading?: FontChoice;
 	body?: FontChoice;
-} {
+}
+
+function brandFontChoices(kit: ImageEditorBrandKit): BrandFontChoices {
 	if (kit.text_styles.length > 0) {
 		const bySize = [...kit.text_styles].sort((left, right) => right.font_size - left.font_size);
 		return { heading: styleFont(bySize[0]), body: styleFont(bySize[bySize.length - 1]) };

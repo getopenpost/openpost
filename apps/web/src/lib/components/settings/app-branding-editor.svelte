@@ -13,6 +13,8 @@
 	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
 	import Logo from '$lib/components/Logo.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import FileUploadButton from '$lib/components/file-upload-button.svelte';
+	import { showToast } from '$lib/toast';
 	import SettingsFormFooter from '$lib/components/settings-form-footer.svelte';
 	import { m } from '$lib/paraglide/messages';
 
@@ -136,6 +138,7 @@
 		try {
 			await onSave(reset ? null : profile, allow, initialRevision);
 			saved = true;
+			showToast(m.app_branding_saved(), 'success');
 		} catch (cause) {
 			error = cause instanceof Error ? cause.message : m.app_branding_save_error();
 		} finally {
@@ -155,14 +158,12 @@
 
 <div class="space-y-6" data-testid="app-branding-editor">
 	{#if error}<InlineNotice tone="error" message={error} />{/if}
-	{#if saved}<InlineNotice tone="success" message={m.app_branding_saved()} />{/if}
-	{#if !organization && !settings.workspace_override}<InlineNotice
-			tone="info"
-			message={m.app_branding_inheriting()}
-		/>{/if}
 	{#if !organization && !settings.allow_workspace_override}<InlineNotice
 			tone="info"
 			message={m.app_branding_locked()}
+		/>{:else if !organization && !settings.workspace_override}<InlineNotice
+			tone="info"
+			message={m.app_branding_inheriting()}
 		/>{/if}
 	<form
 		class="space-y-6"
@@ -198,18 +199,15 @@
 							(field.slot === 'dark_wordmark' && !slots.wordmark)}
 						<div class="min-w-0 space-y-2">
 							<Label for={`app-branding-${field.slot}`}>{field.label}</Label>
-							<Input
+							<FileUploadButton
 								id={`app-branding-${field.slot}`}
-								type="file"
+								label={m.app_branding_choose_image()}
+								ariaLabel={field.label}
 								accept="image/png,image/jpeg,image/webp"
-								{disabled}
-								aria-describedby="app-branding-image-help"
-								class="min-h-11"
-								onchange={(event) => {
-									const file = event.currentTarget.files?.[0];
-									event.currentTarget.value = '';
-									if (file) void upload(field.slot, file);
-								}}
+								disabled={disabled || !canEdit || busy}
+								ariaDescribedBy="app-branding-image-help"
+								class="flex w-fit"
+								onfile={(file) => void upload(field.slot, file)}
 							/>
 							{#if previews[field.slot]}
 								<div class="flex min-h-14 items-center gap-3">

@@ -579,11 +579,10 @@ func cursorPredicate(primaryKeys, cursor []string) (string, []any) {
 		return quoteIdentifier(primaryKeys[0]) + " > ?", []any{cursor[0]}
 	}
 	return fmt.Sprintf(
-		"(%s > ? OR (%s = ? AND %s > ?))",
-		quoteIdentifier(primaryKeys[0]),
+		"(%s, %s) > (?, ?)",
 		quoteIdentifier(primaryKeys[0]),
 		quoteIdentifier(primaryKeys[1]),
-	), []any{cursor[0], cursor[0], cursor[1]}
+	), []any{cursor[0], cursor[1]}
 }
 
 func quoteIdentifier(identifier string) string {

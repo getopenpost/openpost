@@ -355,7 +355,7 @@ func (s *Service) remindApprovals(ctx context.Context, now time.Time) error {
 			Where("state = ? AND created_at <= ? AND created_at >= ?", StateApproval, cutoff, now.Add(-MaxRunAge)).
 			Order("created_at ASC", "id ASC").Limit(100)
 		if cursorID != "" {
-			query = query.Where("(created_at > ? OR (created_at = ? AND id > ?))", cursorTime, cursorTime, cursorID)
+			query = query.Where("(created_at, id) > (?, ?)", cursorTime, cursorID)
 		}
 		if err := query.Scan(ctx); err != nil {
 			return err

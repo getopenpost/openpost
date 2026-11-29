@@ -120,10 +120,7 @@ func (h *MCPHandler) listMedia(ctx context.Context, userID string, args map[stri
 	}
 	query = query.Order("created_at DESC", "id DESC")
 	if cursor != nil {
-		query = query.Where(
-			"(created_at < ? OR (created_at = ? AND id < ?))",
-			cursor.Timestamp, cursor.Timestamp, cursor.ID,
-		)
+		query = query.Where("(created_at, id) < (?, ?)", cursor.Timestamp, cursor.ID)
 	}
 	err = query.Limit(int64(limit+1)).Scan(ctx, &rows)
 	if err != nil && err != sql.ErrNoRows {

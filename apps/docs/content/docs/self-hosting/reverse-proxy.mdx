@@ -21,12 +21,10 @@ Social sign-in, passkeys, MCP, webhooks and provider media downloads all depend 
 
 ## Set the public origin
 
-Set the [three public URL settings](/self-hosting/configuration#public-addresses) to your HTTPS origin before you register callbacks:
+Set [`OPENPOST_APP_URL`](/self-hosting/configuration#public-addresses) to your HTTPS origin before you register callbacks. OpenPost derives its public and media addresses from it:
 
 ```dotenv
 OPENPOST_APP_URL=https://post.example.com
-OPENPOST_PUBLIC_URL=https://post.example.com
-OPENPOST_MEDIA_URL=https://post.example.com/media
 ```
 
 If the origin changes later, update each provider app and reconnect its accounts.
@@ -143,7 +141,7 @@ Set the proxy and any CDN in front of it to the largest video you plan to accept
 
 ## Use a tunnel for a trial
 
-A tunnel can provide the public origin for a trial. Set all three URLs to its stable HTTPS address and confirm it accepts the upload size you need. If a callback or media check fails, use [connection troubleshooting](/self-hosting/integrations/troubleshooting).
+A tunnel can provide the public origin for a trial. Set `OPENPOST_APP_URL` to its stable HTTPS address and confirm it accepts the upload size you need. If a callback or media check fails, use [connection troubleshooting](/self-hosting/integrations/troubleshooting).
 
 <WhatsNext>
   <Card

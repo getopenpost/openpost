@@ -5,9 +5,11 @@ This directory maintains the OpenPost package submitted to the official
 The submission is awaiting review. Until it is accepted, use the
 [Portainer installation guide](https://openpo.st/docs/self-hosting/umbrelos).
 
-The package requires umbrelOS 2.0 or later. It runs the official multi-architecture
-image as UID/GID 1000, with SQLite, media, and instance state under
-`${APP_DATA_DIR}/data`. It uses Umbrel's gateway on port 3457 and does not publish
+The package is pinned to a v7 image until the v8 image is published. Repin it
+to the v8 release tag and digest, and keep the `/data` mount, so existing data
+imports into the bundled PostgreSQL on first start. The package requires umbrelOS 2.0 or later. It runs the official multi-architecture
+image as UID/GID 1000, with its PostgreSQL database, media, and instance state
+under `${APP_DATA_DIR}/data`. It uses Umbrel's gateway on port 3457 and does not publish
 the backend port. No other apps or host permissions are required.
 
 ## Configure social publishing
@@ -30,10 +32,10 @@ OpenPost still validates OAuth state, webhook credentials, and media access.
 The rest of the API remains behind Umbrel login. Native apps, CLI, MCP, and
 external API clients need an access path that supports their authentication;
 turning off **Require Umbrel login** exposes OpenPost's own sign-in and API.
-Create the first account and close registration before doing that.
+Create the first account before doing that.
 
-Set `OPENPOST_DISABLE_REGISTRATIONS=true` in Umbrel's app settings after creating
-the accounts you need. Existing accounts can still sign in.
+Public registration closes after the first account. Set
+`OPENPOST_DISABLE_REGISTRATIONS=false` in Umbrel's app settings to keep it open.
 
 The package trusts only Umbrel's host bridge gateway for forwarded HTTPS and
 client-address headers. A separate public proxy must overwrite forwarded headers
@@ -71,7 +73,7 @@ raw Compose or a standalone binary does not prove the Umbrel lifecycle.
 Session and encryption keys are derived independently from Umbrel's stable
 per-install entropy. Preserve their derivation labels across updates. Back up
 the data folder and Umbrel's device seed together through Umbrel's backup system;
-copying only the SQLite database and media to another Umbrel does not preserve
+copying only the database and media to another Umbrel does not preserve
 the keys needed to decrypt provider credentials. For a manual migration, retain
 both original secret values privately and follow OpenPost's
 [backup and restore guide](https://openpo.st/docs/self-hosting/maintenance).

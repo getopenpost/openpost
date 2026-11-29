@@ -41,17 +41,15 @@ Umbrel recommends [Portainer for custom Docker containers](https://umbrel.com/su
   </Step>
   <Step title="Add the environment variables.">
 
-Under **Environment variables**, enter these, with your chosen host port in all three URLs:
+Under **Environment variables**, enter these, with your chosen host port in the URL:
 
 ```dotenv
 OPENPOST_APP_URL=http://umbrel.local:8080
-OPENPOST_PUBLIC_URL=http://umbrel.local:8080
-OPENPOST_MEDIA_URL=http://umbrel.local:8080/media
 OPENPOST_JWT_SECRET=YOUR_GENERATED_JWT_SECRET
 OPENPOST_ENCRYPTION_KEY=YOUR_GENERATED_ENCRYPTION_KEY
 ```
 
-If `umbrel.local` does not resolve on your computer, use the device's local IP address in the URLs and when opening the app. Leave `OPENPOST_DISABLE_REGISTRATIONS` unset until you create the first account.
+If `umbrel.local` does not resolve on your computer, use the device's local IP address in the URL and when opening the app.
 
   </Step>
   <Step title="Pin the image.">
@@ -86,14 +84,12 @@ If `umbrel.local` does not resolve on your computer, use the device's local IP a
 Before you connect social accounts, set up a [public HTTPS reverse proxy or tunnel](/self-hosting/reverse-proxy) that forwards the whole app, including `/api/v1/` and `/media/`, to OpenPost's published port. Provider callbacks and media URLs must be reachable from outside your network.
 
 <Steps>
-  <Step title="Switch the three URLs to your domain.">
+  <Step title="Switch the URL to your domain.">
 
 In the existing Portainer stack, set:
 
 ```dotenv
 OPENPOST_APP_URL=https://post.example.com
-OPENPOST_PUBLIC_URL=https://post.example.com
-OPENPOST_MEDIA_URL=https://post.example.com/media
 ```
 
 Replace `post.example.com` with your domain. Keep the same named volume and both secrets.
@@ -103,13 +99,13 @@ Replace `post.example.com` with your domain. Keep the same named volume and both
     Run `curl -fsS https://post.example.com/api/v1/ready`.
   </Step>
   <Step title="Connect an account.">
-    [Configure social integrations](/self-hosting/integrations), connect an account and [publish a test post](/guides/quickstart). Set `OPENPOST_DISABLE_REGISTRATIONS=true` and update the stack if public signup should close. Existing accounts can still sign in.
+    [Configure social integrations](/self-hosting/integrations), connect an account and [publish a test post](/guides/quickstart). Public signup closes after the first account.
   </Step>
 </Steps>
 
 ## Upgrade and back up
 
-Stop OpenPost before you back up its named volume so the SQLite copy is consistent. Back up the volume, the Compose definition, the environment values and the image tag together, then start it again. Keep the backup private and off the device. The [maintenance guide](/self-hosting/maintenance) covers restore checks.
+Stop OpenPost before you back up its named volume, because the bundled PostgreSQL is only consistent when it is not running. Back up the volume, the Compose definition, the environment values and the image tag together, then start it again. Keep the backup private and off the device. The [maintenance guide](/self-hosting/maintenance) covers restore checks.
 
 To upgrade, make a backup, change the image tag in the existing stack and redeploy without removing its volume. Check readiness, sign in and open a saved post with media. A rollback can need the database backup that matches the previous image.
 

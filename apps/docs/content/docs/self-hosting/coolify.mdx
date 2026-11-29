@@ -31,14 +31,12 @@ Under **Configuration → Environment Variables**, add these with Runtime scope:
 
 ```dotenv
 OPENPOST_APP_URL=https://post.example.com
-OPENPOST_PUBLIC_URL=https://post.example.com
-OPENPOST_MEDIA_URL=https://post.example.com/media
 OPENPOST_JWT_SECRET=YOUR_GENERATED_JWT_SECRET
 OPENPOST_ENCRYPTION_KEY=YOUR_GENERATED_ENCRYPTION_KEY
 OPENPOST_TRUSTED_PROXY_CIDRS=YOUR_PROXY_ADDRESS/32
 ```
 
-Replace `post.example.com` with your domain. `OPENPOST_DISABLE_REGISTRATIONS` is optional and defaults to `false`. See [public addresses](/self-hosting/configuration#public-addresses).
+Replace `post.example.com` with your domain. Public signup closes after the first account. Set `OPENPOST_DISABLE_REGISTRATIONS=false` to keep it open. See [public addresses](/self-hosting/configuration#public-addresses).
 
 Set `OPENPOST_TRUSTED_PROXY_CIDRS` to the address of Coolify's proxy, the `coolify-proxy` container, on the `coolify` network. `docker network inspect coolify` shows it. Without it OpenPost sees plain `http` and rejects browser writes. See [trust the proxy](/self-hosting/reverse-proxy#trust-the-proxy).
 
@@ -47,7 +45,7 @@ Set `OPENPOST_TRUSTED_PROXY_CIDRS` to the address of Coolify's proxy, the `cooli
     Set the `openpost` service domain to `https://post.example.com:8080`. The port suffix tells Coolify where to route traffic. Visitors still use normal HTTPS.
   </Step>
   <Step title="Deploy.">
-    The deployment stores SQLite and media in the `openpost_data` volume.
+    The deployment stores its bundled PostgreSQL and media in the `openpost_data` volume.
   </Step>
 </Steps>
 

@@ -5,6 +5,7 @@
   "pages": [
     "---Install and configure---",
     "index",
+    "upgrade-to-v8",
     "configuration",
     "settings-reference",
     "---Install on a platform---",

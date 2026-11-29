@@ -1,10 +1,100 @@
 ---
 title: Find your way around
-description: Learn the header, project menu, panels, preview, inspector, and timeline.
+description: Learn the header, menus, panels, preview, inspector and timeline, and arrange them your way.
 icon: LayoutPanelTop
 ---
 
-<Callout type="todo">
-  It will cover the header and project menu, the rail, panel sizes and layouts, and the Color page.
-  Until it is ready, see [Find the controls](/video-editor/start#find-the-controls).
-</Callout>
+Learn where everything lives in Video Editor so you can find any control in a few seconds. The screen has five parts: the header across the top, the panel on the left, the preview in the middle, the inspector on the right and the timeline along the bottom.
+
+## The header
+
+**On the left**, the project name opens the project menu. Double-click the name to rename the project.
+
+| Project menu item       | What it does                                                           |
+| ----------------------- | ---------------------------------------------------------------------- |
+| **Rename**              | Change the project name                                                |
+| **Duplicate project**   | Make a copy to try a different cut                                     |
+| **Project settings**    | Format, frame rate and project defaults                                |
+| **Version history**     | Go back to an autosave or a checkpoint you made                        |
+| **Import media**        | Add files to the Media panel                                           |
+| **Record**              | Capture screen, camera and mic. See [Recorder](/video-editor/recorder) |
+| **Export video**        | Open the export dialog                                                 |
+| **Export project file** | Save a portable `.openpost.zip` with the project and its media         |
+| **Send to OpenPost**    | Export, then add the file to your workspace's Media library for a post |
+
+Next to the name sit the **Edit**, **Clip**, **Timeline**, **View** and **Help** menus. Every item is an editor command with its shortcut on the right. A grayed-out item tells you why when you point at it, such as "Select a clip first."
+
+- **Edit**: Undo and Redo, Cut, Copy, Paste and Duplicate, Delete and Ripple delete, and Copy, Paste or Reset attributes.
+- **Clip**: Split and trim at the playhead, join, reverse, freeze frames, auto-split at scene changes, detach and link audio, nest and unnest, crossfades, and **Enable or disable clip**.
+- **Timeline**: **Add text**, **Add adjustment layer**, **Add marker**, **Add track**, **Close gap**, **Edit speech**, sequences, and **Save current frame** or **Copy frame**.
+- **View**: the **Edit page** and **Color page**, panels, **Theater mode** and layouts.
+- **Help**: **Keyboard shortcuts**, **Editor settings** and **Send feedback**.
+
+**In the middle**, the **Edit** and **Color** tabs switch pages. Edit is where you cut. [Color](/video-editor/color) is a dedicated grading page; press <Kbd>Esc</Kbd> to come back.
+
+**On the right**:
+
+- **Assistant** opens a chat that edits the project for you. See [AI tools](/video-editor/ai-tools).
+- The **save status** shows **Saved to OpenPost**, **Saved on this device**, **Saving…**, **Unsaved changes** or **Save failed**. Select it for the last save time, **Save now**, **Version history** and any background tasks, such as a transcription or a model download, with their progress. When an agent is connected or editing, it says so here.
+- **Undo** and **Redo**.
+- **Export**, with an arrow that opens your export queue and previous exports. See [Export and publish](/video-editor/export-and-publish).
+
+On a window narrower than 1024 pixels, the menus fold into the project menu.
+
+## The left panel
+
+The rail on the far left switches the panel:
+
+| Rail item    | What you find there                                                                      |
+| ------------ | ---------------------------------------------------------------------------------------- |
+| **Media**    | Your files, **Scenes** to search inside footage, and **Generate** for AI voice and music |
+| **Text**     | **Add text**, saved styles, titles, lower thirds and callouts                            |
+| **Speech**   | The transcript, cleanup of fillers and pauses, and captions                              |
+| **Effects**  | **Effects** and **Transitions**                                                          |
+| **Elements** | Shapes, backgrounds, stickers, Lottie animations and timers                              |
+
+Galleries share one rule: if the item fits what you have selected, a click applies it to the selection. Otherwise it is added at the playhead. Point at an item to see which will happen, or drag it to an exact place.
+
+## The preview and transport
+
+The preview shows the timeline at the playhead. Below it are the transport buttons (start, previous frame, play, stop, next frame), **Record voiceover**, the volume, the timecode, and zoom with **Fit**. Right-click the preview to pick a layer under the pointer or to **Save frame as PNG**, **Save frame as JPEG** or **Copy frame**.
+
+Select a clip in the preview to move, scale or rotate it directly. Snapping to the canvas edges and center helps you line things up; <Kbd>Shift</Kbd>+<Kbd>S</Kbd> turns it off.
+
+## The inspector
+
+The inspector on the right edits whatever you select: a clip, several clips, a transition or a caption layer. With nothing selected, it shows the project's format, frame rate and length. See [Inspector](/video-editor/inspector).
+
+## The timeline
+
+The timeline holds your clips on tracks: video tracks (V1, V2 and up) above audio tracks (A1, A2 and down). Its toolbar has the sequence tabs, the editing tools, snapping, markers, the audio mixer, the keyframe editor and zoom. See [Edit on the timeline](/video-editor/timeline).
+
+## Arrange the screen
+
+Drag the borders between areas to resize them. The **View** menu has the rest:
+
+- **Media panel** (<Kbd>⌘</Kbd>+<Kbd>B</Kbd>) and **Inspector** (<Kbd>⇧</Kbd>+<Kbd>⌘</Kbd>+<Kbd>B</Kbd>) show or hide the side panels.
+- **Media panel full height** and **Inspector full height** let a side panel run past the timeline.
+- **Theater mode** (<Kbd>T</Kbd>) fills the window with the preview. <Kbd>Esc</Kbd> leaves it.
+- **Layout presets** offers **Balanced**, **Larger preview** and **Larger timeline**. **Reset layout** goes back to the default.
+
+Panel sizes, zoom and the playhead position stay on this computer. On Windows and Linux, use <Kbd>Ctrl</Kbd> wherever this guide shows <Kbd>⌘</Kbd>.
+
+## Editor settings
+
+**Help > Editor settings** (<Kbd>⌘</Kbd>+<Kbd>,</Kbd>) has five sections: **General**, **Timeline**, **Local AI**, **Models** and **Storage**. **Models** lists every AI model downloaded to this computer, with its size and **Remove**. **Storage** can prepare preview proxies for heavy footage ahead of time, or clear rebuildable waveform and filmstrip data to free space.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/timeline"
+    icon="Rows3"
+    title="Edit on the timeline"
+    description="Trim, split and arrange clips."
+  />
+  <Card
+    href="/video-editor/shortcuts"
+    icon="Keyboard"
+    title="Keyboard shortcuts"
+    description="Every default key."
+  />
+</WhatsNext>

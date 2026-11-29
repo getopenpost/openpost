@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
 )
 
@@ -267,9 +268,10 @@ func (s *Service) listMembers(ctx context.Context, workspaceID string, filters F
 		query = query.Where("workspace_member.role = ?", filters.Role)
 	}
 	if filters.Query != "" {
-		query = query.Where("(LOWER(u.email) LIKE ? OR LOWER(u.display_name) LIKE ?)", "%"+filters.Query+"%", "%"+filters.Query+"%")
+		pattern := textsearch.ContainsPattern(filters.Query)
+		query = query.Where("("+textsearch.Contains("u.email")+" OR "+textsearch.Contains("u.display_name")+")", pattern, pattern)
 	}
-	if err := query.OrderExpr("CASE WHEN workspace_member.status = 'active' THEN 0 ELSE 1 END, LOWER(u.email) ASC").Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := query.OrderExpr("CASE WHEN workspace_member.status = 'active' THEN 0 ELSE 1 END, u.email ASC").Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list workspace members: %w", err)
 	}
 	return members, nil
@@ -289,7 +291,7 @@ func (s *Service) listInvitations(ctx context.Context, workspaceID string, filte
 		query = query.Where("role = ?", filters.Role)
 	}
 	if filters.Query != "" {
-		query = query.Where("LOWER(email) LIKE ?", "%"+filters.Query+"%")
+		query = query.Where(textsearch.Contains("email"), textsearch.ContainsPattern(filters.Query))
 	}
 	if err := query.OrderExpr("created_at DESC").Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list workspace invitations: %w", err)
@@ -460,7 +462,7 @@ func revokeExpiredInvitations(ctx context.Context, tx bun.Tx, workspaceID, email
 
 func ensureInvitationAvailable(ctx context.Context, db bun.IDB, workspaceID, email string, now time.Time) error {
 	memberCount, err := db.NewSelect().Model((*models.WorkspaceMember)(nil)).
-		Where("workspace_id = ? AND user_id IN (SELECT id FROM users WHERE LOWER(email) = ?)", workspaceID, email).
+		Where("workspace_id = ? AND user_id IN (SELECT id FROM users WHERE email = ?)", workspaceID, email).
 		Count(ctx)
 	if err != nil {
 		return err
@@ -1292,7 +1294,7 @@ func (s *Service) notifyInvitation(ctx context.Context, invitation models.Worksp
 		return nil
 	}
 	var user models.User
-	if err := s.db.NewSelect().Model(&user).Where("LOWER(email) = ?", invitation.Email).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
+	if err := s.db.NewSelect().Model(&user).Where("email = ?", invitation.Email).Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 		return nil
 	} else if err != nil {
 		return err
@@ -1316,7 +1318,7 @@ func (s *Service) notifyInvitation(ctx context.Context, invitation models.Worksp
 }
 
 func normalizeFilters(filters Filters) Filters {
-	filters.Query = NormalizeEmail(filters.Query)
+	filters.Query = strings.TrimSpace(filters.Query)
 	filters.Role = strings.ToLower(strings.TrimSpace(filters.Role))
 	filters.Status = strings.ToLower(strings.TrimSpace(filters.Status))
 	return filters

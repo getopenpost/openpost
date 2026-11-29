@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
 )
 
@@ -39,7 +40,7 @@ func (h *ImageEditorHandler) listDesigns(ctx context.Context, input *ListImageEd
 	query := h.db.NewSelect().Model((*models.DesignDocument)(nil)).
 		Where("workspace_id = ?", input.WorkspaceID).Where(deletionPredicate)
 	if search := strings.TrimSpace(input.Search); search != "" {
-		query = query.Where("LOWER(title) LIKE ?", "%"+strings.ToLower(search)+"%")
+		query = query.Where(textsearch.Matches("title"), search)
 	}
 	total, err := query.Count(ctx)
 	if err != nil {
@@ -67,7 +68,7 @@ func (h *ImageEditorHandler) listDesigns(ctx context.Context, input *ListImageEd
 		Where("d.workspace_id = ?", input.WorkspaceID).Where("d."+deletionPredicate).
 		Apply(func(q *bun.SelectQuery) *bun.SelectQuery {
 			if search := strings.TrimSpace(input.Search); search != "" {
-				return q.Where("LOWER(d.title) LIKE ?", "%"+strings.ToLower(search)+"%")
+				return q.Where(textsearch.Matches("d.title"), search)
 			}
 			return q
 		}).

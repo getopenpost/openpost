@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/sessions"
+	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
 )
 
@@ -420,20 +421,18 @@ func applyInstanceUserSearch(query *bun.SelectQuery, search string) *bun.SelectQ
 	if search == "" {
 		return query
 	}
-	escaped := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").
-		Replace(strings.ToLower(search))
-	pattern := "%" + escaped + "%"
+	pattern := textsearch.ContainsPattern(search)
 	return query.WhereGroup(" AND ", func(group *bun.SelectQuery) *bun.SelectQuery {
 		return group.
-			Where("LOWER(instance_user.email) LIKE ? ESCAPE '!'", pattern).
-			WhereOr("LOWER(instance_user.display_name) LIKE ? ESCAPE '!'", pattern)
+			Where(textsearch.Contains("instance_user.email"), pattern).
+			WhereOr(textsearch.Contains("instance_user.display_name"), pattern)
 	})
 }
 
 func instanceUserOrder(field, direction string) (string, string) {
 	expressions := map[string]string{
 		"created_at":        "instance_user.created_at",
-		"email":             "LOWER(instance_user.email)",
+		"email":             "instance_user.email",
 		"display_name":      "COALESCE(NULLIF(LOWER(instance_user.display_name), ''), LOWER(instance_user.email))",
 		"last_active_at":    "COALESCE((SELECT MAX(session.last_used_at) FROM user_sessions AS session WHERE session.user_id = instance_user.id), instance_user.created_at)",
 		"workspace_count":   "(SELECT COUNT(*) FROM workspace_members AS member WHERE member.user_id = instance_user.id AND member.status = 'active')",

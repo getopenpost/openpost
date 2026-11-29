@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import { auth } from '$lib/stores/auth';
@@ -191,7 +192,7 @@
 				apiTokens = [];
 				loadedAPITokensUserID = '';
 			}
-			apiTokensLoadError = e instanceof Error ? e.message : m.settings_tokens_load_failed();
+			apiTokensLoadError = toUserMessage(e, m.settings_tokens_load_failed());
 		} finally {
 			if (requestSequence === apiTokensRequestSequence) {
 				apiTokensRequestUserID = '';
@@ -230,7 +231,7 @@
 				mcpActivity = [];
 				loadedMCPActivityUserID = '';
 			}
-			mcpActivityError = e instanceof Error ? e.message : m.settings_action_failed();
+			mcpActivityError = toUserMessage(e, m.settings_action_failed());
 		} finally {
 			if (requestSequence === mcpActivityRequestSequence) {
 				mcpActivityRequestUserID = '';
@@ -278,7 +279,7 @@
 			const { data, error: err } = await client.POST('/api-tokens', {
 				body
 			});
-			if (err || !data) throw new Error(err?.detail || m.settings_action_failed());
+			if (err || !data) throw new Error(m.settings_action_failed(), { cause: err });
 			if (get(auth).user?.id !== userID) return;
 			await queryClient.invalidateQueries({
 				queryKey: developerQueryKeys.apiTokens()
@@ -290,7 +291,7 @@
 			await loadAPITokens(userID);
 		} catch (e) {
 			if (isCurrentCreation()) {
-				apiTokenError = e instanceof Error ? e.message : m.settings_action_failed();
+				apiTokenError = toUserMessage(e, m.settings_action_failed());
 			}
 		} finally {
 			if (isCurrentCreation()) apiTokenBusy = false;
@@ -348,7 +349,7 @@
 			const { error: err } = await client.DELETE('/api-tokens/{id}', {
 				params: { path: { id: tokenID } }
 			});
-			if (err) throw new Error(err.detail || m.settings_action_failed());
+			if (err) throw new Error(m.settings_action_failed(), { cause: err });
 			if (get(auth).user?.id !== userID) return false;
 			await queryClient.invalidateQueries({
 				queryKey: developerQueryKeys.apiTokens()
@@ -374,7 +375,7 @@
 				authState.user?.id === userID &&
 				activeDeveloperUserID === userID
 			) {
-				apiTokenError = e instanceof Error ? e.message : m.settings_action_failed();
+				apiTokenError = toUserMessage(e, m.settings_action_failed());
 			}
 			return false;
 		} finally {
@@ -521,7 +522,6 @@
 <SectionHeader
 	title={m.settings_tokens_heading()}
 	description={m.settings_tokens_body()}
-	themeIconRole="code"
 	class="mb-4"
 />
 

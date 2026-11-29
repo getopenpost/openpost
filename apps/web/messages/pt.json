@@ -9852,5 +9852,18 @@
 	"settings_no_pending_invitations": "Não há convites pendentes.",
 	"settings_access_history_load_failed": "Não foi possível carregar o histórico de acessos.",
 	"settings_member_remove_self_body": "Vais perder o acesso a este espaço de trabalho imediatamente. Um administrador pode convidar-te novamente mais tarde.",
-	"settings_member_deactivate_self_body": "Vais perder o acesso a este espaço de trabalho até outro administrador te reativar. O teu trabalho mantém-se."
+	"settings_member_deactivate_self_body": "Vais perder o acesso a este espaço de trabalho até outro administrador te reativar. O teu trabalho mantém-se.",
+	"settings_ownership_transfer_heading": "Transferir a propriedade",
+	"settings_ownership_no_nominees": "Adiciona outro membro a esta organização antes de transferir a propriedade.",
+	"settings_ownership_needs_nominee": "Escolhe primeiro um sucessor.",
+	"settings_ownership_needs_name": "Escreve {organization} para confirmar.",
+	"settings_ownership_needs_password": "Introduz a tua palavra-passe atual.",
+	"settings_sso_provider_name_required": "Introduz um nome de apresentação para este serviço de início de sessão.",
+	"settings_sso_issuer_invalid": "Introduz o URL do emissor, a começar por https://.",
+	"settings_sso_client_id_required": "Introduz o ID de cliente do teu serviço de início de sessão.",
+	"settings_sso_client_secret_required": "Introduz o segredo de cliente do teu serviço de início de sessão.",
+	"settings_sso_domain_invalid": "Introduz um domínio como example.com.",
+	"settings_sso_save_provider": "Guardar serviço de início de sessão",
+	"settings_sso_choose_provider": "Escolhe um serviço de início de sessão",
+	"settings_sso_domain_needs_provider": "Adiciona acima um serviço de início de sessão antes de adicionar um domínio."
 }

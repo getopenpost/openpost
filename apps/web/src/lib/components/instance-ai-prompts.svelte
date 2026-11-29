@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
 	import type { components } from '$lib/api/types';
@@ -157,7 +158,7 @@
 				selectedKey = '';
 				loaded = false;
 			}
-			error = cause instanceof Error ? cause.message : m.settings_ai_prompts_load_failed();
+			error = toUserMessage(cause, m.settings_ai_prompts_load_failed());
 		} finally {
 			if (sequence === requestSequence) loading = false;
 		}
@@ -217,7 +218,7 @@
 			body: { value }
 		});
 		if (responseError || !data) {
-			throw new Error(responseError?.detail || m.settings_ai_prompts_save_failed());
+			throw new Error(m.settings_ai_prompts_save_failed(), { cause: responseError });
 		}
 		if (!mutationActorIsCurrent(identity)) return null;
 		projectPromptToCache(data);
@@ -227,10 +228,7 @@
 	}
 
 	function showSaveError(cause: unknown) {
-		showToast(
-			cause instanceof Error ? cause.message : m.settings_ai_prompts_save_failed(),
-			'error'
-		);
+		showToast(toUserMessage(cause, m.settings_ai_prompts_save_failed()), 'error');
 	}
 
 	async function saveSelected() {

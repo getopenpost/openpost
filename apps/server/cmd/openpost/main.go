@@ -29,6 +29,7 @@ import (
 	apiroutes "github.com/openpost/backend/internal/api"
 	"github.com/openpost/backend/internal/api/handlers"
 	apimiddleware "github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/bundledpg"
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/config"
 	"github.com/openpost/backend/internal/connectors"
@@ -104,6 +105,7 @@ import (
 	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/services/workspaceteam"
 	"github.com/openpost/backend/internal/services/youtubeprofile"
+	"github.com/openpost/backend/internal/sqliteimport"
 	"github.com/openpost/backend/internal/telemetry"
 )
 
@@ -157,7 +159,15 @@ func main() {
 		log.Println("No .env file found, using environment variables")
 	}
 
+	if command.importSQLite != nil {
+		if err := runImportSQLiteCommand(command.importSQLite, os.Stdout); err != nil {
+			log.Fatalf("SQLite import failed: %v", err)
+		}
+		return
+	}
+
 	cfg := config.Load()
+	cfg.BundledPostgres = cfg.Edition != config.EditionCloud && strings.TrimSpace(cfg.DatabaseURL) == "" && bundledpg.Available()
 	// The diagnostics reporter resolves its decision from environment
 	// configuration only, so startup failures (database initialization,
 	// migrations) can report without the application database. Reporting
@@ -1201,6 +1211,17 @@ func runCheckConfigCommand(cfg *config.Config, diagnosticsReporter *diagnostics.
 }
 
 func openApplicationDatabase(cfg *config.Config, command processCommand, diagnosticsReporter *diagnostics.Reporter) (*bun.DB, func()) {
+	if cfg.BundledPostgres {
+		server, err := bundledpg.Start(context.Background(), bundledpg.DataDir(cfg.MediaPath), log.Printf)
+		if err != nil {
+			diagnosticsReporter.ReportStartupFailureSync("db_init", diagnostics.CodeStartupFailed)
+			fatalWithDiagnostics(diagnosticsReporter, err)
+		}
+		bundledPostgres = server
+		cfg.DatabaseURL = server.URL()
+	} else if strings.TrimSpace(cfg.DatabaseURL) == "" {
+		fatalWithDiagnostics(diagnosticsReporter, "OPENPOST_DATABASE_URL is not set and no PostgreSQL server programs are installed: set OPENPOST_DATABASE_URL to a PostgreSQL 17 database, or run the official container image, which bundles PostgreSQL")
+	}
 	db, err := database.Open(cfg.DatabaseURL, string(command.role))
 	if err != nil {
 		diagnosticsReporter.ReportStartupFailureSync("db_init", diagnostics.CodeStartupFailed)
@@ -1210,9 +1231,14 @@ func openApplicationDatabase(cfg *config.Config, command processCommand, diagnos
 		if closeErr := db.Close(); closeErr != nil {
 			log.Printf("database shutdown failed: %v", closeErr)
 		}
+		stopBundledPostgres()
 	}
 
 	if command.role.autoMigrates() {
+		if _, err := sqliteimport.ImportIfNeeded(context.Background(), cfg.V7SQLiteImportPath, cfg.DatabaseURL, log.Printf); err != nil {
+			diagnosticsReporter.ReportStartupFailureSync("db_migrate", diagnostics.CodeStartupFailed)
+			fatalfWithDiagnostics(diagnosticsReporter, "v7 SQLite import failed; the SQLite file was left untouched: %v", err)
+		}
 		if err := database.Migrate(context.Background(), db); err != nil {
 			diagnosticsReporter.ReportStartupFailureSync("db_migrate", diagnostics.CodeStartupFailed)
 			fatalfWithDiagnostics(diagnosticsReporter, "database schema initialization failed: %v", err)
@@ -1355,12 +1381,26 @@ func closeDiagnostics(reporter *diagnostics.Reporter) {
 
 func fatalWithDiagnostics(reporter *diagnostics.Reporter, values ...any) {
 	closeDiagnostics(reporter)
-	log.Fatal(values...)
+	log.Print(values...)
+	stopBundledPostgres()
+	os.Exit(1)
 }
 
 func fatalfWithDiagnostics(reporter *diagnostics.Reporter, format string, values ...any) {
 	closeDiagnostics(reporter)
-	log.Fatalf(format, values...)
+	log.Printf(format, values...)
+	stopBundledPostgres()
+	os.Exit(1)
+}
+
+// bundledPostgres is the PostgreSQL child process when the image runs its
+// own database; every exit path stops it.
+var bundledPostgres *bundledpg.Server
+
+func stopBundledPostgres() {
+	if bundledPostgres != nil {
+		bundledPostgres.Stop()
+	}
 }
 
 // newDiagnosticsIngester builds the public cross-instance receiver. It is

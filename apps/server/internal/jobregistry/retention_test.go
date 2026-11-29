@@ -6,13 +6,16 @@ import (
 
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
-	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 )
 
 func TestPruneFinishedJobsKeepsActiveWorkAndRecentHistory(t *testing.T) {
 	t.Parallel()
-	db := testdb.NewSQLite(t)
+	forEachDatabase(t, testPruneFinishedJobs)
+}
+
+func testPruneFinishedJobs(t *testing.T, db *bun.DB) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	day := 24 * time.Hour
 	rows := []struct {

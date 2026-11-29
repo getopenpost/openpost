@@ -60,16 +60,17 @@ test.describe("theme management", () => {
     await page.unrouteAll({ behavior: "wait" });
 
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await page.getByRole("button", { name: "Test My theme", exact: true }).click();
-    await page.getByRole("button", { name: "Apply My theme", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Applied My theme", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Choose My theme", exact: true }).click();
+    await page.getByRole("button", { name: "Use My theme", exact: true }).click();
+    await expect(page.getByTestId("theme-library-selection")).toContainText("My theme");
+    await expect(page.getByRole("button", { name: "Use My theme", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Stop testing" })).toHaveCount(0);
     await openPostsFromSidebar(page);
     await expect(page).toHaveURL(/\/publications(?:\?|$)/);
     await page.goBack();
-    await expect(page.getByRole("button", { name: "Test Notebook", exact: true })).toBeEnabled();
-    await page.getByRole("button", { name: "Test Notebook", exact: true }).click();
-    await page.getByRole("button", { name: "Apply Notebook", exact: true }).click();
+    await expect(page.getByRole("radio", { name: /Notebook/ })).toBeEnabled();
+    await page.getByRole("radio", { name: /Notebook/ }).click();
+    await page.getByRole("button", { name: "Use Notebook", exact: true }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme-id", "notebook");
     await openPostsFromSidebar(page);
     await expect(page).toHaveURL(/\/publications(?:\?|$)/);

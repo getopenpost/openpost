@@ -165,7 +165,7 @@ export const notionLight = scheme({
 
 export const notionTheme: ThemeManifest = themeV2(
   "notion",
-  "Notion",
+  "Sticky Notes",
   "Warm paper notebook with sticky-note accent cards and one blue action.",
   "lucide",
   {

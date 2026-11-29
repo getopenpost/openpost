@@ -150,7 +150,7 @@ export const quizletLight = scheme({
 
 export const quizletTheme: ThemeManifest = themeV2(
   "quizlet",
-  "Quizlet",
+  "Flashcard",
   "Chalk canvas, white study cards, and one iris violet highlighter mark.",
   "heroicons-outline",
   {

@@ -3,7 +3,6 @@
 	import { getApplicationThemePreview } from '$lib/themes/application-preview.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import AppSelect from '$lib/components/app-select.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
 	import Disclosure from '$lib/components/disclosure.svelte';
 	import { getCurrentLocale, onLocaleChange } from '$lib/i18n';
@@ -23,7 +22,6 @@
 	import ThemeLibraryOrganizationList from './theme-library-organization-list.svelte';
 	import {
 		builtInManifestReference,
-		sameThemeFamily,
 		sameThemeReference,
 		themeReferenceKey,
 		WORKSHOP_REFERENCE,
@@ -303,31 +301,11 @@
 		}
 	}
 
-	function assignmentVisibleFor(reference: ThemeReference) {
-		const isDefault = sameThemeReference(reference, organizationDefaultReference);
-		const isActive = sameThemeReference(reference, selectedReference);
-		return isDefault ? !workspaceInherits : !isActive || workspaceInherits;
-	}
-
-	function canApply(reference: ThemeReference) {
-		return (
-			allItems.some(
-				(item) => sameThemeReference(item.reference, reference) && item.state !== 'draft'
-			) &&
-			assignmentVisibleFor(reference) &&
-			canManageWorkspace &&
-			!workspaceSelectionLocked &&
-			Boolean(sameThemeReference(reference, organizationDefaultReference) ? onInherit : onSelect)
-		);
-	}
-
-	function applyReference(reference: ThemeReference) {
-		void runAction(
-			sameThemeReference(reference, organizationDefaultReference)
-				? onInherit
-				: () => onSelect?.(reference),
-			m.theme_library_workspace_change_failed()
-		);
+	function chooseTheme(reference: ThemeReference) {
+		const item = allItems.find((candidate) => sameThemeReference(candidate.reference, reference));
+		if (!item) return;
+		if (testingScheme) void testItem(item);
+		else previewReference = reference;
 	}
 
 	async function testItem(item: ThemeLibraryItem) {
@@ -360,7 +338,7 @@
 			</div>
 			{#if canManageOrganization}
 				<Button
-					intent="focal"
+					intent="ordinary"
 					onclick={() => openCreateDialog(workshopReference)}
 					disabled={!onCreate || libraryBusy}>{m.theme_library_create_theme()}</Button
 				>
@@ -368,17 +346,6 @@
 		</div>
 
 		<div bind:this={previewAnchor} class="scroll-mt-4"></div>
-		{#if testingScheme}
-			<InlineNotice
-				class="sticky top-0 z-20 flex-wrap"
-				message={m.theme_library_testing({ name: selectedItem.manifest.name })}
-			>
-				{#snippet actions()}
-					<Button intent="ordinary" onclick={stopTesting}>{m.theme_library_stop_testing()}</Button>
-				{/snippet}
-			</InlineNotice>
-		{/if}
-
 		{#if actionError}
 			<div
 				class="rounded-[var(--theme-radius-md,var(--radius))] border border-destructive/35 bg-destructive/8 px-3 py-2 text-sm text-destructive"
@@ -439,30 +406,64 @@
 					{/if}
 				</div>
 			{/if}
-			<div class="flex flex-wrap items-center justify-between gap-x-6 border-y border-border">
-				<div class="py-4">
-					<p class="text-xs font-medium text-muted-foreground">
-						{m.theme_library_this_workspace()}
-					</p>
-					<div class="mt-1 flex items-center justify-between gap-3">
-						<div>
-							<p class="font-semibold">{activeItem.manifest.name}</p>
+			<div
+				class="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-y border-border bg-background py-3"
+				data-testid="theme-library-selection"
+			>
+				<div class="min-w-0" role="status" aria-live="polite">
+					{#if testingScheme}
+						<p class="text-sm font-medium">
+							{m.theme_library_testing({ name: selectedItem.manifest.name })}
+						</p>
+					{:else}
+						<p class="text-sm">
+							<span class="text-muted-foreground">{m.theme_library_this_workspace()}:</span>
+							<span class="font-semibold">{activeItem.manifest.name}</span>
+						</p>
+						{#if workspaceSelectionLocked || workspaceInherits}
 							<p class="mt-0.5 text-xs text-muted-foreground">
-								{workspaceSelectionLocked || workspaceInherits
-									? m.theme_library_set_by_organization({ name: defaultName })
-									: m.theme_library_workspace_selection()}
+								{m.theme_library_set_by_organization({ name: defaultName })}
 							</p>
-						</div>
-						<span
-							class="rounded-[var(--theme-radius-pill,999px)] bg-success/12 px-2 py-1 text-xs font-medium text-success-foreground"
-						>
-							{m.theme_library_active()}
-						</span>
-					</div>
+						{/if}
+					{/if}
 				</div>
 
-				<div class="flex flex-wrap gap-2 py-4">
-					{#if assignmentActionVisible}
+				<div class="flex flex-wrap gap-2">
+					{#if testingScheme}
+						<Button intent="ordinary" onclick={stopTesting}>{m.theme_library_stop_testing()}</Button
+						>
+					{:else}
+						<Button
+							intent="ordinary"
+							aria-label={m.theme_library_preview_theme({ name: selectedItem.manifest.name })}
+							onclick={() => void testItem(selectedItem)}
+							disabled={libraryBusy}>{m.theme_library_preview()}</Button
+						>
+					{/if}
+					{#if canManageOrganization && onCreate}
+						<Button
+							intent="ordinary"
+							onclick={() =>
+								openCreateDialog(
+									previewReference,
+									m.theme_library_copy_name({ name: selectedItem.manifest.name })
+								)}
+							disabled={libraryBusy}
+						>
+							{m.theme_library_duplicate()}
+						</Button>
+					{/if}
+					{#if selectedItem.source === 'organization' && canManageOrganization}
+						<Button
+							intent="quiet"
+							onclick={() =>
+								void runAction(() => onEdit?.(previewReference.id), m.theme_library_open_failed())}
+							disabled={libraryBusy}
+						>
+							{m.theme_library_edit_theme()}
+						</Button>
+					{/if}
+					{#if assignmentActionVisible && canManageWorkspace}
 						<Button
 							intent="focal"
 							onclick={() =>
@@ -471,7 +472,6 @@
 									m.theme_library_workspace_change_failed()
 								)}
 							disabled={!selectedCanAssign ||
-								!canManageWorkspace ||
 								workspaceSelectionLocked ||
 								!assignmentActionAvailable ||
 								libraryBusy}
@@ -483,39 +483,15 @@
 								? m.theme_library_use_default()
 								: m.theme_library_use_theme({ name: selectedItem.manifest.name })}
 						</Button>
-						{#if selectedItem.state === 'draft' || workspaceSelectionLocked}
-							<p
-								id="theme-assignment-disabled-reason"
-								class="basis-full text-xs text-muted-foreground"
-							>
-								{selectedItem.state === 'draft'
-									? m.theme_library_publish_before_assigning()
-									: m.theme_library_selection_locked()}
-							</p>
-						{/if}
-					{/if}
-					<Button
-						intent="ordinary"
-						onclick={() =>
-							openCreateDialog(
-								previewReference,
-								m.theme_library_copy_name({ name: selectedItem.manifest.name })
-							)}
-						disabled={!canManageOrganization || !onCreate || libraryBusy}
-					>
-						{m.theme_library_duplicate()}
-					</Button>
-					{#if selectedItem.source === 'organization'}
-						<Button
-							intent="quiet"
-							onclick={() =>
-								void runAction(() => onEdit?.(previewReference.id), m.theme_library_open_failed())}
-							disabled={!canManageOrganization || libraryBusy}
-						>
-							{m.theme_library_edit_theme()}
-						</Button>
 					{/if}
 				</div>
+				{#if assignmentActionVisible && (selectedItem.state === 'draft' || workspaceSelectionLocked)}
+					<p id="theme-assignment-disabled-reason" class="basis-full text-xs text-muted-foreground">
+						{selectedItem.state === 'draft'
+							? m.theme_library_publish_before_assigning()
+							: m.theme_library_selection_locked()}
+					</p>
+				{/if}
 			</div>
 		</div>
 
@@ -524,16 +500,10 @@
 				items={organizationThemes}
 				{organizationDefaultReference}
 				{selectedReference}
+				{previewReference}
 				canManage={canManageOrganization}
 				busy={libraryBusy}
-				onPreview={(reference) => {
-					const item = organizationThemes.find((candidate) =>
-						sameThemeReference(candidate.reference, reference)
-					);
-					if (item) void testItem(item);
-				}}
-				onApply={applyReference}
-				{canApply}
+				onChoose={chooseTheme}
 				onEdit={(themeID) => void runAction(() => onEdit?.(themeID), m.theme_library_open_failed())}
 				onDeleteRequest={(item) => {
 					deleteCandidate = item;
@@ -557,14 +527,7 @@
 			{scheme}
 			locale={activeLocale}
 			busy={libraryBusy}
-			onPreview={(reference) => {
-				const item = effectiveBuiltInThemes.find((candidate) =>
-					sameThemeReference(candidate.reference, reference)
-				);
-				if (item) void testItem(item);
-			}}
-			onApply={applyReference}
-			{canApply}
+			onChoose={chooseTheme}
 		/>
 
 		<Disclosure

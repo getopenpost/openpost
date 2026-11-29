@@ -165,7 +165,7 @@ export const mintlifyLight = scheme({
 
 export const mintlifyTheme: ThemeManifest = themeV2(
   "mintlify",
-  "Mintlify",
+  "Mint",
   "Monastic white docs with one mint spark and square geometry.",
   "lucide",
   {

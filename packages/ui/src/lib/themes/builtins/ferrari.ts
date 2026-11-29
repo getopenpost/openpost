@@ -180,8 +180,8 @@ export const ferrariDark = scheme(
 
 export const ferrariTheme: ThemeManifest = themeV2(
   "ferrari",
-  "Ferrari",
-  "Black cinematic void, sharp zero-radius geometry, and a single Rosso Corsa signal.",
+  "Racing Line",
+  "Black cinematic void, sharp zero-radius geometry, and a single racing-red signal.",
   "heroicons-outline",
   {
     dark: ferrariDark,

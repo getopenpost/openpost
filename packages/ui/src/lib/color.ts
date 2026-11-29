@@ -10,20 +10,37 @@ export interface HSLColor {
   l: number;
 }
 
-export function normalizeHex(value: string, fallback = "#000000"): string {
+/**
+ * Reads a typed or pasted color: `#rrggbb`, `#rgb`, opaque `#rrggbbff`, the same
+ * without `#`, or `rgb(r, g, b)`. Returns lowercase `#rrggbb`, or null when the
+ * value is not a color.
+ */
+export function parseHexColor(value: string): string | null {
   const candidate = value.trim().toLowerCase();
-  if (/^#[0-9a-f]{6}$/.test(candidate)) return candidate;
-  if (/^#[0-9a-f]{8}$/.test(candidate) && candidate.endsWith("ff")) {
-    return candidate.slice(0, 7);
+  const rgb =
+    /^rgba?\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*(?:[,/]\s*(?:1|1\.0+|100%)\s*)?\)$/.exec(
+      candidate,
+    );
+  if (rgb) {
+    const channels = rgb.slice(1, 4).map(Number);
+    return channels.every((channel) => channel <= 255)
+      ? rgbToHex({ r: channels[0], g: channels[1], b: channels[2] })
+      : null;
   }
-  if (/^#[0-9a-f]{3}$/.test(candidate)) {
-    return `#${candidate
-      .slice(1)
+  const hex = candidate.startsWith("#") ? candidate.slice(1) : candidate;
+  if (/^[0-9a-f]{6}$/.test(hex)) return `#${hex}`;
+  if (/^[0-9a-f]{8}$/.test(hex) && hex.endsWith("ff")) return `#${hex.slice(0, 6)}`;
+  if (/^[0-9a-f]{3}$/.test(hex)) {
+    return `#${hex
       .split("")
       .map((part) => `${part}${part}`)
       .join("")}`;
   }
-  return fallback;
+  return null;
+}
+
+export function normalizeHex(value: string, fallback = "#000000"): string {
+  return parseHexColor(value) ?? fallback;
 }
 
 export function hexToRGB(value: string): RGBColor {

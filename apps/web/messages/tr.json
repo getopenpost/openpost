@@ -9780,5 +9780,6 @@
 	"video_editor_timer_style": "Stil",
 	"video_editor_timer_numbers": "Sayılar",
 	"engagement_comment_count": "{count} yorum",
-	"engagement_comment_count_one": "1 yorum"
+	"engagement_comment_count_one": "1 yorum",
+	"color_picker_hex_invalid": "#1B2A4A gibi bir onaltılık renk girin."
 }

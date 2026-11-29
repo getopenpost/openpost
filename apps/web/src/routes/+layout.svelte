@@ -86,6 +86,7 @@
 		color_picker_document_colors: m.image_editor_document_colors,
 		color_picker_recent_colors: m.image_editor_recent_colors,
 		color_picker_hex_color: m.image_editor_hex_color,
+		color_picker_hex_invalid: m.color_picker_hex_invalid,
 		color_picker_hue: m.image_editor_hue,
 		color_picker_saturation: m.image_editor_saturation,
 		color_picker_lightness: m.image_editor_lightness,

@@ -7,6 +7,7 @@
 	import SettingsFormFooter from '$lib/components/settings-form-footer.svelte';
 	import { uploadMediaFile } from '$lib/media-upload-client';
 	import { saveImageEditorBrandKit } from '../api';
+	import { hslToHex } from '../color';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
@@ -114,6 +115,12 @@
 		colors = colors.map((color, itemIndex) =>
 			itemIndex === index ? { ...color, [field]: value } : color
 		);
+	}
+
+	/** A new swatch gets a hue spaced from the ones before it, so added colors never look identical. */
+	function nextBrandColor(existing: readonly ImageEditorBrandColor[]): string {
+		const GOLDEN_ANGLE_DEGREES = 137.508;
+		return hslToHex({ h: (24 + existing.length * GOLDEN_ANGLE_DEGREES) % 360, s: 72, l: 48 });
 	}
 
 	function updateBackground(index: number, value: string) {
@@ -350,7 +357,7 @@
 					onclick={() =>
 						(colors = [
 							...colors,
-							{ id: crypto.randomUUID(), name: m.brand_new_color(), value: '#f97316' }
+							{ id: crypto.randomUUID(), name: m.brand_new_color(), value: nextBrandColor(colors) }
 						])}
 				>
 					<ThemeIcon role="add" />

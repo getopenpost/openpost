@@ -9780,5 +9780,6 @@
 	"video_editor_timer_style": "スタイル",
 	"video_editor_timer_numbers": "数字",
 	"engagement_comment_count": "{count} 件のコメント",
-	"engagement_comment_count_one": "1 件のコメント"
+	"engagement_comment_count_one": "1 件のコメント",
+	"color_picker_hex_invalid": "#1B2A4A のような16進カラーを入力してください。"
 }

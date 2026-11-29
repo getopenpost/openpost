@@ -9780,5 +9780,6 @@
 	"video_editor_save_frame_jpeg": "Salva fotogramma come JPEG",
 	"video_editor_save_frame_png": "Salva fotogramma come PNG",
 	"engagement_comment_count": "{count} commenti",
-	"engagement_comment_count_one": "1 commento"
+	"engagement_comment_count_one": "1 commento",
+	"color_picker_hex_invalid": "Inserisci un colore esadecimale come #1B2A4A."
 }

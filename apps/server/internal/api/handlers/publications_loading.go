@@ -467,14 +467,8 @@ func (h *PublicationHandler) loadAccounts(ctx context.Context, workspaceID strin
 	if len(accounts) != len(uniqueIDs) {
 		return nil, huma.Error400BadRequest("one or more social accounts are invalid, disconnected, or outside this workspace")
 	}
-	if installationID := middleware.GetInstallationID(ctx); installationID != "" {
-		allowed, err := filterExternalAppAccounts(ctx, h.db, installationID, workspaceID, accounts)
-		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to apply external application account grants")
-		}
-		if len(allowed) != len(accounts) {
-			return nil, huma.Error403Forbidden("external application is not granted one or more social accounts")
-		}
+	if err := requireExternalAccountGrants(ctx, h.db, workspaceID, socialAccountIDs(accounts)); err != nil {
+		return nil, err
 	}
 	out := make(map[string]models.SocialAccount, len(accounts))
 	for _, account := range accounts {
@@ -493,47 +487,41 @@ func requireExternalDelegatedScope(ctx context.Context, required string) error {
 	return huma.Error403Forbidden("external application is missing the required permission")
 }
 
+// requireExternalPublicationAccounts checks every stored destination of the
+// publication, including ones the request omits or removes.
 func (h *PublicationHandler) requireExternalPublicationAccounts(ctx context.Context, publicationID string) error {
-	installationID := middleware.GetInstallationID(ctx)
-	if installationID == "" {
+	if middleware.GetInstallationID(ctx) == "" {
 		return nil
+	}
+	var workspaceID string
+	if err := h.db.NewSelect().Model((*models.Publication)(nil)).Column("workspace_id").
+		Where("id = ?", publicationID).Scan(ctx, &workspaceID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "failed to validate publication account grants")
 	}
 	var accountIDs []string
 	if err := h.db.NewSelect().Model((*models.Rendition)(nil)).
 		ColumnExpr("DISTINCT social_account_id").
 		Where("publication_id = ?", publicationID).
 		Scan(ctx, &accountIDs); err != nil {
-		return huma.Error500InternalServerError("failed to validate publication account grants")
+		return newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "failed to validate publication account grants")
 	}
-	if len(accountIDs) == 0 {
-		return nil
-	}
-	count, err := h.db.NewSelect().Model((*models.ExternalAppAccountGrant)(nil)).
-		Where("installation_id = ? AND social_account_id IN (?)", installationID, bun.List(accountIDs)).
-		Count(ctx)
-	if err != nil {
-		return huma.Error500InternalServerError("failed to validate publication account grants")
-	}
-	if count != int64(len(accountIDs)) {
-		return huma.Error403Forbidden("external application is not granted every publication account")
-	}
-	return nil
+	return requireExternalAccountGrants(ctx, h.db, workspaceID, accountIDs)
 }
 
 func (h *PublicationHandler) filterExternalPublicationRenditions(ctx context.Context, publication *PublicationResponse) error {
-	installationID := middleware.GetInstallationID(ctx)
-	if installationID == "" || publication == nil || len(publication.Renditions) == 0 {
+	if publication == nil || len(publication.Renditions) == 0 {
 		return nil
 	}
-	var grants []models.ExternalAppAccountGrant
-	if err := h.db.NewSelect().Model(&grants).
-		Where("installation_id = ? AND workspace_id = ?", installationID, publication.WorkspaceID).
-		Scan(ctx); err != nil {
-		return huma.Error500InternalServerError("failed to apply external application account grants")
+	accountIDs := make([]string, 0, len(publication.Renditions))
+	for _, rendition := range publication.Renditions {
+		accountIDs = append(accountIDs, rendition.SocialAccountID)
 	}
-	allowed := make(map[string]struct{}, len(grants))
-	for _, grant := range grants {
-		allowed[grant.SocialAccountID] = struct{}{}
+	allowed, err := grantedExternalAccountIDs(ctx, h.db, publication.WorkspaceID, accountIDs)
+	if err != nil || allowed == nil {
+		return err
 	}
 	filtered := publication.Renditions[:0]
 	for _, rendition := range publication.Renditions {

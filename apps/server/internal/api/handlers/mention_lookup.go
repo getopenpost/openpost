@@ -85,16 +85,5 @@ func (h *DestinationOptionsHandler) authorizeMentionLookupAccount(ctx context.Co
 	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return err
 	}
-	installationID := middleware.GetInstallationID(ctx)
-	if installationID == "" {
-		return nil
-	}
-	allowed, err := filterExternalAppAccounts(ctx, h.db, installationID, account.WorkspaceID, []models.SocialAccount{account})
-	if err != nil {
-		return huma.Error500InternalServerError("Could not validate account grants")
-	}
-	if len(allowed) != 1 {
-		return huma.Error403Forbidden("external application is not granted this social account")
-	}
-	return nil
+	return requireExternalAccountGrants(ctx, h.db, account.WorkspaceID, []string{account.ID})
 }

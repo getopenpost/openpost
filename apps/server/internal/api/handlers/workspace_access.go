@@ -2,10 +2,13 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -68,6 +71,45 @@ func requireWorkspaceLevel(ctx context.Context, db bun.IDB, workspaceID, userID 
 		}
 	}
 	return newProblem(http.StatusForbidden, problemWorkspaceAccessDenied, errWorkspaceAccessDenied)
+}
+
+// requireExternalAccountGrants enforces external application account grants
+// for the request's installation. Other credentials pass through.
+func requireExternalAccountGrants(ctx context.Context, db bun.IDB, workspaceID string, accountIDs []string) error {
+	installationID := middleware.GetInstallationID(ctx)
+	if installationID == "" {
+		return nil
+	}
+	err := externalapps.RequireAccounts(ctx, db, installationID, workspaceID, accountIDs)
+	switch {
+	case errors.Is(err, externalapps.ErrAccountNotGranted):
+		return newProblem(http.StatusForbidden, problemAccountNotGranted, externalapps.ErrAccountNotGranted.Error())
+	case err != nil:
+		return newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "failed to validate external application account grants")
+	}
+	return nil
+}
+
+// grantedExternalAccountIDs returns the accounts an external application
+// installation may see. It returns nil when the request is not from one.
+func grantedExternalAccountIDs(ctx context.Context, db bun.IDB, workspaceID string, accountIDs []string) (map[string]struct{}, error) {
+	installationID := middleware.GetInstallationID(ctx)
+	if installationID == "" {
+		return nil, nil
+	}
+	granted, err := externalapps.GrantedAccountIDs(ctx, db, installationID, workspaceID, accountIDs)
+	if err != nil {
+		return nil, newProblem(http.StatusInternalServerError, problemAccountGrantsUnverified, "failed to validate external application account grants")
+	}
+	return granted, nil
+}
+
+func socialAccountIDs(accounts []models.SocialAccount) []string {
+	ids := make([]string, 0, len(accounts))
+	for _, account := range accounts {
+		ids = append(ids, account.ID)
+	}
+	return ids
 }
 
 func workspaceEditOrRead(edit bool) workspaceaccess.Level {

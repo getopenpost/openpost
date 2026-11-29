@@ -281,6 +281,8 @@ type OrganizationTeamOutput struct {
 type WorkspaceMemberResponse struct {
 	UserID        string  `json:"user_id" doc:"User ID"`
 	Email         string  `json:"email" doc:"User email"`
+	DisplayName   string  `json:"display_name" doc:"User display name; empty when the user has not set one"`
+	AvatarURL     string  `json:"avatar_url" doc:"Profile avatar URL; empty when the user has none"`
 	Role          string  `json:"role" enum:"admin,editor,client,viewer" doc:"Workspace role"`
 	Status        string  `json:"status" enum:"active,inactive" doc:"Workspace access state"`
 	CreatedAt     string  `json:"created_at" doc:"When access was first granted"`
@@ -1428,7 +1430,8 @@ func workspaceMemberResponses(members []workspaceteam.Member) []WorkspaceMemberR
 
 func workspaceMemberResponse(member workspaceteam.Member) WorkspaceMemberResponse {
 	return WorkspaceMemberResponse{
-		UserID: member.UserID, Email: member.Email, Role: member.Role, Status: member.Status,
+		UserID: member.UserID, Email: member.Email, DisplayName: member.DisplayName, AvatarURL: member.AvatarURL,
+		Role: member.Role, Status: member.Status,
 		CreatedAt: formatRequiredTime(member.CreatedAt), UpdatedAt: formatRequiredTime(member.UpdatedAt, member.CreatedAt),
 		DeactivatedAt: optionalTime(member.DeactivatedAt),
 	}

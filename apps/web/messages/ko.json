@@ -2851,7 +2851,7 @@
 	"settings_no_invitations": "대기 중인 초대가 없습니다.",
 	"settings_team_read_only": "워크스페이스 접근을 검토할 수 있습니다. 워크스페이스 관리자만 사람을 초대하거나 접근을 변경할 수 있습니다.",
 	"settings_team_search": "팀 검색",
-	"settings_team_search_placeholder": "이메일로 검색",
+	"settings_team_search_placeholder": "이름 또는 이메일로 검색",
 	"settings_team_filter_role": "역할로 필터",
 	"settings_team_filter_status": "상태로 필터",
 	"settings_team_all_roles": "모든 역할",
@@ -9840,5 +9840,17 @@
 	"app_branding_replace": "교체",
 	"app_branding_dark_logo_needs_logo": "먼저 정사각형 로고를 추가하세요.",
 	"app_branding_dark_wordmark_needs_wordmark": "먼저 워드마크를 추가하세요.",
-	"notifications_email_unavailable": "이 서버에 이메일 전송이 설정되어 있지 않아 이메일 옵션이 꺼져 있습니다."
+	"notifications_email_unavailable": "이 서버에 이메일 전송이 설정되어 있지 않아 이메일 옵션이 꺼져 있습니다.",
+	"settings_invite_failed": "초대를 보내지 못했습니다.",
+	"settings_member_update_failed": "이 멤버의 접근 권한을 변경하지 못했습니다.",
+	"settings_member_remove_failed": "이 멤버를 제거하지 못했습니다.",
+	"settings_invitation_revoke_failed": "이 초대를 취소하지 못했습니다.",
+	"settings_invite_email_required": "이메일 주소를 입력하세요.",
+	"settings_invite_email_invalid": "name@example.com 형식의 이메일 주소를 입력하세요.",
+	"settings_member_last_admin": "워크스페이스에는 활성 관리자가 최소 한 명 필요합니다. 마지막 관리자를 변경하거나 제거하기 전에 다른 사람을 관리자로 지정하세요.",
+	"settings_member_actions": "{name} 작업",
+	"settings_no_pending_invitations": "대기 중인 초대가 없습니다.",
+	"settings_access_history_load_failed": "접근 기록을 불러오지 못했습니다.",
+	"settings_member_remove_self_body": "이 워크스페이스에 대한 접근 권한을 즉시 잃습니다. 나중에 관리자가 다시 초대할 수 있습니다.",
+	"settings_member_deactivate_self_body": "다른 관리자가 다시 활성화할 때까지 이 워크스페이스에 접근할 수 없습니다. 작업 내용은 유지됩니다."
 }

@@ -276,6 +276,8 @@ export interface BillingStatus {
 export interface TeamMember {
 	user_id: string;
 	email: string;
+	display_name?: string;
+	avatar_url?: string;
 	role: string;
 	status: 'active' | 'inactive';
 	created_at: string;

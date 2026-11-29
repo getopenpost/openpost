@@ -2851,7 +2851,7 @@
 	"settings_no_invitations": "没有待处理的邀请。",
 	"settings_team_read_only": "你可以查看工作区访问权限，仅工作区管理员可邀请人员或更改权限。",
 	"settings_team_search": "搜索团队",
-	"settings_team_search_placeholder": "按邮箱搜索",
+	"settings_team_search_placeholder": "按姓名或邮箱搜索",
 	"settings_team_filter_role": "按角色筛选",
 	"settings_team_filter_status": "按状态筛选",
 	"settings_team_all_roles": "全部角色",
@@ -9840,5 +9840,17 @@
 	"app_branding_replace": "替换",
 	"app_branding_dark_logo_needs_logo": "请先添加方形标志。",
 	"app_branding_dark_wordmark_needs_wordmark": "请先添加文字标志。",
-	"notifications_email_unavailable": "此服务器未设置邮件发送，因此邮件选项已关闭。"
+	"notifications_email_unavailable": "此服务器未设置邮件发送，因此邮件选项已关闭。",
+	"settings_invite_failed": "无法发送邀请。",
+	"settings_member_update_failed": "无法更改此成员的访问权限。",
+	"settings_member_remove_failed": "无法移除此成员。",
+	"settings_invitation_revoke_failed": "无法取消此邀请。",
+	"settings_invite_email_required": "请输入邮箱地址。",
+	"settings_invite_email_invalid": "请输入类似 name@example.com 的邮箱地址。",
+	"settings_member_last_admin": "工作区至少需要一位活跃的管理员。请先将其他人设为管理员，再更改或移除最后一位管理员。",
+	"settings_member_actions": "{name} 的操作",
+	"settings_no_pending_invitations": "没有待处理的邀请。",
+	"settings_access_history_load_failed": "无法加载访问记录。",
+	"settings_member_remove_self_body": "你将立即失去此工作区的访问权限。管理员之后可以再次邀请你。",
+	"settings_member_deactivate_self_body": "在其他管理员重新启用你之前，你将无法访问此工作区。你的内容会保留。"
 }

@@ -2894,7 +2894,7 @@
 	"settings_no_invitations": "لا توجد دعوات معلّقة.",
 	"settings_team_read_only": "يمكنك مراجعة الوصول إلى مساحة العمل. يمكن لمسؤولي مساحة العمل فقط دعوة الأشخاص أو تغيير الوصول.",
 	"settings_team_search": "البحث في الفريق",
-	"settings_team_search_placeholder": "البحث بالبريد الإلكتروني",
+	"settings_team_search_placeholder": "البحث بالاسم أو البريد الإلكتروني",
 	"settings_team_filter_role": "التصفية حسب الدور",
 	"settings_team_filter_status": "التصفية حسب الحالة",
 	"settings_team_all_roles": "كل الأدوار",
@@ -9840,5 +9840,17 @@
 	"app_branding_replace": "استبدال",
 	"app_branding_dark_logo_needs_logo": "أضف شعارًا مربعًا أولًا.",
 	"app_branding_dark_wordmark_needs_wordmark": "أضف شعارًا نصيًا أولًا.",
-	"notifications_email_unavailable": "لم يُعدّ إرسال البريد الإلكتروني على هذا الخادم، لذا خيارات البريد معطّلة."
+	"notifications_email_unavailable": "لم يُعدّ إرسال البريد الإلكتروني على هذا الخادم، لذا خيارات البريد معطّلة.",
+	"settings_invite_failed": "تعذّر إرسال الدعوة.",
+	"settings_member_update_failed": "تعذّر تغيير صلاحية هذا العضو.",
+	"settings_member_remove_failed": "تعذّرت إزالة هذا العضو.",
+	"settings_invitation_revoke_failed": "تعذّر إلغاء هذه الدعوة.",
+	"settings_invite_email_required": "أدخل عنوان بريد إلكتروني.",
+	"settings_invite_email_invalid": "أدخل عنوان بريد مثل name@example.com.",
+	"settings_member_last_admin": "تحتاج مساحة العمل إلى مسؤول نشط واحد على الأقل. اجعل شخصًا آخر مسؤولًا قبل تغيير آخر مسؤول أو إزالته.",
+	"settings_member_actions": "إجراءات {name}",
+	"settings_no_pending_invitations": "لا توجد دعوات معلّقة.",
+	"settings_access_history_load_failed": "تعذّر تحميل سجل الوصول.",
+	"settings_member_remove_self_body": "ستفقد الوصول إلى مساحة العمل هذه فورًا. يمكن لمسؤول دعوتك مجددًا لاحقًا.",
+	"settings_member_deactivate_self_body": "ستفقد الوصول إلى مساحة العمل هذه حتى يعيد مسؤول آخر تفعيلك. يبقى عملك محفوظًا."
 }

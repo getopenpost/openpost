@@ -1,23 +1,85 @@
 ---
 title: Chat assistants
-description: Connect your assistant to OpenPost through MCP.
+description: Pick your chat assistant and connect it to OpenPost through MCP in a few minutes.
 icon: MessagesSquare
 ---
 
-Choose your client below. Use [MCP connection setup](/mcp/mcp-guide) for shared permissions, self-hosted URLs, and the local bridge. After setup, ask the assistant to list your workspaces, then review the schedule for a named workspace without changes.
+<BeforeYouStart>
 
-## Chat clients
+- An OpenPost account with access to the workspace you want to use
+- A chat assistant account that allows custom MCP connectors
 
-[ChatGPT](/mcp/chatgpt) connects in developer mode through remote MCP. Start with read access to check the connection, then grant write access when ChatGPT needs to prepare or publish content.
+</BeforeYouStart>
 
-[Claude web](/mcp/claude) uses a custom connector for schedule reviews and drafts. Your Claude account or organization must allow custom connectors. For other Claude surfaces, see [Claude Desktop](/mcp/claude-desktop) or [Claude Code](/mcp/claude-code).
+<Cards>
+  <Card
+    href="/mcp/chatgpt"
+    mark="/docs/clients/chatgpt.svg"
+    monochrome
+    title="ChatGPT"
+    description="Developer mode, remote MCP, scheduler widget."
+  />
+  <Card
+    href="/mcp/claude"
+    mark="/docs/clients/claude.svg"
+    title="Claude web"
+    description="A custom connector."
+  />
+  <Card
+    href="/mcp/claude-desktop"
+    mark="/docs/clients/claude.svg"
+    title="Claude Desktop"
+    description="Account connector or local bridge."
+  />
+  <Card
+    href="/mcp/grok"
+    mark="/docs/clients/grok.svg"
+    monochrome
+    title="Grok"
+    description="A custom connector, plus Grok Build."
+  />
+  <Card
+    href="/mcp/grok-bot"
+    mark="/docs/clients/grok.svg"
+    monochrome
+    title="Grok Bot"
+    description="A reusable Bot with the HTTP API."
+  />
+  <Card
+    href="/mcp/perplexity"
+    mark="/docs/clients/perplexity.svg"
+    title="Perplexity"
+    description="A custom remote connector."
+  />
+</Cards>
 
-[Claude Desktop](/mcp/claude-desktop) supports a remote account connector and local tools. Choose the remote connector for Hosted, or the local bridge when your OpenPost instance is reachable only from your computer.
+## Which endpoint
 
-[Grok](/mcp/grok) connects through a custom remote connector, with a separate Grok Build CLI entry for terminal work. Cloud connectors need public HTTPS and cannot reach `localhost`.
+Use `https://app.openpo.st/mcp` unless the client has a strict tool limit. Then use `https://app.openpo.st/mcp/code`, which lists a small set of routing tools instead of every operation. Self-hosted? Replace the origin with your own public HTTPS address; see [Connect with MCP](/mcp/mcp-guide#connect-a-self-hosted-instance).
 
-[Perplexity](/mcp/perplexity) uses a custom remote connector for conversations or Computer workflows. Check that your account exposes custom connectors and reconnect when authorization expires.
+Cloud connectors cannot reach `localhost` or a private network address. Only the local `openpost-mcp` bridge on a desktop client can.
 
-## Verify access
+## Check the first connection
 
-Request an unpublished draft for your first write and inspect it in OpenPost. Check the workspace, accounts, text, media, and time before approving a schedule or publish action. For missing tools, expired credentials, or delivery failures, use [Tasks and troubleshooting](/mcp/mcp-guide/use-cases).
+Ask the assistant to list your workspaces, then to review one schedule without changing anything. For a first write, ask for an unpublished draft and inspect it in OpenPost before you schedule it.
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide"
+    icon="Plug"
+    title="Connect with MCP"
+    description="Endpoints, scopes and sign-in."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks"
+    description="What to ask an assistant."
+  />
+  <Card
+    href="/mcp/mcp-guide/tool-reference"
+    icon="Wrench"
+    title="Tool reference"
+    description="Every MCP tool."
+  />
+</WhatsNext>

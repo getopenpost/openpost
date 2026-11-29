@@ -4,19 +4,40 @@ description: Connect through Claude account settings or a local OpenPost bridge.
 icon: claude
 ---
 
-<img src="/docs/clients/claude.svg" alt="Claude logo" width={32} height={32} />
+<BeforeYouStart>
 
-Claude Desktop supports a remote account connector and local tools. Choose the remote connector for Hosted; use the local bridge when your OpenPost instance is reachable only from your computer.
+- Claude Desktop installed
+- An OpenPost account with access to the workspace you want to use
+- For the local bridge: `openpost-mcp` installed and signed in, as in [Connect a self-hosted instance](/mcp/mcp-guide#connect-a-self-hosted-instance)
 
-## Remote connector
+</BeforeYouStart>
 
-Open **Settings > Connectors** and add `https://app.openpo.st/mcp` as a custom connector named `OpenPost`. Complete browser sign-in and enable it in the conversation. See [Claude web](/mcp/claude) for organization setup.
+Choose the remote connector for Hosted. Use the local bridge when your OpenPost instance is reachable only from your computer.
+
+## Add OpenPost
+
+<Tabs group="mcp-config">
+  <Tab title="Remote connector">
+
+<Steps>
+  <Step title="Add a custom connector.">
+    Open **Settings > Connectors** and add a custom connector named `OpenPost` with the URL `https://app.openpo.st/mcp`. See [Claude web](/mcp/claude) for organization setup.
+  </Step>
+  <Step title="Sign in and enable it.">
+    Complete browser sign-in and enable the connector in the conversation.
+  </Step>
+</Steps>
 
 Remote connectors run from Claude's cloud even when you use the desktop app. They cannot reach your computer's `localhost`.
 
-## Local bridge
+  </Tab>
+  <Tab title="Local bridge">
 
-First [install and sign in to the OpenPost bridge](/mcp/mcp-guide#connect-a-self-hosted-instance). In Claude Desktop, open **Settings > Developer > Edit Config** and merge:
+<Steps>
+  <Step title="Open the config file.">
+    In Claude Desktop, open **Settings > Developer > Edit Config**.
+  </Step>
+  <Step title="Merge the bridge entry.">
 
 ```json
 {
@@ -29,12 +50,48 @@ First [install and sign in to the OpenPost bridge](/mcp/mcp-guide#connect-a-self
 }
 ```
 
-Use the absolute path from `command -v openpost-mcp` if needed. Fully restart Claude Desktop after saving.
+Use the absolute path from `command -v openpost-mcp` as `command` if Claude Desktop cannot find it.
+
+  </Step>
+  <Step title="Restart Claude Desktop.">
+    Quit and reopen the app fully after saving.
+  </Step>
+</Steps>
+
+  </Tab>
+</Tabs>
 
 ## Check the connection
 
-Ask, "List my OpenPost workspaces." If the local bridge fails, sign in again with the `local` profile from the same computer account that runs Claude Desktop.
+Ask, "List my OpenPost workspaces." Then name one and ask for its schedule without making changes.
 
-Using another Claude client? See [Claude web](/mcp/claude) or [Claude Code](/mcp/claude-code).
+## If it does not connect
 
-See [local MCP setup](https://modelcontextprotocol.io/docs/develop/connect-local-servers) for desktop configuration details.
+**The local bridge fails to authenticate.** Sign in again with the `local` profile from the same computer account that runs Claude Desktop.
+
+**The command is not found.** Put the absolute path from `command -v openpost-mcp` in `command`.
+
+**The remote connector cannot reach a private server.** Use the local bridge, or give OpenPost a public HTTPS address.
+
+Using another Claude client? See [Claude web](/mcp/claude) or [Claude Code](/mcp/claude-code). See [local MCP setup](https://modelcontextprotocol.io/docs/develop/connect-local-servers) for desktop configuration details.
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide"
+    icon="Plug"
+    title="Connect with MCP"
+    description="Endpoints, scopes and sign-in."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks"
+    description="What to ask an assistant."
+  />
+  <Card
+    href="/mcp/mcp-guide/tool-reference"
+    icon="Wrench"
+    title="Tool reference"
+    description="Every MCP tool."
+  />
+</WhatsNext>

@@ -4,32 +4,80 @@ description: Use OpenPost from Claude Code in your terminal.
 icon: claude
 ---
 
-<img src="/docs/clients/claude.svg" alt="Claude logo" width={32} height={32} />
+<BeforeYouStart>
 
-Add OpenPost as a remote server in an installed Claude Code. User scope makes it available across your projects.
+- Claude Code installed
+- An OpenPost account with access to the workspace you want to use
+- The endpoint `https://app.openpo.st/mcp`, or your own HTTPS origin followed by `/mcp`
+
+</BeforeYouStart>
+
+User scope makes OpenPost available across your projects.
 
 ## Add the server
+
+<Steps>
+  <Step title="Add OpenPost.">
+
+<Tabs group="mcp-config">
+  <Tab title="Remote server">
 
 ```sh
 claude mcp add --transport http --scope user openpost https://app.openpo.st/mcp
 ```
 
-Start Claude Code, run `/mcp`, select `openpost`, and complete browser sign-in.
+For a self-hosted server, replace the Hosted origin with your server's HTTPS origin and keep `/mcp`.
 
-## Check the connection
+  </Tab>
+  <Tab title="Local bridge">
 
-Run `/mcp` to inspect the connection. Ask, "List my OpenPost workspaces," then name a workspace and ask Claude to review its schedule without making changes.
-
-## Self-hosted OpenPost
-
-Replace the hosted origin with your server's HTTPS origin and keep `/mcp`. If you prefer the [local bridge](/mcp/mcp-guide#connect-a-self-hosted-instance), install and authenticate it first, then add it instead:
+Install and sign in to the bridge first, as in [Connect a self-hosted instance](/mcp/mcp-guide#connect-a-self-hosted-instance), then add it:
 
 ```sh
 claude mcp add --scope user openpost -- openpost-mcp --profile local
 ```
 
-Use one connection for `openpost`, not both. If authentication expires, use `/mcp` to reconnect. If the bridge is not found, configure its absolute executable path.
+Use one connection for `openpost`, not both.
 
-Using another Claude client? See [Claude web](/mcp/claude) or [Claude Desktop](/mcp/claude-desktop).
+  </Tab>
+</Tabs>
 
-See [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp).
+  </Step>
+  <Step title="Sign in.">
+    Start Claude Code, run `/mcp`, select `openpost`, and complete browser sign-in.
+  </Step>
+  <Step title="Check the connection.">
+    Run `/mcp` to inspect the connection. Ask, "List my OpenPost workspaces," then name a workspace and ask Claude to review its schedule without making changes.
+  </Step>
+</Steps>
+
+## If it does not connect
+
+**Authentication expired.** Use `/mcp` to reconnect.
+
+**The bridge is not found.** Configure its absolute executable path from `command -v openpost-mcp`.
+
+**Both connections exist.** Remove one so only a single server is named `openpost`.
+
+Using another Claude client? See [Claude web](/mcp/claude) or [Claude Desktop](/mcp/claude-desktop). See [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp).
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide"
+    icon="Plug"
+    title="Connect with MCP"
+    description="Endpoints, scopes and sign-in."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks"
+    description="What to ask an assistant."
+  />
+  <Card
+    href="/mcp/mcp-guide/tool-reference"
+    icon="Wrench"
+    title="Tool reference"
+    description="Every MCP tool."
+  />
+</WhatsNext>

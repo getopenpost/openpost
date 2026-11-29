@@ -1,87 +1,167 @@
 ---
 title: Tasks and troubleshooting
-description: Review schedules, create drafts, and diagnose connection or delivery failures.
+description: Prompts to copy for reviewing, drafting, scheduling and replying through MCP, and fixes by symptom when a connection or delivery fails.
 icon: ListChecks
 ---
 
-Name the OpenPost workspace in every task after the first connection check. Tell the assistant whether it may change data and where it must stop for review.
+<BeforeYouStart>
+
+- A working connection. If you have none yet, start at [Connect with MCP](/mcp/mcp-guide).
+- The scope each task lists below: `mcp:read` or `mcp:full`.
+
+</BeforeYouStart>
+
+Name the workspace in every prompt after the first connection check, and say whether the assistant may change data and where it must stop for review. Each task lists the tools the assistant is likely to use. You do not need to name them.
+
+| Task                                                                                | Scope                       | Main tools                                                           |
+| ----------------------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------- |
+| [Review a schedule](#review-a-schedule)                                             | `mcp:read`                  | `list_posts`, `review_schedule` prompt                               |
+| [Check provider readiness](#check-provider-readiness)                               | `mcp:read`                  | `list_accounts`, `get_provider_readiness`                            |
+| [Prepare a draft](#prepare-a-draft)                                                 | `mcp:full`                  | `list_media`, `create_post`, `adapt_post_variants` prompt            |
+| [Select mentions](#select-mentions)                                                 | `mcp:read` to search        | `lookup_mentions`, `create_post`, `update_post`                      |
+| [Schedule approved work](#schedule-approved-work)                                   | `mcp:full`                  | `validate_post`, `suggest_next_slot`, `update_post`, `schedule_post` |
+| [Investigate a failed destination](#investigate-a-failed-destination)               | `mcp:read`                  | `list_posts`, `get_post`, `list_post_events`                         |
+| [Work through Inbox mentions and reviews](#work-through-inbox-mentions-and-reviews) | `mcp:read`, then `mcp:full` | `list_inbox`, `get_inbox_item`, `act_on_inbox_item`                  |
 
 ## Review a schedule
-
-Use `mcp:read`:
 
 ```text
 Review next week's scheduled posts in the Personal workspace. Group them by destination, flag empty days and missing media, and do not change anything.
 ```
 
-The assistant can inspect posts, variants, connected accounts, media, and posting slots without gaining write access.
+The assistant reads posts, variants, connected accounts, media and posting slots. Read access is enough. A read-only connection also offers the `review_schedule` prompt, which takes `workspace_id` and an optional `window`.
 
 ## Check provider readiness
-
-Use `mcp:read` before planning work for a new destination:
 
 ```text
 Check whether the Company workspace and its LinkedIn account are ready to publish an image post. Report each blocker without changing settings.
 ```
 
-This prevents the assistant from drafting against an unavailable provider, disconnected account, or unsupported format.
+Run this before planning work for a new destination. It stops the assistant from drafting for a disconnected account, an unavailable provider or an unsupported format.
 
 ## Prepare a draft
-
-Use `mcp:full`, but stop before scheduling:
 
 ```text
 Create an unpublished launch draft for the Company workspace and its connected LinkedIn account. Reuse the newest matching image in the media library. Stop after creating the draft.
 ```
 
-Inspect the saved Post in OpenPost. Check each destination Variant before asking the assistant to schedule it. To adapt one message for several channels, use the `adapt_post_variants` prompt with the saved `post_id` and the `variants[]` arguments.
+Open the saved post in OpenPost and check each destination variant before you ask for a schedule. To adapt one message for several channels, use the `adapt_post_variants` prompt with the saved `post_id` and an optional `goal`.
+
+<Callout type="tip">
+  Add "Stop after creating the draft" to every first write. `create_post` stores a desired time but
+  never schedules or publishes.
+</Callout>
 
 ## Select mentions
 
-Use `lookup_mentions` with `workspace_id`, `account_id` and `query` before drafting a selected mention. It requires read access and searches through that account's grant. For LinkedIn, supply the exact company page vanity name.
+```text
+Mention the right people in the Bluesky version of this draft. Search each name, and ask me to choose when more than one account fits.
+```
 
-Pass the returned target and label in publication segment `settings.mentions`, with version 1 and UTF-8 byte ranges. `create_post` and `update_post` accept ordered `segments` and structured rendition segments, including joined source overrides. Keep selected identities paired with their text when changing a thread. See the [HTTP mention contract](/docs/automate/api/publications#select-people-and-company-mentions).
+<Steps>
+  <Step title="Search through the account.">
+    `lookup_mentions` takes `workspace_id`, `account_id` and a `query` of 2 to 100 characters. For
+    LinkedIn, supply the exact company page vanity name.
+  </Step>
+  <Step title="Keep the identity paired with its text.">
+    Put the returned target and label in the segment's `settings.mentions`, with version 1 and UTF-8
+    byte ranges. `create_post` and `update_post` accept ordered `segments`. See the [HTTP mention
+    contract](/automate/api/publications#select-people-and-company-mentions).
+  </Step>
+</Steps>
 
-Choose identities separately for each network. Ask the user to choose when search returns several plausible accounts, and report provider permission or rate-limit errors. Do not substitute an account with a similar name.
+Choose identities separately for each network. Do not let the assistant substitute an account with a similar name, and ask it to report provider permission or rate-limit errors.
 
 ## Schedule approved work
-
-Use `mcp:full` and provide an exact time or ask for an available posting slot:
 
 ```text
 Validate Post post_123. If it passes, schedule it in the next available Company workspace slot. Report the saved time and job state.
 ```
 
-Treat `scheduled` and `queued` as intermediate states. They do not prove that a provider published the content.
+The assistant validates with `validate_post`, finds a free time with `suggest_next_slot`, saves it with `update_post` (`scheduled_at`), then calls `schedule_post` with the post's current `expected_revision`. Pass `dry_run: true` to check readiness without queueing.
+
+<Callout type="warning" title="Scheduled is not published">
+  `scheduled` and `queued` are intermediate states. They do not prove a provider published the post.
+  `publish_post_now` cannot be undone once a worker picks it up, so it asks for `confirm=true` on a
+  second call. Say "do not publish now" unless you mean it.
+</Callout>
 
 ## Investigate a failed destination
 
-Use `mcp:read` first:
+Start with read access:
 
 ```text
 Inspect Post post_123, its variants, and lifecycle events. Explain which destinations succeeded or failed and quote the saved failure reason. Do not retry anything.
 ```
 
-`list_posts` already summarizes failures per Post as `failed_variant_count` with a curated `error_kind`, `error_action`, and `error_message`. Ask for `get_post` only when a failure needs full delivery detail.
+`list_posts` already summarizes failures per post as `failed_variant_count` with a curated `error_kind`, `error_action` and `error_message`. The assistant reads `get_post` for full delivery detail and `list_post_events` for the history.
 
-Grant `mcp:full` only if you then want the assistant to make a correction or retry an authorized destination.
+Grant `mcp:full` only when you want a correction or a retry with `retry_failed_variants` or `retry_variant`.
 
-## Fix a connection
+## Work through Inbox mentions and reviews
 
-| Problem                    | What to check                                                                                                    |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| No OpenPost tools          | Refresh the client's MCP metadata or start a new session. Enable the server's tools in the chat.                 |
-| Login expired              | Reconnect through OAuth or replace the expired developer token.                                                  |
-| Wrong workspace            | Check the signed-in account and token binding. A workspace-bound token cannot access another workspace.          |
-| Private server unreachable | Run the local bridge on a machine that can reach OpenPost, or provide a public HTTPS origin for cloud clients.   |
-| Bridge command missing     | Configure the absolute path returned by `command -v openpost-mcp`. Run it as the user who saved the CLI profile. |
+```text
+List unread Inbox mentions and Google reviews in the Company workspace. Summarize each. Do not reply.
+```
 
-Inspect recent calls under **Settings > Personal > Developer access** for the client, tool, workspace, result, and failure reason.
+Reading works with `mcp:read`. `list_inbox` takes `workspace_id` and `kind` (`comment`, `mention` or `review`) and pages with `next_cursor`. `get_inbox_item` takes `item_id` and returns native context, moderation state and operation receipts.
 
-## Review Inbox mentions and business reviews
+With `mcp:full`, `refresh_inbox` queues collection, `set_inbox_state` changes the shared read and archive state, and `mark_inbox_read` marks every matching unread item across all pages. `act_on_inbox_item` queues a supported action (`reply`, `delete_reply`, `hide`, `delete`, `like` or `unlike`) and needs a stable `client_operation_id` for that exact intent.
 
-Use `list_inbox` with `workspace_id` and `kind: "mention"` or `kind: "review"`. Follow its `next_cursor`, and use `get_inbox_item` for native context, moderation and operation receipts. These tools read stored state and work with `mcp:read`.
+<Callout type="warning" title="A Google review reply replaces the previous one">
+  A review has one owner reply. `reply` replaces it and `delete_reply` removes only that reply.
+  Acceptance of the request is not delivery, and delivery is not approval. Check the job and
+  Google's moderation state before sending another replacement. The [Inbox guide](/guides/inbox)
+  covers account permissions and recovery.
+</Callout>
 
-With `mcp:full`, `refresh_inbox` queues collection, `set_inbox_state` changes shared read/archive state, and `mark_inbox_read` marks all matching unread items across every page. `act_on_inbox_item` queues only supported actions. Supply a stable `client_operation_id` for that exact intent.
+## Fix a problem by symptom
 
-A Google review reply replaces the location owner's one reply. `delete_reply` removes only that reply. Never infer delivery from admission, or approval from delivery. Inspect the job and Google moderation state before another replacement. See the [Inbox guide](/guides/inbox) for account permissions and recovery.
+### No OpenPost tools appear
+
+The client cached an older tool list or has the server disabled. Refresh the client's MCP metadata or start a new session, then enable the server's tools in the chat.
+
+### The login expired
+
+Reconnect through OAuth, or replace the expired developer token in **Settings → You → Developer access**.
+
+### The assistant sees the wrong workspace
+
+Check the signed-in account and the token's workspace binding. A workspace-bound token cannot reach another workspace. Create a token for **All workspaces** if you need several.
+
+### A private server is unreachable
+
+Run the [local bridge](/mcp/mcp-guide#connect-a-self-hosted-instance) on a machine that can reach OpenPost, or give cloud clients a public HTTPS origin.
+
+### The bridge command is missing
+
+Configure the absolute path from `command -v openpost-mcp`, and run the client as the user who saved the CLI profile.
+
+### An editor tool fails
+
+The editor tools need an open browser tab. `editor_sessions` lists connected tabs. If it is empty, open the Image Editor or Video Editor project and keep the tab visible. A `stale_revision` error means the project changed: read `editor_context` again before retrying. A `wrong_project` or "editor kind does not match" error means the `session_id` belongs to a different project or editor. See [Edit videos](/mcp/mcp-guide/video-editing) and [Edit images](/mcp/mcp-guide/image-editing).
+
+### You need to know what the assistant did
+
+Open **Recent MCP activity** under **Settings → You → Developer access**. It shows the client, tool, workspace, result and failure reason for recent calls.
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide/tool-reference"
+    icon="ListTree"
+    title="Tool reference"
+    description="Every tool and the access it needs."
+  />
+  <Card
+    href="/mcp/mcp-guide/media"
+    icon="Images"
+    title="Upload media"
+    description="Attach files to the drafts you create."
+  />
+  <Card
+    href="/guides/troubleshooting"
+    icon="LifeBuoy"
+    title="Troubleshooting"
+    description="Fix account and delivery problems in the app."
+  />
+</WhatsNext>

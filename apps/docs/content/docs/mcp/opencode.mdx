@@ -4,19 +4,22 @@ description: Add OpenPost to OpenCode using remote MCP and OAuth.
 icon: opencode
 ---
 
-<img
-  src="/docs/clients/opencode.svg"
-  alt="OpenCode logo"
-  width={32}
-  height={32}
-  className="docs-client-monochrome"
-/>
+<BeforeYouStart>
 
-Add OpenPost as a remote server in OpenCode. OpenCode can open the browser sign-in when it first reaches a server that requires OAuth.
+- OpenCode installed
+- An OpenPost account with access to the workspace you want to use
+- The endpoint `https://app.openpo.st/mcp`, or your own HTTPS origin followed by `/mcp`
+
+</BeforeYouStart>
+
+OpenCode can open the browser sign-in when it first reaches a server that requires OAuth.
 
 ## Configure the server
 
-Merge this entry into your OpenCode configuration, such as `opencode.json`:
+<Steps>
+  <Step title="Merge the server entry.">
+
+Add this to your OpenCode configuration, such as `opencode.json`:
 
 ```json
 {
@@ -31,17 +34,49 @@ Merge this entry into your OpenCode configuration, such as `opencode.json`:
 
 The server name belongs directly under `mcp`. OpenCode's current [MCP configuration guide](https://dev.opencode.ai/docs/mcp-servers/) uses this shape for remote servers.
 
-## Check the connection
+  </Step>
+  <Step title="Sign in and list the server.">
 
 ```sh
 opencode mcp auth openpost
 opencode mcp list
 ```
 
-Complete OpenPost's consent with read-only access for reviews or full access for changes. Start a session and ask, "List my OpenPost workspaces," then request the schedule for a named workspace.
+Complete OpenPost's consent with read-only access for reviews or full access for changes.
+
+  </Step>
+  <Step title="Check the connection.">
+    Start a session and ask, "List my OpenPost workspaces," then request the schedule for a named workspace.
+  </Step>
+</Steps>
 
 ## If it does not connect
 
-Use `opencode mcp debug openpost` to investigate authentication. Re-run `opencode mcp auth openpost` if your login expired. Check that the URL ends in `/mcp` and is reachable from the machine running OpenCode.
+**Authentication fails.** Run `opencode mcp debug openpost` to investigate.
+
+**The login expired.** Run `opencode mcp auth openpost` again.
+
+**The server is unreachable.** Check that the URL ends in `/mcp` and is reachable from the machine running OpenCode.
 
 See [OpenCode MCP configuration](https://dev.opencode.ai/docs/mcp-servers/) for the current schema.
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide"
+    icon="Plug"
+    title="Connect with MCP"
+    description="Endpoints, scopes and sign-in."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks"
+    description="What to ask an assistant."
+  />
+  <Card
+    href="/mcp/mcp-guide/tool-reference"
+    icon="Wrench"
+    title="Tool reference"
+    description="Every MCP tool."
+  />
+</WhatsNext>

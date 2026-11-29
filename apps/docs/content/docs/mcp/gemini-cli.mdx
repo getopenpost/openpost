@@ -4,13 +4,22 @@ description: Review and prepare OpenPost posts from Gemini CLI.
 icon: gemini
 ---
 
-<img src="/docs/clients/gemini.svg" alt="Gemini logo" width={32} height={32} />
+<BeforeYouStart>
+
+- Gemini CLI installed
+- An OpenPost account with access to the workspace you want to use
+- The endpoint `https://app.openpo.st/mcp`, or your own HTTPS origin followed by `/mcp`
+
+</BeforeYouStart>
 
 Add OpenPost to an installed Gemini CLI, then authorize the connection in your browser.
 
 ## Configure the server
 
-Merge this entry into `~/.gemini/settings.json`:
+<Steps>
+  <Step title="Merge the server entry.">
+
+Add this to `~/.gemini/settings.json`:
 
 ```json
 {
@@ -25,7 +34,8 @@ Merge this entry into `~/.gemini/settings.json`:
 
 Use `httpUrl` for Streamable HTTP. Gemini's `url` field selects SSE, which is a different transport.
 
-## Check the connection
+  </Step>
+  <Step title="Authorize.">
 
 Restart Gemini CLI and run:
 
@@ -33,10 +43,39 @@ Restart Gemini CLI and run:
 /mcp auth openpost
 ```
 
-Complete the browser consent. Ask, "List my OpenPost workspaces," then name your workspace and request its connected accounts.
+Complete the browser consent.
+
+  </Step>
+  <Step title="Check the connection.">
+    Ask, "List my OpenPost workspaces," then name your workspace and request its connected accounts.
+  </Step>
+</Steps>
 
 ## If it does not connect
 
-Run `/mcp auth openpost` again for an expired login. The browser callback must reach the machine running Gemini CLI. For a remote shell or private instance, consider the [local bridge](/mcp/mcp-guide#connect-a-self-hosted-instance).
+**The login expired.** Run `/mcp auth openpost` again.
+
+**The browser callback fails.** The callback must reach the machine running Gemini CLI. For a remote shell or private instance, consider the [local bridge](/mcp/mcp-guide#connect-a-self-hosted-instance).
 
 See [Gemini CLI MCP documentation](https://geminicli.com/docs/tools/mcp-server/) for authentication and transport settings.
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide"
+    icon="Plug"
+    title="Connect with MCP"
+    description="Endpoints, scopes and sign-in."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks"
+    description="What to ask an assistant."
+  />
+  <Card
+    href="/mcp/mcp-guide/tool-reference"
+    icon="Wrench"
+    title="Tool reference"
+    description="Every MCP tool."
+  />
+</WhatsNext>

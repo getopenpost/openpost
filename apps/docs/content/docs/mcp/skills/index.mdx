@@ -1,20 +1,43 @@
 ---
 title: Install and use the OpenPost skill
-description: Give a coding assistant instructions for the OpenPost CLI.
+description: Teach a terminal-capable coding assistant to operate OpenPost through the CLI, with drafts first and changes only when you ask.
 icon: PackageCheck
 ---
 
-The `openpost-cli` skill gives a terminal-capable assistant instructions for operating OpenPost. It does not install the CLI, provide a connection, or store credentials. Use it when your assistant supports Agent Skills. A working [MCP connection](/mcp/mcp-guide) does not need this skill.
+<BeforeYouStart>
 
-## Install the CLI
+- An assistant that supports Agent Skills and can run terminal commands
+- Node.js for `npm`, or a shell for the install script
+- An OpenPost account with access to the workspace you want to use
 
-Install the npm wrapper:
+</BeforeYouStart>
+
+The `openpost-cli` skill gives an assistant instructions for operating OpenPost. It does not install the CLI, provide a connection, or store credentials. A working [MCP connection](/mcp/mcp-guide) does not need this skill.
+
+## Install the skill
+
+<Steps>
+  <Step title="Install the CLI.">
+
+<Tabs group="install">
+  <Tab title="npm">
 
 ```sh
 npm install -g @getopenpost/cli
 ```
 
-Sign in and confirm the CLI context:
+  </Tab>
+  <Tab title="Install script">
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/getopenpost/openpost/main/scripts/install-cli.sh | sh
+```
+
+  </Tab>
+</Tabs>
+
+  </Step>
+  <Step title="Sign in and confirm the context.">
 
 ```sh
 openpost auth login https://app.openpo.st
@@ -24,23 +47,19 @@ openpost workspace list --json
 
 For a self-hosted instance, replace the Hosted origin with your instance URL.
 
-## Install the skill
-
-Use the Agent Skills installer for a compatible assistant:
+  </Step>
+  <Step title="Add the skill.">
 
 ```sh
 npx skills add https://github.com/getopenpost/openpost --skill openpost-cli
 ```
 
-The skill is also published as a deterministic archive at [openpo.st/.well-known/agent-skills/openpost-cli.tar.gz](https://openpo.st/.well-known/agent-skills/openpost-cli.tar.gz) for clients that support Agent Skills discovery or archive installation.
+The skill is also published as a deterministic archive at [openpo.st/.well-known/agent-skills/openpost-cli.tar.gz](https://openpo.st/.well-known/agent-skills/openpost-cli.tar.gz) for clients that support Agent Skills discovery or archive installation. Follow the assistant's own Agent Skills documentation when it does not support `npx skills`.
 
-Installation controls differ by assistant. Follow the assistant's Agent Skills documentation when it does not support the `npx skills` command.
+  </Step>
+  <Step title="Check the setup.">
 
-## Check the setup
-
-Start a new assistant session so it can discover the skill. Ask it to use `openpost-cli` to inspect the current OpenPost context without making changes.
-
-The assistant should run commands such as:
+Start a new assistant session so it can discover the skill. Ask it to use `openpost-cli` to inspect the current OpenPost context without making changes. It should run commands such as:
 
 ```sh
 openpost instance diagnostics --json
@@ -48,37 +67,23 @@ openpost auth status --json
 openpost workspace list --json
 ```
 
-If the `openpost` command is missing, install the CLI. If authentication is missing, sign in yourself. The skill should not install software or create credentials unless you explicitly ask for that action.
+  </Step>
+</Steps>
 
 ## Use the skill
 
-### Confirm context
+The skill works in four habits.
 
-The skill tells the assistant to inspect the active instance, identity, and available workspaces. It uses `--json` for reads so it can parse IDs and status fields instead of scraping terminal tables.
+| Habit             | What the assistant does                                                                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Confirm context   | Inspects the active instance, identity, and workspaces with `--json`. Passes `--profile`, `--instance`, or `--workspace` when the saved context is missing or ambiguous.                  |
+| Choose a command  | `openpost post` for short text and drafts, `openpost thread create` for a Markdown file of posts separated by `---`, `openpost publication` for link shares, images, carousels and video. |
+| Authorize changes | Scheduling, publishing, retries, comment moderation, account disconnection, slot generation and deletion run only when you ask. It defaults to an unpublished draft.                      |
+| Check results     | Reads back the saved object, its lifecycle events, related job, and each destination variant.                                                                                             |
 
-When the saved context is missing or ambiguous, the assistant should pass an explicit `--profile`, `--instance`, or `--workspace` value. It should use the stored keyring token or environment token without printing it.
+It uses the stored keyring token or `OPENPOST_TOKEN` without printing it. It also checks provider readiness and capabilities before a new destination or format, and it does not add `--force` after a revision conflict.
 
-### Choose a command
-
-The skill distinguishes the main CLI paths:
-
-- `openpost post` handles short text, text with media, and editable text drafts.
-- `openpost thread create` reads two or more posts separated by `---` from a Markdown file.
-- `openpost publication` handles format-first work such as link shares, image posts, carousels, stories, short video, long video, and provider-specific settings.
-
-It also directs the assistant to check provider readiness and capabilities before using a new destination or format.
-
-### Authorize changes
-
-The skill treats scheduling, publishing, retries, comment moderation, account disconnection, slot generation, and deletion as changes. The assistant should run them only when your request authorizes that effect.
-
-It should default to an unpublished draft when you did not ask to schedule or publish. It should not add `--force` after a revision conflict or bypass an interactive confirmation without your authorization.
-
-### Check results
-
-After a change, the assistant should read the saved object and current server state. For Post work, that includes the Post, lifecycle events, related job, and each destination Variant.
-
-The skill does not make the assistant infallible. Read the proposed command before a destructive or public action, and inspect the result in OpenPost.
+The skill does not make the assistant infallible. Read the proposed command before a destructive or public action, and inspect the result in OpenPost. For every command and flag, see the [CLI reference](/automate/cli/reference).
 
 ## Try a task
 
@@ -86,6 +91,35 @@ The skill does not make the assistant infallible. Read the proposed command befo
 Use the openpost-cli skill to create an unpublished LinkedIn link-share post in the Company workspace. Check readiness and capabilities, validate the saved post, and stop before scheduling.
 ```
 
-For a thread, provide a Markdown file with two or more posts separated by `---` and ask for `openpost thread create`. To schedule reviewed work, specify the post, workspace, accounts, and exact time, such as `2026-10-02T14:00:00+01:00`.
+For a thread, provide a Markdown file with two or more posts separated by `---` and ask for `openpost thread create`. To schedule reviewed work, name the post, workspace, accounts, and exact time, such as `2026-10-02T14:00:00+01:00`.
 
 For a failure, ask the assistant to inspect the post, its variants, lifecycle events, and jobs without retrying. Authorize a retry only for the failed destination, then check its new state.
+
+## If it does not work
+
+**The assistant does not use the skill.** Start a new session so it rediscovers skills, and name `openpost-cli` in your request.
+
+**The `openpost` command is missing.** Install the CLI. The skill does not install software unless you ask.
+
+**Authentication is missing.** Sign in yourself with `openpost auth login`. The skill does not create credentials.
+
+<WhatsNext>
+  <Card
+    href="/automate/cli"
+    icon="Terminal"
+    title="Command-line interface"
+    description="Install, sign in and publish."
+  />
+  <Card
+    href="/mcp/mcp-guide"
+    icon="Plug"
+    title="Connect with MCP"
+    description="Endpoints, scopes and sign-in."
+  />
+  <Card
+    href="/automate/cli/reference"
+    icon="BookOpen"
+    title="CLI reference"
+    description="Every command and flag."
+  />
+</WhatsNext>

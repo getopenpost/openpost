@@ -4,34 +4,78 @@ description: Connect OpenPost's MCP server to ChatGPT for schedule reviews and d
 icon: chatgpt
 ---
 
-<img
-  src="/docs/clients/chatgpt.svg"
-  alt="ChatGPT logo"
-  width={32}
-  height={32}
-  className="docs-client-monochrome"
-/>
+<BeforeYouStart>
 
-You can connect OpenPost's remote MCP server in ChatGPT developer mode. Your account and workspace policy determine whether developer mode and custom connections are available. Start with read access to check the connection, then grant write access if you want ChatGPT to prepare or publish content.
+- A ChatGPT account or workspace that allows Developer mode and custom connections
+- An OpenPost account with access to the workspace you want to use
+- The endpoint `https://app.openpo.st/mcp`, or your own public HTTPS origin followed by `/mcp`
+
+</BeforeYouStart>
+
+Start with read access to check the connection, then grant write access when you want ChatGPT to prepare or publish content.
 
 ## Add OpenPost
 
-1. In ChatGPT, open **Settings > Security and login** and turn on **Developer mode** if your workspace allows it.
-2. Open [ChatGPT Plugins](https://chatgpt.com/plugins) and select the plus button. Name the connection `OpenPost`.
-3. Enter `https://app.openpo.st/mcp` as the remote MCP URL. Create the connection and review the tools it discovers.
-4. Complete OpenPost sign-in when prompted. Choose a workspace and `mcp:read` for review-only work, or `mcp:full` when ChatGPT needs to create, schedule, or publish.
-5. Start a new chat and add OpenPost from the tools menu.
+<Steps>
+  <Step title="Turn on Developer mode.">
+    In ChatGPT, open **Settings > Security and login** and turn on **Developer mode** if your workspace allows it.
+  </Step>
+  <Step title="Create the connection.">
+    Open [ChatGPT Plugins](https://chatgpt.com/plugins) and select the plus button. Name the connection `OpenPost`.
+  </Step>
+  <Step title="Enter the remote MCP URL.">
 
-## Check the connection
+```text
+https://app.openpo.st/mcp
+```
+
+Create the connection and review the tools it discovers.
+
+  </Step>
+  <Step title="Sign in to OpenPost.">
+    Choose a workspace and `mcp:read` for review-only work, or `mcp:full` when ChatGPT needs to create, schedule, or publish.
+  </Step>
+  <Step title="Use it in a chat.">
+    Start a new chat and add OpenPost from the tools menu.
+  </Step>
+  <Step title="Check the connection.">
 
 Ask, "List my OpenPost workspaces," then name one and ask, "Review this week's scheduled posts without changing anything." For a first write, ask for an unpublished draft and inspect it in OpenPost.
 
-ChatGPT may ask you to confirm write actions. Inspect the draft and its accounts before scheduling or publishing.
+  </Step>
+</Steps>
 
-## If your server is private
+ChatGPT may ask you to confirm write actions. Inspect the draft and its accounts before scheduling or publishing. ChatGPT can also show schedules in an interactive view through the `render_scheduler_widget` tool, which needs only `mcp:read`.
 
-ChatGPT web cannot reach your laptop's `localhost` or a private LAN address directly. Use a public HTTPS OpenPost URL or OpenAI's [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) for a private server. The local `openpost-mcp` bridge is for desktop MCP clients, not a direct ChatGPT web connection.
+## If it does not connect
 
-If the connection loses access, reopen it in ChatGPT Plugins and sign in again. If OpenPost's tool list changed, refresh the connection's metadata and start a new chat. An administrator may control access to connections and write tools in a managed workspace.
+**ChatGPT cannot reach a private server.** ChatGPT web cannot reach your laptop's `localhost` or a private LAN address. Use a public HTTPS OpenPost URL or OpenAI's [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels). The local `openpost-mcp` bridge is for desktop MCP clients, not a direct ChatGPT web connection.
+
+**The connection lost access.** Reopen it in ChatGPT Plugins and sign in again.
+
+**Tools are missing or outdated.** Refresh the connection's metadata and start a new chat. If the client has a strict tool limit, try `https://app.openpo.st/mcp/code`.
+
+**Developer mode or write tools are unavailable.** An administrator may control access to connections and write tools in a managed workspace.
 
 See [OpenAI's developer-mode connection guide](https://developers.openai.com/plugins/deploy/connect-chatgpt) for current ChatGPT controls.
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide"
+    icon="Plug"
+    title="Connect with MCP"
+    description="Endpoints, scopes and sign-in."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks"
+    description="What to ask an assistant."
+  />
+  <Card
+    href="/mcp/mcp-guide/tool-reference"
+    icon="Wrench"
+    title="Tool reference"
+    description="Every MCP tool."
+  />
+</WhatsNext>

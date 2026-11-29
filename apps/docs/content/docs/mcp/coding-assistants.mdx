@@ -1,35 +1,116 @@
 ---
 title: Coding assistants
-description: Connect your assistant to OpenPost through MCP.
+description: Pick your editor or terminal agent and connect it to OpenPost through MCP.
 icon: Terminal
 ---
 
-Choose your client below. Use [MCP connection setup](/mcp/mcp-guide) for shared permissions, self-hosted URLs, and the local bridge. After setup, ask the assistant to list your workspaces, then review the schedule for a named workspace without changes.
+<BeforeYouStart>
 
-## Editors and agents
+- An OpenPost account with access to the workspace you want to use
+- An installed coding assistant, or a terminal for its CLI
 
-[Codex](/mcp/codex) shares MCP configuration across its CLI, IDE extension, and desktop app on the same host. Add remote MCP once, authenticate in the browser, and start a new session.
+</BeforeYouStart>
 
-[Claude Code](/mcp/claude-code) adds OpenPost as a remote server with user scope across your projects. Run `/mcp` to sign in, and use the local bridge only when your instance is reachable from that machine.
+<Cards>
+  <Card
+    href="/mcp/codex"
+    mark="/docs/clients/codex.svg"
+    title="Codex"
+    description="CLI, IDE extension and desktop app share one setup."
+  />
+  <Card
+    href="/mcp/claude-code"
+    mark="/docs/clients/claude.svg"
+    title="Claude Code"
+    description="One command, user scope."
+  />
+  <Card
+    href="/mcp/cursor"
+    mark="/docs/clients/cursor.svg"
+    monochrome
+    title="Cursor"
+    description="`mcp.json` with OAuth or a token header."
+  />
+  <Card
+    href="/mcp/vs-code"
+    mark="/docs/clients/vscode.svg"
+    title="VS Code"
+    description="MCP: Add Server in agent chat."
+  />
+  <Card
+    href="/mcp/github-copilot"
+    mark="/docs/clients/github-copilot.svg"
+    monochrome
+    title="GitHub Copilot"
+    description="Reuses the VS Code connection."
+  />
+  <Card
+    href="/mcp/gemini-cli"
+    mark="/docs/clients/gemini.svg"
+    title="Gemini CLI"
+    description="`httpUrl` with OAuth."
+  />
+  <Card
+    href="/mcp/devin"
+    mark="/docs/clients/devin.svg"
+    monochrome
+    title="Devin"
+    description="MCP marketplace with HTTP and OAuth."
+  />
+  <Card
+    href="/mcp/antigravity"
+    mark="/docs/clients/antigravity.svg"
+    title="Antigravity"
+    description="The local `openpost-mcp` bridge."
+  />
+  <Card
+    href="/mcp/opencode"
+    mark="/docs/clients/opencode.svg"
+    monochrome
+    title="OpenCode"
+    description="A remote entry under `mcp`."
+  />
+  <Card
+    href="/mcp/openclaw"
+    mark="/docs/clients/openclaw.svg"
+    title="OpenClaw"
+    description="`mcp set`, then `mcp login`."
+  />
+  <Card
+    href="/mcp/hermes"
+    mark="/docs/clients/hermes.png"
+    title="Hermes Agent"
+    description="OAuth in `config.yaml`."
+  />
+</Cards>
 
-[Cursor](/mcp/cursor) supports remote Streamable HTTP servers in personal or project configuration. Complete OAuth in the browser, or fall back to environment-interpolated token headers when OAuth is unavailable.
+## Which endpoint
 
-[VS Code](/mcp/vs-code) manages the MCP connection and browser sign-in from the editor. Add an HTTP server, enable its tools in agent chat, and inspect status with **MCP: List Servers**.
+Use `https://app.openpo.st/mcp` unless the client has a strict tool limit. Then use `https://app.openpo.st/mcp/code`. For a private self-hosted instance, install the local bridge instead; see [Connect with MCP](/mcp/mcp-guide#connect-a-self-hosted-instance).
 
-[GitHub Copilot](/mcp/github-copilot) reuses the [VS Code connection](/mcp/vs-code) in Copilot agent mode. GitHub-hosted coding agents have separate MCP configuration and do not inherit the editor connection.
+Prefer a terminal workflow without MCP? Install the [OpenPost skill](/mcp/skills) so the assistant drives the CLI.
 
-[Gemini CLI](/mcp/gemini-cli) uses `httpUrl` with OAuth for Streamable HTTP. Authorize from the CLI and retry authorization when the login expires or the browser callback cannot reach the host.
+## Check the first connection
 
-[Devin](/mcp/devin) adds OpenPost in the MCP marketplace with HTTP and OAuth. Cloud Devin needs public HTTPS and cannot reach `localhost` on your laptop.
+Ask the assistant to list your workspaces, then to review one schedule without changing anything. For a first write, ask for an unpublished draft and inspect it in OpenPost before you schedule it.
 
-[Antigravity](/mcp/antigravity) runs the local `openpost-mcp` bridge for Hosted or a self-hosted instance your computer can reach. Save the raw MCP config, then refresh servers or restart the app.
-
-[OpenCode](/mcp/opencode) adds OpenPost as a remote entry under `mcp` and opens browser sign-in on first use. Authorize, list, and debug the server from the CLI when authentication expires.
-
-[OpenClaw](/mcp/openclaw) registers OpenPost on the machine running the agent with `mcp set`, then logs in and probes with `doctor`. Finish login on the gateway host for remote setups.
-
-[Hermes Agent](/mcp/hermes) configures OAuth in `config.yaml` and authenticates as the user running the gateway. Restart the session or reload MCP tools after sign-in.
-
-## Verify access
-
-Request an unpublished draft for your first write and inspect it in OpenPost. Check the workspace, accounts, text, media, and time before approving a schedule or publish action. For missing tools, expired credentials, or delivery failures, use [Tasks and troubleshooting](/mcp/mcp-guide/use-cases).
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide"
+    icon="Plug"
+    title="Connect with MCP"
+    description="Endpoints, scopes and sign-in."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks"
+    description="What to ask an assistant."
+  />
+  <Card
+    href="/mcp/mcp-guide/tool-reference"
+    icon="Wrench"
+    title="Tool reference"
+    description="Every MCP tool."
+  />
+</WhatsNext>

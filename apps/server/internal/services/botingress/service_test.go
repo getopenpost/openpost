@@ -28,6 +28,14 @@ func newBotIngressServices(t *testing.T) (*Service, *Service, time.Time) {
 	url := testdb.NewURL(t)
 	firstDB := openBotIngressTestDB(t, url)
 	secondDB := openBotIngressTestDB(t, url)
+	// Nonces and events reference their creator and Workspace.
+	for _, statement := range []string{
+		`INSERT INTO users (id, email) VALUES ('user-1', 'user-1@example.test')`,
+		`INSERT INTO workspaces (id, name) VALUES ('workspace-1', 'Workspace')`,
+	} {
+		_, err := firstDB.ExecContext(t.Context(), statement)
+		require.NoError(t, err)
+	}
 	now := time.Date(2026, time.August, 20, 12, 0, 0, 0, time.UTC)
 	first := New(firstDB, []byte(testSigningKey))
 	second := New(secondDB, []byte(testSigningKey))

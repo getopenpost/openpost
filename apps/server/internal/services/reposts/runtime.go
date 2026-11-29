@@ -513,7 +513,10 @@ func (s *Service) executeRepostWrite(
 	jobExecution, _ := providerwrite.JobExecutionFromContext(ctx)
 	return providerwrite.New(s.db).Execute(ctx, providerwrite.Input{
 		OperationID: fmt.Sprintf("repost:%s:stage:%d", execution.ID, execution.CurrentStage),
-		JobID:       jobExecution.ID, WorkspaceID: execution.WorkspaceID, PublicationID: execution.PublicationID,
+		// A repost is not a Publication delivery: provider_write_attempts
+		// binds authorization, Publication and rendition together or not at
+		// all, so the attempt carries none of them, like unrepost.
+		JobID: jobExecution.ID, WorkspaceID: execution.WorkspaceID,
 		SocialAccountID: target.ID, TargetKey: repostProviderKey(target),
 		Provider: target.Platform, Operation: "repost", PayloadFingerprint: fingerprint,
 	}, func(sendCtx context.Context, control *providerwrite.Control) (platform.PublishResult, error) {

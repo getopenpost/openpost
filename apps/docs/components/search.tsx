@@ -1,8 +1,10 @@
 "use client";
 import { useDocsSearch } from "fumadocs-core/search/client";
 import { staticClient } from "fumadocs-core/search/client/orama-static";
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { documentationSections } from "@/lib/sections";
+import { rankSearchResults, type SearchResult } from "@/lib/search-ranking";
 import { docsPath } from "@openpost/social-images";
 import { captureTelemetryEvent } from "@openpost/telemetry";
 import {
@@ -17,6 +19,22 @@ import {
   TagsListItem,
   type SharedProps,
 } from "fumadocs-ui/components/dialog/search";
+
+// Shown before the reader types and when nothing matches.
+const popularPages = [
+  { url: "/guides/quickstart", title: "Publish your first post" },
+  { url: "/guides/scheduling", title: "Schedule posts" },
+  { url: "/guides/accounts", title: "Connect accounts" },
+  { url: "/video-editor", title: "Edit a video" },
+  { url: "/image-editor", title: "Design an image" },
+  { url: "/guides/troubleshooting", title: "Fix a failed post" },
+];
+const popularResults: SearchResult[] = popularPages.map(({ url, title }) => ({
+  id: `popular:${url}`,
+  url,
+  type: "page",
+  content: title,
+}));
 
 export default function Search(props: SharedProps) {
   const [tag, setTag] = useState<string>();
@@ -33,10 +51,18 @@ export default function Search(props: SharedProps) {
       result_count: query.data.length,
     });
   }, [search, tag, query.isLoading, query.data]);
+  const results = useMemo(
+    () =>
+      Array.isArray(query.data)
+        ? rankSearchResults(query.data as SearchResult[], search, tag)
+        : query.data,
+    [query.data, search, tag],
+  );
+  const showPopular = !search.trim();
   return (
     <SearchDialog {...props} search={search} onSearchChange={setSearch} isLoading={query.isLoading}>
       <SearchDialogOverlay />
-      <SearchDialogContent>
+      <SearchDialogContent className="docs-search-dialog">
         <SearchDialogHeader>
           <SearchDialogInput placeholder="Search OpenPost docs..." />
           <SearchDialogClose />
@@ -57,7 +83,25 @@ export default function Search(props: SharedProps) {
             </TagsListItem>
           ))}
         </TagsList>
-        <SearchDialogList items={query.data !== "empty" ? query.data : null} />
+        {showPopular && <p className="docs-search-hint">Popular pages</p>}
+        <SearchDialogList
+          items={showPopular ? popularResults : results !== "empty" ? (results ?? null) : null}
+          Empty={() => (
+            <div role="status" className="docs-search-empty">
+              <p>No results for “{search.trim()}”.</p>
+              <p>Try a shorter phrase, or start from one of these:</p>
+              <ul>
+                {popularPages.slice(0, 4).map(({ url, title }) => (
+                  <li key={url}>
+                    <Link href={url} onClick={() => props.onOpenChange(false)}>
+                      {title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        />
       </SearchDialogContent>
     </SearchDialog>
   );

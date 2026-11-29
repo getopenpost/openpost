@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSearchContext } from "fumadocs-ui/contexts/search";
 import { useEffect, useRef } from "react";
-import { documentationSection, documentationSections } from "@/lib/sections";
+import { documentationSection, documentationSections, isDocumentationHome } from "@/lib/sections";
 import {
   BookOpen,
   Server,
@@ -15,14 +15,15 @@ import {
   Clapperboard,
   Image as ImageIcon,
   Workflow,
-  Code2,
+  Braces,
+  FileCode2,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 
 export function SectionNav() {
   const pathname = usePathname();
   const { setOpenSearch } = useSearchContext();
-  const section = documentationSection(pathname);
+  const section = isDocumentationHome(pathname) ? undefined : documentationSection(pathname);
   const openApp = useRef<HTMLAnchorElement>(null);
   useEffect(() => {
     if (!openApp.current) return;
@@ -38,10 +39,10 @@ export function SectionNav() {
     "video-editor": Clapperboard,
     "image-editor": ImageIcon,
     workflows: Workflow,
-    automate: Code2,
+    automate: Braces,
     mcp: Bot,
     "self-hosting": Server,
-    "api-reference": Code2,
+    "api-reference": FileCode2,
   };
   useEffect(() => {
     const nav = navigation.current;
@@ -50,7 +51,25 @@ export function SectionNav() {
     nav.scrollTo({
       left: active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2,
     });
-  }, [section.id]);
+  }, [section?.id]);
+  // Fade the edge that hides more sections, so a cut-off label reads as scrollable.
+  useEffect(() => {
+    const nav = navigation.current;
+    if (!nav) return;
+    const update = () => {
+      const end = nav.scrollWidth - nav.clientWidth;
+      nav.dataset.overflowStart = String(nav.scrollLeft > 4);
+      nav.dataset.overflowEnd = String(end - nav.scrollLeft > 4);
+    };
+    update();
+    nav.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+    return () => {
+      nav.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, []);
   return (
     <header className="docs-header">
       <a className="docs-skip-link" href="#nd-page">
@@ -86,7 +105,7 @@ export function SectionNav() {
         {documentationSections.map(({ id, href, label }) => {
           const Icon = sectionIcons[id];
           return (
-            <Link key={id} href={href} aria-current={section.id === id ? "page" : undefined}>
+            <Link key={id} href={href} aria-current={section?.id === id ? "page" : undefined}>
               <Icon size={17} aria-hidden="true" />
               {label}
             </Link>

@@ -24,8 +24,12 @@ afterEach(() => {
 const keyboardOpen = () => document.documentElement.hasAttribute('data-keyboard-open');
 
 function field(html: string) {
-	document.body.insertAdjacentHTML('beforeend', html);
-	return document.body.lastElementChild as HTMLElement;
+	const template = document.createElement('template');
+	template.innerHTML = html;
+	const element = template.content.firstElementChild;
+	if (!(element instanceof HTMLElement)) throw new Error('The fixture must be one HTML element.');
+	document.body.append(element);
+	return element;
 }
 
 it('marks the document while a text field has focus and the keyboard takes the screen', async () => {

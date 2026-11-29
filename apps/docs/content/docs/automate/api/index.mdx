@@ -1,22 +1,31 @@
 ---
 title: HTTP API
-description: Authenticate and make your first OpenPost API request.
+description: Create an API token, send your first authenticated request, and learn how tokens expire.
 icon: FileCode
 ---
 
-Use the HTTP API when you need raw HTTP, use a language other than JavaScript or TypeScript, or need an operation that the SDK does not cover.
+<BeforeYouStart>
 
-Hosted uses this base URL:
+- An OpenPost account, Hosted or self-hosted
+- `curl`, or any HTTP client
+
+</BeforeYouStart>
+
+Use the HTTP API from any language, or for an operation the SDK does not cover. Hosted uses this base URL:
 
 ```text
 https://app.openpo.st/api/v1
 ```
 
-For self-hosting, append `/api/v1` to the public OpenPost origin.
+For self-hosting, append `/api/v1` to your public OpenPost address.
 
-Create a developer token in **Settings > Personal > Developer**. Use `api:read` for reads or `api:write` for changes. For unattended work, create one token per integration, give it only the scopes it needs, bind it to one workspace when possible, and set an expiry.
+## Make your first request
 
-Send the token as a bearer token:
+<Steps>
+  <Step title="Create a token.">
+    Open **Settings → You → Developer access**, name the token, and choose its access level. Pick **REST API read-only** (`api:read`) for reads or **REST API read and change** (`api:write`) for changes. Copy the token when it appears. It is shown once.
+  </Step>
+  <Step title="Send it as a bearer token.">
 
 ```sh
 curl https://app.openpo.st/api/v1/workspaces \
@@ -24,25 +33,64 @@ curl https://app.openpo.st/api/v1/workspaces \
   -H "Accept: application/json"
 ```
 
-Use an ID from the response whenever an operation asks for `workspace_id`. OpenPost checks scope and workspace access on every private request. Passing a different workspace ID does not expand a workspace-bound token.
+Set `OPENPOST_TOKEN` to the token you copied. For self-hosting, replace the host.
+
+  </Step>
+  <Step title="Pick a workspace.">
+    Use an ID from the response wherever an operation asks for `workspace_id`. OpenPost checks scope and workspace on every private request, so a different ID does not widen a workspace-bound token.
+  </Step>
+</Steps>
+
+## Choose token expiry
+
+Tokens expire after 90 days unless you choose otherwise. The **Expiration** menu in **Settings → You → Developer access** offers 30 days, 90 days, 1 year, a custom date, or **Never**.
+
+| Choice  | `POST /api-tokens` field       | Result                                                |
+| ------- | ------------------------------ | ----------------------------------------------------- |
+| Default | `expires_at` omitted or `null` | Expires after 90 days                                 |
+| Date    | `expires_at`                   | Expires then. The latest allowed date is one year out |
+| Never   | `never_expires: true`          | Works until you revoke it                             |
+
+Send either `expires_at` or `never_expires`, not both. A request with both fails with `400`.
+
+<Callout type="warning" title="A token that never expires is a standing key">
+  Anyone who gets it keeps access until you revoke it in **Settings → You → Developer access**.
+  Prefer a date, limit the token to one workspace, and store it in a secret manager. If your
+  organization sets a maximum token lifetime, that limit replaces **Never**.
+</Callout>
+
+Expired and revoked tokens fail with `401`. `openpost auth token list` shows a token without an expiry as `never`.
 
 ## Store credentials
 
 - Put tokens in your platform's secret store, not in source code or command history.
 - Keep Hosted and self-hosted tokens separate.
-- Revoke a token when the integration no longer runs.
+- Revoke a token when its integration stops running.
 - Use HTTPS for every remote instance.
 
-`401` means the bearer token is missing, invalid, expired, or revoked. `403` means the token is valid but lacks a required scope or workspace, or the requested account or plan cannot run the operation.
+`401` means the token is missing, invalid, expired, or revoked. `403` means the token lacks a scope or workspace, or the account or plan cannot run the operation.
 
-## API reference
+## Use the API reference
 
-The [API reference](/api-reference) is generated from the current OpenAPI contract. It lists every path, body, response, parameter, and required header. These guides explain common workflows and do not replace that reference.
+The [API reference](/api-reference) is generated from the current OpenAPI contract and lists every path, body, response, and header. Download the contract from [`/openapi.json`](/openapi.json) to generate a client. These guides cover common workflows, and do not replace the reference.
 
-Download the contract from [`/openapi.json`](/openapi.json) to generate a client. Do not copy request or response schemas into your integration because those copies drift when the API changes.
-
-## Continue
-
-- [Create and publish content](/automate/api/publications)
-- [Upload media](/automate/api/media)
-- [Handle retries and jobs](/automate/api/reliability)
+<WhatsNext>
+  <Card
+    href="/automate/api/publications"
+    icon="Send"
+    title="Create and publish posts"
+    description="Drafts, mentions, polls, and scheduling over HTTP."
+  />
+  <Card
+    href="/automate/api/media"
+    icon="ImageUp"
+    title="Upload media"
+    description="The three-request upload flow."
+  />
+  <Card
+    href="/automate/api/reliability"
+    icon="ShieldCheck"
+    title="Handle retries and jobs"
+    description="Revisions, idempotency keys, and errors."
+  />
+</WhatsNext>

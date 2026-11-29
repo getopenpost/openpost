@@ -1,8 +1,15 @@
 ---
 title: Handle API revisions, retries, and jobs
-description: Prevent duplicate writes and verify background publishing outcomes.
+description: Prevent duplicate writes, follow background jobs, and read the outcome for every account.
 icon: ShieldCheck
 ---
+
+<BeforeYouStart>
+
+- A token and a first request that works, as in [HTTP API](/automate/api)
+- A place to store each post ID and `job_id` your integration creates
+
+</BeforeYouStart>
 
 ## Protect writes with revisions
 
@@ -14,9 +21,12 @@ Read the current Publication after a conflict. Compare it with your intended cha
 
 Send a stable `Idempotency-Key` for operations that declare the header in the [API reference](/api-reference). Reuse the same key only when retrying the same logical request with the same input. OpenPost returns `409` when the key was already used with different input.
 
-Do not retry an uncertain mutation unless the operation supports idempotency or you first read the saved state.
+<Callout type="warning" title="An uncertain write can double-post">
+  If a write times out or returns `5xx`, do not send it again until you read the saved post, unless
+  you send the same `Idempotency-Key` with the same body.
+</Callout>
 
-## Follow durable jobs
+## Follow background jobs
 
 Schedule and publish responses can include a `job_id`. Poll `GET /jobs/{id}` until it reaches `completed` or `failed`, then read the Publication for each Rendition's provider result.
 
@@ -41,3 +51,24 @@ A successful queue response means OpenPost accepted the work. It does not mean e
 | `5xx`  | Retry safe reads with backoff; inspect state before replaying a write     |
 
 Record the response's `X-Request-ID` in integration logs. It helps trace one failed request without logging credentials or full payloads.
+
+<WhatsNext>
+  <Card
+    href="/automate/api/publications"
+    icon="Send"
+    title="Create and publish posts"
+    description="The calls these rules protect."
+  />
+  <Card
+    href="/api-reference"
+    icon="FileCode"
+    title="API reference"
+    description="Which operations take Idempotency-Key."
+  />
+  <Card
+    href="/guides/troubleshooting"
+    icon="LifeBuoy"
+    title="Troubleshooting"
+    description="Fix a post that did not publish."
+  />
+</WhatsNext>

@@ -1,10 +1,17 @@
 ---
 title: Create and publish posts with the SDK
-description: Create a draft, attach media, customize variants, and inspect delivery.
+description: Create a draft, attach media, customize each account's version, then publish and read the result.
 icon: Send
 ---
 
-The SDK calls a post a `Publication` and its destination variant a `Rendition`. Create a draft, inspect it, then validate and schedule or publish it.
+<BeforeYouStart>
+
+- A configured client, as in [TypeScript SDK](/automate/sdk)
+- IDs for the workspace and the connected accounts, from `workspaces.list()` and `accounts.list()`
+
+</BeforeYouStart>
+
+The SDK calls a post a `Publication` and its version for one account a `Rendition`. Create a draft, check it, then validate and schedule or publish it.
 
 ## Create a draft
 
@@ -60,7 +67,7 @@ const draft = await openpost.publications.create({
 });
 ```
 
-Ranges use UTF-8 bytes. Choose identities separately for each network and preserve metadata when editing threads or variants. See the [HTTP mention contract](/docs/automate/api/publications#select-people-and-company-mentions) for inheritance, explicit removal and body-only compatibility.
+Ranges use UTF-8 bytes. Choose identities separately for each network and preserve metadata when editing threads or variants. See the [HTTP mention contract](/automate/api/publications#select-people-and-company-mentions) for inheritance, explicit removal and body-only compatibility.
 
 ## Upload and attach media
 
@@ -145,7 +152,14 @@ if (action.job_id) {
 }
 ```
 
-To publish later, set `scheduled_at` with `create()` or `update()`, then call `schedule()` with the latest revision. A scheduled job remains pending until that time, so do not call `jobs.wait()` in a short-lived request. `publishNow`, `schedule`, `cancel`, and `remove` take the revision you last read. This prevents a stale process from overwriting a newer edit. `retryFailed` retries failed Renditions without republishing successful ones.
+To publish later, set `scheduled_at` with `create()` or `update()`, then call `schedule()` with the latest revision. A scheduled job stays pending until that time, so do not call `jobs.wait()` in a short-lived request.
+
+`publishNow`, `schedule`, `cancel`, and `remove` take the revision you last read, so a stale process cannot overwrite a newer edit. `retryFailed` retries failed Renditions without republishing the ones that succeeded.
+
+<Callout type="warning" title="Check before you publish again">
+  The SDK never retries a write for you. If a response is lost, read the post first, and publish
+  again only if it is still unpublished.
+</Callout>
 
 ## Read the outcome
 
@@ -161,3 +175,24 @@ for (const rendition of result.renditions) {
 ```
 
 Do not treat a queued job as proof of provider delivery. Read the final Publication, its Renditions, or `publications.events(id)`.
+
+<WhatsNext>
+  <Card
+    href="/automate/sdk/reliability"
+    icon="ShieldCheck"
+    title="Handle jobs and errors"
+    description="Rerun automation without posting twice."
+  />
+  <Card
+    href="/automate/sdk/resources"
+    icon="ListTree"
+    title="SDK resources"
+    description="Every method and type."
+  />
+  <Card
+    href="/guides/media-limits"
+    icon="Ruler"
+    title="Media limits"
+    description="File sizes and formats per network."
+  />
+</WhatsNext>

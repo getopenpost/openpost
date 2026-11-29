@@ -1,12 +1,22 @@
 ---
 title: Create and publish posts over HTTP
-description: Create a draft, choose destination variants, and inspect delivery over HTTP.
+description: Create a draft, choose each account's version, then validate, publish, and read the result over HTTP.
 icon: Send
 ---
 
-The API calls a post a `Publication` and its destination variant a `Rendition`. A post owns the source text, schedule, and status. Each variant belongs to one connected account.
+<BeforeYouStart>
+
+- A token with **REST API read and change** access, as in [HTTP API](/automate/api)
+- Your workspace ID and the IDs of the connected accounts, from `GET /workspaces` and `GET /accounts`
+
+</BeforeYouStart>
+
+The API calls a post a `Publication` and its version for one account a `Rendition`. A post owns the source text, schedule, and status. Each version belongs to one connected account.
 
 ## Create a draft
+
+<Tabs group="language">
+  <Tab title="curl">
 
 ```sh
 curl https://app.openpo.st/api/v1/publications \
@@ -23,9 +33,25 @@ curl https://app.openpo.st/api/v1/publications \
   }'
 ```
 
-Creating a Publication does not publish it. Omit `social_account_ids` for a draft without destinations. Pass `social_set_id` to initialize the destination snapshot from a Social Set.
+  </Tab>
+  <Tab title="TypeScript">
 
-The server records raw HTTP creation as `creation_source: "api"`. The TypeScript SDK sends its own client identity and records `creation_source: "sdk"` instead.
+```ts
+const draft = await openpost.publications.create({
+  workspace_id: "ws_...",
+  title: "Launch day",
+  content_profile: "short_text",
+  source_text: "The new import flow is live.",
+  social_account_ids: ["acc_linkedin", "acc_x"],
+});
+```
+
+  </Tab>
+</Tabs>
+
+Replace the `ws_...` and `acc_...` placeholders with your IDs. The `Idempotency-Key` makes a retry of the same request safe. Creating a post does not publish it. Omit `social_account_ids` for a draft without destinations. Pass `social_set_id` to initialize the destination snapshot from a Social Set.
+
+Raw HTTP requests record `creation_source: "api"`. The [TypeScript SDK](/automate/sdk) records `"sdk"`.
 
 ## Select people and company mentions
 
@@ -140,7 +166,7 @@ curl https://app.openpo.st/api/v1/publications/pub_.../validate \
   --data '{}'
 ```
 
-Send the revision from the latest Publication response when you schedule, publish, cancel, update, or replace Renditions. This example publishes immediately, so its job can be polled to completion:
+Send the `revision` from the latest response when you schedule, publish, cancel, update, or replace versions. This example publishes now, so its job can be polled to completion:
 
 ```sh
 curl https://app.openpo.st/api/v1/publications/pub_.../publish-now \
@@ -151,7 +177,12 @@ curl https://app.openpo.st/api/v1/publications/pub_.../publish-now \
   --data '{"expected_revision": 3}'
 ```
 
-A `409` conflict means the Publication changed after revision 3. Read it again and reconcile the newer state before another write.
+A `409` means the post changed after revision 3. Read it again before you write.
+
+<Callout type="warning" title="Publishing twice posts twice">
+  Send the same `Idempotency-Key` when you retry a publish. A new key for the same post can publish
+  it again.
+</Callout>
 
 To publish later, set `scheduled_at` to a future RFC 3339 time when you create or update the Publication, then call `/schedule` with the latest revision. Do not wait synchronously for that job: it stays pending until the scheduled time.
 
@@ -160,3 +191,24 @@ To publish later, set `scheduled_at` to a future RFC 3339 time when you create o
 Read `GET /publications/{id}` after the job finishes. Check each Rendition's status, provider URL, and error fields. Use `GET /publications/{id}/events` when you need the ordered lifecycle history.
 
 Start with the [create Publication reference](/api-reference/publications/create-publication), then use the operation list to find update bodies, Rendition fields, filters, cancellation, deletion, and failed-destination retries.
+
+<WhatsNext>
+  <Card
+    href="/automate/api/media"
+    icon="ImageUp"
+    title="Upload media"
+    description="Get a media ID to attach."
+  />
+  <Card
+    href="/automate/api/reliability"
+    icon="ShieldCheck"
+    title="Handle retries and jobs"
+    description="Revisions, keys, and errors."
+  />
+  <Card
+    href="/api-reference/publications/create-publication"
+    icon="FileCode"
+    title="Create Publication reference"
+    description="Every field and response."
+  />
+</WhatsNext>

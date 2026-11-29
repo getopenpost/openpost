@@ -541,15 +541,11 @@ func (s *Service) WorkspaceAllowed(ctx context.Context, installationID, sponsorU
 }
 
 func (s *Service) AccountAllowed(ctx context.Context, installationID, workspaceID, accountID string) (bool, error) {
-	var grant models.ExternalAppWorkspaceGrant
-	if err := s.db.NewSelect().Model(&grant).Where("installation_id = ? AND workspace_id = ? AND revoked_at IS NULL", installationID, workspaceID).Scan(ctx); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return false, nil
-		}
-		return false, err
+	err := RequireAccounts(ctx, s.db, installationID, workspaceID, []string{accountID})
+	if errors.Is(err, ErrAccountNotGranted) {
+		return false, nil
 	}
-	count, err := s.db.NewSelect().Model((*models.ExternalAppAccountGrant)(nil)).Where("installation_id = ? AND workspace_id = ? AND social_account_id = ?", installationID, workspaceID, accountID).Count(ctx)
-	return count == 1, err
+	return err == nil, err
 }
 
 func (s *Service) applicationByClientID(ctx context.Context, clientID string) (*models.ExternalApplication, error) {

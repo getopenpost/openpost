@@ -534,6 +534,17 @@ func (s *Service) DiscoverProvider(ctx context.Context, email string) (*models.I
 	return &provider, nil
 }
 
+// HasDiscoverableProvider reports whether any active provider has a verified
+// domain, which is when sign-in can find a work account by email.
+func (s *Service) HasDiscoverableProvider(ctx context.Context) (bool, error) {
+	return s.db.NewSelect().
+		Model((*models.IdentityProvider)(nil)).
+		Join("JOIN identity_provider_domains AS d ON d.provider_id = identity_provider.id").
+		Where("d.verified_at IS NOT NULL").
+		Where("identity_provider.is_active = ?", true).
+		Exists(ctx)
+}
+
 func (s *Service) ManagedUserState(ctx context.Context, userID string) (bool, string, error) {
 	var rows []struct {
 		Name string `bun:"name"`

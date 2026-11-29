@@ -8931,7 +8931,7 @@
 	"editor_agent_hosted_intro": "Demandez une modification. L’assistant examine ce projet et applique chaque changement terminé dans l’éditeur ouvert.",
 	"editor_agent_stopped": "Arrêté. Les modifications terminées restent dans l’éditeur.",
 	"editor_agent_steps_completed": "{count} étapes de modification terminées",
-	"editor_agent_paid_plan_required": "Un abonnement payant actif est nécessaire.",
+	"editor_agent_paid_plan_required": "L’assistant est inclus dans les forfaits payants.",
 	"editor_agent_unavailable": "Assistant indisponible.",
 	"editor_agent_connecting": "Connectez l’éditeur pour utiliser l’assistant.",
 	"stock_media_preview": "Aperçu",
@@ -9146,7 +9146,7 @@
 	"image_ai_finish_edit": "Terminez d’abord le recadrage, le déplacement de la sélection ou l’aperçu des couleurs.",
 	"image_ai_stale": "La page ou le calque d’origine a changé. Restaurez-le avant d’appliquer ce résultat ou ajoutez la modification comme nouveau calque.",
 	"image_ai_failed": "Impossible de charger la génération d’images. Réessayez.",
-	"image_ai_unconfigured": "Les images IA ne sont pas configurées sur ce serveur. Un administrateur peut ajouter une clé API fal dans les paramètres.",
+	"image_ai_unconfigured": "Les images IA ne sont pas activées sur ce serveur. Demandez à votre administrateur OpenPost de configurer un fournisseur d’images.",
 	"image_ai_preparing": "Préparation de l’image…",
 	"image_ai_generating": "Génération de l’image…",
 	"image_ai_queued": "En attente",
@@ -9806,5 +9806,10 @@
 	"image_editor_brand_applied": "Marque appliquée",
 	"image_editor_brand_applied_pages": "Marque appliquée à {count} pages",
 	"image_editor_brand_already_applied": "Cette création utilise déjà votre marque.",
-	"image_editor_apply_background_all_pages": "Appliquer à toutes les pages"
+	"image_editor_apply_background_all_pages": "Appliquer à toutes les pages",
+	"editor_agent_not_configured": "L’assistant n’est pas activé sur ce serveur. Demandez à votre administrateur OpenPost de configurer un fournisseur d’IA.",
+	"editor_agent_no_edit_access": "Vous devez pouvoir modifier ce projet pour utiliser l’assistant.",
+	"editor_agent_billing_unavailable": "Impossible de vérifier votre forfait pour le moment. Réessayez dans un instant.",
+	"editor_agent_status_failed": "Impossible de joindre l’assistant. Vérifiez votre connexion et réessayez.",
+	"editor_agent_view_plans": "Voir les forfaits"
 }

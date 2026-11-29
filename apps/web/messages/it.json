@@ -9001,7 +9001,7 @@
 	"editor_agent_hosted_intro": "Richiedi una modifica. L'assistente ispeziona questo progetto e applica ogni modifica completata nell'editor aperto.",
 	"editor_agent_stopped": "Fermato. Le modifiche completate rimangono nell'editor.",
 	"editor_agent_steps_completed": "Passaggi dell'editor {count} completati",
-	"editor_agent_paid_plan_required": "È richiesto un piano a pagamento attivo.",
+	"editor_agent_paid_plan_required": "L’assistente è incluso nei piani a pagamento.",
 	"editor_agent_unavailable": "Assistente non disponibile.",
 	"editor_agent_connecting": "Connetti l'editor per utilizzare l'assistente.",
 	"stock_media_preview": "Anteprima",
@@ -9216,7 +9216,7 @@
 	"image_ai_finish_edit": "Termina prima il ritaglio corrente, lo spostamento della selezione o l'anteprima del colore.",
 	"image_ai_stale": "La pagina o il livello originale sono cambiati. Ripristinalo prima di applicare questo risultato o aggiungi una modifica come nuovo livello.",
 	"image_ai_failed": "Impossibile caricare la generazione dell'immagine. Riprova.",
-	"image_ai_unconfigured": "Le immagini AI non sono configurate su questo server. Un amministratore dell'istanza può aggiungere una chiave API fal in Impostazioni.",
+	"image_ai_unconfigured": "Le immagini IA non sono attive su questo server. Chiedi all’amministratore di OpenPost di configurare un provider di immagini.",
 	"image_ai_preparing": "Preparazione dell'immagine…",
 	"image_ai_generating": "Generazione dell'immagine…",
 	"image_ai_queued": "In coda",
@@ -9806,5 +9806,10 @@
 	"image_editor_brand_applied": "Brand applicato",
 	"image_editor_brand_applied_pages": "Brand applicato a {count} pagine",
 	"image_editor_brand_already_applied": "Questo design usa già il tuo brand.",
-	"image_editor_apply_background_all_pages": "Applica a tutte le pagine"
+	"image_editor_apply_background_all_pages": "Applica a tutte le pagine",
+	"editor_agent_not_configured": "L’assistente non è attivo su questo server. Chiedi all’amministratore di OpenPost di configurare un provider di IA.",
+	"editor_agent_no_edit_access": "Per usare l’assistente ti serve l’accesso in modifica a questo progetto.",
+	"editor_agent_billing_unavailable": "Al momento non è possibile verificare il tuo piano. Riprova tra poco.",
+	"editor_agent_status_failed": "Impossibile raggiungere l’assistente. Controlla la connessione e riprova.",
+	"editor_agent_view_plans": "Vedi i piani"
 }

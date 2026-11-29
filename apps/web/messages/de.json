@@ -8931,7 +8931,7 @@
 	"editor_agent_hosted_intro": "Beschreibe die gewünschte Änderung. Der Assistent prüft das Projekt und zeigt jede abgeschlossene Änderung im geöffneten Editor.",
 	"editor_agent_stopped": "Angehalten. Abgeschlossene Änderungen bleiben im Editor.",
 	"editor_agent_steps_completed": "{count} Bearbeitungsschritte abgeschlossen",
-	"editor_agent_paid_plan_required": "Ein aktives kostenpflichtiges Abo ist erforderlich.",
+	"editor_agent_paid_plan_required": "Der Assistent ist in bezahlten Tarifen enthalten.",
 	"editor_agent_unavailable": "Assistent nicht verfügbar.",
 	"editor_agent_connecting": "Verbinde den Editor, um den Assistenten zu nutzen.",
 	"stock_media_preview": "Vorschau",
@@ -9146,7 +9146,7 @@
 	"image_ai_finish_edit": "Beende zuerst den Zuschnitt, die Auswahlverschiebung oder die Farbvorschau.",
 	"image_ai_stale": "Die ursprüngliche Seite oder Ebene wurde geändert. Stelle sie wieder her, bevor du das Ergebnis anwendest, oder füge die Bearbeitung als neue Ebene hinzu.",
 	"image_ai_failed": "Die Bildgenerierung konnte nicht geladen werden. Versuche es erneut.",
-	"image_ai_unconfigured": "KI-Bilder sind auf diesem Server nicht eingerichtet. Ein Administrator kann in den Einstellungen einen fal-API-Schlüssel hinzufügen.",
+	"image_ai_unconfigured": "KI-Bilder sind auf diesem Server nicht aktiviert. Bitte deine OpenPost-Administration, einen Bildanbieter einzurichten.",
 	"image_ai_preparing": "Bild wird vorbereitet…",
 	"image_ai_generating": "Bild wird generiert…",
 	"image_ai_queued": "In der Warteschlange",
@@ -9806,5 +9806,10 @@
 	"image_editor_brand_applied": "Marke angewendet",
 	"image_editor_brand_applied_pages": "Marke auf {count} Seiten angewendet",
 	"image_editor_brand_already_applied": "Dieses Design nutzt deine Marke bereits.",
-	"image_editor_apply_background_all_pages": "Auf alle Seiten anwenden"
+	"image_editor_apply_background_all_pages": "Auf alle Seiten anwenden",
+	"editor_agent_not_configured": "Der Assistent ist auf diesem Server nicht aktiviert. Bitte deine OpenPost-Administration, einen KI-Anbieter einzurichten.",
+	"editor_agent_no_edit_access": "Du brauchst Bearbeitungsrechte für dieses Projekt, um den Assistenten zu nutzen.",
+	"editor_agent_billing_unavailable": "Dein Tarif konnte gerade nicht geprüft werden. Versuche es gleich noch einmal.",
+	"editor_agent_status_failed": "Der Assistent ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
+	"editor_agent_view_plans": "Tarife ansehen"
 }

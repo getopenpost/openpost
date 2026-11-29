@@ -6,6 +6,10 @@
 	import { m } from '$lib/paraglide/messages';
 	import HostedChatPanel from '$lib/editor-agent/hosted-chat-panel.svelte';
 	import IconTooltip from './icon-tooltip.svelte';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { editorAssistantStatusOptions } from '$lib/query/editor-agent';
+	import { queryClient } from '$lib/query/client';
+	import { assistantUnavailable } from '$lib/editor-agent/assistant-availability';
 
 	let {
 		workspaceId,
@@ -20,12 +24,23 @@
 	} = $props();
 	let open = $state(false);
 	let mounted = $state(false);
+	const assistantStatus = createQuery(
+		() => editorAssistantStatusOptions(workspaceId, m.editor_agent_unavailable()),
+		() => queryClient
+	);
+	const unavailableMessage = $derived(
+		assistantStatus.data?.available === false || assistantStatus.isError
+			? assistantUnavailable(assistantStatus.data?.reason, assistantStatus.isError).message
+			: ''
+	);
 	const statusLabel = $derived(
 		status === 'working'
 			? m.editor_agent_status_working()
 			: status === 'connected'
 				? m.editor_agent_status_connected()
-				: m.video_editor_agent_assistant()
+				: unavailableMessage
+					? `${m.video_editor_agent_assistant()}: ${unavailableMessage}`
+					: m.video_editor_agent_assistant()
 	);
 </script>
 

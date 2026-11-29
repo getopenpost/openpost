@@ -18,6 +18,8 @@
 		saveEditorPreference
 	} from './preferences';
 	import { editorAssistantStatusOptions } from '$lib/query/editor-agent';
+	import { resolveAppPath } from '$lib/app-path';
+	import { assistantUnavailable } from './assistant-availability';
 	import { queryClient } from '$lib/query/client';
 	import { editorPreferencesQueryKeys } from '@openpost/query-catalog';
 
@@ -52,9 +54,8 @@
 			? false
 			: (assistantStatus.data?.available ?? (assistantStatus.isError ? false : null))
 	);
-	let unavailableReason = $derived(
-		assistantStatus.data?.reason ??
-			(assistantStatus.error instanceof Error ? assistantStatus.error.message : '')
+	let unavailable = $derived(
+		assistantUnavailable(assistantStatus.data?.reason, assistantStatus.isError)
 	);
 	let messages = $state<ChatMessage[]>([]);
 	let input = $state('');
@@ -264,13 +265,13 @@
 								(style) => `${style.id}@${style.version}` === value
 							) ?? null;
 					}}
-					disabled={busy || !workspaceId}
+					disabled={busy || !workspaceId || !available}
 					class="min-w-0 flex-1"
 				/>
 				<Button
 					variant="ghost"
 					size="sm"
-					disabled={!workspaceId}
+					disabled={!workspaceId || !available}
 					aria-expanded={preferencesOpen}
 					onclick={() => (preferencesOpen = !preferencesOpen)}
 					>{m.editor_agent_preferences()}</Button
@@ -297,11 +298,18 @@
 			{#if available === null}
 				<p class="text-xs text-muted-foreground">{m.common_loading()}</p>
 			{:else if !available}
-				<p class="text-xs text-muted-foreground">
-					{unavailableReason === 'paid_plan_required'
-						? m.editor_agent_paid_plan_required()
-						: m.editor_agent_unavailable()}
-				</p>
+				<div class="grid justify-items-start gap-2" role="status">
+					<p class="text-xs text-muted-foreground">{unavailable.message}</p>
+					{#if unavailable.action === 'plan'}
+						<Button variant="outline" size="sm" href={resolveAppPath('/settings?tab=plan')}>
+							{m.editor_agent_view_plans()}
+						</Button>
+					{:else if unavailable.action === 'retry'}
+						<Button variant="outline" size="sm" onclick={() => void assistantStatus.refetch()}>
+							{m.common_retry()}
+						</Button>
+					{/if}
+				</div>
 			{:else}
 				<p class="text-xs text-muted-foreground">{m.editor_agent_hosted_intro()}</p>
 				{#if !sessionId}<p class="text-xs text-muted-foreground">

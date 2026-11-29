@@ -231,7 +231,7 @@
 						{...props}
 						aria-modal="false"
 						aria-describedby={undefined}
-						class="fixed inset-x-0 bottom-0 z-40 flex h-[50dvh] flex-col border-t border-border bg-background text-foreground outline-none lg:start-auto lg:top-20 lg:h-auto lg:w-96 lg:border-s lg:border-t-0"
+						class="fixed inset-x-0 bottom-0 z-40 flex h-[50dvh] flex-col border-t border-border bg-background text-foreground outline-none lg:start-auto lg:top-20 lg:h-auto lg:w-80 lg:border-s lg:border-t-0"
 						onkeydown={(event) => {
 							if (event.key !== 'Escape') event.stopPropagation();
 						}}

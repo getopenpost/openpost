@@ -8931,7 +8931,7 @@
 	"editor_agent_hosted_intro": "İstediğiniz düzenlemeyi anlatın. Asistan projeyi inceler ve tamamlanan her değişikliği açık düzenleyicide uygular.",
 	"editor_agent_stopped": "Durduruldu. Tamamlanan düzenlemeler düzenleyicide kalır.",
 	"editor_agent_steps_completed": "{count} düzenleme adımı tamamlandı",
-	"editor_agent_paid_plan_required": "Etkin bir ücretli plan gerekiyor.",
+	"editor_agent_paid_plan_required": "Asistan ücretli planlara dahildir.",
 	"editor_agent_unavailable": "Asistan kullanılamıyor.",
 	"editor_agent_connecting": "Asistanı kullanmak için düzenleyiciyi bağlayın.",
 	"stock_media_preview": "Önizleme",
@@ -9146,7 +9146,7 @@
 	"image_ai_finish_edit": "Önce mevcut kırpmayı, seçim taşımayı veya renk önizlemesini tamamlayın.",
 	"image_ai_stale": "Özgün sayfa veya katman değişti. Bu sonucu uygulamadan önce geri yükleyin ya da düzenlemeyi yeni katman olarak ekleyin.",
 	"image_ai_failed": "Görsel oluşturma yüklenemedi. Tekrar deneyin.",
-	"image_ai_unconfigured": "Bu sunucuda yapay zekâ görselleri yapılandırılmamış. Bir yönetici Ayarlar üzerinden fal API anahtarı ekleyebilir.",
+	"image_ai_unconfigured": "Yapay zekâ görselleri bu sunucuda açık değil. OpenPost yöneticinizden bir görsel sağlayıcısı kurmasını isteyin.",
 	"image_ai_preparing": "Görsel hazırlanıyor…",
 	"image_ai_generating": "Görsel oluşturuluyor…",
 	"image_ai_queued": "Sırada",
@@ -9806,5 +9806,10 @@
 	"image_editor_brand_applied": "Marka uygulandı",
 	"image_editor_brand_applied_pages": "Marka {count} sayfaya uygulandı",
 	"image_editor_brand_already_applied": "Bu tasarım zaten markanızı kullanıyor.",
-	"image_editor_apply_background_all_pages": "Tüm sayfalara uygula"
+	"image_editor_apply_background_all_pages": "Tüm sayfalara uygula",
+	"editor_agent_not_configured": "Asistan bu sunucuda açık değil. OpenPost yöneticinizden bir yapay zekâ sağlayıcısı kurmasını isteyin.",
+	"editor_agent_no_edit_access": "Asistanı kullanmak için bu projede düzenleme erişiminiz olmalı.",
+	"editor_agent_billing_unavailable": "Planınız şu anda kontrol edilemedi. Birazdan yeniden deneyin.",
+	"editor_agent_status_failed": "Asistana ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
+	"editor_agent_view_plans": "Planları gör"
 }

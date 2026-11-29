@@ -8931,7 +8931,7 @@
 	"editor_agent_hosted_intro": "編集内容を伝えてください。アシスタントがこのプロジェクトを確認し、完了した変更を開いているエディターに反映します。",
 	"editor_agent_stopped": "停止しました。完了した編集はエディターに残ります。",
 	"editor_agent_steps_completed": "編集手順を {count} 件完了しました",
-	"editor_agent_paid_plan_required": "有効な有料プランが必要です。",
+	"editor_agent_paid_plan_required": "アシスタントは有料プランで利用できます。",
 	"editor_agent_unavailable": "アシスタントを利用できません。",
 	"editor_agent_connecting": "アシスタントを使うにはエディターを接続してください。",
 	"stock_media_preview": "プレビュー",
@@ -9146,7 +9146,7 @@
 	"image_ai_finish_edit": "先に現在のトリミング、選択範囲の移動、または色のプレビューを完了してください。",
 	"image_ai_stale": "元のページまたはレイヤーが変更されています。元に戻してから結果を適用するか、編集結果を新しいレイヤーとして追加してください。",
 	"image_ai_failed": "画像生成を読み込めませんでした。もう一度お試しください。",
-	"image_ai_unconfigured": "このサーバーではAI画像が設定されていません。管理者が設定でfalのAPIキーを追加できます。",
+	"image_ai_unconfigured": "このサーバーでは AI 画像が有効になっていません。OpenPost の管理者に画像プロバイダの設定を依頼してください。",
 	"image_ai_preparing": "画像を準備中…",
 	"image_ai_generating": "画像を生成中…",
 	"image_ai_queued": "待機中",
@@ -9806,5 +9806,10 @@
 	"image_editor_brand_applied": "ブランドを適用しました",
 	"image_editor_brand_applied_pages": "{count}ページにブランドを適用しました",
 	"image_editor_brand_already_applied": "このデザインはすでにブランドを使っています。",
-	"image_editor_apply_background_all_pages": "全ページに適用"
+	"image_editor_apply_background_all_pages": "全ページに適用",
+	"editor_agent_not_configured": "このサーバーではアシスタントが有効になっていません。OpenPost の管理者に AI プロバイダの設定を依頼してください。",
+	"editor_agent_no_edit_access": "アシスタントを使うには、このプロジェクトの編集権限が必要です。",
+	"editor_agent_billing_unavailable": "現在プランを確認できません。しばらくしてからもう一度お試しください。",
+	"editor_agent_status_failed": "アシスタントに接続できません。接続を確認してもう一度お試しください。",
+	"editor_agent_view_plans": "プランを見る"
 }

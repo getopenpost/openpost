@@ -59,9 +59,25 @@ func TestEngagementSearchMatchesTextAndAuthorForListAndBulkRead(t *testing.T) {
 	require.Equal(t, []string{"handle-match"}, list("100%_"), "LIKE wildcards in the query match literally")
 	require.Len(t, list(""), 4)
 
+	for _, row := range []any{
+		&models.Workspace{ID: "ws-2", OrganizationID: "org-1", Name: "Other"},
+		&models.SocialAccount{ID: "x-account-2", Slug: "x2", WorkspaceID: "ws-2", Platform: "x", AccountID: "remote-x2", IsActive: true, AccessTokenEnc: []byte("synthetic")},
+		&models.EngagementItem{ID: "accented", WorkspaceID: "ws-1", SocialAccountID: account.ID, Platform: "x", RemoteID: "r5", Kind: "comment", AuthorName: "José Núñez", AuthorHandle: "@jnunez", Body: "Crème brûlée at the LAUNCH party?", RemoteCreatedAt: now.Add(-5 * time.Minute), LastSeenAt: now},
+		&models.EngagementItem{ID: "other-workspace", WorkspaceID: "ws-2", SocialAccountID: "x-account-2", Platform: "x", RemoteID: "r6", Kind: "comment", AuthorName: "Jose Nunez", Body: "creme brulee launch party pricing", RemoteCreatedAt: now, LastSeenAt: now},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	require.Equal(t, []string{"accented"}, list("CREME brul"), "text matches word prefixes without accents or case")
+	require.Equal(t, []string{"accented"}, list(`"launch party"`), "text matches phrases")
+	require.Empty(t, list(`"party launch"`))
+	require.Equal(t, []string{"pricing-body"}, list("pricing -watch"), "exclusions apply to the text")
+	require.Equal(t, []string{"accented"}, list("josé núñ"), "author names match substrings without accents")
+	require.Equal(t, []string{"pricing-body", "pricing-author"}, list("pricing"), "other workspaces never match")
+
 	read := srv.request(t, http.MethodPost, "/api/v1/engagement/read", map[string]any{"workspace_id": "ws-1", "search": "pricing"})
 	require.Equal(t, http.StatusOK, read.Code, read.Body.String())
 	var unread []string
 	require.NoError(t, db.NewSelect().Model((*models.EngagementItem)(nil)).Column("id").Where("read_at IS NULL").Order("id ASC").Scan(t.Context(), &unread))
-	require.Equal(t, []string{"handle-match", "unrelated"}, unread, "mark all read only touches the searched items")
+	require.Equal(t, []string{"accented", "handle-match", "other-workspace", "unrelated"}, unread, "mark all read only touches the searched items")
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/textsearch"
 	"github.com/uptrace/bun"
 )
 
@@ -1488,8 +1489,8 @@ func engagementFilters(query *bun.SelectQuery, input Query) *bun.SelectQuery {
 		query = query.Where("rendition_id IN (SELECT id FROM renditions WHERE publication_id = ?)", input.PublicationID)
 	}
 	if search := strings.TrimSpace(input.Search); search != "" {
-		pattern := "%" + strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(strings.ToLower(search)) + "%"
-		query = query.Where(`(LOWER(body) LIKE ? ESCAPE '\' OR LOWER(author_name) LIKE ? ESCAPE '\' OR LOWER(author_handle) LIKE ? ESCAPE '\')`, pattern, pattern, pattern)
+		pattern := textsearch.ContainsPattern(search)
+		query = query.Where("("+textsearch.Matches("body")+" OR "+textsearch.Contains("author_name")+" OR "+textsearch.Contains("author_handle")+")", search, pattern, pattern)
 	}
 	if input.UnreadOnly {
 		query = query.Where("read_at IS NULL")

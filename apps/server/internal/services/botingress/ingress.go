@@ -188,33 +188,12 @@ func (s *Service) connectionClaims(credential, provider string, now time.Time) (
 
 func (s *Service) persistEvent(ctx context.Context, event *models.BotIngressEvent, claims credentialClaims, now time.Time) (AcceptResult, error) {
 	var result AcceptResult
-	var err error
-	for attempt := 0; attempt < 50; attempt++ {
-		result = AcceptResult{}
-		err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-			accepted, acceptErr := s.acceptOnce(txCtx, tx, event, claims, now)
-			result = accepted
-			return acceptErr
-		})
-		if err == nil || !isTransientSQLiteContention(err) || attempt == 49 {
-			return result, err
-		}
-		if !waitForContentionRetry(ctx) {
-			return AcceptResult{}, ErrIngressUnavailable
-		}
-	}
+	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		accepted, acceptErr := s.acceptOnce(txCtx, tx, event, claims, now)
+		result = accepted
+		return acceptErr
+	})
 	return result, err
-}
-
-func waitForContentionRetry(ctx context.Context) bool {
-	timer := time.NewTimer(2 * time.Millisecond)
-	select {
-	case <-ctx.Done():
-		timer.Stop()
-		return false
-	case <-timer.C:
-		return true
-	}
 }
 
 func (s *Service) acceptOnce(ctx context.Context, tx bun.Tx, event *models.BotIngressEvent, claims credentialClaims, now time.Time) (AcceptResult, error) {
@@ -297,11 +276,6 @@ func validNormalizedEvent(event NormalizedEvent) bool {
 }
 
 func claimsEmpty(claims credentialClaims) bool { return claims.ID == "" }
-
-func isTransientSQLiteContention(err error) bool {
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "database is locked") || strings.Contains(message, "database table is locked")
-}
 
 type Processor interface {
 	Process(context.Context, models.BotIngressEvent) error

@@ -246,56 +246,51 @@ func completeRecord(
 	return nil
 }
 
+// claim inserts a processing record, or takes over an expired one in the
+// same statement. No returned row means a live record holds the key.
 func claim(ctx context.Context, tx bun.Tx, request Request, now time.Time) (bool, record, error) {
-	for attempt := 0; attempt < 2; attempt++ {
-		item := record{
-			ID: uuid.NewString(), PrincipalID: request.PrincipalID, WorkspaceID: request.WorkspaceID,
-			OperationID: request.OperationID, IdempotencyKey: request.Key, RequestHash: request.RequestHash,
-			State: stateProcessing, ResponseJSON: "", ResourceID: "", JobID: "",
-			ExpiresAt: request.ExpiresAt, CreatedAt: now,
-		}
-		insert, err := tx.NewInsert().Model(&item).
-			On("CONFLICT (principal_id, workspace_id, operation_id, idempotency_key) DO NOTHING").
-			Exec(ctx)
-		if err != nil {
-			return false, record{}, fmt.Errorf("claim idempotency key: %w", err)
-		}
-		rows, err := insert.RowsAffected()
-		if err != nil {
-			return false, record{}, fmt.Errorf("check idempotency claim: %w", err)
-		}
-		if rows == 1 {
-			return true, record{}, nil
-		}
-
-		var existing record
-		err = tx.NewSelect().Model(&existing).
-			Where("principal_id = ?", request.PrincipalID).
-			Where("workspace_id = ?", request.WorkspaceID).
-			Where("operation_id = ?", request.OperationID).
-			Where("idempotency_key = ?", request.Key).
-			Scan(ctx)
-		if err != nil {
-			return false, record{}, fmt.Errorf("load idempotency record: %w", err)
-		}
-		if existing.ExpiresAt.After(now) {
-			return false, existing, nil
-		}
-		deleted, err := tx.NewDelete().Model((*record)(nil)).
-			Where("id = ? AND expires_at <= ?", existing.ID, now).
-			Exec(ctx)
-		if err != nil {
-			return false, record{}, fmt.Errorf("expire idempotency record: %w", err)
-		}
-		rows, err = deleted.RowsAffected()
-		if err != nil || rows != 1 {
-			if err != nil {
-				return false, record{}, fmt.Errorf("check idempotency expiry: %w", err)
-			}
-			return false, record{}, ErrInProgress
-		}
+	item := record{
+		ID: uuid.NewString(), PrincipalID: request.PrincipalID, WorkspaceID: request.WorkspaceID,
+		OperationID: request.OperationID, IdempotencyKey: request.Key, RequestHash: request.RequestHash,
+		State: stateProcessing, ResponseJSON: "", ResourceID: "", JobID: "",
+		ExpiresAt: request.ExpiresAt, CreatedAt: now,
 	}
-	return false, record{}, ErrInProgress
+	var claimedID string
+	err := tx.NewInsert().Model(&item).
+		On("CONFLICT (principal_id, workspace_id, operation_id, idempotency_key) DO UPDATE").
+		Set("id = EXCLUDED.id").
+		Set("request_hash = EXCLUDED.request_hash").
+		Set("state = EXCLUDED.state").
+		Set("http_status = EXCLUDED.http_status").
+		Set("response_json = EXCLUDED.response_json").
+		Set("resource_id = EXCLUDED.resource_id").
+		Set("job_id = EXCLUDED.job_id").
+		Set("expires_at = EXCLUDED.expires_at").
+		Set("created_at = EXCLUDED.created_at").
+		Set("completed_at = NULL").
+		Where("?TableAlias.expires_at <= ?", now).
+		Returning("id").
+		Scan(ctx, &claimedID)
+	if err == nil {
+		return true, record{}, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return false, record{}, fmt.Errorf("claim idempotency key: %w", err)
+	}
+	var existing record
+	err = tx.NewSelect().Model(&existing).
+		Where("principal_id = ?", request.PrincipalID).
+		Where("workspace_id = ?", request.WorkspaceID).
+		Where("operation_id = ?", request.OperationID).
+		Where("idempotency_key = ?", request.Key).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, record{}, ErrInProgress
+	}
+	if err != nil {
+		return false, record{}, fmt.Errorf("load idempotency record: %w", err)
+	}
+	return false, existing, nil
 }
 
 func normalize(request Request) Request {

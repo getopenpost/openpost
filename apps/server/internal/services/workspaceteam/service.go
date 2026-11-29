@@ -701,6 +701,11 @@ func (s *Service) acceptInvitation(ctx context.Context, tx bun.Tx, invitation mo
 	if err := reloadInvitation(ctx, tx, &invitation); err != nil {
 		return err
 	}
+	// Accepting again as the person who already joined is a success, so a
+	// repeated request never tells them their invitation failed.
+	if !invitation.AcceptedAt.IsZero() && invitation.AcceptedByUserID == userID {
+		return ensureActiveWorkspaceMember(ctx, tx, invitation.WorkspaceID, userID)
+	}
 	if err := validateInvitationAcceptance(invitation, NormalizeEmail(user.Email), now); err != nil {
 		return err
 	}
@@ -741,6 +746,19 @@ func validateInvitationAcceptance(invitation models.WorkspaceInvitation, userEma
 	}
 	if invitation.Email != userEmail {
 		return lifecycleError(ErrorForbidden, "workspace invitation belongs to a different email address")
+	}
+	return nil
+}
+
+func ensureActiveWorkspaceMember(ctx context.Context, db bun.IDB, workspaceID, userID string) error {
+	active, err := db.NewSelect().Model((*models.WorkspaceMember)(nil)).
+		Where("workspace_id = ? AND user_id = ? AND status = ?", workspaceID, userID, models.WorkspaceMemberStatusActive).
+		Count(ctx)
+	if err != nil {
+		return err
+	}
+	if active == 0 {
+		return lifecycleError(ErrorConflict, "workspace invitation already accepted")
 	}
 	return nil
 }

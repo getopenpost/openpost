@@ -6668,6 +6668,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspace-invitations/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview a workspace invitation
+         * @description Names the workspace, the inviter, and the invited email for the holder of an invitation link, before they sign in or create an account.
+         */
+        get: operations["preview-workspace-invitation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspace-invitations/{id}/accept": {
         parameters: {
             query?: never;
@@ -7045,6 +7065,8 @@ export interface components {
             accepted: boolean;
             role: string;
             workspace_id: string;
+            /** @description Name of the joined workspace */
+            workspace_name: string;
         };
         AccountConnectionResponse: {
             /**
@@ -18392,6 +18414,27 @@ export interface components {
             account_ids?: string[] | null;
             all_current_accounts?: boolean;
             workspace_id: string;
+        };
+        WorkspaceInvitationPreviewResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/WorkspaceInvitationPreviewResponse.json
+             */
+            readonly $schema?: string;
+            /** @description Email address the invitation belongs to */
+            email: string;
+            /** @description Display name, username, or email of the person who sent the invitation */
+            inviter_name: string;
+            /** @description Workspace role granted on acceptance */
+            role: string;
+            /**
+             * @description Whether the invitation can still be accepted
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "revoked" | "expired";
+            /** @description Workspace the invitation joins */
+            workspace_name: string;
         };
         WorkspaceInvitationResponse: {
             /**
@@ -46751,6 +46794,56 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "preview-workspace-invitation": {
+        parameters: {
+            query?: {
+                /** @description Raw invitation token from the invitation link */
+                token?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceInvitationPreviewResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

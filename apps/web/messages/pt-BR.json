@@ -1853,7 +1853,7 @@
 	"activity_report_destination": "Conta",
 	"activity_report_status": "Estado",
 	"activity_report_reason": "Motivo",
-	"accounts_page_title": "Contas conectadas - OpenPost",
+	"accounts_page_title": "Contas - OpenPost",
 	"accounts_heading": "Contas sociais",
 	"accounts_description": "Conecte as contas em que este espaço de trabalho publica.",
 	"accounts_load_failed": "Falha ao carregar contas conectadas",
@@ -9826,5 +9826,10 @@
 	"image_editor_magic_resize_create_other": "Criar {count} cópias",
 	"image_editor_magic_resize_done_one": "Cópia criada",
 	"image_editor_magic_resize_done_other": "{count} cópias criadas",
-	"image_editor_magic_resize_failed": "Não foi possível criar as cópias."
+	"image_editor_magic_resize_failed": "Não foi possível criar as cópias.",
+	"unsaved_changes_title": "Descartar as alterações não salvas?",
+	"unsaved_changes_wait_title": "Aguarde terminar",
+	"unsaved_changes_keep_editing": "Continuar editando",
+	"unsaved_changes_discard": "Descartar alterações",
+	"settings_section_page_title": "{section} · Configurações - OpenPost"
 }

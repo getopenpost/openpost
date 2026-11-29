@@ -1817,7 +1817,7 @@
 	"activity_report_destination": "账号",
 	"activity_report_status": "状态",
 	"activity_report_reason": "原因",
-	"accounts_page_title": "已连接账号 - OpenPost",
+	"accounts_page_title": "账号 - OpenPost",
 	"accounts_heading": "社交账号",
 	"accounts_description": "连接此工作区要发布的账号。",
 	"accounts_load_failed": "无法加载已连接账号",
@@ -9826,5 +9826,10 @@
 	"image_editor_magic_resize_create_other": "创建 {count} 个副本",
 	"image_editor_magic_resize_done_one": "已创建副本",
 	"image_editor_magic_resize_done_other": "已创建 {count} 个副本",
-	"image_editor_magic_resize_failed": "无法创建副本。"
+	"image_editor_magic_resize_failed": "无法创建副本。",
+	"unsaved_changes_title": "放弃未保存的更改？",
+	"unsaved_changes_wait_title": "请等待完成",
+	"unsaved_changes_keep_editing": "继续编辑",
+	"unsaved_changes_discard": "放弃更改",
+	"settings_section_page_title": "{section} · 设置 - OpenPost"
 }

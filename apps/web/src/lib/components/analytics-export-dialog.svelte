@@ -138,13 +138,23 @@
 		}
 	}
 
+	/** An empty selection means every account, so unchecking one keeps the rest. */
+	function toggleAccount(id: string) {
+		const all = accounts.map((account) => account.id);
+		const current = selectedAccounts.length === 0 ? all : selectedAccounts;
+		const next = toggle(current, id, !current.includes(id));
+		selectedAccounts =
+			next.length === all.length && all.every((item) => next.includes(item)) ? [] : next;
+	}
+
 	function toggle(list: string[], value: string, checked: boolean) {
 		return checked ? [...list, value] : list.filter((item) => item !== value);
 	}
 
 	function filenameFrom(response: Response) {
 		const match = /filename="?([^";]+)"?/i.exec(response.headers.get('content-disposition') ?? '');
-		return match?.[1] ?? `openpost-analytics.${format}`;
+		const range = from && to ? `${from}_${to}` : days === 0 ? 'all-time' : `last-${days}-days`;
+		return match?.[1] ?? `openpost-analytics-${range}.${format}`;
 	}
 
 	async function download() {
@@ -200,21 +210,10 @@
 			>
 		</Dialog.Header>
 		<div class="min-h-0 flex-1 space-y-5 overflow-y-auto pe-1" data-testid="analytics-export-form">
-			{#if includesYouTube}
-				<InlineNotice tone="info">
-					<p>{m.analytics_export_youtube_retention()}</p>
-					<a
-						href="https://openpo.st/terms#youtube-data-exports"
-						target="_blank"
-						rel="noopener noreferrer"
-						class="underline underline-offset-2">{m.analytics_export_youtube_terms()}</a
-					>
-				</InlineNotice>
-			{/if}
 			<div class="space-y-2">
 				<Label id="analytics-export-format-label">{m.analytics_export_format()}</Label>
 				<div
-					class="flex flex-wrap gap-2"
+					class="inline-flex flex-wrap gap-0.5 rounded-md bg-muted p-0.5"
 					role="group"
 					aria-labelledby="analytics-export-format-label"
 				>
@@ -222,7 +221,10 @@
 						<Button
 							type="button"
 							size="sm"
-							variant={format === option.value ? 'default' : 'outline'}
+							variant="ghost"
+							class={format === option.value
+								? 'h-10 bg-background text-foreground shadow-xs hover:bg-background sm:h-8'
+								: 'h-10 text-muted-foreground sm:h-8'}
 							aria-pressed={format === option.value}
 							onclick={() => (format = option.value)}>{option.label}</Button
 						>
@@ -292,6 +294,7 @@
 					<label class="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
 						<Checkbox
 							checked={selectedAccounts.length === 0}
+							indeterminate={selectedAccounts.length > 0}
 							onCheckedChange={() => (selectedAccounts = [])}
 						/>
 						<span>{m.analytics_all_accounts()}</span>
@@ -307,13 +310,8 @@
 									account.platform}
 								platform={account.platform}
 								avatarUrl={account.avatar_url}
-								selected={selectedAccounts.includes(account.id)}
-								onToggle={() =>
-									(selectedAccounts = toggle(
-										selectedAccounts,
-										account.id,
-										!selectedAccounts.includes(account.id)
-									))}
+								selected={selectedAccounts.length === 0 || selectedAccounts.includes(account.id)}
+								onToggle={() => toggleAccount(account.id)}
 							/>
 						{/snippet}
 					</AccountPickerList>
@@ -344,6 +342,17 @@
 
 			{#if error}
 				<InlineNotice tone="error" message={error} />
+			{/if}
+			{#if includesYouTube}
+				<p class="text-xs leading-5 text-muted-foreground">
+					{m.analytics_export_youtube_retention()}
+					<a
+						href="https://openpo.st/terms#youtube-data-exports"
+						target="_blank"
+						rel="noopener noreferrer"
+						class="underline underline-offset-2">{m.analytics_export_youtube_terms()}</a
+					>
+				</p>
 			{/if}
 		</div>
 		<Dialog.Footer>

@@ -486,10 +486,10 @@
 		align-items: center;
 		gap: 0.375rem;
 		color: var(--muted-foreground);
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 10px;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
+		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
+		font-size: var(--dither-chart-label-size, 10px);
+		letter-spacing: var(--dither-chart-tracking, 0.08em);
+		text-transform: var(--dither-chart-case, uppercase);
 	}
 	.truncate {
 		overflow: hidden;
@@ -512,8 +512,8 @@
 	}
 	.centre-share {
 		color: var(--muted-foreground);
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 11px;
+		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
+		font-size: var(--dither-chart-label-size, 11px);
 		font-variant-numeric: tabular-nums;
 	}
 	.contents {
@@ -581,14 +581,14 @@
 	}
 	.legend-value {
 		color: var(--foreground);
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
 		font-size: 0.75rem;
 		font-variant-numeric: tabular-nums;
 	}
 	.legend-share {
 		width: 3rem;
 		color: var(--muted-foreground);
-		font-family: var(--font-mono, ui-monospace, monospace);
+		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
 		font-size: 0.75rem;
 		text-align: end;
 		font-variant-numeric: tabular-nums;

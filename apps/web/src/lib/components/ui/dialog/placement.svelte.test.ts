@@ -56,8 +56,12 @@ it('centres every layout as a card on a tablet', async () => {
 	await render(Placement, { mobileLayout: 'sheet', class: 'sm:max-w-lg' });
 	const box = await placedBox();
 	expect(box.width).toBe(512);
-	// A classic scrollbar (Linux Chromium) narrows one side of the layout viewport.
-	const scrollbar = 768 - document.documentElement.clientWidth;
-	expect(Math.abs(box.left - (768 - box.right))).toBeLessThanOrEqual(scrollbar + 1);
+	// Centre within the fixed containing block the dialog is placed against: with classic
+	// scrollbars (Linux Chromium) scroll locking can offset it from the window edges.
+	const probe = document.body.appendChild(document.createElement('div'));
+	probe.style.cssText = 'position:fixed;inset:0;pointer-events:none';
+	const frame = probe.getBoundingClientRect();
+	probe.remove();
+	expect(Math.abs(box.left - frame.left - (frame.right - box.right))).toBeLessThanOrEqual(1);
 	expect(Math.round(box.top)).toBe(Math.round(1024 - box.bottom));
 });

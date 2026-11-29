@@ -16,3 +16,4 @@
 - Built-in themes named after companies have new names. Saved choices keep working.
 - Members shows each person's name, picture and role in one row with a menu for access changes. The last active admin can no longer be demoted, deactivated or removed from the list, and the page says why.
 - Invitations validate the email under the field and show "No pending invitations" when there are none.
+- Settings copy uses lowercase "workspace", "organization" and "owner" mid-sentence, says "audit log" and "events" instead of "evidence", and drops engine terms such as "UserInfo" and "Opaque user ID".

@@ -72,6 +72,10 @@ func (s *publisherMediaStateTestServer) seedRenditionWithMedia(t *testing.T, pub
 	if media.FilePath == "" {
 		media.FilePath = "media/" + media.ID
 	}
+	// Library uploads are unique per Workspace and content hash.
+	if media.FileHash == "" {
+		media.FileHash = "hash-" + media.ID
+	}
 	if media.MimeType == "" {
 		media.MimeType = "video/mp4"
 	}
@@ -193,7 +197,7 @@ func TestPublisherPersistsEncryptedRenditionUploadStateAndResumesAfterInterrupti
 	require.Equal(t, string(platform.MediaRetryNone), completed.RetryClassification)
 	require.Empty(t, completed.SessionStateEnc, "completed sessions must not retain bearer-style URLs")
 
-	thumbnail := models.MediaAttachment{ID: "thumbnail-new", WorkspaceID: "ws-1", FilePath: "uploads/thumbnail-new.jpg", MimeType: "image/jpeg", Size: int64(len(srv.storage.body)), ProcessingStatus: "ready"}
+	thumbnail := models.MediaAttachment{ID: "thumbnail-new", WorkspaceID: "ws-1", FileHash: "hash-thumbnail-new", FilePath: "uploads/thumbnail-new.jpg", MimeType: "image/jpeg", Size: int64(len(srv.storage.body)), ProcessingStatus: "ready"}
 	_, err = srv.db.NewInsert().Model(&thumbnail).Exec(context.Background())
 	require.NoError(t, err)
 	rendition.SettingsJSON = `{"privacy":"private","category_id":"22","thumbnail_media_id":"thumbnail-new"}`

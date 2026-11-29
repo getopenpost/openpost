@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { untrack } from 'svelte';
 	import { ProtectedIcon } from '$lib/themes/icons';
@@ -117,7 +118,7 @@
 		} catch (cause) {
 			if (request !== loadRequest) return;
 			finishMetric('error');
-			const message = cause instanceof Error ? cause.message : m.image_editor_open_failed();
+			const message = toUserMessage(cause, m.image_editor_open_failed());
 			if (design?.id === designID) backgroundError = message;
 			else error = message;
 		} finally {
@@ -215,8 +216,7 @@
 			}
 			await goto(resolveAppPath(`/image-editor/${migrated.id}`));
 		} catch (cause) {
-			backgroundError =
-				cause instanceof Error ? cause.message : m.image_editor_public_import_failed();
+			backgroundError = toUserMessage(cause, m.image_editor_public_import_failed());
 		} finally {
 			migrationBusy = false;
 		}

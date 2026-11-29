@@ -6,6 +6,7 @@
 		CropSettings,
 		ItemTransform,
 		SpatialBezierTangents,
+		TextSpan,
 		TimelineItem,
 		TimelineItemCornerPin
 	} from '$lib/video-editor/project/types';
@@ -105,6 +106,8 @@
 
 	let root = $state<HTMLDivElement | null>(null);
 	let textEditor = $state<HTMLDivElement | null>(null);
+	/** Styled templates edit one line per span, so each line keeps its own layout and select-all. */
+	let lineEditors = $state<HTMLDivElement[]>([]);
 	let activeTool = $state<CanvasTool>('transform');
 	let draftTransform = $state<ItemTransform | null>(null);
 	let draftCrop = $state<CropSettings | null>(null);
@@ -722,44 +725,88 @@
 		draftText = item.text ?? '';
 		ontextediting(true);
 		requestAnimationFrame(() => {
-			const editor = textEditor;
+			const editor = item.textSpans?.length ? lineEditors[0] : textEditor;
 			if (!editor) return;
-			populateTextEditor(editor);
+			if (item.textSpans?.length) {
+				item.textSpans.forEach((span, index) => {
+					const line = lineEditors[index];
+					if (line) line.textContent = span.text;
+				});
+			} else {
+				editor.textContent = draftText ?? '';
+			}
 			editor.focus();
-			const selection = window.getSelection();
-			const range = document.createRange();
-			range.selectNodeContents(editor);
-			selection?.removeAllRanges();
-			selection?.addRange(range);
+			selectContents(editor);
 		});
 	}
 
-	function populateTextEditor(editor: HTMLDivElement): void {
-		if (!item.textSpans?.length) {
-			editor.textContent = draftText ?? '';
-			return;
-		}
-		editor.replaceChildren(
-			...item.textSpans.map((span) => {
-				const line = document.createElement('div');
-				line.textContent = span.text;
-				const displayFamily = span.fontFamily ?? item.fontFamily ?? 'Inter';
-				const assetID = span.fontAssetId ?? (span.fontFamily ? undefined : item.fontAssetId);
-				line.style.fontFamily = `"${assetID ? editorFontAssetFamily(displayFamily, assetID) : loadedTextFontFamily(displayFamily)}", sans-serif`;
-				line.style.fontSize = `${((span.fontSize ?? item.fontSize ?? Math.max(18, height / 15)) / canvasWidth) * 100}cqw`;
-				line.style.fontWeight = String(span.fontWeight ?? item.fontWeight ?? 600);
-				line.style.fontStyle = span.fontStyle ?? item.fontStyle ?? 'normal';
-				line.style.letterSpacing = `${((span.letterSpacing ?? item.letterSpacing ?? 0) / canvasWidth) * 100}cqw`;
-				line.style.color = span.color ?? item.color ?? '#ffffff';
-				line.style.textDecoration = (span.underline ?? item.underline) ? 'underline' : 'none';
-				return line;
-			})
-		);
+	function selectContents(editor: HTMLElement): void {
+		const selection = window.getSelection();
+		const range = document.createRange();
+		range.selectNodeContents(editor);
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+	}
+
+	function spanLineStyle(span: TextSpan): string {
+		const displayFamily = span.fontFamily ?? item.fontFamily ?? 'Inter';
+		const assetID = span.fontAssetId ?? (span.fontFamily ? undefined : item.fontAssetId);
+		const family = assetID
+			? editorFontAssetFamily(displayFamily, assetID)
+			: loadedTextFontFamily(displayFamily);
+		return [
+			`font-family:"${family}", sans-serif`,
+			`font-size:${((span.fontSize ?? item.fontSize ?? Math.max(18, height / 15)) / canvasWidth) * 100}cqw`,
+			`font-weight:${span.fontWeight ?? item.fontWeight ?? 600}`,
+			`font-style:${span.fontStyle ?? item.fontStyle ?? 'normal'}`,
+			`letter-spacing:${((span.letterSpacing ?? item.letterSpacing ?? 0) / canvasWidth) * 100}cqw`,
+			`color:${span.color ?? item.color ?? '#ffffff'}`,
+			`text-decoration:${(span.underline ?? item.underline) ? 'underline' : 'none'}`
+		].join(';');
 	}
 
 	// The native text editor paints each keystroke. Recompose the preview once on commit.
 	function updateText(value: string): void {
 		draftText = value;
+	}
+
+	/** Every line but the last is one line of copy; the last span keeps any extra lines. */
+	function updateLines(): void {
+		const lines = lineEditors.slice(0, item.textSpans?.length ?? 0);
+		updateText(
+			lines
+				.map((line, index) =>
+					index === lines.length - 1
+						? line.innerText.replace(/\n$/, '')
+						: line.innerText.replace(/\n/g, ' ')
+				)
+				.join('\n')
+		);
+	}
+
+	function lineKeydown(event: KeyboardEvent, index: number): void {
+		const count = item.textSpans?.length ?? 0;
+		const next =
+			event.key === 'Enter' && !event.shiftKey && !event.metaKey && !event.ctrlKey
+				? index + 1
+				: event.key === 'Tab'
+					? index + (event.shiftKey ? -1 : 1)
+					: null;
+		if (next !== null && next >= 0 && next < count) {
+			event.preventDefault();
+			const target = lineEditors[next];
+			target?.focus();
+			if (target) selectContents(target);
+			return;
+		}
+		textKeydown(event);
+	}
+
+	function lineBlur(event: FocusEvent): void {
+		const next = event.relatedTarget;
+		if (next instanceof Node && lineEditors.some((line) => line === next || line.contains(next)))
+			return;
+		if (!cancellingText) finishText(true);
 	}
 
 	function finishText(commit: boolean): void {
@@ -808,7 +855,8 @@
 		range.collapse(true);
 		selection.removeAllRanges();
 		selection.addRange(range);
-		updateText(textEditor?.innerText ?? '');
+		if (item.textSpans?.length) updateLines();
+		else updateText(textEditor?.innerText ?? '');
 	}
 
 	function startMotionPoint(event: PointerEvent, point: MotionPathPoint): void {
@@ -1343,7 +1391,50 @@
 		</div>
 	{/if}
 
-	{#if activeTool === 'text' && canEditText}
+	{#if activeTool === 'text' && canEditText && item.textSpans?.length}
+		<div
+			class="pointer-events-auto absolute z-10 flex overflow-hidden whitespace-pre-wrap focus:outline-none {item.spanLayout ===
+			'inline'
+				? 'flex-row flex-wrap content-center items-baseline'
+				: 'flex-col'}"
+			style={boxStyle}
+			style:line-height={item.lineHeight ?? 1.2}
+			style:text-align={item.textAlign ?? 'center'}
+			style:justify-content={item.spanLayout === 'inline'
+				? item.textAlign === 'left'
+					? 'flex-start'
+					: item.textAlign === 'right'
+						? 'flex-end'
+						: 'center'
+				: item.verticalAlign === 'top'
+					? 'flex-start'
+					: item.verticalAlign === 'bottom'
+						? 'flex-end'
+						: 'center'}
+			style:padding={`${((item.paddingY ?? 0) / canvasHeight) * 100}cqh ${((item.paddingX ?? 0) / canvasWidth) * 100}cqw`}
+			role="group"
+			aria-label={m.video_editor_direct_text_editor()}
+			data-canvas-text-lines
+		>
+			{#each item.textSpans as span, index (index)}
+				<div
+					bind:this={lineEditors[index]}
+					class="min-w-[1ch] caret-[var(--video-editor-guide)] focus:outline-none"
+					style={spanLineStyle(span)}
+					contenteditable="plaintext-only"
+					role="textbox"
+					tabindex="0"
+					aria-multiline={index === (item.textSpans?.length ?? 0) - 1}
+					aria-label={m.video_editor_direct_text_editor()}
+					data-canvas-text-line={index}
+					oninput={updateLines}
+					onpaste={pastePlainText}
+					onkeydown={(event) => lineKeydown(event, index)}
+					onblur={lineBlur}
+				></div>
+			{/each}
+		</div>
+	{:else if activeTool === 'text' && canEditText}
 		<div
 			bind:this={textEditor}
 			class="pointer-events-auto absolute z-10 flex overflow-hidden border-transparent bg-transparent whitespace-pre-wrap text-white caret-[var(--video-editor-guide)] focus:outline-none"
@@ -1358,9 +1449,7 @@
 			style:letter-spacing={`${((item.letterSpacing ?? 0) / canvasWidth) * 100}cqw`}
 			style:text-align={item.textAlign ?? 'center'}
 			style:color={item.color ?? '#ffffff'}
-			style:background-color={item.textSpans?.length
-				? 'transparent'
-				: (item.backgroundColor ?? 'transparent')}
+			style:background-color={item.backgroundColor ?? 'transparent'}
 			style:border-radius={`${((item.borderRadius ?? 0) / canvasWidth) * 100}cqw`}
 			style:padding={`${((item.paddingY ?? 0) / canvasHeight) * 100}cqh ${((item.paddingX ?? 0) / canvasWidth) * 100}cqw`}
 			style:align-items={item.verticalAlign === 'top'

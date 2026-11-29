@@ -158,7 +158,10 @@
 </script>
 
 {#if animation || /\.gif$/i.test(layer.name)}
-	<section class="space-y-2 border-t pt-4" aria-label={m.image_editor_animation()}>
+	<section
+		class="space-y-2 border-t pt-4 first:border-t-0 first:pt-0"
+		aria-label={m.image_editor_animation()}
+	>
 		<h3 class="text-xs font-medium">{m.image_editor_animation()}</h3>
 		{#if !animation}
 			<Button
@@ -232,7 +235,7 @@
 					</button>
 				{/each}
 			</div>
-			<div class="grid grid-cols-2 gap-2">
+			<div class="grid gap-2">
 				<label class="grid gap-1 text-xs">
 					<span>{m.image_editor_animation_duration()}</span>
 					<Input
@@ -253,7 +256,7 @@
 						}}
 					/>
 				</label>
-				<div class="grid grid-cols-2 items-end gap-1">
+				<div class="grid grid-cols-2 gap-1">
 					<Button
 						variant="outline"
 						size="sm"

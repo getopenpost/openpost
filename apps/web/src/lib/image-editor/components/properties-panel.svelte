@@ -359,6 +359,10 @@
 						{applicationFeedback}
 					</p>
 				{/if}
+				{#if layer.image?.animation}
+					<!-- An animated layer's frames are its main edit, so they lead the inspector. -->
+					{#key layer.id}<AnimationProperties {layer} />{/key}
+				{/if}
 				{#if layer.type === 'text' && layer.text}
 					<TextContentProperties>
 						<div class="grid grid-cols-2 gap-2">
@@ -927,7 +931,7 @@
 							</Collapsible.Content>
 						</Collapsible.Root>
 					</section>
-					{#if onAIEdit}<Button
+					{#if onAIEdit && !layer.image.animation}<Button
 							variant="outline"
 							class="w-full [@media(pointer:coarse)]:min-h-11"
 							disabled={!editor.canEdit || layerLocked || editor.selectedLayers.length !== 1}
@@ -1152,7 +1156,9 @@
 				{/if}
 				{#if layer.image}
 					<LensEffectProperties {layer} />
-					{#key layer.id}<AnimationProperties {layer} />{/key}
+					{#if !layer.image.animation}
+						{#key layer.id}<AnimationProperties {layer} />{/key}
+					{/if}
 				{/if}
 			</div>
 		{/if}

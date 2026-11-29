@@ -363,6 +363,9 @@
 		}
 
 		if (needsOnboarding) {
+			// A pending invitation joins a workspace, so it comes before creating one.
+			const invitation = safeSameOriginRedirect($page.url, '');
+			if (invitation.startsWith('/invite?') && currentPath !== '/invite') return invitation;
 			if (
 				(isPublicImageEditorRoute || isPublicLocalEditorRoute) &&
 				!(
@@ -617,7 +620,13 @@
 </svelte:head>
 
 <QueryClientProvider client={queryClient}>
-	<ThemeAppShell publicDefault={isPublicRoute || isOrganizationOwnershipSettingsRoute($page.url)} />
+	<!-- Routes that run before a workspace exists (onboarding, invite, checkout)
+	use the default theme; a loaded workspace's own theme still wins there. -->
+	<ThemeAppShell
+		publicDefault={isPublicRoute ||
+			routeSkipsWorkspaceBootstrap ||
+			isOrganizationOwnershipSettingsRoute($page.url)}
+	/>
 	<AppBrandingRuntime
 		enabled={!isPreviewRoute &&
 			!isPublicProfileRoute &&

@@ -16,3 +16,4 @@
 - A new workspace can queue its first post before anyone sets up a posting schedule: Queue next slot uses the suggested daily times until a schedule exists.
 - Checkout on a server without billing tells admins "Billing isn't configured on this server" with no retry, and sends everyone else back to the app.
 - Primary navigation items are links, so they open in a new tab and are announced as links. /posts, /ideas, /automations and /compose open the pages they name.
+- Onboarding, invitation and checkout pages use the app's default theme (font and accent) instead of switching themes before a workspace exists, and registering from an invitation joins that workspace instead of asking to create one.

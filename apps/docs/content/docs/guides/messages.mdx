@@ -1,10 +1,70 @@
 ---
 title: Reply to direct messages
-description: Read and answer direct messages from your connected accounts in Inbox.
+description: Read and answer direct messages from your connected accounts without opening each network's app.
 icon: MessagesSquare
 ---
 
-<Callout type="todo">
-  It will cover reading and answering direct messages, and which networks support them. Until it is
-  ready, see [Work with direct messages](/guides/inbox#work-with-direct-messages).
-</Callout>
+**Messages** collects the direct messages your accounts receive, so a question from a customer on Instagram and a partner on X sit in one list. You can reply to existing conversations; starting a new one happens in the network's own app.
+
+<BeforeYouStart>
+
+- **Direct messages** turned on for the account, under **Accounts → ⋯ → Account details → Optional features**
+- A network that supports it. See the notes below for X, Facebook, Instagram, Bluesky, and Mastodon.
+
+</BeforeYouStart>
+
+## Reply to a conversation
+
+<Steps>
+  <Step title="Open Inbox and choose Messages.">
+    Conversations are sorted by the latest message. Each one shows the network and the account that
+    will reply.
+  </Step>
+  <Step title="Find the conversation.">
+    Type in **Search chats and messages**, switch between **Unread** and **All**, or use **Filters**
+    for a network, an account, or **Archived** chats.
+  </Step>
+  <Step title="Select it and write your reply.">
+    Type in **Write a message…** and choose **Send**. Your draft for each conversation is kept on
+    this device if you switch away.
+  </Step>
+</Steps>
+
+New messages arrive while Messages is open, and they do not pull you away from older history you are reading. Choose **Load older messages** for earlier ones.
+
+**Archive conversation** takes a chat out of the list; find it again under **Archived** and choose **Restore conversation**. A new message brings it back on its own.
+
+## What the send status means
+
+- **Sending**: OpenPost is passing your message to the network.
+- **Sent**: the network accepted it. Networks rarely say whether it was read, so OpenPost shows read marks only when they do.
+- **Failed**: the network refused it. Your text and the reason stay, so you can fix the cause, such as an expired sign-in, and send again.
+
+If the connection drops mid-send, the message says the request was interrupted. Retry it from there; OpenPost makes sure the network does not get it twice.
+
+## Network rules
+
+| Network                | What to know                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Facebook and Instagram | You can reply only for a limited time after the customer's last message. The chat shows **Reply window ends** with the date; after that you can read but not reply. |
+| X                      | Needs separate messaging access. Open the account's **⋯** menu and choose **Manage X messaging**. Encrypted chats are not supported.                                |
+| Bluesky                | Works with the app password you connected with.                                                                                                                     |
+| Mastodon               | Direct posts are visible to everyone mentioned and their servers. They are not end-to-end encrypted.                                                                |
+
+Messages works on the [mobile app](/guides/mobile-app) too, under **Inbox → Chats**.
+
+## If something goes wrong
+
+- **If a conversation is missing,** choose **Refresh messages**, then check that **Direct messages** is on for that account.
+- **If Send is unavailable,** the reply window has closed or the account lost messaging access. The chat says which.
+- **If a message keeps failing,** reconnect the account in [Accounts](/guides/accounts#reconnect-or-remove-an-account).
+
+<WhatsNext>
+  <Card href="/guides/inbox" title="Inbox" description="Comments, mentions, and reviews." />
+  <Card
+    href="/guides/notifications"
+    title="Notifications"
+    description="Get told about new messages."
+  />
+  <Card href="/guides/mobile-app" title="Mobile app" description="Reply from your phone." />
+</WhatsNext>

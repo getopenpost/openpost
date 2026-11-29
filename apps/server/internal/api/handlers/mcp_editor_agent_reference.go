@@ -87,7 +87,8 @@ func editorReferenceText(entry map[string]any) string {
 }
 
 func editorReferenceGuides(kind string) []map[string]any {
-	guides := []map[string]any{
+	guides := make([]map[string]any, 0, 6)
+	guides = append(guides, []map[string]any{
 		{"name": "units", "units": map[string]any{
 			"video_timeline": "integer frames in the active sequence, starting at zero; Out points and end frames are exclusive",
 			"source_time":    "seconds from the start of the original media",
@@ -108,7 +109,7 @@ func editorReferenceGuides(kind string) []map[string]any {
 			"Partial transcript or scene coverage cannot prove content is absent",
 			"A source frame is not proof of composited output",
 		}},
-	}
+	}...)
 	if kind != "video" {
 		return guides
 	}

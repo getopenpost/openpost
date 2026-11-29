@@ -6,3 +6,4 @@
 - On phones, the Inbox search, read filter and filter button share one row.
 - The Video Editor start page and other pages with an import button no longer scroll sideways on phones and tablets.
 - On phones, Posts list rows show when each post goes out and the accounts it goes to under its text.
+- On tablets in portrait, the calendar stacks the day's posts under the month instead of squeezing them into a narrow column. The month arrows point the right way in right-to-left languages.

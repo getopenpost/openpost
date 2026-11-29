@@ -1482,7 +1482,7 @@
 								: m.calendar_previous_week()}
 							onclick={() => changeMonth(-1)}
 						>
-							<ThemeIcon role="chevron-left" class="size-4" />
+							<ThemeIcon role="chevron-left" class="size-4 rtl:-scale-x-100" />
 						</Button>
 						<p class="min-w-0 flex-1 text-sm font-semibold sm:flex-none sm:px-2" aria-live="polite">
 							{formatCalendarTitle()}
@@ -1493,7 +1493,7 @@
 							aria-label={viewMode === 'month' ? m.calendar_next_month() : m.calendar_next_week()}
 							onclick={() => changeMonth(1)}
 						>
-							<ThemeIcon role="chevron-right" class="size-4" />
+							<ThemeIcon role="chevron-right" class="size-4 rtl:-scale-x-100" />
 						</Button>
 						<Button variant="outline" size="sm" onclick={goToToday}>{m.calendar_today()}</Button>
 					</div>
@@ -1561,7 +1561,7 @@
 		<div
 			bind:this={calendarContent}
 			data-calendar-content
-			class="-mx-4 min-h-0 flex-1 overflow-auto px-4 sm:mx-0 sm:px-0"
+			class="@container -mx-4 min-h-0 flex-1 overflow-auto px-4 sm:mx-0 sm:px-0"
 		>
 			{#if initialLoading}
 				<PageLoading layout="calendar" label={m.common_loading()} />
@@ -1589,7 +1589,7 @@
 					</InlineNotice>
 				{/if}
 				<section
-					class="compact-calendar grid min-w-0 gap-5 sm:grid-cols-[minmax(20rem,22rem)_minmax(0,1fr)] xl:hidden"
+					class="compact-calendar grid min-w-0 gap-5 xl:hidden @2xl:grid-cols-[minmax(20rem,22rem)_minmax(0,1fr)]"
 					aria-label={viewMode === 'week' ? m.calendar_week_grid() : m.calendar_month_grid()}
 				>
 					<div

@@ -1448,9 +1448,6 @@
 						<ThemeIcon role="devices" class="h-4 w-4 text-muted-foreground" />
 						{m.settings_active_sessions()}
 					</h3>
-					<p class="mt-1 text-sm text-muted-foreground">
-						{m.settings_active_sessions_body()}
-					</p>
 				</div>
 				<Button
 					variant="outline"
@@ -1529,12 +1526,7 @@
 			{/if}
 		</div>
 
-		<Disclosure
-			summary={m.settings_change_email()}
-			description={m.settings_change_email_description()}
-			boxed
-			data-testid="email-change-card"
-		>
+		<Disclosure summary={m.settings_change_email()} boxed data-testid="email-change-card">
 			<div class="border-t p-4">
 				<div class="mb-4 rounded-md border bg-muted/20 px-3 py-2">
 					<p class="text-xs text-muted-foreground">
@@ -1641,11 +1633,7 @@
 			</div>
 		</Disclosure>
 
-		<Disclosure
-			summary={m.settings_linked_identities()}
-			description={m.settings_linked_identities_body()}
-			boxed
-		>
+		<Disclosure summary={m.settings_linked_identities()} boxed>
 			<div class="px-4 pt-4 pb-4">
 				<InlineNotice tone="info" message={m.settings_linked_identities_boundary()} class="mb-4" />
 
@@ -1731,9 +1719,6 @@
 					<ThemeIcon role="devices" class="h-4 w-4 text-muted-foreground" />
 					<h3 class="font-medium">{m.settings_authenticator()}</h3>
 				</div>
-				<p class="mb-4 text-sm text-muted-foreground">
-					{m.settings_authenticator_body()}
-				</p>
 
 				{#if securityStatus?.totp_enabled}
 					<div class="space-y-3">
@@ -1744,9 +1729,6 @@
 						{#if recoveryCodeFlow === 'regenerate' && recoveryCodes.length > 0}
 							{@render recoveryCodePanel()}
 						{:else}
-							<p class="text-sm leading-6 text-muted-foreground">
-								{m.settings_recovery_codes_management_body()}
-							</p>
 							{#if passwordReauthUsable}
 								<div class="space-y-2">
 									<Label for="totp-management-password">
@@ -1905,9 +1887,6 @@
 								</div>
 								<div class="space-y-2">
 									<Label for="totp-code">{m.settings_totp_code()}</Label>
-									<p class="text-sm leading-5 text-muted-foreground">
-										{m.settings_totp_setup_code_body()}
-									</p>
 									<Input
 										id="totp-code"
 										bind:value={totpCode}
@@ -1972,9 +1951,6 @@
 					<ThemeIcon role="key" class="h-4 w-4 text-muted-foreground" />
 					<h3 class="font-medium">{m.settings_passkeys()}</h3>
 				</div>
-				<p class="mb-4 text-sm text-muted-foreground">
-					{m.settings_passkeys_body()}
-				</p>
 
 				<div class="space-y-3">
 					{#if passwordReauthUsable}

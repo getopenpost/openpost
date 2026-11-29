@@ -519,11 +519,7 @@
 	});
 </script>
 
-<SectionHeader
-	title={m.settings_tokens_heading()}
-	description={m.settings_tokens_body()}
-	class="mb-4"
-/>
+<SectionHeader title={m.settings_tokens_heading()} class="mb-4" />
 
 {#if apiTokenScope === 'api:write'}
 	<InlineNotice tone="warning" message={m.settings_token_scope_api_write_boundary()} class="mb-4" />
@@ -654,9 +650,6 @@
 			min={apiTokenCustomExpiryMin()}
 			max={apiTokenCustomExpiryMax()}
 		/>
-		<p class="text-xs leading-5 text-muted-foreground">
-			{m.settings_token_expiry_description()}
-		</p>
 	</div>
 {/if}
 
@@ -778,9 +771,6 @@
 	<div class="mb-4 flex items-center justify-between gap-3">
 		<div>
 			<h2 class="text-base font-semibold">{m.settings_mcp_activity()}</h2>
-			<p class="mt-1 text-sm text-muted-foreground">
-				{m.settings_mcp_activity_body()}
-			</p>
 		</div>
 		<Button variant="outline" size="sm" onclick={retryMCPActivity} disabled={mcpActivityLoading}>
 			{#if mcpActivityLoading}

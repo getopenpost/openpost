@@ -19,7 +19,6 @@
 	import { m } from '$lib/paraglide/messages';
 	import { showToast } from '$lib/toast';
 	import {
-		notificationTopicDescription,
 		notificationTopicEmailFrequencies,
 		notificationTopicGroups,
 		notificationTopicLabel,
@@ -331,10 +330,7 @@
 				{/snippet}
 			</InlineNotice>
 		{/if}
-		<SectionHeader
-			title={m.notifications_delivery_heading()}
-			description={m.notifications_delivery_description()}
-		/>
+		<SectionHeader title={m.notifications_delivery_heading()} />
 
 		<p class="text-sm text-muted-foreground">
 			{emailAvailable
@@ -368,9 +364,6 @@
 							<tr>
 								<th scope="row" class="px-4 py-3 text-start font-normal">
 									<span class="block font-medium">{notificationTopicLabel(eventType)}</span>
-									<span class="mt-0.5 block text-xs leading-5 text-muted-foreground">
-										{notificationTopicDescription(eventType)}
-									</span>
 								</th>
 								<td class="px-4 py-3 text-center">
 									<span class="inline-flex min-h-11 min-w-11 items-center justify-center">
@@ -417,9 +410,6 @@
 							<div class="space-y-3 px-4 py-4">
 								<div>
 									<p class="text-sm font-medium">{notificationTopicLabel(eventType)}</p>
-									<p class="mt-0.5 text-xs leading-5 text-muted-foreground">
-										{notificationTopicDescription(eventType)}
-									</p>
 								</div>
 								<div class="grid grid-cols-2 gap-3">
 									{#if definition.in_app_mutable}
@@ -449,11 +439,6 @@
 				</section>
 			{/each}
 		</div>
-
-		<p class="flex items-center gap-2 text-xs leading-5 text-muted-foreground">
-			<ThemeIcon role="lock" class="size-3.5 shrink-0" aria-hidden="true" />
-			{m.notifications_critical_help()}
-		</p>
 
 		{#if emailAvailable}
 			<div class="grid gap-4 sm:grid-cols-2">
@@ -488,9 +473,6 @@
 						</Select.Content>
 					</Select.Root>
 				</div>
-				<p class="text-xs leading-5 text-muted-foreground sm:col-span-2">
-					{m.notifications_digest_help()}
-				</p>
 			</div>
 		{/if}
 

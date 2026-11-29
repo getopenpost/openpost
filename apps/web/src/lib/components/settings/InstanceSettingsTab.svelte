@@ -80,11 +80,7 @@
 <div class="space-y-6">
 	<InstanceAdminOverview />
 	<div>
-		<SectionHeader
-			title={m.settings_instance_status()}
-			description={m.settings_instance_status_body()}
-			class="mb-4"
-		/>
+		<SectionHeader title={m.settings_instance_status()} class="mb-4" />
 
 		{#if error}
 			<InlineNotice tone={status ? 'warning' : 'error'} message={error}>
@@ -198,9 +194,6 @@
 						</div>
 					{/if}
 				</dl>
-				<p class="max-w-2xl text-sm text-muted-foreground">
-					{m.settings_instance_no_auto_update()}
-				</p>
 			</div>
 		{/if}
 	</div>

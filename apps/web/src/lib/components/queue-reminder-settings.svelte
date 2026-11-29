@@ -176,10 +176,7 @@
 </script>
 
 <section class="space-y-4" aria-label={m.notifications_queue_heading()}>
-	<SectionHeader
-		title={m.notifications_queue_heading()}
-		description={m.notifications_queue_description()}
-	/>
+	<SectionHeader title={m.notifications_queue_heading()} />
 
 	{#if error}
 		<InlineNotice tone="error" message={error}>
@@ -205,9 +202,6 @@
 				</span>
 				<span class="min-w-0 pt-2">
 					<span class="block text-sm font-medium">{m.notifications_queue_low_runway()}</span>
-					<span class="mt-0.5 block text-xs leading-5 text-muted-foreground">
-						{m.notifications_queue_low_runway_description()}
-					</span>
 				</span>
 			</label>
 			<label class="flex min-h-14 cursor-pointer items-start gap-3 px-4 py-3">
@@ -220,9 +214,6 @@
 				</span>
 				<span class="min-w-0 pt-2">
 					<span class="block text-sm font-medium">{m.notifications_queue_emptied()}</span>
-					<span class="mt-0.5 block text-xs leading-5 text-muted-foreground">
-						{m.notifications_queue_emptied_description()}
-					</span>
 				</span>
 			</label>
 		</div>
@@ -238,18 +229,15 @@
 					min="1"
 					max="30"
 					aria-invalid={runwayValid ? undefined : true}
-					aria-describedby="queue-runway-days-help"
+					aria-describedby={runwayValid ? undefined : 'queue-runway-days-help'}
 					bind:value={runwayDays}
 					oninput={scheduleSave}
 				/>
-				<p
-					id="queue-runway-days-help"
-					class={['text-xs leading-5', runwayValid ? 'text-muted-foreground' : 'text-destructive']}
-				>
-					{runwayValid
-						? m.notifications_queue_timezone({ timezone: settingsQuery.data.workspace_timezone })
-						: m.notifications_queue_runway_range()}
-				</p>
+				{#if !runwayValid}
+					<p id="queue-runway-days-help" class="text-xs leading-5 text-destructive">
+						{m.notifications_queue_runway_range()}
+					</p>
+				{/if}
 			</div>
 		{/if}
 	{/if}

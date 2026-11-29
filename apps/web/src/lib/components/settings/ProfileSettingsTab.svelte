@@ -461,9 +461,6 @@
 			<div class="space-y-1">
 				<p class="text-sm font-medium">{m.common_email()}</p>
 				<p class="text-sm break-all">{profileEmail}</p>
-				<p class="text-xs text-muted-foreground">
-					{m.settings_private_account_details_description()}
-				</p>
 			</div>
 		</div>
 	</section>
@@ -499,9 +496,6 @@
 				/>
 				<div class="min-w-0 flex-1">
 					<Label for="profile-public" class="font-medium">{m.settings_public_profile()}</Label>
-					<p id="profile-public-description" class="mt-1 text-sm text-muted-foreground">
-						{m.settings_public_profile_description()}
-					</p>
 					{#if authState.user?.public_profile_enabled && authState.user.username}
 						<a
 							href={resolveAppPath(`/u/${authState.user.username}`)}

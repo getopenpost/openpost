@@ -877,7 +877,9 @@
 																	{...mergeProps(props, tipProps)}
 																	type="button"
 																	class="flex size-[22px] items-center justify-center rounded hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
-																	aria-label={effectLabel(effect)}
+																	aria-label={m.video_editor_effects_more_actions({
+																		name: effectLabel(effect)
+																	})}
 																>
 																	<ThemeIcon role="more-horizontal" class="size-3.5" />
 																</button>

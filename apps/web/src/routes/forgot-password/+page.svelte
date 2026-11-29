@@ -21,6 +21,9 @@
 	const authConfigurationQuery = createQuery(() => authConfigurationQueryOptions(authQueryAPI));
 	const authConfiguration = $derived(authConfigurationQuery.data ?? null);
 	const configurationLoading = $derived(authConfigurationQuery.isPending);
+	const resetUnavailable = $derived(
+		!configurationLoading && authConfiguration !== null && !authConfiguration.password_reset_enabled
+	);
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -86,45 +89,47 @@
 			</InlineNotice>
 		{/if}
 
-		{#if !configurationLoading && authConfiguration && !authConfiguration.password_reset_enabled}
-			<InlineNotice tone="warning" class="mb-4">
+		{#if resetUnavailable}
+			<InlineNotice tone="info" class="mb-4">
 				<p>{m.auth_forgot_unavailable()}</p>
-				{#if authConfiguration.support_email}
+				{#if authConfiguration?.support_email}
+					{@const supportEmail = authConfiguration.support_email}
 					<p class="mt-1">
-						<a class="font-medium underline" href={`mailto:${authConfiguration.support_email}`}>
-							{m.auth_forgot_contact_support({
-								email: authConfiguration.support_email
-							})}
+						<a class="font-medium underline" href={`mailto:${supportEmail}`}>
+							{m.auth_forgot_contact_support({ email: supportEmail })}
 						</a>
 					</p>
 				{/if}
 			</InlineNotice>
 		{/if}
 
-		<form onsubmit={submit} class="space-y-4">
-			<div class="space-y-2">
-				<Label for="email">{m.common_email()}</Label>
-				<Input
-					id="email"
-					type="email"
-					bind:value={email}
-					autocomplete="email"
-					placeholder={m.auth_email_placeholder()}
-					required
-				/>
-			</div>
-			<Button
-				type="submit"
-				class="w-full gap-2"
-				disabled={loading || configurationLoading || !authConfiguration?.password_reset_enabled}
-			>
-				{#if loading}<ProtectedIcon
-						icon="loading"
-						class="size-4 animate-spin motion-reduce:animate-none"
-					/>{/if}
-				{loading ? m.auth_forgot_loading() : m.auth_forgot_submit()}
-			</Button>
-		</form>
+		<!-- Without email delivery there is nothing to submit; the notice is the next step. -->
+		{#if !resetUnavailable}
+			<form onsubmit={submit} class="space-y-4">
+				<div class="space-y-2">
+					<Label for="email">{m.common_email()}</Label>
+					<Input
+						id="email"
+						type="email"
+						bind:value={email}
+						autocomplete="email"
+						placeholder={m.auth_email_placeholder()}
+						required
+					/>
+				</div>
+				<Button
+					type="submit"
+					class="w-full gap-2"
+					disabled={loading || configurationLoading || !authConfiguration?.password_reset_enabled}
+				>
+					{#if loading}<ProtectedIcon
+							icon="loading"
+							class="size-4 animate-spin motion-reduce:animate-none"
+						/>{/if}
+					{loading ? m.auth_forgot_loading() : m.auth_forgot_submit()}
+				</Button>
+			</form>
+		{/if}
 
 		<p class="mt-6 text-center text-sm">
 			<a

@@ -171,8 +171,8 @@ test.describe("auth onboarding", () => {
     await expect(page.getByText("OpenPost Team")).toBeVisible();
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByLabel("Confirm Password").fill(password);
-    await page.getByRole("button", { name: "Create Account" }).click();
+    await page.getByLabel("Confirm password").fill(password);
+    await page.getByRole("button", { name: "Create account" }).click();
 
     await expect(page).toHaveURL(/\/verify-email\?/);
     expect(new URL(page.url()).searchParams.get("purchase_choice")).toBe(purchaseChoiceToken);
@@ -215,7 +215,7 @@ test.describe("auth onboarding", () => {
     expect(new URL(page.url()).searchParams.get("redirect")).toBe("/calendar?view=week");
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: "Sign in" }).click();
 
     await expect(page).toHaveURL(/\/calendar\?view=week$/);
 
@@ -224,7 +224,7 @@ test.describe("auth onboarding", () => {
     await expect(page).toHaveURL(/\/login\?redirect=/);
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page).toHaveURL(/\/publications$/);
     expect(new URL(page.url()).origin).not.toBe("https://example.com");
   });
@@ -266,7 +266,7 @@ test.describe("mfa recovery", () => {
     await page.goto("/login");
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("heading", { name: "Verify your identity" })).toBeVisible();
   }
 
@@ -454,7 +454,7 @@ test.describe("mfa recovery", () => {
     await page.goto("/login");
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page).toHaveURL(/\/$/u);
     await expect(page.getByRole("heading", { name: "Verify your identity" })).toHaveCount(0);
     expect(consoleErrors).toEqual([]);

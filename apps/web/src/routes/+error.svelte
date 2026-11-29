@@ -37,7 +37,7 @@
 </script>
 
 <svelte:head>
-	<title>{page.status} — {title} — {appBranding.profile.display_name}</title>
+	<title>{appBranding.title(title)}</title>
 </svelte:head>
 
 <AppErrorState status={page.status} {online} onBack={goBack} onRetry={retry} {links} />

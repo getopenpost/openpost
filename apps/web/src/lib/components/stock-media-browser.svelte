@@ -352,7 +352,12 @@
 		</div>
 	{:else if providers.length === 0}
 		{#if !error}
-			<InlineNotice tone="info" message={m.stock_media_unavailable()} />
+			<EmptyState
+				themeIconRole="image"
+				title={m.stock_media_unavailable()}
+				description={m.video_editor_stock_not_configured()}
+				size="sm"
+			/>
 		{/if}
 	{:else}
 		<form

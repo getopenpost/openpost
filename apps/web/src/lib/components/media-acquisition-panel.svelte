@@ -58,6 +58,7 @@
 		tagId,
 		videoConstraints = [],
 		initialFiles = [],
+		autoUpload = true,
 		onInitialFilesConsumed,
 		onUploaded
 	}: {
@@ -69,6 +70,8 @@
 		tagId?: string;
 		videoConstraints?: VideoConstraint[];
 		initialFiles?: File[];
+		/** Start uploading device files as soon as they are added. */
+		autoUpload?: boolean;
 		onInitialFilesConsumed?: () => void;
 		onUploaded: (
 			results: MediaUploadResult[],
@@ -87,6 +90,14 @@
 	let resolveVideoEdit: ((file: File | null) => void) | null = null;
 
 	const readyCount = $derived(queue.filter((item) => item.status === 'ready').length);
+	const pending = $derived(
+		queue.filter((item) => item.status === 'ready' || item.status === 'uploading').length
+	);
+
+	/** Files queued or uploading, which closing the dialog would discard. */
+	export function pendingCount(): number {
+		return pending;
+	}
 	const successfulCount = $derived(queue.filter((item) => item.status === 'success').length);
 	const allowedVideoAspectRatios = $derived(
 		videoConstraints.flatMap((constraint) => constraint.aspect_ratios ?? [])
@@ -99,7 +110,7 @@
 	function initialize(): () => void {
 		untrack(() => {
 			if (initialFiles.length > 0) {
-				addFiles(initialFiles, 'upload');
+				addDeviceFiles(initialFiles);
 				onInitialFilesConsumed?.();
 			}
 		});
@@ -132,23 +143,28 @@
 	}
 
 	function handlePaste(event: ClipboardEvent): void {
-		if (mode !== 'device' || busy) return;
+		if (mode !== 'device') return;
 		const files = Array.from(event.clipboardData?.files ?? []);
 		if (files.length === 0) return;
 		event.preventDefault();
-		addFiles(files, 'upload');
+		addDeviceFiles(files);
+	}
+
+	/** Queues device files and, unless the caller confirms first, starts uploading. */
+	function addDeviceFiles(files: File[]): void {
+		const additions = addFiles(files, 'upload');
+		if (autoUpload && additions.some((item) => item.status === 'ready')) void uploadReady();
 	}
 
 	function handleDrop(event: DragEvent): void {
 		event.preventDefault();
 		dragging = false;
-		if (busy) return;
-		addFiles(Array.from(event.dataTransfer?.files ?? []), 'upload');
+		addDeviceFiles(Array.from(event.dataTransfer?.files ?? []));
 	}
 
 	function handleFileInput(): void {
 		const files = Array.from(fileInput?.files ?? []);
-		if (files.length > 0) addFiles(files, 'upload');
+		if (files.length > 0) addDeviceFiles(files);
 		if (fileInput) fileInput.value = '';
 	}
 
@@ -251,9 +267,13 @@
 		busy = true;
 		error = '';
 		const completed: MediaUploadResult[] = [];
+		const attempted = new Set<string>();
 		try {
-			for (const item of queue) {
-				if (item.status !== 'ready') continue;
+			// Files added while a run is going join it.
+			for (;;) {
+				const item = queue.find((entry) => entry.status === 'ready' && !attempted.has(entry.id));
+				if (!item) break;
+				attempted.add(item.id);
 				const result = await uploadOne(item);
 				if (result) completed.push(result);
 			}
@@ -476,12 +496,13 @@
 		<button
 			type="button"
 			class={[
-				'group flex min-h-52 w-full flex-col items-center justify-center rounded-2xl border border-dashed px-5 py-8 text-center transition-[border-color,background-color,transform] duration-200 focus-visible:ring-2 focus-visible:ring-ring',
+				'group flex w-full items-center justify-center rounded-2xl border border-dashed text-center transition-[border-color,background-color,transform] duration-200 focus-visible:ring-2 focus-visible:ring-ring',
+				queue.length > 0 ? 'min-h-16 gap-3 px-4 py-3' : 'min-h-52 flex-col px-5 py-8',
 				dragging
 					? 'scale-[1.005] border-primary bg-primary/7'
 					: 'border-border/80 bg-background shadow-sm hover:border-primary/45 hover:bg-primary/[0.025]'
 			]}
-			disabled={busy || queue.length >= maxFiles}
+			disabled={queue.length >= maxFiles}
 			onclick={() => fileInput?.click()}
 			ondragenter={(event) => {
 				event.preventDefault();
@@ -491,18 +512,23 @@
 			ondragleave={() => (dragging = false)}
 			ondrop={handleDrop}
 		>
-			<span
-				class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary/8 ring-1 ring-primary/15 transition-transform duration-200 group-hover:-translate-y-0.5"
-			>
-				<ThemeIcon role="upload" class="size-6 text-primary" />
-			</span>
-			<span class="text-base font-semibold">{m.media_upload_drop_title()}</span>
-			<span class="mt-1.5 max-w-md text-sm leading-6 text-muted-foreground">
-				{m.media_upload_drop_body()}
-			</span>
-			<span class="mt-4 rounded-full bg-muted/60 px-3 py-1 text-xs text-muted-foreground">
-				{uploadLimits}
-			</span>
+			{#if queue.length > 0}
+				<ThemeIcon role="add" class="size-4 text-primary" />
+				<span class="text-sm font-medium">{m.media_upload_add_more()}</span>
+			{:else}
+				<span
+					class="mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary/8 ring-1 ring-primary/15 transition-transform duration-200 group-hover:-translate-y-0.5"
+				>
+					<ThemeIcon role="upload" class="size-6 text-primary" />
+				</span>
+				<span class="text-base font-semibold">{m.media_upload_drop_title()}</span>
+				<span class="mt-1.5 max-w-md text-sm leading-6 text-muted-foreground">
+					{m.media_upload_drop_body()}
+				</span>
+				<span class="mt-4 rounded-full bg-muted/60 px-3 py-1 text-xs text-muted-foreground">
+					{uploadLimits}
+				</span>
+			{/if}
 		</button>
 		<Input
 			bind:ref={fileInput}
@@ -572,8 +598,8 @@
 									<p class="truncate text-sm font-medium" title={item.file.name}>
 										{item.file.name}
 									</p>
-									<span class="shrink-0 font-mono text-xs text-muted-foreground">
-										{formatBytes(item.file.size)}
+									<span class="shrink-0 text-xs text-muted-foreground tabular-nums">
+										<bdi>{formatBytes(item.file.size)}</bdi>
 									</span>
 								</div>
 								{#if item.error}
@@ -647,9 +673,9 @@
 			</div>
 		{/if}
 
-		{#if queue.length > 0}
-			<div class="flex flex-wrap items-center justify-end gap-3">
-				<Button onclick={uploadReady} disabled={busy || readyCount === 0 || !workspaceId}>
+		{#if readyCount > 0 && !busy}
+			<div class="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 bg-background py-2">
+				<Button onclick={uploadReady} disabled={readyCount === 0 || !workspaceId}>
 					{#if busy}<ProtectedIcon
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"

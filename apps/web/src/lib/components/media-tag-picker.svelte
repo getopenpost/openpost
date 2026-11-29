@@ -1,128 +1,164 @@
+<!--
+	Tag combobox for one or several media items: type to filter, Enter to toggle,
+	and "Create tag" when the name is new. Used wherever tags are assigned so
+	organizing never needs a separate tag manager.
+-->
 <script lang="ts">
 	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import * as Command from '$lib/components/ui/command';
 	import * as Popover from '$lib/components/ui/popover';
 	import type { MediaTag } from '$lib/media-tags';
 	import { m } from '$lib/paraglide/messages';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { cn } from '$lib/utils';
 
 	let {
 		tags,
 		selectedIds = [],
+		mixedIds = [],
 		canEdit = false,
 		label = m.media_add_tag(),
+		variant = 'outline',
+		class: className = '',
 		onToggle,
 		onCreate
 	}: {
 		tags: MediaTag[];
+		/** Tags every target item has. */
 		selectedIds?: string[];
+		/** Tags only some of several target items have. */
+		mixedIds?: string[];
 		canEdit?: boolean;
 		label?: string;
-		onToggle: (tagId: string, selected: boolean) => void | Promise<void>;
-		onCreate?: (name: string) => void | Promise<void>;
+		variant?: 'outline' | 'ghost';
+		class?: string;
+		onToggle: (tagId: string, selected: boolean) => void | Promise<boolean | void>;
+		onCreate?: (name: string) => void | Promise<boolean | void>;
 	} = $props();
 
-	let newTagName = $state('');
-	let busyTagId = $state('');
-	let creating = $state(false);
-	let error = $state('');
+	let open = $state(false);
+	let search = $state('');
+	let busy = $state('');
 
-	async function toggle(tagId: string, selected: boolean): Promise<void> {
-		busyTagId = tagId;
-		error = '';
+	const query = $derived(search.trim());
+	const exactMatch = $derived(
+		tags.some((tag) => tag.name.localeCompare(query, undefined, { sensitivity: 'accent' }) === 0)
+	);
+	const canCreate = $derived(Boolean(canEdit && onCreate && query && !exactMatch));
+
+	function setOpen(next: boolean): void {
+		open = next;
+		if (!next) search = '';
+	}
+
+	async function toggle(tag: MediaTag): Promise<void> {
+		if (busy) return;
+		busy = tag.id;
 		try {
-			await onToggle(tagId, selected);
-		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.media_tag_update_failed();
+			await onToggle(tag.id, !selectedIds.includes(tag.id));
 		} finally {
-			busyTagId = '';
+			busy = '';
 		}
 	}
 
 	async function create(): Promise<void> {
-		const name = newTagName.trim();
-		if (!name || !onCreate) return;
-		creating = true;
-		error = '';
+		if (!canCreate || busy || !onCreate) return;
+		busy = 'create';
+		const name = query;
 		try {
 			await onCreate(name);
-			newTagName = '';
-		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.media_tag_create_failed();
+			search = '';
 		} finally {
-			creating = false;
+			busy = '';
 		}
 	}
 </script>
 
-<Popover.Root>
-	<Popover.Trigger>
+<Popover.Root {open} onOpenChange={setOpen}>
+	<Popover.Trigger disabled={!canEdit}>
 		{#snippet child({ props })}
-			<Button {...props} variant="outline" size="sm" class="h-8 rounded-full px-2.5">
+			<Button {...props} {variant} size="sm" class={cn('rounded-full px-2.5', className)}>
 				<ThemeIcon role="tag" class="size-3.5" />
 				{label}
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
-	<Popover.Content align="start" class="w-64 p-2">
-		<div class="max-h-64 space-y-1 overflow-y-auto">
-			{#each tags as tag (tag.id)}
-				<button
-					type="button"
-					class="flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-					disabled={!canEdit || Boolean(busyTagId)}
-					onclick={() => void toggle(tag.id, !selectedIds.includes(tag.id))}
-				>
-					{#if busyTagId === tag.id}
-						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
-					{:else}
-						<span
-							class="flex size-4 shrink-0 items-center justify-center rounded-sm border {selectedIds.includes(
-								tag.id
-							)
-								? 'border-primary bg-primary text-primary-foreground'
-								: 'border-input'}"
-							aria-hidden="true"
+	<Popover.Content align="start" class="w-72 p-0">
+		<Command.Root shouldFilter>
+			<Command.Input
+				bind:value={search}
+				placeholder={m.media_tag_search_or_create()}
+				aria-label={m.media_tag_search_or_create()}
+			/>
+			<Command.List class="max-h-64">
+				<Command.Empty>
+					{tags.length === 0 && !canCreate ? m.media_no_tags() : m.media_tag_no_match()}
+				</Command.Empty>
+				{#if tags.length > 0}
+					<Command.Group>
+						{#each tags as tag (tag.id)}
+							{@const selected = selectedIds.includes(tag.id)}
+							{@const mixed = !selected && mixedIds.includes(tag.id)}
+							<Command.Item
+								value={`tag:${tag.id}`}
+								keywords={[tag.name]}
+								disabled={Boolean(busy)}
+								aria-checked={mixed ? 'mixed' : selected}
+								onSelect={() => void toggle(tag)}
+							>
+								<span
+									class={cn(
+										'flex size-4 shrink-0 items-center justify-center rounded-sm border',
+										selected || mixed
+											? 'border-primary bg-primary text-primary-foreground'
+											: 'border-input'
+									)}
+									aria-hidden="true"
+									data-menu-leading
+								>
+									{#if busy === tag.id}
+										<ProtectedIcon
+											icon="loading"
+											class="size-3 animate-spin motion-reduce:animate-none"
+										/>
+									{:else if selected}
+										<ThemeIcon role="check" class="size-3" />
+									{:else if mixed}
+										<span class="h-0.5 w-2 rounded-full bg-current"></span>
+									{/if}
+								</span>
+								<span class="min-w-0 flex-1 truncate">{tag.name}</span>
+								<span class="text-xs text-muted-foreground tabular-nums">{tag.item_count}</span>
+							</Command.Item>
+						{/each}
+					</Command.Group>
+				{/if}
+				{#if canCreate}
+					<Command.Group forceMount>
+						<Command.Item
+							value={`create:${query}`}
+							forceMount
+							disabled={Boolean(busy)}
+							onSelect={() => void create()}
 						>
-							{#if selectedIds.includes(tag.id)}<ThemeIcon role="check" class="size-3" />{/if}
-						</span>
-					{/if}
-					<ThemeIcon role="tag" class="size-3.5 text-muted-foreground" />
-					<span class="min-w-0 flex-1 truncate">{tag.name}</span>
-				</button>
-			{/each}
-			{#if tags.length === 0}
-				<p class="px-2 py-4 text-center text-sm text-muted-foreground">{m.media_no_tags()}</p>
-			{/if}
-		</div>
-		{#if canEdit && onCreate}
-			<form
-				class="mt-2 flex gap-1.5 border-t pt-2"
-				onsubmit={(event) => {
-					event.preventDefault();
-					void create();
-				}}
-			>
-				<Input
-					bind:value={newTagName}
-					maxlength={64}
-					class="h-9"
-					placeholder={m.media_new_tag()}
-					aria-label={m.media_new_tag()}
-				/>
-				<Button
-					type="submit"
-					size="icon-sm"
-					disabled={creating || !newTagName.trim()}
-					aria-label={m.media_create_tag()}
-				>
-					{#if creating}<ProtectedIcon
-							icon="loading"
-							class="animate-spin motion-reduce:animate-none"
-						/>{:else}<ThemeIcon role="add" />{/if}
-				</Button>
-			</form>
+							{#if busy === 'create'}
+								<ProtectedIcon
+									icon="loading"
+									class="size-4 animate-spin motion-reduce:animate-none"
+								/>
+							{:else}
+								<ThemeIcon role="add" class="size-4" />
+							{/if}
+							<span class="min-w-0 flex-1 truncate"
+								>{m.media_tag_create_named({ name: query })}</span
+							>
+						</Command.Item>
+					</Command.Group>
+				{/if}
+			</Command.List>
+		</Command.Root>
+		{#if canEdit && onCreate && tags.length === 0 && !query}
+			<p class="border-t px-3 py-2 text-xs text-muted-foreground">{m.media_tag_type_to_create()}</p>
 		{/if}
-		{#if error}<p class="mt-2 text-xs text-destructive" role="alert">{error}</p>{/if}
 	</Popover.Content>
 </Popover.Root>

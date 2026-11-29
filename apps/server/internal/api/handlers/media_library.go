@@ -76,6 +76,7 @@ func (h *MediaHandler) listMedia(ctx context.Context, input *ListMediaInput) (*L
 func (h *MediaHandler) buildListMediaQuery(input *ListMediaInput) (*bun.SelectQuery, error) {
 	query := h.db.NewSelect().Model(&models.MediaAttachment{}).
 		Where("workspace_id = ?", input.WorkspaceID)
+	query = excludeRetiredMediaReservations(query)
 	query = applyListMediaLifecycleFilter(query, input)
 	query = applyListMediaTextFilter(query, input)
 	var err error
@@ -85,6 +86,13 @@ func (h *MediaHandler) buildListMediaQuery(input *ListMediaInput) (*bun.SelectQu
 	}
 	query = applyListMediaFeatureFilter(query, input)
 	return query, nil
+}
+
+// excludeRetiredMediaReservations hides upload reservations retired after a
+// dedupe or a rejected file. They stay in the table as tombstones until the
+// lifecycle sweep, but they never held usable media.
+func excludeRetiredMediaReservations(query *bun.SelectQuery) *bun.SelectQuery {
+	return query.Where("NOT (file_hash LIKE ? AND processing_status = ?)", "pending:%", mediaFailedStatus)
 }
 
 func applyListMediaLifecycleFilter(query *bun.SelectQuery, input *ListMediaInput) *bun.SelectQuery {

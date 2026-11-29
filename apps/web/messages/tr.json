@@ -819,7 +819,7 @@
 	"image_editor_remove_missing_media": "Eksik içeriği kaldır",
 	"image_editor_magic_target_locked": "Hedef katman ya da üst gruplarından biri kilitli. Pikselleri değiştirmeden önce kilidi aç.",
 	"image_editor_layer_cycled": "{name} seçildi. Üst üste binen katmanlar arasında geçmek için Alt ile tekrar tıkla.",
-	"image_editor_remove_background_requires_image": "Arka planı kaldırmak için kilidi açık bir görsel katmanı seç.",
+	"image_editor_command_requires_image_layer": "Önce kilitli olmayan bir görsel katmanı seçin.",
 	"image_editor_project_busy_explanation": "Devam eden proje içe ya da dışa aktarmasının bitmesini bekle.",
 	"image_editor_no_guides_to_clear": "Bu sayfada temizlenecek kılavuz yok.",
 	"image_editor_project_exported": "Düzenlenebilir projenin indirilmesi başlatıldı.",

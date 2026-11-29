@@ -819,7 +819,7 @@
 	"image_editor_remove_missing_media": "移除缺失的内容",
 	"image_editor_magic_target_locked": "目标图层或其父分组已锁定，修改像素前请先解锁。",
 	"image_editor_layer_cycled": "已选择 {name}，再次按住 Alt 点击可在重叠图层间切换。",
-	"image_editor_remove_background_requires_image": "请选择未锁定的图像图层以移除背景。",
+	"image_editor_command_requires_image_layer": "请先选择一个未锁定的图像图层。",
 	"image_editor_project_busy_explanation": "请等待当前的项目导入或导出完成。",
 	"image_editor_no_guides_to_clear": "此页面没有可清除的参考线。",
 	"image_editor_project_exported": "已开始下载可编辑项目。",

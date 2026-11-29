@@ -819,7 +819,7 @@
 	"image_editor_remove_missing_media": "Remover conteúdo em falta",
 	"image_editor_magic_target_locked": "A camada de destino ou um dos grupos principais está bloqueado. Desbloqueie-o antes de alterar píxeis.",
 	"image_editor_layer_cycled": "{name} selecionada. Clique novamente com Alt para percorrer camadas sobrepostas.",
-	"image_editor_remove_background_requires_image": "Selecione uma camada de imagem desbloqueada para remover o fundo.",
+	"image_editor_command_requires_image_layer": "Selecione primeiro uma camada de imagem desbloqueada.",
 	"image_editor_project_busy_explanation": "Aguarde até a importação ou exportação atual do projeto terminar.",
 	"image_editor_no_guides_to_clear": "Esta página não tem guias para limpar.",
 	"image_editor_project_exported": "A transferência do projeto editável foi iniciada.",

@@ -8,6 +8,8 @@ const MAX_INTERRUPTION_WORDS = 8;
 const MAX_RESTART_SECONDS = 12;
 const MIN_RESTART_PAUSE_SECONDS = 0.3;
 const MAX_WORD_GAP_SECONDS = 4;
+/** Whisper word timings can overlap by a few hundredths; that is still one run of speech. */
+const WORD_OVERLAP_TOLERANCE_SECONDS = 0.1;
 const RESTART_PADDING_SECONDS = 0.08;
 const CONTEXT_WORDS = 16;
 const SENTENCE_END = /[.!?。！？]["'”’)]*$/u;
@@ -58,7 +60,8 @@ function sourceRuns(words: readonly TranscriptSourceWord[]): TranscriptSourceWor
 			}
 			if (
 				previous &&
-				(word.start < previous.end || word.start - previous.end > MAX_WORD_GAP_SECONDS)
+				(word.start < previous.end - WORD_OVERLAP_TOLERANCE_SECONDS ||
+					word.start - previous.end > MAX_WORD_GAP_SECONDS)
 			) {
 				runs.push(run);
 				run = [];

@@ -20,7 +20,6 @@
     "---Inbox and results---",
     "inbox",
     "messages",
-    "notifications",
     "find-people",
     "analytics",
     "---Studio---",
@@ -28,6 +27,7 @@
     "---Workspace---",
     "workspaces",
     "settings",
+    "notifications",
     "mobile-app",
     "---Help---",
     "troubleshooting"

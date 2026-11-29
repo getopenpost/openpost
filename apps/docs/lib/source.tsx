@@ -92,6 +92,7 @@ export function documentationIcon(name: string | undefined) {
         alt=""
         width={16}
         height={16}
+        loading="lazy"
         className={
           monochromeClients.has(name)
             ? "docs-client-icon docs-client-monochrome"
@@ -106,12 +107,20 @@ export function documentationIcon(name: string | undefined) {
         alt=""
         width={16}
         height={16}
+        loading="lazy"
         className="docs-provider-icon"
       />
     );
   if (name && serviceIcons[name])
     return (
-      <img src={serviceIcons[name]} alt="" width={16} height={16} className="docs-service-icon" />
+      <img
+        src={serviceIcons[name]}
+        alt=""
+        width={16}
+        height={16}
+        loading="lazy"
+        className="docs-service-icon"
+      />
     );
   if (name && name in icons) return createElement(icons[name as keyof typeof icons]);
 }

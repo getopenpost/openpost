@@ -841,6 +841,76 @@ import { SetupScreenshot } from "@/components/setup-screenshot";
   assert.doesNotMatch(markdown, /SetupScreenshot|import \{|callback-dark/u);
 });
 
+test("documentation components keep their meaning in Markdown downloads", async () => {
+  const directory = await fixtureDirectory();
+  const sourcePath = path.join(directory, "task.mdx");
+  await writeFile(
+    sourcePath,
+    `# Schedule a post
+
+<BeforeYouStart>
+- A connected account
+</BeforeYouStart>
+
+<Steps>
+<Step title="Write the post">
+Press <Kbd>⌘ Enter</Kbd> to save.
+</Step>
+<Step title="Pick a time">
+
+\`\`\`sh
+openpost schedule
+\`\`\`
+
+</Step>
+</Steps>
+
+<Callout type="warning">
+  Deleting a post cannot be undone. Check [Find and
+  manage posts](/guides/posts) first.
+</Callout>
+
+<Screenshot src="/docs/assets/screenshots/calendar-light.webp" darkSrc="/docs/assets/screenshots/calendar-dark.webp" alt="Calendar with a scheduled post" caption="Scheduled posts show in Calendar." />
+
+<WhatsNext>
+  <Card href="/guides/posts" title="Find and manage posts" description="Check delivery." />
+</WhatsNext>
+`,
+  );
+  await generateAgentSurface({
+    surface: "documentation",
+    outputDirectory: directory,
+    pages: [
+      {
+        sourcePath,
+        outputPath: "task.md",
+        canonical: "https://openpo.st/docs/guides/scheduling",
+        title: "Schedule a post",
+        description: "Pick a time.",
+      },
+    ],
+    discovery: { title: "Documentation", description: "Guides.", links: [] },
+  });
+  const markdown = await readFile(path.join(directory, "task.md"), "utf8");
+  assert.match(markdown, /\*\*Before you start:\*\*\s+- A connected account/u);
+  assert.match(markdown, /\*\*Step 1: Write the post\*\*\s+Press `⌘ Enter` to save\./u);
+  assert.match(markdown, /\*\*Step 2: Pick a time\*\*\s+```sh\nopenpost schedule\n```/u);
+  assert.match(markdown, /\*\*Warning:\*\*\s+Deleting a post cannot be undone\./u);
+  assert.match(
+    markdown,
+    /\[Find and manage posts\]\(https:\/\/openpo\.st\/docs\/guides\/posts\) first\./u,
+  );
+  assert.match(
+    markdown,
+    /!\[Calendar with a scheduled post\]\(https:\/\/openpo\.st\/docs\/assets\/screenshots\/calendar-light\.webp\)\s+Scheduled posts show in Calendar\./u,
+  );
+  assert.match(
+    markdown,
+    /## What's next\s+- \[Find and manage posts\]\(https:\/\/openpo\.st\/docs\/guides\/posts\): Check delivery\./u,
+  );
+  assert.doesNotMatch(markdown, /<\/?[A-Z]/u);
+});
+
 test("documentation full corpus groups selected pages with provenance and no repeated wrappers", async () => {
   const directory = await fixtureDirectory();
   const includedSource = path.join(directory, "accounts.md.source");
@@ -1668,8 +1738,8 @@ test(
       ["user-guide", "User guide"],
       ["video-editor", "Video Editor"],
       ["image-editor", "Image Editor"],
-      ["workflows", "Workflows"],
-      ["automate", "Automate"],
+      ["workflows", "Automations"],
+      ["automate", "Developers"],
       ["mcp", "AI assistants"],
       ["self-hosting", "Self-hosting"],
       ["api", "API"],

@@ -200,8 +200,8 @@ const documentationDiscoverySections = [
   ["user-guide", "User guide", "Create, schedule, publish, and review work in the OpenPost app."],
   ["video-editor", "Video Editor", "Create, edit, export, and publish video."],
   ["image-editor", "Image Editor", "Create, edit, export, and publish images and carousels."],
-  ["workflows", "Workflows", "Build, test, and manage built-in content workflows."],
-  ["automate", "Automate", "Use the SDK, HTTP API, CLI, or n8n with OpenPost."],
+  ["workflows", "Automations", "Build, test, and manage built-in content workflows."],
+  ["automate", "Developers", "Use the SDK, HTTP API, CLI, or n8n with OpenPost."],
   ["mcp", "AI assistants", "Connect an AI assistant to your OpenPost workspace."],
   ["self-hosting", "Self-hosting", "Run and maintain the complete OpenPost service."],
   ["api", "API", "Read the API guide and follow its authoritative OpenAPI JSON contract."],
@@ -490,7 +490,84 @@ function transformOutsideFencedBlocks(source, transform) {
   return output.join("\n");
 }
 
+function componentAttributes(tag) {
+  return Object.fromEntries(
+    [...tag.matchAll(/\b([A-Za-z]+)=(?:"([^"]*)"|'([^']*)')/gu)].map((match) => [
+      match[1],
+      match[2] ?? match[3],
+    ]),
+  );
+}
+
+const calloutLabels = {
+  note: "Note",
+  info: "Note",
+  tip: "Tip",
+  idea: "Tip",
+  warning: "Warning",
+  warn: "Warning",
+  error: "Warning",
+  todo: "This page is being written",
+};
+
+// Documentation MDX components (apps/docs/components/mdx) rendered as plain
+// Markdown. Tags are handled one at a time because fenced code may sit
+// between an opening and a closing tag.
+function renderDocsComponents(source, sourcePath, state) {
+  const cardLine = (tag) => {
+    const { href, title, description, meta } = componentAttributes(tag);
+    if (!href || !title) throw new Error(`${sourcePath}: cards require href and title`);
+    const details = [description, meta].filter(Boolean).join(" ");
+    return `- [${title}](${href})${details ? `: ${details}` : ""}`;
+  };
+  return (
+    source
+      // The formatter wraps text inside components, splitting link labels;
+      // links are rewritten line by line, so join them first.
+      .replace(/\[([^\]\n]*)\n\s*([^\]\n]*)\]\(/gu, "[$1 $2](")
+      .replace(/<(?:Card|TaskCard|FeatureTile)\b[^>]*\/>/gu, cardLine)
+      .replace(/<Screenshot\b[^>]*\/>/gu, (tag) => {
+        const { src, alt, caption } = componentAttributes(tag);
+        if (!src || !alt) throw new Error(`${sourcePath}: Screenshot requires src and alt`);
+        return `![${alt}](${src})${caption ? `\n\n${caption}` : ""}`;
+      })
+      .replace(/<(?:Demo|Video)\b[^>]*\/>/gu, (tag) => {
+        const { src, poster, alt, caption } = componentAttributes(tag);
+        if (!src || !poster || !alt) {
+          throw new Error(`${sourcePath}: Demo requires src, poster, and alt`);
+        }
+        return `![${alt}](${poster})\n\n[Watch the demo](${src})${caption ? `: ${caption}` : "."}`;
+      })
+      .replace(/<Kbd>([^<]*)<\/Kbd>/gu, "`$1`")
+      .replace(/<Callout\b[^>]*>/gu, (tag) => {
+        const { type = "note", title } = componentAttributes(tag);
+        return `**${title ?? calloutLabels[type] ?? "Note"}:** `;
+      })
+      .replace(/<Steps>/gu, () => {
+        state.step = 0;
+        return "";
+      })
+      .replace(/<Step\b[^>]*?(\/)?>/gu, (tag, selfClosing) => {
+        state.step += 1;
+        const { title } = componentAttributes(tag);
+        return `**Step ${state.step}${title ? `: ${title}` : ""}**${selfClosing ? "" : "\n"}`;
+      })
+      .replace(/<Tab\b[^>]*>/gu, (tag) => `**${componentAttributes(tag).title ?? "Option"}**\n`)
+      .replace(/<WhatsNext>/gu, "## What's next\n")
+      .replace(/<BeforeYouStart>/gu, "**Before you start:**\n")
+      .replace(/<SectionHero\b[^>]*>/gu, (tag) => {
+        const { href, action } = componentAttributes(tag);
+        return href && action ? `[${action}](${href})\n` : "";
+      })
+      .replace(
+        /<\/?(?:Callout|Steps|Step|Tabs|Tab|Cards|TaskCards|FeatureTiles|Journey|WhatsNext|LinkGrid|BeforeYouStart|SectionHero)\b[^>]*>/gu,
+        "",
+      )
+  );
+}
+
 function normalizeRawHtml(source, canonical, sourcePath) {
+  const componentState = { step: 0 };
   return transformOutsideFencedBlocks(source, (plainSource) => {
     let markerPrefix = "\u{e000}OPENPOST_INLINE_CODE_";
     while (plainSource.includes(markerPrefix)) markerPrefix = `\u{e000}${markerPrefix}`;
@@ -500,6 +577,7 @@ function normalizeRawHtml(source, canonical, sourcePath) {
       return `${markerPrefix}${inlineCode.length - 1}\u{e001}`;
     });
     normalized = normalized.replace(/<!--[\s\S]*?-->/gu, "");
+    normalized = renderDocsComponents(normalized, sourcePath, componentState);
     normalized = normalized.replace(
       /^import \{ SetupScreenshot \} from ["']@\/components\/setup-screenshot["'];?\s*$/gmu,
       "",

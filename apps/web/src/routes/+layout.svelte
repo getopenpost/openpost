@@ -34,16 +34,13 @@
 	import { setUnsavedChanges, UnsavedChangesContext } from '$lib/unsaved-changes.svelte';
 	import { initializeAppTelemetry } from '$lib/telemetry';
 	import { isEditorRoute, isOrganizationOwnershipSettingsRoute } from '$lib/app-navigation';
-	import PublicHome from './_components/PublicHome.svelte';
 	import TelemetryConsent from '$lib/components/telemetry-consent.svelte';
 	import { QueryClientProvider } from '@tanstack/svelte-query';
 	import { queryClient } from '$lib/query/client';
 	import { provideApplicationThemePreview } from '$lib/themes/application-preview.svelte';
 	import ThemeAppShell from '$lib/components/themes/theme-app-shell.svelte';
-	import UnsavedChangesDialog from '$lib/components/unsaved-changes-dialog.svelte';
 	import { createPublicationQueryInvalidationBridge } from '$lib/query/publication-invalidation';
 	import { ui } from '$lib/stores/ui.svelte';
-	import CommandPaletteHost from '$lib/components/command-palette/command-palette-host.svelte';
 
 	let { children } = $props();
 	provideUiMessages({
@@ -238,6 +235,57 @@
 				captureClientException(error, { error_boundary: 'workspace_shell' });
 			});
 	});
+	// Signed-in and editing surfaces load these on demand, so the login page never downloads them.
+	let UnsavedChangesDialog = $state<
+		typeof import('$lib/components/unsaved-changes-dialog.svelte').default | null
+	>(null);
+	let unsavedChangesDialogRequested = false;
+	$effect(() => {
+		// The dialog only asks about registered changes, so it loads with the first one.
+		if (!unsavedChanges.hasChanges || unsavedChangesDialogRequested) return;
+		unsavedChangesDialogRequested = true;
+		void import('$lib/components/unsaved-changes-dialog.svelte')
+			.then((module) => {
+				UnsavedChangesDialog = module.default;
+			})
+			.catch((error) => {
+				unsavedChangesDialogRequested = false;
+				// Keep editing rather than leave a navigation waiting on a dialog that never opens.
+				unsavedChanges.answer(false);
+				captureClientException(error, { error_boundary: 'unsaved_changes_dialog' });
+			});
+	});
+	let CommandPaletteHost = $state<
+		typeof import('$lib/components/command-palette/command-palette-host.svelte').default | null
+	>(null);
+	let commandPaletteRequested = false;
+	$effect(() => {
+		if (!commandPaletteAvailable || commandPaletteRequested) return;
+		commandPaletteRequested = true;
+		void import('$lib/components/command-palette/command-palette-host.svelte')
+			.then((module) => {
+				CommandPaletteHost = module.default;
+			})
+			.catch((error) => {
+				commandPaletteRequested = false;
+				captureClientException(error, { error_boundary: 'command_palette' });
+			});
+	});
+	let PublicHome = $state<typeof import('./_components/PublicHome.svelte').default | null>(null);
+	let publicHomeFailed = $state(false);
+	let publicHomeRequested = false;
+	$effect(() => {
+		if (!showPublicHome || publicHomeRequested) return;
+		publicHomeRequested = true;
+		void import('./_components/PublicHome.svelte')
+			.then((module) => {
+				PublicHome = module.default;
+			})
+			.catch((error) => {
+				publicHomeFailed = true;
+				captureClientException(error, { error_boundary: 'public_home' });
+			});
+	});
 	let isPublicImageEditorRoute = $derived(
 		currentPath === '/image-editor' || currentPath.startsWith('/image-editor/local_design_')
 	);
@@ -389,6 +437,17 @@
 
 		return null;
 	});
+	let commandPaletteAvailable = $derived(
+		authState.isAuthenticated &&
+			Boolean(workspaceCtx.currentWorkspace) &&
+			!isPreviewRoute &&
+			!isErrorRoute &&
+			!pendingRedirect &&
+			(!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor)
+	);
+	let showPublicHome = $derived(
+		currentPath === '/' && isManagedEdition && !authState.isLoading && !authState.isAuthenticated
+	);
 
 	onMount(() => {
 		if (isPreviewRoute) return;
@@ -696,8 +755,8 @@
 						<LanguageSwitcher compact />
 					</div>
 				{/if}
-				{#if currentPath === '/' && isManagedEdition}
-					<PublicHome />
+				{#if currentPath === '/' && isManagedEdition && !publicHomeFailed}
+					{#if PublicHome}<PublicHome />{:else}<AppLoading label={m.common_loading()} />{/if}
 				{:else if currentPath === '/'}
 					<!-- The self-hosted root is the auth card: logo, product name and both ways in. -->
 					<StandaloneShell
@@ -742,8 +801,8 @@
 			{/if}
 		{/key}
 		{#if authState.sessionExpired && SessionExpiredDialog}<SessionExpiredDialog />{/if}
-		<UnsavedChangesDialog changes={unsavedChanges} />
-		{#if authState.isAuthenticated && workspaceCtx.currentWorkspace && !isPreviewRoute && !isErrorRoute && !pendingRedirect && (!isStandaloneRoute || isEditorRoute(currentPath) || isWorkflowEditor)}
+		{#if UnsavedChangesDialog}<UnsavedChangesDialog changes={unsavedChanges} />{/if}
+		{#if commandPaletteAvailable && CommandPaletteHost}
 			<CommandPaletteHost
 				shellDialogs={!isStandaloneRoute && WorkspaceShell !== null}
 				isInstanceAdmin={Boolean(authState.user?.is_admin)}

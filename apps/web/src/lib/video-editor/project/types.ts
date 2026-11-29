@@ -398,6 +398,8 @@ export interface CompositionControlDefinition {
 	property: CompositionControlProperty;
 	kind: CompositionControlKind;
 	defaultValue: string;
+	/** One line of a multi-line text template (`textSpans[spanIndex]`); unset for plain text. */
+	spanIndex?: number;
 }
 export interface CompositionControlSchema {
 	version: typeof COMPOSITION_CONTROLS_VERSION;

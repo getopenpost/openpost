@@ -6751,8 +6751,8 @@
 	"video_editor_motion_parent_failed": "Bu katman o dönüşüm üst öğesini kullanamaz.",
 	"video_editor_motion_overrides_hint": "Değişiklikler yalnızca bu örneğe uygulanır. Turuncu nokta, iç içe sekanstan farklı olan bir değeri işaretler.",
 	"video_editor_template_fields": "Şablon alanları",
-	"video_editor_template_fields_hint": "Bu sekansın her örneğinin değiştirebileceği alanlar; örneğin bir ad veya marka rengi. Bir metin ya da şekil katmanının ⋯ menüsünden ekleyin.",
-	"video_editor_template_fields_empty": "Henüz şablon alanı yok. Bir metin veya şekil katmanı seçin, ardından ⋯ > Şablon alanı'nı seçin.",
+	"video_editor_template_fields_hint": "Bu sekansın her örneğinin değiştirebileceği alanlar; örneğin bir ad veya marka rengi. Bir katmanın metninin altında Şablon alanı’nı açın veya katmanın ⋯ menüsünü kullanın.",
+	"video_editor_template_fields_empty": "Henüz şablon alanı yok. Bir metin katmanı seçip Şablon alanı’nı açın veya katmanın ⋯ menüsünü kullanın.",
 	"video_editor_template_fields_overridden": "{count} değiştirildi",
 	"video_editor_template_field_menu": "Şablon alanı",
 	"video_editor_template_field_text": "Metin",
@@ -10076,5 +10076,13 @@
 	"editor_agent_open_generate": "Oluştur’u aç",
 	"video_editor_settings_models": "Modeller",
 	"video_editor_manage_models": "Modelleri yönet",
-	"video_editor_transcribe_finishing": "Transkript tamamlanıyor…"
+	"video_editor_transcribe_finishing": "Transkript tamamlanıyor…",
+	"video_editor_template_fields_hint_nested": "Şablon alanlarını yayımlamak için iç içe bir sekans açın.",
+	"video_editor_template_field_add": "Şablon alanı yap",
+	"video_editor_template_field_unpublish": "Şablon alanını kaldır",
+	"video_editor_template_field_unavailable": "Bu katmanda şablon alanı olabilecek bir özellik yok.",
+	"video_editor_template_field_line_color": "{line} rengi",
+	"video_editor_template_field_reason_gradient": "Şablon alanları için düz dolgu veya kontur gerekir.",
+	"video_editor_template_field_reason_layer": "Yalnızca metin ve şekil katmanlarında şablon alanları vardır.",
+	"video_editor_template_field_switch_hint": "Bu sekansın yerleştirilen her kopyası bu metni değiştirebilir."
 }

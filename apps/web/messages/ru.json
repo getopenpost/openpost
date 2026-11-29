@@ -6848,8 +6848,8 @@
 	"video_editor_motion_parent_failed": "Слой не может использовать этого родителя преобразования.",
 	"video_editor_motion_overrides_hint": "Изменения применяются только к этому экземпляру. Оранжевая точка отмечает значение, отличающееся от вложенной секвенции.",
 	"video_editor_template_fields": "Поля шаблона",
-	"video_editor_template_fields_hint": "Поля, которые может менять каждый экземпляр этой секвенции, например имя или фирменный цвет. Добавьте поле из меню ⋯ текстового слоя или слоя фигуры.",
-	"video_editor_template_fields_empty": "Полей шаблона пока нет. Выберите текстовый слой или слой фигуры, затем ⋯ > Поле шаблона.",
+	"video_editor_template_fields_hint": "Поля, которые может менять каждый экземпляр этой последовательности, например имя или фирменный цвет. Включите «Поле шаблона» под текстом слоя или откройте меню ⋯ слоя.",
+	"video_editor_template_fields_empty": "Полей шаблона пока нет. Выберите текстовый слой и включите «Поле шаблона» или откройте меню ⋯ слоя.",
 	"video_editor_template_fields_overridden": "Изменено: {count}",
 	"video_editor_template_field_menu": "Поле шаблона",
 	"video_editor_template_field_text": "Текст",
@@ -10076,5 +10076,13 @@
 	"editor_agent_open_generate": "Открыть «Создать»",
 	"video_editor_settings_models": "Модели",
 	"video_editor_manage_models": "Управлять моделями",
-	"video_editor_transcribe_finishing": "Завершаем расшифровку…"
+	"video_editor_transcribe_finishing": "Завершаем расшифровку…",
+	"video_editor_template_fields_hint_nested": "Откройте вложенную последовательность, чтобы публиковать поля шаблона.",
+	"video_editor_template_field_add": "Сделать полем шаблона",
+	"video_editor_template_field_unpublish": "Удалить поле шаблона",
+	"video_editor_template_field_unavailable": "У этого слоя нет свойства, которое можно сделать полем шаблона.",
+	"video_editor_template_field_line_color": "Цвет: {line}",
+	"video_editor_template_field_reason_gradient": "Для полей шаблона нужна сплошная заливка или обводка.",
+	"video_editor_template_field_reason_layer": "Поля шаблона есть только у текстовых слоёв и фигур.",
+	"video_editor_template_field_switch_hint": "Каждая размещённая копия этой последовательности может изменить этот текст."
 }

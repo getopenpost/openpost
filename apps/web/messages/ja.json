@@ -6751,8 +6751,8 @@
 	"video_editor_motion_parent_failed": "このレイヤーにはそのトランスフォーム親を使えません。",
 	"video_editor_motion_overrides_hint": "変更はこのインスタンスにのみ適用されます。オレンジの点は、ネストされたシーケンスと異なる値を示します。",
 	"video_editor_template_fields": "テンプレートフィールド",
-	"video_editor_template_fields_hint": "このシーケンスの各インスタンスで変更できるフィールドです（名前やブランドカラーなど）。テキストまたはシェイプレイヤーの ⋯ メニューから追加します。",
-	"video_editor_template_fields_empty": "テンプレートフィールドはまだありません。テキストまたはシェイプレイヤーを選択し、⋯ > テンプレートフィールドを選びます。",
+	"video_editor_template_fields_hint": "名前やブランドカラーなど、このシーケンスの各インスタンスで変更できるフィールドです。レイヤーのテキストの下でテンプレートフィールドをオンにするか、レイヤーの ⋯ メニューを使ってください。",
+	"video_editor_template_fields_empty": "テンプレートフィールドはまだありません。テキストレイヤーを選んでテンプレートフィールドをオンにするか、レイヤーの ⋯ メニューを使ってください。",
 	"video_editor_template_fields_overridden": "{count} 件変更",
 	"video_editor_template_field_menu": "テンプレートフィールド",
 	"video_editor_template_field_text": "テキスト",
@@ -10076,5 +10076,13 @@
 	"editor_agent_open_generate": "生成を開く",
 	"video_editor_settings_models": "モデル",
 	"video_editor_manage_models": "モデルを管理",
-	"video_editor_transcribe_finishing": "文字起こしを仕上げています…"
+	"video_editor_transcribe_finishing": "文字起こしを仕上げています…",
+	"video_editor_template_fields_hint_nested": "テンプレートフィールドを公開するには、ネストしたシーケンスを開いてください。",
+	"video_editor_template_field_add": "テンプレートフィールドにする",
+	"video_editor_template_field_unpublish": "テンプレートフィールドを削除",
+	"video_editor_template_field_unavailable": "このレイヤーにはテンプレートフィールドにできるプロパティがありません。",
+	"video_editor_template_field_line_color": "{line}の色",
+	"video_editor_template_field_reason_gradient": "テンプレートフィールドには単色の塗りか線が必要です。",
+	"video_editor_template_field_reason_layer": "テンプレートフィールドがあるのはテキストと図形のレイヤーだけです。",
+	"video_editor_template_field_switch_hint": "配置したこのシーケンスのコピーごとに、このテキストを変更できます。"
 }

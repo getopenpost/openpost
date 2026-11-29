@@ -6869,8 +6869,8 @@
 	"video_editor_motion_parent_failed": "Questo livello non può usare quel livello padre per la trasformazione.",
 	"video_editor_motion_overrides_hint": "Le modifiche valgono solo per questa istanza. Il punto arancione indica un valore diverso da quello della sequenza annidata.",
 	"video_editor_template_fields": "Campi del modello",
-	"video_editor_template_fields_hint": "Campi che ogni istanza di questa sequenza può cambiare, come un nome o un colore del brand. Aggiungine uno dal menu ⋯ di un livello di testo o forma.",
-	"video_editor_template_fields_empty": "Nessun campo del modello. Seleziona un livello di testo o forma, poi scegli ⋯ > Campo del modello.",
+	"video_editor_template_fields_hint": "Campi che ogni istanza di questa sequenza può cambiare, come un nome o un colore del brand. Attiva Campo del modello sotto il testo di un livello o usa il suo menu ⋯.",
+	"video_editor_template_fields_empty": "Ancora nessun campo del modello. Seleziona un livello di testo e attiva Campo del modello, oppure usa il menu ⋯ di un livello.",
 	"video_editor_template_fields_overridden": "{count} modificati",
 	"video_editor_template_field_menu": "Campo del modello",
 	"video_editor_template_field_text": "Testo",
@@ -10076,5 +10076,13 @@
 	"editor_agent_open_generate": "Apri Genera",
 	"video_editor_settings_models": "Modelli",
 	"video_editor_manage_models": "Gestisci modelli",
-	"video_editor_transcribe_finishing": "Completamento della trascrizione…"
+	"video_editor_transcribe_finishing": "Completamento della trascrizione…",
+	"video_editor_template_fields_hint_nested": "Apri una sequenza nidificata per pubblicare campi del modello.",
+	"video_editor_template_field_add": "Rendi campo del modello",
+	"video_editor_template_field_unpublish": "Rimuovi campo del modello",
+	"video_editor_template_field_unavailable": "Questo livello non ha proprietà che possano diventare campi del modello.",
+	"video_editor_template_field_line_color": "Colore di {line}",
+	"video_editor_template_field_reason_gradient": "I campi del modello richiedono un riempimento pieno o un tratto.",
+	"video_editor_template_field_reason_layer": "Solo i livelli di testo e forma hanno campi del modello.",
+	"video_editor_template_field_switch_hint": "Ogni copia inserita di questa sequenza può cambiare questo testo."
 }

@@ -6746,8 +6746,8 @@
 	"video_editor_motion_parent_failed": "Diese Ebene kann dieses Transformations-Elternteil nicht verwenden.",
 	"video_editor_motion_overrides_hint": "Änderungen gelten nur für diese Instanz. Der orange Punkt markiert einen Wert, der von der verschachtelten Sequenz abweicht.",
 	"video_editor_template_fields": "Vorlagenfelder",
-	"video_editor_template_fields_hint": "Felder, die jede Instanz dieser Sequenz ändern kann, etwa einen Namen oder eine Markenfarbe. Füge eines über das ⋯-Menü einer Text- oder Formebene hinzu.",
-	"video_editor_template_fields_empty": "Noch keine Vorlagenfelder. Wähle eine Text- oder Formebene und dann ⋯ > Vorlagenfeld.",
+	"video_editor_template_fields_hint": "Felder, die jede Instanz dieser Sequenz ändern kann, etwa ein Name oder eine Markenfarbe. Aktiviere Vorlagenfeld unter dem Text einer Ebene oder nutze ihr ⋯-Menü.",
+	"video_editor_template_fields_empty": "Noch keine Vorlagenfelder. Wähle eine Textebene und aktiviere Vorlagenfeld, oder nutze das ⋯-Menü einer Ebene.",
 	"video_editor_template_fields_overridden": "{count} geändert",
 	"video_editor_template_field_menu": "Vorlagenfeld",
 	"video_editor_template_field_text": "Text",
@@ -10076,5 +10076,13 @@
 	"editor_agent_open_generate": "Erstellen öffnen",
 	"video_editor_settings_models": "Modelle",
 	"video_editor_manage_models": "Modelle verwalten",
-	"video_editor_transcribe_finishing": "Transkript wird fertiggestellt…"
+	"video_editor_transcribe_finishing": "Transkript wird fertiggestellt…",
+	"video_editor_template_fields_hint_nested": "Öffne eine verschachtelte Sequenz, um Vorlagenfelder zu veröffentlichen.",
+	"video_editor_template_field_add": "Als Vorlagenfeld festlegen",
+	"video_editor_template_field_unpublish": "Vorlagenfeld entfernen",
+	"video_editor_template_field_unavailable": "Diese Ebene hat keine Eigenschaft, die ein Vorlagenfeld sein kann.",
+	"video_editor_template_field_line_color": "Farbe: {line}",
+	"video_editor_template_field_reason_gradient": "Vorlagenfelder brauchen eine einfarbige Füllung oder eine Kontur.",
+	"video_editor_template_field_reason_layer": "Nur Text- und Formebenen haben Vorlagenfelder.",
+	"video_editor_template_field_switch_hint": "Jede platzierte Kopie dieser Sequenz kann diesen Text ändern."
 }

@@ -6751,8 +6751,8 @@
 	"video_editor_motion_parent_failed": "이 레이어는 그 트랜스폼 부모를 사용할 수 없습니다.",
 	"video_editor_motion_overrides_hint": "변경 사항은 이 인스턴스에만 적용됩니다. 주황색 점은 중첩 시퀀스와 다른 값을 표시합니다.",
 	"video_editor_template_fields": "템플릿 필드",
-	"video_editor_template_fields_hint": "이 시퀀스의 각 인스턴스에서 바꿀 수 있는 필드입니다(예: 이름, 브랜드 색상). 텍스트 또는 도형 레이어의 ⋯ 메뉴에서 추가하세요.",
-	"video_editor_template_fields_empty": "아직 템플릿 필드가 없습니다. 텍스트 또는 도형 레이어를 선택한 다음 ⋯ > 템플릿 필드를 선택하세요.",
+	"video_editor_template_fields_hint": "이름이나 브랜드 색상처럼 이 시퀀스의 각 인스턴스에서 바꿀 수 있는 필드입니다. 레이어 텍스트 아래에서 템플릿 필드를 켜거나 레이어의 ⋯ 메뉴를 사용하세요.",
+	"video_editor_template_fields_empty": "아직 템플릿 필드가 없습니다. 텍스트 레이어를 선택하고 템플릿 필드를 켜거나 레이어의 ⋯ 메뉴를 사용하세요.",
 	"video_editor_template_fields_overridden": "{count}개 변경됨",
 	"video_editor_template_field_menu": "템플릿 필드",
 	"video_editor_template_field_text": "텍스트",
@@ -10076,5 +10076,13 @@
 	"editor_agent_open_generate": "생성 열기",
 	"video_editor_settings_models": "모델",
 	"video_editor_manage_models": "모델 관리",
-	"video_editor_transcribe_finishing": "전사를 마무리하는 중…"
+	"video_editor_transcribe_finishing": "전사를 마무리하는 중…",
+	"video_editor_template_fields_hint_nested": "템플릿 필드를 게시하려면 중첩 시퀀스를 여세요.",
+	"video_editor_template_field_add": "템플릿 필드로 만들기",
+	"video_editor_template_field_unpublish": "템플릿 필드 제거",
+	"video_editor_template_field_unavailable": "이 레이어에는 템플릿 필드로 만들 수 있는 속성이 없습니다.",
+	"video_editor_template_field_line_color": "{line} 색상",
+	"video_editor_template_field_reason_gradient": "템플릿 필드에는 단색 채우기나 선이 필요합니다.",
+	"video_editor_template_field_reason_layer": "텍스트와 도형 레이어에만 템플릿 필드가 있습니다.",
+	"video_editor_template_field_switch_hint": "배치한 이 시퀀스의 모든 사본에서 이 텍스트를 바꿀 수 있습니다."
 }

@@ -1,7 +1,7 @@
 <!--
 	The open nested sequence's template fields: the layer properties each of
-	its instances can override. Fields are added from a layer's ⋯ menu; here
-	they are renamed, selected or removed.
+	its instances can override. Fields are added from a layer's ⋯ menu or the
+	Text section's Template field switch; here they are renamed, selected or removed.
 -->
 <script lang="ts">
 	import { HintButton, Section } from '$lib/components/editor-density';
@@ -59,13 +59,21 @@
 						/>
 						<button
 							type="button"
-							class="mt-0.5 block max-w-full truncate text-start text-[11px] text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+							class="mt-0.5 block max-w-full truncate text-start text-xs text-[var(--video-editor-muted)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
 							disabled={!layer}
 							onclick={() => editorSelection.selectItem(field.targetItemId)}
 						>
 							{m.video_editor_template_field_source({
 								layer: layer?.label ?? field.targetItemId,
-								property: templateFieldPropertyLabel(field.property)
+								property: templateFieldPropertyLabel(
+									field.property,
+									field.spanIndex === undefined
+										? undefined
+										: {
+												index: field.spanIndex,
+												count: layer?.textSpans?.length ?? field.spanIndex + 1
+											}
+								)
 							})}
 						</button>
 					</div>

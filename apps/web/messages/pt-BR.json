@@ -6871,8 +6871,8 @@
 	"video_editor_motion_parent_failed": "Esta camada não pode usar esse pai de transformação.",
 	"video_editor_motion_overrides_hint": "As alterações valem só para esta instância. O ponto laranja marca um valor diferente do da sequência aninhada.",
 	"video_editor_template_fields": "Campos de modelo",
-	"video_editor_template_fields_hint": "Campos que cada instância desta sequência pode alterar, como um nome ou uma cor da marca. Adicione um pelo menu ⋯ de uma camada de texto ou forma.",
-	"video_editor_template_fields_empty": "Ainda não há campos de modelo. Selecione uma camada de texto ou forma e escolha ⋯ > Campo de modelo.",
+	"video_editor_template_fields_hint": "Campos que cada instância desta sequência pode alterar, como um nome ou uma cor da marca. Ative Campo de modelo abaixo do texto de uma camada ou use o menu ⋯ dela.",
+	"video_editor_template_fields_empty": "Ainda não há campos de modelo. Selecione uma camada de texto e ative Campo de modelo, ou use o menu ⋯ de uma camada.",
 	"video_editor_template_fields_overridden": "{count} alterados",
 	"video_editor_template_field_menu": "Campo de modelo",
 	"video_editor_template_field_text": "Texto",
@@ -10076,5 +10076,13 @@
 	"editor_agent_open_generate": "Abrir Gerar",
 	"video_editor_settings_models": "Modelos",
 	"video_editor_manage_models": "Gerenciar modelos",
-	"video_editor_transcribe_finishing": "Finalizando a transcrição…"
+	"video_editor_transcribe_finishing": "Finalizando a transcrição…",
+	"video_editor_template_fields_hint_nested": "Abra uma sequência aninhada para publicar campos de modelo.",
+	"video_editor_template_field_add": "Tornar campo de modelo",
+	"video_editor_template_field_unpublish": "Remover campo de modelo",
+	"video_editor_template_field_unavailable": "Esta camada não tem nenhuma propriedade que possa ser um campo de modelo.",
+	"video_editor_template_field_line_color": "Cor de {line}",
+	"video_editor_template_field_reason_gradient": "Os campos de modelo precisam de um preenchimento sólido ou de um contorno.",
+	"video_editor_template_field_reason_layer": "Só camadas de texto e de forma têm campos de modelo.",
+	"video_editor_template_field_switch_hint": "Cada cópia inserida desta sequência pode alterar este texto."
 }

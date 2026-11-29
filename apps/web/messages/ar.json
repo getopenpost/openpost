@@ -6878,8 +6878,8 @@
 	"video_editor_motion_parent_failed": "لا يمكن لهذه الطبقة استخدام أصل التحويل هذا.",
 	"video_editor_motion_overrides_hint": "تنطبق التغييرات على هذه النسخة فقط. تشير النقطة البرتقالية إلى قيمة تختلف عن التسلسل المتداخل.",
 	"video_editor_template_fields": "حقول القالب",
-	"video_editor_template_fields_hint": "حقول يمكن لكل نسخة من هذا التسلسل تغييرها، مثل اسم أو لون علامة تجارية. أضف حقلًا من قائمة ⋯ لطبقة نص أو شكل.",
-	"video_editor_template_fields_empty": "لا توجد حقول قالب بعد. حدّد طبقة نص أو شكل، ثم اختر ⋯ > حقل القالب.",
+	"video_editor_template_fields_hint": "حقول يمكن لكل نسخة من هذا التسلسل تغييرها، مثل اسم أو لون علامة تجارية. فعّل حقل القالب أسفل نص الطبقة أو استخدم قائمة ⋯ الخاصة بها.",
+	"video_editor_template_fields_empty": "لا توجد حقول قالب بعد. اختر طبقة نص وفعّل حقل القالب، أو استخدم قائمة ⋯ الخاصة بالطبقة.",
 	"video_editor_template_fields_overridden": "{count} تم تغييرها",
 	"video_editor_template_field_menu": "حقل القالب",
 	"video_editor_template_field_text": "النص",
@@ -10076,5 +10076,13 @@
 	"editor_agent_open_generate": "فتح إنشاء",
 	"video_editor_settings_models": "النماذج",
 	"video_editor_manage_models": "إدارة النماذج",
-	"video_editor_transcribe_finishing": "جارٍ إنهاء النص…"
+	"video_editor_transcribe_finishing": "جارٍ إنهاء النص…",
+	"video_editor_template_fields_hint_nested": "افتح تسلسلًا متداخلًا لنشر حقول القالب.",
+	"video_editor_template_field_add": "جعله حقل قالب",
+	"video_editor_template_field_unpublish": "إزالة حقل القالب",
+	"video_editor_template_field_unavailable": "لا تحتوي هذه الطبقة على خاصية يمكن أن تصبح حقل قالب.",
+	"video_editor_template_field_line_color": "لون {line}",
+	"video_editor_template_field_reason_gradient": "تحتاج حقول القالب إلى تعبئة بلون واحد أو حدّ.",
+	"video_editor_template_field_reason_layer": "لا تحتوي على حقول القالب إلا طبقات النص والأشكال.",
+	"video_editor_template_field_switch_hint": "يمكن لكل نسخة موضوعة من هذا التسلسل تغيير هذا النص."
 }

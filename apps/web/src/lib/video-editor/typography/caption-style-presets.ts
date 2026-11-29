@@ -260,6 +260,26 @@ export function defaultCaptionCueLayout(
 	return isPortraitCanvas(canvasWidth, canvasHeight) ? { wordsPerLine: 3, maxLines: 2 } : {};
 }
 
+/** Average glyph advance of caption fonts, of the font size. Errs wide so lines never re-wrap. */
+const CAPTION_GLYPH_EM = 0.55;
+/** Comfortable reading length when the box is wide. */
+const CAPTION_READABLE_CHARS = 32;
+
+/**
+ * Characters that fit one caption line of a styled caption box, so the cue builder breaks lines
+ * where the renderer would and "Lines: 2" never shows three. Undefined without a size or width.
+ */
+export function captionMaxCharsPerLine(
+	item: Pick<TimelineItem, 'fontSize' | 'transform' | 'paddingX' | 'letterSpacing'>
+): number | undefined {
+	const fontSize = item.fontSize;
+	const width = item.transform?.width;
+	if (!fontSize || fontSize <= 0 || !width || width <= 0) return undefined;
+	const usable = width - 2 * Math.max(0, item.paddingX ?? 0);
+	const advance = fontSize * CAPTION_GLYPH_EM + Math.max(0, item.letterSpacing ?? 0);
+	return Math.max(8, Math.min(CAPTION_READABLE_CHARS, Math.floor(usable / advance)));
+}
+
 export function captionStylePresetById(id: CaptionStylePresetId): CaptionStylePreset {
 	return (
 		CAPTION_STYLE_PRESETS.find((preset) => preset.id === id) ??

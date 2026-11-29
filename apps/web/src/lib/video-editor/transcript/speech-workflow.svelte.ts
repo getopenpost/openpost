@@ -526,6 +526,8 @@ export function styleSpeechCaptions(
 			if (change.activeBackground !== undefined)
 				patch.karaokeActiveBackground = change.activeBackground ?? undefined;
 			const source = item.captionSource;
+			// A preset changes the font size and box, so lines break at a new width.
+			if (source?.type === 'transcript' && change.preset) relayout.add(source.mediaId);
 			if (
 				source?.type === 'transcript' &&
 				(change.wordsPerLine !== undefined || change.maxLines !== undefined)

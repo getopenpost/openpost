@@ -54,6 +54,11 @@ type WorkflowStartInput struct {
 		Source           map[string]any `json:"source"`
 	}
 }
+type WorkflowRetryInput struct {
+	WorkspaceID string `query:"workspace_id" required:"true"`
+	ID          string `path:"id"`
+	Body        workflows.WorkflowRunRetryRequest
+}
 type WorkflowNodeTestInput struct {
 	WorkspaceID string `query:"workspace_id" required:"true"`
 	ID          string `path:"id"`
@@ -155,6 +160,10 @@ func (h *WorkflowHandler) RegisterRoutes(api huma.API) {
 	})
 	huma.Register(api, operation("cancel-workflow-run", http.MethodPost, "/workflow-runs/{id}/cancel", "Cancel remaining steps; an action already dispatched may finish"), func(ctx context.Context, in *WorkflowRevisionInput) (*WorkflowRunOutput, error) {
 		item, err := h.service.Cancel(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.WorkspaceID, in.ID, in.Body.ExpectedRevision)
+		return &WorkflowRunOutput{Body: item}, workflowHTTPError(err)
+	})
+	huma.Register(api, operation("retry-workflow-run", http.MethodPost, "/workflow-runs/{id}/retry", "Start a new run from the failed step of a finished run, or from the start with the saved draft"), func(ctx context.Context, in *WorkflowRetryInput) (*WorkflowRunOutput, error) {
+		item, err := h.service.Retry(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.WorkspaceID, in.ID, in.Body.From)
 		return &WorkflowRunOutput{Body: item}, workflowHTTPError(err)
 	})
 	huma.Register(api, operation("approve-workflow-run", http.MethodPost, "/workflow-runs/{id}/approve", "Approve the exact reviewed post revision and continue"), func(ctx context.Context, in *WorkflowRevisionInput) (*WorkflowRunOutput, error) {

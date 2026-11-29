@@ -44,10 +44,18 @@ func (s *Service) Start(ctx context.Context, actor workspaceaccess.ActorFacts, w
 	if err != nil || len(data) > 64*1024 {
 		return Run{}, invalid("sample is too large")
 	}
-	return s.admitRun(ctx, record, item.Definition, authority, mode, source, nil)
+	return s.admitRun(ctx, record, item.Definition, authority, mode, source, runSeed{})
 }
 
-func (s *Service) admitRun(ctx context.Context, record workflowRecord, definition Definition, authority workspaceaccess.StoredAuthority, mode string, source map[string]any, prepared *StepResult) (Run, error) {
+// runSeed starts a run part-way through its snapshot. A zero seed runs every
+// step of the definition from the beginning.
+type runSeed struct {
+	remaining []Step
+	results   []StepResult
+	revision  int
+}
+
+func (s *Service) admitRun(ctx context.Context, record workflowRecord, definition Definition, authority workspaceaccess.StoredAuthority, mode string, source map[string]any, seed runSeed) (Run, error) {
 	workspaceID := record.WorkspaceID
 	var run runRecord
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -61,17 +69,8 @@ func (s *Service) admitRun(ctx context.Context, record workflowRecord, definitio
 		if count >= maxActiveRuns {
 			return invalid("workspace has reached 1000 active workflow runs")
 		}
-		var createErr error
-		run, createErr = s.createRun(ctx, tx, record, definition, authority, mode, source)
-		if createErr == nil && prepared != nil {
-			encoded, err := json.Marshal([]StepResult{*prepared})
-			if err != nil {
-				return err
-			}
-			run.ResultsJSON = string(encoded)
-			_, createErr = tx.NewUpdate().Model(&run).Column("results_json").WherePK().Exec(ctx)
-		}
-		return createErr
+		run, err = s.createSeededRun(ctx, tx, record, definition, authority, mode, source, seed)
+		return err
 	})
 	if err != nil {
 		return Run{}, err
@@ -80,6 +79,10 @@ func (s *Service) admitRun(ctx context.Context, record workflowRecord, definitio
 }
 
 func (s *Service) createRun(ctx context.Context, db bun.IDB, workflow workflowRecord, def Definition, authority workspaceaccess.StoredAuthority, mode string, source map[string]any) (runRecord, error) {
+	return s.createSeededRun(ctx, db, workflow, def, authority, mode, source, runSeed{})
+}
+
+func (s *Service) createSeededRun(ctx context.Context, db bun.IDB, workflow workflowRecord, def Definition, authority workspaceaccess.StoredAuthority, mode string, source map[string]any, seed runSeed) (runRecord, error) {
 	now := time.Now().UTC()
 	definitionJSON, err := json.Marshal(def)
 	if err != nil {
@@ -93,15 +96,30 @@ func (s *Service) createRun(ctx context.Context, db bun.IDB, workflow workflowRe
 	if err != nil {
 		return runRecord{}, err
 	}
-	stepsJSON, err := json.Marshal(def.Steps)
+	remaining := def.Steps
+	if seed.remaining != nil {
+		remaining = seed.remaining
+	}
+	stepsJSON, err := json.Marshal(remaining)
 	if err != nil {
 		return runRecord{}, err
 	}
-	revision := workflow.Revision
-	if workflow.PublishedRevision > 0 && workflow.PublishedJSON == string(definitionJSON) {
-		revision = workflow.PublishedRevision
+	results := seed.results
+	if results == nil {
+		results = []StepResult{}
 	}
-	record := runRecord{ID: uuid.NewString(), WorkflowID: workflow.ID, WorkspaceID: workflow.WorkspaceID, WorkflowName: workflow.Name, WorkflowRevision: revision, Mode: mode, State: StateQueued, Revision: 1, DefinitionJSON: string(definitionJSON), AuthorityJSON: string(authorityJSON), SourceJSON: string(sourceJSON), RemainingJSON: string(stepsJSON), ResultsJSON: "[]", CreatedAt: now, UpdatedAt: now}
+	resultsJSON, err := json.Marshal(results)
+	if err != nil {
+		return runRecord{}, err
+	}
+	revision := seed.revision
+	if revision == 0 {
+		revision = workflow.Revision
+		if workflow.PublishedRevision > 0 && workflow.PublishedJSON == string(definitionJSON) {
+			revision = workflow.PublishedRevision
+		}
+	}
+	record := runRecord{ID: uuid.NewString(), WorkflowID: workflow.ID, WorkspaceID: workflow.WorkspaceID, WorkflowName: workflow.Name, WorkflowRevision: revision, Mode: mode, State: StateQueued, Revision: 1, DefinitionJSON: string(definitionJSON), AuthorityJSON: string(authorityJSON), SourceJSON: string(sourceJSON), RemainingJSON: string(stepsJSON), ResultsJSON: string(resultsJSON), CreatedAt: now, UpdatedAt: now}
 	if _, err := db.NewInsert().Model(&record).Exec(ctx); err != nil {
 		return record, err
 	}

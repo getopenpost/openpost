@@ -38,7 +38,15 @@
 	import { deliveryRecoveryAction } from '$lib/delivery-presentation';
 	import { buildDeliveryReport } from '$lib/delivery-report';
 	import { toUserMessage } from '$lib/errors';
-	import { publicationDraftCopy } from '$lib/composer/publication-client';
+	import { createComposerPublicationClient } from '$lib/composer/publication-client';
+	import * as ContextMenu from '$lib/components/ui/context-menu';
+	import ObjectActionsMenu from '$lib/components/object-actions-menu.svelte';
+	import ObjectMenuEntries from '$lib/components/object-menu-entries.svelte';
+	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
+	import { requestDestructiveAction } from '$lib/destructive-action';
+	import { copyPublicationLink, duplicatePublicationAsDraft } from '$lib/publications/post-actions';
+	import { publicationDeleteKind, publicationMenuEntries } from '$lib/publications/post-menu';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocaleTag } from '$lib/i18n';
 	import { resolveAppPath } from '$lib/app-path';
@@ -759,21 +767,98 @@
 			key = crypto.randomUUID();
 			editRetryKeys.set(post.id, key);
 		}
-		try {
-			const { data, error: createError } = await client.POST('/publications', {
-				params: { header: { 'Idempotency-Key': key } },
-				body: publicationDraftCopy(post.publication)
-			});
-			if (createError || !data) throw new Error(createError?.detail);
-			seedPublicationDetail(queryClient, data, workspaceId);
-			ui.invalidatePublications(
-				{ workspaceId, scopes: ['drafts', 'activity'] },
-				{ immediate: true }
-			);
-			await goto(resolveAppPath(`/publications/${encodeURIComponent(data.id)}`));
-		} catch (cause) {
-			error = toUserMessage(cause, m.publication_edit_retry_failed());
+		const outcome = await duplicatePublicationAsDraft(post.publication, {
+			idempotencyKey: key,
+			failureMessage: m.publication_edit_retry_failed()
+		});
+		if (outcome.status === 'failed') {
+			error = outcome.message;
+			return;
 		}
+		if (outcome.status === 'created') {
+			await goto(resolveAppPath(`/publications/${encodeURIComponent(outcome.draft.id)}`));
+		}
+	}
+
+	const duplicateKeys = new SvelteMap<string, string>();
+	let duplicatingId = $state('');
+	let deleteTarget = $state.raw<Publication | null>(null);
+	let deleteDialogOpen = $state(false);
+	const canEditPosts = $derived(Boolean(workspaceCtx.currentWorkspace?.can_edit));
+	const deleteTargetKind = $derived(
+		deleteTarget ? publicationDeleteKind(deleteTarget, canEditPosts) : null
+	);
+
+	function postMenuEntries(post: ActivityItem) {
+		return publicationMenuEntries(post.publication, {
+			canEdit: canEditPosts,
+			onOpen: () => void goto(resolveAppPath(post.href)),
+			onDuplicate: () => void duplicatePost(post.publication),
+			duplicating: duplicatingId === post.publication.id,
+			onCopyLink: () => void copyPublicationLink(post.publication),
+			onDelete: (event) => requestPostDelete(event, post.publication)
+		});
+	}
+
+	async function duplicatePost(publication: Publication) {
+		if (duplicatingId) return;
+		const identity = auth.captureIdentity();
+		let key = duplicateKeys.get(publication.id);
+		if (!key) {
+			key = crypto.randomUUID();
+			duplicateKeys.set(publication.id, key);
+		}
+		duplicatingId = publication.id;
+		try {
+			const outcome = await duplicatePublicationAsDraft(publication, {
+				idempotencyKey: key,
+				isCurrent: () =>
+					auth.isIdentityCurrent(identity) && currentWorkspaceID === publication.workspace_id
+			});
+			if (outcome.status === 'failed') {
+				showToast(outcome.message, 'error');
+			} else if (outcome.status === 'created') {
+				duplicateKeys.delete(publication.id);
+				const draftHref = resolveAppPath(`/publications/${encodeURIComponent(outcome.draft.id)}`);
+				showToast(m.publication_draft_created(), 'success', {
+					actionLabel: m.publication_open_draft(),
+					onAction: () => void goto(draftHref)
+				});
+			}
+		} finally {
+			duplicatingId = '';
+		}
+	}
+
+	function requestPostDelete(event: MouseEvent, publication: Publication) {
+		deleteTarget = publication;
+		// Shift skips the confirmation for drafts, as in the day posts drawer.
+		void requestDestructiveAction(
+			{ shiftKey: event.shiftKey && publication.status === 'draft' },
+			() => (deleteDialogOpen = true),
+			deletePost
+		);
+	}
+
+	async function deletePost(): Promise<DestructiveActionOutcome> {
+		const target = deleteTarget;
+		if (!target) return { ok: false };
+		const kind = publicationDeleteKind(target, canEditPosts);
+		try {
+			await createComposerPublicationClient(target.workspace_id).delete(target.id, target.revision);
+		} catch (cause) {
+			return { ok: false, message: toUserMessage(cause, m.day_posts_delete_failed()) };
+		}
+		ui.invalidatePublications(
+			{ workspaceId: target.workspace_id, scopes: ['activity', 'calendar', 'drafts'] },
+			{ immediate: true }
+		);
+		deleteTarget = null;
+		return {
+			ok: true,
+			successMessage:
+				kind === 'remove' ? m.publication_remove_success() : m.day_posts_delete_success()
+		};
 	}
 
 	async function runGroupAction(group: {
@@ -967,250 +1052,275 @@
 						post.destinations.map((destination) => [destination.social_account_id, destination])
 					).values()
 				]}
-				<article
-					class={[
-						'group min-w-0 hover:bg-muted/30',
-						inventoryView === 'grid'
-							? 'overflow-hidden rounded-xl border bg-card p-3 text-card-foreground sm:p-4'
-							: 'px-3 py-1.5 sm:px-4'
-					]}
-				>
-					{#if inventoryView === 'grid'}
-						{@const gridMedia = publicationPreviewMedia(post.publication)}
-						<div class="flex min-h-8 items-center gap-2 text-xs">
-							{#if activeTab === 'drafts' && selecting}
-								<Label
-									for={`post-select-${post.id}`}
-									class="-ms-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center"
-									><Checkbox
-										id={`post-select-${post.id}`}
-										aria-label={m.batch_select_post()}
-										checked={selectedIds.includes(post.id)}
-										disabled={!selectedIds.includes(post.id) && selectedIds.length >= 20}
-										onCheckedChange={(checked) => {
-											selectedIds =
-												checked === true
-													? [...selectedIds, post.id]
-													: selectedIds.filter((id) => id !== post.id);
-										}}
-									/></Label
-								>
-							{/if}
-							{#if activeTab !== 'drafts'}
-								<span
-									class={['inline-flex shrink-0 items-center gap-1 font-medium', statusClass(post)]}
-								>
-									{#if statusIconValue.kind === 'protected'}
-										<ProtectedIcon icon={statusIconValue.role} class="size-3.5" />
-									{:else}
-										<ThemeIcon role={statusIconValue.role} class="size-3.5" />
-									{/if}
-									{statusLabel(post)}
-								</span>
-								<span aria-hidden="true" class="text-muted-foreground">·</span>
-							{/if}
-							<time
-								datetime={publicationActivityOccurrence(post)}
-								class="min-w-0 truncate text-muted-foreground"
+				<ContextMenu.Root>
+					<ContextMenu.Trigger disabled={inventoryView === 'grid'}>
+						{#snippet child({ props })}
+							<article
+								{...props}
+								class={[
+									'group min-w-0 hover:bg-muted/30',
+									inventoryView === 'grid'
+										? 'overflow-hidden rounded-xl border bg-card p-3 text-card-foreground sm:p-4'
+										: 'px-3 py-1.5 sm:px-4'
+								]}
 							>
-								{formatDateTime(publicationActivityOccurrence(post))}
-							</time>
-							{#if activeTab !== 'drafts'}
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									class="ms-auto -me-1.5 shrink-0 text-muted-foreground hover:text-foreground"
-									onclick={() => goto(resolveAppPath(post.href))}
-									aria-label={post.status === 'published' || post.status === 'publishing'
-										? m.activity_view_post({ title: truncate(postText(post), 40) })
-										: m.activity_edit_post({ title: truncate(postText(post), 40) })}
-								>
-									<ThemeIcon
-										role={post.status === 'published' || post.status === 'publishing'
-											? 'eye'
-											: 'edit'}
-										class="size-4"
-									/>
-								</Button>
-							{/if}
-						</div>
-						<a
-							href={resolveAppPath(post.href)}
-							dir="auto"
-							class="mt-1.5 line-clamp-6 block rounded-sm text-sm leading-6 break-words whitespace-pre-line text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-						>
-							{postText(post)}
-						</a>
-						{#if gridMedia && !missingRowMedia.has(gridMedia.id)}
-							<span class="mt-3 block aspect-video overflow-hidden rounded-lg border bg-muted">
-								{#if gridMedia.poster_thumbnail_url}
-									<img
-										src={getAuthenticatedMediaURL(gridMedia.poster_thumbnail_url)}
-										alt=""
-										loading="lazy"
-										class="size-full object-cover"
-										onerror={() => missingRowMedia.add(gridMedia.id)}
-									/>
-								{:else}
-									<MediaPreviewImage
-										mediaId={gridMedia.id}
-										alt=""
-										class="size-full object-cover"
-										onMissing={() => missingRowMedia.add(gridMedia.id)}
-									/>
-								{/if}
-							</span>
-						{/if}
-						{#if post.isThread || post.publication.review_state || post.destinations?.length}
-							<div
-								class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground"
-							>
-								{#if post.destinations?.length}
-									<span
-										class="flex items-center -space-x-1.5"
-										title={accountDestinations.map(destinationName).join(', ')}
-									>
-										<span class="sr-only"
-											>{accountDestinations.map(destinationName).join(', ')}</span
-										>
-										{#each accountDestinations.slice(0, 5) as destination (destination.social_account_id)}
-											{@const account = destinationAccount(destination)}
-											<span class="rounded-full ring-2 ring-card" aria-hidden="true">
-												<SocialAccountAvatar
-													name={destinationName(destination)}
-													platform={destination.platform}
-													avatarUrl={account?.account_avatar_url}
-													size="sm"
-												/>
-											</span>
-										{/each}
-										{#if accountDestinations.length > 5}
-											<span
-												class="flex size-6 items-center justify-center rounded-full bg-muted text-xs font-medium ring-2 ring-card"
-												aria-hidden="true">+{accountDestinations.length - 5}</span
+								{#if inventoryView === 'grid'}
+									{@const gridMedia = publicationPreviewMedia(post.publication)}
+									<div class="flex min-h-8 items-center gap-2 text-xs">
+										{#if activeTab === 'drafts' && selecting}
+											<Label
+												for={`post-select-${post.id}`}
+												class="-ms-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center"
+												><Checkbox
+													id={`post-select-${post.id}`}
+													aria-label={m.batch_select_post()}
+													checked={selectedIds.includes(post.id)}
+													disabled={!selectedIds.includes(post.id) && selectedIds.length >= 20}
+													onCheckedChange={(checked) => {
+														selectedIds =
+															checked === true
+																? [...selectedIds, post.id]
+																: selectedIds.filter((id) => id !== post.id);
+													}}
+												/></Label
 											>
 										{/if}
-									</span>
+										{#if activeTab !== 'drafts'}
+											<span
+												class={[
+													'inline-flex shrink-0 items-center gap-1 font-medium',
+													statusClass(post)
+												]}
+											>
+												{#if statusIconValue.kind === 'protected'}
+													<ProtectedIcon icon={statusIconValue.role} class="size-3.5" />
+												{:else}
+													<ThemeIcon role={statusIconValue.role} class="size-3.5" />
+												{/if}
+												{statusLabel(post)}
+											</span>
+											<span aria-hidden="true" class="text-muted-foreground">·</span>
+										{/if}
+										<time
+											datetime={publicationActivityOccurrence(post)}
+											class="min-w-0 truncate text-muted-foreground"
+										>
+											{formatDateTime(publicationActivityOccurrence(post))}
+										</time>
+										{#if activeTab !== 'drafts'}
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												class="ms-auto -me-1.5 shrink-0 text-muted-foreground hover:text-foreground"
+												onclick={() => goto(resolveAppPath(post.href))}
+												aria-label={post.status === 'published' || post.status === 'publishing'
+													? m.activity_view_post({ title: truncate(postText(post), 40) })
+													: m.activity_edit_post({ title: truncate(postText(post), 40) })}
+											>
+												<ThemeIcon
+													role={post.status === 'published' || post.status === 'publishing'
+														? 'eye'
+														: 'edit'}
+													class="size-4"
+												/>
+											</Button>
+										{/if}
+									</div>
+									<a
+										href={resolveAppPath(post.href)}
+										dir="auto"
+										class="mt-1.5 line-clamp-6 block rounded-sm text-sm leading-6 break-words whitespace-pre-line text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+									>
+										{postText(post)}
+									</a>
+									{#if gridMedia && !missingRowMedia.has(gridMedia.id)}
+										<span
+											class="mt-3 block aspect-video overflow-hidden rounded-lg border bg-muted"
+										>
+											{#if gridMedia.poster_thumbnail_url}
+												<img
+													src={getAuthenticatedMediaURL(gridMedia.poster_thumbnail_url)}
+													alt=""
+													loading="lazy"
+													class="size-full object-cover"
+													onerror={() => missingRowMedia.add(gridMedia.id)}
+												/>
+											{:else}
+												<MediaPreviewImage
+													mediaId={gridMedia.id}
+													alt=""
+													class="size-full object-cover"
+													onMissing={() => missingRowMedia.add(gridMedia.id)}
+												/>
+											{/if}
+										</span>
+									{/if}
+									{#if post.isThread || post.publication.review_state || post.destinations?.length}
+										<div
+											class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-muted-foreground"
+										>
+											{#if post.destinations?.length}
+												<span
+													class="flex items-center -space-x-1.5"
+													title={accountDestinations.map(destinationName).join(', ')}
+												>
+													<span class="sr-only"
+														>{accountDestinations.map(destinationName).join(', ')}</span
+													>
+													{#each accountDestinations.slice(0, 5) as destination (destination.social_account_id)}
+														{@const account = destinationAccount(destination)}
+														<span class="rounded-full ring-2 ring-card" aria-hidden="true">
+															<SocialAccountAvatar
+																name={destinationName(destination)}
+																platform={destination.platform}
+																avatarUrl={account?.account_avatar_url}
+																size="sm"
+															/>
+														</span>
+													{/each}
+													{#if accountDestinations.length > 5}
+														<span
+															class="flex size-6 items-center justify-center rounded-full bg-muted text-xs font-medium ring-2 ring-card"
+															aria-hidden="true">+{accountDestinations.length - 5}</span
+														>
+													{/if}
+												</span>
+											{/if}
+											{#if post.isThread}<span>{threadPostCount(post.postCount)}</span>{/if}
+											{#if post.publication.review_state === 'pending'}<span
+													>{m.review_pending()}</span
+												>
+											{:else if post.publication.review_state === 'needs_review'}<span
+													>{m.review_needs_review()}</span
+												>
+											{:else if post.publication.review_state === 'changes_requested'}<span
+													class="text-destructive">{m.review_changes_requested()}</span
+												>
+											{:else if post.publication.review_state === 'approved'}<span
+													>{m.review_approved()}</span
+												>{/if}
+										</div>
+									{/if}
+									{@render deliveryDetails(post, accountDestinations)}
+								{:else}
+									{@const rowMedia = publicationPreviewMedia(post.publication)}
+									<div class="flex min-h-11 items-center gap-3">
+										{#if activeTab === 'drafts' && selecting}
+											<Label
+												for={`post-select-${post.id}`}
+												class="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
+												><Checkbox
+													id={`post-select-${post.id}`}
+													aria-label={m.batch_select_post()}
+													checked={selectedIds.includes(post.id)}
+													disabled={!selectedIds.includes(post.id) && selectedIds.length >= 20}
+													onCheckedChange={(checked) => {
+														selectedIds =
+															checked === true
+																? [...selectedIds, post.id]
+																: selectedIds.filter((id) => id !== post.id);
+													}}
+												/></Label
+											>
+										{:else if rowMedia && !missingRowMedia.has(rowMedia.id)}
+											<span
+												class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted"
+											>
+												{#if rowMedia.poster_thumbnail_url}
+													<img
+														src={getAuthenticatedMediaURL(rowMedia.poster_thumbnail_url)}
+														alt=""
+														loading="lazy"
+														class="size-full object-cover"
+														onerror={() => missingRowMedia.add(rowMedia.id)}
+													/>
+												{:else}
+													<MediaPreviewImage
+														mediaId={rowMedia.id}
+														alt=""
+														class="size-full object-cover"
+														onMissing={() => missingRowMedia.add(rowMedia.id)}
+													/>
+												{/if}
+											</span>
+										{/if}
+										<a
+											href={resolveAppPath(post.href)}
+											dir="auto"
+											class="min-w-0 flex-1 truncate rounded-sm text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+										>
+											{truncate(postText(post), 140)}
+										</a>
+										{#if post.isThread}
+											<span class="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+												{threadPostCount(post.postCount)}
+											</span>
+										{/if}
+										{#if post.publication.review_state === 'pending'}
+											<span class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
+												>{m.review_pending()}</span
+											>
+										{:else if post.publication.review_state === 'needs_review'}
+											<span class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
+												>{m.review_needs_review()}</span
+											>
+										{:else if post.publication.review_state === 'changes_requested'}
+											<span class="shrink-0 text-xs text-destructive"
+												>{m.review_changes_requested()}</span
+											>
+										{:else if post.publication.review_state === 'approved'}
+											<span class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
+												>{m.review_approved()}</span
+											>
+										{/if}
+										{@render destinationMarks(post, accountDestinations)}
+										{#if statusBadgeLabel(post)}
+											<span
+												class={`shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium ${statusClass(post)}`}
+											>
+												{statusBadgeLabel(post)}
+											</span>
+										{/if}
+										<time
+											datetime={publicationActivityOccurrence(post)}
+											class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
+										>
+											{formatDateTime(publicationActivityOccurrence(post))}
+										</time>
+										{#if activeTab !== 'drafts'}
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												class="shrink-0"
+												onclick={() => goto(resolveAppPath(post.href))}
+												aria-label={post.status === 'published' || post.status === 'publishing'
+													? m.activity_view_post({ title: truncate(postText(post), 40) })
+													: m.activity_edit_post({ title: truncate(postText(post), 40) })}
+											>
+												{#if post.status === 'published' || post.status === 'publishing'}
+													<ThemeIcon role="eye" class="size-4" />
+												{:else}
+													<ThemeIcon role="edit" class="size-4" />
+												{/if}
+											</Button>
+										{/if}
+										<ObjectActionsMenu
+											label={m.publication_menu_actions_for({
+												title: truncate(postText(post), 40)
+											})}
+											entries={postMenuEntries(post)}
+											class="shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:opacity-100"
+										/>
+									</div>
+									{@render deliveryDetails(post, accountDestinations)}
 								{/if}
-								{#if post.isThread}<span>{threadPostCount(post.postCount)}</span>{/if}
-								{#if post.publication.review_state === 'pending'}<span>{m.review_pending()}</span>
-								{:else if post.publication.review_state === 'needs_review'}<span
-										>{m.review_needs_review()}</span
-									>
-								{:else if post.publication.review_state === 'changes_requested'}<span
-										class="text-destructive">{m.review_changes_requested()}</span
-									>
-								{:else if post.publication.review_state === 'approved'}<span
-										>{m.review_approved()}</span
-									>{/if}
-							</div>
-						{/if}
-						{@render deliveryDetails(post, accountDestinations)}
-					{:else}
-						{@const rowMedia = publicationPreviewMedia(post.publication)}
-						<div class="flex min-h-11 items-center gap-3">
-							{#if activeTab === 'drafts' && selecting}
-								<Label
-									for={`post-select-${post.id}`}
-									class="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
-									><Checkbox
-										id={`post-select-${post.id}`}
-										aria-label={m.batch_select_post()}
-										checked={selectedIds.includes(post.id)}
-										disabled={!selectedIds.includes(post.id) && selectedIds.length >= 20}
-										onCheckedChange={(checked) => {
-											selectedIds =
-												checked === true
-													? [...selectedIds, post.id]
-													: selectedIds.filter((id) => id !== post.id);
-										}}
-									/></Label
-								>
-							{:else if rowMedia && !missingRowMedia.has(rowMedia.id)}
-								<span
-									class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-muted"
-								>
-									{#if rowMedia.poster_thumbnail_url}
-										<img
-											src={getAuthenticatedMediaURL(rowMedia.poster_thumbnail_url)}
-											alt=""
-											loading="lazy"
-											class="size-full object-cover"
-											onerror={() => missingRowMedia.add(rowMedia.id)}
-										/>
-									{:else}
-										<MediaPreviewImage
-											mediaId={rowMedia.id}
-											alt=""
-											class="size-full object-cover"
-											onMissing={() => missingRowMedia.add(rowMedia.id)}
-										/>
-									{/if}
-								</span>
-							{/if}
-							<a
-								href={resolveAppPath(post.href)}
-								dir="auto"
-								class="min-w-0 flex-1 truncate rounded-sm text-sm font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-							>
-								{truncate(postText(post), 140)}
-							</a>
-							{#if post.isThread}
-								<span class="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-									{threadPostCount(post.postCount)}
-								</span>
-							{/if}
-							{#if post.publication.review_state === 'pending'}
-								<span class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
-									>{m.review_pending()}</span
-								>
-							{:else if post.publication.review_state === 'needs_review'}
-								<span class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
-									>{m.review_needs_review()}</span
-								>
-							{:else if post.publication.review_state === 'changes_requested'}
-								<span class="shrink-0 text-xs text-destructive">{m.review_changes_requested()}</span
-								>
-							{:else if post.publication.review_state === 'approved'}
-								<span class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
-									>{m.review_approved()}</span
-								>
-							{/if}
-							{@render destinationMarks(post, accountDestinations)}
-							{#if statusBadgeLabel(post)}
-								<span
-									class={`shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium ${statusClass(post)}`}
-								>
-									{statusBadgeLabel(post)}
-								</span>
-							{/if}
-							<time
-								datetime={publicationActivityOccurrence(post)}
-								class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
-							>
-								{formatDateTime(publicationActivityOccurrence(post))}
-							</time>
-							{#if activeTab !== 'drafts'}
-								<Button
-									variant="ghost"
-									size="icon-sm"
-									class="shrink-0"
-									onclick={() => goto(resolveAppPath(post.href))}
-									aria-label={post.status === 'published' || post.status === 'publishing'
-										? m.activity_view_post({ title: truncate(postText(post), 40) })
-										: m.activity_edit_post({ title: truncate(postText(post), 40) })}
-								>
-									{#if post.status === 'published' || post.status === 'publishing'}
-										<ThemeIcon role="eye" class="size-4" />
-									{:else}
-										<ThemeIcon role="edit" class="size-4" />
-									{/if}
-								</Button>
-							{/if}
-						</div>
-						{@render deliveryDetails(post, accountDestinations)}
-					{/if}
-				</article>
+							</article>
+						{/snippet}
+					</ContextMenu.Trigger>
+					<ContextMenu.Content class="min-w-52">
+						<ObjectMenuEntries kind="context" entries={postMenuEntries(post)} />
+					</ContextMenu.Content>
+				</ContextMenu.Root>
 			{/each}
 		</div>
 	{/if}
@@ -1439,3 +1549,15 @@
 		{/if}
 	</PageContainer>
 </Tabs>
+
+<DestructiveConfirmDialog
+	bind:open={deleteDialogOpen}
+	title={deleteTargetKind === 'remove'
+		? m.publication_remove_local()
+		: m.day_posts_delete_confirm()}
+	description={deleteTargetKind === 'remove'
+		? m.publication_remove_description()
+		: m.day_posts_delete_body()}
+	confirmLabel={deleteTargetKind === 'remove' ? m.publication_remove_local() : undefined}
+	onConfirm={deletePost}
+/>

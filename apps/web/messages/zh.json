@@ -9879,5 +9879,15 @@
 	"media_picker_start_template": "从模板开始",
 	"media_picker_design_image": "设计图片",
 	"workflows_nothing_to_undo": "没有可撤销的操作。",
-	"workflows_nothing_to_redo": "没有可重做的操作。"
+	"workflows_nothing_to_redo": "没有可重做的操作。",
+	"publication_menu_view": "查看",
+	"publication_menu_duplicate": "复制为草稿",
+	"publication_menu_duplicating_reason": "正在创建草稿副本。",
+	"publication_menu_copy_link": "复制链接",
+	"publication_menu_copy_post_link": "复制帖子链接",
+	"publication_link_copied": "链接已复制。",
+	"publication_link_copy_failed": "无法复制链接。请重试。",
+	"publication_draft_created": "草稿已创建。",
+	"publication_open_draft": "打开草稿",
+	"publication_menu_actions_for": "{title} 的操作"
 }

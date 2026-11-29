@@ -9879,5 +9879,15 @@
 	"media_picker_start_template": "Şablonla başla",
 	"media_picker_design_image": "Görsel tasarla",
 	"workflows_nothing_to_undo": "Geri alınacak bir şey yok.",
-	"workflows_nothing_to_redo": "Yinelenecek bir şey yok."
+	"workflows_nothing_to_redo": "Yinelenecek bir şey yok.",
+	"publication_menu_view": "Görüntüle",
+	"publication_menu_duplicate": "Taslak olarak çoğalt",
+	"publication_menu_duplicating_reason": "Taslak kopyası oluşturuluyor.",
+	"publication_menu_copy_link": "Bağlantıyı kopyala",
+	"publication_menu_copy_post_link": "Gönderi bağlantısını kopyala",
+	"publication_link_copied": "Bağlantı kopyalandı.",
+	"publication_link_copy_failed": "Bağlantı kopyalanamadı. Tekrar deneyin.",
+	"publication_draft_created": "Taslak oluşturuldu.",
+	"publication_open_draft": "Taslağı aç",
+	"publication_menu_actions_for": "{title} işlemleri"
 }

@@ -2,7 +2,11 @@
 	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
 	import OverflowMenu from '$lib/components/overflow-menu.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import ObjectMenuEntries, {
+		type ObjectMenuEntry
+	} from '$lib/components/object-menu-entries.svelte';
+	import { copyPublicationLink, duplicatePublicationAsDraft } from '$lib/publications/post-actions';
+	import { publicationDeleteKind, publicationMenuEntries } from '$lib/publications/post-menu';
 	import { Badge } from '$lib/components/ui/badge';
 	import { writeClipboardText } from '$lib/clipboard';
 	import { toUserMessage } from '$lib/errors';
@@ -27,10 +31,7 @@
 	import PublicationDeliveryCard from '$lib/components/publication-delivery-card.svelte';
 	import PublicationHistory from '$lib/components/publication-history.svelte';
 	import ComposeTextPost from '$lib/components/compose-text-post.svelte';
-	import {
-		createComposerPublicationClient,
-		publicationDraftCopy
-	} from '$lib/composer/publication-client';
+	import { createComposerPublicationClient } from '$lib/composer/publication-client';
 	import * as Sheet from '$lib/components/ui/sheet';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { m } from '$lib/paraglide/messages';
@@ -150,7 +151,13 @@
 			{ immediate: true }
 		);
 		await goto(resolve('/publications'));
-		return { ok: true, successMessage: m.publication_remove_success() };
+		return {
+			ok: true,
+			successMessage:
+				publicationDeleteKind(target, true) === 'delete'
+					? m.day_posts_delete_success()
+					: m.publication_remove_success()
+		};
 	}
 
 	function captureDetailOperation(id: string, workspaceId: string): DetailOperation {
@@ -351,45 +358,60 @@
 		// Reuse this key after an ambiguous response so a retry cannot create a second draft.
 		copyRequestKey ||= crypto.randomUUID();
 		try {
-			const { data, error: createError } = await client.POST('/publications', {
-				params: { header: { 'Idempotency-Key': copyRequestKey } },
-				body: publicationDraftCopy(currentPublication)
+			const outcome = await duplicatePublicationAsDraft(currentPublication, {
+				idempotencyKey: copyRequestKey,
+				isCurrent: () => actorIsCurrent(operation)
 			});
-			if (createError || !data) {
-				if (copyViewIsCurrent(operation, requestSequence)) {
-					copyError = toUserMessage(createError, m.publication_copy_failed());
-				}
+			if (outcome.status === 'failed') {
+				if (copyViewIsCurrent(operation, requestSequence)) copyError = outcome.message;
 				return;
 			}
-			if (!actorIsCurrent(operation)) return;
-			await Promise.all([
-				queryClient.cancelQueries({
-					queryKey: openPostQueryKeys.publications.detail(operation.workspaceId, data.id),
-					exact: true
-				}),
-				queryClient.cancelQueries({
-					queryKey: openPostQueryKeys.publications.list(operation.workspaceId)
-				})
-			]);
-			if (!actorIsCurrent(operation)) return;
-			seedPublicationDetail(queryClient, data, operation.workspaceId);
-			ui.invalidatePublications(
-				{
-					workspaceId: operation.workspaceId,
-					scopes: ['drafts', 'activity']
-				},
-				{ immediate: true }
-			);
-			if (!copyViewIsCurrent(operation, requestSequence)) return;
-			await goto(resolve(`/publications/${data.id}`));
-		} catch {
-			if (copyViewIsCurrent(operation, requestSequence)) {
-				copyError = m.publication_copy_failed();
-			}
+			if (outcome.status === 'stale' || !copyViewIsCurrent(operation, requestSequence)) return;
+			await goto(resolve(`/publications/${outcome.draft.id}`));
 		} finally {
 			if (copyViewIsCurrent(operation, requestSequence)) copying = false;
 		}
 	}
+
+	const removalKind = $derived(
+		pendingRemoval ? publicationDeleteKind(pendingRemoval, canEdit) : null
+	);
+	const menuEntries = $derived.by((): ObjectMenuEntry[] => {
+		const current = publication;
+		if (!current) return [];
+		const extra: ObjectMenuEntry[] = [];
+		if (current.status === 'failed') {
+			extra.push(
+				{
+					kind: 'item',
+					id: 'copy-report',
+					label: m.activity_copy_report(),
+					icon: 'copy',
+					run: () => void copyDiagnosticReport()
+				},
+				{
+					kind: 'item',
+					id: 'toggle-dismissal',
+					label: current.failure_dismissed_at
+						? m.activity_restore_failed()
+						: m.activity_dismiss_failed(),
+					icon: current.failure_dismissed_at ? 'refresh' : 'eye-off',
+					run: () => void toggleFailureDismissal()
+				}
+			);
+		}
+		return publicationMenuEntries(current, {
+			canEdit,
+			onDuplicate: () => void copyAsDraft(),
+			duplicating: copying,
+			onCopyLink: () => void copyPublicationLink(current),
+			onDelete: () => {
+				pendingRemoval = current;
+				removeDialogOpen = true;
+			},
+			extra
+		});
+	});
 
 	$effect(() => {
 		const requestKey = `${publicationWorkspaceId}:${publicationId}`;
@@ -441,37 +463,10 @@
 		loadingMessage={m.publication_edit_loading()}
 	>
 		{#snippet actions()}
-			{#if publication && canEdit}
+			{#if publication}
 				<OverflowMenu label={m.day_posts_actions()}>
 					{#snippet items()}
-						<DropdownMenu.Item disabled={copying} onclick={copyAsDraft}>
-							<ThemeIcon role="copy" class="me-2 size-4" />
-							{copying ? m.publication_copying() : m.publication_copy_as_draft()}
-						</DropdownMenu.Item>
-						{#if publication?.status === 'failed'}
-							<DropdownMenu.Item onclick={copyDiagnosticReport}>
-								{m.activity_copy_report()}
-							</DropdownMenu.Item>
-							<DropdownMenu.Item onclick={toggleFailureDismissal}>
-								{publication?.failure_dismissed_at
-									? m.activity_restore_failed()
-									: m.activity_dismiss_failed()}
-							</DropdownMenu.Item>
-						{/if}
-						{#if publication?.status === 'published'}
-							<DropdownMenu.Separator />
-							<DropdownMenu.Item
-								class="text-destructive"
-								onclick={() => {
-									if (!publication) return;
-									pendingRemoval = publication;
-									removeDialogOpen = true;
-								}}
-							>
-								<ThemeIcon role="delete" class="me-2 size-4" />
-								{m.publication_remove_local()}
-							</DropdownMenu.Item>
-						{/if}
+						<ObjectMenuEntries kind="dropdown" entries={menuEntries} />
 					{/snippet}
 				</OverflowMenu>
 			{/if}
@@ -607,8 +602,10 @@
 
 <DestructiveConfirmDialog
 	bind:open={removeDialogOpen}
-	title={m.publication_remove_local()}
-	description={m.publication_remove_description()}
-	confirmLabel={m.publication_remove_local()}
+	title={removalKind === 'delete' ? m.day_posts_delete_confirm() : m.publication_remove_local()}
+	description={removalKind === 'delete'
+		? m.day_posts_delete_body()
+		: m.publication_remove_description()}
+	confirmLabel={removalKind === 'delete' ? undefined : m.publication_remove_local()}
 	onConfirm={removeLocalRecord}
 />

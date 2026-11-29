@@ -9879,5 +9879,15 @@
 	"media_picker_start_template": "Начать с шаблона",
 	"media_picker_design_image": "Создать изображение",
 	"workflows_nothing_to_undo": "Нечего отменять.",
-	"workflows_nothing_to_redo": "Нечего повторять."
+	"workflows_nothing_to_redo": "Нечего повторять.",
+	"publication_menu_view": "Открыть",
+	"publication_menu_duplicate": "Дублировать как черновик",
+	"publication_menu_duplicating_reason": "Создаётся копия-черновик.",
+	"publication_menu_copy_link": "Копировать ссылку",
+	"publication_menu_copy_post_link": "Копировать ссылку на публикацию",
+	"publication_link_copied": "Ссылка скопирована.",
+	"publication_link_copy_failed": "Не удалось скопировать ссылку. Попробуйте ещё раз.",
+	"publication_draft_created": "Черновик создан.",
+	"publication_open_draft": "Открыть черновик",
+	"publication_menu_actions_for": "Действия для {title}"
 }

@@ -9879,5 +9879,15 @@
 	"media_picker_start_template": "テンプレートから始める",
 	"media_picker_design_image": "画像をデザインする",
 	"workflows_nothing_to_undo": "元に戻す操作はありません。",
-	"workflows_nothing_to_redo": "やり直す操作はありません。"
+	"workflows_nothing_to_redo": "やり直す操作はありません。",
+	"publication_menu_view": "表示",
+	"publication_menu_duplicate": "下書きとして複製",
+	"publication_menu_duplicating_reason": "下書きのコピーを作成しています。",
+	"publication_menu_copy_link": "リンクをコピー",
+	"publication_menu_copy_post_link": "投稿のリンクをコピー",
+	"publication_link_copied": "リンクをコピーしました。",
+	"publication_link_copy_failed": "リンクをコピーできませんでした。もう一度お試しください。",
+	"publication_draft_created": "下書きを作成しました。",
+	"publication_open_draft": "下書きを開く",
+	"publication_menu_actions_for": "{title} の操作"
 }

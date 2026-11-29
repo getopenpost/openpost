@@ -9879,5 +9879,15 @@
 	"media_picker_start_template": "Empezar con una plantilla",
 	"media_picker_design_image": "Diseñar una imagen",
 	"workflows_nothing_to_undo": "No hay nada que deshacer.",
-	"workflows_nothing_to_redo": "No hay nada que rehacer."
+	"workflows_nothing_to_redo": "No hay nada que rehacer.",
+	"publication_menu_view": "Ver",
+	"publication_menu_duplicate": "Duplicar como borrador",
+	"publication_menu_duplicating_reason": "Creando la copia del borrador.",
+	"publication_menu_copy_link": "Copiar enlace",
+	"publication_menu_copy_post_link": "Copiar enlace de la publicación",
+	"publication_link_copied": "Enlace copiado.",
+	"publication_link_copy_failed": "No se pudo copiar el enlace. Inténtalo de nuevo.",
+	"publication_draft_created": "Borrador creado.",
+	"publication_open_draft": "Abrir borrador",
+	"publication_menu_actions_for": "Acciones para {title}"
 }

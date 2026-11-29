@@ -7,6 +7,7 @@
 	import { imageEditorBrandKitQueryOptions, imageEditorQueryKeys } from '@openpost/query-catalog';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
+	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
 	import {
@@ -70,6 +71,26 @@
 							</div>
 						{/each}
 					</div>
+					{#if kit.logos.length > 0}
+						<div>
+							<h3 class="mb-2 text-sm font-medium">{m.brand_logos()}</h3>
+							<div class="flex flex-wrap gap-2">
+								{#each kit.logos as logo (logo.id)}
+									<span
+										class="grid size-16 place-items-center overflow-hidden rounded-lg border bg-muted/50 p-1"
+										title={logo.name}
+									>
+										<MediaPreviewImage
+											mediaId={logo.media_id}
+											alt={logo.name || m.brand_logo()}
+											thumbnailSize="sm"
+											class="max-h-full max-w-full object-contain"
+										/>
+									</span>
+								{/each}
+							</div>
+						</div>
+					{/if}
 					<div>
 						<h3 class="mb-2 text-sm font-medium">{m.brand_page_backgrounds()}</h3>
 						<div class="flex flex-wrap gap-2">
@@ -94,7 +115,7 @@
 					</div>
 					{#if kit.fonts.length === 0}
 						<p class="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
-							{m.image_editor_brand_empty()}
+							{m.brand_no_fonts()}
 						</p>
 					{/if}
 				</section>

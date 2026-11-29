@@ -11057,12 +11057,18 @@ export interface components {
             exists: boolean;
             fonts: components["schemas"]["ImageEditorBrandFont"][] | null;
             id?: string;
+            logos: components["schemas"]["ImageEditorBrandLogo"][] | null;
             name: string;
             /** Format: int64 */
             revision: number;
             text_styles: components["schemas"]["ImageEditorBrandTextStyle"][] | null;
             updated_at?: string;
             workspace_id: string;
+        };
+        ImageEditorBrandLogo: {
+            id: string;
+            media_id: string;
+            name: string;
         };
         ImageEditorBrandTextStyle: {
             color: string;
@@ -17317,6 +17323,7 @@ export interface components {
             backgrounds: string[] | null;
             colors: components["schemas"]["ImageEditorBrandColor"][] | null;
             fonts: components["schemas"]["ImageEditorBrandFont"][] | null;
+            logos?: components["schemas"]["ImageEditorBrandLogo"][] | null;
             name: string;
             text_styles: components["schemas"]["ImageEditorBrandTextStyle"][] | null;
             workspace_id: string;

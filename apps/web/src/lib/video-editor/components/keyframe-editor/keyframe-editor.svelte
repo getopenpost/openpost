@@ -714,7 +714,7 @@
 														>
 															<ThemeIcon
 																role={line.collapsed ? 'chevron-right' : 'chevron-down'}
-																class="size-3 rtl:-scale-x-100"
+																class="size-3"
 															/>
 															<span class="group-label">{line.label}</span>
 															<span class="group-count">{line.properties.length}</span>

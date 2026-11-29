@@ -82,10 +82,7 @@
 		bind:ref={backItem}
 		closeOnSelect={false}
 		onSelect={goBack}
-		><ThemeIcon
-			role="chevron-left"
-			class="size-4 rtl:-scale-x-100"
-		/>{m.common_back()}</DropdownMenu.Item
+		><ThemeIcon role="chevron-left" class="size-4" />{m.common_back()}</DropdownMenu.Item
 	>
 	<DropdownMenu.Separator />
 {/if}
@@ -120,7 +117,7 @@
 		onSelect={() => openSection('workspace')}
 		><ThemeIcon role="workspace" class="size-4" />{m.sidebar_workspace()}<ThemeIcon
 			role="chevron-right"
-			class="ms-auto size-4 rtl:-scale-x-100"
+			class="ms-auto size-4"
 		/></DropdownMenu.Item
 	>
 	<DropdownMenu.Item
@@ -130,7 +127,7 @@
 		onSelect={() => openSection('profile')}
 		><ThemeIcon role="user" class="size-4" />{m.personal_profile()}<ThemeIcon
 			role="chevron-right"
-			class="ms-auto size-4 rtl:-scale-x-100"
+			class="ms-auto size-4"
 		/></DropdownMenu.Item
 	>
 {/if}

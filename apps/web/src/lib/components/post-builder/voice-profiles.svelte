@@ -89,7 +89,7 @@
 {#if editing}
 	<div class="grid max-w-4xl gap-6">
 		<Button variant="ghost" size="sm" class="-ms-2 w-fit" onclick={() => (editing = '')}>
-			<ThemeIcon role="chevron-left" class="size-4 rtl:-scale-x-100" />
+			<ThemeIcon role="chevron-left" class="size-4" />
 			{m.ideate_voice_back()}
 		</Button>
 		<h2 class="text-lg font-semibold" dir="auto">
@@ -160,10 +160,7 @@
 											: m.ideate_voice_accounts_many({ count: accountCount(profile) })}
 									</span>
 								{/if}
-								<ThemeIcon
-									role="chevron-right"
-									class="size-4 text-muted-foreground rtl:-scale-x-100"
-								/>
+								<ThemeIcon role="chevron-right" class="size-4 text-muted-foreground" />
 							</button>
 						</li>
 					{/each}

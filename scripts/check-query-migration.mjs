@@ -164,6 +164,13 @@ const imperativeReadAllowlist = [
     reason: "transfer-token resolve from the invitation link, before workspace state exists",
   },
   {
+    file: "apps/web/src/lib/invitations.ts",
+    endpoint: "/workspace-invitations/preview",
+    count: 1,
+    reason:
+      "invitation-token preview for the invite, login and register pages, before any session or workspace state exists",
+  },
+  {
     file: "apps/web/src/routes/prompts/+page.svelte",
     endpoint: "/prompts/random",
     count: 1,

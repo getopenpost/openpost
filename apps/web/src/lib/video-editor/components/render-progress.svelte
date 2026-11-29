@@ -82,14 +82,6 @@
 	<div
 		class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-[var(--video-editor-muted)] tabular-nums"
 	>
-		{#if progress.phase === 'rendering' && progress.totalFrames > 0}
-			<span>
-				{m.video_editor_export_progress_frames({
-					done: progress.framesDone,
-					total: progress.totalFrames
-				})}
-			</span>
-		{/if}
 		{#if startedAt !== undefined}
 			<span class="ms-auto">
 				{m.video_editor_export_progress_elapsed({ time: formatElapsed(elapsedSeconds) })}

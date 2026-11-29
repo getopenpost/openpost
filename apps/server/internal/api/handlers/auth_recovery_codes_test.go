@@ -296,7 +296,7 @@ func TestLoginMFAMethodsOnlyAdvertisesAnUnusedRecoveryCode(t *testing.T) {
 	require.Equal(t, []string{mfaMethodTOTP, mfaMethodRecoveryCode}, methods)
 
 	for _, code := range set.Codes {
-		consumed, consumeErr := handler.mfaRecovery.Consume(ctx, user.ID, code, time.Now().UTC())
+		consumed, consumeErr := handler.mfaRecovery.ConsumeWithDB(ctx, db, user.ID, code, time.Now().UTC())
 		require.NoError(t, consumeErr)
 		require.True(t, consumed)
 	}

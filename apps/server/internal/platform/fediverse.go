@@ -32,46 +32,6 @@ const (
 	FediverseSoftwareFriendica  FediverseSoftware = "friendica"
 )
 
-// DisplayName is the user-visible software identity shown next to a
-// connected account. It must never claim "Mastodon" for another
-// implementation.
-func (s FediverseSoftware) DisplayName() string {
-	switch s {
-	case FediverseSoftwareMastodon:
-		return "Mastodon"
-	case FediverseSoftwarePixelfed:
-		return "Pixelfed"
-	case FediverseSoftwareGoToSocial:
-		return "GoToSocial"
-	case FediverseSoftwareAkkoma:
-		return "Akkoma"
-	case FediverseSoftwarePleroma:
-		return "Pleroma"
-	case FediverseSoftwareFriendica:
-		return "Friendica"
-	default:
-		return "Fediverse"
-	}
-}
-
-// MastodonAPICompatible reports whether the software speaks the Mastodon
-// client API surface OpenPost publishes through. Compatibility is a starting
-// point for transport reuse, not a promise that every operation behaves
-// identically.
-func (s FediverseSoftware) MastodonAPICompatible() bool {
-	switch s {
-	case FediverseSoftwareMastodon,
-		FediverseSoftwarePixelfed,
-		FediverseSoftwareGoToSocial,
-		FediverseSoftwareAkkoma,
-		FediverseSoftwarePleroma,
-		FediverseSoftwareFriendica:
-		return true
-	default:
-		return false
-	}
-}
-
 // ParseFediverseSoftware normalizes a nodeinfo software name. Unknown names
 // stay unknown so callers fall back to advertised configuration instead of
 // guessing.

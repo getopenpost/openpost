@@ -12,6 +12,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/delegatedaccess"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/sqlitedialect"
@@ -60,29 +61,21 @@ func TestPublicClientAuthorizesSelectedCurrentWorkspacesAndRotatesRefreshTokens(
 	require.Equal(t, authorized.InstallationID, principal.InstallationID)
 	require.Equal(t, strings.Join([]string{ScopeAccountsRead, ScopeDraftsWrite, ScopeWorkspaceRead}, " "), principal.DelegatedScopes)
 
-	allowed, err := service.WorkspaceAllowed(ctx, authorized.InstallationID, "admin-1", "ws-1")
+	allowed, err := delegatedaccess.WorkspaceAllowed(ctx, db, authorized.InstallationID, "admin-1", "ws-1")
 	require.NoError(t, err)
 	require.True(t, allowed)
-	allowed, err = service.WorkspaceAllowed(ctx, authorized.InstallationID, "admin-1", "ws-future")
+	allowed, err = delegatedaccess.WorkspaceAllowed(ctx, db, authorized.InstallationID, "admin-1", "ws-future")
 	require.NoError(t, err)
 	require.False(t, allowed)
-	allowed, err = service.WorkspaceAllowed(ctx, authorized.InstallationID, "admin-1", "ws-empty")
+	allowed, err = delegatedaccess.WorkspaceAllowed(ctx, db, authorized.InstallationID, "admin-1", "ws-empty")
 	require.NoError(t, err)
 	require.True(t, allowed)
-	accountAllowed, err := service.AccountAllowed(ctx, authorized.InstallationID, "ws-1", "account-1")
-	require.NoError(t, err)
-	require.True(t, accountAllowed)
-	accountAllowed, err = service.AccountAllowed(ctx, authorized.InstallationID, "ws-1", "account-2")
-	require.NoError(t, err)
-	require.False(t, accountAllowed)
-	accountAllowed, err = service.AccountAllowed(ctx, authorized.InstallationID, "ws-2", "account-2")
-	require.NoError(t, err)
-	require.True(t, accountAllowed)
+	require.NoError(t, RequireAccounts(ctx, db, authorized.InstallationID, "ws-1", []string{"account-1"}))
+	require.ErrorIs(t, RequireAccounts(ctx, db, authorized.InstallationID, "ws-1", []string{"account-2"}), ErrAccountNotGranted)
+	require.NoError(t, RequireAccounts(ctx, db, authorized.InstallationID, "ws-2", []string{"account-2"}))
 	_, err = db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("is_active = ?", true).Where("id = ?", "account-inactive").Exec(ctx)
 	require.NoError(t, err)
-	accountAllowed, err = service.AccountAllowed(ctx, authorized.InstallationID, "ws-2", "account-inactive")
-	require.NoError(t, err)
-	require.False(t, accountAllowed, "all current accounts must be the exact active snapshot approved at consent")
+	require.ErrorIs(t, RequireAccounts(ctx, db, authorized.InstallationID, "ws-2", []string{"account-inactive"}), ErrAccountNotGranted, "all current accounts must be the exact active snapshot approved at consent")
 
 	rotated, err := service.Refresh(ctx, RefreshInput{ClientID: registered.Application.ClientID, RefreshToken: tokens.RefreshToken})
 	require.NoError(t, err)

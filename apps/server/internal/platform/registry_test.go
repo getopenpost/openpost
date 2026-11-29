@@ -91,7 +91,7 @@ func TestBuildAdapterRegistryTikTokDisplayAPIToggle(t *testing.T) {
 	require.NoError(t, err)
 	minimal, ok := adapters["tiktok"].(*TikTokAdapter)
 	require.True(t, ok)
-	require.Equal(t, TikTokRequiredPublishingScopes(), minimal.RequestedScopes())
+	require.Equal(t, []string{"user.info.basic", "video.publish", "video.upload"}, minimal.RequestedScopes())
 	require.False(t, minimal.AnalyticsSupport().Account)
 	require.False(t, minimal.AnalyticsSupport().Content)
 	require.Contains(t, minimal.AnalyticsSupport().AccountUnavailable, "user.info.stats")
@@ -100,7 +100,7 @@ func TestBuildAdapterRegistryTikTokDisplayAPIToggle(t *testing.T) {
 	scope := mustParseQuery(t, authURL).Get("scope")
 	require.Equal(t, "user.info.basic,video.publish,video.upload", scope)
 	require.Equal(t, scope, strings.Join(minimal.RequestedScopes(), ","))
-	for _, dropped := range TikTokOptionalDisplayScopes() {
+	for _, dropped := range []string{"user.info.profile", "user.info.stats", "video.list"} {
 		require.NotContains(t, scope, dropped)
 	}
 	capabilityURL, _ := minimal.GenerateAuthURLWithCapabilities("state-123", TikTokDefaultScopeCapabilities())

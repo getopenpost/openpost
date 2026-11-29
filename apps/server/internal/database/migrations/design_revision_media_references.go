@@ -128,14 +128,6 @@ func backfillDesignRevisionMediaReferencesWithLimit(
 	)
 }
 
-func backfillDesignRevisionMediaReferencesBatch(
-	ctx context.Context,
-	db *bun.DB,
-	batchSize int,
-) (designRevisionMediaBackfillBatchResult, error) {
-	return backfillDesignRevisionMediaReferencesBatchAfter(ctx, db, batchSize, "")
-}
-
 func backfillDesignRevisionMediaReferencesBatchAfter(
 	ctx context.Context,
 	db *bun.DB,

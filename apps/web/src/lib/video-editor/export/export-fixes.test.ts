@@ -103,4 +103,35 @@ describe('exportFixesReachInstant', () => {
 			exportFixesReachInstant(plan([keyframe('a', 1, 1.5), { code: 'frame-rate', itemIds: [] }]))
 		).toBe(false);
 	});
+
+	it('withholds them when a reason has no fix the dialog can apply', () => {
+		// A 16:9 source in a 9:16 project: the canvas fix has no button, so moving
+		// cuts and switching captions to SRT would still leave a full render.
+		const canvas: InstantBlocker = {
+			code: 'canvas-size',
+			itemIds: [],
+			fix: { kind: 'set-canvas-size', width: 1920, height: 1080 }
+		};
+		const captions: InstantBlocker = {
+			code: 'captions-burn',
+			itemIds: [],
+			fix: { kind: 'use-sidecar-captions' }
+		};
+		expect(exportFixesReachInstant(plan([keyframe('a', 1, 1.5), captions, canvas]))).toBe(false);
+	});
+
+	it('keeps a cut with no clean cut to move to as its own reason, without a fix', () => {
+		const stuck: InstantBlocker = {
+			code: 'keyframe',
+			itemIds: ['b'],
+			frame: 60,
+			fix: { kind: 'snap-cut', itemId: 'b', edge: 'start' }
+		};
+		const reasons = exportReasons(plan([keyframe('a', 1, 1.5), stuck]));
+		expect(reasons).toMatchObject([
+			{ kind: 'cuts', itemIds: ['a'] },
+			{ kind: 'blocker', blocker: { code: 'keyframe', itemIds: ['b'], fix: undefined } }
+		]);
+		expect(exportFixesReachInstant(plan([keyframe('a', 1, 1.5), stuck]))).toBe(false);
+	});
 });

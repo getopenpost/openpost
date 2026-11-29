@@ -546,11 +546,34 @@ interface BoundaryOptions {
 	allowFast: boolean;
 }
 
+/**
+ * True when `after` continues straight from `before` on the timeline but skips
+ * source between them: the skipped source was removed (a jump cut, such as a
+ * transcript edit or a ripple delete), so moving the cut outward would bring
+ * removed words back. Only the inward snap, which trims a little more, is offered.
+ */
+function jumpCut(before: DraftPart | undefined, after: DraftPart | undefined): boolean {
+	return (
+		before !== undefined &&
+		after !== undefined &&
+		before.mediaId === after.mediaId &&
+		before.clipEndFrame !== undefined &&
+		before.clipEndFrame === after.clipStartFrame &&
+		before.sourceEnd < after.sourceStart
+	);
+}
+
+/** An inward snap must leave some of the clip. */
+function within(value: number | undefined, start: number, end: number): number | undefined {
+	return value !== undefined && value > start && value < end ? value : undefined;
+}
+
 function keyframeBlocker(
 	part: DraftPart,
 	keyframes: readonly number[],
 	previous: number | undefined,
-	fps: number
+	fps: number,
+	jump: boolean
 ): InstantBlocker {
 	const itemId = part.itemIds[0]!;
 	return {
@@ -561,8 +584,13 @@ function keyframeBlocker(
 			kind: 'snap-cut',
 			itemId,
 			edge: 'start',
-			previous: snapOption(part.sourceStart, previous, fps, -1),
-			next: snapOption(part.sourceStart, nearestAfter(keyframes, part.sourceStart, 0), fps, 1)
+			previous: jump ? undefined : snapOption(part.sourceStart, previous, fps, -1),
+			next: snapOption(
+				part.sourceStart,
+				within(nearestAfter(keyframes, part.sourceStart, 0), part.sourceStart, part.sourceEnd),
+				fps,
+				1
+			)
 		}
 	};
 }
@@ -571,7 +599,8 @@ function outPointBlocker(
 	part: DraftPart,
 	cuts: readonly number[],
 	next: number | undefined,
-	fps: number
+	fps: number,
+	jump: boolean
 ): InstantBlocker {
 	const itemId = part.itemIds.at(-1)!;
 	return {
@@ -582,8 +611,13 @@ function outPointBlocker(
 			kind: 'snap-cut',
 			itemId,
 			edge: 'end',
-			previous: snapOption(part.sourceEnd, nearestBefore(cuts, part.sourceEnd, 0), fps, -1),
-			next: snapOption(part.sourceEnd, next, fps, 1)
+			previous: snapOption(
+				part.sourceEnd,
+				within(nearestBefore(cuts, part.sourceEnd, 0), part.sourceStart, part.sourceEnd),
+				fps,
+				-1
+			),
+			next: jump ? undefined : snapOption(part.sourceEnd, next, fps, 1)
 		}
 	};
 }
@@ -600,7 +634,7 @@ function applyBoundaries(
 	blockers: InstantBlocker[]
 ): void {
 	let outputCursor = 0;
-	for (const part of parts) {
+	for (const [index, part] of parts.entries()) {
 		const video = sources.get(part.mediaId)?.video;
 		const fast = options.allowFast && (part.cuts ?? options.cuts) === 'fast';
 		if (video) {
@@ -612,7 +646,9 @@ function applyBoundaries(
 					part.leadIn = part.sourceStart - previous;
 					part.sourceStart = previous;
 				} else {
-					blockers.push(keyframeBlocker(part, keyframes, previous, options.fps));
+					blockers.push(
+						keyframeBlocker(part, keyframes, previous, options.fps, jumpCut(parts[index - 1], part))
+					);
 				}
 			}
 			const cuts = video.closedCuts;
@@ -623,7 +659,9 @@ function applyBoundaries(
 					part.leadOut = next - part.sourceEnd;
 					part.sourceEnd = next;
 				} else {
-					blockers.push(outPointBlocker(part, cuts, next, options.fps));
+					blockers.push(
+						outPointBlocker(part, cuts, next, options.fps, jumpCut(part, parts[index + 1]))
+					);
 				}
 			}
 		}

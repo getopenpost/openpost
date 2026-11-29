@@ -361,6 +361,31 @@ describe('instant export plan: cut points', () => {
 		]);
 	});
 
+	it('never snaps a jump cut back into the source it removed', () => {
+		// Source 2–5 s was removed (a transcript edit): the keyframe at 4 s lies inside it.
+		const result = plan([...clip('c1', 0, 0, 2), ...clip('c2', 2, 5, 3)]);
+		expect(result.blockers).toEqual([
+			{
+				code: 'keyframe',
+				itemIds: ['c2'],
+				frame: 60,
+				fix: {
+					kind: 'snap-cut',
+					itemId: 'c2',
+					edge: 'start',
+					previous: undefined,
+					next: { sourceSeconds: 6, deltaSeconds: 1, deltaFrames: 30 }
+				}
+			}
+		]);
+		// When the only inward keyframe is past the clip, no snap is offered at all.
+		const short = plan([...clip('c1', 0, 0, 2), ...clip('c2', 2, 5, 0.5)]);
+		expect(short.blockers[0]).toMatchObject({
+			code: 'keyframe',
+			fix: { previous: undefined, next: undefined }
+		});
+	});
+
 	it('copies from the previous keyframe with fast cuts and reports the added lead-in', () => {
 		const result = plan([...clip('c1', 0, 3, 3), ...clip('c2', 3, 10, 2)], { cuts: 'fast' });
 		expect(result.kind).toBe('instant');

@@ -91,11 +91,7 @@ func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, 
 			return err
 		}
 		payload, _ := json.Marshal(map[string]string{"run_id": stored.ID})
-		job, err := jobregistry.NewJob(jobregistry.TypeImageGeneration, string(payload), now)
-		if err != nil {
-			return err
-		}
-		_, err = tx.NewInsert().Model(job).Exec(ctx)
+		_, _, err = jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobregistry.TypeImageGeneration, Payload: string(payload), RunAt: now})
 		return err
 	})
 	return project(stored), err

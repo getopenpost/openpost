@@ -29,6 +29,9 @@ var (
 const RefreshAge = 21 * 24 * time.Hour
 const sweepInterval = time.Hour
 
+// sweepScope is the dedupe scope of every workspace-independent sweep.
+const sweepScope = "youtube-profile"
+
 type TokenSource interface {
 	GetValidAccessToken(context.Context, string) (string, error)
 }
@@ -58,17 +61,23 @@ func (s *Service) enqueue(ctx context.Context, kind, workspace, accountID string
 	payload, _ := json.Marshal(struct {
 		AccountID string `json:"account_id"`
 	}{accountID})
-	job, err := jobregistry.NewJob(kind, string(payload), at)
-	if err != nil {
-		return err
-	}
-	job.ScopeID = workspace
-	job.DedupeKey = accountID
+	identity := jobregistry.Identity{ScopeID: workspace, DedupeKey: accountID}
 	if accountID == "" {
-		job.ScopeID = "youtube-profile"
-		job.DedupeKey = at.UTC().Truncate(sweepInterval).Format(time.RFC3339)
+		identity = jobregistry.Identity{ScopeID: sweepScope, DedupeKey: at.UTC().Truncate(sweepInterval).Format(time.RFC3339)}
 	}
-	_, err = s.db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, _, err := jobregistry.Enqueue(ctx, s.db, jobregistry.Spec{Type: kind, Payload: string(payload), RunAt: at, Identity: identity, Coalesce: true})
+	return err
+}
+
+// EnqueueRevocationCleanup schedules one sweep that clears cached YouTube
+// profile data after a grant or account is revoked. subjectID is the revoked
+// grant, or the account when it has no shared grant.
+func EnqueueRevocationCleanup(ctx context.Context, db bun.IDB, subjectID string, at time.Time) error {
+	_, _, err := jobregistry.Enqueue(ctx, db, jobregistry.Spec{
+		Type: jobregistry.TypeYouTubeProfileSweep, Payload: "{}", RunAt: at,
+		Identity: jobregistry.Identity{ScopeID: sweepScope, DedupeKey: "revoked:" + subjectID},
+		Coalesce: true,
+	})
 	return err
 }
 func (s *Service) HandleJob(ctx context.Context, kind, payload string) error {

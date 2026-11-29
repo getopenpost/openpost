@@ -452,12 +452,10 @@ func enqueueExpiryJob(ctx context.Context, db bun.IDB, row models.OrganizationOw
 	if err != nil {
 		return fmt.Errorf("encode ownership transfer expiry job: %w", err)
 	}
-	job, err := jobregistry.NewJob(JobTypeExpiry, string(payload), row.ExpiresAt)
-	if err != nil {
-		return err
-	}
-	job.ID = uuid.NewSHA1(uuid.NameSpaceOID, []byte("organization-ownership-expiry\x00"+row.ID)).String()
-	_, err = db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, _, err = jobregistry.Enqueue(ctx, db, jobregistry.Spec{
+		Type: JobTypeExpiry, Payload: string(payload), RunAt: row.ExpiresAt,
+		ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte("organization-ownership-expiry\x00"+row.ID)).String(), Coalesce: true,
+	})
 	return err
 }
 

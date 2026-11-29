@@ -226,16 +226,10 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 }
 
 func (s *Service) enqueue(ctx context.Context, workspaceID, jobType, payload string, runAt time.Time) (bool, error) {
-	job, err := jobregistry.NewJob(jobType, payload, runAt)
-	if err != nil {
-		return false, err
-	}
-	job.ScopeID = workspaceID
-	result, err := s.db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
-	if err != nil {
-		return false, err
-	}
-	rows, err := result.RowsAffected()
+	_, created, err := jobregistry.Enqueue(ctx, s.db, jobregistry.Spec{
+		Type: jobType, Payload: payload, RunAt: runAt,
+		Identity: jobregistry.Identity{ScopeID: workspaceID}, Coalesce: true,
+	})
 	if err != nil {
 		return false, err
 	}
@@ -243,7 +237,7 @@ func (s *Service) enqueue(ctx context.Context, workspaceID, jobType, payload str
 		_, err = s.db.NewUpdate().Model((*models.Job)(nil)).Set("scope_id=?", workspaceID).
 			Where("type=? AND payload=? AND scope_id='' AND status IN ('pending','processing')", jobType, payload).Exec(ctx)
 	}
-	return rows == 1, err
+	return created, err
 }
 
 func providerKey(account models.SocialAccount) string {

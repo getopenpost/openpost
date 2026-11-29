@@ -146,7 +146,11 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	TypeYouTubeProfileSweep:   providerReadDefinition(TypeYouTubeProfileSweep, 5, ExecuteYouTubeProfile, RecoveryRequeue, "YouTube profile refresh failed.", ""),
 	TypeYouTubeProfileAccount: providerReadDefinition(TypeYouTubeProfileAccount, 5, ExecuteYouTubeProfile, RecoveryRequeue, "YouTube profile refresh failed.", ""),
 	TypeWaitlistNotification:  definition(TypeWaitlistNotification, 10, ExecuteWaitlist, FailureDefault, RecoveryRequeue),
-	TypePublishPublication:    definition(TypePublishPublication, 3, ExecutePublishPublication, FailurePublish, RecoveryReconcilePublication),
+	TypePublishPublication: {
+		Type: TypePublishPublication, DefaultMaxAttempts: 3,
+		Execution: ExecutePublishPublication, Failure: FailurePublish, Recovery: RecoveryReconcilePublication,
+		identity: publishPublicationIdentity,
+	},
 	TypeRefreshToken: providerReadDefinition(TypeRefreshToken, 5, ExecuteRefreshToken, RecoveryRequeue,
 		"Token refresh failed. OpenPost will retry when the failure is temporary.", ""),
 	TypeMediaCleanup: {

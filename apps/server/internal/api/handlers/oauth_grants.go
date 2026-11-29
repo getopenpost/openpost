@@ -11,12 +11,12 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
-	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/tokenmanager"
+	"github.com/openpost/backend/internal/services/youtubeprofile"
 	"github.com/uptrace/bun"
 )
 
@@ -175,18 +175,11 @@ func persistAccountGrantRevocation(ctx context.Context, db bun.IDB, account mode
 }
 
 func enqueueYouTubeRevocationCleanup(ctx context.Context, db bun.IDB, account models.SocialAccount, now time.Time) error {
-	job, err := jobregistry.NewJob(jobregistry.TypeYouTubeProfileSweep, "{}", now)
-	if err != nil {
-		return err
+	subjectID := account.OAuthGrantID
+	if subjectID == "" {
+		subjectID = account.ID
 	}
-	identity := account.OAuthGrantID
-	if identity == "" {
-		identity = account.ID
-	}
-	job.ScopeID = "youtube-profile"
-	job.DedupeKey = "revoked:" + identity
-	_, err = db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
-	return err
+	return youtubeprofile.EnqueueRevocationCleanup(ctx, db, subjectID, now)
 }
 
 func (h *OAuthHandler) cleanupRevokedYouTubeData(ctx context.Context, account models.SocialAccount, now time.Time) {

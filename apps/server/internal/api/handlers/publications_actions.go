@@ -475,17 +475,12 @@ func (h *PublicationHandler) queueRenditionReplyCommand(
 	if runAt.After(confirmedAt) {
 		policyMode = publicationauth.PolicyReplyScheduled
 	}
-	job, err := jobregistry.NewJob(jobTypePublishPublication, payloadJSON, runAt)
-	if err != nil {
-		return "", err
-	}
-	job.ID = jobID
-	job.ScopeID = publication.ID
 	if h.beforeQueueTransaction != nil {
 		if err := h.beforeQueueTransaction(ctx); err != nil {
 			return "", err
 		}
 	}
+	var err error
 	persist := func(txCtx context.Context, tx bun.Tx) error {
 		if err := lockOrganizationForPublicationMutationTx(txCtx, tx, publication.ID); err != nil {
 			return err
@@ -505,7 +500,7 @@ func (h *PublicationHandler) queueRenditionReplyCommand(
 			}
 			return err
 		}
-		if _, err := tx.NewInsert().Model(job).Exec(txCtx); err != nil {
+		if _, _, err := jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: payloadJSON, RunAt: runAt, ID: jobID}); err != nil {
 			return err
 		}
 		_, _, err := publicationauth.CreateExplicit(txCtx, tx, publicationauth.ExplicitInput{

@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -198,13 +197,7 @@ func enqueue(ctx context.Context, db bun.IDB, stored record) error {
 	if err != nil {
 		return err
 	}
-	job, err := jobregistry.NewJob(jobregistry.TypeRepurposeSuggestions, string(payload), time.Now().UTC())
-	if err != nil {
-		return err
-	}
-	job.ScopeID = stored.ID
-	job.DedupeKey = fmt.Sprint(stored.Generation)
-	_, err = db.NewInsert().Model(job).Exec(ctx)
+	_, _, err = jobregistry.Enqueue(ctx, db, jobregistry.Spec{Type: jobregistry.TypeRepurposeSuggestions, Payload: string(payload)})
 	return err
 }
 

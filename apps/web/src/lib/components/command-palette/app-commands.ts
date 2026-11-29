@@ -6,9 +6,8 @@ import { m } from '$lib/paraglide/messages';
 import { ui } from '$lib/stores/ui.svelte';
 import { workspaceCtx } from '$lib/stores/workspace.svelte';
 import { publicationView } from '$lib/stores/publication-view.svelte';
-import { getSettingsDestinations, type SettingsDestinationID } from '$lib/settings-navigation';
+import { getSettingsDestinations, settingsDestinationIcons } from '$lib/settings-navigation';
 import { saveWorkflow } from '$lib/workflows/api';
-import type { ThemeIconRole } from '$lib/themes';
 import type { Workspace } from '$lib/api/client';
 import type { UnsavedChangesContext } from '$lib/unsaved-changes.svelte';
 import type {
@@ -24,31 +23,6 @@ export interface AppCommandContext {
 	showHostedBilling: boolean;
 	unsavedChanges: UnsavedChangesContext | null;
 }
-
-// Mirrors settings-navigation.svelte so a tab looks the same in both places.
-const settingsIcons: Record<SettingsDestinationID, ThemeIconRole> = {
-	profile: 'user',
-	notifications: 'notification',
-	security: 'security',
-	developer: 'code',
-	general: 'settings',
-	brand: 'image',
-	schedule: 'time',
-	members: 'users',
-	plan: 'billing',
-	appearance: 'appearance',
-	sso: 'key',
-	audit: 'history',
-	ownership: 'organization',
-	instance: 'storage',
-	configuration: 'controls',
-	'ai-prompts': 'sparkles',
-	users: 'users',
-	'instance-audit': 'history',
-	'app-branding': 'settings',
-	accounts: 'settings',
-	reposts: 'settings'
-};
 
 function open(href: string) {
 	return () => goto(resolveAppPath(href));
@@ -205,7 +179,7 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				(destination): CommandPaletteItem => ({
 					id: `nav:settings:${destination.id}`,
 					label: destination.label,
-					icon: settingsIcons[destination.id],
+					icon: settingsDestinationIcons[destination.id],
 					context: settingsLabel,
 					keywords: [settingsLabel],
 					run: open(`/settings?tab=${destination.id}`)

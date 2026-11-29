@@ -21,6 +21,7 @@ describe('publicationProviderUrl', () => {
 		expect(
 			publicationProviderUrl({
 				status: 'published',
+				// SAFETY: publicationProviderUrl reads only each rendition's external_url.
 				renditions: [{ id: 'a' }, { id: 'b', external_url: 'https://x.test/1' }] as never
 			})
 		).toBe('https://x.test/1');
@@ -30,6 +31,7 @@ describe('publicationProviderUrl', () => {
 		expect(
 			publicationProviderUrl({
 				status: 'failed',
+				// SAFETY: the menu reads only each rendition's external_url.
 				renditions: [{ id: 'a', external_url: 'https://x.test/1' }] as never
 			})
 		).toBeUndefined();
@@ -72,6 +74,7 @@ describe('publicationMenuEntries', () => {
 		const published = publicationMenuEntries(
 			{
 				status: 'published',
+				// SAFETY: the menu reads only each rendition's external_url.
 				renditions: [{ id: 'a', external_url: 'https://x.test/1' }] as never
 			},
 			options

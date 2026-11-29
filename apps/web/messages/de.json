@@ -6297,7 +6297,6 @@
 	"video_editor_project_move_to_openpost": "Zu OpenPost verschieben",
 	"video_editor_project_trash_count": "Papierkorb ({count})",
 	"video_editor_projects_filters": "Filter",
-	"video_editor_projects_more": "Weitere Aktionen",
 	"video_editor_project_filter_storage": "Speicherort",
 	"video_editor_project_all_storage": "Überall",
 	"video_editor_project_duplicate_uploads_pending": "Lade zuerst alle Medien dieses Projekts hoch und dupliziere es dann erneut.",
@@ -9868,5 +9867,17 @@
 	"settings_security_lead_on": "Die Anmeldung in zwei Schritten ist aktiv: {methods}.",
 	"settings_security_lead_off": "Die Anmeldung in zwei Schritten ist aus. Füge unten eine Authenticator-App oder einen Passkey hinzu.",
 	"sidebar_draft_actions": "Aktionen für Entwurf: {title}",
-	"sidebar_delete_draft_in_progress": "Dieser Entwurf wird bereits gelöscht"
+	"sidebar_delete_draft_in_progress": "Dieser Entwurf wird bereits gelöscht",
+	"compose_fix_issues_to_publish": "Behebe {count} Probleme, um zu veröffentlichen",
+	"compose_fix_issues_to_schedule": "Behebe {count} Probleme, um zu planen",
+	"compose_other_ways_to_publish": "Weitere Veröffentlichungsoptionen",
+	"compose_variant_options": "Variantenoptionen",
+	"sidebar_profile_settings": "Profileinstellungen",
+	"media_picker_take_photo": "Foto aufnehmen",
+	"media_picker_search_stock": "Stock-Medien durchsuchen",
+	"media_picker_make_meme": "Meme erstellen",
+	"media_picker_start_template": "Mit einer Vorlage beginnen",
+	"media_picker_design_image": "Bild gestalten",
+	"workflows_nothing_to_undo": "Nichts zum Rückgängigmachen.",
+	"workflows_nothing_to_redo": "Nichts zum Wiederholen."
 }

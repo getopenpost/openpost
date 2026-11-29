@@ -8,7 +8,6 @@
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { m } from '$lib/paraglide/messages';
 	import { showToast } from '$lib/toast';
 	import { ThemeIcon } from '$lib/themes/icons';
@@ -578,37 +577,19 @@
 				aria-hidden="true"
 				onchange={(event) => void importFile(event)}
 			/>
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button
-							{...props}
-							variant="ghost"
-							size="icon"
-							aria-label={m.video_editor_projects_more()}
-							title={m.video_editor_projects_more()}
-						>
-							<ThemeIcon role="more-horizontal" class="size-4" />
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content class="video-editor-theme w-64" align="end">
-					<DropdownMenu.Item
-						disabled={gate.state !== 'ready' || operation !== null}
-						onclick={() => importInput?.click()}
-					>
-						<ThemeIcon role="upload" class="size-4" />
-						<span class="grid">
-							<span>{m.video_editor_project_import()}</span>
-							{#if gate.state !== 'ready'}
-								<span class="text-xs text-[var(--video-editor-muted)]"
-									>{m.video_editor_project_bundle_folder_required()}</span
-								>
-							{/if}
-						</span>
-					</DropdownMenu.Item>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+			<Button
+				variant="outline"
+				class="max-sm:size-9 max-sm:px-0"
+				disabled={gate.state !== 'ready' || operation !== null}
+				aria-label={m.video_editor_project_import()}
+				title={gate.state !== 'ready'
+					? m.video_editor_project_bundle_folder_required()
+					: m.video_editor_project_import()}
+				onclick={() => importInput?.click()}
+			>
+				<ThemeIcon role="upload" class="size-4" />
+				<span class="max-sm:hidden">{m.video_editor_project_import()}</span>
+			</Button>
 			<Button href="/video-editor/new?preset=quick-trim" variant="outline">
 				{m.video_editor_quick_trim_title()}
 			</Button>

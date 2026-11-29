@@ -36,7 +36,7 @@
 		goto(resolveAppPath('/settings?tab=profile'));
 	}}
 >
-	<ThemeIcon role="settings" class="size-4 text-muted-foreground" />{m.sidebar_settings()}
+	<ThemeIcon role="settings" class="size-4 text-muted-foreground" />{m.sidebar_profile_settings()}
 </DropdownMenu.Item>
 <DropdownMenu.Item
 	class="min-h-9 gap-3 [@media(pointer:coarse)]:min-h-11"
@@ -55,7 +55,7 @@
 		ui.openFeedback();
 	}}
 >
-	<ThemeIcon role="feedback" class="size-4 text-muted-foreground" />{m.personal_help_feedback()}
+	<ThemeIcon role="feedback" class="size-4 text-muted-foreground" />{m.feedback_open()}
 </DropdownMenu.Item>
 {#if $canInstallApp}
 	<DropdownMenu.Item

@@ -62,13 +62,6 @@
 	const blocked = $derived(!canQuickSchedule && !busy && blockedReasons.length > 0);
 </script>
 
-{#snippet itemLabel(label: string, reason: string)}
-	<span class="flex min-w-0 flex-col">
-		<span>{label}</span>
-		{#if reason}<span class="text-xs text-muted-foreground">{reason}</span>{/if}
-	</span>
-{/snippet}
-
 <div
 	class={cn('flex min-w-0 items-center justify-end gap-1.5 md:gap-2', className)}
 	data-testid="composer-action-controls"
@@ -136,14 +129,22 @@
 				</Button>
 			{/snippet}
 		</DropdownMenu.Trigger>
-		<DropdownMenu.Content class="w-56" align="end">
-			<DropdownMenu.Item disabled={!canOpenSchedule} onclick={onSchedule}>
+		<DropdownMenu.Content class="w-64" align="end">
+			<DropdownMenu.Item
+				disabled={!canOpenSchedule}
+				reason={canOpenSchedule ? undefined : scheduleDisabledReason}
+				onSelect={onSchedule}
+			>
 				<ThemeIcon role="calendar" class="size-4" />
-				{@render itemLabel(scheduleLabel, canOpenSchedule ? '' : scheduleDisabledReason)}
+				{scheduleLabel}
 			</DropdownMenu.Item>
-			<DropdownMenu.Item disabled={!canPublish} onclick={onPublish}>
+			<DropdownMenu.Item
+				disabled={!canPublish}
+				reason={canPublish ? undefined : publishDisabledReason}
+				onSelect={onPublish}
+			>
 				<ThemeIcon role="send" class="size-4" />
-				{@render itemLabel(publishLabel, canPublish ? '' : publishDisabledReason)}
+				{publishLabel}
 			</DropdownMenu.Item>
 			{#if onDelete}
 				<DropdownMenu.Separator />

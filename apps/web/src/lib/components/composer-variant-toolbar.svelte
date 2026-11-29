@@ -41,6 +41,11 @@
 	}: Props = $props();
 	const syncDescriptionId = $props.id();
 	const contentSynced = $derived(!hasContentOverride && !hasMediaOverride);
+	const hasOverrideActions = $derived(hasContentOverride || hasMediaOverride || isUnsynced);
+	// Platform settings is always there; the menu only earns its place when something else joins it.
+	const hasExtraActions = $derived(
+		hasOverrideActions || restorableImages.length > 0 || multiAccount
+	);
 </script>
 
 <div class="flex shrink-0 items-center gap-1" data-testid="composer-variant-toolbar">
@@ -75,59 +80,78 @@
 	>
 		<ThemeIcon role="eye" class="size-4" />
 	</Button>
-	<DropdownMenu.Root>
-		<DropdownMenu.Trigger>
-			{#snippet child({ props })}
-				<Button
-					{...props}
-					type="button"
-					variant="ghost"
-					size="icon"
-					class="size-11 md:size-9"
-					aria-label={m.sidebar_more()}
-				>
-					<ThemeIcon role="more-horizontal" class="size-4" />
-				</Button>
-			{/snippet}
-		</DropdownMenu.Trigger>
-		<DropdownMenu.Content class="w-56" align="end">
-			<DropdownMenu.Item onclick={onSettings}>{m.compose_platform_settings()}</DropdownMenu.Item>
-			<DropdownMenu.Separator />
-			{#if hasContentOverride}
-				<DropdownMenu.Item onclick={() => onResetField('content')}>
-					{resetTextLabel ?? m.compose_reset_field()}
-				</DropdownMenu.Item>
-			{/if}
-			{#if hasMediaOverride}
-				<DropdownMenu.Item onclick={() => onResetField('media')}>
-					{m.compose_reset_media()}
-				</DropdownMenu.Item>
-			{/if}
-			{#if isUnsynced}
-				<DropdownMenu.Item onclick={() => onResync()}>
-					{m.compose_reset_destination()}
-				</DropdownMenu.Item>
-			{/if}
-			{#if restorableImages.length > 0}
-				<DropdownMenu.Separator />
-				{#each restorableImages as image (image.id)}
-					<DropdownMenu.Item
-						disabled={restorablePending}
-						onclick={() => onUseOriginalImage(image.id)}
+	{#if hasExtraActions}
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						type="button"
+						variant="ghost"
+						size="icon"
+						class="size-11 md:size-9"
+						aria-label={m.compose_variant_options()}
 					>
-						{m.compose_image_original({ number: image.number })}
+						<ThemeIcon role="more-horizontal" class="size-4" />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content class="w-56" align="end">
+				<DropdownMenu.Item onSelect={onSettings}>{m.compose_platform_settings()}</DropdownMenu.Item>
+				{#if hasOverrideActions}
+					<DropdownMenu.Separator />
+					{#if hasContentOverride}
+						<DropdownMenu.Item onSelect={() => onResetField('content')}>
+							{resetTextLabel ?? m.compose_reset_field()}
+						</DropdownMenu.Item>
+					{/if}
+					{#if hasMediaOverride}
+						<DropdownMenu.Item onSelect={() => onResetField('media')}>
+							{m.compose_reset_media()}
+						</DropdownMenu.Item>
+					{/if}
+					{#if isUnsynced}
+						<DropdownMenu.Item onSelect={() => onResync()}>
+							{m.compose_reset_destination()}
+						</DropdownMenu.Item>
+					{/if}
+				{/if}
+				{#if restorableImages.length > 0}
+					<DropdownMenu.Separator />
+					{#each restorableImages as image (image.id)}
+						<DropdownMenu.Item
+							disabled={restorablePending}
+							onSelect={() => onUseOriginalImage(image.id)}
+						>
+							{m.compose_image_original({ number: image.number })}
+						</DropdownMenu.Item>
+					{/each}
+				{/if}
+				{#if multiAccount}
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item
+						disabled={uploadsPending}
+						onSelect={() => onDestinationAction('media')}
+					>
+						{m.compose_apply_media()}
 					</DropdownMenu.Item>
-				{/each}
-			{/if}
-			{#if multiAccount}
-				<DropdownMenu.Separator />
-				<DropdownMenu.Item disabled={uploadsPending} onclick={() => onDestinationAction('media')}>
-					{m.compose_apply_media()}
-				</DropdownMenu.Item>
-				<DropdownMenu.Item disabled={uploadsPending} onclick={() => onDestinationAction('copy')}>
-					{m.compose_copy_rendition()}
-				</DropdownMenu.Item>
-			{/if}
-		</DropdownMenu.Content>
-	</DropdownMenu.Root>
+					<DropdownMenu.Item disabled={uploadsPending} onSelect={() => onDestinationAction('copy')}>
+						{m.compose_copy_rendition()}
+					</DropdownMenu.Item>
+				{/if}
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	{:else}
+		<Button
+			type="button"
+			variant="ghost"
+			size="icon"
+			class="size-11 md:size-9"
+			aria-label={m.compose_platform_settings()}
+			title={m.compose_platform_settings()}
+			onclick={onSettings}
+		>
+			<ThemeIcon role="settings" class="size-4" />
+		</Button>
+	{/if}
 </div>

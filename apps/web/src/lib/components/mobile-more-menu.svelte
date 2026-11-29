@@ -5,7 +5,6 @@
 	import type { ThemeIconRole } from '$lib/themes';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '$lib/app-path';
-	import { ui } from '$lib/stores/ui.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
@@ -104,17 +103,10 @@
 	<DropdownMenu.Separator />
 	<DropdownMenu.Item
 		class="min-h-11 gap-3"
-		onclick={() => {
-			onNavigate();
-			ui.openFeedback();
-		}}><ThemeIcon role="feedback" class="size-4" />{m.feedback_open()}</DropdownMenu.Item
-	>
-	<DropdownMenu.Item
-		class="min-h-11 gap-3"
 		bind:ref={workspaceItem}
 		closeOnSelect={false}
 		onSelect={() => openSection('workspace')}
-		><ThemeIcon role="organization" class="size-4" />{m.sidebar_workspace()}<ThemeIcon
+		><ThemeIcon role="workspace" class="size-4" />{m.sidebar_workspace()}<ThemeIcon
 			role="chevron-right"
 			class="ms-auto size-4"
 		/></DropdownMenu.Item

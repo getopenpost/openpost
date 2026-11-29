@@ -615,7 +615,7 @@
 							onclick={() => selectPickerMode('camera')}
 						>
 							<ThemeIcon role="camera" class="size-4" />
-							{m.media_camera()}
+							{m.media_picker_take_photo()}
 						</DropdownMenu.Item>
 					{/if}
 					{#if canUseStock}
@@ -624,7 +624,7 @@
 							onclick={() => selectPickerMode('stock')}
 						>
 							<ThemeIcon role="image" class="size-4" />
-							{m.stock_media()}
+							{m.media_picker_search_stock()}
 						</DropdownMenu.Item>
 					{/if}
 					{#if canUseMeme}
@@ -633,7 +633,7 @@
 							onclick={() => selectPickerMode('meme')}
 						>
 							<ProtectedIcon icon="editor-emoji" class="size-4" />
-							{m.media_picker_meme()}
+							{m.media_picker_make_meme()}
 						</DropdownMenu.Item>
 					{/if}
 					{#if (canUseCamera || canUseStock || canUseMeme) && (showCreate || onCreateVideo)}
@@ -641,13 +641,16 @@
 					{/if}
 					{#if showCreate && mimeTypeAllowed('image')}
 						<DropdownMenu.Item disabled={actionLoading} onclick={createTemplate}
-							><ThemeIcon role="editors" class="size-4" />{m.templates_title()}</DropdownMenu.Item
+							><ThemeIcon
+								role="editors"
+								class="size-4"
+							/>{m.media_picker_start_template()}</DropdownMenu.Item
 						>
 					{/if}
 					{#if showCreate}
 						<DropdownMenu.Item disabled={actionLoading} onclick={createDesign}>
 							<ThemeIcon role="appearance" class="size-4" />
-							{m.media_picker_create()}
+							{m.media_picker_design_image()}
 						</DropdownMenu.Item>
 					{/if}
 					{#if onCreateVideo}

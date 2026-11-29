@@ -55,7 +55,8 @@
 	import { readQueryErrorMessage } from '$lib/query/error-message';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { formatShortcut } from '$lib/shortcuts';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import { Input } from '$lib/components/ui/input';
 	import { Textarea } from '$lib/components/ui/textarea';
@@ -537,6 +538,35 @@
 	}
 </script>
 
+{#snippet historyButton(
+	label: string,
+	shortcut: string,
+	disabledReason: string,
+	run: () => void,
+	icon: 'undo' | 'redo'
+)}
+	<Tooltip.Root>
+		<Tooltip.Trigger>
+			{#snippet child({ props })}
+				<span {...props} class="inline-flex">
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="[@media(pointer:coarse)]:size-11"
+						disabled={disabledReason !== ''}
+						onclick={run}
+						aria-keyshortcuts={icon === 'undo'
+							? 'Control+Z Meta+Z'
+							: 'Control+Shift+Z Meta+Shift+Z Control+Y'}
+						aria-label={label}><ThemeIcon role={icon} class="size-4" /></Button
+					>
+				</span>
+			{/snippet}
+		</Tooltip.Trigger>
+		<Tooltip.Content>{disabledReason || `${label} (${shortcut})`}</Tooltip.Content>
+	</Tooltip.Root>
+{/snippet}
+
 <svelte:window onkeydown={shortcut} />
 <div
 	class="flex h-dvh min-h-0 flex-col overflow-hidden bg-background text-foreground"
@@ -574,44 +604,20 @@
 						<Tabs.Trigger value="runs">{m.workflows_runs()}</Tabs.Trigger>
 					</Tabs.List>
 				</Tabs.Root>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					class="hidden sm:inline-flex"
-					disabled={!history.length}
-					onclick={undo}
-					aria-keyshortcuts="Control+Z Meta+Z"
-					aria-label={m.workflows_undo()}><ThemeIcon role="arrow-left" class="size-4" /></Button
-				>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					class="hidden sm:inline-flex"
-					disabled={!future.length}
-					onclick={redo}
-					aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y"
-					aria-label={m.workflows_redo()}><ThemeIcon role="arrow-right" class="size-4" /></Button
-				>
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger
-						class="inline-flex size-8 items-center justify-center rounded-md hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring sm:hidden [@media(pointer:coarse)]:size-11"
-						aria-label={m.image_editor_more_actions()}
-					>
-						<ThemeIcon role="more-horizontal" class="size-4" />
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Content>
-						<DropdownMenu.Item
-							class="[@media(pointer:coarse)]:min-h-11"
-							disabled={!history.length}
-							onSelect={undo}>{m.workflows_undo()}</DropdownMenu.Item
-						>
-						<DropdownMenu.Item
-							class="[@media(pointer:coarse)]:min-h-11"
-							disabled={!future.length}
-							onSelect={redo}>{m.workflows_redo()}</DropdownMenu.Item
-						>
-					</DropdownMenu.Content>
-				</DropdownMenu.Root>
+				{@render historyButton(
+					m.workflows_undo(),
+					formatShortcut('mod+z'),
+					!history.length ? m.workflows_nothing_to_undo() : '',
+					undo,
+					'undo'
+				)}
+				{@render historyButton(
+					m.workflows_redo(),
+					formatShortcut('mod+shift+z'),
+					!future.length ? m.workflows_nothing_to_redo() : '',
+					redo,
+					'redo'
+				)}
 			</div>
 			<div class="flex items-center gap-2">
 				{#if sourceKind === 'comment_received' || record.has_comment_replies}<Button

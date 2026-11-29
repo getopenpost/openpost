@@ -6302,7 +6302,6 @@
 	"video_editor_project_move_to_openpost": "Mover para o OpenPost",
 	"video_editor_project_trash_count": "Lixo ({count})",
 	"video_editor_projects_filters": "Filtros",
-	"video_editor_projects_more": "Mais ações",
 	"video_editor_project_filter_storage": "Armazenamento",
 	"video_editor_project_all_storage": "Em qualquer lugar",
 	"video_editor_project_duplicate_uploads_pending": "Termine de carregar os ficheiros deste projeto e volte a duplicá-lo.",
@@ -9868,5 +9867,17 @@
 	"settings_security_lead_on": "O início de sessão em dois passos está ativo: {methods}.",
 	"settings_security_lead_off": "O início de sessão em dois passos está desligado. Adiciona abaixo uma aplicação de autenticação ou uma chave de acesso.",
 	"sidebar_draft_actions": "Ações do rascunho: {title}",
-	"sidebar_delete_draft_in_progress": "Este rascunho já está a ser eliminado"
+	"sidebar_delete_draft_in_progress": "Este rascunho já está a ser eliminado",
+	"compose_fix_issues_to_publish": "Corrija {count} problemas para publicar",
+	"compose_fix_issues_to_schedule": "Corrija {count} problemas para agendar",
+	"compose_other_ways_to_publish": "Outras formas de publicar",
+	"compose_variant_options": "Opções da variante",
+	"sidebar_profile_settings": "Definições do perfil",
+	"media_picker_take_photo": "Tirar fotografia",
+	"media_picker_search_stock": "Pesquisar multimédia de banco de imagens",
+	"media_picker_make_meme": "Criar um meme",
+	"media_picker_start_template": "Começar a partir de um modelo",
+	"media_picker_design_image": "Criar uma imagem",
+	"workflows_nothing_to_undo": "Nada para anular.",
+	"workflows_nothing_to_redo": "Nada para refazer."
 }

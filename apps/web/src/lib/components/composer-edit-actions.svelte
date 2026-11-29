@@ -83,7 +83,8 @@
 					size="icon"
 					class="size-11 shrink-0 md:size-8"
 					disabled={busy || deleting}
-					aria-label={m.sidebar_more()}
+					aria-label={m.compose_other_ways_to_publish()}
+					title={m.compose_other_ways_to_publish()}
 					data-testid="composer-edit-menu"
 				>
 					<ThemeIcon role="chevron-down" class="size-3.5" />
@@ -91,14 +92,13 @@
 			{/snippet}
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content class="w-60" align="end">
-			<DropdownMenu.Item disabled={!canPublish} onclick={() => onPublish()}>
+			<DropdownMenu.Item
+				disabled={!canPublish}
+				reason={canPublish ? undefined : publishDisabledReason}
+				onSelect={() => onPublish()}
+			>
 				<ThemeIcon role="send" class="size-4" />
-				<span class="flex min-w-0 flex-col">
-					<span>{m.compose_publish_now()}</span>
-					{#if !canPublish && publishDisabledReason}<span class="text-xs text-muted-foreground"
-							>{publishDisabledReason}</span
-						>{/if}
-				</span>
+				{m.compose_publish_now()}
 			</DropdownMenu.Item>
 			{#if onMoveToDrafts}
 				<DropdownMenu.Item onclick={() => onMoveToDrafts?.()} data-testid="composer-move-to-drafts">

@@ -61,7 +61,7 @@
 
 {#if showLabel}<DropdownMenu.Label>{m.sidebar_switch_workspace()}</DropdownMenu.Label>{/if}
 {#each workspaceCtx.workspaces as workspace (workspace.id)}
-	<DropdownMenu.Item class={itemClass} onclick={() => switchWorkspace(workspace)}>
+	<DropdownMenu.Item class={itemClass} onSelect={() => switchWorkspace(workspace)}>
 		<Avatar.Root class="size-8 rounded-md">
 			{@const imageURL = avatarURL(workspace)}
 			{#if imageURL}<Avatar.Image src={imageURL} alt={workspace.name} />{/if}
@@ -89,24 +89,14 @@
 	<DropdownMenu.Separator />
 {/if}
 {#if onCreate}
-	<DropdownMenu.Item class={touchSize ? 'min-h-11' : ''} onclick={createWorkspace}>
-		<ThemeIcon role="add" class="me-2 size-4 text-muted-foreground" />
+	<DropdownMenu.Item class={touchSize ? 'min-h-11' : ''} onSelect={createWorkspace}>
+		<ThemeIcon role="add" class="size-4 text-muted-foreground" />
 		{m.workspace_create_submit()}
 	</DropdownMenu.Item>
 {/if}
 {#if showSettings}
-	<DropdownMenu.Item
-		class={touchSize ? 'min-h-11' : ''}
-		onclick={() => {
-			onSelect?.();
-			goto(resolveAppPath('/settings?tab=accounts'));
-		}}
-	>
-		<ThemeIcon role="users" class="me-2 size-4 text-muted-foreground" />
-		{m.navigation_connected_accounts()}
-	</DropdownMenu.Item>
-	<DropdownMenu.Item class={touchSize ? 'min-h-11' : ''} onclick={openWorkspaceSettings}>
-		<ThemeIcon role="settings" class="me-2 size-4 text-muted-foreground" />
+	<DropdownMenu.Item class={touchSize ? 'min-h-11' : ''} onSelect={openWorkspaceSettings}>
+		<ThemeIcon role="settings" class="size-4 text-muted-foreground" />
 		{m.sidebar_workspace_settings()}
 	</DropdownMenu.Item>
 {/if}

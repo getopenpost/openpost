@@ -6414,7 +6414,6 @@
 	"video_editor_project_move_to_openpost": "Sposta su OpenPost",
 	"video_editor_project_trash_count": "Cestino ({count})",
 	"video_editor_projects_filters": "Filtri",
-	"video_editor_projects_more": "Altre azioni",
 	"video_editor_project_filter_storage": "Archiviazione",
 	"video_editor_project_all_storage": "Ovunque",
 	"video_editor_project_duplicate_uploads_pending": "Completa il caricamento dei media di questo progetto, poi duplicalo di nuovo.",
@@ -9868,5 +9867,17 @@
 	"settings_security_lead_on": "L’accesso in due passaggi è attivo: {methods}.",
 	"settings_security_lead_off": "L’accesso in due passaggi è disattivato. Aggiungi qui sotto un’app di autenticazione o una passkey.",
 	"sidebar_draft_actions": "Azioni per la bozza: {title}",
-	"sidebar_delete_draft_in_progress": "Questa bozza è già in fase di eliminazione"
+	"sidebar_delete_draft_in_progress": "Questa bozza è già in fase di eliminazione",
+	"compose_fix_issues_to_publish": "Risolvi {count} problemi per pubblicare",
+	"compose_fix_issues_to_schedule": "Risolvi {count} problemi per programmare",
+	"compose_other_ways_to_publish": "Altri modi per pubblicare",
+	"compose_variant_options": "Opzioni della variante",
+	"sidebar_profile_settings": "Impostazioni del profilo",
+	"media_picker_take_photo": "Scatta una foto",
+	"media_picker_search_stock": "Cerca media d'archivio",
+	"media_picker_make_meme": "Crea un meme",
+	"media_picker_start_template": "Parti da un modello",
+	"media_picker_design_image": "Progetta un'immagine",
+	"workflows_nothing_to_undo": "Niente da annullare.",
+	"workflows_nothing_to_redo": "Niente da ripetere."
 }

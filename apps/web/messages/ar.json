@@ -6423,7 +6423,6 @@
 	"video_editor_project_move_to_openpost": "النقل إلى OpenPost",
 	"video_editor_project_trash_count": "المهملات ({count})",
 	"video_editor_projects_filters": "عوامل التصفية",
-	"video_editor_projects_more": "إجراءات أخرى",
 	"video_editor_project_filter_storage": "التخزين",
 	"video_editor_project_all_storage": "في أي مكان",
 	"video_editor_project_duplicate_uploads_pending": "أكمل رفع وسائط هذا المشروع، ثم كرّره مرة أخرى.",
@@ -9868,5 +9867,17 @@
 	"settings_security_lead_on": "تسجيل الدخول بخطوتين مفعّل: {methods}.",
 	"settings_security_lead_off": "تسجيل الدخول بخطوتين معطّل. أضف تطبيق مصادقة أو مفتاح مرور أدناه.",
 	"sidebar_draft_actions": "إجراءات المسودة: {title}",
-	"sidebar_delete_draft_in_progress": "جارٍ حذف هذه المسودة بالفعل"
+	"sidebar_delete_draft_in_progress": "جارٍ حذف هذه المسودة بالفعل",
+	"compose_fix_issues_to_publish": "أصلح {count} مشكلات للنشر",
+	"compose_fix_issues_to_schedule": "أصلح {count} مشكلات للجدولة",
+	"compose_other_ways_to_publish": "طرق نشر أخرى",
+	"compose_variant_options": "خيارات النسخة",
+	"sidebar_profile_settings": "إعدادات الملف الشخصي",
+	"media_picker_take_photo": "التقاط صورة",
+	"media_picker_search_stock": "البحث في الوسائط المتاحة",
+	"media_picker_make_meme": "إنشاء ميم",
+	"media_picker_start_template": "البدء من قالب",
+	"media_picker_design_image": "تصميم صورة",
+	"workflows_nothing_to_undo": "لا يوجد ما يمكن التراجع عنه.",
+	"workflows_nothing_to_redo": "لا يوجد ما يمكن إعادته."
 }

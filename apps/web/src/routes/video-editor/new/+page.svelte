@@ -90,7 +90,9 @@
 				{
 					name: media[0]!.name.replace(/\.[^.]+$/u, '') || request.name,
 					sources: media.map((file) => ({ file })),
-					snapCutsToKeyframes: true
+					snapCutsToKeyframes: true,
+					// Quick trim cuts one source; several files open in the full editor.
+					quickTrim: media.length === 1
 				},
 				workspaceId
 			);

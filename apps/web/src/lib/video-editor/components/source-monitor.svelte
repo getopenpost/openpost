@@ -47,12 +47,21 @@
 		mediaId,
 		onclose,
 		onedit,
-		oninserted = () => undefined
+		oninserted = () => undefined,
+		rangeAction,
+		ranges = []
 	}: {
 		mediaId: string;
 		onclose: () => void;
 		onedit: () => void;
 		oninserted?: (ids: string[]) => void;
+		/**
+		 * Quick trim: the edit row becomes one Keep range or Remove range action on
+		 * the marked In to Out, in source seconds, and the monitor stays open.
+		 */
+		rangeAction?: { mode: 'keep' | 'remove'; run: (range: { start: number; end: number }) => void };
+		/** Kept ranges in source seconds, drawn on the scrubber. */
+		ranges?: ReadonlyArray<{ start: number; end: number }>;
 	} = $props();
 
 	const media = $derived(mediaPool.get(mediaId));
@@ -686,6 +695,14 @@
 		}
 	}
 
+	function runRangeAction(): void {
+		if (!rangeAction) return;
+		editorSession.pausePlayback();
+		pause();
+		rangeAction.run({ start: inPoint / sourceFps, end: outPoint / sourceFps });
+		clearMarks();
+	}
+
 	function sourceEditErrorMessage(error: SourceEditError): string {
 		if (error.code === 'target-locked') return m.video_editor_source_target_locked();
 		if (error.code === 'target-invalid') return m.video_editor_source_target_invalid();
@@ -738,8 +755,11 @@
 	];
 	// Insert and overwrite edits apply from anywhere while the source monitor is open.
 	const editCommands = [
-		sourceCommand('insert', 'INSERT_EDIT', () => edit('insert')),
-		sourceCommand('overwrite', 'OVERWRITE_EDIT', () => edit('overwrite'))
+		// In Quick trim both edit keys keep or remove the marked range.
+		sourceCommand('insert', 'INSERT_EDIT', () => (rangeAction ? runRangeAction() : edit('insert'))),
+		sourceCommand('overwrite', 'OVERWRITE_EDIT', () =>
+			rangeAction ? runRangeAction() : edit('overwrite')
+		)
 	];
 </script>
 
@@ -762,14 +782,16 @@
 		<span class="min-w-0 flex-1 truncate text-xs text-foreground">
 			{media?.fileName ?? m.video_editor_source_missing()}
 		</span>
-		<button
-			type="button"
-			class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-			aria-label={m.video_editor_source_close()}
-			onclick={onclose}
-		>
-			<ThemeIcon role="close" class="size-3.5" />
-		</button>
+		{#if !rangeAction}
+			<button
+				type="button"
+				class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+				aria-label={m.video_editor_source_close()}
+				onclick={onclose}
+			>
+				<ThemeIcon role="close" class="size-3.5" />
+			</button>
+		{/if}
 	</header>
 
 	<div
@@ -861,6 +883,14 @@
 
 		<div bind:this={stripElement} class="relative h-5">
 			<div class="absolute inset-x-0 top-2 h-1 rounded-full bg-[var(--timeline-track)]"></div>
+			{#each ranges as range (`${range.start}:${range.end}`)}
+				<div
+					class="absolute top-2 h-1 rounded-full bg-[var(--video-editor-accent)]"
+					style={`left:${(range.start / Math.max(0.001, durationFrames / sourceFps)) * 100}%;width:${((range.end - range.start) / Math.max(0.001, durationFrames / sourceFps)) * 100}%`}
+					data-kept-range
+					aria-hidden="true"
+				></div>
+			{/each}
 			{#if marksActive}
 				<button
 					type="button"
@@ -996,110 +1026,125 @@
 			>
 		</div>
 
-		<div
-			class="flex flex-wrap items-center gap-1.5"
-			role="group"
-			aria-label={m.video_editor_source_patches()}
-		>
-			{#each [{ kind: 'video', on: videoEnabled, available: hasVideo, letter: 'V' }, { kind: 'audio', on: audioEnabled, available: hasAudio, letter: 'A' }] as const as patch (patch.kind)}
-				{@const target = patch.kind === 'video' ? videoTarget : audioTarget}
-				<div class="patch-chip" class:off={!patch.on || !patch.available}>
-					<button
-						type="button"
-						class="patch-toggle"
-						aria-pressed={patch.on && patch.available}
-						disabled={!patch.available}
-						aria-label={patch.kind === 'video'
-							? m.video_editor_source_video()
-							: m.video_editor_source_audio()}
-						title={patch.kind === 'video'
-							? m.video_editor_source_video()
-							: m.video_editor_source_audio()}
-						onclick={() => {
-							if (patch.kind === 'video') videoEnabled = !videoEnabled;
-							else audioEnabled = !audioEnabled;
-						}}>{patch.letter}</button
-					>
-					<DropdownMenu.Root>
-						<DropdownMenu.Trigger disabled={!patch.on || !patch.available}>
-							{#snippet child({ props })}
-								<button
-									{...props}
-									type="button"
-									class="patch-target"
-									aria-label={patch.kind === 'video'
-										? m.video_editor_source_video_target()
-										: m.video_editor_source_audio_target()}
-								>
-									<span aria-hidden="true">→</span>
-									{patchLabel(patch.kind, target)}
-									<ThemeIcon role="chevron-down" class="size-3" />
-								</button>
-							{/snippet}
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Content class="video-editor-theme w-52" align="start">
-							{#each patchOptions(patch.kind) as option (option.id)}
+		{#if rangeAction}
+			<Button
+				size="sm"
+				variant="outline"
+				class="w-full [@media(pointer:coarse)]:min-h-11"
+				disabled={!marksActive}
+				data-quick-trim-action={rangeAction.mode}
+				onclick={runRangeAction}
+			>
+				{rangeAction.mode === 'keep'
+					? m.video_editor_quick_trim_add_keep()
+					: m.video_editor_quick_trim_add_remove()}
+			</Button>
+		{:else}
+			<div
+				class="flex flex-wrap items-center gap-1.5"
+				role="group"
+				aria-label={m.video_editor_source_patches()}
+			>
+				{#each [{ kind: 'video', on: videoEnabled, available: hasVideo, letter: 'V' }, { kind: 'audio', on: audioEnabled, available: hasAudio, letter: 'A' }] as const as patch (patch.kind)}
+					{@const target = patch.kind === 'video' ? videoTarget : audioTarget}
+					<div class="patch-chip" class:off={!patch.on || !patch.available}>
+						<button
+							type="button"
+							class="patch-toggle"
+							aria-pressed={patch.on && patch.available}
+							disabled={!patch.available}
+							aria-label={patch.kind === 'video'
+								? m.video_editor_source_video()
+								: m.video_editor_source_audio()}
+							title={patch.kind === 'video'
+								? m.video_editor_source_video()
+								: m.video_editor_source_audio()}
+							onclick={() => {
+								if (patch.kind === 'video') videoEnabled = !videoEnabled;
+								else audioEnabled = !audioEnabled;
+							}}>{patch.letter}</button
+						>
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger disabled={!patch.on || !patch.available}>
+								{#snippet child({ props })}
+									<button
+										{...props}
+										type="button"
+										class="patch-target"
+										aria-label={patch.kind === 'video'
+											? m.video_editor_source_video_target()
+											: m.video_editor_source_audio_target()}
+									>
+										<span aria-hidden="true">→</span>
+										{patchLabel(patch.kind, target)}
+										<ThemeIcon role="chevron-down" class="size-3" />
+									</button>
+								{/snippet}
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content class="video-editor-theme w-52" align="start">
+								{#each patchOptions(patch.kind) as option (option.id)}
+									<DropdownMenu.CheckboxItem
+										checked={target === 'auto' &&
+											trackTargets.resolve(timelineStore.tracks, patch.kind) === option.id}
+										onCheckedChange={() => {
+											trackTargets.set(patch.kind, option.id);
+											if (patch.kind === 'video') videoTarget = 'auto';
+											else audioTarget = 'auto';
+										}}
+									>
+										<span class="font-mono text-[10px] font-semibold">{option.badge}</span>
+										<span class="truncate">{option.name}</span>
+									</DropdownMenu.CheckboxItem>
+								{/each}
+								<DropdownMenu.Separator />
 								<DropdownMenu.CheckboxItem
-									checked={target === 'auto' &&
-										trackTargets.resolve(timelineStore.tracks, patch.kind) === option.id}
+									checked={target === 'create'}
 									onCheckedChange={() => {
-										trackTargets.set(patch.kind, option.id);
-										if (patch.kind === 'video') videoTarget = 'auto';
-										else audioTarget = 'auto';
+										if (patch.kind === 'video') videoTarget = 'create';
+										else audioTarget = 'create';
 									}}
 								>
-									<span class="font-mono text-[10px] font-semibold">{option.badge}</span>
-									<span class="truncate">{option.name}</span>
+									{m.video_editor_source_target_create()}
 								</DropdownMenu.CheckboxItem>
-							{/each}
-							<DropdownMenu.Separator />
-							<DropdownMenu.CheckboxItem
-								checked={target === 'create'}
-								onCheckedChange={() => {
-									if (patch.kind === 'video') videoTarget = 'create';
-									else audioTarget = 'create';
-								}}
-							>
-								{m.video_editor_source_target_create()}
-							</DropdownMenu.CheckboxItem>
-						</DropdownMenu.Content>
-					</DropdownMenu.Root>
-				</div>
-			{/each}
-		</div>
+							</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					</div>
+				{/each}
+			</div>
 
-		<div class="grid grid-cols-2 gap-2">
-			<Button
-				multiline
-				size="xs"
-				variant="outline"
-				class="col-span-2 h-auto min-h-8 py-1 whitespace-normal [@media(pointer:coarse)]:min-h-11"
-				disabled={!videoEnabled && !audioEnabled}
-				onclick={() => edit('append')}
-			>
-				{m.video_editor_add_sequence_end()}
-			</Button>
-			<button
-				class="edit-button"
-				type="button"
-				disabled={!videoEnabled && !audioEnabled}
-				onclick={() => edit('insert')}
-			>
-				<span>{m.video_editor_source_insert()}</span><kbd
-					>{formatShortcutBinding(keyboardShortcuts.bindings.INSERT_EDIT)}</kbd
+			<div class="grid grid-cols-2 gap-2">
+				<Button
+					multiline
+					size="xs"
+					variant="outline"
+					class="col-span-2 h-auto min-h-8 py-1 whitespace-normal [@media(pointer:coarse)]:min-h-11"
+					disabled={!videoEnabled && !audioEnabled}
+					onclick={() => edit('append')}
 				>
-			</button>
-			<button
-				class="edit-button"
-				type="button"
-				disabled={!videoEnabled && !audioEnabled}
-				onclick={() => edit('overwrite')}
-			>
-				<span>{m.video_editor_source_overwrite()}</span><kbd
-					>{formatShortcutBinding(keyboardShortcuts.bindings.OVERWRITE_EDIT)}</kbd
+					{m.video_editor_add_sequence_end()}
+				</Button>
+				<button
+					class="edit-button"
+					type="button"
+					disabled={!videoEnabled && !audioEnabled}
+					onclick={() => edit('insert')}
 				>
-			</button>
-		</div>
+					<span>{m.video_editor_source_insert()}</span><kbd
+						>{formatShortcutBinding(keyboardShortcuts.bindings.INSERT_EDIT)}</kbd
+					>
+				</button>
+				<button
+					class="edit-button"
+					type="button"
+					disabled={!videoEnabled && !audioEnabled}
+					onclick={() => edit('overwrite')}
+				>
+					<span>{m.video_editor_source_overwrite()}</span><kbd
+						>{formatShortcutBinding(keyboardShortcuts.bindings.OVERWRITE_EDIT)}</kbd
+					>
+				</button>
+			</div>
+		{/if}
 	</div>
 </section>
 

@@ -961,6 +961,8 @@ export interface Project {
 	metadata: ProjectResolution;
 	/** Splits and trims of video clips snap to source keyframes, so exports can copy packets. */
 	snapCutsToKeyframes?: boolean;
+	/** Opens in Quick trim: a kept-range list over one source with instant export. */
+	quickTrim?: boolean;
 	timeline?: ProjectTimeline;
 	/** Saved animation recipes that travel with this project document. */
 	animationPresets?: AnimationPreset[];

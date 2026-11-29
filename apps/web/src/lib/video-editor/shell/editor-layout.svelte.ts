@@ -151,18 +151,22 @@ export class EditorLayout {
 	);
 	readonly dockActive = $derived(editorWorkspace.current === 'edit');
 	readonly theaterActive = $derived(this.theaterMode && this.dockActive);
+	/** Quick trim shows the trim panel, the source and the result; the inspector stays away. */
+	readonly quickTrim = $derived(this.dockActive && editorSession.quickTrim);
+	/** Whether the Quick trim list shows the ranges kept or the ranges removed. */
+	quickTrimMode = $state<'keep' | 'remove'>('keep');
 	readonly leftSidebarRail = $derived(
-		this.dockActive && (this.leftSidebarCollapsed || this.theaterActive)
+		this.dockActive && !this.quickTrim && (this.leftSidebarCollapsed || this.theaterActive)
 	);
 	readonly rightSidebarRail = $derived(
-		this.dockActive && (this.rightSidebarCollapsed || this.theaterActive)
+		this.dockActive && (this.rightSidebarCollapsed || this.theaterActive || this.quickTrim)
 	);
 	readonly leftFullColumn = $derived(this.leftSidebarFullColumn && !this.theaterActive);
 	readonly rightFullColumn = $derived(this.rightSidebarFullColumn && !this.theaterActive);
 	readonly bucket = $derived(layoutBucket(this.viewportWidth));
 	readonly #fractions = $derived(resolvePanelFractions(this.panelFractions, this.bucket));
 	readonly sourceMonitorHorizontal = $derived(
-		this.sourceMediaId !== null && this.viewportWidth >= 1280
+		(this.sourceMediaId !== null || this.quickTrim) && this.viewportWidth >= 1280
 	);
 	readonly #workArea = $derived(this.workAreaHeight || this.viewportHeight - HEADER_HEIGHT);
 	readonly #panels = $derived(
@@ -182,7 +186,7 @@ export class EditorLayout {
 	readonly inspectorPanelBounds = $derived(this.#panels.inspectorBounds);
 	/** Grid column widths: the rail plus the media panel, and the inspector or its rail. */
 	readonly effectiveAssetBrowserWidth = $derived(RAIL_PIXELS + this.#panels.assets);
-	readonly effectiveInspectorPanelWidth = $derived(this.#panels.inspector);
+	readonly effectiveInspectorPanelWidth = $derived(this.quickTrim ? 0 : this.#panels.inspector);
 	readonly editGridColumns = $derived.by(() => {
 		if (!this.dockActive) return '';
 		return 'var(--asset-browser-width) minmax(0,1fr) var(--inspector-panel-width)';

@@ -28,6 +28,8 @@ export interface ProjectSeed {
 	/** Markers in the source time of `sources[sourceIndex]`. */
 	markers?: Array<{ sourceIndex: number; seconds: number; label: string }>;
 	snapCutsToKeyframes?: boolean;
+	/** Open the project in Quick trim (one source, kept ranges, instant export). */
+	quickTrim?: boolean;
 	/** Called with each source's media once imported, before the timeline is saved. */
 	onImported?: (sourceIndex: number, media: MediaMetadata) => Promise<void>;
 	signal?: AbortSignal;
@@ -134,6 +136,7 @@ export async function createSeededProject(
 	const project = createBlankProject(seed.name);
 	if (seed.id) project.id = seed.id;
 	if (seed.snapCutsToKeyframes) project.snapCutsToKeyframes = true;
+	if (seed.quickTrim) project.quickTrim = true;
 	const repository = workspaceId ? new CloudVideoProjectRepository<Project>(workspaceId) : null;
 	const created = repository
 		? await repository.createWithId(project.id, project.name, project)
@@ -173,7 +176,8 @@ export async function createSeededProject(
 			metadata: project.metadata,
 			timeline: project.timeline,
 			duration: project.duration,
-			snapCutsToKeyframes: project.snapCutsToKeyframes
+			snapCutsToKeyframes: project.snapCutsToKeyframes,
+			quickTrim: project.quickTrim
 		});
 	}
 	return { projectId: project.id, storage: repository ? 'cloud' : 'local' };

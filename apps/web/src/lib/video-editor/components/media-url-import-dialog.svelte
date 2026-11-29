@@ -50,7 +50,7 @@
 					<ThemeIcon role="link" class="size-4 text-[var(--video-editor-focus)]" />
 					{m.video_editor_media_import_url()}
 				</Dialog.Title>
-				<Dialog.Description class="text-xs text-[var(--video-editor-muted)]">
+				<Dialog.Description class="sr-only">
 					{m.video_editor_media_import_url_description()}
 				</Dialog.Description>
 			</Dialog.Header>

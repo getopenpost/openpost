@@ -149,7 +149,7 @@
 				<ProtectedIcon icon="editor-captions" class="size-4 text-[var(--video-editor-focus)]" />
 				{m.video_editor_embedded_subtitles_title()}
 			</Dialog.Title>
-			<Dialog.Description class="text-[var(--video-editor-muted)]">
+			<Dialog.Description class="sr-only">
 				{m.video_editor_embedded_subtitles_description({ name: media?.fileName ?? '' })}
 			</Dialog.Description>
 		</Dialog.Header>
@@ -236,9 +236,6 @@
 					class="mx-auto mb-2 size-5 text-[var(--video-editor-muted)]"
 				/>
 				<p class="font-medium">{m.video_editor_subtitle_no_tracks()}</p>
-				<p class="mt-1 text-[11px] text-[var(--video-editor-muted)]">
-					{m.video_editor_subtitle_no_tracks_hint()}
-				</p>
 			</div>
 		{:else if pickerState === 'error'}
 			<div class="rounded-lg border border-red-400/40 bg-red-500/10 p-3" role="alert">

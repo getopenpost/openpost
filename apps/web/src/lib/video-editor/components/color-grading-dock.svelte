@@ -217,7 +217,6 @@
 	{#if colorScope === 'sequence' && !colorTarget.sequenceGradeItemId}
 		<div class="empty">
 			<p class="empty-title">{m.video_editor_color_whole_video_title()}</p>
-			<p class="empty-body">{m.video_editor_color_whole_video_body()}</p>
 			<button type="button" class="dock-action" onclick={startWholeVideoGrade}>
 				{m.video_editor_color_whole_video_start()}
 			</button>

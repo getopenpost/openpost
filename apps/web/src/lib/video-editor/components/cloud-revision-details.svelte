@@ -64,7 +64,6 @@
 </script>
 
 <div class="min-w-0 space-y-3 border-t pt-3">
-	<p class="text-xs text-muted-foreground">{m.video_editor_history_comparison()}</p>
 	<dl class="grid min-w-0 gap-2 text-sm">
 		<div>
 			<dt class="text-xs text-muted-foreground">{m.video_editor_project_name()}</dt>

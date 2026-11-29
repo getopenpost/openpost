@@ -189,9 +189,6 @@
 				</div>
 			{/if}
 		</div>
-		<p class="text-xs text-[var(--video-editor-muted)]">
-			{m.video_editor_project_canvas_limits()}
-		</p>
 	{/if}
 
 	<div class="flex flex-wrap items-center justify-between gap-2">

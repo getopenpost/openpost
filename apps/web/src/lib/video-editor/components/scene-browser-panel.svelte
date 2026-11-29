@@ -330,9 +330,7 @@
 		<EmptyState
 			themeIconRole="sparkles"
 			title={m.video_editor_scene_empty_title()}
-			description={analyzableMedia.length > 0
-				? m.video_editor_scene_empty()
-				: m.video_editor_scene_empty_no_media()}
+			description={analyzableMedia.length > 0 ? undefined : m.video_editor_scene_empty_no_media()}
 			actionLabel={analyzableMedia.length > 0 && !batchBusy
 				? m.video_editor_scene_find()
 				: undefined}

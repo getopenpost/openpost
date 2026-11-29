@@ -175,10 +175,6 @@
 					/>
 				{/each}
 			{/if}
-		{:else}
-			<p class="py-1 text-xs text-[var(--video-editor-muted)]">
-				{m.video_editor_duck_amount_hint()}
-			</p>
 		{/if}
 	</div>
 </Section>

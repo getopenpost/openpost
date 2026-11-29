@@ -37,6 +37,7 @@
 	} from '$lib/video-editor/local-ai/commit-generated-audio';
 	import { mediaTaskId, mediaTasks } from '$lib/video-editor/media/media-tasks.svelte';
 	import type { LocalGenerationProgress } from '$lib/video-editor/local-ai/types';
+	import { modelDownloadNote } from '$lib/video-editor/local-ai/model-i18n';
 	import type { AudioQuality } from 'ai-music-js';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 
@@ -269,12 +270,6 @@
 </script>
 
 <div class="@container flex h-full min-h-0 flex-col" data-testid="local-music-panel">
-	<div class="border-b border-[var(--video-editor-border)] px-2 py-1.5">
-		<p class="text-xs leading-4 text-[var(--video-editor-muted)]">
-			{m.video_editor_local_music_description()}
-		</p>
-	</div>
-
 	<div class="space-y-1.5 border-b border-[var(--video-editor-border)] p-2">
 		<div>
 			<label for="local-music-preset" class="block text-xs text-[var(--video-editor-muted)]">
@@ -368,16 +363,7 @@
 			</div>
 		</div>
 
-		<div
-			class="rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 py-1.5 text-xs leading-4 text-[var(--video-editor-muted)]"
-		>
-			{m.video_editor_local_music_download_notice({ size: formatBytes(downloadBytes) })}
-		</div>
-		{#if checkingStorage}
-			<p class="text-xs text-[var(--video-editor-muted)]" role="status">
-				{m.video_editor_local_music_storage_checking()}
-			</p>
-		{:else if storage && !storage.sufficient}
+		{#if storage && !storage.sufficient}
 			<InlineNotice
 				tone="error"
 				size="compact"
@@ -386,20 +372,12 @@
 					required: formatBytes(storage.missingBytes + storage.headroomBytes)
 				})}
 			/>
-		{:else if storage && storage.readyBytes > 0}
-			<p class="text-xs text-[var(--video-editor-muted)]" role="status">
-				{m.video_editor_local_music_storage_ready({
-					ready: formatBytes(storage.readyBytes),
-					total: formatBytes(storage.expectedBytes)
-				})}
+		{:else if storage && storage.missingBytes > 0}
+			<p class="text-xs text-[var(--video-editor-muted)]">
+				{modelDownloadNote(storage.missingBytes)}
 			</p>
 		{/if}
-
-		{#if support === null}
-			<p class="text-xs text-[var(--video-editor-muted)]" role="status">
-				{m.video_editor_local_music_checking()}
-			</p>
-		{:else if !support.supported}
+		{#if support && !support.supported}
 			<InlineNotice tone="warning" size="compact" message={supportMessage()} />
 		{/if}
 
@@ -459,11 +437,6 @@
 	</div>
 
 	<div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
-		{#if generations.length === 0}
-			<p class="py-6 text-center text-xs text-[var(--video-editor-muted)]">
-				{m.video_editor_local_music_empty()}
-			</p>
-		{/if}
 		{#each generations as generation (generation.id)}
 			<article
 				class="min-w-0 cursor-grab overflow-hidden rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-1.5 active:cursor-grabbing"
@@ -477,9 +450,7 @@
 							{generation.result.prompt}
 						</p>
 						<p class="mt-0.5 text-xs text-[var(--video-editor-muted)]">
-							{generation.result.duration.toFixed(0)}s · {generation.result.audioQuality} · {m.video_editor_local_music_seed(
-								{ seed: generation.result.seed }
-							)}
+							{generation.result.duration.toFixed(0)}s
 						</p>
 					</div>
 					<button

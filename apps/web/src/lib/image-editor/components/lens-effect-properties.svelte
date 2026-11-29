@@ -43,7 +43,6 @@
 		/>
 	</label>
 	{#if effect}
-		<p class="text-xs text-muted-foreground">{m.image_editor_lens_help()}</p>
 		{#each [{ key: 'amount', label: m.image_editor_lens_amount() }, { key: 'threshold', label: m.image_editor_lens_threshold() }, { key: 'size', label: m.image_editor_lens_size() }] as field (field.key)}
 			<SliderRow
 				label={field.label}

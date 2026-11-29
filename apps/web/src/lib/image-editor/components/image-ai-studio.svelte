@@ -253,7 +253,9 @@
 						<div
 							class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
 						>
-							{#if guestMode}<p class="text-sm text-muted-foreground">{m.image_ai_save_first()}</p>
+							{#if guestMode}<p class="text-sm text-muted-foreground">
+									{m.image_ai_requires_cloud()}
+								</p>
 								<Button class="w-full" onclick={onSaveToOpenPost}
 									>{m.image_editor_public_save_openpost()}</Button
 								>

@@ -221,12 +221,7 @@
 </script>
 
 <section class="space-y-4">
-	<div>
-		<h3 class="text-sm font-semibold">{m.image_editor_page_background()}</h3>
-		<p class="mt-1 text-xs leading-relaxed text-muted-foreground">
-			{m.image_editor_page_background_help()}
-		</p>
-	</div>
+	<h3 class="text-sm font-semibold">{m.image_editor_page_background()}</h3>
 
 	{#if brandBackgrounds.length > 0}
 		<div class="space-y-2">
@@ -334,11 +329,6 @@
 					{m.image_editor_gradient_reverse()}
 				</Button>
 			</div>
-			{#if background.gradient.type === 'angle'}
-				<p class="text-xs leading-relaxed text-muted-foreground">
-					{m.image_editor_gradient_angle_seam_help()}
-				</p>
-			{/if}
 			<label class="grid gap-1 text-xs">
 				<span>
 					{m.image_editor_gradient_direction({

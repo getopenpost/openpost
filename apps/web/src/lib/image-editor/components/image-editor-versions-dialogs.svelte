@@ -336,7 +336,6 @@
 	<Dialog.Content class="max-h-[90dvh] overflow-hidden sm:max-w-4xl">
 		<Dialog.Header>
 			<Dialog.Title>{m.image_editor_version_history()}</Dialog.Title>
-			<Dialog.Description>{m.image_editor_history_body()}</Dialog.Description>
 		</Dialog.Header>
 		<div
 			class="grid max-h-[65dvh] min-h-72 gap-4 overflow-hidden sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]"
@@ -559,7 +558,6 @@
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{m.image_editor_create_checkpoint()}</Dialog.Title>
-			<Dialog.Description>{m.image_editor_checkpoint_body()}</Dialog.Description>
 		</Dialog.Header>
 		<label class="grid gap-1.5 text-sm">
 			<span class="font-medium">{m.image_editor_checkpoint_name()}</span>
@@ -591,7 +589,6 @@
 	<Dialog.Content class="sm:max-w-md">
 		<Dialog.Header>
 			<Dialog.Title>{m.image_editor_save_template()}</Dialog.Title>
-			<Dialog.Description>{m.image_editor_template_body()}</Dialog.Description>
 		</Dialog.Header>
 		<div class="grid gap-3">
 			<label class="grid gap-1.5 text-sm">

@@ -121,6 +121,35 @@ func TestListJobsCountsFilteredWorkspaceScope(t *testing.T) {
 	require.Equal(t, "", out[0].Payload)
 }
 
+func TestListJobsCursorFeedWalksNewestFirstWithoutRepeats(t *testing.T) {
+	t.Parallel()
+
+	srv := newJobsTestServer(t)
+	srv.seedJobs(t)
+
+	first := srv.getJSON(t, "/api/v1/jobs?workspace_id=ws-1&limit=3")
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	require.Equal(t, "4", first.Header().Get("X-Total-Count"))
+	require.Equal(t, "true", first.Header().Get("X-Has-More"))
+	var firstPage []JobResponse
+	require.NoError(t, json.Unmarshal(first.Body.Bytes(), &firstPage))
+	require.Len(t, firstPage, 3)
+
+	next := srv.getJSON(t, "/api/v1/jobs?workspace_id=ws-1&limit=3&cursor="+first.Header().Get("X-Next-Cursor"))
+	require.Equal(t, http.StatusOK, next.Code, next.Body.String())
+	require.Equal(t, "false", next.Header().Get("X-Has-More"))
+	require.Empty(t, next.Header().Get("X-Next-Cursor"))
+	var nextPage []JobResponse
+	require.NoError(t, json.Unmarshal(next.Body.Bytes(), &nextPage))
+	require.Len(t, nextPage, 1)
+
+	var ids []string
+	for _, job := range append(firstPage, nextPage...) {
+		ids = append(ids, job.ID)
+	}
+	require.Equal(t, []string{"job-4", "job-3", "job-2", "job-1"}, ids)
+}
+
 func TestGetJobAllowsWorkspaceBoundAPIReadAndWriteTokens(t *testing.T) {
 	t.Parallel()
 

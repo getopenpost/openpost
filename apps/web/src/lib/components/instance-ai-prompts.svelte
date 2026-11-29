@@ -291,7 +291,6 @@
 </script>
 
 <div class="space-y-6" data-testid="instance-ai-prompts">
-	<p class="text-sm text-muted-foreground">{m.settings_ai_prompts_intro()}</p>
 	{#if error && loaded}
 		<InlineNotice tone="warning" message={error}>
 			{#snippet actions()}
@@ -408,9 +407,6 @@
 					<Disclosure summary={m.settings_ai_prompts_preview()} icon="code">
 						<div class="border-t px-4 py-4">
 							<div class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-								<p class="max-w-2xl text-xs leading-5 text-muted-foreground">
-									{m.settings_ai_prompts_preview_description()}
-								</p>
 								<div class="w-full shrink-0 space-y-1.5 sm:w-48">
 									<Label for="ai-prompt-preview-platform" class="text-xs">
 										{m.settings_ai_prompts_preview_platform()}

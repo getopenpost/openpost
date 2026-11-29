@@ -665,11 +665,7 @@
 		{/if}
 
 		<section>
-			<SectionHeader
-				title={m.settings_sso_providers()}
-				description={m.settings_sso_providers_description()}
-				class="mb-4"
-			/>
+			<SectionHeader title={m.settings_sso_providers()} class="mb-4" />
 			<div class="mb-5 space-y-3">
 				{#each providers as provider (provider.id)}
 					<div class="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center">
@@ -828,11 +824,7 @@
 		</section>
 
 		<section>
-			<SectionHeader
-				title={m.settings_sso_policy()}
-				description={m.settings_sso_policy_description()}
-				class="mb-4"
-			/>
+			<SectionHeader title={m.settings_sso_policy()} class="mb-4" />
 			<form onsubmit={savePolicy} novalidate class="space-y-5">
 				<div class="grid gap-4 sm:grid-cols-2">
 					<div class="space-y-2">
@@ -925,11 +917,7 @@
 		</section>
 
 		<section>
-			<SectionHeader
-				title={m.settings_sso_domains()}
-				description={m.settings_sso_domains_description()}
-				class="mb-4"
-			/>
+			<SectionHeader title={m.settings_sso_domains()} class="mb-4" />
 			<form
 				onsubmit={createDomain}
 				novalidate
@@ -1019,11 +1007,7 @@
 		</section>
 
 		<section>
-			<SectionHeader
-				title={m.settings_sso_audit()}
-				description={m.settings_sso_audit_description()}
-				class="mb-4"
-			/>
+			<SectionHeader title={m.settings_sso_audit()} class="mb-4" />
 			<div class="divide-y rounded-xl border">
 				{#each auditEvents as event (event.id)}
 					<div class="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

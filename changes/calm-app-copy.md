@@ -1,0 +1,5 @@
+### Changed
+
+- Settings, Inbox, Analytics, Grow, Posts, Media, Studio, Accounts and Automations drop the explainer lines under headings, controls and empty states. Labels carry the meaning; only state, problems you can act on, and provider or legal notices remain.
+- Accounts no longer show each account's CLI shortcut on its card. It stays under Developer shortcut in the account details.
+- Error pages no longer show the raw HTTP status code.

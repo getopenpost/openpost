@@ -78,7 +78,6 @@
 					key: 'instance',
 					testID: 'instance-audit-settings',
 					eventsTestID: 'instance-audit-events',
-					privacyNotice: m.settings_instance_audit_privacy_notice(),
 					accessError: m.settings_instance_audit_admin_required(),
 					loadError: m.settings_instance_audit_load_failed(),
 					exportError: m.settings_instance_audit_export_failed(),
@@ -88,7 +87,6 @@
 					key: selectedOrganizationID,
 					testID: 'organization-audit-settings',
 					eventsTestID: 'organization-audit-events',
-					privacyNotice: m.settings_audit_privacy_notice(),
 					accessError: m.settings_audit_owner_required(),
 					loadError: m.settings_audit_load_failed(),
 					exportError: m.settings_audit_export_failed(),
@@ -709,5 +707,4 @@
 					/>{/if}{m.settings_audit_load_older()}</Button
 			>{/if}
 	{/if}
-	<p class="text-xs text-muted-foreground">{scope.privacyNotice}</p>
 </div>

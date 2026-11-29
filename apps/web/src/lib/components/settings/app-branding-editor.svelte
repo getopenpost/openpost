@@ -178,9 +178,6 @@
 					required
 					aria-describedby="app-branding-name-help"
 				/>
-				<p id="app-branding-name-help" class="text-sm text-muted-foreground">
-					{m.app_branding_name_help()}
-				</p>
 			</div>
 			<div class="space-y-3">
 				<p id="app-branding-image-help" class="text-sm text-muted-foreground">

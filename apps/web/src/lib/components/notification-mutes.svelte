@@ -242,10 +242,7 @@
 </script>
 
 <section class="space-y-4">
-	<SectionHeader
-		title={m.notifications_mutes_heading()}
-		description={m.notifications_mutes_description()}
-	/>
+	<SectionHeader title={m.notifications_mutes_heading()} />
 	{#if queryStatus === 'local' && initialError}
 		<InlineNotice tone="error" message={initialError}
 			>{#snippet actions()}<Button

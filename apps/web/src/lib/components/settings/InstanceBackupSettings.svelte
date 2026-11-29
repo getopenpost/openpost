@@ -204,7 +204,7 @@
 </script>
 
 <div class="space-y-4" data-testid="instance-backup">
-	<SectionHeader title={m.settings_backup_title()} description={m.settings_backup_description()} />
+	<SectionHeader title={m.settings_backup_title()} />
 
 	{#if loadError}
 		<InlineNotice tone={status ? 'warning' : 'error'} message={loadError}>
@@ -225,7 +225,6 @@
 		<div class="grid gap-4 lg:grid-cols-2">
 			<section class="space-y-3 rounded-lg border bg-muted/20 p-4">
 				<h3 class="font-medium">{m.settings_backup_export_title()}</h3>
-				<p class="text-sm text-muted-foreground">{m.settings_backup_export_body()}</p>
 				<p class="text-sm text-muted-foreground">{m.settings_backup_key_note()}</p>
 				<Button href={BACKUP_EXPORT_URL} download disabled={busy}>
 					{m.settings_backup_export_button()}
@@ -234,7 +233,6 @@
 
 			<section class="space-y-3 rounded-lg border bg-muted/20 p-4">
 				<h3 class="font-medium">{m.settings_backup_restore_title()}</h3>
-				<p class="text-sm text-muted-foreground">{m.settings_backup_restore_body()}</p>
 				<Input
 					bind:ref={fileInput}
 					type="file"
@@ -296,7 +294,6 @@
 		{#if status.restore_points.length > 0}
 			<section class="space-y-3 rounded-lg border p-4">
 				<h3 class="font-medium">{m.settings_backup_points_title()}</h3>
-				<p class="text-sm text-muted-foreground">{m.settings_backup_points_body()}</p>
 				<ul class="divide-y">
 					{#each status.restore_points as point (point.name)}
 						<li class="flex items-center justify-between gap-3 py-2">

@@ -69,12 +69,10 @@
 
 	const moreActive = $derived(isMoreNavigationRoute(pathname));
 
-	function navigate(item: (typeof items)[number]) {
-		if (item.id === 'new') {
-			if (!ui.startNewPost()) return;
-			if (pathname === '/') return;
-		}
-		goto(resolveAppPath(item.id === 'publications' ? publicationView.href : item.href));
+	// Destinations are links; New is an action that starts a fresh post first.
+	function startNewPost() {
+		if (!ui.startNewPost() || pathname === '/') return;
+		void goto(resolveAppPath('/'));
 	}
 </script>
 
@@ -92,15 +90,15 @@
 					<button
 						type="button"
 						class="flex min-h-[var(--theme-touch-target)] w-full flex-col items-center justify-center gap-0.5 rounded-md text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-						onclick={() => navigate(item)}
+						onclick={startNewPost}
 						aria-label={m.sidebar_new_post()}
 					>
 						<ThemeIcon role="add" class="size-5" />
 						<span class="text-xs leading-none font-medium">{labelFor(item.id)}</span>
 					</button>
 				{:else}
-					<button
-						type="button"
+					<a
+						href={resolveAppPath(item.id === 'publications' ? publicationView.href : item.href)}
 						data-theme-navigation-item
 						data-active={active}
 						data-cuelume-toggle="select"
@@ -108,14 +106,13 @@
 							'flex min-h-[var(--theme-touch-target)] w-full flex-col items-center justify-center gap-0.5 rounded-md px-1 transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
 							active ? 'text-foreground' : 'text-muted-foreground'
 						]}
-						onclick={() => navigate(item)}
 						aria-current={active ? 'page' : undefined}
 					>
 						<ThemeIcon role={icon} class="size-5" />
 						<span class="max-w-full truncate text-xs leading-none font-medium"
 							>{labelFor(item.id)}</span
 						>
-					</button>
+					</a>
 				{/if}
 			</li>
 		{/each}

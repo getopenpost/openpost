@@ -1863,7 +1863,6 @@
 	"accounts_create_workspace": "إنشاء مساحة عمل",
 	"accounts_connected_channels": "الحسابات المتصلة",
 	"accounts_connection_summary": "المتصل بـ {workspace}: {count}",
-	"accounts_create_post": "إنشاء منشور",
 	"accounts_empty_title": "لا توجد حسابات متصلة",
 	"accounts_empty_body": "اربط منصة أدناه للبدء.",
 	"accounts_actions_for": "إجراءات {account}",
@@ -9865,5 +9864,6 @@
 	"settings_sso_domain_invalid": "أدخل نطاقًا مثل example.com.",
 	"settings_sso_save_provider": "حفظ خدمة تسجيل الدخول",
 	"settings_sso_choose_provider": "اختر خدمة تسجيل دخول",
-	"settings_sso_domain_needs_provider": "أضف خدمة تسجيل دخول أعلاه قبل إضافة نطاق."
+	"settings_sso_domain_needs_provider": "أضف خدمة تسجيل دخول أعلاه قبل إضافة نطاق.",
+	"accounts_field_required": "املأ هذا الحقل للربط."
 }

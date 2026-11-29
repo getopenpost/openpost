@@ -21,11 +21,8 @@
 	import SectionHeader from '$lib/components/section-header.svelte';
 	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import BlueskyConnectDialog from '$lib/components/bluesky-connect-dialog.svelte';
-	import DevNullConnectDialog from '$lib/components/devnull-connect-dialog.svelte';
-	import DiscordConnectDialog from '$lib/components/discord-connect-dialog.svelte';
+	import CredentialConnectDialog from '$lib/components/credential-connect-dialog.svelte';
 	import OAuthConfirmDialog from '$lib/components/oauth-confirm-dialog.svelte';
-	import CompatConnectDialog from '$lib/components/compat-connect-dialog.svelte';
 	import FediverseConnectDialog from '$lib/components/fediverse-connect-dialog.svelte';
 	import TelegramConnectionDialog from '$lib/components/telegram-connection-dialog.svelte';
 	import AppToast from '$lib/components/app-toast.svelte';
@@ -1648,15 +1645,7 @@
 										workspace: selectedWorkspaceName
 									})}
 							class="mb-4"
-						>
-							{#snippet actions()}
-								{#if canEditWorkspace}
-									<Button variant="outline" href={links.createPublicationHref} size="sm"
-										>{m.accounts_create_post()}</Button
-									>
-								{/if}
-							{/snippet}
-						</SectionHeader>{/if}
+						/>{/if}
 
 					{#if accountsLoadError}
 						<div data-testid="accounts-load-error">
@@ -1699,7 +1688,7 @@
 											<div class="flex shrink-0 items-center gap-2 pt-0.5">
 												{#if isConnectorAccount(account)}
 													<Badge
-														class="shrink-0 rounded-full border-border bg-muted text-[11px] whitespace-nowrap text-muted-foreground shadow-none"
+														class="shrink-0 rounded-full border-border bg-muted text-xs whitespace-nowrap text-muted-foreground shadow-none"
 													>
 														{m.accounts_custom_connector()}
 													</Badge>
@@ -1757,7 +1746,7 @@
 										<span class="inline-flex min-w-0 items-center gap-1.5">
 											<span>{m.accounts_shortcut()}</span>
 											<code
-												class="max-w-44 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-[0.6875rem] text-foreground"
+												class="max-w-44 truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
 												>{accountSlug(account)}</code
 											>
 										</span>
@@ -1864,15 +1853,14 @@
 													? ''
 													: 'opacity-75'}"
 											>
-												<div
-													class={provider.platform === 'youtube'
-														? 'flex shrink-0 items-center justify-center'
-														: `flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
-												>
-													{#if provider.platform === 'youtube'}<YouTubeBrand />{:else}<PlatformIcon
-															platform={provider.platform}
-															class="h-4 w-4 text-white"
-														/>{/if}
+												<div class="flex w-14 shrink-0 items-center justify-center">
+													{#if provider.platform === 'youtube'}<YouTubeBrand />{:else}<span
+															class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
+															><PlatformIcon
+																platform={provider.platform}
+																class="size-4 text-white"
+															/></span
+														>{/if}
 												</div>
 												<div class="min-w-0 flex-1">
 													<div class="flex flex-wrap items-center gap-2">
@@ -1881,7 +1869,7 @@
 														</h3>
 														{#if isConnectorProvider(provider) || provider.status === 'planned' || !providerReadiness(provider).quiet}
 															<Badge
-																class="rounded-full px-2 py-0.5 text-[11px] shadow-none {providerStatusClass(
+																class="rounded-full px-2 py-0.5 text-xs shadow-none {providerStatusClass(
 																	provider
 																)}"
 															>
@@ -1952,16 +1940,14 @@
 														: 'flex h-full min-h-28 flex-col rounded-lg border bg-card p-4 opacity-75'}
 												>
 													<div class="flex items-start gap-3">
-														<div
-															class={provider.platform === 'youtube'
-																? 'flex shrink-0 items-center justify-center'
-																: `flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
-														>
-															{#if provider.platform === 'youtube'}<YouTubeBrand
-																/>{:else}<PlatformIcon
-																	platform={provider.platform}
-																	class="h-4 w-4 text-white"
-																/>{/if}
+														<div class="flex w-14 shrink-0 items-center justify-center">
+															{#if provider.platform === 'youtube'}<YouTubeBrand />{:else}<span
+																	class={`flex size-10 items-center justify-center rounded-full ${getPlatformColor(provider.platform)}`}
+																	><PlatformIcon
+																		platform={provider.platform}
+																		class="size-4 text-white"
+																	/></span
+																>{/if}
 														</div>
 														<div class="min-w-0 flex-1">
 															<div class="flex flex-wrap items-center gap-2">
@@ -1969,7 +1955,7 @@
 																	{providerTitle(provider)}
 																</h3>
 																<span
-																	class="inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium {providerStatusClass(
+																	class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium {providerStatusClass(
 																		provider
 																	)}"
 																>
@@ -2027,16 +2013,40 @@
 	onConfirm={confirmOAuthConnection}
 />
 
-<CompatConnectDialog
+<CredentialConnectDialog
 	bind:open={compatModalOpen}
-	provider={compatModalProvider}
-	bind:instance={customCompatInstance}
+	title={compatModalProvider === 'pixelfed'
+		? m.accounts_connect_pixelfed()
+		: m.accounts_connect_mastodon()}
+	description={compatModalProvider === 'pixelfed'
+		? m.accounts_pixelfed_description()
+		: m.accounts_mastodon_description()}
+	fields={[
+		{
+			id: `${compatModalProvider}-server`,
+			label:
+				compatModalProvider === 'pixelfed'
+					? m.accounts_pixelfed_server_address()
+					: m.accounts_mastodon_server_address(),
+			placeholder: compatModalProvider === 'pixelfed' ? 'pixelfed.social' : 'mastodon.social',
+			autocomplete: 'url',
+			get value() {
+				return customCompatInstance;
+			},
+			set value(next) {
+				customCompatInstance = next;
+			}
+		}
+	]}
 	loading={customCompatLoading}
 	error={compatError}
 	onSubmit={connectCustomCompat}
-	onCode={openCompatCode}
 	onErrorDismiss={() => (compatError = '')}
-/>
+>
+	{#snippet actions()}
+		<Button variant="outline" type="button" onclick={openCompatCode}>{m.accounts_code()}</Button>
+	{/snippet}
+</CredentialConnectDialog>
 
 <FediverseConnectDialog
 	bind:open={fediverseModalOpen}
@@ -2054,20 +2064,72 @@
 	onErrorDismiss={() => (fediverseError = '')}
 />
 
-<BlueskyConnectDialog
+<CredentialConnectDialog
 	bind:open={blueskyModalOpen}
-	bind:handle={blueskyHandle}
-	bind:appPassword={blueskyAppPassword}
+	title={m.accounts_connect_bluesky()}
+	description={m.accounts_bluesky_description()}
+	fields={[
+		{
+			id: 'bluesky-handle',
+			label: m.accounts_handle(),
+			placeholder: 'user.bsky.social',
+			autocomplete: 'username',
+			get value() {
+				return blueskyHandle;
+			},
+			set value(next) {
+				blueskyHandle = next;
+			}
+		},
+		{
+			id: 'bluesky-password',
+			label: m.accounts_app_password(),
+			kind: 'password',
+			placeholder: 'xxxx-xxxx-xxxx-xxxx',
+			get value() {
+				return blueskyAppPassword;
+			},
+			set value(next) {
+				blueskyAppPassword = next;
+			}
+		}
+	]}
 	loading={blueskyLoading}
 	error={blueskyError}
 	onSubmit={submitBlueskyLogin}
 	onErrorDismiss={() => (blueskyError = '')}
 />
 
-<DevNullConnectDialog
+<CredentialConnectDialog
 	bind:open={devnullModalOpen}
-	bind:username={devnullUsername}
-	bind:privateKey={devnullPrivateKey}
+	title={m.accounts_connect_devnull()}
+	description={m.accounts_devnull_description()}
+	fields={[
+		{
+			id: 'devnull-username',
+			label: m.accounts_devnull_username(),
+			placeholder: 'octocat',
+			autocomplete: 'username',
+			get value() {
+				return devnullUsername;
+			},
+			set value(next) {
+				devnullUsername = next;
+			}
+		},
+		{
+			id: 'devnull-private-key',
+			label: m.accounts_devnull_private_key(),
+			kind: 'textarea',
+			placeholder: m.accounts_devnull_private_key_placeholder(),
+			get value() {
+				return devnullPrivateKey;
+			},
+			set value(next) {
+				devnullPrivateKey = next;
+			}
+		}
+	]}
 	loading={devnullLoading}
 	error={devnullError}
 	onSubmit={submitDevNullLogin}
@@ -2084,16 +2146,49 @@
 	{/key}
 {/if}
 
-<DiscordConnectDialog
+<CredentialConnectDialog
 	bind:open={discordModalOpen}
-	bind:webhookUrl={discordWebhookUrl}
-	botConfigured={discordBotConfigured}
+	wide
+	title={m.accounts_connect_discord()}
+	description={m.accounts_discord_description()}
+	fields={[
+		{
+			id: 'discord-webhook-url',
+			label: m.accounts_discord_webhook_url(),
+			kind: 'password',
+			placeholder: 'https://discord.com/api/webhooks/…',
+			help: m.accounts_discord_url_help(),
+			get value() {
+				return discordWebhookUrl;
+			},
+			set value(next) {
+				discordWebhookUrl = next;
+			}
+		}
+	]}
 	loading={discordLoading}
+	loadingLabel={m.accounts_discord_verifying()}
 	error={discordError}
 	onSubmit={() => void submitDiscordWebhook()}
-	onConnectBot={connectDiscordBot}
 	onErrorDismiss={() => (discordError = '')}
-/>
+>
+	{#snippet intro()}
+		{#if discordBotConfigured}
+			<div class="space-y-3 rounded-md border p-4">
+				<div class="space-y-1">
+					<p class="font-medium">{m.accounts_connect_discord_bot()}</p>
+					<p class="text-sm text-muted-foreground">{m.accounts_discord_bot_description()}</p>
+				</div>
+				<Button class="w-full" type="button" onclick={connectDiscordBot}>
+					{m.accounts_connect_discord_bot()}
+				</Button>
+			</div>
+			<p class="text-sm font-medium text-muted-foreground">
+				{m.accounts_discord_webhook_alternative()}
+			</p>
+		{/if}
+	{/snippet}
+</CredentialConnectDialog>
 
 <Sheet.Root open={editAccountDialogOpen} onOpenChange={handleEditAccountDialogOpen}>
 	<Sheet.Content

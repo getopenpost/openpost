@@ -1863,7 +1863,6 @@
 	"accounts_create_workspace": "Crea area di lavoro",
 	"accounts_connected_channels": "Account collegati",
 	"accounts_connection_summary": "{count} collegato a {workspace}",
-	"accounts_create_post": "Crea un post",
 	"accounts_empty_title": "Nessun account collegato",
 	"accounts_empty_body": "Collega una delle piattaforme qui sotto per iniziare.",
 	"accounts_actions_for": "Azioni per {account}",
@@ -9865,5 +9864,6 @@
 	"settings_sso_domain_invalid": "Inserisci un dominio come example.com.",
 	"settings_sso_save_provider": "Salva servizio di accesso",
 	"settings_sso_choose_provider": "Scegli un servizio di accesso",
-	"settings_sso_domain_needs_provider": "Aggiungi sopra un servizio di accesso prima di aggiungere un dominio."
+	"settings_sso_domain_needs_provider": "Aggiungi sopra un servizio di accesso prima di aggiungere un dominio.",
+	"accounts_field_required": "Compila questo campo per collegare."
 }

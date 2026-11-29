@@ -1837,7 +1837,6 @@
 	"accounts_create_workspace": "Создать рабочее пространство",
 	"accounts_connected_channels": "Подключённые аккаунты",
 	"accounts_connection_summary": "Подключено к «{workspace}»: {count}",
-	"accounts_create_post": "Создать пост",
 	"accounts_empty_title": "Нет подключённых аккаунтов",
 	"accounts_empty_body": "Для начала подключите соцсеть ниже.",
 	"accounts_actions_for": "Действия с аккаунтом {account}",
@@ -9865,5 +9864,6 @@
 	"settings_sso_domain_invalid": "Введите домен вида example.com.",
 	"settings_sso_save_provider": "Сохранить службу входа",
 	"settings_sso_choose_provider": "Выберите службу входа",
-	"settings_sso_domain_needs_provider": "Сначала добавьте службу входа выше, затем домен."
+	"settings_sso_domain_needs_provider": "Сначала добавьте службу входа выше, затем домен.",
+	"accounts_field_required": "Заполните это поле, чтобы подключиться."
 }

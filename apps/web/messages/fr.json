@@ -1827,7 +1827,6 @@
 	"accounts_create_workspace": "Créer un espace de travail",
 	"accounts_connected_channels": "Comptes connectés",
 	"accounts_connection_summary": "{count} connectés à {workspace}",
-	"accounts_create_post": "Créer un post",
 	"accounts_empty_title": "Aucun compte connecté",
 	"accounts_empty_body": "Connectez une plateforme ci-dessous pour commencer.",
 	"accounts_actions_for": "Actions pour {account}",
@@ -9865,5 +9864,6 @@
 	"settings_sso_domain_invalid": "Saisissez un domaine comme example.com.",
 	"settings_sso_save_provider": "Enregistrer le service de connexion",
 	"settings_sso_choose_provider": "Choisissez un service de connexion",
-	"settings_sso_domain_needs_provider": "Ajoutez un service de connexion ci-dessus avant d’ajouter un domaine."
+	"settings_sso_domain_needs_provider": "Ajoutez un service de connexion ci-dessus avant d’ajouter un domaine.",
+	"accounts_field_required": "Remplissez ce champ pour vous connecter."
 }

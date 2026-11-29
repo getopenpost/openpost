@@ -5,7 +5,6 @@ export type AccountManagementFeedback = {
 	tone: 'error' | 'success' | 'warning' | 'info';
 };
 export type AccountManagementLinks = {
-	createPublicationHref: string;
 	createWorkspaceHref: string;
 	billingHref: string;
 	mastodonCallbackHref: string;

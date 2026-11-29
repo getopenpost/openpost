@@ -118,23 +118,8 @@ func (s *Service) executeEffect(ctx context.Context, record runRecord, authority
 		return EffectResult{}, errors.New("run cancelled before the next action")
 	}
 	if step.Kind == KindSchedule {
-		var results []StepResult
-		if err := json.Unmarshal([]byte(record.ResultsJSON), &results); err != nil {
+		if err := requireScheduleApproval(record, inputs); err != nil {
 			return EffectResult{}, err
-		}
-		matched := false
-		for _, result := range results {
-			if result.Kind != KindApproval || result.State != StateSucceeded || result.Output["approved_by"] == nil {
-				continue
-			}
-			sameRevision, err := equalValues(inputs["revision"], result.Output["revision"])
-			if err == nil && sameRevision && inputs["publication_id"] == result.Output["publication_id"] {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			return EffectResult{}, errors.New("schedule requires approval of this publication and revision in this run")
 		}
 	}
 	if isCommentAction(step.Kind) {
@@ -144,6 +129,25 @@ func (s *Service) executeEffect(ctx context.Context, record runRecord, authority
 		return EffectResult{}, errors.New("use a workflow run to test publication actions")
 	}
 	return s.actions.Execute(ctx, EffectRequest{Kind: step.Kind, Inputs: inputs, Authority: authority, RunID: record.ID, StepID: step.ID, ExpiresAt: record.CreatedAt.Add(MaxRunAge + 24*time.Hour), Test: record.Mode == ModeTest})
+}
+
+// requireScheduleApproval checks that this run approved the same publication
+// and revision before a schedule step may publish it.
+func requireScheduleApproval(record runRecord, inputs map[string]any) error {
+	var results []StepResult
+	if err := json.Unmarshal([]byte(record.ResultsJSON), &results); err != nil {
+		return err
+	}
+	for _, result := range results {
+		if result.Kind != KindApproval || result.State != StateSucceeded || result.Output["approved_by"] == nil {
+			continue
+		}
+		sameRevision, err := equalValues(inputs["revision"], result.Output["revision"])
+		if err == nil && sameRevision && inputs["publication_id"] == result.Output["publication_id"] {
+			return nil
+		}
+	}
+	return errors.New("schedule requires approval of this publication and revision in this run")
 }
 
 func (s *Service) finishRunStep(ctx context.Context, record runRecord, results []StepResult, remaining []Step, state, message string, wakeAt *time.Time) error {

@@ -3,12 +3,14 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 )
@@ -21,7 +23,7 @@ func TestServerFaultsNeverEchoTheirCause(t *testing.T) {
 		huma.Register(api, huma.Operation{OperationID: path, Method: http.MethodGet, Path: "/" + path},
 			func(context.Context, *struct{}) (*struct{}, error) { return nil, cause })
 	}
-	register("busy", errors.New("count media: sql: database is locked (5) (SQLITE_BUSY)"))
+	register("busy", fmt.Errorf("count media: %w", &pgconn.PgError{Code: "40P01", Message: "deadlock detected"}))
 	register("broken", errors.New("pq: relation \"jobs\" does not exist"))
 
 	busy := httptest.NewRecorder()
@@ -29,7 +31,7 @@ func TestServerFaultsNeverEchoTheirCause(t *testing.T) {
 	require.Equal(t, http.StatusServiceUnavailable, busy.Code, busy.Body.String())
 	require.Equal(t, "5", busy.Header().Get("Retry-After"))
 	require.Contains(t, busy.Body.String(), "Try again in a few seconds.")
-	require.NotContains(t, busy.Body.String(), "sql:")
+	require.NotContains(t, busy.Body.String(), "deadlock")
 	require.Contains(t, busy.Body.String(), `"code":"service_unavailable"`)
 
 	broken := httptest.NewRecorder()

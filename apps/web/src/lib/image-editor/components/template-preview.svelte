@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { OpenPostFabricAdapter } from '../fabric-adapter';
-	import { queueImageEditorPreview } from '../preview-queue';
+	import { Skeleton } from '$lib/components/ui/skeleton';
+	import {
+		queueImageEditorPreview,
+		retainedImageEditorPreview,
+		retainImageEditorPreview
+	} from '../preview-queue';
 	import { imageEditorPageDimensions } from '../page-dimensions';
 	import type { ImageEditorDocument, ImageEditorPage } from '../types';
 
@@ -13,6 +18,7 @@
 		compact = false,
 		deferUpdates = false,
 		cached = false,
+		retainKey = '',
 		dimensionKey: explicitDimensionKey
 	}: {
 		document: ImageEditorDocument;
@@ -22,6 +28,8 @@
 		compact?: boolean;
 		deferUpdates?: boolean;
 		cached?: boolean;
+		/** Stable identity, such as a page ID, whose last preview shows while a new one renders. */
+		retainKey?: string;
 		dimensionKey?: string;
 	} = $props();
 
@@ -34,7 +42,12 @@
 	let dimensionKey = $derived(explicitDimensionKey ?? `${pageSize.width}:${pageSize.height}`);
 	let adapter = $state.raw<OpenPostFabricAdapter | null>(null);
 	let renderError = $state(false);
-	let imageURL = $state('');
+	function retainedURL(): string {
+		if (!cached || !retainKey) return '';
+		const blob = retainedImageEditorPreview(`${retainKey}:${dimensionKey}`);
+		return blob ? URL.createObjectURL(blob) : '';
+	}
+	let imageURL = $state(retainedURL());
 	let visible = $state(false);
 	let lastRenderedPage: ImageEditorPage | null = null;
 	let lastRenderedDimensionKey = '';
@@ -118,6 +131,7 @@
 				if (controller.signal.aborted) return;
 				const previousURL = imageURL;
 				imageURL = URL.createObjectURL(blob);
+				if (retainKey) retainImageEditorPreview(`${retainKey}:${nextDimensionKey}`, blob);
 				lastRenderedPage = nextPage;
 				lastRenderedDimensionKey = nextDimensionKey;
 				if (previousURL) URL.revokeObjectURL(previousURL);
@@ -141,7 +155,8 @@
 	{#if page}
 		<div
 			{@attach observePreview}
-			class="template-preview-frame pasteboard-checker relative max-h-full max-w-full overflow-hidden shadow-sm"
+			class="template-preview-frame relative max-h-full max-w-full overflow-hidden shadow-sm"
+			class:pasteboard-checker={!cached || imageURL}
 			role="img"
 			aria-label={label || document.title}
 			style:aspect-ratio={`${pageSize.width} / ${pageSize.height}`}
@@ -154,7 +169,7 @@
 						alt=""
 						draggable={false}
 						class="block size-full object-contain"
-					/>{/if}
+					/>{:else if !renderError}<Skeleton class="absolute inset-0 rounded-none" />{/if}
 			{:else}
 				{#key dimensionKey}
 					<canvas {@attach attachPreview} class="block size-full" aria-hidden="true"></canvas>

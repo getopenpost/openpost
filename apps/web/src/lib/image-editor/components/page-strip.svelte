@@ -295,6 +295,7 @@
 							{page}
 							compact
 							cached
+							retainKey={page.id}
 							deferUpdates={editor.colorPreviewActive}
 							dimensionKey={`${pageSize.width}:${pageSize.height}`}
 							label={displayPageName(page.name, index)}
@@ -517,11 +518,5 @@
 	}
 	.page-insertion {
 		box-shadow: -6px 0 0 -2px var(--primary);
-	}
-	/* The checkerboard marks transparent pixels of a rendered page. Until the
-	   thumbnail exists there is nothing transparent to show, so stay plain. */
-	.page-thumb :global(.template-preview-frame:not(:has(img))) {
-		background-image: none;
-		background-color: var(--muted);
 	}
 </style>

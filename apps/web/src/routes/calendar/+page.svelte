@@ -1482,7 +1482,7 @@
 								: m.calendar_previous_week()}
 							onclick={() => changeMonth(-1)}
 						>
-							<ThemeIcon role="chevron-left" class="size-4 rtl:-scale-x-100" />
+							<ThemeIcon role="chevron-left" class="size-4" />
 						</Button>
 						<p class="min-w-0 flex-1 text-sm font-semibold sm:flex-none sm:px-2" aria-live="polite">
 							{formatCalendarTitle()}
@@ -1493,7 +1493,7 @@
 							aria-label={viewMode === 'month' ? m.calendar_next_month() : m.calendar_next_week()}
 							onclick={() => changeMonth(1)}
 						>
-							<ThemeIcon role="chevron-right" class="size-4 rtl:-scale-x-100" />
+							<ThemeIcon role="chevron-right" class="size-4" />
 						</Button>
 						<Button variant="outline" size="sm" onclick={goToToday}>{m.calendar_today()}</Button>
 					</div>

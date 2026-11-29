@@ -81,7 +81,7 @@
 			aria-label={m.video_editor_sequence_back_to({ name: parentName })}
 			onclick={() => void editorCommands.invoke('sequence.returnToParent')}
 		>
-			<ThemeIcon role="arrow-left" class="size-3.5 shrink-0 rtl:-scale-x-100" />
+			<ThemeIcon role="arrow-left" class="size-3.5 shrink-0" />
 			<span class="truncate">{parentName}</span>
 		</button>
 		<span class="shrink-0 text-xs text-[var(--video-editor-muted)]" aria-hidden="true">/</span>

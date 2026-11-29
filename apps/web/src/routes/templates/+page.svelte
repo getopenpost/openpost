@@ -264,7 +264,7 @@
 										class="size-4 animate-spin motion-reduce:animate-none"
 									/>{:else}<ThemeIcon
 										role="arrow-right"
-										class="size-4 text-muted-foreground rtl:-scale-x-100"
+										class="size-4 text-muted-foreground"
 									/>{/if}
 							</div>
 						</button>{/each}

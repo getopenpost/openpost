@@ -437,7 +437,7 @@
 					size="sm"
 					class="text-foreground"
 				>
-					<ThemeIcon role="chevron-left" class="size-4 rtl:-scale-x-100" />
+					<ThemeIcon role="chevron-left" class="size-4" />
 					<span class="hidden sm:inline">{m.editor_back_to_studio()}</span>
 					<span class="sr-only sm:hidden">{m.editor_back_to_studio()}</span>
 				</Button>{:else}<Button href="/login?redirect=%2Fimage-editor" variant="ghost" size="sm"
@@ -752,7 +752,7 @@
 					{#if workspaceID}
 						<Button variant="ghost" size="sm" href={resolveAppPath('/templates?type=designs')}>
 							{m.templates_see_all()}
-							<ThemeIcon role="arrow-right" class="size-4 rtl:-scale-x-100" />
+							<ThemeIcon role="arrow-right" class="size-4" />
 						</Button>
 					{/if}
 				</div>

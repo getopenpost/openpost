@@ -85,6 +85,27 @@ export function findPhysicalDirectionClasses(repoRoot) {
   return violations;
 }
 
+// ThemeIcon mirrors arrow-like roles itself (svg[data-mirror-rtl] in packages/ui style.css);
+// a second flip on the call site cancels it, so arrows point backwards in Arabic.
+const iconFlipPattern = /<ThemeIcon\b[^>]*?\brtl:(?:-scale-x-100|rotate-180|scale-x-\[-1\])/gu;
+
+export function findDoubleMirroredIcons(repoRoot) {
+  const violations = [];
+  for (const sourceRoot of directionRoots) {
+    for (const file of svelteFiles(resolve(repoRoot, sourceRoot))) {
+      if (/\.(?:test|spec)\./u.test(file)) continue;
+      const source = readFileSync(file, "utf8");
+      for (const match of source.matchAll(iconFlipPattern)) {
+        violations.push({
+          file: relative(repoRoot, file).replaceAll("\\", "/"),
+          line: source.slice(0, match.index).split("\n").length,
+        });
+      }
+    }
+  }
+  return violations;
+}
+
 function main() {
   const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
   const violations = findNativeFormControlViolations(repoRoot);
@@ -101,7 +122,13 @@ function main() {
     }
   }
   const directionViolations = findPhysicalDirectionClasses(repoRoot);
-  for (const violation of directionViolations) {
+  for (const violation of findDoubleMirroredIcons(repoRoot)) {
+    directionViolations.push(violation);
+    process.stderr.write(
+      `- ${violation.file}:${violation.line} ThemeIcon already mirrors arrow roles in right-to-left languages; remove the rtl: flip\n`,
+    );
+  }
+  for (const violation of directionViolations.filter((entry) => entry.token)) {
     process.stderr.write(
       `- ${violation.file}:${violation.line} ${violation.token} does not mirror for right-to-left languages; use the logical utility (ms, me, ps, pe, start, end, text-start, border-s, rounded-s)\n`,
     );

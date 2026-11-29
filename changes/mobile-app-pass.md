@@ -10,3 +10,4 @@
 - On phones, More opens as a sheet from the bottom edge, and tapping the Workspace name at the top switches Workspaces.
 - On phones, the on-screen keyboard gives the composer the screen: the bottom navigation and header rows step aside while you type.
 - Below 1280 pixels wide, Preview in the composer opens in a sheet beside or under the post instead of a new browser tab, and phones get a Preview button.
+- In right-to-left languages, back, next and expand arrows in the calendar, Studio, composer, voice profiles, image and Video Editors point the right way again.

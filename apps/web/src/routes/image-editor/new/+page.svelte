@@ -390,7 +390,7 @@
 	>
 		{#snippet back()}
 			<Button variant="ghost" size="sm" class="text-foreground" onclick={goBack}>
-				<ThemeIcon role="arrow-left" class="rtl:-scale-x-100" />
+				<ThemeIcon role="arrow-left" />
 				<span class="hidden sm:inline"
 					>{returnToken ? m.editor_back_to_post() : m.common_back()}</span
 				>

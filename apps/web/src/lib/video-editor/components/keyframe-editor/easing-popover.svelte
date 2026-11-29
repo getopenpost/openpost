@@ -288,7 +288,7 @@
 			>
 				<ThemeIcon
 					role={customOpen ? 'chevron-down' : 'chevron-right'}
-					class="size-3.5 text-[var(--video-editor-muted)] rtl:-scale-x-100"
+					class="size-3.5 text-[var(--video-editor-muted)]"
 				/>
 				<span class="flex-1">{m.video_editor_easing_custom_curve()}</span>
 				{#if easing === 'cubic-bezier'}

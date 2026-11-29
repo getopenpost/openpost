@@ -1,4 +1,5 @@
 import { sliceClipFades } from '../media/clip-fades';
+import { mediaPool } from '../media/pool.svelte';
 /** Undoable sequence and compound-clip editing actions. */
 
 import { createDefaultTracks } from '../project/defaults';
@@ -37,9 +38,14 @@ function hasVisual(items: TimelineItem[]): boolean {
 	return items.some((item) => item.type !== 'audio');
 }
 
+/** Silent footage (probed without an audio stream) gets no audio companion. */
 function hasAudio(items: TimelineItem[]): boolean {
 	return items.some(
-		(item) => item.type === 'audio' || item.type === 'video' || item.timer?.warningSound
+		(item) =>
+			item.type === 'audio' ||
+			(item.type === 'video' &&
+				!(item.mediaId && mediaPool.get(item.mediaId)?.hasAudio === false)) ||
+			item.timer?.warningSound
 	);
 }
 

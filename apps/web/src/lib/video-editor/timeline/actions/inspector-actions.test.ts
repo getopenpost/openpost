@@ -66,6 +66,50 @@ describe('inspector section manifest', () => {
 		]);
 	});
 
+	it('treats a selected nested instance and its audio companion as one clip with template fields', () => {
+		const instance = item('instance', {
+			type: 'composition',
+			mediaId: undefined,
+			compositionId: 'intro',
+			linkedGroupId: 'g'
+		});
+		const companion = item('instance-audio', {
+			type: 'audio',
+			trackId: 'track-audio-main',
+			mediaId: undefined,
+			compositionId: 'intro',
+			linkedGroupId: 'g'
+		});
+		for (const primary of [instance, companion]) {
+			const sections = inspectorSections(primary, {
+				items: [instance, companion],
+				sequenceItems: [instance, companion]
+			});
+			const ids = sections.map((section) => section.id);
+			expect(ids).toContain('composition');
+			expect(ids).toContain('frame');
+			expect(sections.find((section) => section.id === 'audio')?.targetIds).toEqual([
+				'instance-audio'
+			]);
+		}
+	});
+
+	it('shows picture settings for a linked video and audio pair selected together', () => {
+		const video = item('video', { linkedGroupId: 'g', mediaId: 'talk' });
+		const companion = item('voice', {
+			type: 'audio',
+			trackId: 'track-audio-main',
+			linkedGroupId: 'g',
+			mediaId: 'talk'
+		});
+		const sections = inspectorSections(video, {
+			items: [video, companion],
+			sequenceItems: [video, companion]
+		});
+		expect(sections.map((section) => section.id)).toContain('frame');
+		expect(sections.find((section) => section.id === 'audio')?.targetIds).toEqual(['voice']);
+	});
+
 	it('drops audio sections for silent video and transform for backgrounds', () => {
 		const silent = item('silent', {});
 		const silentIds = inspectorSections(silent, {

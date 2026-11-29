@@ -435,15 +435,28 @@
 		newTimeDays = [...newTimeDays, dayOfWeek].sort((a, b) => a - b);
 	}
 
-	async function generateSuggestedSchedule() {
+	let replaceConfirmOpen = $state(false);
+	// A pattern fills the chosen days and replaces current times, so ask first when there are any.
+	function requestSuggestedSchedule() {
+		if (newTimeDays.length === 0) {
+			newTimeError = m.settings_time_day_required();
+			return;
+		}
+		if (schedules.length) replaceConfirmOpen = true;
+		else void generateSuggestedSchedule();
+	}
+
+	async function generateSuggestedSchedule(): Promise<DestructiveActionOutcome> {
 		const workspaceID = workspaceCtx.currentWorkspace?.id;
-		if (!workspaceID || !workspaceCtx.settingsReady) return;
+		if (!workspaceID || !workspaceCtx.settingsReady) return { ok: false };
 		generatingSchedule = true;
 		try {
 			const { error: err } = await client.POST('/posting-schedules/suggest', {
 				body: {
 					workspace_id: workspaceID,
-					posts_per_day: suggestedPostsPerDay
+					posts_per_day: suggestedPostsPerDay,
+					days: newTimeDays,
+					replace: true
 				}
 			});
 			if (err) throw new Error(err.detail || m.settings_action_failed(), { cause: err });
@@ -456,8 +469,11 @@
 						: m.settings_schedule_generated({ count: suggestedPostsPerDay })
 				);
 			}
+			return { ok: true };
 		} catch (e) {
-			notify(toUserMessage(e, m.settings_schedule_update_failed()), 'error');
+			const message = toUserMessage(e, m.settings_schedule_update_failed());
+			if (!replaceConfirmOpen) notify(message, 'error');
+			return { ok: false, message };
 		} finally {
 			generatingSchedule = false;
 		}
@@ -565,6 +581,14 @@
 					<label class="text-sm font-medium" for="posts-per-day"
 						>{m.settings_suggested_posts_day()}</label
 					>
+					<p class="text-xs text-muted-foreground">
+						{m.settings_suggest_uses_days({
+							days: dayOrder
+								.filter((day) => newTimeDays.includes(day))
+								.map((day) => localizedWeekday(day))
+								.join(', ')
+						})}
+					</p>
 					<Select.Root
 						type="single"
 						value={String(suggestedPostsPerDay)}
@@ -590,7 +614,7 @@
 						size="sm"
 						state={generatingSchedule ? 'pending' : 'idle'}
 						disabled={generatingSchedule}
-						onclick={generateSuggestedSchedule}
+						onclick={requestSuggestedSchedule}
 					/>
 				</div>
 			</div>
@@ -843,6 +867,14 @@
 {#if workspaceCtx.currentWorkspace?.can_edit}
 	<QueueReminderSettings workspaceID={workspaceCtx.currentWorkspace.id} />
 {/if}
+
+<DestructiveConfirmDialog
+	bind:open={replaceConfirmOpen}
+	title={m.settings_replace_times_title()}
+	description={m.settings_replace_times_body({ count: schedules.length })}
+	confirmLabel={m.settings_replace_times_confirm()}
+	onConfirm={generateSuggestedSchedule}
+/>
 
 <DestructiveConfirmDialog
 	bind:open={removeTimeDialogOpen}

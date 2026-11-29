@@ -1,0 +1,203 @@
+<!--
+	The format grid, custom size and template browser shared by every Image Editor
+	start page, so the main entry and the composer handoff offer the same choices.
+-->
+<script lang="ts">
+	import { Button } from '$lib/components/ui/button';
+	import { Input } from '$lib/components/ui/input';
+	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import Disclosure from '$lib/components/disclosure.svelte';
+	import EditorFormatButton from '$lib/components/editor-format-button.svelte';
+	import SectionHeading from '$lib/components/section-heading.svelte';
+	import ImageEditorTemplateCard from './image-editor-template-card.svelte';
+	import { imageEditorPresetName } from '../preset-name';
+	import { imageEditorTemplateName as templateName } from '../template-name';
+	import type { ImageEditorPreset, ImageEditorTemplate } from '../types';
+	import { m } from '$lib/paraglide/messages';
+	import { ThemeIcon } from '$lib/themes/icons';
+
+	let {
+		presets,
+		templates,
+		workspaceTemplates = [],
+		workspaceTemplatesPending = false,
+		workspaceTemplatesFailed = false,
+		creating,
+		formatsSection = $bindable(null),
+		onPreset,
+		onCustom,
+		onTemplate,
+		onRetryWorkspaceTemplates
+	}: {
+		presets: ImageEditorPreset[];
+		/** Built-in starter templates. */
+		templates: ImageEditorTemplate[];
+		workspaceTemplates?: ImageEditorTemplate[];
+		workspaceTemplatesPending?: boolean;
+		workspaceTemplatesFailed?: boolean;
+		/** The preset key or template ID being created, or empty. */
+		creating: string;
+		formatsSection?: HTMLElement | null;
+		onPreset: (preset: ImageEditorPreset) => void;
+		onCustom: (width: number, height: number) => void;
+		onTemplate: (template: ImageEditorTemplate) => void;
+		onRetryWorkspaceTemplates?: () => void;
+	} = $props();
+
+	const featuredTemplateIDs = [
+		'builtin-quick-announcement',
+		'builtin-how-to-carousel',
+		'builtin-quote-card',
+		'builtin-linkedin-insight',
+		'builtin-photo-caption',
+		'builtin-bold-announcement',
+		'builtin-story-prompt',
+		'builtin-youtube-focus'
+	];
+
+	let customWidth = $state(1080);
+	let customHeight = $state(1080);
+	let templateSearch = $state('');
+	let showAllTemplates = $state(false);
+	let query = $derived(templateSearch.trim().toLocaleLowerCase());
+	let featuredTemplates = $derived.by(() => {
+		const featured = featuredTemplateIDs.flatMap(
+			(id) => templates.find((template) => template.id === id) ?? []
+		);
+		return featured.length >= 4 ? featured.slice(0, 8) : templates.slice(0, 8);
+	});
+	let matchingWorkspaceTemplates = $derived(
+		workspaceTemplates.filter((template) => matches(template, query))
+	);
+	let matchingStarterTemplates = $derived(templates.filter((template) => matches(template, query)));
+	let visibleStarterTemplates = $derived(
+		query || showAllTemplates ? matchingStarterTemplates : featuredTemplates
+	);
+
+	function matches(template: ImageEditorTemplate, search: string): boolean {
+		if (!search) return true;
+		return `${templateName(template)} ${template.category}`.toLocaleLowerCase().includes(search);
+	}
+</script>
+
+<section aria-labelledby="formats-heading" bind:this={formatsSection}>
+	<SectionHeading level={2} size="section" id="formats-heading" class="mb-3">
+		{m.image_editor_choose_format()}
+	</SectionHeading>
+	<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+		{#each presets as preset (preset.key)}
+			<EditorFormatButton
+				label={imageEditorPresetName(preset)}
+				width={preset.width_px}
+				height={preset.height_px}
+				disabled={Boolean(creating)}
+				busy={creating === preset.key}
+				onclick={() => onPreset(preset)}
+			/>
+		{/each}
+	</div>
+</section>
+
+<Disclosure summary={m.image_editor_custom_size()} class="mt-4 border-b pb-4">
+	<div class="pt-1">
+		<div class="grid max-w-xl gap-2 sm:grid-cols-[1fr_1fr_auto]">
+			<label class="grid gap-1 text-xs">
+				<span>{m.image_editor_width()}</span>
+				<Input type="number" min="64" max="4096" bind:value={customWidth} />
+			</label>
+			<label class="grid gap-1 text-xs">
+				<span>{m.image_editor_height()}</span>
+				<Input type="number" min="64" max="4096" bind:value={customHeight} />
+			</label>
+			<Button
+				variant="outline"
+				class="self-end sm:w-auto"
+				onclick={() => onCustom(customWidth, customHeight)}
+				disabled={Boolean(creating)}
+			>
+				{m.image_editor_create_custom()}
+			</Button>
+		</div>
+	</div>
+</Disclosure>
+
+<section class="mt-12 space-y-8" aria-labelledby="templates-heading">
+	<div class="flex flex-wrap items-end justify-between gap-3">
+		<SectionHeading level={2} size="section" id="templates-heading">
+			{m.image_editor_templates()}
+		</SectionHeading>
+		<div class="relative w-full max-w-xs">
+			<ThemeIcon
+				role="search"
+				class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+			/>
+			<Input
+				type="search"
+				bind:value={templateSearch}
+				class="ps-9"
+				placeholder={m.image_editor_search_templates()}
+				aria-label={m.image_editor_search_templates()}
+			/>
+		</div>
+	</div>
+
+	{#if workspaceTemplatesFailed || (workspaceTemplatesPending && workspaceTemplates.length === 0) || matchingWorkspaceTemplates.length > 0}
+		<section aria-labelledby="workspace-templates-heading">
+			<h3 id="workspace-templates-heading" class="mb-3 text-sm font-semibold">
+				{m.image_editor_workspace_templates()}
+			</h3>
+			{#if workspaceTemplatesFailed}
+				<InlineNotice tone="error" message={m.image_editor_templates_load_failed()}>
+					{#snippet actions()}{#if onRetryWorkspaceTemplates}<Button
+								size="sm"
+								variant="outline"
+								onclick={onRetryWorkspaceTemplates}>{m.common_retry()}</Button
+							>{/if}{/snippet}
+				</InlineNotice>
+			{:else if workspaceTemplatesPending && workspaceTemplates.length === 0}
+				<p role="status" class="text-sm text-muted-foreground">{m.media_loading_templates()}</p>
+			{/if}
+			{#if matchingWorkspaceTemplates.length > 0}
+				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+					{#each matchingWorkspaceTemplates as template (template.id)}
+						{@render templateCard(template)}
+					{/each}
+				</div>
+			{/if}
+		</section>
+	{/if}
+
+	{#if visibleStarterTemplates.length > 0}
+		<section aria-labelledby="starter-templates-heading">
+			<h3 id="starter-templates-heading" class="mb-3 text-sm font-semibold">
+				{m.image_editor_starter_templates()}
+			</h3>
+			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+				{#each visibleStarterTemplates as template (template.id)}
+					{@render templateCard(template)}
+				{/each}
+			</div>
+			{#if !query && templates.length > featuredTemplates.length}
+				<Button
+					class="mt-4"
+					variant="outline"
+					onclick={() => (showAllTemplates = !showAllTemplates)}
+				>
+					{showAllTemplates
+						? m.image_editor_show_fewer_templates()
+						: m.image_editor_show_all_templates({ count: templates.length })}
+				</Button>
+			{/if}
+		</section>
+	{/if}
+
+	{#if query && matchingWorkspaceTemplates.length === 0 && visibleStarterTemplates.length === 0}
+		<p class="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
+			{m.image_editor_no_templates_found()}
+		</p>
+	{/if}
+</section>
+
+{#snippet templateCard(template: ImageEditorTemplate)}
+	<ImageEditorTemplateCard {template} {creating} onselect={() => onTemplate(template)} />
+{/snippet}

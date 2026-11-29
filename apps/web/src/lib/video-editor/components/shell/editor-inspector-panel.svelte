@@ -190,22 +190,6 @@
 		{/snippet}
 		{#snippet animate()}
 			{#if itemId}
-				<LazyPanel load={() => import('../motion-presets-panel.svelte')}>
-					{#snippet children({ default: MotionPresetsPanel })}
-						<MotionPresetsPanel
-							{itemId}
-							itemIds={editorSelection.itemIds}
-							frameWidth={sequenceStore.activeWidth}
-							frameHeight={sequenceStore.activeHeight}
-							fps={timelineStore.fps}
-							animationPresets={editorSession.project?.animationPresets ?? []}
-							onsavepreset={(preset) => editorSession.saveAnimationPreset(preset)}
-							ondeletepreset={(presetId) => editorSession.deleteAnimationPreset(presetId)}
-							onmotionclip={shell.animateSelection}
-							onedit={scheduleAutosave}
-						/>
-					{/snippet}
-				</LazyPanel>
 				{#if isText}
 					<LazyPanel load={() => import('../text-motion-panel.svelte')}>
 						{#snippet children({ default: TextMotionPanel })}
@@ -217,6 +201,23 @@
 						{/snippet}
 					</LazyPanel>
 				{/if}
+				<LazyPanel load={() => import('../motion-presets-panel.svelte')}>
+					{#snippet children({ default: MotionPresetsPanel })}
+						<MotionPresetsPanel
+							{itemId}
+							itemIds={editorSelection.itemIds}
+							frameWidth={sequenceStore.activeWidth}
+							frameHeight={sequenceStore.activeHeight}
+							fps={timelineStore.fps}
+							animationPresets={editorSession.project?.animationPresets ?? []}
+							defaultPresetsOpen={!isText}
+							onsavepreset={(preset) => editorSession.saveAnimationPreset(preset)}
+							ondeletepreset={(presetId) => editorSession.deleteAnimationPreset(presetId)}
+							onmotionclip={shell.animateSelection}
+							onedit={scheduleAutosave}
+						/>
+					{/snippet}
+				</LazyPanel>
 			{/if}
 		{/snippet}
 	</InspectorPanel>

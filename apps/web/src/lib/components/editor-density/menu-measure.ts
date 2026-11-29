@@ -23,15 +23,6 @@ const DEFAULT_FONT_SIZE_PX = 11;
 const DEFAULT_CHAR_RATIO = 0.58;
 const DEFAULT_CHROME_PX = 22;
 
-/** Longest label by character count; ties keep the first label. */
-export function longestLabel(labels: string[]): string {
-	let longest = '';
-	for (const label of labels) {
-		if (label.length > longest.length) longest = label;
-	}
-	return longest;
-}
-
 /** Deterministic fallback width; monotonic in label length. */
 function estimateLabelWidthPx(label: string, options: LabelWidthOptions = {}): number {
 	const fontSizePx = options.fontSizePx ?? DEFAULT_FONT_SIZE_PX;

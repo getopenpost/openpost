@@ -5,7 +5,7 @@
  */
 import { untrack } from 'svelte';
 import { m } from '$lib/paraglide/messages';
-import { showToast } from '$lib/toast';
+import { dismissToast, showToast } from '$lib/toast';
 import { editorSession } from '../editor.svelte';
 import { editorCommands } from '../commands/registry';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
@@ -19,6 +19,14 @@ const offered = new Set<string>();
 export function offerReframeOnPlacement(projectId: () => string): void {
 	let baselineKey = '';
 	let seen = new Set<string>();
+	let activeOffer: { toastId: string | number; itemId: string } | null = null;
+
+	function dismissActive(): void {
+		if (!activeOffer) return;
+		dismissToast(activeOffer.toastId);
+		activeOffer = null;
+	}
+
 	$effect(() => {
 		const key = `${projectId()}:${sequenceStore.activeSequenceId ?? ''}`;
 		const items = timelineStore.items;
@@ -29,8 +37,12 @@ export function offerReframeOnPlacement(projectId: () => string): void {
 			seen = new Set(items.map((item) => item.id));
 			// Loading a project or switching sequences is not a placement.
 			if (loading || key !== baselineKey) {
+				dismissActive();
 				baselineKey = loading ? '' : key;
 				return;
+			}
+			if (activeOffer && !seen.has(activeOffer.itemId)) {
+				dismissActive();
 			}
 			const id = projectId();
 			if (offered.has(id)) return;
@@ -42,17 +54,24 @@ export function offerReframeOnPlacement(projectId: () => string): void {
 			if (!placed) return;
 			offered.add(id);
 			const size = reframeSourceSize(placed)!;
-			showToast(
+			const toastId = showToast(
 				size.width > size.height
 					? m.video_editor_reframe_offer_wide()
 					: m.video_editor_reframe_offer_tall(),
 				'neutral',
 				{
+					duration: Number.POSITIVE_INFINITY,
+					closeButton: true,
 					actionLabel: m.video_editor_reframe_offer_fill(),
-					onAction: () =>
-						void editorCommands.invoke('clips.reframe', { mode: 'fill', itemIds: [placed.id] })
+					onAction: () => {
+						activeOffer = null;
+						void editorCommands.invoke('clips.reframe', { mode: 'fill', itemIds: [placed.id] });
+					}
 				}
 			);
+			activeOffer = { toastId, itemId: placed.id };
 		});
 	});
+	// The offer never times out, so leaving the editor must close it.
+	$effect(() => dismissActive);
 }

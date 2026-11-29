@@ -27,7 +27,6 @@
 	aria-checked={checked === null ? 'mixed' : checked}
 	aria-label={label}
 	aria-describedby={describedBy}
-	title={label}
 	{disabled}
 	class={cn(
 		'group relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-45 aria-checked:border-transparent aria-checked:bg-[var(--video-editor-primary)] [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-3.5',

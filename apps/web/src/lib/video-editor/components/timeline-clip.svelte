@@ -80,6 +80,7 @@
 		trackLocked,
 		dimmed,
 		tool,
+		rippleTrimEnabled = false,
 		pushAvailability,
 		pushTitle,
 		syncOffsetFrames,
@@ -112,6 +113,7 @@
 		/** The clip's track is hidden or muted. */
 		dimmed: boolean;
 		tool: TimelineTool;
+		rippleTrimEnabled?: boolean;
 		pushAvailability: 'ready' | 'no-gap' | 'locked';
 		pushTitle: string | undefined;
 		syncOffsetFrames: number | null;
@@ -209,8 +211,8 @@
 				x,
 				width: rect.width,
 				...context,
-				// The lower half of an edge ripples; the upper half trims.
-				preferRippleOuterEdges: event.clientY - rect.top > rect.height / 2,
+				// Ripple trims only when the user explicitly opts in via the toolbar toggle.
+				preferRippleOuterEdges: rippleTrimEnabled,
 				currentIntent: intent
 			})
 		);

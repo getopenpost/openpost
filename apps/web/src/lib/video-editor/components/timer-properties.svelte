@@ -122,7 +122,7 @@
 				checked={timer.warningSound ?? false}
 				onchange={(warningSound) => update({ warningSound })}
 			/>
-			<Disclosure label={m.sidebar_appearance()}>
+			<Disclosure label={m.video_editor_timer_display()}>
 				<div class="flex flex-col">
 					<SwitchRow
 						label={m.video_editor_timer_show_value()}

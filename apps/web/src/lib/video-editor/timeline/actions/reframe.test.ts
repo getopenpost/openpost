@@ -72,6 +72,30 @@ describe('reframeItems', () => {
 			height: 608
 		});
 	});
+
+	it('fits with a muted blurred fill backdrop on a lower track in one undo step', () => {
+		expect(reframeItems('fit-blur', ['talk'])).toBe(1);
+		const talk = timelineStore.itemById.get('talk')!;
+		expect(talk.transform).toMatchObject({ x: 0, y: 0, width: 1080, height: 608 });
+		const backdrop = timelineStore.items.find(
+			(item) => item.id !== 'talk' && item.mediaId === 'talk'
+		);
+		expect(backdrop).toBeDefined();
+		expect(backdrop?.transform).toMatchObject({ x: 0, y: 0, width: 3413, height: 1920 });
+		expect(backdrop?.audioDetached).toBe(true);
+		expect(
+			backdrop?.effects?.some(
+				(effect) => effect.type === 'gpu' && effect.effectId === 'gpu-gaussian-blur'
+			)
+		).toBe(true);
+		const talkTrack = timelineStore.tracks.find((track) => track.id === talk.trackId)!;
+		const backdropTrack = timelineStore.tracks.find((track) => track.id === backdrop!.trackId)!;
+		expect(backdropTrack.order).toBeGreaterThan(talkTrack.order);
+		reframeItems('fit-blur', ['talk']);
+		expect(timelineStore.items.filter((item) => item.mediaId === 'talk')).toHaveLength(2);
+		commandHistory.undo();
+		expect(timelineStore.items.filter((item) => item.mediaId === 'talk')).toHaveLength(1);
+	});
 });
 
 describe('crossesOrientation', () => {

@@ -55,6 +55,7 @@ import { normalizeTransitionPresentation } from '../transitions';
 import { copyTimelineItems, pasteTimelineItems } from '../timeline/actions/item-clipboard';
 import { removeTransition } from '../timeline/actions/transitions.svelte';
 import type { SyncLockCut } from '../timeline/actions/sync-lock-ripple';
+import type { TimelineItem } from '../project/types';
 import {
 	addCrossfadeAfter,
 	applyTransitionAtClip,
@@ -327,6 +328,18 @@ const toggleCommands = [
 		timelineStore._setSnapEnabled(enabled);
 		return enabled;
 	}),
+	defineEditorCommand({
+		id: 'timeline.toggleRippleTrim',
+		agent: false,
+		label: m.video_editor_ripple_trim,
+		scope: 'timeline',
+		args: noArgs,
+		run: () => {
+			const enabled = !timelineStore.rippleTrimEnabled;
+			timelineStore._setRippleTrimEnabled(enabled);
+			return { ok: true, sound: toggledSound(enabled) };
+		}
+	}),
 	toggleCommand('preview.toggleCanvasSnap', 'TOGGLE_CANVAS_SNAP', 'preview', () => {
 		const enabled = !editorSettings.canvasSnapEnabled;
 		editorSettings.set('canvasSnapEnabled', enabled);
@@ -567,6 +580,20 @@ const pasteClipsCommand = defineEditorCommand({
  * of an animated scene) and leaves one instance in their place. The sequence
  * opens in the timeline with `sequence.open`.
  */
+function defaultCompoundName(itemIds: readonly string[]): string {
+	const selected = itemIds
+		.map((id) => timelineStore.itemById.get(id))
+		.filter((item): item is TimelineItem => item !== undefined);
+	const textItem = selected.find((item) => item.type === 'text' && item.text?.trim());
+	if (textItem?.text) {
+		const firstLine = textItem.text.split('\n')[0]?.trim();
+		if (firstLine) return firstLine.slice(0, 32);
+	}
+	const firstLabel = selected.find((item) => item.label?.trim())?.label.trim();
+	if (firstLabel) return firstLabel.slice(0, 32);
+	return m.video_editor_compound_default();
+}
+
 const createCompoundCommand = defineEditorCommand({
 	id: 'clip.createCompound',
 	label: m.video_editor_create_compound,
@@ -574,9 +601,10 @@ const createCompoundCommand = defineEditorCommand({
 	args: selectionArgs.extend({ name: z.string().trim().min(1).max(120).optional() }),
 	enabled: (_ctx, args) => needsSelection(args.itemIds),
 	run: (ctx, args) => {
+		const ids = args.itemIds ?? editorSelection.ids;
 		const result = createCompound({
-			itemIds: args.itemIds ?? editorSelection.ids,
-			name: args.name ?? m.video_editor_compound_default()
+			itemIds: ids,
+			name: args.name ?? defaultCompoundName(ids)
 		});
 		if (!result.ok) return commandFailure(result.code, result.code, { silent: true });
 		updateSelection(ctx, () => editorSelection.selectItems(result.wrapperIds));
@@ -874,9 +902,9 @@ const reframeCommand = defineEditorCommand({
 	label: m.video_editor_reframe_command,
 	scope: 'timeline',
 	description:
-		'Centre photos and videos and fit them inside the canvas (mode "fit", keeps the whole picture) or fill it (mode "fill", crops the edges). Acts on itemIds, or every photo and video when omitted.',
+		'Centre photos and videos and fit them inside the canvas ("fit"), fill it ("fill"), or fit with a blurred backdrop ("fit-blur"). Acts on itemIds, or every photo and video when omitted.',
 	args: z.object({
-		mode: z.enum(['fit', 'fill']),
+		mode: z.enum(['fit', 'fill', 'fit-blur']),
 		itemIds: z.array(z.string().min(1)).optional()
 	}),
 	enabled: (_ctx, args) =>

@@ -18,6 +18,7 @@
 	} from '$lib/video-editor/timeline/actions/insert-media';
 	import { mediaPlacement } from '$lib/video-editor/media/media-placement.svelte';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
+	import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
 	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
 	import {
 		deleteSequences,
@@ -423,8 +424,9 @@
 	function addMedia(media: MediaMetadata, destination: 'playhead' | 'end'): void {
 		mediaPlacement.cancel();
 		editorSession.pausePlayback();
-		if (destination === 'end') insertMediaAtSequenceEnd(media);
-		else insertMediaAtPlayhead(media);
+		const placedId =
+			destination === 'end' ? insertMediaAtSequenceEnd(media) : insertMediaAtPlayhead(media);
+		editorSelection.selectItem(placedId);
 		editorSession.syncTimelineClock();
 		editorSession.scheduleAutosave();
 	}

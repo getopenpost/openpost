@@ -175,13 +175,6 @@
 		updateTransition
 	} from '$lib/video-editor/timeline/actions/transitions.svelte';
 	import {
-		buildInsertedGapPreviewUpdatesForSyncLockedTracks,
-		buildRemovedIntervalPreviewUpdatesForSyncLockedTracks,
-		propagateInsertedGapToSyncLockedTracks,
-		propagateRemovedIntervalsToSyncLockedTracks,
-		type SyncLockPreviewUpdate
-	} from '$lib/video-editor/timeline/actions/sync-lock-ripple';
-	import {
 		getMaxTransitionDuration,
 		resolveTransitionWindow
 	} from '$lib/video-editor/timeline/transition-planner';
@@ -231,7 +224,6 @@
 		canLinkSelection,
 		expandSelectionWithLinkedItems,
 		getLinkedSyncOffsetsById,
-		getSynchronizedLinkedItems,
 		getSynchronizedLinkedSelection
 	} from '$lib/video-editor/timeline/utils/linked-items';
 	import { formatLinkedSyncOffset } from '$lib/video-editor/timeline/linked-sync-display';
@@ -495,7 +487,6 @@
 		}
 		return latest;
 	});
-	let syncLockPreviewById = $state.raw<Record<string, SyncLockPreviewUpdate>>({});
 	let breakingTransitionPreviewIds = $state.raw<string[]>([]);
 	let transitionResize = $state<{
 		id: string;
@@ -843,16 +834,6 @@
 		return `left:${timelineX(item.from)}px;width:${frameToPx(item.durationInFrames)}px;background:${fill}`;
 	}
 
-	function previewedItem(item: TimelineItem): TimelineItem {
-		const preview = syncLockPreviewById[item.id];
-		if (!preview) return item;
-		return {
-			...item,
-			from: preview.from ?? item.from,
-			durationInFrames: preview.durationInFrames ?? item.durationInFrames
-		};
-	}
-
 	const linkedSyncOffsetsById = $derived(getLinkedSyncOffsetsById(timelineStore.items, fps));
 
 	function linkedSyncOffset(item: TimelineItem): number | null {
@@ -875,31 +856,14 @@
 		return parts.join('. ');
 	}
 
-	function setSyncLockPreview(updates: SyncLockPreviewUpdate[]): void {
-		syncLockPreviewById = Object.fromEntries(updates.map((update) => [update.id, update]));
-	}
-
-	function clearSyncLockPreview(): void {
-		syncLockPreviewById = {};
-	}
-
 	function transitionGeometry(
 		transition: TimelineTransition,
 		trackId: string
 	): { left: number; width: number } | null {
-		const outgoingItem = timelineStore.itemById.get(transition.fromItemId);
-		const incomingItem = timelineStore.itemById.get(transition.toItemId);
-		if (
-			!outgoingItem ||
-			!incomingItem ||
-			syncLockPreviewById[outgoingItem.id]?.hidden ||
-			syncLockPreviewById[incomingItem.id]?.hidden ||
-			outgoingItem.trackId !== trackId ||
-			incomingItem.trackId !== trackId
-		)
+		const outgoing = timelineStore.itemById.get(transition.fromItemId);
+		const incoming = timelineStore.itemById.get(transition.toItemId);
+		if (!outgoing || !incoming || outgoing.trackId !== trackId || incoming.trackId !== trackId)
 			return null;
-		const outgoing = previewedItem(outgoingItem);
-		const incoming = previewedItem(incomingItem);
 		const previewTransition =
 			transitionResize?.id === transition.id
 				? { ...transition, durationInFrames: transitionResize.currentDuration }
@@ -1813,7 +1777,6 @@
 		if (event.button !== 0) return;
 		shuttleScrubResume.cancel();
 		clearHoverPreview();
-		clearSyncLockPreview();
 		breakingTransitionPreviewIds = [];
 		event.stopPropagation();
 		if (event.currentTarget instanceof HTMLElement) {
@@ -1850,7 +1813,9 @@
 		const wantsRoll = (event.altKey && !event.shiftKey) || (mode === 'roll' && !event.shiftKey);
 		const rollingNeighbor = trimKind && wantsRoll ? findRollingNeighbor(item, kind) : null;
 		if (trimKind && event.altKey && !rollingNeighbor) return;
-		const ripple = trimKind && (event.shiftKey || (mode === 'ripple' && !event.altKey));
+		const ripple =
+			trimKind &&
+			(event.shiftKey || ((timelineStore.rippleTrimEnabled || mode === 'ripple') && !event.altKey));
 		let breakingTransitionIds =
 			trimKind && !ripple && !rollingNeighbor
 				? transitionsStore.list
@@ -2116,32 +2081,6 @@
 					}))
 				]);
 				drag.rippleMoveIds = plan.moves.map((move) => move.id);
-				const durationInFrames = plan.patch.durationInFrames ?? drag.original.durationInFrames;
-				const shift = durationInFrames - drag.original.durationInFrames;
-				const editedTrackIds = new Set(
-					getSynchronizedLinkedItems(drag.editItems, drag.original.id).map(
-						(candidate) => candidate.trackId
-					)
-				);
-				const oldEnd = drag.original.from + drag.original.durationInFrames;
-				setSyncLockPreview(
-					shift < 0
-						? buildRemovedIntervalPreviewUpdatesForSyncLockedTracks({
-								items: drag.beforeSnapshot.items,
-								tracks: drag.beforeSnapshot.tracks,
-								editedTrackIds,
-								intervals: [{ start: oldEnd + shift, end: oldEnd }]
-							})
-						: shift > 0
-							? buildInsertedGapPreviewUpdatesForSyncLockedTracks({
-									items: drag.beforeSnapshot.items,
-									tracks: drag.beforeSnapshot.tracks,
-									editedTrackIds,
-									cutFrame: oldEnd,
-									amount: shift
-								})
-							: []
-				);
 				ensureEditPreviewPublished();
 			}
 			return;
@@ -2267,24 +2206,6 @@
 			const current = timelineStore.itemById.get(completed.id);
 			const shift = current ? current.durationInFrames - completed.original.durationInFrames : 0;
 			if (shift !== 0) {
-				const editedTrackIds = new Set(
-					getSynchronizedLinkedItems(completed.editItems, completed.original.id).map(
-						(candidate) => candidate.trackId
-					)
-				);
-				const oldEnd = completed.original.from + completed.original.durationInFrames;
-				if (shift < 0) {
-					propagateRemovedIntervalsToSyncLockedTracks({
-						editedTrackIds,
-						intervals: [{ start: oldEnd + shift, end: oldEnd }]
-					});
-				} else {
-					propagateInsertedGapToSyncLockedTracks({
-						editedTrackIds,
-						cutFrame: oldEnd,
-						amount: shift
-					});
-				}
 				pruneOrphanedTransitions();
 			}
 		}
@@ -2303,7 +2224,6 @@
 			const removedCount = previousCount - transitionsStore.list.length;
 			if (removedCount > 0) ontransitionbreak(removedCount);
 		}
-		clearSyncLockPreview();
 		breakingTransitionPreviewIds = [];
 		editPreviewStore.clear();
 		// A click that never crossed the drag threshold applied no edit.
@@ -2373,7 +2293,6 @@
 		}
 		drag.ripple = enabled;
 		if (!enabled) {
-			clearSyncLockPreview();
 			// Releasing Shift while Alt is still held morphs back to a rolling edit,
 			// mirroring FreeCut's per-frame Alt && !Shift rolling check.
 			if (drag.altHeld) setRollingMode(true);
@@ -2480,7 +2399,7 @@
 	}
 
 	function onDragKeyUp(event: KeyboardEvent): void {
-		if (event.key === 'Shift') setRippleMode(false);
+		if (event.key === 'Shift') setRippleMode(timelineStore.rippleTrimEnabled && !drag?.altHeld);
 		if (event.key === 'Alt') {
 			if (drag) drag.altHeld = false;
 			setRollingMode(false);
@@ -3680,50 +3599,47 @@
 										/>
 									{/if}
 									{#each renderPlan.nativeItems as item (item.id)}
-										{#if !syncLockPreviewById[item.id]?.hidden}
-											{@const syncOffsetFrames = linkedSyncOffset(item)}
-											<TimelineClip
-												{item}
-												displayItem={previewedItem(item)}
-												headerWidth={TRACK_HEADER_WIDTH}
-												{pxPerFrame}
-												trackHeight={track.height}
-												{fps}
-												selected={selectedItemIdSet.has(item.id)}
-												trackLocked={resolvedTrack.locked}
-												dimmed={trackDimmed}
-												tool={timelineTool.tool}
-												pushAvailability={activeEditTool === 'track-push'
-													? trackPushAvailability(item)
-													: 'ready'}
-												pushTitle={activeEditTool === 'track-push'
-													? trackPushTitle(item)
-													: undefined}
-												{syncOffsetFrames}
-												ariaLabel={activeEditTool === 'track-push'
-													? `${item.label}. ${m.video_editor_track_push_handle()}`
-													: timelineItemAriaLabel(item, syncOffsetFrames)}
-												keyboardMoving={timelineTool.keyboardMoveItemId === item.id}
-												ghost={moveGhost?.offsets.get(item.id)}
-												{tiles}
-												{audio}
-												{drops}
-												observe={observeTimelineItem}
-												trimContext={clipTrimContext}
-												onstartdrag={(event, kind, mode) => startDrag(event, item.id, kind, mode)}
-												onrazor={(event) => razorSplitTimelineItem(event, item.id)}
-												onselect={(event) => selectItem(event, item.id)}
-												onopen={() =>
-													item.compositionId &&
-													void editorCommands.invoke('sequence.open', {
-														compositionId: item.compositionId
-													})}
-												onkeyboardmove={() => handleClipActivate(item)}
-												ontrimkey={(event, kind) => applyKeyboardEdit(event, item, kind)}
-												onhint={(hint) => (toolbarHint = hint)}
-												{onedit}
-											/>
-										{/if}
+										{@const syncOffsetFrames = linkedSyncOffset(item)}
+										<TimelineClip
+											{item}
+											displayItem={item}
+											headerWidth={TRACK_HEADER_WIDTH}
+											{pxPerFrame}
+											trackHeight={track.height}
+											{fps}
+											selected={selectedItemIdSet.has(item.id)}
+											trackLocked={resolvedTrack.locked}
+											dimmed={trackDimmed}
+											tool={timelineTool.tool}
+											rippleTrimEnabled={timelineStore.rippleTrimEnabled}
+											pushAvailability={activeEditTool === 'track-push'
+												? trackPushAvailability(item)
+												: 'ready'}
+											pushTitle={activeEditTool === 'track-push' ? trackPushTitle(item) : undefined}
+											{syncOffsetFrames}
+											ariaLabel={activeEditTool === 'track-push'
+												? `${item.label}. ${m.video_editor_track_push_handle()}`
+												: timelineItemAriaLabel(item, syncOffsetFrames)}
+											keyboardMoving={timelineTool.keyboardMoveItemId === item.id}
+											ghost={moveGhost?.offsets.get(item.id)}
+											{tiles}
+											{audio}
+											{drops}
+											observe={observeTimelineItem}
+											trimContext={clipTrimContext}
+											onstartdrag={(event, kind, mode) => startDrag(event, item.id, kind, mode)}
+											onrazor={(event) => razorSplitTimelineItem(event, item.id)}
+											onselect={(event) => selectItem(event, item.id)}
+											onopen={() =>
+												item.compositionId &&
+												void editorCommands.invoke('sequence.open', {
+													compositionId: item.compositionId
+												})}
+											onkeyboardmove={() => handleClipActivate(item)}
+											ontrimkey={(event, kind) => applyKeyboardEdit(event, item, kind)}
+											onhint={(hint) => (toolbarHint = hint)}
+											{onedit}
+										/>
 									{/each}
 									{#each trackTransitions as transition (transition.id)}
 										{@const geometry = transitionGeometry(transition, track.id)}

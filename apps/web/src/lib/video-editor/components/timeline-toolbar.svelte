@@ -276,6 +276,20 @@
 	</Tip>
 
 	<span class={separator} aria-hidden="true"></span>
+	<Tip label={m.video_editor_ripple_trim()} hint={m.video_editor_ripple_trim_hint()}>
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class={toggleButton}
+				aria-pressed={timelineStore.rippleTrimEnabled}
+				aria-label={m.video_editor_ripple_trim()}
+				onclick={() => run('timeline.toggleRippleTrim')}
+			>
+				<ProtectedIcon icon="editor-ripple-trim" class="size-3.5" />
+			</button>
+		{/snippet}
+	</Tip>
 	<Tip
 		label={m.video_editor_snap()}
 		shortcut={shortcut('TOGGLE_SNAP')}

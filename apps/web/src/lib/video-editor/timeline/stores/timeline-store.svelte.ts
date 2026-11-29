@@ -33,6 +33,7 @@ export interface TimelineSettings {
 	fps: number;
 	snapEnabled: boolean;
 	linkedSelectionEnabled: boolean;
+	rippleTrimEnabled: boolean;
 	scrollPosition: number;
 	maxUndoHistory: number;
 }
@@ -142,6 +143,7 @@ const state = $state<TimelineState>({
 		fps: 30,
 		snapEnabled: true,
 		linkedSelectionEnabled: true,
+		rippleTrimEnabled: false,
 		scrollPosition: 0,
 		maxUndoHistory: 100
 	},
@@ -253,6 +255,9 @@ export const timelineStore = {
 	},
 	get linkedSelectionEnabled(): boolean {
 		return state.settings.linkedSelectionEnabled;
+	},
+	get rippleTrimEnabled(): boolean {
+		return state.settings.rippleTrimEnabled;
 	},
 	/**
 	 * The parked playhead for everything except the playhead line, timecode
@@ -528,6 +533,10 @@ export const timelineStore = {
 		state.settings.linkedSelectionEnabled = enabled;
 	},
 
+	_setRippleTrimEnabled(enabled: boolean): void {
+		state.settings.rippleTrimEnabled = enabled;
+	},
+
 	_setZoomLevel(level: number): void {
 		state.zoomLevel = clampTimelineZoom(level);
 	},
@@ -589,6 +598,7 @@ export const timelineStore = {
 		timelineStore._setZoomLevel(1);
 		state.settings.snapEnabled = true;
 		state.settings.linkedSelectionEnabled = true;
+		state.settings.rippleTrimEnabled = false;
 		state.settings.maxUndoHistory = 100;
 		markers = [];
 		state.selectedMarkerId = null;

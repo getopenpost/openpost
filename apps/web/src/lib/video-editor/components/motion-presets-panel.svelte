@@ -50,6 +50,7 @@
 		frameHeight,
 		fps,
 		animationPresets = [],
+		defaultPresetsOpen = true,
 		onsavepreset = () => {},
 		ondeletepreset = () => {},
 		onmotionclip,
@@ -61,6 +62,7 @@
 		frameHeight: number;
 		fps: number;
 		animationPresets?: AnimationPreset[];
+		defaultPresetsOpen?: boolean;
 		onsavepreset?: (preset: AnimationPreset) => void;
 		ondeletepreset?: (presetId: string) => void;
 		/** Nests the selection into an animated scene, or opens the selected one. */
@@ -355,7 +357,11 @@
 		</Section>
 	{/if}
 
-	<Section id="inspector.motion.presets" label={m.video_editor_motion_title()}>
+	<Section
+		id="inspector.motion.presets"
+		label={m.video_editor_motion_title()}
+		defaultOpen={defaultPresetsOpen}
+	>
 		<div class="flex flex-col gap-1.5 px-2.5 pb-2">
 			<div class="flex min-w-0 items-center gap-1.5">
 				<label class="relative min-w-0 flex-1">
@@ -467,7 +473,7 @@
 					{m.video_editor_motion_no_results()}
 				</p>
 			{/if}
-			<p class="min-h-4 text-xs text-[var(--video-editor-muted)]" aria-live="polite">{status}</p>
+			<p class="sr-only" aria-live="polite">{status}</p>
 		</div>
 	</Section>
 

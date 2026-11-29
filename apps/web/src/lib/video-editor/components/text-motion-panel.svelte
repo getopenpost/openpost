@@ -184,12 +184,32 @@
 				</ul>
 			</div>
 		{/if}
-		{#each slots as slot}
+		{#each slots as slot (slot)}
 			{@const effect = activeEffect(slot)}
 			<div class="slot-row" data-slot={slot}>
-				<h3>{slotLabels[slot]}</h3>
+				<EditorDisclosure
+					label={slotLabels[slot]}
+					summary={effect ? presetLabels[effect.presetId] : undefined}
+					class="rounded-md border border-[var(--video-editor-border)]"
+				>
+					<div class="preset-grid border-t border-[var(--video-editor-border)] p-1.5">
+						{#each catalog[slot] as preset (preset.id)}
+							{@const active = effect?.presetId === preset.id}
+							<button
+								type="button"
+								class:active
+								aria-pressed={active}
+								aria-label={active
+									? m.video_editor_text_motion_remove({ name: presetLabels[preset.id] })
+									: presetLabels[preset.id]}
+								onclick={() => togglePreset(slot, preset)}
+								>{presetLabels[preset.id]}{active ? ' ×' : ''}</button
+							>
+						{/each}
+					</div>
+				</EditorDisclosure>
 				{#if effect}
-					<div class="controls">
+					<div class="controls mt-1.5">
 						<SliderRow
 							label={m.video_editor_text_motion_duration()}
 							value={effect.durationFrames}
@@ -259,27 +279,6 @@
 						</div>
 					</div>
 				{/if}
-				<EditorDisclosure
-					label={m.video_editor_motion_title()}
-					summary={effect ? presetLabels[effect.presetId] : undefined}
-					class="mt-1.5 rounded-md border border-[var(--video-editor-border)]"
-				>
-					<div class="preset-grid border-t border-[var(--video-editor-border)] p-1.5">
-						{#each catalog[slot] as preset}
-							{@const active = effect?.presetId === preset.id}
-							<button
-								type="button"
-								class:active
-								aria-pressed={active}
-								aria-label={active
-									? m.video_editor_text_motion_remove({ name: presetLabels[preset.id] })
-									: presetLabels[preset.id]}
-								onclick={() => togglePreset(slot, preset)}
-								>{presetLabels[preset.id]}{active ? ' ×' : ''}</button
-							>
-						{/each}
-					</div>
-				</EditorDisclosure>
 			</div>
 		{/each}
 	</section>

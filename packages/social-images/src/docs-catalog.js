@@ -294,7 +294,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/accounts.mdx",
     "title": "Connect accounts",
-    "description": "Add and manage social accounts in a workspace.",
+    "description": "Add the networks you post to, choose what OpenPost may do with each one, and keep them connected.",
     "route": "/guides/accounts",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -311,7 +311,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/analytics.mdx",
     "title": "Analytics",
-    "description": "Understand account growth and content performance using the data your providers return.",
+    "description": "See which posts and networks are working, compare accounts, export the numbers, and turn a winner into your next post.",
     "route": "/guides/analytics",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -327,7 +327,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/find-people.mdx",
     "title": "Find people to follow",
-    "description": "Get suggestions for accounts to follow on Bluesky and Mastodon.",
+    "description": "Get ranked suggestions of people worth following on Bluesky and Mastodon, and follow them without leaving OpenPost.",
     "route": "/guides/find-people",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -343,7 +343,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/ideas.mdx",
     "title": "Turn ideas into drafts",
-    "description": "Collect ideas, generate options with AI, and turn the best ones into drafts.",
+    "description": "Turn a rough idea, a link, or a changelog into four ready-to-edit post options, or plan a short series.",
     "route": "/guides/ideas",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -358,8 +358,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "guides/inbox.mdx",
-    "title": "Inbox and notifications",
-    "description": "Answer comments, incoming mentions, business reviews and conversations.",
+    "title": "Inbox",
+    "description": "Read and answer comments, mentions, and Google reviews from every connected account in one place.",
     "route": "/guides/inbox",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -375,7 +375,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/index.mdx",
     "title": "Guides",
-    "description": "Plan, write, and publish your posts, then follow up on replies and results.",
+    "description": "Write, schedule, and publish posts for every network, then answer replies and see what worked.",
     "route": "/guides",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -392,7 +392,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/media-library.mdx",
     "title": "Media library",
-    "description": "Upload, organize, reuse, and clean up your workspace media.",
+    "description": "Upload images, video and audio once, find them fast, and reuse them in any post or design.",
     "route": "/guides/media-library",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -424,7 +424,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/messages.mdx",
     "title": "Reply to direct messages",
-    "description": "Read and answer direct messages from your connected accounts in Inbox.",
+    "description": "Read and answer direct messages from your connected accounts without opening each network's app.",
     "route": "/guides/messages",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -440,7 +440,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/mobile-app.mdx",
     "title": "Use the mobile app",
-    "description": "Check your queue, reply to messages, and capture video from your phone.",
+    "description": "Capture a post idea, check your queue, answer comments and messages, and record video from your phone.",
     "route": "/guides/mobile-app",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -456,7 +456,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/notifications.mdx",
     "title": "Choose your notifications",
-    "description": "Decide which events reach you by email.",
+    "description": "Decide which events reach you in the app or by email, get a daily digest, and mute everything for a while.",
     "route": "/guides/notifications",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -472,7 +472,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/posts.mdx",
     "title": "Find and manage posts",
-    "description": "Browse posts by list or calendar, check delivery, and retry a post that failed.",
+    "description": "Find any post, check whether each account published it, and retry the ones that failed.",
     "route": "/guides/posts",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -487,8 +487,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "guides/publishing.mdx",
-    "title": "Create and publish",
-    "description": "Write, review, and publish destination-specific versions of a post.",
+    "title": "Write a post",
+    "description": "Write one post for several accounts, then tune each account's version, add media, threads, polls and mentions.",
     "route": "/guides/publishing",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -503,8 +503,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "guides/quickstart.mdx",
-    "title": "Publish your first post",
-    "description": "Connect an account and publish your first OpenPost post.",
+    "title": "Schedule your first post",
+    "description": "Connect one account, write a post, and queue it for the next open time, in about five minutes.",
     "route": "/guides/quickstart",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -521,7 +521,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/scheduling.mdx",
     "title": "Schedule posts",
-    "description": "Pick a time or the next free slot, then plan your week in Calendar.",
+    "description": "Queue posts into your posting times, pick an exact time when it matters, and plan the week in Calendar.",
     "route": "/guides/scheduling",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -536,8 +536,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "guides/screenshot-templates.mdx",
-    "title": "Create a screenshot template",
-    "description": "Make a conversation, receipt, or status image and add it to a post.",
+    "title": "Make a screenshot image",
+    "description": "Make a realistic chat, receipt, or status page image from editable fields, then add it to a post.",
     "route": "/guides/screenshot-templates",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -553,7 +553,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/settings.mdx",
     "title": "Settings",
-    "description": "Change your profile, security, workspace, plan, and appearance.",
+    "description": "Find every setting, from your profile and sign-in security to the workspace's timezone, theme, brand, schedule, and plan.",
     "route": "/guides/settings",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -569,7 +569,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/studio.mdx",
     "title": "Studio",
-    "description": "Open the editors, Recorder, templates, prompts, and voice profiles from one place.",
+    "description": "Find the editors, the recorder, and the reusable pieces that make every post faster, such as templates, voice profiles, prompts, and your brand kit.",
     "route": "/guides/studio",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -585,7 +585,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/troubleshooting.mdx",
     "title": "Troubleshooting",
-    "description": "Fix common connection, media, scheduling, and delivery problems.",
+    "description": "Fix the problems people hit most, from accounts that will not connect to posts that did not publish.",
     "route": "/guides/troubleshooting",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -601,7 +601,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/visuals.mdx",
     "title": "Make text cards and memes",
-    "description": "Turn text into image cards and make memes for your posts.",
+    "description": "Turn a text post into an image for Instagram and Pixelfed, and make a captioned meme without opening an editor.",
     "route": "/guides/visuals",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -616,8 +616,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "guides/workspaces.mdx",
-    "title": "Workspaces and settings",
-    "description": "Keep accounts, content, media, and access separated by workspace.",
+    "title": "Workspaces and team",
+    "description": "Keep each brand separate in its own workspace, invite people with the right role, and have clients approve posts before they go out.",
     "route": "/guides/workspaces",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -632,8 +632,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "image-editor/ai-images.mdx",
-    "title": "Generate and edit images with AI",
-    "description": "Generate an image, edit an image layer, or fill a selected area through fal.",
+    "title": "AI images and Assistant",
+    "description": "Generate an image, change an image layer or fill a selected area with AI, and ask the Assistant to edit the design for you.",
     "route": "/image-editor/ai-images",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -649,7 +649,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "image-editor/animated-gifs.mdx",
     "title": "Animated GIFs",
-    "description": "Import, edit, and export animated GIFs.",
+    "description": "Add an animated GIF to a design, edit its frames and timing, and export the page as a GIF.",
     "route": "/image-editor/animated-gifs",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -665,7 +665,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "image-editor/color-and-effects.mdx",
     "title": "Color and effects",
-    "description": "Crop images, adjust a layer or page, add effects, and remove backgrounds.",
+    "description": "Crop photos, grade a layer or a whole page, add shadows, borders, masks and lens effects, and remove backgrounds.",
     "route": "/image-editor/color-and-effects",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -681,7 +681,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "image-editor/create-a-design.mdx",
     "title": "Create a design",
-    "description": "Start from a social format, template, workspace file, or post.",
+    "description": "Start a design from a social format, a custom size, a template or an image, and find your way around the editor.",
     "route": "/image-editor/create-a-design",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -697,7 +697,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "image-editor/export-and-publish.mdx",
     "title": "Export and publish",
-    "description": "Download images, save them to Media, or attach them to a post.",
+    "description": "Download your design, save it to Media, attach it to a post, or start a new post with the exported pages.",
     "route": "/image-editor/export-and-publish",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -713,7 +713,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "image-editor/index.mdx",
     "title": "Image Editor",
-    "description": "Design thumbnails, single images, and carousels, then export them or attach them to a post.",
+    "description": "Design post images, carousels, thumbnails and GIFs, then download them, save them to Media or attach them to a post.",
     "route": "/image-editor",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -730,7 +730,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "image-editor/layers.mdx",
     "title": "Layers",
-    "description": "Add, select, arrange, group, hide, and lock design elements.",
+    "description": "Add photos, logos, text and shapes, then select, move, stack, group, align, lock and hide them.",
     "route": "/image-editor/layers",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -746,8 +746,40 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "image-editor/pages-and-carousels.mdx",
     "title": "Pages and carousels",
-    "description": "Create, duplicate, reorder, and export multi-page designs.",
+    "description": "Build a multi-page carousel, set each page's background, and keep the pages in posting order.",
     "route": "/image-editor/pages-and-carousels",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "image-editor"
+    }
+  },
+  {
+    "page": "image-editor/paint-and-select.mdx",
+    "title": "Select and paint pixels",
+    "description": "Select part of an image, then erase, fill, paint, move or copy just those pixels, and merge layers into one image.",
+    "route": "/image-editor/paint-and-select",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "image-editor"
+    }
+  },
+  {
+    "page": "image-editor/resize.mdx",
+    "title": "Resize for other formats",
+    "description": "Turn one design into other sizes, such as a 4:5 post into a Story, by resizing it, adding resized pages or making copies.",
+    "route": "/image-editor/resize",
     "agentRepresentation": {
       "membership": "ordinary"
     },
@@ -762,7 +794,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "image-editor/saving-and-recovery.mdx",
     "title": "Saving and recovery",
-    "description": "Understand browser saves, workspace autosave, conflicts, and version history.",
+    "description": "Know where a design is saved, go back to an earlier version, and recover work after a conflict, a crash or a lost connection.",
     "route": "/image-editor/saving-and-recovery",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -777,8 +809,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "image-editor/templates-and-brand.mdx",
-    "title": "Templates and brand items",
-    "description": "Reuse layouts, workspace colors, and custom fonts.",
+    "title": "Templates and brand",
+    "description": "Save designs as reusable templates, set up your brand kit, and restyle any design in your brand colors and fonts.",
     "route": "/image-editor/templates-and-brand",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -792,9 +824,25 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "image-editor/text.mdx",
+    "title": "Text",
+    "description": "Add text to a design, format words inside it, and curve, highlight or outline it.",
+    "route": "/image-editor/text",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "image-editor"
+    }
+  },
+  {
     "page": "image-editor/tools-and-shortcuts.mdx",
-    "title": "Tools and shortcuts",
-    "description": "Choose tools, use menus and selections, and work faster with shortcuts.",
+    "title": "Menus and shortcuts",
+    "description": "Look up every menu command, tool, canvas gesture and keyboard shortcut in Image Editor.",
     "route": "/image-editor/tools-and-shortcuts",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -810,7 +858,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "index.mdx",
     "title": "Learn OpenPost",
-    "description": "Write, design, and schedule social posts for every network from one workspace.",
+    "description": "Write a post once, shape it for every network, and keep your week publishing while you get back to building.",
     "route": "/",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1853,7 +1901,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/ai-tools.mdx",
     "title": "Use AI tools",
-    "description": "Clean up voice, remove noise, upscale footage, and let an assistant edit with you.",
+    "description": "Edit with the built-in Assistant, generate voiceovers and music, search scenes, clean audio, and manage local models.",
     "route": "/video-editor/ai-tools",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1869,7 +1917,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/animation.mdx",
     "title": "Animate with keyframes",
-    "description": "Animate text, shapes, images, and clips with keyframes, presets, and animated scenes.",
+    "description": "Animate text, graphics, clips, and effects with motion presets, keyframes, easing curves, and reusable scenes.",
     "route": "/video-editor/animation",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1885,7 +1933,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/audio.mdx",
     "title": "Mix audio",
-    "description": "Balance voice and music, record a voiceover, and keep speech clear.",
+    "description": "Clean up voice in one switch, duck music under speech, record voiceovers, sync cuts to beats, and balance tracks in the mixer.",
     "route": "/video-editor/audio",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1901,7 +1949,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/browser-and-recovery.mdx",
     "title": "Browser support and recovery",
-    "description": "Understand device limits and recover projects, sources, or exports.",
+    "description": "Know which browsers work best and recover missing sources, local folders, cloud conflicts, exports, and recordings.",
     "route": "/video-editor/browser-and-recovery",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1916,8 +1964,8 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "video-editor/color.mdx",
-    "title": "Color",
-    "description": "Correct and grade color, then compare the result before you export.",
+    "title": "Color grading",
+    "description": "Apply looks, balance exposure and white balance, grade with wheels and curves, and check scopes on the Color page.",
     "route": "/video-editor/color",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1933,7 +1981,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/effects-and-transitions.mdx",
     "title": "Effects and transitions",
-    "description": "Add effects to clips and transitions between them.",
+    "description": "Stack visual effects on clips or adjustment layers, and add smooth transitions between touching clips.",
     "route": "/video-editor/effects-and-transitions",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1949,7 +1997,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/export-and-publish.mdx",
     "title": "Export and publish",
-    "description": "Check the export path, save the file, and attach it to a post.",
+    "description": "Export instantly without re-encoding or render with presets, captions, and chapters, then attach straight to a post.",
     "route": "/video-editor/export-and-publish",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1965,7 +2013,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/index.mdx",
     "title": "Video Editor",
-    "description": "Cut, caption, and polish videos in your browser, then attach them to a post.",
+    "description": "Cut, caption, grade and export videos in your browser, then attach them to a post.",
     "route": "/video-editor",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1982,7 +2030,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/inspector.mdx",
     "title": "Adjust clips in the inspector",
-    "description": "Change position, crop, speed, fades, and blending for the selected clip.",
+    "description": "Reframe, transform, crop, fade, blend, and change speed for one or many selected clips.",
     "route": "/video-editor/inspector",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1998,7 +2046,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/interface.mdx",
     "title": "Find your way around",
-    "description": "Learn the header, project menu, panels, preview, inspector, and timeline.",
+    "description": "Learn the header, menus, panels, preview, inspector and timeline, and arrange them your way.",
     "route": "/video-editor/interface",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -2014,7 +2062,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/media.mdx",
     "title": "Import and organize media",
-    "description": "Bring in files, stock, and workspace media, then find the moment you need.",
+    "description": "Bring in files, find the right moment inside long footage, and fix missing or slow media.",
     "route": "/video-editor/media",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -2030,7 +2078,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/quick-trim.mdx",
     "title": "Trim with Quick trim",
-    "description": "Cut a recording down without re-encoding it.",
+    "description": "Cut a recording into kept or removed ranges and export in under a second without re-encoding.",
     "route": "/video-editor/quick-trim",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -2046,7 +2094,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/recorder.mdx",
     "title": "Record your screen and camera",
-    "description": "Capture your screen, camera, and microphone as separate synchronized files.",
+    "description": "Capture screen, camera, and microphone as separate synchronized tracks straight into your timeline or as standalone files.",
     "route": "/video-editor/recorder",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -2062,7 +2110,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/shortcuts.mdx",
     "title": "Keyboard shortcuts",
-    "description": "Find and change Video Editor keyboard shortcuts.",
+    "description": "Every default Video Editor keyboard shortcut and how to customize bindings.",
     "route": "/video-editor/shortcuts",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -2078,7 +2126,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/speech.mdx",
     "title": "Speech and captions",
-    "description": "Transcribe speech, edit by text, clean up pauses, and add captions.",
+    "description": "Transcribe speech on your device, cut video by deleting words, remove fillers and pauses, and style captions.",
     "route": "/video-editor/speech",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -2094,7 +2142,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/start.mdx",
     "title": "Start a project",
-    "description": "Pick a format, storage mode, and first source files.",
+    "description": "Create a project in the right shape, choose where it lives and bring in your footage.",
     "route": "/video-editor/start",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -2110,7 +2158,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/text-and-graphics.mdx",
     "title": "Add text and graphics",
-    "description": "Add titles and elements from the galleries, then save your own styles.",
+    "description": "Add titles, lower thirds, shapes, backgrounds, stickers, Lottie animations, and timers, then save reusable styles.",
     "route": "/video-editor/text-and-graphics",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -2126,7 +2174,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "video-editor/timeline.mdx",
     "title": "Edit on the timeline",
-    "description": "Arrange, trim, split, and review clips without changing the originals.",
+    "description": "Arrange, trim, split, and sequence clips without changing the originals.",
     "route": "/video-editor/timeline",
     "agentRepresentation": {
       "membership": "ordinary"

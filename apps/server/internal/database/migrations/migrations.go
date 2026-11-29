@@ -476,6 +476,9 @@ func prepareMigration(ctx context.Context, db *bun.DB, migration migration) erro
 	case 180:
 		description = "legacy All channels Social Sets"
 		err = removeLegacyAllChannelsSocialSets(ctx, db)
+	case 183:
+		description = "SDK publication authorization origin"
+		err = allowSDKPublicationAuthorizationOrigin(ctx, db)
 	}
 	if err != nil {
 		return fmt.Errorf("migration %s %s preparation failed: %w", migration.name, description, err)

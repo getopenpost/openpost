@@ -2293,6 +2293,10 @@
 					},
 					"waitlist_enabled": {
 						"type": "boolean"
+					},
+					"work_account_sign_in": {
+						"description": "Whether an organization identity provider with a verified domain exists, so sign-in can find a work account by email",
+						"type": "boolean"
 					}
 				},
 				"required": [
@@ -2302,7 +2306,8 @@
 					"email_verification_required",
 					"public_profiles_enabled",
 					"legal_acceptance_required",
-					"purchase_choice_required"
+					"purchase_choice_required",
+					"work_account_sign_in"
 				],
 				"type": "object"
 			},

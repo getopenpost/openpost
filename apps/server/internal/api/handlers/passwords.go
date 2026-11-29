@@ -53,6 +53,7 @@ type AuthConfigurationOutput struct {
 		PublicProfilesEnabled     bool   `json:"public_profiles_enabled"`
 		LegalAcceptanceRequired   bool   `json:"legal_acceptance_required"`
 		PurchaseChoiceRequired    bool   `json:"purchase_choice_required"`
+		WorkAccountSignIn         bool   `json:"work_account_sign_in" doc:"Whether an organization identity provider with a verified domain exists, so sign-in can find a work account by email"`
 		TermsURL                  string `json:"terms_url,omitempty"`
 		PrivacyURL                string `json:"privacy_url,omitempty"`
 		TermsVersion              string `json:"terms_version,omitempty"`
@@ -115,8 +116,17 @@ func (h *AuthHandler) Configuration(api huma.API) {
 		Path:        "/auth/config",
 		Summary:     "Get public authentication configuration",
 		Tags:        []string{tagAuth},
-	}, func(_ context.Context, _ *struct{}) (*AuthConfigurationOutput, error) {
+	}, func(ctx context.Context, _ *struct{}) (*AuthConfigurationOutput, error) {
 		out := &AuthConfigurationOutput{}
+		if h.identity != nil {
+			available, err := h.identity.HasDiscoverableProvider(ctx)
+			if err != nil {
+				// Offer discovery rather than hide a sign-in path people may need.
+				log.Printf("auth configuration: work account discovery check failed: %v", err)
+				available = true
+			}
+			out.Body.WorkAccountSignIn = available
+		}
 		out.Body.WaitlistEnabled = h.waitlist != nil
 		out.Body.RegistrationEnabled = !h.registrationsDisabled && h.waitlist == nil
 		out.Body.PasswordResetEnabled = h.passwordResetSender != nil

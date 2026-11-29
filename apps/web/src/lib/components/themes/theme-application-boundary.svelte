@@ -3,7 +3,7 @@
 	import { onDestroy } from 'svelte';
 	import { WebThemeRuntime } from '$lib/themes/runtime';
 	import type { ThemeScheme, WebResolvedTheme } from '$lib/themes/contracts';
-	import { resolveWorkshopTheme } from '$lib/themes/workshop';
+	import { resolveWorkshopTheme } from '@openpost/ui/themes/workshop';
 
 	let {
 		active,

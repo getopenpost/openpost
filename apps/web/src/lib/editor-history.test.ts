@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ImageEditorHistory } from './history';
+import { EditorHistory } from './editor-history';
 
 describe('OpenPost Image Editor command history', () => {
 	afterEach(() => vi.useRealTimers());
@@ -7,7 +7,7 @@ describe('OpenPost Image Editor command history', () => {
 	it('coalesces continuous edits with the same key', () => {
 		vi.useFakeTimers();
 		vi.setSystemTime(new Date('2026-07-24T10:00:00Z'));
-		const history = new ImageEditorHistory<{ x: number }>(structuredClone);
+		const history = new EditorHistory<{ x: number }>(structuredClone);
 		const first = history.execute(
 			{ x: 0 },
 			{
@@ -29,7 +29,7 @@ describe('OpenPost Image Editor command history', () => {
 	});
 
 	it('does not record or clear redo history for a no-op command', () => {
-		const history = new ImageEditorHistory<{ x: number }>(structuredClone);
+		const history = new EditorHistory<{ x: number }>(structuredClone);
 		const moved = history.execute(
 			{ x: 1 },
 			{
@@ -52,7 +52,7 @@ describe('OpenPost Image Editor command history', () => {
 	});
 
 	it('evicts the oldest snapshots when the measured byte budget is exceeded', () => {
-		const history = new ImageEditorHistory<string>(
+		const history = new EditorHistory<string>(
 			(value) => value,
 			100,
 			(left, right) => left === right,
@@ -75,7 +75,7 @@ describe('OpenPost Image Editor command history', () => {
 
 	it('keeps immutable gesture states by reference through undo and redo', () => {
 		const clone = vi.fn((value: { pages: object[] }) => structuredClone(value));
-		const history = new ImageEditorHistory<{ pages: object[] }>(clone);
+		const history = new EditorHistory<{ pages: object[] }>(clone);
 		const page = { id: 'unaffected' };
 		const before = { pages: [page, { color: 0 }] };
 		const after = { pages: [page, { color: 1 }] };

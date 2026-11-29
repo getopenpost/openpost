@@ -67,7 +67,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 		hasEngagementMeasurement,
 		insightHasRanking,
 		type AnalyticsSortMode
-	} from '$lib/analytics-overview';
+	} from '@openpost/query-catalog';
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '$lib/feature-disabled';
 
 	type AnalyticsOverview = components['schemas']['Overview'];

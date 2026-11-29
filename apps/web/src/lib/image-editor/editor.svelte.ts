@@ -29,7 +29,7 @@ import {
 	transformImageEditorCollectiveMember,
 	type ImageEditorCollectiveTransformKey
 } from './collective-transform';
-import { ImageEditorHistory } from './history';
+import { EditorHistory } from '$lib/editor-history';
 import { scaleImageEditorText } from './resize';
 import { editTextWithRuns, styleTextRange, type ImageEditorTextEdit } from './text-runs';
 import {
@@ -333,7 +333,7 @@ export class ImageEditorController {
 	brandKit = $state.raw<ImageEditorBrandKit | null>(null);
 	recentColors = $state.raw<string[]>([]);
 	mediaLibraryRevision = $state(0);
-	private history = new ImageEditorHistory<ImageEditorDocument, ImageEditorHistoryContext>(
+	private history = new EditorHistory<ImageEditorDocument, ImageEditorHistoryContext>(
 		cloneImageEditorDocument
 	);
 	private historyRevision = $state(0);

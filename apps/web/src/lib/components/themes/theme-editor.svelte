@@ -6,7 +6,7 @@
 	import { Textarea } from '$lib/components/ui/textarea';
 	import { Button } from '$lib/components/ui/button';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { ImageEditorHistory } from '$lib/image-editor/history';
+	import { EditorHistory } from '$lib/editor-history';
 	import { getCurrentLocale, onLocaleChange } from '$lib/i18n';
 	import { m } from '$lib/paraglide/messages';
 	import { writeClipboardText } from '$lib/clipboard';
@@ -142,7 +142,7 @@
 	let reloadDialogOpen = $state(false);
 	let removeSchemeDialogOpen = $state(false);
 	let activeLocale = $state(untrack(getCurrentLocale));
-	let history = new ImageEditorHistory<ThemeManifest>(cloneTheme, 100);
+	let history = new EditorHistory<ThemeManifest>(cloneTheme, 100);
 	const unsavedChanges = getOptionalUnsavedChanges();
 
 	const baseline = $derived(baselineTheme ?? initialTheme);
@@ -238,7 +238,7 @@
 		statusMessage = '';
 		operationError = '';
 		pendingOperation = null;
-		history = new ImageEditorHistory<ThemeManifest>(cloneTheme, 100);
+		history = new EditorHistory<ThemeManifest>(cloneTheme, 100);
 		historyVersion += 1;
 	});
 
@@ -539,7 +539,7 @@
 		draft = structuredClone(theme);
 		savedFingerprint = themeEditorFingerprint(theme);
 		manifestSource = serializeThemeManifest(theme);
-		history = new ImageEditorHistory<ThemeManifest>(structuredClone, 100);
+		history = new EditorHistory<ThemeManifest>(structuredClone, 100);
 		historyVersion += 1;
 		manifestError = '';
 		operationError = '';

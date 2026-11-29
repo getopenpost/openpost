@@ -66,8 +66,6 @@ func TestSuggestedScheduleFillsChosenDaysWithoutDuplicatesAndReplacesOnRequest(t
 	t.Parallel()
 	srv := newWorkspaceTestServer(t, entitlements.NewSelfHostedService())
 	seedWorkspaceUserAndMember(t, srv.db, "user-1", "user@example.com", models.WorkspaceRoleAdmin)
-	_, err := srv.db.NewCreateTable().Model((*models.PostingSchedule)(nil)).Exec(t.Context())
-	require.NoError(t, err)
 	handler := NewPostingScheduleHandler(srv.db, testAuthenticator{})
 	handler.SuggestSchedule(srv.api)
 	slots := func() map[[3]int]int {
@@ -79,7 +77,7 @@ func TestSuggestedScheduleFillsChosenDaysWithoutDuplicatesAndReplacesOnRequest(t
 		}
 		return counts
 	}
-	_, err = srv.db.NewInsert().Model(&models.PostingSchedule{ID: "kept", WorkspaceID: "ws-1", UTCHour: 8, DayOfWeek: 1, IsActive: true}).Exec(t.Context())
+	_, err := srv.db.NewInsert().Model(&models.PostingSchedule{ID: "kept", WorkspaceID: "ws-1", UTCHour: 8, DayOfWeek: 1, IsActive: true}).Exec(t.Context())
 	require.NoError(t, err)
 
 	weekdays := srv.postJSON(t, "/api/v1/posting-schedules/suggest", map[string]any{"workspace_id": "ws-1", "posts_per_day": 2, "days": []int{5, 1, 2, 3, 4, 1}}, "web-token")

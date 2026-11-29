@@ -777,10 +777,7 @@
 <div class="mt-6 border-t pt-6">
 	<div class="mb-4 flex items-center justify-between gap-3">
 		<div>
-			<h3 class="flex items-center gap-2 text-sm font-semibold">
-				<ThemeIcon role="analytics" class="h-4 w-4 text-muted-foreground" />
-				{m.settings_mcp_activity()}
-			</h3>
+			<h2 class="text-base font-semibold">{m.settings_mcp_activity()}</h2>
 			<p class="mt-1 text-sm text-muted-foreground">
 				{m.settings_mcp_activity_body()}
 			</p>

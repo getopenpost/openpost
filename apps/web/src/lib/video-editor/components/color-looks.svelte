@@ -17,9 +17,11 @@
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import { replaceColorGradeEffects } from '$lib/video-editor/timeline/actions/effects';
 	import {
+		lookWhiteBalanceInPrimaries,
 		snapshotColorGrade,
 		type GradeEffectSnapshot
 	} from '$lib/video-editor/effects/color-grade';
+	import { getGpuEffectDefaultParams } from '$lib/video-editor/effects/gpu/registry';
 	import {
 		loadColorGradePresets,
 		persistColorGradePresets,
@@ -28,6 +30,7 @@
 		type ColorGradePreset
 	} from '$lib/video-editor/effects/color-grade-presets';
 	import { renderColorGradeTile } from '$lib/video-editor/effects/color-grade-tile-renderer';
+	import { colorPreviewStore } from '$lib/video-editor/effects/color-preview-store.svelte';
 	import { resolveColorGradeThumbnailTreatment } from '$lib/video-editor/effects/color-grade-thumbnail';
 	import {
 		EDITOR_COLOR_GRADE_PRESETS,
@@ -70,10 +73,13 @@
 		...EDITOR_COLOR_GRADE_PRESETS.map((preset) => ({
 			id: `builtin:${preset.id}`,
 			name: editorColorGradePresetLabel(preset.id),
-			effects: editorColorGradeAdjustmentsToEffects({
-				...defaultEditorColorGradeAdjustments(),
-				...preset.adjustments
-			}).map((effect) => ({ ...effect, enabled: true }))
+			effects: lookWhiteBalanceInPrimaries(
+				editorColorGradeAdjustmentsToEffects({
+					...defaultEditorColorGradeAdjustments(),
+					...preset.adjustments
+				}).map((effect) => ({ ...effect, enabled: true })),
+				getGpuEffectDefaultParams('gpu-color-wheels')
+			)
 		})),
 		...saved.map((preset) => ({
 			id: `saved:${preset.id}`,
@@ -98,7 +104,24 @@
 		tileUrls = {};
 	}
 
+	/** The frame under the playhead, so each look previews this shot rather than the file's poster. */
+	async function captureFrame(id: string): Promise<string | null> {
+		const image = await colorPreviewStore.requestFrameCapture(id);
+		if (!image) return null;
+		const canvas = document.createElement('canvas');
+		canvas.width = image.width;
+		canvas.height = image.height;
+		canvas.getContext('2d')?.putImageData(image, 0, 0);
+		const blob = await new Promise<Blob | null>((resolve) =>
+			canvas.toBlob(resolve, 'image/jpeg', 0.85)
+		);
+		return blob ? URL.createObjectURL(blob) : null;
+	}
+
 	async function loadBase(): Promise<string | null> {
+		const id = item?.id;
+		const captured = id ? await captureFrame(id).catch(() => null) : null;
+		if (captured) return captured;
 		const mediaId = item?.mediaId;
 		const root = getWorkspaceRoot();
 		if (!mediaId || !root) return null;

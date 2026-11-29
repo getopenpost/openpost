@@ -562,7 +562,8 @@
 								<ColorGradingDock
 									itemId={selectedSupportsEffects ? editorSelection.itemId : null}
 									itemIds={editorSelection.itemIds}
-									onselectitem={(itemId) => editorSelection.selectItem(itemId)}
+									onselectitems={(itemIds, primaryId) =>
+										editorSelection.selectItems(itemIds, primaryId)}
 									oncreatesequencegrade={shell.createSequenceColorGrade}
 									onscopechange={(scope) => (shell.colorGradeScope = scope)}
 									colorScope={shell.colorGradeScope}

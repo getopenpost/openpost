@@ -269,4 +269,10 @@
 	html:has([data-slot='mobile-bottom-nav']) {
 		--toast-bottom-clearance: calc(3.5rem + env(safe-area-inset-bottom));
 	}
+
+	/* While the on-screen keyboard is open the field being edited gets the screen
+	   (lib/on-screen-keyboard.ts): the bottom navigation and marked header rows step aside. */
+	html[data-keyboard-open] :is([data-slot='mobile-bottom-nav'], [data-keyboard-collapse]) {
+		display: none;
+	}
 }

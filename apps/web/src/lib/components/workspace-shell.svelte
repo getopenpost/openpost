@@ -12,9 +12,12 @@
 	import IdeateHost from './post-builder/ideate-host.svelte';
 	import { notificationInbox } from '$lib/stores/notifications.svelte';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { trackOnScreenKeyboard } from '$lib/on-screen-keyboard';
 	import { m } from '$lib/paraglide/messages';
 
 	let { children }: { children: Snippet } = $props();
+
+	$effect(() => trackOnScreenKeyboard());
 
 	$effect(() => {
 		const workspaceId = workspaceCtx.currentWorkspace?.id ?? '';
@@ -44,6 +47,7 @@
 		class="pb-[var(--mobile-bottom-nav-clearance)] md:overflow-hidden md:pb-0"
 	>
 		<div
+			data-keyboard-collapse
 			class="sticky top-0 z-30 flex min-h-12 shrink-0 items-center justify-between gap-3 border-b bg-background/96 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden"
 		>
 			<MobileWorkspaceSwitcher />

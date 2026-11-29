@@ -9866,5 +9866,7 @@
 	"settings_audit_all_workspaces": "Alle Workspaces",
 	"settings_audit_action_placeholder": "Beliebige Aktion",
 	"settings_security_lead_on": "Die Anmeldung in zwei Schritten ist aktiv: {methods}.",
-	"settings_security_lead_off": "Die Anmeldung in zwei Schritten ist aus. Füge unten eine Authenticator-App oder einen Passkey hinzu."
+	"settings_security_lead_off": "Die Anmeldung in zwei Schritten ist aus. Füge unten eine Authenticator-App oder einen Passkey hinzu.",
+	"sidebar_draft_actions": "Aktionen für Entwurf: {title}",
+	"sidebar_delete_draft_in_progress": "Dieser Entwurf wird bereits gelöscht"
 }

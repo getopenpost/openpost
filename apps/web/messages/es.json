@@ -9866,5 +9866,7 @@
 	"settings_audit_all_workspaces": "Todos los espacios de trabajo",
 	"settings_audit_action_placeholder": "Cualquier acción",
 	"settings_security_lead_on": "El inicio de sesión en dos pasos está activado: {methods}.",
-	"settings_security_lead_off": "El inicio de sesión en dos pasos está desactivado. Añade abajo una app de autenticación o una llave de acceso."
+	"settings_security_lead_off": "El inicio de sesión en dos pasos está desactivado. Añade abajo una app de autenticación o una llave de acceso.",
+	"sidebar_draft_actions": "Acciones del borrador: {title}",
+	"sidebar_delete_draft_in_progress": "Este borrador ya se está eliminando"
 }

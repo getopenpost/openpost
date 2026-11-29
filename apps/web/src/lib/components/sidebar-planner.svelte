@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { formatRelativeTime } from '$lib/format-relative-time';
-	import { ContextMenu } from 'bits-ui';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
@@ -32,6 +31,11 @@
 	import { m } from '$lib/paraglide/messages';
 	import { requestDestructiveAction } from '$lib/destructive-action';
 	import { ThemeIcon } from '$lib/themes/icons';
+	import * as ContextMenu from '$lib/components/ui/context-menu';
+	import ObjectActionsMenu from '$lib/components/object-actions-menu.svelte';
+	import ObjectMenuEntries, {
+		type ObjectMenuEntry
+	} from '$lib/components/object-menu-entries.svelte';
 
 	let { onNavigate }: { onNavigate: (href: string) => void } = $props();
 
@@ -66,8 +70,37 @@
 		readonly workspaceId: string;
 		readonly draft: PlannerDraft;
 	}
-	const draftContextItemClass =
-		'flex min-h-9 cursor-default items-center gap-2 rounded-md px-2 text-sm outline-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-45';
+	/** One id at a time: opened from Shift+F10 / the ContextMenu key on a focused row. */
+	let draftMenuOpenId = $state('');
+
+	function draftMenuEntries(draft: PlannerDraft): ObjectMenuEntry[] {
+		return [
+			{
+				kind: 'item',
+				id: 'resume',
+				label: m.sidebar_resume_draft_action(),
+				icon: 'file',
+				run: () => onNavigate(draft.href)
+			},
+			{ kind: 'separator', id: 'delete-separator' },
+			{
+				kind: 'item',
+				id: 'delete',
+				label: m.common_delete(),
+				icon: 'delete',
+				destructive: true,
+				disabled: deletingDraftId === draft.id,
+				reason: m.sidebar_delete_draft_in_progress(),
+				run: (event) => requestDraftDelete(event, draft)
+			}
+		];
+	}
+
+	function openDraftMenuFromKeyboard(event: KeyboardEvent, draft: PlannerDraft) {
+		if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+		event.preventDefault();
+		draftMenuOpenId = draft.id;
+	}
 
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	$effect(() => {
@@ -306,7 +339,7 @@
 				>
 					{#each drafts as draft (draft.id)}
 						{@const activeDraft = page.url.pathname === draft.href}
-						<li>
+						<li class="group/draft-row relative">
 							<ContextMenu.Root>
 								<ContextMenu.Trigger>
 									{#snippet child({ props })}
@@ -314,12 +347,13 @@
 											{...props}
 											href={resolve(draft.href as '/')}
 											class={[
-												'group/draft flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-1 text-start hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none',
+												'group/draft [@media(pointer:coarse)]:pe-12hover:bg-sidebar-accent flex min-h-10 w-full items-center gap-2 rounded-md px-2 py-1 text-start focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none',
 												activeDraft && 'bg-sidebar-accent/60'
 											]}
 											onpointerenter={() => prefetchDraftComposerData(draft.id, workspaceId)}
 											onpointerdown={() => prefetchDraftComposerData(draft.id, workspaceId)}
 											onfocus={() => prefetchDraftComposerData(draft.id, workspaceId)}
+											onkeydown={(event) => openDraftMenuFromKeyboard(event, draft)}
 											aria-label={m.sidebar_resume_draft({ title: draft.title })}
 											aria-current={activeDraft ? 'page' : undefined}
 										>
@@ -348,29 +382,20 @@
 										</a>
 									{/snippet}
 								</ContextMenu.Trigger>
-								<ContextMenu.Portal>
-									<ContextMenu.Content
-										class="z-50 min-w-48 rounded-lg bg-popover/95 p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 backdrop-blur outline-none"
-									>
-										<ContextMenu.Item
-											class={draftContextItemClass}
-											onclick={() => onNavigate(draft.href)}
-										>
-											<ThemeIcon role="file" class="size-4" />
-											{m.sidebar_resume_draft_action()}
-										</ContextMenu.Item>
-										<ContextMenu.Separator class="my-1 h-px bg-border" />
-										<ContextMenu.Item
-											class="{draftContextItemClass} text-destructive data-highlighted:text-destructive"
-											disabled={deletingDraftId === draft.id}
-											onclick={(event) => requestDraftDelete(event, draft)}
-										>
-											<ThemeIcon role="delete" class="size-4" aria-hidden="true" />
-											{m.common_delete()}
-										</ContextMenu.Item>
-									</ContextMenu.Content>
-								</ContextMenu.Portal>
+								<ContextMenu.Content class="min-w-48">
+									<ObjectMenuEntries kind="context" entries={draftMenuEntries(draft)} />
+								</ContextMenu.Content>
 							</ContextMenu.Root>
+							<ObjectActionsMenu
+								label={m.sidebar_draft_actions({ title: draft.title })}
+								entries={draftMenuEntries(draft)}
+								bind:open={
+									() => draftMenuOpenId === draft.id,
+									(next) => (draftMenuOpenId = next ? draft.id : '')
+								}
+								contentClass="min-w-48"
+								class="absolute end-1 top-1/2 size-8 -translate-y-1/2 bg-sidebar-accent text-sidebar-foreground/70 opacity-0 group-focus-within/draft-row:opacity-100 group-hover/draft-row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:opacity-100"
+							/>
 						</li>
 					{/each}
 				</ul>

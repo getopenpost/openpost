@@ -725,3 +725,79 @@ it('scales nested mixed selection glyphs with geometry, history and export', asy
 		expected.canvas.remove();
 	}
 });
+
+describe('OpenPost Image Editor canvas pointer selection', () => {
+	interface PointerAdapterInternals {
+		canvas: { upperCanvasEl: HTMLCanvasElement };
+		selectedIDs(): string[];
+	}
+
+	function click(adapter: OpenPostFabricAdapter, x: number, y: number, shiftKey = false): void {
+		const surface = adapterInternals<PointerAdapterInternals>(adapter).canvas.upperCanvasEl;
+		const rect = surface.getBoundingClientRect();
+		const init: MouseEventInit = {
+			bubbles: true,
+			cancelable: true,
+			clientX: rect.left + x,
+			clientY: rect.top + y,
+			button: 0,
+			buttons: 1,
+			shiftKey
+		};
+		surface.dispatchEvent(new MouseEvent('mousedown', init));
+		window.document.dispatchEvent(new MouseEvent('mouseup', { ...init, buttons: 0 }));
+	}
+
+	it('keeps the selected layer when its transparent pixels are clicked over a lower layer', async () => {
+		const photo = renderLayer('photo', 0, 0, 200, 200);
+		const logo: ImageEditorLayer = {
+			...renderLayer('logo', 0, 0, 100, 100),
+			type: 'paint',
+			paint: {
+				kind: 'fill',
+				color: '#111827',
+				size: 1,
+				opacity: 1,
+				source_width: 100,
+				source_height: 100,
+				points: [],
+				spans: Array.from({ length: 10 }, (_, y) => ({ x: 0, y, width: 100 }))
+			}
+		};
+		const page = pageFixture([photo, logo]);
+		const { adapter } = await mountAdapter(documentFixture(page), page);
+		const selected = () => adapterInternals<PointerAdapterInternals>(adapter).selectedIDs();
+		try {
+			adapter.setSelection(['logo']);
+			await settleCanvas();
+			expect(selected()).toEqual(['logo']);
+			click(adapter, 50, 50);
+			await settleCanvas();
+			expect(selected()).toEqual(['logo']);
+			click(adapter, 150, 150);
+			await settleCanvas();
+			expect(selected()).toEqual(['photo']);
+		} finally {
+			adapter.dispose();
+		}
+	});
+
+	it('adds and removes layers with shift-click', async () => {
+		const page = pageFixture([renderLayer('a', 0, 0, 50, 50), renderLayer('b', 100, 100, 50, 50)]);
+		const { adapter } = await mountAdapter(documentFixture(page), page);
+		const selected = () => adapterInternals<PointerAdapterInternals>(adapter).selectedIDs().sort();
+		try {
+			click(adapter, 25, 25);
+			await settleCanvas();
+			expect(selected()).toEqual(['a']);
+			click(adapter, 125, 125, true);
+			await settleCanvas();
+			expect(selected()).toEqual(['a', 'b']);
+			click(adapter, 25, 25, true);
+			await settleCanvas();
+			expect(selected()).toEqual(['b']);
+		} finally {
+			adapter.dispose();
+		}
+	});
+});

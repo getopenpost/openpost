@@ -9,6 +9,7 @@
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { useImageEditor } from '../editor.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Input } from '$lib/components/ui/input';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import type { ThemeIconRole } from '$lib/themes/contracts.js';
@@ -394,6 +395,18 @@
 		append('', 0);
 		return flattened;
 	}
+
+	function visibilityLabel(layer: ImageEditorLayer): string {
+		return layer.visible
+			? m.image_editor_hide_layer({ name: layer.name })
+			: m.image_editor_show_layer({ name: layer.name });
+	}
+
+	function lockLabel(layer: ImageEditorLayer): string {
+		return layer.locked
+			? m.image_editor_unlock_layer({ name: layer.name })
+			: m.image_editor_lock_layer({ name: layer.name });
+	}
 </script>
 
 <svelte:window
@@ -589,48 +602,50 @@
 											aria-label={m.image_editor_layer_name()}
 										/>
 									{:else}
-										<span class="min-w-0 flex-1 truncate" title={layer.name}>{layer.name}</span>
+										<span class="min-w-0 flex-1 truncate" dir="auto" title={layer.name}
+											>{layer.name}</span
+										>
 									{/if}
-									<Button
-										tabindex={-1}
-										variant="ghost"
-										size="icon-xs"
-										class="image-editor-layer-action [@media(pointer:coarse)]:size-11"
-										data-state-active={!layer.visible || undefined}
-										aria-label={layer.visible
-											? m.image_editor_hide_layer({ name: layer.name })
-											: m.image_editor_show_layer({ name: layer.name })}
-										title={layer.visible
-											? m.image_editor_hide_layer({ name: layer.name })
-											: m.image_editor_show_layer({ name: layer.name })}
-										onclick={(event) => {
-											event.stopPropagation();
-											editor.updateLayer(layer.id, { visible: !layer.visible });
-										}}
-										disabled={!editor.canEdit}
-									>
-										<ThemeIcon role={layer.visible ? 'eye' : 'eye-off'} />
-									</Button>
-									<Button
-										tabindex={-1}
-										variant="ghost"
-										size="icon-xs"
-										class="image-editor-layer-action [@media(pointer:coarse)]:size-11"
-										data-state-active={layer.locked || undefined}
-										aria-label={layer.locked
-											? m.image_editor_unlock_layer({ name: layer.name })
-											: m.image_editor_lock_layer({ name: layer.name })}
-										title={layer.locked
-											? m.image_editor_unlock_layer({ name: layer.name })
-											: m.image_editor_lock_layer({ name: layer.name })}
-										onclick={(event) => {
-											event.stopPropagation();
-											editor.updateLayer(layer.id, { locked: !layer.locked });
-										}}
-										disabled={!editor.canEdit}
-									>
-										<ThemeIcon role={layer.locked ? 'lock' : 'lock-open'} />
-									</Button>
+									<Tip label={visibilityLabel(layer)}>
+										{#snippet trigger(tipProps)}
+											<Button
+												{...tipProps}
+												tabindex={-1}
+												variant="ghost"
+												size="icon-xs"
+												class="image-editor-layer-action [@media(pointer:coarse)]:size-11"
+												data-state-active={!layer.visible || undefined}
+												aria-label={visibilityLabel(layer)}
+												onclick={(event) => {
+													event.stopPropagation();
+													editor.updateLayer(layer.id, { visible: !layer.visible });
+												}}
+												disabled={!editor.canEdit}
+											>
+												<ThemeIcon role={layer.visible ? 'eye' : 'eye-off'} />
+											</Button>
+										{/snippet}
+									</Tip>
+									<Tip label={lockLabel(layer)}>
+										{#snippet trigger(tipProps)}
+											<Button
+												{...tipProps}
+												tabindex={-1}
+												variant="ghost"
+												size="icon-xs"
+												class="image-editor-layer-action [@media(pointer:coarse)]:size-11"
+												data-state-active={layer.locked || undefined}
+												aria-label={lockLabel(layer)}
+												onclick={(event) => {
+													event.stopPropagation();
+													editor.updateLayer(layer.id, { locked: !layer.locked });
+												}}
+												disabled={!editor.canEdit}
+											>
+												<ThemeIcon role={layer.locked ? 'lock' : 'lock-open'} />
+											</Button>
+										{/snippet}
+									</Tip>
 								</div>
 							{/snippet}
 						</ContextMenu.Trigger>

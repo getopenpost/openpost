@@ -162,7 +162,7 @@ func (h *WorkflowHandler) RegisterRoutes(api huma.API) {
 		item, err := h.service.Cancel(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.WorkspaceID, in.ID, in.Body.ExpectedRevision)
 		return &WorkflowRunOutput{Body: item}, workflowHTTPError(err)
 	})
-	huma.Register(api, operation("retry-workflow-run", http.MethodPost, "/workflow-runs/{id}/retry", "Start a new run from the failed step of a finished run, or from the start with the saved draft"), func(ctx context.Context, in *WorkflowRetryInput) (*WorkflowRunOutput, error) {
+	huma.Register(api, operation("retry-workflow-run", http.MethodPost, "/workflow-runs/{id}/retry", "Retry a finished workflow run from its failed step"), func(ctx context.Context, in *WorkflowRetryInput) (*WorkflowRunOutput, error) {
 		item, err := h.service.Retry(ctx, workspaceActor(ctx, middleware.GetUserID(ctx)), in.WorkspaceID, in.ID, in.Body.From)
 		return &WorkflowRunOutput{Body: item}, workflowHTTPError(err)
 	})

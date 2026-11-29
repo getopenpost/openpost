@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { menuShortcutClass } from '../menu-styles.js';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import { cn, type WithElementRef } from '../../utils.js';
 
@@ -13,10 +14,7 @@
 <span
 	bind:this={ref}
 	data-slot="dropdown-menu-shortcut"
-	class={cn(
-		'ms-auto text-[0.625rem] tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground',
-		className
-	)}
+	class={cn(menuShortcutClass, 'group-focus/dropdown-menu-item:text-accent-foreground', className)}
 	{...restProps}
 >
 	{@render children?.()}

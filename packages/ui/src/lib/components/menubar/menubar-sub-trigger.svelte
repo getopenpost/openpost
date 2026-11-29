@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { menuSubTriggerClass, SUBMENU_OPEN_DELAY_MS } from '../menu-styles.js';
 	import { Menubar as MenubarPrimitive } from 'bits-ui';
 	import { cn, type WithoutChild } from '../../utils.js';
 	import { ThemeIcon } from '../../themes/icons/index.js';
@@ -7,6 +8,7 @@
 		ref = $bindable(null),
 		class: className,
 		inset = undefined,
+		openDelay = SUBMENU_OPEN_DELAY_MS,
 		children,
 		...restProps
 	}: WithoutChild<MenubarPrimitive.SubTriggerProps> & {
@@ -18,12 +20,10 @@
 	bind:ref
 	data-slot="menubar-sub-trigger"
 	data-inset={inset}
-	class={cn(
-		"flex min-h-7 cursor-default items-center gap-2 rounded-md px-2 py-1 text-xs outline-none select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:ps-7.5 data-open:bg-accent data-open:text-accent-foreground [&_svg:not([class*='size-'])]:size-3.5",
-		className
-	)}
+	{openDelay}
+	class={cn(menuSubTriggerClass, className)}
 	{...restProps}
 >
 	{@render children?.()}
-	<ThemeIcon role="chevron-right" class="cn-rtl-flip ms-auto size-4" />
+	<ThemeIcon role="chevron-right" class="ms-auto text-muted-foreground" />
 </MenubarPrimitive.SubTrigger>

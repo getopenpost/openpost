@@ -1,27 +1,56 @@
 <script lang="ts">
-	import { Menubar as MenubarPrimitive } from 'bits-ui';
 	import { cn } from '../../utils.js';
+	import { menuItemClass, menuItemReason } from '../menu-styles.js';
+	import { Menubar as MenubarPrimitive } from 'bits-ui';
 
 	let {
 		ref = $bindable(null),
 		class: className,
-		inset = undefined,
+		inset,
 		variant = 'default',
+		disabled = false,
+		reason,
+		title,
+		onSelect,
+		onclick,
+		child,
+		children,
 		...restProps
 	}: MenubarPrimitive.ItemProps & {
 		inset?: boolean;
 		variant?: 'default' | 'destructive';
+		/** Why the row is disabled. Shown under the label; a disabled row's `title` is used when absent. */
+		reason?: string;
 	} = $props();
+
+	const reasonId = $props.id();
+	const shownReason = $derived(menuItemReason(disabled, reason, title));
+	const blocked = $derived(shownReason !== '');
 </script>
+
+<!-- Bits owns aria-disabled on its own element, so a blocked row renders the element itself. -->
+{#snippet blockedRow({ props }: { props: Record<string, unknown> })}
+	<div {...props} aria-disabled="true" aria-describedby={reasonId}>
+		{@render children?.()}
+		<span id={reasonId} data-slot="menu-item-reason">{shownReason}</span>
+	</div>
+{/snippet}
 
 <MenubarPrimitive.Item
 	bind:ref
 	data-slot="menubar-item"
 	data-inset={inset}
 	data-variant={variant}
-	class={cn(
-		"group/menubar-item flex min-h-7 items-center gap-2 rounded-md px-2 py-1 text-xs/relaxed focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:ps-7.5 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-3.5 data-[variant=destructive]:*:[svg]:text-destructive!",
-		className
-	)}
+	data-blocked={blocked ? '' : undefined}
+	disabled={disabled && !blocked}
+	title={disabled ? undefined : title}
+	onSelect={(event) => {
+		if (blocked) return event.preventDefault();
+		onSelect?.(event);
+	}}
+	onclick={blocked ? undefined : onclick}
+	class={cn('group/menubar-item', menuItemClass, className)}
+	child={blocked ? blockedRow : child}
+	{children}
 	{...restProps}
 />

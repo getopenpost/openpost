@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { menuToggleItemClass, menuToggleIndicatorClass } from '../menu-styles.js';
 	import { DropdownMenu as DropdownMenuPrimitive } from 'bits-ui';
 	import { ThemeIcon } from '../../themes/icons/index.js';
 	import { cn, type WithoutChild } from '../../utils.js';
@@ -15,15 +16,12 @@
 	bind:ref
 	data-slot="dropdown-menu-radio-item"
 	data-cuelume-toggle="toggle"
-	class={cn(
-		"relative flex min-h-7 cursor-default items-center gap-2 rounded-md py-1.5 pe-8 ps-2 text-xs outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-inset:ps-7.5 data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
-		className
-	)}
+	class={cn(menuToggleItemClass, className)}
 	{...restProps}
 >
 	{#snippet children({ checked })}
 		<span
-			class="pointer-events-none absolute end-2 flex items-center justify-center"
+			class={menuToggleIndicatorClass}
 			data-slot="dropdown-menu-radio-item-indicator"
 		>
 			{#if checked}

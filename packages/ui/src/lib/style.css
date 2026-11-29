@@ -169,6 +169,29 @@ svg[data-mirror-rtl]:dir(rtl) {
 }
 
 @layer components {
+  /* A disabled row's reason sits on its own muted line under the label and
+     never widens the menu. */
+  [data-slot="menu-item-reason"] {
+    flex: 1 0 100%;
+    contain: inline-size;
+    padding-block-end: 0.125rem;
+    color: var(--muted-foreground);
+    line-height: 1.35;
+    white-space: normal;
+  }
+
+  [data-slot$="-item"]:has(> :is(svg, img, [data-menu-leading]):not(.ms-auto):first-child)
+    > [data-slot="menu-item-reason"] {
+    padding-inline-start: 1.375rem;
+  }
+
+  [data-slot$="-item"]:has(
+      > :is(svg, img, [data-menu-leading]):not(.ms-auto):is(.size-4):first-child
+    )
+    > [data-slot="menu-item-reason"] {
+    padding-inline-start: 1.5rem;
+  }
+
   [data-theme-type="display"] {
     font-family: var(--theme-type-display-family);
     font-size: var(--theme-type-display-size);
@@ -1181,4 +1204,124 @@ textarea[data-fabric="textarea"] {
    The shared dither rules are unlayered, so this override must be too. */
 [data-theme-id="calm"] [data-dither-button][data-action-intent="ordinary"] {
   --dither-button-visible: none;
+}
+
+/* Utilities layer so the column wins over row padding utilities. */
+@layer utilities {
+  /* Menus (dropdown, context, menubar). A row's leading visual is an icon,
+     image or [data-menu-leading] element placed first (after a check
+     indicator on toggle rows). When any row of a menu has one, rows without
+     one reserve the same column so every label starts on one line. */
+  :is(
+      [data-slot$="menu-content"],
+      [data-slot$="menu-sub-content"],
+      [data-slot="menubar-content"],
+      [data-slot="menubar-sub-content"]
+    ):has(
+      > :is([data-slot$="-item"], [data-slot$="-sub-trigger"])
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(
+          :first-child,
+          [data-slot$="-indicator"] + *
+        ),
+      > [data-slot$="-group"]
+        > :is([data-slot$="-item"], [data-slot$="-sub-trigger"])
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(
+          :first-child,
+          [data-slot$="-indicator"] + *
+        )
+    )
+    > :is([data-slot$="-item"], [data-slot$="-sub-trigger"]):not([data-inset]):not(
+      :has(
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(
+            :first-child,
+            [data-slot$="-indicator"] + *
+          )
+      )
+    ),
+  :is(
+      [data-slot$="menu-content"],
+      [data-slot$="menu-sub-content"],
+      [data-slot="menubar-content"],
+      [data-slot="menubar-sub-content"]
+    ):has(
+      > :is([data-slot$="-item"], [data-slot$="-sub-trigger"])
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(
+          :first-child,
+          [data-slot$="-indicator"] + *
+        ),
+      > [data-slot$="-group"]
+        > :is([data-slot$="-item"], [data-slot$="-sub-trigger"])
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(
+          :first-child,
+          [data-slot$="-indicator"] + *
+        )
+    )
+    > [data-slot$="-group"]
+    > :is([data-slot$="-item"], [data-slot$="-sub-trigger"]):not([data-inset]):not(
+      :has(
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(
+            :first-child,
+            [data-slot$="-indicator"] + *
+          )
+      )
+    ) {
+    padding-inline-start: 1.875rem;
+  }
+
+  /* 16px icons (size-4) make a 2px wider column. */
+  :is(
+      [data-slot$="menu-content"],
+      [data-slot$="menu-sub-content"],
+      [data-slot="menubar-content"],
+      [data-slot="menubar-sub-content"]
+    ):has(
+      > :is([data-slot$="-item"], [data-slot$="-sub-trigger"])
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(.size-4):is(
+          :first-child,
+          [data-slot$="-indicator"] + *
+        ),
+      > [data-slot$="-group"]
+        > :is([data-slot$="-item"], [data-slot$="-sub-trigger"])
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(.size-4):is(
+          :first-child,
+          [data-slot$="-indicator"] + *
+        )
+    )
+    > :is([data-slot$="-item"], [data-slot$="-sub-trigger"]):not([data-inset]):not(
+      :has(
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(
+            :first-child,
+            [data-slot$="-indicator"] + *
+          )
+      )
+    ),
+  :is(
+      [data-slot$="menu-content"],
+      [data-slot$="menu-sub-content"],
+      [data-slot="menubar-content"],
+      [data-slot="menubar-sub-content"]
+    ):has(
+      > :is([data-slot$="-item"], [data-slot$="-sub-trigger"])
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(.size-4):is(
+          :first-child,
+          [data-slot$="-indicator"] + *
+        ),
+      > [data-slot$="-group"]
+        > :is([data-slot$="-item"], [data-slot$="-sub-trigger"])
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(.size-4):is(
+          :first-child,
+          [data-slot$="-indicator"] + *
+        )
+    )
+    > [data-slot$="-group"]
+    > :is([data-slot$="-item"], [data-slot$="-sub-trigger"]):not([data-inset]):not(
+      :has(
+        > :is(svg, img, [data-slot="avatar"], [data-menu-leading]):not(.ms-auto):is(
+            :first-child,
+            [data-slot$="-indicator"] + *
+          )
+      )
+    ) {
+    padding-inline-start: 2rem;
+  }
 }

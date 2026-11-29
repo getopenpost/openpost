@@ -1,6 +1,6 @@
 ---
 title: Install OpenPost on ZimaOS with Docker Compose
-description: Import OpenPost as a ZimaOS custom app, set your device address and secrets, and check that it is ready before you connect social accounts.
+description: Import OpenPost as a ZimaOS custom app, set your device address, and check that it is ready before you connect social accounts.
 icon: zimaos
 ---
 
@@ -12,7 +12,6 @@ The supplied [Compose file](https://github.com/getopenpost/openpost/blob/main/de
 
 - A ZimaOS device with the App Store available
 - Its local IP address. The Compose file uses `10.0.0.1` as an example.
-- Two [deployment secrets](/self-hosting/configuration#deployment-secrets), generated with `openssl rand -base64 32`
 - A public HTTPS address before you connect social accounts
 
 </BeforeYouStart>
@@ -25,11 +24,7 @@ The supplied [Compose file](https://github.com/getopenpost/openpost/blob/main/de
     [`deploy/zimaos/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/zimaos/docker-compose.yml).
   </Step>
   <Step title="Set your device address.">
-    Replace `10.0.0.1` with your device's IP address in `OPENPOST_APP_URL`, `OPENPOST_PUBLIC_URL`
-    and `OPENPOST_MEDIA_URL`.
-  </Step>
-  <Step title="Add your secrets.">
-    Replace the two `REPLACE-WITH-GENERATED-...` values with the secrets you generated.
+    Replace `10.0.0.1` with your device's IP address in `OPENPOST_APP_URL`.
   </Step>
   <Step title="Import it in ZimaOS.">
     Open the App Store and choose **Custom Install → Import from the Compose file**. You can paste
@@ -40,9 +35,11 @@ The supplied [Compose file](https://github.com/getopenpost/openpost/blob/main/de
   </Step>
 </Steps>
 
-<Callout type="warning" title="Protect your edited file">
-  ZimaOS keeps the environment values in the imported definition, not in a separate `.env`. Your
-  edited copy contains both secrets. Keep it private and back it up with your data.
+<Callout type="warning" title="Back up the data volume">
+  OpenPost generates its two secrets on first start and stores them in the `openpost_data` volume.
+  Without the encryption key, connected accounts cannot be read after a restore, so back the volume
+  up and keep the backup private. Stop the app first, because the bundled PostgreSQL is only
+  consistent when it is not running.
 </Callout>
 
 ## Check your installation
@@ -58,7 +55,7 @@ The supplied [Compose file](https://github.com/getopenpost/openpost/blob/main/de
 
 ## Before you connect providers
 
-Replace the three local URLs with your [public HTTPS addresses](/self-hosting/reverse-proxy) and import the updated definition. Keep the `openpost_data` volume. Then check readiness through the public address:
+Replace the local URL in `OPENPOST_APP_URL` with your [public HTTPS address](/self-hosting/reverse-proxy) and import the updated definition. Keep the `openpost_data` volume. Then check readiness through the public address:
 
 ```sh
 curl -fsS https://post.example.com/api/v1/ready

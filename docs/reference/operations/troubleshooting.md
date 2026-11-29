@@ -12,7 +12,7 @@ Symptoms: container exits or the binary returns immediately.
 
 Likely cause: bad env file, missing write permissions, or invalid path settings.
 
-How to check: inspect logs and confirm `OPENPOST_DATABASE_PATH` and `OPENPOST_MEDIA_PATH`.
+How to check: inspect logs and confirm `OPENPOST_DATABASE_URL` (or its absence, for the bundled PostgreSQL) and `OPENPOST_MEDIA_PATH`.
 
 How to fix: correct the env vars and ensure the process can write to the target directories.
 
@@ -78,25 +78,25 @@ How to check: inspect logs and Activity around the scheduled time, then check th
 
 How to fix: fix the social network or account problem, then retry the failed account.
 
-## Database path is wrong
+## Empty app state after restart
 
 Symptoms: empty app state after restart or startup errors.
 
-Likely cause: the database is in the wrong path or in storage that is lost with the container.
+Likely cause: `/data` is not mounted on durable storage, so the bundled PostgreSQL started empty, or `OPENPOST_DATABASE_URL` points at a different database.
 
-How to check: confirm the actual file path mounted into the container or host.
+How to check: confirm the volume mounted at `/data` and that `/data/postgres` exists in it.
 
-How to fix: move to a persistent path and update `OPENPOST_DATABASE_PATH`.
+How to fix: mount `/data` on persistent storage, or correct `OPENPOST_DATABASE_URL`.
 
-## Database locked
+## Database connection or extension errors
 
-Symptoms: intermittent write failures or queue delays.
+Symptoms: startup exits with a connection, TLS or `permission denied to create extension` error.
 
-Likely cause: filesystem issues or too many competing processes touching the same SQLite file.
+Likely cause: the URL host, password escaping or `sslmode` is wrong, or the database user does not own the database.
 
-How to check: confirm there is only one primary OpenPost process using the database.
+How to check: read the startup log and test the URL with `psql`.
 
-How to fix: keep SQLite on local durable storage and avoid multiple writers.
+How to fix: percent-encode the password, set `sslmode`, and make the user the database owner so it can create `citext`, `pg_trgm` and `unaccent`. See the [self-hosting troubleshooting guide](https://openpo.st/docs/self-hosting/maintenance#troubleshoot).
 
 ## Reverse proxy redirects incorrectly
 

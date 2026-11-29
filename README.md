@@ -133,7 +133,7 @@ Hosted signups are temporarily on a waitlist while we finish the remaining socia
 
 ### Self-host
 
-Run OpenPost with Docker Compose. The default setup uses one container with SQLite and local media storage.
+Run OpenPost with Docker Compose. The default setup is one container with PostgreSQL included and local media storage. You can also use your own PostgreSQL 17. Upgrading from v7? See [Upgrade to v8](https://openpo.st/docs/self-hosting/upgrade-to-v8).
 
 <a href="https://openpo.st/docs/self-hosting/">
   <picture>

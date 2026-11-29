@@ -8,7 +8,7 @@ OpenPost gives an authorized agent a bounded place to inspect workspace context,
 
 You review every account, variant, media choice, and time in the web app. Then you decide what enters the visible publishing queue.
 
-Use the Hosted service, or self-host the same AGPL product as one binary or container.
+Use the Hosted service, or self-host the same AGPL product as one container with PostgreSQL included.
 
 https://openpo.st
 

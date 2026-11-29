@@ -29,6 +29,19 @@ export class MediaTagWorkspaceMismatchError extends Error {
 	}
 }
 
+/** A rejected tag request; `toUserMessage` shows the server's reason for validation and conflicts. */
+export class MediaTagRequestError extends Error {
+	readonly status: number;
+	readonly detail?: string;
+
+	constructor(status: number, detail?: string | null) {
+		super(`Media tag request failed with status ${status}`);
+		this.name = 'MediaTagRequestError';
+		this.status = status;
+		this.detail = detail ?? undefined;
+	}
+}
+
 function requireMediaTagWorkspace(tag: MediaTag, workspaceId: string): MediaTag {
 	if (tag.workspace_id !== workspaceId) throw new MediaTagWorkspaceMismatchError();
 	return tag;
@@ -55,7 +68,7 @@ export async function createMediaTag(workspaceId: string, name: string): Promise
 		body: { workspace_id: workspaceId, name }
 	});
 	settleMediaTagMutation(session, response);
-	if (error || !data) throw new Error(error?.detail || 'Could not create the tag.');
+	if (error || !data) throw new MediaTagRequestError(response.status, error?.detail);
 	const tag = requireMediaTagWorkspace(data, workspaceId);
 	const queryKey = mediaQueryKeys.tags(workspaceId);
 	await reconcileQueryMutation(queryClient, session, {
@@ -86,7 +99,7 @@ export async function updateMediaTag(
 		body: { name }
 	});
 	settleMediaTagMutation(session, response);
-	if (error || !data) throw new Error(error?.detail || 'Could not update the tag.');
+	if (error || !data) throw new MediaTagRequestError(response.status, error?.detail);
 	const tag = requireMediaTagWorkspace(data, workspaceId);
 	if (tag.id !== id) throw new MediaTagWorkspaceMismatchError();
 	const queryKey = mediaQueryKeys.tags(workspaceId);
@@ -112,7 +125,7 @@ export async function deleteMediaTag(workspaceId: string, id: string): Promise<v
 		params: { path: { id } }
 	});
 	settleMediaTagMutation(session, response);
-	if (error) throw new Error(error.detail || 'Could not delete the tag.');
+	if (error) throw new MediaTagRequestError(response.status, error.detail);
 	const tagKey = mediaQueryKeys.tags(workspaceId);
 	const listKey = mediaQueryKeys.lists(workspaceId);
 	await reconcileQueryMutation(queryClient, session, {
@@ -152,7 +165,7 @@ export async function updateMediaTagItems(
 		body: { media_ids: mediaIds, mode }
 	});
 	settleMediaTagMutation(session, response);
-	if (error || !data) throw new Error(error?.detail || 'Could not update media tags.');
+	if (error || !data) throw new MediaTagRequestError(response.status, error?.detail);
 	const tagKey = mediaQueryKeys.tags(workspaceId);
 	const listKey = mediaQueryKeys.lists(workspaceId);
 	await reconcileQueryMutation(queryClient, session, {

@@ -177,7 +177,6 @@
 		{#if !canEdit}<InlineNotice message={m.templates_read_only()} />{/if}
 		{#if mediaID}<section class="mb-6 space-y-3 rounded-md border p-4">
 				<SectionHeading level={2} size="section">{m.templates_use_recipe()}</SectionHeading>
-				<p class="text-sm text-muted-foreground">{m.templates_recipe_description()}</p>
 				{#if recipe.isError && !recipe.data}<InlineNotice
 						tone="error"
 						message={m.templates_load_failed()}

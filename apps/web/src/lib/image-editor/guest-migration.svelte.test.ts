@@ -1,19 +1,11 @@
-import { expect, it, vi } from 'vitest';
-import { migrateGuestImageEditorDesign } from './guest-migration';
+import { expect, it } from 'vitest';
 import {
 	createGuestImageEditorDesignFromImage,
 	deleteGuestImageEditorDesign,
+	finishGuestImageEditorMigration,
+	guestImageEditorMigrationTarget,
 	listGuestImageEditorDesigns
 } from './local-persistence';
-
-vi.mock('$lib/media-upload-client', () => ({
-	uploadMediaFile: vi.fn(async () => ({ id: 'workspace-media' }))
-}));
-
-vi.mock('./api', () => ({
-	createImageEditorDesign: vi.fn(async () => ({ id: 'cloud-design', revision: 1 })),
-	saveImageEditorDesign: vi.fn(async () => ({ id: 'cloud-design', revision: 2 }))
-}));
 
 async function pngFile(): Promise<File> {
 	const canvas = new OffscreenCanvas(4, 4);
@@ -24,16 +16,28 @@ async function pngFile(): Promise<File> {
 	return new File([blob], 'photo.png', { type: 'image/png' });
 }
 
-it('replaces a staged local import with the cloud design instead of listing both', async () => {
+async function localIDs(): Promise<string[]> {
+	return (await listGuestImageEditorDesigns(50)).map((design) => design.id);
+}
+
+it('removes a staged local import once the cloud design replaces it', async () => {
 	const local = await createGuestImageEditorDesignFromImage(await pngFile(), 'photo');
 	try {
-		const migrated = await migrateGuestImageEditorDesign(local.id, 'workspace', {
-			discardLocal: true
-		});
+		await finishGuestImageEditorMigration(local.id, 'cloud-design', { discardLocal: true });
 
-		expect(migrated).toEqual({ id: 'cloud-design', alreadyMigrated: false });
-		const localIDs = (await listGuestImageEditorDesigns(50)).map((design) => design.id);
-		expect(localIDs).not.toContain(local.id);
+		expect(await localIDs()).not.toContain(local.id);
+	} finally {
+		await deleteGuestImageEditorDesign(local.id);
+	}
+});
+
+it('keeps a migrated local design and remembers its cloud copy', async () => {
+	const local = await createGuestImageEditorDesignFromImage(await pngFile(), 'photo');
+	try {
+		await finishGuestImageEditorMigration(local.id, 'cloud-design');
+
+		expect(await localIDs()).toContain(local.id);
+		expect(await guestImageEditorMigrationTarget(local.id)).toBe('cloud-design');
 	} finally {
 		await deleteGuestImageEditorDesign(local.id);
 	}

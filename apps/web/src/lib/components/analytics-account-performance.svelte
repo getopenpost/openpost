@@ -119,6 +119,7 @@
 									onclick={() => onselect(item.account_id)}
 								>
 									<span
+										title={getPlatformName(item.platform)}
 										class="size-2.5 shrink-0 rounded-sm"
 										style:background={networkSwatch(item.platform)}
 										aria-hidden="true"
@@ -130,7 +131,6 @@
 												: '')}
 										platform={item.platform}
 										avatarUrl={item.avatar_url}
-										detail={getPlatformName(item.platform)}
 										size="sm"
 										class="min-w-0 flex-1"
 									/>

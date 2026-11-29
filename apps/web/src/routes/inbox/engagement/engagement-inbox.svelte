@@ -838,7 +838,11 @@
 	}
 
 	function handleTriageKey(event: KeyboardEvent) {
-		const command = triageCommand(event);
+		const target = event.target;
+		const command = triageCommand(
+			event,
+			(selector) => target instanceof Element && Boolean(target.closest(selector))
+		);
 		if (!command || triageOrder.length === 0 || confirmDialogOpen) return;
 		const index = triageOrder.findIndex((item) => item.id === activeItemId);
 		const active = index >= 0 ? triageOrder[index] : undefined;
@@ -1527,10 +1531,11 @@
 						{item.author_handle}
 					</span>
 				{/if}
+				<!-- Phones show the time under the text so the author's name keeps its room. -->
 				<time
 					datetime={time}
 					title={formatFullTimestamp(time)}
-					class="shrink-0 text-xs text-muted-foreground"
+					class="hidden shrink-0 text-xs text-muted-foreground sm:inline"
 				>
 					{formatActivityTime(time, nowMs)}
 				</time>
@@ -1659,6 +1664,7 @@
 			{:else}
 				{#if item.body.trim()}
 					<p
+						dir="auto"
 						class={[
 							'max-w-3xl text-sm leading-6 break-words whitespace-pre-wrap',
 							!isActive && 'line-clamp-3',
@@ -1692,6 +1698,14 @@
 				{/if}
 			{/if}
 
+			<time
+				datetime={time}
+				title={formatFullTimestamp(time)}
+				class="mt-1 block text-xs text-muted-foreground sm:hidden"
+				aria-hidden="true"
+			>
+				{formatActivityTime(time, nowMs)}
+			</time>
 			{#if replied || sentReply}
 				<div class="mt-2 border-s-2 border-primary/40 ps-3" data-testid="engagement-reply-state">
 					<p class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
@@ -1706,7 +1720,10 @@
 						{/if}
 					</p>
 					{#if sentReply}
-						<p class="mt-1 line-clamp-2 text-sm leading-5 whitespace-pre-wrap text-foreground/80">
+						<p
+							dir="auto"
+							class="mt-1 line-clamp-2 text-sm leading-5 whitespace-pre-wrap text-foreground/80"
+						>
 							{sentReply}
 						</p>
 					{/if}

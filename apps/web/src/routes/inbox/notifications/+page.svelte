@@ -442,7 +442,10 @@
 														<Button
 															variant="ghost"
 															size="sm"
-															class="text-muted-foreground"
+															class={[
+																'text-muted-foreground',
+																presentation.actions.length === 0 && '-ms-2.5'
+															]}
 															disabled={readPending !== ''}
 															onclick={() => void markNotificationRead(notification)}
 														>

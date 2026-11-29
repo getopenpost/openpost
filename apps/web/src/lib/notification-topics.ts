@@ -125,17 +125,17 @@ export function notificationTopicIcon(type: string): NotificationTopicIcon {
 
 export type NotificationTone = 'error' | 'warning' | 'success' | 'neutral';
 
-const TONES: Partial<Record<KnownNotificationTopic, NotificationTone>> = {
-	publish_failed: 'error',
-	reply_failed: 'error',
-	account_needs_attention: 'warning',
-	critical_billing: 'warning',
-	post_published: 'success'
-};
+const TONES = new Map<string, NotificationTone>([
+	['publish_failed', 'error'],
+	['reply_failed', 'error'],
+	['account_needs_attention', 'warning'],
+	['critical_billing', 'warning'],
+	['post_published', 'success']
+]);
 
 /** How loudly a notification's icon reads: failures stand out from routine news. */
 export function notificationTopicTone(type: string): NotificationTone {
-	return isKnownNotificationTopic(type) ? (TONES[type] ?? 'neutral') : 'neutral';
+	return TONES.get(type) ?? 'neutral';
 }
 
 export function isKnownNotificationTopic(type: string): type is KnownNotificationTopic {

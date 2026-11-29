@@ -9,29 +9,29 @@ import { getPlatformKey } from '$lib/utils';
  * get distinct slots; the rest use a darker shade of a slot. Grey is kept for
  * "Other networks".
  */
-const PRIMARY: Record<string, DitherColorName> = {
-	x: 'ink',
-	linkedin: 'pink',
-	bluesky: 'purple',
-	threads: 'orange',
-	instagram: 'green',
-	youtube: 'red'
-};
+const PRIMARY = new Map<string, DitherColorName>([
+	['x', 'ink'],
+	['linkedin', 'pink'],
+	['bluesky', 'purple'],
+	['threads', 'orange'],
+	['instagram', 'green'],
+	['youtube', 'red']
+]);
 
-const SHADED: Record<string, DitherColorName> = {
-	facebook: 'pink',
-	mastodon: 'purple',
-	tiktok: 'ink',
-	pinterest: 'red',
-	discord: 'orange',
-	telegram: 'green',
-	googlebusiness: 'orange',
-	reddit: 'red',
-	pixelfed: 'green',
-	lemmy: 'ink',
-	peertube: 'purple',
-	piefed: 'pink'
-};
+const SHADED = new Map<string, DitherColorName>([
+	['facebook', 'pink'],
+	['mastodon', 'purple'],
+	['tiktok', 'ink'],
+	['pinterest', 'red'],
+	['discord', 'orange'],
+	['telegram', 'green'],
+	['googlebusiness', 'orange'],
+	['reddit', 'red'],
+	['pixelfed', 'green'],
+	['lemmy', 'ink'],
+	['peertube', 'purple'],
+	['piefed', 'pink']
+]);
 
 const FALLBACK_SLOTS: readonly DitherColorName[] = [
 	'ink',
@@ -52,9 +52,9 @@ function shade(name: DitherColorName): DitherColor {
 /** The fixed chart colour for a network. */
 export function networkColor(platform: string): DitherColor {
 	const key = getPlatformKey(platform);
-	const primary = PRIMARY[key];
+	const primary = PRIMARY.get(key);
 	if (primary) return primary;
-	const shaded = SHADED[key];
+	const shaded = SHADED.get(key);
 	if (shaded) return shade(shaded);
 	let hash = 0;
 	for (const character of key) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;

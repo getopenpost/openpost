@@ -131,9 +131,10 @@ func TestBlueskyLoginUsesSessionIdentityWhenActorProfileIsUnavailable(t *testing
 	e, handler := newNormServer(t, map[string]platform.Adapter{
 		"bluesky": &loginSessionFixture{BlueskyAdapter: platform.NewBlueskyAdapter(pdsURL), did: "did:plc:creator"},
 	})
-	handler.setBlueskyPDSResolver(func(context.Context, string) (string, string, error) {
+	handler.blueskyPDS = func(context.Context, string) (string, string, error) {
 		return "", "", nil
-	})
+	}
+	handler.blueskyAdapter = func(pds string) blueskyLoginProvider { return platform.NewBlueskyAdapter(pds) }
 	response := oauthSelectionRequest(t, e, http.MethodPost, "/api/v1/accounts/bluesky/login", map[string]string{
 		"workspace_id": "ws-1",
 		"handle":       "submitted.bsky.social",

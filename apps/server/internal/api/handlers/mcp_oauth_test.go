@@ -98,7 +98,9 @@ func newMCPOAuthTestServer(t *testing.T) *mcpOAuthTestServer {
 	tokenService := apitokens.NewService(db)
 	authenticator := mcpOAuthTestAuthenticator{tokens: tokenService}
 	oauthService := mcpoauth.NewService(db, tokenService)
-	NewMCPOAuthHandler(oauthService, authenticator, "https://app.openpost.test").RegisterRoutes(e, api)
+	oauthHandler := NewMCPOAuthHandler(oauthService, authenticator, "https://app.openpost.test")
+	oauthHandler.RegisterEchoRoutes(e)
+	oauthHandler.RegisterAPIRoutes(api)
 	mcp := NewMCPHandler(db, authenticator)
 	mcp.SetPublicURL("https://app.openpost.test")
 	mcp.RegisterRoutes(e)

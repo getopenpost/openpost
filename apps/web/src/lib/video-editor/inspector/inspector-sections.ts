@@ -240,6 +240,11 @@ export function inspectorAudioTarget(
 	return (selection.hasAudio?.(item) ?? true) ? item : null;
 }
 
+export interface FoldedSelection {
+	primary: TimelineItem;
+	items: TimelineItem[];
+}
+
 /**
  * Folds selected audio companions into their selected picture, so a linked
  * pair reads as one clip, as in Premiere. Returns the primary to show and the
@@ -248,7 +253,7 @@ export function inspectorAudioTarget(
 export function foldLinkedSelection(
 	primary: TimelineItem,
 	items: readonly TimelineItem[]
-): { primary: TimelineItem; items: TimelineItem[] } {
+): FoldedSelection {
 	const partnerOf = new Map<string, TimelineItem>();
 	for (const candidate of items) {
 		const companion = linkedAudioCompanion(candidate, items);

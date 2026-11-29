@@ -1,5 +1,7 @@
 <script lang="ts" module>
 	import type { ProjectListEntry } from '$lib/video-editor/project/project-list';
+	import { mergeProps } from 'bits-ui';
+	import { Tip } from '$lib/components/ui/tooltip';
 
 	/** What a row can do. Each handler is optional; a missing one hides its menu item. */
 	export interface ProjectListActions {
@@ -339,24 +341,28 @@
 							<DropdownMenu.Root>
 								<DropdownMenu.Trigger>
 									{#snippet child({ props })}
-										<Button
-											{...props}
-											variant="ghost"
-											size="icon-sm"
-											class="shrink-0"
-											disabled={busyKey !== null}
-											aria-busy={busyKey === key}
-											aria-label={m.video_editor_project_actions({ name: entry.name })}
-										>
-											{#if busyKey === key}
-												<ProtectedIcon
-													icon="loading"
-													class="size-4 animate-spin motion-reduce:animate-none"
-												/>
-											{:else}
-												<ThemeIcon role="more-horizontal" class="size-4" />
-											{/if}
-										</Button>
+										<Tip label={m.common_more_actions()}>
+											{#snippet trigger(tipProps)}
+												<Button
+													{...mergeProps(props, tipProps)}
+													variant="ghost"
+													size="icon-sm"
+													class="shrink-0"
+													disabled={busyKey !== null}
+													aria-busy={busyKey === key}
+													aria-label={m.video_editor_project_actions({ name: entry.name })}
+												>
+													{#if busyKey === key}
+														<ProtectedIcon
+															icon="loading"
+															class="size-4 animate-spin motion-reduce:animate-none"
+														/>
+													{:else}
+														<ThemeIcon role="more-horizontal" class="size-4" />
+													{/if}
+												</Button>
+											{/snippet}
+										</Tip>
 									{/snippet}
 								</DropdownMenu.Trigger>
 								<DropdownMenu.Content class="video-editor-theme w-56" align="end">

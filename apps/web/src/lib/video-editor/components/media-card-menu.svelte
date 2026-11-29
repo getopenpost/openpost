@@ -35,6 +35,7 @@
 
 <script lang="ts">
 	import * as ContextMenu from '$lib/components/ui/context-menu';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 
@@ -60,10 +61,14 @@
 			<Menu.Separator />
 		{:else if entry.kind === 'submenu'}
 			<Menu.Sub>
-				<Menu.SubTrigger disabled={entry.disabled} title={entry.title}>
-					{@render icon(entry.icon)}
-					{entry.label}
-				</Menu.SubTrigger>
+				<Tip label={entry.title ?? ''} side="right">
+					{#snippet trigger(props)}
+						<Menu.SubTrigger {...props} disabled={entry.disabled}>
+							{@render icon(entry.icon)}
+							{entry.label}
+						</Menu.SubTrigger>
+					{/snippet}
+				</Tip>
 				<Menu.SubContent class="video-editor-theme w-48">
 					{@render list(entry.items, Menu)}
 				</Menu.SubContent>
@@ -72,7 +77,7 @@
 			<Menu.Item
 				disabled={entry.disabled}
 				variant={entry.destructive ? 'destructive' : undefined}
-				title={entry.title}
+				reason={entry.title}
 				onclick={entry.run}
 			>
 				{@render icon(entry.icon)}

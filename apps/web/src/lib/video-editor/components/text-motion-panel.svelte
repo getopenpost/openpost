@@ -1,5 +1,6 @@
 <script lang="ts">
 	import AppSelect from '$lib/components/app-select.svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Disclosure as EditorDisclosure, SliderRow } from '$lib/components/editor-density';
 	import { m } from '$lib/paraglide/messages';
 	import type {
@@ -148,9 +149,13 @@
 
 {#if selectedTextItems.length > 0}
 	<section class="text-motion-panel" aria-labelledby="text-motion-title">
-		<header title={m.video_editor_text_motion_description()}>
+		<header>
 			<div>
-				<h2 id="text-motion-title">{m.video_editor_text_motion_title()}</h2>
+				<Tip label={m.video_editor_text_motion_description()}>
+					{#snippet trigger(props)}
+						<h2 {...props} id="text-motion-title">{m.video_editor_text_motion_title()}</h2>
+					{/snippet}
+				</Tip>
 			</div>
 			<span>{m.video_editor_motion_selected({ count: String(selectedTextItems.length) })}</span>
 		</header>
@@ -160,14 +165,20 @@
 				<ul>
 					{#each appliedBands as band (band.slot)}
 						<li>
-							<button
-								type="button"
-								aria-label={m.video_editor_text_motion_seek_band({ name: slotLabels[band.slot] })}
-								title={m.video_editor_text_motion_seek_band({ name: slotLabels[band.slot] })}
-								onclick={() => seekToBand(band.slot)}
-								>{slotLabels[band.slot]} · {presetLabels[band.presetId]} · {band.durationFrames}f{#if band.offsetFrames}
-									· +{band.offsetFrames}f{/if}</button
-							>
+							<Tip label={m.video_editor_text_motion_seek_band({ name: slotLabels[band.slot] })}>
+								{#snippet trigger(props)}
+									<button
+										{...props}
+										type="button"
+										aria-label={m.video_editor_text_motion_seek_band({
+											name: slotLabels[band.slot]
+										})}
+										onclick={() => seekToBand(band.slot)}
+										>{slotLabels[band.slot]} · {presetLabels[band.presetId]} · {band.durationFrames}f{#if band.offsetFrames}
+											· +{band.offsetFrames}f{/if}</button
+									>
+								{/snippet}
+							</Tip>
 						</li>
 					{/each}
 				</ul>

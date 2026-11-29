@@ -6,6 +6,7 @@
 	 * keyboard never clips; modifier keys toggle the shown layer.
 	 */
 	import type { EditorShortcutId } from '@openpost/editor-shared/settings';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { m } from '$lib/paraglide/messages';
 	import {
 		isModifierToken,
@@ -72,18 +73,22 @@
 		{@const token = key.token}
 		{@const ids = commands.get(token)}
 		{@const keyTitle = title(key)}
-		<button
-			type="button"
-			class="shortcut-key"
-			data-bound={ids ? '' : undefined}
-			data-lit={lit.has(token) || undefined}
-			data-filtered={filteredToken === token || undefined}
-			style:flex-grow={key.width ?? 1}
-			style:--shortcut-group={ids?.[0] ? commandColor(ids[0]) : undefined}
-			aria-label={keyTitle}
-			title={keyTitle}
-			onclick={() => onKey(token)}>{keyLabel(token)}</button
-		>
+		<Tip label={keyTitle ?? ''} side="top">
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class="shortcut-key"
+					data-bound={ids ? '' : undefined}
+					data-lit={lit.has(token) || undefined}
+					data-filtered={filteredToken === token || undefined}
+					style:flex-grow={key.width ?? 1}
+					style:--shortcut-group={ids?.[0] ? commandColor(ids[0]) : undefined}
+					aria-label={keyTitle}
+					onclick={() => onKey(token)}>{keyLabel(token)}</button
+				>
+			{/snippet}
+		</Tip>
 	{/if}
 {/snippet}
 

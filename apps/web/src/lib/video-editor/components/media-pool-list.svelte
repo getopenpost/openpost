@@ -1,6 +1,8 @@
 <!-- Imported sources, placement, and source health. -->
 <script lang="ts">
 	import { UserFacingError, isAbortError, toUserMessage } from '$lib/errors';
+	import { mergeProps } from 'bits-ui';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
@@ -1222,31 +1224,38 @@
 			</label>
 			{#if onimport}
 				<div class="flex shrink-0">
-					<Button
-						type="button"
-						variant="outline"
-						size="icon-xs"
-						class="rounded-e-none border-e-0"
-						aria-label={m.video_editor_import_media()}
-						title={m.video_editor_import_media()}
-						onclick={onimport}
-					>
-						<ThemeIcon role="upload" class="size-3.5" />
-					</Button>
+					<Tip label={m.video_editor_import_media()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="outline"
+								size="icon-xs"
+								class="rounded-e-none border-e-0"
+								aria-label={m.video_editor_import_media()}
+								onclick={onimport}
+							>
+								<ThemeIcon role="upload" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
 					<DropdownMenu.Root>
 						<DropdownMenu.Trigger>
 							{#snippet child({ props })}
-								<Button
-									{...props}
-									type="button"
-									variant="outline"
-									size="icon-xs"
-									class="rounded-s-none px-1"
-									aria-label={m.video_editor_media_add_menu()}
-									title={m.video_editor_media_add_menu()}
-								>
-									<ThemeIcon role="chevron-down" class="size-3.5" />
-								</Button>
+								<Tip label={m.video_editor_media_add_menu()}>
+									{#snippet trigger(tipProps)}
+										<Button
+											{...mergeProps(props, tipProps)}
+											type="button"
+											variant="outline"
+											size="icon-xs"
+											class="rounded-s-none px-1"
+											aria-label={m.video_editor_media_add_menu()}
+										>
+											<ThemeIcon role="chevron-down" class="size-3.5" />
+										</Button>
+									{/snippet}
+								</Tip>
 							{/snippet}
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content class="video-editor-theme w-48" align="end">
@@ -1274,31 +1283,38 @@
 					</DropdownMenu.Root>
 				</div>
 			{:else}
-				<Button
-					type="button"
-					variant="outline"
-					size="icon-xs"
-					aria-label={m.video_editor_media_import_url()}
-					title={m.video_editor_media_import_url()}
-					onclick={() => (urlImportOpen = true)}
-				>
-					<ThemeIcon role="link" class="size-3.5" />
-				</Button>
-			{/if}
-			<Popover.Root>
-				<Popover.Trigger>
-					{#snippet child({ props })}
+				<Tip label={m.video_editor_media_import_url()}>
+					{#snippet trigger(props)}
 						<Button
 							{...props}
 							type="button"
 							variant="outline"
 							size="icon-xs"
-							aria-label={m.video_editor_media_view()}
-							title={m.video_editor_media_view()}
-							data-media-view-options
+							aria-label={m.video_editor_media_import_url()}
+							onclick={() => (urlImportOpen = true)}
 						>
-							<ThemeIcon role="settings" class="size-3.5" />
+							<ThemeIcon role="link" class="size-3.5" />
 						</Button>
+					{/snippet}
+				</Tip>
+			{/if}
+			<Popover.Root>
+				<Popover.Trigger>
+					{#snippet child({ props })}
+						<Tip label={m.video_editor_media_view()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...mergeProps(props, tipProps)}
+									type="button"
+									variant="outline"
+									size="icon-xs"
+									aria-label={m.video_editor_media_view()}
+									data-media-view-options
+								>
+									<ThemeIcon role="settings" class="size-3.5" />
+								</Button>
+							{/snippet}
+						</Tip>
 					{/snippet}
 				</Popover.Trigger>
 				<Popover.Content align="end" class="video-editor-theme w-56 space-y-2">
@@ -1366,34 +1382,42 @@
 							role="group"
 							aria-label={m.video_editor_media_view()}
 						>
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-xs"
-								class="size-7! rounded-none! {assetViewMode === 'grid'
-									? 'bg-selection text-selection-foreground'
-									: ''}"
-								aria-label={m.media_grid_view()}
-								title={m.media_grid_view()}
-								aria-pressed={assetViewMode === 'grid'}
-								onclick={() => editorSettings.set('mediaLibraryViewMode', 'grid')}
-							>
-								<ThemeIcon role="layout" class="size-3.5" />
-							</Button>
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-xs"
-								class="size-7! rounded-none! {assetViewMode === 'list'
-									? 'bg-selection text-selection-foreground'
-									: ''}"
-								aria-label={m.media_compact_view()}
-								title={m.media_compact_view()}
-								aria-pressed={assetViewMode === 'list'}
-								onclick={() => editorSettings.set('mediaLibraryViewMode', 'list')}
-							>
-								<ThemeIcon role="layout" class="size-3.5" />
-							</Button>
+							<Tip label={m.media_grid_view()}>
+								{#snippet trigger(props)}
+									<Button
+										{...props}
+										type="button"
+										variant="ghost"
+										size="icon-xs"
+										class="size-7! rounded-none! {assetViewMode === 'grid'
+											? 'bg-selection text-selection-foreground'
+											: ''}"
+										aria-label={m.media_grid_view()}
+										aria-pressed={assetViewMode === 'grid'}
+										onclick={() => editorSettings.set('mediaLibraryViewMode', 'grid')}
+									>
+										<ThemeIcon role="layout" class="size-3.5" />
+									</Button>
+								{/snippet}
+							</Tip>
+							<Tip label={m.media_compact_view()}>
+								{#snippet trigger(props)}
+									<Button
+										{...props}
+										type="button"
+										variant="ghost"
+										size="icon-xs"
+										class="size-7! rounded-none! {assetViewMode === 'list'
+											? 'bg-selection text-selection-foreground'
+											: ''}"
+										aria-label={m.media_compact_view()}
+										aria-pressed={assetViewMode === 'list'}
+										onclick={() => editorSettings.set('mediaLibraryViewMode', 'list')}
+									>
+										<ThemeIcon role="layout" class="size-3.5" />
+									</Button>
+								{/snippet}
+							</Tip>
 						</div>
 					</div>
 				</Popover.Content>
@@ -1412,23 +1436,27 @@
 				<span class="min-w-0 flex-1 truncate">{m.video_editor_media_health_scanning()}</span>
 			</div>
 		{:else if showHealthChip}
-			<button
-				type="button"
-				class="flex w-full items-center gap-1.5 rounded-md border border-warning/25 bg-warning/10 px-1.5 py-1 text-start text-xs text-warning-foreground hover:bg-warning/15 focus-visible:outline-2 focus-visible:outline-ring"
-				title={m.video_editor_media_recovery_warning({ count: healthIssueTotal })}
-				aria-label={m.video_editor_media_recovery_warning({ count: healthIssueTotal })}
-				onclick={() => mediaRecovery.show()}
-			>
-				<ProtectedIcon icon="warning" class="size-3.5 shrink-0" />
-				<span class="min-w-0 flex-1 truncate tabular-nums">
-					{m.video_editor_media_health_chip({
-						missing: healthCounts.missing,
-						proxies: healthCounts.proxyPending,
-						codecs: healthCounts.unsupportedCodec
-					})}
-				</span>
-				<ThemeIcon role="chevron-right" class="size-3.5 shrink-0" />
-			</button>
+			<Tip label={m.video_editor_media_recovery_warning({ count: healthIssueTotal })}>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						type="button"
+						class="flex w-full items-center gap-1.5 rounded-md border border-warning/25 bg-warning/10 px-1.5 py-1 text-start text-xs text-warning-foreground hover:bg-warning/15 focus-visible:outline-2 focus-visible:outline-ring"
+						aria-label={m.video_editor_media_recovery_warning({ count: healthIssueTotal })}
+						onclick={() => mediaRecovery.show()}
+					>
+						<ProtectedIcon icon="warning" class="size-3.5 shrink-0" />
+						<span class="min-w-0 flex-1 truncate tabular-nums">
+							{m.video_editor_media_health_chip({
+								missing: healthCounts.missing,
+								proxies: healthCounts.proxyPending,
+								codecs: healthCounts.unsupportedCodec
+							})}
+						</span>
+						<ThemeIcon role="chevron-right" class="size-3.5 shrink-0" />
+					</button>
+				{/snippet}
+			</Tip>
 		{/if}
 		{#if selectedAssetCount > 0}
 			<div
@@ -1440,44 +1468,59 @@
 					{m.video_editor_media_selected_count({ count: selectedAssetCount })}
 				</span>
 				{#if selectedProxyMedia.length > 0}
-					<Button
-						type="button"
-						variant="ghost"
-						size="icon-xs"
-						class="size-7! shrink-0"
-						aria-label={m.video_editor_media_generate_selected_proxies({
+					<Tip
+						hint={m.video_editor_media_proxy_hint()}
+						label={m.video_editor_media_generate_selected_proxies({
 							count: selectedProxyMedia.length
 						})}
-						title={m.video_editor_media_generate_selected_proxies({
-							count: selectedProxyMedia.length
-						})}
-						onclick={() => void generateSelectedProxies()}
 					>
-						<ProtectedIcon icon="editor-speed" class="size-3.5" />
-					</Button>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								type="button"
+								variant="ghost"
+								size="icon-xs"
+								class="size-7! shrink-0"
+								aria-label={m.video_editor_media_generate_selected_proxies({
+									count: selectedProxyMedia.length
+								})}
+								onclick={() => void generateSelectedProxies()}
+							>
+								<ProtectedIcon icon="editor-speed" class="size-3.5" />
+							</Button>
+						{/snippet}
+					</Tip>
 				{/if}
-				<Button
-					type="button"
-					variant="ghost"
-					size="icon-xs"
-					class="size-7! shrink-0 text-destructive hover:text-destructive"
-					aria-label={m.video_editor_assets_delete_selected({ count: selectedAssetCount })}
-					title={m.video_editor_assets_delete_selected({ count: selectedAssetCount })}
-					onclick={confirmSelectedAssetDelete}
-				>
-					<ThemeIcon role="delete" class="size-3.5" />
-				</Button>
-				<Button
-					type="button"
-					variant="ghost"
-					size="icon-xs"
-					class="size-7! shrink-0"
-					aria-label={m.video_editor_media_clear_selection()}
-					title={m.video_editor_media_clear_selection()}
-					onclick={clearAssetSelection}
-				>
-					<ThemeIcon role="close" class="size-3.5" />
-				</Button>
+				<Tip label={m.video_editor_assets_delete_selected({ count: selectedAssetCount })}>
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							type="button"
+							variant="ghost"
+							size="icon-xs"
+							class="size-7! shrink-0 text-destructive hover:text-destructive"
+							aria-label={m.video_editor_assets_delete_selected({ count: selectedAssetCount })}
+							onclick={confirmSelectedAssetDelete}
+						>
+							<ThemeIcon role="delete" class="size-3.5" />
+						</Button>
+					{/snippet}
+				</Tip>
+				<Tip label={m.video_editor_media_clear_selection()}>
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							type="button"
+							variant="ghost"
+							size="icon-xs"
+							class="size-7! shrink-0"
+							aria-label={m.video_editor_media_clear_selection()}
+							onclick={clearAssetSelection}
+						>
+							<ThemeIcon role="close" class="size-3.5" />
+						</Button>
+					{/snippet}
+				</Tip>
 			</div>
 		{/if}
 	</div>
@@ -1534,7 +1577,6 @@
 									draggable={editingSequenceId !== sequence.id}
 									ondragstart={(event) => startCompositionDrag(event, sequence)}
 									ondragend={clearActiveMediaDrag}
-									title={m.video_editor_media_drag_hint()}
 									class="group cursor-grab gap-2 rounded-md bg-card p-1.5 hover:bg-card-hover active:cursor-grabbing {assetViewMode ===
 									'grid'
 										? 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] content-start'
@@ -1581,12 +1623,17 @@
 										<button
 											type="button"
 											class="min-w-0 flex-1 text-start focus-visible:outline-2 focus-visible:outline-ring"
-											title={m.video_editor_sequence_open()}
 											aria-label={`${m.video_editor_sequence_open()}: ${sequence.name}`}
 											aria-pressed={selectedSequenceIds.has(sequence.id)}
 											onclick={(event) => selectSequence(event, sequence)}
 										>
-											<span class="block truncate text-xs font-medium">{sequence.name}</span>
+											<Tip label={sequence.name} hint={m.video_editor_media_drag_hint()} side="top">
+												{#snippet trigger(props)}
+													<span {...props} class="block truncate text-xs font-medium"
+														>{sequence.name}</span
+													>
+												{/snippet}
+											</Tip>
 											<span class="block text-xs text-muted-foreground tabular-nums">
 												{formatMediaDuration(sequence.durationInFrames / (sequence.fps || 30))} · {sequence.width}
 												× {sequence.height}
@@ -1596,15 +1643,19 @@
 									<DropdownMenu.Root>
 										<DropdownMenu.Trigger>
 											{#snippet child({ props })}
-												<Button
-													{...props}
-													variant="ghost"
-													size="icon-xs"
-													class="size-8! text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-accent-foreground focus:opacity-100 sm:size-7! [@media(pointer:coarse)]:size-11! [@media(pointer:coarse)]:opacity-100"
-													aria-label={`${m.video_editor_sequence_options()}: ${sequence.name}`}
-												>
-													<ThemeIcon role="more-horizontal" class="size-3.5" />
-												</Button>
+												<Tip label={m.video_editor_sequence_options()}>
+													{#snippet trigger(tipProps)}
+														<Button
+															{...mergeProps(props, tipProps)}
+															variant="ghost"
+															size="icon-xs"
+															class="size-8! text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-accent-foreground focus:opacity-100 sm:size-7! [@media(pointer:coarse)]:size-11! [@media(pointer:coarse)]:opacity-100"
+															aria-label={`${m.video_editor_sequence_options()}: ${sequence.name}`}
+														>
+															<ThemeIcon role="more-horizontal" class="size-3.5" />
+														</Button>
+													{/snippet}
+												</Tip>
 											{/snippet}
 										</DropdownMenu.Trigger>
 										<DropdownMenu.Content class="video-editor-theme" align="end">
@@ -1719,11 +1770,6 @@
 									style:contain-intrinsic-block-size={group.media.length > LONG_MEDIA_LIST
 										? `auto ${assetViewMode === 'grid' ? 104 : 44}px`
 										: undefined}
-									title={issue
-										? sourceIssueLabel(issue)
-										: ready
-											? m.video_editor_media_drag_hint()
-											: undefined}
 									class="media-card group relative min-w-0 rounded-md p-1 {assetViewMode === 'list'
 										? 'flex items-center gap-2'
 										: ''} {selectedMediaIds.has(id) || assetMarqueePreviewSelected('media', id)
@@ -1742,7 +1788,6 @@
 										aria-label={`${m.video_editor_source_monitor()}: ${media.fileName}`}
 										aria-pressed={selectedMediaIds.has(id)}
 										onclick={(event) => selectMedia(event, media)}
-										title={issue ? sourceIssueLabel(issue) : media.fileName}
 									>
 										<span
 											class="relative flex shrink-0 items-center justify-center overflow-hidden rounded bg-[var(--canvas-pasteboard)] text-[var(--video-editor-muted)] {assetViewMode ===
@@ -1775,7 +1820,21 @@
 											{/if}
 										</span>
 										<span class="block min-w-0 flex-1">
-											<span class="block truncate text-xs font-medium">{media.fileName}</span>
+											<Tip
+												label={media.fileName}
+												hint={issue
+													? sourceIssueLabel(issue)
+													: ready
+														? m.video_editor_media_drag_hint()
+														: undefined}
+												side="top"
+											>
+												{#snippet trigger(props)}
+													<span {...props} class="block truncate text-xs font-medium"
+														>{media.fileName}</span
+													>
+												{/snippet}
+											</Tip>
 											{#if failed}
 												<span class="block truncate text-xs text-warning-foreground" role="alert">
 													{importFailureLabel(entry?.error)}
@@ -1808,16 +1867,20 @@
 											<DropdownMenu.Root>
 												<DropdownMenu.Trigger>
 													{#snippet child({ props })}
-														<button
-															{...props}
-															type="button"
-															class="media-card-action"
-															aria-label={m.video_editor_media_more_actions({
-																name: media.fileName
-															})}
-														>
-															<ThemeIcon role="more-horizontal" class="size-3.5" />
-														</button>
+														<Tip label={m.common_more_actions()}>
+															{#snippet trigger(tipProps)}
+																<button
+																	{...mergeProps(props, tipProps)}
+																	type="button"
+																	class="media-card-action"
+																	aria-label={m.video_editor_media_more_actions({
+																		name: media.fileName
+																	})}
+																>
+																	<ThemeIcon role="more-horizontal" class="size-3.5" />
+																</button>
+															{/snippet}
+														</Tip>
 													{/snippet}
 												</DropdownMenu.Trigger>
 												<DropdownMenu.Content class="video-editor-theme w-56" align="start">
@@ -1834,18 +1897,22 @@
 										</div>
 									{/if}
 									{#if ready}
-										<button
-											type="button"
-											class="media-card-action {assetViewMode === 'grid'
-												? 'absolute end-2 top-2'
-												: ''}"
-											disabled={Boolean(issue)}
-											aria-label={`${m.video_editor_media_place()}: ${media.fileName}`}
-											title={m.video_editor_media_place()}
-											onclick={(event) => placeMedia(event, media)}
-										>
-											<ThemeIcon role="add" class="size-3.5" />
-										</button>
+										<Tip label={m.video_editor_media_place()}>
+											{#snippet trigger(props)}
+												<button
+													{...props}
+													type="button"
+													class="media-card-action {assetViewMode === 'grid'
+														? 'absolute end-2 top-2'
+														: ''}"
+													disabled={Boolean(issue)}
+													aria-label={`${m.video_editor_media_place()}: ${media.fileName}`}
+													onclick={(event) => placeMedia(event, media)}
+												>
+													<ThemeIcon role="add" class="size-3.5" />
+												</button>
+											{/snippet}
+										</Tip>
 									{/if}
 								</li>
 							{/snippet}

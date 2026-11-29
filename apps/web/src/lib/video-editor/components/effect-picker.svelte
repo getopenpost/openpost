@@ -8,11 +8,15 @@
 		gpuEffectId?: string;
 		previewEffects?: readonly EffectTemplate[];
 		removable?: boolean;
+		/** One sentence on what the option does, shown in its tooltip. */
+		hint?: string;
 	}
 </script>
 
 <script lang="ts">
+	import { mergeProps } from 'bits-ui';
 	import * as Command from '$lib/components/ui/command';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import * as Popover from '$lib/components/ui/popover';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import EffectThumbnail from './effect-thumbnail.svelte';
@@ -79,23 +83,26 @@
 <Popover.Root bind:open>
 	<Popover.Trigger>
 		{#snippet child({ props })}
-			<button
-				{...props}
-				type="button"
-				class="flex h-8 min-w-0 flex-1 items-center justify-between gap-1 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 text-xs text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-50"
-				aria-label={ariaLabel}
-				aria-expanded={open}
-				{draggable}
-				title={dragTitle}
-				data-effect-drag-handle
-				ondragstart={onDragStart}
-				ondragend={onDragEnd}
-				{disabled}
-			>
-				{#if triggerLabel}<ThemeIcon role="add" class="size-3 shrink-0" />{/if}
-				<span class="truncate">{triggerLabel ?? selectedLabel}</span>
-				<ThemeIcon role="chevron-down" class="size-3 shrink-0 opacity-60" />
-			</button>
+			<Tip label={dragTitle ?? ''}>
+				{#snippet trigger(tipProps)}
+					<button
+						{...mergeProps(props, tipProps)}
+						type="button"
+						class="flex h-8 min-w-0 flex-1 items-center justify-between gap-1 rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 text-xs text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-50"
+						aria-label={ariaLabel}
+						aria-expanded={open}
+						{draggable}
+						data-effect-drag-handle
+						ondragstart={onDragStart}
+						ondragend={onDragEnd}
+						{disabled}
+					>
+						{#if triggerLabel}<ThemeIcon role="add" class="size-3 shrink-0" />{/if}
+						<span class="truncate">{triggerLabel ?? selectedLabel}</span>
+						<ThemeIcon role="chevron-down" class="size-3 shrink-0 opacity-60" />
+					</button>
+				{/snippet}
+			</Tip>
 		{/snippet}
 	</Popover.Trigger>
 	<Popover.Content align="start" class="w-80 max-w-[calc(100vw-1rem)] p-0">
@@ -127,7 +134,11 @@
 									active={hoveredValue === option.value}
 									class="h-[27px] w-12 shrink-0 rounded"
 								/>
-								<span class="min-w-0 truncate">{option.label}</span>
+								<Tip label={option.label} hint={option.hint} side="right">
+									{#snippet trigger(props)}
+										<span {...props} class="min-w-0 truncate">{option.label}</span>
+									{/snippet}
+								</Tip>
 								{#if option.removable && onRemoveOption}
 									<button
 										type="button"

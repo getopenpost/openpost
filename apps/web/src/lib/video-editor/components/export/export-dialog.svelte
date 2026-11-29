@@ -890,16 +890,22 @@
 			<Button variant="ghost" class="sm:me-auto" onclick={() => (open = false)}>
 				{m.common_close()}
 			</Button>
-			<Button
-				variant={intent === 'post' ? 'default' : 'outline'}
-				disabled={!canPost || !preflight.canExport}
-				title={canPost ? undefined : m.video_editor_export_post_unavailable()}
-				data-export-post
-				onclick={() => void submit('post')}
-			>
-				<ThemeIcon role="send" />
-				{m.video_editor_use_in_post()}
-			</Button>
+			<Tip label={canPost ? '' : m.video_editor_export_post_unavailable()}>
+				{#snippet trigger(props)}
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+					<span {...props} class="inline-flex" tabindex={canPost ? undefined : 0}>
+						<Button
+							variant={intent === 'post' ? 'default' : 'outline'}
+							disabled={!canPost || !preflight.canExport}
+							data-export-post
+							onclick={() => void submit('post')}
+						>
+							<ThemeIcon role="send" />
+							{m.video_editor_use_in_post()}
+						</Button>
+					</span>
+				{/snippet}
+			</Tip>
 			<div class="flex">
 				<Button
 					class="flex-1 rounded-e-none"

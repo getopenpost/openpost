@@ -20,6 +20,7 @@
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import type { TimelineItem } from '$lib/video-editor/project/types';
 	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
 	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
@@ -308,9 +309,13 @@
 				<TimelineLinkedSyncBadge offsetFrames={syncOffsetFrames} {fps} clipWidthPx={width} />
 			{/if}
 			{#if item.isReversed}
-				<span class="shrink-0 font-semibold" title={m.video_editor_clip_reverse()}
-					>{m.video_editor_clip_reverse_badge()}</span
-				>
+				<Tip label={m.video_editor_clip_reverse()}>
+					{#snippet trigger(props)}
+						<span {...props} class="shrink-0 font-semibold"
+							>{m.video_editor_clip_reverse_badge()}</span
+						>
+					{/snippet}
+				</Tip>
 			{/if}
 		</div>
 	{/if}
@@ -408,28 +413,33 @@
 		</div>
 	{/if}
 
-	<button
-		type="button"
-		class="absolute inset-0 z-[25] text-start"
-		style:cursor
-		aria-pressed={selected}
-		aria-label={ariaLabel}
-		aria-disabled={tool === 'track-push' && pushAvailability !== 'ready'}
-		title={pushTitle}
-		onpointermove={updateIntent}
-		onpointerleave={clearIntent}
-		onclick={(event) => {
-			event.stopPropagation();
-			if (event.detail === 0) onselect(event);
-		}}
-		ondblclick={(event) => {
-			if (!item.compositionId) return;
-			event.stopPropagation();
-			onopen();
-		}}
-		onkeydown={bodyKeydown}
-		onpointerdown={pressBody}
-	></button>
+	<!-- The tooltip carries the track push reason; it is empty (no tooltip) for every other tool. -->
+	<Tip label={pushTitle ?? ''} side="top">
+		{#snippet trigger(props)}
+			<button
+				{...props}
+				type="button"
+				class="absolute inset-0 z-[25] text-start"
+				style:cursor
+				aria-pressed={selected}
+				aria-label={ariaLabel}
+				aria-disabled={tool === 'track-push' && pushAvailability !== 'ready'}
+				onpointermove={updateIntent}
+				onpointerleave={clearIntent}
+				onclick={(event) => {
+					event.stopPropagation();
+					if (event.detail === 0) onselect(event);
+				}}
+				ondblclick={(event) => {
+					if (!item.compositionId) return;
+					event.stopPropagation();
+					onopen();
+				}}
+				onkeydown={bodyKeydown}
+				onpointerdown={pressBody}
+			></button>
+		{/snippet}
+	</Tip>
 
 	{#if edgeHighlight}
 		<div
@@ -489,20 +499,32 @@
 	<!-- Keyboard trim: focus an edge and use the arrow keys. The pointer uses the
 	     smart trim zones on the clip body instead. -->
 	{#each [0, 1] as const as edge (edge)}
-		<button
-			type="button"
-			class="pointer-events-none absolute inset-y-0 z-20 w-2 opacity-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-clip-label)] {edge ===
-			0
-				? 'start-0'
-				: 'end-0'}"
-			aria-label={tool === 'rate-stretch'
+		<Tip
+			side="top"
+			label={tool === 'rate-stretch'
 				? m.video_editor_rate_stretch()
 				: edge === 0
 					? m.video_editor_trim_start()
 					: m.video_editor_trim_end()}
-			title={m.video_editor_trim_keyboard()}
-			onkeydown={(event) => ontrimkey(event, edgeKinds[edge])}
-		></button>
+			hint={m.video_editor_trim_edge_tip()}
+		>
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					type="button"
+					class="pointer-events-none absolute inset-y-0 z-20 w-2 opacity-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--video-editor-clip-label)] {edge ===
+					0
+						? 'start-0'
+						: 'end-0'}"
+					aria-label={tool === 'rate-stretch'
+						? m.video_editor_rate_stretch()
+						: edge === 0
+							? m.video_editor_trim_start()
+							: m.video_editor_trim_end()}
+					onkeydown={(event) => ontrimkey(event, edgeKinds[edge])}
+				></button>
+			{/snippet}
+		</Tip>
 	{/each}
 </div>
 

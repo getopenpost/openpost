@@ -162,7 +162,9 @@
 		planGroupTextScale
 	} from '$lib/video-editor/preview/group-text-scale';
 	import { activeVectorKeyframes } from '$lib/video-editor/timeline/vector-keyframes';
+	import { mergeProps } from 'bits-ui';
 	import * as ContextMenu from '$lib/components/ui/context-menu';
+	import { Tip } from '$lib/components/ui/tooltip';
 
 	const MAX_STACK_PREVIEW_PIXELS = 1920 * 1080;
 
@@ -1469,17 +1471,21 @@
 						: `aspect-ratio:${aspect}; width:${canvasWidth * previewPlaybackSettings.zoom}px;`}
 				>
 					{#if activeItems.length === 0}
-						<div
-							class="flex size-full items-center justify-center"
-							role="img"
-							aria-label={m.video_editor_preview_empty()}
-							title={m.video_editor_preview_empty()}
-						>
-							<ProtectedIcon
-								icon="media-video"
-								class="size-4 text-[var(--video-editor-muted)] opacity-60"
-							/>
-						</div>
+						<Tip label={m.video_editor_preview_empty()}>
+							{#snippet trigger(props)}
+								<div
+									{...props}
+									class="flex size-full items-center justify-center"
+									role="img"
+									aria-label={m.video_editor_preview_empty()}
+								>
+									<ProtectedIcon
+										icon="media-video"
+										class="size-4 text-[var(--video-editor-muted)] opacity-60"
+									/>
+								</div>
+							{/snippet}
+						</Tip>
 					{:else}
 						{#if isPlaying && editorSession.transportMode === 'shuttle'}
 							<div class="absolute start-2 top-2 z-30">
@@ -1511,27 +1517,35 @@
 										data-color-before-preview
 									></canvas>
 									<!-- split divider is self-evident; before/after pills removed (state lives in the slider tooltip) -->
-									<button
-										type="button"
-										role="slider"
-										class="absolute top-0 z-10 h-full w-[22px] -translate-x-1/2 cursor-ew-resize focus-visible:outline-2 focus-visible:outline-white"
-										style:left={`${colorPreviewStore.splitPosition * 100}%`}
-										title={m.video_editor_color_split_position()}
-										aria-label={m.video_editor_color_split_position()}
-										aria-valuemin="5"
-										aria-valuemax="95"
-										aria-valuenow={Math.round(colorPreviewStore.splitPosition * 100)}
-										aria-valuetext={formatSplitPositionText(colorPreviewStore.splitPosition)}
-										onpointerdown={startSplitDrag}
-										onpointermove={moveSplit}
-										onkeydown={splitKeydown}
+									<Tip
+										label={m.video_editor_color_split_position()}
+										hint={formatSplitPositionText(colorPreviewStore.splitPosition)}
 									>
-										<span class="mx-auto block h-full w-px bg-white shadow-[0_0_0_1px_black]"
-										></span>
-										<span
-											class="absolute top-1/2 left-1/2 size-2.5 -translate-1/2 rounded-full border border-black bg-white"
-										></span>
-									</button>
+										{#snippet trigger(props)}
+											<button
+												{...mergeProps(props, {
+													onpointerdown: startSplitDrag,
+													onpointermove: moveSplit,
+													onkeydown: splitKeydown
+												})}
+												type="button"
+												role="slider"
+												class="absolute top-0 z-10 h-full w-[22px] -translate-x-1/2 cursor-ew-resize focus-visible:outline-2 focus-visible:outline-white"
+												style:left={`${colorPreviewStore.splitPosition * 100}%`}
+												aria-label={m.video_editor_color_split_position()}
+												aria-valuemin="5"
+												aria-valuemax="95"
+												aria-valuenow={Math.round(colorPreviewStore.splitPosition * 100)}
+												aria-valuetext={formatSplitPositionText(colorPreviewStore.splitPosition)}
+											>
+												<span class="mx-auto block h-full w-px bg-white shadow-[0_0_0_1px_black]"
+												></span>
+												<span
+													class="absolute top-1/2 left-1/2 size-2.5 -translate-1/2 rounded-full border border-black bg-white"
+												></span>
+											</button>
+										{/snippet}
+									</Tip>
 								{/if}
 							</div>
 						{/if}

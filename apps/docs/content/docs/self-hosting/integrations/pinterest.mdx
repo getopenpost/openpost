@@ -1,36 +1,48 @@
 ---
 title: Pinterest
-description: Configure a Pinterest app and understand the approval needed to connect and publish.
+description: Configure a Pinterest app and see the approval and evidence needed before a workspace can publish Pins.
 icon: pinterest
 ---
 
-Normal Pinterest connections require an OpenPost record of your app's Standard approval. Publishing, discovery, and analytics each need current test evidence, including on self-hosted instances.
-
-Follow [administrator readiness setup](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest) alongside this guide.
+Normal Pinterest connections need an OpenPost record of your app's Standard approval. Publishing, discovery and analytics each need current test evidence, including on self-hosted instances. Follow [administrator readiness setup](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest) alongside this guide.
 
 ## What you need
 
-- Set `OPENPOST_APP_URL` to the public HTTPS origin of your instance.
-- Have a Pinterest business account to administer a [Pinterest developer app](https://developers.pinterest.com/apps/) and a separate account and board for testing.
-- Request Pinterest **Trial** access for development, then **Standard** access before serving other users. Pinterest explains the [access tiers](https://developers.pinterest.com/docs/key-concepts/access-tiers/). OpenPost's runtime and certification controls must also permit the exact operation before production use.
+<BeforeYouStart>
+
+- `OPENPOST_APP_URL` set to the public HTTPS origin of your instance
+- A Pinterest business account to administer a [Pinterest developer app](https://developers.pinterest.com/apps/), and a separate account and board for testing
+- **Trial** access for development, then **Standard** access before serving other users. Pinterest explains the [access tiers](https://developers.pinterest.com/docs/key-concepts/access-tiers/). OpenPost's runtime and certification controls must also permit the exact operation before production use
+
+</BeforeYouStart>
 
 ## Configure the Pinterest app
 
-1. Follow Pinterest's [Connect app](https://developers.pinterest.com/docs/getting-started/connect-app/) flow, submit your app details for Trial access, and open its **Manage** page after approval.
-2. Register this redirect URI in the app's OAuth settings:
+<Steps>
+  <Step title="Create the app and request Trial access.">
+    Follow Pinterest's [Connect app](https://developers.pinterest.com/docs/getting-started/connect-app/) flow, submit your app details, and open its **Manage** page after approval.
+  </Step>
+  <Step title="Register the redirect URI.">
+    Add this to the app's OAuth settings, using your own domain:
 
-   ```text
-   https://post.example.com/api/v1/accounts/pinterest/callback
-   ```
+```text
+https://post.example.com/api/v1/accounts/pinterest/callback
+```
 
-3. Copy the app **ID** and **Secret key**. OpenPost requests `boards:read`, `boards:write`, `pins:read`, `pins:write`, and `user_accounts:read`. Confirm the app can obtain those scopes for your test account.
-4. Before serving other users, apply for Standard access and complete Pinterest's review requirements, including a demonstration of the OAuth flow. Keep normal production access disabled until the intended OAuth, board, Pin, discovery, and analytics operations have current live certification.
+  </Step>
+  <Step title="Copy the app ID and Secret key.">
+    OpenPost requests `boards:read`, `boards:write`, `pins:read`, `pins:write` and `user_accounts:read`. Confirm the app can obtain those scopes for your test account.
+  </Step>
+  <Step title="Apply for Standard access before serving other users.">
+    Complete Pinterest's review, including a demonstration of the OAuth flow. Keep normal production access disabled until the intended OAuth, board, Pin, discovery and analytics operations have current live certification.
+  </Step>
+</Steps>
 
 Pinterest documents [OAuth redirect matching and scopes](https://developers.pinterest.com/docs/getting-started/set-up-authentication-and-authorization/).
 
-## Save the app in OpenPost
+## Save the credentials in OpenPost
 
-[Save these credentials](/self-hosting/integrations#save-your-provider-credentials) with your own domain and app values:
+The Settings form does not offer Pinterest, so [save the app](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
 
 ```json
 [
@@ -43,20 +55,62 @@ Pinterest documents [OAuth redirect matching and scopes](https://developers.pint
 ]
 ```
 
-## Complete approval and test publishing
+Replace the domain and credentials. If you omit `redirect_uri`, OpenPost derives the same address from `OPENPOST_APP_URL`.
 
-1. Once your app has Standard access and the instance records that approval, open **Settings → Workspace → Social accounts** and connect the Pinterest account.
-2. After recording current local and live evidence for image-Pin publishing, choose a board owned by that account and publish one small image Pin. Check the OpenPost result and the Pin on Pinterest. Board section targeting, video Pins, discovery, and analytics need their own tests and access evidence.
-3. Record which app, account, scopes, and operation passed. Do not infer that a successful image Pin makes every Pinterest feature ready for public use.
+## Connect and test
 
-Trial testing uses the administrator-only `certification_test` flow, which allows a first test without previous test evidence. It still checks app configuration, trial permission, account authorization, and provider policy. Trial Pins and boards are visible only to their creator.
+<Steps>
+  <Step title="Record the approval.">
+    Once your app has Standard access, record it through the [administrator readiness
+    API](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest).
+  </Step>
+  <Step title="Open Accounts and connect Pinterest.">
+    Choose **Pinterest** and authorize the account.
+  </Step>
+  <Step title="Publish one small image Pin.">
+    After recording current local and live evidence for image-Pin publishing, choose a board owned
+    by that account. Check the OpenPost result and the Pin on Pinterest.
+  </Step>
+  <Step title="Record what passed.">
+    Note which app, account, scopes and operation passed. Board section targeting, video Pins,
+    discovery and analytics need their own tests and access evidence, so a successful image Pin does
+    not make every feature ready for public use.
+  </Step>
+</Steps>
 
-Record approval and results through the [administrator readiness API](/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest).
+Trial testing uses the administrator-only `certification_test` flow, which allows a first test without previous test evidence. It still checks app configuration, trial permission, account authorization and provider policy. Trial Pins and boards are visible only to their creator.
 
 ## Troubleshoot
 
-| Problem                                            | Check                                                                                                                                                                            |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pinterest does not appear or connection is blocked | Check the instance's provider runtime and certification controls before the OAuth details. A credential alone does not lift the gate.                                            |
-| OAuth fails                                        | Confirm Trial or Standard access, requested scopes, and the exact redirect URI in both systems.                                                                                  |
-| Pin fails                                          | Confirm that the chosen board belongs to the connected account, `pins:write` is granted, and the media meets Pinterest's current requirements. Test each output type separately. |
+### Pinterest does not appear or connection is blocked
+
+Check the instance's provider runtime and certification controls before the OAuth details. A credential alone does not lift the gate.
+
+### OAuth fails
+
+Confirm Trial or Standard access, the requested scopes and the exact redirect URI in both systems.
+
+### A Pin fails
+
+Confirm the chosen board belongs to the connected account, `pins:write` is granted and the media meets Pinterest's current requirements. Test each output type separately.
+
+<WhatsNext>
+  <Card
+    href="/self-hosting/integrations#readiness-records-for-bot-apps-and-pinterest"
+    title="Readiness records"
+    description="Record approval and test evidence."
+    icon="ClipboardCheck"
+  />
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

@@ -1,34 +1,89 @@
 ---
 title: Install on Dockge
-description: Manage OpenPost as a Dockge stack from the canonical Compose file.
+description: Manage OpenPost as a Dockge stack from the canonical Compose file, then check that it is ready.
 icon: dockge
 ---
 
-Create a Dockge stack with the supplied [`deploy/dockge/compose.yaml`](https://github.com/getopenpost/openpost/blob/main/deploy/dockge/compose.yaml). Dockge keeps the Compose file and `.env` on the host, so the same stack also works with the Docker Compose CLI. The image supports x86_64 and ARM64 hosts.
+Dockge keeps the stack's Compose file and `.env` on the host, so the supplied [`deploy/dockge/compose.yaml`](https://github.com/getopenpost/openpost/blob/main/deploy/dockge/compose.yaml) also works with the Docker Compose CLI. The image supports x86_64 and ARM64 hosts.
 
 ## What you need
 
-- Dockge connected to a Docker host. Its default stacks directory is `/opt/stacks`.
-- A public HTTPS address before you connect social accounts.
+<BeforeYouStart>
+
+- Dockge connected to a Docker host. Its default stacks folder is `/opt/stacks`.
+- Two independent [deployment secrets](/self-hosting/configuration#deployment-secrets), generated with `openssl rand -base64 32`
+- A public HTTPS address before you connect social accounts
+
+</BeforeYouStart>
 
 ## Create the stack
 
-1. In Dockge, choose **Create Stack** and name it `openpost`. Stack names accept lowercase letters, numbers, underscores, and hyphens.
-2. Paste [`deploy/dockge/compose.yaml`](https://github.com/getopenpost/openpost/blob/main/deploy/dockge/compose.yaml) into the stack editor.
-3. Add the [public URLs](/self-hosting/configuration#public-addresses) and [secrets](/self-hosting/configuration#deployment-secrets) to the stack's `.env`, with one line per `${...}` variable.
-4. Deploy the stack. Dockge stores its files under `/opt/stacks/openpost/` by default. Keep OpenPost secrets in the stack `.env`, not a shared `global.env`.
-5. Verify readiness:
+<Steps>
+  <Step title="Create the stack.">
+    Choose **Create Stack** and name it `openpost`. Names accept lowercase letters, numbers, underscores and hyphens.
+  </Step>
+  <Step title="Paste the Compose file.">
+    Paste [`deploy/dockge/compose.yaml`](https://github.com/getopenpost/openpost/blob/main/deploy/dockge/compose.yaml) into the stack editor.
+  </Step>
+  <Step title="Fill in the stack .env.">
 
-```sh
-curl https://post.example.com/api/v1/ready
+Add one line per `${...}` variable to the stack's `.env`, not to a shared `global.env`:
+
+```dotenv
+OPENPOST_APP_URL=http://localhost:8080
+OPENPOST_PUBLIC_URL=http://localhost:8080
+OPENPOST_MEDIA_URL=http://localhost:8080/media
+OPENPOST_JWT_SECRET=YOUR_GENERATED_JWT_SECRET
+OPENPOST_ENCRYPTION_KEY=YOUR_GENERATED_ENCRYPTION_KEY
 ```
 
-Expect `"status":"ready"` and `"database":"ok"`. Check the stack logs if it fails.
+Use the address you open OpenPost at. For a public instance, use your HTTPS origin in all three URLs. See [public addresses](/self-hosting/configuration#public-addresses).
 
-Open the app and create the first account. It becomes the instance administrator. The stack stores SQLite and media in the `openpost_data` volume.
+  </Step>
+  <Step title="Deploy the stack.">
+    Dockge stores its files under `/opt/stacks/openpost/` by default. The stack stores SQLite and media in the `openpost_data` volume.
+  </Step>
+</Steps>
+
+<Callout type="warning" title="Keep both secrets">
+  Back up the stack's `.env` outside the host. Without `OPENPOST_ENCRYPTION_KEY`, connected accounts
+  cannot be read after a restore.
+</Callout>
+
+## Check your installation
+
+<Steps>
+  <Step title="Check readiness.">
+    Run `curl -fsS http://localhost:8080/api/v1/ready`, or use your public address. Expect
+    `"status":"ready"` and `"database":"ok"`. If it fails, read the stack logs.
+  </Step>
+  <Step title="Create the first account.">
+    Open the app and register. It becomes the instance administrator. Put a [reverse
+    proxy](/self-hosting/reverse-proxy) in front before you connect social accounts.
+  </Step>
+</Steps>
 
 ## Upgrade and back up
 
-Pin the image to a release tag before production use. Back up the `openpost_data` volume and private environment settings before changing the tag and redeploying. Also keep `compose.yaml` and `.env` from the stack directory. Follow the [maintenance guide](/self-hosting/maintenance) for readiness checks and restores. Database migrations can require restoring a matching backup when rolling back.
+Pin the image to a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) before production use. Back up the `openpost_data` volume and your environment settings before you change the tag and redeploy. Also keep `compose.yaml` and `.env` from the stack folder. The [maintenance guide](/self-hosting/maintenance) covers readiness checks and restores. A rollback can need the database backup that matches the previous image.
 
-After installation, [configure social integrations](/self-hosting/integrations) and [email delivery](/self-hosting/email) if needed.
+<WhatsNext>
+  <Card
+    href="/self-hosting/integrations"
+    icon="Plug"
+    title="Set up social integrations"
+    description="Create the provider apps your networks need."
+  />
+  <Card
+    href="/self-hosting/email"
+    icon="Mail"
+    title="Set up email delivery"
+    description="Password resets and invitations."
+  />
+  <Card
+    href="/self-hosting/maintenance#troubleshoot"
+    icon="LifeBuoy"
+    title="Troubleshoot an instance"
+    description="Restarts, health checks and sign-in problems."
+  />
+</WhatsNext>

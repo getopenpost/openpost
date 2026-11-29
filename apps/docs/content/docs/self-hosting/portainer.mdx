@@ -1,34 +1,89 @@
 ---
 title: Install on Portainer
-description: Deploy OpenPost as a Portainer stack with environment variables entered in the UI.
+description: Deploy OpenPost as a Portainer stack with its settings entered in the UI, then check that it is ready.
 icon: portainer
 ---
 
-Deploy OpenPost with [Portainer Stacks](https://docs.portainer.io/user/docker/stacks/add) and the supplied [`deploy/portainer/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/portainer/docker-compose.yml). The image supports x86_64 and ARM64 Docker hosts.
+Portainer deploys OpenPost as a [stack](https://docs.portainer.io/user/docker/stacks/add) from the supplied [`deploy/portainer/docker-compose.yml`](https://github.com/getopenpost/openpost/blob/main/deploy/portainer/docker-compose.yml). The image supports x86_64 and ARM64 Docker hosts.
 
 ## What you need
 
-- A Portainer environment on a Docker Standalone host.
-- A public HTTPS address before you connect social accounts.
+<BeforeYouStart>
+
+- A Portainer environment on a Docker Standalone host
+- Two independent [deployment secrets](/self-hosting/configuration#deployment-secrets), generated with `openssl rand -base64 32`
+- A public HTTPS address before you connect social accounts
+
+</BeforeYouStart>
 
 ## Deploy
 
-1. In Portainer, open **Stacks → Add stack** and name it `openpost`.
-2. Paste the Compose file into **Web editor**, upload it, or select **Git repository** with the path `deploy/portainer/docker-compose.yml`.
-3. Under **Environment variables**, add the [public URLs](/self-hosting/configuration#public-addresses) and [secrets](/self-hosting/configuration#deployment-secrets). Use **Load variables from .env file** if you keep them in a file.
+<Steps>
+  <Step title="Add a stack.">
+    Open **Stacks → Add stack** and name it `openpost`.
+  </Step>
+  <Step title="Add the Compose file.">
+    Paste it into **Web editor**, upload it, or select **Git repository** with the path `deploy/portainer/docker-compose.yml`.
+  </Step>
+  <Step title="Add the environment variables.">
 
-4. Select **Deploy the stack**, then verify readiness:
+Under **Environment variables**, add these. Use **Load variables from .env file** if you keep them in a file.
 
-```sh
-curl https://post.example.com/api/v1/ready
+```dotenv
+OPENPOST_APP_URL=http://localhost:8080
+OPENPOST_PUBLIC_URL=http://localhost:8080
+OPENPOST_MEDIA_URL=http://localhost:8080/media
+OPENPOST_JWT_SECRET=YOUR_GENERATED_JWT_SECRET
+OPENPOST_ENCRYPTION_KEY=YOUR_GENERATED_ENCRYPTION_KEY
 ```
 
-Expect `"status":"ready"` and `"database":"ok"`. Check the stack logs if it fails.
+Use the address you open OpenPost at. For a public instance, use your HTTPS origin in all three URLs. See [public addresses](/self-hosting/configuration#public-addresses).
 
-Open the app and create the first account. It becomes the instance administrator. The stack stores SQLite and media in the `openpost_data` volume.
+  </Step>
+  <Step title="Deploy the stack.">
+    Select **Deploy the stack**. The stack stores SQLite and media in the `openpost_data` volume.
+  </Step>
+</Steps>
+
+<Callout type="warning" title="Keep both secrets">
+  Back up `OPENPOST_ENCRYPTION_KEY` and `OPENPOST_JWT_SECRET` outside Portainer. Without the
+  encryption key, connected accounts cannot be read after a restore.
+</Callout>
+
+## Check your installation
+
+<Steps>
+  <Step title="Check readiness.">
+    Run `curl -fsS http://localhost:8080/api/v1/ready`, or use your public address. Expect
+    `"status":"ready"` and `"database":"ok"`. If it fails, read the stack logs.
+  </Step>
+  <Step title="Create the first account.">
+    Open the app and register. It becomes the instance administrator. Put a [reverse
+    proxy](/self-hosting/reverse-proxy) in front before you connect social accounts.
+  </Step>
+</Steps>
 
 ## Upgrade and back up
 
-Pin the image to a release tag before production use. Back up the `openpost_data` volume and private environment settings before changing the tag and redeploying. Follow the [maintenance guide](/self-hosting/maintenance) for readiness checks and restores. Database migrations can require restoring a matching backup when rolling back.
+Pin the image to a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) before production use. Back up the `openpost_data` volume and your environment settings before you change the tag and redeploy. The [maintenance guide](/self-hosting/maintenance) covers readiness checks and restores. A rollback can need the database backup that matches the previous image.
 
-After installation, [configure social integrations](/self-hosting/integrations) and [email delivery](/self-hosting/email) if needed.
+<WhatsNext>
+  <Card
+    href="/self-hosting/integrations"
+    icon="Plug"
+    title="Set up social integrations"
+    description="Create the provider apps your networks need."
+  />
+  <Card
+    href="/self-hosting/email"
+    icon="Mail"
+    title="Set up email delivery"
+    description="Password resets and invitations."
+  />
+  <Card
+    href="/self-hosting/maintenance#troubleshoot"
+    icon="LifeBuoy"
+    title="Troubleshoot an instance"
+    description="Restarts, health checks and sign-in problems."
+  />
+</WhatsNext>

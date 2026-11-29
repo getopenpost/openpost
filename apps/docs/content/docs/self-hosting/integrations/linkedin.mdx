@@ -1,37 +1,80 @@
 ---
 title: LinkedIn
-description: Connect LinkedIn member profiles and, with approved access, Organization Pages.
+description: Create a LinkedIn app, choose its authentication mode, and connect member profiles and, with approved access, Organization Pages.
 icon: linkedin
 ---
 
-OpenPost connects a LinkedIn member through OAuth. It can also offer Organization Pages when your LinkedIn app has Community Management access and the member administers those Pages.
+OpenPost connects a LinkedIn member through OAuth. It can also offer Organization Pages when your LinkedIn app has Community Management access and the member administers those Pages. Pick the mode that matches the products your app has before you configure anything.
+
+| Your app has                                                                    | Mode (`OPENPOST_LINKEDIN_AUTH_MODE`) | Scopes OpenPost requests               |
+| ------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------- |
+| Sign In with LinkedIn using OpenID Connect and Share on LinkedIn (self-service) | `openid` (default)                   | `openid`, `profile`, `w_member_social` |
+| An approved Community Management API                                            | `community_management`               | `r_basicprofile`, `w_member_social`    |
+
+Both modes can add `w_member_social_feed` (thread replies), `r_member_social` (post imports), Page scopes and member analytics scopes through the settings below.
 
 ## What you need
 
-- Use a public HTTPS address for OpenPost and set `OPENPOST_APP_URL` to that origin.
-- Have a [LinkedIn developer account](https://www.linkedin.com/developers/) and a LinkedIn member account for testing.
-- Decide whether you need member publishing only or Organization Pages. Page access needs LinkedIn approval; turning on an OpenPost setting does not grant it.
+<BeforeYouStart>
 
-## Create and configure the LinkedIn app
+- `OPENPOST_APP_URL` set to your instance's public HTTPS origin
+- A [LinkedIn developer account](https://www.linkedin.com/developers/) and a LinkedIn member account for testing
+- A decision between member publishing only and Organization Pages. Page access needs LinkedIn approval, and turning on an OpenPost setting does not grant it
 
-1. In the [LinkedIn Developer Portal](https://www.linkedin.com/developers/apps), create an app and associate it with the LinkedIn Page requested by the portal. Copy its **Client ID** and **Client Secret** from **Auth**.
-2. Choose the products for your app:
-   - For member publishing with self-service access, add **Sign In with LinkedIn using OpenID Connect** and **Share on LinkedIn**. Keep `OPENPOST_LINKEDIN_AUTH_MODE=openid`, the default. This uses `openid`, `profile`, and `w_member_social`.
-   - For an approved **Community Management API** app, set `OPENPOST_LINKEDIN_AUTH_MODE=community_management`. This uses its `r_basicprofile` permission and the Profile API to identify the connected member. The same connection can offer the member profile and administered Pages. You do not need to add the separate OpenID Connect product, which LinkedIn can block on a Community Management-only app.
-3. In **Auth → OAuth 2.0 settings**, add this exact **Authorized redirect URL**:
+</BeforeYouStart>
 
-   ```text
-   https://post.example.com/api/v1/accounts/linkedin/callback
-   ```
+## Configure the LinkedIn app
 
-4. For a member-only app using the two self-service products, set `OPENPOST_DISABLE_LINKEDIN_THREAD_REPLIES=true` in your deployment before the first connection. OpenPost otherwise requests `w_member_social_feed`, which needs additional LinkedIn approval and can cause sign-in to fail. Keep replies enabled only when your app has that permission.
-5. Check the app's approved products and scopes in **Auth**. The member used to connect a Page must have an approved `ADMINISTRATOR` role for that Page.
+<Steps>
+  <Step title="Create the app.">
+    In the [LinkedIn Developer Portal](https://www.linkedin.com/developers/apps), create an app and associate it with the LinkedIn Page the portal requests. Copy its **Client ID** and **Client Secret** from **Auth**.
+  </Step>
+  <Step title="Add the products for your mode.">
+    Use the tab below that matches your mode.
+  </Step>
+  <Step title="Register the redirect URL.">
+    In **Auth → OAuth 2.0 settings**, add this exact **Authorized redirect URL**:
+
+```text
+https://post.example.com/api/v1/accounts/linkedin/callback
+```
+
+  </Step>
+  <Step title="Check the approved scopes.">
+    In **Auth**, confirm the app's approved products and scopes. The member who connects a Page must have an approved `ADMINISTRATOR` role for it.
+  </Step>
+</Steps>
+
+<Tabs group="linkedin-auth">
+  <Tab title="OpenID Connect (self-service)">
+
+Add **Sign In with LinkedIn using OpenID Connect** and **Share on LinkedIn**, and keep `OPENPOST_LINKEDIN_AUTH_MODE=openid`, the default.
+
+For a member-only app with these two products, set `OPENPOST_DISABLE_LINKEDIN_THREAD_REPLIES=true` before the first connection. Otherwise OpenPost requests `w_member_social_feed`, which needs additional LinkedIn approval and can make sign-in fail. Keep replies enabled only when your app has that permission.
+
+  </Tab>
+  <Tab title="Community Management">
+
+Use an approved **Community Management API** app and set `OPENPOST_LINKEDIN_AUTH_MODE=community_management`. OpenPost then uses `r_basicprofile` and the Profile API to identify the connected member, and the same connection can offer the member profile and administered Pages. You do not need the separate OpenID Connect product, which LinkedIn can block on a Community Management-only app.
+
+LinkedIn requires a new app without other products for initial Community Management Development Tier access. After approval for Standard Tier, Community Management access can be added to an existing Advertising API app. See [LinkedIn's access guidance](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-overview#frequently-asked-questions).
+
+  </Tab>
+</Tabs>
 
 LinkedIn describes [self-service products and permissions](https://learn.microsoft.com/en-us/linkedin/shared/authentication/getting-access) and [Organization roles](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role).
 
-## Save the app in OpenPost
+## Save the credentials in OpenPost
 
-[Save these credentials](/self-hosting/integrations#save-your-provider-credentials) with your own domain and app values:
+<Tabs group="provider-apps">
+  <Tab title="Settings form">
+
+As an instance administrator, open **Settings → Advanced → Configuration → Provider apps**, choose **LinkedIn**, and enter the Client ID and Client Secret. The callback URL is derived from `OPENPOST_APP_URL`. Save, then restart OpenPost.
+
+  </Tab>
+  <Tab title="Environment JSON">
+
+Add this entry to your `OPENPOST_PROVIDER_APPS` array, replacing the domain and credentials:
 
 ```json
 [
@@ -44,9 +87,25 @@ LinkedIn describes [self-service products and permissions](https://learn.microso
 ]
 ```
 
-For approved Organization Page access, set `OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED=true` and recreate the container. Otherwise leave it false. Threads use comments for later segments and require [`w_member_social_feed`](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/network-update-social-actions). Reconnect after adding that permission.
+  </Tab>
+</Tabs>
 
-For a Community Management app with the corresponding approved scopes, configure:
+Environment variables win over values saved in the form. See [provider apps](/self-hosting/configuration#provider-apps).
+
+Then set the mode and optional features for your app. Each is also listed in the [settings reference](/self-hosting/settings-reference).
+
+<Tabs group="linkedin-auth">
+  <Tab title="OpenID Connect (self-service)">
+
+```sh
+OPENPOST_LINKEDIN_AUTH_MODE=openid
+OPENPOST_DISABLE_LINKEDIN_THREAD_REPLIES=true
+```
+
+Leave `OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED` false unless LinkedIn approved Organization Page access. Threads use comments for later segments and require [`w_member_social_feed`](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/network-update-social-actions). Reconnect after adding that permission.
+
+  </Tab>
+  <Tab title="Community Management">
 
 ```sh
 OPENPOST_LINKEDIN_AUTH_MODE=community_management
@@ -55,15 +114,32 @@ OPENPOST_LINKEDIN_MEMBER_ANALYTICS_ENABLED=true
 OPENPOST_DISABLE_LINKEDIN_THREAD_REPLIES=false
 ```
 
-OpenPost retrieves each Page individually in this mode. LinkedIn's [Development Tier limits](https://learn.microsoft.com/en-us/linkedin/marketing/increasing-access) allow 500 API calls per app and 100 per member per 24 hours, prohibit `BATCH_GET`, and disable social-action webhooks. Use this tier to build and test your integration, then request Standard Tier for production use. Authentication mode does not grant additional permissions or remove these limits.
+Enable only what your approved scopes cover. OpenPost retrieves each Page individually in this mode. LinkedIn's [Development Tier limits](https://learn.microsoft.com/en-us/linkedin/marketing/increasing-access) allow 500 API calls per app and 100 per member per 24 hours, prohibit `BATCH_GET`, and disable social-action webhooks. Use this tier to build and test, then request Standard Tier for production. The authentication mode does not grant extra permissions or remove these limits.
 
-Changing the developer app changes the member identity namespace. Reconnect your accounts using the new app; tokens and member IDs from the previous app cannot be reused. Switching authentication mode on an existing installation also requires reconnecting to grant its requested scopes.
+  </Tab>
+</Tabs>
+
+Recreate the container after changing environment variables.
+
+<Callout type="warning" title="Changing the app or mode needs a reconnect">
+  A different developer app changes the member identity namespace, so tokens and member IDs from the
+  previous app cannot be reused. Switching authentication mode on an existing installation also
+  requires reconnecting to grant its scopes.
+</Callout>
 
 ## Connect and test
 
-1. Open **Settings → Workspace → Social accounts**, select **LinkedIn**, and complete LinkedIn consent.
-2. Select the member profile and, if enabled and offered, any eligible Organization Pages. Each selection becomes a separate OpenPost account.
-3. Publish a short text test to the intended account. Check its result in OpenPost and on LinkedIn before scheduling real content. Enable optional Comments and replies or Analytics per account only after checking your approved access.
+<Steps>
+  <Step title="Open Accounts and choose LinkedIn.">Complete LinkedIn consent.</Step>
+  <Step title="Select the member profile and any Pages.">
+    If Organization Pages are enabled and offered, each selection becomes a separate OpenPost
+    account.
+  </Step>
+  <Step title="Publish a short text test.">
+    Check the result in OpenPost and on LinkedIn before scheduling real content. Enable optional
+    Comments and replies or Analytics per account only after checking your approved access.
+  </Step>
+</Steps>
 
 ## Enable member post imports
 
@@ -73,31 +149,57 @@ Page imports use `r_organization_social` and the existing `OPENPOST_LINKEDIN_ORG
 
 ## Enable analytics
 
-For personal profile analytics, obtain Community Management approval for `r_member_profileAnalytics` and `r_member_postAnalytics`. Enable member analytics in your deployment:
+For personal profile analytics, obtain Community Management approval for `r_member_profileAnalytics` and `r_member_postAnalytics`, then set:
 
 ```sh
 OPENPOST_LINKEDIN_MEMBER_ANALYTICS_ENABLED=true
 ```
 
-Restart OpenPost or recreate the container. Reconnect the member account if its existing authorization lacks either scope, then enable **Analytics** in its account details. Member analytics do not require Organization Page support.
+Restart OpenPost or recreate the container. Reconnect the member account if its authorization lacks either scope, then enable **Analytics** in its account details. Member analytics do not require Organization Page support.
 
-For Organization Page analytics, enable Organization Page support and confirm the connected account has `rw_organization_admin`:
+For Organization Page analytics, enable Page support and confirm the connected account has `rw_organization_admin`:
 
 ```sh
 OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED=true
 ```
 
-The member analytics setting does not control Page analytics.
-
-When upgrading an installation that already uses member analytics, explicitly enable the member analytics setting above. It defaults to false, so leaving it unset stops member analytics collection even for accounts with existing analytics permissions. Existing permissions do not need to be granted again unless they are missing. Stored metrics are preserved.
-
-LinkedIn requires a new app without other products for initial Community Management Development Tier access. After approval for Standard Tier, Community Management access can be added to an existing Advertising API app. Follow [LinkedIn's access guidance](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-overview#frequently-asked-questions).
+The member analytics setting does not control Page analytics. When upgrading an installation that already collects member analytics, set the member analytics setting explicitly. It defaults to false, so leaving it unset stops collection even for accounts with existing permissions. Stored metrics are preserved.
 
 ## Troubleshoot
 
-| Problem                                            | Check                                                                                                                                                                      |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Redirect mismatch                                  | Compare the portal URL, JSON `redirect_uri`, and public `OPENPOST_APP_URL` character for character, including HTTPS and trailing slashes.                                  |
-| `openid` or `r_basicprofile` scope rejected        | Match `OPENPOST_LINKEDIN_AUTH_MODE` to the app's approved products. Self-service apps use `openid`; Community Management-only apps use `community_management`.             |
-| No Organization Pages                              | Confirm the Community Management approval, all three Page scopes, `OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED=true`, and the member's approved Page administrator role.       |
-| Connection works but publishing or analytics fails | Review the LinkedIn response and app permissions. Reconnect the account after adding scopes. A connected member profile does not prove Page, comment, or analytics access. |
+### The redirect is rejected
+
+Compare the portal URL, your saved `redirect_uri` and `OPENPOST_APP_URL` character for character, including HTTPS and trailing slashes.
+
+### The `openid` or `r_basicprofile` scope is rejected
+
+Match `OPENPOST_LINKEDIN_AUTH_MODE` to the app's approved products. Self-service apps use `openid`, and Community Management-only apps use `community_management`.
+
+### No Organization Pages appear
+
+Confirm the Community Management approval, all three Page scopes, `OPENPOST_LINKEDIN_ORGANIZATIONS_ENABLED=true` and the member's approved Page administrator role.
+
+### Connected, but publishing or analytics fails
+
+Review the LinkedIn response and app permissions. Reconnect the account after adding scopes. A connected member profile does not prove Page, comment or analytics access.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/self-hosting/settings-reference"
+    title="Settings reference"
+    description="Every LinkedIn setting with its default."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

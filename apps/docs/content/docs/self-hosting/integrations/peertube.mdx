@@ -1,33 +1,82 @@
 ---
 title: PeerTube
-description: Publish videos to a PeerTube channel with upload and transcoding state.
+description: Connect a PeerTube channel with its instance login and publish videos with upload and transcoding state.
 icon: peertube
 ---
 
-Connect one PeerTube channel per OpenPost account. Each video publishes to that channel.
+Connect one PeerTube channel per OpenPost account. Each video publishes to that channel. PeerTube needs no provider app or callback URL, so there is nothing to save under **Settings → Advanced → Configuration**. OpenPost exchanges your password once for OAuth tokens and never stores it.
 
-## Connect an instance account
+## What you need
 
-PeerTube needs no developer app or callback URL. Each person connects with their instance username and password. OpenPost exchanges the password once for OAuth tokens and never stores it.
+<BeforeYouStart>
 
-1. In OpenPost, choose your workspace and open **Settings → Workspace → Social accounts → PeerTube**.
-2. Enter the instance address (such as `https://tube.example`), your username, and your password.
-3. If the account owns one channel, OpenPost connects it directly. If it owns several, pick the channel to connect. Each channel is a separate destination with its own videos and subscribers.
-4. Upload a short test video and follow its processing state before relying on scheduled delivery.
+- An account on a PeerTube instance, and that instance's address, such as `https://tube.example`
+- Your username (not your email address or channel name) and password
+- A channel on that account to publish to
+
+</BeforeYouStart>
+
+## Connect and test
+
+<Steps>
+  <Step title="Open Accounts and choose PeerTube.">Select **Connect PeerTube**.</Step>
+  <Step title="Enter the instance address, username and password.">
+    Use the address such as `https://tube.example`.
+  </Step>
+  <Step title="Choose a channel if asked.">
+    If the account owns one channel, OpenPost connects it directly. If it owns several, pick one.
+    Each channel is a separate destination with its own videos and subscribers.
+  </Step>
+  <Step title="Upload a short test video.">
+    Follow its processing state before relying on scheduled delivery.
+  </Step>
+</Steps>
 
 ## Publish a video
 
-Add a title and description. Choose privacy, language, category, licence, tags, sensitivity, comments, and captions supported by your instance. Privacy options are `public`, `unlisted`, `private`, and `internal`.
+Add a title and description. Choose privacy, language, category, licence, tags, sensitivity, comments and captions supported by your instance. Privacy options are `public`, `unlisted`, `private` and `internal`.
 
 OpenPost resumes interrupted uploads and applies thumbnails and caption files afterward. It checks processing until PeerTube confirms publication. If the video disappears, OpenPost reports failure and does not upload it again.
 
 ## Read comments and check views
 
-Open the video's Inbox to read, reply, and moderate comments on your channel. Analytics reports views and likes. It does not report PeerTube dislikes.
+Open the video's Inbox to read, reply to and moderate comments on your channel. Analytics reports views and likes. It does not report PeerTube dislikes.
 
 ## Troubleshoot
 
-- Check the instance address, username, and password. PeerTube logins use the username, not the email address or channel name.
-- If the instance enforces upload quota, large or frequent uploads can be rejected. The provider error names the limit.
-- If a video stays in processing, leave it alone. OpenPost keeps reconciling; starting a second upload of the same file creates a duplicate.
-- If comments fail to load, check that the channel is allowed to view them. Password-protected videos need their password in OpenPost before the inbox can read them.
+### The login is refused
+
+Check the instance address, username and password. PeerTube logins use the username, not the email address or channel name.
+
+### An upload is rejected
+
+If the instance enforces an upload quota, large or frequent uploads can be rejected. The provider error names the limit.
+
+### A video stays in processing
+
+Leave it alone. OpenPost keeps reconciling, and starting a second upload of the same file creates a duplicate.
+
+### Comments fail to load
+
+Check that the channel is allowed to view them. Password-protected videos need their password in OpenPost before Inbox can read them.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/guides/inbox"
+    title="Reply in Inbox"
+    description="Answer comments from one place."
+    icon="Inbox"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

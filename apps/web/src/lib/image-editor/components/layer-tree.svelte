@@ -28,6 +28,28 @@
 	}
 
 	const editor = useImageEditor();
+
+	function layerTypeLabel(type: ImageEditorLayer['type']): string {
+		switch (type) {
+			case 'image':
+				return m.image_editor_layer_type_image();
+			case 'shape':
+				return m.image_editor_layer_type_figure();
+			case 'text':
+				return m.image_editor_layer_type_text();
+			case 'group':
+				return m.image_editor_layer_type_group();
+			case 'paint':
+				return m.image_editor_layer_type_drawing();
+			default:
+				return type;
+		}
+	}
+
+	function layerAccessibleState(layer: ImageEditorLayer): string {
+		// Each state message carries its own leading separator (", locked").
+		return `${layer.locked ? m.image_editor_locked_state() : ''}${layer.visible ? '' : m.image_editor_hidden_state()}`;
+	}
 	let draggingID = $state('');
 	let pointerDraggingID = $state('');
 	let pointerTargetID = $state('');
@@ -485,8 +507,8 @@
 										: undefined}
 									aria-label={m.image_editor_layer_accessible({
 										name: layer.name,
-										type: layer.type,
-										state: `${layer.locked ? m.image_editor_locked_state() : ''}${layer.visible ? '' : m.image_editor_hidden_state()}`
+										type: layerTypeLabel(layer.type),
+										state: layerAccessibleState(layer)
 									})}
 									tabindex={focusedLayerID === layer.id && renamingID !== layer.id ? 0 : -1}
 									draggable={editor.canEdit && !effectivelyLocked && renamingID !== layer.id}
@@ -561,22 +583,28 @@
 											/>
 										</Button>
 									{/if}
-									<button
-										type="button"
-										class="image-editor-layer-grip flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
-										aria-label={m.image_editor_reorder_layer({ name: layer.name })}
-										disabled={!editor.canEdit || effectivelyLocked || renamingID === layer.id}
-										data-testid="image-editor-layer-drag-handle"
-										onclick={(event) => event.stopPropagation()}
-										oncontextmenu={(event) => event.preventDefault()}
-										ondragstart={(event) => event.preventDefault()}
-										onpointerdown={(event) => startPointerReorder(event, layer.id)}
-										onpointerup={finishPointerReorder}
-										onpointercancel={(event) => finishPointerReorder(event, true)}
-										ontouchstart={(event) => startTouchReorder(event, layer.id)}
-									>
-										<ThemeIcon role="drag" class="size-3.5" />
-									</button>
+									<Tip label={m.image_editor_drag_to_reorder()} side="top">
+										{#snippet trigger(tipProps)}
+											<button
+												{...tipProps}
+												type="button"
+												tabindex={-1}
+												class="image-editor-layer-grip flex size-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+												aria-label={m.image_editor_reorder_layer({ name: layer.name })}
+												disabled={!editor.canEdit || effectivelyLocked || renamingID === layer.id}
+												data-testid="image-editor-layer-drag-handle"
+												onclick={(event) => event.stopPropagation()}
+												oncontextmenu={(event) => event.preventDefault()}
+												ondragstart={(event) => event.preventDefault()}
+												onpointerdown={(event) => startPointerReorder(event, layer.id)}
+												onpointerup={finishPointerReorder}
+												onpointercancel={(event) => finishPointerReorder(event, true)}
+												ontouchstart={(event) => startTouchReorder(event, layer.id)}
+											>
+												<ThemeIcon role="drag" class="size-3.5" />
+											</button>
+										{/snippet}
+									</Tip>
 									{#if layerGlyphRef.kind === 'theme'}
 										<ThemeIcon role={layerGlyphRef.role} class="size-3.5 shrink-0" />
 									{:else}
@@ -704,8 +732,8 @@
 	}
 
 	.image-editor-layer-row:hover :global(.image-editor-layer-action),
+	.image-editor-layer-row:focus-visible :global(.image-editor-layer-action),
 	.image-editor-layer-row:focus-within :global(.image-editor-layer-action),
-	.image-editor-layer-row.layer-row-focused :global(.image-editor-layer-action),
 	.image-editor-layer-row :global(.image-editor-layer-action[data-state-active]) {
 		opacity: 1;
 	}

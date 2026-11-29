@@ -1,11 +1,15 @@
 import { encodeImageCanvas } from '$lib/media/image-encode';
 import { abortable } from '$lib/abortable';
 import { startProfileSpan } from '$lib/performance/profiling';
-import { strToU8, Zip, ZipPassThrough } from 'fflate';
+import { Zip, ZipPassThrough } from 'fflate';
 import type { ImageEditorDocument, ImageEditorPage } from './types';
 import { OpenPostFabricAdapter } from './fabric-adapter';
 import { m } from '$lib/paraglide/messages';
-import { imageEditorArchiveFilename, imageEditorPageFilename } from './export-names';
+import {
+	imageEditorArchiveFilename,
+	imageEditorPageFilename,
+	imageEditorPdfFilename
+} from './export-names';
 import { IMAGE_EDITOR_EXPORT_WORKING_MEMORY_LIMIT } from './export-budget';
 import { imageEditorPageDimensions } from './page-dimensions';
 
@@ -21,13 +25,14 @@ export async function renderImageEditorPages(
 	imageEditorDocument: ImageEditorDocument,
 	pageIDs: string[] = imageEditorDocument.pages.map((page) => page.id),
 	onProgress?: (completed: number, total: number) => void,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	scale: 1 | 2 = 1
 ): Promise<ImageEditorRenderedPage[]> {
 	const pages = imageEditorDocument.pages.filter((page) => pageIDs.includes(page.id));
 	const results: ImageEditorRenderedPage[] = [];
 	const maxPixels = pages.reduce((largest, page) => {
 		const { width, height } = imageEditorPageDimensions(imageEditorDocument, page);
-		return Math.max(largest, width * height);
+		return Math.max(largest, width * scale * height * scale);
 	}, 0);
 	let retainedBytes = 0;
 	for (let index = 0; index < pages.length; index++) {
@@ -38,7 +43,8 @@ export async function renderImageEditorPages(
 				imageEditorDocument,
 				page,
 				imageEditorDocument.pages.indexOf(page),
-				signal
+				signal,
+				scale
 			)
 		);
 		retainedBytes += results.at(-1)!.blob.size;
@@ -59,7 +65,8 @@ export async function renderImageEditorPage(
 	imageEditorDocument: ImageEditorDocument,
 	page: ImageEditorPage,
 	pageIndex: number,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	scale: 1 | 2 = 1
 ): Promise<ImageEditorRenderedPage> {
 	signal?.throwIfAborted();
 	await waitForDocumentFonts(signal);
@@ -97,8 +104,21 @@ export async function renderImageEditorPage(
 				: imageEditorDocument.export_defaults.format === 'webp'
 					? 'image/webp'
 					: 'image/png';
+		let outputCanvas: HTMLCanvasElement = canvas;
+		if (scale > 1) {
+			const scaled = globalThis.document.createElement('canvas');
+			scaled.width = Math.max(1, Math.round(canvas.width * scale));
+			scaled.height = Math.max(1, Math.round(canvas.height * scale));
+			const ctx = scaled.getContext('2d');
+			if (ctx) {
+				ctx.imageSmoothingEnabled = true;
+				ctx.imageSmoothingQuality = 'high';
+				ctx.drawImage(canvas, 0, 0, scaled.width, scaled.height);
+				outputCanvas = scaled;
+			}
+		}
 		const blob = await encodeImageCanvas(
-			canvas,
+			outputCanvas,
 			format,
 			imageEditorDocument.export_defaults.quality,
 			imageEditorDocument.export_defaults.matte_color || '#ffffff'
@@ -268,9 +288,6 @@ async function createRenderedPagesArchive(
 				reader.releaseLock();
 			}
 		}
-		const manifest = new ZipPassThrough('manifest.txt');
-		zip.add(manifest);
-		manifest.push(strToU8(m.image_editor_zip_manifest({ count: pages.length })), true);
 		zip.end();
 		await finished;
 		signal?.throwIfAborted();
@@ -281,6 +298,10 @@ async function createRenderedPagesArchive(
 	} finally {
 		signal?.removeEventListener('abort', onAbort);
 	}
+}
+
+export function downloadPdfBlob(blob: Blob, designTitle: string): void {
+	downloadBlob(blob, imageEditorPdfFilename(designTitle));
 }
 
 function downloadBlob(blob: Blob, filename: string): void {

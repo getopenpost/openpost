@@ -111,6 +111,7 @@
 			const page = await queryImageEditorRevisions(editor.workspaceID, editor.id);
 			revisions = page.revisions;
 			revisionNextCursor = page.nextCursor ?? '';
+			if (revisions.length > 0) void inspectRevision(revisions[0]);
 		} catch (cause) {
 			historyError = imageEditorErrorMessage(cause) ?? m.image_editor_history_load_failed();
 		} finally {
@@ -269,7 +270,7 @@
 		if (revision.kind === 'restore_point') {
 			return m.version_restore_point_label({ revision: revision.revision });
 		}
-		return m.image_editor_autosave_revision({ revision: revision.revision });
+		return m.image_editor_autosave_revision();
 	}
 
 	async function saveAsTemplate(): Promise<void> {
@@ -502,10 +503,10 @@
 			</section>
 		</div>
 		<Dialog.Footer>
-			<Button variant="outline" onclick={() => setHistoryDialogOpen(false)}
-				>{m.common_close()}</Button
+			<Button variant="ghost" onclick={() => setHistoryDialogOpen(false)}>{m.common_close()}</Button
 			>
 			<Button
+				variant="outline"
 				onclick={() => {
 					setHistoryDialogOpen(false);
 					checkpointOpen = true;
@@ -587,22 +588,24 @@
 			<Dialog.Title>{m.image_editor_save_template()}</Dialog.Title>
 		</Dialog.Header>
 		<div class="grid gap-3">
-			<label class="grid gap-1.5 text-sm">
-				<span class="font-medium">{m.image_editor_save_behavior()}</span>
-				<AppSelect
-					value={templateTargetID}
-					ariaLabel={m.image_editor_save_behavior()}
-					onValueChange={selectTemplateTarget}
-					options={[
-						{ value: 'new', label: m.image_editor_create_new_template() },
-						...workspaceTemplates.map((template) => ({
-							value: template.id,
-							label: m.image_editor_replace_named_template({ name: template.name })
-						}))
-					]}
-					class="h-10 w-full"
-				/>
-			</label>
+			{#if workspaceTemplates.length > 0}
+				<label class="grid gap-1.5 text-sm">
+					<span class="font-medium">{m.image_editor_save_behavior()}</span>
+					<AppSelect
+						value={templateTargetID}
+						ariaLabel={m.image_editor_save_behavior()}
+						onValueChange={selectTemplateTarget}
+						options={[
+							{ value: 'new', label: m.image_editor_create_new_template() },
+							...workspaceTemplates.map((template) => ({
+								value: template.id,
+								label: m.image_editor_replace_named_template({ name: template.name })
+							}))
+						]}
+						class="h-10 w-full"
+					/>
+				</label>
+			{/if}
 			<label class="grid gap-1.5 text-sm">
 				<span class="font-medium">{m.image_editor_template_name()}</span>
 				<Input bind:value={templateName} maxlength={120} />

@@ -2,8 +2,10 @@
 	import { tick } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { prefersReducedMotion } from 'svelte/motion';
+	import { mergeProps } from 'bits-ui';
 	import { useImageEditor } from '../editor.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Input } from '$lib/components/ui/input';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
@@ -260,54 +262,132 @@
 			{@const gridDocument = editor.document}
 			{#each displayPages as page, index (page.id)}
 				{@const pageSize = imageEditorPageDimensions(gridDocument, page)}
-				<button
-					animate:flip={{ duration: prefersReducedMotion.current ? 0 : 200 }}
-					class:page-grabbed={keyboardDraggingID === page.id}
-					class:page-insertion={insertionPageID === page.id}
-					onblur={(event) => {
-						if (event.relatedTarget && keyboardDraggingID === page.id) cancelReorder();
-					}}
-					data-page-id={page.id}
-					aria-describedby={hintID}
-					type="button"
-					draggable={editor.canEdit}
-					class="flex h-14 w-20 shrink-0 flex-col overflow-hidden rounded-md border bg-card text-start {page.id ===
-					editor.activePageID
-						? 'ring-2 ring-primary'
-						: ''} {externalDropPageID === page.id ? 'bg-primary/10 ring-2 ring-primary' : ''}"
-					onclick={() => selectPage(page)}
-					ondragstart={(event) => beginPageDrag(event, page)}
-					ondragend={endPageDrag}
-					ondragover={(event) => handlePageDragOver(event, page.id)}
-					ondragleave={() => (externalDropPageID = '')}
-					ondrop={(event) => handlePageDrop(event, page.id, index)}
-					onkeydown={(event) => reorderPageFromKeyboard(event, page.id, index)}
-					data-external-drop={externalDropPageID === page.id ? 'active' : undefined}
-					aria-label={`${m.image_editor_page_label({
-						number: index + 1,
-						name: displayPageName(page.name, index)
-					})}, ${pageSize.width} × ${pageSize.height} px`}
-					aria-current={page.id === editor.activePageID ? 'page' : undefined}
-					aria-keyshortcuts="Space Enter ArrowLeft ArrowRight Alt+ArrowLeft Alt+ArrowRight Escape"
-				>
-					<span class="page-thumb min-h-0 flex-1 overflow-hidden">
-						<TemplatePreview
-							document={gridDocument}
-							{page}
-							compact
-							cached
-							retainKey={page.id}
-							deferUpdates={editor.colorPreviewActive}
-							dimensionKey={`${pageSize.width}:${pageSize.height}`}
-							label={displayPageName(page.name, index)}
-						/>
-					</span>
-					<span
-						class="flex w-full shrink-0 items-center justify-center border-t px-1 py-0.5 text-[10px] leading-3 tabular-nums"
-					>
-						{index + 1}
-					</span>
-				</button>
+				{@const pageTitle = displayPageName(page.name, index)}
+				<div class="shrink-0" animate:flip={{ duration: prefersReducedMotion.current ? 0 : 200 }}>
+					<ContextMenu.Root>
+						<ContextMenu.Trigger>
+							{#snippet child({ props: ctxProps })}
+								<Tip
+									label={`${index + 1}. ${pageTitle}`}
+									hint={`${pageSize.width} × ${pageSize.height} px`}
+									side="top"
+								>
+									{#snippet trigger(tipProps)}
+										<button
+											{...mergeProps(ctxProps, tipProps, {
+												onclick: () => selectPage(page),
+												oncontextmenu: () => selectPage(page),
+												onblur: (event: FocusEvent) => {
+													if (event.relatedTarget && keyboardDraggingID === page.id)
+														cancelReorder();
+												}
+											})}
+											class:page-grabbed={keyboardDraggingID === page.id}
+											class:page-insertion={insertionPageID === page.id}
+											data-page-id={page.id}
+											aria-describedby={hintID}
+											type="button"
+											draggable={editor.canEdit}
+											class="flex h-16 w-24 shrink-0 flex-col overflow-hidden rounded-md border bg-card text-start sm:h-20 sm:w-28 {page.id ===
+											editor.activePageID
+												? 'ring-2 ring-primary'
+												: ''} {externalDropPageID === page.id
+												? 'bg-primary/10 ring-2 ring-primary'
+												: ''}"
+											ondragstart={(event) => beginPageDrag(event, page)}
+											ondragend={endPageDrag}
+											ondragover={(event) => handlePageDragOver(event, page.id)}
+											ondragleave={() => (externalDropPageID = '')}
+											ondrop={(event) => handlePageDrop(event, page.id, index)}
+											onkeydown={(event) => reorderPageFromKeyboard(event, page.id, index)}
+											data-external-drop={externalDropPageID === page.id ? 'active' : undefined}
+											aria-label={`${m.image_editor_page_label({
+												number: index + 1,
+												name: pageTitle
+											})}, ${pageSize.width} × ${pageSize.height} px`}
+											aria-current={page.id === editor.activePageID ? 'page' : undefined}
+											aria-keyshortcuts="Space Enter ArrowLeft ArrowRight Alt+ArrowLeft Alt+ArrowRight Escape"
+										>
+											<span class="page-thumb min-h-0 flex-1 overflow-hidden">
+												<TemplatePreview
+													document={gridDocument}
+													{page}
+													compact
+													cached
+													retainKey={page.id}
+													deferUpdates={editor.colorPreviewActive}
+													dimensionKey={`${pageSize.width}:${pageSize.height}`}
+													label={pageTitle}
+												/>
+											</span>
+											<span
+												class="flex w-full shrink-0 items-center gap-1 border-t px-1.5 py-0.5 text-[11px] leading-3.5"
+											>
+												<span class="shrink-0 font-medium text-muted-foreground tabular-nums"
+													>{index + 1}</span
+												>
+												<span class="min-w-0 flex-1 truncate">{pageTitle}</span>
+											</span>
+										</button>
+									{/snippet}
+								</Tip>
+							{/snippet}
+						</ContextMenu.Trigger>
+						<ContextMenu.Content class="w-44">
+							<ContextMenu.Item
+								disabled={!editor.canEdit}
+								onSelect={() => {
+									selectPage(page);
+									editor.duplicatePage();
+								}}
+							>
+								{m.image_editor_duplicate_page()}
+							</ContextMenu.Item>
+							<ContextMenu.Item
+								disabled={!editor.canEdit}
+								onSelect={() => {
+									selectPage(page);
+									beginRenamePage();
+								}}
+							>
+								{m.image_editor_rename_page()}
+							</ContextMenu.Item>
+							<ContextMenu.Item
+								disabled={!editor.canEdit}
+								onSelect={() => {
+									selectPage(page);
+									resizePageOpen = true;
+								}}
+							>
+								{m.image_editor_resize_page()}
+							</ContextMenu.Item>
+							<ContextMenu.Separator />
+							<ContextMenu.Item
+								disabled={!editor.canEdit || index === 0}
+								onSelect={() => editor.reorderPage(page.id, index - 1)}
+							>
+								{m.video_editor_bento_move_earlier({ name: pageTitle })}
+							</ContextMenu.Item>
+							<ContextMenu.Item
+								disabled={!editor.canEdit || index >= displayPages.length - 1}
+								onSelect={() => editor.reorderPage(page.id, index + 1)}
+							>
+								{m.video_editor_bento_move_later({ name: pageTitle })}
+							</ContextMenu.Item>
+							<ContextMenu.Separator />
+							<ContextMenu.Item
+								variant="destructive"
+								disabled={!editor.canEdit || displayPages.length <= 1}
+								onSelect={() => {
+									selectPage(page);
+									editor.deletePage();
+								}}
+							>
+								{m.image_editor_delete_page()}
+							</ContextMenu.Item>
+						</ContextMenu.Content>
+					</ContextMenu.Root>
+				</div>
 			{/each}
 		{/if}
 	{/snippet}

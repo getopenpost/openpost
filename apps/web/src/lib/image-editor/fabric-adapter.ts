@@ -939,13 +939,23 @@ export class OpenPostFabricAdapter {
 	}
 
 	lockedLayerIDAtPoint(point: SelectionPoint): string | null {
+		const layer = this.lockedLeafAtPoint(point);
+		return layer ? this.selectionRootID(layer) : null;
+	}
+
+	/** The topmost visible, locked, non-group layer painted at a point. */
+	lockedLeafLayerIDAtPoint(point: SelectionPoint): string | null {
+		return this.lockedLeafAtPoint(point)?.id ?? null;
+	}
+
+	private lockedLeafAtPoint(point: SelectionPoint): ImageEditorLayer | null {
 		if (!this.fabric) return null;
 		for (const layer of imageEditorLayerRenderOrder(this.page.layers).reverse()) {
 			if (layer.type === 'group' || !this.layerIsVisible(layer) || !this.layerIsLocked(layer))
 				continue;
 			const object = this.objectByLayerID.get(layer.id);
 			if (!object || !this.objectContainsPoint(object, point)) continue;
-			if (this.layerHasVisiblePixelAtPoint(layer, point)) return this.selectionRootID(layer);
+			if (this.layerHasVisiblePixelAtPoint(layer, point)) return layer;
 		}
 		return null;
 	}

@@ -6,6 +6,7 @@
 	import { untrack } from 'svelte';
 	import Disclosure from '$lib/components/disclosure.svelte';
 	import { m } from '$lib/paraglide/messages';
+	import { showToast } from '$lib/toast';
 	import { useImageEditor } from '../editor.svelte';
 	import {
 		resizeImageEditorDocument,
@@ -187,9 +188,18 @@
 			draft.pages = result.document.pages;
 		});
 		editor.activePageID = result.firstPageID;
+		editor.pagesExpanded = true;
 		editor.selectedLayerIDs = [];
 		editor.fitZoom();
 		open = false;
+		showToast(
+			m.image_editor_resize_page_added({ width: String(width), height: String(height) }),
+			'success',
+			{
+				actionLabel: m.image_editor_undo(),
+				onAction: () => editor.undo()
+			}
+		);
 	}
 
 	function resizeInPlace(): void {

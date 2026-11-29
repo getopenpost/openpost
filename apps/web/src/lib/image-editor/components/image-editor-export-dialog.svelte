@@ -42,10 +42,14 @@
 	} from '../public-telemetry';
 	import { parseImageEditorExportResumeLedger } from '../shell-storage';
 	import {
+		downloadPdfBlob,
 		downloadRenderedPages,
 		renderImageEditorPages,
 		type ImageEditorRenderedPage
 	} from '../static-renderer';
+	import { blobToPdfImagePage, buildPdfFromJpegPages } from '../pdf-export';
+	import { imageEditorPdfFilename } from '../export-names';
+	import { showToast } from '$lib/toast';
 	import { startImageEditorMetric } from '../telemetry';
 	import type { ImageEditorDocument } from '../types';
 
@@ -86,8 +90,11 @@
 
 	const editor = useImageEditor();
 
-	let exportMode = $state<'download' | 'media' | 'attach'>('download');
+	let exportMode = $state<'download' | 'media' | 'post' | 'attach'>('download');
 	let exportAllPages = $state(true);
+	let excludedPageIDs = $state.raw<string[]>([]);
+	let exportScale = $state<1 | 2>(1);
+	let exportAsPdf = $state(false);
 	let exportBusy = $state(false);
 	let exportProgress = $state('');
 	let exportError = $state('');
@@ -113,13 +120,22 @@
 
 	let exportPages = $derived.by(() => {
 		if (!editor.document) return [];
-		return exportAllPages && !(coverHandoff && exportMode === 'attach')
-			? editor.document.pages
-			: editor.document.pages.filter((page) => page.id === editor.activePageID);
+		if (coverHandoff && exportMode === 'attach') {
+			return editor.document.pages.filter((page) => page.id === editor.activePageID);
+		}
+		if (!exportAllPages) {
+			return editor.document.pages.filter((page) => page.id === editor.activePageID);
+		}
+		if (excludedPageIDs.length === 0) return editor.document.pages;
+		const excluded = new Set(excludedPageIDs);
+		const filtered = editor.document.pages.filter((page) => !excluded.has(page.id));
+		return filtered.length > 0 ? filtered : editor.document.pages.slice(0, 1);
 	});
 	let exportHasTransparency = $derived(exportPages.some(imageEditorPageHasTransparency));
-	let exportFormat = $derived(editor.document?.export_defaults.format ?? 'png');
-	let exportSupportsTransparency = $derived(exportFormat !== 'jpeg');
+	let exportFormat = $derived(
+		exportAsPdf ? 'pdf' : (editor.document?.export_defaults.format ?? 'png')
+	);
+	let exportSupportsTransparency = $derived(exportFormat !== 'jpeg' && exportFormat !== 'pdf');
 	let exportSizeLabel = $derived.by(() => {
 		if (!editor.document || exportPages.length === 0) return '';
 		const first = imageEditorPageDimensions(editor.document, exportPages[0]);
@@ -127,7 +143,7 @@
 			const size = imageEditorPageDimensions(editor.document!, page);
 			return size.width === first.width && size.height === first.height;
 		})
-			? `${first.width} × ${first.height}`
+			? `${first.width * exportScale} × ${first.height * exportScale}`
 			: m.image_editor_mixed_sizes();
 	});
 	let exportBudget = $derived(
@@ -147,7 +163,7 @@
 	let exportSummary = $derived.by(() => {
 		if (exportPages.length === 0) return '';
 		const files =
-			exportPages.length === 1
+			exportAsPdf || exportPages.length === 1
 				? m.image_editor_export_files_one({ format: exportFormatLabel })
 				: m.image_editor_export_files_other({
 						count: exportPages.length,
@@ -158,7 +174,17 @@
 	let resumedPageCount = $derived(Object.keys(exportSuccessfulByPage).length);
 
 	function exportPageIDsKey(pageIDs: readonly string[]): string {
-		return pageIDs.join('\u0000');
+		return `${exportScale}:${pageIDs.join('\u0000')}`;
+	}
+
+	function togglePageIncluded(pageID: string): void {
+		if (!editor.document) return;
+		const total = editor.document.pages.length;
+		if (excludedPageIDs.includes(pageID)) {
+			excludedPageIDs = excludedPageIDs.filter((id) => id !== pageID);
+		} else if (excludedPageIDs.length + 1 < total) {
+			excludedPageIDs = [...excludedPageIDs, pageID];
+		}
 	}
 
 	function clearEncodedExportPreview(): void {
@@ -184,7 +210,8 @@
 						total
 					});
 				},
-				controller.signal
+				controller.signal,
+				exportScale
 			);
 			controller.signal.throwIfAborted();
 			if (generation !== exportPreviewGeneration || pages.length === 0) return;
@@ -266,6 +293,8 @@
 		const pageIDs = exportPages.map((page) => page.id);
 		const allowed = exportBudget?.allowed ?? false;
 		const isOpen = open;
+		// The preview key and render scale follow the selected scale.
+		void exportScale;
 		untrack(() => restartEncodedExportPreview(isOpen ? document : null, pageIDs, allowed));
 	});
 
@@ -295,6 +324,18 @@
 	}
 
 	$effect(() => {
+		if (coverHandoff && exportMode === 'attach' && exportAsPdf) exportAsPdf = false;
+	});
+
+	// GIF export ignores the scale, so keep the size label and resume key at 1x.
+	$effect(() => {
+		if (exportFormat === 'gif' && exportScale !== 1) {
+			exportScale = 1;
+			untrack(loadExportResumeLedger);
+		}
+	});
+
+	$effect(() => {
 		if (
 			coverHandoff &&
 			exportMode === 'attach' &&
@@ -306,10 +347,11 @@
 		}
 	});
 
-	export function openExport(mode: 'download' | 'media' | 'attach'): void {
+	export function openExport(mode: 'download' | 'media' | 'post' | 'attach'): void {
 		if (editor.floatingPixelSelection) editor.commitFloatingPixelSelection();
 		exportMode = guestMode ? 'download' : mode;
 		exportError = '';
+		excludedPageIDs = [];
 		loadExportResumeLedger();
 		defaultAnimatedDesignsToGIF();
 		open = true;
@@ -333,11 +375,11 @@
 	}
 
 	function exportResumeKey(): string {
-		return `openpost-image-editor-export-v1:${editor.id}:${exportMode}:${editor.document?.export_defaults.format ?? 'png'}`;
+		return `openpost-image-editor-export-v1:${editor.id}:${exportMode}:${exportFormat}:${exportScale}x`;
 	}
 
 	function loadExportResumeLedger(): void {
-		if (!editor.document || exportMode === 'download') {
+		if (!editor.document || exportMode === 'download' || exportAsPdf) {
 			exportResumeLedger = {};
 			exportSuccessfulByPage = {};
 			return;
@@ -377,10 +419,7 @@
 			exportError = m.image_editor_export_budget_exceeded();
 			return;
 		}
-		const pageIDs =
-			exportAllPages && !(coverHandoff && exportMode === 'attach')
-				? editor.document.pages.map((page) => page.id)
-				: [editor.activePageID];
+		const pageIDs = exportPages.map((page) => page.id);
 		const view = captureMutationView();
 		exportBusy = true;
 		const controller = new AbortController();
@@ -401,14 +440,31 @@
 			}
 			if (exportMode !== 'download') loadExportResumeLedger();
 			const pagesToRender =
-				exportMode === 'download'
+				exportMode === 'download' || exportAsPdf
 					? pageIDs
 					: pageIDs.filter((pageID) => !exportSuccessfulByPage[pageID]);
 			const rendered = preparedPages.filter((page) => pagesToRender.includes(page.page.id));
 			controller.signal.throwIfAborted();
 			if (!mutationViewIsCurrent(view)) return;
+			const buildPdfBlob = async (): Promise<Blob> => {
+				const matte = editor.document?.export_defaults.matte_color || '#ffffff';
+				const quality = editor.document?.export_defaults.quality ?? 0.92;
+				const pdfPages = [];
+				for (const item of rendered) {
+					const dims = imageEditorPageDimensions(editor.document!, item.page);
+					pdfPages.push(
+						await blobToPdfImagePage(item.blob, dims.width, dims.height, matte, quality)
+					);
+				}
+				return new Blob([buildPdfFromJpegPages(pdfPages)], { type: 'application/pdf' });
+			};
 			if (exportMode === 'download') {
-				await downloadRenderedPages(rendered, editor.document.title, controller.signal);
+				if (exportAsPdf) {
+					const pdfBlob = await buildPdfBlob();
+					downloadPdfBlob(pdfBlob, editor.document.title);
+				} else {
+					await downloadRenderedPages(rendered, editor.document.title, controller.signal);
+				}
 				controller.signal.throwIfAborted();
 				if (!mutationViewIsCurrent(view)) return;
 				open = false;
@@ -424,56 +480,93 @@
 						pages: publicImageEditorPageCountBucket(rendered.length)
 					});
 					toastVisible = true;
+				} else {
+					showToast(m.image_editor_export_downloaded(), 'success');
 				}
 				finishMetric();
 				return;
 			}
-			const renderedByPage = new Map(rendered.map((page) => [page.page.id, page] as const));
 			const mediaIDs: string[] = [];
-			for (let index = 0; index < pageIDs.length; index++) {
-				const pageID = pageIDs[index];
-				const existingMediaID = exportSuccessfulByPage[pageID];
-				if (existingMediaID) {
-					mediaIDs.push(existingMediaID);
-					continue;
-				}
-				const page = renderedByPage.get(pageID);
-				if (!page) throw new Error(m.image_editor_page_render_failed());
-				exportProgress =
-					exportMode === 'attach'
-						? m.image_editor_preparing_attach_progress({ done: index + 1, total: pageIDs.length })
-						: m.image_editor_saving_media_progress({ done: index + 1, total: pageIDs.length });
-				const file = new File([page.blob], page.filename, { type: page.blob.type });
+			if (exportAsPdf) {
+				exportProgress = m.image_editor_saving_media_progress({ done: 1, total: 1 });
+				const pdfBlob = await buildPdfBlob();
 				const uploaded = await uploadMediaFile({
 					workspaceId: editor.workspaceID,
-					file,
+					file: new File([pdfBlob], imageEditorPdfFilename(editor.document.title), {
+						type: 'application/pdf'
+					}),
 					source: 'image_editor_export',
 					designDocumentId: editor.id,
-					designPageId: page.page.id,
 					retentionClass: exportMode === 'attach' ? 'temporary' : 'library',
 					signal: controller.signal
 				});
 				if (!mutationViewIsCurrent(view)) return;
 				mediaIDs.push(uploaded.id);
-				exportSuccessfulByPage = {
-					...exportSuccessfulByPage,
-					[page.page.id]: uploaded.id
-				};
-				exportResumeLedger = {
-					...exportResumeLedger,
-					[page.page.id]: {
-						mediaID: uploaded.id,
-						fingerprint: imageEditorPageExportFingerprint(editor.document, page.page)
+			} else {
+				const renderedByPage = new Map(rendered.map((page) => [page.page.id, page] as const));
+				for (let index = 0; index < pageIDs.length; index++) {
+					const pageID = pageIDs[index];
+					const existingMediaID = exportSuccessfulByPage[pageID];
+					if (existingMediaID) {
+						mediaIDs.push(existingMediaID);
+						continue;
 					}
-				};
-				storeExportResumeLedger();
-				editor.mutate('Record page export', (document) => {
-					const target = document.pages.find((item) => item.id === page.page.id);
-					if (target) target.latest_export_media_id = uploaded.id;
-				});
+					const page = renderedByPage.get(pageID);
+					if (!page) throw new Error(m.image_editor_page_render_failed());
+					exportProgress =
+						exportMode === 'attach'
+							? m.image_editor_preparing_attach_progress({
+									done: index + 1,
+									total: pageIDs.length
+								})
+							: m.image_editor_saving_media_progress({ done: index + 1, total: pageIDs.length });
+					const file = new File([page.blob], page.filename, { type: page.blob.type });
+					const uploaded = await uploadMediaFile({
+						workspaceId: editor.workspaceID,
+						file,
+						source: 'image_editor_export',
+						designDocumentId: editor.id,
+						designPageId: page.page.id,
+						retentionClass: exportMode === 'attach' ? 'temporary' : 'library',
+						signal: controller.signal
+					});
+					if (!mutationViewIsCurrent(view)) return;
+					mediaIDs.push(uploaded.id);
+					exportSuccessfulByPage = {
+						...exportSuccessfulByPage,
+						[page.page.id]: uploaded.id
+					};
+					exportResumeLedger = {
+						...exportResumeLedger,
+						[page.page.id]: {
+							mediaID: uploaded.id,
+							fingerprint: imageEditorPageExportFingerprint(editor.document, page.page)
+						}
+					};
+					storeExportResumeLedger();
+					editor.mutate('Record page export', (document) => {
+						const target = document.pages.find((item) => item.id === page.page.id);
+						if (target) target.latest_export_media_id = uploaded.id;
+					});
+				}
 			}
-			await saveNow(mediaIDs[0] ?? '', 'export');
+			// A PDF is not an image, so it must not become the design's cover preview.
+			await saveNow(exportAsPdf ? undefined : (mediaIDs[0] ?? ''), 'export');
 			if (!mutationViewIsCurrent(view)) return;
+			if (exportMode === 'post') {
+				open = false;
+				clearExportResumeLedger();
+				captureTelemetryEvent('image design exported', {
+					mode: 'post',
+					pages: mediaIDs.length
+				});
+				const query = new URLSearchParams({ workspace_id: editor.workspaceID });
+				for (const mediaID of mediaIDs) query.append('media_id', mediaID);
+				ui.startNewPost();
+				await goto(resolveAppPath(`/?${query}`));
+				finishMetric();
+				return;
+			}
 			if (exportMode === 'attach') {
 				if (!returnToken) throw new Error(m.image_editor_attach_missing());
 				const returnURL = await completeImageEditorReturnToken(returnToken, editor.id, mediaIDs);
@@ -638,31 +731,81 @@
 			{/if}
 
 			{#if (editor.document?.pages.length ?? 0) > 1 && !(coverHandoff && exportMode === 'attach')}
-				<label class="flex min-h-11 items-center gap-2 rounded-lg border px-3">
-					<Checkbox bind:checked={exportAllPages} />
-					<span
-						>{m.image_editor_export_all_pages({ count: editor.document?.pages.length ?? 0 })}</span
-					>
-				</label>
+				<div class="space-y-2 rounded-lg border p-3">
+					<label class="flex min-h-7 cursor-pointer items-center gap-2">
+						<Checkbox
+							checked={exportAllPages}
+							onCheckedChange={(checked) => {
+								exportAllPages = Boolean(checked);
+								if (exportAllPages) excludedPageIDs = [];
+							}}
+						/>
+						<span class="text-sm">
+							{exportAllPages && excludedPageIDs.length > 0
+								? m.image_editor_export_pages_subset({
+										count: exportPages.length,
+										total: editor.document?.pages.length ?? 0
+									})
+								: m.image_editor_export_all_pages({ count: editor.document?.pages.length ?? 0 })}
+						</span>
+					</label>
+					{#if exportAllPages && editor.document}
+						<div class="flex flex-wrap gap-1.5 pt-1">
+							{#each editor.document.pages as page, index (page.id)}
+								{@const included = !excludedPageIDs.includes(page.id)}
+								<button
+									type="button"
+									class="inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs transition-colors {included
+										? 'border-primary/40 bg-primary/10 font-medium text-foreground'
+										: 'border-border text-muted-foreground hover:bg-muted'}"
+									aria-pressed={included}
+									onclick={() => togglePageIncluded(page.id)}
+								>
+									<span class="tabular-nums">{index + 1}</span>
+									{#if page.name && page.name !== `Page ${index + 1}`}
+										<span class="max-w-20 truncate">· {page.name}</span>
+									{/if}
+								</button>
+							{/each}
+						</div>
+					{/if}
+				</div>
 			{/if}
 
 			<div class="grid gap-3 sm:grid-cols-2">
 				<label class="grid gap-1.5 text-sm">
 					<span class="font-medium">{m.image_editor_format()}</span>
 					<AppSelect
-						value={editor.document?.export_defaults.format ?? 'png'}
+						value={exportFormat}
 						ariaLabel={m.image_editor_format()}
 						disabled={!editor.canEdit}
-						onValueChange={(value) =>
+						onValueChange={(value) => {
+							if (value === 'pdf') {
+								exportAsPdf = true;
+								// PDF pages embed still frames; a GIF render would embed the first animation frame.
+								if (editor.document?.export_defaults.format === 'gif') {
+									editor.mutate('Change export format', (document) => {
+										document.export_defaults.format = 'png';
+									});
+								}
+								loadExportResumeLedger();
+								return;
+							}
+							if (exportAsPdf) {
+								exportAsPdf = false;
+								loadExportResumeLedger();
+							}
 							editor.mutate('Change export format', (document) => {
 								document.export_defaults.format = value as 'png' | 'jpeg' | 'webp' | 'gif';
-							})}
+							});
+						}}
 						options={[
 							{ value: 'png', label: 'PNG', hint: m.image_editor_format_png_hint() },
 							{ value: 'jpeg', label: 'JPEG', hint: m.image_editor_format_jpeg_hint() },
 							...(!(coverHandoff && exportMode === 'attach')
 								? [
 										{ value: 'webp', label: 'WebP', hint: m.image_editor_format_webp_hint() },
+										{ value: 'pdf', label: 'PDF', hint: m.image_editor_format_pdf_hint() },
 										{
 											value: 'gif',
 											label: 'GIF',
@@ -677,7 +820,33 @@
 						class="h-10 w-full"
 					/>
 				</label>
-				{#if exportFormat === 'jpeg' || exportFormat === 'webp'}
+				{#if exportFormat !== 'gif'}
+					<div class="grid gap-1.5 text-sm">
+						<span class="font-medium">{m.image_editor_export_scale()}</span>
+						<div
+							class="grid h-10 grid-cols-2 gap-1 rounded-md border bg-muted/30 p-1"
+							role="group"
+							aria-label={m.image_editor_export_scale()}
+						>
+							{#each [1, 2] as scaleOption (scaleOption)}
+								<button
+									type="button"
+									class="rounded text-xs font-medium transition-colors {exportScale === scaleOption
+										? 'bg-background text-foreground shadow-xs'
+										: 'text-muted-foreground hover:text-foreground'}"
+									aria-pressed={exportScale === scaleOption}
+									onclick={() => {
+										exportScale = scaleOption as 1 | 2;
+										loadExportResumeLedger();
+									}}
+								>
+									{scaleOption}x
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/if}
+				{#if exportFormat === 'jpeg' || exportFormat === 'webp' || exportFormat === 'pdf'}
 					<label class="grid gap-1.5 text-sm">
 						<span class="font-medium">
 							{m.image_editor_quality({
@@ -746,7 +915,7 @@
 					<RadioGroup.Root
 						bind:value={exportMode}
 						aria-labelledby="image-editor-export-destination"
-						class="grid gap-2 sm:grid-cols-2"
+						class="grid gap-2 sm:grid-cols-3"
 					>
 						<label
 							class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
@@ -764,9 +933,19 @@
 							/>
 							<span class="text-sm font-medium">{m.image_editor_media()}</span>
 						</label>
+						<label
+							class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50"
+						>
+							<RadioGroup.Item
+								value="post"
+								disabled={!editor.canEdit}
+								aria-label={m.image_editor_export_new_post()}
+							/>
+							<span class="text-sm font-medium">{m.image_editor_export_new_post()}</span>
+						</label>
 						{#if returnToken}
 							<label
-								class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50 sm:col-span-2"
+								class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50 sm:col-span-3"
 							>
 								<RadioGroup.Item
 									value="attach"
@@ -807,11 +986,13 @@
 					/>{/if}
 				{exportMode === 'download'
 					? m.image_editor_download()
-					: exportMode === 'attach'
-						? coverHandoff
-							? attachLabel
-							: m.image_editor_export_attach()
-						: m.image_editor_export_media()}
+					: exportMode === 'post'
+						? m.image_editor_export_new_post()
+						: exportMode === 'attach'
+							? coverHandoff
+								? attachLabel
+								: m.image_editor_export_attach()
+							: m.image_editor_export_media()}
 			</Button>
 		</Dialog.Footer>
 	</Dialog.Content>

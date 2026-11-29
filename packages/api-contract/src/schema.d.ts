@@ -6509,7 +6509,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start a new run from the failed step of a finished run, or from the start with the saved draft */
+        /** Retry a finished workflow run from its failed step */
         post: operations["retry-workflow-run"];
         delete?: never;
         options?: never;

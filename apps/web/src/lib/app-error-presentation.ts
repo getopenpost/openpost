@@ -5,7 +5,7 @@ export type AppErrorIcon = 'offline' | 'forbidden' | 'not-found' | 'request-erro
 
 export interface AppErrorPresentation {
 	title: string;
-	description: string;
+	description?: string;
 	icon: AppErrorIcon;
 }
 
@@ -22,22 +22,18 @@ const presentations = {
 	}),
 	forbidden: () => ({
 		title: m.app_forbidden_title(),
-		description: m.app_forbidden_description(),
 		icon: 'forbidden'
 	}),
 	'not-found': () => ({
 		title: m.app_not_found_title(),
-		description: m.app_not_found_description(),
 		icon: 'not-found'
 	}),
 	'request-error': () => ({
 		title: m.app_request_error_title(),
-		description: m.app_request_error_description(),
 		icon: 'request-error'
 	}),
 	'server-error': () => ({
 		title: m.app_error_title(),
-		description: m.app_error_description(),
 		icon: 'server-error'
 	})
 } satisfies Record<AppErrorKind, () => AppErrorPresentation>;

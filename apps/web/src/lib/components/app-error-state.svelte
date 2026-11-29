@@ -106,7 +106,6 @@
 
 			{#if recovery.showDestinations}
 				<nav aria-label={m.app_error_destinations()}>
-					<p class="mb-2 text-sm font-medium">{m.app_error_destinations()}</p>
 					<div class="grid gap-2 sm:grid-cols-2">
 						<Button href={links.home} variant="outline" class="min-h-11 w-full justify-start">
 							<ThemeIcon role="compose" data-icon="inline-start" />

@@ -31,6 +31,11 @@ export interface ImageEditorBrandPalette {
 	accents: string[];
 }
 
+export interface ImageEditorBrandPaletteVariation {
+	id: 'light' | 'dark' | 'bold';
+	palette: ImageEditorBrandPalette;
+}
+
 interface FontChoice {
 	font_family: string;
 	font_asset_id?: string;
@@ -41,6 +46,8 @@ interface FontChoice {
 const LIGHT_INK = '#fafaf9';
 const DARK_INK = '#1c1917';
 const COLORED_CHROMA = 0.12;
+/** Saturated colors above this chroma act as accents unless explicitly listed as brand backgrounds. */
+const ACCENT_CHROMA = 0.25;
 const SAME_AS_BACKGROUND_CONTRAST = 1.15;
 /** Neutral ink below this share of the page's strongest ink contrast reads as secondary. */
 const SECONDARY_INK_SHARE = 0.8;
@@ -64,7 +71,8 @@ export function applyImageEditorBrand(
 	document: ImageEditorDocument,
 	kit: ImageEditorBrandKit,
 	pageIDs: ReadonlySet<string>,
-	isLocked: (layer: ImageEditorLayer, page: ImageEditorPage) => boolean = (layer) => layer.locked
+	isLocked: (layer: ImageEditorLayer, page: ImageEditorPage) => boolean = (layer) => layer.locked,
+	paletteOverride?: ImageEditorBrandPalette
 ): number {
 	const fonts = brandFontChoices(kit);
 	const brandColors = new Set(
@@ -75,7 +83,7 @@ export function applyImageEditorBrand(
 	for (const page of document.pages) {
 		if (!pageIDs.has(page.id)) continue;
 		const sourceBackground = pageSourceBackground(page);
-		const palette = imageEditorBrandPalette(kit, sourceBackground);
+		const palette = paletteOverride ?? imageEditorBrandPalette(kit, sourceBackground);
 		const accentFor = (color: string): string => {
 			const key = color.toLowerCase();
 			let mapped = accentBySource.get(key);
@@ -154,14 +162,70 @@ export function imageEditorBrandPalette(
 	const backgrounds = uniqueColors(kit.backgrounds);
 	if (colors.length === 0 && backgrounds.length === 0) return null;
 	const sourceLuminance = luminance(sourceBackground);
+	const lowChroma = colors.filter((color) => chroma(color) < ACCENT_CHROMA);
 	const background =
 		backgrounds[0] ??
-		[...colors].sort(
-			(left, right) =>
-				Math.abs(luminance(left) - sourceLuminance) - Math.abs(luminance(right) - sourceLuminance)
-		)[0];
+		(lowChroma.length > 0
+			? [...lowChroma].sort(
+					(left, right) =>
+						Math.abs(luminance(left) - sourceLuminance) -
+						Math.abs(luminance(right) - sourceLuminance)
+				)[0]
+			: sourceLuminance >= 0.45
+				? LIGHT_INK
+				: DARK_INK);
+	return paletteForBackground(background, colors);
+}
+
+/** Previewable palette variations (role-matched, opposite polarity, and bold accent). */
+export function imageEditorBrandPaletteVariations(
+	kit: ImageEditorBrandKit,
+	sourceBackground: string
+): ImageEditorBrandPaletteVariation[] {
+	const primary = imageEditorBrandPalette(kit, sourceBackground);
+	if (!primary) return [];
+	const colors = uniqueColors(kit.colors.map((color) => color.value));
+	const lowChroma = colors.filter((color) => chroma(color) < ACCENT_CHROMA);
+	const saturated = colors
+		.filter((color) => chroma(color) >= ACCENT_CHROMA)
+		.sort((left, right) => chroma(right) - chroma(left));
+
+	const variations: ImageEditorBrandPaletteVariation[] = [];
+	const seen = new Set<string>();
+	const push = (id: ImageEditorBrandPaletteVariation['id'], palette: ImageEditorBrandPalette) => {
+		const key = `${palette.background}|${palette.text}|${palette.accents[0] ?? ''}`;
+		if (seen.has(key)) return;
+		seen.add(key);
+		variations.push({ id, palette });
+	};
+
+	const primaryIsLight = luminance(primary.background) >= 0.45;
+	push(primaryIsLight ? 'light' : 'dark', primary);
+
+	const alternateBg = primaryIsLight
+		? ([...lowChroma]
+				.sort((left, right) => luminance(left) - luminance(right))
+				.find((color) => luminance(color) < 0.25) ?? DARK_INK)
+		: ([...lowChroma]
+				.sort((left, right) => luminance(right) - luminance(left))
+				.find((color) => luminance(color) > 0.65) ?? LIGHT_INK);
+	push(primaryIsLight ? 'dark' : 'light', paletteForBackground(alternateBg, colors));
+
+	const boldBg = saturated.find((color) => color !== primary.background && color !== alternateBg);
+	if (boldBg) {
+		push('bold', paletteForBackground(boldBg, colors));
+	}
+
+	return variations;
+}
+
+function paletteForBackground(
+	background: string,
+	colors: readonly string[]
+): ImageEditorBrandPalette {
 	const others = colors.filter((color) => color !== background);
-	const text = readableOn(background, others);
+	const lowChromaOthers = others.filter((color) => chroma(color) < ACCENT_CHROMA);
+	const text = readableOn(background, lowChromaOthers);
 	const accents = others
 		.filter((color) => color !== text)
 		.sort((left, right) => chroma(right) - chroma(left));

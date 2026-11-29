@@ -17,6 +17,7 @@
 	import type { ImageEditorMediaItem } from '../types';
 	import { getAuthenticatedMediaURL } from '$lib/media-url';
 	import { Button } from '$lib/components/ui/button';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Input } from '$lib/components/ui/input';
 	import AppSelect from '$lib/components/app-select.svelte';
 	import MediaTagFilter from '$lib/components/media-tag-filter.svelte';
@@ -416,14 +417,19 @@
 		</h2>
 		<!-- The dock presentation lives in a sheet that owns its own close control. -->
 		{#if mode === 'overlay'}
-			<Button
-				variant="ghost"
-				size="icon-xs"
-				aria-label={m.common_close()}
-				onclick={() => onclose?.()}
-			>
-				<ThemeIcon role="close" class="size-3.5" />
-			</Button>
+			<Tip label={m.common_close()}>
+				{#snippet trigger(props)}
+					<Button
+						{...props}
+						variant="ghost"
+						size="icon-xs"
+						aria-label={m.common_close()}
+						onclick={() => onclose?.()}
+					>
+						<ThemeIcon role="close" class="size-3.5" />
+					</Button>
+				{/snippet}
+			</Tip>
 		{/if}
 	</div>
 	{#if error}

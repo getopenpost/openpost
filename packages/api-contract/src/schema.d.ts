@@ -21915,9 +21915,9 @@ export interface operations {
                 workspace_id: string;
                 /** @description Reporting window: 7, 30, 90, 365 days, or 0 for all time. Custom dates override days. */
                 days?: number;
-                /** @description Inclusive start date (YYYY-MM-DD, UTC), supplied together with to */
+                /** @description Inclusive start date (YYYY-MM-DD) in the Workspace timezone, supplied together with to */
                 from?: string;
-                /** @description Inclusive end date (YYYY-MM-DD, UTC), supplied together with from */
+                /** @description Inclusive end date (YYYY-MM-DD) in the Workspace timezone, supplied together with from */
                 to?: string;
                 /** @description Optional social account ID used to filter results and content totals */
                 account_id?: string;
@@ -21990,9 +21990,9 @@ export interface operations {
                 workspace_id: string;
                 /** @description Reporting window: 7, 30, 90, 365 days, or 0 for all time. Custom dates override days. */
                 days?: number;
-                /** @description Inclusive start date (YYYY-MM-DD, UTC), supplied together with to */
+                /** @description Inclusive start date (YYYY-MM-DD) in the Workspace timezone, supplied together with to */
                 from?: string;
-                /** @description Inclusive end date (YYYY-MM-DD, UTC), supplied together with from */
+                /** @description Inclusive end date (YYYY-MM-DD) in the Workspace timezone, supplied together with from */
                 to?: string;
                 /** @description Optional comma-separated social account IDs. Intersects with account_id and platforms when supplied. */
                 account_ids?: string;

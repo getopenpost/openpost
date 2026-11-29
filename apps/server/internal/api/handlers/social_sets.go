@@ -322,27 +322,7 @@ func (h *SocialSetHandler) output(ctx context.Context, id string) (*SocialSetOut
 }
 
 func requireSocialSetWorkspaceAccess(ctx context.Context, db *bun.DB, workspaceID, userID string, edit bool) error {
-	if workspaceID == "" {
-		return huma.Error400BadRequest(errWorkspaceIDRequired)
-	}
-	if edit {
-		allowed, err := workspaceEditAllowed(ctx, db, workspaceID, userID)
-		if err != nil {
-			return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-		}
-		if !allowed {
-			return huma.Error403Forbidden("workspace editor role required")
-		}
-		return nil
-	}
-	allowed, err := workspaceReadAllowed(ctx, db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
-	}
-	return nil
+	return requireWorkspaceLevel(ctx, db, workspaceID, userID, workspaceEditOrRead(edit))
 }
 
 func (h *SocialSetHandler) resolveSettings(ctx context.Context, input *ResolveSocialSetSettingsInput) (*ResolveSocialSetSettingsOutput, error) {

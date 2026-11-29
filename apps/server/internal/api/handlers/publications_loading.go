@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"sort"
@@ -18,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -226,7 +228,7 @@ func (h *PublicationHandler) loadPublication(ctx context.Context, publicationID,
 	if err := h.db.NewSelect().Model(&publication).Where("id = ?", publicationID).Scan(ctx); err != nil {
 		return nil, huma.Error404NotFound("publication not found")
 	}
-	if err := h.checkWorkspaceAccess(ctx, publication.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return nil, err
 	}
 	return &publication, nil
@@ -237,7 +239,7 @@ func (h *PublicationHandler) loadPublicationForEdit(ctx context.Context, publica
 	if err != nil {
 		return nil, err
 	}
-	if err := h.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
 	if !isPublicationEditable(publication.Status) {
@@ -323,24 +325,38 @@ func lockPublicationMutationTx(ctx context.Context, tx bun.Tx, publicationID str
 	return nil
 }
 
+// publicationCategoryProblem keeps a categorized cause's own problem, such as
+// a workspace access denial, and otherwise names the category as the code.
+func publicationCategoryProblem(err error, category publicationservice.ErrorCategory, fallback string) *ErrorModel {
+	var problem *ErrorModel
+	if errors.As(err, &problem) && category != publicationservice.ErrorTemporaryUnavailable {
+		return problem
+	}
+	code := string(category)
+	switch category {
+	case publicationservice.ErrorInvalidInput:
+		return newProblem(http.StatusBadRequest, code, err.Error())
+	case publicationservice.ErrorAccessDenied:
+		return newProblem(http.StatusForbidden, problemWorkspaceAccessDenied, errWorkspaceAccessDenied)
+	case publicationservice.ErrorNotFound:
+		return newProblem(http.StatusNotFound, code, err.Error())
+	case publicationservice.ErrorRevisionConflict, publicationservice.ErrorInvalidLifecycleState,
+		publicationservice.ErrorProviderReadiness:
+		return newProblem(http.StatusConflict, code, err.Error())
+	case publicationservice.ErrorTemporaryUnavailable:
+		return newProblem(http.StatusServiceUnavailable, code, fmt.Sprintf("%s: %v", fallback, err))
+	}
+	return nil
+}
+
 func publicationMutationHTTPError(err error, fallback string) error {
 	var conflict *drafts.ConflictError
 	if errors.As(err, &conflict) {
 		return conflict
 	}
 	if category, ok := publicationservice.CategoryOf(err); ok {
-		switch category {
-		case publicationservice.ErrorInvalidInput:
-			return huma.Error400BadRequest(err.Error())
-		case publicationservice.ErrorAccessDenied:
-			return huma.Error403Forbidden("workspace access denied")
-		case publicationservice.ErrorNotFound:
-			return huma.Error404NotFound(err.Error())
-		case publicationservice.ErrorRevisionConflict, publicationservice.ErrorInvalidLifecycleState,
-			publicationservice.ErrorProviderReadiness:
-			return huma.Error409Conflict(err.Error())
-		case publicationservice.ErrorTemporaryUnavailable:
-			return huma.Error503ServiceUnavailable(fmt.Sprintf("%s: %v", fallback, err))
+		if problem := publicationCategoryProblem(err, category, fallback); problem != nil {
+			return problem
 		}
 	}
 	var statusErr huma.StatusError
@@ -389,7 +405,7 @@ func (h *PublicationHandler) loadRenditionWithPublicationForEdit(ctx context.Con
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := h.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, nil, err
 	}
 	return rendition, publication, nil
@@ -433,31 +449,6 @@ func (h *PublicationHandler) loadRenditionMediaWithDB(ctx context.Context, db bu
 	}
 	sort.Slice(publicationMedia, func(i, j int) bool { return publicationMedia[i].DisplayOrder < publicationMedia[j].DisplayOrder })
 	return out, publicationMedia, nil
-}
-
-func (h *PublicationHandler) checkWorkspaceAccess(ctx context.Context, workspaceID, userID string) error {
-	if workspaceID == "" {
-		return huma.Error400BadRequest(errWorkspaceIDRequired)
-	}
-	allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
-	}
-	return nil
-}
-
-func (h *PublicationHandler) checkWorkspaceEditAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceEditAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden("workspace editor role required")
-	}
-	return nil
 }
 
 func (h *PublicationHandler) loadAccounts(ctx context.Context, workspaceID string, accountIDs []string) (map[string]models.SocialAccount, error) {

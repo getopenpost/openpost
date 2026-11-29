@@ -54,7 +54,7 @@ func TestListMCPActivityRejectsForeignWorkspace(t *testing.T) {
 	resp := srv.getJSON(t, "/api/v1/mcp/activity?workspace_id=ws-2", "web-token")
 
 	require.Equal(t, http.StatusForbidden, resp.Code, resp.Body.String())
-	require.Contains(t, resp.Body.String(), "workspace not accessible")
+	require.Contains(t, resp.Body.String(), `"code":"workspace_access_denied"`)
 }
 
 func (s *mcpActivityTestServer) getJSON(t *testing.T, path string, token string) *httptest.ResponseRecorder {

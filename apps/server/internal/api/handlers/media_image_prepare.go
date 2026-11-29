@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 type OptimizeMediaImageInput struct {
@@ -41,7 +42,7 @@ func (h *MediaHandler) optimizeMediaImage(ctx context.Context, input *OptimizeMe
 		}
 		return nil, huma.Error500InternalServerError("Could not read image")
 	}
-	if err := h.ensureMediaWorkspaceEditAccess(ctx, middleware.GetUserID(ctx), original.WorkspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, original.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
 	output := &OptimizeMediaImageOutput{}

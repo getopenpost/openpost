@@ -242,7 +242,7 @@ func (h *MCPHandler) getPublication(ctx context.Context, userID string, args map
 	}
 	publication, err := h.publicationHandler().publicationApplication().Get(ctx, userID, publicationID)
 	if err != nil {
-		return nil, &mcpError{Code: -32602, Message: "post not found or unavailable"}
+		return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
 	}
 	if mcpPostDetail(args) == "summary" {
 		status := mcpPublicationStatusFromResponse(publication)
@@ -328,22 +328,26 @@ func mcpMetadataValue(metadata *map[string]interface{}) map[string]interface{} {
 
 func publicationMutationMCPError(err error, fallback string) *mcpError {
 	if category, ok := publicationservice.CategoryOf(err); ok {
+		var problem *ErrorModel
+		if errors.As(err, &problem) {
+			return mcpErrorFromProblem(problem)
+		}
 		switch category {
 		case publicationservice.ErrorInvalidInput, publicationservice.ErrorAccessDenied,
 			publicationservice.ErrorNotFound, publicationservice.ErrorRevisionConflict,
 			publicationservice.ErrorInvalidLifecycleState, publicationservice.ErrorProviderReadiness:
-			return &mcpError{Code: -32602, Message: err.Error()}
+			return &mcpError{Code: mcpCodeInvalidParams, Kind: string(category), Message: err.Error()}
 		case publicationservice.ErrorTemporaryUnavailable:
-			return &mcpError{Code: -32603, Message: fallback}
+			return &mcpError{Code: mcpCodeInternal, Kind: string(category), Message: fallback}
 		}
 	}
 	var notReady *providerreadiness.NotReadyError
 	var statusErr huma.StatusError
 	switch {
 	case isDraftRevisionConflict(err):
-		return &mcpError{Code: -32602, Message: err.Error()}
+		return &mcpError{Code: mcpCodeInvalidParams, Kind: string(publicationservice.ErrorRevisionConflict), Message: err.Error()}
 	case errors.As(err, &statusErr) && statusErr.GetStatus() < http.StatusInternalServerError:
-		return &mcpError{Code: -32602, Message: statusErr.Error()}
+		return mcpErrorFromProblem(statusErr)
 	case errors.Is(err, errPublicationNotFound),
 		errors.Is(err, errPublicationAlreadyProcessing),
 		errors.Is(err, errPublicationNotEditable),
@@ -388,7 +392,7 @@ func (h *MCPHandler) setPublicationRenditions(ctx context.Context, userID string
 	if strings.TrimSpace(input.IdempotencyKey) != "" {
 		publication, err := handler.publicationApplication().Get(ctx, userID, strings.TrimSpace(input.PublicationID))
 		if err != nil {
-			return nil, &mcpError{Code: -32602, Message: "post not found or unavailable"}
+			return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
 		}
 		accountMap, err := handler.loadAccounts(ctx, publication.WorkspaceID, renditionAccountIDs(input.Renditions))
 		if err != nil {
@@ -615,7 +619,7 @@ func (h *MCPHandler) publishPublicationNow(ctx context.Context, userID string, a
 	// see the workspace role error first.
 	publication, err := h.publicationHandler().publicationApplication().Get(ctx, userID, publicationID)
 	if err != nil {
-		return nil, &mcpError{Code: -32602, Message: "post not found or unavailable"}
+		return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
 	}
 	if rpcErr := h.ensureWorkspaceEditAccess(ctx, userID, publication.WorkspaceID); rpcErr != nil {
 		return nil, rpcErr
@@ -668,7 +672,7 @@ func (h *MCPHandler) deletePublication(ctx context.Context, userID string, args 
 	// see the workspace role error first.
 	publication, err := h.publicationHandler().publicationApplication().Get(ctx, userID, input.PublicationID)
 	if err != nil {
-		return nil, &mcpError{Code: -32602, Message: "post not found or unavailable"}
+		return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
 	}
 	if rpcErr := h.ensureWorkspaceEditAccess(ctx, userID, publication.WorkspaceID); rpcErr != nil {
 		return nil, rpcErr
@@ -790,7 +794,7 @@ func (h *MCPHandler) retryVariant(ctx context.Context, userID string, args map[s
 	if err := h.db.NewSelect().Model(&rendition).
 		Where("id = ? AND publication_id = ?", input.RenditionID, input.PublicationID).
 		Scan(ctx); err != nil {
-		return nil, &mcpError{Code: -32602, Message: "variant not found for this post"}
+		return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "variant not found for this post"}
 	}
 	retry := func() (string, *mcpError) {
 		jobID, err := h.publicationHandler().publicationApplication().RetryRendition(ctx, userID, input.PublicationID, rendition.SocialAccountID, rendition.TargetKey)
@@ -802,7 +806,7 @@ func (h *MCPHandler) retryVariant(ctx context.Context, userID string, args map[s
 	if strings.TrimSpace(input.IdempotencyKey) != "" {
 		publication, err := h.publicationHandler().publicationApplication().Get(ctx, userID, input.PublicationID)
 		if err != nil {
-			return nil, &mcpError{Code: -32602, Message: "post not found or unavailable"}
+			return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
 		}
 		request, ok, rpcErr := mcpBuildIdempotencyRequest(ctx, publication.WorkspaceID, "retry-publication-rendition", args)
 		if rpcErr != nil {
@@ -850,7 +854,7 @@ func (h *MCPHandler) retryVariant(ctx context.Context, userID string, args map[s
 func (h *MCPHandler) mcpCheckExpectedRevision(ctx context.Context, userID, publicationID string, expectedRevision int) *mcpError {
 	publication, err := h.publicationHandler().publicationApplication().Get(ctx, userID, publicationID)
 	if err != nil {
-		return &mcpError{Code: -32602, Message: "post not found or unavailable"}
+		return &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
 	}
 	if publication.Revision != expectedRevision {
 		return &mcpError{Code: -32602, Message: fmt.Sprintf("revision conflict: expected %d but post is at revision %d; reload the post before retrying", expectedRevision, publication.Revision)}
@@ -898,7 +902,7 @@ func mcpPublicationActionResult(message, jobID string, status mcpPublicationStat
 func (h *MCPHandler) mcpPostResult(ctx context.Context, userID, publicationID, message, jobID string, args map[string]any) (any, *mcpError) {
 	publication, err := h.publicationHandler().publicationApplication().Get(ctx, userID, publicationID)
 	if err != nil {
-		return nil, &mcpError{Code: -32602, Message: "post not found or unavailable"}
+		return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
 	}
 	if mcpPostDetail(args) == "full" {
 		return map[string]any{

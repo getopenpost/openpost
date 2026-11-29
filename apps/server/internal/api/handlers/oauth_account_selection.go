@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	account_saver "github.com/openpost/backend/internal/services/account_saver"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
 )
@@ -38,7 +39,7 @@ func (h *OAuthHandler) saveAccountSelectionAndRedirect(
 	tokenResp *platform.TokenResult,
 	selector platform.AccountSelectionAdapter,
 ) (*huma.StreamResponse, error) {
-	if err := h.checkWorkspaceConnectAccess(ctx, workspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelConnect); err != nil {
 		return h.redirectWithOAuthFailure(platformName, "workspace_access_denied", err, workspaceID)
 	}
 	if err := h.requireProviderConnectionCompletion(
@@ -416,7 +417,7 @@ func (h *OAuthHandler) loadPendingAccountSelection(ctx context.Context, connecti
 		}
 		return nil, huma.Error500InternalServerError("failed to fetch account selection")
 	}
-	if err := h.checkWorkspaceConnectAccess(ctx, pending.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, pending.WorkspaceID, userID, workspaceaccess.LevelConnect); err != nil {
 		return nil, err
 	}
 	return &pending, nil

@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -285,15 +286,5 @@ func notificationMuteActor(ctx context.Context) notifications.MuteActor {
 }
 
 func (h *NotificationHandler) requireWorkspaceAccess(ctx context.Context, workspaceID string) error {
-	if strings.TrimSpace(workspaceID) == "" {
-		return huma.Error400BadRequest("workspace_id is required")
-	}
-	ok, err := workspaceReadAllowed(ctx, h.db, workspaceID, middleware.GetUserID(ctx))
-	if err != nil {
-		return huma.Error500InternalServerError("failed to verify workspace access")
-	}
-	if !ok {
-		return huma.Error403Forbidden("workspace access denied")
-	}
-	return nil
+	return requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead)
 }

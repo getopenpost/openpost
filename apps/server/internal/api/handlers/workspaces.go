@@ -616,7 +616,7 @@ func (h *WorkspaceHandler) ListWorkspaceTeam(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{403, 404},
 	}, func(ctx context.Context, input *WorkspaceTeamInput) (*WorkspaceTeamOutput, error) {
-		if err := h.requireWorkspaceAccess(ctx, input.PathID, middleware.GetUserID(ctx)); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 			return nil, err
 		}
 		team, err := h.team.List(ctx, input.PathID, middleware.GetUserID(ctx), workspaceteam.Filters{
@@ -730,7 +730,7 @@ func (h *WorkspaceHandler) CreateWorkspaceInvitation(api huma.API) {
 		Errors:        []int{400, 402, 403, 404, 409, 429},
 	}, func(ctx context.Context, input *CreateWorkspaceInvitationInput) (*CreateWorkspaceInvitationOutput, error) {
 		actorUserID := middleware.GetUserID(ctx)
-		if err := h.requireWorkspaceAdmin(ctx, input.PathID, actorUserID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, actorUserID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 		if h.inviteLimiter != nil && !h.inviteLimiter.Allow(
@@ -764,7 +764,7 @@ func (h *WorkspaceHandler) RevokeWorkspaceInvitation(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{403, 404, 409},
 	}, func(ctx context.Context, input *RevokeWorkspaceInvitationInput) (*RevokeWorkspaceInvitationOutput, error) {
-		if err := h.requireWorkspaceAdmin(ctx, input.PathID, middleware.GetUserID(ctx)); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, middleware.GetUserID(ctx), workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 		if err := h.team.RevokeInvitation(ctx, input.PathID, input.InvitationID, middleware.GetUserID(ctx)); err != nil {
@@ -789,7 +789,7 @@ func (h *WorkspaceHandler) ResendWorkspaceInvitation(api huma.API) {
 		Errors:      []int{403, 404, 409, 429},
 	}, func(ctx context.Context, input *ResendWorkspaceInvitationInput) (*ResendWorkspaceInvitationOutput, error) {
 		actorUserID := middleware.GetUserID(ctx)
-		if err := h.requireWorkspaceAdmin(ctx, input.PathID, actorUserID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, actorUserID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 		invitation, token, err := h.team.ResendInvitation(ctx, input.PathID, input.InvitationID, actorUserID)
@@ -813,7 +813,7 @@ func (h *WorkspaceHandler) UpdateWorkspaceMember(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 402, 403, 404, 409},
 	}, func(ctx context.Context, input *UpdateWorkspaceMemberInput) (*UpdateWorkspaceMemberOutput, error) {
-		if err := h.requireWorkspaceAdmin(ctx, input.PathID, middleware.GetUserID(ctx)); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, middleware.GetUserID(ctx), workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 		member, err := h.team.UpdateMember(ctx, workspaceteam.UpdateMemberInput{
@@ -838,7 +838,7 @@ func (h *WorkspaceHandler) RemoveWorkspaceMember(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{403, 404, 409},
 	}, func(ctx context.Context, input *RemoveWorkspaceMemberInput) (*RemoveWorkspaceMemberOutput, error) {
-		if err := h.requireWorkspaceAdmin(ctx, input.PathID, middleware.GetUserID(ctx)); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, middleware.GetUserID(ctx), workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 		if err := h.team.RemoveMember(ctx, input.PathID, input.UserID, middleware.GetUserID(ctx)); err != nil {
@@ -861,7 +861,7 @@ func (h *WorkspaceHandler) ListWorkspaceAccessAudit(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{403, 404},
 	}, func(ctx context.Context, input *WorkspaceAccessAuditInput) (*WorkspaceAccessAuditOutput, error) {
-		if err := h.requireWorkspaceAdmin(ctx, input.PathID, middleware.GetUserID(ctx)); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, middleware.GetUserID(ctx), workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 		events, err := h.team.ListAudit(ctx, input.PathID, middleware.GetUserID(ctx), input.Limit)
@@ -1051,28 +1051,6 @@ func (h *WorkspaceHandler) checkCreateWorkspaceEntitlementWithDB(ctx context.Con
 	return nil
 }
 
-func (h *WorkspaceHandler) requireWorkspaceAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
-	}
-	return nil
-}
-
-func (h *WorkspaceHandler) requireWorkspaceAdmin(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceAdminAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden("workspace admin role required")
-	}
-	return nil
-}
-
 func requireUnscopedOrganizationCredential(ctx context.Context) error {
 	if strings.TrimSpace(middleware.GetWorkspaceID(ctx)) != "" {
 		return huma.Error403Forbidden("workspace-bound tokens cannot access organization-level resources")
@@ -1193,7 +1171,7 @@ func (h *WorkspaceHandler) GetWorkspaceSetup(api huma.API) {
 		Errors:      []int{403, 404},
 	}, func(ctx context.Context, input *GetWorkspaceSetupInput) (*GetWorkspaceSetupOutput, error) {
 		userID := middleware.GetUserID(ctx)
-		if err := h.requireWorkspaceAccess(ctx, input.PathID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, userID, workspaceaccess.LevelRead); err != nil {
 			return nil, err
 		}
 		canEdit, err := workspaceEditAllowed(ctx, h.db, input.PathID, userID)
@@ -1239,12 +1217,8 @@ func (h *WorkspaceHandler) StartWorkspaceComposition(api huma.API) {
 		Errors:        []int{403, 404},
 	}, func(ctx context.Context, input *StartWorkspaceCompositionInput) (*StartWorkspaceCompositionOutput, error) {
 		userID := middleware.GetUserID(ctx)
-		canEdit, err := workspaceEditAllowed(ctx, h.db, input.PathID, userID)
-		if err != nil {
-			return nil, huma.Error500InternalServerError(errValidateWorkspaceAccess)
-		}
-		if !canEdit {
-			return nil, huma.Error403Forbidden(errWorkspaceAccessDenied)
+		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, userID, workspaceaccess.LevelEdit); err != nil {
+			return nil, err
 		}
 		claim := &models.WorkspaceFirstComposition{
 			WorkspaceID: input.PathID,
@@ -1692,7 +1666,7 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 		Errors:      []int{400, 403, 404, 409},
 	}, func(ctx context.Context, input *UpdateWorkspaceSettingsInput) (*UpdateWorkspaceSettingsOutput, error) {
 		userID := middleware.GetUserID(ctx)
-		if err := h.requireWorkspaceAdmin(ctx, input.PathID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, userID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 

@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -188,7 +189,7 @@ func (h *CommentHandler) replyToComment(api huma.API) {
 				return nil, huma.Error403Forbidden("engagement is disabled for this account")
 			}
 		}
-		if err := h.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, middleware.GetUserID(ctx)); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
 			return nil, err
 		}
 		if _, err := h.commentProvider(account); err != nil {
@@ -232,7 +233,7 @@ func (h *CommentHandler) hideComment(api huma.API) {
 				return nil, huma.Error403Forbidden("engagement is disabled for this account")
 			}
 		}
-		if err := h.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, middleware.GetUserID(ctx)); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
 			return nil, err
 		}
 		if _, err := h.commentProvider(account); err != nil {
@@ -275,7 +276,7 @@ func (h *CommentHandler) deleteComment(api huma.API) {
 				return nil, huma.Error403Forbidden("engagement is disabled for this account")
 			}
 		}
-		if err := h.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, middleware.GetUserID(ctx)); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
 			return nil, err
 		}
 		if _, err := h.commentProvider(account); err != nil {
@@ -294,17 +295,6 @@ func (h *CommentHandler) deleteComment(api huma.API) {
 	})
 }
 
-func (h *CommentHandler) checkWorkspaceEditAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceEditAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden("workspace editor role required")
-	}
-	return nil
-}
-
 func (h *CommentHandler) loadCommentContext(ctx context.Context, renditionID, userID string) (*models.Rendition, *models.Publication, *models.SocialAccount, error) {
 	var rendition models.Rendition
 	if err := h.db.NewSelect().Model(&rendition).Where("id = ?", renditionID).Scan(ctx); err != nil {
@@ -314,7 +304,7 @@ func (h *CommentHandler) loadCommentContext(ctx context.Context, renditionID, us
 	if err := h.db.NewSelect().Model(&publication).Where("id = ?", rendition.PublicationID).Scan(ctx); err != nil {
 		return nil, nil, nil, huma.Error404NotFound("publication not found")
 	}
-	if err := (&PublicationHandler{db: h.db}).checkWorkspaceAccess(ctx, publication.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return nil, nil, nil, err
 	}
 	var account models.SocialAccount

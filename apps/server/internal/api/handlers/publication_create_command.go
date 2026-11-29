@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textcards"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect"
@@ -38,7 +39,7 @@ func (command publicationApplication) prepareCreate(
 	if err := validatePublicationCreateTiming(input, now); err != nil {
 		return preparedPublicationCreate{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, err)
 	}
-	if err := command.handler.checkWorkspaceEditAccess(ctx, input.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, command.handler.db, input.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return preparedPublicationCreate{}, err
 	}
 

@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -84,7 +85,7 @@ func (h *ProviderReadinessHandler) RegisterRoutes(api huma.API) {
 		if input.WorkspaceID == "" {
 			return nil, huma.Error400BadRequest(errWorkspaceIDRequired)
 		}
-		if err := providerReadinessWorkspaceAccess(ctx, h.db, input.WorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 			return nil, err
 		}
 
@@ -213,17 +214,6 @@ func activeAccountCount(accounts []models.SocialAccount) int {
 		}
 	}
 	return count
-}
-
-func providerReadinessWorkspaceAccess(ctx context.Context, db *bun.DB, workspaceID, userID string) error {
-	allowed, err := workspaceReadAllowed(ctx, db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
-	}
-	return nil
 }
 
 func readinessProviders() []string {

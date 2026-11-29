@@ -304,6 +304,7 @@ func main() {
 		AllowHeaders:     []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAuthorization, "MCP-Protocol-Version", "Mcp-Session-Id", "Last-Event-ID", "X-PostHog-Distinct-ID", "X-PostHog-Session-ID", "X-OpenPost-Client"},
 		AllowCredentials: true,
 	}))
+	e.HTTPErrorHandler = handlers.ProblemHTTPErrorHandler(e.DefaultHTTPErrorHandler)
 	installTelemetryErrorHandler(e, telemetryRecorder, diagnosticsReporter)
 
 	authService := auth.NewService(cfg.JWTSecret)
@@ -1432,7 +1433,7 @@ func capturePanics(recorder telemetry.Recorder, diagnosticsReporter *diagnostics
 }
 
 func installTelemetryErrorHandler(e *echo.Echo, recorder telemetry.Recorder, diagnosticsReporter *diagnostics.Reporter) {
-	defaultHandler := e.DefaultHTTPErrorHandler
+	defaultHandler := e.HTTPErrorHandler
 	e.HTTPErrorHandler = func(err error, c echo.Context) {
 		defer defaultHandler(err, c)
 		// The request logger and Echo can both route the same failure here.

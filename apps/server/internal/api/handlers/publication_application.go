@@ -22,6 +22,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -139,7 +140,7 @@ func (commands publicationApplication) List(
 	input ListPublicationsInput,
 ) (result publicationservice.ListPage, err error) {
 	defer categorizePublicationError(&err)
-	if err := commands.handler.checkWorkspaceAccess(ctx, input.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, commands.handler.db, input.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return publicationservice.ListPage{}, err
 	}
 	page, err := commands.handler.listPublicationsPage(ctx, &input)
@@ -225,7 +226,7 @@ func (commands publicationApplication) CreateFromWorkflow(ctx context.Context, u
 	ctx, cleanupTextCards := commands.handler.textCards.Mutation(ctx)
 	defer cleanupTextCards()
 
-	if err := commands.handler.checkWorkspaceEditAccess(ctx, input.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, commands.handler.db, input.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return PublicationResponse{}, err
 	}
 	hash, err := idempotency.Hash(input)
@@ -598,7 +599,7 @@ func (commands publicationApplication) Delete(
 	if err != nil {
 		return err
 	}
-	if err := commands.handler.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return err
 	}
 	return commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
@@ -665,7 +666,7 @@ func (commands publicationApplication) CancelIdempotent(
 	if err != nil {
 		return PublicationResponse{}, false, err
 	}
-	if err := commands.handler.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return PublicationResponse{}, false, err
 	}
 	input := PublicationUpdateBody{ExpectedRevision: expectedRevision, ClearSchedule: true}
@@ -870,7 +871,7 @@ func (commands publicationApplication) prepareEnqueueIdempotency(
 	if err != nil {
 		return nil, request, err
 	}
-	if err := commands.handler.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, request, err
 	}
 	request.WorkspaceID = publication.WorkspaceID
@@ -903,7 +904,7 @@ func (commands publicationApplication) RetryRendition(
 	if err != nil {
 		return "", err
 	}
-	if err := commands.handler.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return "", err
 	}
 	var renditions []models.Rendition
@@ -1054,7 +1055,7 @@ func (commands publicationApplication) RetryFailedRenditions(
 	if err != nil {
 		return "", err
 	}
-	if err := commands.handler.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return "", err
 	}
 	jobID := commands.newID()
@@ -1077,7 +1078,7 @@ func (commands publicationApplication) RetryFailedRenditionsIdempotent(
 	if err != nil {
 		return "", false, err
 	}
-	if err := commands.handler.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return "", false, err
 	}
 	request.WorkspaceID = publication.WorkspaceID

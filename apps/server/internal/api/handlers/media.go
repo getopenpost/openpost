@@ -574,28 +574,6 @@ func (h *MediaHandler) registerMediaUploadSessionRoutes(api huma.API) {
 	}, h.completeMediaUploadSession)
 }
 
-func (h *MediaHandler) ensureMediaWorkspaceAccess(ctx context.Context, userID, workspaceID string) error {
-	allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
-	}
-	return nil
-}
-
-func (h *MediaHandler) ensureMediaWorkspaceEditAccess(ctx context.Context, userID, workspaceID string) error {
-	allowed, err := workspaceEditAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden("workspace editor role required")
-	}
-	return nil
-}
-
 func (h *MediaHandler) userCanAccessWorkspace(ctx context.Context, workspaceID, userID string) (bool, error) {
 	return workspaceReadAllowed(ctx, h.db, workspaceID, userID)
 }

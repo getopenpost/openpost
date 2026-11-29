@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/identity"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -169,12 +170,8 @@ func (h *APITokenHandler) resolveTokenWorkspace(ctx context.Context, userID, req
 	if h.db == nil {
 		return "", huma.Error500InternalServerError("failed to check workspace access")
 	}
-	ok, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return "", huma.Error500InternalServerError("failed to check workspace access")
-	}
-	if !ok {
-		return "", huma.Error403Forbidden("workspace not accessible")
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelRead); err != nil {
+		return "", err
 	}
 	return workspaceID, nil
 }

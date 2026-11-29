@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -100,12 +101,8 @@ func (h *JobHandler) getJob(ctx context.Context, input *GetJobInput) (*GetJobOut
 		return nil, huma.Error404NotFound("job not found")
 	}
 	userID := middleware.GetUserID(ctx)
-	allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to check workspace access")
-	}
-	if !allowed {
-		return nil, huma.Error403Forbidden("workspace not accessible")
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelRead); err != nil {
+		return nil, err
 	}
 	isAdmin, err := h.isInstanceAdmin(ctx, userID)
 	if err != nil {
@@ -378,12 +375,8 @@ func (h *JobHandler) allowedWorkspaces(ctx context.Context, userID string, isAdm
 			return map[string]bool{requestedWorkspaceID: true}, nil
 		}
 
-		allowed, err := workspaceReadAllowed(ctx, h.db, requestedWorkspaceID, userID)
-		if err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, requestedWorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 			return nil, err
-		}
-		if !allowed {
-			return nil, huma.Error403Forbidden("workspace not accessible")
 		}
 		return map[string]bool{requestedWorkspaceID: true}, nil
 	}

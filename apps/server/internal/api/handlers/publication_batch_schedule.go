@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -65,12 +66,8 @@ func (h *PublicationHandler) registerBatchScheduling(api huma.API) {
 
 func (h *PublicationHandler) previewBatchSchedule(ctx context.Context, input *BatchSchedulePreviewInput) (*BatchSchedulePreviewOutput, error) {
 	userID := middleware.GetUserID(ctx)
-	allowed, err := workspaceEditAllowed(ctx, h.db, input.Body.WorkspaceID, userID)
-	if err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, input.Body.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
-	}
-	if !allowed {
-		return nil, huma.Error403Forbidden("workspace edit access required")
 	}
 	var workspace models.Workspace
 	if err := h.db.NewSelect().Model(&workspace).Where("id = ?", input.Body.WorkspaceID).Scan(ctx); err != nil {
@@ -340,7 +337,7 @@ func (h *PublicationHandler) confirmBatchScheduleItem(ctx context.Context, works
 	if post.WorkspaceID != workspaceID {
 		return huma.Error403Forbidden("workspace mismatch")
 	}
-	if err := h.checkWorkspaceEditAccess(ctx, workspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return err
 	}
 	request, err := mutationIdempotencyRequest(ctx, workspaceID, "batch-schedule-post", batchID+":"+post.ID)

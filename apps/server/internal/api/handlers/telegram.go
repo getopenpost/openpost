@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	telegramservice "github.com/openpost/backend/internal/services/telegram"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -65,12 +66,8 @@ func (handler *TelegramConnectionHandler) issueCode(ctx context.Context, input *
 		return nil, huma.Error503ServiceUnavailable("telegram connections are unavailable")
 	}
 	workspaceID := strings.TrimSpace(input.Body.WorkspaceID)
-	allowed, err := workspaceConnectAllowed(ctx, handler.db, workspaceID, middleware.GetUserID(ctx))
-	if err != nil {
-		return nil, huma.Error503ServiceUnavailable("failed to verify workspace access")
-	}
-	if !allowed {
-		return nil, huma.Error403Forbidden("workspace account connection access is required")
+	if err := requireWorkspaceLevel(ctx, handler.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelConnect); err != nil {
+		return nil, err
 	}
 	if err := account_saver.NewAccountSaver(handler.db, nil, handler.entitlement).
 		CheckSocialAccountQuota(ctx, middleware.GetUserID(ctx), workspaceID); err != nil {

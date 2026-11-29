@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/imagecaption"
 	"github.com/openpost/backend/internal/services/ratelimit"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 const (
@@ -120,7 +121,7 @@ func (h *MediaHandler) loadCaptionMedia(ctx context.Context, mediaID string) (mo
 }
 
 func (h *MediaHandler) validateCaptionMedia(ctx context.Context, userID string, media models.MediaAttachment) error {
-	if err := h.ensureMediaWorkspaceEditAccess(ctx, userID, media.WorkspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, media.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return err
 	}
 	if !media.TrashedAt.IsZero() {

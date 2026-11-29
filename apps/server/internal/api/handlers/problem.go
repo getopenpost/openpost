@@ -1,0 +1,168 @@
+package handlers
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/labstack/echo/v4"
+)
+
+// ErrorModel is the RFC 9457 problem details body for every product API
+// error. Code is stable across releases so clients can branch on it; Detail
+// is the human explanation and may change wording.
+type ErrorModel struct {
+	huma.ErrorModel
+	Code string `json:"code" example:"not_found" doc:"A stable, machine-readable error code. Clients branch on this value rather than on detail text."`
+}
+
+// Stable problem codes. Status-derived codes cover errors without a more
+// specific meaning; domain codes name a condition clients can act on.
+const (
+	problemBadRequest           = "bad_request"
+	problemUnauthorized         = "unauthorized"
+	problemPaymentRequired      = "payment_required"
+	problemForbidden            = "forbidden"
+	problemNotFound             = "not_found"
+	problemMethodNotAllowed     = "method_not_allowed"
+	problemConflict             = "conflict"
+	problemGone                 = "gone"
+	problemPreconditionFailed   = "precondition_failed"
+	problemPayloadTooLarge      = "payload_too_large"
+	problemUnsupportedMediaType = "unsupported_media_type"
+	problemValidationFailed     = "validation_failed"
+	problemPreconditionRequired = "precondition_required"
+	problemRateLimited          = "rate_limited"
+	problemInternal             = "internal_error"
+	problemNotImplemented       = "not_implemented"
+	problemBadGateway           = "bad_gateway"
+	problemServiceUnavailable   = "service_unavailable"
+	problemGatewayTimeout       = "gateway_timeout"
+
+	problemWorkspaceIDRequired       = "workspace_id_required"
+	problemWorkspaceAccessDenied     = "workspace_access_denied"
+	problemWorkspaceRoleRequired     = "workspace_role_required"
+	problemWorkspaceAccessUnverified = "workspace_access_unverified"
+	problemWorkspaceOutsideScope     = "workspace_outside_token_scope"
+	problemAccountNotGranted         = "account_not_granted"
+	problemAccountGrantsUnverified   = "account_grants_unverified"
+)
+
+var statusProblemCodes = map[int]string{
+	http.StatusBadRequest:            problemBadRequest,
+	http.StatusUnauthorized:          problemUnauthorized,
+	http.StatusPaymentRequired:       problemPaymentRequired,
+	http.StatusForbidden:             problemForbidden,
+	http.StatusNotFound:              problemNotFound,
+	http.StatusMethodNotAllowed:      problemMethodNotAllowed,
+	http.StatusConflict:              problemConflict,
+	http.StatusGone:                  problemGone,
+	http.StatusPreconditionFailed:    problemPreconditionFailed,
+	http.StatusRequestEntityTooLarge: problemPayloadTooLarge,
+	http.StatusUnsupportedMediaType:  problemUnsupportedMediaType,
+	http.StatusUnprocessableEntity:   problemValidationFailed,
+	http.StatusPreconditionRequired:  problemPreconditionRequired,
+	http.StatusTooManyRequests:       problemRateLimited,
+	http.StatusInternalServerError:   problemInternal,
+	http.StatusNotImplemented:        problemNotImplemented,
+	http.StatusBadGateway:            problemBadGateway,
+	http.StatusServiceUnavailable:    problemServiceUnavailable,
+	http.StatusGatewayTimeout:        problemGatewayTimeout,
+}
+
+// statusProblemCode returns the stable code for a status without a more
+// specific domain code.
+func statusProblemCode(status int) string {
+	if code, ok := statusProblemCodes[status]; ok {
+		return code
+	}
+	if status >= http.StatusInternalServerError {
+		return problemInternal
+	}
+	return problemBadRequest
+}
+
+// newProblem builds a problem with an explicit stable code.
+func newProblem(status int, code, detail string) *ErrorModel {
+	return &ErrorModel{
+		ErrorModel: huma.ErrorModel{Status: status, Title: http.StatusText(status), Detail: detail},
+		Code:       code,
+	}
+}
+
+func newStatusProblem(status int, msg string, errs ...error) huma.StatusError {
+	problem := newProblem(status, statusProblemCode(status), msg)
+	for _, err := range errs {
+		if err != nil {
+			problem.Add(err)
+		}
+	}
+	return problem
+}
+
+// InstallProblemDetails makes every Huma error, including request validation
+// and the huma.ErrorNNN helpers, a problem with a stable code. The server and
+// the OpenAPI generator call it before registering operations so the
+// published ErrorModel schema matches the responses.
+func InstallProblemDetails() {
+	huma.NewError = newStatusProblem
+	huma.NewErrorWithContext = func(_ huma.Context, status int, msg string, errs ...error) huma.StatusError {
+		return newStatusProblem(status, msg, errs...)
+	}
+}
+
+// writeProblem renders a problem for Echo routes outside Huma. The legacy
+// error member repeats detail for clients written before problem details.
+func writeProblem(c echo.Context, status int, code, detail string) error {
+	if code == "" {
+		code = statusProblemCode(status)
+	}
+	c.Response().Header().Set(echo.HeaderContentType, "application/problem+json")
+	return c.JSON(status, map[string]any{
+		"title":    http.StatusText(status),
+		"status":   status,
+		"detail":   detail,
+		"code":     code,
+		fieldError: detail,
+	})
+}
+
+// writeProblemError renders a problem returned by a shared check, such as
+// requireWorkspaceLevel, on an Echo route.
+func writeProblemError(c echo.Context, err error) error {
+	var problem *ErrorModel
+	if errors.As(err, &problem) {
+		return writeProblem(c, problem.Status, problem.Code, problem.Detail)
+	}
+	return writeProblem(c, http.StatusInternalServerError, problemInternal, http.StatusText(http.StatusInternalServerError))
+}
+
+// ProblemHTTPErrorHandler renders Echo errors on API paths as problems and
+// leaves protocol, media and page routes with the fallback handler.
+func ProblemHTTPErrorHandler(fallback echo.HTTPErrorHandler) echo.HTTPErrorHandler {
+	return func(err error, c echo.Context) {
+		if c.Response().Committed || !strings.HasPrefix(c.Request().URL.Path, "/api/") {
+			fallback(err, c)
+			return
+		}
+		status := http.StatusInternalServerError
+		detail := http.StatusText(status)
+		if httpErr, ok := err.(*echo.HTTPError); ok {
+			status = httpErr.Code
+			switch message := httpErr.Message.(type) {
+			case string:
+				detail = message
+			case map[string]string:
+				detail = message[fieldError]
+			default:
+				detail = http.StatusText(status)
+			}
+		}
+		if c.Request().Method == http.MethodHead {
+			_ = c.NoContent(status)
+			return
+		}
+		_ = writeProblem(c, status, "", detail)
+	}
+}

@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/usage"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
 )
@@ -332,12 +333,10 @@ func purchaseChoiceAPIError(err error) error {
 	case errors.Is(err, billing.ErrPurchaseChoiceMismatch):
 		problemType = purchaseChoiceMismatchProblem
 	}
-	return &huma.ErrorModel{
-		Type:   problemType,
-		Title:  "Invalid purchase choice",
-		Status: http.StatusBadRequest,
-		Detail: err.Error(),
-	}
+	problem := newProblem(http.StatusBadRequest, "purchase_choice_"+problemType[strings.LastIndex(problemType, ":")+1:], err.Error())
+	problem.Type = problemType
+	problem.Title = "Invalid purchase choice"
+	return problem
 }
 
 func purchaseChoiceResponse(choice billing.PurchaseChoice) PurchaseChoiceResponse {
@@ -916,17 +915,6 @@ func (h *BillingHandler) ensureReady() error {
 	return nil
 }
 
-func (h *BillingHandler) checkWorkspaceAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError("failed to check workspace access")
-	}
-	if !allowed {
-		return huma.Error403Forbidden("workspace not accessible")
-	}
-	return nil
-}
-
 func (h *BillingHandler) resolveBillingScope(ctx context.Context, organizationID, workspaceID, userID string) (string, string, error) {
 	organizationID = strings.TrimSpace(organizationID)
 	workspaceID = strings.TrimSpace(workspaceID)
@@ -944,7 +932,7 @@ func (h *BillingHandler) resolveBillingScope(ctx context.Context, organizationID
 	if workspaceID == "" {
 		return "", "", huma.Error400BadRequest("organization_id or workspace_id is required")
 	}
-	if err := h.checkWorkspaceAccess(ctx, workspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return "", "", err
 	}
 	return h.resolveWorkspaceBillingScope(ctx, workspaceID, userID)

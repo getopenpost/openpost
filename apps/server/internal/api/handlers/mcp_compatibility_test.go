@@ -23,7 +23,7 @@ func TestMCPBase64UploadRejectsInvalidOrUnauthorizedFiles(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, token, workspace, filename, content, mime, errorText string }{
 		{"read scope", "read-token", "ws-1", "launch.png", compatibilityPNG, "", "mcp:read"},
-		{"viewer", "web-token", "ws-1", "launch.png", compatibilityPNG, "", "editor"},
+		{"viewer", "web-token", "ws-1", "launch.png", compatibilityPNG, "", "edit access"},
 		{"outside workspace", "web-token", "ws-other", "launch.png", compatibilityPNG, "", "workspace"},
 		{"bad base64", "web-token", "ws-1", "launch.png", "!!invalid!!", "", "base64"},
 		{"empty", "web-token", "ws-1", "launch.png", "", "", "content_base64"},
@@ -47,13 +47,10 @@ func TestMCPBase64UploadRejectsInvalidOrUnauthorizedFiles(t *testing.T) {
 			}
 			resp := srv.request(t, tc.token, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "upload_media_base64", "arguments": args}})
 			require.Equal(t, http.StatusOK, resp.Code)
-			var out struct {
-				Error struct {
-					Message string `json:"message"`
-				} `json:"error"`
-			}
+			var out map[string]any
 			require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &out))
-			require.Contains(t, strings.ToLower(out.Error.Message), strings.ToLower(tc.errorText))
+			_, message := mcpToolFailure(t, out)
+			require.Contains(t, strings.ToLower(message), strings.ToLower(tc.errorText))
 			count, err := srv.db.NewSelect().Model((*models.MediaAttachment)(nil)).Count(t.Context())
 			require.NoError(t, err)
 			require.Zero(t, count)
@@ -95,18 +92,18 @@ func TestMCPInboxReadsOrphansAndEnforcesScopeBeforeMutations(t *testing.T) {
 		return output
 	}
 	listed := call("read", mcpToolInboxList, map[string]any{"workspace_id": "ws-1", "kind": "mention"})
-	require.NotContains(t, listed, "error")
-	data := listed["result"].(map[string]any)["structuredContent"].(map[string]any)
+	data := mcpStructuredContent(t, listed)
 	require.Len(t, data["items"], 1)
 	mention := data["items"].([]any)[0].(map[string]any)
 	require.Equal(t, "mention", mention["id"])
 	require.NotContains(t, mention, "rendition_id")
 	denied := call("read", mcpToolInboxRead, map[string]any{"workspace_id": "ws-1", "kind": "mention"})
-	require.Contains(t, denied, "error")
+	code, _ := mcpToolFailure(t, denied)
+	require.Equal(t, mcpToolErrorInsufficientScope, code)
 	denied = call("write", mcpToolInboxGet, map[string]any{"workspace_id": "ws-2", "item_id": "review"})
-	require.Contains(t, denied, "error")
+	mcpToolFailure(t, denied)
 	updated := call("write", mcpToolInboxRead, map[string]any{"workspace_id": "ws-1", "kind": "mention"})
-	require.NotContains(t, updated, "error")
+	mcpStructuredContent(t, updated)
 	var review models.EngagementItem
 	require.NoError(t, srv.db.NewSelect().Model(&review).Where("id='review'").Scan(t.Context()))
 	require.True(t, review.ReadAt.IsZero(), "MCP bulk read uses the requested activity filter")

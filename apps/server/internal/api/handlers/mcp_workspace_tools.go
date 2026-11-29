@@ -188,7 +188,7 @@ func (h *MCPHandler) loadMCPWorkspace(ctx context.Context, workspaceID string) (
 		Scan(ctx)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return workspace, &mcpError{Code: -32602, Message: "workspace not found"}
+			return workspace, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "workspace not found"}
 		}
 		return workspace, &mcpError{Code: -32603, Message: "failed to load workspace"}
 	}

@@ -375,16 +375,6 @@ type PublicationAuthorization struct {
 // provider mutation. It stores only normalized state, provider-issued IDs, and
 // a one-way payload fingerprint. Content, raw provider responses, bearer
 // values, and credential-bearing URLs must never be persisted here.
-type PublicationAlias struct {
-	bun.BaseModel `bun:"table:publication_aliases"`
-
-	AliasType     string    `bun:"alias_type,pk" json:"alias_type"`
-	AliasID       string    `bun:"alias_id,pk" json:"alias_id"`
-	PublicationID string    `bun:"publication_id,notnull" json:"publication_id"`
-	SegmentID     string    `bun:"segment_id,notnull,default:''" json:"segment_id,omitempty"`
-	CreatedAt     time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-}
-
 type ProviderWriteAttempt struct {
 	bun.BaseModel `bun:"table:provider_write_attempts"`
 
@@ -450,28 +440,6 @@ type ProviderDelivery struct {
 	UpdatedAt               time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
-type Post struct {
-	bun.BaseModel `bun:"table:posts"`
-
-	ID            string `bun:",pk" json:"id"`
-	WorkspaceID   string `bun:",notnull" json:"workspace_id"`
-	CreatedByID   string `bun:"created_by,notnull" json:"created_by"`
-	PublicationID string `bun:"publication_id" json:"publication_id"`
-	Content       string `bun:",notnull" json:"content"`
-
-	ParentPostID   string `json:"parent_post_id"`
-	ThreadSequence int    `bun:",default:0" json:"thread_sequence"`
-
-	Status             string    `bun:",notnull" json:"status"` // 'draft', 'scheduled', 'publishing', 'published', 'failed'
-	Revision           int       `bun:",notnull,default:1" json:"revision"`
-	ScheduledAt        time.Time `bun:"scheduled_at,nullzero" json:"scheduled_at"`
-	PublishedAt        time.Time `bun:"published_at,nullzero" json:"published_at"`
-	RandomDelayMinutes int       `bun:",default:0" json:"random_delay_minutes"`
-	ActualRunAt        time.Time `bun:",nullzero" json:"actual_run_at"` // Set by worker, differs from ScheduledAt if randomized
-	CreatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
-}
-
 // DraftRevisionChange records the safe, coarse domains changed by an atomic
 // authoring save. It never stores draft text, media contents, or provider
 // credentials.
@@ -484,49 +452,6 @@ type DraftRevisionChange struct {
 	ChangedDomains string    `bun:"changed_domains,notnull,default:'[]'" json:"changed_domains"`
 	ChangedBy      string    `bun:"changed_by,notnull,default:''" json:"changed_by"`
 	CreatedAt      time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-}
-
-type PostDestination struct {
-	bun.BaseModel `bun:"table:post_destinations"`
-
-	ID              string    `bun:",pk" json:"id"`
-	PostID          string    `bun:",notnull" json:"post_id"`
-	SocialAccountID string    `bun:",notnull" json:"social_account_id"`
-	ExternalID      string    `json:"external_id"`
-	Status          string    `bun:",notnull" json:"status"` // 'pending', 'success', 'failed'
-	ErrorMessage    string    `json:"error_message"`
-	ErrorKind       string    `bun:"error_kind,notnull,default:''" json:"error_kind"`
-	ErrorCode       string    `bun:"error_code,notnull,default:''" json:"error_code"`
-	ErrorHTTPStatus int       `bun:"error_http_status,notnull,default:0" json:"error_http_status"`
-	ErrorRetryable  bool      `bun:"error_retryable,notnull,default:false" json:"error_retryable"`
-	ErrorRetryAt    time.Time `bun:"error_retry_at,nullzero" json:"error_retry_at"`
-	ErrorAction     string    `bun:"error_action,notnull,default:''" json:"error_action"`
-}
-
-type PostMedia struct {
-	bun.BaseModel `bun:"table:post_media"`
-
-	PostID       string `bun:",pk" json:"post_id"`
-	MediaID      string `bun:",pk" json:"media_id"`
-	DisplayOrder int    `json:"display_order"`
-}
-
-// PostMediaDelivery is the legacy text-and-thread publishing cache. It is
-// deliberately separate from rendition delivery state so both owner types can
-// retain real foreign keys instead of sharing a polymorphic identifier.
-type PostMediaDelivery struct {
-	bun.BaseModel `bun:"table:post_media_deliveries"`
-
-	WorkspaceID     string    `bun:"workspace_id,notnull" json:"workspace_id"`
-	PostID          string    `bun:"post_id,pk" json:"post_id"`
-	SocialAccountID string    `bun:"social_account_id,pk" json:"social_account_id"`
-	MediaID         string    `bun:"media_id,pk" json:"media_id"`
-	Platform        string    `bun:",notnull" json:"platform"`
-	ProviderMediaID string    `bun:"provider_media_id,notnull,default:''" json:"provider_media_id"`
-	Status          string    `bun:",notnull,default:'ready'" json:"status"`
-	ErrorMessage    string    `bun:"error_message,notnull,default:''" json:"error_message"`
-	CreatedAt       time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt       time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
 // RenditionMediaDelivery owns one provider-side upload for one exact
@@ -595,19 +520,6 @@ type Job struct {
 	CreatedAt       time.Time `bun:"created_at,nullzero" json:"created_at"`
 }
 
-type PostVariant struct {
-	bun.BaseModel `bun:"table:post_variants"`
-
-	ID              string    `bun:",pk" json:"id"`
-	PostID          string    `bun:",notnull" json:"post_id"`
-	SocialAccountID string    `bun:",notnull" json:"social_account_id"`
-	Content         string    `bun:",notnull" json:"content"`
-	MediaIDs        string    `bun:"media_ids,notnull" json:"media_ids"` // JSON array of media IDs override
-	IsUnsynced      bool      `bun:",default:false" json:"is_unsynced"`
-	CreatedAt       time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt       time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
-}
-
 // PostingSchedule defines preferred time slots for posting per workspace.
 type PostingSchedule struct {
 	bun.BaseModel `bun:"table:posting_schedules"`
@@ -627,31 +539,4 @@ type PostingSchedule struct {
 	IsActive bool   `bun:",default:true" json:"is_active"`
 
 	CreatedAt time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-}
-
-// ThreadDraft is the per-post, not-yet-published thread state.
-//
-// While a user is composing a multi-post thread, the parent Post row holds
-// only the parent post's text in `content`, and the full unsaved thread state
-// (parent + every child post + per-account content variants) is encoded as
-// JSON in this table. The JSON shape is shared with the frontend
-// (`apps/web/src/lib/components/compose/draft-utils.ts`):
-//
-//	{ "p": [ { "k": "key", "c": "content", "m": ["media_id", ...] } ],
-//	  "v": { "<social_account_id>": { "<post_key>": { "content": "...",
-//	                                                 "mediaIds": [...] } } } }
-//
-// On publish, the thread becomes real `posts` rows linked by `ParentPostID`,
-// and this row is no longer authoritative. It is left in place (cheap) and
-// will be re-upserted on the next edit of the parent post.
-//
-// Cascade-delete with the parent post: deleting a draft thread removes this
-// row, and publishing a thread leaves it behind as a benign cached draft.
-type ThreadDraft struct {
-	bun.BaseModel `bun:"table:thread_drafts"`
-
-	PostID    string    `bun:",pk" json:"post_id"`
-	DraftJSON string    `bun:"draft_json,notnull" json:"-"`
-	CreatedAt time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }

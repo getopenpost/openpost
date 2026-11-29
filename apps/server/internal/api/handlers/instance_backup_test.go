@@ -35,10 +35,6 @@ func newInstanceBackupTestServer(t *testing.T, isAdmin bool, authenticator middl
 		ID: "user-1", Email: "user@example.com", PasswordHash: "hash", IsAdmin: isAdmin, CreatedAt: time.Now().UTC(),
 	}).Exec(context.Background())
 	require.NoError(t, err)
-	latest, err := migrations.LatestVersion()
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&migrations.SchemaMigration{Version: latest, AppliedAt: time.Now().Unix()}).Exec(context.Background())
-	require.NoError(t, err)
 
 	root := t.TempDir()
 	paths := instancebackup.Paths{DatabaseFile: filepath.Join(root, "db", "openpost.db"), MediaDir: filepath.Join(root, "media")}

@@ -720,9 +720,6 @@ func (h *MediaHandler) transferMediaTagAssignments(ctx context.Context, sourceMe
 	}
 	var assignments []models.MediaTagAssignment
 	if err := h.db.NewSelect().Model(&assignments).Where("media_id = ?", sourceMediaID).Scan(ctx); err != nil {
-		if isMissingOptionalMediaTable(err) {
-			return nil
-		}
 		return huma.Error500InternalServerError("failed to load media tags")
 	}
 	for _, assignment := range assignments {

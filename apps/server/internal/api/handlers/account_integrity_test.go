@@ -10,9 +10,12 @@ import (
 	"github.com/uptrace/bun"
 )
 
-func createHandlerTestDB(t testing.TB, modelsToCreate ...interface{}) *bun.DB {
+// createHandlerTestDB opens a fully migrated schema. Foreign keys are off so
+// handler fixtures can seed only the rows a behavior needs; the listed models
+// are accepted for readability and already exist in the migrated schema.
+func createHandlerTestDB(t testing.TB, _ ...interface{}) *bun.DB {
 	t.Helper()
-	return testdb.NewSQLiteBase(t, modelsToCreate...)
+	return testdb.NewSQLiteNoFK(t)
 }
 
 func seedHandlerAccount(t *testing.T, db *bun.DB, id, platform string) {

@@ -942,7 +942,10 @@ func (h *MCPHandler) listPublicationEvents(ctx context.Context, userID string, a
 	if out == nil {
 		out = []PublicationLifecycleEventResponse{}
 	}
-	total := h.countPublicationHistoryEvents(ctx, input.PublicationID)
+	total, err := h.countPublicationHistoryEvents(ctx, input.PublicationID)
+	if err != nil {
+		return nil, publicationMutationMCPError(err, "failed to list post events")
+	}
 	text := fmt.Sprintf("Found %d of %d post events.", len(out), total)
 	if page.HasMore {
 		text = fmt.Sprintf("Found %d of %d post events; more are available. Repeat the request with cursor %q while has_more is true.", len(out), total, page.NextCursor)
@@ -960,24 +963,22 @@ func (h *MCPHandler) listPublicationEvents(ctx context.Context, userID string, a
 
 // countPublicationHistoryEvents totals the same merged history that
 // listPublicationHistory serves: lifecycle events, draft revision changes,
-// and the creation item. Missing history tables read as zero so workspaces
-// provisioned before a migration keep working.
-func (h *MCPHandler) countPublicationHistoryEvents(ctx context.Context, publicationID string) int {
-	total := 1
-	if lifecycleCount, err := h.db.NewSelect().Model((*models.PublicationLifecycleEvent)(nil)).
+// and the creation item.
+func (h *MCPHandler) countPublicationHistoryEvents(ctx context.Context, publicationID string) (int, error) {
+	lifecycleCount, err := h.db.NewSelect().Model((*models.PublicationLifecycleEvent)(nil)).
 		Where("publication_id = ?", publicationID).
-		Count(ctx); err == nil {
-		total += int(lifecycleCount)
-	} else if !isMissingPublicationHistoryTable(err) {
-		return total
+		Count(ctx)
+	if err != nil {
+		return 0, err
 	}
-	if editCount, err := h.db.NewSelect().Model((*models.DraftRevisionChange)(nil)).
+	editCount, err := h.db.NewSelect().Model((*models.DraftRevisionChange)(nil)).
 		Where("aggregate_type = ?", drafts.AggregatePublication).
 		Where("aggregate_id = ?", publicationID).
-		Count(ctx); err == nil {
-		total += int(editCount)
+		Count(ctx)
+	if err != nil {
+		return 0, err
 	}
-	return total
+	return 1 + int(lifecycleCount) + int(editCount), nil
 }
 
 func normalizeMCPIDs(ids []string, field string) ([]string, *mcpError) {

@@ -3,7 +3,6 @@ package oauth2messaging
 import (
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -27,8 +26,6 @@ import (
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
 
 func testService(t *testing.T) *Service {
@@ -69,20 +66,7 @@ func messagingTestDB(t *testing.T) *bun.DB {
 		require.NoError(t, err)
 		return db
 	}
-	dbSQL, err := sql.Open(sqliteshim.ShimName, "file:"+url.QueryEscape(t.Name())+"?mode=memory&cache=shared")
-	require.NoError(t, err)
-	dbSQL.SetMaxOpenConns(1)
-	db := bun.NewDB(dbSQL, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	for _, model := range []any{(*models.SocialAccount)(nil), (*models.WorkspaceMember)(nil), (*models.ProviderUsageEvent)(nil), (*models.ProviderUsageReservation)(nil), (*models.ProviderUsagePeriodCounter)(nil)} {
-		_, err = db.NewCreateTable().Model(model).Exec(t.Context())
-		require.NoError(t, err)
-	}
-	migration, err := os.ReadFile("../../database/migrations/167_x_messaging_oauth2.sql")
-	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), string(migration))
-	require.NoError(t, err)
-	return db
+	return testdb.NewSQLiteNoFK(t)
 }
 func seedGrant(t *testing.T, s *Service, expires time.Time) {
 	t.Helper()

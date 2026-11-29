@@ -8,7 +8,12 @@
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import type { InstantPlan } from '../../export/instant-plan';
 	import type { ExportReason } from '../../export/export-fixes';
-	import { formatEstimate, reasonFix, reasonText, type ReasonContext } from './export-reasons';
+	import {
+		formatEstimateRounded,
+		reasonFix,
+		reasonText,
+		type ReasonContext
+	} from './export-reasons';
 
 	let {
 		plan,
@@ -17,6 +22,7 @@
 		reasons,
 		context,
 		busyFix = null,
+		fixesReachInstant = true,
 		onfix
 	}: {
 		plan: InstantPlan | undefined;
@@ -26,11 +32,13 @@
 		reasons: readonly ExportReason[];
 		context: ReasonContext;
 		busyFix?: number | null;
+		/** False when something without a fix renders anyway: only "Show on timeline" stays. */
+		fixesReachInstant?: boolean;
 		onfix: (reason: ExportReason, index: number) => void;
 	} = $props();
 
 	const kind = $derived(pending || !plan ? 'pending' : plan.kind);
-	const estimate = $derived(formatEstimate(seconds));
+	const estimate = $derived(formatEstimateRounded(seconds));
 	const audioReason = $derived(
 		plan?.kind === 'instant-video' && plan.audioPlan.reasons[0]
 			? reasonText({ kind: 'blocker', blocker: plan.audioPlan.reasons[0] }, context, 'audio')
@@ -86,7 +94,9 @@
 	{#if kind === 'render' && reasons.length > 0}
 		<ul class="mt-2 space-y-1.5 border-t border-[var(--video-editor-border)] pt-2">
 			{#each reasons as reason, index (index)}
-				{@const fix = reasonFix(reason, context)}
+				{@const offered = reasonFix(reason, context)}
+				{@const fix =
+					offered && (fixesReachInstant || offered.kind === 'show-on-timeline') ? offered : null}
 				<li class="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
 					<span class="min-w-0 flex-1 text-[var(--video-editor-text)]">
 						{reasonText(reason, context)}

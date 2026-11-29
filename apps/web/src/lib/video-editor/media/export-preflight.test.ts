@@ -90,6 +90,41 @@ describe('assessExportPreflight', () => {
 		]);
 	});
 
+	it('warns when a music bed plays past the last frame of picture', () => {
+		const audioTrack: TimelineTrack = { ...videoTrack, id: 'music-track', kind: 'audio' };
+		const music: TimelineItem = {
+			id: 'music',
+			trackId: audioTrack.id,
+			from: 0,
+			durationInFrames: 1800,
+			label: 'Music',
+			type: 'audio',
+			mediaId: 'media-music'
+		};
+		const input = {
+			...ready,
+			items: [video, music],
+			tracks: [videoTrack, audioTrack],
+			mediaStatuses: { 'media-video': 'ready', 'media-music': 'ready' },
+			settings: baseSettings
+		} satisfies ExportPreflightInput;
+		const tail = assessExportPreflight(input).checks.find(
+			(check) => check.id === 'audio-past-picture'
+		);
+		expect(tail).toMatchObject({ severity: 'warning', pictureEnd: 330, audioEnd: 1800 });
+		// Exporting only the picture, or a music bed that ends with it, needs no warning.
+		const picture = { ...baseSettings, range: { startFrame: 0, endFrame: 330 } };
+		const trimmed = { ...music, durationInFrames: 330 };
+		for (const variant of [
+			{ ...input, settings: picture },
+			{ ...input, items: [video, trimmed] }
+		]) {
+			expect(assessExportPreflight(variant).checks.map((check) => check.id)).not.toContain(
+				'audio-past-picture'
+			);
+		}
+	});
+
 	it('blocks invalid ranges, missing media, and unavailable codecs together', () => {
 		const result = assessExportPreflight({
 			...ready,

@@ -417,7 +417,8 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Content
-		class="flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-0 overflow-clip rounded-none p-0 sm:h-auto sm:max-h-[85vh] sm:max-w-xl sm:rounded-lg"
+		mobileLayout="fullscreen"
+		class="flex flex-col gap-0 overflow-clip p-0 sm:max-h-[85vh] sm:max-w-xl sm:rounded-lg"
 	>
 		<Dialog.Header class="shrink-0 border-b px-5 py-4 text-start">
 			<Dialog.Title>

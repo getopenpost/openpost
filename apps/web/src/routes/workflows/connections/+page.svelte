@@ -144,7 +144,8 @@
 	}}
 >
 	<Dialog.Content
-		class="max-sm:start-0 max-sm:top-auto max-sm:bottom-0 max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none sm:max-w-lg"
+		mobileLayout="sheet"
+		class="sm:max-w-lg"
 		onOpenAutoFocus={() => {
 			dialogOrigin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		}}

@@ -939,8 +939,8 @@
 {:else}
 	<Dialog.Root bind:open={() => open, (value) => void changeOpen(value)}>
 		<Dialog.Content
-			class="start-0 top-0 flex h-dvh max-h-dvh max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl {pickerMode ===
-			'meme'
+			mobileLayout="fullscreen"
+			class="flex flex-col gap-0 p-0 {pickerMode === 'meme'
 				? 'meme-picker-workbench overflow-hidden sm:w-[min(96vw,90rem)] sm:max-w-[90rem]'
 				: desktopSize === 'compact'
 					? 'sm:h-[min(640px,calc(100dvh-2rem))] sm:max-w-3xl'

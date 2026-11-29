@@ -5,13 +5,20 @@ import {
 	guestImageEditorMediaIDs,
 	guestImageEditorMigrationTarget,
 	loadGuestImageEditorDesign,
+	deleteGuestImageEditorDesign,
 	markGuestImageEditorDesignMigrated,
 	replaceGuestImageEditorMediaIDs
 } from './local-persistence';
 
+/**
+ * Copies a local design into the workspace. `discardLocal` is for local designs that only staged
+ * an import (Open an image, a video frame): the cloud design replaces them, so keeping the local
+ * copy would list the same design twice.
+ */
 export async function migrateGuestImageEditorDesign(
 	localDesignID: string,
-	workspaceID: string
+	workspaceID: string,
+	options: { discardLocal?: boolean } = {}
 ): Promise<{ id: string; alreadyMigrated: boolean }> {
 	const existingTarget = await guestImageEditorMigrationTarget(localDesignID);
 	if (existingTarget) {
@@ -47,6 +54,7 @@ export async function migrateGuestImageEditorDesign(
 		created.revision,
 		importedDocument
 	);
-	await markGuestImageEditorDesignMigrated(localDesignID, saved.id);
+	if (options.discardLocal) await deleteGuestImageEditorDesign(localDesignID);
+	else await markGuestImageEditorDesignMigrated(localDesignID, saved.id);
 	return { id: saved.id, alreadyMigrated: false };
 }

@@ -983,17 +983,6 @@ func TikTokDefaultScopeCapabilities() TikTokScopeCapabilities {
 	}
 }
 
-// TikTokMinimalScopeCapabilities enables publishing only: the Login Kit
-// identity scope plus both Content Posting scopes. The posting method is
-// chosen per post at publish time, so the installation must authorize both
-// Direct Post and inbox upload up front.
-func TikTokMinimalScopeCapabilities() TikTokScopeCapabilities {
-	return TikTokScopeCapabilities{
-		DirectPost:  true,
-		InboxUpload: true,
-	}
-}
-
 // WithoutDisplayAPI clears the Display API families while keeping
 // publishing intact, for TikTok apps without Display API approval.
 func (c TikTokScopeCapabilities) WithoutDisplayAPI() TikTokScopeCapabilities {
@@ -1022,23 +1011,6 @@ func (c TikTokScopeCapabilities) Scopes() []string {
 		scopes = append(scopes, tiktokScopeVideoUpload)
 	}
 	return scopes
-}
-
-// TikTokRequiredPublishingScopes is the minimal scope set that keeps TikTok
-// connect and publish working without Display API approval.
-func TikTokRequiredPublishingScopes() []string {
-	return TikTokMinimalScopeCapabilities().Scopes()
-}
-
-// TikTokOptionalDisplayScopes lists the Display API scopes that enrich the
-// profile (username), account analytics, and video discovery/reconciliation.
-// Their absence degrades those features instead of blocking connect.
-func TikTokOptionalDisplayScopes() []string {
-	return []string{
-		tiktokScopeUserInfoProfile,
-		tiktokScopeUserInfoStats,
-		tiktokScopeVideoList,
-	}
 }
 
 type tiktokAPIError struct {

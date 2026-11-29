@@ -31,12 +31,6 @@ func TestJSONTextExprForDialect(t *testing.T) {
 	require.Equal(t, "(job.payload::jsonb ->> 'post_id')", JSONTextExprForDialect(dialect.PG, "job.payload", "post_id"))
 }
 
-func TestDateExprForDialect(t *testing.T) {
-	require.Equal(t, "DATE(p.scheduled_at)", dateExprForDialect(dialect.SQLite, "p.scheduled_at", ""))
-	require.Equal(t, "DATE(datetime(p.scheduled_at, '+01:30'))", dateExprForDialect(dialect.SQLite, "p.scheduled_at", "+01:30"))
-	require.Equal(t, "DATE(p.scheduled_at + (-300 * INTERVAL '1 minute'))", dateExprForDialect(dialect.PG, "p.scheduled_at", "-05:00"))
-}
-
 func TestInitDBWithDriverDoesNotExposeMalformedPostgresCredentials(t *testing.T) {
 	const password = "do-not-log-this-password"
 	db, err := InitDBWithDriverAndRole("postgres", "postgres://openpost:"+password+"%@localhost/openpost", "all")

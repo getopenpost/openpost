@@ -12,7 +12,6 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
-	"github.com/openpost/backend/internal/publicprofiles"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -72,7 +71,7 @@ func TestPublicProfileReturnsOptInPublishingActivity(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &profile.Body))
 	require.Equal(t, "rodrgds", profile.Body.Username)
 	require.Equal(t, "pro", profile.Body.PlanID)
-	require.Equal(t, publicprofiles.SupportedFields(), profile.Body.VisibleFields)
+	require.Equal(t, []string{"display_name", "avatar", "joined_at", "activity", "platforms", "workspaces", "plan"}, profile.Body.VisibleFields)
 	require.Equal(t, 3, *profile.Body.LifetimePosts)
 	require.Equal(t, 2, *profile.Body.CurrentStreak)
 	require.Equal(t, 2, *profile.Body.LongestStreak)

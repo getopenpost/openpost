@@ -45,15 +45,6 @@ func Decode(source map[string]any) (*Draft, error) {
 	return &draft, nil
 }
 
-// Resolve leaves old destination settings alone until an explicit URL choice adopts them.
-func Resolve(source map[string]any, accountID, provider, body string, settings map[string]any, mediaCount int) (map[string]any, error) {
-	draft, err := Decode(source)
-	if err != nil || draft == nil {
-		return settings, err
-	}
-	return resolveDraft(draft, accountID, provider, body, settings, mediaCount)
-}
-
 func resolveDraft(draft *Draft, accountID, provider, body string, settings map[string]any, mediaCount int) (map[string]any, error) {
 	choice, found := draft.Destinations[accountID]
 	if !found {

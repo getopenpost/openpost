@@ -59,7 +59,15 @@
 		onBlocked
 	}: Props = $props();
 	const blockedDescriptionId = $props.id();
-	const blocked = $derived(!canQuickSchedule && !busy && blockedReasons.length > 0);
+	// A disabled primary always explains itself: listed blockers, or the plain reason.
+	const reasons = $derived(
+		blockedReasons.length > 0
+			? blockedReasons
+			: quickScheduleDisabledReason
+				? [quickScheduleDisabledReason]
+				: []
+	);
+	const blocked = $derived(!canQuickSchedule && !busy && reasons.length > 0);
 </script>
 
 <div
@@ -67,6 +75,13 @@
 	data-testid="composer-action-controls"
 >
 	{#if blocked}
+		<p
+			class="hidden min-w-0 flex-1 truncate text-end text-xs text-muted-foreground sm:block"
+			aria-hidden="true"
+			data-testid="composer-primary-blocked-reason"
+		>
+			{reasons[0]}
+		</p>
 		<Tooltip.Root>
 			<Tooltip.Trigger>
 				{#snippet child({ props })}
@@ -87,11 +102,11 @@
 			</Tooltip.Trigger>
 			<Tooltip.Content class="max-w-xs">
 				<ul class="space-y-1 text-sm">
-					{#each blockedReasons as reason (reason)}<li>{reason}</li>{/each}
+					{#each reasons as reason (reason)}<li>{reason}</li>{/each}
 				</ul>
 			</Tooltip.Content>
 		</Tooltip.Root>
-		<span id={blockedDescriptionId} class="sr-only">{blockedReasons.join(' ')}</span>
+		<span id={blockedDescriptionId} class="sr-only">{reasons.join(' ')}</span>
 	{:else}
 		<AsyncActionButton
 			type="button"

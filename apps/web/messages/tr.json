@@ -10105,5 +10105,8 @@
 	"invite_link_invalid": "Bu davet bağlantısı geçerli değil. Bir çalışma alanı yöneticisinden yenisini isteyin.",
 	"invite_already_accepted": "{workspace} için bu davet zaten kabul edildi.",
 	"invite_no_longer_valid": "Bu davetin süresi doldu veya geri çekildi. {inviter} kişisinden yenisini isteyin.",
-	"invite_email_mismatch": "Bu davet {email} için, ancak {current} olarak giriş yaptınız."
+	"invite_email_mismatch": "Bu davet {email} için, ancak {current} olarak giriş yaptınız.",
+	"compose_connect_account": "Hesap bağla",
+	"compose_connect_account_title": "Hesap bağla",
+	"compose_connect_account_description": "Taslağın açık kalır. Hesap bağlandığında bu gönderiye eklenir."
 }

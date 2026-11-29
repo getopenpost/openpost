@@ -10105,5 +10105,8 @@
 	"invite_link_invalid": "Dieser Einladungslink ist ungültig. Bitte einen Workspace-Admin um einen neuen.",
 	"invite_already_accepted": "Diese Einladung zu {workspace} wurde bereits angenommen.",
 	"invite_no_longer_valid": "Diese Einladung ist abgelaufen oder wurde zurückgezogen. Bitte {inviter} um eine neue.",
-	"invite_email_mismatch": "Diese Einladung gilt für {email}, du bist aber als {current} angemeldet."
+	"invite_email_mismatch": "Diese Einladung gilt für {email}, du bist aber als {current} angemeldet.",
+	"compose_connect_account": "Konto verbinden",
+	"compose_connect_account_title": "Konto verbinden",
+	"compose_connect_account_description": "Dein Entwurf bleibt geöffnet. Sobald das Konto verbunden ist, wird es diesem Beitrag hinzugefügt."
 }

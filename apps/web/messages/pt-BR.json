@@ -10105,5 +10105,8 @@
 	"invite_link_invalid": "Este link de convite não é válido. Peça um novo a um administrador do espaço de trabalho.",
 	"invite_already_accepted": "Este convite para {workspace} já foi aceito.",
 	"invite_no_longer_valid": "Este convite expirou ou foi retirado. Peça um novo a {inviter}.",
-	"invite_email_mismatch": "Este convite é para {email}, mas você entrou como {current}."
+	"invite_email_mismatch": "Este convite é para {email}, mas você entrou como {current}.",
+	"compose_connect_account": "Conectar uma conta",
+	"compose_connect_account_title": "Conecte uma conta",
+	"compose_connect_account_description": "Seu rascunho continua aberto. Quando a conta for conectada, ela será adicionada a este post."
 }

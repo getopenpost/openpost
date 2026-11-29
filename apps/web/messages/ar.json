@@ -10105,5 +10105,8 @@
 	"invite_link_invalid": "رابط الدعوة هذا غير صالح. اطلب رابطًا جديدًا من مسؤول مساحة العمل.",
 	"invite_already_accepted": "تم قبول هذه الدعوة إلى {workspace} بالفعل.",
 	"invite_no_longer_valid": "انتهت صلاحية هذه الدعوة أو تم سحبها. اطلب دعوة جديدة من {inviter}.",
-	"invite_email_mismatch": "هذه الدعوة موجهة إلى {email}، لكنك سجلت الدخول باسم {current}."
+	"invite_email_mismatch": "هذه الدعوة موجهة إلى {email}، لكنك سجلت الدخول باسم {current}.",
+	"compose_connect_account": "اربط حسابًا",
+	"compose_connect_account_title": "اربط حسابًا",
+	"compose_connect_account_description": "تبقى مسودتك مفتوحة. بعد ربط الحساب، يُضاف إلى هذا المنشور."
 }

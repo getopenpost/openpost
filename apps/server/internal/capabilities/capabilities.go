@@ -137,10 +137,6 @@ type SettingDefinition struct {
 	Help               string             `json:"help,omitempty"`
 }
 
-// SettingField is retained as a source compatibility alias for integrations
-// compiled against the first capability catalog.
-type SettingField = SettingDefinition
-
 type MediaConstraint struct {
 	MaxPixels              int64    `json:"max_pixels,omitempty" doc:"Maximum total decoded image pixels, width times height"`
 	VideoExclusive         bool     `json:"video_exclusive,omitempty" doc:"A video must be the only attachment in a segment"`
@@ -431,10 +427,10 @@ func buildCatalog() []Capability {
 		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileImagePost, Label: "Bluesky images", TextLimit: 300, Media: MediaConstraint{MinCount: 1, MaxCount: providerlimits.BlueskyImageMaxCount, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp", "image/gif"}, MaxImageSizeBytes: blueskyImageMaxBytes, MaxSizeBytes: providerlimits.BlueskyVideoMaxBytes}, Settings: blueskySettings()}),
 		defaultQueued(Capability{Provider: ProviderBluesky, Profile: models.ContentProfileShortVideo, Label: "Bluesky video", TextLimit: 300, Media: blueskyVideo, Settings: blueskySettings()}),
 
-		defaultQueued(Capability{Provider: ProviderDevNull, Profile: models.ContentProfileShortText, Label: "dev/null commit", TextLimit: providerlimits.DevNullMaxBodyBytes, Media: text, Settings: devnullSettings()}),
-		defaultQueued(Capability{Provider: ProviderDevNull, Profile: models.ContentProfileThread, Label: "dev/null thread", TextLimit: providerlimits.DevNullMaxBodyBytes, Media: text, Settings: devnullSettings()}),
-		defaultQueued(Capability{Provider: ProviderDevNull, Profile: models.ContentProfileLinkShare, Label: "dev/null link", TextLimit: providerlimits.DevNullMaxBodyBytes, Media: text, Settings: devnullSettings()}),
-		defaultQueued(Capability{Provider: ProviderDevNull, Profile: models.ContentProfileImagePost, Label: "dev/null images", TextLimit: providerlimits.DevNullMaxBodyBytes, Media: devnullImages, Settings: devnullSettings()}),
+		defaultQueued(Capability{Provider: ProviderDevNull, Profile: models.ContentProfileShortText, Label: "dev/null commit", TextLimit: providerlimits.DevNullMaxBodyCharacters, Media: text, Settings: devnullSettings()}),
+		defaultQueued(Capability{Provider: ProviderDevNull, Profile: models.ContentProfileThread, Label: "dev/null thread", TextLimit: providerlimits.DevNullMaxBodyCharacters, Media: text, Settings: devnullSettings()}),
+		defaultQueued(Capability{Provider: ProviderDevNull, Profile: models.ContentProfileLinkShare, Label: "dev/null link", TextLimit: providerlimits.DevNullMaxBodyCharacters, Media: text, Settings: devnullSettings()}),
+		defaultQueued(Capability{Provider: ProviderDevNull, Profile: models.ContentProfileImagePost, Label: "dev/null images", TextLimit: providerlimits.DevNullMaxBodyCharacters, Media: devnullImages, Settings: devnullSettings()}),
 
 		defaultQueued(Capability{Provider: ProviderMastodon, Profile: models.ContentProfileShortText, Label: "Mastodon post", TextLimit: 500, Media: text, Settings: mastodonSettings()}),
 		defaultQueued(Capability{Provider: ProviderMastodon, Profile: models.ContentProfileThread, Label: "Mastodon thread", TextLimit: 500, Media: MediaConstraint{MinCount: 0, MaxCount: 4, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/webp", "image/gif", "video/mp4"}}, Settings: optionalLinkSettings(mastodonSettings())}),
@@ -470,7 +466,7 @@ func buildCatalog() []Capability {
 		defaultQueued(Capability{Provider: ProviderLinkedIn, Profile: models.ContentProfileThread, Label: "LinkedIn root plus comments", TextLimit: 1250, Media: text, MediaShapes: []string{MediaShapeText, MediaShapeLink}, Settings: optionalLinkSettings(linkedinSettings())}),
 		defaultQueued(Capability{Provider: ProviderLinkedIn, Profile: models.ContentProfileLinkShare, Label: "LinkedIn article", TextLimit: 3000, Media: text, Settings: append(linkSettings(), linkedinSettings()...)}),
 		defaultQueued(Capability{Provider: ProviderLinkedIn, Profile: models.ContentProfileImagePost, Label: "LinkedIn image", TextLimit: 3000, Media: linkedinImage, Settings: linkedinSettings()}),
-		defaultQueued(Capability{Provider: ProviderLinkedIn, Profile: models.ContentProfileCarousel, Label: "LinkedIn document", TextLimit: 3000, Media: document, Settings: append([]SettingField{{Key: "document_title", Label: "Document title", Type: "text", Required: true}}, linkedinSettings()...)}),
+		defaultQueued(Capability{Provider: ProviderLinkedIn, Profile: models.ContentProfileCarousel, Label: "LinkedIn document", TextLimit: 3000, Media: document, Settings: append([]SettingDefinition{{Key: "document_title", Label: "Document title", Type: "text", Required: true}}, linkedinSettings()...)}),
 		defaultQueued(Capability{Provider: ProviderLinkedIn, Profile: models.ContentProfileCarousel, OutputProfile: "linkedin.multi_image", Label: "LinkedIn multi-image post", TextLimit: 3000, Media: MediaConstraint{MinCount: 2, MaxCount: 20, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/gif"}}, Settings: linkedinSettings()}),
 		defaultQueued(Capability{Provider: ProviderLinkedIn, Profile: models.ContentProfileShortVideo, Label: "LinkedIn video", TextLimit: 3000, Media: linkedinVideo, Settings: linkedinSettings()}),
 		defaultQueued(Capability{Provider: ProviderLinkedIn, Profile: models.ContentProfileLongVideo, Label: "LinkedIn video", TextLimit: 3000, Media: linkedinVideo, Settings: linkedinSettings()}),
@@ -2694,17 +2690,17 @@ func settingsValue(settings map[string]any, key string) string {
 	return ""
 }
 
-func linkSettings() []SettingField {
-	return []SettingField{{Key: "url", Label: "URL", Type: "url", Control: "url", Required: true}}
+func linkSettings() []SettingDefinition {
+	return []SettingDefinition{{Key: "url", Label: "URL", Type: "url", Control: "url", Required: true}}
 }
 
-func optionalLinkSettings(settings []SettingField) []SettingField {
+func optionalLinkSettings(settings []SettingDefinition) []SettingDefinition {
 	// Text posts may carry a link without requiring one or changing their format.
-	return append([]SettingField{{Key: "url", Label: "URL", Type: "url", Control: "url", MediaShapes: []string{MediaShapeText, MediaShapeLink}}}, settings...)
+	return append([]SettingDefinition{{Key: "url", Label: "URL", Type: "url", Control: "url", MediaShapes: []string{MediaShapeText, MediaShapeLink}}}, settings...)
 }
 
-func xSettings() []SettingField {
-	return []SettingField{
+func xSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "quote_url", Label: "Quote post", Type: "url", Control: "quote_url", MediaShapes: []string{MediaShapeText, MediaShapeLink}, Conflicts: []SettingCondition{{Key: "poll_options", Operator: "present"}}, Capability: "enterprise_quote", UnavailableReason: "Quote publishing requires X Enterprise API access."},
 		{Key: "poll_options", Label: "Poll", Type: "textarea", Control: "poll", Scope: SettingScopeSegment, MediaShapes: []string{MediaShapeText}, Constraints: SettingConstraint{MinItems: 2, MaxItems: 4, MinLength: 1, MaxLength: 25}, Conflicts: []SettingCondition{{Key: "media", Operator: "present"}, {Key: "quote_url", Operator: "present"}}, Help: "Add 2–4 options. Polls cannot include media or a quote."},
 		{Key: "poll_duration_minutes", Label: "Poll duration", Type: "number", Scope: SettingScopeSegment, Constraints: SettingConstraint{Minimum: float64Pointer(5), Maximum: float64Pointer(10080)}, Dependencies: []SettingCondition{{Key: "poll_options", Operator: "present"}}},
@@ -2717,8 +2713,8 @@ func xSettings() []SettingField {
 	}
 }
 
-func mastodonSettings() []SettingField {
-	return []SettingField{
+func mastodonSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "visibility", Label: "Visibility", Type: "select", Options: []string{"public", "unlisted", "private", "direct"}},
 		{Key: "spoiler_text", Label: "Content warning", Type: "text"},
 		{Key: "sensitive", Label: "Sensitive media", Type: "boolean"},
@@ -2733,8 +2729,8 @@ func mastodonSettings() []SettingField {
 	}
 }
 
-func pixelfedSettings() []SettingField {
-	return []SettingField{
+func pixelfedSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "visibility", Label: "Visibility", Type: "select", Options: []string{"public", "unlisted", "private", "direct"}},
 		{Key: "spoiler_text", Label: "Content warning", Type: "text"},
 		{Key: "sensitive", Label: "Sensitive media", Type: "boolean"},
@@ -2746,8 +2742,8 @@ func pixelfedSettings() []SettingField {
 	}
 }
 
-func peertubeSettings() []SettingField {
-	return []SettingField{
+func peertubeSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "channel", Label: "Channel", Type: "select", Control: "remote_picker", OptionsSource: "peertube_channels", Required: true, Help: "The PeerTube channel this video is published to."},
 		{Key: "title", Label: "Title", Type: "text", MediaShapes: []string{MediaShapeVideo}, Required: true},
 		{Key: "description", Label: "Description", Type: "textarea", MediaShapes: []string{MediaShapeVideo}},
@@ -2765,8 +2761,8 @@ func peertubeSettings() []SettingField {
 	}
 }
 
-func communitySettings(optionsSource string) []SettingField {
-	return []SettingField{
+func communitySettings(optionsSource string) []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "community", Label: "Community", Type: "select", Control: "remote_picker", OptionsSource: optionsSource, Required: true, Help: "Required. Search, paste a community address (!name@host), or choose a saved destination."},
 		{Key: "title", Label: "Title", Type: "text", Required: true, Help: "Required. Write a title for that community."},
 		{Key: "body", Label: "Body", Type: "textarea", Help: "Markdown-capable discussion text."},
@@ -2776,11 +2772,11 @@ func communitySettings(optionsSource string) []SettingField {
 	}
 }
 
-func lemmySettings() []SettingField {
+func lemmySettings() []SettingDefinition {
 	return communitySettings("lemmy_communities")
 }
 
-func piefedSettings() []SettingField {
+func piefedSettings() []SettingDefinition {
 	return communitySettings("piefed_communities")
 }
 
@@ -2788,14 +2784,14 @@ func piefedSettings() []SettingField {
 // contract takes only body text, an optional reply reference, and images:
 // link cards unfurl server-side from the first URL. A first comment uses the
 // same signed reply contract after the parent commit has been published.
-func devnullSettings() []SettingField {
-	return []SettingField{
+func devnullSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "first_comment", Label: "First comment", Type: "textarea", Control: "follow_up", Scope: SettingScopeSegment},
 	}
 }
 
-func blueskySettings() []SettingField {
-	return []SettingField{
+func blueskySettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "link_url", Label: "Link card URL", Type: "url"},
 		{Key: "link_title", Label: "Link card title", Type: "text"},
 		{Key: "link_description", Label: "Link card description", Type: "textarea"},
@@ -2807,8 +2803,8 @@ func blueskySettings() []SettingField {
 	}
 }
 
-func linkedinSettings() []SettingField {
-	return []SettingField{
+func linkedinSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "visibility", Label: "Visibility", Type: "select", Options: []string{"PUBLIC", "CONNECTIONS"}},
 		{Key: "reshare_disabled", Label: "Disable reshares", Type: "boolean"},
 		{Key: "poll_options", Label: "Poll", Type: "textarea", Control: "poll", Scope: SettingScopeSegment, MediaShapes: []string{MediaShapeText}, Constraints: SettingConstraint{MinItems: 2, MaxItems: 4, MaxLength: 30}, Conflicts: []SettingCondition{{Key: "media", Operator: "present"}}, Capability: "polls"},
@@ -2822,8 +2818,8 @@ func linkedinSettings() []SettingField {
 	}
 }
 
-func facebookSettings() []SettingField {
-	return []SettingField{
+func facebookSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "url", Label: "URL", Type: "url"},
 		{Key: "text_format_preset_id", Label: "Text background", Type: "select", Control: "remote_picker", OptionsSource: "facebook_text_presets", MediaShapes: []string{MediaShapeText}, UnavailableReason: "The connected Page has not returned text background presets."},
 		{Key: "video_title", Label: "Video title", Type: "text", MediaShapes: []string{MediaShapeVideo}},
@@ -2834,31 +2830,31 @@ func facebookSettings() []SettingField {
 	}
 }
 
-func instagramSettings(profile string) []SettingField {
-	settings := []SettingField{
+func instagramSettings(profile string) []SettingDefinition {
+	settings := []SettingDefinition{
 		{Key: "is_trial_reel", Label: "Trial Reel", Type: "boolean", Intents: []string{IntentShortVideo}},
 		{Key: "graduation_strategy", Label: "Trial graduation", Type: "select", Required: true, Intents: []string{IntentShortVideo}, Options: []string{"MANUAL", "SS_PERFORMANCE"}, Dependencies: []SettingCondition{{Key: "is_trial_reel", Operator: "equals", Value: true}}},
 	}
 	if !providerlimits.InstagramOmitsCollaborators(profile) {
-		settings = append(settings, SettingField{
+		settings = append(settings, SettingDefinition{
 			Key: "collaborators", Label: "Collaborators", Type: "tags", Control: "user_picker",
 			Constraints: SettingConstraint{MaxItems: providerlimits.InstagramMaxCollaborators},
 		})
 	}
 	settings = append(settings,
-		SettingField{Key: "location_id", Label: "Location", Type: "select", Control: "remote_picker", OptionsSource: "instagram_locations"},
-		SettingField{Key: "user_tags", Label: "Tag people", Type: "json", Control: "media_tags", Scope: SettingScopeMediaItem, MediaShapes: []string{MediaShapeSingleImage, MediaShapeMultipleImage}, Constraints: SettingConstraint{MaxItems: 20}},
-		SettingField{Key: "product_tags", Label: "Tag products", Type: "json", Control: "media_tags", Scope: SettingScopeMediaItem, MediaShapes: []string{MediaShapeSingleImage, MediaShapeMultipleImage}, Constraints: SettingConstraint{MaxItems: 5}, Capability: "product_tags", UnavailableReason: "Product tags require an eligible Instagram Shopping account."},
-		SettingField{Key: "cover_media_id", Label: "Cover image", Type: "media", Control: "media_picker", Intents: []string{IntentShortVideo}},
-		SettingField{Key: "thumbnail_timestamp_ms", Label: "Cover frame", Type: "number", Control: "cover_frame", Intents: []string{IntentShortVideo}},
-		SettingField{Key: "share_to_feed", Label: "Share Reel to feed", Type: "boolean", Intents: []string{IntentShortVideo}},
-		SettingField{Key: "first_comment", Label: "First comment", Type: "textarea", Control: "follow_up", Scope: SettingScopeSegment},
+		SettingDefinition{Key: "location_id", Label: "Location", Type: "select", Control: "remote_picker", OptionsSource: "instagram_locations"},
+		SettingDefinition{Key: "user_tags", Label: "Tag people", Type: "json", Control: "media_tags", Scope: SettingScopeMediaItem, MediaShapes: []string{MediaShapeSingleImage, MediaShapeMultipleImage}, Constraints: SettingConstraint{MaxItems: 20}},
+		SettingDefinition{Key: "product_tags", Label: "Tag products", Type: "json", Control: "media_tags", Scope: SettingScopeMediaItem, MediaShapes: []string{MediaShapeSingleImage, MediaShapeMultipleImage}, Constraints: SettingConstraint{MaxItems: 5}, Capability: "product_tags", UnavailableReason: "Product tags require an eligible Instagram Shopping account."},
+		SettingDefinition{Key: "cover_media_id", Label: "Cover image", Type: "media", Control: "media_picker", Intents: []string{IntentShortVideo}},
+		SettingDefinition{Key: "thumbnail_timestamp_ms", Label: "Cover frame", Type: "number", Control: "cover_frame", Intents: []string{IntentShortVideo}},
+		SettingDefinition{Key: "share_to_feed", Label: "Share Reel to feed", Type: "boolean", Intents: []string{IntentShortVideo}},
+		SettingDefinition{Key: "first_comment", Label: "First comment", Type: "textarea", Control: "follow_up", Scope: SettingScopeSegment},
 	)
 	return settings
 }
 
-func threadsSettings() []SettingField {
-	return []SettingField{
+func threadsSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "poll_options", Label: "Poll", Type: "textarea", Control: "poll", Scope: SettingScopeSegment, MediaShapes: []string{MediaShapeText}, Constraints: SettingConstraint{MinItems: 2, MaxItems: 4, MinLength: 1, MaxLength: 25}, Conflicts: []SettingCondition{{Key: "url", Operator: "present"}}},
 		{Key: "text_attachment_plaintext", Label: "Text attachment", Type: "textarea", Control: "long_text", MediaShapes: []string{MediaShapeText}, Constraints: SettingConstraint{MaxLength: 10000}, Conflicts: []SettingCondition{{Key: "poll_options", Operator: "present"}, {Key: "url", Operator: "present"}, {Key: "gif_id", Operator: "present"}}, Help: "Add up to 10,000 characters as a long-form text attachment."},
 		{Key: "text_attachment_link_url", Label: "Text attachment link", Type: "url", Control: "quote_url", MediaShapes: []string{MediaShapeText}, Dependencies: []SettingCondition{{Key: "text_attachment_plaintext", Operator: "present"}}, Conflicts: []SettingCondition{{Key: "url", Operator: "present"}}},
@@ -2872,8 +2868,8 @@ func threadsSettings() []SettingField {
 	}
 }
 
-func pinterestSettings() []SettingField {
-	return []SettingField{
+func pinterestSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "board_id", Label: "Board", Type: "select", Control: "remote_picker", Required: true, OptionsSource: "pinterest_boards"},
 		{Key: "section_id", Label: "Board section", Type: "select", Control: "remote_picker", OptionsSource: "pinterest_sections", Dependencies: []SettingCondition{{Key: "board_id", Operator: "present"}}},
 		{Key: "pin_title", Label: "Pin title", Type: "text", Constraints: SettingConstraint{MaxLength: 100}},
@@ -2884,9 +2880,9 @@ func pinterestSettings() []SettingField {
 	}
 }
 
-func googlebusinessSettings() []SettingField {
+func googlebusinessSettings() []SettingDefinition {
 	eventOrOffer := []SettingCondition{{Key: "topic_type", Operator: "in", Value: []string{"event", "offer"}}}
-	return []SettingField{
+	return []SettingDefinition{
 		{Key: "location_id", Label: "Location", Type: "select", Control: "remote_picker", Required: true, OptionsSource: "googlebusiness_locations"},
 		{Key: "topic_type", Label: "Post type", Type: "select", Default: "standard", Options: []string{"standard", "event", "offer"}, Help: "Google accepts What's New, Event, and Offer local posts."},
 		{Key: "language_code", Label: "Language", Type: "text", Control: "language", Default: "en-US"},
@@ -2903,16 +2899,16 @@ func googlebusinessSettings() []SettingField {
 	}
 }
 
-func telegramSettings() []SettingField {
-	return []SettingField{
+func telegramSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "chat_id", Label: "Chat", Type: "select", Control: "remote_picker", Required: true, OptionsSource: "telegram_chats"},
 		{Key: "disable_notification", Label: "Send silently", Type: "boolean"},
 		{Key: "protect_content", Label: "Protect forwarding", Type: "boolean"},
 	}
 }
 
-func discordSettings() []SettingField {
-	return []SettingField{
+func discordSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "channel_id", Label: "Channel", Type: "select", Control: "remote_picker", OptionsSource: "discord_channels"},
 		{Key: "embed", Label: "Embed", Type: "json", Control: "structured_editor", Help: "Add a title, description, image, or other details alongside your message."},
 		{Key: "mention_policy", Label: "Mentions", Type: "select", Default: "none", Options: []string{"none", "selected"}, Dependencies: []SettingCondition{{Key: "channel_id", Operator: "present"}}},
@@ -2921,8 +2917,8 @@ func discordSettings() []SettingField {
 	}
 }
 
-func youtubeSettings() []SettingField {
-	return []SettingField{
+func youtubeSettings() []SettingDefinition {
+	return []SettingDefinition{
 		{Key: "privacy", Label: "Privacy", Type: "select", Required: true, Options: []string{"public", "unlisted", "private"}},
 		{Key: "title", Label: "Title", Type: "text", Required: true, Constraints: SettingConstraint{MaxLength: 100}},
 		{Key: "description", Label: "Description", Type: "textarea", Help: "Up to 5,000 UTF-8 bytes. Cannot contain < or >."},
@@ -2943,9 +2939,9 @@ func youtubeSettings() []SettingField {
 	}
 }
 
-func tiktokSettings() []SettingField {
+func tiktokSettings() []SettingDefinition {
 	directPost := []SettingCondition{{Key: "content_posting_method", Operator: "equals", Value: "DIRECT_POST"}}
-	return []SettingField{
+	return []SettingDefinition{
 		{Key: "content_posting_method", Label: "Posting method", Type: "select", Required: true, Default: "DIRECT_POST", Options: []string{"DIRECT_POST", "UPLOAD"}},
 		{Key: "privacy_level", Label: "Privacy", Type: "select", Control: "remote_picker", Required: true, RequiredPolicy: "when_available", OptionsSource: "tiktok_privacy_levels", Help: "Choose from the options returned for this TikTok creator.", Dependencies: directPost},
 		{Key: "duet", Label: "Allow Duet", Type: "boolean", MediaShapes: []string{MediaShapeVideo}, Dependencies: directPost},

@@ -107,6 +107,16 @@
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import type { ThemeIconRole } from '$lib/themes/contracts.js';
 	import type { ProtectedIconRole } from '$lib/themes/icons/protected-icon.js';
+	import { provideImageEditorCommands } from '../command-context';
+	import { provideColorPickerPalette } from '$lib/components/color-picker-context';
+	import IconTooltip from './icon-tooltip.svelte';
+	import { showToast } from '$lib/toast';
+	import {
+		IMAGE_EDITOR_ALIGN_ACTIONS,
+		imageEditorAlignActionEnabled,
+		runImageEditorAlignAction,
+		type ImageEditorAlignAction
+	} from '../layer-align';
 	import { m } from '$lib/paraglide/messages';
 	import { startImageEditorMetric } from '../telemetry';
 	import {
@@ -417,7 +427,9 @@
 	let inspectorPanelWidth = $state(320);
 	let layersPanelHeight = $state(160);
 	let layersPanelUserSized = $state(false);
-	let colorLayersPanelHeight = $state(120);
+	// Four layer rows under the header, so Color mode still shows a usable stack.
+	const COLOR_LAYERS_DEFAULT_HEIGHT = 168;
+	let colorLayersPanelHeight = $state(COLOR_LAYERS_DEFAULT_HEIGHT);
 	let colorLayersPanelUserSized = $state(false);
 	let pagesPanelHeight = $state(132);
 	let inspectorElement = $state<HTMLElement>();
@@ -433,7 +445,7 @@
 		activeEditorWorkspace === 'color'
 			? colorLayersPanelUserSized
 				? colorLayersPanelHeight
-				: 120
+				: Math.min(layersPanelMaximum(), COLOR_LAYERS_DEFAULT_HEIGHT)
 			: layersPanelUserSized
 				? layersPanelHeight
 				: naturalLayersPanelHeight
@@ -594,7 +606,12 @@
 			}
 			const storedColorLayers = Number(localStorage.getItem(COLOR_LAYERS_HEIGHT_KEY));
 			if (Number.isFinite(storedColorLayers) && storedColorLayers > 0) {
-				colorLayersPanelHeight = clampPanelSize(storedColorLayers, 120, 520, 120);
+				colorLayersPanelHeight = clampPanelSize(
+					storedColorLayers,
+					120,
+					520,
+					COLOR_LAYERS_DEFAULT_HEIGHT
+				);
 				colorLayersPanelUserSized = true;
 			}
 			pagesPanelHeight = clampPanelSize(stored.pages, 120, 320, pagesPanelHeight);
@@ -831,8 +848,10 @@
 	function resizePanels(event: PointerEvent): void {
 		if (!panelResize) return;
 		if (panelResize.panel === 'inspector') {
+			// The inspector sits at the inline end, so dragging toward the start widens it.
+			const towardStart = (event.clientX - panelResize.startX) * (rtlChrome() ? -1 : 1);
 			inspectorPanelWidth = clampPanelSize(
-				panelResize.startSize - (event.clientX - panelResize.startX),
+				panelResize.startSize - towardStart,
 				280,
 				panelMaximum(),
 				inspectorPanelWidth
@@ -919,6 +938,10 @@
 		storeViewPreferences();
 	}
 
+	function rtlChrome(): boolean {
+		return document.documentElement.dir === 'rtl';
+	}
+
 	function resizePanelWithKeyboard(
 		event: KeyboardEvent,
 		panel: 'inspector' | 'layers' | 'pages'
@@ -940,7 +963,7 @@
 		const step = event.shiftKey ? 32 : 8;
 		if (panel === 'inspector') {
 			inspectorPanelWidth = clampPanelSize(
-				inspectorPanelWidth - direction * step,
+				inspectorPanelWidth - direction * (rtlChrome() ? -1 : 1) * step,
 				280,
 				panelMaximum(),
 				inspectorPanelWidth
@@ -1531,12 +1554,6 @@
 		if (isSelectSlotTool(tool)) selectSlotTool = tool;
 		if (isDrawSlotTool(tool)) drawSlotTool = tool;
 		if (isViewSlotTool(tool)) viewSlotTool = tool;
-		if (tool === 'text') {
-			editor.addText();
-			queueMicrotask(() => {
-				if (editor.activeTool === 'text') editor.activeTool = 'select';
-			});
-		}
 		if (tool === 'image' || tool === 'camera') {
 			editor.leftPanel = 'media';
 			if (window.innerWidth < 1024) mobileSheet = 'assets';
@@ -1759,6 +1776,20 @@
 			editor.nudgeSelected(deltaX, deltaY);
 			return;
 		}
+		if (
+			key === 'enter' &&
+			!event.metaKey &&
+			!event.ctrlKey &&
+			!event.altKey &&
+			editor.selectedLayers.length === 1 &&
+			editor.selectedLayers[0].type === 'text' &&
+			!(event.target instanceof HTMLButtonElement) &&
+			!(event.target instanceof HTMLElement && event.target.closest('[role="treeitem"]'))
+		) {
+			event.preventDefault();
+			editor.requestTextEditing(editor.selectedLayers[0].id);
+			return;
+		}
 		const command = imageEditorCommandForKeyboardEvent(event);
 		if (command) {
 			event.preventDefault();
@@ -1797,6 +1828,13 @@
 		merge_selected: () => void bakeLayers('merge_selected'),
 		flatten_page: () => void bakeLayers('flatten_page'),
 		remove_background: () => void removeBackground(),
+		fill_page: () => editor.fillPageWithSelectedImages(),
+		bring_to_front: () => editor.reorderSelected('front'),
+		bring_forward: () => editor.reorderSelected('forward'),
+		send_backward: () => editor.reorderSelected('backward'),
+		send_to_back: () => editor.reorderSelected('back'),
+		toggle_visibility: () => editor.toggleSelectedLayers('visible'),
+		toggle_lock: () => editor.toggleSelectedLayers('locked'),
 		select_all: () => editor.selectAll(),
 		deselect: () => (editor.pixelSelection ? editor.clearPixelSelection() : editor.selectLayer('')),
 		selection_invert: () => editor.refinePixelSelection('invert'),
@@ -1842,6 +1880,42 @@
 		tool_zoom: () => setTool('zoom')
 	} satisfies Record<ImageEditorCommandID, () => void>;
 
+	provideColorPickerPalette({
+		get brandColors() {
+			return editor.brandKit?.colors ?? [];
+		},
+		get documentColors() {
+			return editor.documentColors;
+		},
+		get recentColors() {
+			return editor.recentColors;
+		}
+	});
+
+	provideImageEditorCommands({
+		execute: (id) => executeEditorCommand(id),
+		enabled: (id) => commandEnabled(id),
+		label: (id) => commandMenuLabel(id),
+		shortcut: (id) => commandShortcut(id),
+		disabledReason: (id) => (commandEnabled(id) ? '' : commandDisabledReason(id))
+	});
+
+	// Help lists only commands that have a shortcut, grouped like the menubar.
+	const shortcutHelpGroups = (['file', 'edit', 'layer', 'select', 'view', 'tools'] as const)
+		.map((category) => ({
+			category,
+			commands: IMAGE_EDITOR_COMMANDS.filter(
+				(command) => command.category === category && command.shortcuts.length > 0
+			)
+		}))
+		.filter((group) => group.commands.length > 0);
+
+	const layerAlignActions = IMAGE_EDITOR_ALIGN_ACTIONS;
+	const layerAlignEnabled = (action: ImageEditorAlignAction) =>
+		imageEditorAlignActionEnabled(editor, action);
+	const runLayerAlignAction = (action: ImageEditorAlignAction) =>
+		runImageEditorAlignAction(editor, action);
+
 	function commandEnabled(id: ImageEditorCommandID): boolean {
 		if (isRasterCommand(id))
 			return Boolean(
@@ -1878,6 +1952,12 @@
 				editor.selectedLayers.length === 1 && !editor.isLayerLocked(editor.selectedLayers[0].id)
 			);
 		}
+		if (availability === 'layer_selection_any')
+			return editor.canEdit && editor.selectedLayers.length > 0;
+		if (availability === 'layer_selection_unlocked')
+			return (
+				editor.canEdit && editor.selectedLayers.some((layer) => !editor.isLayerLocked(layer.id))
+			);
 		if (availability === 'multi_selection')
 			return (
 				editor.selectedLayers.length >= 2 &&
@@ -1929,6 +2009,9 @@
 			return m.image_editor_command_requires_pixel_selection();
 		if (availability === 'layer_selection')
 			return m.image_editor_command_requires_layer_selection();
+		if (availability === 'layer_selection_any') return m.image_editor_command_requires_layer();
+		if (availability === 'layer_selection_unlocked')
+			return m.image_editor_command_requires_unlocked_layer();
 		if (availability === 'multi_selection')
 			return m.image_editor_command_requires_multiple_layers();
 		if (availability === 'group_selection') return m.image_editor_command_requires_group();
@@ -1986,6 +2069,13 @@
 			merge_selected: m.image_editor_merge_selected(),
 			flatten_page: m.image_editor_flatten_page(),
 			remove_background: m.image_editor_remove_background(),
+			fill_page: m.image_editor_fill_page(),
+			bring_to_front: m.image_editor_bring_front(),
+			bring_forward: m.image_editor_bring_forward(),
+			send_backward: m.image_editor_send_backward(),
+			send_to_back: m.image_editor_send_back(),
+			toggle_visibility: m.image_editor_hide(),
+			toggle_lock: m.image_editor_lock(),
 			select_all: m.image_editor_select_all(),
 			deselect: m.image_editor_deselect(),
 			selection_invert: m.image_editor_selection_invert(),
@@ -2053,6 +2143,16 @@
 	}
 
 	function commandMenuLabel(id: ImageEditorCommandID): string {
+		if (id === 'toggle_visibility' && editor.selectedLayers.length > 0) {
+			return editor.selectedLayers.every((layer) => layer.visible)
+				? m.image_editor_hide()
+				: m.image_editor_show();
+		}
+		if (id === 'toggle_lock' && editor.selectedLayers.length > 0) {
+			return editor.selectedLayers.every((layer) => layer.locked)
+				? m.image_editor_unlock()
+				: m.image_editor_lock();
+		}
 		if (id === 'undo' && editor.undoLabel) {
 			return m.image_editor_undo_named({ name: editor.undoLabel });
 		}
@@ -2154,11 +2254,7 @@
 				externalText = '';
 			}
 			if (externalText) {
-				editor.addText();
-				const textLayer = editor.selectedLayers[0];
-				if (textLayer?.text) {
-					editor.updateLayer(textLayer.id, { text: { ...textLayer.text, text: externalText } });
-				}
+				editor.addText(externalText);
 				return;
 			}
 		}
@@ -2272,10 +2368,10 @@
 				source = await optimizeBackgroundSource(source);
 			}
 			const result = await backgroundRemoval.remove(source, backgroundModelBaseURL, (progress) => {
-				const phase = progress.stage.startsWith('fetch:')
-					? m.video_editor_transcribe_downloading()
+				// Only the model download reports real progress; the inference itself does not.
+				backgroundProgress = progress.stage.startsWith('fetch:')
+					? `${m.video_editor_transcribe_downloading()} ${Math.round(progress.progress * 100)}%`
 					: m.image_editor_background_removing();
-				backgroundProgress = `${phase} ${Math.round(progress.progress * 100)}%`;
 			});
 			backgroundProgress = m.image_editor_background_saving();
 			const file = new File([result], `${layer.name || 'image'}-no-background.png`, {
@@ -2297,6 +2393,10 @@
 				image: { ...layer.image, media_id: uploaded.id }
 			});
 			statusAnnouncement = m.image_editor_background_done();
+			showToast(m.image_editor_background_done(), 'success', {
+				actionLabel: m.image_editor_undo(),
+				onAction: undoEditor
+			});
 			finishMetric();
 		} catch (cause) {
 			finishMetric('error');
@@ -2460,7 +2560,6 @@
 />
 
 <div
-	dir="ltr"
 	class="image-editor-theme fixed inset-0 flex min-h-0 flex-col overflow-hidden bg-background text-foreground {imageAIStudioOpen
 		? 'pb-[50dvh] lg:pb-0'
 		: ''}"
@@ -2538,22 +2637,33 @@
 					<Menubar.Content class="min-w-48">
 						{#each imageEditorCommandsForCategory('layer') as command (command.id)}
 							{#if command.separatorBefore}<Menubar.Separator />{/if}
+							{#if command.id === 'fill_page'}
+								<Menubar.Sub>
+									<Menubar.SubTrigger disabled={!editor.canEdit || !editor.selectedLayers.length}
+										>{m.image_editor_align()}</Menubar.SubTrigger
+									>
+									<Menubar.SubContent class="min-w-44">
+										{#each layerAlignActions as action (action.id)}
+											{#if action.separatorBefore}<Menubar.Separator />{/if}
+											<Menubar.Item
+												disabled={!layerAlignEnabled(action)}
+												onSelect={() => runLayerAlignAction(action)}
+											>
+												<ProtectedIcon icon={action.icon} />{action.label()}
+											</Menubar.Item>
+										{/each}
+									</Menubar.SubContent>
+								</Menubar.Sub>
+							{/if}
 							<Menubar.Item
 								onSelect={() => executeEditorCommand(command.id)}
 								disabled={!commandEnabled(command.id)}
 								title={commandDisabledReason(command.id) || undefined}
 							>
-								{#if command.id === 'group'}<ProtectedIcon icon="editor-group" />{/if}
-								{#if command.id === 'ungroup'}<ProtectedIcon icon="editor-ungroup" />{/if}
-								{#if command.id === 'remove_background'}<ProtectedIcon icon="editor-effects" />{/if}
-								{commandLabel(command.id)}
+								{commandMenuLabel(command.id)}
 								<Menubar.Shortcut>{commandShortcut(command.id)}</Menubar.Shortcut>
 							</Menubar.Item>
 						{/each}
-						<Menubar.Separator />
-						<p class="max-w-64 px-2 py-1.5 text-xs text-muted-foreground">
-							{m.image_editor_raster_help()}
-						</p>
 					</Menubar.Content>
 				</Menubar.Menu>
 				<Menubar.Menu value="select">
@@ -2651,6 +2761,12 @@
 								{commandLabel(command.id)}
 							</Menubar.Item>
 						{/each}
+						{#if !guestMode}
+							<Menubar.Item onSelect={() => ui.openFeedback()}>
+								<ThemeIcon role="feedback" />
+								{m.feedback_open()}
+							</Menubar.Item>
+						{/if}
 					</Menubar.Content>
 				</Menubar.Menu>
 			</EditorMenubar>
@@ -2704,76 +2820,80 @@
 					status={agentConnectionStatus}
 				/>
 			{/if}
-			<Button
-				variant="ghost"
-				size="icon-sm"
-				class="relative size-8 shrink-0 [@media(pointer:coarse)]:size-11"
-				title={editor.saveMessage || saveStateIconLabel()}
-				aria-label={editor.saveMessage || saveStateIconLabel()}
-				data-testid="image-editor-save-indicator"
-				data-state={editor.saveState}
-				role="status"
-			>
-				{#if editor.saveState === 'saving'}
-					<ThemeIcon role="refresh" class="motion-safe:animate-spin" />
-				{:else if editor.saveState === 'saved'}
-					<ThemeIcon role="check" class="text-success-foreground" />
-				{:else if editor.saveState === 'error' || editor.saveState === 'conflict'}
-					<ThemeIcon role="save" class="text-destructive" />
-				{:else}
-					<ThemeIcon role="save" class="text-warning-foreground" />
-				{/if}
-			</Button>
-
-			<div class="flex items-center gap-2">
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
-					onclick={undoEditor}
-					disabled={!editor.canUndo}
-					title={commandMenuLabel('undo')}
-					aria-label={editor.undoLabel
-						? m.image_editor_undo_named({ name: editor.undoLabel })
-						: m.image_editor_undo()}><ThemeIcon role="undo" /></Button
-				>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
-					onclick={redoEditor}
-					disabled={!editor.canRedo}
-					title={commandMenuLabel('redo')}
-					aria-label={editor.redoLabel
-						? m.image_editor_redo_named({ name: editor.redoLabel })
-						: m.image_editor_redo()}><ThemeIcon role="redo" /></Button
-				>
-				{#if !guestMode}
+			<IconTooltip label={editor.saveMessage || saveStateIconLabel()}>
+				{#snippet trigger(props)}
 					<Button
+						{...props}
 						variant="ghost"
 						size="icon-sm"
-						class="hidden size-11 sm:inline-flex md:size-8 [@media(pointer:coarse)]:size-11"
-						aria-label={m.feedback_open()}
-						title={m.feedback_open()}
-						onclick={() => ui.openFeedback()}
+						class="relative size-8 shrink-0 [@media(pointer:coarse)]:size-11"
+						aria-label={editor.saveMessage || saveStateIconLabel()}
+						data-testid="image-editor-save-indicator"
+						data-state={editor.saveState}
+						role="status"
 					>
-						<ThemeIcon role="feedback" />
+						{#if editor.saveState === 'saving'}
+							<ThemeIcon role="refresh" class="motion-safe:animate-spin" />
+						{:else if editor.saveState === 'saved'}
+							<ThemeIcon role="check" class="text-success-foreground" />
+						{:else if editor.saveState === 'error' || editor.saveState === 'conflict'}
+							<ThemeIcon role="save" class="text-destructive" />
+						{:else}
+							<ThemeIcon role="save" class="text-warning-foreground" />
+						{/if}
 					</Button>
-				{/if}
+				{/snippet}
+			</IconTooltip>
+
+			<div class="flex items-center gap-2">
+				<IconTooltip label={commandMenuLabel('undo')} shortcut={commandShortcut('undo')}>
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							variant="ghost"
+							size="icon-sm"
+							class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
+							onclick={undoEditor}
+							disabled={!editor.canUndo}
+							aria-label={editor.undoLabel
+								? m.image_editor_undo_named({ name: editor.undoLabel })
+								: m.image_editor_undo()}><ThemeIcon role="undo" /></Button
+						>
+					{/snippet}
+				</IconTooltip>
+				<IconTooltip label={commandMenuLabel('redo')} shortcut={commandShortcut('redo')}>
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							variant="ghost"
+							size="icon-sm"
+							class="hidden size-8 xl:inline-flex [@media(pointer:coarse)]:size-11"
+							onclick={redoEditor}
+							disabled={!editor.canRedo}
+							aria-label={editor.redoLabel
+								? m.image_editor_redo_named({ name: editor.redoLabel })
+								: m.image_editor_redo()}><ThemeIcon role="redo" /></Button
+						>
+					{/snippet}
+				</IconTooltip>
 				<DropdownMenu.Root onOpenChange={() => (compactMenuSection = null)}>
-					<DropdownMenu.Trigger>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant="ghost"
-								size="icon-sm"
-								class="size-11 md:size-8 [@media(pointer:coarse)]:size-11"
-								aria-label={m.image_editor_more_actions()}
-							>
-								<ThemeIcon role="more-horizontal" />
-							</Button>
+					<IconTooltip label={m.image_editor_more_actions()}>
+						{#snippet trigger(tooltipProps)}
+							<DropdownMenu.Trigger {...tooltipProps}>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										variant="ghost"
+										size="icon-sm"
+										class="size-11 md:size-8 lg:hidden [@media(pointer:coarse)]:size-11"
+										aria-label={m.image_editor_more_actions()}
+									>
+										<ThemeIcon role="more-horizontal" />
+									</Button>
+								{/snippet}
+							</DropdownMenu.Trigger>
 						{/snippet}
-					</DropdownMenu.Trigger>
+					</IconTooltip>
 					<DropdownMenu.Content
 						align="end"
 						bind:ref={compactMenuContent}
@@ -2817,11 +2937,6 @@
 									</DropdownMenu.Item>
 								{/if}
 							{/each}
-							{#if compactMenuSection === 'layer'}<p
-									class="max-w-64 px-2 py-1.5 text-xs text-muted-foreground"
-								>
-									{m.image_editor_raster_help()}
-								</p>{/if}
 						{:else}
 							<div class="w-64 p-1 md:hidden">
 								<EditorTitleInput
@@ -2872,7 +2987,7 @@
 							>
 							{#if !guestMode}
 								<DropdownMenu.Item
-									class="sm:hidden [@media(pointer:coarse)]:min-h-11"
+									class="[@media(pointer:coarse)]:min-h-11"
 									onSelect={() => ui.openFeedback()}
 								>
 									<ThemeIcon role="feedback" />
@@ -2949,14 +3064,6 @@
 			<Button variant="ghost" size="xs" onclick={removeMissingMedia}>
 				{m.image_editor_remove_missing_media()}
 			</Button>
-		</div>
-	{/if}
-	{#if backgroundBusy}
-		<div class="border-b bg-primary/10 px-3 py-2 text-center text-xs" aria-live="polite">
-			{backgroundProgress || m.image_editor_background_removing()}
-			<Button variant="ghost" size="xs" class="ms-2" onclick={() => backgroundRemoval.cancel()}
-				>{m.common_cancel()}</Button
-			>
 		</div>
 	{/if}
 	{#if projectBusy}
@@ -3185,6 +3292,20 @@
 			class="relative min-h-0 min-w-0"
 			style:--image-editor-pages-height={`${pagesPanelHeight}px`}
 		>
+			{#if backgroundBusy}
+				<!-- Floats over the canvas so the page does not jump while the model runs. -->
+				<div
+					class="absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-background/95 py-1 ps-3 pe-1 text-xs shadow-md ring-1 ring-foreground/10"
+					role="status"
+					aria-live="polite"
+				>
+					<ThemeIcon role="refresh" class="size-3.5 motion-safe:animate-spin" />
+					<span>{backgroundProgress || m.image_editor_background_removing()}</span>
+					<Button variant="ghost" size="xs" onclick={() => backgroundRemoval.cancel()}
+						>{m.common_cancel()}</Button
+					>
+				</div>
+			{/if}
 			{#if assetOverlayOpen && !focusedCanvas && activeEditorWorkspace === 'edit'}
 				<div class="absolute start-2 top-2 z-40 hidden lg:block">
 					<AssetPanel {guestMode} mode="overlay" onclose={closeAssetOverlay} />
@@ -3725,12 +3846,19 @@
 		</ol>
 		<div class="rounded-lg bg-muted p-3 text-sm">
 			<p class="font-medium">{m.image_editor_shortcuts()}</p>
-			<dl class="mt-2 grid max-h-72 grid-cols-[1fr_auto] gap-x-4 gap-y-1 overflow-y-auto">
-				{#each IMAGE_EDITOR_COMMANDS as command (command.id)}
-					<dt class="text-muted-foreground">{commandLabel(command.id)}</dt>
-					<dd class="text-end font-mono text-xs">{commandShortcut(command.id)}</dd>
+			<div class="mt-2 grid max-h-72 gap-3 overflow-y-auto">
+				{#each shortcutHelpGroups as group (group.category)}
+					<section>
+						<h3 class="text-xs font-medium">{compactCommandCategoryLabel(group.category)}</h3>
+						<dl class="mt-1 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+							{#each group.commands as command (command.id)}
+								<dt class="text-muted-foreground">{commandLabel(command.id)}</dt>
+								<dd class="text-end font-mono text-xs" dir="ltr">{commandShortcut(command.id)}</dd>
+							{/each}
+						</dl>
+					</section>
 				{/each}
-			</dl>
+			</div>
 		</div>
 	</Dialog.Content>
 </Dialog.Root>

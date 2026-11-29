@@ -445,6 +445,44 @@ it('uses the Fabric textarea edit position for repeated text', async () => {
 	}
 });
 
+it('opens new text with its placeholder selected and focused so typing replaces it', async () => {
+	const layer: ImageEditorLayer = {
+		...renderLayer('placeholder', 40, 40, 400, 100),
+		type: 'text',
+		shape: undefined,
+		text: {
+			text: 'New text',
+			font_family: 'Arial',
+			font_weight: 400,
+			font_style: 'normal',
+			font_size: 60,
+			color: '#000000',
+			align: 'left',
+			line_height: 1.1,
+			letter_spacing: 0,
+			stroke_width: 0,
+			shadow: { color: '#00000000', blur: 0, offset_x: 0, offset_y: 0 }
+		}
+	};
+	const page = pageFixture([layer]);
+	const mounted = await mountAdapter(documentFixture(page), page);
+	try {
+		const { objectByLayerID } = adapterInternals<{
+			objectByLayerID: Map<string, IText>;
+		}>(mounted.adapter);
+		mounted.adapter.enterTextEditing(layer.id);
+		const target = objectByLayerID.get(layer.id)!;
+		expect(target.isEditing).toBe(true);
+		expect([target.selectionStart, target.selectionEnd]).toEqual([0, 'New text'.length]);
+		// Keystrokes land in Fabric's textarea, which the shell treats as a text field, so
+		// single-key tool shortcuts stay suspended while typing.
+		expect(document.activeElement).toBe(target.hiddenTextarea);
+		target.exitEditing();
+	} finally {
+		mounted.adapter.dispose();
+	}
+});
+
 async function freshRenderDigest(page: ImageEditorPage, selectedIDs: string[]): Promise<number> {
 	const document = documentFixture(page);
 	const mounted = await mountAdapter(document, page);

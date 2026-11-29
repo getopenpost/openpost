@@ -4,3 +4,4 @@
 - Image Editor: the layer list shows lock and visibility controls on hover and keeps a locked or hidden layer's icon visible, with a distinct open lock for unlocked layers.
 - Image Editor: Open an image in a workspace creates one design instead of an extra local-only copy.
 - Media: uploading a file that already exists no longer leaves a broken tile in the library, and any file that fails processing shows a failure state on its tile.
+- Image Editor: a failed export explains the problem in plain words instead of showing raw server text.

@@ -512,7 +512,8 @@
 					? m.image_editor_export_cancelled_resume({
 							count: Object.keys(exportSuccessfulByPage).length
 						})
-					: (imageEditorErrorMessage(cause) ?? m.image_editor_export_failed());
+					: (imageEditorErrorMessage(cause, m.image_editor_export_failed()) ??
+						m.image_editor_export_failed());
 			onannounce(exportError);
 		} finally {
 			if (exportAbort === controller) {

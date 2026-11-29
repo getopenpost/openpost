@@ -265,17 +265,10 @@ func (s *Service) acceptOnce(ctx context.Context, tx bun.Tx, event *models.BotIn
 	if err != nil {
 		return AcceptResult{}, ErrInvalidEvent
 	}
-	job, err := jobregistry.NewJob(jobregistry.TypeBotIngress, payload, now)
-	if err != nil {
-		return AcceptResult{}, ErrIngressUnavailable
-	}
-	identity, err := jobregistry.IdentityForPayload(jobregistry.TypeBotIngress, payload)
-	if err != nil {
-		return AcceptResult{}, ErrInvalidEvent
-	}
-	job.ScopeID = identity.ScopeID
-	job.DedupeKey = identity.DedupeKey
-	if _, err := tx.NewInsert().Model(job).Exec(ctx); err != nil {
+	if _, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobregistry.TypeBotIngress, Payload: payload, RunAt: now}); err != nil {
+		if jobregistry.IsInvalidPayload(err) {
+			return AcceptResult{}, ErrInvalidEvent
+		}
 		return AcceptResult{}, err
 	}
 	return AcceptResult{EventID: event.ID}, nil

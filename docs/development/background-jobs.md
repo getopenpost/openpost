@@ -14,13 +14,33 @@ OpenPost uses durable background jobs stored in the configured database.
 
 If a feature must continue after the request completes, put it in the jobs table instead of launching an unmanaged goroutine.
 
-Workers recover jobs left in `processing` by dead workers after the stale lock window and return them to `pending` without incrementing attempts. Job payload workspace scoping uses database-portable JSON expressions so the same queue paths work on SQLite and Postgres.
+## Creating jobs
+
+Create every job with `jobregistry.Enqueue` from the service that owns the work, inside the transaction that records the work's own state. The registry owns each kind's retry policy, lane, deadline and dedupe identity:
+
+- Kinds with a registered identity (`publish_publication`, `publication_build`, `repurpose_suggestions`, `bot_ingress`, `media_cleanup`) derive it from the payload. A delivery job is keyed by its authorization batch and destination, so one authorization never has two active delivery jobs.
+- Other kinds pass `Spec.Identity` when they need one. `Spec.Coalesce` turns a conflict with an active job into a no-op that reports `created=false`.
+- `Spec.ID` fixes the job ID when a receipt, delivery row or response must name the job first.
+
+Add a new kind to `internal/jobregistry/definitions.go`, with a lane and deadline when the defaults do not fit.
+
+## Lanes, deadlines and leases
+
+Each lane claims its registered kinds one at a time. Publishing has its own lane, and inbox collection and sending have theirs, so a scheduled post never waits behind AI builds, image generation, media probes or sweeps. Everything else runs in the general lane.
+
+Every attempt runs with its kind's deadline (`jobregistry.Timeout`, 10 minutes by default). The heartbeat renews the lease only until that deadline. A job that ignores cancellation is abandoned after a short grace period: its lane moves on, and its lease expires for recovery. A heartbeat that finds the lease taken by another worker cancels the running attempt.
+
+The general worker's maintenance loop recovers jobs whose lease is older than `jobregistry.StaleProcessingAge` (15 minutes). Ordinary jobs return to `pending` without incrementing attempts, ambiguous provider writes fail instead of repeating, and publication jobs recover through `services/publishrecovery`, which startup migration also uses. Job payload workspace scoping uses database-portable JSON expressions so the same queue paths work on SQLite and Postgres.
+
+## Retention
+
+The same maintenance loop prunes finished jobs hourly, by their last run time. Completed jobs are kept for 30 days and failed jobs for 90 days, because the Posts page lists failed delivery jobs. Pending and processing jobs are never pruned. Publications, renditions, lifecycle events, authorization receipts and provider write attempts keep the durable record of each post.
 
 ## Inspecting Jobs
 
-- Use `GET /api/v1/jobs?limit=50&offset=0` for the operator-facing job feed.
+- Use `GET /api/v1/jobs?limit=50` for the operator-facing job feed, then pass `X-Next-Cursor` as `cursor` for the next page.
 - The response body stays a raw job array for existing clients.
-- Pagination metadata is returned through `X-Total-Count`, `X-Limit`, `X-Offset`, `X-Next-Offset`, and `X-Has-More`.
+- The first page reports `X-Total-Count`; cursor pages report 0 and use `X-Has-More`. `offset` paging remains for existing clients.
 - The CLI mirrors this with `openpost jobs list --limit 50 --offset 50`.
 
 ## Reply collection outcomes

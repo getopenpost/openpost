@@ -51,11 +51,6 @@ func scheduleRefreshJob(ctx context.Context, db *bun.DB, target refreshJobPayloa
 		runAt = now
 	}
 
-	job, err := jobregistry.NewJob(jobregistry.TypeRefreshToken, payload, runAt)
-	if err != nil {
-		return err
-	}
-
 	return db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		workspaceID, err := refreshTargetWorkspace(txCtx, tx, target)
 		if err != nil {
@@ -71,7 +66,7 @@ func scheduleRefreshJob(ctx context.Context, db *bun.DB, target refreshJobPayloa
 			Exec(txCtx); err != nil {
 			return err
 		}
-		_, err = tx.NewInsert().Model(job).Exec(txCtx)
+		_, _, err = jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{Type: jobregistry.TypeRefreshToken, Payload: payload, RunAt: runAt})
 		return err
 	})
 }

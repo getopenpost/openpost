@@ -24,13 +24,10 @@ func enqueueRun(ctx context.Context, db bun.IDB, record runRecord, runAt time.Ti
 	return enqueue(ctx, db, jobregistry.TypeWorkflowRun, record.WorkspaceID, record.ID+":"+strconv.Itoa(record.Revision), string(payload), runAt)
 }
 func enqueue(ctx context.Context, db bun.IDB, kind, scope, key, payload string, runAt time.Time) error {
-	job, err := jobregistry.NewJob(kind, payload, runAt)
-	if err != nil {
-		return err
-	}
-	job.ScopeID = scope
-	job.DedupeKey = key
-	_, err = db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, _, err := jobregistry.Enqueue(ctx, db, jobregistry.Spec{
+		Type: kind, Payload: payload, RunAt: runAt,
+		Identity: jobregistry.Identity{ScopeID: scope, DedupeKey: key}, Coalesce: true,
+	})
 	return err
 }
 func (s *Service) ScheduleSweep(ctx context.Context, runAt time.Time) error {

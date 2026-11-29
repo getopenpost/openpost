@@ -815,23 +815,15 @@ func (s *Service) loadState(ctx context.Context, subjectType, subjectID string) 
 }
 
 func (s *Service) enqueue(ctx context.Context, workspaceID, jobType, payload string, runAt time.Time) (bool, error) {
-	job, err := jobregistry.NewJob(jobType, payload, runAt)
-	if err != nil {
-		return false, err
-	}
 	var inserted bool
-	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		if workspaceID != "" {
 			if err := organizationguard.LockWorkspace(txCtx, tx, workspaceID); err != nil {
 				return err
 			}
 		}
-		result, err := tx.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(txCtx)
-		if err != nil {
-			return err
-		}
-		rows, err := result.RowsAffected()
-		inserted = rows > 0
+		var err error
+		_, inserted, err = jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{Type: jobType, Payload: payload, RunAt: runAt, Coalesce: true})
 		return err
 	})
 	if err != nil {

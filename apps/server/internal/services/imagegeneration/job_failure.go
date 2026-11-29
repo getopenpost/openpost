@@ -43,11 +43,9 @@ func (s *Service) MarkTerminalJobFailure(ctx context.Context, db bun.IDB, payloa
 		if time.Since(stored.CreatedAt) >= 72*time.Hour {
 			stored.BillingState = "unknown"
 		} else {
-			job, err := jobregistry.NewJob(jobregistry.TypeImageGeneration, payload, time.Now().UTC().Add(5*time.Minute))
-			if err != nil {
-				return err
-			}
-			if _, err = db.NewInsert().Model(job).Exec(ctx); err != nil {
+			if _, _, err := jobregistry.Enqueue(ctx, db, jobregistry.Spec{
+				Type: jobregistry.TypeImageGeneration, Payload: payload, RunAt: time.Now().UTC().Add(5 * time.Minute),
+			}); err != nil {
 				return err
 			}
 		}

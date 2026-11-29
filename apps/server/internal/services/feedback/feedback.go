@@ -226,11 +226,8 @@ func (s *Service) Enqueue(ctx context.Context, report Report) (string, error) {
 	if err != nil {
 		return "", errors.New("failed to encode feedback report")
 	}
-	job, err := jobregistry.NewJob(JobType, string(payload), time.Now().UTC())
+	job, _, err := jobregistry.Enqueue(ctx, s.db, jobregistry.Spec{Type: JobType, Payload: string(payload)})
 	if err != nil {
-		return "", errors.New("failed to queue feedback report")
-	}
-	if _, err := s.db.NewInsert().Model(job).Exec(ctx); err != nil {
 		return "", errors.New("failed to queue feedback report")
 	}
 	return job.ID, nil

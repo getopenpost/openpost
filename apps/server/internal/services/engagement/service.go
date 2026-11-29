@@ -865,12 +865,7 @@ func QueueProviderCommentAction(ctx context.Context, db *bun.DB, gate FeatureGat
 }
 
 func enqueueProviderCommentJob(ctx context.Context, db bun.IDB, jobID, payload string) error {
-	job, err := jobregistry.NewJob(JobTypeEngagementAct, payload, time.Now().UTC())
-	if err != nil {
-		return err
-	}
-	job.ID = jobID
-	_, err = db.NewInsert().Model(job).Exec(ctx)
+	_, _, err := jobregistry.Enqueue(ctx, db, jobregistry.Spec{Type: JobTypeEngagementAct, Payload: payload, ID: jobID})
 	return err
 }
 
@@ -1819,27 +1814,21 @@ func (s *Service) recordState(ctx context.Context, renditionID string, account m
 }
 
 func (s *Service) enqueue(ctx context.Context, workspaceID, jobType, payload string, runAt time.Time) (bool, error) {
-	job, err := jobregistry.NewJob(jobType, payload, runAt)
-	if err != nil {
-		return false, err
-	}
-	job.ScopeID = workspaceID
 	var inserted bool
-	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		if workspaceID != "" {
 			if err := organizationguard.LockWorkspace(txCtx, tx, workspaceID); err != nil {
 				return err
 			}
 		}
-		result, err := tx.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(txCtx)
+		var err error
+		_, inserted, err = jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{
+			Type: jobType, Payload: payload, RunAt: runAt,
+			Identity: jobregistry.Identity{ScopeID: workspaceID}, Coalesce: true,
+		})
 		if err != nil {
 			return err
 		}
-		rows, err := result.RowsAffected()
-		if err != nil {
-			return err
-		}
-		inserted = rows > 0
 		if workspaceID != "" {
 			_, err = tx.NewUpdate().Model((*models.Job)(nil)).Set("scope_id=?", workspaceID).
 				Where("type=? AND payload=? AND scope_id='' AND status IN ('pending','processing')", jobType, payload).Exec(txCtx)

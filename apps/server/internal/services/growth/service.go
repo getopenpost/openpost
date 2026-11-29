@@ -248,24 +248,13 @@ func (s *Service) upsertGrowthSyncQueued(ctx context.Context, tx bun.Tx, acct mo
 }
 
 func (s *Service) insertDiscoveryJob(ctx context.Context, tx bun.Tx, payload string, identity jobregistry.Identity, now time.Time) (string, error) {
-	job, err := jobregistry.NewJob(jobregistry.TypeGrowthDiscovery, payload, now)
-	if err != nil {
+	job, created, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{
+		Type: jobregistry.TypeGrowthDiscovery, Payload: payload, RunAt: now, Identity: identity, Coalesce: true,
+	})
+	if err != nil || !created {
 		return "", err
 	}
-	job.ScopeID = identity.ScopeID
-	job.DedupeKey = identity.DedupeKey
-	result, err := tx.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
-	if err != nil {
-		return "", err
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return "", err
-	}
-	if rows == 1 {
-		return job.ID, nil
-	}
-	return "", nil
+	return job.ID, nil
 }
 
 func (s *Service) findExistingDiscoveryJob(ctx context.Context, tx bun.Tx, identity jobregistry.Identity) (string, error) {
@@ -584,15 +573,8 @@ func (s *Service) QueueFollow(ctx context.Context, actor workspaceaccess.ActorFa
 		jobID = uuid.NewString()
 		payload := growthFollowPayload{WorkspaceID: workspaceID, RecommendationID: rec.ID, ActorUserID: strings.TrimSpace(actor.UserID)}
 		payloadBytes, _ := json.Marshal(payload)
-		job, err := jobregistry.NewJob(jobregistry.TypeGrowthFollow, string(payloadBytes), now)
-		if err != nil {
-			return err
-		}
-		job.ID = jobID
-		if _, err := tx.NewInsert().Model(job).Exec(txCtx); err != nil {
-			return err
-		}
-		return nil
+		_, _, err = jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{Type: jobregistry.TypeGrowthFollow, Payload: string(payloadBytes), RunAt: now, ID: jobID})
+		return err
 	})
 	if err != nil {
 		return "", err

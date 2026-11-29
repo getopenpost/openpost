@@ -217,14 +217,11 @@ func EnqueueEvent(ctx context.Context, db bun.IDB, event models.PublicationLifec
 			continue
 		}
 		jobPayload, _ := json.Marshal(deliveryPayload{DeliveryID: delivery.ID})
-		job, jobErr := jobregistry.NewJob(jobregistry.TypeExternalWebhookDelivery, string(jobPayload), now)
-		if jobErr != nil {
-			return jobErr
-		}
-		job.ScopeID = delivery.ID
-		job.DedupeKey = "external-webhook:" + delivery.ID
-		if _, insertErr := db.NewInsert().Model(job).Exec(ctx); insertErr != nil {
-			return insertErr
+		if _, _, err := jobregistry.Enqueue(ctx, db, jobregistry.Spec{
+			Type: jobregistry.TypeExternalWebhookDelivery, Payload: string(jobPayload), RunAt: now,
+			Identity: jobregistry.Identity{ScopeID: delivery.ID, DedupeKey: "external-webhook:" + delivery.ID},
+		}); err != nil {
+			return err
 		}
 	}
 	return nil

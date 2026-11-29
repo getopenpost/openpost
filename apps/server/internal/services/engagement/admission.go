@@ -81,11 +81,8 @@ func (s *Service) queueEngagementActionWithDB(ctx context.Context, tx bun.Tx, ac
 			return "", err
 		}
 	}
-	job, err := s.newEngagementActionJob(actor, item, action, message, operationID)
+	job, err := s.enqueueEngagementActionJob(ctx, tx, actor, item, action, message, operationID, "")
 	if err != nil {
-		return "", err
-	}
-	if _, err = tx.NewInsert().Model(job).Exec(ctx); err != nil {
 		return "", err
 	}
 	err = s.persistEngagementActionReceipt(ctx, tx, actor, item, operationID, bodyHash, job.ID)
@@ -120,9 +117,11 @@ func firstActionID(operationID string) string {
 	return uuid.NewString()
 }
 
-func (s *Service) newEngagementActionJob(actor Actor, item models.EngagementItem, action, message, operationID string) (*models.Job, error) {
+// enqueueEngagementActionJob records the provider action job in the caller's
+// transaction. automationID links a reply an automation drafted.
+func (s *Service) enqueueEngagementActionJob(ctx context.Context, db bun.IDB, actor Actor, item models.EngagementItem, action, message, operationID, automationID string) (*models.Job, error) {
 	id := uuid.NewString()
-	input := engagementActionJob{ItemID: item.ID, Action: action, Message: message, UserID: actor.UserID, ClientOperationID: firstActionID(operationID)}
+	input := engagementActionJob{ItemID: item.ID, Action: action, Message: message, UserID: actor.UserID, ClientOperationID: firstActionID(operationID), AutomationID: automationID}
 	if item.Kind == "review" {
 		input.ReviewJobID = id
 	}
@@ -134,12 +133,11 @@ func (s *Service) newEngagementActionJob(actor Actor, item models.EngagementItem
 	if item.Kind == "review" {
 		jobType = jobregistry.TypeEngagementReviewAction
 	}
-	job, err := jobregistry.NewJob(jobType, string(payload), s.now())
-	if err != nil {
-		return nil, err
-	}
-	job.ID, job.ScopeID = id, item.WorkspaceID
-	return job, nil
+	job, _, err := jobregistry.Enqueue(ctx, db, jobregistry.Spec{
+		Type: jobType, Payload: string(payload), RunAt: s.now(), ID: id,
+		Identity: jobregistry.Identity{ScopeID: item.WorkspaceID},
+	})
+	return job, err
 }
 
 func (s *Service) persistEngagementActionReceipt(ctx context.Context, tx bun.Tx, actor Actor, item models.EngagementItem, operationID, bodyHash, jobID string) error {

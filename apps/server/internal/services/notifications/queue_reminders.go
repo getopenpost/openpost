@@ -375,12 +375,7 @@ func (s *Service) enqueueQueueReminderEmail(
 		// the more specific empty-queue email before delivery revalidates it.
 		runAt = runAt.Add(queueReminderCoalescingDelay)
 	}
-	job, err := jobregistry.NewJob(JobTypeEmailDelivery, string(payload), runAt)
-	if err != nil {
-		return err
-	}
-	job.ID = deliveryID
-	_, err = db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, _, err = jobregistry.Enqueue(ctx, db, jobregistry.Spec{Type: JobTypeEmailDelivery, Payload: string(payload), RunAt: runAt, ID: deliveryID, Coalesce: true})
 	return err
 }
 

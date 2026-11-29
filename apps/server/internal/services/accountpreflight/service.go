@@ -56,13 +56,10 @@ func (s *Service) SetProvider(name string, adapter platform.Adapter) {
 }
 
 func (s *Service) Schedule(ctx context.Context, runAt time.Time) error {
-	job, err := jobregistry.NewJob(JobType, `{}`, runAt)
-	if err != nil {
-		return err
-	}
-	job.ScopeID = "system"
-	job.DedupeKey = "upcoming-destinations"
-	_, err = s.db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, _, err := jobregistry.Enqueue(ctx, s.db, jobregistry.Spec{
+		Type: JobType, Payload: `{}`, RunAt: runAt,
+		Identity: jobregistry.Identity{ScopeID: "system", DedupeKey: "upcoming-destinations"}, Coalesce: true,
+	})
 	return err
 }
 

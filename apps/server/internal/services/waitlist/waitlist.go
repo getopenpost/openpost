@@ -67,11 +67,7 @@ func (s *Service) Join(ctx context.Context, email string) error {
 		if err != nil {
 			return err
 		}
-		job, err := jobregistry.NewJob(jobregistry.TypeWaitlistNotification, string(payload), item.CreatedAt)
-		if err != nil {
-			return err
-		}
-		_, err = tx.NewInsert().Model(job).Exec(ctx)
+		_, _, err = jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobregistry.TypeWaitlistNotification, Payload: string(payload), RunAt: item.CreatedAt})
 		if err == nil {
 			committed = item
 		}

@@ -502,12 +502,10 @@ func (s *Service) enqueueMessagingSyncTx(ctx context.Context, tx bun.Tx, account
 	if exists {
 		return nil
 	}
-	job, err := jobregistry.NewJob(jobregistry.TypeMessagesSync, payload, runAt)
-	if err != nil {
-		return err
-	}
-	job.ScopeID = workspaceID
-	_, err = tx.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, _, err = jobregistry.Enqueue(ctx, tx, jobregistry.Spec{
+		Type: jobregistry.TypeMessagesSync, Payload: payload, RunAt: runAt,
+		Identity: jobregistry.Identity{ScopeID: workspaceID}, Coalesce: true,
+	})
 	return err
 }
 
@@ -521,11 +519,7 @@ func (s *Service) enqueueSweepTx(ctx context.Context, tx bun.Tx, jobType string,
 	if exists {
 		return nil
 	}
-	job, err := jobregistry.NewJob(jobType, payload, runAt)
-	if err != nil {
-		return err
-	}
-	_, err = tx.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, _, err = jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobType, Payload: payload, RunAt: runAt, Coalesce: true})
 	return err
 }
 
@@ -549,13 +543,9 @@ func (s *Service) enqueueGrowthDiscoveryTx(ctx context.Context, tx bun.Tx, works
 	if exists {
 		return nil
 	}
-	job, err := jobregistry.NewJob(jobregistry.TypeGrowthDiscovery, payload, runAt)
-	if err != nil {
-		return err
-	}
-	job.ScopeID = identity.ScopeID
-	job.DedupeKey = identity.DedupeKey
-	_, err = tx.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
+	_, _, err = jobregistry.Enqueue(ctx, tx, jobregistry.Spec{
+		Type: jobregistry.TypeGrowthDiscovery, Payload: payload, RunAt: runAt, Identity: identity, Coalesce: true,
+	})
 	return err
 }
 

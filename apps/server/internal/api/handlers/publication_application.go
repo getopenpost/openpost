@@ -1032,13 +1032,7 @@ func (commands publicationApplication) retryRenditionTx(
 	if err := commands.markRetryRenditionScheduledTx(ctx, tx, publication.ID, now); err != nil {
 		return err
 	}
-	job, err := jobregistry.NewJob(jobTypePublishPublication, payload, now)
-	if err != nil {
-		return err
-	}
-	job.ID = jobID
-	job.ScopeID = publication.ID
-	if _, err = tx.NewInsert().Model(job).Exec(ctx); err != nil {
+	if _, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: payload, RunAt: now, ID: jobID}); err != nil {
 		return err
 	}
 	_, _, err = publicationauth.CreateBatch(ctx, tx, publicationauth.BatchInput{
@@ -1199,13 +1193,7 @@ func (commands publicationApplication) retryFailedRenditionsTx(
 		Exec(ctx); err != nil {
 		return err
 	}
-	job, err := jobregistry.NewJob(jobTypePublishPublication, payload, now)
-	if err != nil {
-		return err
-	}
-	job.ID = jobID
-	job.ScopeID = publication.ID
-	if _, err := tx.NewInsert().Model(job).Exec(ctx); err != nil {
+	if _, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: payload, RunAt: now, ID: jobID}); err != nil {
 		return err
 	}
 	targets := make([]publicationauth.JobTarget, 0, len(retryRenditions))

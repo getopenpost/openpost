@@ -68,16 +68,17 @@ func Lookup(jobType string) (Definition, bool) {
 	return definition, ok
 }
 
-// NewJob creates a pending Job from the registered defaults. Callers may add
-// a scope or dedupe identity before insertion, but cannot choose retry policy
-// independently from the Job kind.
+// NewJob builds a pending Job row from the registered defaults. Production
+// code creates jobs through Enqueue, which also applies the dedupe identity;
+// tests use NewJob to build fixture rows in other states.
 func NewJob(jobType, payload string, runAt time.Time) (*models.Job, error) {
 	definition, ok := Lookup(jobType)
 	if !ok {
 		return nil, fmt.Errorf("job type %q is not registered", jobType)
 	}
+	now := time.Now().UTC()
 	if runAt.IsZero() {
-		runAt = time.Now().UTC()
+		runAt = now
 	}
 	return &models.Job{
 		ID:          uuid.NewString(),
@@ -86,7 +87,93 @@ func NewJob(jobType, payload string, runAt time.Time) (*models.Job, error) {
 		Status:      StatusPending,
 		RunAt:       runAt.UTC(),
 		MaxAttempts: definition.DefaultMaxAttempts,
+		CreatedAt:   now,
 	}, nil
+}
+
+// Spec describes one Job to create. Retry policy always comes from the
+// registered definition.
+type Spec struct {
+	Type    string
+	Payload string
+	// RunAt is when the job becomes due; zero means now.
+	RunAt time.Time
+	// ID fixes the job ID when another record must name the job first, such
+	// as an authorization receipt, a delivery row or an API response.
+	ID string
+	// Identity deduplicates active jobs of a kind without a registered
+	// identity. Kinds with one derive it from the payload instead.
+	Identity Identity
+	// Coalesce creates nothing when an active job already holds the identity
+	// or another active-uniqueness key, or the fixed ID already exists.
+	Coalesce bool
+}
+
+// Enqueue is the one way to create a durable Job. It applies the registered
+// defaults and dedupe identity and inserts the Job in the caller's
+// transaction. created is false only when Coalesce found an existing job.
+func Enqueue(ctx context.Context, db bun.IDB, spec Spec) (job *models.Job, created bool, err error) {
+	job, err = NewJob(spec.Type, spec.Payload, spec.RunAt)
+	if err != nil {
+		return nil, false, err
+	}
+	if spec.ID != "" {
+		job.ID = spec.ID
+	}
+	identity := spec.Identity
+	if definition := definitions[job.Type]; definition.identity != nil {
+		if spec.Identity != (Identity{}) {
+			return nil, false, fmt.Errorf("job type %q derives its identity from the payload", job.Type)
+		}
+		if identity, err = definition.identity(job.Payload); err != nil {
+			return nil, false, err
+		}
+	}
+	job.ScopeID = strings.TrimSpace(identity.ScopeID)
+	job.DedupeKey = strings.TrimSpace(identity.DedupeKey)
+	insert := db.NewInsert().Model(job)
+	if spec.Coalesce {
+		insert = insert.On("CONFLICT DO NOTHING")
+	}
+	result, err := insert.Exec(ctx)
+	if err != nil {
+		return nil, false, fmt.Errorf("enqueue %s: %w", job.Type, err)
+	}
+	if !spec.Coalesce {
+		return job, true, nil
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return nil, false, fmt.Errorf("inspect %s enqueue: %w", job.Type, err)
+	}
+	return job, rows == 1, nil
+}
+
+// publishPublicationPayload is the delivery identity every publish job
+// payload carries. Content and settings fields stay with their writers.
+type publishPublicationPayload struct {
+	PublicationID        string `json:"publication_id"`
+	RenditionID          string `json:"rendition_id"`
+	AuthorizationBatchID string `json:"authorization_batch_id"`
+}
+
+// publishPublicationIdentity keys a delivery by its authorization batch and
+// target, so one authorization can never have two active delivery jobs.
+func publishPublicationIdentity(payload string) (Identity, error) {
+	var decoded publishPublicationPayload
+	if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+		return Identity{}, &InvalidPayloadError{err: fmt.Errorf("decode publish publication payload: %w", err)}
+	}
+	publicationID := strings.TrimSpace(decoded.PublicationID)
+	batchID := strings.TrimSpace(decoded.AuthorizationBatchID)
+	if publicationID == "" || batchID == "" {
+		return Identity{}, &InvalidPayloadError{err: errors.New("publication_id and authorization_batch_id are required for publishing")}
+	}
+	target := strings.TrimSpace(decoded.RenditionID)
+	if target == "" {
+		target = "*"
+	}
+	return Identity{ScopeID: publicationID, DedupeKey: "authorization:" + batchID + ":" + target}, nil
 }
 
 // EnqueueStorageDeletes records object cleanup in the caller's transaction so

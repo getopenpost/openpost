@@ -911,30 +911,16 @@ func ensureBuildJob(ctx context.Context, db bun.IDB, buildID string, runAt time.
 	if err != nil {
 		return err
 	}
-	job, err := jobregistry.NewJob(jobregistry.TypePublicationBuild, payload, runAt)
+	job, created, err := jobregistry.Enqueue(ctx, db, jobregistry.Spec{
+		Type: jobregistry.TypePublicationBuild, Payload: payload, RunAt: runAt, Coalesce: true,
+	})
 	if err != nil {
-		return err
-	}
-	identity, err := jobregistry.PublicationBuildIdentity(buildID)
-	if err != nil {
-		return err
-	}
-	job.ScopeID = identity.ScopeID
-	job.DedupeKey = identity.DedupeKey
-	active, err := db.NewSelect().Model((*models.Job)(nil)).
-		Where("type = ? AND scope_id = ? AND dedupe_key = ?", job.Type, job.ScopeID, job.DedupeKey).
-		Where("status IN (?, ?)", jobregistry.StatusPending, jobregistry.StatusProcessing).
-		Exists(ctx)
-	if err != nil {
-		return fmt.Errorf("inspect active publication build job: %w", err)
-	}
-	if active {
-		return nil
-	}
-	if _, err = db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
 		return fmt.Errorf("enqueue publication build job: %w", err)
 	}
-	active, err = db.NewSelect().Model((*models.Job)(nil)).
+	if created {
+		return nil
+	}
+	active, err := db.NewSelect().Model((*models.Job)(nil)).
 		Where("type = ? AND scope_id = ? AND dedupe_key = ?", job.Type, job.ScopeID, job.DedupeKey).
 		Where("status IN (?, ?)", jobregistry.StatusPending, jobregistry.StatusProcessing).
 		Exists(ctx)

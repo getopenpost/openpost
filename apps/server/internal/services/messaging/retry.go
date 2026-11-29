@@ -49,12 +49,10 @@ func (s *Service) RetryMessage(ctx context.Context, actor Actor, workspaceID, co
 			return err
 		}
 		payload, _ := json.Marshal(subjectJob{ID: message.ID})
-		job, err := jobregistry.NewJob(JobTypeMessageSend, string(payload), s.now())
-		if err != nil {
-			return err
-		}
-		job.ScopeID = workspaceID
-		if _, err = tx.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(txCtx); err != nil {
+		if _, _, err = jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{
+			Type: JobTypeMessageSend, Payload: string(payload), RunAt: s.now(),
+			Identity: jobregistry.Identity{ScopeID: workspaceID}, Coalesce: true,
+		}); err != nil {
 			return err
 		}
 		message.SendStatus = "queued"

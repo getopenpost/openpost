@@ -3,7 +3,6 @@ package engagement
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -220,22 +219,11 @@ func (s *Service) queueAutomationJob(ctx context.Context, tx bun.Tx, item models
 	if reply.Channel == "private" {
 		action = "private_reply"
 	}
-	job, err := s.newEngagementActionJob(Actor{UserID: reply.UserID}, item, action, reply.Body, "automation:"+reply.ID)
+	job, err := s.enqueueEngagementActionJob(ctx, tx, Actor{UserID: reply.UserID}, item, action, reply.Body, "automation:"+reply.ID, reply.ID)
 	if err != nil {
 		return "", err
 	}
-	var payload engagementActionJob
-	if err := json.Unmarshal([]byte(job.Payload), &payload); err != nil {
-		return "", err
-	}
-	payload.AutomationID = reply.ID
-	raw, err := json.Marshal(payload)
-	if err != nil {
-		return "", err
-	}
-	job.Payload = string(raw)
-	_, err = tx.NewInsert().Model(job).Exec(ctx)
-	return job.ID, err
+	return job.ID, nil
 }
 func (s *Service) AutomationReplies(ctx context.Context, actor Actor, workspaceID, itemID string) ([]AutomationReply, error) {
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelRead); err != nil {

@@ -788,21 +788,11 @@ func (s *Service) recordReadFailure(ctx context.Context, state *models.PostImpor
 
 func (s *Service) enqueueSync(ctx context.Context, workspaceID, accountID string, now time.Time) (bool, error) {
 	payload := fmt.Sprintf(`{"workspace_id":%q,"social_account_id":%q}`, workspaceID, accountID)
-	job, err := jobregistry.NewJob(JobTypeSync, payload, now)
-	if err != nil {
-		return false, err
-	}
-	job.ScopeID = workspaceID
-	job.DedupeKey = accountID
-	result, err := s.db.NewInsert().Model(job).On("CONFLICT DO NOTHING").Exec(ctx)
-	if err != nil {
-		return false, fmt.Errorf("enqueue post import sync: %w", err)
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return false, err
-	}
-	return rows > 0, nil
+	_, created, err := jobregistry.Enqueue(ctx, s.db, jobregistry.Spec{
+		Type: JobTypeSync, Payload: payload, RunAt: now,
+		Identity: jobregistry.Identity{ScopeID: workspaceID, DedupeKey: accountID}, Coalesce: true,
+	})
+	return created, err
 }
 
 func utcDay(t time.Time) time.Time {

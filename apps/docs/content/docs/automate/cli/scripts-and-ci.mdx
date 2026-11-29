@@ -1,10 +1,17 @@
 ---
 title: Scripts and CI
-description: Use stable JSON output, explicit profiles, and secret-safe authentication.
+description: Run the CLI unattended with JSON output, a workspace-bound token, and no duplicate posts on rerun.
 icon: ScrollText
 ---
 
-Use `--json` for machine-readable output. Human tables and wording may change, but JSON follows the API response shape.
+<BeforeYouStart>
+
+- A CI secret store for the token
+- `jq`, if you parse JSON output
+
+</BeforeYouStart>
+
+Add `--json` for machine-readable output. Human tables and wording may change. JSON follows the API response shape.
 
 ```sh
 publication_json=$(openpost --profile ci --json post create \
@@ -15,34 +22,75 @@ publication_id=$(printf '%s' "$publication_json" | jq -r '.id')
 openpost --profile ci --json publication validate "$publication_id"
 ```
 
-## Configure an unattended profile
+## Set up an unattended profile
 
-Create a workspace-bound developer token for the job. Store it in the CI secret store, then pass configuration through environment variables:
+<Steps>
+  <Step title="Create a token for the job.">
+    In **Settings → You → Developer access**, create a token limited to one workspace, with an expiry. Store it in your CI secret store.
+  </Step>
+  <Step title="Pass it through environment variables.">
 
 ```sh
 export OPENPOST_INSTANCE=https://app.openpo.st
 export OPENPOST_WORKSPACE=ws_...
 export OPENPOST_TOKEN="$CI_OPENPOST_TOKEN"
+```
 
+Set `OPENPOST_WORKSPACE` to your workspace ID. The matching flags override these for one command, and `OPENPOST_PROFILE` selects a saved profile.
+
+  </Step>
+  <Step title="Check access before writing.">
+
+```sh
 openpost auth status --json
 openpost workspace list --json
 ```
 
-The matching flags override environment variables for one command. `OPENPOST_PROFILE` selects a saved profile.
+  </Step>
+</Steps>
+
+<Callout type="warning" title="Keep the token out of logs">
+  Do not echo `OPENPOST_TOKEN` or pass it with `--token` in a logged command line.
+</Callout>
+
+## Review and revoke tokens
+
+`openpost auth token list` shows each token's scope, last use, and expiry. A token created with **Never** shows `never` under `EXPIRES`. Revoke a token you no longer use with `openpost auth token revoke <id>`.
 
 ## Avoid duplicate drafts
 
-If `post create --schedule` reports that the draft was created but scheduling failed, retry the existing Publication with the command in the error. Do not rerun `post create`, because that creates another draft.
+If `post create --schedule` says the draft was created but scheduling failed, retry the existing post with the command in the error. Do not rerun `post create`, which makes another draft. Store the post ID in your job output, and check it before a rerun creates anything.
 
-Store the created Publication ID in the job output or build record. Check it before deciding whether a rerun should create new content.
+In a script, use an RFC 3339 time, or pass `--yes`. A natural-language time like `"tomorrow 2pm"` otherwise waits for a confirmation prompt.
 
-## Use stdin for generated content
+## Read generated content from stdin
 
-Commands that accept `--file` also accept `-` for stdin where the command help says so:
+`--file -` reads text from stdin on `post create` and `publication create`:
 
 ```sh
 generate-release-copy | \
   openpost publication create --file - --accounts company-linkedin
 ```
 
-Use `--yes` only for a reviewed non-interactive command that needs confirmation. Destructive publication commands still require their explicit `--confirm` flag.
+`--yes` skips confirmation prompts, so use it only in a reviewed command. With `--json`, a delete asks for `--yes` instead of prompting. `publication delete`, `publication delete-rendition`, and `publication delete-comment` also need `--confirm`.
+
+<WhatsNext>
+  <Card
+    href="/automate/cli/inspect-and-recover"
+    icon="SearchCheck"
+    title="Inspect and recover"
+    description="Read results and retry failures."
+  />
+  <Card
+    href="/automate/cli/reference"
+    icon="ListTree"
+    title="Command reference"
+    description="Every command, flag, and output format."
+  />
+  <Card
+    href="/automate/api"
+    icon="FileCode"
+    title="HTTP API tokens"
+    description="Token scopes and expiry."
+  />
+</WhatsNext>

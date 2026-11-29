@@ -1,49 +1,77 @@
 ---
 title: Inspect and recover
-description: Check publishing state, diagnose an instance, and retry failed destinations.
+description: Read a post's real outcome, retry only the failed accounts, and diagnose your instance.
 icon: SearchCheck
 ---
 
-Read the saved object after every write:
+<BeforeYouStart>
+
+- The CLI signed in, as in [Command-line interface](/automate/cli)
+- The post ID from the create command
+
+</BeforeYouStart>
+
+Read the saved post after every write:
 
 ```sh
-openpost publication view <publication-id> --json
-openpost publication events <publication-id> --json
+openpost publication view <post-id> --json
+openpost publication events <post-id> --json
 openpost jobs list --json
 ```
 
-`scheduled`, `publishing`, and a queued job are not final provider outcomes. Inspect every Rendition. A failed Rendition includes provider error details when the provider returned them.
+`scheduled`, `publishing`, and a queued job are not final results. Check every account's version. A failed one includes the network's error when it returned one.
 
-## Retry one destination
+## Retry one account
 
-Retry only the failed account instead of republishing successful destinations:
+<Steps>
+  <Step title="Fix the reported problem.">
+    Reconnect the account or edit the post, depending on the error.
+  </Step>
+  <Step title="Retry only the failed account.">
 
 ```sh
-openpost publication retry <publication-id> <account-id>
+openpost publication retry <post-id> <account-id>
 ```
 
-Read the Publication and events again after the retry. Do not assume a successful queue response means the provider accepted the post.
+  </Step>
+  <Step title="Read the post and its events again.">
+    A successful queue response does not mean the network accepted the post.
+  </Step>
+</Steps>
+
+<Callout type="warning" title="Retry the account, not the whole post">
+  Publishing the post again can post twice to accounts that already succeeded.
+</Callout>
+
+## Delete a post or one account's version
+
+```sh
+openpost post delete <post-id>
+openpost publication delete-rendition <post-id> <account-id> --confirm
+```
+
+`post delete` removes a draft or scheduled post and asks first. `delete-rendition` permanently removes one saved account version and needs `--confirm`. Published posts stay on the network.
+
+## Read and answer comments
+
+```sh
+openpost publication comments <rendition-id>
+openpost publication reply-comment <comment-id> --body "Thanks for asking."
+```
+
+`<rendition-id>` is the `id` of an account's version in `publication view`. `hide-comment` and `delete-comment` (which needs `--confirm`) moderate a comment. To reply to the post itself, use `publication reply <rendition-id>`. See the [reference](/automate/cli/reference) for every flag.
 
 ## Check the instance
 
 ```sh
+openpost doctor
 openpost instance health
 openpost auth status --json
 openpost provider readiness --json
 openpost instance diagnostics --json
 ```
 
-`instance diagnostics` creates a secret-safe support snapshot. Add `--deployment docker-compose`, `--provider <key>`, or `--logs-file <path>` when those checks apply.
-
-## Give the CLI to an AI agent
-
-The `openpost-cli` agent skill teaches compatible coding assistants how to inspect context, choose a command, validate the result, and read the lifecycle afterward.
-
-```sh
-npx skills add https://github.com/getopenpost/openpost --skill openpost-cli
-```
-
-Use the skill when an assistant already has terminal access. Use [MCP](/mcp) when the assistant supports MCP and you want a direct OpenPost connection without relying on shell commands.
+`doctor` checks local configuration only and never contacts the instance. `instance diagnostics` makes a support snapshot without secrets. Add `--deployment docker`, `--provider <key>`, or `--logs-file <path>` when they apply. The deployment value is free text. The flag help suggests `docker`, `binary`, `nixos`, `cloud`, or `other`.
 
 ## Read and answer Inbox activity
 
@@ -56,6 +84,40 @@ openpost inbox state ITEM_ID --archived
 openpost inbox act REVIEW_ID --action reply --message 'Thanks for your feedback' --operation-id review-reply-20261024
 ```
 
-The commands return JSON, including native subject context, feed health, moderation and job receipts. Pass `--cursor` with the previous response's `next_cursor` to continue a list. `mark-read` affects all matching unread items across every page. State changes are shared by the Workspace.
+Replace `ACCOUNT_ID`, `ITEM_ID`, and `REVIEW_ID` with IDs from `inbox list`. The commands return JSON. Pass `--cursor` with the previous response's `next_cursor` to continue a list. `mark-read` affects every matching unread item across all pages, and state changes are shared by the workspace.
 
-Reuse `--operation-id` only when retrying the exact same action and text after an interrupted admission. Inspect the returned job before replacing a Google owner reply. `--action delete_reply` removes only the owner reply, never the customer's review. See the [Inbox guide](/guides/inbox) for provider permissions and moderation.
+<Callout type="warning" title="Reuse the operation ID only for the same reply">
+  If a reply is interrupted, send the same `--operation-id` with the same text. A new ID can post
+  the reply twice. `--action delete_reply` removes only your reply, never the customer's review.
+</Callout>
+
+See the [Inbox guide](/guides/inbox) for network permissions and moderation.
+
+## Give the CLI to an AI agent
+
+```sh
+npx skills add https://github.com/getopenpost/openpost --skill openpost-cli
+```
+
+The `openpost-cli` skill teaches an assistant with terminal access to check context, pick a command, and read the result. If the assistant supports MCP, [MCP](/mcp) connects it to OpenPost directly.
+
+<WhatsNext>
+  <Card
+    href="/automate/cli/reference"
+    icon="ListTree"
+    title="Command reference"
+    description="Every command and flag."
+  />
+  <Card
+    href="/guides/troubleshooting"
+    icon="LifeBuoy"
+    title="Troubleshooting"
+    description="Fix a post that did not publish."
+  />
+  <Card
+    href="/mcp"
+    mark="/docs/assets/brand/features/automation.svg"
+    title="AI assistants"
+    description="Connect an assistant over MCP."
+  />
+</WhatsNext>

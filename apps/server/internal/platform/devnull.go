@@ -365,8 +365,8 @@ func (d *DevNullAdapter) sendCommit(ctx context.Context, signer ssh.Signer, repl
 // conservative: normalization only shrinks the body, so a raw body within
 // limits always passes server-side too.
 func validateDevNullText(content string) error {
-	if providerlimits.TextLength(providerDevNull, content) > providerlimits.DevNullMaxBodyBytes {
-		return fmt.Errorf("dev/null commits hold %d characters or less", providerlimits.DevNullMaxBodyBytes)
+	if providerlimits.TextLength(providerDevNull, content) > providerlimits.DevNullMaxBodyCharacters {
+		return fmt.Errorf("dev/null commits hold %d characters or less", providerlimits.DevNullMaxBodyCharacters)
 	}
 	// The CLI contract requires a body even with images attached.
 	if providerlimits.TextLength(providerDevNull, strings.TrimSpace(content)) < 3 {

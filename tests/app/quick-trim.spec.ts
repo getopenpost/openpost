@@ -34,7 +34,7 @@ test.describe("quick trim", () => {
       .evaluateAll((clips) => clips.map((clip) => clip.getBoundingClientRect()));
     expect(Math.abs(first!.right - second!.left)).toBeLessThan(2);
 
-    await page.getByRole("button", { name: "Timeline: More actions", exact: true }).click();
+    await page.getByRole("button", { name: "Timeline options", exact: true }).click();
     await expect(
       page.getByRole("menuitemcheckbox", { name: "Snap cuts to keyframes" }),
     ).toHaveAttribute("aria-checked", "true");

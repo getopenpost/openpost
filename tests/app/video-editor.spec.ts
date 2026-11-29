@@ -215,7 +215,9 @@ test.describe("video editor", () => {
     await addTextItem(page);
 
     await openExportDialog(page);
-    await expect(page.getByRole("dialog").getByText("MP4", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("dialog").getByRole("button", { name: /^Change format: MP4 · / }),
+    ).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "Export", exact: true }).click();
     await expect(page.getByText(`Saved ${projectName}.mp4.`)).toBeVisible({
       timeout: 60_000,
@@ -262,7 +264,7 @@ test.describe("video editor", () => {
     const untouched = page.locator(`[data-timeline-item-id="${untouchedId}"]`);
     const untouchedWidth = (await untouched.boundingBox())!.width;
     await page.getByRole("slider", { name: "Timeline playhead", exact: true }).press("ArrowRight");
-    await selected.getByRole("button", { name: /Drag to move/ }).click({ button: "right" });
+    await selected.getByRole("button", { name: /Press Enter to move/ }).click({ button: "right" });
     await page.getByRole("menuitem", { name: /Split at playhead/ }).click();
     await expect(clips).toHaveCount(3);
     expect((await untouched.boundingBox())!.width).toBe(untouchedWidth);
@@ -338,10 +340,10 @@ test.describe("video editor", () => {
     await expect(page.locator("[data-timeline-item-id]")).toHaveCount(2);
     for (let index = 0; index < 4; index++)
       await page.getByRole("button", { name: "Zoom out", exact: true }).last().click();
-    const clip = page
-      .locator("[data-timeline-item-id]")
-      .filter({ has: page.getByRole("button", { name: /^study-sos-demo.mp4\. Drag/ }) });
-    await clip.getByRole("button", { name: /^study-sos-demo.mp4\. Drag/ }).focus();
+    const clip = page.locator("[data-timeline-item-id]").filter({
+      has: page.getByRole("button", { name: /^study-sos-demo\.mp4\. Press Enter to move/ }),
+    });
+    await clip.getByRole("button", { name: /^study-sos-demo\.mp4\. Press Enter to move/ }).focus();
     await page.keyboard.press("r");
     const edge = clip.getByRole("button", { name: "Rate stretch clip", exact: true }).last();
     await expect(edge).toBeVisible();
@@ -365,7 +367,10 @@ test.describe("video editor panels", () => {
     await createProject(page, "Panel layout");
     const preview = page.locator("#video-editor-program-panel");
 
-    await projectMenu(page).click();
+    await page
+      .getByRole("menubar", { name: "Video Editor menus" })
+      .getByRole("menuitem", { name: "View", exact: true })
+      .click();
     await page
       .getByRole("menuitemcheckbox", { name: "Inspector full height", exact: true })
       .click();
@@ -411,6 +416,7 @@ test.describe("video editor repair", () => {
       header.getByRole("button", { name: "Undo", exact: true }),
       header.getByRole("button", { name: "Redo", exact: true }),
       header.getByRole("button", { name: "Export", exact: true }),
+      header.getByRole("button", { name: "Exports", exact: true }),
     ];
     let previousRight = 0;
     for (const control of controls) {
@@ -420,7 +426,7 @@ test.describe("video editor repair", () => {
       expect(bounds!.x).toBeGreaterThanOrEqual(previousRight);
       previousRight = bounds!.x + bounds!.width;
     }
-    await expect(header.getByRole("button").last()).toHaveAccessibleName("Export");
+    await expect(header.getByRole("button").last()).toHaveAccessibleName("Exports");
     const url = page.url();
     await addTextItem(page);
     await page
@@ -587,7 +593,10 @@ test.describe("video editor shaders", () => {
         .click();
     }
     await elementsSearch.fill(preset);
-    await page.getByRole("button", { name: preset, exact: true }).click();
+    await page
+      .getByRole("complementary", { name: "Assets", exact: true })
+      .getByRole("button", { name: preset, exact: true })
+      .click();
     await elementsSearch.fill("");
     await expect(page.getByRole("button", { name: "Preset", exact: true })).toHaveText(preset);
   }
@@ -601,20 +610,19 @@ test.describe("video editor shaders", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     // Keep the real 90-frame shader-chain export affordable on CI's software renderer.
     await createShaderProject(page, "Warp", { width: 640, height: 360 });
-    const colors = page.getByRole("slider", { name: "Warp: Colors", exact: true });
+    const background = page
+      .getByRole("complementary", { name: "Inspector", exact: true })
+      .getByRole("group", { name: "Background", exact: true });
+    const colors = background.getByRole("slider", { name: "Colors", exact: true });
+    const shape = background.getByRole("radiogroup", { name: "Shape", exact: true });
     await colors.press("ArrowLeft");
     await expect(colors).toHaveAttribute("aria-valuenow", "3");
-    await page.getByRole("button", { name: "Warp: Shape", exact: true }).click();
-    await page.getByRole("option", { name: "Stripes", exact: true }).click();
+    await shape.getByRole("radio", { name: "Stripes", exact: true }).click();
     await page.locator("[data-timeline-item-id]").first().click();
     await page.keyboard.press("ControlOrMeta+z");
-    await expect(page.getByRole("button", { name: "Warp: Shape", exact: true })).toHaveText(
-      "Checks",
-    );
+    await expect(shape.getByRole("radio", { name: "Checks", exact: true })).toBeChecked();
     await page.keyboard.press("ControlOrMeta+Shift+z");
-    await expect(page.getByRole("button", { name: "Warp: Shape", exact: true })).toHaveText(
-      "Stripes",
-    );
+    await expect(shape.getByRole("radio", { name: "Stripes", exact: true })).toBeChecked();
     await page
       .getByRole("tablist", { name: "Assets", exact: true })
       .getByRole("tab", { name: "Effects", exact: true })
@@ -625,8 +633,13 @@ test.describe("video editor shaders", () => {
     await page.locator('[data-gallery-item="gpu-paper-water"]').click();
     await page.locator('[data-gallery-item="gpu-paper-heatmap"]').click();
     // Applying an effect from the gallery reveals the inspector's Effects section.
-    await page.getByRole("button", { name: "Heatmap: Logo source", exact: true }).click();
-    await page.getByRole("option", { name: "Dark areas", exact: true }).click();
+    const heatmapLogoSource = page
+      .getByRole("complementary", { name: "Inspector", exact: true })
+      .getByRole("region", { name: "Effects", exact: true })
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("button", { name: "Heatmap", exact: true }) })
+      .getByRole("radiogroup", { name: "Logo source", exact: true });
+    await heatmapLogoSource.getByRole("radio", { name: "Dark areas", exact: true }).click();
     // Heatmap's warm contours must replace the purple source in the settled preview.
     await expect
       .poll(() =>
@@ -647,19 +660,14 @@ test.describe("video editor shaders", () => {
     await page.goto("/video-editor");
     await page.goto(projectURL);
     await page.locator("[data-timeline-item-id]").first().click();
-    await expect(page.getByRole("slider", { name: "Warp: Colors", exact: true })).toHaveAttribute(
-      "aria-valuenow",
-      "3",
-    );
-    await expect(page.getByRole("button", { name: "Warp: Shape", exact: true })).toHaveText(
-      "Stripes",
-    );
+    await expect(colors).toHaveAttribute("aria-valuenow", "3");
+    await expect(shape.getByRole("radio", { name: "Stripes", exact: true })).toBeChecked();
     const effectsSection = page.locator('[data-editor-section="inspector.effects"] > div > button');
     if ((await effectsSection.getAttribute("aria-expanded")) === "false")
       await effectsSection.click();
     await expect(
-      page.getByRole("button", { name: "Heatmap: Logo source", exact: true }),
-    ).toHaveText("Dark areas");
+      heatmapLogoSource.getByRole("radio", { name: "Dark areas", exact: true }),
+    ).toBeChecked();
     await openExportDialog(page);
     await page.getByRole("dialog").getByRole("button", { name: "Export", exact: true }).click();
     await expect(page.getByText("Saved Shader proof.mp4.", { exact: true })).toBeVisible({
@@ -711,18 +719,15 @@ test.describe("video editor trim", () => {
       await page.getByRole("menuitem", { name: "Add at playhead", exact: true }).click();
       const clips = page.locator("[data-timeline-item-id]");
       await expect(clips).toHaveCount(1);
-      await clips
+      const clip = clips
         .first()
-        .getByRole("button", { name: /^lisbon-tram.png\. Drag/ })
-        .click();
+        .getByRole("button", { name: /^lisbon-tram\.png\. Press Enter to move/ });
+      await clip.click();
       await page.getByRole("slider", { name: "Timeline playhead", exact: true }).focus();
       await page.keyboard.press("Home");
       for (let i = 0; i < 30; i++) await page.keyboard.press("ArrowRight");
-      const clipOverflow = page.getByRole("button", {
-        name: "lisbon-tram.png: More actions",
-        exact: true,
-      });
-      await clipOverflow.click();
+      // Clip trims live in the clip's context menu.
+      await clip.click({ button: "right" });
       const trimStart = page.getByRole("menuitem", {
         name: "Trim start to playhead",
         exact: true,
@@ -738,8 +743,8 @@ test.describe("video editor trim", () => {
         .poll(async () => (await clips.first().boundingBox())!.width)
         .toBeCloseTo(original.width, 0);
       await page.setViewportSize({ width: 1280, height: 844 });
-      await clipOverflow.scrollIntoViewIfNeeded();
-      await expect(clipOverflow).toBeInViewport();
+      await clip.scrollIntoViewIfNeeded();
+      await expect(clip).toBeInViewport();
       await page.setViewportSize({ width: 1280, height: 800 });
       await page
         .getByRole("button", { name: "More actions for lisbon-tram.png", exact: true })
@@ -764,7 +769,8 @@ test.describe("video editor trim", () => {
       await expect(close).toBeFocused();
       await close.click();
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.getByRole("button", { name: "Source: lisbon-tram.png", exact: true }).click();
+      // A click selects media; a double click opens it in the source monitor.
+      await page.getByRole("button", { name: "Source: lisbon-tram.png", exact: true }).dblclick();
       const source = page.getByRole("region", { name: "Source", exact: true });
       const position = source.getByRole("slider", { name: "Source position", exact: true });
       const inPoint = source.getByRole("slider", { name: "Source in point", exact: true });
@@ -774,6 +780,8 @@ test.describe("video editor trim", () => {
       await position.focus();
       await page.keyboard.press("Home");
       await expect(position).toHaveAttribute("aria-valuenow", "0");
+      // The in and out handles appear once a mark is set.
+      await source.getByRole("button", { name: "Mark in", exact: true }).click();
       await inPoint.focus();
       await page.keyboard.press("ArrowRight");
       await expect(inPoint).toHaveAttribute("aria-valuenow", "1");
@@ -823,13 +831,19 @@ test.describe("video editor visual tracks", () => {
       .getByRole("navigation", { name: "Assets", exact: true })
       .getByRole("tab", { name: "Elements", exact: true })
       .click();
-    await page.getByRole("searchbox", { name: "Search elements" }).fill("Sunset mesh");
-    await page.getByRole("button", { name: "Sunset mesh", exact: true }).click();
-    const source = page.locator('[data-track="track-video-main"]');
-    const destination = page.locator('[data-track="track-video-overlay"]');
+    // New projects start with V1 and A1; add the second visual track to move onto.
+    await page.getByRole("button", { name: "Timeline options", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Add visual track", exact: true }).click();
+    const timeline = page.getByRole("region", { name: "Timeline", exact: true });
+    const source = timeline.getByRole("group", { name: "Visual 1", exact: true });
+    const destination = timeline.getByRole("group", { name: "Visual 2", exact: true });
+    await expect(destination).toBeVisible();
+    const gallery = page.getByRole("complementary", { name: "Assets", exact: true });
+    await gallery.getByRole("searchbox", { name: "Search elements" }).fill("Sunset mesh");
+    await gallery.getByRole("button", { name: "Sunset mesh", exact: true }).click();
     const clip = page.locator("[data-timeline-item-id]");
     await expect(source.locator("[data-timeline-item-id]")).toHaveCount(1);
-    await page.getByRole("button", { name: "Sunset mesh", exact: true }).focus();
+    await gallery.getByRole("button", { name: "Sunset mesh", exact: true }).focus();
     await page.keyboard.press("ControlOrMeta+z");
     await expect(clip).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+Shift+z");
@@ -874,9 +888,9 @@ test.describe("video editor visual tracks", () => {
     }
     await expect(backgroundsSearch).toBeVisible();
     await backgroundsSearch.fill("Ocean mesh");
-    await page.getByRole("button", { name: "Ocean mesh", exact: true }).click();
-    const sunset = page.getByRole("button", { name: /^Sunset mesh\. Drag/ });
-    const ocean = page.getByRole("button", { name: /^Ocean mesh\. Drag/ });
+    await gallery.getByRole("button", { name: "Ocean mesh", exact: true }).click();
+    const sunset = page.getByRole("button", { name: /^Sunset mesh\. Press Enter to move/ });
+    const ocean = page.getByRole("button", { name: /^Ocean mesh\. Press Enter to move/ });
     await sunset.click();
     await ocean.click({ modifiers: ["Shift"] });
     await expect(page.getByRole("heading", { name: "2 clips selected" })).toBeVisible();

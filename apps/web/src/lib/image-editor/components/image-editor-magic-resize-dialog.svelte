@@ -116,7 +116,6 @@
 	<Dialog.Content class="flex flex-col overflow-hidden sm:max-w-lg">
 		<Dialog.Header class="shrink-0">
 			<Dialog.Title>{m.image_editor_magic_resize_title()}</Dialog.Title>
-			<Dialog.Description>{m.image_editor_magic_resize_description()}</Dialog.Description>
 		</Dialog.Header>
 		<div class="-mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1">
 			<fieldset class="grid gap-2 sm:grid-cols-2" disabled={busy}>

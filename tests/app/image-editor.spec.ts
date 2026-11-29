@@ -93,7 +93,7 @@ test.describe("image editor", () => {
       const preview = dialog.getByRole("img", { name: "Page 1 preview" });
       await expect(preview).toBeVisible();
       await expect(
-        dialog.getByText(/^1 \w+ file · 1080 × 1080 · [\d,.]+ (B|KB|MB)$/),
+        dialog.getByText(`1 ${format} file · 1080 × 1080`, { exact: true }),
       ).toBeVisible();
       await expect
         .poll(() =>

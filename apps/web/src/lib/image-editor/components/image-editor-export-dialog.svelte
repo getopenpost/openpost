@@ -9,7 +9,7 @@
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '$lib/app-path';
 	import { m } from '$lib/paraglide/messages';
-	import { formatPercent, getLocaleTag } from '$lib/i18n';
+	import { formatPercent } from '$lib/i18n';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
 	import { Button } from '$lib/components/ui/button';
@@ -22,7 +22,6 @@
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import { ProtectedIcon } from '$lib/themes/icons';
 	import { uploadMediaFile } from '$lib/media-upload-client';
-	import { formatBytes } from '$lib/byte-size';
 	import { showCustomToast } from '$lib/toast';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { imageEditorErrorMessage } from '$lib/image-editor/animation-error-message';
@@ -100,7 +99,6 @@
 		pageIDsKey: string;
 		pages: ImageEditorRenderedPage[];
 		objectURLs: string[];
-		totalBytes: number;
 	} | null>(null);
 	let exportPreviewBusy = $state(false);
 	let exportPreviewError = $state('');
@@ -141,7 +139,7 @@
 			: null
 	);
 
-	let exportFormatLabel = $derived(exportFormat === 'jpeg' ? 'JPEG' : exportFormat.toUpperCase());
+	let exportFormatLabel = $derived(exportFormat === 'webp' ? 'WebP' : exportFormat.toUpperCase());
 	let exportAnimates = $derived(
 		exportPages.length > 0 &&
 			exportPages.every((page) => imageEditorPageAnimations(page).length > 0)
@@ -155,10 +153,7 @@
 						count: exportPages.length,
 						format: exportFormatLabel
 					});
-		const bytes = exportPreview
-			? formatBytes(exportPreview.totalBytes, { locale: getLocaleTag() })
-			: undefined;
-		return [files, exportSizeLabel, bytes].filter(Boolean).join(' · ');
+		return [files, exportSizeLabel].filter(Boolean).join(' · ');
 	});
 	let resumedPageCount = $derived(Object.keys(exportSuccessfulByPage).length);
 
@@ -203,8 +198,7 @@
 				document,
 				pageIDsKey,
 				pages,
-				objectURLs,
-				totalBytes: pages.reduce((total, page) => total + page.blob.size, 0)
+				objectURLs
 			};
 		} catch (cause) {
 			if (
@@ -212,7 +206,8 @@
 				(cause instanceof DOMException && cause.name === 'AbortError')
 			)
 				return;
-			exportPreviewError = imageEditorErrorMessage(cause) || m.image_editor_export_preview_failed();
+			exportPreviewError =
+				imageEditorErrorMessage(cause) || m.image_editor_export_preview_required();
 		} finally {
 			if (generation === exportPreviewGeneration) {
 				exportPreviewBusy = false;
@@ -629,9 +624,6 @@
 					{/if}
 				</div>
 			</section>
-			{#if exportHasTransparency && exportSupportsTransparency}
-				<p class="text-xs text-muted-foreground">{m.image_editor_transparency_preserved()}</p>
-			{/if}
 			{#if exportBudget && !exportBudget.allowed}
 				<InlineNotice tone="error" message={m.image_editor_export_budget_exceeded()} />
 			{/if}
@@ -672,7 +664,7 @@
 										{ value: 'webp', label: 'WebP' },
 										{
 											value: 'gif',
-											label: exportAnimates ? 'GIF' : m.image_editor_export_gif_needs_animation(),
+											label: 'GIF',
 											disabled: !exportAnimates
 										}
 									]
@@ -718,9 +710,6 @@
 				{/if}
 			</div>
 
-			{#if exportFormat === 'gif'}
-				<p class="text-xs text-muted-foreground">{m.image_editor_animation_export_help()}</p>
-			{/if}
 			{#if exportHasTransparency && !exportSupportsTransparency}
 				<InlineNotice tone="warning">
 					<div class="grid gap-2">
@@ -756,48 +745,31 @@
 						class="grid gap-2 sm:grid-cols-2"
 					>
 						<label
-							class="flex min-h-14 cursor-pointer items-start gap-2 rounded-lg border p-3 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
+							class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5"
 						>
 							<RadioGroup.Item value="download" aria-label={m.image_editor_download()} />
-							<span class="grid gap-0.5">
-								<span class="text-sm font-medium">{m.image_editor_download()}</span>
-								<span class="text-xs text-muted-foreground"
-									>{m.image_editor_download_description()}</span
-								>
-							</span>
+							<span class="text-sm font-medium">{m.image_editor_download()}</span>
 						</label>
 						<label
-							class="flex min-h-14 cursor-pointer items-start gap-2 rounded-lg border p-3 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50"
+							class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50"
 						>
 							<RadioGroup.Item
 								value="media"
 								disabled={!editor.canEdit}
 								aria-label={m.image_editor_media()}
 							/>
-							<span class="grid gap-0.5">
-								<span class="text-sm font-medium">{m.image_editor_media()}</span>
-								<span class="text-xs text-muted-foreground"
-									>{m.image_editor_media_description()}</span
-								>
-							</span>
+							<span class="text-sm font-medium">{m.image_editor_media()}</span>
 						</label>
 						{#if returnToken}
 							<label
-								class="flex min-h-14 cursor-pointer items-start gap-2 rounded-lg border p-3 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50 sm:col-span-2"
+								class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50 sm:col-span-2"
 							>
 								<RadioGroup.Item
 									value="attach"
 									disabled={!editor.canEdit}
 									aria-label={attachLabel}
 								/>
-								<span class="grid gap-0.5">
-									<span class="text-sm font-medium">{attachLabel}</span>
-									<span class="text-xs text-muted-foreground"
-										>{coverHandoff
-											? m.compose_cover_return_description()
-											: m.image_editor_attach_description()}</span
-									>
-								</span>
+								<span class="text-sm font-medium">{attachLabel}</span>
 							</label>
 						{/if}
 					</RadioGroup.Root>

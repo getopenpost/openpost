@@ -747,8 +747,8 @@
 											? m.workflows_test_node()
 											: m.workflows_live()}</span
 								><span class="block text-xs text-muted-foreground"
-										>{m.workflows_run_revision({ revision: run.workflow_revision })}</span
-									><span class="block text-xs text-muted-foreground"
+									>{m.workflows_run_revision({ revision: run.workflow_revision })}</span
+								><span class="block text-xs text-muted-foreground"
 									>{new Date(run.created_at).toLocaleString()}</span
 								>{#if run.state === 'failed' && run.error}<span
 										class="mt-1 line-clamp-2 block text-xs text-destructive"
@@ -761,10 +761,7 @@
 							</p>{/if}
 					</aside>
 					<div class="min-h-0 overflow-auto p-4">
-						{#if selectedRun}<Button
-									variant="ghost"
-									size="sm"
-									onclick={() => (selectedRun = '')}
+						{#if selectedRun}<Button variant="ghost" size="sm" onclick={() => (selectedRun = '')}
 								>{m.workflows_runs()}</Button
 							>
 							<div class="h-60 overflow-hidden rounded-lg border" hidden={!inspectedRun}>

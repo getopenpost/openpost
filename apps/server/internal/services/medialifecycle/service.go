@@ -16,7 +16,6 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
 	"github.com/uptrace/bun/dialect/pgdialect"
 )
 
@@ -175,9 +174,7 @@ func (s *Service) TrashTemporaryForPublication(ctx context.Context, publicationI
 		query := tx.NewSelect().Model(&publication).
 			Column("id", "workspace_id", "status").
 			Where("id = ?", publicationID)
-		if tx.Dialect().Name() == dialect.PG {
-			query = query.For("UPDATE")
-		}
+		query = query.For("UPDATE")
 		if err := query.Scan(txCtx); err != nil {
 			return err
 		}
@@ -371,9 +368,7 @@ func sweepLifecycleBatch(
 	if cursor != "" {
 		query = query.Where("id > ?", cursor)
 	}
-	if tx.Dialect().Name() == dialect.PG {
-		query = query.For("UPDATE")
-	}
+	query = query.For("UPDATE")
 	if err := query.Scan(ctx); err != nil {
 		return lifecycleBatchResult{}, err
 	}
@@ -422,9 +417,7 @@ func pruneExpiredVideoProjectState(ctx context.Context, tx bun.Tx, workspaceID s
 		Where("trashed_at IS NOT NULL AND retention_expires_at IS NOT NULL AND retention_expires_at <= ?", now).
 		OrderExpr("retention_expires_at ASC, id ASC").
 		Limit(videoProjectPruneBatchSize)
-	if tx.Dialect().Name() == dialect.PG {
-		query = query.For("UPDATE")
-	}
+	query = query.For("UPDATE")
 	if err := query.Scan(ctx, &projectIDs); err != nil {
 		return fmt.Errorf("list expired video projects: %w", err)
 	}
@@ -574,9 +567,7 @@ func loadMediaForUpdate(ctx context.Context, tx bun.Tx, workspaceID string, ids 
 	query := tx.NewSelect().Model(&media).
 		Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(ids)).
 		Order("id ASC")
-	if tx.Dialect().Name() == dialect.PG {
-		query = query.For("UPDATE")
-	}
+	query = query.For("UPDATE")
 	if err := query.Scan(ctx); err != nil {
 		return nil, err
 	}

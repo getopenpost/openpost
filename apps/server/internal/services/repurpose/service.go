@@ -92,20 +92,12 @@ func (service *Service) sourceAccess(ctx context.Context, db bun.IDB, request *S
 	return nil
 }
 
-// lockActor serializes admission and retries across an actor's workspaces on both databases.
+// lockActor serializes admission and retries across an actor's workspaces.
+// The advisory key is the actor's clip-analysis scope, so it does not contend
+// with credential changes on the user row.
 func lockActor(ctx context.Context, db bun.IDB, userID string) error {
-	result, err := db.ExecContext(ctx, "UPDATE users SET id = id WHERE id = ?", userID)
-	if err != nil {
-		return err
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if count != 1 {
-		return ErrAccess
-	}
-	return nil
+	_, err := db.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('openpost:repurpose:' || ?, 0))", userID)
+	return err
 }
 
 func checkCapacity(ctx context.Context, db bun.IDB, userID string) error {

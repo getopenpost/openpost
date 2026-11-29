@@ -1131,18 +1131,13 @@ func (s *Service) lockWorkspaceAndRequireAdmin(ctx context.Context, tx bun.Tx, w
 }
 
 func lockWorkspace(ctx context.Context, tx bun.Tx, workspaceID string) error {
-	result, err := tx.NewUpdate().Model((*models.Workspace)(nil)).Set("name = name").Where("id = ?", workspaceID).Exec(ctx)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected == 0 {
+	var lockedID string
+	err := tx.NewSelect().Model((*models.Workspace)(nil)).Column("id").
+		Where("id = ?", workspaceID).For("NO KEY UPDATE").Scan(ctx, &lockedID)
+	if errors.Is(err, sql.ErrNoRows) {
 		return lifecycleError(ErrorNotFound, "workspace not found")
 	}
-	return nil
+	return err
 }
 
 func (s *Service) requireAnotherActiveAdmin(ctx context.Context, db bun.IDB, workspaceID, excludedUserID string) error {

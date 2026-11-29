@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/services/appbranding"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/identity"
+	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspacedeletion"
 	"github.com/uptrace/bun"
 )
@@ -89,12 +90,11 @@ func (s *Service) CancelPendingCheckouts(ctx context.Context, organizationID str
 	}
 	var canceled int64
 	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		result, err := tx.NewUpdate().Model((*models.Organization)(nil)).Set("name = name").Where("id = ?", organizationID).Exec(txCtx)
-		if err != nil {
+		if err := organizationguard.LockOrganization(txCtx, tx, organizationID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return &UseCaseError{Kind: ErrorNotFound, Message: "Organization not found"}
+			}
 			return err
-		}
-		if count, _ := result.RowsAffected(); count != 1 {
-			return &UseCaseError{Kind: ErrorNotFound, Message: "Organization not found"}
 		}
 		if _, err := loadCurrentOwner(txCtx, tx, organizationID, actor.UserID); err != nil {
 			return err
@@ -114,7 +114,7 @@ func (s *Service) CancelPendingCheckouts(ctx context.Context, organizationID str
 				return err
 			}
 		}
-		result, err = tx.NewUpdate().Model((*models.BillingCheckoutAttempt)(nil)).Set("status = ?", "canceled").Set("updated_at = ?", s.now()).Where("organization_id = ? AND status = ? AND provider_subscription_id = ''", organizationID, "created").Exec(txCtx)
+		result, err := tx.NewUpdate().Model((*models.BillingCheckoutAttempt)(nil)).Set("status = ?", "canceled").Set("updated_at = ?", s.now()).Where("organization_id = ? AND status = ? AND provider_subscription_id = ''", organizationID, "created").Exec(txCtx)
 		if err != nil {
 			return err
 		}
@@ -148,7 +148,8 @@ func (s *Service) Delete(ctx context.Context, organizationID string, actor Actor
 }
 
 func (s *Service) deleteInTx(ctx context.Context, tx bun.Tx, organizationID, actorUserID, canonicalName string) error {
-	if _, err := tx.NewUpdate().Model((*models.Organization)(nil)).Set("name = name").Where("id = ?", organizationID).Exec(ctx); err != nil {
+	// A missing Organization is reported by loadCurrentOwner.
+	if err := organizationguard.LockOrganization(ctx, tx, organizationID); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	current, err := loadCurrentOwner(ctx, tx, organizationID, actorUserID)

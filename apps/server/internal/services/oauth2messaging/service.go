@@ -183,10 +183,7 @@ func (s *Service) saveGrant(ctx context.Context, actor workspaceaccess.ActorFact
 			return ErrAccessDenied
 		}
 		var current models.SocialAccount
-		query := tx.NewSelect().Model(&current).Where("id = ? AND workspace_id = ? AND platform = ? AND is_active = ?", account.ID, account.WorkspaceID, "x", true)
-		if tx.Dialect().Name().String() == "pg" {
-			query.For("UPDATE")
-		}
+		query := tx.NewSelect().Model(&current).Where("id = ? AND workspace_id = ? AND platform = ? AND is_active = ?", account.ID, account.WorkspaceID, "x", true).For("NO KEY UPDATE")
 		if err = query.Scan(ctx); err != nil {
 			return err
 		}

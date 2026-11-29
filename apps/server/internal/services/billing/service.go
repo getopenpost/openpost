@@ -20,9 +20,9 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceprovisioning"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
 )
 
 const (
@@ -226,23 +226,13 @@ func (s *Service) ConfirmFirstWorkspace(ctx context.Context, input ConfirmFirstW
 }
 
 func (s *Service) confirmFirstWorkspaceTx(ctx context.Context, tx bun.Tx, input ConfirmFirstWorkspaceInput) (FirstWorkspaceConfirmation, error) {
-	if tx.Dialect().Name() == dialect.PG {
-		// Different confirmation keys still compete for one user's first Workspace.
-		if _, err := tx.ExecContext(
-			ctx,
-			"SELECT pg_advisory_xact_lock(hashtextextended('openpost:first-workspace:' || ?, 0))",
-			input.UserID,
-		); err != nil {
-			return FirstWorkspaceConfirmation{}, fmt.Errorf("locking first Workspace confirmation: %w", err)
-		}
-	}
-	if tx.Dialect().Name() == dialect.SQLite {
-		// Take the SQLite writer lock before any eligibility snapshot. A deferred
-		// read transaction cannot safely upgrade after another confirmation commits.
-		if _, err := tx.NewUpdate().Model((*models.OrganizationMember)(nil)).
-			Set("user_id = user_id").Where("user_id = ?", input.UserID).Exec(ctx); err != nil {
-			return FirstWorkspaceConfirmation{}, fmt.Errorf("locking first Workspace confirmation: %w", err)
-		}
+	// Different confirmation keys still compete for one user's first Workspace.
+	if _, err := tx.ExecContext(
+		ctx,
+		"SELECT pg_advisory_xact_lock(hashtextextended('openpost:first-workspace:' || ?, 0))",
+		input.UserID,
+	); err != nil {
+		return FirstWorkspaceConfirmation{}, fmt.Errorf("locking first Workspace confirmation: %w", err)
 	}
 	var existing models.BillingCheckoutAttempt
 	err := tx.NewSelect().Model(&existing).Where("user_id = ?", input.UserID).Where("confirmation_key = ?", input.ConfirmationKey).Scan(ctx)
@@ -1124,12 +1114,11 @@ func (s *Service) terminateCanceledCheckoutSubscription(ctx context.Context, sub
 }
 
 func applySubscriptionReconciliation(ctx context.Context, tx bun.Tx, model *models.BillingSubscription, attempt models.BillingCheckoutAttempt, status, providerSubscriptionID string, now time.Time) error {
-	result, err := tx.NewUpdate().Model((*models.Organization)(nil)).Set("name = name").Where("id = ?", attempt.OrganizationID).Exec(ctx)
-	if err != nil {
+	if err := organizationguard.LockOrganization(ctx, tx, attempt.OrganizationID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("subscription references a deleted Organization")
+		}
 		return fmt.Errorf("locking Organization for Paddle reconciliation: %w", err)
-	}
-	if count, _ := result.RowsAffected(); count != 1 {
-		return fmt.Errorf("subscription references a deleted Organization")
 	}
 	canceled, err := tx.NewSelect().Model((*models.BillingCheckoutCancellation)(nil)).
 		Where("checkout_attempt_id = ?", attempt.CheckoutAttemptID).Exists(ctx)
@@ -1231,25 +1220,18 @@ func (s *Service) planIDForProviderPrice(providerPriceID string) string {
 }
 
 func upsertSubscription(ctx context.Context, tx bun.Tx, subscription *models.BillingSubscription) (bool, error) {
-	targetPrefix := ""
-	switch tx.Dialect().Name() {
-	case dialect.SQLite:
-	case dialect.PG:
-		targetPrefix = "billing_subscription."
-		// PostgreSQL can choose either unique index when concurrent first
-		// snapshots conflict on both organization_id and subscription ID. The
-		// organization conflict is the one this upsert reconciles, so serialize
-		// that organization's snapshots before PostgreSQL enters speculative
-		// insertion.
-		if _, err := tx.ExecContext(
-			ctx,
-			"SELECT pg_advisory_xact_lock(hashtextextended('openpost:billing-subscription:' || ?, 0))",
-			subscription.OrganizationID,
-		); err != nil {
-			return false, fmt.Errorf("locking billing subscription reconciliation: %w", err)
-		}
-	default:
-		return false, fmt.Errorf("unsupported billing database dialect %s", tx.Dialect().Name())
+	const targetPrefix = "billing_subscription."
+	// PostgreSQL can choose either unique index when concurrent first
+	// snapshots conflict on both organization_id and subscription ID. The
+	// organization conflict is the one this upsert reconciles, so serialize
+	// that organization's snapshots before PostgreSQL enters speculative
+	// insertion.
+	if _, err := tx.ExecContext(
+		ctx,
+		"SELECT pg_advisory_xact_lock(hashtextextended('openpost:billing-subscription:' || ?, 0))",
+		subscription.OrganizationID,
+	); err != nil {
+		return false, fmt.Errorf("locking billing subscription reconciliation: %w", err)
 	}
 	pastDueExpression := fmt.Sprintf(`past_due_since = CASE
 		WHEN EXCLUDED.status = 'past_due' THEN

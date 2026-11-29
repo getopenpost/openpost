@@ -296,15 +296,6 @@ func (h *PublicationHandler) loadPublicationForMutationWithPolicyTx(ctx context.
 	return &publication, nil
 }
 
-func isMissingWorkspaceTable(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table: workspaces") ||
-		(strings.Contains(message, `relation "workspaces"`) && strings.Contains(message, "does not exist"))
-}
-
 func publicationPathID(value string) string {
 	decoded, err := url.PathUnescape(value)
 	if err != nil {
@@ -314,30 +305,11 @@ func publicationPathID(value string) string {
 }
 
 func lockPublicationMutationTx(ctx context.Context, tx bun.Tx, publicationID string) error {
-	if primaryPublicationQueueUsesRowLock(tx.Dialect().Name()) {
-		if err := lockPrimaryPublicationQueueTx(ctx, tx, publicationID); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return errPublicationNotFound
-			}
-			return err
+	if err := lockPrimaryPublicationQueueTx(ctx, tx, publicationID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errPublicationNotFound
 		}
-		return nil
-	}
-
-	result, err := tx.NewUpdate().
-		Model((*models.Publication)(nil)).
-		Set("id = id").
-		Where("id = ?", publicationID).
-		Exec(ctx)
-	if err != nil {
 		return err
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
-		return errPublicationNotFound
 	}
 	return nil
 }

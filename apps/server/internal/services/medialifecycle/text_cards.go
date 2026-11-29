@@ -7,7 +7,6 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
 )
 
 // RetireTextCards releases superseded generated files in the publication's
@@ -22,9 +21,7 @@ func RetireTextCards(ctx context.Context, tx bun.Tx, workspaceID string, candida
 		Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(uniqueIDs(candidateIDs))).
 		Where("source = ? AND retention_class = ? AND is_favorite = ? AND trashed_at IS NULL", "text_card", RetentionTemporary, false).
 		Order("id ASC")
-	if tx.Dialect().Name() == dialect.PG {
-		query = query.For("UPDATE")
-	}
+	query = query.For("UPDATE")
 	if err := query.Scan(ctx); err != nil {
 		return err
 	}

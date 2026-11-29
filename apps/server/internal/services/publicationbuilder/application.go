@@ -21,7 +21,6 @@ import (
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
 )
 
 const (
@@ -295,7 +294,7 @@ func (application *Application) Enqueue(ctx context.Context, request CreateBuild
 	}
 	var existing *BuildRecord
 	err = application.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if lockErr := lockBuildAdmission(txCtx, tx, application.db.Dialect().Name(), request.WorkspaceID); lockErr != nil {
+		if lockErr := lockBuildAdmission(txCtx, tx, request.WorkspaceID); lockErr != nil {
 			return lockErr
 		}
 		prior, loadErr := loadByIdempotencyKey(txCtx, tx, request.WorkspaceID, request.CreatedByID, request.IdempotencyKey)
@@ -587,7 +586,7 @@ func (application *Application) Retry(ctx context.Context, userID, buildID strin
 	}
 	now := application.now().UTC()
 	err := application.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if lockErr := lockBuildAdmission(txCtx, tx, application.db.Dialect().Name(), target.WorkspaceID); lockErr != nil {
+		if lockErr := lockBuildAdmission(txCtx, tx, target.WorkspaceID); lockErr != nil {
 			return lockErr
 		}
 		var current BuildRecord
@@ -648,7 +647,7 @@ func (application *Application) claim(
 	leaseToken := uuid.NewString()
 	claimed := false
 	err := application.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if lockErr := lockBuildAdmission(txCtx, tx, application.db.Dialect().Name(), workspaceID); lockErr != nil {
+		if lockErr := lockBuildAdmission(txCtx, tx, workspaceID); lockErr != nil {
 			return lockErr
 		}
 		var current BuildRecord
@@ -1007,31 +1006,17 @@ func countActiveBuilds(ctx context.Context, db bun.IDB, workspaceID, userID stri
 		Count(ctx)
 }
 
-func lockBuildAdmission(ctx context.Context, tx bun.Tx, dialectName dialect.Name, workspaceID string) error {
-	if dialectName == dialect.PG {
-		var lockedID string
-		err := tx.NewSelect().Table("workspaces").Column("id").
-			Where("id = ?", workspaceID).
-			For("UPDATE").
-			Scan(ctx, &lockedID)
-		if errors.Is(err, sql.ErrNoRows) {
-			return errors.New("publication build workspace is unavailable")
-		}
-		if err != nil {
-			return fmt.Errorf("lock publication build admission: %w", err)
-		}
-		return nil
+func lockBuildAdmission(ctx context.Context, tx bun.Tx, workspaceID string) error {
+	var lockedID string
+	err := tx.NewSelect().Table("workspaces").Column("id").
+		Where("id = ?", workspaceID).
+		For("NO KEY UPDATE").
+		Scan(ctx, &lockedID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("publication build workspace is unavailable")
 	}
-	result, err := tx.ExecContext(ctx, "UPDATE workspaces SET id = id WHERE id = ?", workspaceID)
 	if err != nil {
 		return fmt.Errorf("lock publication build admission: %w", err)
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("inspect publication build admission lock: %w", err)
-	}
-	if rows != 1 {
-		return errors.New("publication build workspace is unavailable")
 	}
 	return nil
 }

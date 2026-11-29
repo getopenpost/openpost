@@ -18,7 +18,6 @@ import (
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
 )
 
 var (
@@ -149,10 +148,8 @@ func lockStaleJob(ctx context.Context, tx bun.Tx, jobID string, cutoff time.Time
 		Where("id = ?", jobID).
 		Where("type = ?", jobregistry.TypePublishPublication).
 		Where("status = ?", jobregistry.StatusProcessing).
-		Where("locked_at IS NOT NULL AND locked_at <= ?", cutoff)
-	if tx.Dialect().Name() == dialect.PG {
-		query = query.For("UPDATE")
-	}
+		Where("locked_at IS NOT NULL AND locked_at <= ?", cutoff).
+		For("UPDATE")
 	if err := query.Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
@@ -200,17 +197,6 @@ func uniqueJobIDs(jobIDs []string) []string {
 		unique = append(unique, jobID)
 	}
 	return unique
-}
-
-// isMissingTable tolerates the legacy Post tables after they are retired and
-// provider attempt tables before an old schema has migrated.
-func isMissingTable(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table") ||
-		(strings.Contains(message, "relation") && strings.Contains(message, "does not exist"))
 }
 
 func usesCurrentAuthorization(ctx context.Context, db bun.IDB, jobID string) (bool, error) {
@@ -343,14 +329,7 @@ func resetInterruptedTargets(ctx context.Context, db bun.IDB, jobID string) erro
 		Exec(ctx); err != nil {
 		return err
 	}
-	_, err := db.NewUpdate().Model((*models.Post)(nil)).
-		Set("status = ?", models.PostStatusScheduled).
-		Where("publication_id = ? AND status = ?", job.ScopeID, models.PostStatusPublishing).
-		Exec(ctx)
-	if err != nil && isMissingTable(err) {
-		return nil
-	}
-	return err
+	return nil
 }
 
 func failQuarantinedPublication(ctx context.Context, db bun.IDB, jobID, message string) error {
@@ -452,19 +431,8 @@ func failQuarantinedRenditions(
 			Set("status = ?", models.PublicationStatusFailed).
 			Set("updated_at = ?", now).
 			Where("id = ? AND status IN (?)", publicationID, bun.List([]string{models.PublicationStatusScheduled, models.PublicationStatusPublishing})),
-		db.NewUpdate().Model((*models.Post)(nil)).
-			Set("status = ?", models.PostStatusFailed).
-			Where("publication_id = ? AND status IN (?)", publicationID, bun.List([]string{models.PostStatusScheduled, models.PostStatusPublishing})),
-		db.NewUpdate().Model((*models.PostDestination)(nil)).
-			Set("status = ?", "failed").
-			Set("error_message = ?", message).
-			Set("error_retryable = ?", false).
-			Set("error_retry_at = NULL").
-			Where("post_id IN (SELECT id FROM posts WHERE publication_id = ?)", publicationID).
-			Where("social_account_id IN (SELECT social_account_id FROM renditions WHERE id IN (?))", bun.List(renditionIDs)).
-			Where("status = ?", "pending"),
 	} {
-		if _, err := query.Exec(ctx); err != nil && !isMissingTable(err) {
+		if _, err := query.Exec(ctx); err != nil {
 			return err
 		}
 	}
@@ -542,9 +510,6 @@ func HasProtectedAttempt(ctx context.Context, db bun.IDB, jobID string) (bool, e
 		})).
 		Count(ctx)
 	if err != nil {
-		if isMissingTable(err) {
-			return false, nil
-		}
 		return false, fmt.Errorf("load protected legacy publication provider attempts: %w", err)
 	}
 	return count > 0, nil
@@ -635,17 +600,9 @@ func LockPublicationRow(ctx context.Context, tx bun.Tx, publicationID string) er
 	if strings.TrimSpace(publicationID) == "" {
 		return nil
 	}
-	if tx.Dialect().Name() == dialect.SQLite {
-		_, err := tx.NewUpdate().Model((*models.Publication)(nil)).
-			Set("id = id").Where("id = ?", publicationID).Exec(ctx)
-		return err
-	}
-	if tx.Dialect().Name() == dialect.PG {
-		var lockedPublicationID string
-		return tx.NewSelect().Model((*models.Publication)(nil)).Column("id").
-			Where("id = ?", publicationID).For("UPDATE").Scan(ctx, &lockedPublicationID)
-	}
-	return nil
+	var lockedPublicationID string
+	return tx.NewSelect().Model((*models.Publication)(nil)).Column("id").
+		Where("id = ?", publicationID).For("NO KEY UPDATE").Scan(ctx, &lockedPublicationID)
 }
 
 func DiscardPendingJobsWithoutDestinations(

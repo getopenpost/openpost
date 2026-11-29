@@ -9,7 +9,6 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/screenshottemplates"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
 )
 
 var screenshotTemplateMediaIDs = screenshottemplates.MediaIDs
@@ -21,10 +20,7 @@ func validateScreenshotTemplateMedia(ctx context.Context, tx bun.Tx, workspaceID
 		return nil
 	}
 	var media []models.MediaAttachment
-	query := tx.NewSelect().Model(&media).Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(ids)).Order("id ASC")
-	if tx.Dialect().Name() == dialect.PG {
-		query = query.For("UPDATE")
-	}
+	query := tx.NewSelect().Model(&media).Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(ids)).Order("id ASC").For("NO KEY UPDATE")
 	if err := query.Scan(ctx); err != nil {
 		return huma.Error500InternalServerError("failed to validate template images")
 	}

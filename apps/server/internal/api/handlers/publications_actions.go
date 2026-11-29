@@ -59,23 +59,18 @@ func (h *PublicationHandler) failureDismissal(api huma.API) {
 				Where("id = ?", publication.ID).
 				Where("status = ?", models.PublicationStatusFailed)
 			if dismissed {
-				if publication.FailureDismissedAt.IsZero() {
-					publication.FailureDismissedAt = time.Now().UTC()
-					query = query.Set("failure_dismissed_at = ?", publication.FailureDismissedAt)
-				} else {
-					query = query.Set("failure_dismissed_at = failure_dismissed_at")
-				}
+				query = query.Set("failure_dismissed_at = COALESCE(failure_dismissed_at, ?)", time.Now().UTC())
 			} else {
-				publication.FailureDismissedAt = time.Time{}
 				query = query.Set("failure_dismissed_at = NULL")
 			}
-			result, err := query.Exec(ctx)
-			if err != nil {
+			var dismissedAt bun.NullTime
+			if err := query.Returning("failure_dismissed_at").Scan(ctx, &dismissedAt); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return nil, huma.Error409Conflict("only failed publications can change failure dismissal")
+				}
 				return nil, huma.Error500InternalServerError("failed to change failure dismissal")
 			}
-			if affected, _ := result.RowsAffected(); affected == 0 {
-				return nil, huma.Error409Conflict("only failed publications can change failure dismissal")
-			}
+			publication.FailureDismissedAt = dismissedAt.Time
 
 			output := &FailureDismissalOutput{}
 			output.Body.ID = publication.ID
@@ -560,10 +555,8 @@ func lockReplyTargetTx(ctx context.Context, tx bun.Tx, publicationID, renditionI
 	}
 	var current models.Rendition
 	query := tx.NewSelect().Model(&current).
-		Where("id = ? AND publication_id = ?", renditionID, publicationID)
-	if primaryPublicationQueueUsesRowLock(tx.Dialect().Name()) {
-		query = query.For("UPDATE")
-	}
+		Where("id = ? AND publication_id = ?", renditionID, publicationID).
+		For("NO KEY UPDATE")
 	if err := query.Scan(ctx); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return huma.Error404NotFound("rendition not found")
@@ -593,9 +586,7 @@ func (h *PublicationHandler) activePublicationReplyJobsTx(
 	if renditionIDs != nil {
 		query = query.Where(jobPayloadTextExpr(h.db, "rendition_id")+" IN (?)", bun.List(renditionIDs))
 	}
-	if primaryPublicationQueueUsesRowLock(tx.Dialect().Name()) {
-		query = query.For("UPDATE")
-	}
+	query = query.For("UPDATE")
 	if err := query.Scan(ctx); err != nil {
 		return nil, err
 	}

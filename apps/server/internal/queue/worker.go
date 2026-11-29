@@ -43,7 +43,6 @@ import (
 	"github.com/openpost/backend/internal/services/youtubeprofile"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
 )
 
 const (
@@ -779,36 +778,21 @@ func (w *BackgroundWorker) failAmbiguousStaleJobs(ctx context.Context, cutoff ti
 func (w *BackgroundWorker) processNextJobIfAvailable(ctx context.Context) bool {
 	job := new(models.Job)
 
-	var err error
-	if w.db.Dialect().Name() == dialect.PG {
-		err = w.db.NewRaw(`
-			WITH next_job AS (
-				SELECT id
-				FROM jobs
-				WHERE status = ? AND run_at <= CURRENT_TIMESTAMP AND (? OR type IN (?)) AND (? OR type NOT IN (?))
-				ORDER BY run_at ASC, id ASC
-				FOR UPDATE SKIP LOCKED
-				LIMIT 1
-			)
-			UPDATE jobs
-			SET status = ?, locked_at = CURRENT_TIMESTAMP, locked_by = ?, lease_generation = lease_generation + 1
-			FROM next_job
-			WHERE jobs.id = next_job.id AND jobs.status = ?
-			RETURNING jobs.*
-		`, jobStatusPending, len(w.jobTypes) == 0, bun.List(w.jobTypes), len(w.excludedJobTypes) == 0, bun.List(w.excludedJobTypes), jobStatusProcessing, w.workerID, jobStatusPending).Scan(ctx, job)
-	} else {
-		err = w.db.NewRaw(`
-		UPDATE jobs
-		SET status = ?, locked_at = CURRENT_TIMESTAMP, locked_by = ?, lease_generation = lease_generation + 1
-		WHERE status = ? AND id = (
-			SELECT id FROM jobs
+	err := w.db.NewRaw(`
+		WITH next_job AS (
+			SELECT id
+			FROM jobs
 			WHERE status = ? AND run_at <= CURRENT_TIMESTAMP AND (? OR type IN (?)) AND (? OR type NOT IN (?))
 			ORDER BY run_at ASC, id ASC
+			FOR UPDATE SKIP LOCKED
 			LIMIT 1
 		)
-		RETURNING *
-		`, jobStatusProcessing, w.workerID, jobStatusPending, jobStatusPending, len(w.jobTypes) == 0, bun.List(w.jobTypes), len(w.excludedJobTypes) == 0, bun.List(w.excludedJobTypes)).Scan(ctx, job)
-	}
+		UPDATE jobs
+		SET status = ?, locked_at = CURRENT_TIMESTAMP, locked_by = ?, lease_generation = lease_generation + 1
+		FROM next_job
+		WHERE jobs.id = next_job.id AND jobs.status = ?
+		RETURNING jobs.*
+	`, jobStatusPending, len(w.jobTypes) == 0, bun.List(w.jobTypes), len(w.excludedJobTypes) == 0, bun.List(w.excludedJobTypes), jobStatusProcessing, w.workerID, jobStatusPending).Scan(ctx, job)
 
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {

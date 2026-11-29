@@ -736,7 +736,7 @@ func (h *MediaHandler) finalizeDirectMediaUploadRecord(ctx context.Context, medi
 	h.applyPublicURLVerification(ctx, &media)
 	err = h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// Take the same workspace lock as reservation and insert before the CAS.
-		if _, err := tx.NewUpdate().Model((*models.Workspace)(nil)).Set("name = name").Where("id = ?", media.WorkspaceID).Exec(ctx); err != nil {
+		if err := lockWorkspaceRow(ctx, tx, media.WorkspaceID); err != nil {
 			return err
 		}
 		res, err := tx.NewUpdate().

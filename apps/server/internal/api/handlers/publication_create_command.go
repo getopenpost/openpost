@@ -17,7 +17,6 @@ import (
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textcards"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
 )
 
 type preparedPublicationCreate struct {
@@ -216,10 +215,8 @@ func validateReadyPublicationMediaTx(
 		Where("processing_status = ?", "ready").
 		Where("trashed_at IS NULL").
 		Where("id IN (?)", bun.List(readyMediaIDs)).
-		Order("id ASC")
-	if tx.Dialect().Name() == dialect.PG {
-		query = query.For("UPDATE")
-	}
+		Order("id ASC").
+		For("NO KEY UPDATE")
 	if err := query.Scan(ctx); err != nil {
 		return fmt.Errorf("lock publication build source media: %w", err)
 	}

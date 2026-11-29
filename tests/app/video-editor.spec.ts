@@ -329,7 +329,6 @@ test.describe("video editor", () => {
       const place = page.getByRole("button", { name: `Place on timeline: ${name}`, exact: true });
       await expect(place).toBeVisible({ timeout: 30000 });
       await place.click();
-      await page.keyboard.press("Enter");
     }
     await expect(page.locator("[data-timeline-item-id]")).toHaveCount(2);
     await page.keyboard.press("ControlOrMeta+s");

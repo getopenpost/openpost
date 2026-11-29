@@ -16,7 +16,11 @@
 	} from '$lib/video-editor/gate/workspace-gate.svelte';
 	import { MAX_PROJECT_NAME_LENGTH } from '$lib/video-editor/project/project-details';
 	import { formatShortDate, type ProjectStorage } from '$lib/video-editor/project/project-list';
-	import { createVideoProject } from '$lib/video-editor/project/project-operations';
+	import {
+		createVideoProject,
+		rememberedNewVideoStorage,
+		rememberNewVideoStorage
+	} from '$lib/video-editor/project/project-operations';
 	import {
 		DEFAULT_PROJECT_CREATION_SETTINGS,
 		isValidProjectCreationSettings,
@@ -40,18 +44,9 @@
 		oncreated: (projectId: string, storage: ProjectStorage) => Promise<void>;
 	} = $props();
 
-	const STORAGE_KEY = 'openpost:video-editor:new-video-storage';
 	const id = $props.id();
 	const localGate = untrack(() => gate) ?? createWorkspaceGate();
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
-
-	function rememberedStorage(): ProjectStorage {
-		try {
-			return localStorage.getItem(STORAGE_KEY) === 'local' ? 'local' : 'cloud';
-		} catch {
-			return 'cloud';
-		}
-	}
 
 	let name = $state(
 		m.video_editor_new_video_default_name({ date: formatShortDate(new Date(), getLocaleTag()) })
@@ -60,7 +55,7 @@
 	let format = $state<ProjectCreationSettings>({
 		...(startFormat && startFormat !== 'custom' ? startFormat : DEFAULT_PROJECT_CREATION_SETTINGS)
 	});
-	let chosenStorage = $state<ProjectStorage>(rememberedStorage());
+	let chosenStorage = $state<ProjectStorage>(rememberedNewVideoStorage());
 	let creating = $state(false);
 	let error = $state('');
 	let nameInput = $state<HTMLInputElement | null>(null);
@@ -74,11 +69,7 @@
 	function chooseStorage(next: ProjectStorage): void {
 		chosenStorage = next;
 		error = '';
-		try {
-			localStorage.setItem(STORAGE_KEY, next);
-		} catch {
-			// Remembering the choice is a convenience; private windows may block storage.
-		}
+		rememberNewVideoStorage(next);
 	}
 
 	async function create(): Promise<void> {

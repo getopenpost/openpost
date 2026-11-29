@@ -103,6 +103,25 @@ export function cloudProjectRepository(workspaceId: string): CloudVideoProjectRe
 }
 
 /** Create a blank project and return its id. */
+const NEW_VIDEO_STORAGE_KEY = 'openpost:video-editor:new-video-storage';
+
+/** Where new videos go by default: the last choice in New video, else the cloud. */
+export function rememberedNewVideoStorage(): ProjectStorage {
+	try {
+		return localStorage.getItem(NEW_VIDEO_STORAGE_KEY) === 'local' ? 'local' : 'cloud';
+	} catch {
+		return 'cloud';
+	}
+}
+
+export function rememberNewVideoStorage(storage: ProjectStorage): void {
+	try {
+		localStorage.setItem(NEW_VIDEO_STORAGE_KEY, storage);
+	} catch {
+		// Remembering the choice is a convenience; private windows may block storage.
+	}
+}
+
 export async function createVideoProject(options: {
 	name: string;
 	settings: ProjectCreationSettings;

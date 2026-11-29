@@ -528,7 +528,8 @@ test.describe("product screenshot capture", () => {
         name: /Place on timeline: study-sos-demo\.mp4/u,
       });
       await expect(placeStudySOS).toBeVisible({ timeout: 30_000 });
-      await placeStudySOS.click();
+      await placeStudySOS.focus();
+      await page.keyboard.press("Enter");
       await expect(page.locator("[data-media-placement-status]")).toBeVisible();
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("Enter");

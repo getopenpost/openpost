@@ -725,6 +725,7 @@
 		/>
 		{#if !timeScale}
 			<EditorSlider
+				tip
 				class="zoom"
 				label={m.video_editor_keyframe_zoom()}
 				value={store.zoom}

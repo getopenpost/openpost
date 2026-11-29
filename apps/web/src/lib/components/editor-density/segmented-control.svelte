@@ -7,7 +7,7 @@
 		/** Icon-only segments keep `label` as their accessible name and tooltip. */
 		icon?: Snippet;
 		disabled?: boolean;
-		/** Why the option is disabled, or extra detail for the tooltip. */
+		/** Why the option is disabled (tooltip and accessible description), or extra detail for the tooltip. */
 		title?: string;
 	}
 </script>
@@ -103,6 +103,8 @@
 >
 	{#each options as option, index (option.value)}
 		{@const checked = option.value === value}
+		{@const off = disabled || option.disabled === true}
+		<!-- Disabled segments use aria-disabled: a disabled button gets no pointer events, so its reason tooltip could not open. -->
 		<Tip
 			label={option.label}
 			hint={option.title && option.title !== option.label ? option.title : ''}
@@ -116,10 +118,11 @@
 					aria-checked={checked}
 					aria-label={option.icon ? option.label : undefined}
 					tabindex={checked || (value === null && index === 0) ? 0 : -1}
-					disabled={disabled || option.disabled}
+					aria-disabled={off || undefined}
+					aria-description={off && option.title ? option.title : undefined}
 					data-segment-value={option.value}
 					class={cn(
-						'inline-flex min-w-0 items-center justify-center gap-1 rounded-[calc(var(--editor-radius,5px)-1px)] px-1.5 text-[11px] whitespace-nowrap text-[var(--video-editor-muted)] transition-colors hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-not-allowed disabled:opacity-45',
+						'inline-flex min-w-0 items-center justify-center gap-1 rounded-[calc(var(--editor-radius,5px)-1px)] px-1.5 text-[11px] whitespace-nowrap text-[var(--video-editor-muted)] transition-colors hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--video-editor-focus)] aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:text-[var(--video-editor-muted)]',
 						fill && 'flex-1',
 						checked &&
 							'bg-[var(--video-editor-panel)] font-medium text-[var(--video-editor-text)] shadow-[0_0_0_1px_var(--video-editor-border)]'

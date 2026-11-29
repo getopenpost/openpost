@@ -2,7 +2,11 @@
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import * as Menubar from '$lib/components/ui/menubar';
 
-	let { onPublish, onArchive }: { onPublish: () => void; onArchive: () => void } = $props();
+	let {
+		onPublish,
+		onArchive,
+		onToggle = () => undefined
+	}: { onPublish: () => void; onArchive: () => void; onToggle?: () => void } = $props();
 </script>
 
 <DropdownMenu.Root>
@@ -12,6 +16,14 @@
 		<DropdownMenu.Item disabled reason="Fix 2 issues to publish" onSelect={onPublish}>
 			Publish now
 		</DropdownMenu.Item>
+		<DropdownMenu.CheckboxItem
+			checked={false}
+			disabled
+			reason="Connect a channel first"
+			onCheckedChange={onToggle}
+		>
+			Auto-publish
+		</DropdownMenu.CheckboxItem>
 		<DropdownMenu.Item>Log out</DropdownMenu.Item>
 	</DropdownMenu.Content>
 </DropdownMenu.Root>

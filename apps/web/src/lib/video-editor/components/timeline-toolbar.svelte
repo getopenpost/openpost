@@ -397,6 +397,7 @@
 			{/snippet}
 		</Tip>
 		<EditorSlider
+			tip
 			class="w-24 shrink-0"
 			label={m.video_editor_zoom()}
 			value={timelineZoomToSlider(zoom)}

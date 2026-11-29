@@ -268,10 +268,15 @@
 				{ value: '1', label: m.video_editor_transition_placement_outgoing() },
 				{ value: '0.5', label: m.video_editor_transition_placement_center() },
 				{ value: '0', label: m.video_editor_transition_placement_incoming() }
-			].map((option) => ({
-				...option,
-				disabled: maxDuration(transition, Number(option.value)) < transition.durationInFrames
-			}))}
+			].map((option) => {
+				const tooShort =
+					maxDuration(transition, Number(option.value)) < transition.durationInFrames;
+				return {
+					...option,
+					disabled: tooShort,
+					title: tooShort ? m.video_editor_transition_placement_too_short() : undefined
+				};
+			})}
 			onchange={(value) => setPlacement(Number(value))}
 		/>
 		<SelectRow

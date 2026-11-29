@@ -82,6 +82,7 @@
 		<Menubar.CheckboxItem
 			{checked}
 			disabled={state !== true}
+			reason={state === true ? undefined : state}
 			data-command={id}
 			onCheckedChange={() => shell.run(id)}
 		>

@@ -14,6 +14,7 @@
 	 * `oncancel` (Esc, pointer cancel) per press or held key.
 	 */
 	import { cn } from '$lib/utils';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { sliderValueFromPointer } from './slider-track-math';
 
 	let {
@@ -25,6 +26,7 @@
 		disabled = false,
 		valueText,
 		describedBy,
+		tip = false,
 		class: className = '',
 		ondblclick,
 		onbegin,
@@ -41,6 +43,8 @@
 		/** Announced value, e.g. "50 %". */
 		valueText?: string;
 		describedBy?: string;
+		/** A slider with no visible label names itself in a hover tooltip. */
+		tip?: boolean;
 		class?: string;
 		ondblclick?: () => void;
 		onbegin?: () => void;
@@ -212,31 +216,42 @@
 	}
 </script>
 
-<div
-	bind:this={node}
-	role="slider"
-	tabindex={disabled ? -1 : 0}
-	aria-label={label}
-	aria-valuemin={min}
-	aria-valuemax={max}
-	aria-valuenow={value}
-	aria-valuetext={valueText}
-	aria-describedby={describedBy}
-	aria-disabled={disabled || undefined}
-	title={label}
-	class={cn('editor-slider', className)}
-	style:--editor-slider-ratio={ratio}
-	data-editor-slider
-	onpointerdown={handlePointerDown}
-	onpointermove={handlePointerMove}
-	onpointerup={handlePointerUp}
-	onpointercancel={handlePointerCancel}
-	onlostpointercapture={handlePointerCancel}
-	onkeydown={handleKeydown}
-	onkeyup={handleKeyup}
-	onblur={handleBlur}
-	{ondblclick}
-></div>
+{#snippet track()}
+	<div
+		bind:this={node}
+		role="slider"
+		tabindex={disabled ? -1 : 0}
+		aria-label={label}
+		aria-valuemin={min}
+		aria-valuemax={max}
+		aria-valuenow={value}
+		aria-valuetext={valueText}
+		aria-describedby={describedBy}
+		aria-disabled={disabled || undefined}
+		class={cn('editor-slider', tip ? 'w-full' : className)}
+		style:--editor-slider-ratio={ratio}
+		data-editor-slider
+		onpointerdown={handlePointerDown}
+		onpointermove={handlePointerMove}
+		onpointerup={handlePointerUp}
+		onpointercancel={handlePointerCancel}
+		onlostpointercapture={handlePointerCancel}
+		onkeydown={handleKeydown}
+		onkeyup={handleKeyup}
+		onblur={handleBlur}
+		{ondblclick}
+	></div>
+{/snippet}
+
+{#if tip}
+	<Tip {label}>
+		{#snippet trigger(props)}
+			<span {...props} class={cn('inline-flex', className)}>{@render track()}</span>
+		{/snippet}
+	</Tip>
+{:else}
+	{@render track()}
+{/if}
 
 <style>
 	.editor-slider {

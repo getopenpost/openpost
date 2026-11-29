@@ -25,6 +25,7 @@
 	import { joinableItemNeighbors } from '$lib/video-editor/timeline/join-items';
 	import { canDetachAudio } from '../timeline/actions/detach-audio';
 	import { findAudioTail } from '../timeline/audio-tail';
+	import { reframeTargets } from '../timeline/actions/reframe';
 	import type { CaptionConsolidationOptions } from '$lib/video-editor/timeline/actions/captions';
 	import type { TimelineItem } from '$lib/video-editor/project/types';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
@@ -187,6 +188,8 @@
 	}
 
 	const multiple = $derived(items.length > 1);
+	/** Fill frame and Keep whole video, for a selection of photos and videos. */
+	const canReframe = $derived(reframeTargets(itemIds).length > 0);
 	// Two menus side by side need about 512px; below that submenus render inline.
 	const inlineSubmenus = $derived((innerWidth.current ?? 1280) < 640);
 	/** A music bed that plays past the last frame of picture. */
@@ -290,12 +293,24 @@
 	{/if}
 {/snippet}
 
+{#snippet reframeItems()}
+	<ContextMenu.Item onclick={() => run('clips.reframe', { mode: 'fill', itemIds })}>
+		{m.video_editor_reframe_fill()}
+	</ContextMenu.Item>
+	<ContextMenu.Item onclick={() => run('clips.reframe', { mode: 'fit', itemIds })}>
+		{m.video_editor_reframe_fit()}
+	</ContextMenu.Item>
+{/snippet}
+
 {#if multiple}
 	<ContextMenu.Group>
 		<ContextMenu.GroupHeading>
 			{m.video_editor_menu_selected_count({ count: items.length })}
 		</ContextMenu.GroupHeading>
 		{@render compoundItems()}
+		{#if canReframe}
+			{@render reframeItems()}
+		{/if}
 	</ContextMenu.Group>
 	<ContextMenu.Separator />
 {/if}

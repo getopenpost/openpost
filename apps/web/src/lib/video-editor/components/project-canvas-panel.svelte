@@ -2,7 +2,9 @@
 	/**
 	 * Inspector panel with nothing selected: the active sequence's canvas format
 	 * (the shared ProjectFormatPicker) and background colour. Changes apply at
-	 * once through `updateActiveCanvas`, one undoable command each.
+	 * once through `updateActiveCanvas`, one undoable command each. When the
+	 * canvas changes shape, one inline choice reframes every photo and video:
+	 * Fill frame or Keep whole video.
 	 */
 	import { Button } from '$lib/components/ui/button';
 	import ColorPicker from '$lib/components/color-picker.svelte';
@@ -17,6 +19,8 @@
 		updateActiveCanvas
 	} from '$lib/video-editor/project/active-canvas';
 	import ProjectFormatPicker from './project-format-picker.svelte';
+	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { reframeTargets, type ReframeMode } from '$lib/video-editor/timeline/actions/reframe';
 
 	let { onedit }: { onedit: () => void } = $props();
 
@@ -28,8 +32,24 @@
 	);
 	const background = $derived(canvas?.backgroundColor ?? defaultBackground);
 
+	// Offered after the canvas changes shape, until the person chooses or edits again.
+	let reframeOffer = $state(false);
+
 	function apply(patch: Parameters<typeof updateActiveCanvas>[0]): void {
-		if (updateActiveCanvas(patch)) onedit();
+		const before = canvas ? canvas.width / canvas.height : null;
+		if (!updateActiveCanvas(patch)) return;
+		onedit();
+		const after = canvas ? canvas.width / canvas.height : null;
+		reframeOffer =
+			before !== null &&
+			after !== null &&
+			Math.abs(before - after) > 0.01 &&
+			reframeTargets().length > 0;
+	}
+
+	function reframe(mode: ReframeMode): void {
+		reframeOffer = false;
+		void editorCommands.invoke('clips.reframe', { mode });
 	}
 
 	function commitBackground(color: string): void {
@@ -58,6 +78,28 @@
 			minimumHeight={canvas.minimumHeight}
 			onchange={(next) => apply({ width: next.width, height: next.height })}
 		/>
+
+		{#if reframeOffer}
+			<div
+				class="grid gap-2 rounded-lg border border-[var(--video-editor-border)] p-2.5"
+				role="group"
+				aria-label={m.video_editor_reframe_prompt()}
+				data-reframe-offer
+			>
+				<p class="text-xs text-[var(--video-editor-text)]">{m.video_editor_reframe_prompt()}</p>
+				<div class="flex flex-wrap gap-1.5">
+					<Button size="sm" variant="outline" onclick={() => reframe('fill')}>
+						{m.video_editor_reframe_fill()}
+					</Button>
+					<Button size="sm" variant="outline" onclick={() => reframe('fit')}>
+						{m.video_editor_reframe_fit()}
+					</Button>
+					<Button size="sm" variant="ghost" onclick={() => (reframeOffer = false)}>
+						{m.video_editor_reframe_keep()}
+					</Button>
+				</div>
+			</div>
+		{/if}
 
 		<div class="grid gap-1 border-t border-[var(--video-editor-border)] pt-3">
 			<label for={`${id}-background`} class="text-xs font-medium">

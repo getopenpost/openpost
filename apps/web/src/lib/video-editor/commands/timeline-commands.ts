@@ -34,6 +34,7 @@ import {
 } from '../timeline/actions/items';
 import { canTrimItemToPlayhead, trimItemToPlayhead } from '../timeline/actions/trim-playhead';
 import { trimAudioToPicture } from '../timeline/actions/audio-tail';
+import { reframeItems, reframeTargets } from '../timeline/actions/reframe';
 import { findAudioTail } from '../timeline/audio-tail';
 import { canDetachAudio, detachAudio } from '../timeline/actions/detach-audio';
 import { repeatItems } from '../timeline/actions/repeat';
@@ -863,6 +864,32 @@ const trimAudioToPictureCommand = defineEditorCommand({
 			: commandFailure('rejected', m.video_editor_command_reason_unavailable(), { silent: true })
 });
 
+const reframeCommand = defineEditorCommand({
+	id: 'clips.reframe',
+	label: m.video_editor_reframe_command,
+	scope: 'timeline',
+	description:
+		'Centre photos and videos and fit them inside the canvas (mode "fit", keeps the whole picture) or fill it (mode "fill", crops the edges). Acts on itemIds, or every photo and video when omitted.',
+	args: z.object({
+		mode: z.enum(['fit', 'fill']),
+		itemIds: z.array(z.string().min(1)).optional()
+	}),
+	enabled: (_ctx, args) =>
+		reframeTargets(args.itemIds).length > 0 || m.video_editor_command_reason_unavailable(),
+	run: (_ctx, args) => {
+		const count = reframeItems(args.mode, args.itemIds);
+		return count > 0
+			? {
+					ok: true,
+					changed: true,
+					count,
+					notice: count === 1 ? m.video_editor_reframed_one() : m.video_editor_reframed({ count }),
+					undoable: true
+				}
+			: commandFailure('unchanged', m.video_editor_command_reason_unavailable(), { silent: true });
+	}
+});
+
 const joinClipsCommand = defineEditorCommand({
 	id: 'clip.join',
 	label: labels.JOIN_ITEMS,
@@ -1074,6 +1101,7 @@ export const timelineCommands = [
 	repeatClipsCommand,
 	trimToPlayheadCommand,
 	trimAudioToPictureCommand,
+	reframeCommand,
 	joinClipsCommand,
 	linkClipsCommand,
 	unlinkClipsCommand,

@@ -8,6 +8,10 @@ export interface ColorPickerPreset {
 
 export interface ColorPickerPaletteSource {
   readonly brandColors: readonly ColorPickerPreset[];
+  /** Colors already used in the open design, shown first. */
+  readonly documentColors?: readonly string[];
+  /** Fallback for pickers that do not pass their own recent colors. */
+  readonly recentColors?: readonly string[];
 }
 
 const COLOR_PICKER_PALETTE = Symbol("openpost-color-picker-palette");

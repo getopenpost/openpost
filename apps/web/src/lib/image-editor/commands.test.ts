@@ -67,6 +67,24 @@ describe('OpenPost Image Editor command registry', () => {
 		).toBe('tool_polygonal_lasso');
 	});
 
+	it('matches arrange shortcuts by physical bracket key when Shift changes the character', () => {
+		expect(
+			imageEditorCommandForKeyboardEvent({ ...key(']', { metaKey: true }), code: 'BracketRight' })
+		).toBe('bring_forward');
+		expect(
+			imageEditorCommandForKeyboardEvent({
+				...key('}', { metaKey: true, shiftKey: true }),
+				code: 'BracketRight'
+			})
+		).toBe('bring_to_front');
+		expect(
+			imageEditorCommandForKeyboardEvent({
+				...key('{', { ctrlKey: true, shiftKey: true }),
+				code: 'BracketLeft'
+			})
+		).toBe('send_to_back');
+	});
+
 	it('never dispatches commands while an IME composition is active', () => {
 		expect(imageEditorCommandForKeyboardEvent(key('t', { isComposing: true }))).toBeNull();
 		expect(

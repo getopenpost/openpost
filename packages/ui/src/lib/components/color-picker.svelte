@@ -46,6 +46,15 @@
 
 	const palette = useOptionalColorPickerPalette();
 	const resolvedBrandColors = $derived(brandColors ?? palette?.brandColors ?? []);
+	const resolvedRecentColors = $derived(
+		recentColors.length > 0 ? recentColors : (palette?.recentColors ?? [])
+	);
+	// Colors already in the design come first, as in Canva; skip ones the brand row repeats.
+	const resolvedDocumentColors = $derived.by(() => {
+		if (!open) return [];
+		const brand = new Set(resolvedBrandColors.map((color) => normalizeHex(color.value)));
+		return (palette?.documentColors ?? []).filter((color) => !brand.has(normalizeHex(color)));
+	});
 	let open = $state(false);
 	let mode = $state<'hsl' | 'rgb'>('hsl');
 	let hex = $state('#ffffff');
@@ -115,6 +124,33 @@
 	}
 </script>
 
+{#snippet swatches(title: string, colors: readonly ColorPickerPreset[])}
+	<section class="space-y-1.5">
+		<p class="text-xs font-medium text-muted-foreground">{title}</p>
+		<div class="grid grid-cols-6 gap-1.5">
+			{#each colors as color (color.id)}
+				<button
+					type="button"
+					class="relative aspect-square min-h-9 overflow-hidden rounded-md ring-1 ring-foreground/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
+					style:background={color.value}
+					onclick={() => change(color.value, true)}
+					aria-label={color.name === color.value ? color.value : `${color.name}: ${color.value}`}
+					aria-pressed={normalizeHex(color.value) === hex}
+					title={color.name}
+				>
+					{#if normalizeHex(color.value) === hex}
+						<span
+							class="absolute inset-0 m-auto grid size-5 place-items-center rounded-full bg-background text-foreground shadow-sm"
+						>
+							<ThemeIcon role="check" class="size-3.5" />
+						</span>
+					{/if}
+				</button>
+			{/each}
+		</div>
+	</section>
+{/snippet}
+
 <Popover.Root {open} onOpenChange={setOpen}>
 	<Popover.Trigger>
 		{#snippet child({ props })}
@@ -168,58 +204,20 @@
 			{/if}
 		</div>
 
-		{#if resolvedBrandColors.length > 0}
-			<section class="space-y-1.5">
-				<p class="text-xs font-medium text-muted-foreground">{m.color_picker_brand_colors()}</p>
-				<div class="grid grid-cols-6 gap-1.5">
-					{#each resolvedBrandColors as color (color.id)}
-						<button
-							type="button"
-							class="relative aspect-square min-h-9 overflow-hidden rounded-md ring-1 ring-foreground/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
-							style:background={color.value}
-							onclick={() => change(color.value, true)}
-							aria-label={`${color.name}: ${color.value}`}
-							aria-pressed={normalizeHex(color.value) === hex}
-							title={color.name}
-						>
-							{#if normalizeHex(color.value) === hex}
-								<span
-									class="absolute inset-0 m-auto grid size-5 place-items-center rounded-full bg-background text-foreground shadow-sm"
-								>
-									<ThemeIcon role="check" class="size-3.5" />
-								</span>
-							{/if}
-						</button>
-					{/each}
-				</div>
-			</section>
+		{#if resolvedDocumentColors.length > 0}
+			{@render swatches(
+				m.color_picker_document_colors(),
+				resolvedDocumentColors.map((color) => ({ id: color, name: color, value: color }))
+			)}
 		{/if}
-
-		{#if recentColors.length > 0}
-			<section class="space-y-1.5">
-				<p class="text-xs font-medium text-muted-foreground">{m.color_picker_recent_colors()}</p>
-				<div class="grid grid-cols-6 gap-1.5">
-					{#each recentColors as color (color)}
-						<button
-							type="button"
-							class="relative aspect-square min-h-9 rounded-md ring-1 ring-foreground/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
-							style:background={color}
-							onclick={() => change(color, true)}
-							aria-label={color}
-							aria-pressed={normalizeHex(color) === hex}
-							title={color}
-						>
-							{#if normalizeHex(color) === hex}
-								<span
-									class="absolute inset-0 m-auto grid size-5 place-items-center rounded-full bg-background text-foreground shadow-sm"
-								>
-									<ThemeIcon role="check" class="size-3.5" />
-								</span>
-							{/if}
-						</button>
-					{/each}
-				</div>
-			</section>
+		{#if resolvedBrandColors.length > 0}
+			{@render swatches(m.color_picker_brand_colors(), resolvedBrandColors)}
+		{/if}
+		{#if resolvedRecentColors.length > 0}
+			{@render swatches(
+				m.color_picker_recent_colors(),
+				resolvedRecentColors.map((color) => ({ id: color, name: color, value: color }))
+			)}
 		{/if}
 
 		<div class="grid grid-cols-[1fr_auto] gap-2">

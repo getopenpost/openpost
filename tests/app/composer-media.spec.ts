@@ -519,6 +519,7 @@ test.describe("cover handoff", () => {
     await page.getByRole("button", { name: "Edit this frame", exact: true }).click();
     await expect(page.getByRole("application", { name: "Design canvas" })).toBeVisible();
     await page.getByRole("button", { name: "Text", exact: true }).click();
+    await page.getByTestId("image-editor-stage").click();
     await page.keyboard.insertText("A real product demo");
     await page.keyboard.press("Escape");
     await page

@@ -83,6 +83,7 @@
 		// with the translations the app already ships.
 		color_picker_pick_from_screen: m.image_editor_pick_color,
 		color_picker_brand_colors: m.image_editor_brand_colors,
+		color_picker_document_colors: m.image_editor_document_colors,
 		color_picker_recent_colors: m.image_editor_recent_colors,
 		color_picker_hex_color: m.image_editor_hex_color,
 		color_picker_hue: m.image_editor_hue,

@@ -12,6 +12,7 @@
 	import { onDestroy } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Tabs from '$lib/components/ui/tabs';
+	import { EditorTabs } from '$lib/components/editor-density';
 	import { SliderRow } from '$lib/components/editor-density';
 	import EditorColorComparison from '$lib/components/editor-color-comparison.svelte';
 	import {
@@ -290,22 +291,18 @@
 	}
 </script>
 
-<Tabs.Root
+<EditorTabs
 	bind:value={editor.colorWorkspaceTool}
-	class="h-full min-h-0 gap-0"
+	class="flex h-full min-h-0 flex-col"
 	data-image-color-workspace
 >
-	<div class="shrink-0 border-b p-2">
-		<Tabs.List class="grid h-auto w-full grid-cols-4 md:h-auto" aria-label={m.image_editor_color()}>
-			{#each tools as tool (tool.id)}
-				<Tabs.Trigger
-					value={tool.id}
-					class="min-h-11 min-w-0 px-1 text-xs whitespace-normal md:min-h-11"
-					>{tool.label}</Tabs.Trigger
-				>
-			{/each}
-		</Tabs.List>
-	</div>
+	<Tabs.List class="shrink-0 border-b" aria-label={m.image_editor_color()}>
+		{#each tools as tool (tool.id)}
+			<Tabs.Trigger value={tool.id} class="whitespace-nowrap [@media(pointer:coarse)]:min-h-11"
+				>{tool.label}</Tabs.Trigger
+			>
+		{/each}
+	</Tabs.List>
 	<div
 		class="image-editor-properties-scroll min-h-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto p-3"
 		bind:this={toolScroller}
@@ -519,4 +516,4 @@
 			onmodechange={setComparison}
 		/>
 	</div>
-</Tabs.Root>
+</EditorTabs>

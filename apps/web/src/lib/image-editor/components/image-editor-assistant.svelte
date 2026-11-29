@@ -5,6 +5,7 @@
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
 	import HostedChatPanel from '$lib/editor-agent/hosted-chat-panel.svelte';
+	import IconTooltip from './icon-tooltip.svelte';
 
 	let {
 		workspaceId,
@@ -35,29 +36,32 @@
 		if (next) mounted = true;
 	}}
 >
-	<Sheet.Trigger>
-		{#snippet child({ props })}
-			<Button
-				{...props}
-				variant={open ? 'secondary' : 'ghost'}
-				size="icon-sm"
-				class="relative size-8 shrink-0 [@media(pointer:coarse)]:size-11"
-				title={statusLabel}
-				aria-label={statusLabel}
-			>
-				<ThemeIcon role="assistant" />
-				{#if status !== 'disconnected'}
-					<span
-						class="absolute end-1.5 bottom-1.5 size-1.5 rounded-full bg-success-foreground {status ===
-						'working'
-							? 'motion-safe:animate-pulse'
-							: ''}"
-						aria-hidden="true"
-					></span>
-				{/if}
-			</Button>
+	<IconTooltip label={statusLabel}>
+		{#snippet trigger(tooltipProps)}
+			<Sheet.Trigger {...tooltipProps}>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						variant={open ? 'secondary' : 'ghost'}
+						size="icon-sm"
+						class="relative size-8 shrink-0 [@media(pointer:coarse)]:size-11"
+						aria-label={statusLabel}
+					>
+						<ThemeIcon role="assistant" />
+						{#if status !== 'disconnected'}
+							<span
+								class="absolute end-1.5 bottom-1.5 size-1.5 rounded-full bg-success-foreground {status ===
+								'working'
+									? 'motion-safe:animate-pulse'
+									: ''}"
+								aria-hidden="true"
+							></span>
+						{/if}
+					</Button>
+				{/snippet}
+			</Sheet.Trigger>
 		{/snippet}
-	</Sheet.Trigger>
+	</IconTooltip>
 	{#if mounted}
 		<Sheet.Portal>
 			<!-- Use the dialog behavior without the modal sheet scrim so the canvas stays usable. -->

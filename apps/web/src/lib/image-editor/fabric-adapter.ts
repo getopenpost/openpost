@@ -88,6 +88,7 @@ interface EditableFabricText extends FabricObject {
 	enterEditing(): void;
 	setSelectionStart(index: number): void;
 	setSelectionEnd(index: number): void;
+	getSelectionStartFromPointer(event: Event): number;
 	selectAll?(): void;
 	isEditing?: boolean;
 }
@@ -512,7 +513,7 @@ export class OpenPostFabricAdapter {
 					selection: false,
 					preserveObjectStacking: true,
 					renderOnAddRemove: false,
-					stopContextMenu: true,
+					stopContextMenu: false,
 					enableRetinaScaling: false
 				});
 		this.canvas.on('after:render', this.applyPageColorGrade);
@@ -1184,9 +1185,10 @@ export class OpenPostFabricAdapter {
 		const canvas = this.interactiveCanvas();
 		if (!canvas) return;
 		const areaSelection = this.usesAreaSelection();
+		const textTool = this.interactionTool === 'text';
 		canvas.selection = false;
-		canvas.defaultCursor = areaSelection ? 'crosshair' : 'default';
-		canvas.hoverCursor = areaSelection ? 'crosshair' : 'move';
+		canvas.defaultCursor = areaSelection ? 'crosshair' : textTool ? 'text' : 'default';
+		canvas.hoverCursor = areaSelection ? 'crosshair' : textTool ? 'text' : 'move';
 		for (const object of imageEditorFabricObjects(canvas.getObjects())) {
 			if (!object.__imageEditorLayerID) {
 				object.selectable = false;
@@ -1225,6 +1227,31 @@ export class OpenPostFabricAdapter {
 		if (this.readOnly || this.staticMode) return;
 		this.pendingTextEditingID = id;
 		this.flushPendingTextEditing();
+	}
+
+	/**
+	 * Text tool click on an existing text layer: start editing it with the caret at the
+	 * pointer. Returns false when the pointer is not over an editable text layer.
+	 */
+	// fallow-ignore-next-line unused-class-member -- called from image-editor-canvas.svelte, which Fallow does not trace.
+	editTextAtPointer(event: PointerEvent): boolean {
+		const canvas = this.interactiveCanvas();
+		if (this.readOnly || !canvas) return false;
+		const found = canvas.findTarget(event).target;
+		const target = found ? imageEditorFabricObjects([found])[0] : undefined;
+		const id = target?.__imageEditorLayerID;
+		const layer = id ? this.layerByID.get(id) : undefined;
+		if (!target || !id || !layer || layer.type !== 'text' || this.layerIsLocked(layer))
+			return false;
+		if (!isEditableFabricText(target)) return false;
+		canvas.setActiveObject(target);
+		this.emitSelection();
+		if (!target.isEditing) target.enterEditing();
+		const index = target.getSelectionStartFromPointer(event);
+		target.setSelectionStart(index);
+		target.setSelectionEnd(index);
+		canvas.requestRenderAll();
+		return true;
 	}
 
 	dispose(): void {

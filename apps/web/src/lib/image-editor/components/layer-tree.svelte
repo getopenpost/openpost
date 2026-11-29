@@ -4,6 +4,8 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { onDestroy } from 'svelte';
 	import { ContextMenu } from 'bits-ui';
+	import * as UiContextMenu from '$lib/components/ui/context-menu';
+	import LayerContextMenuItems from './layer-context-menu-items.svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { useImageEditor } from '../editor.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -478,7 +480,7 @@
 										? 'opacity-60'
 										: ''}"
 									class:layer-row-focused={focusedLayerID === layer.id}
-									style:padding-left={`${item.depth * 14 + 4}px`}
+									style:padding-inline-start={`${item.depth * 14 + 4}px`}
 									onfocus={() => {
 										focusedLayerID = layer.id;
 										focusedIndex = items.indexOf(item);
@@ -632,135 +634,9 @@
 								</div>
 							{/snippet}
 						</ContextMenu.Trigger>
-						<ContextMenu.Portal>
-							<ContextMenu.Content
-								class="z-50 min-w-48 rounded-lg bg-popover/95 p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 backdrop-blur outline-none"
-							>
-								<ContextMenu.Item
-									class="image-editor-context-item"
-									onclick={() => startContextRename(layer)}
-								>
-									<ThemeIcon role="edit" class="size-4" />
-									{m.image_editor_rename_layer()}
-								</ContextMenu.Item>
-								<ContextMenu.Item
-									class="image-editor-context-item"
-									onclick={() => editor.duplicateSelected()}
-								>
-									<ThemeIcon role="copy" class="size-4" />
-									{m.image_editor_duplicate()}
-								</ContextMenu.Item>
-								<ContextMenu.Separator class="my-1 h-px bg-border" />
-								<ContextMenu.Item
-									class="image-editor-context-item"
-									disabled={editor.selectedLayers.length < 2 ||
-										editor.selectedLayers.some((selected) => editor.isLayerLocked(selected.id))}
-									onclick={() => editor.groupSelected()}
-								>
-									<ProtectedIcon icon="editor-group" class="size-4" />
-									{m.image_editor_group()}
-								</ContextMenu.Item>
-								<ContextMenu.Item
-									class="image-editor-context-item"
-									disabled={!editor.selectedLayers.some((selected) => selected.type === 'group') ||
-										editor.selectedLayers
-											.filter((selected) => selected.type === 'group')
-											.some((selected) => editor.isLayerLocked(selected.id))}
-									onclick={() => editor.ungroupSelected()}
-								>
-									<ProtectedIcon icon="editor-ungroup" class="size-4" />
-									{m.image_editor_ungroup()}
-								</ContextMenu.Item>
-								{@const groupDestinations = editor.groupDestinationsForLayer(layer.id)}
-								{#if groupDestinations.length > 0}
-									<ContextMenu.Sub>
-										<ContextMenu.SubTrigger class="image-editor-context-item">
-											<ProtectedIcon icon="editor-group" class="size-4" />
-											{m.image_editor_move_into_group()}
-										</ContextMenu.SubTrigger>
-										<ContextMenu.SubContent
-											class="z-50 min-w-48 rounded-lg bg-popover/95 p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 backdrop-blur outline-none"
-										>
-											{#each groupDestinations as destination (destination.id)}
-												<ContextMenu.Item
-													class="image-editor-context-item"
-													onclick={() => editor.moveLayerToGroup(layer.id, destination.id)}
-												>
-													<ProtectedIcon icon="editor-group" class="size-4" />
-													{m.image_editor_move_to_group({ name: destination.name })}
-												</ContextMenu.Item>
-											{/each}
-										</ContextMenu.SubContent>
-									</ContextMenu.Sub>
-								{/if}
-								{#if layer.parent_id}
-									<ContextMenu.Item
-										class="image-editor-context-item"
-										disabled={effectivelyLocked}
-										onclick={() => editor.moveLayerOutOfGroup(layer.id)}
-									>
-										<ProtectedIcon icon="editor-ungroup" class="size-4" />
-										{m.image_editor_move_out_of_group()}
-									</ContextMenu.Item>
-								{/if}
-								<ContextMenu.Separator class="my-1 h-px bg-border" />
-								<ContextMenu.Item
-									class="image-editor-context-item"
-									disabled={effectivelyLocked}
-									onclick={() => editor.reorderLayer(layer.id, 'front')}
-								>
-									<ProtectedIcon icon="editor-arrange-front" class="size-4" />
-									{m.image_editor_bring_front()}
-								</ContextMenu.Item>
-								<ContextMenu.Item
-									class="image-editor-context-item"
-									disabled={effectivelyLocked}
-									onclick={() => editor.reorderLayer(layer.id, 'forward')}
-								>
-									{m.image_editor_bring_forward()}
-								</ContextMenu.Item>
-								<ContextMenu.Item
-									class="image-editor-context-item"
-									disabled={effectivelyLocked}
-									onclick={() => editor.reorderLayer(layer.id, 'backward')}
-								>
-									{m.image_editor_send_backward()}
-								</ContextMenu.Item>
-								<ContextMenu.Item
-									class="image-editor-context-item"
-									disabled={effectivelyLocked}
-									onclick={() => editor.reorderLayer(layer.id, 'back')}
-								>
-									<ProtectedIcon icon="editor-arrange-back" class="size-4" />
-									{m.image_editor_send_back()}
-								</ContextMenu.Item>
-								<ContextMenu.Item
-									class="image-editor-context-item"
-									onclick={() => editor.updateLayer(layer.id, { visible: !layer.visible })}
-								>
-									{layer.visible
-										? m.image_editor_hide_layer({ name: layer.name })
-										: m.image_editor_show_layer({ name: layer.name })}
-								</ContextMenu.Item>
-								<ContextMenu.Item
-									class="image-editor-context-item"
-									onclick={() => editor.updateLayer(layer.id, { locked: !layer.locked })}
-								>
-									{layer.locked
-										? m.image_editor_unlock_layer({ name: layer.name })
-										: m.image_editor_lock_layer({ name: layer.name })}
-								</ContextMenu.Item>
-								<ContextMenu.Separator class="my-1 h-px bg-border" />
-								<ContextMenu.Item
-									class="image-editor-context-item text-destructive"
-									disabled={effectivelyLocked}
-									onclick={() => editor.deleteSelected()}
-								>
-									<ThemeIcon role="delete" class="size-4" />
-									{m.image_editor_delete_layer()}
-								</ContextMenu.Item>
-							</ContextMenu.Content>
-						</ContextMenu.Portal>
+						<UiContextMenu.Content class="max-w-72 min-w-52">
+							<LayerContextMenuItems onRename={() => startContextRename(layer)} />
+						</UiContextMenu.Content>
 					</ContextMenu.Root>
 				</div>
 			{/each}
@@ -837,27 +713,5 @@
 		.image-editor-layer-row {
 			transition-duration: 0ms;
 		}
-	}
-
-	:global(.image-editor-context-item) {
-		display: flex;
-		min-height: 1.75rem;
-		@media (pointer: coarse) {
-			min-height: 44px;
-		}
-		cursor: default;
-		align-items: center;
-		gap: 0.5rem;
-		border-radius: 0.375rem;
-		padding-inline: 0.5rem;
-		outline: none;
-	}
-
-	:global(.image-editor-context-item[data-highlighted]) {
-		background: var(--muted);
-	}
-
-	:global(.image-editor-context-item[data-disabled]) {
-		opacity: 0.45;
 	}
 </style>

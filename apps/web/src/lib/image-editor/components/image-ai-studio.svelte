@@ -21,6 +21,7 @@
 	import { prepareImageAIRequest, applyImageAIResult } from '../ai-images';
 	import { useImageEditor } from '../editor.svelte';
 	import { m } from '$lib/paraglide/messages';
+	import IconTooltip from './icon-tooltip.svelte';
 
 	let {
 		open = $bindable(false),
@@ -203,16 +204,20 @@
 	}
 </script>
 
-<Button
-	variant={open ? 'secondary' : 'ghost'}
-	size="sm"
-	class="h-8 shrink-0 px-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-	onclick={openStudio}
-	aria-label={m.image_ai_title()}
-	title={m.image_ai_title()}
->
-	<ThemeIcon role="image-add" /><span class="hidden 2xl:inline">{m.image_ai_title()}</span>
-</Button>
+<IconTooltip label={m.image_ai_title()}>
+	{#snippet trigger(props)}
+		<Button
+			{...props}
+			variant={open ? 'secondary' : 'ghost'}
+			size="sm"
+			class="h-8 shrink-0 px-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+			onclick={openStudio}
+			aria-label={m.image_ai_title()}
+		>
+			<ThemeIcon role="image-add" /><span class="hidden 2xl:inline">{m.image_ai_title()}</span>
+		</Button>
+	{/snippet}
+</IconTooltip>
 <Sheet.Root bind:open>
 	{#if open}
 		<Sheet.Portal>

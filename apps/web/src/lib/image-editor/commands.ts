@@ -18,6 +18,13 @@ export type ImageEditorCommandID =
 	| 'merge_selected'
 	| 'flatten_page'
 	| 'remove_background'
+	| 'fill_page'
+	| 'bring_to_front'
+	| 'bring_forward'
+	| 'send_backward'
+	| 'send_to_back'
+	| 'toggle_visibility'
+	| 'toggle_lock'
 	| 'select_all'
 	| 'deselect'
 	| 'selection_invert'
@@ -76,6 +83,8 @@ export type ImageEditorCommandAvailability =
 	| 'selection'
 	| 'pixel_selection'
 	| 'layer_selection'
+	| 'layer_selection_any'
+	| 'layer_selection_unlocked'
 	| 'multi_selection'
 	| 'group_selection'
 	| 'clipboard'
@@ -95,6 +104,8 @@ export type ImageEditorCommandRailSlot =
 
 export interface ImageEditorCommandShortcut {
 	key: string;
+	/** Physical key fallback for punctuation whose character changes with Shift, such as ] and }. */
+	code?: string;
 	primary?: boolean;
 	shift?: boolean;
 	alt?: boolean;
@@ -224,11 +235,62 @@ export const IMAGE_EDITOR_COMMANDS: readonly ImageEditorCommandDescriptor[] = [
 		menuOrder: 20
 	},
 	{
-		id: 'remove_background',
+		id: 'bring_to_front',
+		category: 'layer',
+		shortcuts: [{ key: ']', code: 'BracketRight', primary: true, shift: true }],
+		availability: 'layer_selection_unlocked',
+		separatorBefore: true,
+		menuOrder: 22
+	},
+	{
+		id: 'bring_forward',
+		category: 'layer',
+		shortcuts: [{ key: ']', code: 'BracketRight', primary: true }],
+		availability: 'layer_selection_unlocked',
+		menuOrder: 23
+	},
+	{
+		id: 'send_backward',
+		category: 'layer',
+		shortcuts: [{ key: '[', code: 'BracketLeft', primary: true }],
+		availability: 'layer_selection_unlocked',
+		menuOrder: 24
+	},
+	{
+		id: 'send_to_back',
+		category: 'layer',
+		shortcuts: [{ key: '[', code: 'BracketLeft', primary: true, shift: true }],
+		availability: 'layer_selection_unlocked',
+		menuOrder: 25
+	},
+	{
+		id: 'toggle_visibility',
+		category: 'layer',
+		shortcuts: [{ key: 'h', primary: true, shift: true }],
+		availability: 'layer_selection_any',
+		separatorBefore: true,
+		menuOrder: 26
+	},
+	{
+		id: 'toggle_lock',
+		category: 'layer',
+		shortcuts: [{ key: 'l', primary: true, shift: true }],
+		availability: 'layer_selection_any',
+		menuOrder: 27
+	},
+	{
+		id: 'fill_page',
 		category: 'layer',
 		shortcuts: [],
 		availability: 'image_selection',
 		separatorBefore: true,
+		menuOrder: 28
+	},
+	{
+		id: 'remove_background',
+		category: 'layer',
+		shortcuts: [],
+		availability: 'image_selection',
 		menuOrder: 30
 	},
 	{
@@ -297,15 +359,15 @@ export const IMAGE_EDITOR_COMMANDS: readonly ImageEditorCommandDescriptor[] = [
 		category: 'edit',
 		shortcuts: [{ key: 'c', primary: true }],
 		availability: 'selection',
-		separatorBefore: true,
-		menuOrder: 30
+		menuOrder: 40
 	},
 	{
 		id: 'cut',
 		category: 'edit',
 		shortcuts: [{ key: 'x', primary: true }],
 		availability: 'selection',
-		menuOrder: 40
+		separatorBefore: true,
+		menuOrder: 30
 	},
 	{
 		id: 'paste',
@@ -647,7 +709,9 @@ export function imageEditorCommandForKeyboardEvent(
 	for (const command of IMAGE_EDITOR_COMMANDS) {
 		for (const shortcut of command.shortcuts) {
 			if (
-				(shortcut.key === typedKey || (command.tool && shortcut.key === physicalToolKey)) &&
+				(shortcut.key === typedKey ||
+					(shortcut.code !== undefined && shortcut.code === event.code) ||
+					(command.tool && shortcut.key === physicalToolKey)) &&
 				Boolean(shortcut.primary) === primary &&
 				Boolean(shortcut.shift) === event.shiftKey &&
 				Boolean(shortcut.alt) === event.altKey

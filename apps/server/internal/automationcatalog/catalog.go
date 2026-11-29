@@ -195,6 +195,7 @@ var operations = []Operation{
 	writeDisabled("rotate-workflow-connection", EffectLocalMutation),
 	writeDisabled("approve-workflow-run", EffectExternalAction),
 	writeDisabled("cancel-workflow-run", EffectLocalMutation),
+	writeDisabled("retry-workflow-run", EffectExternalAction),
 	writeDisabled("sample-workflow-source", EffectQuery),
 	writeDisabled("create-workflow-connection", EffectLocalMutation),
 	writeDisabled("delete-workflow-connection", EffectDestructive),

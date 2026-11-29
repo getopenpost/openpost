@@ -69,13 +69,37 @@ func (s *Service) List(ctx context.Context, actor workspaceaccess.ActorFacts, wo
 	if err := s.db.NewSelect().Model(&records).Where("workspace_id = ?", workspaceID).Order("updated_at DESC").Limit(100).Scan(ctx); err != nil {
 		return nil, err
 	}
+	lastRuns, err := s.lastLiveRuns(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]Workflow, 0, len(records))
 	for _, record := range records {
 		item, err := decodeWorkflow(record)
 		if err != nil {
 			return nil, err
 		}
+		if last, ok := lastRuns[record.ID]; ok {
+			item.LastRun = &last
+		}
 		result = append(result, item)
+	}
+	return result, nil
+}
+
+// lastLiveRuns reads each workflow's newest live run through the
+// workflow/created_at index, one bounded lookup per workflow.
+func (s *Service) lastLiveRuns(ctx context.Context, workspaceID string) (map[string]WorkflowLastRun, error) {
+	latest := s.db.NewSelect().TableExpr("workflows AS w").
+		ColumnExpr("(SELECT r.id FROM workflow_runs AS r WHERE r.workflow_id = w.id AND r.mode = ? ORDER BY r.created_at DESC, r.id DESC LIMIT 1)", ModeLive).
+		Where("w.workspace_id = ?", workspaceID)
+	rows := []runRecord{}
+	if err := s.db.NewSelect().Model(&rows).Column("id", "workflow_id", "state", "created_at").Where("workspace_id = ? AND id IN (?)", workspaceID, latest).Scan(ctx); err != nil {
+		return nil, err
+	}
+	result := make(map[string]WorkflowLastRun, len(rows))
+	for _, row := range rows {
+		result[row.WorkflowID] = WorkflowLastRun{ID: row.ID, State: row.State, CreatedAt: row.CreatedAt}
 	}
 	return result, nil
 }

@@ -140,7 +140,10 @@ func (s *Service) executeEffect(ctx context.Context, record runRecord, authority
 	if isCommentAction(step.Kind) {
 		inputs["workflow_id"] = record.WorkflowID
 	}
-	return s.actions.Execute(ctx, EffectRequest{Kind: step.Kind, Inputs: inputs, Authority: authority, RunID: record.ID, StepID: step.ID, ExpiresAt: record.CreatedAt.Add(MaxRunAge + 24*time.Hour)})
+	if record.Mode == ModeTest && step.Kind != KindBuild {
+		return EffectResult{}, errors.New("use a workflow run to test publication actions")
+	}
+	return s.actions.Execute(ctx, EffectRequest{Kind: step.Kind, Inputs: inputs, Authority: authority, RunID: record.ID, StepID: step.ID, ExpiresAt: record.CreatedAt.Add(MaxRunAge + 24*time.Hour), Test: record.Mode == ModeTest})
 }
 
 func (s *Service) finishRunStep(ctx context.Context, record runRecord, results []StepResult, remaining []Step, state, message string, wakeAt *time.Time) error {

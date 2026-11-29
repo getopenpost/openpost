@@ -1,6 +1,7 @@
 import { browser } from '$app/environment';
 import { client, type Workspace } from '$lib/api/client';
 import { m } from '$lib/paraglide/messages';
+import { errorStatus, UserFacingError } from '$lib/errors';
 import {
 	appBootstrapQueryOptions,
 	adminQueryKeys,
@@ -710,6 +711,10 @@ export class WorkspaceContext {
 		});
 		if (stateEpoch !== this.stateEpoch) return false;
 		if (error) {
+			// A 401 here means the password confirmation failed, not missing access.
+			if (errorStatus(error) === 401 && confirmation.currentPassword) {
+				throw new UserFacingError(m.workspace_delete_password_incorrect(), { cause: error });
+			}
 			throw new WorkspaceContextError(
 				'delete-workspace',
 				error.detail || m.workspace_delete_failed(),

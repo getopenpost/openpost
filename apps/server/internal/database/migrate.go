@@ -84,9 +84,9 @@ func schemaFS() fs.FS {
 	return sub
 }
 
-// loadSchemaFiles reads NNNN_name.sql files and requires versions 1..N with no
-// gaps, so a misnamed or missing file fails every start instead of silently
-// reordering the schema.
+// loadSchemaFiles reads NNNN_name.sql files in version order. Versions must be
+// unique and start at the baseline; gaps are allowed so parallel work can
+// reserve number ranges.
 func loadSchemaFiles(fsys fs.FS) ([]schemaFile, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
@@ -111,14 +111,17 @@ func loadSchemaFiles(fsys fs.FS) ([]schemaFile, error) {
 		}
 		files = append(files, schemaFile{Version: version, Name: entry.Name(), SQL: string(body)})
 	}
-	sort.Slice(files, func(i, j int) bool { return files[i].Version < files[j].Version })
-	for i, file := range files {
-		if file.Version != int64(i)+1 {
-			return nil, fmt.Errorf("schema file %q is out of sequence: want version %04d", file.Name, i+1)
-		}
-	}
 	if len(files) == 0 {
 		return nil, errors.New("no schema files")
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].Version < files[j].Version })
+	if files[0].Version != baselineVersion {
+		return nil, fmt.Errorf("schema file %q comes before the baseline: want version %04d first", files[0].Name, baselineVersion)
+	}
+	for i := 1; i < len(files); i++ {
+		if files[i].Version == files[i-1].Version {
+			return nil, fmt.Errorf("schema files %q and %q share version %04d", files[i-1].Name, files[i].Name, files[i].Version)
+		}
 	}
 	return files, nil
 }
@@ -152,10 +155,13 @@ func migrate(ctx context.Context, db *bun.DB, files []schemaFile) (err error) {
 	if err != nil {
 		return err
 	}
-	latest := files[len(files)-1].Version
+	known := make(map[int64]bool, len(files))
+	for _, file := range files {
+		known[file.Version] = true
+	}
 	for version := range applied {
-		if version > latest {
-			return fmt.Errorf("database schema version %d is newer than this OpenPost binary (latest %d)", version, latest)
+		if !known[version] {
+			return fmt.Errorf("database has schema version %d, which this OpenPost binary does not know; it was migrated by a newer or different build", version)
 		}
 	}
 	if !applied[baselineVersion] {

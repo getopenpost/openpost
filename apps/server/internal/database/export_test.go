@@ -33,6 +33,19 @@ func MigrateWithExtraFiles(ctx context.Context, db *bun.DB, extra map[string]str
 	return migrate(ctx, db, files)
 }
 
+// ShippedSchemaVersions lists the versions of the embedded schema files in order.
+func ShippedSchemaVersions() ([]int64, error) {
+	files, err := loadSchemaFiles(schemaFS())
+	if err != nil {
+		return nil, err
+	}
+	versions := make([]int64, 0, len(files))
+	for _, file := range files {
+		versions = append(versions, file.Version)
+	}
+	return versions, nil
+}
+
 // BaselineSQL is the v7.43.2 schema shipped as 0001.
 func BaselineSQL() string {
 	body, err := fs.ReadFile(schemaFS(), "0001_v7_baseline.sql")

@@ -4,13 +4,22 @@ description: Add OpenPost to Hermes Agent as an OAuth MCP server.
 icon: hermes
 ---
 
-<img src="/docs/clients/hermes.png" alt="Hermes Agent logo" width={32} height={32} />
+<BeforeYouStart>
 
-Configure the Hermes installation that runs your agent. A desktop app, CLI, or messaging gateway must read the same configuration and credentials.
+- Hermes installed. A desktop app, CLI, or messaging gateway must read the same configuration and credentials.
+- An OpenPost account with access to the workspace you want to use
+- The endpoint `https://app.openpo.st/mcp`, or your own HTTPS origin followed by `/mcp`
+
+</BeforeYouStart>
+
+Configure the Hermes installation that runs your agent.
 
 ## Configure and sign in
 
-Merge this into `~/.hermes/config.yaml`:
+<Steps>
+  <Step title="Merge the server entry.">
+
+Add this to `~/.hermes/config.yaml`:
 
 ```yaml
 mcp_servers:
@@ -19,7 +28,8 @@ mcp_servers:
     auth: oauth
 ```
 
-Then authenticate and test:
+  </Step>
+  <Step title="Authenticate and test.">
 
 ```sh
 hermes mcp login openpost
@@ -28,12 +38,39 @@ hermes mcp test openpost
 
 Complete the browser consent. Choose read-only access for inspection or full access for changes. Restart the agent session or use `/reload-mcp` to refresh its tools.
 
-## Check the connection
+  </Step>
+  <Step title="Check the connection.">
+    Ask, "List my OpenPost workspaces," then name one and request its scheduled posts.
+  </Step>
+</Steps>
 
-Ask, "List my OpenPost workspaces," then name one and request its scheduled posts. If Hermes does not see the tools, run the connection test again and check whether the server is enabled.
+## If it does not connect
 
-## Remote gateways
+**Hermes does not see the tools.** Run `hermes mcp test openpost` again and check whether the server is enabled.
 
-Authenticate as the operating-system user running the gateway. Otherwise the agent may not find your saved credentials. On SSH or a headless host, follow Hermes' [remote OAuth guide](https://hermes-agent.nousresearch.com/docs/guides/oauth-over-ssh) to complete the browser callback.
+**The gateway cannot find credentials.** Authenticate as the operating-system user running the gateway.
+
+**Sign-in fails on SSH or a headless host.** Follow Hermes' [remote OAuth guide](https://hermes-agent.nousresearch.com/docs/guides/oauth-over-ssh) to complete the browser callback.
 
 See [Hermes MCP configuration](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp).
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide"
+    icon="Plug"
+    title="Connect with MCP"
+    description="Endpoints, scopes and sign-in."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks"
+    description="What to ask an assistant."
+  />
+  <Card
+    href="/mcp/mcp-guide/tool-reference"
+    icon="Wrench"
+    title="Tool reference"
+    description="Every MCP tool."
+  />
+</WhatsNext>

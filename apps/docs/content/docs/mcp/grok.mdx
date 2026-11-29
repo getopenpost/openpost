@@ -4,34 +4,38 @@ description: Add OpenPost as a custom Grok connector.
 icon: grok
 ---
 
-<img
-  src="/docs/clients/grok.svg"
-  alt="Grok logo"
-  width={32}
-  height={32}
-  className="docs-client-monochrome"
-/>
+<BeforeYouStart>
 
-Grok can connect to OpenPost through a custom remote connector. Use a Grok account with access to custom connectors and an OpenPost account.
+- A Grok account with access to custom connectors
+- An OpenPost account with access to the workspace you want to use
+- The endpoint `https://app.openpo.st/mcp`, or your own public HTTPS origin followed by `/mcp`
 
-## Add the connector
+</BeforeYouStart>
 
-1. Open [Grok Connectors](https://grok.com/connectors).
-2. Choose **New Connector > Custom** and name it `OpenPost`.
-3. Enter `https://app.openpo.st/mcp` as the server URL.
-4. Complete the supported sign-in flow. For OAuth, sign in to OpenPost and choose read-only or full access. If configuring a bearer header instead, use an OpenPost developer token with the matching MCP scope.
+Grok connects to OpenPost through a custom remote connector. Grok Build, the CLI, is a separate client with its own command.
 
-## Check the connection
+## Add OpenPost
 
-Enable OpenPost in your conversation and ask, "List my OpenPost workspaces." Name a workspace, then request a schedule review without making changes.
+<Tabs group="mcp-config">
+  <Tab title="Grok web">
 
-## Grok Bot
+<Steps>
+  <Step title="Open Grok Connectors.">
+    Go to [Grok Connectors](https://grok.com/connectors).
+  </Step>
+  <Step title="Create a custom connector.">
+    Choose **New Connector > Custom** and name it `OpenPost`. Enter `https://app.openpo.st/mcp` as the server URL.
+  </Step>
+  <Step title="Complete the sign-in.">
+    For OAuth, sign in to OpenPost and choose read-only or full access. If you configure a bearer header instead, use an OpenPost developer token with the matching MCP scope from **Settings → You → Developer access**.
+  </Step>
+  <Step title="Check the connection.">
+    Enable OpenPost in your conversation and ask, "List my OpenPost workspaces." Name a workspace, then request a schedule review without making changes.
+  </Step>
+</Steps>
 
-Follow [Create a Grok Bot for OpenPost](/mcp/grok-bot) for a copyable profile, API skill, and optional weekly review routine. Grok Bot uses its own app and each installer configures their own credentials.
-
-## Grok Build CLI
-
-Grok Build is a separate client. Add its connection with:
+  </Tab>
+  <Tab title="Grok Build CLI">
 
 ```sh
 grok mcp add --transport http openpost https://app.openpo.st/mcp
@@ -39,8 +43,40 @@ grok mcp add --transport http openpost https://app.openpo.st/mcp
 
 Complete OAuth when prompted. A Grok web connector does not configure the CLI automatically.
 
+  </Tab>
+</Tabs>
+
+## Grok Bot
+
+Follow [Create a Grok Bot for OpenPost](/mcp/grok-bot) for a copyable profile, API skill, and optional weekly review routine. Grok Bot uses its own app and each installer configures their own credentials.
+
 ## If it does not connect
 
-Grok's cloud connector needs public HTTPS. A self-hosted LAN address or `localhost` is not reachable from Grok web. Check access to custom connectors and reconnect if authorization expires.
+**Grok cannot reach your server.** Grok's cloud connector needs public HTTPS. A self-hosted LAN address or `localhost` is not reachable from Grok web.
+
+**The connector is not offered.** Check that your account has access to custom connectors.
+
+**Authorization expired.** Reconnect the connector.
 
 See [Grok connectors](https://docs.x.ai/grok/connectors) and [Grok Build MCP](https://docs.x.ai/build/features/mcp-servers).
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide"
+    icon="Plug"
+    title="Connect with MCP"
+    description="Endpoints, scopes and sign-in."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks"
+    description="What to ask an assistant."
+  />
+  <Card
+    href="/mcp/mcp-guide/tool-reference"
+    icon="Wrench"
+    title="Tool reference"
+    description="Every MCP tool."
+  />
+</WhatsNext>

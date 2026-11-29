@@ -1,47 +1,147 @@
 ---
 title: Upload media
-description: Reuse workspace media or upload a public URL or local file.
+description: Let an assistant reuse workspace media, import a public URL, upload a local file or fit an image to a destination.
 icon: Images
 ---
 
-An MCP assistant can reuse media that is already in the selected OpenPost workspace. Ask it to list recent media, choose the correct item, and attach the returned media ID to a Post.
+<BeforeYouStart>
+
+- A connection with `mcp:full` for any upload. Reading and reusing media works with `mcp:read`. See [Connect with MCP](/mcp/mcp-guide).
+- Editor access to the workspace that will own the media.
+
+</BeforeYouStart>
+
+Whichever path you pick, the result is a workspace media item with an ID. The assistant attaches that ID to a post.
+
+| Your file is              | Tool                                      | Limit                                       |
+| ------------------------- | ----------------------------------------- | ------------------------------------------- |
+| Already in the workspace  | `list_media`, `get_media`                 | None. Reuse it.                             |
+| At a public URL           | `upload_media_from_url`                   | 50 MiB                                      |
+| On your device            | `render_local_media_upload` (file picker) | Normal media limits                         |
+| On your device, no picker | `upload_media_base64`                     | 8 MiB decoded, 12 MiB for the whole request |
+
+OpenPost applies the usual media limits, permissions, quota, storage, deduplication and analysis checks on every path.
+
+## Reuse media that is already there
+
+Ask the assistant to list recent media, pick the right item and attach its media ID to a post. `list_media` returns the newest items first, with processing state and usage. It pages with `cursor` and `next_cursor`. `get_media` reads one item. `update_media` changes its favorite flag or alt text.
 
 ## Upload from a public URL
 
-With `mcp:full`, an assistant can use `upload_media_from_url` for a public HTTP or HTTPS URL. OpenPost rejects URLs that resolve to private, loopback, link-local, multicast, or other local network addresses.
+<Steps>
+  <Step title="Give the assistant the URL.">
+    It must be a public HTTP or HTTPS address. OpenPost rejects URLs that resolve to private,
+    loopback, link-local, multicast or other local network addresses.
+  </Step>
+  <Step title="Ask it to run upload_media_from_url.">
+    OpenPost downloads the file and stores it as a workspace media item.
+  </Step>
+</Steps>
 
-OpenPost downloads the file and applies the normal media limits, workspace permissions, quota, storage, deduplication, and analysis checks. A URL upload creates a workspace media item that the assistant can attach to a Post.
-
-Use this path only when the media is already available at a public URL. Do not create a temporary public link for a private file when your client supports local uploads.
+Use this only when the file is already public. Do not create a temporary public link for a private file when your client supports local uploads.
 
 ## Upload a local file
 
-A compatible MCP Apps client can open the file picker through `render_local_media_upload` with read access. Creating the app-only upload ticket and uploading the file require `mcp:full`.
+<Tabs>
+  <Tab title="File picker">
 
-The file travels from the app to OpenPost. Its bytes and upload credential do not enter the model's conversation context. The one-use upload ticket expires after ten minutes and is bound to the authenticated actor and selected workspace.
+A client that supports MCP Apps can open the picker with `render_local_media_upload`, which needs only read access. Creating the upload ticket and uploading the file need `mcp:full`.
 
-The local picker works only in clients that support MCP Apps UI and app-only tool calls. If your client can read local files but cannot show the picker, it can use `upload_media_base64` with `mcp:full` and workspace editor access. Pass `workspace_id`, `filename`, and `content_base64`; `mime_type` and `alt_text` are optional. Use standard base64 or a `data:<mime-type>;base64,` URL. The file must be 8 MiB or smaller, and the complete MCP request must fit within 12 MiB. This path sends the encoded file through the assistant's tool arguments. OpenPost applies the same validation, quota, storage, deduplication, and analysis checks. For larger files, upload in OpenPost first and ask the assistant to reuse the media item.
+The file travels from the app straight to OpenPost. Its bytes and upload credential never enter the conversation. The one-use ticket is bound to your account and the selected workspace, and expires after ten minutes.
 
-## Check the result
+  </Tab>
+  <Tab title="Base64 fallback">
 
-After an upload, ask the assistant to confirm the media item's ID, type, dimensions or duration, and analysis state. Add alt text before publishing an image when the destination supports it.
+If the client can read local files but cannot show the picker, it can call `upload_media_base64`. It needs `mcp:full` and editor access.
+
+| Argument         | Required | Notes                                                 |
+| ---------------- | -------- | ----------------------------------------------------- |
+| `workspace_id`   | Yes      | From `list_workspaces`.                               |
+| `filename`       | Yes      | For example `launch.png`.                             |
+| `content_base64` | Yes      | Standard base64, or a `data:<mime-type>;base64,` URL. |
+| `mime_type`      | No       | Checked against the decoded content.                  |
+| `alt_text`       | No       | Accessible text for the media.                        |
+
+The encoded file passes through the assistant's tool arguments, so keep it small. For larger files, upload in OpenPost first and ask the assistant to reuse the item.
+
+  </Tab>
+</Tabs>
+
+After any upload, ask the assistant to confirm the media ID, type, dimensions or duration, and analysis state. Add alt text before publishing an image when the destination supports it.
 
 ## Fit an image to a destination
 
-With `mcp:full` and workspace editor access, ask the assistant to call `prepare_media_image` with `media_id`, `account_id`, and the destination's explicit `output_profile`. Pass destination `settings` when they affect its limits, and optionally `alt_text` for the copy.
+`prepare_media_image` makes a separate copy of an image that fits a connected account's limits. It needs `mcp:full` and editor access.
 
-The operation returns a separate, fully processed image with `status: "ready"`. It uses connected-account limits to pad, downscale, or re-encode the image. It retains the original and rejects animated images instead of dropping frames. Ask the assistant to attach the returned media ID explicitly, then validate the complete post. Preparation never replaces an existing attachment or publishes a post.
+<Steps>
+  <Step title="Call prepare_media_image.">
+    Pass `media_id`, `account_id` and an explicit `output_profile` such as `instagram.feed`. Add
+    `settings` when destination options affect the limits, and `alt_text` for the copy.
+  </Step>
+  <Step title="Attach the returned media ID.">
+    The result has `status: "ready"`. Attach it to the post explicitly, then validate the whole
+    post.
+  </Step>
+</Steps>
+
+The copy is padded, downscaled or re-encoded as needed. The original stays. Animated images are rejected instead of losing frames. Preparing never replaces an existing attachment and never publishes.
 
 ## Edit an open project
 
-Sign in to the workspace and open an Image Editor or Video Editor project. Connect [Codex or Claude Code](/mcp/coding-assistants) with editing access, then ask the assistant to find that open project. No OpenPost desktop installation is needed.
+An assistant can edit a project you have open in the Image Editor or Video Editor, with the same commands as the editor's own controls. Changes appear live and use the editor's normal undo history.
 
-For example: "In my open video, make the title larger, use a favorite text style that fits, and show me the result." The assistant can inspect the actual timeline or layers, reuse available templates, apply supported edits and render a preview. Changes appear live in the editor and use its normal history. For cleanups, captions, clips and templates across many videos, see [Edit videos with an agent](/mcp/mcp-guide/video-editing).
+<Steps>
+  <Step title="Open the project in your browser.">
+    Sign in to the workspace and keep the tab open and visible.
+  </Step>
+  <Step title="Connect an assistant with editing access.">
+    Use [Codex or Claude Code](/mcp/coding-assistants) with `mcp:full`.
+  </Step>
+  <Step title="Ask for the edit.">
+    For example: "In my open video, make the title larger, use a favorite text style that fits, and
+    show me the result." The assistant inspects the real timeline or layers, applies the edit and
+    renders a preview.
+  </Step>
+</Steps>
 
-When the assistant exports a video, OpenPost adds it to Workspace Media and gives the assistant its media ID, so it can attach the video to a Post. Ask for a project-only export to keep the file in the project's exports instead.
+Follow the task guide for your editor: [Edit videos with an agent](/mcp/mcp-guide/video-editing) covers cleanups, captions, clips and templates across many videos, and [Edit images with an agent](/mcp/mcp-guide/image-editing) covers layers and pages.
 
-Keep the browser project open while the assistant edits or exports. Local sources stay in the browser, but sampled frames, short audio previews, transcripts and scene captions may reach your assistant's model provider. Missing sources or incomplete analysis remain visible limitations.
+When the assistant exports, OpenPost adds the file to Workspace Media and returns its media ID, so the assistant can attach it to a post. Ask for a project-only export to keep the video in the project's exports instead.
 
-Use "remember this choice" or "save this style" only when you want a persistent preference. Ordinary corrections affect the current edit. The built-in Assistant offers a style selector and Preferences for changing or forgetting rules and turning choice learning off. Choosing a style affects future requests and does not restyle existing content.
+<Callout type="warning" title="What leaves your browser">
+  Local sources stay in the browser, but sampled frames, short audio previews, transcripts and scene
+  captions may reach your assistant's model provider. Missing sources or incomplete analysis stay
+  visible as limits.
+</Callout>
 
-The built-in Assistant on Hosted requires a signed-in editor on an active paid plan. External MCP uses ordinary workspace permissions. Self-hosted Assistant uses the instance's configured AI provider. Unattended editing with the browser closed is not supported.
+Keep the browser project open while the assistant edits or exports. Unattended editing with the browser closed is not supported.
+
+<details>
+<summary>Style choices and the built-in Assistant</summary>
+
+Say "remember this choice" or "save this style" only when you want a persistent preference. Ordinary corrections affect the current edit only. The built-in Assistant has a style selector and Preferences for changing or forgetting rules and for turning choice learning off. Choosing a style affects future requests and does not restyle existing content.
+
+The built-in Assistant on Hosted requires a signed-in editor on an active paid plan. A self-hosted Assistant uses the instance's configured AI provider. An external MCP assistant needs only ordinary workspace permissions.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide/video-editing"
+    icon="Clapperboard"
+    title="Edit videos with an agent"
+    description="Cleanups, clips and templates at volume."
+  />
+  <Card
+    href="/mcp/mcp-guide/image-editing"
+    icon="Paintbrush"
+    title="Edit images with an agent"
+    description="Inspect and change an open design."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks and troubleshooting"
+    description="Prompts to copy, and fixes by symptom."
+  />
+</WhatsNext>

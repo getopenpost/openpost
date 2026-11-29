@@ -3,7 +3,7 @@
 	import { onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { replaceEqualDeep } from '@tanstack/svelte-query';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { registerCommandProvider } from '$lib/components/command-palette/palette-store.svelte';
 	import { createImageEditorCommandProvider } from '$lib/components/command-palette/image-editor-commands';
 	import { resolveAppPath } from '$lib/app-path';
@@ -1497,6 +1497,12 @@
 		missingMedia = [];
 	}
 
+	// Back returns to Media when the design was opened there, and to Your designs otherwise.
+	let backPath = '/image-editor';
+	afterNavigate(({ from }) => {
+		if (from?.route.id === '/media') backPath = `/media${from.url.search}`;
+	});
+
 	async function goBack(): Promise<void> {
 		if (editor.canEdit) {
 			const saved = editor.saveState === 'saved' ? true : await saveNow(undefined, 'close');
@@ -1511,7 +1517,7 @@
 				return;
 			}
 		}
-		await goto(resolveAppPath(guestMode ? '/image-editor' : '/media'));
+		await goto(resolveAppPath(guestMode ? '/image-editor' : backPath));
 	}
 
 	function setTool(tool: ImageEditorTool): void {

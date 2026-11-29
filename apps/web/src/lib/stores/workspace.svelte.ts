@@ -712,7 +712,8 @@ export class WorkspaceContext {
 		if (error) {
 			throw new WorkspaceContextError(
 				'delete-workspace',
-				error.detail || m.workspace_delete_failed()
+				error.detail || m.workspace_delete_failed(),
+				{ cause: error }
 			);
 		}
 		this.workspaces = this.workspaces.filter((workspace) => workspace.id !== workspaceID);
@@ -772,7 +773,8 @@ export class WorkspaceContext {
 		if (error) {
 			throw new WorkspaceContextError(
 				'delete-organization',
-				error.detail || m.organization_delete_failed()
+				error.detail || m.organization_delete_failed(),
+				{ cause: error }
 			);
 		}
 		const deletedWorkspaceIDs = this.workspaces

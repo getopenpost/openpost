@@ -1151,10 +1151,13 @@ export async function prepareProductPage({
     const filename = new URL(route.request().url()).pathname.split("/").at(-1);
     await fulfillArtworkFixture(route, filename?.replace(/\.(?:png|svg)$/u, ""));
   });
-  await page.route("**/media/media-*", async (route) => {
-    const mediaID = new URL(route.request().url()).pathname.split("/").at(-1);
+  // Media files and their thumbnails: /media/<id> and /media/<id>/thumb/<size>.
+  await page.route(/\/media\/(media-[\w-]+)(?:\/thumb\/\w+)?(?:\?.*)?$/u, async (route) => {
+    const mediaID = /\/media\/(media-[\w-]+)/u.exec(new URL(route.request().url()).pathname)?.[1];
     const item = allMediaFixtures.find((candidate) => candidate.id === mediaID);
-    await fulfillArtworkFixture(route, item?.artwork);
+    // The dev server also serves route modules such as /src/routes/media/media-library.svelte.ts.
+    if (!item) return route.fallback();
+    await fulfillArtworkFixture(route, item.artwork);
   });
 
   await page.route("**/api/v1/accounts?**", async (route) => {

@@ -26,8 +26,9 @@ func TestEditorReferenceIsPagedAndSearchable(t *testing.T) {
 	}
 
 	found := editorReferenceResult(t, map[string]any{"editor_kind": "video", "kind": "operation", "query": "transcript words"})
-	names := []string{}
-	for _, entry := range found["entries"].([]map[string]any) {
+	entries := found["entries"].([]map[string]any)
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
 		if entry["kind"] != "operation" {
 			t.Fatalf("kind filter leaked %v", entry["kind"])
 		}

@@ -99,19 +99,38 @@ func NewRelay(db *bun.DB) *Relay {
 	return &Relay{db: db, now: time.Now}
 }
 
+// validRegistration reports whether a session registration names a known
+// editor kind and storage and stays within the stored column limits.
+func validRegistration(workspaceID, userID string, in RegisterInput) bool {
+	if workspaceID == "" || userID == "" || in.ProjectID == "" {
+		return false
+	}
+	if in.EditorKind != "video" && in.EditorKind != "image" {
+		return false
+	}
+	if in.Storage != "" && in.Storage != "local" && in.Storage != "cloud" {
+		return false
+	}
+	return len(in.ProjectName) <= 200 && len(in.Revision) <= 128 && len(in.TabID) <= 100
+}
+
+// pruneExpired removes expired receipts and long-expired sessions. Expired
+// receipts no longer provide idempotency and can go before old sessions; recent
+// receipts stay even after their browser has closed.
+func (r *Relay) pruneExpired(ctx context.Context, now time.Time) error {
+	if _, err := r.db.NewDelete().Model((*Request)(nil)).Where("expires_at <= ?", now).Exec(ctx); err != nil {
+		return err
+	}
+	_, err := r.db.NewDelete().Model((*Session)(nil)).Where("expires_at <= ? AND created_at <= ?", now, now.Add(-requestLifetime)).Exec(ctx)
+	return err
+}
+
 func (r *Relay) Register(ctx context.Context, workspaceID, userID string, in RegisterInput) (*Session, error) {
-	if r.db == nil || workspaceID == "" || userID == "" || in.ProjectID == "" || (in.EditorKind != "video" && in.EditorKind != "image") ||
-		len(in.ProjectName) > 200 || len(in.Revision) > 128 || len(in.TabID) > 100 ||
-		(in.Storage != "" && in.Storage != "local" && in.Storage != "cloud") {
+	if r.db == nil || !validRegistration(workspaceID, userID, in) {
 		return nil, errors.New("invalid editor session")
 	}
 	now := r.now().UTC()
-	// Expired receipts no longer provide idempotency and can be removed before
-	// old sessions. Keep recent receipts even after their browser has closed.
-	if _, err := r.db.NewDelete().Model((*Request)(nil)).Where("expires_at <= ?", now).Exec(ctx); err != nil {
-		return nil, err
-	}
-	if _, err := r.db.NewDelete().Model((*Session)(nil)).Where("expires_at <= ? AND created_at <= ?", now, now.Add(-requestLifetime)).Exec(ctx); err != nil {
+	if err := r.pruneExpired(ctx, now); err != nil {
 		return nil, err
 	}
 	if in.TabID != "" {

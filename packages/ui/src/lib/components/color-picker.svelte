@@ -279,6 +279,7 @@
 					<div class="grid grid-cols-[1rem_1fr_3rem] items-center gap-2 text-xs">
 						<span class="font-medium uppercase">{key}</span>
 						<Slider
+							dir="ltr"
 							value={Math.round(hsl[key as keyof HSLColor])}
 							min={0}
 							max={max as number}
@@ -308,6 +309,7 @@
 					<div class="grid grid-cols-[1rem_1fr_3rem] items-center gap-2 text-xs">
 						<span class="font-medium">{channelLabel}</span>
 						<Slider
+							dir="ltr"
 							value={rgb[key as keyof RGBColor]}
 							min={0}
 							max={255}
@@ -333,6 +335,7 @@
 				<p class="text-xs font-medium">{m.color_picker_opacity()}</p>
 				<div class="grid grid-cols-[1fr_4rem] items-center gap-2">
 					<Slider
+							dir="ltr"
 						value={opacity}
 						min={0}
 						max={100}

@@ -81,7 +81,7 @@ func TestExternalApplicationPublicationWritersRequireStoredAccountGrants(t *test
 				require.NoError(t, db.NewSelect().Model(&originalRenditions).Where("publication_id = ?", publication.ID).Order("id").Scan(t.Context()))
 				response := invoke()
 				require.Equal(t, http.StatusForbidden, response.Code, response.Body.String())
-				require.Contains(t, response.Body.String(), "not granted every publication account")
+				require.Contains(t, response.Body.String(), `"code":"account_not_granted"`)
 				var unchanged models.Publication
 				require.NoError(t, db.NewSelect().Model(&unchanged).Where("id = ?", publication.ID).Scan(t.Context()))
 				require.Equal(t, original, unchanged)
@@ -123,7 +123,11 @@ func TestExternalApplicationPublicationActionsRequireEveryDestinationGrant(t *te
 	db := createHandlerTestDB(t, (*models.Rendition)(nil), (*models.ExternalAppAccountGrant)(nil))
 	ctx := context.WithValue(t.Context(), middleware.InstallationIDKey, "installation-1")
 	handler := NewPublicationHandler(db, nil, nil)
-	_, err := db.NewInsert().Model(&[]models.Rendition{
+	_, err := db.NewInsert().Model(&models.Publication{ID: "publication-1", WorkspaceID: "workspace-1", CreatedByID: "user-1"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "workspace-1"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&[]models.Rendition{
 		{ID: "rendition-1", PublicationID: "publication-1", SocialAccountID: "account-1", TargetKey: "x:account-1"},
 		{ID: "rendition-2", PublicationID: "publication-1", SocialAccountID: "account-2", TargetKey: "x:account-2"},
 	}).Exec(ctx)
@@ -137,6 +141,15 @@ func TestExternalApplicationPublicationActionsRequireEveryDestinationGrant(t *te
 	_, err = db.NewInsert().Model(&models.ExternalAppAccountGrant{InstallationID: "installation-1", WorkspaceID: "workspace-1", SocialAccountID: "account-2"}).Exec(ctx)
 	require.NoError(t, err)
 	require.NoError(t, handler.requireExternalPublicationAccounts(ctx, "publication-1"))
+
+	// Account grants stop counting once the workspace grant is revoked.
+	_, err = db.NewUpdate().Model((*models.ExternalAppWorkspaceGrant)(nil)).Set("revoked_at = ?", time.Now().UTC()).
+		Where("installation_id = ? AND workspace_id = ?", "installation-1", "workspace-1").Exec(ctx)
+	require.NoError(t, err)
+	err = handler.requireExternalPublicationAccounts(ctx, "publication-1")
+	var problem *ErrorModel
+	require.ErrorAs(t, err, &problem)
+	require.Equal(t, problemAccountNotGranted, problem.Code)
 }
 
 func TestExternalApplicationScheduleFieldsRequireScheduleOrCancelScope(t *testing.T) {

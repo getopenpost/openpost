@@ -2472,7 +2472,7 @@
 														: m.image_editor_paint_bucket()}
 				</span>
 				{#if editor.activeTool === 'polygonal_lasso'}
-					<span class="hidden max-w-80 px-1 text-xs text-[var(--editor-muted)] xl:inline">
+					<span class="sr-only">
 						{m.image_editor_polygonal_lasso_help()}
 					</span>
 				{/if}

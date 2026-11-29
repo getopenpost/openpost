@@ -288,7 +288,6 @@
 	let conflictBusy = $state(false);
 	let conflictOperationSequence = 0;
 	let conflictError = $state('');
-	let conflictServerRevision = $state<number | null>(null);
 	let conflictPreservedCopy = $state.raw<ImageEditorDocumentResponse | null>(null);
 	let recoveryError = $state('');
 	let recoveredDocument: ImageEditorDocumentResponse['document'] | null = null;
@@ -531,7 +530,6 @@
 					(message.revision ?? 0) > editor.revision &&
 					editor.saveState !== 'saved'
 				) {
-					conflictServerRevision = message.revision ?? null;
 					conflictError = '';
 					editor.saveState = 'conflict';
 					editor.saveMessage = m.image_editor_save_conflict();
@@ -1078,19 +1076,11 @@
 	}
 
 	function openConflictRecovery(): void {
-		conflictServerRevision = null;
 		conflictError = '';
 		editor.saveState = 'conflict';
 		editor.saveMessage = m.image_editor_save_conflict();
 		conflictDialogOpen = true;
 		statusAnnouncement = m.image_editor_conflict_title();
-		void refreshImageEditorDesign(editor.workspaceID, editor.id)
-			.then((latest) => {
-				if (conflictDialogOpen && latest.revision > editor.revision) {
-					conflictServerRevision = latest.revision;
-				}
-			})
-			.catch(() => undefined);
 	}
 
 	async function performSave(request: SaveRequest): Promise<SaveAttemptResult> {
@@ -1262,7 +1252,6 @@
 			coverPreviewMediaID = response.cover_preview_media_id ?? '';
 			await clearLocalImageEditorRecovery(editor.id);
 			conflictDialogOpen = false;
-			conflictServerRevision = null;
 			conflictPreservedCopy = null;
 			statusAnnouncement = m.image_editor_conflict_reloaded_with_copy();
 		} catch (cause) {
@@ -1287,7 +1276,6 @@
 			if (!editorMutationViewIsCurrent(view)) return;
 			editor.load(saved);
 			conflictDialogOpen = false;
-			conflictServerRevision = null;
 			conflictPreservedCopy = null;
 			await clearLocalImageEditorRecovery(editor.id);
 			await goto(resolveAppPath(`/image-editor/${saved.id}`));
@@ -3911,14 +3899,6 @@
 			<Dialog.Title>{m.image_editor_conflict_title()}</Dialog.Title>
 			<Dialog.Description>{m.image_editor_conflict_body()}</Dialog.Description>
 		</Dialog.Header>
-		<p class="text-sm text-muted-foreground">
-			{conflictServerRevision === null
-				? m.image_editor_conflict_versions_unknown({ local: editor.revision })
-				: m.image_editor_conflict_versions({
-						local: editor.revision,
-						server: conflictServerRevision
-					})}
-		</p>
 		<p class="text-sm text-muted-foreground">
 			{m.image_editor_conflict_reload_preserves_copy()}
 		</p>

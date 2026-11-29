@@ -634,9 +634,6 @@
 					<ThemeIcon role={replaceMode ? 'check' : 'refresh'} />
 					<span class="truncate">{m.image_editor_replace_image()}</span>
 				</Button>
-				{#if replaceMode}
-					<p class="px-1 text-xs text-muted-foreground">{m.image_editor_choose_replacement()}</p>
-				{/if}
 			</div>
 		{/if}
 

@@ -71,7 +71,7 @@ function defineTextStyleRecipes(recipes: TextStyleRecipeCatalog): TextStyleRecip
 	return recipes;
 }
 
-export interface TextScale {
+interface TextScale {
 	sizes: { badge: number; title: number; display: number };
 	spacing: Record<TextSpacingToken, number>;
 	radius: Record<TextRadiusToken, number>;

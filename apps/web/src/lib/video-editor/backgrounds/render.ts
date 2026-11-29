@@ -69,7 +69,7 @@ function applyTransform(
 	return [rx, ry];
 }
 
-export interface PatternMetrics {
+interface PatternMetrics {
 	tile: number;
 	stroke: number;
 	radius: number;

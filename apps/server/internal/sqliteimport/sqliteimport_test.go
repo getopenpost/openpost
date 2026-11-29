@@ -361,7 +361,7 @@ func TestResetSequencesMovesPastCopiedIDs(t *testing.T) {
 	if _, err := tx.Exec(ctx, "INSERT INTO counters (id, note) VALUES (7, 'a'), (41, 'b')"); err != nil {
 		t.Fatal(err)
 	}
-	if err := resetSequences(ctx, tx); err != nil {
+	if err := database.ResetSequencesTx(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
 	var next int64

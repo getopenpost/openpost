@@ -63,3 +63,41 @@ func ApplySchemaTx(ctx context.Context, tx pgx.Tx, versions []int64) error {
 	}
 	return nil
 }
+
+// ResetSequencesTx moves every column-owned sequence of the current schema
+// past the highest value in its column, after rows were copied in with ids.
+func ResetSequencesTx(ctx context.Context, tx pgx.Tx) error {
+	rows, err := tx.Query(ctx, `
+		SELECT seq.relname, tbl.relname, att.attname
+		FROM pg_depend d
+		JOIN pg_class seq ON seq.oid = d.objid AND seq.relkind = 'S'
+		JOIN pg_class tbl ON tbl.oid = d.refobjid
+		JOIN pg_attribute att ON att.attrelid = tbl.oid AND att.attnum = d.refobjsubid
+		JOIN pg_namespace n ON n.oid = seq.relnamespace
+		WHERE d.deptype IN ('a', 'i') AND n.nspname = current_schema()`)
+	if err != nil {
+		return fmt.Errorf("list sequences: %w", err)
+	}
+	type sequence struct{ name, table, column string }
+	var sequences []sequence
+	for rows.Next() {
+		var s sequence
+		if err := rows.Scan(&s.name, &s.table, &s.column); err != nil {
+			rows.Close()
+			return fmt.Errorf("list sequences: %w", err)
+		}
+		sequences = append(sequences, s)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("list sequences: %w", err)
+	}
+	for _, s := range sequences {
+		query := fmt.Sprintf("SELECT setval($1::regclass, COALESCE(max(%s), 0) + 1, false) FROM %s",
+			pgx.Identifier{s.column}.Sanitize(), pgx.Identifier{s.table}.Sanitize())
+		if _, err := tx.Exec(ctx, query, pgx.Identifier{s.name}.Sanitize()); err != nil {
+			return fmt.Errorf("reset sequence %s: %w", s.name, err)
+		}
+	}
+	return nil
+}

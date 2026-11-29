@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -26,7 +27,6 @@ type InstanceBackupConfig struct {
 	MediaSnapshotMu *sync.RWMutex
 	Paths           instancebackup.Paths
 	AppVersion      string
-	DatabaseDriver  string
 	StorageDriver   string
 	EncryptionKey   string
 	ProcessRole     string
@@ -37,8 +37,7 @@ type InstanceBackupHandler struct {
 	db         *bun.DB
 	authn      middleware.Authenticator
 	config     InstanceBackupConfig
-	busy       sync.Mutex
-	restarting bool
+	restarting atomic.Bool
 	now        func() time.Time
 
 	restartDelay time.Duration
@@ -83,8 +82,6 @@ func (h *InstanceBackupHandler) RegisterRoutes(e *echo.Echo) {
 
 func (h *InstanceBackupHandler) unsupportedReason() string {
 	switch {
-	case h.config.DatabaseDriver != "sqlite" || h.config.Paths.DatabaseFile == "":
-		return "database"
 	case h.config.StorageDriver != "local":
 		return "storage"
 	case h.config.Paths.Validate() != nil:
@@ -110,14 +107,13 @@ func (h *InstanceBackupHandler) authorize(c echo.Context) error {
 }
 
 func (h *InstanceBackupHandler) current() (instancebackup.Current, error) {
-	latest, err := database.LatestSchemaVersion()
+	versions, err := database.SchemaVersions()
 	if err != nil {
 		return instancebackup.Current{}, err
 	}
 	return instancebackup.Current{
-		DatabaseDriver:           h.config.DatabaseDriver,
 		StorageDriver:            h.config.StorageDriver,
-		SchemaVersion:            latest,
+		SchemaVersions:           versions,
 		EncryptionKeyFingerprint: instancebackup.KeyFingerprint(h.config.EncryptionKey),
 	}, nil
 }
@@ -159,13 +155,11 @@ func (h *InstanceBackupHandler) export(c echo.Context) error {
 	if err := h.authorize(c); err != nil || c.Response().Committed {
 		return err
 	}
-	if !h.busy.TryLock() {
-		return writeProblem(c, http.StatusConflict, "busy", "another backup operation is in progress")
+	release, err := h.lock(c)
+	if release == nil {
+		return err
 	}
-	defer h.busy.Unlock()
-	if h.restarting {
-		return writeProblem(c, http.StatusConflict, "busy", "the server is restarting")
-	}
+	defer release()
 
 	filename := "openpost-backup-" + h.now().UTC().Format("20060102-150405") + ".zip"
 	response := c.Response()
@@ -174,9 +168,8 @@ func (h *InstanceBackupHandler) export(c echo.Context) error {
 	response.Header().Set("Cache-Control", "no-store")
 	response.WriteHeader(http.StatusOK)
 
-	_, err := instancebackup.WriteArchive(c.Request().Context(), h.db, instancebackup.ExportOptions{
+	_, err = instancebackup.WriteArchive(c.Request().Context(), h.db, instancebackup.ExportOptions{
 		AppVersion:               h.config.AppVersion,
-		DatabaseDriver:           h.config.DatabaseDriver,
 		StorageDriver:            h.config.StorageDriver,
 		EncryptionKeyFingerprint: instancebackup.KeyFingerprint(h.config.EncryptionKey),
 		Paths:                    h.config.Paths,
@@ -194,13 +187,11 @@ func (h *InstanceBackupHandler) upload(c echo.Context) error {
 	if err := h.authorize(c); err != nil || c.Response().Committed {
 		return err
 	}
-	if !h.busy.TryLock() {
-		return writeProblem(c, http.StatusConflict, "busy", "another backup operation is in progress")
+	release, err := h.lock(c)
+	if release == nil {
+		return err
 	}
-	defer h.busy.Unlock()
-	if h.restarting {
-		return writeProblem(c, http.StatusConflict, "busy", "the server is restarting")
-	}
+	defer release()
 
 	current, err := h.current()
 	if err != nil {
@@ -241,13 +232,11 @@ func (h *InstanceBackupHandler) confirm(c echo.Context) error {
 	if err := c.Bind(&body); err != nil || body.Confirm != instanceBackupConfirmWord {
 		return writeProblem(c, http.StatusBadRequest, "confirmation_required", "confirmation text does not match")
 	}
-	if !h.busy.TryLock() {
-		return writeProblem(c, http.StatusConflict, "busy", "another backup operation is in progress")
+	release, err := h.lock(c)
+	if release == nil {
+		return err
 	}
-	defer h.busy.Unlock()
-	if h.restarting {
-		return writeProblem(c, http.StatusConflict, "busy", "the server is restarting")
-	}
+	defer release()
 
 	pending, err := instancebackup.ReadPending(h.config.Paths)
 	if err != nil {
@@ -262,7 +251,7 @@ func (h *InstanceBackupHandler) confirm(c echo.Context) error {
 	if err := instancebackup.ConfirmPending(h.config.Paths); err != nil {
 		return writeProblem(c, http.StatusInternalServerError, "", "failed to confirm the staged restore")
 	}
-	h.restarting = true
+	h.restarting.Store(true)
 	restart := h.config.Restart
 	time.AfterFunc(h.restartDelay, restart)
 	return c.JSON(http.StatusAccepted, map[string]bool{"restarting": true})
@@ -272,13 +261,11 @@ func (h *InstanceBackupHandler) cancel(c echo.Context) error {
 	if err := h.authorize(c); err != nil || c.Response().Committed {
 		return err
 	}
-	if !h.busy.TryLock() {
-		return writeProblem(c, http.StatusConflict, "busy", "another backup operation is in progress")
+	release, err := h.lock(c)
+	if release == nil {
+		return err
 	}
-	defer h.busy.Unlock()
-	if h.restarting {
-		return writeProblem(c, http.StatusConflict, "busy", "the server is restarting")
-	}
+	defer release()
 	if err := instancebackup.CancelPending(h.config.Paths); err != nil {
 		return writeProblem(c, http.StatusInternalServerError, "", "failed to discard the staged restore")
 	}
@@ -289,14 +276,12 @@ func (h *InstanceBackupHandler) deleteRestorePoint(c echo.Context) error {
 	if err := h.authorize(c); err != nil || c.Response().Committed {
 		return err
 	}
-	if !h.busy.TryLock() {
-		return writeProblem(c, http.StatusConflict, "busy", "another backup operation is in progress")
+	release, err := h.lock(c)
+	if release == nil {
+		return err
 	}
-	defer h.busy.Unlock()
-	if h.restarting {
-		return writeProblem(c, http.StatusConflict, "busy", "the server is restarting")
-	}
-	err := instancebackup.DeleteRestorePoint(h.config.Paths, c.Param("name"))
+	defer release()
+	err = instancebackup.DeleteRestorePoint(h.config.Paths, c.Param("name"))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return writeProblem(c, http.StatusNotFound, "", "restore point not found")
@@ -304,6 +289,23 @@ func (h *InstanceBackupHandler) deleteRestorePoint(c echo.Context) error {
 		return writeProblem(c, http.StatusInternalServerError, "", "failed to delete the restore point")
 	}
 	return c.NoContent(http.StatusNoContent)
+}
+
+// lock takes the database-wide backup lock. A nil release means the response
+// was already written.
+func (h *InstanceBackupHandler) lock(c echo.Context) (func(), error) {
+	if h.restarting.Load() {
+		return nil, writeProblem(c, http.StatusConflict, "busy", "the server is restarting")
+	}
+	release, ok, err := instancebackup.TryLock(c.Request().Context(), h.db)
+	if err != nil {
+		c.Logger().Errorf("instance backup lock failed: %v", err)
+		return nil, writeProblem(c, http.StatusInternalServerError, "", "failed to lock backup operations")
+	}
+	if !ok {
+		return nil, writeProblem(c, http.StatusConflict, "busy", "another backup operation is in progress")
+	}
+	return release, nil
 }
 
 func summarizeBackup(manifest instancebackup.Manifest) instanceBackupSummary {

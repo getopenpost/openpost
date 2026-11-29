@@ -36,20 +36,18 @@ func newInstanceBackupTestServer(t *testing.T, isAdmin bool, authenticator middl
 	require.NoError(t, err)
 
 	root := t.TempDir()
-	paths := instancebackup.Paths{DatabaseFile: filepath.Join(root, "db", "openpost.db"), MediaDir: filepath.Join(root, "media")}
-	require.NoError(t, os.MkdirAll(filepath.Dir(paths.DatabaseFile), 0o755))
+	paths := instancebackup.Paths{DataDir: root, MediaDir: filepath.Join(root, "media")}
 	require.NoError(t, os.MkdirAll(paths.MediaDir, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(paths.MediaDir, "photo.png"), []byte("photo"), 0o644))
 
 	restarts := &atomic.Int32{}
 	config := InstanceBackupConfig{
-		Paths:          paths,
-		AppVersion:     "test",
-		DatabaseDriver: "sqlite",
-		StorageDriver:  "local",
-		EncryptionKey:  strings.Repeat("k", 32),
-		ProcessRole:    "all",
-		Restart:        func() { restarts.Add(1) },
+		Paths:         paths,
+		AppVersion:    "test",
+		StorageDriver: "local",
+		EncryptionKey: strings.Repeat("k", 32),
+		ProcessRole:   "all",
+		Restart:       func() { restarts.Add(1) },
 	}
 	handler := NewInstanceBackupHandler(db, authenticator, config)
 	handler.restartDelay = time.Millisecond
@@ -101,7 +99,9 @@ func TestInstanceBackupExportAndStagedRestore(t *testing.T) {
 	for _, file := range archive.File {
 		names = append(names, file.Name)
 	}
-	require.ElementsMatch(t, []string{"database/openpost.db", "media/photo.png", "manifest.json"}, names)
+	require.Contains(t, names, "manifest.json")
+	require.Contains(t, names, "media/photo.png")
+	require.Contains(t, names, "database/users.copy")
 
 	upload := server.do(t, http.MethodPost, "/api/v1/admin/backup/restore/upload", export.Body.Bytes(), "application/zip")
 	require.Equal(t, http.StatusOK, upload.Code, upload.Body.String())

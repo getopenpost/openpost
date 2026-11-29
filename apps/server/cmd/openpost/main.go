@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -200,11 +201,9 @@ func main() {
 		}
 	}
 
-	// Instance backups still cover SQLite installs only, so PostgreSQL keeps
-	// them unavailable until they move to COPY.
-	instanceBackupPaths := instancebackup.Paths{MediaDir: cfg.MediaPath}
+	instanceBackupPaths := instancebackup.Paths{DataDir: instanceDataDir(cfg.MediaPath), MediaDir: cfg.MediaPath}
 
-	db, closeDatabase := openApplicationDatabase(cfg, command, diagnosticsReporter)
+	db, closeDatabase := openApplicationDatabase(cfg, command, instanceBackupPaths, diagnosticsReporter)
 
 	if command.role == processRoleMigrate {
 		reportMigrationStatus(cfg, diagnosticsReporter)
@@ -933,7 +932,6 @@ func main() {
 		Paths:           instanceBackupPaths,
 		MediaSnapshotMu: mediaSnapshotMu,
 		AppVersion:      version,
-		DatabaseDriver:  databaseDriver,
 		StorageDriver:   cfg.StorageDriver,
 		EncryptionKey:   cfg.EncryptionKey,
 		ProcessRole:     string(command.role),
@@ -1210,7 +1208,13 @@ func runCheckConfigCommand(cfg *config.Config, diagnosticsReporter *diagnostics.
 	}
 }
 
-func openApplicationDatabase(cfg *config.Config, command processCommand, diagnosticsReporter *diagnostics.Reporter) (*bun.DB, func()) {
+// instanceDataDir is the folder that holds media, the bundled PostgreSQL and
+// backup working folders: /data in the container image.
+func instanceDataDir(mediaPath string) string {
+	return filepath.Dir(bundledpg.DataDir(mediaPath))
+}
+
+func openApplicationDatabase(cfg *config.Config, command processCommand, backupPaths instancebackup.Paths, diagnosticsReporter *diagnostics.Reporter) (*bun.DB, func()) {
 	if cfg.BundledPostgres {
 		server, err := bundledpg.Start(context.Background(), bundledpg.DataDir(cfg.MediaPath), log.Printf)
 		if err != nil {
@@ -1234,6 +1238,23 @@ func openApplicationDatabase(cfg *config.Config, command processCommand, diagnos
 		stopBundledPostgres()
 	}
 
+	if command.role == processRoleAll && cfg.StorageDriver == config.StorageDriverLocal {
+		versions, err := database.SchemaVersions()
+		if err != nil {
+			fatalfWithDiagnostics(diagnosticsReporter, "failed to read the backup schema versions: %v", err)
+		}
+		applied, err := instancebackup.ApplyPending(context.Background(), db, backupPaths, instancebackup.Current{
+			StorageDriver:            cfg.StorageDriver,
+			SchemaVersions:           versions,
+			EncryptionKeyFingerprint: instancebackup.KeyFingerprint(cfg.EncryptionKey),
+		}, time.Now())
+		if err != nil {
+			fatalfWithDiagnostics(diagnosticsReporter, "failed to apply the staged backup restore: %v", err)
+		}
+		if applied {
+			log.Println("Applied the staged backup restore; the previous data was kept in a pre-restore folder")
+		}
+	}
 	if command.role.autoMigrates() {
 		if _, err := sqliteimport.ImportIfNeeded(context.Background(), cfg.V7SQLiteImportPath, cfg.DatabaseURL, log.Printf); err != nil {
 			diagnosticsReporter.ReportStartupFailureSync("db_migrate", diagnostics.CodeStartupFailed)

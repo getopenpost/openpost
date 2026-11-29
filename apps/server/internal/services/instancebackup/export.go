@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -13,15 +12,17 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/uptrace/bun"
 )
 
 type ExportOptions struct {
 	AppVersion               string
-	DatabaseDriver           string
 	StorageDriver            string
 	EncryptionKeyFingerprint string
 	MediaSnapshotMu          *sync.RWMutex
@@ -29,45 +30,28 @@ type ExportOptions struct {
 	Now                      func() time.Time
 }
 
+// withConn runs fn on one native pgx connection from the Bun pool, which
+// COPY needs.
+func withConn(ctx context.Context, db *bun.DB, fn func(*pgx.Conn) error) error {
+	conn, err := db.DB.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	return conn.Raw(func(driverConn any) error {
+		stdlibConn, ok := driverConn.(*stdlib.Conn)
+		if !ok {
+			return errors.New("instance backups need the pgx database driver")
+		}
+		return fn(stdlibConn.Conn())
+	})
+}
+
+// WriteArchive writes every table with COPY from one repeatable-read
+// snapshot, plus the media folder, into a ZIP with a manifest.
 func WriteArchive(ctx context.Context, db *bun.DB, options ExportOptions, output io.Writer) (Manifest, error) {
 	if err := options.Paths.Validate(); err != nil {
 		return Manifest{}, err
-	}
-	snapshotDir, err := os.MkdirTemp(options.Paths.dataDir(), "backup-export-")
-	if err != nil {
-		return Manifest{}, fmt.Errorf("create backup workspace: %w", err)
-	}
-	defer os.RemoveAll(snapshotDir)
-
-	// Local storage publishes immutable files by rename. Holding this gate
-	// until private copies exist prevents deletion or replacement of blobs
-	// referenced by the database snapshot, without blocking a slow download.
-	if options.MediaSnapshotMu != nil {
-		options.MediaSnapshotMu.Lock()
-	}
-	locked := options.MediaSnapshotMu != nil
-	defer func() {
-		if locked {
-			options.MediaSnapshotMu.Unlock()
-		}
-	}()
-	snapshotPath := filepath.Join(snapshotDir, "openpost.db")
-	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", snapshotPath); err != nil {
-		return Manifest{}, fmt.Errorf("snapshot database: %w", err)
-	}
-
-	var schemaVersion sql.NullInt64
-	if err := db.NewRaw("SELECT MAX(version) FROM schema_migrations").Scan(ctx, &schemaVersion); err != nil {
-		return Manifest{}, fmt.Errorf("read schema version: %w", err)
-	}
-
-	mediaSnapshot := filepath.Join(snapshotDir, "media")
-	if err := copyOptionalTree(options.Paths.MediaDir, mediaSnapshot); err != nil {
-		return Manifest{}, fmt.Errorf("snapshot media: %w", err)
-	}
-	if locked {
-		options.MediaSnapshotMu.Unlock()
-		locked = false
 	}
 	now := time.Now
 	if options.Now != nil {
@@ -77,51 +61,137 @@ func WriteArchive(ctx context.Context, db *bun.DB, options ExportOptions, output
 		FormatVersion:            FormatVersion,
 		CreatedAt:                now().UTC(),
 		AppVersion:               options.AppVersion,
-		DatabaseDriver:           options.DatabaseDriver,
+		DatabaseDriver:           driverPostgres,
 		StorageDriver:            options.StorageDriver,
-		SchemaVersion:            schemaVersion.Int64,
 		EncryptionKeyFingerprint: options.EncryptionKeyFingerprint,
+	}
+	err := withConn(ctx, db, func(conn *pgx.Conn) error {
+		return writeArchive(ctx, conn, options, &manifest, output)
+	})
+	return manifest, err
+}
+
+func writeArchive(ctx context.Context, conn *pgx.Conn, options ExportOptions, manifest *Manifest, output io.Writer) error {
+	snapshotDir, err := os.MkdirTemp(options.Paths.DataDir, "backup-export-")
+	if err != nil {
+		return fmt.Errorf("create backup workspace: %w", err)
+	}
+	defer os.RemoveAll(snapshotDir)
+
+	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("begin backup snapshot: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+
+	// Local storage publishes immutable files by rename. Holding this gate
+	// until the database snapshot exists and media has private copies keeps
+	// blobs that the snapshot references, without blocking a slow download.
+	if options.MediaSnapshotMu != nil {
+		options.MediaSnapshotMu.Lock()
+	}
+	tables, versions, snapshotErr := readSchema(ctx, tx)
+	mediaSnapshot := filepath.Join(snapshotDir, "media")
+	if snapshotErr == nil {
+		if err := copyOptionalTree(options.Paths.MediaDir, mediaSnapshot); err != nil {
+			snapshotErr = fmt.Errorf("snapshot media: %w", err)
+		}
+	}
+	if options.MediaSnapshotMu != nil {
+		options.MediaSnapshotMu.Unlock()
+	}
+	if snapshotErr != nil {
+		return snapshotErr
+	}
+	manifest.SchemaVersions = versions
+	if len(versions) > 0 {
+		manifest.SchemaVersion = versions[len(versions)-1]
 	}
 
 	archive := zip.NewWriter(output)
-	if err := writeDatabaseEntry(archive, snapshotPath, &manifest); err != nil {
-		return Manifest{}, err
+	for _, table := range tables {
+		writer, err := archive.CreateHeader(&zip.FileHeader{Name: tablePrefix + table.Name + tableSuffix, Method: zip.Deflate, Modified: manifest.CreatedAt})
+		if err != nil {
+			return err
+		}
+		hash := sha256.New()
+		counter := &countingWriter{}
+		tag, err := tx.Conn().PgConn().CopyTo(ctx, io.MultiWriter(writer, hash, counter), copyStatement(table, "TO STDOUT"))
+		if err != nil {
+			return fmt.Errorf("export table %s: %w", table.Name, err)
+		}
+		table.Rows = tag.RowsAffected()
+		table.Bytes = counter.n
+		table.SHA256 = hex.EncodeToString(hash.Sum(nil))
+		manifest.DatabaseBytes += counter.n
+		manifest.Tables = append(manifest.Tables, table)
 	}
-	if err := writeMediaEntries(ctx, archive, mediaSnapshot, &manifest); err != nil {
-		return Manifest{}, err
+	if err := writeMediaEntries(ctx, archive, mediaSnapshot, manifest); err != nil {
+		return err
 	}
 	manifestWriter, err := archive.CreateHeader(&zip.FileHeader{Name: manifestEntry, Method: zip.Deflate, Modified: manifest.CreatedAt})
 	if err != nil {
-		return Manifest{}, err
-	}
-	if err := json.NewEncoder(manifestWriter).Encode(manifest); err != nil {
-		return Manifest{}, err
-	}
-	if err := archive.Close(); err != nil {
-		return Manifest{}, err
-	}
-	return manifest, nil
-}
-
-func writeDatabaseEntry(archive *zip.Writer, snapshotPath string, manifest *Manifest) error {
-	file, err := os.Open(snapshotPath)
-	if err != nil {
-		return fmt.Errorf("open database snapshot: %w", err)
-	}
-	defer file.Close()
-
-	writer, err := archive.CreateHeader(&zip.FileHeader{Name: databaseEntry, Method: zip.Deflate, Modified: manifest.CreatedAt})
-	if err != nil {
 		return err
 	}
-	hash := sha256.New()
-	size, err := io.Copy(io.MultiWriter(writer, hash), file)
-	if err != nil {
-		return fmt.Errorf("write database snapshot: %w", err)
+	if err := json.NewEncoder(manifestWriter).Encode(manifest); err != nil {
+		return err
 	}
-	manifest.DatabaseBytes = size
-	manifest.DatabaseSHA256 = hex.EncodeToString(hash.Sum(nil))
-	return nil
+	return archive.Close()
+}
+
+type countingWriter struct{ n int64 }
+
+func (w *countingWriter) Write(p []byte) (int, error) {
+	w.n += int64(len(p))
+	return len(p), nil
+}
+
+func copyStatement(table Table, direction string) string {
+	columns := make([]string, len(table.Columns))
+	for i, column := range table.Columns {
+		columns[i] = pgx.Identifier{column}.Sanitize()
+	}
+	return fmt.Sprintf("COPY %s (%s) %s", pgx.Identifier{table.Name}.Sanitize(), strings.Join(columns, ", "), direction)
+}
+
+// readSchema lists the applied schema versions and every table with its
+// insertable columns. The first statement also fixes the snapshot.
+func readSchema(ctx context.Context, tx pgx.Tx) ([]Table, []int64, error) {
+	var versions []int64
+	var hasVersions bool
+	if err := tx.QueryRow(ctx, "SELECT to_regclass('schema_versions') IS NOT NULL").Scan(&hasVersions); err != nil {
+		return nil, nil, fmt.Errorf("read schema versions: %w", err)
+	}
+	if hasVersions {
+		rows, err := tx.Query(ctx, "SELECT version FROM schema_versions ORDER BY version")
+		if err != nil {
+			return nil, nil, fmt.Errorf("read schema versions: %w", err)
+		}
+		versions, err = pgx.CollectRows(rows, pgx.RowTo[int64])
+		if err != nil {
+			return nil, nil, fmt.Errorf("read schema versions: %w", err)
+		}
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT c.table_name, array_agg(c.column_name::text ORDER BY c.ordinal_position)
+		FROM information_schema.columns c
+		JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+		WHERE c.table_schema = current_schema() AND t.table_type = 'BASE TABLE'
+			AND c.is_generated = 'NEVER' AND c.table_name <> 'schema_versions'
+		GROUP BY c.table_name
+		ORDER BY c.table_name`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list tables: %w", err)
+	}
+	tables, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Table, error) {
+		var table Table
+		err := row.Scan(&table.Name, &table.Columns)
+		return table, err
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("list tables: %w", err)
+	}
+	return tables, versions, nil
 }
 
 func writeMediaEntries(ctx context.Context, archive *zip.Writer, mediaDir string, manifest *Manifest) error {
@@ -149,7 +219,6 @@ func writeMediaEntries(ctx context.Context, archive *zip.Writer, mediaDir string
 			return err
 		}
 		size, err := copyFileIntoArchive(archive, path, mediaPrefix+filepath.ToSlash(relative))
-
 		if err != nil {
 			return err
 		}

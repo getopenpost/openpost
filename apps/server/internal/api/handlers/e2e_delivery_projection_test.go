@@ -4,7 +4,6 @@ package handlers
 
 import (
 	"context"
-	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,9 +14,6 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/stretchr/testify/require"
-	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	_ "github.com/uptrace/bun/driver/sqliteshim"
 )
 
 type e2eProjectionAuthenticator struct{}
@@ -30,22 +26,8 @@ func (e2eProjectionAuthenticator) AuthenticateBearer(_ context.Context, token st
 }
 
 func TestE2EDeliveryProjectionPersistsAuthorizedStateAndRejectsOutsiders(t *testing.T) {
-	sqlDB, err := sql.Open("sqliteshim", "file:e2e-delivery-projection?mode=memory&cache=shared")
-	require.NoError(t, err)
-	db := bun.NewDB(sqlDB, sqlitedialect.New())
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	for _, model := range []any{
-		(*models.WorkspaceMember)(nil),
-		(*models.Publication)(nil),
-		(*models.Rendition)(nil),
-		(*models.PublicationAuthorization)(nil),
-		(*models.ProviderWriteAttempt)(nil),
-		(*models.ProviderDelivery)(nil),
-		(*models.PublicationLifecycleEvent)(nil),
-	} {
-		_, err = db.NewCreateTable().Model(model).IfNotExists().Exec(t.Context())
-		require.NoError(t, err)
-	}
+	db := createHandlerTestDB(t)
+	var err error
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "workspace-1", UserID: "owner-1", Role: models.WorkspaceRoleAdmin,
 		Status: models.WorkspaceMemberStatusActive,
@@ -69,10 +51,10 @@ func TestE2EDeliveryProjectionPersistsAuthorizedStateAndRejectsOutsiders(t *test
 	_, err = db.NewInsert().Model(&models.PublicationAuthorization{
 		ID: "authorization-1", BatchID: "batch-1", WorkspaceID: "workspace-1",
 		PublicationID: "publication-1", RenditionID: "rendition-1", Action: "publish",
-		ActorOrigin: "browser", ActorUserID: "owner-1", PublicationRevision: 1,
+		ActorOrigin: "browser", ActorUserID: "owner-1", ActorSessionID: "session-1", PublicationRevision: 1,
 		SocialAccountID: "account-1", TargetKey: "mastodon", ScheduledAt: time.Now().UTC(),
 		ContentHash: "sha256:content", MediaHash: "sha256:media", SettingsHash: "sha256:settings",
-		PolicyMode: "explicit", ExecutionIntent: "production", ConfirmedAt: time.Now().UTC(),
+		PolicyMode: "scheduled", ExecutionIntent: "production", ConfirmedAt: time.Now().UTC(),
 		CreatedAt: time.Now().UTC(),
 	}).Exec(t.Context())
 	require.NoError(t, err)

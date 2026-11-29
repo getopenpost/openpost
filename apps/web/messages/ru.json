@@ -9866,5 +9866,7 @@
 	"settings_audit_all_workspaces": "Все рабочие пространства",
 	"settings_audit_action_placeholder": "Любое действие",
 	"settings_security_lead_on": "Двухэтапный вход включён: {methods}.",
-	"settings_security_lead_off": "Двухэтапный вход выключен. Добавьте ниже приложение-аутентификатор или ключ доступа."
+	"settings_security_lead_off": "Двухэтапный вход выключен. Добавьте ниже приложение-аутентификатор или ключ доступа.",
+	"sidebar_draft_actions": "Действия с черновиком: {title}",
+	"sidebar_delete_draft_in_progress": "Этот черновик уже удаляется"
 }

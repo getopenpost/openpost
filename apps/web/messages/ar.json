@@ -9866,5 +9866,7 @@
 	"settings_audit_all_workspaces": "كل مساحات العمل",
 	"settings_audit_action_placeholder": "أي إجراء",
 	"settings_security_lead_on": "تسجيل الدخول بخطوتين مفعّل: {methods}.",
-	"settings_security_lead_off": "تسجيل الدخول بخطوتين معطّل. أضف تطبيق مصادقة أو مفتاح مرور أدناه."
+	"settings_security_lead_off": "تسجيل الدخول بخطوتين معطّل. أضف تطبيق مصادقة أو مفتاح مرور أدناه.",
+	"sidebar_draft_actions": "إجراءات المسودة: {title}",
+	"sidebar_delete_draft_in_progress": "جارٍ حذف هذه المسودة بالفعل"
 }

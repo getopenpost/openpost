@@ -9866,5 +9866,7 @@
 	"settings_audit_all_workspaces": "Todos os espaços de trabalho",
 	"settings_audit_action_placeholder": "Qualquer ação",
 	"settings_security_lead_on": "O login em duas etapas está ativado: {methods}.",
-	"settings_security_lead_off": "O login em duas etapas está desativado. Adicione abaixo um app autenticador ou uma chave de acesso."
+	"settings_security_lead_off": "O login em duas etapas está desativado. Adicione abaixo um app autenticador ou uma chave de acesso.",
+	"sidebar_draft_actions": "Ações do rascunho: {title}",
+	"sidebar_delete_draft_in_progress": "Este rascunho já está sendo excluído"
 }

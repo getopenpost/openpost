@@ -9866,5 +9866,7 @@
 	"settings_audit_all_workspaces": "Tutti gli spazi di lavoro",
 	"settings_audit_action_placeholder": "Qualsiasi azione",
 	"settings_security_lead_on": "L’accesso in due passaggi è attivo: {methods}.",
-	"settings_security_lead_off": "L’accesso in due passaggi è disattivato. Aggiungi qui sotto un’app di autenticazione o una passkey."
+	"settings_security_lead_off": "L’accesso in due passaggi è disattivato. Aggiungi qui sotto un’app di autenticazione o una passkey.",
+	"sidebar_draft_actions": "Azioni per la bozza: {title}",
+	"sidebar_delete_draft_in_progress": "Questa bozza è già in fase di eliminazione"
 }

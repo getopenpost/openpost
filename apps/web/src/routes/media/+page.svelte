@@ -4,7 +4,11 @@
 	import type { Snapshot } from '@sveltejs/kit';
 	import { auth } from '$lib/stores/auth';
 	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
-	import { ContextMenu } from 'bits-ui';
+	import * as ContextMenu from '$lib/components/ui/context-menu';
+	import ObjectActionsMenu from '$lib/components/object-actions-menu.svelte';
+	import ObjectMenuEntries, {
+		type ObjectMenuEntry
+	} from '$lib/components/object-menu-entries.svelte';
 	import { page } from '$app/stores';
 	import { goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -232,10 +236,114 @@
 
 	const selectedMediaIds = new SvelteSet<string>();
 	let isSelectionMode = $state(false);
-	const libraryContextContentClass =
-		'z-50 min-w-52 rounded-lg bg-popover/95 p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 backdrop-blur outline-none';
-	const libraryContextItemClass =
-		'flex min-h-9 cursor-default items-center gap-2 rounded-md px-2 outline-none data-highlighted:bg-muted data-disabled:pointer-events-none data-disabled:opacity-45';
+	/** One id at a time: opened from Shift+F10 / the ContextMenu key on a focused card. */
+	let cardMenuOpenId = $state('');
+
+	function mediaMenuEntries(media: MediaItem): ObjectMenuEntry[] {
+		const entries: ObjectMenuEntry[] = [];
+		if (lifecycleView === 'trash') {
+			if (mediaCanEdit) {
+				entries.push({
+					kind: 'item',
+					id: 'restore',
+					label: m.media_trash_restore(),
+					icon: 'refresh',
+					run: () => void restoreMedia(media.id)
+				});
+			}
+			return entries;
+		}
+		entries.push({
+			kind: 'item',
+			id: 'details',
+			label: m.media_details(),
+			icon: 'eye',
+			run: () => void showUsage(media)
+		});
+		if (mediaCanEdit) {
+			entries.push(
+				{
+					kind: 'item',
+					id: 'rename',
+					label: m.common_rename(),
+					icon: 'edit',
+					run: () => requestRenameMedia(media)
+				},
+				{
+					kind: 'item',
+					id: 'duplicate',
+					label: m.image_editor_duplicate(),
+					icon: 'copy',
+					run: () => void duplicateMedia(media)
+				}
+			);
+		}
+		entries.push({
+			kind: 'item',
+			id: 'download',
+			label: m.media_download(),
+			icon: 'download',
+			run: () => void downloadMedia(media)
+		});
+		if (mediaCanEdit) {
+			entries.push({
+				kind: 'item',
+				id: 'favorite',
+				label: media.is_favorite ? m.media_unfavorite() : m.media_favorite(),
+				icon: 'favorite',
+				run: () => void toggleFavorite(media.id)
+			});
+		}
+		entries.push({ kind: 'separator', id: 'edit-separator' });
+		if (isImage(media.mime_type) && mediaCanEdit && imageEditorEnabled) {
+			entries.push(
+				{
+					kind: 'item',
+					id: 'image-editor',
+					label: m.media_edit_image_editor(),
+					icon: 'image',
+					run: () => openMediaInImageEditor(media)
+				},
+				{
+					kind: 'item',
+					id: 'remove-background',
+					label: m.image_editor_remove_background(),
+					icon: 'sparkles',
+					run: () => openMediaInImageEditor(media, 'remove-background')
+				}
+			);
+		}
+		if (isVideo(media.mime_type) && mediaCanEdit) {
+			entries.push({
+				kind: 'item',
+				id: 'video-editor',
+				label: m.media_edit_video_editor(),
+				icon: 'video',
+				run: () => openMediaInVideoEditor(media)
+			});
+		}
+		if (mediaCanEdit) {
+			entries.push(
+				{ kind: 'separator', id: 'delete-separator' },
+				{
+					kind: 'item',
+					id: 'delete',
+					label: m.common_delete(),
+					icon: 'delete',
+					destructive: true,
+					run: () => requestDeleteMedia(media)
+				}
+			);
+		}
+		return entries;
+	}
+
+	function openCardMenuFromKeyboard(event: KeyboardEvent, media: MediaItem) {
+		if (isSelectionMode || lifecycleView === 'trash') return;
+		if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+		event.preventDefault();
+		cardMenuOpenId = media.id;
+	}
 
 	interface MediaMutationContext {
 		session: QueryMutationSession;
@@ -1664,12 +1772,14 @@
 				: 'grid grid-cols-1 gap-2'}
 		>
 			{#each mediaItems as media (media.id)}
+				{@const showCardMenu = !isSelectionMode && lifecycleView !== 'trash'}
 				<ContextMenu.Root>
 					<ContextMenu.Trigger disabled={isSelectionMode}>
 						{#snippet child({ props })}
 							<div
 								{...props}
 								data-library-kind="asset"
+								onkeydown={(event) => openCardMenuFromKeyboard(event, media)}
 								class="group relative overflow-hidden rounded-xl border bg-card transition-colors hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none {layoutMode ===
 								'list'
 									? 'grid grid-cols-[6rem_minmax(0,1fr)]'
@@ -1828,7 +1938,20 @@
 									{/if}
 								</div>
 
-								<div class="p-2.5">
+								<div class="relative p-2.5 {showCardMenu ? 'pe-12 md:pe-10' : ''}">
+									{#if showCardMenu}
+										<ObjectActionsMenu
+											label={m.media_actions_for({
+												name: media.original_filename || media.alt_text || m.media_library_title()
+											})}
+											entries={mediaMenuEntries(media)}
+											bind:open={
+												() => cardMenuOpenId === media.id,
+												(next) => (cardMenuOpenId = next ? media.id : '')
+											}
+											class="absolute end-1 top-1/2 z-10 -translate-y-1/2 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(pointer:coarse)]:opacity-100"
+										/>
+									{/if}
 									{#if media.original_filename}
 										<p class="truncate text-sm font-medium" title={media.original_filename}>
 											{media.original_filename}
@@ -1858,96 +1981,9 @@
 							</div>
 						{/snippet}
 					</ContextMenu.Trigger>
-					<ContextMenu.Portal>
-						<ContextMenu.Content class={libraryContextContentClass}>
-							{#if lifecycleView === 'trash' && mediaCanEdit}
-								<ContextMenu.Item
-									class={libraryContextItemClass}
-									onclick={() => restoreMedia(media.id)}
-								>
-									<ThemeIcon role="refresh" class="size-4" />
-									{m.media_trash_restore()}
-								</ContextMenu.Item>
-							{/if}
-							{#if lifecycleView !== 'trash'}
-								<ContextMenu.Item class={libraryContextItemClass} onclick={() => showUsage(media)}>
-									<ThemeIcon role="external-link" class="size-4" />
-									{m.media_details()}
-								</ContextMenu.Item>
-								{#if isImage(media.mime_type) && mediaCanEdit && imageEditorEnabled}
-									<ContextMenu.Item
-										class={libraryContextItemClass}
-										onclick={() => openMediaInImageEditor(media)}
-									>
-										<ThemeIcon role="appearance" class="size-4" />
-										{m.media_edit_image_editor()}
-									</ContextMenu.Item>
-									<ContextMenu.Item
-										class={libraryContextItemClass}
-										onclick={() => openMediaInImageEditor(media, 'remove-background')}
-									>
-										<ThemeIcon role="image" class="size-4" />
-										{m.image_editor_remove_background()}
-									</ContextMenu.Item>
-								{/if}
-								{#if isVideo(media.mime_type) && mediaCanEdit}
-									<ContextMenu.Item
-										class={libraryContextItemClass}
-										onclick={() => openMediaInVideoEditor(media)}
-									>
-										<ThemeIcon role="video" class="size-4" />
-										{m.media_edit_video_editor()}
-									</ContextMenu.Item>
-								{/if}
-								{#if mediaCanEdit}
-									<ContextMenu.Item
-										class={libraryContextItemClass}
-										onclick={() => requestRenameMedia(media)}
-									>
-										<ThemeIcon role="edit" class="size-4" />
-										{m.common_rename()}
-									</ContextMenu.Item>
-									<ContextMenu.Item
-										class={libraryContextItemClass}
-										onclick={() => duplicateMedia(media)}
-									>
-										<ThemeIcon role="layout" class="size-4" />
-										{m.image_editor_duplicate()}
-									</ContextMenu.Item>
-								{/if}
-								<ContextMenu.Item
-									class={libraryContextItemClass}
-									onclick={() => downloadMedia(media)}
-								>
-									<ThemeIcon role="download" class="size-4" />
-									{m.media_download()}
-								</ContextMenu.Item>
-								{#if mediaCanEdit}
-									<ContextMenu.Item
-										class={libraryContextItemClass}
-										onclick={() => toggleFavorite(media.id)}
-									>
-										<ThemeIcon
-											role="favorite"
-											class="size-4"
-											fill={media.is_favorite ? 'currentColor' : 'none'}
-										/>
-										{media.is_favorite ? m.media_unfavorite() : m.media_favorite()}
-									</ContextMenu.Item>
-								{/if}
-								{#if mediaCanEdit}
-									<ContextMenu.Separator class="my-1 h-px bg-border" />
-									<ContextMenu.Item
-										class="{libraryContextItemClass} text-destructive data-highlighted:text-destructive"
-										onclick={() => requestDeleteMedia(media)}
-									>
-										<ThemeIcon role="delete" class="size-4" />
-										{m.common_delete()}
-									</ContextMenu.Item>
-								{/if}
-							{/if}
-						</ContextMenu.Content>
-					</ContextMenu.Portal>
+					<ContextMenu.Content class="min-w-52">
+						<ObjectMenuEntries kind="context" entries={mediaMenuEntries(media)} />
+					</ContextMenu.Content>
 				</ContextMenu.Root>
 			{/each}
 		</div>

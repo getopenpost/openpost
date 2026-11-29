@@ -9866,5 +9866,7 @@
 	"settings_audit_all_workspaces": "すべてのワークスペース",
 	"settings_audit_action_placeholder": "すべての操作",
 	"settings_security_lead_on": "2段階サインインはオンです: {methods}。",
-	"settings_security_lead_off": "2段階サインインはオフです。下で認証アプリまたはパスキーを追加してください。"
+	"settings_security_lead_off": "2段階サインインはオフです。下で認証アプリまたはパスキーを追加してください。",
+	"sidebar_draft_actions": "下書きの操作: {title}",
+	"sidebar_delete_draft_in_progress": "この下書きはすでに削除中です"
 }

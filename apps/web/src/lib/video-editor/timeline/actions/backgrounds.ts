@@ -34,7 +34,6 @@ export function addBackgroundItem(
 			itemType: 'background',
 			from,
 			durationInFrames,
-			label,
 			preferredTrackId: placement.preferredTrackId,
 			stacking: 'bottom'
 		});

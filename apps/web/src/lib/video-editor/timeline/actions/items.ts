@@ -81,8 +81,7 @@ export function addTextItem(label: string): string {
 			itemType: 'text',
 			stacking: 'top',
 			from,
-			durationInFrames,
-			label
+			durationInFrames
 		});
 		const id = crypto.randomUUID();
 		timelineStore._addItem({
@@ -118,7 +117,6 @@ export function addTextItemAtFrame(
 			stacking: 'top',
 			from: frame,
 			durationInFrames,
-			label,
 			preferredTrackId
 		});
 		const id = crypto.randomUUID();
@@ -156,7 +154,6 @@ export function addTextTemplateItem(
 			stacking: 'top',
 			from,
 			durationInFrames,
-			label: copy.label,
 			preferredTrackId: placement.preferredTrackId
 		});
 		const projectWidth = sequenceStore.activeWidth;
@@ -202,8 +199,7 @@ export function addTransformController(label: string): string {
 			itemType: 'controller',
 			stacking: 'top',
 			from: 0,
-			durationInFrames,
-			label
+			durationInFrames
 		});
 		const id = crypto.randomUUID();
 		const size = Math.max(
@@ -276,7 +272,6 @@ export function addShapeItem(
 			stacking: 'top',
 			from,
 			durationInFrames,
-			label,
 			preferredTrackId: placement.preferredTrackId
 		});
 		const id = crypto.randomUUID();

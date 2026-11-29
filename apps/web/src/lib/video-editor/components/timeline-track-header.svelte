@@ -12,11 +12,16 @@
 	import { Input } from '$lib/components/ui/input';
 	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
 	import type { TimelineTrack } from '$lib/video-editor/project/types';
-	import { eventMatchesShortcut, formatShortcutAriaKey } from '@openpost/editor-shared/settings';
+	import {
+		eventMatchesShortcut,
+		formatShortcutAriaKey,
+		formatShortcutBinding
+	} from '@openpost/editor-shared/settings';
 	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import type { EditorCommandArguments } from '$lib/video-editor/commands/types';
 	import { isTrackSyncLockActive } from '$lib/video-editor/timeline/utils/track-sync-lock';
+	import { isDefaultTrackName } from '$lib/video-editor/timeline/utils/track-names';
 
 	let {
 		track,
@@ -38,6 +43,12 @@
 		onmoveup = () => {},
 		onmovedown = () => {},
 		ongroup = () => {},
+		canGroup = () => false,
+		canCloseGaps = () => false,
+		onclosegaps = () => {},
+		emptyTrackCount = () => 0,
+		ondeleteempty = () => {},
+		onmenuopen = () => {},
 		onreorderpointerdown
 	}: {
 		track: TimelineTrack;
@@ -61,25 +72,40 @@
 		onmovedown?: () => void;
 		/** Groups this track with the other selected tracks. */
 		ongroup?: () => void;
+		/** Availability is read only while the menu is open. */
+		canGroup?: () => boolean;
+		canCloseGaps?: () => boolean;
+		onclosegaps?: () => void;
+		emptyTrackCount?: () => number;
+		ondeleteempty?: () => void;
+		/** Right-click or the "..." button opened the track menu. */
+		onmenuopen?: () => void;
 		onreorderpointerdown?: (event: PointerEvent) => void;
 	} = $props();
 
 	const audio = $derived(track.kind === 'audio');
-	// "V1 Visual 1" says the same thing twice: a default name that matches the
-	// badge stays for screen readers only, and a renamed track shows its name.
-	const badgeNumber = $derived(badge ? Number(badge.slice(1)) : Number.NaN);
-	const defaultName = $derived(
-		Number.isInteger(badgeNumber)
-			? audio
-				? m.video_editor_track_audio_name({ number: badgeNumber })
-				: m.video_editor_track_video_name({ number: badgeNumber })
-			: null
-	);
-	const showName = $derived(track.name !== defaultName);
+	// "V1 Visual 1" says the same thing twice: a default name stays for screen
+	// readers only, and a renamed track shows its name. A default name from any
+	// language counts, so a project made in English reads the same in Arabic.
+	const showName = $derived(!isDefaultTrackName(track.name, audio));
 	const syncLockOn = $derived(isTrackSyncLockActive(track));
 	let editingName = $state(false);
+	let menuOpen = $state(false);
+
+	// Right-click opens the same menu as the "..." button, so the two never differ.
+	function openMenuFromContext(event: MouseEvent): void {
+		event.preventDefault();
+		event.stopPropagation();
+		onmenuopen();
+		menuOpen = true;
+	}
 	let nameDraft = $state('');
 	let nameInput = $state<HTMLInputElement | null>(null);
+	const renameShortcut = $derived(
+		keyboardShortcuts.bindings.TRACK_RENAME
+			? formatShortcutBinding(keyboardShortcuts.bindings.TRACK_RENAME)
+			: ''
+	);
 	const nameAriaKeyShortcuts = $derived(
 		[
 			keyboardShortcuts.bindings.TRACK_RENAME,
@@ -141,6 +167,9 @@
 		? 'ring-1 ring-[var(--video-editor-accent)] ring-inset'
 		: ''}"
 	data-track-header={track.id}
+	role="group"
+	aria-label={badge ? `${badge} ${track.name}` : track.name}
+	oncontextmenu={openMenuFromContext}
 >
 	{#if track.isGroup}
 		<button
@@ -311,7 +340,12 @@
 			{/if}
 		</button>
 
-		<DropdownMenu.Root>
+		<DropdownMenu.Root
+			bind:open={menuOpen}
+			onOpenChange={(open) => {
+				if (open) onmenuopen();
+			}}
+		>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
 					<button
@@ -344,9 +378,10 @@
 						{m.video_editor_track_group_delete()}
 					</DropdownMenu.Item>
 				{:else}
-					<DropdownMenu.Item onclick={startRename}
-						>{m.video_editor_track_rename()}</DropdownMenu.Item
-					>
+					<DropdownMenu.Item onclick={startRename}>
+						{m.video_editor_track_rename()}
+						<DropdownMenu.Shortcut>{renameShortcut}</DropdownMenu.Shortcut>
+					</DropdownMenu.Item>
 					<DropdownMenu.Sub>
 						<DropdownMenu.SubTrigger>{m.video_editor_track_height()}</DropdownMenu.SubTrigger>
 						<DropdownMenu.SubContent class="video-editor-theme w-40">
@@ -361,6 +396,12 @@
 							</DropdownMenu.Item>
 						</DropdownMenu.SubContent>
 					</DropdownMenu.Sub>
+					<DropdownMenu.CheckboxItem
+						checked={syncLockOn}
+						onCheckedChange={() => run('track.set', { syncLock: !syncLockOn })}
+					>
+						{m.video_editor_track_sync_lock_label()}
+					</DropdownMenu.CheckboxItem>
 					<DropdownMenu.Separator />
 					<DropdownMenu.Item
 						onclick={() => run('track.add', { kind: audio ? 'audio' : 'video', where: 'above' })}
@@ -372,25 +413,30 @@
 					>
 						{m.video_editor_track_add_below()}
 					</DropdownMenu.Item>
-					<DropdownMenu.Item onclick={ongroup}>
+					<DropdownMenu.Item disabled={!canGroup()} onclick={ongroup}>
 						{m.video_editor_track_group_selected()}
 					</DropdownMenu.Item>
-					<DropdownMenu.CheckboxItem
-						checked={syncLockOn}
-						onCheckedChange={() => run('track.set', { syncLock: !syncLockOn })}
-					>
-						{m.video_editor_track_sync_lock_label()}
-					</DropdownMenu.CheckboxItem>
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item disabled={!canCloseGaps()} onclick={onclosegaps}>
+						{m.video_editor_track_close_all_gaps()}
+					</DropdownMenu.Item>
+					<DropdownMenu.Item disabled={emptyTrackCount() === 0} onclick={ondeleteempty}>
+						{m.video_editor_track_delete_empty()}
+					</DropdownMenu.Item>
 					<DropdownMenu.Separator />
 					<DropdownMenu.Item
 						variant="destructive"
 						disabled={!canDelete}
-						title={canDelete ? undefined : m.video_editor_track_keep_one()}
 						onclick={() => run('track.remove')}
 					>
-						{clipCount > 0
-							? m.video_editor_track_delete_with_clips({ count: clipCount })
-							: m.video_editor_track_delete_only()}
+						<span class="flex min-w-0 flex-col">
+							{clipCount > 0
+								? m.video_editor_track_delete_with_clips({ count: clipCount })
+								: m.video_editor_track_delete_only()}
+							{#if !canDelete}
+								<span class="text-xs text-muted-foreground">{m.video_editor_track_keep_one()}</span>
+							{/if}
+						</span>
 					</DropdownMenu.Item>
 				{/if}
 			</DropdownMenu.Content>

@@ -105,6 +105,8 @@ it.each([1280, 320])(
 			await screen.getByRole('button', { name: /^Speech\. Press Enter/ }).click();
 			await userEvent.keyboard('{Shift>}{F10}{/Shift}');
 			await expect.element(page.getByRole('menuitem', { name: /^Copy/ })).toBeVisible();
+			// Submenus open beside the menu on wide screens and render inline on phones.
+			if (width >= 640) await page.getByRole('menuitem', { name: 'Audio', exact: true }).click();
 			const detach = page.getByRole('menuitem', {
 				name: 'Detach audio',
 				exact: true

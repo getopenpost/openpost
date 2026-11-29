@@ -274,7 +274,6 @@ export function addGeneratedSubtitleItem(
 			itemType: 'subtitle',
 			from: source.from,
 			durationInFrames: source.durationInFrames,
-			label,
 			preferredTrackId: existing?.trackId,
 			ignoredItemIds: new Set(matches.map((item) => item.id))
 		});

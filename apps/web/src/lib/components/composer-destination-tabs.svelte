@@ -118,7 +118,7 @@
 			tabindex={-1}
 			onclick={() => scrollTabs('start')}
 		>
-			<ThemeIcon role="chevron-left" class="size-4 rtl:rotate-180" />
+			<ThemeIcon role="chevron-left" class="size-4" />
 		</Button>
 	{/if}
 	<Tabs value={activeAccountId ?? 'all'} onValueChange={activate} class="flex min-w-0 flex-1">
@@ -195,7 +195,7 @@
 			tabindex={-1}
 			onclick={() => scrollTabs('end')}
 		>
-			<ThemeIcon role="chevron-right" class="size-4 rtl:rotate-180" />
+			<ThemeIcon role="chevron-right" class="size-4" />
 		</Button>
 	{/if}
 </div>

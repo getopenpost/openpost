@@ -45,7 +45,7 @@
 		disabled={previous === undefined}
 		onclick={() => previous !== undefined && onseek(previous)}
 	>
-		<ThemeIcon role="chevron-left" class="size-3 rtl:-scale-x-100" />
+		<ThemeIcon role="chevron-left" class="size-3" />
 	</button>
 	<button
 		type="button"
@@ -70,7 +70,7 @@
 		disabled={next === undefined}
 		onclick={() => next !== undefined && onseek(next)}
 	>
-		<ThemeIcon role="chevron-right" class="size-3 rtl:-scale-x-100" />
+		<ThemeIcon role="chevron-right" class="size-3" />
 	</button>
 </div>
 

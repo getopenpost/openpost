@@ -1,22 +1,20 @@
 <script lang="ts">
 	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
 	import type { components } from '$lib/api/types';
+	import { Badge } from '$lib/components/ui/badge';
 	import { Button } from '$lib/components/ui/button';
 	import { getLocaleTag } from '$lib/i18n';
 	import { m } from '$lib/paraglide/messages';
 	import { getPlatformName } from '$lib/utils';
-	import {
-		deliveryRecoveryAction,
-		deliveryStateLabel,
-		deliveryStatusClass
-	} from '$lib/delivery-presentation';
+	import { deliveryRecoveryAction, deliveryStateLabel } from '$lib/delivery-presentation';
 	import { ThemeIcon } from '$lib/themes/icons';
 
 	type ApiRendition = components['schemas']['RenditionResponse'];
 	type Rendition = Pick<
 		ApiRendition,
 		'id' | 'platform' | 'target_key' | 'status' | 'external_url' | 'delivery' | 'account'
-	>;
+	> &
+		Partial<Pick<ApiRendition, 'error_message' | 'error_action'>>;
 
 	let {
 		rendition,
@@ -24,7 +22,9 @@
 		accountAvatarUrl = '',
 		variant = 'card',
 		retrying = false,
+		errorMessage = '',
 		onRetry,
+		onEdit,
 		onManualResolution
 	}: {
 		rendition: Rendition;
@@ -32,7 +32,11 @@
 		accountAvatarUrl?: string | null;
 		variant?: 'card' | 'compact';
 		retrying?: boolean;
+		/** Overrides the human failure reason when the caller has a better one. */
+		errorMessage?: string;
 		onRetry?: (renditionID: string) => void | Promise<void>;
+		/** Opens the post for editing. Offered instead of Retry when retrying cannot succeed. */
+		onEdit?: (renditionID: string) => void | Promise<void>;
 		onManualResolution?: (renditionID: string) => void | Promise<void>;
 	} = $props();
 
@@ -40,14 +44,37 @@
 	const externalURL = $derived(delivery?.external_url || rendition.external_url);
 	const presentedState = $derived(delivery?.state || rendition.status);
 	const recoveryAction = $derived(deliveryRecoveryAction(delivery, rendition.status));
+	// Validation-style failures cannot succeed on retry; the post needs an edit first.
+	const needsEdit = $derived(
+		rendition.error_action === 'edit' || delivery?.error_kind === 'validation'
+	);
 	// Prefer the canonical server-projected destination identity; the explicit
 	// avatar prop remains only as a fallback for callers whose rendition type
 	// carries no projection (action outcomes) or cached pages read before it.
 	const projectedPlatform = $derived(rendition.account?.platform || rendition.platform);
+	const platformName = $derived(getPlatformName(projectedPlatform));
 	const projectedName = $derived(
-		rendition.account?.display_name || destinationLabel || getPlatformName(projectedPlatform)
+		destinationLabel || rendition.account?.display_name || platformName
 	);
-	const projectedAvatarUrl = $derived(rendition.account?.avatar_url ?? accountAvatarUrl ?? '');
+	const projectedAvatarUrl = $derived(rendition.account?.avatar_url || accountAvatarUrl || '');
+	const failed = $derived(['failed', 'rejected', 'manual_resolution'].includes(presentedState));
+	// The human reason leads; engine codes stay in the diagnostic report.
+	const reason = $derived(
+		failed
+			? errorMessage ||
+					rendition.error_message ||
+					delivery?.terminal_reason ||
+					m.activity_unknown_failure()
+			: ''
+	);
+	const tone = $derived.by(() => {
+		if (['live', 'published', 'success'].includes(presentedState)) return 'success' as const;
+		if (failed) return 'destructive' as const;
+		if (['queued', 'submitted', 'processing', 'awaiting_user'].includes(presentedState)) {
+			return 'info' as const;
+		}
+		return 'neutral' as const;
+	});
 
 	function formatAttempt(value: string) {
 		return new Intl.DateTimeFormat(getLocaleTag(), {
@@ -60,7 +87,7 @@
 <article
 	class={[
 		'flex min-w-0 items-start gap-3',
-		variant === 'card' ? 'rounded-xl border bg-card p-4' : 'py-2.5'
+		variant === 'card' ? 'rounded-xl border bg-card p-4' : 'py-3'
 	]}
 >
 	<SocialAccountAvatar
@@ -71,24 +98,17 @@
 		class="mt-0.5 shrink-0"
 	/>
 	<div class="min-w-0 flex-1">
-		<p class="font-medium">{projectedName}</p>
-		{#if destinationLabel || rendition.account?.display_name}
-			<p class="mt-0.5 text-xs text-muted-foreground">{getPlatformName(projectedPlatform)}</p>
+		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+			<p class="min-w-0 truncate font-medium">{projectedName}</p>
+			<span class="text-xs text-muted-foreground">{platformName}</span>
+			<Badge {tone} class="shrink-0">{deliveryStateLabel(presentedState)}</Badge>
+		</div>
+		{#if reason}
+			<p class="mt-1.5 text-sm text-destructive">{reason}</p>
 		{/if}
-		<p class={['mt-0.5 text-sm', deliveryStatusClass(presentedState)]}>
-			{deliveryStateLabel(presentedState)}
-		</p>
 		{#if rendition.target_key}
 			<p class="mt-1 font-mono text-xs break-all text-muted-foreground">
 				{m.publication_delivery_target({ target: rendition.target_key })}
-			</p>
-		{/if}
-		{#if delivery?.current_attempt_created_at}
-			<p class="mt-2 text-xs text-muted-foreground">
-				{m.publication_delivery_attempt_number({
-					number: delivery.current_attempt_number,
-					date: formatAttempt(delivery.current_attempt_created_at)
-				})}
 			</p>
 		{/if}
 		{#if delivery?.last_reconciled_at}
@@ -102,24 +122,11 @@
 				})}
 			</p>
 		{/if}
-		{#if delivery?.error_kind && delivery?.error_code}
-			<p class="mt-1 text-sm text-destructive">
-				{m.publication_delivery_failure_detail({
-					kind: delivery.error_kind,
-					code: delivery.error_code
-				})}
-				{#if delivery.error_http_status}
-					<span class="font-mono"> ({delivery.error_http_status})</span>
-				{/if}
-			</p>
-		{:else if delivery?.error_kind || delivery?.error_code}
-			<p class="mt-1 text-sm text-destructive">
-				{delivery.error_kind || delivery.error_code}
-			</p>
-		{:else if delivery?.terminal_reason}
-			<p class="mt-1 text-sm text-destructive">{delivery.terminal_reason}</p>
-		{/if}
-		{#if recoveryAction === 'retry' && onRetry}
+		{#if recoveryAction === 'retry' && needsEdit && onEdit}
+			<Button class="mt-3" size="sm" onclick={() => onEdit?.(rendition.id)}>
+				{m.publication_delivery_edit_retry()}
+			</Button>
+		{:else if recoveryAction === 'retry' && onRetry}
 			<Button class="mt-3" size="sm" disabled={retrying} onclick={() => onRetry?.(rendition.id)}>
 				{retrying ? m.common_loading() : m.publication_delivery_retry()}
 			</Button>
@@ -147,10 +154,11 @@
 			target="_blank"
 			rel="noreferrer"
 			variant="ghost"
-			size="icon"
-			aria-label={m.publication_view_on_platform({ platform: getPlatformName(rendition.platform) })}
+			size="sm"
+			class="shrink-0 text-muted-foreground"
 		>
-			<ThemeIcon role="external-link" class="size-4" />
+			{m.publication_view_on_platform({ platform: platformName })}
+			<ThemeIcon role="external-link" class="ms-1.5 size-3.5" />
 		</Button>
 	{/if}
 </article>

@@ -9,6 +9,7 @@
 	import PlatformIcon from '$lib/components/platform-icon.svelte';
 	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
 	import PublicationDeliveryCard from '$lib/components/publication-delivery-card.svelte';
+	import { toUserMessage } from '$lib/errors';
 	import { getLocaleTag } from '$lib/i18n';
 	import { m } from '$lib/paraglide/messages';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
@@ -27,16 +28,12 @@
 		workspaceId,
 		headingLevel = 2,
 		showHeading = true,
-		retryingRenditionID = '',
-		onRetry,
 		onManualResolution
 	}: {
 		publicationId: string;
 		workspaceId: string;
 		headingLevel?: 2 | 3;
 		showHeading?: boolean;
-		retryingRenditionID?: string;
-		onRetry?: (renditionID: string) => void | Promise<void>;
 		onManualResolution?: (renditionID: string) => void | Promise<void>;
 	} = $props();
 	let error = $state('');
@@ -91,10 +88,7 @@
 			return;
 		}
 		if (historyInfinite.data) return;
-		error =
-			historyInfinite.error instanceof Error
-				? historyInfinite.error.message
-				: m.activity_failed_load();
+		error = toUserMessage(historyInfinite.error, m.publication_history_load_failed());
 	});
 
 	async function refreshHistory() {
@@ -102,7 +96,7 @@
 		try {
 			await historyInfinite.refetch();
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.activity_failed_load();
+			error = toUserMessage(cause, m.publication_history_load_failed());
 		}
 	}
 
@@ -112,7 +106,7 @@
 		try {
 			await historyInfinite.fetchNextPage();
 		} catch (cause) {
-			error = cause instanceof Error ? cause.message : m.activity_failed_load();
+			error = toUserMessage(cause, m.publication_history_load_failed());
 		}
 	}
 
@@ -161,12 +155,6 @@
 			default:
 				return '';
 		}
-	}
-
-	async function retryCurrentDestination(renditionID: string) {
-		if (!onRetry) return;
-		await onRetry(renditionID);
-		await refreshHistory();
 	}
 </script>
 
@@ -225,6 +213,7 @@
 							{exactDateTime(item.occurredAt)}
 						</time>
 						<PublicationDeliveryCard
+							errorMessage={event.error?.message}
 							rendition={{
 								id: event.destination.rendition_id,
 								platform: event.destination.platform,
@@ -235,8 +224,6 @@
 							destinationLabel={event.destination.label}
 							accountAvatarUrl={event.destination.avatar_url ?? ''}
 							variant="compact"
-							retrying={retryingRenditionID === event.destination.rendition_id}
-							onRetry={onRetry ? retryCurrentDestination : undefined}
 							{onManualResolution}
 						/>
 					</li>

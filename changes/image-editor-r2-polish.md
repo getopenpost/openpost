@@ -11,3 +11,4 @@
 - Image Editor: Back returns to Your designs, or to Media when the design was opened there.
 - Image Editor: the assistant button no longer shows a connected dot while the assistant is unavailable.
 - Media: the upload drop zone no longer offers several files when only one is allowed.
+- Image Editor: a selection that mixes layer types shows only shared properties.

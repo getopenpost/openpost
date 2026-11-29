@@ -472,15 +472,15 @@ func TestCreateNextAttemptReportsNonConflictInsertFailure(t *testing.T) {
 	}, nil)
 	require.Error(t, err)
 	require.Equal(t, StatusDefiniteFailure, latestProviderWriteAttempt(t, db, input.OperationID).Status)
-	_, err = db.ExecContext(t.Context(), `CREATE FUNCTION fail_next_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
-		BEGIN RAISE EXCEPTION 'storage unavailable'; END $$;
-		CREATE TRIGGER fail_next_attempt BEFORE INSERT ON provider_write_attempts
-		FOR EACH ROW EXECUTE FUNCTION fail_next_attempt()`)
-	require.NoError(t, err)
 
-	next, err := service.createNextAttempt(t.Context(), input, 2)
-	require.ErrorContains(t, err, "storage unavailable")
+	// A check violation is an insert failure that is not a concurrent claim
+	// of the same attempt number.
+	invalid := input
+	invalid.PayloadFingerprint = "not-a-fingerprint"
+	next, err := service.createNextAttempt(t.Context(), invalid, 2)
+	require.ErrorContains(t, err, "provider_write_attempts_payload_fingerprint_check")
 	require.Nil(t, next)
+	require.Equal(t, 1, latestProviderWriteAttempt(t, db, input.OperationID).AttemptNumber)
 }
 
 func TestPreSendFailureWithoutFenceLeavesOwnersInFlightAttemptUntouched(t *testing.T) {

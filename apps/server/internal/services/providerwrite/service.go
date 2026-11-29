@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/uptrace/bun"
@@ -638,14 +639,16 @@ func (s *Service) createNextAttempt(ctx context.Context, input Input, number int
 	})
 	if err != nil {
 		// A concurrent caller may have inserted this attempt number first.
-		// Only a row at or beyond the requested number proves that conflict;
-		// an older attempt means the insert failed for another reason.
-		var active models.ProviderWriteAttempt
-		loadErr := s.db.NewSelect().Model(&active).
-			Where("operation_id = ?", input.OperationID).
-			Order("attempt_number DESC").Limit(1).Scan(ctx)
-		if loadErr == nil && active.AttemptNumber >= number {
-			return &active, nil
+		// Only a unique violation with a row at or beyond the requested
+		// number proves that conflict; anything else is a failed insert.
+		if database.IsUniqueViolation(err) {
+			var active models.ProviderWriteAttempt
+			loadErr := s.db.NewSelect().Model(&active).
+				Where("operation_id = ?", input.OperationID).
+				Order("attempt_number DESC").Limit(1).Scan(ctx)
+			if loadErr == nil && active.AttemptNumber >= number {
+				return &active, nil
+			}
 		}
 		return nil, fmt.Errorf("create provider write attempt: %w", err)
 	}

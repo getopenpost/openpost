@@ -308,9 +308,7 @@
 								/>
 							</label>
 						{:else}
-							<p class="text-xs text-muted-foreground">
-								{m.avatar_upload_gif_preserved()}
-							</p>
+
 						{/if}
 						<Button variant="outline" onclick={() => fileInput?.click()} disabled={uploading}>
 							<ThemeIcon role="image" />

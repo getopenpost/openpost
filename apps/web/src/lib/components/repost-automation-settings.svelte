@@ -416,11 +416,7 @@
 </script>
 
 <div class="space-y-6" data-testid="repost-automation-settings">
-	<SectionHeader
-		title={m.repost_heading()}
-		description={m.repost_description()}
-		themeIconRole="repeat"
-	>
+	<SectionHeader title={m.repost_heading()} themeIconRole="repeat">
 		{#snippet actions()}
 			<Tooltip.Root>
 				<Tooltip.Trigger>
@@ -438,7 +434,6 @@
 				</Tooltip.Trigger>
 				<Tooltip.Content class="max-w-72">
 					<p class="text-sm">{m.repost_native_notice()}</p>
-					<p class="mt-1 text-sm text-muted-foreground">{m.workflows_reposts_preserved()}</p>
 				</Tooltip.Content>
 			</Tooltip.Root>
 			{#if settings?.can_manage}
@@ -537,7 +532,6 @@
 						<div class="grid gap-6 xl:grid-cols-2">
 							<fieldset class="space-y-3">
 								<legend class="text-sm font-medium">{m.repost_source_accounts()}</legend>
-								<p class="text-sm text-muted-foreground">{m.repost_source_accounts_body()}</p>
 								<label class="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-sm">
 									<Checkbox
 										checked={(policy.source_account_ids ?? []).length === 0}
@@ -571,7 +565,6 @@
 
 							<fieldset class="space-y-3">
 								<legend class="text-sm font-medium">{m.repost_target_accounts()}</legend>
-								<p class="text-sm text-muted-foreground">{m.repost_target_accounts_body()}</p>
 								<AccountPickerList
 									accounts={targetAccounts}
 									searchText={(account) =>
@@ -639,7 +632,6 @@
 								policy.rule.require_plateau}
 						>
 							<div class="space-y-3">
-								<p class="text-sm text-muted-foreground">{m.repost_engagement_gates_body()}</p>
 								<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
 									{#each [['min_likes', m.repost_min_likes()], ['min_comments', m.repost_min_comments()], ['min_reposts', m.repost_min_reposts()], ['min_views', m.repost_min_views()]] as threshold (threshold[0])}
 										<div class="space-y-2">
@@ -697,9 +689,6 @@
 										/>
 										<span>
 											<span class="block font-medium">{m.repost_wait_for_plateau()}</span>
-											<span class="block text-xs text-muted-foreground"
-												>{m.repost_wait_for_plateau_body()}</span
-											>
 										</span>
 									</label>
 									{#if policy.rule.require_plateau}
@@ -745,11 +734,7 @@
 
 		{#if activeGrants.length > 0}
 			<section class="space-y-3 border-t pt-6">
-				<SectionHeader
-					title={m.repost_account_access()}
-					description={m.repost_account_access_body()}
-					themeIconRole="analytics"
-				/>
+				<SectionHeader title={m.repost_account_access()} themeIconRole="analytics" />
 				<div class="divide-y rounded-xl border">
 					{#each activeGrants as grant (grant.id)}
 						<div class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">

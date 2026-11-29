@@ -126,11 +126,7 @@
 </script>
 
 <div class="border-t pt-6">
-	<SectionHeader
-		title={m.settings_external_apps()}
-		description={m.settings_external_apps_body()}
-		class="mb-4"
-	/>
+	<SectionHeader title={m.settings_external_apps()} class="mb-4" />
 
 	{#if error}<InlineNotice tone="error" message={error} class="mb-4" />{/if}
 	{#if revealedSecret}

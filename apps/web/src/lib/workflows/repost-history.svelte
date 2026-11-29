@@ -31,7 +31,6 @@
 {:else if !query.data?.executions?.length}<EmptyState
 		themeIconRole="history"
 		title={m.workflows_no_runs()}
-		description={m.repost_description()}
 	/>
 {:else}
 	<div class="divide-y rounded-lg border bg-card">

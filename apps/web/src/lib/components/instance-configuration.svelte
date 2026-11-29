@@ -740,10 +740,7 @@
 			</section>
 		{:else}
 			<section class="space-y-6">
-				<SectionHeader
-					title={m.settings_configuration_provider_apps()}
-					description={m.settings_configuration_provider_apps_body()}
-				/>
+				<SectionHeader title={m.settings_configuration_provider_apps()} />
 				<InlineNotice tone="info">
 					{m.settings_configuration_provider_restart_note()}
 				</InlineNotice>
@@ -828,9 +825,6 @@
 									? m.settings_configuration_edit_provider()
 									: m.settings_configuration_add_provider()}
 							</h3>
-							<p class="mt-1 text-sm text-muted-foreground">
-								{m.settings_configuration_provider_form_body()}
-							</p>
 						</div>
 						{#if editingProviderID}
 							<Button variant="ghost" size="sm" type="button" onclick={resetProviderForm}>

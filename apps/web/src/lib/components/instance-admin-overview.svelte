@@ -59,11 +59,7 @@
 
 <div class="space-y-10" data-testid="instance-admin-overview">
 	<section class="space-y-4">
-		<SectionHeader
-			title={m.settings_instance_overview()}
-			description={m.settings_instance_overview_body()}
-			class="mb-4"
-		/>
+		<SectionHeader title={m.settings_instance_overview()} class="mb-4" />
 
 		{#if overviewError}
 			<InlineNotice tone={overview ? 'warning' : 'error'} message={overviewError}>
@@ -126,9 +122,6 @@
 					<h3 class="text-sm font-semibold">
 						{m.settings_instance_registration_trend()}
 					</h3>
-					<p class="mt-1 text-xs text-muted-foreground">
-						{m.settings_instance_registration_trend_body()}
-					</p>
 					<div class="mt-4">
 						<InstanceAdminTrend
 							points={overview.user_registration_trend ?? []}
@@ -142,9 +135,6 @@
 					<h3 class="text-sm font-semibold">
 						{m.settings_instance_publication_trend()}
 					</h3>
-					<p class="mt-1 text-xs text-muted-foreground">
-						{m.settings_instance_publication_trend_body()}
-					</p>
 					<div class="mt-4">
 						<InstanceAdminTrend
 							points={overview.publication_trend ?? []}

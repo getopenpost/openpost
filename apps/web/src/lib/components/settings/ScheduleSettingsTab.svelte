@@ -518,11 +518,7 @@
 the parent's section rhythm because display: contents would drop it. -->
 <fieldset disabled={!isAdmin} class="m-0 min-w-0 space-y-6 border-0 p-0">
 	<section id="posting-schedule" class="scroll-mt-24">
-		<SectionHeader
-			title={m.settings_weekly_times()}
-			description={m.settings_schedule_body()}
-			class="mb-4"
-		>
+		<SectionHeader title={m.settings_weekly_times()} class="mb-4">
 			{#snippet actions()}
 				<Button
 					onclick={() => (showSuggestSchedule = !showSuggestSchedule)}
@@ -751,11 +747,7 @@ the parent's section rhythm because display: contents would drop it. -->
 	</section>
 
 	<section id="natural-posting" class="scroll-mt-24 space-y-4">
-		<SectionHeader
-			title={m.settings_advanced_scheduling()}
-			description={m.settings_advanced_scheduling_body()}
-			class="mb-4"
-		/>
+		<SectionHeader title={m.settings_advanced_scheduling()} class="mb-4" />
 		<div class="space-y-4">
 			<div class="space-y-2">
 				<label class="text-sm font-medium" for="random-delay">{m.settings_time_variation()}</label>
@@ -791,11 +783,7 @@ the parent's section rhythm because display: contents would drop it. -->
 	</section>
 
 	<section id="slot-defaults" class="scroll-mt-24 space-y-4">
-		<SectionHeader
-			title={m.settings_time_picker_range()}
-			description={m.settings_time_picker_range_body()}
-			class="mb-4"
-		/>
+		<SectionHeader title={m.settings_time_picker_range()} class="mb-4" />
 		<div class="space-y-4">
 			<div class="grid gap-4 sm:grid-cols-3">
 				<div class="space-y-2">

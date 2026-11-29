@@ -368,7 +368,7 @@
 
 <svelte:window onfocus={refreshBillingAfterReturn} onpageshow={refreshBillingAfterReturn} />
 
-<SectionHeader title={m.settings_billing()} description={m.settings_billing_body()} class="mb-4">
+<SectionHeader title={m.settings_billing()} class="mb-4">
 	{#snippet actions()}
 		{#if billingStatus?.can_manage_billing && hasBillingSubscription}
 			<AsyncActionButton
@@ -501,7 +501,6 @@
 					</p>
 				{/if}
 			</div>
-			<p class="mt-1 text-sm text-muted-foreground">{m.settings_paddle_manages_short()}</p>
 			{#if billingStatus.can_manage_billing && hasBillingSubscription}
 				<div class="mt-3 flex flex-wrap items-center gap-2">
 					<Button
@@ -553,9 +552,6 @@
 					<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 						<div class="max-w-2xl">
 							<h3 class="font-semibold">{m.settings_provider_costs()}</h3>
-							<p class="mt-1 text-sm text-muted-foreground">
-								{m.settings_provider_costs_body()}
-							</p>
 						</div>
 						<div class="shrink-0 text-start sm:text-end">
 							<p class="font-medium">

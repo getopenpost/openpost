@@ -67,11 +67,7 @@
 </script>
 
 <div class="mt-6 border-t pt-6">
-	<SectionHeader
-		title={m.settings_connected_apps()}
-		description={m.settings_connected_apps_body()}
-		class="mb-4"
-	/>
+	<SectionHeader title={m.settings_connected_apps()} class="mb-4" />
 
 	{#if error}
 		<InlineNotice tone="error" message={error}>

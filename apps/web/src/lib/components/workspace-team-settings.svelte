@@ -1111,7 +1111,6 @@
 				<h2 id="team-access-history-heading" class="text-base font-semibold">
 					{m.settings_access_history()}
 				</h2>
-				<p class="mt-1 text-sm text-muted-foreground">{m.settings_access_history_body()}</p>
 			</div>
 			{#if auditError}
 				<InlineNotice tone={auditReady ? 'warning' : 'error'} message={auditError}>

@@ -92,7 +92,7 @@
 
 <section class="space-y-5" aria-labelledby="app-branding-heading">
 	<div hidden={workspaceOnly}>
-		<SectionHeader title={m.app_branding_title()} description={m.app_branding_description()} />
+		<SectionHeader title={m.app_branding_title()} />
 	</div>
 	{#if query.isError}<InlineNotice tone="error" message={m.app_branding_load_error()}
 			><Button variant="outline" onclick={() => void query.refetch()}>{m.common_retry()}</Button

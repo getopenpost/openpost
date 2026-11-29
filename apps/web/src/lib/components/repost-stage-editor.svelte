@@ -95,7 +95,6 @@
 
 <fieldset class="space-y-3">
 	<legend class="text-sm font-medium">{m.repost_schedule()}</legend>
-	<p class="text-sm text-muted-foreground">{m.repost_schedule_body()}</p>
 	<div class="space-y-3">
 		{#each stages as stage, index (`${index}-${stage.delay_seconds}`)}
 			<div class="rounded-lg border bg-muted/10 p-3">

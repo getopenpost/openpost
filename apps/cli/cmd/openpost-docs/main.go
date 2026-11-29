@@ -120,7 +120,9 @@ func writeFlagTable(buf *bytes.Buffer, flags *pflag.FlagSet, includeHelp bool) {
 	if flags == nil {
 		return
 	}
-	var rows []string
+	type row struct{ name, def, usage string }
+	var rows []row
+	withDefaults := false
 	flags.VisitAll(func(flag *pflag.Flag) {
 		if flag.Hidden || (!includeHelp && flag.Name == "help") {
 			return
@@ -135,15 +137,27 @@ func writeFlagTable(buf *bytes.Buffer, flags *pflag.FlagSet, includeHelp bool) {
 		def := ""
 		if flag.DefValue != "" && flag.DefValue != "[]" && flag.DefValue != "false" && flag.DefValue != "0s" {
 			def = "`" + escapeCode(flag.DefValue) + "`"
+			withDefaults = true
 		}
-		rows = append(rows, fmt.Sprintf("| `%s` | %s | %s |", escapeCode(name), def, escapeText(sentence(flag.Usage))))
+		rows = append(rows, row{"`" + escapeCode(name) + "`", def, escapeText(sentence(flag.Usage))})
 	})
 	if len(rows) == 0 {
 		return
 	}
-	buf.WriteString("| Flag | Default | Description |\n| --- | --- | --- |\n")
-	buf.WriteString(strings.Join(rows, "\n"))
-	buf.WriteString("\n\n")
+	// A default column only earns its space when some flag has a default.
+	if withDefaults {
+		buf.WriteString("| Flag | Default | Description |\n| --- | --- | --- |\n")
+	} else {
+		buf.WriteString("| Flag | Description |\n| --- | --- |\n")
+	}
+	for _, r := range rows {
+		if withDefaults {
+			fmt.Fprintf(buf, "| %s | %s | %s |\n", r.name, r.def, r.usage)
+		} else {
+			fmt.Fprintf(buf, "| %s | %s |\n", r.name, r.usage)
+		}
+	}
+	buf.WriteString("\n")
 }
 
 func valueName(flag *pflag.Flag) string {

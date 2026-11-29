@@ -12,16 +12,16 @@ Run `openpost <command> --help` for the same text in your terminal. For worked e
 
 Every command accepts these flags. Values you leave out come from the active profile or the environment.
 
-| Flag                   | Default | Description                                                        |
-| ---------------------- | ------- | ------------------------------------------------------------------ |
-| `--instance <string>`  |         | OpenPost instance URL (default: profile or $OPENPOST_INSTANCE)     |
-| `--json`               |         | Emit machine-readable JSON instead of tables/prose.                |
-| `--no-color`           |         | Disable ANSI colors.                                               |
-| `--profile <string>`   |         | Profile name from config (default: $OPENPOST_PROFILE or 'default') |
-| `--quiet`              |         | Suppress non-error output.                                         |
-| `--token <string>`     |         | API token override (default: keyring or $OPENPOST_TOKEN)           |
-| `--workspace <string>` |         | Workspace name or ID (default: profile or $OPENPOST_WORKSPACE)     |
-| `--yes`                |         | Skip interactive confirmations.                                    |
+| Flag                   | Description                                                        |
+| ---------------------- | ------------------------------------------------------------------ |
+| `--instance <string>`  | OpenPost instance URL (default: profile or $OPENPOST_INSTANCE)     |
+| `--json`               | Emit machine-readable JSON instead of tables/prose.                |
+| `--no-color`           | Disable ANSI colors.                                               |
+| `--profile <string>`   | Profile name from config (default: $OPENPOST_PROFILE or 'default') |
+| `--quiet`              | Suppress non-error output.                                         |
+| `--token <string>`     | API token override (default: keyring or $OPENPOST_TOKEN)           |
+| `--workspace <string>` | Workspace name or ID (default: profile or $OPENPOST_WORKSPACE)     |
+| `--yes`                | Skip interactive confirmations.                                    |
 
 ## Commands
 
@@ -70,9 +70,9 @@ Use the SLUG column as the preferred selector for --accounts and account rename.
 openpost account list [flags]
 ```
 
-| Flag                  | Default | Description         |
-| --------------------- | ------- | ------------------- |
-| `--platform <string>` |         | Filter by platform. |
+| Flag                  | Description         |
+| --------------------- | ------------------- |
+| `--platform <string>` | Filter by platform. |
 
 ### openpost account mentions
 
@@ -82,9 +82,9 @@ Find native mention identities for an account.
 openpost account mentions <account> [flags]
 ```
 
-| Flag               | Default | Description                                            |
-| ------------------ | ------- | ------------------------------------------------------ |
-| `--query <string>` |         | Account search, or exact LinkedIn company vanity name. |
+| Flag               | Description                                            |
+| ------------------ | ------------------------------------------------------ |
+| `--query <string>` | Account search, or exact LinkedIn company vanity name. |
 
 ### openpost account rename
 
@@ -96,9 +96,9 @@ Rename a connected account's slug. The selector can be an account id, slug, plat
 openpost account rename <selector> --slug <new-slug> [flags]
 ```
 
-| Flag              | Default | Description       |
-| ----------------- | ------- | ----------------- |
-| `--slug <string>` |         | New account slug. |
+| Flag              | Description       |
+| ----------------- | ----------------- |
+| `--slug <string>` | New account slug. |
 
 ## openpost auth
 
@@ -112,12 +112,12 @@ Log in to an OpenPost instance.
 openpost auth login <instance> [flags]
 ```
 
-| Flag                 | Default | Description                                                    |
-| -------------------- | ------- | -------------------------------------------------------------- |
-| `--device`           |         | Print the device code and poll without opening a browser.      |
-| `--insecure-storage` |         | Store the token in credentials.json instead of the OS keyring. |
-| `--no-browser`       |         | Skip automatically opening the browser.                        |
-| `--with-token`       |         | Read a raw API token from stdin.                               |
+| Flag                 | Description                                                    |
+| -------------------- | -------------------------------------------------------------- |
+| `--device`           | Print the device code and poll without opening a browser.      |
+| `--insecure-storage` | Store the token in credentials.json instead of the OS keyring. |
+| `--no-browser`       | Skip automatically opening the browser.                        |
+| `--with-token`       | Read a raw API token from stdin.                               |
 
 ### openpost auth logout
 
@@ -296,13 +296,13 @@ Mark every matching unread item read across all pages.
 openpost inbox mark-read [flags]
 ```
 
-| Flag                        | Default | Description                                                      |
-| --------------------------- | ------- | ---------------------------------------------------------------- |
-| `--account-id <string>`     |         | Connected account ID.                                            |
-| `--archived`                |         | Read archived items instead of active items.                     |
-| `--kind <string>`           |         | Comment, mention or review; omit for all.                        |
-| `--platform <string>`       |         | Filter by provider.                                              |
-| `--publication-id <string>` |         | Filter by an OpenPost post, excluding unrelated native activity. |
+| Flag                        | Description                                                      |
+| --------------------------- | ---------------------------------------------------------------- |
+| `--account-id <string>`     | Connected account ID.                                            |
+| `--archived`                | Read archived items instead of active items.                     |
+| `--kind <string>`           | Comment, mention or review; omit for all.                        |
+| `--platform <string>`       | Filter by provider.                                              |
+| `--publication-id <string>` | Filter by an OpenPost post, excluding unrelated native activity. |
 
 ### openpost inbox refresh
 
@@ -320,10 +320,10 @@ Update shared Workspace read and archive state.
 openpost inbox state <item-id>... [flags]
 ```
 
-| Flag         | Default | Description                                |
-| ------------ | ------- | ------------------------------------------ |
-| `--archived` |         | Archive, or --archived=false to reopen.    |
-| `--read`     |         | Mark read, or --read=false to mark unread. |
+| Flag         | Description                                |
+| ------------ | ------------------------------------------ |
+| `--archived` | Archive, or --archived=false to reopen.    |
+| `--read`     | Mark read, or --read=false to mark unread. |
 
 ## openpost instance
 
@@ -345,11 +345,11 @@ Collect a safe support snapshot for an OpenPost instance.
 openpost instance diagnostics [flags]
 ```
 
-| Flag                    | Default | Description                                                            |
-| ----------------------- | ------- | ---------------------------------------------------------------------- |
-| `--deployment <string>` |         | Deployment method being checked (docker, binary, nixos, cloud, other)  |
-| `--logs-file <string>`  |         | Local OpenPost log file to include as a redacted last-100-line tail.   |
-| `--provider <string>`   |         | Social provider being tested, such as x, mastodon, youtube, or tiktok. |
+| Flag                    | Description                                                            |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `--deployment <string>` | Deployment method being checked (docker, binary, nixos, cloud, other)  |
+| `--logs-file <string>`  | Local OpenPost log file to include as a redacted last-100-line tail.   |
+| `--provider <string>`   | Social provider being tested, such as x, mastodon, youtube, or tiktok. |
 
 ### openpost instance health
 
@@ -433,12 +433,12 @@ Fit a separate image copy for one destination.
 openpost media prepare-image <media-id> [flags]
 ```
 
-| Flag                        | Default | Description                                                 |
-| --------------------------- | ------- | ----------------------------------------------------------- |
-| `--account <string>`        |         | Connected account ID or slug.                               |
-| `--alt <string>`            |         | Alt text for the fitted copy; pass an empty value to clear. |
-| `--output-profile <string>` |         | Explicit destination format from capabilities.              |
-| `--settings-file <string>`  |         | Destination settings JSON file, or - for stdin.             |
+| Flag                        | Description                                                 |
+| --------------------------- | ----------------------------------------------------------- |
+| `--account <string>`        | Connected account ID or slug.                               |
+| `--alt <string>`            | Alt text for the fitted copy; pass an empty value to clear. |
+| `--output-profile <string>` | Explicit destination format from capabilities.              |
+| `--settings-file <string>`  | Destination settings JSON file, or - for stdin.             |
 
 ### openpost media storage
 
@@ -456,9 +456,9 @@ Update media alt text.
 openpost media update <media-id> [flags]
 ```
 
-| Flag             | Default | Description                                |
-| ---------------- | ------- | ------------------------------------------ |
-| `--alt <string>` |         | Alt text; pass an empty value to clear it. |
+| Flag             | Description                                |
+| ---------------- | ------------------------------------------ |
+| `--alt <string>` | Alt text; pass an empty value to clear it. |
 
 ### openpost media upload
 
@@ -468,9 +468,9 @@ Upload a media file.
 openpost media upload <file> [flags]
 ```
 
-| Flag             | Default | Description                      |
-| ---------------- | ------- | -------------------------------- |
-| `--alt <string>` |         | Alt text for the uploaded media. |
+| Flag             | Description                      |
+| ---------------- | -------------------------------- |
+| `--alt <string>` | Alt text for the uploaded media. |
 
 ### openpost media usage
 
@@ -536,9 +536,9 @@ Schedule an existing publication.
 openpost post schedule <publication-id> [flags]
 ```
 
-| Flag            | Default | Description                                    |
-| --------------- | ------- | ---------------------------------------------- |
-| `--at <string>` |         | Schedule time, natural language, or next-slot. |
+| Flag            | Description                                    |
+| --------------- | ---------------------------------------------- |
+| `--at <string>` | Schedule time, natural language, or next-slot. |
 
 ### openpost post update
 
@@ -578,10 +578,10 @@ List provider publishing capabilities.
 openpost provider capabilities [flags]
 ```
 
-| Flag                         | Default | Description                                |
-| ---------------------------- | ------- | ------------------------------------------ |
-| `--content-profile <string>` |         | Filter by input or output content profile. |
-| `--provider <string>`        |         | Filter by provider key.                    |
+| Flag                         | Description                                |
+| ---------------------------- | ------------------------------------------ |
+| `--content-profile <string>` | Filter by input or output content profile. |
+| `--provider <string>`        | Filter by provider key.                    |
 
 ### openpost provider list
 
@@ -655,9 +655,9 @@ Permanently delete an editable publication.
 openpost publication delete <publication-id> [flags]
 ```
 
-| Flag        | Default | Description                             |
-| ----------- | ------- | --------------------------------------- |
-| `--confirm` |         | Confirm permanent publication deletion. |
+| Flag        | Description                             |
+| ----------- | --------------------------------------- |
+| `--confirm` | Confirm permanent publication deletion. |
 
 ### openpost publication delete-comment
 
@@ -667,9 +667,9 @@ Delete a provider comment.
 openpost publication delete-comment <comment-id> [flags]
 ```
 
-| Flag        | Default | Description                          |
-| ----------- | ------- | ------------------------------------ |
-| `--confirm` |         | Confirm permanent provider deletion. |
+| Flag        | Description                          |
+| ----------- | ------------------------------------ |
+| `--confirm` | Confirm permanent provider deletion. |
 
 ### openpost publication delete-rendition
 
@@ -679,9 +679,9 @@ Permanently delete one saved publication destination.
 openpost publication delete-rendition <publication-id> <account-id> [flags]
 ```
 
-| Flag        | Default | Description                             |
-| ----------- | ------- | --------------------------------------- |
-| `--confirm` |         | Confirm permanent destination deletion. |
+| Flag        | Description                             |
+| ----------- | --------------------------------------- |
+| `--confirm` | Confirm permanent destination deletion. |
 
 ### openpost publication events
 
@@ -734,9 +734,9 @@ Replace destination-specific renditions from JSON.
 openpost publication renditions <publication-id> [flags]
 ```
 
-| Flag              | Default | Description                                 |
-| ----------------- | ------- | ------------------------------------------- |
-| `--file <string>` |         | JSON array of renditions, or '-' for stdin. |
+| Flag              | Description                                 |
+| ----------------- | ------------------------------------------- |
+| `--file <string>` | JSON array of renditions, or '-' for stdin. |
 
 ### openpost publication reply
 
@@ -746,12 +746,12 @@ Queue an explicit reply to a published rendition.
 openpost publication reply <rendition-id> [flags]
 ```
 
-| Flag                   | Default | Description                                 |
-| ---------------------- | ------- | ------------------------------------------- |
-| `--at <string>`        |         | Optional reply schedule time.               |
-| `--body <string>`      |         | Reply text.                                 |
-| `--file <string>`      |         | Read reply text from file or '-' for stdin. |
-| `--parent-id <string>` |         | External provider post or comment ID.       |
+| Flag                   | Description                                 |
+| ---------------------- | ------------------------------------------- |
+| `--at <string>`        | Optional reply schedule time.               |
+| `--body <string>`      | Reply text.                                 |
+| `--file <string>`      | Read reply text from file or '-' for stdin. |
+| `--parent-id <string>` | External provider post or comment ID.       |
 
 ### openpost publication reply-comment
 
@@ -761,10 +761,10 @@ Reply to a provider comment.
 openpost publication reply-comment <comment-id> [flags]
 ```
 
-| Flag              | Default | Description                                 |
-| ----------------- | ------- | ------------------------------------------- |
-| `--body <string>` |         | Reply text.                                 |
-| `--file <string>` |         | Read reply text from file or '-' for stdin. |
+| Flag              | Description                                 |
+| ----------------- | ------------------------------------------- |
+| `--body <string>` | Reply text.                                 |
+| `--file <string>` | Read reply text from file or '-' for stdin. |
 
 ### openpost publication retry
 
@@ -782,9 +782,9 @@ Schedule an existing publication.
 openpost publication schedule <publication-id> [flags]
 ```
 
-| Flag            | Default | Description                                    |
-| --------------- | ------- | ---------------------------------------------- |
-| `--at <string>` |         | Schedule time, natural language, or next-slot. |
+| Flag            | Description                                    |
+| --------------- | ---------------------------------------------- |
+| `--at <string>` | Schedule time, natural language, or next-slot. |
 
 ### openpost publication update
 
@@ -794,16 +794,16 @@ Update an editable publication.
 openpost publication update <publication-id> [flags]
 ```
 
-| Flag                         | Default | Description                                                                         |
-| ---------------------------- | ------- | ----------------------------------------------------------------------------------- |
-| `--content <string>`         |         | Shared post or caption text.                                                        |
-| `--content-profile <string>` |         | Content profile.                                                                    |
-| `--file <string>`            |         | Read shared text from file or '-' for stdin.                                        |
-| `--force`                    |         | Overwrite after reviewing a revision conflict.                                      |
-| `--schedule <string>`        |         | New schedule time; use draft to clear.                                              |
-| `--segments-file <string>`   |         | Ordered segment JSON with settings.mentions and UTF-8 byte ranges; use - for stdin. |
-| `--title <string>`           |         | Publication title.                                                                  |
-| `--url <string>`             |         | Source URL; pass an empty value to clear.                                           |
+| Flag                         | Description                                                                         |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| `--content <string>`         | Shared post or caption text.                                                        |
+| `--content-profile <string>` | Content profile.                                                                    |
+| `--file <string>`            | Read shared text from file or '-' for stdin.                                        |
+| `--force`                    | Overwrite after reviewing a revision conflict.                                      |
+| `--schedule <string>`        | New schedule time; use draft to clear.                                              |
+| `--segments-file <string>`   | Ordered segment JSON with settings.mentions and UTF-8 byte ranges; use - for stdin. |
+| `--title <string>`           | Publication title.                                                                  |
+| `--url <string>`             | Source URL; pass an empty value to clear.                                           |
 
 ### openpost publication validate
 

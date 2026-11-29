@@ -265,13 +265,13 @@
 		margin: 0;
 	}
 	h3 {
-		font-size: 0.65rem;
+		font-size: 0.75rem;
 		color: var(--video-editor-text);
 	}
 	.empty,
 	.status {
 		margin-top: 0.15rem;
-		font-size: 0.5625rem;
+		font-size: 0.75rem;
 		line-height: 1.4;
 		color: var(--video-editor-muted);
 	}
@@ -285,7 +285,7 @@
 		}
 		border-radius: 0.32rem;
 		padding: 0.25rem 0.5rem;
-		font-size: 0.5625rem;
+		font-size: 0.75rem;
 		font-weight: 700;
 		cursor: pointer;
 	}
@@ -331,7 +331,7 @@
 	.library-controls label {
 		display: grid;
 		gap: 0.2rem;
-		font-size: 0.5625rem;
+		font-size: 0.75rem;
 		color: var(--video-editor-muted);
 	}
 	.library-controls .retime-toggle {
@@ -351,13 +351,13 @@
 	}
 	.saved-card strong {
 		overflow: hidden;
-		font-size: 0.6rem;
+		font-size: 0.75rem;
 		color: var(--video-editor-text);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.saved-card span {
-		font-size: 0.5rem;
+		font-size: 0.75rem;
 		color: var(--video-editor-muted);
 	}
 	.card-actions {

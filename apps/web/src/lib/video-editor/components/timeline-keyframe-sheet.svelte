@@ -4,6 +4,7 @@
 	 * under the tracks whose lanes line up with the timeline ruler, for the
 	 * selected clip.
 	 */
+	import { untrack } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
@@ -50,6 +51,31 @@
 		frameToX: (frame: number) => timelineX(frame) - scrollLeft - headerWidth
 	});
 
+	/** Absolute frames of every key on the item. */
+	function keyFrames(target: TimelineItem): number[] {
+		const frames = new Set<number>();
+		for (const track of Object.values(target.keyframes ?? {}))
+			for (const frame of track?.frames ?? []) frames.add(target.from + frame);
+		for (const keys of Object.values(target.vectorKeyframes ?? {}))
+			for (const key of keys ?? []) frames.add(target.from + key.frame);
+		return [...frames].toSorted((left, right) => left - right);
+	}
+
+	// Short animations open framed: keys closer than a key button's width cannot be told apart
+	// or clicked at the zoom the timeline happened to be at.
+	const MIN_KEY_GAP_PX = 28;
+	let framedItemId: string | null = null;
+	$effect(() => {
+		const id = item.id;
+		if (framedItemId === id) return;
+		framedItemId = id;
+		untrack(() => {
+			const frames = keyFrames(item);
+			const gaps = frames.slice(1).map((frame, index) => frame - frames[index]!);
+			if (gaps.length > 0 && Math.min(...gaps) * pxPerFrame < MIN_KEY_GAP_PX) fit(frames);
+		});
+	});
+
 	function fit(frames: number[]): void {
 		const { level, targetScrollLeft } = fitKeyframeSpanToViewport({
 			frames,
@@ -57,7 +83,8 @@
 			fallbackTo: item.from + item.durationInFrames - 1,
 			fps: editorSession.fps,
 			availableWidth: Math.max(1, viewportWidth - headerWidth - 50),
-			scrollBase: headerWidth
+			// The lanes start after the sticky track headers, so scroll position 0 shows frame 0.
+			scrollBase: 0
 		});
 		timelineStore._setZoomLevel(level);
 		timelineStore._setScrollPosition(targetScrollLeft);

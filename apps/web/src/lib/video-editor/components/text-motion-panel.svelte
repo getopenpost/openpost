@@ -301,7 +301,7 @@
 		border-radius: 999px;
 		padding: 0.15rem 0.4rem;
 		color: var(--video-editor-muted);
-		font-size: 0.5625rem;
+		font-size: 0.75rem;
 	}
 	.slot-row {
 		margin-top: 0.75rem;
@@ -323,7 +323,7 @@
 		padding: 0.3rem 0.45rem;
 		background: var(--video-editor-control);
 		color: var(--video-editor-text);
-		font-size: 0.625rem;
+		font-size: 0.75rem;
 		text-align: left;
 		font-variant-numeric: tabular-nums;
 		cursor: pointer;
@@ -334,10 +334,8 @@
 	h3 {
 		margin-bottom: 0.35rem;
 		color: var(--video-editor-muted);
-		font-size: 0.625rem;
+		font-size: 0.75rem;
 		font-weight: 650;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
 	}
 	.preset-grid {
 		display: grid;
@@ -352,7 +350,7 @@
 		padding: 0.25rem;
 		background: var(--video-editor-control);
 		color: var(--video-editor-muted);
-		font-size: 0.5625rem;
+		font-size: 0.75rem;
 		line-height: 1.15;
 		text-overflow: ellipsis;
 		cursor: pointer;
@@ -379,7 +377,7 @@
 		display: grid;
 		gap: 0.2rem;
 		color: var(--video-editor-muted);
-		font-size: 0.5625rem;
+		font-size: 0.75rem;
 	}
 	.select-row {
 		display: grid;

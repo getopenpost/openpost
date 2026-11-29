@@ -378,6 +378,7 @@ export function fitKeyframeSpanToViewport(args: FitKeyframeSpanArgs) {
 	const center = (first + last) / 2;
 	const start = Math.max(0, center - span / 2);
 	const level = clampTimelineZoom(args.availableWidth / (span * timelinePixelsPerFrame(1)));
+	// Leave a little room before the first key so its button is not cut by the lane edge.
 	const targetScrollLeft = Math.max(
 		0,
 		args.scrollBase + start * timelinePixelsPerFrame(level) - 24

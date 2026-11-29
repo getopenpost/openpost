@@ -524,7 +524,7 @@ test.describe("cover handoff", () => {
       .getByRole("button", { name: "Use as cover", exact: true })
       .click();
     const exportDialog = page.getByRole("dialog", { name: "Export design" });
-    await expect(exportDialog.getByRole("img", { name: "Encoded export preview" })).toBeVisible({
+    await expect(exportDialog.getByRole("img", { name: "Page 1 preview" })).toBeVisible({
       timeout: 30_000,
     });
     await exportDialog.getByRole("button", { name: "Use as cover", exact: true }).click();

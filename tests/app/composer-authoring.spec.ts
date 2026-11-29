@@ -458,9 +458,17 @@ test.describe("polls", () => {
       });
       await expect(add).toHaveText("");
       await expect(add.locator("svg")).toHaveCount(1);
+      // The poll control is the toolbar button right after media, whatever wraps its tooltip.
       expect(
-        await media.evaluate((button) => button.nextElementSibling?.getAttribute("aria-label")),
+        await media.evaluate((button) => {
+          const labels = [...button.closest("div")!.querySelectorAll("button")].map((control) =>
+            control.getAttribute("aria-label"),
+          );
+          return labels[labels.indexOf("Add media") + 1];
+        }),
       ).toBe("Add poll");
+      // Destination capabilities finish loading before the control accepts input.
+      await expect(add).toBeEnabled();
       await add.focus();
       await page.keyboard.press("Enter");
       let dialog = page.getByRole("dialog", {
@@ -791,11 +799,14 @@ test.describe("polls", () => {
       expect(textOnly.ok(), await textOnly.text()).toBe(true);
       await page.goto(`/publications/${saved.id}`);
       await poll.getByRole("button", { name: "Remove poll", exact: true }).click();
-      await page.getByRole("button", { name: "Add poll", exact: true }).click();
-      dialog = page.getByRole("dialog", { name: "Add poll", exact: true });
-      await expect(dialog).toBeVisible();
-      await expect(dialog.getByText(/Polls are unavailable on @pollsky/)).toBeVisible();
-      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      // A text-only destination cannot take a poll: the control is disabled and its tooltip says why.
+      const unavailablePoll = page.getByRole("button", { name: "Add poll", exact: true });
+      await expect(unavailablePoll).toBeDisabled();
+      await unavailablePoll.locator("xpath=..").focus();
+      await expect(
+        page.getByText("This destination cannot publish this native poll.", { exact: false }),
+      ).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Add poll", exact: true })).toHaveCount(0);
       expect(errors).toEqual([]);
     });
   });
@@ -917,7 +928,10 @@ test.describe("unsaved navigation", () => {
     const input = page.getByRole("textbox", { name: "Post text", exact: true });
     await expect(input).toHaveText("Original draft", { useInnerText: true });
     await input.fill(edited);
-    await page.getByRole("button", { name: "Posts", exact: true }).click();
+    await page
+      .getByTestId("sidebar-workspace-navigation")
+      .getByRole("link", { name: "Posts", exact: true })
+      .click();
     await expect(page).toHaveURL(/\/publications$/);
     const response = await request.get(`/api/v1/publications/${publication.id}`, {
       headers: { Authorization: `Bearer ${auth.token}` },

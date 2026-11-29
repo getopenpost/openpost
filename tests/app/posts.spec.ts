@@ -219,7 +219,8 @@ test.describe("post list and details", () => {
     expect((await stored.json()).status).toBe("published");
     await authenticatePage(page, auth.token);
     await page.goto(`/publications/${created.id}`);
-    await page.getByRole("button", { name: "Remove from OpenPost", exact: true }).click();
+    await page.getByRole("button", { name: "Post actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Remove from OpenPost", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("Posts on social networks will not be deleted");
     await dialog.getByRole("button", { name: "Remove from OpenPost", exact: true }).click();
@@ -236,9 +237,9 @@ test.describe("schedule clock", () => {
     {
       workspaceZone: "Europe/Lisbon",
       browserZone: "Asia/Tokyo",
-      scheduledTime: "04:00 PM",
-      publishedTime: "04:11 PM",
-      dstTime: "01:57 AM",
+      scheduledTime: "4:00 PM",
+      publishedTime: "4:11 PM",
+      dstTime: "1:57 AM",
       boundarySchedule: "2026-10-02T23:02:00Z",
       boundaryDispatch: "2026-10-02T22:57:00Z",
       dayFrom: "2026-10-02T23:00:00Z",
@@ -247,8 +248,8 @@ test.describe("schedule clock", () => {
     {
       workspaceZone: "UTC",
       browserZone: "America/Los_Angeles",
-      scheduledTime: "03:00 PM",
-      publishedTime: "03:11 PM",
+      scheduledTime: "3:00 PM",
+      publishedTime: "3:11 PM",
       dstTime: "12:57 AM",
       boundarySchedule: "2026-10-03T00:02:00Z",
       boundaryDispatch: "2026-10-02T23:57:00Z",

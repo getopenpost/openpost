@@ -24,7 +24,23 @@ test.describe("analytics date range", () => {
         return route.fulfill({
           json: {
             range_days: Number(q.get("days")),
-            accounts: [],
+            // Range controls appear once the workspace has an analytics account.
+            accounts: [
+              {
+                id: "dates-account",
+                platform: "bluesky",
+                username: "dates",
+                status: "ready",
+                account_supported: true,
+                content_supported: true,
+                stale: false,
+                follower_series: [],
+                metric_metadata: {},
+                metrics: {},
+                missing_account_scopes: [],
+                missing_content_scopes: [],
+              },
+            ],
             content: [],
             insights: [],
             trends: {},

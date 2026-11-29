@@ -574,7 +574,7 @@ test.describe("organization ownership", () => {
     expect((await passwordReauth).ok()).toBeTruthy();
     expect((await ownershipInitiation).ok()).toBeTruthy();
     await expect(page.getByText("Ownership transfer pending")).toBeVisible();
-    await expect(page.getByText(/You remain Owner until acceptance/)).toBeVisible();
+    await expect(page.getByText(/You remain owner until acceptance/)).toBeVisible();
     expect(browserErrors).toEqual([]);
 
     const transferResponse = await request.get(
@@ -588,9 +588,9 @@ test.describe("organization ownership", () => {
 
     await authenticatePage(page, nomineeAuth.token);
     await page.goto(`/ownership-transfer?id=${transfer.id}`);
-    await expect(page.getByText(/nominated you to become the only Owner/)).toBeVisible();
+    await expect(page.getByText(/nominated you to become the only owner/)).toBeVisible();
     await page.getByRole("button", { name: "Accept ownership" }).click();
-    await expect(page.getByText(/prior Owner is now an Administrator/)).toBeVisible();
+    await expect(page.getByText(/prior owner is now an administrator/)).toBeVisible();
     const acceptedTeamResponse = await request.get(`/api/v1/organizations/${organizationID}/team`, {
       headers: { Authorization: `Bearer ${nomineeAuth.token}` },
     });
@@ -635,7 +635,6 @@ test.describe("destructive operations", () => {
     });
     expect(renameResponse.ok()).toBeTruthy();
 
-    await page.getByText("Danger zone", { exact: true }).click();
     await page.getByRole("button", { name: "Delete workspace" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "Delete this workspace?" })).toBeVisible();
@@ -650,7 +649,8 @@ test.describe("destructive operations", () => {
     await dialog.getByLabel("Enter Canonical Workspace exactly").fill("Canonical Workspace");
     await dialog.getByLabel("Current password").fill("wrong-password");
     await dialog.getByRole("button", { name: "Delete workspace" }).click();
-    await expect(dialog.getByText("recent reauthentication is required")).toBeVisible();
+    // Authorization failures show a generic reason; the server's detail stays internal.
+    await expect(dialog.getByText(/^Could not delete this workspace\./)).toBeVisible();
     await expect(dialog.getByLabel("Enter Canonical Workspace exactly")).toHaveValue(
       "Canonical Workspace",
     );

@@ -114,7 +114,7 @@ test.describe("workflow review recovery", () => {
     await approve.press("Enter");
     await expect(
       page.getByText(
-        "the post changed; refresh the post and review its current revision before approving",
+        "The post changed; refresh the post and review its current revision before approving.",
         { exact: true },
       ),
     ).toBeVisible();
@@ -127,7 +127,7 @@ test.describe("workflow review recovery", () => {
     await expect(approval).toContainText(`Post revision ${before.revision + 1}`);
     await expect(
       page.getByText(
-        "the post changed; refresh the post and review its current revision before approving",
+        "The post changed; refresh the post and review its current revision before approving.",
         { exact: true },
       ),
     ).toHaveCount(0);
@@ -205,7 +205,7 @@ test.describe("workflow run summaries", () => {
     });
     await authenticatePage(page, auth.token);
     await page.goto("/workflows");
-    await page.getByRole("tab", { name: "Runs", exact: true }).click();
+    await page.getByRole("link", { name: "Runs", exact: true }).click();
     const card = page.getByRole("button", { name: /Summary payload audit/ });
     await expect(card).toBeVisible();
     expect(fullReads).toEqual([]);
@@ -264,9 +264,11 @@ test.describe("workflow run summaries", () => {
       .locator("details")
       .filter({ has: page.locator("summary", { hasText: "Preserved output" }) });
     await details.locator("summary").click();
-    await expect(details.getByText("Outputs", { exact: true })).toBeVisible();
-    await expect(details.locator("pre").last()).toContainText("Full history survives");
-    await expect(details.locator("pre").last()).toContainText(source.body);
+    const outputs = details.getByRole("region", { name: "Outputs", exact: true });
+    await expect(outputs).toBeVisible();
+    await outputs.getByRole("tab", { name: "JSON", exact: true }).click();
+    await expect(outputs.locator("pre")).toContainText("Full history survives");
+    await expect(outputs.locator("pre")).toContainText(source.body);
     expect(fullReads.every((path) => path === detailPath)).toBe(true);
     await page.getByRole("button", { name: "Runs", exact: true }).last().click();
     await expect(card).toBeVisible();

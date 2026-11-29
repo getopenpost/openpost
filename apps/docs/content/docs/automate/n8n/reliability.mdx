@@ -1,34 +1,65 @@
 ---
 title: Handle n8n retries and failures
-description: Make n8n workflows safe to rerun and keep errors tied to their input items.
+description: Make n8n workflows safe to rerun, and trace every error back to its input item.
 icon: ShieldCheck
 ---
 
 ## Idempotency keys
 
-Write actions send an `Idempotency-Key`. When you leave the field blank, the node derives a key from the n8n execution ID, action, and input item index.
+Every write action sends an `Idempotency-Key`. Leave the **Idempotency Key** field empty and the node builds one from the n8n execution ID, the action, and the item's position. Use your own value when the same input must always map to one post, for example an ID from your source system.
 
-Keep the same key only when retrying the same logical action with the same input. A different payload with a reused key can return a conflict.
+Reuse a key only for the same action with the same input. A different payload under a used key returns a conflict.
+
+<Callout type="warning" title="A new execution can create a second draft">
+  The automatic key includes the execution ID. Retries inside one execution are safe. Re-running the
+  whole workflow from the start gets new keys and can create the post again. Set your own key, or
+  resume from the saved post ID.
+</Callout>
 
 ## Automatic retries
 
-The node retries transient network failures and `429`, `502`, `503`, and `504` responses for reads. It retries a write only when the action has an idempotency key.
-
-Revision conflicts are not transient. Read the Publication again and decide whether to keep the user's change, apply the workflow's change, or stop for review.
+The node retries up to three attempts when no response arrives, and on `429`, `502`, `503`, and `504`. It retries a write only when the action sends an idempotency key, which every write action does. Revision conflicts are not transient. Read the post again, then keep the other person's change, apply yours, or stop for review.
 
 ## Multiple items
 
-The OpenPost node preserves n8n item linking. An output item stays connected to the input item that produced it. Enable continue-on-fail only when later nodes can distinguish error items and handle them safely.
+An output item stays linked to the input item that produced it. Turn on continue-on-fail only when later nodes can tell error items apart and handle them safely.
 
 ## Diagnose a failed item
 
-Errors include the OpenPost `X-Request-ID` when the server returns one. Store that ID with the n8n execution ID. Do not log the OpenPost token or full credential object.
+Errors include the OpenPost `X-Request-ID` when the server returns one. Store it with the n8n execution ID, and never log the token or the full credential.
 
-For a publishing failure:
+<Steps>
+  <Step title="Read the job.">Use **Job → Get** if the action returned a job ID.</Step>
+  <Step title="Read the post.">
+    Use **Publication → Get** and check each account's status and error.
+  </Step>
+  <Step title="Read its events.">
+    Use **Publication → Get Events** for the network's error and the attempt history.
+  </Step>
+  <Step title="Retry only what failed.">
+    Run **Publication → Retry Failed Renditions** after you fix the reported problem.
+  </Step>
+</Steps>
 
-1. Read the job if the action returned a job ID.
-2. Read the Publication and its Renditions.
-3. Read Publication events for the provider error and attempt history.
-4. Use **Retry Failed Renditions** only after fixing the reported issue.
+Resume from the saved post ID. Do not rerun the whole workflow if that creates a second draft.
 
-Do not rerun the whole workflow when it would create a second draft. Resume from the saved Publication ID.
+<WhatsNext>
+  <Card
+    href="/automate/n8n/build-a-workflow"
+    icon="Workflow"
+    title="Build a publishing workflow"
+    description="The full draft-to-published flow."
+  />
+  <Card
+    href="/automate/api/reliability"
+    icon="ShieldCheck"
+    title="API retries and jobs"
+    description="The rules the node follows."
+  />
+  <Card
+    href="/guides/troubleshooting"
+    icon="LifeBuoy"
+    title="Troubleshooting"
+    description="Fix a post that did not publish."
+  />
+</WhatsNext>

@@ -1,41 +1,62 @@
 ---
 title: n8n workflows
-description: Install the OpenPost node and test its credentials.
+description: Install the OpenPost node in n8n, add a credential, and run a read-only test against your workspace.
 icon: Boxes
 ---
 
-Use `@getopenpost/n8n-nodes-openpost` when a timer, webhook, form, database, or another n8n node should create OpenPost content. The node calls the normal OpenPost API and follows the same workspace and Publication lifecycle rules as the web app.
+<BeforeYouStart>
 
-## Install the node
+- An n8n instance on Node.js 22.22 or newer, with permission to install community nodes
+- An OpenPost account, Hosted or self-hosted
 
-In n8n, open **Settings > Community nodes**, select **Install**, and enter:
+</BeforeYouStart>
+
+Use `@getopenpost/n8n-nodes-openpost` when a timer, webhook, form, database, or another n8n node should create OpenPost content. The node follows the same workspace and post rules as the app. It has no OpenPost trigger, so start from n8n's Schedule Trigger, Webhook, or another trigger.
+
+<Steps>
+  <Step title="Install the node.">
+    In n8n, open **Settings > Community nodes**, select **Install**, and enter the package name:
 
 ```text
 @getopenpost/n8n-nodes-openpost
 ```
 
-Your n8n runtime must use Node.js 22.22 or newer.
+  </Step>
+  <Step title="Create a developer token in OpenPost.">
+    Open **Settings → You → Developer access**. For a workflow that creates or changes content, choose **REST API read and change** and limit the token to one workspace. Name it after the workflow or n8n instance so you can revoke it later. See [token expiry](/automate/api#choose-token-expiry).
+  </Step>
+  <Step title="Add an OpenPost API credential in n8n.">
+    Set **Base URL** to `https://app.openpo.st`, or the public address of your self-hosted instance. Do not add `/api` or `/api/v1`. Paste the token into **API Token**.
+  </Step>
+  <Step title="Run a read-only test.">
+    Import the package's `list-workspaces` example, select the credential, and run it. The items show the workspaces the token can open. A workspace-bound token cannot write to another workspace, even if an earlier node passes its ID.
+  </Step>
+</Steps>
 
-## Create an OpenPost credential
+<Callout type="note" title="n8n in Docker">
+  Inside the n8n container, `localhost` is the container. Use the OpenPost Compose service name when
+  both share a network, or `host.docker.internal` when OpenPost runs on the host.
+</Callout>
 
-Create a developer token in OpenPost under **Settings > Personal > Developer**. Use a workspace-bound `api:write` token for a workflow that creates or changes content. Name the token after the n8n workflow or instance so it is easy to revoke later.
+The node covers these resources: Account, Job, Media, Posting Schedule, Publication, Social Set, and Workspace. The package version is independent of the OpenPost app version.
 
-Add an **OpenPost API** credential in n8n:
-
-- **Base URL:** `https://app.openpo.st`, or the public origin of your self-hosted instance. Do not append `/api` or `/api/v1`.
-- **API Token:** the OpenPost developer token.
-
-If n8n runs in Docker, `localhost` means the n8n container. Use the OpenPost Compose service name when both services share a network, or `host.docker.internal` when OpenPost runs on the host.
-
-## Test access
-
-Import the package's `list-workspaces` example, select the OpenPost credential, and run it. The returned items show which workspaces the token can access.
-
-Do this read-only check before adding write actions. A workspace-bound token cannot write to another workspace even when a node receives its ID from earlier input.
-
-The node can inspect accounts and readiness, resolve Social Sets and posting slots, upload media, manage posts, and read events and jobs. It does not include an OpenPost trigger. Start with n8n's Schedule Trigger, Webhook, or another trigger. The package version is independent of the OpenPost app version.
-
-## Continue
-
-- [Build a publishing workflow](/automate/n8n/build-a-workflow)
-- [Handle retries and failures](/automate/n8n/reliability)
+<WhatsNext>
+  <Card
+    href="/automate/n8n/build-a-workflow"
+    icon="Workflow"
+    title="Build a publishing workflow"
+    description="Draft, validate, schedule, and check results."
+  />
+  <Card
+    href="/automate/n8n/reliability"
+    icon="ShieldCheck"
+    title="Handle retries and failures"
+    description="Make reruns safe."
+  />
+  <Card
+    href="/workflows"
+    mark="/docs/assets/brand/features/workflows.svg"
+    title="Automations in OpenPost"
+    description="Build workflows without n8n."
+  />
+</WhatsNext>

@@ -1,53 +1,84 @@
 ---
 title: Command-line interface
-description: Install the CLI, sign in, and choose a workspace.
+description: Install the openpost CLI, sign in to your instance, and choose a workspace so you can script posting.
 icon: Terminal
 ---
 
-The `openpost` CLI controls a running Hosted or self-hosted OpenPost instance. It follows the same workspace permissions and Publication lifecycle as the web app.
+<BeforeYouStart>
 
-Use it when work starts in a terminal. For a long-running JavaScript or TypeScript service, use the [SDK](/automate/sdk). For a visual workflow, use [n8n](/automate/n8n).
+- An OpenPost account on Hosted or a self-hosted instance
+- Linux, macOS on Apple silicon, or Windows on x64
+- Node.js 20 or newer, only for the npm install
 
-## Install
+</BeforeYouStart>
 
-Install the npm wrapper, which downloads and verifies the matching release binary:
+The `openpost` CLI controls a running OpenPost instance and follows the same workspace permissions and post lifecycle as the app. Use it when work starts in a terminal. For a long-running JavaScript service, use the [SDK](/automate/sdk). For a visual workflow, use [n8n](/automate/n8n).
+
+<Steps>
+  <Step title="Install the CLI.">
+
+<Tabs group="install">
+  <Tab title="npm">
+
+The npm package downloads the matching release binary and checks its SHA-256 checksum.
 
 ```sh
 npm install -g @getopenpost/cli
 ```
 
-You can also download the binary from [GitHub Releases](https://github.com/getopenpost/openpost/releases).
+  </Tab>
+  <Tab title="Install script">
 
-## Sign in
+For Linux and macOS on Apple silicon. It installs `openpost` to `~/.local/bin`, or to `/usr/local/bin` when run as root or when that folder is not writable.
 
-Browser sign-in is the shortest path for an interactive shell:
+```sh
+curl -fsSL https://raw.githubusercontent.com/getopenpost/openpost/main/scripts/install-cli.sh | sh
+```
+
+  </Tab>
+  <Tab title="Binary">
+
+Download `openpost-cli-<os>-<arch>` from [GitHub Releases](https://github.com/getopenpost/openpost/releases), make it executable, and put it on your `PATH` as `openpost`. Builds exist for Linux (x64 and arm64), macOS (arm64), and Windows (x64, `.exe`).
+
+  </Tab>
+</Tabs>
+
+  </Step>
+  <Step title="Sign in.">
+
+<Tabs group="login">
+  <Tab title="Browser">
 
 ```sh
 openpost auth login https://app.openpo.st
 ```
 
-For a headless shell, print the verification URL and code:
+  </Tab>
+  <Tab title="Headless">
+
+Print a verification URL and code instead of opening a browser.
 
 ```sh
 openpost auth login https://app.openpo.st --device
 ```
 
-For CI, pass a developer token through stdin:
+  </Tab>
+  <Tab title="CI token">
+
+Pass a developer token through stdin. Create one in **Settings → You → Developer access**.
 
 ```sh
 printf '%s\n' "$OPENPOST_TOKEN" | \
   openpost auth login https://app.openpo.st --with-token
 ```
 
-The CLI stores named instance profiles. Use them to keep Hosted, staging, and self-hosted credentials separate:
+  </Tab>
+</Tabs>
 
-```sh
-openpost instance add hosted https://app.openpo.st
-openpost instance use hosted
-openpost instance health
-```
+Replace the address with your own for a self-hosted instance. The CLI keeps the token in your OS keyring.
 
-## Select a workspace
+  </Step>
+  <Step title="Choose a workspace.">
 
 ```sh
 openpost workspace list
@@ -55,14 +86,47 @@ openpost workspace use personal
 openpost account list
 ```
 
-The selected workspace belongs to the active profile. You can override profile, instance, workspace, or token for one command with `--profile`, `--instance`, `--workspace`, or `--token`.
+Replace `personal` with a name or ID from the list. The choice belongs to the active profile.
 
-Connect new social accounts in the web app at `<instance>/settings?tab=accounts`. The CLI does not collect provider credentials.
+  </Step>
+</Steps>
 
-Run `openpost help` or `openpost <group> <command> --help` for the installed version. New records store `creation_source: "cli"`.
+<Callout type="warning" title="A pasted token is a secret">
+  Do not type a token into a command line, where shell history keeps it. Pipe it from a secret
+  store, as above.
+</Callout>
 
-## Continue
+## Keep several instances apart
 
-- [Create and publish content](/automate/cli/publishing)
-- [Run scripts and CI](/automate/cli/scripts-and-ci)
-- [Inspect and recover](/automate/cli/inspect-and-recover)
+The CLI stores named profiles. Use them to keep Hosted, staging, and self-hosted credentials separate:
+
+```sh
+openpost instance add hosted https://app.openpo.st
+openpost instance use hosted
+openpost instance health
+```
+
+For one command, override the profile, instance, workspace, or token with `--profile`, `--instance`, `--workspace`, or `--token`. Social accounts are connected in the web app, under **Accounts**. The CLI never collects network credentials.
+
+Other commands: `workspace create <name>` makes a workspace and selects it, `account rename <account> --slug <new-slug>` changes an account's short name, and `billing status`, `billing checkout <plan>`, and `billing portal` manage the Hosted plan. Run `openpost doctor` to check your local setup without contacting the instance. `openpost completion bash` (or `zsh`, `fish`, `powershell`) prints a shell completion script. Records you create show `creation_source: "cli"`. For every command and flag, see the [command reference](/automate/cli/reference).
+
+<WhatsNext>
+  <Card
+    href="/automate/cli/publishing"
+    icon="Send"
+    title="Create and publish content"
+    description="Posts, threads, media, and scheduling."
+  />
+  <Card
+    href="/automate/cli/scripts-and-ci"
+    icon="ScrollText"
+    title="Scripts and CI"
+    description="JSON output and unattended profiles."
+  />
+  <Card
+    href="/automate/cli/reference"
+    icon="ListTree"
+    title="Command reference"
+    description="Every command and flag."
+  />
+</WhatsNext>

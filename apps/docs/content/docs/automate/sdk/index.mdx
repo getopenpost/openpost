@@ -1,22 +1,55 @@
 ---
 title: TypeScript SDK
-description: Install the SDK and make your first authenticated request.
+description: Install @getopenpost/sdk, authenticate with a developer token, and list your workspaces from Node.js, Bun, or Workers.
 icon: Braces
 ---
 
-Use `@getopenpost/sdk` for JavaScript or TypeScript services, scripts, and CI jobs. It runs on Node.js 20 or newer, Bun, and Cloudflare Workers. It has no runtime dependencies and uses the platform `fetch` implementation.
+<BeforeYouStart>
 
-The SDK covers workspaces, accounts, Social Sets, Publications, Renditions, media, Inbox activity, and jobs. Use the [HTTP API](/automate/api) when another language or an operation outside the SDK is a better fit.
+- Node.js 20 or newer, Bun, or Cloudflare Workers
+- An OpenPost account, Hosted or self-hosted
+- A developer token with `api:read` or `api:write` (step 2)
+
+</BeforeYouStart>
+
+The SDK has no runtime dependencies and uses the platform `fetch`. It covers workspaces, accounts, Social Sets, posts, media, Inbox activity, and jobs. For another language, or an operation the SDK lacks, use the [HTTP API](/automate/api).
 
 ## Install
+
+<Steps>
+  <Step title="Install the package.">
+
+<Tabs group="package-manager">
+  <Tab title="npm">
 
 ```sh
 npm install @getopenpost/sdk
 ```
 
-Create a developer token in **Settings > Personal > Developer**. For unattended work, create one token per integration, give it only the scopes it needs, bind it to one workspace when possible, and set an expiry.
+  </Tab>
+  <Tab title="pnpm">
 
-## Configure the client
+```sh
+pnpm add @getopenpost/sdk
+```
+
+  </Tab>
+  <Tab title="Bun">
+
+```sh
+bun add @getopenpost/sdk
+```
+
+  </Tab>
+</Tabs>
+
+  </Step>
+  <Step title="Create a developer token.">
+
+Open **Settings → You → Developer access** and create a token. Use one token per integration, give it only the access it needs, limit it to one workspace when you can, and choose an expiry. See [token expiry](/automate/api#choose-token-expiry).
+
+  </Step>
+  <Step title="Create the client.">
 
 ```ts
 import { OpenPost } from "@getopenpost/sdk";
@@ -27,7 +60,27 @@ const openpost = new OpenPost({
 });
 ```
 
-The default origin is `https://app.openpo.st`. For self-hosting, set `baseUrl` to the OpenPost origin, without `/api/v1`:
+  </Step>
+  <Step title="List your workspaces.">
+
+```ts
+const workspaces = await openpost.workspaces.list();
+console.log(workspaces.map(({ id, name }) => ({ id, name })));
+```
+
+Use an ID from this response as `workspaceId`. A workspace-bound token cannot reach another workspace, even if your code passes its ID.
+
+  </Step>
+</Steps>
+
+<Callout type="warning" title="Keep the token out of your code">
+  Read it from an environment variable or your platform's secret store. Never commit it or print it
+  in logs.
+</Callout>
+
+## Configure the client
+
+The default origin is `https://app.openpo.st`. For self-hosting, set `baseUrl` to your OpenPost origin, without `/api/v1`:
 
 ```ts
 const openpost = new OpenPost({
@@ -37,7 +90,7 @@ const openpost = new OpenPost({
 });
 ```
 
-You can use environment variables instead of constructor options:
+You can set these environment variables instead of constructor options:
 
 | Variable                | Purpose                                      |
 | ----------------------- | -------------------------------------------- |
@@ -47,23 +100,9 @@ You can use environment variables instead of constructor options:
 | `OPENPOST_WORKSPACE_ID` | Default workspace ID                         |
 | `OPENPOST_WORKSPACE`    | Fallback workspace value shared with the CLI |
 
-The SDK rejects credentialed plain HTTP by default. For a local self-hosted instance, pass `allowInsecureHttp: true` only when you control the network.
+The SDK refuses to send a token over plain HTTP. For a local self-hosted instance on a network you control, pass `allowInsecureHttp: true`.
 
-## Test access
-
-```ts
-const workspaces = await openpost.workspaces.list();
-console.log(workspaces.map(({ id, name }) => ({ id, name })));
-```
-
-Use an ID from this response as `workspaceId`. A workspace-bound token cannot access another workspace even if code passes its ID.
-
-New records store `creation_source: "sdk"`. The SDK sends its client identity to distinguish these posts from raw API requests.
-
-## Continue
-
-- [Create and publish content](/automate/sdk/publications)
-- [Handle jobs and errors](/automate/sdk/reliability)
+Records you create through the SDK show `creation_source: "sdk"`.
 
 ## Read Inbox activity
 
@@ -86,4 +125,30 @@ const current = await openpost.inbox.get(workspaceId, "REVIEW_ID");
 console.log(current.item.subject?.review?.owner_reply?.state);
 ```
 
-Keep the operation ID if admission is interrupted, and reuse it only for the same intent. Review submission and moderation are separate. `list` and `get` read saved state; `refresh` queues collection. `setState` updates shared read/archive state, and `markRead` applies its filters across all pages. Follow `next_cursor` to read older saved activity. See the [Inbox guide](/guides/inbox).
+Replace `REVIEW_ID` with an item `id` from the list. `list` and `get` read saved state, and `refresh` queues a new collection. Follow `next_cursor` to read older activity. See the [Inbox guide](/guides/inbox).
+
+<Callout type="warning" title="Retries can reply twice">
+  If the request is interrupted, keep the same `client_operation_id` and send the same action again.
+  A new ID for the same reply can post it twice.
+</Callout>
+
+<WhatsNext>
+  <Card
+    href="/automate/sdk/publications"
+    icon="Send"
+    title="Create and publish posts"
+    description="Drafts, media, and scheduling."
+  />
+  <Card
+    href="/automate/sdk/resources"
+    icon="ListTree"
+    title="SDK resources"
+    description="Every method, parameter, and type."
+  />
+  <Card
+    href="/automate/sdk/reliability"
+    icon="ShieldCheck"
+    title="Handle jobs and errors"
+    description="Rerun automation without posting twice."
+  />
+</WhatsNext>

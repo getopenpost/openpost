@@ -2,7 +2,7 @@
 	import { Tip } from '$lib/components/ui/tooltip';
 	import { UserFacingError, toUserMessage } from '$lib/errors';
 	import { goto } from '$app/navigation';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import { get } from 'svelte/store';
 	import { resolveAppPath } from '$lib/app-path';
 	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
@@ -100,6 +100,9 @@
 	let emailChangePassword = $state('');
 	let emailChangeBusy = $state(false);
 	let emailChangeError = $state('');
+	let emailFormOpen = $state(false);
+	let identityFormOpen = $state(false);
+	let passkeyFormOpen = $state(false);
 	let loadedSecurityUserID = '';
 	let securityRequestSequence = 0;
 	let destructiveDialogOpen = $state(false);
@@ -223,6 +226,9 @@
 		emailChangePassword = '';
 		emailChangeBusy = false;
 		emailChangeError = '';
+		emailFormOpen = false;
+		identityFormOpen = false;
+		passkeyFormOpen = false;
 		destructiveDialogOpen = false;
 		destructiveAction = null;
 	}
@@ -1207,6 +1213,33 @@
 		);
 	}
 
+	function closeEmailForm() {
+		emailFormOpen = false;
+		emailChangeNewEmail = '';
+		emailChangePassword = '';
+		emailChangeError = '';
+	}
+
+	async function focusRevealed(id: string) {
+		await tick();
+		if (id) document.getElementById(id)?.focus();
+	}
+
+	function closePasskeyForm() {
+		passkeyFormOpen = false;
+		passkeyCurrentPassword = '';
+		newPasskeyName = '';
+	}
+
+	async function requestPasskeyRemoval(passkeyId: string) {
+		if (passwordReauthUsable && !passkeyCurrentPassword) {
+			passkeyFormOpen = true;
+			await focusRevealed('passkey-password');
+			return;
+		}
+		await removePasskey(passkeyId);
+	}
+
 	function formatDate(value: string): string {
 		return new Intl.DateTimeFormat(getLocaleTag()).format(new Date(value));
 	}
@@ -1420,7 +1453,7 @@
 		{/snippet}
 	</InlineNotice>
 {:else}
-	<div class="space-y-4">
+	<div class="space-y-8">
 		{#if securityError}
 			<InlineNotice tone="warning" message={securityError}>
 				{#snippet actions()}
@@ -1434,308 +1467,323 @@
 				{/snippet}
 			</InlineNotice>
 		{/if}
-		<p class="text-sm text-muted-foreground" data-testid="security-summary">
-			{securityStatus?.methods?.length
-				? m.settings_security_lead_on({
-						methods: (securityStatus.methods ?? []).map(securityMethodLabel).join(', ')
-					})
-				: m.settings_security_lead_off()}
-		</p>
 
-		<div class="rounded-lg border p-4">
-			<div class="mb-4 flex items-center justify-between gap-3">
-				<div>
-					<h3 class="flex items-center gap-2 font-medium">
-						<ThemeIcon role="devices" class="h-4 w-4 text-muted-foreground" />
-						{m.settings_active_sessions()}
-					</h3>
-				</div>
-				<Button
-					variant="outline"
-					size="sm"
-					onclick={() => void loadAuthSessions({ refresh: true })}
-					disabled={authSessionsLoading}
-				>
-					{#if authSessionsLoading}
-						<ProtectedIcon
-							icon="loading"
-							class="me-2 h-4 w-4 animate-spin motion-reduce:animate-none"
-						/>
-					{/if}
-					{m.common_refresh()}
-				</Button>
-			</div>
-
-			{#if authSessionsError}
-				<InlineNotice
-					tone={authSessionsReady ? 'warning' : 'error'}
-					message={authSessionsError}
-					class="mb-3"
-				/>
-			{/if}
-
-			{#if authSessionsLoading && !authSessionsReady}
-				<PageLoading layout="list" label={m.common_loading()} items={2} />
-			{:else if authSessionsReady && authSessions.length === 0}
-				<p class="rounded-md border bg-muted/20 p-4 text-sm text-muted-foreground">
-					{m.settings_no_sessions()}
-				</p>
-			{:else if authSessionsReady}
-				<div class="space-y-2" data-testid="auth-session-list">
-					{#each authSessions as session (session.id)}
-						<div
-							class="flex flex-col gap-3 rounded-md border px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-							data-testid="auth-session-row"
-						>
-							<div class="min-w-0">
-								<div class="flex flex-wrap items-center gap-2">
-									<Tip label={session.user_agent}>
-										{#snippet trigger(tipProps)}
-											<p {...tipProps} tabindex="-1" class="truncate text-sm font-medium">
-												{formatSessionUserAgent(session.user_agent)}
-											</p>
-										{/snippet}
-									</Tip>
-									{#if session.current}
-										<span class="rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary">
-											{m.settings_current()}
-										</span>
-									{/if}
-								</div>
-								<p class="mt-1 text-xs text-muted-foreground">
-									{session.ip_address || m.settings_unknown_ip()} · {m.settings_last_used()}
-									{formatSessionTime(session.last_used_at)} · {m.settings_expires()}
-									{formatSessionTime(session.expires_at)}
-								</p>
-							</div>
-							<Button
-								variant="ghost"
-								size="sm"
-								class="self-start text-destructive hover:text-destructive sm:self-center"
-								onclick={() => requestSecurityAction({ kind: 'session', session })}
-								disabled={Boolean(authSessionBusyID)}
-							>
-								{#if authSessionBusyID === session.id}
-									<ProtectedIcon
-										icon="loading"
-										class="me-2 h-4 w-4 animate-spin motion-reduce:animate-none"
-									/>
-								{:else}
-									<ThemeIcon role="logout" class="me-2 h-4 w-4" />
-								{/if}
-								{session.current ? m.settings_sign_out() : m.settings_revoke()}
-							</Button>
-						</div>
-					{/each}
-				</div>
-			{/if}
-		</div>
-
-		<Disclosure summary={m.settings_change_email()} boxed data-testid="email-change-card">
-			<div class="border-t p-4">
-				<div class="mb-4 rounded-md border bg-muted/20 px-3 py-2">
-					<p class="text-xs text-muted-foreground">
-						{m.settings_email_address()}
-					</p>
-					<p class="mt-1 text-sm font-medium break-all">
-						{securityStatus?.user.email ?? profileEmail}
-					</p>
-				</div>
-
-				{#if emailChangePending}
-					<div class="space-y-4">
-						<InlineNotice
-							tone="info"
-							message={m.settings_email_change_pending({
-								email: emailChangePending.new_email
-							})}
-						/>
-						<div class="max-w-sm space-y-2">
-							<Label for="email-change-code">{m.settings_email_change_code()}</Label>
-							<Input
-								id="email-change-code"
-								bind:value={emailChangeCode}
-								inputmode="numeric"
-								pattern="[0-9]{6}"
-								maxlength={6}
-								autocomplete="one-time-code"
-								aria-describedby="email-change-code-help"
-							/>
-							<p id="email-change-code-help" class="text-xs leading-5 text-muted-foreground">
-								{m.settings_email_change_code_help()}
+		<section aria-labelledby="security-sign-in-title">
+			<h3 id="security-sign-in-title" class="text-base font-semibold">
+				{m.settings_security_sign_in()}
+			</h3>
+			<div class="divide-y">
+				<div class="pb-5" data-testid="email-change-card">
+					<div class="flex items-start justify-between gap-4">
+						<div class="min-w-0">
+							<p id="security-email-title" class="text-sm font-medium">
+								{m.settings_email_address()}
+							</p>
+							<p class="mt-0.5 text-sm break-all text-muted-foreground">
+								{securityStatus?.user.email ?? profileEmail}
 							</p>
 						</div>
-						<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-							<Button
-								type="button"
-								onclick={() => void confirmEmailChange()}
-								disabled={emailChangeBusy || emailChangeCode.length !== 6}
-							>
-								{m.settings_confirm_email_change()}
-							</Button>
+						{#if !emailChangePending && !emailFormOpen}
 							<Button
 								type="button"
 								variant="outline"
-								onclick={() => void resendEmailChange()}
-								disabled={emailChangeBusy}
+								size="sm"
+								aria-describedby="security-email-title"
+								onclick={() => {
+									emailFormOpen = true;
+									void focusRevealed('email-change-new');
+								}}
 							>
-								{m.settings_resend_email_change()}
+								{m.common_edit()}
 							</Button>
-							<Button
-								type="button"
-								variant="ghost"
-								onclick={() => void cancelEmailChange()}
-								disabled={emailChangeBusy}
-							>
-								{m.settings_cancel_email_change()}
-							</Button>
-						</div>
-					</div>
-				{:else}
-					<div class="grid gap-4 sm:grid-cols-2">
-						<div class="space-y-2">
-							<Label for="email-change-new">{m.settings_new_email()}</Label>
-							<Input
-								id="email-change-new"
-								type="email"
-								bind:value={emailChangeNewEmail}
-								autocomplete="email"
-							/>
-						</div>
-						{#if passwordReauthUsable}
-							<div class="space-y-2">
-								<Label for="email-change-password">{m.settings_current_password()}</Label>
-								<Input
-									id="email-change-password"
-									type="password"
-									bind:value={emailChangePassword}
-									autocomplete="current-password"
-								/>
-							</div>
-						{:else}
-							<InlineNotice tone="info" message={m.settings_step_up_body()} />
 						{/if}
 					</div>
-					<Button
-						class="mt-4"
-						type="button"
-						onclick={() => void beginEmailChange()}
-						disabled={emailChangeBusy ||
-							!emailChangeNewEmail.trim() ||
-							(passwordReauthUsable ? !emailChangePassword : !hasStepUpMethod)}
-					>
-						{#if emailChangeBusy}<ProtectedIcon
-								icon="loading"
-								class="me-2 size-4 animate-spin motion-reduce:animate-none"
-							/>{/if}
-						{m.settings_start_email_change()}
-					</Button>
-				{/if}
 
-				{#if emailChangeError}
-					<InlineNotice tone="error" message={emailChangeError} class="mt-4" />
-				{/if}
-			</div>
-		</Disclosure>
-
-		<Disclosure summary={m.settings_linked_identities()} boxed>
-			<div class="px-4 pt-4 pb-4">
-				<InlineNotice tone="info" message={m.settings_linked_identities_boundary()} class="mb-4" />
-
-				{#if passwordReauthUsable && (linkedIdentities.length || unlinkedProviders.length)}
-					<div class="mb-3 max-w-sm space-y-2">
-						<Label for="identity-link-password">{m.settings_current_password()}</Label>
-						<Input
-							id="identity-link-password"
-							type="password"
-							bind:value={identityPassword}
-							autocomplete="current-password"
-						/>
-					</div>
-				{:else if !passwordReauthUsable && (linkedIdentities.length || unlinkedProviders.length)}
-					<p class="mb-3 text-sm text-muted-foreground">
-						{m.settings_step_up_body()}
-					</p>
-				{/if}
-
-				<div class="space-y-2">
-					{#each linkedIdentities as identity (identity.id)}
-						<div
-							class="flex flex-col gap-3 rounded-md border px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-						>
-							<div class="min-w-0">
-								<p class="text-sm font-medium">
-									{identity.linked_name || identity.provider_name}
-								</p>
-								<p class="truncate text-xs text-muted-foreground">
-									{identity.provider_name} · {identity.linked_email ?? securityStatus?.user.email}
-								</p>
-								<p class="mt-1 text-xs text-muted-foreground">
-									{m.settings_identity_linked_on({
-										date: formatDate(identity.created_at)
-									})}
-									{#if identity.last_login_at}
-										· {m.settings_identity_last_used({
-											date: formatDateTime(identity.last_login_at)
-										})}
-									{/if}
+					{#if emailChangePending}
+						<div id="security-email-form" class="mt-4 space-y-4">
+							<InlineNotice
+								tone="info"
+								message={m.settings_email_change_pending({
+									email: emailChangePending.new_email
+								})}
+							/>
+							<div class="max-w-sm space-y-2">
+								<Label for="email-change-code">{m.settings_email_change_code()}</Label>
+								<Input
+									id="email-change-code"
+									bind:value={emailChangeCode}
+									inputmode="numeric"
+									pattern="[0-9]{6}"
+									maxlength={6}
+									autocomplete="one-time-code"
+									aria-describedby="email-change-code-help"
+								/>
+								<p id="email-change-code-help" class="text-xs leading-5 text-muted-foreground">
+									{m.settings_email_change_code_help()}
 								</p>
 							</div>
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								class="self-start text-destructive hover:text-destructive sm:self-auto"
-								disabled={Boolean(identityBusy) ||
-									(passwordReauthUsable ? !identityPassword.trim() : !hasStepUpMethod)}
-								onclick={() => requestSecurityAction({ kind: 'identity', identity })}
-							>
-								{m.settings_unlink_identity()}
-							</Button>
+							<div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+								<Button
+									type="button"
+									onclick={() => void confirmEmailChange()}
+									disabled={emailChangeBusy || emailChangeCode.length !== 6}
+								>
+									{m.settings_confirm_email_change()}
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									onclick={() => void resendEmailChange()}
+									disabled={emailChangeBusy}
+								>
+									{m.settings_resend_email_change()}
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									onclick={() => void cancelEmailChange()}
+									disabled={emailChangeBusy}
+								>
+									{m.settings_cancel_email_change()}
+								</Button>
+							</div>
 						</div>
-					{/each}
+					{:else if emailFormOpen}
+						<div id="security-email-form" class="mt-4 space-y-4">
+							<div class="grid max-w-2xl gap-4 sm:grid-cols-2">
+								<div class="space-y-2">
+									<Label for="email-change-new">{m.settings_new_email()}</Label>
+									<Input
+										id="email-change-new"
+										type="email"
+										bind:value={emailChangeNewEmail}
+										autocomplete="email"
+									/>
+								</div>
+								{#if passwordReauthUsable}
+									<div class="space-y-2">
+										<Label for="email-change-password">{m.settings_current_password()}</Label>
+										<Input
+											id="email-change-password"
+											type="password"
+											bind:value={emailChangePassword}
+											autocomplete="current-password"
+										/>
+									</div>
+								{:else}
+									<p class="self-end text-sm text-muted-foreground">{m.settings_step_up_body()}</p>
+								{/if}
+							</div>
+							<div class="flex flex-col gap-2 sm:flex-row">
+								<Button
+									type="button"
+									onclick={() => void beginEmailChange()}
+									disabled={emailChangeBusy ||
+										!emailChangeNewEmail.trim() ||
+										(passwordReauthUsable ? !emailChangePassword : !hasStepUpMethod)}
+								>
+									{#if emailChangeBusy}<ProtectedIcon
+											icon="loading"
+											class="me-2 size-4 animate-spin motion-reduce:animate-none"
+										/>{/if}
+									{m.settings_start_email_change()}
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									onclick={closeEmailForm}
+									disabled={emailChangeBusy}
+								>
+									{m.common_cancel()}
+								</Button>
+							</div>
+						</div>
+					{/if}
+
+					{#if emailChangeError}
+						<InlineNotice tone="error" message={emailChangeError} class="mt-4" />
+					{/if}
 				</div>
 
-				{#if unlinkedProviders.length}
-					<div class="mt-4 flex flex-wrap gap-2">
-						{#each unlinkedProviders as provider (provider.id)}
+				<div class="pt-5">
+					<div class="flex items-start justify-between gap-4">
+						<div class="min-w-0">
+							<p id="security-identities-title" class="text-sm font-medium">
+								{m.settings_linked_identities()}
+							</p>
+							<p class="mt-0.5 text-sm text-muted-foreground">
+								{#if linkedIdentities.length}
+									{linkedIdentities
+										.map((identity) => identity.linked_name || identity.provider_name)
+										.join(', ')}
+								{:else if unlinkedProviders.length}
+									{m.settings_linked_identities_boundary()}
+								{:else}
+									{m.settings_no_linkable_identities()}
+								{/if}
+							</p>
+						</div>
+						{#if (linkedIdentities.length || unlinkedProviders.length) && !identityFormOpen}
 							<Button
 								type="button"
 								variant="outline"
-								disabled={Boolean(identityBusy) ||
-									(passwordReauthUsable ? !identityPassword.trim() : !hasStepUpMethod)}
-								onclick={() => void linkIdentity(provider.id)}
+								size="sm"
+								aria-describedby="security-identities-title"
+								onclick={() => {
+									identityFormOpen = true;
+									void focusRevealed(passwordReauthUsable ? 'identity-link-password' : '');
+								}}
 							>
-								{m.settings_link_identity({ provider: provider.name })}
+								{m.common_edit()}
 							</Button>
-						{/each}
+						{/if}
 					</div>
-				{:else if linkedIdentities.length === 0}
-					<p class="text-sm text-muted-foreground">
-						{m.settings_no_linkable_identities()}
-					</p>
-				{/if}
-			</div>
-		</Disclosure>
 
-		<div class="grid gap-4 lg:grid-cols-2">
-			<div class="rounded-lg border p-4" data-testid="authenticator-security-card">
-				<div class="mb-3 flex items-center gap-2">
-					<ThemeIcon role="devices" class="h-4 w-4 text-muted-foreground" />
-					<h3 class="font-medium">{m.settings_authenticator()}</h3>
+					{#if identityFormOpen && (linkedIdentities.length || unlinkedProviders.length)}
+						<div id="security-identities-form" class="mt-4 space-y-4">
+							{#if linkedIdentities.length}
+								<p class="text-sm text-muted-foreground">
+									{m.settings_linked_identities_boundary()}
+								</p>
+							{/if}
+							{#if passwordReauthUsable}
+								<div class="max-w-sm space-y-2">
+									<Label for="identity-link-password">{m.settings_current_password()}</Label>
+									<Input
+										id="identity-link-password"
+										type="password"
+										bind:value={identityPassword}
+										autocomplete="current-password"
+									/>
+								</div>
+							{:else}
+								<p class="text-sm text-muted-foreground">{m.settings_step_up_body()}</p>
+							{/if}
+
+							{#if linkedIdentities.length}
+								<ul class="divide-y border-y">
+									{#each linkedIdentities as identity (identity.id)}
+										<li class="flex items-center justify-between gap-4 py-3">
+											<div class="min-w-0">
+												<p class="text-sm font-medium">
+													{identity.linked_name || identity.provider_name}
+												</p>
+												<p class="truncate text-xs text-muted-foreground">
+													{identity.provider_name} · {identity.linked_email ??
+														securityStatus?.user.email}
+												</p>
+												<p class="mt-0.5 text-xs text-muted-foreground">
+													{m.settings_identity_linked_on({
+														date: formatDate(identity.created_at)
+													})}
+													{#if identity.last_login_at}
+														· {m.settings_identity_last_used({
+															date: formatDateTime(identity.last_login_at)
+														})}
+													{/if}
+												</p>
+											</div>
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												class="shrink-0 text-destructive hover:text-destructive"
+												disabled={Boolean(identityBusy) ||
+													(passwordReauthUsable ? !identityPassword.trim() : !hasStepUpMethod)}
+												onclick={() => requestSecurityAction({ kind: 'identity', identity })}
+											>
+												{m.settings_unlink_identity()}
+											</Button>
+										</li>
+									{/each}
+								</ul>
+							{/if}
+
+							<div class="flex flex-wrap gap-2">
+								{#each unlinkedProviders as provider (provider.id)}
+									<Button
+										type="button"
+										variant="outline"
+										disabled={Boolean(identityBusy) ||
+											(passwordReauthUsable ? !identityPassword.trim() : !hasStepUpMethod)}
+										onclick={() => void linkIdentity(provider.id)}
+									>
+										{m.settings_link_identity({ provider: provider.name })}
+									</Button>
+								{/each}
+								<Button
+									type="button"
+									variant="ghost"
+									onclick={() => {
+										identityFormOpen = false;
+										identityPassword = '';
+									}}
+									disabled={Boolean(identityBusy)}
+								>
+									{m.common_close()}
+								</Button>
+							</div>
+						</div>
+					{/if}
 				</div>
+			</div>
+		</section>
 
-				{#if securityStatus?.totp_enabled}
-					<div class="space-y-3">
-						<InlineNotice tone="success">
-							<p class="font-medium">{m.settings_authenticator_enabled()}</p>
-							<p class="mt-1">{m.settings_totp_setup_enabled_body()}</p>
-						</InlineNotice>
+		<section class="space-y-1 border-t pt-8" aria-labelledby="security-two-step-title">
+			<h3 id="security-two-step-title" class="text-base font-semibold">
+				{m.settings_security_two_step()}
+			</h3>
+			<p class="text-sm text-muted-foreground" data-testid="security-summary">
+				{securityStatus?.methods?.length
+					? m.settings_security_lead_on({
+							methods: (securityStatus.methods ?? []).map(securityMethodLabel).join(', ')
+						})
+					: m.settings_security_lead_off()}
+			</p>
+
+			<div class="divide-y">
+				<div class="space-y-4 py-5" data-testid="authenticator-security-card">
+					<div class="min-w-0">
+						<h3 class="text-sm font-medium">{m.settings_authenticator()}</h3>
+						{#if securityStatus?.totp_enabled}
+							<p class="mt-0.5 text-sm text-muted-foreground">
+								{m.settings_authenticator_enabled()}
+							</p>
+							<p class="mt-0.5 text-sm text-muted-foreground">
+								{m.settings_totp_setup_enabled_body()}
+							</p>
+						{:else if !totpSetupChallengeId && recoveryCodeFlow !== 'setup'}
+							<Disclosure
+								summary={m.settings_totp_setup_steps_label()}
+								class="mt-0.5"
+								summaryClass="font-normal text-muted-foreground"
+								data-testid="totp-setup-steps"
+							>
+								<ol
+									class="list-decimal space-y-1.5 ps-5 text-sm leading-5 text-muted-foreground marker:font-medium marker:text-foreground"
+								>
+									<li>{m.settings_totp_setup_step_choose()}</li>
+									<li>{m.settings_totp_setup_step_reauth()}</li>
+									<li>{m.settings_totp_setup_step_add()}</li>
+									<li>{m.settings_totp_setup_step_code()}</li>
+									<li>{m.settings_totp_setup_step_recovery()}</li>
+									<li>{m.settings_totp_setup_step_complete()}</li>
+								</ol>
+							</Disclosure>
+						{:else}
+							<p class="mt-0.5 text-sm text-muted-foreground" data-testid="totp-setup-steps">
+								{m.settings_totp_setup_step_add()} → {m.settings_totp_setup_step_code()}
+								→ {m.settings_totp_setup_step_recovery()}
+							</p>
+						{/if}
+					</div>
+
+					{#if securityStatus?.totp_enabled}
 						{#if recoveryCodeFlow === 'regenerate' && recoveryCodes.length > 0}
 							{@render recoveryCodePanel()}
 						{:else}
 							{#if passwordReauthUsable}
-								<div class="space-y-2">
+								<div class="max-w-sm space-y-2">
 									<Label for="totp-management-password">
 										{m.settings_current_password()}
 									</Label>
@@ -1748,9 +1796,7 @@
 									/>
 								</div>
 							{:else}
-								<p class="text-sm text-muted-foreground">
-									{m.settings_step_up_body()}
-								</p>
+								<p class="text-sm text-muted-foreground">{m.settings_step_up_body()}</p>
 							{/if}
 
 							{#if recoveryCodesRemaining !== null}
@@ -1781,7 +1827,7 @@
 								</Button>
 								<Button
 									type="button"
-									variant="outline"
+									variant="ghost"
 									class="text-destructive hover:text-destructive"
 									onclick={() => requestSecurityAction({ kind: 'totp' })}
 									disabled={securityBusy ||
@@ -1791,46 +1837,15 @@
 								</Button>
 							</div>
 						{/if}
-					</div>
-				{:else}
-					<div class="space-y-3">
-						{#if !totpSetupChallengeId && recoveryCodeFlow !== 'setup'}
-							<Disclosure
-								summary={m.settings_totp_setup_steps_label()}
-								boxed
-								class="bg-muted/20"
-								data-testid="totp-setup-steps"
-							>
-								<div class="px-4 pb-4">
-									<ol
-										class="mt-2 list-decimal space-y-1.5 ps-5 text-sm leading-5 text-muted-foreground marker:font-medium marker:text-foreground"
-									>
-										<li>{m.settings_totp_setup_step_choose()}</li>
-										<li>{m.settings_totp_setup_step_reauth()}</li>
-										<li>{m.settings_totp_setup_step_add()}</li>
-										<li>{m.settings_totp_setup_step_code()}</li>
-										<li>{m.settings_totp_setup_step_recovery()}</li>
-										<li>{m.settings_totp_setup_step_complete()}</li>
-									</ol>
-								</div>
-							</Disclosure>
-						{:else}
-							<div
-								class="rounded-md border bg-muted/20 px-3 py-2 text-xs text-muted-foreground"
-								data-testid="totp-setup-steps"
-							>
-								{m.settings_totp_setup_step_add()} → {m.settings_totp_setup_step_code()}
-								→ {m.settings_totp_setup_step_recovery()}
-							</div>
-						{/if}
+					{:else}
 						{#if totpSetupError}
 							<InlineNotice tone="error" message={totpSetupError} />
 						{/if}
 						{#if recoveryCodeFlow === 'setup' && recoveryCodes.length > 0}
 							{@render recoveryCodePanel()}
 						{:else if totpSetupChallengeId}
-							<div class="space-y-4 rounded-lg border bg-muted/20 p-3 sm:p-4" data-feedback-redact>
-								<InlineNotice tone="info" message={m.settings_totp_setup_keep_open()} />
+							<div class="space-y-4 rounded-lg border p-3 sm:p-4" data-feedback-redact>
+								<p class="text-sm text-muted-foreground">{m.settings_totp_setup_keep_open()}</p>
 								<div class="space-y-2">
 									<div>
 										<p class="text-sm font-medium">
@@ -1843,7 +1858,7 @@
 									<img
 										src={totpQRCodeDataURL}
 										alt={m.settings_totp_setup_qr_alt()}
-										class="mx-auto size-56 max-w-full rounded-lg border bg-white p-2"
+										class="size-56 max-w-full rounded-lg border bg-white p-2"
 										data-testid="totp-setup-qr-code"
 									/>
 								</div>
@@ -1857,7 +1872,7 @@
 											{m.settings_totp_setup_manual_body()}
 										</p>
 									</div>
-									<div class="flex flex-col gap-2 sm:flex-row">
+									<div class="flex max-w-lg flex-col gap-2 sm:flex-row">
 										<Input
 											id="totp-manual-entry-key"
 											value={totpManualEntryKey}
@@ -1890,7 +1905,7 @@
 										{/if}
 									</p>
 								</div>
-								<div class="space-y-2">
+								<div class="max-w-sm space-y-2">
 									<Label for="totp-code">{m.settings_totp_code()}</Label>
 									<Input
 										id="totp-code"
@@ -1921,114 +1936,223 @@
 									</Button>
 								</div>
 							</div>
-						{:else if passwordReauthUsable}
-							<div class="space-y-2">
-								<Label for="totp-password">{m.settings_current_password()}</Label>
-								<Input
-									id="totp-password"
-									type="password"
-									bind:value={totpCurrentPassword}
-									autocomplete="current-password"
-									placeholder={m.settings_password_required_setup()}
-								/>
-							</div>
 						{:else}
-							<p class="text-sm text-muted-foreground">
-								{m.settings_step_up_body()}
-							</p>
+							<div class="flex max-w-xl flex-col gap-2 sm:flex-row sm:items-end">
+								{#if passwordReauthUsable}
+									<div class="min-w-0 flex-1 space-y-2">
+										<Label for="totp-password">{m.settings_current_password()}</Label>
+										<Input
+											id="totp-password"
+											type="password"
+											bind:value={totpCurrentPassword}
+											autocomplete="current-password"
+											placeholder={m.settings_password_required_setup()}
+										/>
+									</div>
+								{:else}
+									<p class="min-w-0 flex-1 text-sm text-muted-foreground">
+										{m.settings_step_up_body()}
+									</p>
+								{/if}
+								<Button
+									type="button"
+									variant="outline"
+									class="shrink-0"
+									onclick={() => void startTOTPSetup()}
+									disabled={securityBusy ||
+										(passwordReauthUsable ? totpCurrentPassword.length === 0 : !hasStepUpMethod)}
+								>
+									{m.settings_start_authenticator()}
+								</Button>
+							</div>
 						{/if}
-						{#if !totpSetupChallengeId && recoveryCodeFlow !== 'setup'}
+					{/if}
+				</div>
+
+				<div class="space-y-4 pt-5">
+					<div class="flex items-start justify-between gap-4">
+						<div class="min-w-0">
+							<h3 id="security-passkeys-title" class="text-sm font-medium">
+								{m.settings_passkeys()}
+							</h3>
+							{#if passkeyCount === 0}
+								<p class="mt-0.5 text-sm text-muted-foreground">{m.settings_no_passkeys()}</p>
+							{/if}
+						</div>
+						{#if !passkeyFormOpen}
 							<Button
 								type="button"
-								onclick={() => void startTOTPSetup()}
-								disabled={securityBusy ||
-									(passwordReauthUsable ? totpCurrentPassword.length === 0 : !hasStepUpMethod)}
+								variant="outline"
+								size="sm"
+								onclick={() => {
+									passkeyFormOpen = true;
+									void focusRevealed(passwordReauthUsable ? 'passkey-password' : 'passkey-name');
+								}}
 							>
-								{m.settings_start_authenticator()}
+								{m.settings_add_passkey()}
 							</Button>
 						{/if}
 					</div>
-				{/if}
-			</div>
 
-			<div class="rounded-lg border p-4">
-				<div class="mb-3 flex items-center gap-2">
-					<ThemeIcon role="key" class="h-4 w-4 text-muted-foreground" />
-					<h3 class="font-medium">{m.settings_passkeys()}</h3>
-				</div>
-
-				<div class="space-y-3">
-					{#if passwordReauthUsable}
-						<div class="space-y-2">
-							<Label for="passkey-password">{m.settings_current_password()}</Label>
-							<Input
-								id="passkey-password"
-								type="password"
-								bind:value={passkeyCurrentPassword}
-								autocomplete="current-password"
-								placeholder={m.settings_password_required_passkeys()}
-							/>
-						</div>
-					{:else}
-						<p class="text-sm text-muted-foreground">
-							{m.settings_step_up_body()}
-						</p>
+					{#if passkeyCount > 0}
+						<ul class="divide-y border-y">
+							{#each securityStatus?.passkeys ?? [] as passkey (passkey.id)}
+								<li class="flex items-center justify-between gap-4 py-3">
+									<div class="min-w-0">
+										<p class="truncate text-sm font-medium">{passkey.name}</p>
+										<p class="text-xs text-muted-foreground">
+											{#if passkey.last_used_at && passkey.last_used_at !== '0001-01-01T00:00:00Z'}
+												{m.settings_passkey_last_used({
+													date: formatDateTime(passkey.last_used_at)
+												})}
+											{:else}
+												{m.settings_passkey_added_on({
+													date: formatDateTime(passkey.created_at)
+												})}
+											{/if}
+										</p>
+									</div>
+									<Button
+										variant="ghost"
+										size="sm"
+										class="shrink-0 text-destructive hover:text-destructive"
+										onclick={() => void requestPasskeyRemoval(passkey.id)}
+										disabled={securityBusy || (!passwordReauthUsable && !hasStepUpMethod)}
+									>
+										{m.settings_remove()}
+									</Button>
+								</li>
+							{/each}
+						</ul>
 					{/if}
-					<div class="space-y-2">
-						<Label for="passkey-name">{m.settings_passkey_name()}</Label>
-						<Input
-							id="passkey-name"
-							bind:value={newPasskeyName}
-							placeholder={m.settings_passkey_name_placeholder()}
-						/>
-					</div>
-					<Button
-						onclick={addPasskey}
-						disabled={securityBusy ||
-							(passwordReauthUsable ? passkeyCurrentPassword.length === 0 : !hasStepUpMethod)}
-					>
-						{m.settings_add_passkey()}
-					</Button>
-				</div>
 
-				<div class="mt-4 space-y-2">
-					{#if (securityStatus?.passkeys ?? []).length}
-						{#each securityStatus?.passkeys ?? [] as passkey (passkey.id)}
-							<div class="flex items-center justify-between rounded-md border px-3 py-2">
-								<div>
-									<p class="text-sm font-medium">{passkey.name}</p>
-									<p class="text-xs text-muted-foreground">
-										{#if passkey.last_used_at && passkey.last_used_at !== '0001-01-01T00:00:00Z'}
-											{m.settings_passkey_last_used({
-												date: formatDateTime(passkey.last_used_at)
-											})}
-										{:else}
-											{m.settings_passkey_added_on({
-												date: formatDateTime(passkey.created_at)
-											})}
-										{/if}
+					{#if passkeyFormOpen}
+						<div id="security-passkey-form" class="space-y-4">
+							<div class="grid max-w-2xl gap-4 sm:grid-cols-2">
+								{#if passwordReauthUsable}
+									<div class="space-y-2">
+										<Label for="passkey-password">{m.settings_current_password()}</Label>
+										<Input
+											id="passkey-password"
+											type="password"
+											bind:value={passkeyCurrentPassword}
+											autocomplete="current-password"
+											placeholder={m.settings_password_required_passkeys()}
+										/>
+									</div>
+								{:else}
+									<p class="self-end text-sm text-muted-foreground">
+										{m.settings_step_up_body()}
 									</p>
+								{/if}
+								<div class="space-y-2">
+									<Label for="passkey-name">{m.settings_passkey_name()}</Label>
+									<Input
+										id="passkey-name"
+										bind:value={newPasskeyName}
+										placeholder={m.settings_passkey_name_placeholder()}
+									/>
 								</div>
+							</div>
+							<div class="flex flex-col gap-2 sm:flex-row">
 								<Button
-									variant="ghost"
-									size="sm"
-									class="text-destructive hover:text-destructive"
-									onclick={() => removePasskey(passkey.id)}
+									onclick={addPasskey}
 									disabled={securityBusy ||
 										(passwordReauthUsable ? passkeyCurrentPassword.length === 0 : !hasStepUpMethod)}
 								>
-									{m.settings_remove()}
+									{m.settings_add_passkey()}
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									onclick={closePasskeyForm}
+									disabled={securityBusy}
+								>
+									{m.common_cancel()}
 								</Button>
 							</div>
-						{/each}
-					{:else}
-						<p class="text-sm text-muted-foreground">
-							{m.settings_no_passkeys()}
-						</p>
+						</div>
 					{/if}
 				</div>
 			</div>
-		</div>
+		</section>
+
+		<section class="space-y-3 border-t pt-8" aria-labelledby="security-sessions-title">
+			<div class="flex items-center justify-between gap-3">
+				<h3 id="security-sessions-title" class="text-base font-semibold">
+					{m.settings_active_sessions()}
+				</h3>
+				<Button
+					variant="ghost"
+					size="sm"
+					onclick={() => void loadAuthSessions({ refresh: true })}
+					disabled={authSessionsLoading}
+				>
+					{#if authSessionsLoading}
+						<ProtectedIcon
+							icon="loading"
+							class="me-2 h-4 w-4 animate-spin motion-reduce:animate-none"
+						/>
+					{/if}
+					{m.common_refresh()}
+				</Button>
+			</div>
+
+			{#if authSessionsError}
+				<InlineNotice tone={authSessionsReady ? 'warning' : 'error'} message={authSessionsError} />
+			{/if}
+
+			{#if authSessionsLoading && !authSessionsReady}
+				<PageLoading layout="list" label={m.common_loading()} items={2} />
+			{:else if authSessionsReady && authSessions.length === 0}
+				<p class="text-sm text-muted-foreground">{m.settings_no_sessions()}</p>
+			{:else if authSessionsReady}
+				<ul class="divide-y" data-testid="auth-session-list">
+					{#each authSessions as session (session.id)}
+						<li class="flex items-center justify-between gap-4 py-3" data-testid="auth-session-row">
+							<div class="min-w-0">
+								<div class="flex min-w-0 items-center gap-2">
+									<Tip label={session.user_agent}>
+										{#snippet trigger(tipProps)}
+											<p {...tipProps} tabindex="-1" class="truncate text-sm font-medium">
+												{formatSessionUserAgent(session.user_agent)}
+											</p>
+										{/snippet}
+									</Tip>
+									{#if session.current}
+										<span
+											class="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs text-primary"
+										>
+											{m.settings_current()}
+										</span>
+									{/if}
+								</div>
+								<p class="mt-0.5 text-xs text-muted-foreground">
+									{session.ip_address || m.settings_unknown_ip()} · {m.settings_last_used()}
+									{formatSessionTime(session.last_used_at)} · {m.settings_expires()}
+									{formatSessionTime(session.expires_at)}
+								</p>
+							</div>
+							<Button
+								variant="ghost"
+								size="sm"
+								class="shrink-0 text-destructive hover:text-destructive"
+								onclick={() => requestSecurityAction({ kind: 'session', session })}
+								disabled={Boolean(authSessionBusyID)}
+							>
+								{#if authSessionBusyID === session.id}
+									<ProtectedIcon
+										icon="loading"
+										class="me-2 h-4 w-4 animate-spin motion-reduce:animate-none"
+									/>
+								{/if}
+								{session.current ? m.settings_sign_out() : m.settings_revoke()}
+							</Button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
 
 		<AccountDataCard
 			email={securityStatus?.user.email ?? profileEmail}

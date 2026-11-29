@@ -150,3 +150,33 @@ func TestExecuteSerializesConcurrentDuplicates(t *testing.T) {
 	require.Equal(t, results[0].Value, results[1].Value)
 	require.NotEqual(t, results[0].Replayed, results[1].Replayed)
 }
+
+func TestExecuteTakesOverAnExpiredRecord(t *testing.T) {
+	t.Parallel()
+	db := newStoreTestDB(t)
+	mutations := 0
+	execute := func(ctx context.Context, tx bun.Tx) (testResult, error) {
+		mutations++
+		return testResult{ID: fmt.Sprintf("publication-%d", mutations)}, nil
+	}
+	_, err := Execute(t.Context(), db, requestFor("event-1"), execute)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), "UPDATE idempotency_records SET expires_at = now() - interval '1 minute'")
+	require.NoError(t, err)
+
+	// An expired key runs again, even with different input, and stores the new result.
+	request := requestFor("event-1")
+	request.RequestHash = "hash-b"
+	second, err := Execute(t.Context(), db, request, execute)
+	require.NoError(t, err)
+	require.False(t, second.Replayed)
+	require.Equal(t, testResult{ID: "publication-2"}, second.Value)
+	replay, err := Execute(t.Context(), db, request, execute)
+	require.NoError(t, err)
+	require.True(t, replay.Replayed)
+	require.Equal(t, second.Value, replay.Value)
+	require.Equal(t, 2, mutations)
+	var count int
+	require.NoError(t, db.NewRaw("SELECT count(*) FROM idempotency_records").Scan(t.Context(), &count))
+	require.Equal(t, 1, count)
+}

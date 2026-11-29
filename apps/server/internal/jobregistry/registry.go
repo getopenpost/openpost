@@ -345,28 +345,17 @@ func EnqueueMediaCleanup(ctx context.Context, db bun.IDB, workspaceID string, ru
 	}
 	job.ScopeID = identity.ScopeID
 	job.DedupeKey = identity.DedupeKey
-	for attempt := 0; ; attempt++ {
-		var id string
-		var created bool
-		err := organizationguard.WithWorkspace(ctx, db, workspaceID, func(txCtx context.Context, fenced bun.IDB) error {
-			var enqueueErr error
-			id, created, enqueueErr = enqueueMediaCleanupOnce(txCtx, fenced, job)
-			return enqueueErr
-		})
-		if err == nil {
-			return id, created, nil
-		}
-		if attempt >= 49 || !isTransientSQLiteContention(err) {
-			return "", false, err
-		}
-		timer := time.NewTimer(2 * time.Millisecond)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return "", false, ctx.Err()
-		case <-timer.C:
-		}
+	var id string
+	var created bool
+	err = organizationguard.WithWorkspace(ctx, db, workspaceID, func(txCtx context.Context, fenced bun.IDB) error {
+		var enqueueErr error
+		id, created, enqueueErr = enqueueMediaCleanupOnce(txCtx, fenced, job)
+		return enqueueErr
+	})
+	if err != nil {
+		return "", false, err
 	}
+	return id, created, nil
 }
 
 // EnqueueQueueReminderSweep creates the single active recurring reminder scan.
@@ -420,11 +409,6 @@ func enqueueMediaCleanupOnce(ctx context.Context, db bun.IDB, job *models.Job) (
 		return "", false, fmt.Errorf("load active media cleanup after enqueue conflict: %w", err)
 	}
 	return existing.ID, false, nil
-}
-
-func isTransientSQLiteContention(err error) bool {
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "database is locked") || strings.Contains(message, "database table is locked")
 }
 
 // EnsureActiveDedupeIndex installs the cross-database uniqueness contract.

@@ -12,6 +12,7 @@
 	} from '$lib/query/authorization-boundary';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
+	import { toUserMessage } from '$lib/errors';
 
 	let {
 		open = $bindable(false),
@@ -90,7 +91,7 @@
 			await onChanged();
 		} catch (cause) {
 			if (!mediaTagMutationViewIsCurrent(view)) return;
-			error = cause instanceof Error ? cause.message : m.media_tag_update_failed();
+			error = toUserMessage(cause, m.media_tag_update_failed());
 		} finally {
 			if (view.sequence === mutationSequence) saving = false;
 		}

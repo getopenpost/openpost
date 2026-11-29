@@ -1,31 +1,102 @@
 ---
-title: Templates and brand items
-description: Reuse layouts, workspace colors, and custom fonts.
+title: Templates and brand
+description: Save designs as reusable templates, set up your brand kit, and restyle any design in your brand colors and fonts.
 icon: LayoutTemplate
 ---
 
-Save a template to reuse an editable layout. Use the workspace brand kit for shared colors and fonts.
+Design your weekly quote card once, save it as a template, and fill it in each Monday. Add your colors, fonts and logo to the brand kit, and **Apply brand** turns any starter template into yours in one step.
 
-## Make a template
+<BeforeYouStart>
 
-Open a workspace design and save it as a new template, or replace an existing template. Starting from a template creates a separate design. Later template changes leave existing designs and exports unchanged.
+- A signed-in workspace. Templates, the brand kit and effect presets are shared with everyone in it.
 
-Use clear layer names for content that changes between designs. To edit a layout again, reopen its source design or template rather than its flattened export.
+</BeforeYouStart>
 
-## Use the brand kit
+## Save a template
 
-Manage colors, page backgrounds, text styles, and WOFF2, TTF, or OTF fonts in **Settings → Workspace → Brand**.
+<Steps>
+  <Step title="Open the design and choose Save as workspace template in the Design menu.">
+    OpenPost saves the design first.
+  </Step>
+  <Step title="Choose a Save behavior.">
+    **Create a new template**, or **Replace "name"** to update the template this design came from.
+  </Step>
+  <Step title="Name it and pick a Category.">
+    Clear names help when the list grows: "Weekly quote card", not "Design 4".
+  </Step>
+  <Step title="Choose Save template, or Replace template.">
+    It now appears under **Templates** on the start screen for everyone in the workspace.
+  </Step>
+</Steps>
 
-Saved colors appear in the editor's color controls, and saved fonts appear in text controls. Page backgrounds and whole-layer text styles do not yet have direct apply actions in the editor.
+Starting from a template creates a separate design, and later template changes never reach designs already made from it. Name the layers that change each time ("Quote", "Author") so filling in the template is quick.
 
-Check that you have permission to use a font before uploading it. A font cannot be deleted while a design or template uses it.
+## Use your brand kit
+
+Set up the brand kit in **Settings → Brand**, or choose **Set up brand kit** in the **Brand** section of the editor's **Add** panel. It holds:
+
+- **Colors and backgrounds**: your palette and page background colors.
+- **Logos**: PNG, JPEG, WebP or SVG files.
+- **Licensed brand fonts**: WOFF2, TTF or OTF files, each with a family name, weight and style. Confirm that your license lets the workspace use the font in shared designs before uploading it.
+- **Text styles**: named combinations of font, size and color, such as "Headline" and "Body".
+
+Choose **Save brand kit** when you're done. A font can't be removed while a design or template still uses it.
+
+## Bring the brand into a design
+
+- **Apply brand** restyles the design. Find it in the **Add** panel's **Brand** section, or at the top of **Properties** when no layer is selected. On a design with several pages it reads **Apply brand to all pages**. See below for what changes.
+- **Logos** in the **Brand** section add a logo to the page in one click.
+- **Text styles** in the **Brand** section add new text in that style. For existing text, use **Apply brand text style** in **Properties**.
+- **Brand colors** appear in every color picker, next to the colors already used in the design. New shapes start in your first brand color.
+- **Brand backgrounds** appear as swatches under **Page background**.
+
+### What Apply brand changes
+
+Apply brand reads each page the way a designer would, and maps it to your kit:
+
+- The page background, and anything matching it, becomes your brand background.
+- Bright accent colors become your brand accents, in order, so a template's one accent becomes your main brand color.
+- Neutral text becomes your brand text color, or a lighter tint of it for secondary text.
+- Text keeps a color only if it stays readable. No text ends up too faint against its new background; it falls back to your brand text color instead.
+- Headline-sized text takes your largest text style, and smaller text takes your smallest.
+
+Photos, gradients, background images and locked layers stay as they are. One undo restores the whole design. If the design already matches your brand, the editor says so and changes nothing.
 
 ## Save layer-effect presets
 
-1. Select a layer in a workspace design and open **Properties → Effects**.
-2. Enter a name and choose **Save new** to save its blend mode, shadows, and outline.
-3. On another layer, choose the preset and select **Apply**. Undo restores the previous effects. A preset cannot apply effects that the selected layer does not support.
+<Steps>
+  <Step title="Style a layer, then open Properties → Effects.">
+    Set the blend mode, shadows and border you want to reuse.
+  </Step>
+  <Step title="Under Workspace effect presets, enter a Preset name and choose Save new."></Step>
+  <Step title="On another layer, choose the preset and select Apply.">
+    Undo restores the layer's previous effects. If the layer doesn't support every effect in the
+    preset, the editor tells you.
+  </Step>
+</Steps>
 
-Workspace editors can use **Rename preset**, **Replace effects**, or **Delete preset** to manage the library. Replacing or deleting a preset leaves previously applied layer effects unchanged.
+Manage presets with **Rename preset**, **Replace effects** and **Delete preset**. Replacing or deleting a preset leaves layers that already use it unchanged.
 
-To update an existing design after a template or brand change, open it and apply the new values. Use [version history](/image-editor/saving-and-recovery#version-history) before a large change.
+<details>
+<summary>If a template or brand item is missing</summary>
+
+- If **Save as workspace template** is missing, the design lives on this device. Choose **Save to OpenPost** first.
+- If a text style warns that its font was removed, choose **Repair with OpenPost fallback** in Settings → Brand, or upload the font again.
+- To update designs after a brand change, open each one and choose **Apply brand**. Create a [checkpoint](/image-editor/saving-and-recovery#version-history) first if you might want the old look back.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/image-editor/text"
+    icon="Type"
+    title="Text"
+    description="Style text with brand fonts."
+  />
+  <Card
+    href="/image-editor/create-a-design"
+    icon="PenLine"
+    title="Create a design"
+    description="Start from your template."
+  />
+</WhatsNext>

@@ -78,9 +78,12 @@ const actionLabels = {
  * those defaults, show the label in the reader's language instead.
  */
 const defaultNames = new Map<Step['kind'], Set<string>>();
+function isActionKind(kind: string): kind is Step['kind'] {
+	return kind in actionLabels;
+}
 export function stepDisplayName(step: { kind: string; name: string }): string {
-	if (!(step.kind in actionLabels)) return step.name || step.kind;
-	const kind = step.kind as Step['kind'];
+	const kind = step.kind;
+	if (!isActionKind(kind)) return step.name || kind;
 	const label = actionLabels[kind];
 	let names = defaultNames.get(kind);
 	if (!names) {

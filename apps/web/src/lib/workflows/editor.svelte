@@ -717,7 +717,7 @@
 							? 'hidden md:block'
 							: ''}"
 					>
-						<h2 class="mb-3 text-sm font-medium">{m.workflows_runs()}</h2>
+						<h2 class="sr-only">{m.workflows_runs()}</h2>
 						{#if runsQuery.error}<InlineNotice
 								tone="error"
 								message={readQueryErrorMessage(runsQuery.error) || m.workflows_load_failed()}
@@ -746,9 +746,9 @@
 										: run.mode === 'test'
 											? m.workflows_test_node()
 											: m.workflows_live()}</span
-								>{#if run.mode === 'live'}<span class="block text-xs text-muted-foreground"
+								><span class="block text-xs text-muted-foreground"
 										>{m.workflows_run_revision({ revision: run.workflow_revision })}</span
-									>{/if}<span class="block text-xs text-muted-foreground"
+									><span class="block text-xs text-muted-foreground"
 									>{new Date(run.created_at).toLocaleString()}</span
 								>{#if run.state === 'failed' && run.error}<span
 										class="mt-1 line-clamp-2 block text-xs text-destructive"
@@ -764,7 +764,6 @@
 						{#if selectedRun}<Button
 									variant="ghost"
 									size="sm"
-									class="md:hidden"
 									onclick={() => (selectedRun = '')}
 								>{m.workflows_runs()}</Button
 							>
@@ -1123,7 +1122,7 @@
 					>
 						<DataView
 							label={m.workflows_output()}
-							caption={selectedResult && inspectedRun?.mode === 'live'
+							caption={selectedResult && inspectedRun
 								? m.workflows_run_revision({ revision: inspectedRun.workflow_revision })
 								: ''}
 							notice={outputOutdated ? m.workflows_output_outdated() : ''}

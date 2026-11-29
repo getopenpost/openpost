@@ -65,8 +65,9 @@ type ExportTable struct {
 	Rows    [][]any  `json:"rows"`
 }
 
-// ExportDataset From and To are UTC calendar days, matching the daily trend
-// rows; only publish times and day, week and month groups follow Timezone.
+// ExportDataset From and To are calendar days in the Workspace timezone,
+// matching the daily trend rows and the dashboard; only publish times and day,
+// week and month groups follow Timezone.
 type ExportDataset struct {
 	GeneratedAt time.Time `json:"generated_at"`
 	Timezone    string    `json:"timezone"`
@@ -125,6 +126,10 @@ func (s *Service) BuildExport(ctx context.Context, workspaceID string, options E
 	if err != nil {
 		return ExportDataset{}, err
 	}
+	workspaceLocation, err := s.workspaceLocation(ctx, workspaceID)
+	if err != nil {
+		return ExportDataset{}, err
+	}
 	content := filterExportContent(append([]ContentOverview(nil), overview.Content...), scope)
 	sort.SliceStable(content, func(i, j int) bool { return content[i].PublishedAt.Before(content[j].PublishedAt) })
 
@@ -137,8 +142,8 @@ func (s *Service) BuildExport(ctx context.Context, workspaceID string, options E
 		GeneratedAt: overview.GeneratedAt.In(location),
 		Timezone:    location.String(),
 		RangeDays:   overview.RangeDays,
-		From:        overview.RangeStart.UTC().Format("2006-01-02"),
-		To:          overview.RangeEnd.Add(-time.Nanosecond).UTC().Format("2006-01-02"),
+		From:        overview.RangeStart.In(workspaceLocation).Format("2006-01-02"),
+		To:          overview.RangeEnd.Add(-time.Nanosecond).In(workspaceLocation).Format("2006-01-02"),
 		GroupBy:     groupBy,
 		Metrics:     metrics,
 		Posts:       exportPostsTable(content, metrics, location),
@@ -419,8 +424,8 @@ func exportGroupKey(item ContentOverview, groupBy string, location *time.Locatio
 }
 
 // exportDailyTable merges the daily trend series on calendar day. Trend
-// days are the provider-neutral UTC days the dashboard charts use, so they do
-// not shift with the export timezone.
+// days are the Workspace-local days the dashboard charts use, so they do not
+// shift with the export timezone.
 func exportDailyTable(trends TrendSeries, scope exportScope) ExportTable {
 	type day struct {
 		followers, engagement, views, visibility             int64

@@ -130,7 +130,9 @@ export async function videoEditorDemo(page: Page) {
         await seek(60);
         await assets.getByRole("tab", { name: "Media", exact: true }).click();
         await page.getByRole("button", { name: "Import media", exact: true }).click();
-        await page.getByRole("button", { name: /Place on timeline: study-sos-demo\.mp4/ }).click();
+        // From the keyboard, "+" starts placement mode so the arrows pick the track.
+        await page.getByRole("button", { name: /Place on timeline: study-sos-demo\.mp4/ }).focus();
+        await page.keyboard.press("Enter");
         await expect(page.locator("[data-media-placement-status]")).toBeVisible();
         await page.keyboard.press("ArrowDown");
         await page.keyboard.press("Enter");
@@ -141,9 +143,7 @@ export async function videoEditorDemo(page: Page) {
         );
         await seek(0);
         await page.getByRole("button", { name: /Place on timeline: tutorial-music\.wav/ }).click();
-        await page.keyboard.press("Enter");
         await expect(clip("tutorial-music.wav")).toHaveCount(1);
-        await page.keyboard.press("Escape");
         await page.mouse.move(800, 300);
         await expect(
           page.getByText("Choose a track and click to place this clip. Escape cancels.", {

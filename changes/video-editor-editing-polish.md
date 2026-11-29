@@ -7,3 +7,4 @@
 - Right-clicking a track header opens the same menu as its "…" button. Track actions (height, grouping, closing gaps, deleting empty tracks) live only there, and Timeline options keeps timeline-wide settings.
 - New tracks get numbered names instead of a template's name, and default track names stay hidden in every language.
 - The Video Editor preview options menu no longer repeats the transport bar. It holds Safe area and Theater mode as checkboxes, mark in and out, and frame capture, and lists the step and stop buttons only when the bar is too narrow to show them. Voiceover settings stay on the microphone button, and the zoom menu shows a chevron and a check on the current zoom.
+- "+" on a Video Editor media card places the clip at the playhead on the targeted track in one click; from the keyboard it still starts placement mode. A format tile on the Video Editor start page creates the project at once instead of asking for the format again.

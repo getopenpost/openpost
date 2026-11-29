@@ -1,57 +1,78 @@
 ---
 title: Media library
-description: Upload, organize, reuse, and clean up your workspace media.
+description: Upload images, video and audio once, find them fast, and reuse them in any post or design.
 icon: FolderOpen
 ---
 
-Open **Media** in the workspace that owns your files. Upload images, video, or audio, then reuse them in posts without uploading another copy.
+**Media** holds every file in the workspace: uploads, exports from the editors, memes, and screenshot images. Upload your logo, product shots, and B-roll once, tag them, and pull them into any post without hunting through your downloads folder.
 
-Images must decode successfully and stay within the [upload limits](/guides/media-limits#upload-limits). This bounds the memory needed to open compressed files; destination publishing limits are separate.
+## Upload files
 
-## Find and organize a file
+Choose **Add media** in the top corner, or drop files anywhere on the page. You can add up to 10 files at a time.
 
-1. Open **Media** and search by name, alt text, or tag. Filter by media type, source, size, shape, or date when needed.
-2. Open a file to preview it and inspect its details, alt text, tags, and uses.
-3. Select files to add tags, mark favorites, or move them to Trash.
+| File type | Largest upload                        |
+| --------- | ------------------------------------- |
+| Video     | 16 GB                                 |
+| Images    | 50 MB, and at most 64 megapixels each |
+| Audio     | 50 MB                                 |
 
-A file can have several tags. Selecting several tag filters shows files with all of them. Deleting a tag leaves its files intact. New uploads remain untagged unless you upload into an active tag filter. Pasted or dropped composer files remain untagged.
+Each network has its own, usually lower, limits. The composer checks them for the accounts you selected. See [Media limits](/guides/media-limits).
+
+Videos are processed after upload, and their tile shows progress. If processing fails, the tile says **Video processing failed.** with the reason, and editors can choose **Try again**. An image that cannot be read shows **Couldn't process this file. Remove it and upload again.**
+
+## Find a file
+
+Type in **Search filename or alt text**. Long names are shortened on the tile; hover one to see the full name.
+
+Choose **View** to narrow and sort the grid:
+
+- **Favorites** or **Unused** files only. Select the heart on a tile to make it a favorite.
+- **Filter media by tag**, or **More filters** for **Type**, **Source**, **Aspect ratio**, **Dimensions**, and a date range.
+- **Sort by** **Newest**, **Oldest**, **Name**, or **Size**, in a **Grid view** or a **List**.
+
+Selecting several tags shows files that have all of them.
+
+## Organize with tags
+
+Choose **New tag** under the search box to create one, or **Manage tags** to rename and delete them. To tag files, choose **Select**, tick the files, and use the selection actions to add tags, favorite them, or move them to Trash.
+
+Deleting a tag leaves its files alone. New uploads are untagged, unless you upload while a tag filter is on.
+
+## Inspect a file
+
+Select a file to open **Media details**. You can:
+
+- Write **Alt text**, so screen reader users know what the image shows. Posts that use the file pick it up.
+- Add **Tags**, and see where the file is **Used by**: posts, designs, and templates.
+- **Use in post**, **Download**, **Rename**, or **Replace file**.
+- **Edit in OpenPost Image Editor** or **Video Editor**. Editing makes a new design and leaves the original file as it was.
+- **Edit a copy** of a meme or screenshot image, to change its fields and make a new version.
 
 ## Add media to a post
 
-Open the composer's media picker:
+In the composer, choose the image button under the text and pick **Library** to reuse a file from Media. Files attach in the order you choose them. See [Write a post](/guides/publishing#add-media) for every source, including memes, templates, and new designs.
 
-| Source           | What it adds                                                              |
-| ---------------- | ------------------------------------------------------------------------- |
-| Library          | A saved workspace file                                                    |
-| Upload or Camera | A file from your device or a new photo                                    |
-| Meme             | An editable meme template and captions                                    |
-| Templates        | A [conversation, receipt, or status image](/guides/screenshot-templates)  |
-| Create           | An [Image Editor design](/image-editor/create-a-design#start-from-a-post) |
+When writing help is set up, OpenPost suggests alt text for an image you attach without any. It sends a small thumbnail and the post text to the writing service, never changes alt text you already wrote, and never blocks the attachment. Read the suggestion before you publish.
 
-Files attach in the order you choose. Check each destination's preview and [media requirements](/guides/media-limits). Use [Video Editor](/video-editor) for a full edit, [Quick trim](/video-editor/quick-trim) for cuts, or [Recorder](/video-editor/recorder) for new footage.
+## Trash and cleanup
 
-If AI meme suggestions are available, describe the idea and choose a tone. The model receives your idea and written template notes, not template images or workspace images. Review the captions, alt text, and template license before attaching the result.
+**Trash** keeps deleted files for seven days, with the date each one will go. Choose **Restore** to bring one back.
 
-## Review automatic alt text
+A file cannot be deleted while a post, design, template, or brand item uses it. **Used by** in its details shows what to change first.
 
-When AI captioning is configured, attaching an image without alt text in the text-and-thread composer requests a caption. OpenPost sends a small thumbnail and relevant post text to an external AI provider. It keeps any alt text you already wrote, including edits made while the request runs. Review the result before publishing. A captioning failure does not block the attachment.
+**Temporary** holds files you attached to one post without saving them to the library. OpenPost moves them to Trash after the post's last successful publish, or after 14 days without use. Favorites, tagged files, brand files, and anything a draft or scheduled post still uses stay put.
 
-Self-hosted operators can find the processing details in [AI setup](/self-hosting/ai).
+Uploads, exports, edited copies, brand files, and custom fonts count toward the workspace's storage. Hidden design previews do not.
 
-## Prepare a video upload
+## If something goes wrong
 
-For one video, trim its start and end or crop it in the upload view. Drag the crop area or use the arrow keys, then zoom to choose what stays visible. Some browsers support trimming but not cropping.
+- **If an upload is refused,** check its size against the table above. For a long video, export a smaller file from the [Video Editor](/video-editor).
+- **If a video stays on processing,** wait a minute, then reload. If it fails, choose **Try again**.
+- **If a network rejects a file the library accepted,** it is outside that network's limits. See [Media limits](/guides/media-limits).
+- **If you cannot delete a file,** open its details and check **Used by**.
 
-OpenPost checks and, when needed, converts the video in your browser to meet the selected accounts' limits. Compatible H.264/AAC MP4 files stay unchanged. You can cancel preparation from the progress view.
-
-After upload, wait for the server's file check before scheduling or publishing. If it fails, open the file in Media, read the error, and use **Retry** after fixing it. Some providers download the finished video from a public HTTPS URL, so keep it available until delivery finishes.
-
-## Trash and storage
-
-A file cannot be deleted while a post, design, template, brand item, font, preview, or export uses it. Open its details to find those uses. Editing an image creates a design or copy and leaves the original unchanged. Deleting a design leaves its exports intact.
-
-Temporary post media moves to Trash after its final successful publication or after 14 days without use. Favorites, tags, collections, brand files, active drafts, schedules, retryable work, and source or design links prevent this cleanup. Disk-backed Video Editor projects do not keep a Media file in use.
-
-Trash keeps files for seven days before deleting them permanently. Restoring a file restarts its unused period. These periods cannot be changed in workspace settings.
-
-Uploads, camera photos, exports, edited copies, brand files, and custom fonts count toward workspace storage. Hidden design and template previews do not.
+<WhatsNext>
+  <Card href="/guides/media-limits" title="Media limits" description="What each network accepts." />
+  <Card href="/image-editor" title="Image Editor" description="Turn a file into a design." />
+  <Card href="/video-editor" title="Video Editor" description="Cut and caption a video." />
+</WhatsNext>

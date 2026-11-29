@@ -19,7 +19,7 @@
 			title: 'Grow your network',
 			icon: '/assets/brand/features/grow.svg',
 			text: 'Find people to follow on Bluesky and Mastodon. Review recommendations and mutual connections, then choose who to follow.',
-			href: 'https://openpo.st/docs/guides/accounts#turn-on-optional-account-features',
+			href: 'https://openpo.st/docs/guides/find-people',
 			link: 'Explore Grow'
 		},
 		{
@@ -79,10 +79,8 @@
 				Pick a time or use your next free posting slot. Plan the week in your calendar, stagger
 				channels, and get a reminder when the queue runs low.
 			</p>
-			<a
-				class="focus-ring"
-				href="https://openpo.st/docs/guides/publishing#schedule-and-calendar"
-				data-sveltekit-reload>Plan your publishing <ArrowUpRight size={17} /></a
+			<a class="focus-ring" href="https://openpo.st/docs/guides/scheduling" data-sveltekit-reload
+				>Plan your publishing <ArrowUpRight size={17} /></a
 			>
 		</div>
 		<div class="visual mint">
@@ -115,10 +113,8 @@
 					Explore ideas and compare directions. Use Social Sets to choose an account group, build
 					drafts for each channel, and review every version.
 				</p>
-				<a
-					class="focus-ring"
-					href="https://openpo.st/docs/guides/publishing#build-with-ai"
-					data-sveltekit-reload>Explore AI writing <ArrowUpRight size={17} /></a
+				<a class="focus-ring" href="https://openpo.st/docs/guides/ideas" data-sveltekit-reload
+					>Explore AI writing <ArrowUpRight size={17} /></a
 				>
 			</div>
 			<ol class="idea-steps" aria-label="Build with AI">

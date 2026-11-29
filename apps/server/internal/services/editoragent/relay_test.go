@@ -7,13 +7,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openpost/backend/internal/testdb"
+	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
 	"github.com/uptrace/bun"
 )
 
 func relayTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	db := testdb.New(t)
+	db := pgnotifytest.New(t)
+	seedRelayFixtures(t, db)
+	return db
+}
+
+func seedRelayFixtures(t *testing.T, db *bun.DB) {
+	t.Helper()
 	for _, statement := range []string{
 		"INSERT INTO users (id, email) VALUES ('editor', 'editor@example.test'), ('caller', 'caller@example.test')",
 		"INSERT INTO workspaces (id, name) VALUES ('workspace', 'Workspace')",
@@ -22,7 +28,6 @@ func relayTestDB(t *testing.T) *bun.DB {
 			t.Fatal(err)
 		}
 	}
-	return db
 }
 
 func TestRelayDeliversOneIdempotentRequestToAuthorizedBrowser(t *testing.T) {

@@ -39,7 +39,7 @@ const EDITOR_URL = /\/video-editor\/[0-9a-f-]+(\?storage=cloud)?$/u;
 
 /** The project title button, present once the editor has loaded. */
 function projectMenu(page: Page) {
-  return page.locator("[data-project-menu]");
+  return page.locator("[data-document-menu]");
 }
 
 /** Creates a project from the New video dialog and waits for the editor. */

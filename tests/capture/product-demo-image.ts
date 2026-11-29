@@ -2,6 +2,7 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { record, outputDirectory } from "./product-demo-recording";
+import { renameDocument } from "../app/helpers";
 import { uploadImageFixture } from "../app/product-capture-fixtures";
 
 import type {
@@ -177,9 +178,7 @@ export async function imageEditorDemo({
       run: async () => {
         await page.getByRole("button", { name: /YouTube thumbnail/ }).click();
         await expect(stage).toBeVisible();
-        await page
-          .getByRole("textbox", { name: "Design title" })
-          .fill("Programa em RISC-V em 30 minutos");
+        await renameDocument(page, "Programa em RISC-V em 30 minutos");
         await color("Background color", "#1F1F1F");
       },
     },

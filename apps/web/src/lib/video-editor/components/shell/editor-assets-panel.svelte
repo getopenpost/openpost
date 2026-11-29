@@ -80,13 +80,8 @@
 			icon: 'editor-shapes'
 		}
 	]);
-	const utilityOptions = $derived<RailOption<'ai'>[]>([
-		{ value: 'ai', label: m.video_editor_rail_assistant(), iconKind: 'theme', icon: 'sparkles' }
-	]);
-	const allOptions = $derived<RailOption<LeftRailGroup | 'ai'>[]>([
-		...railOptions,
-		...utilityOptions
-	]);
+	// The Assistant opens from the header, as in the Image Editor.
+	const allOptions = $derived(railOptions);
 	const activeGroup = $derived(leftGroupForPanel(layout.leftPanel));
 	const heading = $derived(
 		activeGroup === 'ai'
@@ -141,7 +136,7 @@
 
 	function moveFocus(
 		event: KeyboardEvent,
-		value: LeftRailGroup | 'ai',
+		value: LeftRailGroup,
 		orientation: 'horizontal' | 'vertical'
 	): void {
 		const options = allOptions;
@@ -157,9 +152,7 @@
 		const next = options[nextIndex];
 		if (!next) return;
 		event.preventDefault();
-		if (next.value === 'ai') {
-			if (layout.leftPanel !== 'ai') layout.openLeftPanel('ai');
-		} else if (activeGroup !== next.value) layout.openLeftGroup(next.value);
+		if (activeGroup !== next.value) layout.openLeftGroup(next.value);
 		if (orientation === 'vertical') layout.expandLeftSidebar();
 		requestAnimationFrame(() => {
 			document
@@ -181,7 +174,7 @@
 	}
 </script>
 
-{#snippet railIcon(option: RailOption<LeftRailGroup | 'ai'>, className?: string)}
+{#snippet railIcon(option: RailOption<LeftRailGroup>, className?: string)}
 	{#if option.iconKind === 'protected'}
 		<ProtectedIcon icon={option.icon} class={className} />
 	{:else}
@@ -231,37 +224,6 @@
 										aria-label={option.label}
 										aria-selected={activeGroup === option.value}
 										onclick={() => layout.toggleLeftGroup(option.value)}
-										onkeydown={(event) => moveFocus(event, option.value, 'vertical')}
-									>
-										{@render railIcon(option)}
-									</Button>
-								{/snippet}
-							</Tooltip.Trigger>
-							<Tooltip.Content side={tooltipSide}>{option.label}</Tooltip.Content>
-						</Tooltip.Root>
-					{/each}
-				</div>
-				<div
-					class="flex shrink-0 flex-col items-center gap-1 border-t border-[var(--video-editor-border)] py-2"
-				>
-					{#each utilityOptions as option (option.value)}
-						<Tooltip.Root>
-							<Tooltip.Trigger>
-								{#snippet child({ props })}
-									<Button
-										{...props}
-										variant={layout.leftPanel === option.value ? 'secondary' : 'ghost'}
-										size="icon-sm"
-										class="relative text-[var(--video-editor-muted)] data-[active=true]:text-[var(--video-editor-focus)]"
-										data-active={layout.leftPanel === option.value}
-										data-left-panel-tab={option.value}
-										data-tab-orientation="vertical"
-										role="tab"
-										tabindex={layout.leftPanel === option.value ? 0 : -1}
-										aria-controls="video-editor-left-tool-panel"
-										aria-label={option.label}
-										aria-selected={layout.leftPanel === option.value}
-										onclick={() => layout.toggleLeftPanel(option.value)}
 										onkeydown={(event) => moveFocus(event, option.value, 'vertical')}
 									>
 										{@render railIcon(option)}

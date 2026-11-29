@@ -1,14 +1,18 @@
 <!--
-	Editor header: back, the project title as the project menu, one status
-	chip, Undo, Redo and Export. Menu entries run editor commands by id, so a
-	disabled entry shows the command's reason. Export lives in ExportButton.
+	Editor header, shared in shape with the Image Editor: back, a menubar led by
+	the project name, the Edit and Color pages in the middle, then Assistant,
+	save state, Undo, Redo and Export. Menu entries run editor commands by id,
+	so a disabled entry carries the command's reason as its tooltip.
 -->
 <script lang="ts">
+	import { MediaQuery } from 'svelte/reactivity';
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import * as Menubar from '$lib/components/ui/menubar';
 	import EditorHeader from '$lib/components/editor-header.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import EditorMenubar from '$lib/components/editor-menubar.svelte';
+	import EditorTitleMenu from '$lib/components/editor-title-menu.svelte';
+	import EditorWorkspaceTabs from '$lib/components/editor-workspace-tabs.svelte';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
@@ -22,38 +26,15 @@
 	import EditorStatusChip from './editor-status-chip.svelte';
 
 	const shell = getEditorShell();
-	const { layout, dialogs } = shell;
+	const { layout } = shell;
 	const project = $derived(shell.env.project);
+	// Below the laptop breakpoint only the project menu stays; it then carries View and Help.
+	const wide = new MediaQuery('(min-width: 1024px)');
 	const presetLabels = {
 		balanced: m.video_editor_layout_preset_balanced,
 		preview: m.video_editor_layout_preset_preview,
 		timeline: m.video_editor_layout_preset_timeline
 	} satisfies Record<LayoutPreset, () => string>;
-
-	// Inline rename -----------------------------------------------------------------
-
-	let titleTrigger = $state<HTMLButtonElement | null>(null);
-
-	/** Starts the inline name field from the current name, selected. */
-	function startRename(node: HTMLElement): void {
-		if (!(node instanceof HTMLInputElement)) return;
-		node.value = project?.name ?? '';
-		// The closing menu restores focus first; take it back on the next frame.
-		requestAnimationFrame(() => {
-			node.focus();
-			node.select();
-		});
-	}
-
-	function finishRename(input: HTMLInputElement, commit: boolean): void {
-		if (!shell.renaming) return;
-		const name = input.value.trim();
-		if (commit && name && name !== project?.name) editorSession.renameProject(name);
-		shell.renaming = false;
-		requestAnimationFrame(() => titleTrigger?.focus());
-	}
-
-	// Commands ---------------------------------------------------------------------
 
 	function enabled(id: string): true | string {
 		const command = editorCommands.get(id);
@@ -61,25 +42,115 @@
 		return command.enabled?.({ source: 'menu' }, {}) ?? true;
 	}
 
-	function shortcut(id: EditorShortcutId): string {
-		const binding = keyboardShortcuts.bindings[id];
+	function shortcut(id: EditorShortcutId | undefined): string {
+		const binding = id ? keyboardShortcuts.bindings[id] : undefined;
 		return binding ? formatShortcutBinding(binding) : '';
+	}
+
+	function commandShortcut(id: string): string {
+		return shortcut(editorCommands.get(id)?.shortcuts?.[0]);
+	}
+
+	function commandLabel(id: string): string {
+		return editorCommands.get(id)?.label() ?? id;
 	}
 </script>
 
-{#snippet commandItem(id: string, label: string, shortcutId?: EditorShortcutId)}
-	{@const state = enabled(id)}
-	<DropdownMenu.Item
-		disabled={state !== true}
-		title={state === true ? undefined : state}
-		data-command={id}
-		onSelect={() => shell.run(id)}
+<!-- A registry command as a menu row; the label defaults to the command's own. -->
+{#snippet item(id: string, label?: string)}
+	{#if editorCommands.get(id)}
+		{@const state = enabled(id)}
+		<Menubar.Item
+			disabled={state !== true}
+			title={state === true ? undefined : state}
+			data-command={id}
+			onSelect={() => shell.run(id)}
+		>
+			<span class="min-w-0 flex-1 truncate">{label ?? commandLabel(id)}</span>
+			{#if commandShortcut(id)}
+				<Menubar.Shortcut>{commandShortcut(id)}</Menubar.Shortcut>
+			{/if}
+		</Menubar.Item>
+	{/if}
+{/snippet}
+
+<!-- A registry toggle as a checked row, so the menu shows what is on. -->
+{#snippet toggle(id: string, label: string, checked: boolean)}
+	{#if editorCommands.get(id)}
+		{@const state = enabled(id)}
+		<Menubar.CheckboxItem
+			{checked}
+			disabled={state !== true}
+			title={state === true ? undefined : state}
+			data-command={id}
+			onCheckedChange={() => shell.run(id)}
+		>
+			<span class="min-w-0 flex-1 truncate">{label}</span>
+			{#if commandShortcut(id)}
+				<Menubar.Shortcut>{commandShortcut(id)}</Menubar.Shortcut>
+			{/if}
+		</Menubar.CheckboxItem>
+	{/if}
+{/snippet}
+
+{#snippet viewItems()}
+	<Menubar.RadioGroup
+		value={editorWorkspace.current}
+		onValueChange={(page) => shell.run(page === 'color' ? 'workspace.color' : 'workspace.edit')}
 	>
-		<span class="min-w-0 flex-1 truncate">{label}</span>
-		{#if shortcutId && shortcut(shortcutId)}
-			<DropdownMenu.Shortcut>{shortcut(shortcutId)}</DropdownMenu.Shortcut>
-		{/if}
-	</DropdownMenu.Item>
+		<Menubar.RadioItem value="edit">
+			<span class="flex-1">{m.video_editor_menu_edit_page()}</span>
+			<Menubar.Shortcut>{shortcut('WORKSPACE_EDIT')}</Menubar.Shortcut>
+		</Menubar.RadioItem>
+		<Menubar.RadioItem value="color">
+			<span class="flex-1">{m.video_editor_menu_color_page()}</span>
+			<Menubar.Shortcut>{shortcut('WORKSPACE_COLOR')}</Menubar.Shortcut>
+		</Menubar.RadioItem>
+	</Menubar.RadioGroup>
+	<Menubar.Separator />
+	{@render toggle(
+		'view.toggleLeftSidebar',
+		m.video_editor_menu_media_panel(),
+		!layout.leftSidebarCollapsed
+	)}
+	{@render toggle(
+		'view.toggleRightSidebar',
+		m.video_editor_menu_inspector(),
+		!layout.rightSidebarCollapsed
+	)}
+	{@render toggle('view.toggleTheater', m.video_editor_theater_mode(), layout.theaterMode)}
+	<Menubar.CheckboxItem
+		checked={layout.leftSidebarFullColumn}
+		onCheckedChange={() => shell.run('view.expandLeftColumn')}
+	>
+		{m.video_editor_menu_media_full_height()}
+	</Menubar.CheckboxItem>
+	<Menubar.CheckboxItem
+		checked={layout.rightSidebarFullColumn}
+		onCheckedChange={() => shell.run('view.expandRightColumn')}
+	>
+		{m.video_editor_menu_inspector_full_height()}
+	</Menubar.CheckboxItem>
+	<Menubar.Sub>
+		<Menubar.SubTrigger>{m.video_editor_menu_layout_presets()}</Menubar.SubTrigger>
+		<Menubar.SubContent class="video-editor-theme w-48">
+			<Menubar.RadioGroup
+				value={layout.activePreset ?? ''}
+				onValueChange={(preset) => shell.run('view.layoutPreset', { preset })}
+			>
+				{#each LAYOUT_PRESETS as preset (preset)}
+					<Menubar.RadioItem value={preset}>{presetLabels[preset]()}</Menubar.RadioItem>
+				{/each}
+			</Menubar.RadioGroup>
+		</Menubar.SubContent>
+	</Menubar.Sub>
+	{@render item('view.resetLayout', m.video_editor_menu_reset_layout())}
+{/snippet}
+
+{#snippet helpItems()}
+	{@render item('editor.shortcuts', m.video_editor_menu_keyboard_shortcuts())}
+	{@render item('editor.settings', m.video_editor_settings_title())}
+	{@render item('editor.feedback', m.feedback_open())}
 {/snippet}
 
 <EditorHeader>
@@ -91,124 +162,156 @@
 		>
 			<ThemeIcon role="chevron-left" class="size-5" />
 		</a>
-		{#if project && shell.renaming}
-			<Input
-				{@attach startRename}
-				class="h-8 w-56 px-2 text-sm font-medium md:text-sm"
-				aria-label={m.video_editor_project_name()}
-				dir="auto"
-				onkeydown={(event) => {
-					if (event.key === 'Enter') {
-						// Keep Enter from activating the title button that replaces the field.
-						event.preventDefault();
-						finishRename(event.currentTarget, true);
-					} else if (event.key === 'Escape') {
-						event.preventDefault();
-						event.stopPropagation();
-						finishRename(event.currentTarget, false);
-					}
-				}}
-				onblur={(event) => finishRename(event.currentTarget, true)}
-			/>
-		{:else if project}
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button
-							{...props}
-							bind:ref={titleTrigger}
-							variant="ghost"
-							size="sm"
-							class="h-8 max-w-64 min-w-0 gap-1 px-2 text-sm font-medium text-[var(--video-editor-text)] hover:bg-[var(--video-editor-control)]"
-							aria-label={`${m.video_editor_project_menu()}: ${project.name}`}
-							data-project-menu
-						>
-							<span class="truncate" dir="auto">{project.name}</span>
-							<ThemeIcon role="chevron-down" class="size-3.5 shrink-0 opacity-70" />
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content class="video-editor-theme w-64" align="start">
-					{@render commandItem('project.rename', m.common_rename())}
-					{@render commandItem('project.settings', m.video_editor_menu_project_settings())}
-					{@render commandItem('project.history', m.video_editor_history())}
-					{@render commandItem('project.duplicate', m.video_editor_menu_duplicate())}
-					{@render commandItem('project.exportFile', m.video_editor_menu_export_file())}
-					{@render commandItem('project.sendToOpenPost', m.video_editor_send_to_openpost())}
-					<DropdownMenu.Separator />
-					<DropdownMenu.Group>
-						<DropdownMenu.GroupHeading class="text-xs font-normal text-[var(--video-editor-muted)]"
-							>{m.video_editor_menu_view()}</DropdownMenu.GroupHeading
-						>
-						<DropdownMenu.CheckboxItem
-							checked={editorWorkspace.current === 'color'}
-							onCheckedChange={(checked) =>
-								shell.run(checked ? 'workspace.color' : 'workspace.edit')}
-						>
-							<span class="flex-1">{m.video_editor_menu_color_page()}</span>
-							<DropdownMenu.Shortcut>{shortcut('WORKSPACE_COLOR')}</DropdownMenu.Shortcut>
-						</DropdownMenu.CheckboxItem>
-						<DropdownMenu.CheckboxItem
-							checked={layout.leftSidebarFullColumn}
-							onCheckedChange={() => shell.run('view.expandLeftColumn')}
-						>
-							{m.video_editor_menu_media_full_height()}
-						</DropdownMenu.CheckboxItem>
-						<DropdownMenu.CheckboxItem
-							checked={layout.rightSidebarFullColumn}
-							onCheckedChange={() => shell.run('view.expandRightColumn')}
-						>
-							{m.video_editor_menu_inspector_full_height()}
-						</DropdownMenu.CheckboxItem>
-						<DropdownMenu.Sub>
-							<DropdownMenu.SubTrigger
-								>{m.video_editor_menu_layout_presets()}</DropdownMenu.SubTrigger
+		{#if project}
+			<EditorMenubar ariaLabel={m.video_editor_menus()}>
+				<EditorTitleMenu
+					name={project.name}
+					menuLabel={m.video_editor_project_menu()}
+					nameLabel={m.video_editor_project_name()}
+					bind:renaming={() => shell.renaming, (renaming) => (shell.renaming = renaming)}
+					onrename={(name) => editorSession.renameProject(name)}
+					class="text-[var(--video-editor-text)]"
+					contentClass="video-editor-theme w-64"
+				>
+					{@render item('project.rename', m.common_rename())}
+					{@render item('project.duplicate', m.video_editor_menu_duplicate())}
+					{@render item('project.settings', m.video_editor_menu_project_settings())}
+					{@render item('project.history', m.video_editor_history())}
+					<Menubar.Separator />
+					{@render item('media.import')}
+					{@render item('media.record')}
+					<Menubar.Separator />
+					{@render item('project.export')}
+					{@render item('project.exportFile', m.video_editor_menu_export_file())}
+					{@render item('project.sendToOpenPost', m.video_editor_send_to_openpost())}
+					{#if !wide.current}
+						<Menubar.Separator />
+						<Menubar.Group>
+							<Menubar.GroupHeading class="text-xs font-normal text-[var(--video-editor-muted)]"
+								>{m.video_editor_menu_view()}</Menubar.GroupHeading
 							>
-							<DropdownMenu.SubContent class="video-editor-theme w-48">
-								<DropdownMenu.RadioGroup
-									value={layout.activePreset ?? ''}
-									onValueChange={(preset) => shell.run('view.layoutPreset', { preset })}
-								>
-									{#each LAYOUT_PRESETS as preset (preset)}
-										<DropdownMenu.RadioItem value={preset}
-											>{presetLabels[preset]()}</DropdownMenu.RadioItem
-										>
-									{/each}
-								</DropdownMenu.RadioGroup>
-							</DropdownMenu.SubContent>
-						</DropdownMenu.Sub>
-						{@render commandItem('view.resetLayout', m.video_editor_menu_reset_layout())}
-					</DropdownMenu.Group>
-					<DropdownMenu.Separator />
-					{@render commandItem(
-						'editor.shortcuts',
-						m.video_editor_menu_keyboard_shortcuts(),
-						'SHOW_SHORTCUTS'
-					)}
-					{@render commandItem('editor.settings', m.video_editor_settings_title(), 'OPEN_SETTINGS')}
-					{@render commandItem('editor.feedback', m.feedback_open())}
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+							{@render viewItems()}
+						</Menubar.Group>
+						<Menubar.Separator />
+						{@render helpItems()}
+					{/if}
+				</EditorTitleMenu>
+				{#if wide.current}
+					<Menubar.Menu value="edit">
+						<Menubar.Trigger>{m.video_editor_menu_edit()}</Menubar.Trigger>
+						<Menubar.Content class="video-editor-theme min-w-56" align="start">
+							{@render item('history.undo')}
+							{@render item('history.redo')}
+							<Menubar.Separator />
+							{@render item('clipboard.cut')}
+							{@render item('clipboard.copy')}
+							{@render item('clipboard.paste')}
+							{@render item('clip.duplicate')}
+							<Menubar.Separator />
+							{@render item('clip.delete', m.video_editor_menu_delete())}
+							{@render item('clip.rippleDelete', m.video_editor_ripple_delete())}
+							<Menubar.Separator />
+							{@render item('clip.copyAttributes')}
+							{@render item('clip.pasteAttributes')}
+							{@render item('clip.resetAttributes', m.video_editor_menu_reset_attributes())}
+						</Menubar.Content>
+					</Menubar.Menu>
+					<Menubar.Menu value="clip">
+						<Menubar.Trigger>{m.video_editor_menu_clip()}</Menubar.Trigger>
+						<Menubar.Content class="video-editor-theme min-w-56" align="start">
+							{@render item('clip.split')}
+							{@render item('clip.trimToPlayhead')}
+							{@render item('clip.join')}
+							<Menubar.Separator />
+							{@render item('clip.reverse')}
+							{@render item('clip.freezeFrame')}
+							{@render item('clip.splitScenes')}
+							<Menubar.Separator />
+							{@render item('clip.detachAudio')}
+							{@render item('clip.link')}
+							{@render item('clip.unlink')}
+							<Menubar.Separator />
+							{@render item('clip.createCompound')}
+							{@render item('clip.dissolveCompound')}
+							<Menubar.Separator />
+							{@render item('transition.addCrossfade')}
+							{@render item('clip.toggleDisabled')}
+						</Menubar.Content>
+					</Menubar.Menu>
+					<Menubar.Menu value="timeline">
+						<Menubar.Trigger>{m.video_editor_menu_timeline()}</Menubar.Trigger>
+						<Menubar.Content class="video-editor-theme min-w-56" align="start">
+							{@render item('text.add')}
+							{@render item('adjustment.add')}
+							{@render item('marker.toggle')}
+							{@render item('track.add')}
+							<Menubar.Separator />
+							{@render item('gap.close')}
+							{@render item('speech.openPanel')}
+							<Menubar.Separator />
+							{@render item('sequence.create')}
+							{@render item('sequence.duplicate', m.video_editor_menu_duplicate_sequence())}
+							<Menubar.Separator />
+							{@render item('preview.saveFrame')}
+							{@render item('preview.copyFrame')}
+						</Menubar.Content>
+					</Menubar.Menu>
+					<Menubar.Menu value="view">
+						<Menubar.Trigger>{m.video_editor_menu_view()}</Menubar.Trigger>
+						<Menubar.Content class="video-editor-theme min-w-56" align="start">
+							{@render viewItems()}
+						</Menubar.Content>
+					</Menubar.Menu>
+					<Menubar.Menu value="help">
+						<Menubar.Trigger>{m.video_editor_menu_help()}</Menubar.Trigger>
+						<Menubar.Content class="video-editor-theme min-w-56" align="start">
+							{@render helpItems()}
+						</Menubar.Content>
+					</Menubar.Menu>
+				{/if}
+			</EditorMenubar>
+		{/if}
+	{/snippet}
+	{#snippet workspaces()}
+		{#if project}
+			<EditorWorkspaceTabs
+				value={editorWorkspace.current}
+				options={[
+					{
+						id: 'edit',
+						label: m.video_editor_workspace_edit(),
+						emblem: { kind: 'theme', role: 'edit' }
+					},
+					{
+						id: 'color',
+						label: m.video_editor_workspace_color(),
+						emblem: { kind: 'theme', role: 'appearance' }
+					}
+				]}
+				ariaLabel={m.editor_workspaces()}
+				idPrefix="video-editor-workspace-tab"
+				panelId="editor-workspace-panel"
+				onvaluechange={(page) => shell.run(page === 'color' ? 'workspace.color' : 'workspace.edit')}
+			/>
+		{/if}
+	{/snippet}
+	{#snippet actions()}
+		{#if project}
+			<Button
+				type="button"
+				variant={layout.leftPanel === 'ai' ? 'secondary' : 'ghost'}
+				size="icon-sm"
+				aria-label={m.video_editor_rail_assistant()}
+				aria-pressed={layout.leftPanel === 'ai'}
+				title={m.video_editor_rail_assistant()}
+				onclick={() => layout.toggleLeftPanel('ai')}
+			>
+				<ThemeIcon role="assistant" />
+			</Button>
 		{/if}
 		{#if project || editorSession.saveError}
 			<EditorStatusChip />
 		{/if}
-	{/snippet}
-	{#snippet workspaces()}
-		{#if editorWorkspace.current !== 'edit'}
-			<Button
-				variant="outline"
-				size="sm"
-				class="h-7 gap-1.5 px-2.5 text-xs"
-				title={`${m.video_editor_back_to_edit()} (Esc)`}
-				onclick={() => shell.run('workspace.edit')}
-			>
-				<ThemeIcon role="arrow-left" class="size-3.5" />
-				{m.video_editor_back_to_edit()}
-			</Button>
-		{/if}
-	{/snippet}
-	{#snippet actions()}
 		<Button
 			type="button"
 			variant="ghost"

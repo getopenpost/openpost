@@ -10090,5 +10090,15 @@
 	"video_editor_scope_waiting": "No frame to measure yet. Scopes update when the preview shows this clip.",
 	"video_editor_scope_select_clip": "Select a clip to see its scopes.",
 	"video_editor_color_clip_tile_hint": "{name}. Shift-click selects a run of clips; Cmd or Ctrl-click adds or removes one.",
-	"video_editor_speech_remove_action_seconds": "{action} ({duration} s)"
+	"video_editor_speech_remove_action_seconds": "{action} ({duration} s)",
+	"video_editor_menu_timeline": "Timeline",
+	"video_editor_menu_help": "Help",
+	"video_editor_menus": "Video Editor menus",
+	"image_editor_design_menu": "Design menu",
+	"video_editor_menu_delete": "Delete",
+	"video_editor_menu_reset_attributes": "Reset attributes",
+	"video_editor_menu_duplicate_sequence": "Duplicate sequence",
+	"video_editor_menu_edit_page": "Edit page",
+	"video_editor_menu_media_panel": "Media panel",
+	"video_editor_menu_inspector": "Inspector"
 }

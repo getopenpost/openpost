@@ -18,6 +18,12 @@ export const menuContentClass = {
   menubar: `relative origin-(--bits-menubar-content-transform-origin) ${surface} max-h-(--bits-menubar-content-available-height)`,
 } as const;
 
+/**
+ * A phone menu that rises from the bottom edge as a sheet. It keeps the menu
+ * surface and rows; only placement and motion change.
+ */
+export const menuSheetContentClass = `${surface} fixed inset-x-0 bottom-0 max-h-[min(85dvh,40rem)] rounded-none rounded-t-xl border-x-0 border-b-0 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-lg data-open:zoom-in-100 data-open:slide-in-from-bottom-10 data-closed:zoom-out-100 data-closed:slide-out-to-bottom-10`;
+
 /** Sub-content height is capped by the same measured space as its parent. */
 export const menuSubContentClass = {
   dropdown: `relative ${surface} max-h-(--bits-dropdown-menu-content-available-height) w-auto max-w-[calc(100vw-1rem)] min-w-32`,

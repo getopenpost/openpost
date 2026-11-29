@@ -23,8 +23,10 @@ test.describe("media corrupt upload", () => {
       mimeType: "image/png",
       buffer: corruptBytes,
     });
-    await page.getByRole("button", { name: "Upload 1 file", exact: true }).click();
+    // Files upload as soon as they are added; there is no confirm step to lose.
     await expect(page.getByText("image file could not be decoded", { exact: true })).toBeVisible();
+    // A failed file is no longer pending, so Escape closes without asking.
+    await expect(page.getByRole("button", { name: "Upload 1 file", exact: true })).toBeHidden();
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(page.getByRole("alert")).toBeInViewport();
     await expect(
@@ -51,7 +53,6 @@ test.describe("media corrupt upload", () => {
       mimeType: "image/png",
       buffer: await readFile("tests/app/fixtures/product-screenshots/openpost-logo.png"),
     });
-    await page.getByRole("button", { name: "Upload 1 file", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "Open details for valid.png", exact: true }),
     ).toBeVisible();
@@ -111,8 +112,8 @@ test.describe("media history", () => {
     });
     await expect(switcher).toBeVisible();
     await search.fill("First workspace discovery");
-    await search.press("Enter");
-    await page.getByRole("link", { name: "Templates", exact: true }).click();
+    await expect(page.getByTestId("media-result-count")).toBeVisible();
+    await page.getByRole("link", { name: "Studio", exact: true }).click();
     await switcher.click();
     await page.getByRole("menuitem", { name: /History second/ }).click();
     await expect(
@@ -126,8 +127,8 @@ test.describe("media history", () => {
     await page.getByRole("menuitem", { name: /History first/ }).click();
     await expect(search).toHaveValue("");
     await search.fill("Original actor discovery");
-    await search.press("Enter");
-    await page.getByRole("link", { name: "Templates", exact: true }).click();
+    await expect(page.getByTestId("media-result-count")).toBeVisible();
+    await page.getByRole("link", { name: "Studio", exact: true }).click();
 
     const otherEmail = `media-other-${randomUUID()}@example.com`;
     const other = await registerUser(request, otherEmail);
@@ -149,7 +150,7 @@ test.describe("media history", () => {
     ).toBeVisible();
     await page.goBack();
     await expect(search).toHaveValue("");
-    await expect(page.getByRole("button", { name: "Newest", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "View options", exact: true })).toBeVisible();
   });
 });
 
@@ -186,11 +187,10 @@ test.describe("media trash", () => {
     await details.click();
     const inspector = page.getByRole("dialog", { name, exact: true });
     await expect(
-      inspector.getByText(`Referenced by ${referenced ? 1 : 0} ${referenced ? "item" : "items"}`, {
-        exact: true,
-      }),
+      referenced
+        ? inspector.getByRole("link", { name: /Owned media reference/ })
+        : inspector.getByText("This media is not used in any posts.", { exact: true }),
     ).toBeVisible();
-    const confirm = page.locator('[role="dialog"]').filter({ hasText: "Delete media?" });
     const read = async () => {
       const response = await request.get(
         `/api/v1/media?workspace_id=${workspace.id}&lifecycle=all`,
@@ -202,44 +202,33 @@ test.describe("media trash", () => {
       const body = await response.json();
       return body.media.find((item: { id: string }) => item.id === media.id);
     };
-    return { name, media, details, inspector, confirm, read };
+    return { name, media, details, inspector, read };
   }
 
-  test("Media inspector allows pointer cancellation, recoverable deletion and restore", async ({
+  test("Media inspector moves media to Trash with Undo, and Trash restores it", async ({
     page,
     request,
   }) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    const { inspector, confirm, details, name, read } = await fixture(page, request);
+    const { inspector, details, name, read } = await fixture(page, request);
     const original = await read();
-    const deleteButton = inspector.getByRole("button", { name: "Delete", exact: true });
-    await deleteButton.click();
-    await confirm
-      .getByRole("button", { name: "Cancel", exact: true, includeHidden: true })
-      .click({ timeout: 5000 });
-    await expect(confirm).toBeHidden();
-    await expect(inspector).toBeVisible();
-    await expect(deleteButton).toBeFocused();
-    expect(await read()).toEqual(original);
-    await deleteButton.click();
-    await page.keyboard.press("Escape");
-    await expect(confirm).toBeHidden();
-    await expect(inspector).toBeVisible();
-    await expect(deleteButton).toBeFocused();
-    expect(await read()).toEqual(original);
-    await deleteButton.click();
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(confirm.getByRole("button", { name: "Cancel", exact: true })).toBeInViewport();
-    await expect(confirm.getByRole("button", { name: "Delete", exact: true })).toBeInViewport();
-    await confirm.getByRole("button", { name: "Delete", exact: true }).click();
-    await expect(confirm).toBeHidden();
+    await inspector.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(inspector).toBeHidden();
     await expect(details).toBeHidden();
     await expect(page.locator("main h1")).toBeFocused();
     const trashed = await read();
     expect(trashed.trashed_at).toBeTruthy();
     expect(trashed.purge_after).toBeTruthy();
+
+    const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Moved 1 item to Trash." });
+    await toast.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(details).toBeVisible();
+    expect((await read()).trashed_at ?? "").toBe("");
+
+    await details.click();
+    await inspector.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(details).toBeHidden();
     const tabs = page.getByTestId("media-lifecycle-tabs");
     await tabs.getByRole("tab", { name: "Trash", exact: true }).click();
     await expect(page.getByText(name, { exact: true })).toBeVisible();
@@ -265,18 +254,20 @@ test.describe("media trash", () => {
     page.on("request", (event) => {
       if (event.method() === "POST" && event.url().includes("/media/batch-delete")) deletions++;
     });
-    const { inspector, confirm, read } = await fixture(page, request, true);
+    const { inspector, read } = await fixture(page, request, true);
     const original = await read();
     await inspector.getByRole("button", { name: "Delete", exact: true }).click();
-    await expect(confirm).toBeHidden();
     await expect(
       inspector
         .getByText(
-          "Delete is blocked while this asset is used. Remove the usages listed below first.",
+          "Posts or designs use this file, so it can't be deleted or replaced. Remove the uses listed below first.",
           { exact: true },
         )
         .first(),
     ).toBeVisible();
+    await expect(
+      inspector.getByRole("button", { name: "Replace file", exact: true }),
+    ).toBeDisabled();
     expect(await read()).toEqual(original);
     expect(deletions).toBe(0);
   });

@@ -26,8 +26,12 @@
 		altText?: string;
 		altSaving: boolean;
 		formatDate: (dateStr: string) => string;
-		onToggleTag: (mediaID: string, tagID: string, selected: boolean) => void;
-		onCreateTag: (mediaID: string, name: string) => void;
+		onToggleTag: (
+			mediaID: string,
+			tagID: string,
+			selected: boolean
+		) => void | Promise<boolean | void>;
+		onCreateTag: (mediaID: string, name: string) => void | Promise<boolean | void>;
 		onSaveAlt: () => void;
 		onRetryAnalysis: (media: MediaItem) => void;
 	}
@@ -81,8 +85,8 @@
 			</div>
 		{/if}
 		<figcaption class="border-t px-3 py-2 text-xs text-muted-foreground">
-			{media.width || '—'} × {media.height || '—'} ·
-			{formatSize(media.size)}
+			<bdi dir="ltr">{media.width || '-'} × {media.height || '-'}</bdi> ·
+			<bdi>{formatSize(media.size)}</bdi>
 		</figcaption>
 	</figure>
 	<div class="min-w-0 space-y-5">
@@ -166,7 +170,7 @@
 						{@const tag = tags.find((item) => item.id === tagID)}
 						{#if tag}
 							<span class="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium"
-								>#{tag.name}</span
+								><bdi>{tag.name}</bdi></span
 							>
 						{/if}
 					{/each}

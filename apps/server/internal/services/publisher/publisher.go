@@ -145,8 +145,11 @@ func (s *Service) SetConnectorRegistry(registry *connectors.Registry, store *con
 }
 
 // UpdateJobRetryAt keeps user-visible destination retry metadata aligned with
-// the worker's final bounded and jittered run time.
-func (s *Service) UpdateJobRetryAt(ctx context.Context, jobType, jobPayload string, retryAt time.Time) error {
+// the worker's final bounded and jittered run time. The worker calls it in the
+// same transaction as its lease-fenced failure write, so a lost lease cannot
+// change the retry time shown for a newer attempt. Only the job's own
+// destinations change: its explicit rendition, or its authorization targets.
+func (s *Service) UpdateJobRetryAt(ctx context.Context, db bun.IDB, jobID, jobType, jobPayload string, retryAt time.Time) error {
 	retryAt = retryAt.UTC()
 	if jobType != jobregistry.TypePublishPublication {
 		return nil
@@ -161,25 +164,33 @@ func (s *Service) UpdateJobRetryAt(ctx context.Context, jobType, jobPayload stri
 	if payload.PublicationID == "" {
 		return nil
 	}
-	renditions := s.db.NewUpdate().
-		Model((*models.Rendition)(nil)).
-		Set("error_retry_at = ?", retryAt).
+	targets := db.NewSelect().Model((*models.Rendition)(nil)).Column("id").
 		Where("publication_id = ? AND status = ? AND error_retryable = ?", payload.PublicationID, models.RenditionStatusFailed, true)
 	if payload.RenditionID != "" {
-		renditions = renditions.Where("id = ?", payload.RenditionID)
+		targets = targets.Where("id = ?", payload.RenditionID)
+	} else {
+		targets = targets.Where("id IN (?)", db.NewSelect().Model((*models.PublicationAuthorization)(nil)).
+			Column("rendition_id").Where("job_id = ?", jobID))
 	}
-	if _, err := renditions.Exec(ctx); err != nil {
+	var renditionIDs []string
+	if err := targets.Scan(ctx, &renditionIDs); err != nil {
 		return err
 	}
-	if _, err := s.db.NewUpdate().
-		Model((*models.RenditionSegment)(nil)).
+	if len(renditionIDs) == 0 {
+		return nil
+	}
+	if _, err := db.NewUpdate().Model((*models.Rendition)(nil)).
 		Set("error_retry_at = ?", retryAt).
-		Where("rendition_id IN (SELECT id FROM renditions WHERE publication_id = ?)", payload.PublicationID).
-		Where("status = ? AND error_retryable = ?", "failed", true).
+		Where("id IN (?)", bun.List(renditionIDs)).
 		Exec(ctx); err != nil {
 		return err
 	}
-	return nil
+	_, err := db.NewUpdate().Model((*models.RenditionSegment)(nil)).
+		Set("error_retry_at = ?", retryAt).
+		Where("rendition_id IN (?)", bun.List(renditionIDs)).
+		Where("status = ? AND error_retryable = ?", models.RenditionStatusFailed, true).
+		Exec(ctx)
+	return err
 }
 
 //nolint:gocyclo // One handler preserves publication, rendition, media, lifecycle, and retry state across every job action.

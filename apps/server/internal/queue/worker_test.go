@@ -60,7 +60,7 @@ func (*emptyReader) Read([]byte) (int, error) { return 0, io.EOF }
 func createTestDB(t *testing.T) *bun.DB {
 	t.Helper()
 
-	db := testdb.NewSQLiteBase(t, (*publicationbuilder.BuildRecord)(nil))
+	db := testdb.NewSQLiteBase(t, (*publicationbuilder.BuildRecord)(nil), (*models.ExternalWebhookSubscription)(nil), (*models.ExternalWebhookDelivery)(nil))
 	now := time.Now().UTC()
 	_, err := db.NewInsert().Model(&models.Organization{ID: "organization-1", Name: "Queue", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)

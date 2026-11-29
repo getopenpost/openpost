@@ -15,14 +15,12 @@ full: true
 ## Connect in three steps
 
 <Steps>
-  <Step title="Pick your assistant below.">Each page has the exact setup for that client.</Step>
+  <Step title="Pick your assistant below." />
   <Step title="Sign in and choose what it may do.">
-    Start with read access. Grant write access when you want it to create drafts or make other
-    changes.
+    Start with read access (`mcp:read`). Grant full access (`mcp:full`) for drafts and changes.
   </Step>
   <Step title="Check the connection.">
-    Ask the assistant to list your workspaces. Then name one and ask for a schedule review without
-    changes.
+    Ask it to list your workspaces, then review one schedule without changes.
   </Step>
 </Steps>
 
@@ -92,6 +90,4 @@ full: true
 | [OpenPost skill](/mcp/skills) | Agent Skills and terminal access       | OpenPost instructions for a coding assistant |
 | [CLI](/automate/cli)          | Terminal access                        | Scripts, CI, and exact command sequences     |
 
-The skill teaches a coding assistant how to use the installed CLI. You don't need it when the assistant already has a working MCP connection.
-
-Building an application instead? Use the [SDK](/automate/sdk) or the [HTTP API](/automate/api).
+The skill teaches a coding assistant to use the CLI. Skip it when MCP already works. Building an application instead? Use the [SDK](/automate/sdk) or the [HTTP API](/automate/api).

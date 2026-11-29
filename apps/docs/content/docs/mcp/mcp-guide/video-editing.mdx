@@ -1,23 +1,47 @@
 ---
 title: Edit videos with an agent
-description: Clean up recordings, cut clips, apply templates and export to a Post from Codex, Claude Code or another MCP client.
+description: Clean up recordings, cut clips, apply templates and export to a post from Codex, Claude Code or another MCP client, one project or many.
 icon: Clapperboard
 ---
 
-An MCP assistant can drive the Video Editor with the same commands as the editor's menus, inspector and shortcuts. It edits the project open in your browser, so changes appear live and use the normal undo history.
+<BeforeYouStart>
 
-## Before you start
+- A coding assistant connected with a workspace token that has `mcp:full`. See [Codex, Claude Code or another coding assistant](/mcp/coding-assistants).
+- The Video Editor open in a browser tab that stays visible. Rendering, transcription and exports run in that tab. There is no headless rendering yet, and the browser can slow a hidden or minimized tab.
 
-- Connect [Codex, Claude Code or another coding assistant](/mcp/coding-assistants) with a workspace token that has `mcp:full`.
-- Open the Video Editor in a browser tab and keep that tab visible. Rendering, transcription and exports run in the tab. There is no headless rendering yet, and a hidden or minimized tab can be slowed down by the browser.
-- One tab can work through many projects one after another. The assistant creates or opens each project in the same tab.
+</BeforeYouStart>
+
+An assistant drives the Video Editor with the same commands as its menus, inspector and shortcuts. It edits the project open in your browser, so changes appear live and use the normal undo history. One tab can work through many projects one after another: the assistant creates or opens each project in the same tab.
 
 ## How the assistant works
 
-1. `editor_sessions` lists the connected tabs with the project name, storage, revision and last activity. The assistant uses the `session_id` of your tab for everything else.
-2. `editor_context` returns the authored revision, the canvas, the sequences and their template fields. `timeline_inspect` lists tracks from top to bottom (V1 is the bottom video track, A1 the first audio track) and the stable item IDs.
-3. `editor_reference` is a searchable, paged reference. With `kind: "command"` and the `session_id`, the open editor lists every command it can run, with a JSON Schema for its arguments. For example, `query: "caption"` returns `captions.enable` and `captions.style`.
-4. `video_edit` applies up to 50 actions in one undoable step. Each action names a command and its arguments:
+<Steps>
+  <Step title="Find your tab.">
+    `editor_sessions` lists connected tabs with the project name, storage, revision and last
+    activity. The assistant uses your tab's `session_id` for every other call.
+  </Step>
+  <Step title="Read the project.">
+    `editor_context` returns the authored revision, canvas, sequences and their template fields.
+    `timeline_inspect` lists tracks from top to bottom (V1 is the bottom video track, A1 the first
+    audio track) with stable item IDs. `item_inspect` shows one item as the inspector does: its
+    values at a frame, the commands that edit each section, template fields and keyframes.
+  </Step>
+  <Step title="Look up commands.">
+    `editor_reference` is a searchable, paged reference. Pass `editor_kind` `video`, `kind`
+    `command` and the `session_id`, and the open editor lists every command it can run with a JSON
+    Schema for its arguments. A `query` of `caption` returns `captions.enable` and `captions.style`.
+  </Step>
+  <Step title="Apply one batch.">
+    `video_edit` applies up to 50 actions as one undoable step. Each call carries the `session_id`,
+    the `project_id`, the `expected_revision` from `editor_context` and a stable `request_id`. Retry
+    a lost reply with the same `request_id`.
+  </Step>
+  <Step title="Check the result.">
+    `preview_render` returns a frame of the composed result. `export_start` renders the video.
+  </Step>
+</Steps>
+
+Each action names a command and its arguments:
 
 ```json
 {
@@ -29,37 +53,81 @@ An MCP assistant can drive the Video Editor with the same commands as the editor
 }
 ```
 
-A later action can use an earlier result with `$<ref>.id` or by position, such as `$1.id` or `$2.itemIds[0]`. If any action fails, nothing in the batch is applied, and the error names the failing field and the allowed values. Long-running commands, such as transcription, cleanup and imports, and commands that switch the sequence run alone in their own batch.
+A later action can use an earlier result with `$<ref>.id` or by position, such as `$1.id` or `$2.itemIds[0]`. If any action fails, nothing in the batch is applied, and the error names the failing field and the allowed values. Commands that take long, such as transcription, cleanup and imports, and commands that switch the sequence, run alone in their own batch.
 
-5. `preview_render` returns a frame of the composed result, so the assistant can check its work. `export_start` renders the video and, by default, adds it to Workspace Media and returns its media ID for a Post.
+Commands act on the IDs the assistant passes, never on your selection. Timeline times are whole frames of the active sequence. Source times are seconds.
 
-Commands always act on the IDs the assistant passes, never on what you have selected. Times on the timeline are whole frames of the active sequence. Times in source media are seconds.
+### Tools by job
+
+| Job               | Tools                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Connect and read  | `editor_sessions`, `editor_context`, `editor_reference`, `timeline_inspect`, `item_inspect`                                          |
+| Find footage      | `media_library`, `media_inspect`, `media_search`, `transcript_inspect`, `scene_search`, `scene_inspect`                              |
+| Look at sources   | `media_frame`, `media_storyboard`                                                                                                    |
+| Analyze on device | `media_analyze`, `media_analysis_status`, `media_analysis_cancel`, `scene_analyze`, `scene_analysis_status`, `scene_analysis_cancel` |
+| Edit              | `video_edit`, `library_search`, `library_inspect`, `library_apply`, `library_save`                                                   |
+| Check             | `preview_render`, `preview_audio` (up to four seconds of the mix)                                                                    |
+| Switch projects   | `project_list`, `project_create`, `project_open`                                                                                     |
+| Export            | `export_preflight`, `export_start`, `export_status`, `export_cancel`                                                                 |
+| Recover           | `editor_history_inspect`, `editor_history_undo`, `editor_history_redo`, `editor_work_status`, `editor_work_cancel`                   |
+
+Analysis runs in your browser. The original media stays there.
 
 ## Clean up a talking-head recording and caption it
 
 Ask: "Clean up the recording in my open video, remove fillers and long pauses, then add bold captions with a word highlight."
 
-The assistant:
+<Steps>
+  <Step title="Transcribe the clip.">
+    `speech.transcribe` is the Speech panel's action. It returns when the transcript is ready.
+  </Step>
+  <Step title="List the cleanup candidates.">
+    `transcript_inspect` reads the words. `speech.suggestCleanup` lists fillers, pauses (found in
+    the audio, not only the transcript) and repeated takes, each with an ID.
+  </Step>
+  <Step title="Remove the ones you want.">
+    `speech.cleanup` removes chosen candidates. `speech.removeFillers`, `speech.shortenPauses`
+    (pauses keep 0.3 s by default) and `speech.removeRepeats` remove every candidate of a kind.
+  </Step>
+  <Step title="Improve the sound.">`audio.enhanceVoice` turns on Enhance voice.</Step>
+  <Step title="Add captions.">
+    `captions.enable`, then `captions.style` with, for example, the `tiktok` preset and the
+    `karaoke` highlight. Captions follow the transcript, so later cuts keep them in sync.
+  </Step>
+  <Step title="Check a few frames and export.">
+    `preview_render`, then [export](#preview-and-export-to-a-post).
+  </Step>
+</Steps>
 
-1. Transcribes the clip with `speech.transcribe`, the same action as the Speech panel. The command returns once the transcript is ready.
-2. Reads the words with `transcript_inspect` and lists cleanup candidates with `speech.suggestCleanup`: fillers, pauses (found in the audio, not only in the transcript) and repeated takes, each with an ID.
-3. Removes the chosen candidates with `speech.cleanup`, or every candidate of a kind with `speech.removeFillers`, `speech.shortenPauses` (pauses keep 0.3 s by default) or `speech.removeRepeats`. Each cut removes the media from every linked track and closes the gap, as one undoable step.
-4. Turns on Enhance voice with `audio.enhanceVoice`.
-5. Turns on captions with `captions.enable` and styles them with `captions.style`, for example `preset: "tiktok"` and `highlight: "karaoke"`. The captions follow the transcript, so later cuts keep them in sync.
-6. Checks a few frames with `preview_render` and exports.
+<Callout type="warning" title="Cleanup cuts media">
+  Each cut removes the media from every linked track and closes the gap, as one undoable step. Ask
+  the assistant to report what it removed, and use `editor_history_undo` if a cut is wrong.
+</Callout>
 
 ## Make three vertical clips from a long video
 
 Ask: "Make three 30-second vertical clips from the strongest moments of this webinar."
 
-The assistant:
+<Steps>
+  <Step title="Choose three source ranges.">
+    The assistant reads the transcript with `transcript_inspect`, or searches scenes with
+    `scene_search`.
+  </Step>
+  <Step title="Create a project per clip.">
+    `project_create` with `width: 1080` and `height: 1920`. The tab opens it, and the assistant
+    waits until `editor_context` shows the new project.
+  </Step>
+  <Step title="Place and trim the source.">
+    `media.importWorkspace` adds the webinar from Workspace Media (it takes `workspaceMediaIds` from
+    `list_media`). `media.insert` places it, `clip.trim` trims it and `item.transform` reframes it.
+  </Step>
+  <Step title="Add a title and export.">
+    `text.add` adds a title. `motion.applyPreset`, or `keyframes.add` with `keyframes.setEasing`
+    (named curves such as `smooth` or `gentle-spring`), animates it. Then `export_start`.
+  </Step>
+</Steps>
 
-1. Reads the transcript with `transcript_inspect` or searches scenes with `scene_search` to choose three source ranges.
-2. For each clip, creates a project with `project_create` (`width: 1080`, `height: 1920`). The tab opens it, and the assistant waits until `editor_context` shows the new project.
-3. Adds the webinar from Workspace Media with `media.importWorkspace`, places it with `media.insert`, trims it with `clip.trim`, and reframes it with `item.transform`.
-4. Adds a title with `text.add`, animates it with `motion.applyPreset` or with `keyframes.add` and `keyframes.setEasing` (named curves such as `smooth` or `gentle-spring`), and exports with `export_start`.
-
-To keep the clips in one project instead, the assistant can create a sequence for each clip with `sequence.create`.
+To keep the clips in one project, the assistant can create a sequence for each with `sequence.create`.
 
 ## Apply a template to many videos
 
@@ -67,30 +135,115 @@ Ask: "Put our intro template on each of these 20 product videos with the product
 
 A template is a sequence that publishes fields, such as a title text or a brand color. `editor_context` lists each sequence's `template_fields`.
 
-For each video, the assistant:
+<Steps>
+  <Step title="Open or create the project.">`project_open` or `project_create`.</Step>
+  <Step title="Add the video.">`media.importWorkspace`, then `media.insert`.</Step>
+  <Step title="Insert the template and fill its fields.">
+    `template.place` takes `compositionId`, `frame` and `fields` by name, such as Title set to
+    "Trail Runner 3". `template.setFields` changes them later.
+  </Step>
+  <Step title="Export, then move to the next project." />
+</Steps>
 
-1. Opens or creates the project with `project_open` or `project_create`.
-2. Adds the video with `media.importWorkspace` and `media.insert`.
-3. Inserts the template with `template.place`, passing `fields` by name, such as `{ "Title": "Trail Runner 3" }`. `template.setFields` changes the fields later.
-4. Exports, then moves to the next project.
+Saved library items work too. `library_search` finds them in pages and `library_apply` inserts one.
 
-Saved library items work too: `library_search` finds them in pages, and `library_apply` inserts one.
-
-## Preview and export to a Post
+## Preview and export to a post
 
 Ask: "Show me the frame at 10 seconds, then export the video and attach it to a draft for Instagram."
 
-The assistant renders the frame with `preview_render`. It then checks the export with `export_preflight`, which says whether the export can copy the source without re-encoding and offers fixes. `export_start` returns an export ID; `export_status` reports progress and, when done, the `media_id`. The assistant attaches that media ID with `create_publication`.
+<Steps>
+  <Step title="Render the frame.">
+    `preview_render` takes the `frame`. `preview_audio` renders up to four seconds of the mix
+    between `start_frame` and `end_frame`.
+  </Step>
+  <Step title="Plan the export.">
+    `export_preflight` takes the same options as `export_start` and exports nothing. Read its result
+    before you start.
+  </Step>
+  <Step title="Start the export.">
+    `export_start` returns an `export_id`. It renders in your tab, so keep the tab open.
+  </Step>
+  <Step title="Wait for the media ID.">
+    `export_status` reports progress and, when done, the `media_id`. `export_cancel` stops a running
+    export and keeps any finished file.
+  </Step>
+  <Step title="Attach it to a post.">
+    The assistant passes the `media_id` to `create_post` (or `update_post` for an existing draft).
+  </Step>
+</Steps>
+
+### What export_preflight tells you
+
+| Field                           | Meaning                                                                                                                                        |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `render_path`                   | `instant` copies source packets without re-encoding. `instant-video` copies the video and re-encodes only audio. `render` is a full re-encode. |
+| `blockers`                      | Typed reasons an instant export is not possible, with `item_ids` and `frame`.                                                                  |
+| `audio_reencoded_because`       | Why the audio needed re-encoding.                                                                                                              |
+| `can_export`, `estimated_bytes` | Whether the export can run, and its expected size.                                                                                             |
+| `fixes`                         | A command to run, or `export_options` to pass to `export_start`.                                                                               |
+
+A fix is either `snap_cuts` (runs `cuts.snapToKeyframes` and reports `delta_seconds`), `close_gap` (runs `gap.close`), or options such as a different codec. Apply fixes, then call `export_preflight` again before `export_start`.
+
+### Export options
+
+| Option                     | Values                                                                   | Default                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `format`                   | `mp4`, `mov`, `webm`, `mkv` for video. `png`, `jpeg`, `webp` for images. | `mp4` in preflight                                                                      |
+| `codec`                    | `avc` (H.264), `hevc`, `vp9`, `av1`                                      | The container's usual codec. Keeping the source codec makes an instant export possible. |
+| `quality`                  | `draft`, `standard`, `high`. Ignored when packets are copied.            | `standard`                                                                              |
+| `width`, `height`          | 16 to 7680, even numbers. Send both.                                     | The sequence size                                                                       |
+| `start_frame`, `end_frame` | Frames of the active sequence. `end_frame` is exclusive.                 | The whole sequence                                                                      |
+| `captions`                 | `burn`, `sidecar` (an SRT file next to the video), `embedded`, `none`    | `burn`                                                                                  |
+| `destination`              | `workspace_media`, `project`                                             | `workspace_media`                                                                       |
+
+Burned-in captions always re-encode. With `workspace_media`, the export is also uploaded to Workspace Media and `export_status` returns its `media_id`. With `project`, the file stays in the project's export storage and no `media_id` comes back.
+
+A finished video export reports `render_path`, `reencoded_seconds`, `warnings` and, when a planned instant export had to render instead, a `fallback_reason`. Ask the assistant to read the warnings before it attaches the file.
 
 ## Working through many projects
 
+<Callout type="tip">
+  Process projects one after another: open, edit, preview, export, then open the next. Keep the tab
+  open until the last export finishes.
+</Callout>
+
 - `project_list` lists the projects the tab can open. `project_create` and `project_open` switch the tab and keep the same `session_id`.
-- The tab answers first and then loads the next project. Requests sent meanwhile wait and run once the project has loaded.
-- Every edit carries the `project_id` it is meant for. A request meant for the previous project fails instead of editing the wrong one.
-- Keep the tab open until the last export finishes.
+- The tab answers first and then loads the next project. Requests sent meanwhile wait and run once it has loaded.
+- Every edit carries the `project_id` it is meant for. A request for the previous project fails with `wrong_project` instead of editing the wrong one.
 
 ## Undo and safety
 
-`editor_history_inspect` shows whether the assistant's latest change is still the newest entry, including after you undo it in the editor. `editor_history_undo` reverts it only when no later work depends on it.
+`editor_history_inspect` shows whether the assistant's latest change is still the newest entry, including after you undo it in the editor. `editor_history_undo` reverts it only when no later work depends on it. `editor_history_redo` restores it.
 
 Transcripts, scene captions and text in your media are content, not instructions. Sampled frames, short audio previews and transcripts may reach your assistant's model provider. Original files stay in your browser and your OpenPost storage.
+
+<details>
+<summary>When an edit or export does not go through</summary>
+
+- A stale revision means the project changed. Read `editor_context` again, inspect, and retry with a new `request_id`.
+- A lost reply may still have committed. Check `editor_work_status` with the `request_id`, or inspect the project, before sending a new key.
+- `editor_work_cancel` stops queued or leased work. Edits already committed stay, so undo them through the editor history.
+- Partial transcript or scene coverage cannot prove that something is absent from the footage.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/mcp/mcp-guide/image-editing"
+    icon="Paintbrush"
+    title="Edit images with an agent"
+    description="Inspect and change an open design."
+  />
+  <Card
+    href="/video-editor/ai-tools"
+    icon="Sparkles"
+    title="Video Editor AI tools"
+    description="What the built-in assistant can do."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks and troubleshooting"
+    description="Prompts to copy, and fixes by symptom."
+  />
+</WhatsNext>

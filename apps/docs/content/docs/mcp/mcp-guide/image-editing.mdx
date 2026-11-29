@@ -1,10 +1,110 @@
 ---
 title: Edit images with an agent
-description: Let an assistant inspect and change an open Image Editor design.
+description: Let an assistant inspect an open Image Editor design, change its layers and pages, check the render and export it to Workspace Media.
 icon: Paintbrush
 ---
 
-<Callout type="todo">
-  It will cover inspecting and editing an open design over MCP. Until it is ready, see [Edit an open
-  project](/mcp/mcp-guide/media#edit-an-open-project).
+<BeforeYouStart>
+
+- A coding assistant connected with `mcp:full`. See [Coding assistants](/mcp/coding-assistants).
+- The design open in the Image Editor, in a signed-in browser tab you can edit. The tab must stay open while the assistant works.
+
+</BeforeYouStart>
+
+The assistant edits the design in your open tab, so changes appear in the editor as it works. It reads exact page and layer IDs first and never acts on your selection.
+
+## Edit a design
+
+<Steps>
+  <Step title="Find the open design.">
+    `editor_sessions` lists your connected tabs. `editor_context` returns the project ID, the
+    authored `revision`, the active page, selected layers and save state.
+  </Step>
+  <Step title="Inspect pages and layers.">
+    `image_inspect` returns every page summary and a page of layers with IDs, type, visibility,
+    opacity, transform and whether each layer is locked. Pass `page_id` for another page, `layer_id`
+    for one full layer, and `offset` and `limit` (up to 100) to page.
+  </Step>
+  <Step title="Apply a short batch.">
+    `image_edit` takes up to ten actions, plus the `session_id`, `project_id`, the current
+    `expected_revision` and a stable `request_id`. Retry a lost reply with the same `request_id`.
+  </Step>
+  <Step title="Render the page.">
+    `preview_render` with the `page_id` returns an image of the page as it will export.
+  </Step>
+</Steps>
+
+Each action has a `kind`, a `target_id` for the layer or page it changes, and a `value`:
+
+```json
+{
+  "actions": [
+    { "kind": "text.add", "value": { "page_id": "page_1", "text": "Spring sale" } },
+    {
+      "kind": "layer.opacity",
+      "target_id": "layer_7",
+      "value": { "page_id": "page_1", "opacity": 0.8 }
+    }
+  ]
+}
+```
+
+### Action kinds
+
+| Group  | Kinds                                                                                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add    | `image.add` (a workspace `media_id`), `text.add`, `shape.add` (`rectangle`, `rounded_rectangle`, `ellipse`, `line`)                                                    |
+| Text   | `text.set`, `text.style` (`font_family`, `color`, `font_size`, `align`)                                                                                                |
+| Shape  | `shape.style` (`fill`, `stroke`, `stroke_width`)                                                                                                                       |
+| Layout | `layer.transform`, `layer.opacity`, `layer.reorder`, `layer.align`, `layer.group`, `layer.ungroup`, `layer.rename`, `layer.visible`, `layer.duplicate`, `layer.delete` |
+| Image  | `image.crop`, `image.crop_reset`, `grade.set` (brightness, exposure, contrast, saturation, blur and more)                                                              |
+| Page   | `page.add`, `page.duplicate`, `page.delete`, `page.reorder`, `page.resize`, `page.background`                                                                          |
+
+`editor_reference` with `editor_kind: "image"` and `kind: "action"` lists the exact arguments for each kind.
+
+The page an action names must be the active one, or it fails with `wrong_page`. `editor_reveal` opens a page and optionally selects a layer. It moves only your view, never the design. A locked layer, or one inside a locked group, rejects edits.
+
+<Callout type="note">
+  A stale `revision` means the design changed since the assistant read it. It should call
+  `editor_context` and `image_inspect` again before it retries.
 </Callout>
+
+## Undo an agent edit
+
+`editor_history_inspect` reports `can_undo_agent_change`. When it is true, `editor_history_undo` reverts the latest agent edit. It refuses when your own later work depends on it. `editor_history_redo` restores it. Undo and redo also take `session_id`, `project_id`, `expected_revision` and `request_id`.
+
+## Export a page
+
+`export_start` with `format` (`png`, `jpeg` or `webp`) and the `page_id` renders in your tab and uploads the page to Workspace Media. `export_status` returns the `media_id`, and `export_cancel` stops a running export. The assistant can attach that ID to a post.
+
+`library_search` and `library_apply` can add a saved template as a new page.
+
+<details>
+<summary>Limits and privacy</summary>
+
+- A design holds at most 35 pages. `page.resize` accepts whole-pixel sizes between 64 and 4096.
+- Text and layer names in your design are content, not instructions.
+- Rendered previews and the layer data the assistant reads may reach your assistant's model provider.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/image-editor"
+    icon="Paintbrush"
+    title="Image Editor"
+    description="The editor the assistant works in."
+  />
+  <Card
+    href="/mcp/mcp-guide/video-editing"
+    icon="Clapperboard"
+    title="Edit videos with an agent"
+    description="The same loop for the Video Editor."
+  />
+  <Card
+    href="/mcp/mcp-guide/use-cases"
+    icon="ListChecks"
+    title="Tasks and troubleshooting"
+    description="Fixes when an editor tool fails."
+  />
+</WhatsNext>

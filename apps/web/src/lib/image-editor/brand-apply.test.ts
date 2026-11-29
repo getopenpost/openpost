@@ -189,4 +189,29 @@ describe('applyImageEditorBrand', () => {
 		expect(applyImageEditorBrand(document, empty, new Set(['page-1']))).toBe(0);
 		expect(document).toEqual(carousel());
 	});
+
+	it('keeps brand-colored text and never leaves text below readable contrast', () => {
+		const ink = '#1f2a44';
+		const flame = '#ff6b35';
+		const paper = '#f6f1e7';
+		const warm: ImageEditorBrandKit = {
+			...kit,
+			colors: [
+				{ id: 'ink', name: 'Ink', value: ink },
+				{ id: 'flame', name: 'Flame', value: flame },
+				{ id: 'paper', name: 'Paper', value: paper }
+			],
+			backgrounds: [paper]
+		};
+		const document = carousel();
+		document.pages[0].layers.push(
+			text('brand-ink', ink, 84, 300),
+			text('orange', '#ea580c', 24, 400)
+		);
+		applyImageEditorBrand(document, warm, new Set(['page-1']));
+
+		expect(layer(document, 'brand-ink').text?.color).toBe(ink);
+		// Flame on Paper is about 2.5:1, too faint for body text.
+		expect(layer(document, 'orange').text?.color).toBe(ink);
+	});
 });

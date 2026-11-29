@@ -1,10 +1,64 @@
 ---
 title: Use the mobile app
-description: Check your queue, reply to messages, and capture video from your phone.
+description: Capture a post idea, check your queue, answer comments and messages, and record video from your phone.
 icon: Smartphone
 ---
 
-<Callout type="todo">
-  It will cover the Android and iOS apps and Mobile Video Projects. The mobile app uses the same
-  names as the web app, so the [Guides](/guides) apply there too.
-</Callout>
+The OpenPost mobile app is for the moments away from your desk: jotting down an idea on a walk, checking that tomorrow's posts are lined up, answering a customer, or filming a quick clip. It uses the same workspace, accounts, and names as the web app, so everything you do there shows up on the web straight away.
+
+## Install and sign in
+
+OpenPost publishes the Android app as `openpost-app-android.apk` with each [release on GitHub](https://github.com/getopenpost/openpost/releases). Download it on your phone and open it to install; Android asks you to allow installs from your browser the first time. There is no App Store or iPhone release yet. On an iPhone, open [app.openpo.st](https://app.openpo.st) in Safari; the web app works at phone size.
+
+<Steps>
+  <Step title="Choose your server.">
+    Choose **OpenPost Hosted**, or **Connect a self-hosted server** and enter its address.
+  </Step>
+  <Step title="Sign in.">
+    Use your email and password, plus your authenticator code if you set one up. Or choose **Pair
+    with browser**: the app shows a code, you open the verification page in a browser where you are
+    already signed in, and approve the device.
+  </Step>
+  <Step title="Choose workspace.">
+    Pick the workspace you want. Switch later from the workspace menu at the top of the app.
+  </Step>
+</Steps>
+
+If your self-hosted server sits behind an access proxy, such as Cloudflare Access, open **Advanced: proxy headers** during server setup and add the headers your proxy expects.
+
+## What you can do
+
+The app has four tabs: **Posts**, **New**, **Inbox**, and **More**.
+
+- **Posts** has **Drafts**, **Calendar**, and **Queue**. Open any post to see each account's result, or retry a failed one.
+- **New** opens the composer. Pick accounts, write the post, change one account's version, add photos, and schedule it or publish now. On Android you can also share text or photos into OpenPost from other apps. Viewers do not see this tab.
+- **Inbox** has **Chats** for [direct messages](/guides/messages) and **Activity** for [comments and mentions](/guides/inbox). You can reply to both.
+- **More** holds **Analytics**, **Media**, **Video Projects**, **Ideate**, **Appearance**, and **Privacy**.
+
+**Ideate** works like [Ideas](/guides/ideas) on the web: describe the idea and pick one of four options.
+
+Account settings, workspace settings, the Image Editor, and the Video Editor stay on the web. Choose **Open web app** in the workspace menu to jump there.
+
+## Record a video for later
+
+Film on your phone, finish at your desk.
+
+1. Open **More → Video Projects** and choose **Record video**, or **Import video** from your camera roll.
+2. Trim the start and end, adjust the volume or **Mute audio**, and pick a cover frame. Your original footage is kept.
+3. Choose **Save prepared footage**. The project uploads to your workspace, on Wi-Fi unless you turn on **Upload over cellular**.
+4. On the web, open it from **Recent** in [Studio](/guides/studio) and finish it in the [Video Editor](/video-editor).
+
+Projects are saved on the phone first, so a dropped connection does not lose a recording. Uploads resume when you are back online.
+
+## If something goes wrong
+
+- **If pairing says the code expired,** go back and get a new code, then approve it promptly.
+- **If the app cannot reach your self-hosted server,** check the address uses HTTPS, then add proxy headers if your server is behind an access proxy.
+- **If New is missing,** you have view-only access in this workspace.
+- **If a video upload stalls,** check **Upload over cellular** or connect to Wi-Fi.
+
+<WhatsNext>
+  <Card href="/guides/inbox" title="Inbox" description="Reply to comments." />
+  <Card href="/guides/scheduling" title="Schedule posts" description="Plan the week on the web." />
+  <Card href="/video-editor" title="Video Editor" description="Finish your phone footage." />
+</WhatsNext>

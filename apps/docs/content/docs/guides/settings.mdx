@@ -1,11 +1,89 @@
 ---
 title: Settings
-description: Change your profile, security, workspace, plan, and appearance.
+description: Find every setting, from your profile and sign-in security to the workspace's timezone, theme, brand, schedule, and plan.
 icon: Settings
 ---
 
-<Callout type="todo">
-  It will cover every Settings group, including passkeys, two-factor sign-in, sessions, API tokens,
-  appearance, themes, and language. Until it is ready, see [Find
-  settings](/guides/workspaces#find-settings).
-</Callout>
+Open **Settings** at the bottom of the sidebar. Settings in the **You** group are yours alone. Settings in the **Workspace** group apply to everyone in the current workspace. Changes save as you make them.
+
+On a phone, the list of settings becomes a menu at the top of the page.
+
+## You
+
+### Profile
+
+Change your **Profile picture**, **Display name**, **Username**, and sign-in **Email**. Changing the username also changes your public profile address. Turn on a **Public profile** to share a page of your published posts, and use **Privacy preview** to see exactly what visitors will see.
+
+### Preferences
+
+- **Appearance**: **Light**, **Dark**, or **System**.
+- **Language**: the app's language.
+- **Open the app on**: **Posts** or **New post**. Pick **New post** if you mostly open OpenPost to write.
+- **Show drafts in the sidebar**: recent drafts under **Up next**.
+- **Interface sounds**, and **Usage data sharing** for optional product analytics.
+
+### Notifications
+
+Which events reach you in the app or by email, a daily digest, and temporary mutes. See [Choose your notifications](/guides/notifications).
+
+### Security
+
+- **Active sessions** lists every device signed in to your account. **Sign out** one you do not recognize.
+- **Change sign-in email** confirms the new address with a six-digit code.
+- **Linked identities** are other services you use to sign in to OpenPost. They are separate from the social accounts you post to.
+- **Authenticator app** and **Passkeys** add two-step sign-in. Save the recovery codes OpenPost gives you somewhere safe: they are the only way back in if you lose your phone.
+
+### Developer access
+
+Create tokens for the [API](/automate), the [CLI](/automate/cli), or an [MCP client](/mcp). Choose **Create token**, give it a **New token name**, an **Access level**, which workspaces it can reach, and an **Expiration** (90 days unless you change it). Copy the token straight away; OpenPost will not show it again. **Remove access** revokes a token or a signed-in CLI device.
+
+## Workspace
+
+People who are not admins see these settings read-only, with a note saying only admins can change them.
+
+### General
+
+**Workspace image**, **Workspace name**, and **Workspace color** help you tell workspaces apart in the switcher. Under **Date and time**, set the **Timezone** that all scheduling uses and the day the **Week starts on**. **Client review** and **Delete workspace** are covered in [Workspaces and team](/guides/workspaces).
+
+### Appearance
+
+Choose the workspace theme from **Built-in themes**, or **Create theme** for your own. Each person still picks light or dark mode in their own Preferences. **App branding** replaces the OpenPost name and logo inside the app with yours, for the organization or just this workspace.
+
+### Brand
+
+Your brand kit: **Colors and backgrounds**, **Logos**, page backgrounds, and **Licensed brand fonts**. The [Image Editor](/image-editor) offers them in every design.
+
+### Posting schedule
+
+Your weekly posting times, time variation, the composer's time picker range, and queue reminders. See [Set your posting times](/guides/scheduling#set-your-posting-times).
+
+### Members
+
+Invite people, change roles, and see access history. See [Workspaces and team](/guides/workspaces#invite-someone).
+
+## Plan and usage
+
+On OpenPost Hosted, **Plan and usage** shows your **Current plan**, **Usage this month**, and billing. Choose **Compare or change plan** to move between **Solo**, **Team**, and **Agency**, and use the billing links to update your payment method, download invoices, or cancel. Only organization owners and admins can manage billing.
+
+Self-hosted servers have no plans or billing, so this section does not appear.
+
+## Advanced
+
+Organization owners and admins find **Single sign-on**, the **Organization audit** log, and **Ownership**, where you can **Transfer ownership**, nominate a successor, or delete the organization. Self-hosted instance admins also manage the server here. See [Self-hosting](/self-hosting).
+
+## If something goes wrong
+
+- **If a setting is greyed out,** you are not an admin of this workspace. Ask an admin to change it, or to make you one.
+- **If Plan and usage is missing,** you are on a self-hosted server, which has no billing.
+- **If scheduled times look an hour off,** check the **Timezone** under **General**.
+- **If you lost your authenticator,** sign in with a recovery code, then set up a new one under **Security**.
+
+<WhatsNext>
+  <Card
+    href="/guides/workspaces"
+    title="Workspaces and team"
+    description="Invite people and set roles."
+  />
+  <Card href="/guides/notifications" title="Notifications" description="Choose what emails you." />
+  <Card href="/automate" title="Developers" description="Use your API token." />
+</WhatsNext>

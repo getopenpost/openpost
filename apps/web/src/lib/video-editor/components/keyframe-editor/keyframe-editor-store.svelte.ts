@@ -19,7 +19,8 @@ export class KeyframeEditorStore {
 	readonly host: KeyframeEditorHost;
 	/** Property the graph shows, the K shortcut keys and the value nudges target. */
 	activeProperty = $state<KeyframeProperty | null>(null);
-	animatedOnly = $state(false);
+	/** Null follows the clip: on when it has keys, so the sheet opens on what moves. */
+	animatedOnly = $state<boolean | null>(null);
 	search = $state('');
 	collapsedGroups = $state.raw<ReadonlySet<string>>(new Set());
 	lockedProperties = $state.raw<ReadonlySet<KeyframeProperty>>(new Set());

@@ -16,6 +16,7 @@ import type {
 	EasingConfig,
 	EasingType,
 	ItemKeyframes,
+	ItemVectorKeyframes,
 	KeyframeProperty,
 	KeyframeTrack,
 	SpatialBezierTangents,
@@ -130,6 +131,13 @@ export interface AnimationKeyframeApplication {
 	keyframeCount: number;
 	propertyCount: number;
 	firstFrame: number;
+	lastFrame: number;
+	/** Outgoing easing of the application's first segment; `mixed` when segments differ. */
+	easing: EasingType;
+	easingConfig: EasingConfig | null;
+	mixedEasing: boolean;
+	/** Segments between two keys of this application on the same property. */
+	segmentCount: number;
 }
 
 export interface ManualKeyframeSummary {
@@ -1211,48 +1219,96 @@ export function keyframeCountForClear(
 export function animationKeyframeApplications(
 	items: readonly TimelineItem[]
 ): AnimationKeyframeApplication[] {
-	type WorkingApplication = Omit<AnimationKeyframeApplication, 'propertyCount'> & {
+	type WorkingApplication = Omit<
+		AnimationKeyframeApplication,
+		'propertyCount' | 'easing' | 'easingConfig' | 'mixedEasing'
+	> & {
 		properties: Set<string>;
+		easings: Array<{ frame: number; easing: EasingType; config: EasingConfig | null }>;
 	};
 	const applications = new Map<string, WorkingApplication>();
 	const add = (
 		item: TimelineItem,
 		property: string,
-		frame: number,
-		source: AnimationKeyframeSource | null | undefined
+		keys: ReadonlyArray<{
+			frame: number;
+			source: AnimationKeyframeSource | null | undefined;
+			easing: EasingType;
+			config: EasingConfig | null;
+		}>
 	): void => {
-		if (!source) return;
-		const existing = applications.get(source.applicationId);
-		if (existing) {
-			existing.keyframeCount += 1;
-			existing.firstFrame = Math.min(existing.firstFrame, frame);
-			existing.properties.add(property);
-			if (!existing.itemIds.includes(item.id)) existing.itemIds.push(item.id);
-			return;
-		}
-		applications.set(source.applicationId, {
-			...source,
-			itemIds: [item.id],
-			keyframeCount: 1,
-			firstFrame: frame,
-			properties: new Set([property])
+		keys.forEach((key, index) => {
+			const source = key.source;
+			if (!source) return;
+			const nextKey = keys[index + 1];
+			// A segment belongs to the application when both of its keys do.
+			const segment = nextKey?.source?.applicationId === source.applicationId;
+			const existing = applications.get(source.applicationId);
+			const entry =
+				existing ??
+				({
+					...source,
+					itemIds: [],
+					keyframeCount: 0,
+					firstFrame: key.frame,
+					lastFrame: key.frame,
+					segmentCount: 0,
+					properties: new Set<string>(),
+					easings: []
+				} satisfies WorkingApplication);
+			entry.keyframeCount += 1;
+			entry.firstFrame = Math.min(entry.firstFrame, key.frame);
+			entry.lastFrame = Math.max(entry.lastFrame, key.frame);
+			entry.properties.add(property);
+			if (!entry.itemIds.includes(item.id)) entry.itemIds.push(item.id);
+			if (segment) {
+				entry.segmentCount += 1;
+				entry.easings.push({ frame: key.frame, easing: key.easing, config: key.config });
+			}
+			if (!existing) applications.set(source.applicationId, entry);
 		});
 	};
 	for (const item of items) {
 		for (const [property, track] of Object.entries(item.keyframes ?? {})) {
-			track?.frames.forEach((frame, index) => add(item, property, frame, track.sources?.[index]));
+			if (!track) continue;
+			add(
+				item,
+				property,
+				track.frames.map((frame, index) => ({
+					frame,
+					source: track.sources?.[index],
+					easing: track.easings?.[index] ?? 'linear',
+					config: track.easingConfigs?.[index] ?? null
+				}))
+			);
 		}
 		for (const property of ['position', 'scale', 'anchor'] as const) {
-			for (const keyframe of item.vectorKeyframes?.[property] ?? []) {
-				add(item, property, keyframe.frame, keyframe.source);
-			}
+			add(
+				item,
+				property,
+				(item.vectorKeyframes?.[property] ?? []).map((keyframe) => ({
+					frame: keyframe.frame,
+					source: keyframe.source,
+					easing: keyframe.easing,
+					config: keyframe.easingConfig ?? null
+				}))
+			);
 		}
 	}
 	return [...applications.values()]
-		.map(({ properties, ...application }) => ({
-			...application,
-			propertyCount: properties.size
-		}))
+		.map(({ properties, easings, ...application }) => {
+			const sorted = easings.toSorted((left, right) => left.frame - right.frame);
+			const first = sorted[0];
+			const key = (entry: (typeof sorted)[number]) =>
+				`${entry.easing}:${JSON.stringify(entry.config)}`;
+			return {
+				...application,
+				propertyCount: properties.size,
+				easing: first?.easing ?? 'linear',
+				easingConfig: first?.config ?? null,
+				mixedEasing: sorted.some((entry) => key(entry) !== key(sorted[0]!))
+			};
+		})
 		.toSorted(
 			(left, right) =>
 				left.firstFrame - right.firstFrame || left.presetName.localeCompare(right.presetName)
@@ -1299,6 +1355,112 @@ export function removeAnimationKeyframeApplication(
 		(source) => source?.applicationId === applicationId,
 		'REMOVE_ANIMATION_PRESET_APPLICATION'
 	);
+}
+
+export interface RetimeAnimationApplication {
+	/** New easing for every segment the application created. */
+	easing?: { type: EasingType; config?: EasingConfig | null };
+	/** New span from first to last key, in frames. */
+	durationFrames?: number;
+}
+
+/**
+ * Change the easing or length of one applied preset on every item that carries it, as one
+ * undoable edit. Length scales the keys around the end that touches the clip edge, so an
+ * entrance keeps starting at the in point and an exit keeps ending at the out point.
+ */
+export function retimeAnimationApplication(
+	itemIds: readonly string[],
+	applicationId: string,
+	change: RetimeAnimationApplication
+): boolean {
+	return execute('RETIME_ANIMATION_PRESET_APPLICATION', () => {
+		const updates: Array<{ id: string; patch: Partial<TimelineItem> }> = [];
+		const belongs = (source: AnimationKeyframeSource | null | undefined) =>
+			source?.applicationId === applicationId;
+		for (const itemId of new Set(itemIds)) {
+			const item = timelineStore.itemById.get(itemId);
+			if (!item || !isColorGradeTargetEditable(item, timelineStore.tracks)) continue;
+			const frames: number[] = [];
+			for (const track of Object.values(item.keyframes ?? {}))
+				track?.frames.forEach((frame, index) => {
+					if (belongs(track.sources?.[index])) frames.push(frame);
+				});
+			for (const property of ['position', 'scale', 'anchor'] as const)
+				for (const keyframe of item.vectorKeyframes?.[property] ?? [])
+					if (belongs(keyframe.source)) frames.push(keyframe.frame);
+			if (frames.length === 0) continue;
+			const first = Math.min(...frames);
+			const last = Math.max(...frames);
+			// Exit presets end at the clip's last frame; scale those toward the out point.
+			const anchor = last >= item.durationInFrames - 2 && first > 0 ? last : first;
+			const span = last - first;
+			const scale =
+				change.durationFrames !== undefined && span > 0
+					? Math.max(1, Math.round(change.durationFrames)) / span
+					: 1;
+			const retime = (frame: number) =>
+				Math.max(
+					0,
+					Math.min(item.durationInFrames - 1, Math.round(anchor + (frame - anchor) * scale))
+				);
+			const keyframes: ItemKeyframes = {};
+			let collided = false;
+			for (const [rawProperty, sourceTrack] of Object.entries(item.keyframes ?? {})) {
+				if (!sourceTrack) continue;
+				// SAFETY: item.keyframes is keyed by the closed KeyframeProperty union.
+				const property = rawProperty as KeyframeProperty;
+				const track = withCompleteMetadata(sourceTrack, property);
+				const nextFrames = track.frames.map((frame, index) =>
+					belongs(track.sources[index]) ? retime(frame) : frame
+				);
+				if (new Set(nextFrames).size !== nextFrames.length) collided = true;
+				const easings = track.easings.map((easing, index) =>
+					change.easing && belongs(track.sources[index]) ? change.easing.type : easing
+				);
+				const easingConfigs = track.easingConfigs.map((config, index) =>
+					change.easing && belongs(track.sources[index]) ? (change.easing.config ?? null) : config
+				);
+				const order = nextFrames
+					.map((_, index) => index)
+					.toSorted((left, right) => nextFrames[left]! - nextFrames[right]!);
+				keyframes[property] = trackAtIndexes(
+					{ ...track, frames: nextFrames, easings, easingConfigs },
+					order
+				);
+			}
+			const vectorKeyframes: ItemVectorKeyframes = { ...item.vectorKeyframes };
+			for (const property of ['position', 'scale', 'anchor'] as const) {
+				const source = item.vectorKeyframes?.[property];
+				if (!source) continue;
+				const next = source
+					.map((keyframe) => {
+						if (!belongs(keyframe.source)) return keyframe;
+						const retimed: VectorKeyframe = { ...keyframe, frame: retime(keyframe.frame) };
+						if (change.easing) {
+							retimed.easing = change.easing.type;
+							if (change.easing.config) retimed.easingConfig = change.easing.config;
+							else delete retimed.easingConfig;
+						}
+						return retimed;
+					})
+					.toSorted((left, right) => left.frame - right.frame);
+				if (new Set(next.map((keyframe) => keyframe.frame)).size !== next.length) collided = true;
+				vectorKeyframes[property] = next;
+			}
+			// Squeezing keys onto one frame would lose poses; leave this item as it was.
+			if (collided) continue;
+			updates.push({
+				id: itemId,
+				patch: {
+					keyframes: Object.keys(keyframes).length > 0 ? keyframes : undefined,
+					vectorKeyframes: Object.keys(vectorKeyframes).length > 0 ? vectorKeyframes : undefined
+				}
+			});
+		}
+		if (updates.length > 0) timelineStore._updateItems(updates);
+		return updates.length > 0;
+	});
 }
 
 /** Clear only directly authored keys while preserving generated preset applications. */

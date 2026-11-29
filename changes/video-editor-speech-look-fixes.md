@@ -8,3 +8,6 @@
 - Video Editor: when the Assistant is unavailable it says why, offers the next step (plans, configuration or retry) and hides the prompt box.
 - Video Editor: lazily loaded panels show a skeleton while loading and a retry when loading fails; transcription shows "Finishing the transcript" instead of sitting at 100%.
 - Video Editor: each line of a two-line text template (Lower Third, Speaker) can be a template field, from a Template field switch in the Text section or the layer menu, which now says why a layer has no fields. Agents get `template.addField` and `template.removeField`.
+- Video Editor: each applied motion preset has Easing and Length controls in the Animate tab, so an Overshoot slide-in takes two clicks. Agents get `motion.retimePreset`.
+- Video Editor: the motion presets panel uses the editor type scale, shows each preset as a glyph that plays on hover or focus, and adds a preset as a separate layer with Alt-click instead of a second button per tile.
+- Video Editor: Fit in the keyframe sheet frames the keys, short animations open framed, and the sheet shows only animated properties when the clip has keys.

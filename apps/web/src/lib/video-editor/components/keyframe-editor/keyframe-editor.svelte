@@ -134,11 +134,11 @@
 	const canWrite = $derived(
 		playheadInside && canSetKeyframeAt(item.id, timelineStore.currentFrame)
 	);
+	const animatedOnly = $derived(store.animatedOnly ?? allKeyframes.length > 0);
 	const visibleRows = $derived.by(() => {
 		const query = store.search.trim().toLocaleLowerCase();
 		return rows.filter((row) => {
-			if (store.animatedOnly && (keyframesByProperty.get(row.property)?.length ?? 0) === 0)
-				return false;
+			if (animatedOnly && (keyframesByProperty.get(row.property)?.length ?? 0) === 0) return false;
 			return (
 				!query ||
 				row.label.toLocaleLowerCase().includes(query) ||
@@ -642,10 +642,9 @@
 		<button
 			type="button"
 			class="tool"
-			aria-pressed={store.animatedOnly}
-			data-pressed={store.animatedOnly}
-			title={m.video_editor_keyframe_sheet_keyframed_only()}
-			onclick={() => (store.animatedOnly = !store.animatedOnly)}
+			aria-pressed={animatedOnly}
+			data-pressed={animatedOnly}
+			onclick={() => (store.animatedOnly = !animatedOnly)}
 		>
 			<span>{m.video_editor_keyframe_animated_only()}</span>
 		</button>
@@ -696,7 +695,7 @@
 							<div class="sheet-scroll">
 								{#if lines.length === 0}
 									<p class="empty">
-										{store.animatedOnly
+										{animatedOnly
 											? m.video_editor_keyframe_empty_animated()
 											: m.video_editor_keyframe_empty_rows()}
 									</p>

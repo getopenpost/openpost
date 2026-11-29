@@ -1,34 +1,114 @@
 ---
 title: Color and effects
-description: Crop images, adjust a layer or page, add effects, and remove backgrounds.
+description: Crop photos, grade a layer or a whole page, add shadows, borders, masks and lens effects, and remove backgrounds.
 icon: SlidersHorizontal
 ---
 
-Select an image layer to crop or adjust it. Open **Color** to grade a layer or the whole page.
+Make a phone photo look like it belongs next to your brand: crop it, warm it up, drop a shadow under your logo, or cut a product out of its background. Nothing here changes the original file in Media.
 
-## Crop or correct an image
+## Crop an image
 
-In **Properties → Crop**, choose the visible part of the source. The original file stays unchanged.
+<Steps>
+  <Step title="Select an unlocked image layer and press C.">
+    Or choose **Crop** in the left rail, or **Edit** next to **Crop** in **Properties**.
+  </Step>
+  <Step title="Pick an aspect ratio, or keep Free.">
+    **Original**, **Square · 1:1**, **Portrait · 4:5**, **Landscape · 1.91:1**, **Story or Reel ·
+    9:16** or **Thumbnail · 16:9**. The orientation button swaps portrait and landscape.
+  </Step>
+  <Step title="Frame the shot.">
+    In **Frame** mode, drag the crop box and its handles. In **Image** mode, drag the photo behind a
+    fixed box.
+  </Step>
+  <Step title="Choose Apply crop, or press Enter.">
+    <Kbd>Escape</Kbd> cancels. **Reset** in Properties brings back the whole image at any time.
+  </Step>
+</Steps>
 
-Choose **Warm**, **Cool**, or **Mono** for a preset look, or change tone and color controls yourself. Compare the result at the size you will export.
+## Grade a layer or a page
 
-## Grade a layer or page
+The **Color** tab at the top of the editor turns the side panel into a grading workspace.
 
-1. Open **Color**.
-2. Choose **Layer** for selected unlocked images, or **Pages** for the combined page output.
-3. Apply a preset or adjust tone, wheels, or curves. Curves support the master, red, green, and blue channels.
-4. Compare **Before** and **After**. Reset a section or the whole grade if needed.
+<Steps>
+  <Step title="Choose Color in the top bar.">Choose **Edit** to go back to layout work.</Step>
+  <Step title="Choose what to grade.">
+    **Layers** grades the selected image layers. **Page** grades everything on the current page
+    together, which is how you give a carousel one consistent look.
+  </Step>
+  <Step title="Start from a quick look.">
+    **Original**, **Crisp**, **Warm**, **Cool** or **Mono**.
+  </Step>
+  <Step title="Fine-tune with the four tools.">
+    See the table below. Each slider has a **Reset**.
+  </Step>
+  <Step title="Compare Before and After.">
+    Switch the comparison toggle to **Before** to see the image without your grade, then back to
+    **After**.
+  </Step>
+</Steps>
 
-Scopes update while you work so you can inspect light and color levels.
+| Tool       | What it does                                                                                                                                                               |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Adjust** | Sliders under **Tone** (brightness, exposure, contrast, highlights, shadows), **Color** (temperature, tint, vibrance, saturation, hue) and, for layers, **Detail** (blur). |
+| **Curves** | Shape brightness and color by tone, on the combined curve or the red, green and blue channels.                                                                             |
+| **Wheels** | Tint **Shadows**, **Midtones**, **Highlights** and **Overall** separately. Each wheel has its own **Reset**.                                                               |
+| **Scopes** | Read brightness and color balance as graphs, to check skin tones or a blown-out sky.                                                                                       |
 
-## Add layer effects
+Quick looks and adjustments for one image are also under **Properties** in the **Edit** tab, with **Reset all**.
 
-Use **Properties** to add blend modes, strokes, shadows, or masks. Available effects depend on the layer type. A mask changes a layer's visible shape without changing its source.
+## Add effects
 
-Save an effect combination as a [workspace preset](/image-editor/templates-and-brand#save-layer-effect-presets). Check text and logo edges at the final output size.
+Select a layer and open **Effects** in **Properties**. What you can add depends on the layer type.
+
+- **Blend mode**: **Normal**, **Multiply**, **Screen**, **Overlay**, **Darken**, **Lighten** or **Soft light**. Hover a mode for what it does. Multiply on a logo with a white box makes the white disappear.
+- **Border**: a color outline, placed **Inside**, **Center** or **Outside** the edge. On images, it follows the visible pixels, so a cut-out product gets a sticker outline.
+- **Drop shadow** and **Inner shadow**: start from **Soft**, **Lift** or **Glow**, then set color, opacity, blur, distance and angle.
+- **Mask**: show the layer through a **Rectangle**, **Rounded**, **Circle**, **Ellipse**, **Diamond** or **Inset** shape. **Mask radius** softens the corners. The image underneath stays whole.
+- **Opacity**: fade the layer.
+
+For an image, **Lens effect** adds light to bright spots: **Anamorphic flare**, **Starburst**, **Mist**, **Prism** or **Shaped bokeh**, with **Strength**, **Highlight threshold**, **Size**, **Angle** and rays or aperture blades.
+
+Like an effect combination? Save it as a [workspace effect preset](/image-editor/templates-and-brand#save-layer-effect-presets) and apply it to any layer in one click.
 
 ## Remove a background
 
-Select an image and choose **Remove background**. Processing runs in your browser and does not send the image to a background-removal service.
+<Steps>
+  <Step title="Select an unlocked image layer.">
+    From Media, you can also open an image's menu and choose **Remove background**.
+  </Step>
+  <Step title="Choose Layer → Remove background, or right-click the image.">
+    Progress shows over the canvas. The first time, your browser downloads the cut-out tool, which
+    can take a minute.
+  </Step>
+  <Step title="Check the edges.">
+    The layer now shows the cut-out. A message offers **Undo** if it missed.
+  </Step>
+</Steps>
 
-The result is a transparent PNG in Media. The original stays unchanged, and you can undo the layer change. Large images may use a smaller temporary copy for processing.
+The cut-out runs in your browser, so the image isn't sent to a background-removal service. The result is saved as a new transparent PNG (in Media for workspace designs), and the original file stays as it was. For a very large image, OpenPost asks whether to **Use smaller copy** so your browser doesn't run out of memory.
+
+To clean up what's left, use the **Eraser** or **Magic eraser** in [Select and paint pixels](/image-editor/paint-and-select).
+
+<details>
+<summary>If color or effects don't apply</summary>
+
+- If the grading tools say to select something, select an image layer, or switch to **Page**.
+- If a message says some layers were skipped, they were locked or don't support that effect.
+- If **Crop** or **Remove background** is greyed out, select one unlocked image layer. Animated GIF layers only support still-image tools after you export a frame as PNG.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/image-editor/paint-and-select"
+    icon="Brush"
+    title="Select and paint pixels"
+    description="Erase, fill and draw."
+  />
+  <Card
+    href="/image-editor/templates-and-brand"
+    icon="LayoutTemplate"
+    title="Templates and brand"
+    description="Save effect presets."
+  />
+</WhatsNext>

@@ -1,0 +1,108 @@
+---
+title: Select and paint pixels
+description: Select part of an image, then erase, fill, paint, move or copy just those pixels, and merge layers into one image.
+icon: Brush
+---
+
+Layers move whole objects. Pixel tools work inside them: lasso a stray cable out of a desk shot, erase a white box around a logo, or paint a quick arrow over a screenshot.
+
+## Select pixels
+
+Pick a selection tool from the select group in the left rail or the **Tools** menu:
+
+| Tool                 | Key            | Use it to                                                                                                    |
+| -------------------- | -------------- | ------------------------------------------------------------------------------------------------------------ |
+| **Rectangle select** | <Kbd>M</Kbd>   | Drag a box.                                                                                                  |
+| **Ellipse select**   | <Kbd>⇧ M</Kbd> | Drag an oval.                                                                                                |
+| **Lasso select**     | <Kbd>L</Kbd>   | Draw around a shape freehand.                                                                                |
+| **Polygonal lasso**  | <Kbd>⇧ L</Kbd> | Click corner points. Double-click or press <Kbd>Enter</Kbd> to close, <Kbd>⌫</Kbd> to remove the last point. |
+| **Magic select**     | <Kbd>W</Kbd>   | Click a color to select similar pixels. Set **Tolerance**, **Contiguous** and **Sample all layers**.         |
+
+To build up a selection, set **Selection mode** to **New**, **Add**, **Subtract** or **Intersect**, or hold a key while you drag: <Kbd>⇧</Kbd> adds (with the lasso and magic tools), <Kbd>⌥</Kbd> subtracts, and <Kbd>⇧ ⌥</Kbd> intersects.
+
+**Select → Grow by 1 px**, **Shrink by 1 px** and **Invert selection** (<Kbd>⇧ ⌘ I</Kbd>) refine it. **Select layer alpha** selects exactly the visible pixels of a layer, such as the outline of a cut-out product.
+
+Press <Kbd>Escape</Kbd> or <Kbd>⌘ D</Kbd> to clear the selection.
+
+## Work with the selection
+
+With pixels selected:
+
+- <Kbd>Delete</Kbd> or <Kbd>⌫</Kbd> deletes them.
+- **New layer from selection** copies them onto their own layer, so you can move or style that part alone.
+- **Cut selected pixels** lifts them out of the layer so you can move them somewhere else.
+- Arrow keys nudge the selected area by 1 pixel, or 10 with <Kbd>⇧</Kbd>.
+
+Copied or cut pixels float with their own handles. Drag, resize or rotate them, and choose **Duplicate** (<Kbd>⌘ J</Kbd>) to stamp another copy. Press <Kbd>Enter</Kbd> to apply or <Kbd>Escape</Kbd> to cancel.
+
+## Paint, fill and erase
+
+| Tool             | Key                          | What it does                                                                                                                |
+| ---------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Pencil**       | <Kbd>B</Kbd> or <Kbd>P</Kbd> | Draws a stroke as a new paint layer. Set **Size**, **Roughness**, **Smoothing**, **Opacity** and **Pen pressure**.          |
+| **Eraser**       | <Kbd>E</Kbd>                 | Erases pixels from the selected image or paint layer.                                                                       |
+| **Magic eraser** | <Kbd>⇧ E</Kbd>               | Erases a whole area of similar color with one click, such as a white background.                                            |
+| **Paint bucket** | <Kbd>⇧ G</Kbd>               | Fills an area of similar color with the paint color.                                                                        |
+| **Gradient**     | <Kbd>G</Kbd>                 | Drag to paint a gradient. Pick **Linear**, **Radial**, **Angle**, **Reflected** or **Diamond**, and **Reverse** to flip it. |
+
+Set the **Foreground color** for the pencil and bucket, or a **Start color** and **End color** for the gradient, with a button to swap them. Hold <Kbd>⌥</Kbd> and click with the pencil, bucket or gradient to pick up a color from the page.
+
+When pixels are selected, painting and erasing stay inside the selection. If a stroke falls completely outside it, nothing is drawn and the editor tells you so. Clear the selection to paint anywhere.
+
+Erased parts of an image aren't lost. Select the image and choose **Restore erased image areas** in **Properties** to bring them back.
+
+## Pick a color with the eyedropper
+
+<Steps>
+  <Step title="Press I, or choose Eyedropper in the left rail.">
+    The options bar shows where the color goes.
+  </Step>
+  <Step title="Choose a target under Apply sampled color to.">
+    **Paint color**, **Selected fill or text**, **Selected stroke** or **Page background**.
+  </Step>
+  <Step title="Choose Sample from.">
+    **Composite page** takes the color you see. **Active layer** ignores what's on top.
+  </Step>
+  <Step title="Click the color on the canvas.">
+    With the keyboard, move the target with the arrow keys and press <Kbd>Enter</Kbd>.
+    <Kbd>Escape</Kbd> cancels.
+  </Step>
+</Steps>
+
+Example: match a headline to the orange in your product photo by sampling it with **Selected fill or text** as the target.
+
+## Combine layers
+
+The bottom of the **Layer** menu turns editable layers into plain image pixels:
+
+- **Rasterize to image** turns the selected text or shapes into an image you can erase or paint over.
+- **Merge down** combines the selected layer with the one below it.
+- **Merge selected** combines the selected layers.
+- **Flatten page** combines everything on the page into one image layer.
+
+Merging needs visible, unlocked layers next to each other in the same group, with **Normal** blending. **Flatten page** needs every layer unlocked. Hover a greyed-out command to see what's missing. <Kbd>⌘ Z</Kbd> restores the editable layers.
+
+<details>
+<summary>If a pixel tool does nothing</summary>
+
+- If a message says the target is locked, unlock the layer or its group in **Layers**.
+- If **Magic eraser** asks for a target, select an unlocked image or paint layer first.
+- If a scan stops at a size limit, resize the design or select a smaller layer.
+- If **Magic select** finds nothing, click a visible, editable part of the page.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/image-editor/color-and-effects"
+    icon="Palette"
+    title="Color and effects"
+    description="Grade and add effects."
+  />
+  <Card
+    href="/image-editor/tools-and-shortcuts"
+    icon="MousePointer2"
+    title="Menus and shortcuts"
+    description="Every key in one place."
+  />
+</WhatsNext>

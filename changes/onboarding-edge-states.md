@@ -9,3 +9,4 @@
 - The first-run composer connects an account in place and keeps the draft, and a disabled Queue next slot says why next to the button.
 - A failed account connection shows its error once, in the dialog where it happened.
 - Workspace editors see General and Posting schedule settings read-only, with a note that only admins can change them, instead of a form that fails on save.
+- New workspaces default to the browser's timezone, shown and editable on the onboarding card.

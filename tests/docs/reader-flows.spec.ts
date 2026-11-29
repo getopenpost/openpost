@@ -75,7 +75,7 @@ test("search filters keep guides, automation, and API reference separate", async
     "API reference",
     "Self-hosting",
   ]);
-  await page.getByRole("combobox", { name: "Search" }).fill("publication");
+  await page.getByRole("combobox", { name: "Search" }).fill("schedule");
   await page.getByRole("button", { name: "All docs", exact: true }).focus();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Guides", exact: true })).toBeFocused();
@@ -94,7 +94,7 @@ test("search filters keep guides, automation, and API reference separate", async
   await expect(page.getByRole("option", { name: /^Docs Developers/ })).toHaveCount(0);
   await page.getByRole("combobox", { name: "Search" }).fill("xyzzyq");
   await expect(page.getByText("No results for “xyzzyq”.")).toBeVisible();
-  await page.getByRole("dialog").getByRole("link", { name: "Publish your first post" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Schedule your first post" }).click();
   await expect(page).toHaveURL(/\/docs\/guides\/quickstart$/);
   await expect(page.getByRole("combobox", { name: "Search" })).not.toBeVisible();
 });
@@ -102,7 +102,7 @@ test("search filters keep guides, automation, and API reference separate", async
 test("search ranks guides above assistant and API pages", async ({ page }) => {
   await page.goto("/docs/");
   await page.getByRole("button", { name: /Search documentation/ }).click();
-  await expect(page.getByRole("option", { name: "Publish your first post" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Schedule your first post" })).toBeVisible();
   await page.getByRole("combobox", { name: "Search" }).fill("captions");
   await expect(page.getByRole("option").first()).toContainText("Video Editor");
   await page.getByRole("button", { name: /Close/i }).click();
@@ -111,6 +111,7 @@ test("search ranks guides above assistant and API pages", async ({ page }) => {
 
 const socialNetworks = [
   "bluesky",
+  "devnull",
   "mastodon",
   "pixelfed",
   "peertube",
@@ -124,6 +125,7 @@ const socialNetworks = [
   "instagram",
   "threads",
   "youtube",
+  "google-business",
   "tiktok",
   "pinterest",
 ];
@@ -133,7 +135,8 @@ test("social integration directory opens each network setup guide", async ({ pag
   await page.goto("/docs/self-hosting/integrations");
   await expect(page.getByRole("link", { name: "Image credits" })).toHaveCount(0);
   await expect(page.locator("main")).not.toContainText("images from Postiz");
-  const directory = page.locator("#nd-page table").first();
+  // The directory splits direct logins from networks that need a developer app.
+  const directory = page.locator("#nd-page table");
   await expect(directory.getByRole("link")).toHaveCount(socialNetworks.length);
   for (const network of socialNetworks) {
     await expect(directory.locator(`a[href$="/${network}"]`)).toHaveCount(1);
@@ -187,13 +190,13 @@ const sectionGuides = [
   ["/image-editor/layers", "Layers"],
   ["/image-editor/pages-and-carousels", "Pages and carousels"],
   ["/image-editor/color-and-effects", "Color and effects"],
-  ["/image-editor/templates-and-brand", "Templates and brand items"],
+  ["/image-editor/templates-and-brand", "Templates and brand"],
   ["/image-editor/export-and-publish", "Export and publish"],
   ["/image-editor/saving-and-recovery", "Saving and recovery"],
   ["/video-editor", "Video Editor"],
   ["/video-editor/start", "Start a project"],
   ["/video-editor/timeline", "Edit on the timeline"],
-  ["/video-editor/color", "Color"],
+  ["/video-editor/color", "Color grading"],
   ["/video-editor/speech", "Speech and captions"],
   ["/video-editor/export-and-publish", "Export and publish"],
   ["/video-editor/quick-trim", "Trim with Quick trim"],

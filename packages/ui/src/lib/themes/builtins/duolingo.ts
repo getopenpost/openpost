@@ -168,7 +168,7 @@ export const duolingoLight = scheme({
 
 export const duolingoTheme: ThemeManifest = themeV2(
   "duolingo",
-  "Duolingo",
+  "Sticker Book",
   "Storybook white, sticker-thick borders, and one eager green that means go.",
   "phosphor",
   {

@@ -18,6 +18,8 @@
 	import { m } from '$lib/paraglide/messages';
 	import { Button } from '$lib/components/ui/button';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import SectionHeader from '$lib/components/section-header.svelte';
+	import { throwIfProblem } from '$lib/query/run-mutation';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import Editor from './app-branding-editor.svelte';
 	let { workspaceOnly = false }: { workspaceOnly?: boolean } = $props();
@@ -28,14 +30,11 @@
 	);
 	$effect(() => reportInitialLoad(workspaceOnly && query.isPending && !query.data));
 	const unsavedChanges = getOptionalUnsavedChanges();
-	function selectScope(scope: 'organization' | 'workspace') {
-		if (scope === selected || !unsavedChanges || unsavedChanges.confirmDiscard()) {
+	async function selectScope(scope: 'organization' | 'workspace') {
+		if (scope === selected || !unsavedChanges || (await unsavedChanges.confirmDiscard()))
 			selected = scope;
-			notice = '';
-		}
 	}
 	let savedCount = $state(0);
-	let notice = $state('');
 	let selected = $state<'organization' | 'workspace'>('organization');
 	const organization = $derived(
 		!workspaceOnly && selected === 'organization' && Boolean(query.data?.can_manage_organization)
@@ -50,7 +49,7 @@
 		const settings = query.data;
 		if (!settings) return;
 		const org = organization;
-		const { data, error } = await client.PUT(
+		const result = await client.PUT(
 			org ? '/app-branding/{workspace_id}/organization' : '/app-branding/{workspace_id}/workspace',
 			{
 				params: { path: { workspace_id: target } },
@@ -61,7 +60,9 @@
 				}
 			}
 		);
-		if (error || !data) throw new Error(error?.detail ?? m.app_branding_save_error());
+		throwIfProblem(result, m.app_branding_save_error());
+		const data = result.data;
+		if (!data) throw new Error(m.app_branding_save_error());
 		if (!queryMutationSessionIsCurrent(session)) return;
 		// Invalidate every cached workspace affected by an organization default/policy.
 		const affected = org
@@ -82,10 +83,7 @@
 				.map((id) => ({ queryKey: appBrandingQueryKey(id), refetchType: 'none' as const }))
 		});
 		if (!current) return;
-		if (workspaceID === target && organization === org) {
-			savedCount++;
-			notice = m.app_branding_saved();
-		}
+		if (workspaceID === target && organization === org) savedCount++;
 		for (const id of affected)
 			if (id !== target)
 				void queryClient.refetchQueries({ queryKey: appBrandingQueryKey(id), type: 'active' });
@@ -93,11 +91,9 @@
 </script>
 
 <section class="space-y-5" aria-labelledby="app-branding-heading">
-	<div class="space-y-1" hidden={workspaceOnly}>
-		<h2 id="app-branding-heading" class="text-lg font-semibold">{m.app_branding_title()}</h2>
-		<p class="max-w-2xl text-sm text-muted-foreground">{m.app_branding_description()}</p>
+	<div hidden={workspaceOnly}>
+		<SectionHeader title={m.app_branding_title()} description={m.app_branding_description()} />
 	</div>
-	{#if notice}<InlineNotice tone="success" message={notice} />{/if}
 	{#if query.isError}<InlineNotice tone="error" message={m.app_branding_load_error()}
 			><Button variant="outline" onclick={() => void query.refetch()}>{m.common_retry()}</Button
 			></InlineNotice
@@ -107,14 +103,18 @@
 			label={m.common_loading()}
 		/>{:else if query.data}
 		{#if !workspaceOnly && query.data.can_manage_organization}
-			<div class="flex flex-wrap gap-2" aria-label={m.app_branding_scope()}>
+			<div
+				role="group"
+				class="flex w-fit gap-1 rounded-md bg-muted p-1"
+				aria-label={m.app_branding_scope()}
+			>
 				<Button
-					variant={organization ? 'default' : 'outline'}
+					variant={organization ? 'secondary' : 'ghost'}
 					aria-pressed={organization}
 					onclick={() => selectScope('organization')}>{m.app_branding_organization()}</Button
 				>
 				<Button
-					variant={!organization ? 'default' : 'outline'}
+					variant={!organization ? 'secondary' : 'ghost'}
 					aria-pressed={!organization}
 					onclick={() => selectScope('workspace')}>{m.app_branding_workspace()}</Button
 				>

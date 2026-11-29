@@ -165,7 +165,7 @@ export const calcomLight = scheme({
 
 export const calcomTheme: ThemeManifest = themeV2(
   "calcom",
-  "Cal.com",
+  "Utility",
   "Strict monochrome utility with pill actions and one functional blue.",
   "heroicons-outline",
   {

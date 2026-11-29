@@ -210,7 +210,6 @@ test.describe("app branding", () => {
     const workspace = await createWorkspace(request, token, "Branding studio");
     await authenticatePage(page, token);
     await page.goto("/settings?tab=appearance");
-    await page.getByRole("tab", { name: "App branding", exact: true }).click();
     await expect(page.getByLabel("App display name", { exact: true })).toHaveValue("OpenPost");
     await page.getByLabel("App display name", { exact: true }).fill("Studio Social");
     await page.getByLabel("Square logo", { exact: true }).setInputFiles({
@@ -229,7 +228,7 @@ test.describe("app branding", () => {
     );
     // The calm sidebar shows the logo only; the brand name lives in the
     // accessible name and the document title.
-    await expect(page).toHaveTitle("Settings - Studio Social");
+    await expect(page).toHaveTitle("Appearance · Settings - Studio Social");
     const logo = page.getByTestId("sidebar-home-brand").locator("img");
     await expect(logo).toBeVisible();
     const logoURL = await logo.getAttribute("src");
@@ -243,6 +242,7 @@ test.describe("app branding", () => {
       },
     );
     await page.goto("/settings?tab=app-branding");
+    await page.getByRole("button", { name: "This workspace", exact: true }).click();
     await expect(page.getByText("Using organization branding.", { exact: false })).toBeVisible();
     await page.getByLabel("App display name", { exact: true }).fill("Client Social");
     await page.getByRole("button", { name: "Save", exact: true }).click();

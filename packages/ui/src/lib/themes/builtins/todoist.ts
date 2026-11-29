@@ -166,7 +166,7 @@ export const todoistLight = scheme({
 
 export const todoistTheme: ThemeManifest = themeV2(
   "todoist",
-  "Todoist",
+  "Red Pen",
   "Sunlit paper planner with warm ink and one red pen.",
   "heroicons-outline",
   {

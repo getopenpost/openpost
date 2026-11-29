@@ -4,9 +4,10 @@
 	import { Checkbox } from '$lib/components/ui/checkbox';
 	import { Input } from '$lib/components/ui/input';
 	import AppSelect from '$lib/components/app-select.svelte';
-	import SettingsFormFooter from '$lib/components/settings-form-footer.svelte';
 	import FileUploadButton from '$lib/components/file-upload-button.svelte';
 	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
+	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
+	import SectionHeader from '$lib/components/section-header.svelte';
 	import { showToast } from '$lib/toast';
 	import { toUserMessage } from '$lib/errors';
 	import { uploadMediaFile } from '$lib/media-upload-client';
@@ -317,10 +318,10 @@
 			if (!brandKitSaveIsCurrent(view)) return;
 			onSaved(saved);
 			savedSnapshot = editorSnapshot;
-			showToast(m.brand_saved(), 'success');
+			showToast(m.brand_saved());
 		} catch (cause) {
 			if (!brandKitSaveIsCurrent(view)) return;
-			error = cause instanceof Error ? cause.message : m.brand_save_failed();
+			error = toUserMessage(cause, m.brand_save_failed());
 		} finally {
 			if (view.sequence === saveSequence) saving = false;
 		}
@@ -336,10 +337,7 @@
 
 	<div class="grid gap-10">
 		<section class="space-y-5">
-			<div>
-				<h3 class="font-semibold">{m.brand_colors_backgrounds()}</h3>
-				<p class="mt-1 text-sm text-muted-foreground">{m.brand_description()}</p>
-			</div>
+			<SectionHeader title={m.brand_colors_backgrounds()} description={m.brand_description()} />
 			<div class="space-y-3">
 				{#each colors as color, index (color.id)}
 					<div
@@ -389,10 +387,11 @@
 				</Button>
 			</div>
 			<div class="space-y-3 border-t pt-5">
-				<div>
-					<h3 class="text-sm font-medium">{m.brand_page_backgrounds()}</h3>
-					<p class="mt-1 text-xs text-muted-foreground">{m.brand_backgrounds_body()}</p>
-				</div>
+				<SectionHeader
+					title={m.brand_page_backgrounds()}
+					description={m.brand_backgrounds_body()}
+					headingLevel={3}
+				/>
 				{#each backgrounds as background, index (background.id)}
 					<div class="grid grid-cols-[minmax(0,1fr)_3rem] gap-2">
 						<ColorPicker
@@ -479,10 +478,7 @@
 	</section>
 
 	<section class="space-y-5 border-t pt-8">
-		<div>
-			<h3 class="font-semibold">{m.brand_fonts()}</h3>
-			<p class="mt-1 text-sm text-muted-foreground">{m.brand_fonts_description()}</p>
-		</div>
+		<SectionHeader title={m.brand_fonts()} description={m.brand_fonts_description()} />
 		{#if fonts.length > 0}
 			<div class="divide-y rounded-xl border">
 				{#each fonts as font, index (font.id)}
@@ -563,15 +559,10 @@
 	</section>
 
 	<section class="space-y-4 border-t pt-8">
-		<div class="flex flex-col items-start justify-between gap-3 sm:flex-row">
-			<div>
-				<h3 class="font-semibold">{m.image_editor_text_styles()}</h3>
-				<p class="mt-1 text-sm text-muted-foreground">{m.brand_styles_description()}</p>
-			</div>
-			<Button variant="outline" size="sm" class="min-h-11 w-full sm:w-auto" onclick={addTextStyle}
-				><ThemeIcon role="add" /> {m.brand_add_style()}</Button
-			>
-		</div>
+		<SectionHeader
+			title={m.image_editor_text_styles()}
+			description={m.brand_styles_description()}
+		/>
 		{#each textStyles as style, index (style.id)}
 			<details class="rounded-xl border">
 				<summary class="cursor-pointer px-4 py-3">
@@ -686,13 +677,15 @@
 				</div>
 			</details>
 		{/each}
+		<Button variant="outline" size="sm" class="min-h-11" onclick={addTextStyle}
+			><ThemeIcon role="add" /> {m.brand_add_style()}</Button
+		>
 	</section>
 
-	<SettingsFormFooter
-		label={m.brand_save_kit()}
-		savingLabel={m.brand_save_kit()}
+	<SettingsSaveBar
+		dirty={dirty && kit.can_edit}
 		{saving}
-		disabled={!kit.can_edit}
+		label={m.brand_save_kit()}
 		onSave={save}
 	/>
 </div>

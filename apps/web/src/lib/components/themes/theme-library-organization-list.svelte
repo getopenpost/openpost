@@ -13,11 +13,10 @@
 		items: ThemeLibraryItem[];
 		organizationDefaultReference: ThemeReference;
 		selectedReference: ThemeReference;
+		previewReference: ThemeReference;
 		canManage?: boolean;
 		busy?: boolean;
-		onPreview: (reference: ThemeReference) => void;
-		onApply: (reference: ThemeReference) => void;
-		canApply: (reference: ThemeReference) => boolean;
+		onChoose: (reference: ThemeReference) => void;
 		onEdit: (themeID: string) => void;
 		onDeleteRequest: (item: ThemeLibraryItem) => void;
 	}
@@ -26,11 +25,10 @@
 		items,
 		organizationDefaultReference,
 		selectedReference,
+		previewReference,
 		canManage = false,
 		busy = false,
-		onPreview,
-		onApply,
-		canApply,
+		onChoose,
 		onEdit,
 		onDeleteRequest
 	}: Props = $props();
@@ -53,16 +51,22 @@
 	{:else}
 		<div class="divide-y divide-border border-y border-border">
 			{#each items as item (themeReferenceKey(item.reference))}
-				{@const applicable = canApply(item.reference)}
-				{@const actionLabel = applicable
-					? m.theme_library_apply()
-					: sameThemeReference(item.reference, selectedReference)
-						? m.theme_library_applied()
-						: m.theme_library_apply()}
-				<div class="flex flex-wrap items-center justify-between gap-3 py-3">
+				{@const chosen = sameThemeReference(item.reference, previewReference)}
+				<div
+					class={[
+						'flex flex-wrap items-center justify-between gap-3 py-3',
+						chosen && '-mx-3 rounded-md bg-navigation-active/60 px-3'
+					]}
+				>
 					<div class="min-w-0">
 						<div class="flex flex-wrap items-center gap-2">
 							<p class="font-medium">{item.manifest.name}</p>
+							{#if sameThemeReference(item.reference, selectedReference)}
+								<span
+									class="rounded-[var(--theme-radius-pill,999px)] bg-success/12 px-2 py-0.5 text-xs font-medium text-success-foreground"
+									>{m.theme_library_current()}</span
+								>
+							{/if}
 							<span
 								class="rounded-[var(--theme-radius-pill,999px)] bg-muted px-2 py-0.5 text-xs text-muted-foreground"
 							>
@@ -99,19 +103,11 @@
 						<Button
 							size="sm"
 							intent="ordinary"
-							aria-label={`${m.theme_library_test()} ${item.manifest.name}`}
-							onclick={() => onPreview(item.reference)}
-							disabled={busy}>{m.theme_library_test()}</Button
+							aria-pressed={chosen}
+							aria-label={m.theme_library_choose({ name: item.manifest.name })}
+							onclick={() => onChoose(item.reference)}
+							disabled={busy}>{m.theme_library_choose_short()}</Button
 						>
-						<Button
-							size="sm"
-							intent="focal"
-							aria-label={`${actionLabel} ${item.manifest.name}`}
-							onclick={() => onApply(item.reference)}
-							disabled={busy || !applicable}
-						>
-							{actionLabel}
-						</Button>
 						<Button
 							size="sm"
 							intent="quiet"

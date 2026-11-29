@@ -181,7 +181,7 @@ export const vercelLight = scheme({
 
 export const vercelTheme: ThemeManifest = themeV2(
   "vercel",
-  "Vercel",
+  "Typeset",
   "Typeset terminal on white paper: monochrome, hairline rings, tight type.",
   "lucide",
   {

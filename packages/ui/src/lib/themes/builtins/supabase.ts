@@ -190,7 +190,7 @@ export const supabaseDark = scheme(
 
 export const supabaseTheme: ThemeManifest = themeV2(
   "supabase",
-  "Supabase",
+  "Phosphor",
   "Midnight code editor with a single phosphor green pulse on charcoal.",
   "heroicons-outline",
   {

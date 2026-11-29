@@ -205,7 +205,7 @@ export const posthogLight = scheme({
 
 export const posthogTheme: ThemeManifest = themeV2(
   "posthog",
-  "PostHog",
+  "Sandy Desk",
   "Warm paper desktop: sandy desk, pinned white windows, one amber CTA.",
   "tabler",
   {

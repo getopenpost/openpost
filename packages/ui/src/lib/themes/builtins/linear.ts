@@ -181,7 +181,7 @@ export const linearDark = scheme(
 
 export const linearTheme: ThemeManifest = themeV2(
   "linear",
-  "Linear",
+  "Instrument",
   "Midnight precision instrument with an acid-lime flash.",
   "heroicons-outline",
   { dark: linearDark },

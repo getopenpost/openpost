@@ -3398,14 +3398,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   ferrari: {
     id: "ferrari",
-    displayName: "Ferrari",
+    displayName: "Racing Line",
     revision: "builtin-v2",
     supportedSchemes: ["dark"],
     manifests: {
       dark: {
         id: "ferrari-dark-builtin-v2",
         familyId: "ferrari",
-        displayName: "Ferrari",
+        displayName: "Racing Line",
         scheme: "dark",
         colors: {
           background: "#000000ff",
@@ -3681,14 +3681,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   apple: {
     id: "apple",
-    displayName: "Apple",
+    displayName: "White Room",
     revision: "builtin-v2",
     supportedSchemes: ["light"],
     manifests: {
       light: {
         id: "apple-light-builtin-v2",
         familyId: "apple",
-        displayName: "Apple",
+        displayName: "White Room",
         scheme: "light",
         colors: {
           background: "#f1f4f6ff",
@@ -3964,14 +3964,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   todoist: {
     id: "todoist",
-    displayName: "Todoist",
+    displayName: "Red Pen",
     revision: "builtin-v2",
     supportedSchemes: ["light"],
     manifests: {
       light: {
         id: "todoist-light-builtin-v2",
         familyId: "todoist",
-        displayName: "Todoist",
+        displayName: "Red Pen",
         scheme: "light",
         colors: {
           background: "#fefdfcff",
@@ -4247,14 +4247,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   notion: {
     id: "notion",
-    displayName: "Notion",
+    displayName: "Sticky Notes",
     revision: "builtin-v2",
     supportedSchemes: ["light"],
     manifests: {
       light: {
         id: "notion-light-builtin-v2",
         familyId: "notion",
-        displayName: "Notion",
+        displayName: "Sticky Notes",
         scheme: "light",
         colors: {
           background: "#f6f5f4ff",
@@ -4530,14 +4530,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   supabase: {
     id: "supabase",
-    displayName: "Supabase",
+    displayName: "Phosphor",
     revision: "builtin-v2",
     supportedSchemes: ["dark"],
     manifests: {
       dark: {
         id: "supabase-dark-builtin-v2",
         familyId: "supabase",
-        displayName: "Supabase",
+        displayName: "Phosphor",
         scheme: "dark",
         colors: {
           background: "#121212ff",
@@ -4813,14 +4813,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   vercel: {
     id: "vercel",
-    displayName: "Vercel",
+    displayName: "Typeset",
     revision: "builtin-v2",
     supportedSchemes: ["light"],
     manifests: {
       light: {
         id: "vercel-light-builtin-v2",
         familyId: "vercel",
-        displayName: "Vercel",
+        displayName: "Typeset",
         scheme: "light",
         colors: {
           background: "#fafafaff",
@@ -5096,14 +5096,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   firecrawl: {
     id: "firecrawl",
-    displayName: "Firecrawl",
+    displayName: "Ember",
     revision: "builtin-v2",
     supportedSchemes: ["light"],
     manifests: {
       light: {
         id: "firecrawl-light-builtin-v2",
         familyId: "firecrawl",
-        displayName: "Firecrawl",
+        displayName: "Ember",
         scheme: "light",
         colors: {
           background: "#ffffffff",
@@ -5379,14 +5379,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   linear: {
     id: "linear",
-    displayName: "Linear",
+    displayName: "Instrument",
     revision: "builtin-v2",
     supportedSchemes: ["dark"],
     manifests: {
       dark: {
         id: "linear-dark-builtin-v2",
         familyId: "linear",
-        displayName: "Linear",
+        displayName: "Instrument",
         scheme: "dark",
         colors: {
           background: "#090a0cff",
@@ -5662,14 +5662,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   calcom: {
     id: "calcom",
-    displayName: "Cal.com",
+    displayName: "Utility",
     revision: "builtin-v2",
     supportedSchemes: ["light"],
     manifests: {
       light: {
         id: "calcom-light-builtin-v2",
         familyId: "calcom",
-        displayName: "Cal.com",
+        displayName: "Utility",
         scheme: "light",
         colors: {
           background: "#f0f2f4ff",
@@ -5945,14 +5945,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   mintlify: {
     id: "mintlify",
-    displayName: "Mintlify",
+    displayName: "Mint",
     revision: "builtin-v2",
     supportedSchemes: ["light"],
     manifests: {
       light: {
         id: "mintlify-light-builtin-v2",
         familyId: "mintlify",
-        displayName: "Mintlify",
+        displayName: "Mint",
         scheme: "light",
         colors: {
           background: "#ffffffff",
@@ -6228,14 +6228,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   launchdarkly: {
     id: "launchdarkly",
-    displayName: "LaunchDarkly",
+    displayName: "Control Room",
     revision: "builtin-v2",
     supportedSchemes: ["dark"],
     manifests: {
       dark: {
         id: "launchdarkly-dark-builtin-v2",
         familyId: "launchdarkly",
-        displayName: "LaunchDarkly",
+        displayName: "Control Room",
         scheme: "dark",
         colors: {
           background: "#111114ff",
@@ -6511,14 +6511,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   posthog: {
     id: "posthog",
-    displayName: "PostHog",
+    displayName: "Sandy Desk",
     revision: "builtin-v2",
     supportedSchemes: ["light"],
     manifests: {
       light: {
         id: "posthog-light-builtin-v2",
         familyId: "posthog",
-        displayName: "PostHog",
+        displayName: "Sandy Desk",
         scheme: "light",
         colors: {
           background: "#d8c9a6ff",
@@ -7360,14 +7360,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   duolingo: {
     id: "duolingo",
-    displayName: "Duolingo",
+    displayName: "Sticker Book",
     revision: "builtin-v2",
     supportedSchemes: ["light"],
     manifests: {
       light: {
         id: "duolingo-light-builtin-v2",
         familyId: "duolingo",
-        displayName: "Duolingo",
+        displayName: "Sticker Book",
         scheme: "light",
         colors: {
           background: "#ffffffff",
@@ -7643,14 +7643,14 @@ export const GENERATED_BUILTIN_THEME_FAMILIES = {
   },
   quizlet: {
     id: "quizlet",
-    displayName: "Quizlet",
+    displayName: "Flashcard",
     revision: "builtin-v2",
     supportedSchemes: ["light"],
     manifests: {
       light: {
         id: "quizlet-light-builtin-v2",
         familyId: "quizlet",
-        displayName: "Quizlet",
+        displayName: "Flashcard",
         scheme: "light",
         colors: {
           background: "#f3f5fbff",

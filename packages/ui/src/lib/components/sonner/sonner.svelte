@@ -10,7 +10,11 @@
 	data-slot="toaster"
 	theme={mode.current}
 	class="toaster group"
-	mobileOffset={{ top: 'calc(env(safe-area-inset-top, 0px) + 4rem)' }}
+	offset={{ bottom: 'calc(var(--toast-bottom-clearance, 0px) + 24px)' }}
+	mobileOffset={{
+		top: 'calc(env(safe-area-inset-top, 0px) + 4rem)',
+		bottom: 'calc(var(--toast-bottom-clearance, 0px) + 16px)'
+	}}
 	style="--normal-bg: var(--popover); --normal-text: var(--popover-foreground); --normal-border: var(--border);"
 	{...restProps}
 >

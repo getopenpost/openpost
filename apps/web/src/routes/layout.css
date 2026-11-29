@@ -264,4 +264,9 @@
 	html:has([data-document-scroll]) {
 		overscroll-behavior-y: auto;
 	}
+
+	/* Toasts rise above the bottom navigation (packages/ui sonner reads this). */
+	html:has([data-slot='mobile-bottom-nav']) {
+		--toast-bottom-clearance: calc(3.5rem + env(safe-area-inset-bottom));
+	}
 }

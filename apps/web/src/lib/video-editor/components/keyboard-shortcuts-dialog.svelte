@@ -146,7 +146,9 @@
 	}
 
 	function formatBinding(binding: string): string {
-		return splitShortcutBinding(binding).map(keyLabel).join(' + ');
+		return formatShortcutBindingWithLabels(binding, {
+			labelForToken: (value) => keyboardLayoutLabelForToken(layoutMap, value)
+		});
 	}
 
 	function commandColor(id: EditorShortcutId): string {

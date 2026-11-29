@@ -143,7 +143,7 @@ func TestListJobsCursorFeedWalksNewestFirstWithoutRepeats(t *testing.T) {
 	require.NoError(t, json.Unmarshal(next.Body.Bytes(), &nextPage))
 	require.Len(t, nextPage, 1)
 
-	var ids []string
+	ids := make([]string, 0, len(firstPage)+len(nextPage))
 	for _, job := range append(firstPage, nextPage...) {
 		ids = append(ids, job.ID)
 	}

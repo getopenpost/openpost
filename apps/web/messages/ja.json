@@ -2851,7 +2851,7 @@
 	"settings_no_invitations": "保留中の招待はありません。",
 	"settings_team_read_only": "ワークスペースのアクセスを確認できます。メンバーの招待やアクセスの変更はワークスペース管理者のみ可能です。",
 	"settings_team_search": "チームを検索",
-	"settings_team_search_placeholder": "メールアドレスで検索",
+	"settings_team_search_placeholder": "名前またはメールで検索",
 	"settings_team_filter_role": "役割で絞り込む",
 	"settings_team_filter_status": "ステータスで絞り込む",
 	"settings_team_all_roles": "すべての役割",
@@ -9840,5 +9840,17 @@
 	"app_branding_replace": "置き換え",
 	"app_branding_dark_logo_needs_logo": "先に正方形のロゴを追加してください。",
 	"app_branding_dark_wordmark_needs_wordmark": "先にワードマークを追加してください。",
-	"notifications_email_unavailable": "このサーバーではメール配信が設定されていないため、メールの設定は使用できません。"
+	"notifications_email_unavailable": "このサーバーではメール配信が設定されていないため、メールの設定は使用できません。",
+	"settings_invite_failed": "招待を送信できませんでした。",
+	"settings_member_update_failed": "このメンバーのアクセス権を変更できませんでした。",
+	"settings_member_remove_failed": "このメンバーを削除できませんでした。",
+	"settings_invitation_revoke_failed": "この招待を取り消せませんでした。",
+	"settings_invite_email_required": "メールアドレスを入力してください。",
+	"settings_invite_email_invalid": "name@example.com のようなメールアドレスを入力してください。",
+	"settings_member_last_admin": "ワークスペースには有効な管理者が少なくとも1人必要です。最後の管理者を変更または削除する前に、別のメンバーを管理者にしてください。",
+	"settings_member_actions": "{name} の操作",
+	"settings_no_pending_invitations": "保留中の招待はありません。",
+	"settings_access_history_load_failed": "アクセス履歴を読み込めませんでした。",
+	"settings_member_remove_self_body": "このワークスペースへのアクセスはすぐに失われます。後で管理者が再度招待できます。",
+	"settings_member_deactivate_self_body": "別の管理者が再有効化するまで、このワークスペースにアクセスできなくなります。作業内容は残ります。"
 }

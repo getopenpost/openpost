@@ -18402,10 +18402,14 @@ export interface components {
              * @example https://example.com/api/v1/schemas/WorkspaceMemberResponse.json
              */
             readonly $schema?: string;
+            /** @description Profile avatar URL; empty when the user has none */
+            avatar_url: string;
             /** @description When access was first granted */
             created_at: string;
             /** @description When access was temporarily deactivated */
             deactivated_at?: string;
+            /** @description User display name; empty when the user has not set one */
+            display_name: string;
             /** @description User email */
             email: string;
             /**

@@ -2864,7 +2864,7 @@
 	"settings_no_invitations": "Нет ожидающих приглашений.",
 	"settings_team_read_only": "Вы можете просматривать доступ к рабочему пространству. Приглашать людей и менять доступ могут только его администраторы.",
 	"settings_team_search": "Поиск по команде",
-	"settings_team_search_placeholder": "Поиск по почте",
+	"settings_team_search_placeholder": "Поиск по имени или email",
 	"settings_team_filter_role": "Фильтр по роли",
 	"settings_team_filter_status": "Фильтр по статусу",
 	"settings_team_all_roles": "Все роли",
@@ -9840,5 +9840,17 @@
 	"app_branding_replace": "Заменить",
 	"app_branding_dark_logo_needs_logo": "Сначала добавьте квадратный логотип.",
 	"app_branding_dark_wordmark_needs_wordmark": "Сначала добавьте текстовый логотип.",
-	"notifications_email_unavailable": "На этом сервере не настроена отправка почты, поэтому параметры email отключены."
+	"notifications_email_unavailable": "На этом сервере не настроена отправка почты, поэтому параметры email отключены.",
+	"settings_invite_failed": "Не удалось отправить приглашение.",
+	"settings_member_update_failed": "Не удалось изменить доступ этого участника.",
+	"settings_member_remove_failed": "Не удалось удалить участника.",
+	"settings_invitation_revoke_failed": "Не удалось отменить приглашение.",
+	"settings_invite_email_required": "Введите адрес электронной почты.",
+	"settings_invite_email_invalid": "Введите адрес вида name@example.com.",
+	"settings_member_last_admin": "В рабочем пространстве должен быть хотя бы один активный администратор. Назначьте другого администратора, прежде чем менять или удалять последнего.",
+	"settings_member_actions": "Действия для {name}",
+	"settings_no_pending_invitations": "Нет ожидающих приглашений.",
+	"settings_access_history_load_failed": "Не удалось загрузить историю доступа.",
+	"settings_member_remove_self_body": "Вы сразу потеряете доступ к этому рабочему пространству. Позже администратор сможет пригласить вас снова.",
+	"settings_member_deactivate_self_body": "Вы потеряете доступ к рабочему пространству, пока другой администратор не восстановит его. Ваша работа сохранится."
 }

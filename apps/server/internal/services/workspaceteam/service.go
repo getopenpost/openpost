@@ -98,7 +98,9 @@ type Filters struct {
 
 type Member struct {
 	models.WorkspaceMember
-	Email string `bun:"email" json:"email"`
+	Email       string `bun:"email" json:"email"`
+	DisplayName string `bun:"display_name" json:"display_name"`
+	AvatarURL   string `bun:"avatar_url" json:"avatar_url"`
 }
 
 type Invitation struct {
@@ -255,7 +257,7 @@ func (s *Service) listMembers(ctx context.Context, workspaceID string, filters F
 		Model(&members).
 		ModelTableExpr("workspace_members AS workspace_member").
 		ColumnExpr("workspace_member.*").
-		ColumnExpr("u.email").
+		ColumnExpr("u.email, u.display_name, u.avatar_url").
 		Join("JOIN users AS u ON u.id = workspace_member.user_id").
 		Where("workspace_member.workspace_id = ?", workspaceID)
 	if filters.Status == models.WorkspaceMemberStatusActive || filters.Status == models.WorkspaceMemberStatusInactive {
@@ -265,7 +267,7 @@ func (s *Service) listMembers(ctx context.Context, workspaceID string, filters F
 		query = query.Where("workspace_member.role = ?", filters.Role)
 	}
 	if filters.Query != "" {
-		query = query.Where("LOWER(u.email) LIKE ?", "%"+filters.Query+"%")
+		query = query.Where("(LOWER(u.email) LIKE ? OR LOWER(u.display_name) LIKE ?)", "%"+filters.Query+"%", "%"+filters.Query+"%")
 	}
 	if err := query.OrderExpr("CASE WHEN workspace_member.status = 'active' THEN 0 ELSE 1 END, LOWER(u.email) ASC").Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list workspace members: %w", err)

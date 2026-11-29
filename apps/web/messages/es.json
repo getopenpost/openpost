@@ -2851,7 +2851,7 @@
 	"settings_no_invitations": "No hay invitaciones pendientes.",
 	"settings_team_read_only": "Puedes consultar el acceso al espacio de trabajo. Solo los administradores del espacio de trabajo pueden invitar a personas o cambiar el acceso.",
 	"settings_team_search": "Buscar en el equipo",
-	"settings_team_search_placeholder": "Buscar por correo electrónico",
+	"settings_team_search_placeholder": "Buscar por nombre o correo",
 	"settings_team_filter_role": "Filtrar por rol",
 	"settings_team_filter_status": "Filtrar por estado",
 	"settings_team_all_roles": "Todos los roles",
@@ -9840,5 +9840,17 @@
 	"app_branding_replace": "Reemplazar",
 	"app_branding_dark_logo_needs_logo": "Añade primero un logotipo cuadrado.",
 	"app_branding_dark_wordmark_needs_wordmark": "Añade primero un logotipo de texto.",
-	"notifications_email_unavailable": "El envío de correo no está configurado en este servidor, así que las opciones de correo están desactivadas."
+	"notifications_email_unavailable": "El envío de correo no está configurado en este servidor, así que las opciones de correo están desactivadas.",
+	"settings_invite_failed": "No se pudo enviar la invitación.",
+	"settings_member_update_failed": "No se pudo cambiar el acceso de este miembro.",
+	"settings_member_remove_failed": "No se pudo quitar a este miembro.",
+	"settings_invitation_revoke_failed": "No se pudo cancelar esta invitación.",
+	"settings_invite_email_required": "Introduce una dirección de correo.",
+	"settings_invite_email_invalid": "Introduce una dirección como nombre@ejemplo.com.",
+	"settings_member_last_admin": "Un espacio de trabajo necesita al menos un administrador activo. Haz administrador a otra persona antes de cambiar o quitar al último.",
+	"settings_member_actions": "Acciones para {name}",
+	"settings_no_pending_invitations": "No hay invitaciones pendientes.",
+	"settings_access_history_load_failed": "No se pudo cargar el historial de acceso.",
+	"settings_member_remove_self_body": "Perderás el acceso a este espacio de trabajo de inmediato. Un administrador puede invitarte de nuevo más adelante.",
+	"settings_member_deactivate_self_body": "Perderás el acceso a este espacio de trabajo hasta que otro administrador te reactive. Tu trabajo se conserva."
 }

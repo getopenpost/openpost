@@ -2887,7 +2887,7 @@
 	"settings_no_invitations": "Nessun invito in sospeso.",
 	"settings_team_read_only": "Puoi verificare l'accesso all'area di lavoro. Solo gli amministratori dell'area di lavoro possono invitare persone o modificare l'accesso.",
 	"settings_team_search": "Cerca nel team",
-	"settings_team_search_placeholder": "Cerca tramite e-mail",
+	"settings_team_search_placeholder": "Cerca per nome o email",
 	"settings_team_filter_role": "Filtra per ruolo",
 	"settings_team_filter_status": "Filtra per stato",
 	"settings_team_all_roles": "Tutti i ruoli",
@@ -9840,5 +9840,17 @@
 	"app_branding_replace": "Sostituisci",
 	"app_branding_dark_logo_needs_logo": "Aggiungi prima un logo quadrato.",
 	"app_branding_dark_wordmark_needs_wordmark": "Aggiungi prima un logotipo testuale.",
-	"notifications_email_unavailable": "L’invio delle email non è configurato su questo server, quindi le opzioni email sono disattivate."
+	"notifications_email_unavailable": "L’invio delle email non è configurato su questo server, quindi le opzioni email sono disattivate.",
+	"settings_invite_failed": "Non è stato possibile inviare l’invito.",
+	"settings_member_update_failed": "Non è stato possibile modificare l’accesso di questo membro.",
+	"settings_member_remove_failed": "Non è stato possibile rimuovere questo membro.",
+	"settings_invitation_revoke_failed": "Non è stato possibile annullare questo invito.",
+	"settings_invite_email_required": "Inserisci un indirizzo email.",
+	"settings_invite_email_invalid": "Inserisci un indirizzo come nome@esempio.com.",
+	"settings_member_last_admin": "Uno spazio di lavoro ha bisogno di almeno un amministratore attivo. Rendi amministratore qualcun altro prima di modificare o rimuovere l’ultimo.",
+	"settings_member_actions": "Azioni per {name}",
+	"settings_no_pending_invitations": "Nessun invito in sospeso.",
+	"settings_access_history_load_failed": "Non è stato possibile caricare la cronologia degli accessi.",
+	"settings_member_remove_self_body": "Perderai subito l’accesso a questo spazio di lavoro. Un amministratore potrà invitarti di nuovo in seguito.",
+	"settings_member_deactivate_self_body": "Perderai l’accesso a questo spazio di lavoro finché un altro amministratore non ti riattiva. Il tuo lavoro resta."
 }

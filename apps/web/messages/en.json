@@ -2894,7 +2894,7 @@
 	"settings_no_invitations": "No pending invitations.",
 	"settings_team_read_only": "You can review workspace access. Only workspace admins can invite people or change access.",
 	"settings_team_search": "Search team",
-	"settings_team_search_placeholder": "Search by email",
+	"settings_team_search_placeholder": "Search by name or email",
 	"settings_team_filter_role": "Filter by role",
 	"settings_team_filter_status": "Filter by status",
 	"settings_team_all_roles": "All roles",
@@ -9840,5 +9840,17 @@
 	"app_branding_replace": "Replace",
 	"app_branding_dark_logo_needs_logo": "Add a square logo first.",
 	"app_branding_dark_wordmark_needs_wordmark": "Add a wordmark first.",
-	"notifications_email_unavailable": "Email delivery is not set up on this server, so email choices are off."
+	"notifications_email_unavailable": "Email delivery is not set up on this server, so email choices are off.",
+	"settings_invite_failed": "The invitation could not be sent.",
+	"settings_member_update_failed": "This member's access could not be changed.",
+	"settings_member_remove_failed": "This member could not be removed.",
+	"settings_invitation_revoke_failed": "This invitation could not be cancelled.",
+	"settings_invite_email_required": "Enter an email address.",
+	"settings_invite_email_invalid": "Enter an email address like name@example.com.",
+	"settings_member_last_admin": "A workspace needs at least one active admin. Make someone else an admin before changing or removing the last one.",
+	"settings_member_actions": "Actions for {name}",
+	"settings_no_pending_invitations": "No pending invitations.",
+	"settings_access_history_load_failed": "Access history could not load.",
+	"settings_member_remove_self_body": "You will lose access to this workspace right away. An admin can invite you again later.",
+	"settings_member_deactivate_self_body": "You will lose access to this workspace until another admin reactivates you. Your work stays."
 }

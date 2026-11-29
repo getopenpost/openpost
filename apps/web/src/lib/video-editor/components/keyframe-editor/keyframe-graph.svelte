@@ -176,15 +176,26 @@
 	);
 	const playheadX = $derived(graphPoint(relativePlayhead, viewport.minValue, viewport).x);
 	const dimensions = $derived(graphDimensions(viewport));
+	// Ticks on whole, round frame steps (1, 2, 5, 10, 15, 30...), never rounded fractions.
 	const frameTicks = $derived.by(() => {
-		const count = width < 380 ? 5 : 7;
-		return Array.from({ length: count }, (_, index) => {
-			const ratio = index / (count - 1);
-			return {
-				frame: Math.round(viewport.startFrame + ratio * dimensions.frameRange),
-				x: dimensions.left + ratio * dimensions.width
-			};
-		});
+		const most = width < 380 ? 5 : 7;
+		const range = Math.max(1, dimensions.frameRange);
+		const step =
+			[1, 2, 5, 10, 15, 30, 60, 150, 300, 600, 1800, 3600].find(
+				(candidate) => range / candidate <= most - 1
+			) ?? Math.ceil(range / (most - 1));
+		const ticks: Array<{ frame: number; x: number }> = [];
+		for (
+			let frame = Math.ceil(viewport.startFrame / step) * step;
+			frame <= viewport.startFrame + range;
+			frame += step
+		) {
+			ticks.push({
+				frame,
+				x: dimensions.left + ((frame - viewport.startFrame) / range) * dimensions.width
+			});
+		}
+		return ticks;
 	});
 	const valueTicks = $derived(
 		Array.from({ length: 5 }, (_, index) => {

@@ -67,6 +67,19 @@ it('changes the curve and length of an applied entrance in one undoable edit', (
 	});
 });
 
+it('names a fresh slide entrance by its motion curve, not Mixed', () => {
+	applyMotionPreset({
+		itemIds: ['title'],
+		presetId: 'slide-in-right',
+		mode: 'replace',
+		frameWidth: 1920,
+		frameHeight: 1080,
+		fps: FPS
+	});
+	// The preset moves on a snappy spring and fades opacity on a plain snappy curve.
+	expect(applied()[0]).toMatchObject({ easing: 'snappy-spring', mixedEasing: false });
+});
+
 it('keeps an exit ending at the out point when it gets longer', () => {
 	applyMotionPreset({
 		itemIds: ['title'],

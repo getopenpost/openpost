@@ -1224,7 +1224,12 @@ export function animationKeyframeApplications(
 		'propertyCount' | 'easing' | 'easingConfig' | 'mixedEasing'
 	> & {
 		properties: Set<string>;
-		easings: Array<{ frame: number; easing: EasingType; config: EasingConfig | null }>;
+		easings: Array<{
+			frame: number;
+			property: string;
+			easing: EasingType;
+			config: EasingConfig | null;
+		}>;
 	};
 	const applications = new Map<string, WorkingApplication>();
 	const add = (
@@ -1263,7 +1268,7 @@ export function animationKeyframeApplications(
 			if (!entry.itemIds.includes(item.id)) entry.itemIds.push(item.id);
 			if (segment) {
 				entry.segmentCount += 1;
-				entry.easings.push({ frame: key.frame, easing: key.easing, config: key.config });
+				entry.easings.push({ frame: key.frame, property, easing: key.easing, config: key.config });
 			}
 			if (!existing) applications.set(source.applicationId, entry);
 		});
@@ -1298,7 +1303,11 @@ export function animationKeyframeApplications(
 	return [...applications.values()]
 		.map(({ properties, easings, ...application }) => {
 			const sorted = easings.toSorted((left, right) => left.frame - right.frame);
-			const first = sorted[0];
+			// Presets fade opacity on a gentler curve than the motion it accompanies; the
+			// motion's curve is the one people pick and see, so opacity only counts alone.
+			const motion = sorted.filter((entry) => entry.property !== 'opacity');
+			const basis = motion.length > 0 ? motion : sorted;
+			const first = basis[0];
 			const key = (entry: (typeof sorted)[number]) =>
 				`${entry.easing}:${JSON.stringify(entry.config)}`;
 			return {
@@ -1306,7 +1315,7 @@ export function animationKeyframeApplications(
 				propertyCount: properties.size,
 				easing: first?.easing ?? 'linear',
 				easingConfig: first?.config ?? null,
-				mixedEasing: sorted.some((entry) => key(entry) !== key(sorted[0]!))
+				mixedEasing: basis.some((entry) => key(entry) !== key(first!))
 			};
 		})
 		.toSorted(

@@ -116,15 +116,12 @@
 			return;
 		}
 		const savedPath = job.savedPath ?? undefined;
-		const detail = job.result?.fallbackReason
-			? m.video_editor_export_fell_back({ path: jobPathText(job) })
-			: jobPathText(job);
 		showCustomToast(
 			ExportDoneToast,
 			{
 				toastId: crypto.randomUUID(),
 				title: m.video_editor_export_done({ name }),
-				detail,
+				detail: jobPathText(job),
 				ondownload: savedPath ? guarded(() => downloadSavedExport(savedPath)) : undefined,
 				onopen: isFile(job) ? guarded(() => openSavedExport(job.savedPath)) : undefined,
 				onpost: isFile(job) && workspaceId ? () => void useInPost(job.savedPath, name) : undefined
@@ -280,7 +277,9 @@
 										<div class="min-w-0 flex-1">
 											<p class="truncate text-sm font-medium" title={job.name}>{job.name}</p>
 											<p class="text-xs text-[var(--video-editor-muted)] tabular-nums">
-												{jobSettingsText(job)} · {jobStatusText(job)}
+												{job.status === 'rendering'
+													? jobSettingsText(job)
+													: `${jobSettingsText(job)} · ${jobStatusText(job)}`}
 											</p>
 										</div>
 										<div class="flex shrink-0 gap-0.5">

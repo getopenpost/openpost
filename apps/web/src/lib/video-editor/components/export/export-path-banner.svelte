@@ -1,6 +1,8 @@
 <!--
-	The export path, recomputed as settings change: instant, instant video or a
-	full render, with up to three reasons and the one-click fix for each.
+	The export outcome in plain words: "Instant export · about 1 s" or
+	"Export · about 12 s". Why a full render is needed stays behind Details,
+	with the fix for each reason; the one fix people understand without the
+	reasons (moving cuts slightly to make it instant) sits beside it.
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
@@ -37,62 +39,91 @@
 		onfix: (reason: ExportReason, index: number) => void;
 	} = $props();
 
+	let detailsOpen = $state(false);
 	const kind = $derived(pending || !plan ? 'pending' : plan.kind);
+	const instant = $derived(kind === 'instant' || kind === 'instant-video');
 	const estimate = $derived(formatEstimateRounded(seconds));
-	const audioReason = $derived(
-		plan?.kind === 'instant-video' && plan.audioPlan.reasons[0]
-			? reasonText({ kind: 'blocker', blocker: plan.audioPlan.reasons[0] }, context, 'audio')
-			: ''
+	const showReasons = $derived(kind === 'render' && reasons.length > 0);
+	/** Moving cuts is the one fix that needs no explanation; it gets a link of its own. */
+	const quickCuts = $derived(
+		kind === 'render' && fixesReachInstant && reasons.length === 1 && reasons[0]?.kind === 'cuts'
+			? reasons[0]
+			: null
 	);
 </script>
 
 <section
 	class={[
 		'rounded-lg border px-3 py-2.5',
-		kind === 'instant' || kind === 'instant-video'
+		instant
 			? 'border-success-foreground/25 bg-success text-success-foreground'
 			: 'border-[var(--video-editor-border)] bg-[var(--video-editor-control)]'
 	]}
 	aria-live="polite"
 	data-export-path={kind}
 >
-	<div class="flex items-start gap-2">
-		{#if kind === 'pending'}
-			<ProtectedIcon
-				icon="loading"
-				class="mt-0.5 size-4 shrink-0 animate-spin text-[var(--video-editor-muted)] motion-reduce:animate-none"
-			/>
-		{:else if kind === 'render'}
-			<ThemeIcon role="video" class="mt-0.5 size-4 shrink-0 text-[var(--video-editor-muted)]" />
-		{:else}
-			<ProtectedIcon icon="success" class="mt-0.5 size-4 shrink-0" />
-		{/if}
-		<p class="min-w-0 flex-1 text-sm leading-snug">
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+		<p class="flex min-w-0 flex-1 items-center gap-2 text-sm leading-snug">
 			{#if kind === 'pending'}
+				<ProtectedIcon
+					icon="loading"
+					class="size-4 shrink-0 animate-spin text-[var(--video-editor-muted)] motion-reduce:animate-none"
+				/>
 				<span class="text-[var(--video-editor-muted)]">{m.video_editor_export_path_checking()}</span
 				>
-			{:else if kind === 'instant'}
-				<strong class="font-semibold">{m.video_editor_export_path_instant()}</strong>
-				<span> · {m.video_editor_export_path_instant_detail({ time: estimate })}</span>
-			{:else if kind === 'instant-video'}
-				<strong class="font-semibold">{m.video_editor_export_path_instant_video()}</strong>
+			{:else if instant}
+				<ProtectedIcon icon="success" class="size-4 shrink-0" />
 				<span>
-					· {audioReason
-						? m.video_editor_export_path_instant_video_because({ reason: audioReason })
-						: m.video_editor_export_path_instant_video_detail()} · {m.video_editor_export_about({
-						time: estimate
-					})}</span
-				>
+					<strong class="font-semibold">{m.video_editor_export_path_instant()}</strong>
+					· {m.video_editor_export_about({ time: estimate })}
+				</span>
 			{:else}
-				<strong class="font-semibold">{m.video_editor_export_path_render()}</strong>
-				<span class="text-[var(--video-editor-muted)]">
-					· {m.video_editor_export_about({ time: estimate })}</span
-				>
+				<ThemeIcon role="video" class="size-4 shrink-0 text-[var(--video-editor-muted)]" />
+				<span>
+					<strong class="font-semibold">{m.common_export()}</strong>
+					<span class="text-[var(--video-editor-muted)]">
+						· {m.video_editor_export_about({ time: estimate })}</span
+					>
+				</span>
 			{/if}
 		</p>
+		{#if quickCuts?.kind === 'cuts'}
+			<button
+				type="button"
+				class="text-xs text-[var(--video-editor-focus)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)] disabled:opacity-50"
+				disabled={busyFix !== null}
+				data-export-make-instant
+				onclick={() => onfix(quickCuts, 0)}
+			>
+				{#if busyFix === 0}
+					<ProtectedIcon
+						icon="loading"
+						class="me-1 inline size-3 animate-spin motion-reduce:animate-none"
+					/>
+				{/if}
+				{quickCuts.cuts.length === 1
+					? m.video_editor_export_make_instant_cut()
+					: m.video_editor_export_make_instant_cuts({ count: quickCuts.cuts.length })}
+			</button>
+		{/if}
+		{#if showReasons}
+			<button
+				type="button"
+				class="text-xs text-[var(--video-editor-muted)] underline-offset-2 hover:text-[var(--video-editor-text)] hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--video-editor-focus)]"
+				aria-expanded={detailsOpen}
+				aria-controls="export-path-details"
+				data-export-details
+				onclick={() => (detailsOpen = !detailsOpen)}
+			>
+				{m.video_editor_details()}
+			</button>
+		{/if}
 	</div>
-	{#if kind === 'render' && reasons.length > 0}
-		<ul class="mt-2 space-y-1.5 border-t border-[var(--video-editor-border)] pt-2">
+	{#if showReasons && detailsOpen}
+		<ul
+			id="export-path-details"
+			class="mt-2 space-y-1.5 border-t border-[var(--video-editor-border)] pt-2"
+		>
 			{#each reasons as reason, index (index)}
 				{@const offered = reasonFix(reason, context)}
 				{@const fix =

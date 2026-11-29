@@ -22,7 +22,6 @@
 	const preset = $derived(
 		PROJECT_PRESETS.find((candidate) => candidate.width === width && candidate.height === height)
 	);
-	const clipCount = $derived(timelineStore.items.filter((item) => !item.sequenceColorGrade).length);
 	const duration = $derived.by(() => {
 		const seconds = Math.round(timelineStore.maxItemEndFrame / Math.max(1, fps));
 		const minutes = Math.floor(seconds / 60);
@@ -74,11 +73,6 @@
 				<dd class="truncate text-[var(--video-editor-text)] tabular-nums">{duration}</dd>
 			</div>
 		</dl>
-		<p class="text-xs text-[var(--video-editor-muted)]">
-			{clipCount === 0
-				? m.video_editor_inspector_empty_hint()
-				: m.video_editor_inspector_select_hint({ count: clipCount })}
-		</p>
 		<Button
 			type="button"
 			size="sm"

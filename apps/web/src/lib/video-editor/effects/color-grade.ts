@@ -195,3 +195,33 @@ function clamp(value: number, min: number, max: number): number {
 function round4(value: number): number {
 	return Math.round(value * 10_000) / 10_000;
 }
+
+/**
+ * A look's white balance as Primaries Temperature and Tint, so a look adds no second, hidden
+ * Temperature control. Both shift colour by the same amount per unit; Primaries counts x100.
+ */
+export function lookWhiteBalanceInPrimaries(
+	effects: readonly GradeEffectSnapshot[],
+	wheelDefaults: Record<string, number | string | boolean>
+): GradeEffectSnapshot[] {
+	const balance = effects.find((effect) => effect.effectId === 'gpu-temperature' && effect.enabled);
+	if (!balance) return [...effects];
+	const temperature = Math.round(Number(balance.params.temperature ?? 0) * 100);
+	const tint = Math.round(Number(balance.params.tint ?? 0) * 100);
+	const others = effects.filter((effect) => effect !== balance);
+	const wheels = others.find((effect) => effect.effectId === 'gpu-color-wheels');
+	if (wheels)
+		return others.map((effect) =>
+			effect === wheels
+				? { ...effect, params: { ...effect.params, temperature, tint }, enabled: true }
+				: effect
+		);
+	return [
+		...others,
+		{
+			effectId: 'gpu-color-wheels',
+			params: { ...wheelDefaults, temperature, tint },
+			enabled: true
+		}
+	];
+}

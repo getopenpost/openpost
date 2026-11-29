@@ -35,7 +35,7 @@
 		itemId,
 		itemIds = [],
 		onedit,
-		onselectitem = () => undefined,
+		onselectitems = () => undefined,
 		oncreatesequencegrade,
 		onscopechange = () => undefined,
 		colorScope = 'clip',
@@ -44,7 +44,7 @@
 		itemId: string | null;
 		itemIds?: string[];
 		onedit: () => void;
-		onselectitem?: (itemId: string) => void;
+		onselectitems?: (itemIds: string[], primaryId: string) => void;
 		oncreatesequencegrade?: () => string | null;
 		onscopechange?: (scope: 'clip' | 'sequence') => void;
 		colorScope?: 'clip' | 'sequence';
@@ -153,7 +153,7 @@
 	aria-label={m.video_editor_color_dock()}
 	data-sequence-grade-item-id={colorTarget.sequenceGradeItemId ?? undefined}
 >
-	<ColorClipNavigator selectedItemIds={colorTarget.itemIds} {onselectitem} />
+	<ColorClipNavigator selectedItemIds={colorTarget.itemIds} {onselectitems} />
 	<header class="dock-header">
 		<SegmentedControl
 			label={m.video_editor_color_target()}
@@ -371,6 +371,10 @@
 		min-height: 0;
 		flex: 1;
 		overflow: hidden;
+	}
+	/* Sliders read best at a hand's width; a 1920px dock would stretch them to 1200px. */
+	.controls:not([data-color-active-palette='primaries']) > :global(*) {
+		max-width: 40rem;
 	}
 	.keyframe-column {
 		position: relative;

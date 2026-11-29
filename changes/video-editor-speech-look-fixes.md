@@ -11,3 +11,5 @@
 - Video Editor: each applied motion preset has Easing and Length controls in the Animate tab, so an Overshoot slide-in takes two clicks. Agents get `motion.retimePreset`.
 - Video Editor: the motion presets panel uses the editor type scale, shows each preset as a glyph that plays on hover or focus, and adds a preset as a separate layer with Alt-click instead of a second button per tile.
 - Video Editor: Fit in the keyframe sheet frames the keys, short animations open framed, and the sheet shows only animated properties when the clip has keys.
+- Video Editor: the Color page clip row shows one graded thumbnail per clip with its number and start time, and Shift or Cmd-click selects several clips so a look or pasted grade reaches all of them.
+- Video Editor: Looks preview the frame under the playhead, a look sets Primaries Temperature and Tint instead of adding a second hidden Temperature control, empty scopes say why, and color controls keep a readable width with sentence-case labels.

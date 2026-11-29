@@ -9811,5 +9811,9 @@
 	"editor_agent_no_edit_access": "어시스턴트를 사용하려면 이 프로젝트의 편집 권한이 필요합니다.",
 	"editor_agent_billing_unavailable": "지금은 플랜을 확인할 수 없습니다. 잠시 후 다시 시도하세요.",
 	"editor_agent_status_failed": "어시스턴트에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
-	"editor_agent_view_plans": "플랜 보기"
+	"editor_agent_view_plans": "플랜 보기",
+	"image_editor_color_adjust": "조정",
+	"image_editor_color_wheels": "휠",
+	"image_editor_midtones": "중간 톤",
+	"image_editor_overall": "전체"
 }

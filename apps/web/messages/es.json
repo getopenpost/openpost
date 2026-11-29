@@ -9811,5 +9811,9 @@
 	"editor_agent_no_edit_access": "Necesitas permiso de edición en este proyecto para usar el asistente.",
 	"editor_agent_billing_unavailable": "No se pudo comprobar tu plan ahora mismo. Inténtalo de nuevo en un momento.",
 	"editor_agent_status_failed": "No se pudo conectar con el asistente. Comprueba tu conexión e inténtalo de nuevo.",
-	"editor_agent_view_plans": "Ver planes"
+	"editor_agent_view_plans": "Ver planes",
+	"image_editor_color_adjust": "Ajustar",
+	"image_editor_color_wheels": "Ruedas",
+	"image_editor_midtones": "Medios tonos",
+	"image_editor_overall": "General"
 }

@@ -57,9 +57,9 @@
 		if (editor.colorWorkspaceTool && toolScroller) toolScroller.scrollTop = 0;
 	});
 	const tools = $derived([
-		{ id: 'adjustments', label: m.image_editor_adjustments() },
+		{ id: 'adjustments', label: m.image_editor_color_adjust() },
 		{ id: 'curves', label: m['video_editor_gpu_effect_gpu-curves']() },
-		{ id: 'wheels', label: m['video_editor_gpu_effect_gpu-color-wheels']() },
+		{ id: 'wheels', label: m.image_editor_color_wheels() },
 		{ id: 'scopes', label: m.video_editor_scopes() }
 	]);
 	const imageAdjustmentKeys = [...EDITOR_COLOR_ADJUSTMENT_KEYS, 'blur'] satisfies Array<
@@ -126,7 +126,14 @@
 	const grade = $derived(
 		scope === 'page' ? activePage?.color_grade : targetLayers[0]?.image?.adjustments
 	);
+	/** Tonal names people know; the grading term stays available as a tooltip. */
 	const wheelLabels = $derived({
+		lift: m.image_editor_shadows(),
+		gamma: m.image_editor_midtones(),
+		gain: m.image_editor_highlights(),
+		offset: m.image_editor_overall()
+	});
+	const wheelTechnicalLabels = $derived({
 		lift: m.video_editor_gpu_param_lift(),
 		gamma: m.video_editor_gpu_param_gamma(),
 		gain: m.video_editor_gpu_param_gain(),
@@ -376,7 +383,7 @@
 									step={0.01}
 									precision={0}
 									displayScale={100}
-									valueWidth="4rem"
+									valueWidth="3rem"
 									placeholder={m.image_editor_mixed_value()}
 									resetValue={0}
 									resetLabel={m.image_editor_reset()}
@@ -425,7 +432,9 @@
 						{#each EDITOR_COLOR_WHEELS as descriptor (descriptor.hue)}
 							<div class="min-w-0 space-y-2">
 								<div class="flex items-center justify-between text-xs">
-									<span>{wheelLabels[descriptor.level]}</span>
+									<span title={wheelTechnicalLabels[descriptor.level]}
+										>{wheelLabels[descriptor.level]}</span
+									>
 									<Button
 										size="xs"
 										variant="ghost"
@@ -473,7 +482,7 @@
 									max={descriptor.ring.max}
 									step={0.01}
 									precision={2}
-									valueWidth="4rem"
+									valueWidth="3rem"
 									resetValue={defaultEditorColorWheels()[descriptor.level]}
 									resetLabel={m.image_editor_reset()}
 									placeholder={m.image_editor_mixed_value()}

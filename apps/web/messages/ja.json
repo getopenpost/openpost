@@ -9811,5 +9811,9 @@
 	"editor_agent_no_edit_access": "アシスタントを使うには、このプロジェクトの編集権限が必要です。",
 	"editor_agent_billing_unavailable": "現在プランを確認できません。しばらくしてからもう一度お試しください。",
 	"editor_agent_status_failed": "アシスタントに接続できません。接続を確認してもう一度お試しください。",
-	"editor_agent_view_plans": "プランを見る"
+	"editor_agent_view_plans": "プランを見る",
+	"image_editor_color_adjust": "調整",
+	"image_editor_color_wheels": "ホイール",
+	"image_editor_midtones": "中間調",
+	"image_editor_overall": "全体"
 }

@@ -427,16 +427,12 @@
 					<DropdownMenu.Item
 						variant="destructive"
 						disabled={!canDelete}
+						reason={canDelete ? undefined : m.video_editor_track_keep_one()}
 						onclick={() => run('track.remove')}
 					>
-						<span class="flex min-w-0 flex-col">
-							{clipCount > 0
-								? m.video_editor_track_delete_with_clips({ count: clipCount })
-								: m.video_editor_track_delete_only()}
-							{#if !canDelete}
-								<span class="text-xs text-muted-foreground">{m.video_editor_track_keep_one()}</span>
-							{/if}
-						</span>
+						{clipCount > 0
+							? m.video_editor_track_delete_with_clips({ count: clipCount })
+							: m.video_editor_track_delete_only()}
 					</DropdownMenu.Item>
 				{/if}
 			</DropdownMenu.Content>

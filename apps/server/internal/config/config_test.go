@@ -29,7 +29,6 @@ var configTestEnvKeys = []string{
 	"OPENPOST_EDITION",
 	"OPENPOST_APP_E2E_HOSTED_SIGNUP",
 	"OPENPOST_APP_E2E_DELIVERY_PROJECTION",
-	"OPENPOST_DATABASE_DRIVER",
 	"OPENPOST_DATABASE_PATH",
 	"OPENPOST_DB_PATH",
 	"OPENPOST_DATABASE_URL",
@@ -280,6 +279,7 @@ func TestLoadSupportsHostedAndSelfHostedProviderBotContracts(t *testing.T) {
 }
 
 func TestLoadReadsBillingDiscordWebhookFromFile(t *testing.T) {
+	t.Setenv("OPENPOST_DATABASE_URL", "postgres://openpost@localhost/openpost")
 	t.Setenv("OPENPOST_BILLING_DISCORD_WEBHOOK_URL_FILE", writeEnvFile(t, "billing-discord-webhook", "https://discord.com/api/webhooks/test/token\n"))
 
 	cfg := Load()
@@ -290,17 +290,14 @@ func TestLoadReadsBillingDiscordWebhookFromFile(t *testing.T) {
 
 func TestValidateRuntimeRejectsCloudLocalDefaults(t *testing.T) {
 	cfg := &Config{
-		Edition:        EditionCloud,
-		DatabaseDriver: DatabaseDriverSQLite,
-		DatabasePath:   "file:openpost.db?cache=shared&mode=rwc",
-		StorageDriver:  StorageDriverLocal,
+		Edition:       EditionCloud,
+		StorageDriver: StorageDriverLocal,
 	}
 
 	err := cfg.ValidateRuntime()
 
 	require.Error(t, err)
 	require.ErrorContains(t, err, "OPENPOST_EDITION=cloud")
-	require.ErrorContains(t, err, "OPENPOST_DATABASE_DRIVER=postgres")
 	require.ErrorContains(t, err, "OPENPOST_DATABASE_URL")
 	require.ErrorContains(t, err, "OPENPOST_STORAGE_DRIVER=s3")
 }
@@ -308,7 +305,6 @@ func TestValidateRuntimeRejectsCloudLocalDefaults(t *testing.T) {
 func validCloudRuntimeConfig() *Config {
 	return &Config{
 		Edition:                     EditionCloud,
-		DatabaseDriver:              DatabaseDriverPostgres,
 		DatabaseURL:                 "postgres://openpost:secret@db.internal:5432/openpost?sslmode=require",
 		StorageDriver:               StorageDriverS3,
 		S3Region:                    "auto",
@@ -402,4 +398,21 @@ func TestValidateRuntimeRejectsCustomAIEndpointForHosted(t *testing.T) {
 	cfg := validCloudRuntimeConfig()
 	cfg.AIBaseURL = "https://gateway.example.test/v1"
 	require.ErrorContains(t, cfg.ValidateRuntime(), "OPENPOST_AI_BASE_URL must be empty")
+}
+
+func TestLoadReadsThePostgreSQLURLAndTheV7SQLiteImportPath(t *testing.T) {
+	cfg := Load()
+	require.Empty(t, cfg.DatabaseURL)
+	require.Equal(t, "/data/db/openpost.db", cfg.V7SQLiteImportPath)
+	require.ErrorContains(t, cfg.ValidateRuntime(), "OPENPOST_DATABASE_URL is required")
+
+	t.Setenv("DATABASE_URL", "postgres://fallback@db/openpost")
+	require.Equal(t, "postgres://fallback@db/openpost", Load().DatabaseURL)
+
+	t.Setenv("OPENPOST_DATABASE_URL", "postgres://openpost@db/openpost")
+	t.Setenv("OPENPOST_DATABASE_PATH", "/srv/openpost/v7.db")
+	cfg = Load()
+	require.Equal(t, "postgres://openpost@db/openpost", cfg.DatabaseURL)
+	require.Equal(t, "/srv/openpost/v7.db", cfg.V7SQLiteImportPath)
+	require.NoError(t, cfg.ValidateRuntime())
 }

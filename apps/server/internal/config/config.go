@@ -37,9 +37,12 @@ type Config struct {
 	AppE2EHostedSignup       bool
 	AppE2EDeliveryProjection bool
 	Port                     string
-	DatabaseDriver           string
-	DatabasePath             string
-	DatabaseURL              string
+	// DatabaseURL is the PostgreSQL database, from OPENPOST_DATABASE_URL or
+	// DATABASE_URL. It is required.
+	DatabaseURL string
+	// V7SQLiteImportPath is where a v7 SQLite database may still live
+	// (OPENPOST_DATABASE_PATH). v8 only reads it to import that file.
+	V7SQLiteImportPath       string
 	JWTSecret                string
 	EncryptionKey            string
 	EncryptionKeyID          string
@@ -206,8 +209,8 @@ const (
 	EditionSelfHost = "selfhost"
 	EditionCloud    = "cloud"
 
-	DatabaseDriverSQLite   = "sqlite"
-	DatabaseDriverPostgres = "postgres"
+	// DefaultV7SQLiteImportPath is the v7 container image's SQLite location.
+	DefaultV7SQLiteImportPath = "/data/db/openpost.db"
 
 	StorageDriverLocal = "local"
 	StorageDriverS3    = "s3"
@@ -248,8 +251,7 @@ func Load() *Config {
 	cfg := &Config{
 		Edition:                 edition,
 		Port:                    getEnvWithFallbacks("OPENPOST_PORT", "8080"),
-		DatabaseDriver:          getEnvEnum("OPENPOST_DATABASE_DRIVER", DatabaseDriverSQLite, DatabaseDriverSQLite, DatabaseDriverPostgres),
-		DatabasePath:            getEnvWithFallbacks("OPENPOST_DATABASE_PATH", "file:openpost.db?cache=shared&mode=rwc", "OPENPOST_DB_PATH"),
+		V7SQLiteImportPath:      getEnvWithFallbacks("OPENPOST_DATABASE_PATH", DefaultV7SQLiteImportPath, "OPENPOST_DB_PATH"),
 		DatabaseURL:             getEnvWithFallbacks("OPENPOST_DATABASE_URL", "", "DATABASE_URL"),
 		JWTSecret:               getEnvWithFallbacks("OPENPOST_JWT_SECRET", "", "JWT_SECRET"),
 		EncryptionKey:           getEnvWithFallbacks("OPENPOST_ENCRYPTION_KEY", "", "ENCRYPTION_KEY"),
@@ -701,13 +703,6 @@ func getEncryptionKeyringEnvDefault(key, fallback string) (string, error) {
 	return value, nil
 }
 
-func (c *Config) DatabaseDSN() string {
-	if c.DatabaseDriver == DatabaseDriverPostgres && c.DatabaseURL != "" {
-		return c.DatabaseURL
-	}
-	return c.DatabasePath
-}
-
 func (c *Config) ValidateRuntime() error {
 	if err := c.ValidateEncryptionKeyring(); err != nil {
 		return err
@@ -729,6 +724,9 @@ func (c *Config) ValidateRuntime() error {
 	}
 
 	if c.Edition != EditionCloud {
+		if strings.TrimSpace(c.DatabaseURL) == "" {
+			return errors.New("OPENPOST_DATABASE_URL is required: set it to the PostgreSQL database URL")
+		}
 		return nil
 	}
 
@@ -1012,9 +1010,6 @@ func (c *Config) invalidEmailProviderConfig() []string {
 
 func (c *Config) missingCloudDataPlaneConfig() []string {
 	missing := make([]string, 0, 8)
-	if c.DatabaseDriver != DatabaseDriverPostgres {
-		missing = append(missing, "OPENPOST_DATABASE_DRIVER=postgres")
-	}
 	if strings.TrimSpace(c.DatabaseURL) == "" {
 		missing = append(missing, "OPENPOST_DATABASE_URL")
 	}

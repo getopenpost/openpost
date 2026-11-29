@@ -9831,5 +9831,8 @@
 	"unsaved_changes_wait_title": "انتظر حتى تنتهي العملية",
 	"unsaved_changes_keep_editing": "متابعة التعديل",
 	"unsaved_changes_discard": "تجاهل التغييرات",
-	"settings_section_page_title": "{section} · الإعدادات - OpenPost"
+	"settings_section_page_title": "{section} · الإعدادات - OpenPost",
+	"settings_workspace_name_required": "أدخل اسمًا لمساحة العمل.",
+	"settings_save_bar_unsaved": "تغييرات غير محفوظة",
+	"settings_save_bar_discard": "تجاهل"
 }

@@ -81,6 +81,15 @@ describe('toUserMessage with API problem responses', () => {
 		expect(toUserMessage(problem, CONTEXT)).toContain(CONTEXT);
 	});
 
+	it('shows a wrapped lowercase server detail as a sentence', () => {
+		const problem = { status: 400, detail: 'username can use lowercase letters and digits' };
+		const wrapped = new Error('save failed', { cause: problem });
+
+		expect(toUserMessage(wrapped, CONTEXT)).toContain(
+			'Username can use lowercase letters and digits'
+		);
+	});
+
 	it('maps other statuses to a generic reason without leaking the detail', () => {
 		const problem = {
 			status: 500,

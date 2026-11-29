@@ -9831,5 +9831,8 @@
 	"unsaved_changes_wait_title": "Bitmesini bekleyin",
 	"unsaved_changes_keep_editing": "Düzenlemeye devam et",
 	"unsaved_changes_discard": "Değişiklikleri at",
-	"settings_section_page_title": "{section} · Ayarlar - OpenPost"
+	"settings_section_page_title": "{section} · Ayarlar - OpenPost",
+	"settings_workspace_name_required": "Bir çalışma alanı adı girin.",
+	"settings_save_bar_unsaved": "Kaydedilmemiş değişiklikler",
+	"settings_save_bar_discard": "Vazgeç"
 }

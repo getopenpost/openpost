@@ -9831,5 +9831,8 @@
 	"unsaved_changes_wait_title": "Attendez la fin de l’opération",
 	"unsaved_changes_keep_editing": "Continuer à modifier",
 	"unsaved_changes_discard": "Abandonner les modifications",
-	"settings_section_page_title": "{section} · Réglages - OpenPost"
+	"settings_section_page_title": "{section} · Réglages - OpenPost",
+	"settings_workspace_name_required": "Saisissez un nom d’espace de travail.",
+	"settings_save_bar_unsaved": "Modifications non enregistrées",
+	"settings_save_bar_discard": "Abandonner"
 }

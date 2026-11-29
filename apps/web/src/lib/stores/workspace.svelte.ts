@@ -34,9 +34,10 @@ export type WorkspaceContextErrorCode =
 export class WorkspaceContextError extends Error {
 	constructor(
 		readonly code: WorkspaceContextErrorCode,
-		message: string
+		message: string,
+		options?: { cause?: unknown }
 	) {
-		super(message);
+		super(message, options);
 		this.name = 'WorkspaceContextError';
 	}
 }
@@ -561,6 +562,11 @@ export class WorkspaceContext {
 		if (browser) localStorage.setItem(STORAGE_KEY, JSON.stringify(this.currentWorkspace));
 	}
 
+	/** Put the edited settings back to what the server last confirmed. */
+	discardSettings() {
+		this.settings = structuredClone($state.snapshot(this.savedSettings));
+	}
+
 	async saveSettings(updates: Partial<WorkspaceSettings>) {
 		if (!this.currentWorkspace || !this.settingsReady) {
 			throw new WorkspaceContextError(
@@ -588,7 +594,8 @@ export class WorkspaceContext {
 			if (error) {
 				throw new WorkspaceContextError(
 					'save-settings',
-					error.detail || m.workspace_settings_save_failed()
+					error.detail || m.workspace_settings_save_failed(),
+					{ cause: error }
 				);
 			}
 			const projectSave = canProjectSave();

@@ -141,13 +141,25 @@ function reasonMessage(reason: ErrorReason): string {
 const USER_DETAIL_STATUSES = new Set([400, 409, 422]);
 
 /** The server's own explanation when an API problem response carries one users can act on. */
-function problemDetail(error: unknown): string | undefined {
+function ownProblemDetail(error: unknown): string | undefined {
 	if (typeof error !== 'object' || error === null) return undefined;
 	const status: unknown = 'status' in error ? error.status : undefined;
 	const detail: unknown = 'detail' in error ? error.detail : undefined;
 	if (typeof status !== 'number' || !USER_DETAIL_STATUSES.has(status)) return undefined;
 	if (typeof detail !== 'string' || detail.trim() === '') return undefined;
-	return detail.trim();
+	const sentence = detail.trim();
+	// Server details start lowercase ("username can use…"); show them as sentences.
+	return sentence.charAt(0).toLocaleUpperCase() + sentence.slice(1);
+}
+
+function problemDetail(error: unknown): string | undefined {
+	let current: unknown = error;
+	for (let depth = 0; depth < 4 && current !== undefined && current !== null; depth += 1) {
+		const detail = ownProblemDetail(current);
+		if (detail) return detail;
+		current = current instanceof Error ? current.cause : undefined;
+	}
+	return undefined;
 }
 
 const logged = new WeakSet<object>();

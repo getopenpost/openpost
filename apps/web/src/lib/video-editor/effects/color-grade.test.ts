@@ -3,6 +3,7 @@ import type { ItemEffect } from './types';
 import {
 	applyColorGradePresetToStack,
 	autoBalanceFromFrame,
+	lookWhiteBalanceInPrimaries,
 	replaceColorGradeInStack,
 	snapshotColorGrade,
 	whiteBalanceFromPick,
@@ -119,4 +120,16 @@ describe('color grade pickers', () => {
 		expect(result.temperature).toBe(0);
 		expect(result.tint).toBe(0);
 	});
+});
+
+it('puts a look white balance on the Primaries wheels instead of a second Temperature effect', () => {
+	const effects = lookWhiteBalanceInPrimaries(
+		[
+			{ effectId: 'gpu-vibrance', params: { amount: 0.08 }, enabled: true },
+			{ effectId: 'gpu-temperature', params: { temperature: 0.18, tint: 0.04 }, enabled: true }
+		],
+		{ lift: 0, gamma: 1, gain: 1, temperature: 0, tint: 0 }
+	);
+	expect(effects.map((effect) => effect.effectId)).toEqual(['gpu-vibrance', 'gpu-color-wheels']);
+	expect(effects[1]?.params).toMatchObject({ temperature: 18, tint: 4, gain: 1 });
 });

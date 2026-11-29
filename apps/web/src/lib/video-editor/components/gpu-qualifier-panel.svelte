@@ -69,9 +69,7 @@
 	}
 </script>
 
-<div
-	class="pt-1 pb-1 text-[10px] font-medium tracking-wide text-[var(--video-editor-muted)] uppercase"
->
+<div class="pt-1 pb-1 text-xs font-medium text-[var(--video-editor-muted)]">
 	{m.video_editor_qualifier_key()}
 </div>
 <div class="pb-1" class:opacity-50={disabled}>
@@ -102,9 +100,7 @@
 	{/if}
 {/each}
 
-<div
-	class="pt-2 pb-1 text-[10px] font-medium tracking-wide text-[var(--video-editor-muted)] uppercase"
->
+<div class="pt-2 pb-1 text-xs font-medium text-[var(--video-editor-muted)]">
 	{m.video_editor_qualifier_matte()}
 </div>
 <div class="flex gap-1 pb-1">
@@ -146,9 +142,7 @@
 	{/if}
 {/each}
 
-<div
-	class="pt-2 pb-1 text-[10px] font-medium tracking-wide text-[var(--video-editor-muted)] uppercase"
->
+<div class="pt-2 pb-1 text-xs font-medium text-[var(--video-editor-muted)]">
 	{m.video_editor_qualifier_correction()}
 </div>
 {#each CORRECTION_KEYS as name (name)}

@@ -8,6 +8,7 @@
 		type ScopeChannel
 	} from '$lib/video-editor/effects/scope-cpu-renderer';
 	import { ScopeRenderer } from '$lib/video-editor/effects/gpu-scopes';
+	import { createDelayedVisibility } from '$lib/query/presentation.svelte';
 	import { readScopeImage, type ScopeSample } from '$lib/editor-color-grade/scopes';
 	import {
 		SCOPE_CAPTURE_INTERVAL_PAUSED_MS,
@@ -84,6 +85,15 @@
 		}
 	}
 	const active = $derived(sample?.itemId === itemId ? sample : null);
+	// Say why the scopes are empty instead of showing a blank trace.
+	const waiting = createDelayedVisibility(() => !active, 1500);
+	const emptyReason = $derived(
+		active || !waiting.current
+			? null
+			: itemId
+				? m.video_editor_scope_waiting()
+				: m.video_editor_scope_select_clip()
+	);
 	const showViewModes = $derived(
 		layout === 'single' && (scope === 'histogram' || scope === 'waveform')
 	);
@@ -446,7 +456,7 @@
 	{/snippet}
 
 	{#if layout === 'grid'}
-		<div class="grid min-h-0 flex-1 grid-cols-2 gap-1" data-editor-protected="scopes">
+		<div class="relative grid min-h-0 flex-1 grid-cols-2 gap-1" data-editor-protected="scopes">
 			{#key gpuReady}
 				{#each SCOPE_OPTIONS as gridScope, index (gridScope)}
 					<div class="relative min-h-24 overflow-hidden rounded border border-white/10 bg-black/80">
@@ -460,6 +470,14 @@
 					</div>
 				{/each}
 			{/key}
+			{#if emptyReason}
+				<p
+					class="absolute inset-0 grid place-items-center p-3 text-center text-xs text-white/70"
+					data-scope-empty
+				>
+					{emptyReason}
+				</p>
+			{/if}
 		</div>
 	{:else}
 		<div
@@ -484,6 +502,14 @@
 				></canvas>
 			{/if}
 			<ColorScopeOverlay {scope} />
+			{#if emptyReason}
+				<p
+					class="absolute inset-0 grid place-items-center p-3 text-center text-xs text-white/70"
+					data-scope-empty
+				>
+					{emptyReason}
+				</p>
+			{/if}
 		</div>
 		{#if showViewModes}{@render viewModes()}{/if}
 	{/if}

@@ -700,6 +700,10 @@ const applyTransitionCommand = defineEditorCommand({
 				return commandFailure('no-neighbor', m.video_editor_no_neighbor(), {
 					tone: 'info'
 				});
+			if (result.code === 'no-handles')
+				return commandFailure('no-handles', m.video_editor_transition_needs_handles(), {
+					tone: 'info'
+				});
 			return commandFailure(result.code, m.video_editor_transition_add_failed(), {
 				tone: 'error'
 			});

@@ -194,7 +194,7 @@ func TestListFailsClosedWhenDraftStorageIsMissing(t *testing.T) {
 	service, db := newThemeTestService(t)
 	_, err := service.Create(t.Context(), Actor{UserID: "admin-1"}, CreateInput{OrganizationID: "org-1", Name: "Stored", DuplicateBuiltInID: "studio"})
 	require.NoError(t, err)
-	_, err = db.ExecContext(t.Context(), `DROP TABLE organization_theme_drafts`)
+	_, err = db.ExecContext(t.Context(), `ALTER TABLE organization_theme_drafts RENAME TO organization_theme_drafts_unavailable`)
 	require.NoError(t, err)
 
 	_, err = service.List(t.Context(), Actor{UserID: "admin-1"}, "org-1", PageOptions{})
@@ -204,7 +204,7 @@ func TestListFailsClosedWhenDraftStorageIsMissing(t *testing.T) {
 func TestThemeUploadQueuesCleanupWhenCompensatingBlobDeleteFails(t *testing.T) {
 	service, db := newThemeTestService(t)
 	service.storage = deleteFailingStorage{BlobStorage: mediastore.NewLocalStorage(t.TempDir(), "/theme-assets")}
-	_, err := db.ExecContext(t.Context(), `DROP TABLE organization_theme_assets`)
+	_, err := db.ExecContext(t.Context(), `ALTER TABLE organization_theme_assets RENAME TO organization_theme_assets_unavailable`)
 	require.NoError(t, err)
 
 	_, err = service.UploadAsset(t.Context(), Actor{UserID: "admin-1"}, UploadAssetInput{

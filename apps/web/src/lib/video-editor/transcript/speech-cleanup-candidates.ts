@@ -51,6 +51,18 @@ export interface SpeechCleanupCandidate {
 	wordIds: string[];
 	/** Timeline frame where the candidate starts. */
 	timelineFrame: number;
+	/**
+	 * Every clip piece the cut covers, in timeline order. A repeat can span pieces of one
+	 * recording that an earlier cut split; `sourceItemId`, `start` and `end` are the first piece.
+	 */
+	parts: readonly CleanupPart[];
+}
+
+export interface CleanupPart {
+	sourceItemId: string;
+	/** Source-media seconds. */
+	start: number;
+	end: number;
 }
 
 export interface SpeechCleanupCandidates {
@@ -82,9 +94,45 @@ interface RawRange {
 	end: number;
 	kind: ReviewKind;
 	text: string;
+	/** Ranges with the same group form one candidate. */
+	group: string;
 }
 
 const EPSILON = 1e-3;
+
+/**
+ * Clips in timeline order that play one recording forward, so a take an earlier cut split
+ * still reads as one run of speech. Each chain lists the clip ids that carry words.
+ */
+function recordingChains(
+	grouped: ReadonlyMap<string, readonly TranscriptSourceWord[]>,
+	byId: ReadonlyMap<string, TimelineItem>,
+	fps: number
+): string[][] {
+	const clips = [...grouped.keys()]
+		.map((id) => byId.get(id))
+		.filter((item): item is TimelineItem => !!item)
+		.toSorted((left, right) => left.from - right.from);
+	const chains: string[][] = [];
+	const open = new Map<string, { ids: string[]; end: number; sourceEnd: number }>();
+	for (const item of clips) {
+		const mediaId = grouped.get(item.id)?.[0]?.mediaId;
+		const span = getItemSourceSpanSeconds(item, fps);
+		if (!mediaId || !span) continue;
+		const key = `${mediaId}:${item.trackId}`;
+		const chain = open.get(key);
+		if (chain && item.from >= chain.end && span.start >= chain.sourceEnd - EPSILON) {
+			chain.ids.push(item.id);
+			chain.end = item.from + item.durationInFrames;
+			chain.sourceEnd = span.end;
+			continue;
+		}
+		const next = { ids: [item.id], end: item.from + item.durationInFrames, sourceEnd: span.end };
+		open.set(key, next);
+		chains.push(next.ids);
+	}
+	return chains;
+}
 
 function wordsBySource(
 	words: readonly TranscriptSourceWord[]
@@ -124,16 +172,8 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 				start: filler.start,
 				end: filler.end,
 				kind: 'filler',
-				text: filler.text
-			});
-		for (const retake of suggestRetakes(clipWords))
-			raw.push({
-				sourceItemId,
-				mediaId,
-				start: retake.start,
-				end: retake.end,
-				kind: 'retake',
-				text: retake.repeatedText
+				text: filler.text,
+				group: `${sourceItemId}:${filler.start}`
 			});
 		const quiet = input.quietRanges(mediaId);
 		const span = getItemSourceSpanSeconds(item, fps);
@@ -155,35 +195,80 @@ export function speechCleanupCandidates(input: SpeechCleanupInput): SpeechCleanu
 				start: pause.start,
 				end: pause.end,
 				kind: 'pause',
-				text: ''
+				text: '',
+				group: `${sourceItemId}:${pause.start}`
 			});
+	}
+	for (const chain of recordingChains(grouped, byId, fps)) {
+		const [first] = chain;
+		const chainWords = chain.flatMap((id) => grouped.get(id) ?? []);
+		const mediaId = chainWords[0]?.mediaId;
+		if (!first || !mediaId) continue;
+		// One run per chain: the pieces share a source clock, so a repeat may cross a cut.
+		const runWords = chainWords.map((word) => ({ ...word, sourceItemId: first }));
+		for (const retake of suggestRetakes(runWords))
+			for (const id of chain) {
+				const span = getItemSourceSpanSeconds(byId.get(id)!, fps);
+				const start = Math.max(retake.start, span?.start ?? retake.start);
+				const end = Math.min(retake.end, span?.end ?? retake.end);
+				if (end - start > EPSILON)
+					raw.push({
+						sourceItemId: id,
+						mediaId,
+						start,
+						end,
+						kind: 'retake',
+						text: retake.repeatedText,
+						group: retake.id
+					});
+			}
 	}
 	const protectedRanges = protectRecordingRanges(items, tracks, [...grouped.keys()], fps, raw);
 	const result: SpeechCleanupCandidates = { filler: [], pause: [], repeat: [], pausesPending };
+	const groups = new Map<string, RawRange[]>();
 	for (const range of protectedRanges) {
-		const item = byId.get(range.sourceItemId);
-		if (!item) continue;
-		const kind = candidateKind(range.kind);
+		if (!byId.has(range.sourceItemId)) continue;
+		// Protection can split a pause around speech; each piece stays its own suggestion.
+		const key = range.kind === 'retake' ? range.group : `${range.group}:${range.start}`;
+		groups.set(key, [...(groups.get(key) ?? []), range]);
+	}
+	const retakeParts = new Map<string, number>();
+	for (const range of raw)
+		if (range.kind === 'retake')
+			retakeParts.set(range.group, (retakeParts.get(range.group) ?? 0) + 1);
+	for (const ranges of groups.values()) {
+		const head = ranges[0]!;
+		// A repeat that protection kept only in part would leave half a take behind.
+		if (head.kind === 'retake' && ranges.length !== retakeParts.get(head.group)) continue;
+		const kind = candidateKind(head.kind);
 		const wordIds =
 			kind === 'pause'
 				? []
-				: (grouped.get(range.sourceItemId) ?? [])
-						.filter(
-							(word) => word.start >= range.start - EPSILON && word.end <= range.end + EPSILON
-						)
-						.map((word) => word.id);
-		const first = sourceSecondsToTimelineFrame(item, range.start, fps);
-		const last = sourceSecondsToTimelineFrame(item, range.end, fps);
+				: ranges.flatMap((range) =>
+						(grouped.get(range.sourceItemId) ?? [])
+							.filter(
+								(word) => word.start >= range.start - EPSILON && word.end <= range.end + EPSILON
+							)
+							.map((word) => word.id)
+					);
+		const frames = ranges.flatMap((range) => {
+			const item = byId.get(range.sourceItemId)!;
+			return [
+				sourceSecondsToTimelineFrame(item, range.start, fps),
+				sourceSecondsToTimelineFrame(item, range.end, fps)
+			];
+		});
 		result[kind].push({
-			id: `${kind}:${range.sourceItemId}:${range.start.toFixed(3)}`,
+			id: `${kind}:${head.sourceItemId}:${head.start.toFixed(3)}`,
 			kind,
-			sourceItemId: range.sourceItemId,
-			mediaId: range.mediaId,
-			start: range.start,
-			end: range.end,
-			text: range.text,
+			sourceItemId: head.sourceItemId,
+			mediaId: head.mediaId,
+			start: head.start,
+			end: head.end,
+			text: head.text,
 			wordIds,
-			timelineFrame: Math.min(first, last)
+			timelineFrame: Math.min(...frames),
+			parts: ranges.map(({ sourceItemId, start, end }) => ({ sourceItemId, start, end }))
 		});
 	}
 	for (const kind of SPEECH_CLEANUP_KINDS)
@@ -217,21 +302,15 @@ export function cleanupCuts(
 	pauseKeepSeconds = SHORTENED_PAUSE_SECONDS
 ): CleanupCut[] {
 	return candidates.flatMap((candidate) => {
+		const kind =
+			candidate.kind === 'repeat'
+				? ('retake' as const)
+				: candidate.kind === 'filler'
+					? ('filler' as const)
+					: ('pause' as const);
+		if (candidate.kind !== 'pause') return candidate.parts.map((part) => ({ ...part, kind }));
 		const range = cleanupCutRange(candidate, pauseKeepSeconds);
-		return range
-			? [
-					{
-						...range,
-						sourceItemId: candidate.sourceItemId,
-						kind:
-							candidate.kind === 'repeat'
-								? ('retake' as const)
-								: candidate.kind === 'filler'
-									? ('filler' as const)
-									: ('pause' as const)
-					}
-				]
-			: [];
+		return range ? [{ ...range, sourceItemId: candidate.sourceItemId, kind }] : [];
 	});
 }
 

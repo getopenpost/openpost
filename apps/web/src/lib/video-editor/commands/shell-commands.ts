@@ -42,7 +42,6 @@ export function createShellCommands(shell: EditorShell) {
 			label: labels[shortcut],
 			scope: 'global',
 			shortcuts: [shortcut],
-			allowControls: true,
 			args: noArgs,
 			run: () => {
 				shell.changeWorkspace(id);
@@ -119,7 +118,6 @@ export function createShellCommands(shell: EditorShell) {
 			label: labels.EXPORT,
 			scope: 'global',
 			shortcuts: ['EXPORT'],
-			allowControls: true,
 			args: noArgs,
 			enabled: () => shell.env.project !== null || m.video_editor_command_reason_unavailable(),
 			run: () => {
@@ -172,7 +170,6 @@ export function createShellCommands(shell: EditorShell) {
 			label: labels.SHOW_SHORTCUTS,
 			scope: 'global',
 			shortcuts: ['SHOW_SHORTCUTS'],
-			allowControls: true,
 			args: noArgs,
 			run: () => {
 				dialogs.openShortcuts();

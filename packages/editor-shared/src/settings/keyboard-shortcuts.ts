@@ -36,11 +36,8 @@ export const DEFAULT_EDITOR_SHORTCUTS = {
 	LINK_AUDIO_VIDEO: 'mod+alt+l',
 	UNLINK_AUDIO_VIDEO: 'alt+shift+l',
 	TOGGLE_LINKED_SELECTION: 'shift+l',
-	// Canvas-pixel nudge, ported from FreeCut's Shift+Arrow visual nudge (1 px,
-	// 10 px with Mod). COLLISION RESOLUTION: on the timeline these bindings move
-	// selected *visual* items on the canvas and never nudge frames; timeline-only
-	// kinds (audio/adjustment/controller) keep the frame path (Shift = x10 frames)
-	// and bare arrows always stay on the frame path.
+	// Canvas-pixel nudge (1 px, 10 px with Mod) while the Program monitor has
+	// focus. Everywhere else Shift+Arrow steps the playhead ten frames.
 	NUDGE_LEFT: 'shift+left',
 	NUDGE_RIGHT: 'shift+right',
 	NUDGE_UP: 'shift+up',
@@ -749,9 +746,50 @@ export function createShortcutImportReview(
 	return { result, changes, conflicts };
 }
 
+const ACTIVATION_CONTROL_SELECTOR =
+	'button, a[href], summary, [role="button"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="checkbox"], [role="switch"], [role="option"], [role="tab"], [role="radio"]';
+const ARROW_CONTROL_SELECTOR =
+	'[role="slider"], [role="spinbutton"], [role="scrollbar"], [role="tab"], [role="radio"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="listbox"], [role="menu"], [role="menubar"], [role="tablist"], [role="radiogroup"], [role="tree"], [role="treeitem"], [role="grid"], [role="gridcell"]';
+// Menus, dialogs and popovers keep every key (typeahead, their own buttons),
+// so letters never edit the timeline behind an open overlay.
+const OVERLAY_SELECTOR =
+	'[role="dialog"], [role="alertdialog"], [role="menu"], [role="menubar"], [role="listbox"]';
+const ARROW_KEYS = new Set([
+	'ArrowLeft',
+	'ArrowRight',
+	'ArrowUp',
+	'ArrowDown',
+	'Home',
+	'End',
+	'PageUp',
+	'PageDown'
+]);
+
+export interface EditorShortcutTargetOptions {
+	/**
+	 * Project commands (save, undo, redo) run even inside an overlay or on keys
+	 * a focused control handles itself. Text entry still wins.
+	 */
+	allowControls?: boolean;
+	/**
+	 * The focused control got focus from a pointer click, so it shows no focus
+	 * ring and Enter or Space mean the editor (Space plays) rather than
+	 * activating the control again.
+	 */
+	pointerFocus?: boolean;
+}
+
+/**
+ * Whether the event target keeps this key from editor shortcuts. Text entry,
+ * surfaces that own their keys and open overlays keep every key. A focused button, slider,
+ * tab or menu keeps only the keys it handles itself (Enter and Space to
+ * activate, arrows to step or move), so B, K or I still edit after a click on
+ * the transport, the ruler or a tab.
+ */
 export function editorShortcutTargetIsDisabled(
 	target: EventTarget | null,
-	{ allowControls = false }: { allowControls?: boolean } = {}
+	event?: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>,
+	{ allowControls = false, pointerFocus = false }: EditorShortcutTargetOptions = {}
 ): boolean {
 	if (!(target instanceof Element)) return false;
 	if (target instanceof HTMLElement && target.isContentEditable) return true;
@@ -759,51 +797,12 @@ export function editorShortcutTargetIsDisabled(
 	if (target.closest('input, textarea, select, [contenteditable="true"]')) return true;
 	if (target.closest('[data-editor-shortcuts-enabled]')) return false;
 	if (target.closest('[data-editor-shortcuts-owned]')) return true;
-	return (
-		!allowControls && Boolean(target.closest('button, a, summary, [role="slider"], [role="tab"]'))
-	);
-}
-
-// Project commands remain available after using a toolbar or inspector control.
-// Text editors and surfaces owning their own history still keep their shortcuts.
-const PROJECT_SHORTCUTS = new Set<EditorShortcutId>(['UNDO', 'REDO', 'SAVE', 'EXPORT']);
-
-/**
- * Shared keydown prelude for editor surfaces: ignore already-handled events
- * and disabled targets, then match pressed keys against the live bindings.
- * Returns null when the event must not drive shortcuts.
- */
-export function createShortcutMatcher(
-	event: KeyboardEvent,
-	bindings: EditorShortcutBindingMap
-): ((...ids: EditorShortcutId[]) => boolean) | null {
-	if (event.defaultPrevented) return null;
-	if (editorShortcutTargetIsDisabled(event.target, { allowControls: true })) return null;
-	return (...ids: EditorShortcutId[]) =>
-		ids.some(
-			(id) =>
-				!editorShortcutTargetIsDisabled(event.target, {
-					allowControls: PROJECT_SHORTCUTS.has(id)
-				}) && eventMatchesShortcut(event, bindings[id])
-		);
-}
-
-export function handleGlobalPlayPauseShortcut(
-	event: KeyboardEvent,
-	binding: string,
-	onToggle: () => void
-): boolean {
-	if (
-		event.repeat ||
-		event.defaultPrevented ||
-		!eventMatchesShortcut(event, binding) ||
-		editorShortcutTargetIsDisabled(event.target)
-	) {
-		return false;
+	if (target.closest(OVERLAY_SELECTOR)) return !allowControls;
+	if (allowControls || !event) return false;
+	if (event.ctrlKey || event.metaKey) return false;
+	if (ARROW_KEYS.has(event.key)) return target.closest(ARROW_CONTROL_SELECTOR) !== null;
+	if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+		return !pointerFocus && target.closest(ACTIVATION_CONTROL_SELECTOR) !== null;
 	}
-	event.preventDefault();
-	event.stopPropagation();
-	event.stopImmediatePropagation();
-	onToggle();
-	return true;
+	return false;
 }

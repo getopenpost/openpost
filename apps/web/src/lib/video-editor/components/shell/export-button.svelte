@@ -30,8 +30,20 @@
 	const renderProject = $derived(shell.renderTarget);
 	const loadExportDialog = () => import('../export/export-dialog.svelte');
 
-	let exportDialog = $state<{ openExportDialog(intent: 'download' | 'post'): void }>();
+	let exportDialog = $state<{
+		openExportDialog(intent: 'download' | 'post'): void;
+		closeExportDialog(): void;
+	}>();
 	let handledExportRequest = 0;
+	let handledCloseRequest = 0;
+	// Opening another editor dialog closes this one.
+	$effect(() => {
+		const request = dialogs.exportCloseRequest;
+		const dialog = exportDialog;
+		if (!dialog || request === handledCloseRequest) return;
+		handledCloseRequest = request;
+		untrack(() => dialog.closeExportDialog());
+	});
 	// The dialog module loads on the first request; open it once it has mounted.
 	$effect(() => {
 		const request = dialogs.exportRequest;
@@ -120,6 +132,17 @@
 			{ duration: 12_000 }
 		);
 	}
+
+	// Fetch the dialog module while the editor is idle so Export opens at once.
+	onMount(() => {
+		const prefetch = () => void loadExportDialog();
+		if (!globalThis.requestIdleCallback) {
+			const id = setTimeout(prefetch, 2000);
+			return () => clearTimeout(id);
+		}
+		const id = globalThis.requestIdleCallback(prefetch, { timeout: 5000 });
+		return () => globalThis.cancelIdleCallback(id);
+	});
 
 	onMount(() => {
 		const statuses = new Map(get(renderQueueStore).jobs.map((job) => [job.id, job.status]));

@@ -77,67 +77,6 @@ export interface TimelineMove {
 }
 
 /**
- * Item kinds that never move on the canvas. Mirrors the preview player's
- * visual-nudge filter (audio/adjustment/controller are timeline-only).
- * Ported from FreeCut (MIT) `nudgeSelectedVisualItems`, which skips audio.
- */
-const NON_CANVAS_ITEM_TYPES = new Set(['audio', 'adjustment', 'controller']);
-
-/**
- * Canvas-space nudge patch for Shift+Arrow parity with FreeCut: Shift+Arrow
- * moves selected visuals by 1 canvas pixel (Mod+Shift+Arrow by 10) instead of
- * nudging timeline frames. Returns null for timeline-only item kinds.
- */
-export function canvasNudgePatch(
-	item: TimelineItem,
-	deltaX: number,
-	deltaY: number
-): Partial<TimelineItem> | null {
-	if (NON_CANVAS_ITEM_TYPES.has(item.type)) return null;
-	const transform = item.transform ?? {};
-	return {
-		transform: {
-			...transform,
-			x: Math.round((transform.x ?? 0) + deltaX),
-			y: Math.round((transform.y ?? 0) + deltaY)
-		}
-	};
-}
-
-export interface CanvasNudgeUpdate {
-	id: string;
-	patch: Partial<TimelineItem>;
-}
-
-/**
- * Canvas-pixel nudge targets for Shift+Arrow parity with FreeCut: Shift+Arrow
- * moves selected visuals by 1 canvas pixel, Mod+Shift+Arrow by 10. Every
- * selected visual item moves; when the focused item is outside the selection
- * only it moves. Timeline-only kinds (audio/adjustment/controller) never match
- * — callers keep the frame-nudge path for those. INTENTIONAL DIVERGENCE from
- * FreeCut, which skips audio only: adjustment/controller stacks have no canvas
- * position in OpenPost, so nudging them would silently do nothing.
- */
-export function planCanvasNudge(
-	items: readonly TimelineItem[],
-	selectedItemIds: readonly string[],
-	focusItemId: string,
-	deltaX: number,
-	deltaY: number
-): CanvasNudgeUpdate[] {
-	const candidateIds = selectedItemIds.includes(focusItemId) ? selectedItemIds : [focusItemId];
-	const byId = new Map(items.map((item) => [item.id, item]));
-	const updates: CanvasNudgeUpdate[] = [];
-	for (const id of candidateIds) {
-		const item = byId.get(id);
-		if (!item) continue;
-		const patch = canvasNudgePatch(item, deltaX, deltaY);
-		if (patch) updates.push({ id, patch });
-	}
-	return updates;
-}
-
-/**
  * Rate-stretchable item kinds, ported from FreeCut (MIT) `isRateStretchableItem`:
  * video/audio/composition stretch against source bounds; looping GIF images
  * change speed only (duration fixed). Stills and other kinds return null.

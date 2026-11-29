@@ -121,7 +121,6 @@
 	import { canJoinMultipleItems } from '$lib/video-editor/timeline/join-items';
 	import {
 		isRateStretchableType,
-		planCanvasNudge,
 		planLinkedMoveGesture,
 		planLinkedSlipGesture,
 		planRateStretchGesture,
@@ -2488,61 +2487,11 @@
 		}
 	}
 
-	/**
-	 * Canvas-pixel nudge for Shift+Arrow / Mod+Shift+Arrow, ported from FreeCut's
-	 * Shift+Arrow visual-nudge hotkeys (1 px, 10 px with Mod). COLLISION
-	 * RESOLUTION with the timeline frame nudge below: Shift+Arrow moves selected
-	 * *visual* items on the canvas and never touches timeline frames; timeline-only
-	 * kinds (audio/adjustment/controller) keep the frame path (Shift = x10). Plain
-	 * arrows without Shift always stay on the frame path. This matches the
-	 * NUDGE_* shortcut labels ("Nudge selection ... by N px").
-	 * Returns true when a canvas nudge was committed.
-	 */
-	function nudgeSelectionOnCanvas(event: KeyboardEvent, item: TimelineItem): boolean {
-		if (drag || !event.shiftKey) return false;
-		const unit =
-			event.key === 'ArrowLeft'
-				? [-1, 0]
-				: event.key === 'ArrowRight'
-					? [1, 0]
-					: event.key === 'ArrowUp'
-						? [0, -1]
-						: event.key === 'ArrowDown'
-							? [0, 1]
-							: null;
-		if (!unit) return false;
-		const step = event.metaKey || event.ctrlKey ? 10 : 1;
-		const updates = planCanvasNudge(
-			timelineStore.items,
-			editorSelection.itemIds,
-			item.id,
-			unit[0] * step,
-			unit[1] * step
-		).filter(
-			(update) =>
-				!isTrackEffectivelyLocked(
-					timelineStore.itemById.get(update.id)?.trackId ?? '',
-					timelineStore.tracks
-				)
-		);
-		if (updates.length === 0) return false;
-		event.preventDefault();
-		event.stopPropagation();
-		const before = captureSnapshot();
-		timelineStore._updateItems(updates);
-		if (!snapshotsEqual(before, captureSnapshot())) {
-			commandHistory.addUndoEntry({ type: 'NUDGE_ITEMS' }, before);
-			onedit();
-		}
-		return true;
-	}
-
 	function applyKeyboardEdit(
 		event: KeyboardEvent,
 		item: TimelineItem,
 		kind: TimelineDragKind
 	): void {
-		if (nudgeSelectionOnCanvas(event, item)) return;
 		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
 		if (isTrackEffectivelyLocked(item.trackId, timelineStore.tracks)) return;
 		if (kind === 'track-push' && trackPushGapBefore(item, timelineStore.items) <= 0) return;

@@ -76,21 +76,55 @@ describe('editor keyboard dispatcher', () => {
 		expect(split.calls()).toBe(1);
 	});
 
-	it('leaves focused controls their keys unless a command allows controls', () => {
+	it('keeps editing keys live on focused buttons, sliders and tabs', () => {
 		const commands = registry();
-		const split = command('clip.split', {
-			shortcuts: ['SPLIT_AT_PLAYHEAD_ALT']
-		});
-		const save = command('project.save', {
-			shortcuts: ['SAVE'],
-			allowControls: true
-		});
-		cleanups.push(commands.register([split, save]));
+		const split = command('clip.split', { shortcuts: ['SPLIT_AT_PLAYHEAD_ALT'] });
+		const pause = command('playback.shuttlePause', { shortcuts: ['SHUTTLE_PAUSE'] });
+		const step = command('playhead.nextFrame', { shortcuts: ['NEXT_FRAME'] });
+		cleanups.push(commands.register([split, pause, step]));
+		const playButton = mount('button');
+		const ruler = mount('div', { role: 'slider', tabindex: '0' });
+		const tab = mount('button', { role: 'tab' });
+		expect(press(playButton, 'k').defaultPrevented).toBe(true);
+		press(ruler, 'b');
+		press(tab, 'b');
+		expect([pause.calls(), split.calls()]).toEqual([1, 2]);
+		// The slider and the tab list still own their arrow keys.
+		expect(press(ruler, 'ArrowRight').defaultPrevented).toBe(false);
+		press(tab, 'ArrowRight');
+		expect(step.calls()).toBe(0);
+		press(playButton, 'ArrowRight');
+		expect(step.calls()).toBe(1);
+	});
+
+	it('lets Space activate a keyboard-focused button but play after a click', () => {
+		const commands = registry();
+		const play = command('playback.toggle', { shortcuts: ['PLAY_PAUSE'], phase: 'capture' });
+		cleanups.push(commands.register([play]));
 		const button = mount('button');
-		press(button, 'b');
-		press(button, 's', { ctrlKey: true });
-		expect(split.calls()).toBe(0);
-		expect(save.calls()).toBe(1);
+		press(document.body, 'Tab', { code: 'Tab' });
+		expect(press(button, ' ', { code: 'Space' }).defaultPrevented).toBe(false);
+		expect(play.calls()).toBe(0);
+		button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+		expect(press(button, ' ', { code: 'Space' }).defaultPrevented).toBe(true);
+		expect(play.calls()).toBe(1);
+	});
+
+	it('leaves open menus and dialogs their keys except project commands', () => {
+		const commands = registry();
+		const split = command('clip.split', { shortcuts: ['SPLIT_AT_PLAYHEAD_ALT'] });
+		const save = command('project.save', { shortcuts: ['SAVE'], allowControls: true });
+		cleanups.push(commands.register([split, save]));
+		const menu = mount('div', { role: 'menu' });
+		const item = document.createElement('div');
+		item.setAttribute('role', 'menuitem');
+		menu.append(item);
+		const dialogButton = document.createElement('button');
+		mount('div', { role: 'dialog' }).append(dialogButton);
+		press(item, 'b');
+		press(dialogButton, 'b');
+		press(dialogButton, 's', { ctrlKey: true });
+		expect([split.calls(), save.calls()]).toEqual([0, 1]);
 	});
 
 	it('runs the active surface command before an ambient command with the same key', () => {

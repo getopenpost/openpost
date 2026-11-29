@@ -9780,5 +9780,6 @@
 	"video_editor_save_frame_jpeg": "Salvar quadro como JPEG",
 	"video_editor_save_frame_png": "Salvar quadro como PNG",
 	"engagement_comment_count": "{count} comentários",
-	"engagement_comment_count_one": "1 comentário"
+	"engagement_comment_count_one": "1 comentário",
+	"color_picker_hex_invalid": "Digite uma cor hexadecimal como #1B2A4A."
 }

@@ -9780,5 +9780,6 @@
 	"video_editor_save_frame_jpeg": "Сохранить кадр в JPEG",
 	"video_editor_save_frame_png": "Сохранить кадр в PNG",
 	"engagement_comment_count": "Комментариев: {count}",
-	"engagement_comment_count_one": "1 комментарий"
+	"engagement_comment_count_one": "1 комментарий",
+	"color_picker_hex_invalid": "Введите цвет в формате HEX, например #1B2A4A."
 }

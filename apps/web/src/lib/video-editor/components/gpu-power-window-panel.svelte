@@ -222,9 +222,6 @@
 			<circle cx={center.x} cy={center.y} r="5" fill="transparent" pointer-events="all"></circle>
 		</g>
 	</svg>
-	<p class="pt-0.5 text-[10px] text-[var(--video-editor-muted)]">
-		{m.video_editor_power_window_gizmo_hint()}
-	</p>
 </div>
 {#if shapeParam}
 	{@const label = gpuParamLabel(shapeParam)}

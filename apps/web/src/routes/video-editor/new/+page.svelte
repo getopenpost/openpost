@@ -177,9 +177,6 @@
 					<h1 id="quick-trim-title" class="text-lg font-semibold">
 						{m.video_editor_quick_trim_title()}
 					</h1>
-					<p class="max-w-sm text-sm text-[var(--video-editor-muted)]">
-						{m.video_editor_quick_trim_hint()}
-					</p>
 				</div>
 				<Button onclick={() => fileInput?.click()}>{m.video_editor_quick_trim_choose()}</Button>
 				<Input

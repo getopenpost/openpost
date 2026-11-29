@@ -29,15 +29,12 @@
 		workspaceId,
 		projectId,
 		sessionId,
-		kind = 'video',
-		ongenerate
+		kind = 'video'
 	}: {
 		workspaceId: string;
 		projectId: string;
 		sessionId: string | null;
 		kind?: 'video' | 'image';
-		/** Opens the editor's on-device generation, which works without the Assistant. */
-		ongenerate?: () => void;
 	} = $props();
 
 	interface ChatMessage {
@@ -283,14 +280,6 @@
 			size="sm"
 			headingLevel={3}
 		/>
-		{#if ongenerate}
-			<p class="text-xs text-muted-foreground">
-				{m.editor_agent_generate_offline()}
-				<Button variant="link" size="sm" class="h-auto p-0 text-xs" onclick={ongenerate}
-					>{m.editor_agent_open_generate()}</Button
-				>
-			</p>
-		{/if}
 	</div>
 {:else}
 	<div class="flex h-full min-h-0 flex-col" data-testid="hosted-editor-chat-panel">

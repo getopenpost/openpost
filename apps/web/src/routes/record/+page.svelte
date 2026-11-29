@@ -422,10 +422,6 @@
 						})}
 					</p>
 				</div>
-			{:else}
-				<p class="text-sm text-[var(--video-editor-muted)]">
-					{m.record_preview_empty()}
-				</p>
 			{/if}
 
 			{#if handoffError || recorder.error}
@@ -620,9 +616,6 @@
 									recorderPreferences.set('includeSystemAudio', checked === true)}
 							/>
 							{m.record_system_audio()}
-							<span class="text-xs text-[var(--video-editor-muted)]"
-								>({m.video_editor_system_audio_caveat()})</span
-							>
 						</label>
 					{/if}
 

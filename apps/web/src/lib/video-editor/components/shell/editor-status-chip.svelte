@@ -209,7 +209,6 @@
 					></span>
 					{agentLabel}
 				</p>
-				<p class="mt-1 text-[var(--video-editor-muted)]">{m.video_editor_status_agent_detail()}</p>
 			</div>
 		{/if}
 

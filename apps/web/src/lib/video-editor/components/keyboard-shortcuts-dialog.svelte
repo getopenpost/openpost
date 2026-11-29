@@ -75,7 +75,6 @@
 	const LAYER_MODIFIERS: readonly ShortcutModifier[] = ['shift', 'mod', 'alt'];
 
 	let layoutMap = $state.raw<ReadonlyMap<string, string> | null>(null);
-	let layoutFallback = $state(false);
 	let layer = $state.raw<ShortcutModifier[]>([]);
 	let selectedId = $state<EditorShortcutId>('PLAY_PAUSE');
 	let captureId = $state<EditorShortcutId | null>(null);
@@ -96,7 +95,6 @@
 		void loadKeyboardLayoutMap(keyboard).then((map) => {
 			if (cancelled) return;
 			layoutMap = map;
-			layoutFallback = map === null;
 		});
 		return () => {
 			cancelled = true;
@@ -394,11 +392,6 @@
 						onToggleModifier={toggleModifier}
 						onKey={clickKey}
 					/>
-					{#if layoutFallback}
-						<p class="text-[11px] text-[var(--video-editor-muted)]">
-							{m.video_editor_shortcuts_layout_fallback()}
-						</p>
-					{/if}
 				</div>
 
 				<aside
@@ -560,11 +553,6 @@
 								{m.video_editor_shortcuts_browser_conflict({
 									action: browserConflict.browserAction.toLowerCase()
 								})}
-							</p>
-						{/if}
-						{#if selectedGroup.section === 'playback'}
-							<p class="text-[var(--video-editor-muted)]">
-								{m.video_editor_shortcuts_playback_scope()}
 							</p>
 						{/if}
 					{/if}

@@ -273,11 +273,6 @@
 						{m.video_editor_inspector_shared_settings({ count: selected.length })}
 					</p>
 				{/if}
-				{#if primary.type === 'adjustment'}
-					<p class="px-2.5 py-1.5 text-xs leading-relaxed text-[var(--video-editor-muted)]">
-						{m.video_editor_adjustment_layer_hint()}
-					</p>
-				{/if}
 				{#each visibleSections as section (revealKey(section))}
 					<div
 						use:scrollIntoView={section.id}

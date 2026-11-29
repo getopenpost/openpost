@@ -114,9 +114,6 @@
 		{#if sortedMarkers.length === 0}
 			<div class="px-4 py-5 text-center">
 				<p class="text-xs font-medium">{m.video_editor_marker_list_empty()}</p>
-				<p class="mt-1 text-[10px] text-[var(--video-editor-muted)]">
-					{m.video_editor_marker_list_hint()}
-				</p>
 			</div>
 		{:else}
 			<div class="max-h-64 overflow-y-auto p-1.5">

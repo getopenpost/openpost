@@ -276,7 +276,6 @@
 			</div>
 		</div>
 
-		<p class="text-[10px] text-[var(--video-editor-muted)]">{m.video_editor_speed_curve_hint()}</p>
 		<div class="space-y-1">
 			<div
 				class="grid grid-cols-[3.7rem_minmax(0,1fr)_1.1fr_1.75rem] gap-1 text-[9px] text-[var(--video-editor-muted)]"

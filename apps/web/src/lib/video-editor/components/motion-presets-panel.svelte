@@ -492,11 +492,6 @@
 
 	{#if onmotionclip}
 		<div class="flex items-center gap-2 px-2.5 py-2">
-			<p class="min-w-0 flex-1 text-xs text-[var(--video-editor-muted)]">
-				{selectedIsMotionClip
-					? m.video_editor_motion_clip_open_hint()
-					: m.video_editor_motion_clip_create_hint()}
-			</p>
 			<Button size="xs" variant="ghost" onclick={onmotionclip}>
 				{selectedIsMotionClip ? m.video_editor_sequence_open() : m.video_editor_create_compound()}
 			</Button>

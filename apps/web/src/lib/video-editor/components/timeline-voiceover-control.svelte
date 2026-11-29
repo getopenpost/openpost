@@ -117,12 +117,7 @@
 					{/snippet}
 				</Popover.Trigger>
 				<Popover.Content side="top" align="start" class="video-editor-theme w-72 space-y-3 p-3">
-					<div>
-						<p class="text-xs font-semibold">{m.video_editor_voiceover_settings()}</p>
-						<p class="mt-0.5 text-[10px] leading-4 text-muted-foreground">
-							{m.video_editor_voiceover_settings_hint()}
-						</p>
-					</div>
+					<p class="text-xs font-semibold">{m.video_editor_voiceover_settings()}</p>
 					<label class="block space-y-1 text-xs">
 						<span>{m.video_editor_voiceover_microphone()}</span>
 						<AppSelect
@@ -209,10 +204,6 @@
 							</Button>
 						</div>
 					</div>
-					<p class="flex gap-2 text-[10px] leading-4 text-muted-foreground">
-						<ThemeIcon role="audio" class="mt-0.5 size-3.5 shrink-0" />
-						<span>{m.video_editor_voiceover_headphones_hint()}</span>
-					</p>
 				</Popover.Content>
 			</Popover.Root>
 		</div>

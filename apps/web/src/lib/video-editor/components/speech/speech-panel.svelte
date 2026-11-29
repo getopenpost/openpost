@@ -398,6 +398,12 @@
 							? m.video_editor_speech_empty_select_clip()
 							: m.video_editor_speech_empty_add_clip()}
 					</p>
+					<Button
+						size="sm"
+						variant="ghost"
+						onclick={() => void editorCommands.invoke('captions.import')}
+						>{m.video_editor_import_captions()}</Button
+					>
 				{:else}
 					<Button size="sm" onclick={() => void transcribe()}
 						>{m.video_editor_speech_transcribe()}</Button
@@ -406,12 +412,6 @@
 						<p class="text-xs text-[var(--video-editor-muted)]">{downloadNote}</p>
 					{/if}
 				{/if}
-				<Button
-					size="sm"
-					variant="ghost"
-					onclick={() => void editorCommands.invoke('captions.import')}
-					>{m.video_editor_import_captions()}</Button
-				>
 			</div>
 		{/if}
 	{:else}
@@ -525,10 +525,6 @@
 						onchange={(on) => previewPlaybackSettings.setSafeArea(on)}
 					/>
 					<CaptionStyleControls layers={captionLayers} variant="panel" {onedit} />
-				{:else}
-					<p class="px-2.5 text-xs text-[var(--video-editor-muted)]">
-						{m.video_editor_speech_captions_hint()}
-					</p>
 				{/if}
 			</Section>
 		</div>

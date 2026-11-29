@@ -576,7 +576,6 @@
 								/>
 								<span>{m.record_system_audio()}</span>
 							</label>
-							<p class="text-xs text-muted-foreground">{m.video_editor_system_audio_caveat()}</p>
 							{#if !hasDisplayMedia}
 								<p
 									role="alert"
@@ -671,10 +670,6 @@
 											class="h-8 w-full min-w-0 [@media(pointer:coarse)]:h-11"
 										/>
 									</div>
-								{:else}
-									<p class="rounded-md bg-muted p-2 text-xs text-muted-foreground">
-										{m.video_editor_record_cursor_unsupported_hint()}
-									</p>
 								{/if}
 							</div>
 						{/if}

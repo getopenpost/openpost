@@ -58,6 +58,7 @@
 		};
 
 	let group = $state<HTMLDivElement | null>(null);
+	const reasonId = $props.id();
 
 	function choose(option: SegmentedOption<T>): void {
 		if (disabled || option.disabled || option.value === value) return;
@@ -119,7 +120,7 @@
 					aria-label={option.icon ? option.label : undefined}
 					tabindex={checked || (value === null && index === 0) ? 0 : -1}
 					aria-disabled={off || undefined}
-					aria-description={off && option.title ? option.title : undefined}
+					aria-describedby={off && option.title ? `${reasonId}-${index}` : undefined}
 					data-segment-value={option.value}
 					class={cn(
 						'inline-flex min-w-0 items-center justify-center gap-1 rounded-[calc(var(--editor-radius,5px)-1px)] px-1.5 text-[11px] whitespace-nowrap text-[var(--video-editor-muted)] transition-colors hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--video-editor-focus)] aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:text-[var(--video-editor-muted)]',
@@ -135,5 +136,8 @@
 				</button>
 			{/snippet}
 		</Tip>
+		{#if off && option.title}
+			<span id={`${reasonId}-${index}`} class="sr-only">{option.title}</span>
+		{/if}
 	{/each}
 </div>

@@ -17,6 +17,7 @@ function job(id: string): RenderQueueJob {
 			quality: 'high',
 			width: 1920,
 			height: 1080,
+			subtitleMode: 'none',
 			range: { startFrame: 0, endFrame: 30 }
 		},
 		snapshot: {

@@ -41,6 +41,8 @@ import { EditorLayout } from './editor-layout.svelte';
 import { EditorTasks } from './editor-tasks.svelte';
 import { EditorAgentPresence } from './agent-presence.svelte';
 import { MediaImportController } from './media-import-controller.svelte';
+import { mediaPool } from '../media/pool.svelte';
+import { captureSnapshot } from '../timeline/commands/snapshot.svelte';
 
 export interface EditorShellEnvironment {
 	readonly projectId: string;
@@ -53,7 +55,10 @@ export interface EditorShellEnvironment {
 const SHELL_CONTEXT = Symbol('video-editor-shell');
 
 /** The part of a successful `clip.createCompound` result that opens the new sequence. */
-const nestedSequenceResult = z.object({ ok: z.literal(true), compositionId: z.string().min(1) });
+const nestedSequenceResult = z.object({
+	ok: z.literal(true),
+	compositionId: z.string().min(1)
+});
 
 /** A background task that failed, listed in the status chip until dismissed. */
 export interface EditorTaskFailure {
@@ -94,7 +99,11 @@ export class EditorShell {
 		return {
 			id: project.id,
 			metadata: activeSequence
-				? { width: activeSequence.width, height: activeSequence.height, fps: activeSequence.fps }
+				? {
+						width: activeSequence.width,
+						height: activeSequence.height,
+						fps: activeSequence.fps
+					}
 				: project.metadata
 		};
 	});
@@ -158,7 +167,10 @@ export class EditorShell {
 					result.notice,
 					result.tone ?? 'success',
 					result.undoable
-						? { actionLabel: m.video_editor_undo(), onAction: () => this.run('history.undo') }
+						? {
+								actionLabel: m.video_editor_undo(),
+								onAction: () => this.run('history.undo')
+							}
 						: undefined
 				);
 			return;
@@ -329,6 +341,50 @@ export class EditorShell {
 			});
 		} catch (error) {
 			showToast(toUserMessage(error, m.video_editor_duplicate_failed()), 'error');
+		}
+	}
+
+	/** True while Quick trim's Export checks whether the result can be copied as is. */
+	instantExportPending = $state(false);
+
+	/**
+	 * Quick trim's Export: when the result is a pure copy of the source, queue a
+	 * "Same as source" export at once; the header pill and the finished toast
+	 * report it. Anything else opens the Export dialog.
+	 */
+	async exportInstantly(): Promise<void> {
+		const project = this.env.project;
+		if (!project || this.instantExportPending) return;
+		this.instantExportPending = true;
+		try {
+			const [{ buildInstantSourceJob }, { createExportableSequences }, { renderQueueStore }] =
+				await Promise.all([
+					import('../export/source-export'),
+					import('../export/exportable-sequences'),
+					import('../export/render-queue-store')
+				]);
+			const activeId = sequenceStore.activeSequenceId;
+			const sequences = createExportableSequences(
+				$state.snapshot(project),
+				captureSnapshot(),
+				activeId
+			);
+			const target = sequences.find(({ id }) => id === activeId) ?? sequences[0];
+			const job = target
+				? await buildInstantSourceJob({
+						project: target.project,
+						media: mediaPool.mediaList,
+						mediaStatuses: Object.fromEntries(
+							mediaPool.order.map((id) => [id, mediaPool.entry(id)?.status])
+						)
+					})
+				: null;
+			if (job) renderQueueStore.enqueue([job]);
+			else this.dialogs.openExport();
+		} catch {
+			this.dialogs.openExport();
+		} finally {
+			this.instantExportPending = false;
 		}
 	}
 

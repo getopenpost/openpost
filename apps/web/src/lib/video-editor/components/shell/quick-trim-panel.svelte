@@ -1,20 +1,17 @@
 <!--
 	Quick trim: the ranges kept from (or removed from) one source, in source
-	time. The source monitor beside it marks In and Out; the timeline below is
-	the result, and Export in the header copies it instantly. Every change runs
-	a quickTrim.* command, so undo, autosave and agents behave as in the editor.
+	time. The source monitor beside it marks In and Out and draws the kept
+	ranges; Export in the header copies the result instantly, and Export options
+	opens the full dialog. Every change runs a quickTrim.* command, so undo,
+	autosave and agents behave as in the editor.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { Button } from '$lib/components/ui/button';
 	import { Tip } from '$lib/components/ui/tooltip';
 	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
 	import { ThemeIcon } from '$lib/themes/icons';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
-	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
 	import {
 		complementRanges,
 		formatRangeTime,
@@ -22,6 +19,8 @@
 		keptRanges,
 		quickTrimMedia
 	} from '$lib/video-editor/timeline/actions/quick-trim';
+
+	let { onseek }: { onseek: (seconds: number) => void } = $props();
 
 	const shell = getEditorShell();
 	const { layout } = shell;
@@ -31,43 +30,29 @@
 	const whole = $derived(media ? isWholeSource(kept, media.duration) : true);
 	const removed = $derived(media ? complementRanges(kept, media.duration) : []);
 	const keepMode = $derived(layout.quickTrimMode === 'keep');
-	/** One listed range; only kept ranges sit on the timeline and can be jumped to. */
+	/** One listed range, in source seconds. */
 	interface TrimRow {
 		key: string;
 		start: number;
 		end: number;
-		from: number | null;
 	}
 	const rows = $derived.by((): TrimRow[] => {
 		if (!keepMode) {
 			return removed.map((range) => ({
 				key: `${range.start}:${range.end}`,
 				start: range.start,
-				end: range.end,
-				from: null
+				end: range.end
 			}));
 		}
 		return whole ? [] : kept.map((range) => ({ ...range, key: range.itemId }));
 	});
 	const total = $derived(kept.reduce((sum, range) => sum + (range.end - range.start), 0));
 
-	// Show the whole file on the timeline when Quick trim opens.
-	onMount(() => {
-		const frame = requestAnimationFrame(() => void editorCommands.invoke('timeline.zoomToFit'));
-		return () => cancelAnimationFrame(frame);
-	});
-
 	function removeRow(row: { start: number; end: number }): void {
 		void shell.run(keepMode ? 'quickTrim.removeRange' : 'quickTrim.keepRange', {
 			start: row.start,
 			end: row.end
 		});
-	}
-
-	function seek(row: { from: number | null }): void {
-		if (row.from === null) return;
-		editorSession.pausePlayback();
-		setCurrentFrame(row.from);
 	}
 </script>
 
@@ -129,14 +114,13 @@
 						<span class="w-4 shrink-0 text-[var(--video-editor-muted)] tabular-nums"
 							>{index + 1}</span
 						>
-						<Tip label={m.video_editor_quick_trim_go_to()} disabled={row.from === null}>
+						<Tip label={m.video_editor_quick_trim_go_to()}>
 							{#snippet trigger(props)}
 								<button
 									{...props}
 									type="button"
-									class="min-w-0 flex-1 truncate text-start tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] disabled:cursor-default"
-									disabled={row.from === null}
-									onclick={() => seek(row)}
+									class="min-w-0 flex-1 truncate text-start tabular-nums focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+									onclick={() => onseek(row.start)}
 								>
 									<bdi dir="ltr">{formatRangeTime(row.start)} – {formatRangeTime(row.end)}</bdi>
 								</button>
@@ -181,8 +165,8 @@
 			<p class="min-w-0 flex-1 text-xs text-[var(--video-editor-text)] tabular-nums">
 				{m.video_editor_quick_trim_result({ time: formatRangeTime(total) })}
 			</p>
-			<Button size="sm" variant="outline" onclick={() => shell.run('project.export')}>
-				{m.common_export()}
+			<Button size="sm" variant="ghost" onclick={() => shell.run('project.exportOptions')}>
+				{m.video_editor_export_options()}
 			</Button>
 		</div>
 	</footer>

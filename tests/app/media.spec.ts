@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser, createPublication } from "./helpers";
-import { execFileSync } from "node:child_process";
+import { execute } from "./database";
 
 test.describe("media corrupt upload", () => {
   test("Media upload reports corrupt PNG failure without a ready library asset", async ({
@@ -118,12 +118,9 @@ test.describe("media history", () => {
     });
     expect(profile.ok()).toBe(true);
     const user = await profile.json();
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
+    execute(
       `INSERT INTO workspace_members(workspace_id,user_id,role,status) VALUES ('${first.id}','${user.id}','editor','active');`,
-    ]);
+    );
     await authenticatePage(page, other.token);
     await page.reload();
     await expect(

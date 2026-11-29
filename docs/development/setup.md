@@ -39,14 +39,18 @@ bun run dev
 For concurrent checkouts, first run `bun run build -- frontend` in each checkout
 to prepare the backend's frontend artifact. Then use `devenv up -d`. The frontend
 hostname is available from `devenv eval processes.frontend.proxy.hostname`.
-Each checkout gets its own hostname, allocated ports, SQLite database and media
-under `.devenv/state/dev/`. Stop it with `devenv down`. This isolated
+Each checkout gets its own hostname, allocated ports, PostgreSQL 17 server
+(role `openpost`, a superuser, with the `openpost_dev` database and the
+`openpost` admin database used by tests) and media under `.devenv/state/`.
+`devenv up` always starts PostgreSQL, and the shell exports
+`OPENPOST_TEST_POSTGRES_URL`; the dev backend gets its own
+`OPENPOST_DATABASE_URL`. Stop it with `devenv down`. This isolated
 data is separate from the database used by `bun run dev`. The proxy requires
 devenv 2.4 or newer; on Linux it may request sudo to bind port 80. Provider
 OAuth callbacks must be registered for the displayed URL.
 
-`devenv up --profile hosted -d postgres rustfs` starts the Hosted data plane,
-PostgreSQL and S3-compatible storage, on ports allocated per checkout. Run
+`devenv up --profile hosted -d postgres rustfs` adds S3-compatible storage to
+the default PostgreSQL. Run
 `devenv --profile hosted shell -- bash scripts/test-hosted-data-plane.sh` for the
 same migration, queue and object-storage tests CI runs, then `devenv down`.
 

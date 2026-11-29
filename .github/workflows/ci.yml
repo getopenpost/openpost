@@ -228,6 +228,24 @@ jobs:
     if: needs.plan.outputs.backend == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    # Every job that starts the server or runs Go tests needs PostgreSQL; the
+    # role is a superuser so tests can clone databases.
+    env:
+      OPENPOST_TEST_POSTGRES_URL: postgres://openpost:openpost-ci-password@127.0.0.1:5432/openpost?sslmode=disable
+    services:
+      postgres:
+        image: docker.io/library/postgres:17.9-alpine@sha256:c7526c0f6c3f30260a563d7bcf8ad778effac59a44f8ffa86678c35418338609
+        env:
+          POSTGRES_DB: openpost
+          POSTGRES_USER: openpost
+          POSTGRES_PASSWORD: openpost-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U openpost -d openpost"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     strategy:
       fail-fast: false
       matrix:
@@ -553,6 +571,24 @@ jobs:
       contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Every job that starts the server or runs Go tests needs PostgreSQL; the
+    # role is a superuser so tests can clone databases.
+    env:
+      OPENPOST_TEST_POSTGRES_URL: postgres://openpost:openpost-ci-password@127.0.0.1:5432/openpost?sslmode=disable
+    services:
+      postgres:
+        image: docker.io/library/postgres:17.9-alpine@sha256:c7526c0f6c3f30260a563d7bcf8ad778effac59a44f8ffa86678c35418338609
+        env:
+          POSTGRES_DB: openpost
+          POSTGRES_USER: openpost
+          POSTGRES_PASSWORD: openpost-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U openpost -d openpost"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     strategy:
       fail-fast: false
       matrix:
@@ -613,6 +649,24 @@ jobs:
       contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Every job that starts the server or runs Go tests needs PostgreSQL; the
+    # role is a superuser so tests can clone databases.
+    env:
+      OPENPOST_TEST_POSTGRES_URL: postgres://openpost:openpost-ci-password@127.0.0.1:5432/openpost?sslmode=disable
+    services:
+      postgres:
+        image: docker.io/library/postgres:17.9-alpine@sha256:c7526c0f6c3f30260a563d7bcf8ad778effac59a44f8ffa86678c35418338609
+        env:
+          POSTGRES_DB: openpost
+          POSTGRES_USER: openpost
+          POSTGRES_PASSWORD: openpost-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U openpost -d openpost"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

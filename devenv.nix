@@ -15,6 +15,8 @@ let
   appHost = "openpost-${worktreeId}.localhost";
   backendPort = toString config.processes.backend.ports.http.value;
   state = "${root}/.devenv/state/dev";
+  # PostgreSQL port derived from the checkout, in 55000-55999.
+  postgresPort = 55000 + lib.mod (lib.fromHexString (builtins.substring 0 6 worktreeId)) 1000;
 in
 {
   dotenv.enable = true;
@@ -26,12 +28,35 @@ in
     pkgs.gitleaks
     pkgs.jq
     pkgs.ripgrep
-    pkgs.sqlite
     pkgs.uv
   ];
 
   # go.mod pins the patched Go release; fetch it when nixpkgs trails.
   env.GOTOOLCHAIN = "auto";
+
+  # PostgreSQL 17 (contrib ships citext, pg_trgm and unaccent) is the only
+  # database OpenPost supports, so it runs with every `devenv up`. The
+  # `openpost` role is a superuser: Go tests clone a template database per test
+  # (CREATE DATABASE) and one helper needs `session_replication_role`. `openpost`
+  # is the admin database for tests; `openpost_dev` is the dev server's database.
+  # The role attributes apply when the data directory is first created; delete
+  # .devenv/state/postgres to re-initialize an older one.
+  services.postgres = {
+    enable = true;
+    package = pkgs.postgresql_17;
+    port = postgresPort;
+    listen_addresses = "127.0.0.1";
+    initialDatabases = [
+      {
+        name = "openpost";
+        user = "openpost";
+        pass = "openpost";
+      }
+      { name = "openpost_dev"; }
+    ];
+    initialScript = "ALTER ROLE openpost SUPERUSER CREATEDB;";
+  };
+  env.OPENPOST_TEST_POSTGRES_URL = "postgres://openpost:openpost@127.0.0.1:${toString config.env.PGPORT}/openpost?sslmode=disable";
 
   process.proxy.enable = true;
   processes = {
@@ -42,16 +67,16 @@ in
         OPENPOST_PORT = backendPort;
         OPENPOST_APP_URL = "http://${appHost}";
         OPENPOST_PUBLIC_URL = "http://${appHost}";
-        OPENPOST_DATABASE_URL = "";
+        OPENPOST_DATABASE_URL = "postgres://openpost:openpost@127.0.0.1:${toString config.env.PGPORT}/openpost_dev?sslmode=disable";
         OPENPOST_DATABASE_URL_FILE = "";
         DATABASE_URL = "";
         DATABASE_URL_FILE = "";
-        OPENPOST_DATABASE_PATH = "file:${state}/openpost.db?cache=shared&mode=rwc";
         OPENPOST_STORAGE_DRIVER = "local";
         OPENPOST_MEDIA_PATH = "${state}/media";
       };
       exec = ''
         mkdir -p "${state}"
+        until pg_isready -q -h 127.0.0.1 -p ${toString config.env.PGPORT}; do sleep 1; done
         cd "${root}/apps/server"
         exec go run -tags dev ./cmd/openpost
       '';
@@ -67,26 +92,13 @@ in
     };
   };
 
-  # `devenv up --profile hosted` adds the Hosted data plane: PostgreSQL and
-  # S3-compatible storage on ports allocated per checkout. Then run
-  # `bash scripts/test-hosted-data-plane.sh`.
+  # `devenv up --profile hosted` adds S3-compatible storage next to the default
+  # PostgreSQL. Then run `bash scripts/test-hosted-data-plane.sh`.
   profiles.hosted.module =
     { config, ... }:
     {
-      services.postgres = {
-        enable = true;
-        listen_addresses = "127.0.0.1";
-        initialDatabases = [
-          {
-            name = "openpost";
-            user = "openpost";
-            pass = "openpost";
-          }
-        ];
-      };
       services.rustfs.enable = true;
       env = {
-        OPENPOST_TEST_POSTGRES_URL = "postgres://openpost:openpost@127.0.0.1:${toString config.env.PGPORT}/openpost?sslmode=disable";
         OPENPOST_TEST_S3_ENDPOINT = "http://127.0.0.1:${toString config.env.RUSTFS_PORT}";
         OPENPOST_TEST_S3_REGION = "us-east-1";
         OPENPOST_TEST_S3_ACCESS_KEY_ID = config.env.RUSTFS_ACCESS_KEY;

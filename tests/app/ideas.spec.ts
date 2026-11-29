@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execute } from "./database";
 import { expect, test } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
 test.describe("ideate", () => {
   test.use({ reducedMotion: "reduce" });
 
-  const databasePath = `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`;
   const sql = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
   test("Ideate restores edited alternatives and explicitly selects one draft", async ({
@@ -88,19 +87,14 @@ test.describe("ideate", () => {
     };
     // Stored alternatives cross real authorized reads, durable edits, and draft handoff.
     // Go service regressions separately cover actual generation and stale selection.
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      databasePath,
-      `
+    execute(`
       INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
-        VALUES (${sql(accountID)},${sql(workspace.id)},${sql(accountID)},'x',${sql(accountID)},'review-founder',X'00',1);
+        VALUES (${sql(accountID)},${sql(workspace.id)},${sql(accountID)},'x',${sql(accountID)},'review-founder','\\x00',true);
       INSERT INTO publication_builds (id,workspace_id,created_by_id,state,phase,revision,idempotency_key,request_fingerprint,authority_json,request_json,result_json,created_at,updated_at)
         VALUES (${sql(buildID)},${sql(workspace.id)},(SELECT id FROM users WHERE email=${sql(email)}),'ready','ready',1,${sql(buildID)},'fixture',
-          json_object('UserID',(SELECT id FROM users WHERE email=${sql(email)}),'WorkspaceID',${sql(workspace.id)},'AssuredAt',${sql(now)}),
+          json_build_object('UserID',(SELECT id FROM users WHERE email=${sql(email)}),'WorkspaceID',${sql(workspace.id)},'AssuredAt',${sql(now)})::text,
           ${sql(JSON.stringify({ input }))},${sql(JSON.stringify({ canonical_text: "", sources: [], direction, destinations: [], options, skipped: [], review_flags: [] }))},${sql(now)},${sql(now)});
-    `,
-    ]);
+    `);
     await authenticatePage(page, auth.token);
     await page.goto(`/ideate?build=${buildID}`);
     const choices = page.getByRole("button", {
@@ -141,12 +135,9 @@ test.describe("ideate", () => {
     const reviewer = await registerUser(request, clientEmail);
     const workspace = await createWorkspace(request, owner.token, "Client review");
     const accountID = randomUUID();
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      databasePath,
-      `INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES(${sql(accountID)},${sql(workspace.id)},${sql(accountID)},'x',${sql(accountID)},'client-brand',X'00',1); INSERT INTO workspace_members(workspace_id,user_id,role,status) VALUES(${sql(workspace.id)},(SELECT id FROM users WHERE email=${sql(clientEmail)}),'client','active');`,
-    ]);
+    execute(
+      `INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES(${sql(accountID)},${sql(workspace.id)},${sql(accountID)},'x',${sql(accountID)},'client-brand','\\x00',true); INSERT INTO workspace_members(workspace_id,user_id,role,status) VALUES(${sql(workspace.id)},(SELECT id FROM users WHERE email=${sql(clientEmail)}),'client','active');`,
+    );
     const created = await request.post("/api/v1/publications", {
       headers: { Authorization: `Bearer ${owner.token}` },
       data: {
@@ -208,15 +199,7 @@ test.describe("ideate", () => {
     const approved = await checked.json();
     expect(approved.review_state).toBe("approved");
     expect(approved.status).toBe("draft");
-    expect(
-      Number(
-        execFileSync(
-          "sqlite3",
-          [databasePath, `SELECT count(*) FROM jobs WHERE scope_id=${sql(post.id)};`],
-          { encoding: "utf8" },
-        ).trim(),
-      ),
-    ).toBe(0);
+    expect(Number(execute(`SELECT count(*) FROM jobs WHERE scope_id=${sql(post.id)};`))).toBe(0);
   });
 });
 

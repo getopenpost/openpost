@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type ConsoleMessage, type Page } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser, expectPostText } from "./helpers";
 import { expectNoSeriousAccessibilityViolations } from "./accessibility";
-import { execFileSync } from "node:child_process";
+import { execute } from "./database";
 
 test.describe("navigation organization", () => {
   test("navigation separates work, workspace management, and personal preferences", async ({
@@ -274,16 +274,10 @@ test.describe("notifications read state", () => {
     const { token } = await registerUser(request, email);
     const workspace = await createWorkspace(request, token, "Audit notification state");
     const notificationID = randomUUID();
-    const database = `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`;
     // Seed a stored event, without triggering a provider or external delivery.
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      database,
-      `INSERT INTO user_notifications (id, user_id, workspace_id, type, title, body, created_at)
-       SELECT '${notificationID}', id, '${workspace.id}', 'post_published', 'Audit read state', 'Synthetic stored notification.', datetime('now')
-       FROM users WHERE email = '${email}';`,
-    ]);
+    execute(`INSERT INTO user_notifications (id, user_id, workspace_id, type, title, body, created_at)
+       SELECT '${notificationID}', id, '${workspace.id}', 'post_published', 'Audit read state', 'Synthetic stored notification.', now()
+       FROM users WHERE email = '${email}';`);
     await authenticatePage(page, token);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));

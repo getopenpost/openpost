@@ -14,9 +14,8 @@ OpenPost uses one product core for the Hosted service and self-hosted deployment
 ## Shared architecture
 
 - `OPENPOST_EDITION=selfhost|cloud` selects the server mode.
-- Self-hosted mode uses SQLite and local media by default.
-- Cloud mode requires Postgres, S3-compatible media storage, and Paddle billing settings.
-- The API keeps normal database work portable across SQLite and Postgres.
+- Self-hosted mode uses PostgreSQL and local media by default.
+- Cloud mode requires S3-compatible media storage, and Paddle billing settings.
 - Durable database jobs handle publishing, media work, token refresh, analytics, comments, and inbox updates that must survive a restart.
 - The built SvelteKit app is embedded in the Go server.
 

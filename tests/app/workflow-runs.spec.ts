@@ -1,13 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execute } from "./database";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { authenticatePage, createWorkspace, registerUser } from "./helpers";
 
 test.describe("workflow review recovery", () => {
   const sql = (value: string) => `'${value.replaceAll("'", "''")}'`;
-  const databasePath = `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`;
-  const execute = (statement: string) =>
-    execFileSync("sqlite3", ["-cmd", ".timeout 5000", databasePath, statement]);
 
   async function pendingReview(request: APIRequestContext) {
     const auth = await registerUser(request, `review-${randomUUID()}@example.com`);
@@ -20,7 +17,7 @@ test.describe("workflow review recovery", () => {
     }));
     for (const account of accounts)
       execute(
-        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES (${sql(account.id)},${sql(workspace.id)},${sql(account.slug)},${sql(account.platform)},${sql(account.id)},'review-founder',X'00',1);`,
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES (${sql(account.id)},${sql(workspace.id)},${sql(account.slug)},${sql(account.platform)},${sql(account.id)},'review-founder','\\x00',true);`,
       );
     const createdPost = await request.post("/api/v1/publications", {
       headers,

@@ -507,7 +507,10 @@ function testPlan(requestedScope) {
     );
   }
   backendArguments.push("./...");
-  const backend = stage("backend tests", [go(...backendArguments, { cwd: "apps/server" })]);
+  const backend = stage("backend tests", [
+    { type: "postgres-check", display: "check PostgreSQL at OPENPOST_TEST_POSTGRES_URL" },
+    go(...backendArguments, { cwd: "apps/server" }),
+  ]);
   const cli = stage("CLI tests", [go("test", "./...", { cwd: "apps/cli" })]);
   const frontend = stage("frontend tests", [
     commandStep(
@@ -671,12 +674,46 @@ async function runStep(step, signal) {
   }
   if (step.type === "gofmt") return runGofmt(step, signal);
   if (step.type === "backend-build") return runBackendBuild(signal);
+  if (step.type === "postgres-check") return checkTestPostgres();
   if (step.prepareEmbed) {
     const directory = path.join(root, "apps/server/cmd/openpost/public");
     await mkdir(directory, { recursive: true });
     await Bun.write(path.join(directory, ".gitkeep"), "");
   }
   return spawn(step.argv, step, signal);
+}
+
+// Go tests clone a template database per test, so they need a running
+// PostgreSQL server; fail here with the fix instead of inside every test.
+async function checkTestPostgres() {
+  const raw = process.env.OPENPOST_TEST_POSTGRES_URL;
+  if (!raw) {
+    console.error(
+      "OPENPOST_TEST_POSTGRES_URL is not set. Backend tests need PostgreSQL 17: run inside the devenv shell and start it with `devenv up` (or `devenv processes up postgres`), or point the variable at a server whose role can create databases.",
+    );
+    return 1;
+  }
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    console.error("OPENPOST_TEST_POSTGRES_URL is not a valid PostgreSQL URL.");
+    return 1;
+  }
+  try {
+    const socket = await Bun.connect({
+      hostname: url.hostname,
+      port: Number(url.port || 5432),
+      socket: { data() {}, open() {}, error() {} },
+    });
+    socket.end();
+    return 0;
+  } catch {
+    console.error(
+      `PostgreSQL is not accepting connections at ${url.hostname}:${url.port || 5432}. Start it with \`devenv up\` (or \`devenv processes up postgres\`) and retry.`,
+    );
+    return 1;
+  }
 }
 
 async function runGofmt(step, signal) {

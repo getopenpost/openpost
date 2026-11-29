@@ -629,7 +629,7 @@
 										}}
 										disabled={!editor.canEdit}
 									>
-										<ThemeIcon role="lock" />
+										<ThemeIcon role={layer.locked ? 'lock' : 'lock-open'} />
 									</Button>
 								</div>
 							{/snippet}
@@ -681,15 +681,15 @@
 		box-shadow: inset 0 0 0 2px var(--primary);
 	}
 
-	.image-editor-layer-action {
+	.image-editor-layer-row :global(.image-editor-layer-action) {
 		opacity: 0;
 		transition: opacity 120ms ease-out;
 	}
 
-	.image-editor-layer-row:hover .image-editor-layer-action,
-	.image-editor-layer-row:focus-within .image-editor-layer-action,
-	.image-editor-layer-row.layer-row-focused .image-editor-layer-action,
-	.image-editor-layer-action[data-state-active] {
+	.image-editor-layer-row:hover :global(.image-editor-layer-action),
+	.image-editor-layer-row:focus-within :global(.image-editor-layer-action),
+	.image-editor-layer-row.layer-row-focused :global(.image-editor-layer-action),
+	.image-editor-layer-row :global(.image-editor-layer-action[data-state-active]) {
 		opacity: 1;
 	}
 
@@ -699,7 +699,7 @@
 			contain-intrinsic-size: 48px;
 		}
 
-		.image-editor-layer-action {
+		.image-editor-layer-row :global(.image-editor-layer-action) {
 			opacity: 1;
 		}
 

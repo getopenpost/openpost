@@ -95,6 +95,7 @@ export const THEME_ICON_ROLES = [
   "media",
   "link",
   "lock",
+  "lock-open",
   "logout",
   "mail",
   "menu",

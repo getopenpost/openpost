@@ -50,6 +50,7 @@ export const heroiconsNames = {
   media: "photo",
   link: "link",
   lock: "lock-closed",
+  "lock-open": "lock-open",
   logout: "arrow-right-on-rectangle",
   mail: "envelope",
   menu: "bars-3",

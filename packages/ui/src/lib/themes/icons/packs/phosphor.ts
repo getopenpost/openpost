@@ -52,6 +52,7 @@ const names = {
   media: "images",
   link: "link",
   lock: "lock",
+  "lock-open": "lock-open",
   logout: "sign-out",
   mail: "envelope",
   menu: "list",

@@ -107,21 +107,11 @@ func requireOtherActiveGrantDestination(ctx context.Context, db bun.IDB, account
 }
 
 func lockActiveAccountGrant(ctx context.Context, db bun.IDB, account models.SocialAccount) error {
-	lockResult, err := db.NewUpdate().Model((*models.OAuthGrant)(nil)).
-		Set("updated_at = updated_at").
+	var lockedID string
+	return db.NewSelect().Model((*models.OAuthGrant)(nil)).Column("id").
 		Where("id = ? AND workspace_id = ? AND revoked_at IS NULL", account.OAuthGrantID, account.WorkspaceID).
-		Exec(ctx)
-	if err != nil {
-		return err
-	}
-	locked, err := lockResult.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if locked != 1 {
-		return sql.ErrNoRows
-	}
-	return nil
+		For("NO KEY UPDATE").
+		Scan(ctx, &lockedID)
 }
 
 func (h *OAuthHandler) RevokeAccountGrant(api huma.API) {

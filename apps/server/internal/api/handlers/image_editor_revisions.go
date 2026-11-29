@@ -20,7 +20,6 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
 )
 
 func (h *ImageEditorHandler) listRevisions(ctx context.Context, input *ListImageEditorRevisionsInput) (*ListImageEditorRevisionsOutput, error) {
@@ -157,10 +156,8 @@ func (h *ImageEditorHandler) deleteRevision(ctx context.Context, input *DeleteIm
 	}
 	err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		var revision models.DesignRevision
-		query := tx.NewSelect().Model(&revision).Where("id = ? AND design_document_id = ?", input.RevisionID, document.ID)
-		if tx.Dialect().Name() == dialect.PG {
-			query = query.For("UPDATE")
-		}
+		// FOR UPDATE: this transaction deletes the checkpoint.
+		query := tx.NewSelect().Model(&revision).Where("id = ? AND design_document_id = ?", input.RevisionID, document.ID).For("UPDATE")
 		if err := query.Scan(txCtx); errors.Is(err, sql.ErrNoRows) {
 			return huma.Error404NotFound("OpenPost Image Editor checkpoint not found")
 		} else if err != nil {
@@ -217,10 +214,8 @@ func (h *ImageEditorHandler) createCheckpoint(ctx context.Context, input *Create
 	err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		var current models.DesignDocument
 		query := tx.NewSelect().Model(&current).
-			Where("id = ? AND deleted_at IS NULL", document.ID)
-		if tx.Dialect().Name() == dialect.PG {
-			query = query.For("UPDATE")
-		}
+			Where("id = ? AND deleted_at IS NULL", document.ID).
+			For("NO KEY UPDATE")
 		if err := query.Scan(txCtx); err != nil {
 			return err
 		}

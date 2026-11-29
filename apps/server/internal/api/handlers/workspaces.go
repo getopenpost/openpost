@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationdeletion"
+	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/setupprojection"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -537,13 +538,18 @@ func (h *WorkspaceHandler) insertWorkspaceBoundary(ctx context.Context, organiza
 	return h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		quotaOrganizationID := workspace.OrganizationID
 		if organization != nil {
-			// Serialize first-Organization creation by actor, before counting memberships.
-			locked, err := tx.NewUpdate().Model((*models.User)(nil)).Set("email = email").Where("id = ?", userID).Exec(txCtx)
-			if err != nil {
+			// Serialize Organization creation by actor, before counting
+			// memberships, on the key billing's first-Workspace confirmation
+			// also takes. FOR KEY SHARE keeps the user from being deleted.
+			if _, err := tx.ExecContext(txCtx, "SELECT pg_advisory_xact_lock(hashtextextended('openpost:first-workspace:' || ?, 0))", userID); err != nil {
 				return err
 			}
-			if rows, err := locked.RowsAffected(); err != nil || rows != 1 {
-				return errOrganizationChangedDuringWorkspaceCreation
+			var lockedUserID string
+			if err := tx.NewSelect().Model((*models.User)(nil)).Column("id").Where("id = ?", userID).For("KEY SHARE").Scan(txCtx, &lockedUserID); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return errOrganizationChangedDuringWorkspaceCreation
+				}
+				return err
 			}
 			quotaOrganizationID = ""
 		}
@@ -565,12 +571,11 @@ func (h *WorkspaceHandler) insertWorkspaceBoundary(ctx context.Context, organiza
 }
 
 func lockOrganizationForWorkspaceCreation(ctx context.Context, tx bun.Tx, organizationID, userID string) error {
-	result, err := tx.NewUpdate().Model((*models.Organization)(nil)).Set("name = name").Where("id = ?", organizationID).Exec(ctx)
-	if err != nil {
+	if err := organizationguard.LockOrganization(ctx, tx, organizationID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errOrganizationChangedDuringWorkspaceCreation
+		}
 		return err
-	}
-	if count, _ := result.RowsAffected(); count != 1 {
-		return errOrganizationChangedDuringWorkspaceCreation
 	}
 	adminCount, err := tx.NewSelect().Model((*models.OrganizationMember)(nil)).Where("organization_id = ? AND user_id = ? AND role IN (?)", organizationID, userID, bun.List([]string{models.OrganizationRoleOwner, models.OrganizationRoleAdmin})).Count(ctx)
 	if err != nil {
@@ -1829,4 +1834,19 @@ func normalizedWorkspaceColorInput(value string) (string, bool) {
 		}
 	}
 	return color, true
+}
+
+// lockWorkspaceRow serializes Workspace-scoped admission (media quota, batch
+// schedule placement) on the Workspace row. FOR NO KEY UPDATE does not write
+// the row and does not block inserts of rows that reference the Workspace.
+// A missing Workspace is not an error here; the admission checks that follow
+// report it.
+func lockWorkspaceRow(ctx context.Context, db bun.IDB, workspaceID string) error {
+	var lockedID string
+	err := db.NewSelect().Model((*models.Workspace)(nil)).Column("id").
+		Where("id = ?", workspaceID).For("NO KEY UPDATE").Scan(ctx, &lockedID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
 }

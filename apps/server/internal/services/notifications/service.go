@@ -1240,9 +1240,9 @@ func (s *Service) getPreferenceSettings(ctx context.Context, db bun.IDB, userID 
 }
 
 // lockPreferenceSettings establishes one per-user serialization point for
-// digest producers and preference updates. The no-op update takes a row lock
-// on PostgreSQL and a write lock on SQLite, including for users who had no
-// saved preference row before this transaction.
+// digest producers and preference updates, including for users who had no
+// saved preference row before this transaction: the seed insert waits for a
+// concurrent seed, and the row lock does not write a new row version.
 func (s *Service) lockPreferenceSettings(ctx context.Context, db bun.IDB, userID string) (PreferenceSettings, error) {
 	encoded, err := json.Marshal(DefaultPreferences())
 	if err != nil {
@@ -1255,8 +1255,9 @@ func (s *Service) lockPreferenceSettings(ctx context.Context, db bun.IDB, userID
 	if _, err := db.NewInsert().Model(seed).On("CONFLICT (user_id) DO NOTHING").Exec(ctx); err != nil {
 		return PreferenceSettings{}, fmt.Errorf("ensure notification preferences: %w", err)
 	}
-	if _, err := db.NewUpdate().Model((*models.UserNotificationPreference)(nil)).
-		Set("user_id = user_id").Where("user_id = ?", userID).Exec(ctx); err != nil {
+	var lockedUserID string
+	if err := db.NewSelect().Model((*models.UserNotificationPreference)(nil)).Column("user_id").
+		Where("user_id = ?", userID).For("NO KEY UPDATE").Scan(ctx, &lockedUserID); err != nil {
 		return PreferenceSettings{}, fmt.Errorf("lock notification preferences: %w", err)
 	}
 	return s.getPreferenceSettings(ctx, db, userID)

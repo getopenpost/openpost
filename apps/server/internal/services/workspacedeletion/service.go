@@ -143,14 +143,12 @@ func (s *Service) prepareDeletion(ctx context.Context, workspaceID string, actor
 func (s *Service) deleteInTransaction(ctx context.Context, tx bun.Tx, workspace *models.Workspace, actor Actor, confirmation Confirmation, objectKeys []string) error {
 	// Every Workspace deletion in the Organization shares this lock, so two
 	// concurrent requests cannot both observe a non-final Workspace.
-	if _, err := tx.NewUpdate().Model((*models.Organization)(nil)).Set("name = name").Where("id = ?", workspace.OrganizationID).Exec(ctx); err != nil {
+	if err := organizationguard.LockOrganization(ctx, tx, workspace.OrganizationID); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if _, err := tx.NewUpdate().Model((*models.Workspace)(nil)).Set("name = name").Where("id = ?", workspace.ID).Exec(ctx); err != nil {
-		return err
-	}
+	// FOR UPDATE: this transaction deletes the Workspace row.
 	var current models.Workspace
-	if err := tx.NewSelect().Model(&current).Where("id = ?", workspace.ID).Scan(ctx); err != nil {
+	if err := tx.NewSelect().Model(&current).Where("id = ?", workspace.ID).For("UPDATE").Scan(ctx); err != nil {
 		return err
 	}
 	if current.Name != confirmation.CanonicalName {

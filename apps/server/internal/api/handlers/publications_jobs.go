@@ -14,12 +14,12 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/lifecycle"
+	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect"
 )
 
 func (h *PublicationHandler) resolveScheduledPublicationRunAtTx(
@@ -33,16 +33,11 @@ func (h *PublicationHandler) resolveScheduledPublicationRunAtTx(
 		var workspace struct {
 			RandomDelayMinutes int `bun:"random_delay_minutes"`
 		}
-		err := tx.NewSelect().TableExpr("workspaces").Column("random_delay_minutes").
-			Where("id = ?", publication.WorkspaceID).Scan(ctx, &workspace)
-		switch {
-		case err == nil:
-			randomDelayMinutes = workspace.RandomDelayMinutes
-		case isMissingWorkspaceTable(err):
-			randomDelayMinutes = 0
-		default:
+		if err := tx.NewSelect().TableExpr("workspaces").Column("random_delay_minutes").
+			Where("id = ?", publication.WorkspaceID).Scan(ctx, &workspace); err != nil {
 			return time.Time{}, 0, fmt.Errorf("load Workspace random delay: %w", err)
 		}
+		randomDelayMinutes = workspace.RandomDelayMinutes
 	}
 	runAt, err := resolveFuturePostRunAt(publication.ScheduledAt, randomDelayMinutes, now)
 	return runAt, randomDelayMinutes, err
@@ -448,7 +443,7 @@ func lockOrganizationForPublicationMutationTx(ctx context.Context, tx bun.Tx, pu
 	var organizationID string
 	if err := tx.NewSelect().TableExpr("publications AS publication").ColumnExpr("workspace.organization_id").Join("JOIN workspaces AS workspace ON workspace.id = publication.workspace_id").Where("publication.id = ?", publicationID).Scan(ctx, &organizationID); err != nil {
 		// A missing Publication is reported by the Publication lock that follows.
-		if missingOrganizationBoundaryFixture(err) || errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		return err
@@ -456,20 +451,13 @@ func lockOrganizationForPublicationMutationTx(ctx context.Context, tx bun.Tx, pu
 	if strings.TrimSpace(organizationID) == "" {
 		return nil
 	}
-	result, err := tx.NewUpdate().Model((*models.Organization)(nil)).Set("name = name").Where("id = ?", organizationID).Exec(ctx)
-	if err != nil {
+	if err := organizationguard.LockOrganization(ctx, tx, organizationID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("organization changed while scheduling the Publication")
+		}
 		return err
 	}
-	if count, _ := result.RowsAffected(); count != 1 {
-		return fmt.Errorf("organization changed while scheduling the Publication")
-	}
 	return nil
-}
-
-func missingOrganizationBoundaryFixture(err error) bool {
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "no such table: organizations") || strings.Contains(message, "no such table: workspaces") || strings.Contains(message, "no such table: publications") ||
-		(strings.Contains(message, "relation") && strings.Contains(message, "does not exist") && (strings.Contains(message, "organizations") || strings.Contains(message, "workspaces") || strings.Contains(message, "publications")))
 }
 
 func insertPublicationJobTx(
@@ -496,30 +484,20 @@ func insertPublicationJobTx(
 	return job.ID, nil
 }
 
+// lockPrimaryPublicationQueueTx serializes Publication mutations on the
+// Publication row. FOR NO KEY UPDATE excludes other mutators while child rows
+// that reference the Publication can still be inserted.
 func lockPrimaryPublicationQueueTx(ctx context.Context, tx bun.Tx, publicationID string) error {
-	if !primaryPublicationQueueUsesRowLock(tx.Dialect().Name()) {
-		return nil
-	}
 	var lockedID string
-	return primaryPublicationQueueLockQuery(tx, publicationID).Scan(ctx, &lockedID)
-}
-
-func primaryPublicationQueueUsesRowLock(name dialect.Name) bool {
-	return name == dialect.PG
-}
-
-func primaryPublicationQueueLockQuery(db bun.IDB, publicationID string) *bun.SelectQuery {
-	return db.NewSelect().
+	return tx.NewSelect().
 		TableExpr("publications").
 		Column("id").
 		Where("id = ?", publicationID).
-		For("UPDATE")
+		For("NO KEY UPDATE").
+		Scan(ctx, &lockedID)
 }
 
 func (h *PublicationHandler) lockActivePrimaryPublicationJobsTx(ctx context.Context, tx bun.Tx, publicationID string) error {
-	if !primaryPublicationQueueUsesRowLock(tx.Dialect().Name()) {
-		return nil
-	}
 	var jobIDs []string
 	return tx.NewSelect().
 		Model((*models.Job)(nil)).

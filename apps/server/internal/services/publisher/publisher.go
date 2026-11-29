@@ -25,6 +25,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/provideruserresolutions"
 	"github.com/openpost/backend/internal/services/providerwrite"
+	"github.com/openpost/backend/internal/services/publishrecovery"
 	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/telemetry"
@@ -479,12 +480,9 @@ func (s *Service) failScheduledRenditionsTx(
 ) ([]string, string, error) {
 	now := time.Now().UTC()
 	// Lock the publication row before renditions to keep the canonical
-	// publications -> renditions lock order without modifying updated_at
-	// when this job owns no scheduled renditions.
-	if _, err := tx.NewUpdate().Model((*models.Publication)(nil)).
-		Set("updated_at = updated_at").
-		Where("id = ?", publication.ID).
-		Exec(ctx); err != nil {
+	// publications -> renditions lock order without writing the row when
+	// this job owns no scheduled renditions.
+	if err := publishrecovery.LockPublicationRow(ctx, tx, publication.ID); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, "", err
 	}
 	failed := make([]string, 0, len(receipts))

@@ -64,8 +64,8 @@ func (s *Service) Create(ctx context.Context, actor workspaceaccess.ActorFacts, 
 		if err != nil {
 			return err
 		}
-		// Serialize admission for duplicate browser submissions on SQLite and PostgreSQL.
-		if _, err = tx.ExecContext(ctx, "UPDATE users SET id = id WHERE id = ?", actor.UserID); err != nil {
+		// Serialize duplicate browser submissions of one idempotency key.
+		if _, err = tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('openpost:image-generation:' || ? || ':' || ? || ':' || ?, 0))", actor.UserID, request.WorkspaceID, key); err != nil {
 			return err
 		}
 		err = tx.NewSelect().Model(&stored).Where("user_id = ? AND workspace_id = ? AND idempotency_key = ?", actor.UserID, request.WorkspaceID, key).Scan(ctx)

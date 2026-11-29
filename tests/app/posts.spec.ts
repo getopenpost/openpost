@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execute } from "./database";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import {
@@ -35,12 +35,9 @@ test.describe("calendar date selection", () => {
       workspace.id,
       "Audit cross-month week",
     );
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
+    execute(
       `UPDATE publications SET status='published',actual_run_at='2026-09-28 12:00:00+00:00' WHERE id='${publication.id}';`,
-    ]);
+    );
     await authenticatePage(page, auth.token);
     await page.goto("/calendar");
     const width = 1168;
@@ -184,12 +181,9 @@ test.describe("post list and details", () => {
     await list.locator("summary").click();
     await expect(list.getByText("Target first-channel", { exact: true })).toBeVisible();
     await expect(list.getByText("Target second-channel", { exact: true })).toBeVisible();
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
+    execute(
       `UPDATE publications SET status='scheduled',scheduled_at='2099-01-01 12:00:00+00:00' WHERE id='${publication.id}';`,
-    ]);
+    );
     await page.goto("/publications?tab=scheduled&view=grid");
     const grid = page.getByTestId("publication-grid");
     await expect(grid).toContainText("One account, two destinations");
@@ -207,12 +201,9 @@ test.describe("post list and details", () => {
       workspace.id,
       "A removed test post",
     );
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
+    execute(
       `UPDATE publications SET status='published', actual_run_at=CURRENT_TIMESTAMP WHERE id='${created.id}';`,
-    ]);
+    );
     const stored = await request.get(`/api/v1/publications/${created.id}`, {
       headers: { Authorization: `Bearer ${auth.token}` },
     });
@@ -322,12 +313,9 @@ test.describe("schedule clock", () => {
             fixture.text,
           );
           // Read fixtures have no jobs or provider destinations, so no delivery can execute.
-          execFileSync("sqlite3", [
-            "-cmd",
-            ".timeout 5000",
-            `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`,
+          execute(
             `UPDATE publications SET status='${fixture.status}', scheduled_at='${fixture.scheduledAt.replace("T", " ").replace("Z", "+00:00")}', actual_run_at='${fixture.actualAt.replace("T", " ").replace("Z", "+00:00")}', random_delay_minutes=15 WHERE id='${publication.id}';`,
-          ]);
+          );
           records.push({
             id: publication.id,
             scheduledAt: fixture.scheduledAt,

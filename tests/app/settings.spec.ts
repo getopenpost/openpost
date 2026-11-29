@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execute } from "./database";
 import {
   expect,
   test,
@@ -27,17 +27,11 @@ test.describe("integration settings", () => {
     const { token } = await registerUser(request, `bot-settings-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, token, "Integration settings");
     const accountID = randomUUID();
-    const databasePath = `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`;
-    execFileSync("sqlite3", [
-      "-cmd",
-      ".timeout 5000",
-      databasePath,
-      `INSERT INTO social_accounts
+    execute(`INSERT INTO social_accounts
       (id, workspace_id, slug, platform, account_id, account_username, access_token_encrypted,
        capability_state_json, is_active)
       VALUES ('${accountID}', '${workspace.id}', 'discord-test', 'discord', 'guild-test',
-      'Test server', X'00', '{"connection_type":"bot"}', 1);`,
-    ]);
+      'Test server', '\\x00', '{"connection_type":"bot"}', true);`);
     const created = await request.post("/api/v1/publications", {
       headers: { Authorization: `Bearer ${token}` },
       data: {
@@ -283,12 +277,10 @@ test.describe("post imports", () => {
     const workspace = await createWorkspace(request, token, "Imports acceptance");
     const accountID = randomUUID();
     const xID = randomUUID();
-    const database = `/tmp/openpost-app-e2e-${process.env.OPENPOST_APP_E2E_PORT ?? 18180}.db`;
-    const sql = (statement: string) =>
-      execFileSync("sqlite3", ["-cmd", ".timeout 5000", database, statement]);
+    const sql = execute;
     sql(`INSERT INTO social_accounts (id, workspace_id, slug, platform, account_id, account_username, access_token_encrypted, granted_scopes, is_active, created_at)
-      VALUES ('${accountID}', '${workspace.id}', 'threads-imports', 'threads', '42', 'imports-owner', X'00', 'threads_basic', 1, datetime('now')),
-      ('${xID}', '${workspace.id}', 'x-imports', 'x', '43', 'x-owner', X'00', '', 1, datetime('now'));`);
+      VALUES ('${accountID}', '${workspace.id}', 'threads-imports', 'threads', '42', 'imports-owner', '\\x00', 'threads_basic', true, now()),
+      ('${xID}', '${workspace.id}', 'x-imports', 'x', '43', 'x-owner', '\\x00', '', true, now());`);
     await authenticatePage(page, token);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -314,7 +306,7 @@ test.describe("post imports", () => {
     expect((await saved).status()).toBe(200);
     await expect(imports.getByRole("button", { name: "Turn off", exact: true })).toBeEnabled();
     sql(`INSERT INTO imported_posts (id, workspace_id, social_account_id, platform, provider_post_id, title, text, external_url, published_at, origin, first_seen_at, last_seen_at, created_at, updated_at)
-      VALUES ('${randomUUID()}', '${workspace.id}', '${accountID}', 'threads', 'native-new', '', 'A launch written directly on Threads.', 'https://www.threads.net/@imports-owner/post/native-new', datetime('now'), 'external', datetime('now'), datetime('now'), datetime('now'), datetime('now'));`);
+      VALUES ('${randomUUID()}', '${workspace.id}', '${accountID}', 'threads', 'native-new', '', 'A launch written directly on Threads.', 'https://www.threads.net/@imports-owner/post/native-new', now(), 'external', now(), now(), now(), now());`);
     await page.keyboard.press("Escape");
     await page.reload();
     await openDetails(accountID);

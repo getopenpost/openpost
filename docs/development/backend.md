@@ -1,6 +1,6 @@
 # Backend
 
-The backend uses Echo for HTTP handling, Huma for OpenAPI generation, and Bun ORM for database access. SQLite is the self-hosted default; Postgres is the cloud deployment path.
+The backend uses Echo for HTTP handling, Huma for OpenAPI generation, and Bun ORM for database access. PostgreSQL is the only supported database; set `OPENPOST_DATABASE_URL`.
 
 This page is for contributors changing server code, storage behavior, or HTTP boundaries.
 

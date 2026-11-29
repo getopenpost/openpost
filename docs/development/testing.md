@@ -49,6 +49,8 @@ bun run test -- e2e
 bun run test -- e2e-app
 ```
 
+PostgreSQL 17 is required: `bun run test -- backend` and the application browser suites read `OPENPOST_TEST_POSTGRES_URL`, the admin URL of a server whose role can create databases (and, for `testdb.NewNoFK`, is a superuser). The devenv shell exports it and `devenv up` starts the server (`devenv up -d postgres` starts only the database); `bun run doctor` reports whether it is reachable, and `bun run test -- backend` stops with the fix when it is not. Go tests clone a template database per test. Application browser suites (`tests/app`, `tests/capture`) need `psql` and recreate the empty database `openpost_e2e_<OPENPOST_APP_E2E_PORT>` on that server before starting the OpenPost server; specs seed fixtures through `execute()` in `tests/app/database.ts`. Use a distinct `OPENPOST_APP_E2E_PORT` for each concurrent run, because it also names the database.
+
 Use the pinned Playwright Chromium installed by `setup`, and run one browser suite at a time. For visible changes, verify representative desktop and phone widths, keyboard and touch access, overflow, action visibility, and browser console health.
 
 The app's `test:browser` command prepares translations once and runs four isolated Vitest shards sequentially. CI supplies its own shard argument. Production-mode preview tests run separately. Keep the real translation catalogue and file isolation when tuning this loop.

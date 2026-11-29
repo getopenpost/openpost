@@ -3,6 +3,7 @@
 	ships with the editor; every other gallery loads when it is first opened.
 -->
 <script lang="ts">
+	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { inspectorView } from '$lib/video-editor/inspector/inspector-view.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { getLocale, getTextDirection } from '$lib/paraglide/runtime';
@@ -179,6 +180,18 @@
 		layout.showInspector();
 	}
 </script>
+
+<!-- Lazy panels show gallery-shaped placeholders while their module loads. -->
+{#snippet panelLoading()}
+	<div class="grid grid-cols-2 gap-2 p-2" role="status" aria-label={m.common_loading()}>
+		{#each Array.from({ length: 6 }, (_, index) => index) as index (index)}
+			<div class="flex flex-col gap-1">
+				<Skeleton class="aspect-video w-full rounded" />
+				<Skeleton class="h-3 w-2/3 rounded" />
+			</div>
+		{/each}
+	</div>
+{/snippet}
 
 {#snippet railIcon(option: RailOption<LeftRailGroup | 'ai'>, className?: string)}
 	{#if option.iconKind === 'protected'}
@@ -378,7 +391,9 @@
 								/>
 							</div>
 						{:else}
-							{#await import('../stock-browser-panel.svelte') then { default: StockBrowserPanel }}
+							{#await import('../stock-browser-panel.svelte')}
+								{@render panelLoading()}
+							{:then { default: StockBrowserPanel }}
 								<StockBrowserPanel
 									{projectId}
 									oninserted={shell.selectInserted}
@@ -394,7 +409,9 @@
 						hidden={layout.leftPanel !== 'ai'}
 						inert={layout.leftPanel !== 'ai'}
 					>
-						{#await import('../editor-assistant-panel.svelte') then { default: EditorAssistantPanel }}
+						{#await import('../editor-assistant-panel.svelte')}
+							{@render panelLoading()}
+						{:then { default: EditorAssistantPanel }}
 							<EditorAssistantPanel
 								{projectId}
 								sessionId={agentSessionId}
@@ -446,11 +463,15 @@
 						importProjectAsset={importAsset}
 					/>
 				{:else if layout.leftPanel === 'media'}
-					{#await import('../scene-browser-panel.svelte') then { default: SceneBrowserPanel }}
+					{#await import('../scene-browser-panel.svelte')}
+						{@render panelLoading()}
+					{:then { default: SceneBrowserPanel }}
 						<SceneBrowserPanel />
 					{/await}
 				{:else if layout.leftPanel === 'text'}
-					{#await import('../text-gallery.svelte') then { default: TextGallery }}
+					{#await import('../text-gallery.svelte')}
+						{@render panelLoading()}
+					{:then { default: TextGallery }}
 						<TextGallery
 							{importAsset}
 							selectedTextItemId={selectedTextId}
@@ -459,11 +480,15 @@
 						/>
 					{/await}
 				{:else if layout.leftPanel === 'elements'}
-					{#await import('../elements-gallery.svelte') then { default: ElementsGallery }}
+					{#await import('../elements-gallery.svelte')}
+						{@render panelLoading()}
+					{:then { default: ElementsGallery }}
 						<ElementsGallery {projectId} oninserted={shell.selectInserted} {importAsset} />
 					{/await}
 				{:else if layout.leftPanel === 'effects'}
-					{#await import('../effects-gallery.svelte') then { default: EffectsGallery }}
+					{#await import('../effects-gallery.svelte')}
+						{@render panelLoading()}
+					{:then { default: EffectsGallery }}
 						<EffectsGallery
 							selectedItemIds={selectedIds}
 							oninserted={shell.selectInserted}
@@ -471,11 +496,15 @@
 						/>
 					{/await}
 				{:else if layout.leftPanel === 'transitions'}
-					{#await import('../transitions-gallery.svelte') then { default: TransitionsGallery }}
+					{#await import('../transitions-gallery.svelte')}
+						{@render panelLoading()}
+					{:then { default: TransitionsGallery }}
 						<TransitionsGallery onapply={applyTransition} />
 					{/await}
 				{:else if layout.leftPanel === 'speech'}
-					{#await import('../speech/speech-panel.svelte') then { default: SpeechPanel }}
+					{#await import('../speech/speech-panel.svelte')}
+						{@render panelLoading()}
+					{:then { default: SpeechPanel }}
 						<SpeechPanel />
 					{/await}
 				{/if}

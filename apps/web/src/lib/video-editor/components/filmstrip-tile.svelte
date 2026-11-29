@@ -27,12 +27,25 @@
 		{style}
 		data-filmstrip-tile
 	></canvas>
-{:else}
+{:else if url}
 	<img
-		src={url ?? ''}
+		src={url}
 		alt=""
 		class="absolute top-0 h-full rounded-sm object-cover opacity-90"
 		{style}
 		data-filmstrip-tile
 	/>
+{:else}
+	<!-- Until frames are extracted, a quiet dithered placeholder holds the tile. -->
+	<div class="tile-placeholder absolute top-0 h-full rounded-sm" {style} aria-hidden="true"></div>
 {/if}
+
+<style>
+	.tile-placeholder {
+		background-image: repeating-conic-gradient(
+			color-mix(in oklch, var(--video-editor-clip-label) 14%, transparent) 0 25%,
+			transparent 0 50%
+		);
+		background-size: 4px 4px;
+	}
+</style>

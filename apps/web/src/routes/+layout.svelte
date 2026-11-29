@@ -274,8 +274,11 @@
 	let ssoChallengePath = $state('');
 	let ssoChallengeRequestSequence = 0;
 	let isOrganizationOwnershipRoute = $derived(isOrganizationOwnershipSettingsRoute($page.url));
+	// The invite page joins a workspace itself; gating it on onboarding would
+	// remount it the moment the new workspace appears.
 	let routeSkipsWorkspaceBootstrap = $derived(
 		currentPath === '/onboarding' ||
+			currentPath === '/invite' ||
 			currentPath === '/draft-import' ||
 			currentPath === '/checkout' ||
 			currentPath === '/ownership-transfer' ||

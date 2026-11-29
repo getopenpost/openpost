@@ -228,14 +228,19 @@ test.describe("load recovery", () => {
       acceptanceRequests++;
       await route.fulfill({
         contentType: "application/json",
-        json: { workspace_id: workspace.id, role: "editor" },
+        json: {
+          workspace_id: workspace.id,
+          workspace_name: "Invite Refresh Recovery E2E",
+          role: "editor",
+          accepted: true,
+        },
       });
     });
 
     await page.goto("/invite?token=consumed-token");
 
     await expect(
-      page.getByRole("heading", { level: 1, name: "Invitation accepted" }),
+      page.getByRole("heading", { level: 1, name: "You joined Invite Refresh Recovery E2E" }),
     ).toBeVisible();
     await expect(page.getByTestId("invite-error")).toHaveCount(0);
     const refreshError = page.getByTestId("invite-workspace-refresh-error");

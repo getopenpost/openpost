@@ -3,7 +3,7 @@ import type { VideoCodec } from 'mediabunny';
 import { m } from '$lib/paraglide/messages';
 import type { TimelineItem } from '../../project/types';
 import type { InstantBlocker } from '../../export/instant-plan';
-import type { ExportReason } from '../../export/export-fixes';
+import { fixReachesInstant, type ExportReason } from '../../export/export-fixes';
 
 export interface ReasonContext {
 	fps: number;
@@ -191,6 +191,8 @@ export function reasonFix(
 		};
 	}
 	const fix = reason.blocker.fix;
+	// Only fixes that remove their reason get a button, so the list and the planner agree.
+	if (fix?.kind !== 'show-on-timeline' && !fixReachesInstant(fix)) return null;
 	switch (fix?.kind) {
 		case 'close-gap':
 			return { kind: 'close-gap', label: m.video_editor_close_gap() };

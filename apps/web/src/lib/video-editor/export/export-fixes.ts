@@ -4,7 +4,7 @@
  * the one-click fixes agents receive from `export_preflight`.
  */
 
-import type { InstantBlocker, InstantPlan, SnapOption } from './instant-plan';
+import type { InstantBlocker, InstantFix, InstantPlan, SnapOption } from './instant-plan';
 
 /** One clip edge moved to a clean cut: a keyframe for an in-point, a decode-order cut for an out-point. */
 export interface KeyframeCut {
@@ -95,7 +95,11 @@ export function keyframeCutsDeltaSeconds(cuts: readonly KeyframeCut[]): number {
 export function exportReasons(plan: InstantPlan, limit = 3): ExportReason[] {
 	if (plan.kind !== 'render') return [];
 	const reasons: ExportReason[] = [];
-	const cutBlockers = plan.blockers.filter((blocker) => CUT_CODES.has(blocker.code));
+	const allCutBlockers = plan.blockers.filter((blocker) => CUT_CODES.has(blocker.code));
+	// A cut with no clean cut to move to (for example a jump cut whose only
+	// keyframe lies in removed source) stays a reason of its own, without a fix.
+	const cutBlockers = allCutBlockers.filter((blocker) => keyframeCutsFor([blocker]).length > 0);
+	const stuckCut = allCutBlockers.find((blocker) => !cutBlockers.includes(blocker));
 	const cuts = keyframeCutsFor(cutBlockers);
 	const seen = new Set<string>();
 	const rest = plan.blockers
@@ -119,9 +123,8 @@ export function exportReasons(plan: InstantPlan, limit = 3): ExportReason[] {
 			deltaSeconds: keyframeCutsDeltaSeconds(cuts),
 			frame: cutBlockers.map((blocker) => blocker.frame).find((frame) => frame !== undefined)
 		});
-	} else if (cutBlockers.length > 0) {
-		reasons.push({ kind: 'blocker', blocker: cutBlockers[0]! });
 	}
+	if (stuckCut) reasons.push({ kind: 'blocker', blocker: { ...stuckCut, fix: undefined } });
 	reasons.push(
 		...rest
 			.filter((blocker) => !actionable.includes(blocker))
@@ -138,10 +141,26 @@ export function exportReasons(plan: InstantPlan, limit = 3): ExportReason[] {
 export function exportFixesReachInstant(plan: InstantPlan): boolean {
 	if (plan.kind !== 'render') return false;
 	return exportReasons(plan, Number.POSITIVE_INFINITY).every(
-		(reason) =>
-			reason.kind === 'cuts' ||
-			(reason.blocker.fix !== undefined && reason.blocker.fix.kind !== 'show-on-timeline')
+		(reason) => reason.kind === 'cuts' || fixReachesInstant(reason.blocker.fix)
 	);
+}
+
+/**
+ * Fixes the export dialog applies in one click that remove their reason. A
+ * canvas change or "Show on timeline" leaves the render in place, so the
+ * dialog renders no button for them and they never count toward instant.
+ */
+export function fixReachesInstant(fix: InstantFix | undefined): boolean {
+	switch (fix?.kind) {
+		case 'close-gap':
+		case 'use-source-size':
+		case 'use-source-codec':
+		case 'use-container':
+		case 'use-sidecar-captions':
+			return true;
+		default:
+			return false;
+	}
 }
 
 /**

@@ -13,3 +13,4 @@
 - Settings > Brand has a Brand kit heading, confirms saves with a toast, aligns color rows and uses upload buttons instead of raw file inputs.
 - Returning to a post from the Image Editor no longer raises "This draft changed elsewhere" when the editor was opened right after typing.
 - The editor Assistant says why it is unavailable (plan, server setup, edit access or connection) and offers View plans or Retry. AI images explain the missing setup without naming a provider and no longer cover the zoom controls.
+- The Image Editor Color tabs read Adjust, Curves, Wheels and Scopes without clipping, the wheels are labeled Shadows, Midtones, Highlights and Overall, and adjustment labels such as Temperature fit.

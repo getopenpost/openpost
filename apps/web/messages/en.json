@@ -9811,5 +9811,9 @@
 	"editor_agent_no_edit_access": "You need edit access to this project to use the assistant.",
 	"editor_agent_billing_unavailable": "Your plan could not be checked right now. Try again in a moment.",
 	"editor_agent_status_failed": "Could not reach the assistant. Check your connection and try again.",
-	"editor_agent_view_plans": "View plans"
+	"editor_agent_view_plans": "View plans",
+	"image_editor_color_adjust": "Adjust",
+	"image_editor_color_wheels": "Wheels",
+	"image_editor_midtones": "Midtones",
+	"image_editor_overall": "Overall"
 }

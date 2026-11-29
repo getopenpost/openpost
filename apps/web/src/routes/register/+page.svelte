@@ -332,7 +332,7 @@
 			? m.invite_register_description({ inviter: invitation.inviter_name })
 			: hostedSignup
 				? m.auth_register_description()
-				: m.auth_register_selfhost_description()}
+				: undefined}
 		logoHref="/"
 	>
 		{#if purchaseChoiceLoading}

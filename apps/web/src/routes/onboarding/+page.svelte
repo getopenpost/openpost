@@ -355,9 +355,7 @@
 
 <StandaloneShell
 	title={purchaseChoiceRequired ? m.onboarding_heading() : m.onboarding_selfhost_heading()}
-	description={purchaseChoiceRequired
-		? m.onboarding_description()
-		: m.onboarding_selfhost_description()}
+	description={purchaseChoiceRequired ? m.onboarding_description() : undefined}
 	loading={pageLoading}
 	loadingLabel={m.common_loading()}
 >
@@ -411,9 +409,6 @@
 						placeholder={m.onboarding_workspace_placeholder()}
 						autocomplete="organization"
 					/>
-					<p class="text-xs leading-5 text-muted-foreground">
-						{m.onboarding_workspace_hint()}
-					</p>
 				</div>
 
 				<div class="space-y-2">

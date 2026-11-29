@@ -327,7 +327,10 @@ test.describe("screenshot templates", () => {
         !template.animated && template.lines === 2,
     );
     expect(still).toBeTruthy();
-    await page.getByRole("button", { name: "Meme", exact: true }).click();
+    await page
+      .getByRole("tablist", { name: "Choose a template", exact: true })
+      .getByRole("tab", { name: "Meme", exact: true })
+      .click();
     await page.getByRole("textbox", { name: "Search templates", exact: true }).fill(still.name);
     await page.getByRole("textbox", { name: "Search templates", exact: true }).press("Enter");
     const choice = page.getByRole("button", {

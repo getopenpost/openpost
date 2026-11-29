@@ -17,19 +17,22 @@ test.describe("navigation organization", () => {
     await page.goto("/publications");
     const workNavigation = page.getByTestId("sidebar-workspace-navigation");
     for (const name of ["Posts", "Inbox", "Analytics", "Ideas", "Studio", "Media", "Automations"]) {
-      await expect(workNavigation.getByRole("button", { name, exact: true })).toBeVisible();
+      await expect(workNavigation.getByRole("link", { name, exact: true })).toBeVisible();
+    }
+    const footerNavigation = page.getByTestId("sidebar-footer-navigation");
+    for (const name of ["Accounts", "Settings"]) {
+      await expect(footerNavigation.getByRole("link", { name, exact: true })).toBeVisible();
     }
     await expect(page.getByTestId("sidebar-new-post")).toHaveAccessibleName("New post");
     await page.getByTestId("profile-menu-trigger").click();
-    await expect(page.getByRole("menuitem", { name: "Settings", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: "Profile settings", exact: true }),
+    ).toBeVisible();
     await expect(
       page.getByRole("menuitem", { name: "Profile & security", exact: true }),
     ).toHaveCount(0);
     await expect(page.getByRole("menuitem", { name: "Preferences", exact: true })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Send feedback", exact: true })).toHaveCount(0);
-    await expect(
-      page.getByRole("menuitem", { name: "Help & feedback", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Send feedback", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Editors", exact: true })).toHaveCount(0);
     await page.getByRole("menuitem", { name: "Preferences", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Preferences", exact: true });
@@ -42,16 +45,22 @@ test.describe("navigation organization", () => {
     await expect(sounds).toHaveAttribute("aria-checked", checked === "true" ? "false" : "true");
     await page.keyboard.press("Escape");
     await page.getByTestId("workspace-menu-trigger").click();
-    await page.getByRole("menuitem", { name: "Connected accounts", exact: true }).click();
+    await expect(
+      page.getByRole("menuitem", { name: "Connected accounts", exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await footerNavigation.getByRole("link", { name: "Accounts", exact: true }).click();
     await expect(page).toHaveURL(/\/accounts$/);
-    await page.goto("/publications");
+    // URLs shaped like navigation labels open the route that owns them.
+    await page.goto("/posts");
+    await expect(page).toHaveURL(/\/publications$/);
     await page
       .getByRole("navigation", { name: "Post view" })
       .getByRole("link", { name: "Calendar", exact: true })
       .click();
     await expect(page).toHaveURL(/\/calendar$/);
     await page.goto("/media");
-    await workNavigation.getByRole("button", { name: "Posts", exact: true }).click();
+    await workNavigation.getByRole("link", { name: "Posts", exact: true }).click();
     await expect(page).toHaveURL(/\/calendar$/);
     await page.reload();
     await page
@@ -66,9 +75,9 @@ test.describe("navigation organization", () => {
     await collapse.focus();
     await page.keyboard.press("Enter");
     for (const name of ["Posts", "Inbox", "Analytics", "Media"]) {
-      await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
+      await expect(workNavigation.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    await page.getByRole("button", { name: "Media", exact: true }).focus();
+    await workNavigation.getByRole("link", { name: "Media", exact: true }).focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/media$/);
     expect(errors).toEqual([]);
@@ -133,7 +142,6 @@ test.describe("not found", () => {
       // /accounts and /studio are first-class destinations now, not retired paths.
       "/accounts/setup",
       "/activity",
-      "/posts",
       "/engagement",
       "/messages",
       "/notifications",
@@ -281,18 +289,23 @@ test.describe("notifications read state", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto("/inbox/notifications");
     const inbox = page.getByRole("region", { name: "Notifications", exact: true });
+    const bell = page.getByTestId("app-sidebar").getByTestId("sidebar-notifications");
     const row = page.locator(`[data-notification-id="${notificationID}"]`);
+    const filters = inbox.getByRole("tablist", { name: "Filter notifications by read status" });
+    // The Unread tab carries the unread count and is the default filter.
+    const unreadTab = filters.getByRole("tab", { name: /^Unread/ });
     await expect(row).toBeVisible();
-    await expect(inbox.getByText("1 unread notifications", { exact: true })).toBeVisible();
+    await expect(unreadTab).toHaveAccessibleName("Unread 1");
+    await expect(unreadTab).toHaveAttribute("aria-selected", "true");
+    await expect(bell).toHaveAccessibleName("Notifications, 1 unread");
     await expect(row).toHaveAttribute("data-unread", "true");
-    const filters = page.getByRole("tablist", { name: "Filter notifications by read status" });
-    await filters.getByRole("tab", { name: "Unread", exact: true }).click();
-    await expect(row).toBeVisible();
     await row.getByRole("button", { name: "Mark as read", exact: true }).focus();
     await page.keyboard.press("Enter");
-    await expect(inbox.getByText("0 unread notifications", { exact: true })).toBeVisible();
+    await expect(unreadTab).toHaveAccessibleName("Unread");
+    await expect(bell).toHaveAccessibleName("Notifications, 0 unread");
+    await expect(page.getByRole("button", { name: "Mark all read", exact: true })).toBeDisabled();
     await expect(row).toBeHidden();
-    await expect(filters.getByRole("tab", { name: "Unread", exact: true })).toBeFocused();
+    await expect(unreadTab).toBeFocused();
     await expect(
       page.getByRole("heading", { name: "No notifications match this filter" }),
     ).toBeVisible();
@@ -304,12 +317,14 @@ test.describe("notifications read state", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.reload();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await expect(unreadTab).toHaveAttribute("aria-selected", "true");
     await expect(row).toBeHidden();
-    await expect(inbox.getByText("0 unread notifications", { exact: true })).toBeVisible();
-    await filters.getByRole("tab", { name: "Unread", exact: true }).click();
-    await expect(row).toBeHidden();
+    await expect(unreadTab).toHaveAccessibleName("Unread");
+    await expect(bell).toHaveAccessibleName("Notifications, 0 unread");
     await filters.getByRole("tab", { name: "Read", exact: true }).click();
     await expect(row).toBeVisible();
+    await filters.getByRole("tab", { name: "All", exact: true }).click();
+    await expect(row).toHaveAttribute("data-unread", "false");
     expect(errors).toEqual([]);
   });
 });
@@ -363,7 +378,7 @@ test.describe("workspace switcher", () => {
     await expect(workspaceButton).toContainText(firstName);
     await page
       .getByTestId("sidebar-workspace-navigation")
-      .getByRole("button", { name: "Inbox", exact: true })
+      .getByRole("link", { name: "Inbox", exact: true })
       .click();
     await expect(page).toHaveURL(/\/inbox\/engagement/);
     await expect(
@@ -496,7 +511,10 @@ test.describe("workspace switcher", () => {
     await switchDialog.getByRole("button", { name: "Save draft" }).click();
     releaseDraftResponse();
     await expect(switchDialog).toBeVisible();
-    await expect(switchDialog.getByRole("alert")).toContainText("Temporary save failure");
+    // A 5xx problem detail is internal; the dialog names what failed and what to do.
+    await expect(switchDialog.getByRole("alert")).toHaveText(
+      "Failed to save draft. OpenPost had a problem. Try again in a moment.",
+    );
     await expect(workspaceButton).toContainText(first.name);
     await expectPostText(textarea, "Keep this exact draft after staying");
     await switchDialog.getByRole("button", { name: "Save draft" }).click();

@@ -218,7 +218,7 @@ test.describe("app branding", () => {
       buffer: await readFile("assets/brand/apple-touch-icon.png"),
     });
     await page.getByLabel("Allow workspace branding overrides", { exact: true }).check();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
     await expect(page.getByText("App branding saved.", { exact: true })).toBeVisible();
     await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName(
       "Studio Social home",
@@ -245,7 +245,7 @@ test.describe("app branding", () => {
     await page.getByRole("button", { name: "This workspace", exact: true }).click();
     await expect(page.getByText("Using organization branding.", { exact: false })).toBeVisible();
     await page.getByLabel("App display name", { exact: true }).fill("Client Social");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save changes", exact: true }).click();
     await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName("Client Social home");
     await page.getByRole("button", { name: "Use organization branding", exact: true }).click();
     await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName(

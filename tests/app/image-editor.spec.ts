@@ -322,9 +322,13 @@ test.describe("image editor audit", () => {
       };
     });
     await renameDocument(page, "Unsaved changes");
-    await expect(page.getByRole("banner").locator('[role="status"][data-state]')).toHaveAttribute(
-      "aria-label",
-      "Save unavailable for this test",
+    // A 5xx problem detail is internal, so the indicator names the failure itself.
+    await expect(page.getByTestId("image-editor-save-indicator")).toHaveAttribute(
+      "data-state",
+      "error",
+    );
+    await expect(page.getByTestId("image-editor-save-indicator")).toHaveAccessibleName(
+      "Save failed",
     );
     expect(
       await page.evaluate(() => {
@@ -336,7 +340,9 @@ test.describe("image editor audit", () => {
     const width = 320;
     await page.setViewportSize({ width, height: 800 });
     await expect(
-      page.locator('[role="status"][aria-label="Save unavailable for this test"]').last(),
+      page
+        .getByTestId("image-editor-save-indicator")
+        .and(page.getByRole("status", { name: "Save failed" })),
     ).toBeVisible();
     await expect(
       page.getByRole("banner").getByRole("button", { name: "Back", exact: true }),
@@ -448,7 +454,6 @@ test.describe("image editor compositing", () => {
     }
     await expect(layers).toHaveCount(2);
     await page.getByRole("menuitem", { name: "Layer", exact: true }).click();
-    await expect(page.getByText("Bakes pixels inside the page.", { exact: false })).toBeVisible();
     await page.getByRole("menuitem", { name: "Merge down", exact: true }).click();
     await expect(layers).toHaveCount(1);
     await expect(page.getByTestId("image-editor-save-indicator")).toHaveAttribute(
@@ -567,8 +572,8 @@ test.describe("image editor concurrency", () => {
         await animationSession.send("Animation.setPlaybackRate", {
           playbackRate: 0.1,
         });
-        await stale.getByRole("menuitem", { name: "File", exact: true }).click();
-        await stale.getByRole("menuitem", { name: /^Save\s+(?:⌘|Ctrl)/ }).click();
+        await editorDocumentMenu(stale).click();
+        await stale.getByRole("menuitem", { name: /^Save\s+\u2066?(?:⌘|Ctrl)/ }).click();
         await expect(conflict).toBeVisible();
         await stale.setViewportSize({ width: 320, height: 850 });
         const bounds = await conflict.boundingBox();
@@ -656,13 +661,13 @@ test.describe("image editor page text", () => {
     await strip.getByRole("button", { name: "Expand pages", exact: true }).click();
     await strip.getByRole("button", { name: "Duplicate page", exact: true }).click();
     await strip.getByRole("button", { name: "Resize page", exact: true }).click();
-    const resizePage = page.getByRole("dialog", {
-      name: "Resize page",
-      exact: true,
-    });
+    const resizePage = page.getByRole("dialog", { name: "Resize", exact: true });
+    // Size cards are labels around visually hidden radios; a person picks the card.
+    await resizePage.getByText("Custom size", { exact: true }).click();
+    await expect(resizePage.getByRole("radio", { name: "Custom size", exact: true })).toBeChecked();
     await resizePage.getByRole("spinbutton", { name: "Width", exact: true }).fill("720");
     await resizePage.getByRole("spinbutton", { name: "Height", exact: true }).fill("1280");
-    await resizePage.getByRole("button", { name: "Resize", exact: true }).click();
+    await resizePage.getByRole("button", { name: "Resize this page", exact: true }).click();
     const sizes = async () => {
       const data = await (
         await request.get(`/api/v1/image-editor/designs/${id}`, { headers })
@@ -699,16 +704,15 @@ test.describe("image editor page text", () => {
     await page.setViewportSize({ width: 1369, height: 850 });
     await page.reload();
     await expect(strip.getByRole("button", { name: /720 × 1280 px/ })).toBeVisible();
-    await page.getByRole("menuitem", { name: "File", exact: true }).click();
+    await editorDocumentMenu(page).click();
     await page.getByRole("menuitem", { name: "Resize design", exact: true }).click();
-    const resizeDesign = page.getByRole("dialog", {
-      name: "Resize design",
-      exact: true,
-    });
-    await expect(resizeDesign.getByRole("spinbutton", { name: "Width", exact: true })).toHaveValue(
-      "1080",
-    );
-    await resizeDesign.getByRole("button", { name: "Resize", exact: true }).click();
+    const resizeDesign = page.getByRole("dialog", { name: "Resize", exact: true });
+    // The design keeps its default size, so choosing it again resets the odd page.
+    const designSize = resizeDesign.getByRole("radio", { name: /^Instagram square 1080 × 1080/ });
+    await expect(designSize).toHaveAccessibleName(/current size$/);
+    await resizeDesign.getByText("Instagram square", { exact: true }).click();
+    await expect(designSize).toBeChecked();
+    await resizeDesign.getByRole("button", { name: "Resize this design", exact: true }).click();
     await expect.poll(sizes).toEqual([
       [1080, 1080],
       [1080, 1080],

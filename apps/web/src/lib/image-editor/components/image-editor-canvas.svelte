@@ -21,6 +21,8 @@
 	import { OpenPostFabricAdapter, type ImageEditorPixelGrid } from '../fabric-adapter';
 	import { useImageEditor } from '../editor.svelte';
 	import CanvasLayerPicker from './canvas-layer-picker.svelte';
+	import LayerContextMenuItems from './layer-context-menu-items.svelte';
+	import * as ContextMenu from '$lib/components/ui/context-menu';
 	import PaintColorControls from './paint-color-controls.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { startImageEditorMetric } from '../telemetry';
@@ -150,7 +152,6 @@
 	let canvasAttempt = $state(0);
 	let textEditing = false;
 	let spacePressed = $state(false);
-	let lastAutoEditingLayerID = '';
 	let panning = $state(false);
 	let zoomGesture: { pointerID: number; x: number; y: number } | null = null;
 	let selectionGesture = $state<SelectionGesture | null>(null);
@@ -190,7 +191,6 @@
 	let mediaDropActive = $state(false);
 	let layerPickerRef:
 		| {
-				open: (event: MouseEvent) => void;
 				cycleStart: (event: PointerEvent) => void;
 				cycleFinish: (event: PointerEvent) => void;
 				cycleCancel: () => void;
@@ -434,15 +434,11 @@
 	});
 
 	$effect(() => {
-		const id = editor.activeTool === 'text' ? editor.selectedLayerIDs.at(-1) : '';
-		const layer = editor.activePage?.layers.find((item) => item.id === id);
-		if (!id || layer?.type !== 'text') {
-			lastAutoEditingLayerID = '';
-			return;
-		}
-		if (id === lastAutoEditingLayerID) return;
-		lastAutoEditingLayerID = id;
-		adapter?.enterTextEditing(id);
+		const request = editor.textEditRequest;
+		if (!request || !adapter) return;
+		// The adapter keeps the request pending until the layer's object exists after sync.
+		adapter.enterTextEditing(request.id);
+		editor.textEditRequest = null;
 	});
 
 	$effect(() => {
@@ -1838,6 +1834,86 @@
 		if (startAreaSelection(event)) return;
 	}
 
+	/**
+	 * A click on the canvas takes focus back from header and panel buttons, so Space pans
+	 * and shortcuts apply to the canvas instead of re-activating the last button or menu.
+	 */
+	function releaseChromeFocus(): void {
+		const active = document.activeElement;
+		if (
+			active instanceof HTMLElement &&
+			!viewport?.contains(active) &&
+			(active instanceof HTMLButtonElement ||
+				active.getAttribute('role') === 'menuitem' ||
+				active.getAttribute('role') === 'tab')
+		)
+			active.blur();
+	}
+
+	/**
+	 * Text tool: a click on a text layer edits it at the caret; a click anywhere else on the
+	 * page places a new text box there and starts typing over its placeholder. The tool
+	 * returns to Select so the next click moves things again, as in Figma.
+	 */
+	function placeTextAtPointer(event: PointerEvent): boolean {
+		if (
+			editor.activeTool !== 'text' ||
+			event.button !== 0 ||
+			!event.isPrimary ||
+			spacePressed ||
+			!editor.canEdit ||
+			!adapter
+		)
+			return false;
+		const point = documentPoint(event);
+		if (!point) return false;
+		event.preventDefault();
+		event.stopPropagation();
+		editor.activeTool = 'select';
+		if (adapter.editTextAtPointer(event)) return true;
+		editor.addText(undefined, { at: point, color: contrastingTextColor(point), edit: true });
+		return true;
+	}
+
+	/** White on dark pixels, near-black on light ones, judged from the pixels under the click. */
+	function contrastingTextColor(point: SelectionPoint): string | undefined {
+		const grid = adapter?.samplePagePixelGrid(point, 6);
+		if (!grid) return undefined;
+		let luminance = 0;
+		let samples = 0;
+		for (let index = 0; index + 3 < grid.data.length; index += 4) {
+			const alpha = grid.data[index + 3] / 255;
+			if (alpha === 0) continue;
+			luminance +=
+				(0.2126 * grid.data[index] +
+					0.7152 * grid.data[index + 1] +
+					0.0722 * grid.data[index + 2]) /
+				255;
+			samples++;
+		}
+		if (samples === 0) return undefined;
+		return luminance / samples < 0.55 ? '#ffffff' : undefined;
+	}
+
+	let contextStackIDs = $state.raw<string[]>([]);
+	const contextMenuAvailable = $derived(editor.canEdit && editor.activeTool === 'select');
+
+	/**
+	 * Right-click selects what is under the pointer first (unless it is already selected),
+	 * then the shared layer menu acts on that selection.
+	 */
+	function prepareContextMenu(event: MouseEvent): void {
+		if (!contextMenuAvailable) {
+			event.preventDefault();
+			return;
+		}
+		const point = documentPoint(event, 'reject');
+		const ids = point ? (adapter?.layerIDsAtPoint(point) ?? []) : [];
+		contextStackIDs = ids;
+		if (ids.length === 0) editor.selectLayer('');
+		else if (!ids.some((id) => editor.selectedLayerIDs.includes(id))) editor.selectLayer(ids[0]);
+	}
+
 	function targetsToolSurface(event: PointerEvent): boolean {
 		return (
 			event.target instanceof Element &&
@@ -1847,6 +1923,8 @@
 
 	function startPasteboardPointer(event: PointerEvent): void {
 		if (targetsToolSurface(event) || targetsPasteboardChrome(event.target)) return;
+		releaseChromeFocus();
+		if (placeTextAtPointer(event)) return;
 		// Route viewport touches before object hit-testing so a second contact can start a pinch.
 		if (event.pointerType === 'touch') {
 			startPan(event);
@@ -2133,14 +2211,17 @@
 	onblur={() => (spacePressed = false)}
 />
 
+<!-- Canvas coordinates, rulers and handles stay left-to-right in every locale. -->
 <div
 	{@attach attachViewport}
-	class="editor-protected-surface image-editor-pasteboard relative size-full min-h-0 touch-none overflow-hidden bg-[var(--canvas-pasteboard)]"
+	dir="ltr"
+	class="editor-protected-surface image-editor-pasteboard relative size-full min-h-0 touch-none overflow-hidden bg-[var(--canvas-pasteboard)] dark:bg-[color-mix(in_oklch,var(--canvas-pasteboard),var(--editor-control)_70%)]"
 	data-editor-protected="canvas"
 	class:cursor-grab={(editor.activeTool === 'hand' || spacePressed) && !panning}
 	class:cursor-grabbing={panning}
 	class:cursor-move={Boolean(editor.floatingPixelSelection) && !panning}
 	class:cursor-zoom-in={editor.activeTool === 'zoom' && !panning}
+	class:cursor-text={editor.activeTool === 'text' && !panning && !spacePressed}
 	class:cursor-crosshair={((usesCanvasSurface() && editor.activeTool !== 'zoom') ||
 		selectionGesture?.tool === 'select') &&
 		!editor.floatingPixelSelection &&
@@ -2726,406 +2807,420 @@
 			class="absolute top-1/2 left-1/2"
 			style:transform={`translate(calc(-50% + ${editor.panX}px), calc(-50% + ${editor.panY}px))`}
 		>
-			<div
-				{@attach attachStage}
-				class="fabric-stage pasteboard-checker relative shadow-2xl ring-1 ring-black/30"
-				role="region"
-				aria-label={m.image_editor_design_canvas()}
-				data-testid="image-editor-stage"
-				style:width={`${editor.activePageDimensions.width * editor.zoom}px`}
-				style:height={`${editor.activePageDimensions.height * editor.zoom}px`}
-				style:--image-editor-zoom={editor.zoom}
-				style:--image-editor-pencil-color={editor.paintColor}
-				onpointerdown={(event) => layerPickerRef?.cycleStart(event)}
-				onpointerup={(event) => layerPickerRef?.cycleFinish(event)}
-				onpointercancel={() => layerPickerRef?.cycleCancel()}
-				oncontextmenu={(event) => layerPickerRef?.open(event)}
-			>
-				{#if editor.showRulers}
+			<ContextMenu.Root>
+				<ContextMenu.Trigger class="contents" disabled={!contextMenuAvailable}>
 					<div
-						class="absolute -start-px -top-6 z-40 h-6 w-[calc(100%+2px)] cursor-s-resize overflow-hidden border-b border-[var(--editor-border)] bg-[var(--editor-panel)] text-[var(--editor-muted)] shadow-sm"
-						role="button"
-						tabindex="0"
-						aria-label={m.image_editor_add_vertical_guide()}
-						onpointerdown={(event) => startGuide(event, 'vertical')}
-						onpointermove={moveGuide}
-						onpointerup={finishGuide}
-						onpointercancel={cancelGuide}
-						onkeydown={(event) => addCenteredGuideFromKeyboard(event, 'vertical')}
+						{@attach attachStage}
+						class="fabric-stage pasteboard-checker relative shadow-2xl ring-1 ring-black/30"
+						role="region"
+						aria-label={m.image_editor_design_canvas()}
+						data-testid="image-editor-stage"
+						style:width={`${editor.activePageDimensions.width * editor.zoom}px`}
+						style:height={`${editor.activePageDimensions.height * editor.zoom}px`}
+						style:--image-editor-zoom={editor.zoom}
+						style:--image-editor-pencil-color={editor.paintColor}
+						onpointerdown={(event) => layerPickerRef?.cycleStart(event)}
+						onpointerup={(event) => layerPickerRef?.cycleFinish(event)}
+						onpointercancel={() => layerPickerRef?.cycleCancel()}
+						oncontextmenu={prepareContextMenu}
 					>
-						{#each rulerTicks(editor.activePageDimensions.width) as tick (tick.value)}
-							<span
-								class="absolute bottom-0 border-s border-[var(--editor-muted)]"
-								class:h-3={tick.major}
-								class:h-1.5={!tick.major}
-								style:left={`${tick.value * editor.zoom}px`}
+						{#if editor.showRulers}
+							<div
+								class="absolute -start-px -top-6 z-40 h-6 w-[calc(100%+2px)] cursor-s-resize overflow-hidden border-b border-[var(--editor-border)] bg-[var(--editor-panel)] text-[var(--editor-muted)] shadow-sm"
+								role="button"
+								tabindex="0"
+								aria-label={m.image_editor_add_vertical_guide()}
+								onpointerdown={(event) => startGuide(event, 'vertical')}
+								onpointermove={moveGuide}
+								onpointerup={finishGuide}
+								onpointercancel={cancelGuide}
+								onkeydown={(event) => addCenteredGuideFromKeyboard(event, 'vertical')}
 							>
-								{#if tick.major}
-									<span class="absolute start-0.5 bottom-2 text-[8px] leading-none"
-										>{tick.value}</span
+								{#each rulerTicks(editor.activePageDimensions.width) as tick (tick.value)}
+									<span
+										class="absolute bottom-0 border-s border-[var(--editor-muted)]"
+										class:h-3={tick.major}
+										class:h-1.5={!tick.major}
+										style:left={`${tick.value * editor.zoom}px`}
 									>
-								{/if}
-							</span>
-						{/each}
-					</div>
-					<div
-						class="absolute -start-6 -top-px z-40 h-[calc(100%+2px)] w-6 cursor-e-resize overflow-hidden border-e border-[var(--editor-border)] bg-[var(--editor-panel)] text-[var(--editor-muted)] shadow-sm"
-						role="button"
-						tabindex="0"
-						aria-label={m.image_editor_add_horizontal_guide()}
-						onpointerdown={(event) => startGuide(event, 'horizontal')}
-						onpointermove={moveGuide}
-						onpointerup={finishGuide}
-						onpointercancel={cancelGuide}
-						onkeydown={(event) => addCenteredGuideFromKeyboard(event, 'horizontal')}
-					>
-						{#each rulerTicks(editor.activePageDimensions.height) as tick (tick.value)}
-							<span
-								class="absolute end-0 border-t border-[var(--editor-muted)]"
-								class:w-3={tick.major}
-								class:w-1.5={!tick.major}
-								style:top={`${tick.value * editor.zoom}px`}
-							></span>
-						{/each}
-					</div>
-				{/if}
-				{#key canvasAttempt}
-					<canvas {@attach attachCanvas} aria-hidden="true"></canvas>
-				{/key}
-				{#if editor.showGrid}
-					<div
-						class="pointer-events-none absolute inset-0 z-9"
-						style:background-image={GRID_BACKGROUND_IMAGE}
-						style:background-size={`${editor.gridSize * editor.zoom}px ${editor.gridSize * editor.zoom}px`}
-						aria-hidden="true"
-					></div>
-				{/if}
-				{#if editor.showGuides}
-					{#each editor.activePage?.guides?.vertical ?? [] as value, index (`vertical-${index}`)}
-						<button
-							type="button"
-							class="group absolute top-0 z-35 h-full w-3 -translate-x-1/2 cursor-ew-resize touch-none border-0 bg-transparent p-0"
-							style:left={`${value * editor.zoom}px`}
-							aria-label={m.image_editor_vertical_guide_at({
-								value: Math.round(value)
-							})}
-							onpointerdown={(event) => startGuide(event, 'vertical', index)}
-							onpointermove={moveGuide}
-							onpointerup={finishGuide}
-							onpointercancel={cancelGuide}
-							onkeydown={(event) => guideKeydown(event, 'vertical', index, value)}
-						>
-							<span
-								class="mx-auto block h-full w-px bg-[var(--canvas-safe-area)] shadow-[0_0_0_1px_rgb(0_0_0/0.45)] group-focus-visible:w-0.5"
-							></span>
-						</button>
-					{/each}
-					{#each editor.activePage?.guides?.horizontal ?? [] as value, index (`horizontal-${index}`)}
-						<button
-							type="button"
-							class="group absolute start-0 z-35 h-3 w-full -translate-y-1/2 cursor-ns-resize touch-none border-0 bg-transparent p-0"
-							style:top={`${value * editor.zoom}px`}
-							aria-label={m.image_editor_horizontal_guide_at({
-								value: Math.round(value)
-							})}
-							onpointerdown={(event) => startGuide(event, 'horizontal', index)}
-							onpointermove={moveGuide}
-							onpointerup={finishGuide}
-							onpointercancel={cancelGuide}
-							onkeydown={(event) => guideKeydown(event, 'horizontal', index, value)}
-						>
-							<span
-								class="my-auto block h-px w-full bg-[var(--canvas-safe-area)] shadow-[0_0_0_1px_rgb(0_0_0/0.45)] group-focus-visible:h-0.5"
-							></span>
-						</button>
-					{/each}
-					{#if guideGesture}
-						<div
-							class={guideGesture.axis === 'vertical'
-								? 'pointer-events-none absolute top-0 z-35 h-full w-px bg-cyan-200'
-								: 'pointer-events-none absolute start-0 z-35 h-px w-full bg-cyan-200'}
-							style:left={guideGesture.axis === 'vertical'
-								? `${guideGesture.value * editor.zoom}px`
-								: undefined}
-							style:top={guideGesture.axis === 'horizontal'
-								? `${guideGesture.value * editor.zoom}px`
-								: undefined}
-							aria-hidden="true"
-						></div>
-					{/if}
-				{/if}
-				{#if usesCanvasSurface()}
-					<div
-						class="absolute inset-0 z-10 touch-none"
-						class:cursor-move={Boolean(editor.floatingPixelSelection)}
-						class:cursor-crosshair={!editor.floatingPixelSelection && editor.activeTool !== 'zoom'}
-						class:cursor-zoom-in={editor.activeTool === 'zoom'}
-						data-testid="image-editor-selection-surface"
-						aria-hidden="true"
-						onpointerdown={startPan}
-						ondblclick={finishPolygonalSelectionFromDoubleClick}
-						onpointermove={movePan}
-						onpointerup={stopPan}
-						onpointercancel={cancelPointer}
-						onpointerleave={() => {
-							if (editor.activeTool === 'eyedropper' && !eyedropperKeyboardCursor) {
-								eyedropperPreview = null;
-							}
-							if (editor.activeTool === 'pencil' || editor.activeTool === 'eraser') {
-								brushPreview = null;
-							}
-						}}
-					></div>
-				{/if}
-				<canvas
-					{@attach attachSelectionOverlay}
-					width={editor.activePageDimensions.width}
-					height={editor.activePageDimensions.height}
-					class="pointer-events-none absolute inset-0 z-15 size-full"
-					data-testid="image-editor-pixel-selection"
-					data-active={editor.pixelSelection ? 'true' : 'false'}
-					aria-hidden="true"
-				></canvas>
-				{#if editor.floatingPixelSelection && editor.floatingPixelSelectionBounds}
-					{@const floatingBounds = editor.floatingPixelSelectionBounds}
-					<div
-						class="pointer-events-none absolute z-20 border border-dashed border-[var(--canvas-selection)] shadow-[0_0_0_1px_rgb(0_0_0/0.55)]"
-						style:left={`${floatingBounds.x * editor.zoom}px`}
-						style:top={`${floatingBounds.y * editor.zoom}px`}
-						style:width={`${floatingBounds.width * editor.zoom}px`}
-						style:height={`${floatingBounds.height * editor.zoom}px`}
-						role="group"
-						aria-label={m.image_editor_floating_transform()}
-						data-testid="image-editor-floating-transform"
-					>
-						<button
-							type="button"
-							class="pointer-events-auto absolute -top-14 left-1/2 size-11 -translate-x-1/2 touch-none rounded-full border border-[var(--canvas-pasteboard)] bg-[var(--canvas-handle)] shadow after:absolute after:top-10 after:left-1/2 after:h-4 after:border-s after:border-[var(--canvas-selection)]"
-							aria-label={m.image_editor_rotate_floating_pixels()}
-							onpointerdown={(event) => startFloatingTransform(event, 'rotate')}
-							onpointermove={moveFloatingTransform}
-							onpointerup={finishFloatingTransform}
-							onpointercancel={finishFloatingTransform}
-							onkeydown={(event) => nudgeFloatingTransform(event, 'rotate')}
-						></button>
-						{#each [{ handle: 'nw', class: '-top-[22px] -start-[22px] cursor-nwse-resize' }, { handle: 'n', class: '-top-[22px] left-1/2 -translate-x-1/2 cursor-ns-resize' }, { handle: 'ne', class: '-top-[22px] -end-[22px] cursor-nesw-resize' }, { handle: 'e', class: 'top-1/2 -end-[22px] -translate-y-1/2 cursor-ew-resize' }, { handle: 'se', class: '-end-[22px] -bottom-[22px] cursor-nwse-resize' }, { handle: 's', class: '-bottom-[22px] left-1/2 -translate-x-1/2 cursor-ns-resize' }, { handle: 'sw', class: '-bottom-[22px] -start-[22px] cursor-nesw-resize' }, { handle: 'w', class: 'top-1/2 -start-[22px] -translate-y-1/2 cursor-ew-resize' }] as item (item.handle)}
-							<button
-								type="button"
-								class={`pointer-events-auto absolute size-11 touch-none border-0 bg-transparent ${item.class}`}
-								aria-label={m.image_editor_resize_floating_pixels({
-									handle: item.handle
-								})}
-								onpointerdown={(event) =>
-									startFloatingTransform(event, item.handle as FloatingTransformHandle)}
-								onpointermove={moveFloatingTransform}
-								onpointerup={finishFloatingTransform}
-								onpointercancel={finishFloatingTransform}
-								onkeydown={(event) =>
-									nudgeFloatingTransform(event, item.handle as FloatingTransformHandle)}
+										{#if tick.major}
+											<span class="absolute start-0.5 bottom-2 text-[8px] leading-none"
+												>{tick.value}</span
+											>
+										{/if}
+									</span>
+								{/each}
+							</div>
+							<div
+								class="absolute -start-6 -top-px z-40 h-[calc(100%+2px)] w-6 cursor-e-resize overflow-hidden border-e border-[var(--editor-border)] bg-[var(--editor-panel)] text-[var(--editor-muted)] shadow-sm"
+								role="button"
+								tabindex="0"
+								aria-label={m.image_editor_add_horizontal_guide()}
+								onpointerdown={(event) => startGuide(event, 'horizontal')}
+								onpointermove={moveGuide}
+								onpointerup={finishGuide}
+								onpointercancel={cancelGuide}
+								onkeydown={(event) => addCenteredGuideFromKeyboard(event, 'horizontal')}
 							>
-								<span
-									class="pointer-events-none absolute top-1/2 left-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-[var(--canvas-pasteboard)] bg-[var(--canvas-handle)] shadow"
-								></span>
-							</button>
-						{/each}
-					</div>
-				{/if}
-				<CanvasLayerPicker
-					bind:this={layerPickerRef}
-					adapter={() => adapter}
-					{documentPoint}
-					announce={(message) => {
-						canvasAnnouncement = message;
-					}}
-				/>
-				{#if editor.activeTool === 'crop' && crop.preview}
-					<div class="pointer-events-none absolute inset-0 z-25 overflow-hidden">
-						<div
-							class="image-editor-crop-frame pointer-events-auto absolute touch-none border-2 border-[var(--canvas-handle)] shadow-[0_0_0_9999px_rgb(0_0_0/0.58)]"
-							class:cursor-move={crop.mode === 'frame'}
-							class:cursor-grabbing={crop.mode === 'content'}
-							role="group"
-							aria-label={m.image_editor_crop_frame()}
-							data-mode={crop.mode}
-							style:left={`${crop.preview.transform.x * editor.zoom}px`}
-							style:top={`${crop.preview.transform.y * editor.zoom}px`}
-							style:width={`${crop.preview.transform.width * editor.zoom}px`}
-							style:height={`${crop.preview.transform.height * editor.zoom}px`}
-							style:transform={`rotate(${crop.preview.transform.rotation}deg)`}
-							style:transform-origin="top left"
-							onpointerdown={(event) => {
-								if (event.target instanceof Element && event.target.closest('[data-crop-handle]')) {
-									return;
-								}
-								crop.start(event, crop.mode === 'content' ? 'content' : 'move');
-							}}
-							onpointermove={(event) => crop.move(event)}
-							onpointerup={(event) => crop.stop(event)}
-							onpointercancel={(event) => crop.stop(event)}
-						>
-							<span
-								class="pointer-events-none absolute inset-x-0 top-1/3 border-t border-[color-mix(in_oklch,var(--canvas-handle)_55%,transparent)]"
-							></span>
-							<span
-								class="pointer-events-none absolute inset-x-0 top-2/3 border-t border-[color-mix(in_oklch,var(--canvas-handle)_55%,transparent)]"
-							></span>
-							<span
-								class="pointer-events-none absolute inset-y-0 start-1/3 border-s border-[color-mix(in_oklch,var(--canvas-handle)_55%,transparent)]"
-							></span>
-							<span
-								class="pointer-events-none absolute inset-y-0 start-2/3 border-s border-[color-mix(in_oklch,var(--canvas-handle)_55%,transparent)]"
-							></span>
-							<button
-								type="button"
-								class="absolute inset-6 border-0 bg-transparent"
-								class:cursor-move={crop.mode === 'frame'}
-								class:cursor-grabbing={crop.mode === 'content'}
-								aria-label={crop.mode === 'content'
-									? m.image_editor_crop_move_image()
-									: m.image_editor_crop_move()}
-								onpointerdown={(event) =>
-									crop.start(event, crop.mode === 'content' ? 'content' : 'move')}
-								onkeydown={(event) =>
-									crop.nudge(event, crop.mode === 'content' ? 'content' : 'move')}
-							></button>
-							{#if crop.mode === 'frame'}
-								{#each [{ handle: 'nw', label: m.image_editor_crop_handle_nw(), class: '-top-[22px] -start-[22px] cursor-nwse-resize' }, { handle: 'n', label: m.image_editor_crop_handle_n(), class: '-top-[22px] left-1/2 -translate-x-1/2 cursor-ns-resize' }, { handle: 'ne', label: m.image_editor_crop_handle_ne(), class: '-top-[22px] -end-[22px] cursor-nesw-resize' }, { handle: 'e', label: m.image_editor_crop_handle_e(), class: 'top-1/2 -end-[22px] -translate-y-1/2 cursor-ew-resize' }, { handle: 'se', label: m.image_editor_crop_handle_se(), class: '-end-[22px] -bottom-[22px] cursor-nwse-resize' }, { handle: 's', label: m.image_editor_crop_handle_s(), class: '-bottom-[22px] left-1/2 -translate-x-1/2 cursor-ns-resize' }, { handle: 'sw', label: m.image_editor_crop_handle_sw(), class: '-bottom-[22px] -start-[22px] cursor-nesw-resize' }, { handle: 'w', label: m.image_editor_crop_handle_w(), class: 'top-1/2 -start-[22px] -translate-y-1/2 cursor-ew-resize' }] as handle (handle.handle)}
+								{#each rulerTicks(editor.activePageDimensions.height) as tick (tick.value)}
+									<span
+										class="absolute end-0 border-t border-[var(--editor-muted)]"
+										class:w-3={tick.major}
+										class:w-1.5={!tick.major}
+										style:top={`${tick.value * editor.zoom}px`}
+									></span>
+								{/each}
+							</div>
+						{/if}
+						{#key canvasAttempt}
+							<canvas {@attach attachCanvas} aria-hidden="true"></canvas>
+						{/key}
+						{#if editor.showGrid}
+							<div
+								class="pointer-events-none absolute inset-0 z-9"
+								style:background-image={GRID_BACKGROUND_IMAGE}
+								style:background-size={`${editor.gridSize * editor.zoom}px ${editor.gridSize * editor.zoom}px`}
+								aria-hidden="true"
+							></div>
+						{/if}
+						{#if editor.showGuides}
+							{#each editor.activePage?.guides?.vertical ?? [] as value, index (`vertical-${index}`)}
+								<button
+									type="button"
+									class="group absolute top-0 z-35 h-full w-3 -translate-x-1/2 cursor-ew-resize touch-none border-0 bg-transparent p-0"
+									style:left={`${value * editor.zoom}px`}
+									aria-label={m.image_editor_vertical_guide_at({
+										value: Math.round(value)
+									})}
+									onpointerdown={(event) => startGuide(event, 'vertical', index)}
+									onpointermove={moveGuide}
+									onpointerup={finishGuide}
+									onpointercancel={cancelGuide}
+									onkeydown={(event) => guideKeydown(event, 'vertical', index, value)}
+								>
+									<span
+										class="mx-auto block h-full w-px bg-[var(--canvas-safe-area)] shadow-[0_0_0_1px_rgb(0_0_0/0.45)] group-focus-visible:w-0.5"
+									></span>
+								</button>
+							{/each}
+							{#each editor.activePage?.guides?.horizontal ?? [] as value, index (`horizontal-${index}`)}
+								<button
+									type="button"
+									class="group absolute start-0 z-35 h-3 w-full -translate-y-1/2 cursor-ns-resize touch-none border-0 bg-transparent p-0"
+									style:top={`${value * editor.zoom}px`}
+									aria-label={m.image_editor_horizontal_guide_at({
+										value: Math.round(value)
+									})}
+									onpointerdown={(event) => startGuide(event, 'horizontal', index)}
+									onpointermove={moveGuide}
+									onpointerup={finishGuide}
+									onpointercancel={cancelGuide}
+									onkeydown={(event) => guideKeydown(event, 'horizontal', index, value)}
+								>
+									<span
+										class="my-auto block h-px w-full bg-[var(--canvas-safe-area)] shadow-[0_0_0_1px_rgb(0_0_0/0.45)] group-focus-visible:h-0.5"
+									></span>
+								</button>
+							{/each}
+							{#if guideGesture}
+								<div
+									class={guideGesture.axis === 'vertical'
+										? 'pointer-events-none absolute top-0 z-35 h-full w-px bg-cyan-200'
+										: 'pointer-events-none absolute start-0 z-35 h-px w-full bg-cyan-200'}
+									style:left={guideGesture.axis === 'vertical'
+										? `${guideGesture.value * editor.zoom}px`
+										: undefined}
+									style:top={guideGesture.axis === 'horizontal'
+										? `${guideGesture.value * editor.zoom}px`
+										: undefined}
+									aria-hidden="true"
+								></div>
+							{/if}
+						{/if}
+						{#if usesCanvasSurface()}
+							<div
+								class="absolute inset-0 z-10 touch-none"
+								class:cursor-move={Boolean(editor.floatingPixelSelection)}
+								class:cursor-crosshair={!editor.floatingPixelSelection &&
+									editor.activeTool !== 'zoom'}
+								class:cursor-zoom-in={editor.activeTool === 'zoom'}
+								data-testid="image-editor-selection-surface"
+								aria-hidden="true"
+								onpointerdown={startPan}
+								ondblclick={finishPolygonalSelectionFromDoubleClick}
+								onpointermove={movePan}
+								onpointerup={stopPan}
+								onpointercancel={cancelPointer}
+								onpointerleave={() => {
+									if (editor.activeTool === 'eyedropper' && !eyedropperKeyboardCursor) {
+										eyedropperPreview = null;
+									}
+									if (editor.activeTool === 'pencil' || editor.activeTool === 'eraser') {
+										brushPreview = null;
+									}
+								}}
+							></div>
+						{/if}
+						<canvas
+							{@attach attachSelectionOverlay}
+							width={editor.activePageDimensions.width}
+							height={editor.activePageDimensions.height}
+							class="pointer-events-none absolute inset-0 z-15 size-full"
+							data-testid="image-editor-pixel-selection"
+							data-active={editor.pixelSelection ? 'true' : 'false'}
+							aria-hidden="true"
+						></canvas>
+						{#if editor.floatingPixelSelection && editor.floatingPixelSelectionBounds}
+							{@const floatingBounds = editor.floatingPixelSelectionBounds}
+							<div
+								class="pointer-events-none absolute z-20 border border-dashed border-[var(--canvas-selection)] shadow-[0_0_0_1px_rgb(0_0_0/0.55)]"
+								style:left={`${floatingBounds.x * editor.zoom}px`}
+								style:top={`${floatingBounds.y * editor.zoom}px`}
+								style:width={`${floatingBounds.width * editor.zoom}px`}
+								style:height={`${floatingBounds.height * editor.zoom}px`}
+								role="group"
+								aria-label={m.image_editor_floating_transform()}
+								data-testid="image-editor-floating-transform"
+							>
+								<button
+									type="button"
+									class="pointer-events-auto absolute -top-14 left-1/2 size-11 -translate-x-1/2 touch-none rounded-full border border-[var(--canvas-pasteboard)] bg-[var(--canvas-handle)] shadow after:absolute after:top-10 after:left-1/2 after:h-4 after:border-s after:border-[var(--canvas-selection)]"
+									aria-label={m.image_editor_rotate_floating_pixels()}
+									onpointerdown={(event) => startFloatingTransform(event, 'rotate')}
+									onpointermove={moveFloatingTransform}
+									onpointerup={finishFloatingTransform}
+									onpointercancel={finishFloatingTransform}
+									onkeydown={(event) => nudgeFloatingTransform(event, 'rotate')}
+								></button>
+								{#each [{ handle: 'nw', class: '-top-[22px] -start-[22px] cursor-nwse-resize' }, { handle: 'n', class: '-top-[22px] left-1/2 -translate-x-1/2 cursor-ns-resize' }, { handle: 'ne', class: '-top-[22px] -end-[22px] cursor-nesw-resize' }, { handle: 'e', class: 'top-1/2 -end-[22px] -translate-y-1/2 cursor-ew-resize' }, { handle: 'se', class: '-end-[22px] -bottom-[22px] cursor-nwse-resize' }, { handle: 's', class: '-bottom-[22px] left-1/2 -translate-x-1/2 cursor-ns-resize' }, { handle: 'sw', class: '-bottom-[22px] -start-[22px] cursor-nesw-resize' }, { handle: 'w', class: 'top-1/2 -start-[22px] -translate-y-1/2 cursor-ew-resize' }] as item (item.handle)}
 									<button
 										type="button"
-										class={`image-editor-crop-handle absolute z-10 size-11 border-0 bg-transparent ${handle.class}`}
-										data-crop-handle={handle.handle}
-										aria-label={handle.label}
-										onpointerdown={(event) => crop.start(event, handle.handle as CropHandle)}
-										onkeydown={(event) => crop.nudge(event, handle.handle as CropHandle)}
+										class={`pointer-events-auto absolute size-11 touch-none border-0 bg-transparent ${item.class}`}
+										aria-label={m.image_editor_resize_floating_pixels({
+											handle: item.handle
+										})}
+										onpointerdown={(event) =>
+											startFloatingTransform(event, item.handle as FloatingTransformHandle)}
+										onpointermove={moveFloatingTransform}
+										onpointerup={finishFloatingTransform}
+										onpointercancel={finishFloatingTransform}
+										onkeydown={(event) =>
+											nudgeFloatingTransform(event, item.handle as FloatingTransformHandle)}
 									>
 										<span
-											class="pointer-events-none absolute top-1/2 left-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--canvas-pasteboard)] bg-[var(--canvas-handle)] shadow"
+											class="pointer-events-none absolute top-1/2 left-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-sm border-2 border-[var(--canvas-pasteboard)] bg-[var(--canvas-handle)] shadow"
 										></span>
 									</button>
 								{/each}
-							{/if}
-						</div>
-					</div>
-				{/if}
-
-				{#if (editor.activeTool === 'pencil' || editor.activeTool === 'eraser') && brushPreview}
-					<div
-						class="pointer-events-none absolute z-30 rounded-full border border-white shadow-[0_0_0_1px_rgb(0_0_0/0.8)]"
-						style:left={`${(brushPreview.x - (editor.activeTool === 'eraser' ? editor.eraserSize : editor.pencilSize) / 2) * editor.zoom}px`}
-						style:top={`${(brushPreview.y - (editor.activeTool === 'eraser' ? editor.eraserSize : editor.pencilSize) / 2) * editor.zoom}px`}
-						style:width={`${(editor.activeTool === 'eraser' ? editor.eraserSize : editor.pencilSize) * editor.zoom}px`}
-						style:height={`${(editor.activeTool === 'eraser' ? editor.eraserSize : editor.pencilSize) * editor.zoom}px`}
-						aria-hidden="true"
-					></div>
-				{/if}
-				{#if selectionGesture && !selectionGesture.originalSelection}
-					<svg
-						class="pointer-events-none absolute inset-0 z-20 size-full overflow-visible"
-						viewBox={`0 0 ${editor.activePageDimensions.width} ${editor.activePageDimensions.height}`}
-						aria-hidden="true"
-					>
-						{#if selectionGesture.tool === 'select' || selectionGesture.tool === 'marquee'}
-							{@const bounds = marqueeBounds(selectionGesture)}
-							<rect
-								class="image-editor-selection-outline"
-								data-testid={selectionGesture.tool === 'select'
-									? 'image-editor-object-selection-outline'
-									: undefined}
-								x={bounds.x}
-								y={bounds.y}
-								width={bounds.width}
-								height={bounds.height}
-							/>
-						{:else if selectionGesture.tool === 'ellipse_marquee'}
-							{@const bounds = marqueeBounds(selectionGesture)}
-							<ellipse
-								class="image-editor-selection-outline"
-								cx={bounds.x + bounds.width / 2}
-								cy={bounds.y + bounds.height / 2}
-								rx={bounds.width / 2}
-								ry={bounds.height / 2}
-							/>
-						{:else if selectionGesture.tool === 'pencil' || selectionGesture.tool === 'eraser'}
-							<polyline
-								class={selectionGesture.tool === 'eraser'
-									? 'image-editor-eraser-preview'
-									: 'image-editor-pencil-preview'}
-								points={lassoPoints(selectionGesture)}
-								stroke-width={selectionGesture.tool === 'eraser'
-									? editor.eraserSize
-									: editor.pencilSize}
-							/>
-						{:else if selectionGesture.tool === 'gradient'}
-							<line
-								class="image-editor-gradient-preview"
-								x1={selectionGesture.start.x}
-								y1={selectionGesture.start.y}
-								x2={selectionGesture.current.x}
-								y2={selectionGesture.current.y}
-							/>
-							<circle
-								class="image-editor-gradient-preview-point"
-								cx={selectionGesture.start.x}
-								cy={selectionGesture.start.y}
-								r={5 / Math.max(editor.zoom, 0.1)}
-							/>
-							<circle
-								class="image-editor-gradient-preview-point"
-								cx={selectionGesture.current.x}
-								cy={selectionGesture.current.y}
-								r={5 / Math.max(editor.zoom, 0.1)}
-							/>
-						{:else}
-							<polygon
-								class="image-editor-selection-outline"
-								points={lassoPoints(selectionGesture)}
-							/>
+							</div>
 						{/if}
-					</svg>
-				{/if}
-				{#if polygonalSelection}
-					<svg
-						class="pointer-events-none absolute inset-0 z-20 size-full overflow-visible"
-						viewBox={`0 0 ${editor.activePageDimensions.width} ${editor.activePageDimensions.height}`}
-						data-testid="image-editor-polygonal-lasso-preview"
-						aria-hidden="true"
-					>
-						<polyline
-							class="image-editor-selection-outline"
-							fill="none"
-							points={[...polygonalSelection.points, polygonalSelection.current]
-								.map((point) => `${point.x},${point.y}`)
-								.join(' ')}
+						<CanvasLayerPicker
+							bind:this={layerPickerRef}
+							adapter={() => adapter}
+							{documentPoint}
+							announce={(message) => {
+								canvasAnnouncement = message;
+							}}
 						/>
-						{#each polygonalSelection.points as point, index (index)}
-							<circle
-								class="image-editor-gradient-preview-point"
-								cx={point.x}
-								cy={point.y}
-								r={4 / Math.max(editor.zoom, 0.1)}
-							/>
-						{/each}
-					</svg>
-				{/if}
-				{#if magicPulse}
-					<svg
-						class="pointer-events-none absolute inset-0 z-20 size-full overflow-visible"
-						viewBox={`0 0 ${editor.activePageDimensions.width} ${editor.activePageDimensions.height}`}
-						aria-hidden="true"
-					>
-						<circle
-							class="image-editor-magic-pulse"
-							cx={magicPulse.x}
-							cy={magicPulse.y}
-							r={18 / Math.max(editor.zoom, 0.1)}
-						/>
-					</svg>
-				{/if}
-			</div>
+						{#if editor.activeTool === 'crop' && crop.preview}
+							<div class="pointer-events-none absolute inset-0 z-25 overflow-hidden">
+								<div
+									class="image-editor-crop-frame pointer-events-auto absolute touch-none border-2 border-[var(--canvas-handle)] shadow-[0_0_0_9999px_rgb(0_0_0/0.58)]"
+									class:cursor-move={crop.mode === 'frame'}
+									class:cursor-grabbing={crop.mode === 'content'}
+									role="group"
+									aria-label={m.image_editor_crop_frame()}
+									data-mode={crop.mode}
+									style:left={`${crop.preview.transform.x * editor.zoom}px`}
+									style:top={`${crop.preview.transform.y * editor.zoom}px`}
+									style:width={`${crop.preview.transform.width * editor.zoom}px`}
+									style:height={`${crop.preview.transform.height * editor.zoom}px`}
+									style:transform={`rotate(${crop.preview.transform.rotation}deg)`}
+									style:transform-origin="top left"
+									onpointerdown={(event) => {
+										if (
+											event.target instanceof Element &&
+											event.target.closest('[data-crop-handle]')
+										) {
+											return;
+										}
+										crop.start(event, crop.mode === 'content' ? 'content' : 'move');
+									}}
+									onpointermove={(event) => crop.move(event)}
+									onpointerup={(event) => crop.stop(event)}
+									onpointercancel={(event) => crop.stop(event)}
+								>
+									<span
+										class="pointer-events-none absolute inset-x-0 top-1/3 border-t border-[color-mix(in_oklch,var(--canvas-handle)_55%,transparent)]"
+									></span>
+									<span
+										class="pointer-events-none absolute inset-x-0 top-2/3 border-t border-[color-mix(in_oklch,var(--canvas-handle)_55%,transparent)]"
+									></span>
+									<span
+										class="pointer-events-none absolute inset-y-0 start-1/3 border-s border-[color-mix(in_oklch,var(--canvas-handle)_55%,transparent)]"
+									></span>
+									<span
+										class="pointer-events-none absolute inset-y-0 start-2/3 border-s border-[color-mix(in_oklch,var(--canvas-handle)_55%,transparent)]"
+									></span>
+									<button
+										type="button"
+										class="absolute inset-6 border-0 bg-transparent"
+										class:cursor-move={crop.mode === 'frame'}
+										class:cursor-grabbing={crop.mode === 'content'}
+										aria-label={crop.mode === 'content'
+											? m.image_editor_crop_move_image()
+											: m.image_editor_crop_move()}
+										onpointerdown={(event) =>
+											crop.start(event, crop.mode === 'content' ? 'content' : 'move')}
+										onkeydown={(event) =>
+											crop.nudge(event, crop.mode === 'content' ? 'content' : 'move')}
+									></button>
+									{#if crop.mode === 'frame'}
+										{#each [{ handle: 'nw', label: m.image_editor_crop_handle_nw(), class: '-top-[22px] -start-[22px] cursor-nwse-resize' }, { handle: 'n', label: m.image_editor_crop_handle_n(), class: '-top-[22px] left-1/2 -translate-x-1/2 cursor-ns-resize' }, { handle: 'ne', label: m.image_editor_crop_handle_ne(), class: '-top-[22px] -end-[22px] cursor-nesw-resize' }, { handle: 'e', label: m.image_editor_crop_handle_e(), class: 'top-1/2 -end-[22px] -translate-y-1/2 cursor-ew-resize' }, { handle: 'se', label: m.image_editor_crop_handle_se(), class: '-end-[22px] -bottom-[22px] cursor-nwse-resize' }, { handle: 's', label: m.image_editor_crop_handle_s(), class: '-bottom-[22px] left-1/2 -translate-x-1/2 cursor-ns-resize' }, { handle: 'sw', label: m.image_editor_crop_handle_sw(), class: '-bottom-[22px] -start-[22px] cursor-nesw-resize' }, { handle: 'w', label: m.image_editor_crop_handle_w(), class: 'top-1/2 -start-[22px] -translate-y-1/2 cursor-ew-resize' }] as handle (handle.handle)}
+											<button
+												type="button"
+												class={`image-editor-crop-handle absolute z-10 size-11 border-0 bg-transparent ${handle.class}`}
+												data-crop-handle={handle.handle}
+												aria-label={handle.label}
+												onpointerdown={(event) => crop.start(event, handle.handle as CropHandle)}
+												onkeydown={(event) => crop.nudge(event, handle.handle as CropHandle)}
+											>
+												<span
+													class="pointer-events-none absolute top-1/2 left-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--canvas-pasteboard)] bg-[var(--canvas-handle)] shadow"
+												></span>
+											</button>
+										{/each}
+									{/if}
+								</div>
+							</div>
+						{/if}
+
+						{#if (editor.activeTool === 'pencil' || editor.activeTool === 'eraser') && brushPreview}
+							<div
+								class="pointer-events-none absolute z-30 rounded-full border border-white shadow-[0_0_0_1px_rgb(0_0_0/0.8)]"
+								style:left={`${(brushPreview.x - (editor.activeTool === 'eraser' ? editor.eraserSize : editor.pencilSize) / 2) * editor.zoom}px`}
+								style:top={`${(brushPreview.y - (editor.activeTool === 'eraser' ? editor.eraserSize : editor.pencilSize) / 2) * editor.zoom}px`}
+								style:width={`${(editor.activeTool === 'eraser' ? editor.eraserSize : editor.pencilSize) * editor.zoom}px`}
+								style:height={`${(editor.activeTool === 'eraser' ? editor.eraserSize : editor.pencilSize) * editor.zoom}px`}
+								aria-hidden="true"
+							></div>
+						{/if}
+						{#if selectionGesture && !selectionGesture.originalSelection}
+							<svg
+								class="pointer-events-none absolute inset-0 z-20 size-full overflow-visible"
+								viewBox={`0 0 ${editor.activePageDimensions.width} ${editor.activePageDimensions.height}`}
+								aria-hidden="true"
+							>
+								{#if selectionGesture.tool === 'select' || selectionGesture.tool === 'marquee'}
+									{@const bounds = marqueeBounds(selectionGesture)}
+									<rect
+										class="image-editor-selection-outline"
+										data-testid={selectionGesture.tool === 'select'
+											? 'image-editor-object-selection-outline'
+											: undefined}
+										x={bounds.x}
+										y={bounds.y}
+										width={bounds.width}
+										height={bounds.height}
+									/>
+								{:else if selectionGesture.tool === 'ellipse_marquee'}
+									{@const bounds = marqueeBounds(selectionGesture)}
+									<ellipse
+										class="image-editor-selection-outline"
+										cx={bounds.x + bounds.width / 2}
+										cy={bounds.y + bounds.height / 2}
+										rx={bounds.width / 2}
+										ry={bounds.height / 2}
+									/>
+								{:else if selectionGesture.tool === 'pencil' || selectionGesture.tool === 'eraser'}
+									<polyline
+										class={selectionGesture.tool === 'eraser'
+											? 'image-editor-eraser-preview'
+											: 'image-editor-pencil-preview'}
+										points={lassoPoints(selectionGesture)}
+										stroke-width={selectionGesture.tool === 'eraser'
+											? editor.eraserSize
+											: editor.pencilSize}
+									/>
+								{:else if selectionGesture.tool === 'gradient'}
+									<line
+										class="image-editor-gradient-preview"
+										x1={selectionGesture.start.x}
+										y1={selectionGesture.start.y}
+										x2={selectionGesture.current.x}
+										y2={selectionGesture.current.y}
+									/>
+									<circle
+										class="image-editor-gradient-preview-point"
+										cx={selectionGesture.start.x}
+										cy={selectionGesture.start.y}
+										r={5 / Math.max(editor.zoom, 0.1)}
+									/>
+									<circle
+										class="image-editor-gradient-preview-point"
+										cx={selectionGesture.current.x}
+										cy={selectionGesture.current.y}
+										r={5 / Math.max(editor.zoom, 0.1)}
+									/>
+								{:else}
+									<polygon
+										class="image-editor-selection-outline"
+										points={lassoPoints(selectionGesture)}
+									/>
+								{/if}
+							</svg>
+						{/if}
+						{#if polygonalSelection}
+							<svg
+								class="pointer-events-none absolute inset-0 z-20 size-full overflow-visible"
+								viewBox={`0 0 ${editor.activePageDimensions.width} ${editor.activePageDimensions.height}`}
+								data-testid="image-editor-polygonal-lasso-preview"
+								aria-hidden="true"
+							>
+								<polyline
+									class="image-editor-selection-outline"
+									fill="none"
+									points={[...polygonalSelection.points, polygonalSelection.current]
+										.map((point) => `${point.x},${point.y}`)
+										.join(' ')}
+								/>
+								{#each polygonalSelection.points as point, index (index)}
+									<circle
+										class="image-editor-gradient-preview-point"
+										cx={point.x}
+										cy={point.y}
+										r={4 / Math.max(editor.zoom, 0.1)}
+									/>
+								{/each}
+							</svg>
+						{/if}
+						{#if magicPulse}
+							<svg
+								class="pointer-events-none absolute inset-0 z-20 size-full overflow-visible"
+								viewBox={`0 0 ${editor.activePageDimensions.width} ${editor.activePageDimensions.height}`}
+								aria-hidden="true"
+							>
+								<circle
+									class="image-editor-magic-pulse"
+									cx={magicPulse.x}
+									cy={magicPulse.y}
+									r={18 / Math.max(editor.zoom, 0.1)}
+								/>
+							</svg>
+						{/if}
+					</div>
+				</ContextMenu.Trigger>
+				<ContextMenu.Content
+					class="max-w-72 min-w-52"
+					data-testid="image-editor-canvas-context-menu"
+				>
+					<LayerContextMenuItems stackedLayerIDs={contextStackIDs} />
+				</ContextMenu.Content>
+			</ContextMenu.Root>
 		</div>
 		{#if cursorPoint}
 			<div
-				class="pointer-events-none absolute end-3 bottom-3 hidden rounded bg-[color-mix(in_oklch,var(--editor-canvas)_80%,transparent)] px-2 py-1 font-mono text-[10px] whitespace-nowrap text-[var(--editor-muted)] tabular-nums lg:block"
+				class="pointer-events-none absolute start-3 bottom-3 hidden rounded bg-[color-mix(in_oklch,var(--editor-canvas)_80%,transparent)] px-2 py-1 font-mono text-[10px] whitespace-nowrap text-[var(--editor-muted)] tabular-nums lg:block"
 				aria-hidden="true"
 			>
 				{Math.round(cursorPoint.x)}, {Math.round(cursorPoint.y)} px · {Math.round(

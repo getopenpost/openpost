@@ -437,7 +437,7 @@
 					size="icon-sm"
 					aria-label={m.image_editor_text()}
 					title={m.image_editor_text()}
-					onclick={() => editor.addText()}
+					onclick={() => editor.addText(undefined, { edit: true })}
 				>
 					<ProtectedIcon icon="editor-text" />
 				</Button>
@@ -504,7 +504,7 @@
 					onclick={() => (guestMode ? (guestSource = 'stock') : openPicker('stock'))}
 				>
 					<ThemeIcon role="image" />
-					<span class="truncate">{m.video_editor_tool_stock()}</span>
+					<span class="truncate">{m.video_editor_stock_assets()}</span>
 				</Button>
 				<Button
 					variant={guestMode && guestSource === 'camera' ? 'secondary' : 'outline'}

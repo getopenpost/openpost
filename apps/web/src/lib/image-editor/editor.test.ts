@@ -85,6 +85,88 @@ describe('OpenPost Image Editor editor layer interactions', () => {
 		expect(reopened.selectedLayers[0].text!.highlight_color).toBeUndefined();
 	});
 
+	it('places Text tool text at the click, opens it for typing and names it after its words', () => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		const id = editor.addText(undefined, { at: { x: 100, y: 700 }, color: '#ffffff', edit: true });
+		const added = editor.selectedLayers[0];
+		expect(editor.selectedLayerIDs).toEqual([id]);
+		expect(editor.textEditRequest).toEqual({ id });
+		expect(added.transform.x).toBe(100);
+		expect(added.transform.y).toBeLessThan(700);
+		expect(added.transform.y + added.transform.height).toBeGreaterThan(700);
+		expect(added.text).toMatchObject({ color: '#ffffff', align: 'left' });
+
+		editor.updateTextContent(id, 'OpenPost 2.0 is live\nTry it today');
+		expect(editor.selectedLayers[0].name).toBe('OpenPost 2.0 is live');
+		editor.updateLayer(id, { name: 'Headline' });
+		editor.updateTextContent(id, 'Launch week');
+		expect(editor.selectedLayers[0].name).toBe('Headline');
+	});
+
+	it('fills an empty page with a large photo, keeps logos small and fills on request', () => {
+		const editor = new ImageEditorController();
+		const empty = response();
+		empty.document.pages[0].layers = [];
+		editor.load(empty);
+		editor.addImage({ id: 'photo', width: 1600, height: 1067, name: 'Photo' });
+		const photo = editor.selectedLayers[0];
+		expect(photo.transform).toMatchObject({ x: 0, y: 0, width: 1080, height: 1080 });
+		expect(photo.image?.fit).toBe('cover');
+
+		editor.addImage({ id: 'logo', width: 512, height: 512, name: 'Logo' });
+		expect(editor.selectedLayers[0].transform).toMatchObject({ width: 270, height: 270 });
+
+		editor.updateTransform(editor.selectedLayerIDs[0], { x: 40, y: 50, width: 100, height: 60 });
+		editor.fillPageWithSelectedImages();
+		expect(editor.selectedLayers[0].transform).toMatchObject({
+			x: 0,
+			y: 0,
+			width: 1080,
+			height: 1080,
+			rotation: 0
+		});
+		expect(editor.selectedLayers[0].image?.fit).toBe('cover');
+	});
+
+	it('aligns one layer to the page and several layers to their shared bounds', () => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		editor.selectedLayerIDs = ['middle'];
+		editor.alignSelected('right');
+		expect(editor.selectedLayers[0].transform.x).toBe(1080 - 80);
+		editor.alignSelected('center_y');
+		expect(editor.selectedLayers[0].transform.y).toBe((1080 - 80) / 2);
+
+		editor.selectedLayerIDs = ['back', 'front'];
+		editor.alignSelected('left');
+		expect(editor.selectedLayers.map((item) => item.transform.x)).toEqual([10, 10]);
+	});
+
+	it('reorders, hides and locks the selection as menu commands', () => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		editor.selectedLayerIDs = ['back'];
+		editor.reorderSelected('front');
+		expect(editor.activePage?.layers.map((item) => item.id)).toEqual(['middle', 'front', 'back']);
+		editor.reorderSelected('backward');
+		expect(editor.activePage?.layers.map((item) => item.id)).toEqual(['middle', 'back', 'front']);
+
+		editor.selectedLayerIDs = ['middle', 'front'];
+		editor.toggleSelectedLayers('visible');
+		expect(editor.selectedLayers.map((item) => item.visible)).toEqual([false, false]);
+		editor.toggleSelectedLayers('locked');
+		expect(editor.selectedLayers.every((item) => item.locked)).toBe(true);
+		editor.toggleSelectedLayers('locked');
+		expect(editor.selectedLayers.some((item) => item.locked)).toBe(false);
+	});
+
+	it('lists the colors used in the design, most used first', () => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		expect(editor.documentColors).toEqual(['#f97316', '#ffffff']);
+	});
+
 	it('drops an old text range when direct page or layer selection changes', () => {
 		const editor = new ImageEditorController();
 		editor.load(response());

@@ -460,9 +460,9 @@ test.describe("image editor compositing", () => {
       .getByRole("button", { name: "More actions", exact: true })
       .click();
     await page.getByRole("menuitem", { name: "Layer", exact: true }).click();
-    const bakeHelp = page.getByText("Bakes pixels inside the page.", { exact: false });
-    await bakeHelp.evaluate((element) => element.scrollIntoView({ block: "center" }));
-    await expect(bakeHelp).toBeInViewport({ ratio: 1 });
+    const flatten = page.getByRole("menuitem", { name: "Flatten page", exact: true });
+    await flatten.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await expect(flatten).toBeInViewport({ ratio: 1 });
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 320, height: 800 });
     await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
@@ -474,8 +474,8 @@ test.describe("image editor compositing", () => {
     await expect(
       page.getByRole("menuitem", { name: "Rasterize to image", exact: true }),
     ).toBeVisible();
-    await bakeHelp.evaluate((element) => element.scrollIntoView({ block: "center" }));
-    await expect(bakeHelp).toBeInViewport({ ratio: 1 });
+    await flatten.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await expect(flatten).toBeInViewport({ ratio: 1 });
     expect(errors).toEqual([]);
   });
 });

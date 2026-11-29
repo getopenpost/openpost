@@ -1863,7 +1863,6 @@
 	"accounts_create_workspace": "Create workspace",
 	"accounts_connected_channels": "Connected accounts",
 	"accounts_connection_summary": "{count} connected to {workspace}",
-	"accounts_create_post": "Create a post",
 	"accounts_empty_title": "No accounts connected",
 	"accounts_empty_body": "Connect a platform below to get started.",
 	"accounts_actions_for": "Actions for {account}",
@@ -9865,5 +9864,6 @@
 	"settings_sso_domain_invalid": "Enter a domain like example.com.",
 	"settings_sso_save_provider": "Save sign-in service",
 	"settings_sso_choose_provider": "Choose a sign-in service",
-	"settings_sso_domain_needs_provider": "Add a sign-in service above before you add a domain."
+	"settings_sso_domain_needs_provider": "Add a sign-in service above before you add a domain.",
+	"accounts_field_required": "Fill in this field to connect."
 }

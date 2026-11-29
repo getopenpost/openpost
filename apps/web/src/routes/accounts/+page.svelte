@@ -32,7 +32,6 @@
 	let active = true;
 
 	const accountLinks = {
-		createPublicationHref: '/',
 		createWorkspaceHref: '/',
 		billingHref: '/settings?tab=plan',
 		mastodonCallbackHref: '/accounts/mastodon/callback',

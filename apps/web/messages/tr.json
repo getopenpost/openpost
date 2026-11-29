@@ -1827,7 +1827,6 @@
 	"accounts_create_workspace": "Çalışma alanı oluştur",
 	"accounts_connected_channels": "Bağlı hesaplar",
 	"accounts_connection_summary": "{workspace} çalışma alanında {count} bağlantı",
-	"accounts_create_post": "Gönderi oluştur",
 	"accounts_empty_title": "Bağlı hesap yok",
 	"accounts_empty_body": "Başlamak için aşağıdan bir platform bağla.",
 	"accounts_actions_for": "{account} için işlemler",
@@ -9865,5 +9864,6 @@
 	"settings_sso_domain_invalid": "example.com gibi bir alan adı girin.",
 	"settings_sso_save_provider": "Oturum açma hizmetini kaydet",
 	"settings_sso_choose_provider": "Bir oturum açma hizmeti seçin",
-	"settings_sso_domain_needs_provider": "Alan adı eklemeden önce yukarıdan bir oturum açma hizmeti ekleyin."
+	"settings_sso_domain_needs_provider": "Alan adı eklemeden önce yukarıdan bir oturum açma hizmeti ekleyin.",
+	"accounts_field_required": "Bağlanmak için bu alanı doldurun."
 }

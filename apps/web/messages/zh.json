@@ -1827,7 +1827,6 @@
 	"accounts_create_workspace": "创建工作区",
 	"accounts_connected_channels": "已连接账号",
 	"accounts_connection_summary": "{workspace} 已连接 {count} 个",
-	"accounts_create_post": "创建帖子",
 	"accounts_empty_title": "尚未连接账号",
 	"accounts_empty_body": "在下方连接一个平台开始使用。",
 	"accounts_actions_for": "{account} 的操作",
@@ -9865,5 +9864,6 @@
 	"settings_sso_domain_invalid": "请输入类似 example.com 的域名。",
 	"settings_sso_save_provider": "保存登录服务",
 	"settings_sso_choose_provider": "选择登录服务",
-	"settings_sso_domain_needs_provider": "添加域名前，请先在上方添加登录服务。"
+	"settings_sso_domain_needs_provider": "添加域名前，请先在上方添加登录服务。",
+	"accounts_field_required": "请填写此字段以完成连接。"
 }

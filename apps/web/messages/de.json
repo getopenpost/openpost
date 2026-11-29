@@ -1827,7 +1827,6 @@
 	"accounts_create_workspace": "Workspace erstellen",
 	"accounts_connected_channels": "Verbundene Konten",
 	"accounts_connection_summary": "{count} mit {workspace} verbunden",
-	"accounts_create_post": "Beitrag erstellen",
 	"accounts_empty_title": "Keine Konten verbunden",
 	"accounts_empty_body": "Verbinde unten eine Plattform, um zu starten.",
 	"accounts_actions_for": "Aktionen für {account}",
@@ -9865,5 +9864,6 @@
 	"settings_sso_domain_invalid": "Gib eine Domain wie example.com ein.",
 	"settings_sso_save_provider": "Anmeldedienst speichern",
 	"settings_sso_choose_provider": "Anmeldedienst auswählen",
-	"settings_sso_domain_needs_provider": "Füge oben einen Anmeldedienst hinzu, bevor du eine Domain hinzufügst."
+	"settings_sso_domain_needs_provider": "Füge oben einen Anmeldedienst hinzu, bevor du eine Domain hinzufügst.",
+	"accounts_field_required": "Fülle dieses Feld aus, um zu verbinden."
 }

@@ -7,6 +7,8 @@
 	import * as Select from '$lib/components/ui/select';
 	import { Slider } from '$lib/components/ui/slider';
 	import { Textarea } from '$lib/components/ui/textarea';
+	import { EditorTabs } from '$lib/components/editor-density';
+	import { List as TabsList, Trigger as TabsTrigger } from '$lib/components/ui/tabs';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
 	import {
@@ -42,6 +44,7 @@
 	} from '$lib/video-editor/local-ai/types';
 	import { mediaTaskId, mediaTasks } from '$lib/video-editor/media/media-tasks.svelte';
 	import LocalMusicPanel from './local-music-panel.svelte';
+	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import { transcriptionLanguageUiLabel } from '$lib/video-editor/transcript/engine/model-i18n';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 
@@ -87,9 +90,8 @@
 	let progress = $state<LocalGenerationProgress | null>(null);
 	let error = $state('');
 	let generations = $state<Generation[]>([]);
+	const shell = getEditorShell();
 	let activeTab = $state<'voice' | 'music'>('voice');
-	let voiceTab: HTMLButtonElement;
-	let musicTab: HTMLButtonElement;
 	let scriptTextarea = $state<HTMLTextAreaElement | null>(null);
 	let abortController: AbortController | null = null;
 	let sourceTextItemId = $state<string | null>(null);
@@ -146,14 +148,6 @@
 			textarea.focus();
 			textarea.setSelectionRange(nextPosition, nextPosition);
 		});
-	}
-
-	function handleTabKeydown(event: KeyboardEvent): void {
-		if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-		event.preventDefault();
-		const next = event.key === 'ArrowLeft' || event.key === 'Home' ? 'voice' : 'music';
-		activeTab = next;
-		queueMicrotask(() => (next === 'voice' ? voiceTab : musicTab).focus());
 	}
 
 	async function generate(): Promise<void> {
@@ -272,53 +266,20 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col" data-testid="local-ai-panel">
-	<div
-		class="grid grid-cols-2 gap-1 border-b border-[var(--video-editor-border)] p-1"
-		role="tablist"
-		aria-label={m.video_editor_local_ai_mode()}
+	<EditorTabs
+		value={activeTab}
+		onValueChange={(value) => (activeTab = value === 'music' ? 'music' : 'voice')}
+		class="shrink-0 border-b border-[var(--video-editor-border)]"
 	>
-		<button
-			bind:this={voiceTab}
-			id="local-ai-voice-tab"
-			type="button"
-			role="tab"
-			aria-selected={activeTab === 'voice'}
-			aria-controls="local-ai-voice-panel"
-			class="rounded px-2 py-1 text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] {activeTab ===
-			'voice'
-				? 'bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]'
-				: 'text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control)]'}"
-			onclick={() => (activeTab = 'voice')}
-			onkeydown={handleTabKeydown}
-		>
-			{m.video_editor_local_ai_voice()}
-		</button>
-		<button
-			bind:this={musicTab}
-			id="local-ai-music-tab"
-			type="button"
-			role="tab"
-			aria-selected={activeTab === 'music'}
-			aria-controls="local-ai-music-panel"
-			class="rounded px-2 py-1 text-[10px] font-medium focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] {activeTab ===
-			'music'
-				? 'bg-[var(--video-editor-selection)] text-[var(--video-editor-selection-text)]'
-				: 'text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control)]'}"
-			onclick={() => (activeTab = 'music')}
-			onkeydown={handleTabKeydown}
-		>
-			{m.video_editor_local_music()}
-		</button>
-	</div>
+		<TabsList aria-label={m.video_editor_local_ai_mode()}>
+			<TabsTrigger value="voice">{m.video_editor_local_ai_voice()}</TabsTrigger>
+			<TabsTrigger value="music">{m.video_editor_local_music()}</TabsTrigger>
+		</TabsList>
+	</EditorTabs>
 	{#if activeTab === 'voice'}
-		<div
-			id="local-ai-voice-panel"
-			class="flex min-h-0 flex-1 flex-col"
-			role="tabpanel"
-			aria-labelledby="local-ai-voice-tab"
-		>
+		<div class="flex min-h-0 flex-1 flex-col">
 			<div class="border-b border-[var(--video-editor-border)] px-2 py-1.5">
-				<p class="text-[11px] leading-4 text-[var(--video-editor-muted)]">
+				<p class="text-xs leading-4 text-[var(--video-editor-muted)]">
 					{m.video_editor_local_ai_voice_description()}
 				</p>
 			</div>
@@ -326,26 +287,26 @@
 			<div class="space-y-1.5 border-b border-[var(--video-editor-border)] p-2">
 				{#if sourceTextItemId}
 					<div
-						class="flex items-center justify-between gap-2 rounded border border-[var(--video-editor-focus-border)] bg-[var(--video-editor-selection)] px-2 py-1 text-[10px] text-[var(--video-editor-selection-text)]"
+						class="flex items-center justify-between gap-2 rounded border border-[var(--video-editor-focus-border)] bg-[var(--video-editor-selection)] px-2 py-1 text-xs text-[var(--video-editor-selection-text)]"
 						role="status"
 					>
 						<span>{m.video_editor_local_ai_linked_text_hint()}</span>
 						<button
 							type="button"
-							class="shrink-0 rounded px-1 py-0.5 text-[9px] hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+							class="shrink-0 rounded px-1 py-0.5 text-xs hover:bg-[var(--video-editor-control-hover)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
 							onclick={() => (sourceTextItemId = null)}
 						>
 							{m.video_editor_local_ai_unlink_text()}
 						</button>
 					</div>
 				{/if}
-				<label for="local-ai-script" class="block text-[10px] text-[var(--video-editor-muted)]">
+				<label for="local-ai-script" class="block text-xs text-[var(--video-editor-muted)]">
 					{m.video_editor_local_ai_script()}
 				</label>
 				<Textarea
 					bind:ref={scriptTextarea}
 					id="local-ai-script"
-					class="mt-0.5 min-h-24 resize-y rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 py-1.5 text-[11px] leading-relaxed text-[var(--video-editor-text)] placeholder:text-[var(--video-editor-muted)] focus-visible:border-[var(--video-editor-focus-border)]"
+					class="mt-0.5 min-h-24 resize-y rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 py-1.5 text-xs leading-relaxed text-[var(--video-editor-text)] placeholder:text-[var(--video-editor-muted)] focus-visible:border-[var(--video-editor-focus-border)]"
 					bind:value={text}
 					disabled={generating}
 					placeholder={m.video_editor_local_ai_script_placeholder()}
@@ -357,7 +318,7 @@
 						class="flex flex-wrap items-center gap-1"
 						aria-label={m.video_editor_local_ai_expressive_tags()}
 					>
-						<span class="text-[9px] text-[var(--video-editor-muted)]">
+						<span class="text-xs text-[var(--video-editor-muted)]">
 							{m.video_editor_local_ai_expressive_tags()}
 						</span>
 						{#each LOCAL_TTS_EXPRESSIVE_TAG_OPTIONS as tag}
@@ -365,7 +326,7 @@
 								type="button"
 								size="xs"
 								variant="outline"
-								class="min-h-6 px-2 text-[9px] [@media(pointer:coarse)]:min-h-11"
+								class="min-h-6 px-2 text-xs [@media(pointer:coarse)]:min-h-11"
 								disabled={generating}
 								onclick={() => insertExpressiveTag(tag.value)}
 							>
@@ -376,7 +337,7 @@
 				{/if}
 
 				<div>
-					<label for="local-ai-engine" class="block text-[10px] text-[var(--video-editor-muted)]">
+					<label for="local-ai-engine" class="block text-xs text-[var(--video-editor-muted)]">
 						{m.video_editor_local_ai_engine()}
 					</label>
 					<Select.Root
@@ -389,7 +350,7 @@
 							id="local-ai-engine"
 							aria-label={m.video_editor_local_ai_engine()}
 							aria-describedby="local-ai-engine-description"
-							class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-[11px] text-[var(--video-editor-text)] shadow-none"
+							class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none"
 						>
 							<span class="truncate"
 								>{LOCAL_TTS_ENGINE_OPTIONS.find((o) => o.value === engine)?.label ?? engine}</span
@@ -405,21 +366,28 @@
 					</Select.Root>
 					<span
 						id="local-ai-engine-description"
-						class="mt-1 block text-[11px] leading-4 text-[var(--video-editor-muted)]"
+						class="mt-1 block text-xs leading-4 text-[var(--video-editor-muted)]"
 						>{engineDescription}</span
+					>
+					<Button
+						size="xs"
+						variant="ghost"
+						class="-ms-1.5 mt-0.5"
+						onclick={() => shell.dialogs.openSettings('models')}
+						>{m.video_editor_manage_models()}</Button
 					>
 				</div>
 
 				<div class="grid grid-cols-[1fr_5rem] gap-1">
 					<div>
-						<label for="local-ai-voice" class="text-[10px] text-[var(--video-editor-muted)]">
+						<label for="local-ai-voice" class="text-xs text-[var(--video-editor-muted)]">
 							{m.video_editor_local_ai_voice_label()}
 						</label>
 						<Select.Root type="single" bind:value={voice} disabled={generating}>
 							<Select.Trigger
 								id="local-ai-voice"
 								aria-label={m.video_editor_local_ai_voice_label()}
-								class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-[11px] text-[var(--video-editor-text)] shadow-none"
+								class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none"
 							>
 								<span class="truncate"
 									>{voiceOptions.find((o) => o.value === voice)?.label ?? voice}</span
@@ -435,7 +403,7 @@
 						</Select.Root>
 					</div>
 					<div>
-						<label for="local-ai-speed" class="text-[10px] text-[var(--video-editor-muted)]">
+						<label for="local-ai-speed" class="text-xs text-[var(--video-editor-muted)]">
 							{m.video_editor_local_ai_speed()}
 						</label>
 						<Slider
@@ -448,24 +416,21 @@
 							onValueChange={(v) => (speed = v)}
 							class="mt-0.5"
 						/>
-						<span class="block text-center text-[9px] text-[var(--video-editor-muted)]"
+						<span class="block text-center text-xs text-[var(--video-editor-muted)]"
 							>{speed.toFixed(2)}×</span
 						>
 					</div>
 				</div>
 				{#if engine === 'supertonic'}
 					<div>
-						<label
-							for="local-ai-language"
-							class="block text-[10px] text-[var(--video-editor-muted)]"
-						>
+						<label for="local-ai-language" class="block text-xs text-[var(--video-editor-muted)]">
 							{m.video_editor_local_ai_language()}
 						</label>
 						<Select.Root type="single" bind:value={language} disabled={generating}>
 							<Select.Trigger
 								id="local-ai-language"
 								aria-label={m.video_editor_local_ai_language()}
-								class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-[11px] text-[var(--video-editor-text)] shadow-none"
+								class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none"
 							>
 								<span class="truncate"
 									>{transcriptionLanguageUiLabel(language === 'auto' ? '' : language)}</span
@@ -499,7 +464,7 @@
 				{#if generating && progress}
 					<div aria-live="polite">
 						<div
-							class="mb-0.5 flex items-center justify-between text-[9px] text-[var(--video-editor-muted)]"
+							class="mb-0.5 flex items-center justify-between text-xs text-[var(--video-editor-muted)]"
 						>
 							<span>{stageLabel(progress.stage)}</span>
 							{#if progress.progress !== null}<span>{Math.round(progress.progress * 100)}%</span
@@ -544,7 +509,7 @@
 
 			<div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
 				{#if generations.length === 0}
-					<p class="py-6 text-center text-[10px] text-[var(--video-editor-muted)]">
+					<p class="py-6 text-center text-xs text-[var(--video-editor-muted)]">
 						{m.video_editor_local_ai_empty()}
 					</p>
 				{/if}
@@ -558,7 +523,7 @@
 						ondragend={clearActiveMediaDrag}
 					>
 						<div class="mb-1 flex items-center justify-between gap-1">
-							<span class="text-[10px] text-[var(--video-editor-muted)]">
+							<span class="text-xs text-[var(--video-editor-muted)]">
 								{m.video_editor_local_ai_duration({
 									seconds: generation.result.duration.toFixed(1)
 								})}
@@ -601,12 +566,7 @@
 			</div>
 		</div>
 	{:else}
-		<div
-			id="local-ai-music-panel"
-			class="min-h-0 flex-1"
-			role="tabpanel"
-			aria-labelledby="local-ai-music-tab"
-		>
+		<div class="min-h-0 flex-1">
 			<LocalMusicPanel {projectId} {oninserted} {importProjectAsset} />
 		</div>
 	{/if}

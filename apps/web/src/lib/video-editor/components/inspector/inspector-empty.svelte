@@ -3,6 +3,7 @@
 	format) and, inside a nested sequence, its template fields.
 -->
 <script lang="ts">
+	import { LazyPanel } from '$lib/components/editor-density';
 	import { Button } from '$lib/components/ui/button';
 	import { m } from '$lib/paraglide/messages';
 	import { ThemeIcon } from '$lib/themes/icons';
@@ -44,9 +45,11 @@
 			<ThemeIcon role="chevron-left" class="size-3.5" />
 			{m.video_editor_inspector_back_to_project()}
 		</Button>
-		{#await import('../project-canvas-panel.svelte') then { default: ProjectCanvasPanel }}
-			<ProjectCanvasPanel {onedit} />
-		{/await}
+		<LazyPanel load={() => import('../project-canvas-panel.svelte')} rows={3}>
+			{#snippet children({ default: ProjectCanvasPanel })}
+				<ProjectCanvasPanel {onedit} />
+			{/snippet}
+		</LazyPanel>
 	</div>
 {:else}
 	<section
@@ -86,9 +89,11 @@
 	</section>
 	{#if sequenceStore.activeSequenceId}
 		<div class="-mx-2 mt-2">
-			{#await import('./template-fields-section.svelte') then { default: TemplateFieldsSection }}
-				<TemplateFieldsSection {onedit} />
-			{/await}
+			<LazyPanel load={() => import('./template-fields-section.svelte')} rows={3}>
+				{#snippet children({ default: TemplateFieldsSection })}
+					<TemplateFieldsSection {onedit} />
+				{/snippet}
+			</LazyPanel>
 		</div>
 	{/if}
 {/if}

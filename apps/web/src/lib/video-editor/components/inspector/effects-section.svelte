@@ -1,6 +1,6 @@
 <!-- Effects stack as an inspector section; the stack editor loads when the section opens. -->
 <script lang="ts">
-	import { Section } from '$lib/components/editor-density';
+	import { LazyPanel, Section } from '$lib/components/editor-density';
 	import { m } from '$lib/paraglide/messages';
 	import { gpuEffectLabel } from '$lib/video-editor/effects/gpu/i18n';
 	import { getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
@@ -44,13 +44,15 @@
 				{m.video_editor_open_color_page()}
 			</button>
 		{/if}
-		{#await import('../effects-panel.svelte') then { default: EffectsPanel }}
-			<EffectsPanel
-				itemId={primary?.id ?? null}
-				itemIds={items.map((item) => item.id)}
-				{onedit}
-				scrollWithParent
-			/>
-		{/await}
+		<LazyPanel load={() => import('../effects-panel.svelte')} rows={2}>
+			{#snippet children({ default: EffectsPanel })}
+				<EffectsPanel
+					itemId={primary?.id ?? null}
+					itemIds={items.map((item) => item.id)}
+					{onedit}
+					scrollWithParent
+				/>
+			{/snippet}
+		</LazyPanel>
 	</div>
 </Section>

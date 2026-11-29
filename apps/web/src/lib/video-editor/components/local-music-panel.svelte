@@ -270,14 +270,14 @@
 
 <div class="@container flex h-full min-h-0 flex-col" data-testid="local-music-panel">
 	<div class="border-b border-[var(--video-editor-border)] px-2 py-1.5">
-		<p class="text-[11px] leading-4 text-[var(--video-editor-muted)]">
+		<p class="text-xs leading-4 text-[var(--video-editor-muted)]">
 			{m.video_editor_local_music_description()}
 		</p>
 	</div>
 
 	<div class="space-y-1.5 border-b border-[var(--video-editor-border)] p-2">
 		<div>
-			<label for="local-music-preset" class="block text-[10px] text-[var(--video-editor-muted)]">
+			<label for="local-music-preset" class="block text-xs text-[var(--video-editor-muted)]">
 				{m.video_editor_local_music_starting_point()}
 			</label>
 			<Select.Root
@@ -289,7 +289,7 @@
 				<Select.Trigger
 					id="local-music-preset"
 					aria-label={m.video_editor_local_music_starting_point()}
-					class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-[11px] text-[var(--video-editor-text)] shadow-none hover:translate-y-0 hover:bg-[var(--video-editor-panel)] data-placeholder:text-[var(--video-editor-muted)]"
+					class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none hover:translate-y-0 hover:bg-[var(--video-editor-panel)] data-placeholder:text-[var(--video-editor-muted)]"
 				>
 					<span class="truncate">{selectedPresetLabel}</span>
 				</Select.Trigger>
@@ -304,12 +304,12 @@
 		</div>
 
 		<div>
-			<label for="local-music-prompt" class="block text-[10px] text-[var(--video-editor-muted)]">
+			<label for="local-music-prompt" class="block text-xs text-[var(--video-editor-muted)]">
 				{m.video_editor_local_music_prompt()}
 			</label>
 			<Textarea
 				id="local-music-prompt"
-				class="mt-0.5 min-h-20 resize-y rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 py-1.5 text-[11px] leading-relaxed text-[var(--video-editor-text)] placeholder:text-[var(--video-editor-muted)] focus-visible:border-[var(--video-editor-focus-border)]"
+				class="mt-0.5 min-h-20 resize-y rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 py-1.5 text-xs leading-relaxed text-[var(--video-editor-text)] placeholder:text-[var(--video-editor-muted)] focus-visible:border-[var(--video-editor-focus-border)]"
 				bind:value={prompt}
 				disabled={generating}
 				maxlength={1000}
@@ -319,7 +319,7 @@
 
 		<div class="grid grid-cols-1 gap-1.5 @min-[18rem]:grid-cols-[minmax(0,1fr)_minmax(9rem,1fr)]">
 			<div class="min-w-0">
-				<label for="local-music-duration" class="text-[10px] text-[var(--video-editor-muted)]">
+				<label for="local-music-duration" class="text-xs text-[var(--video-editor-muted)]">
 					{m.video_editor_local_music_duration()}
 				</label>
 				<SliderRow
@@ -338,7 +338,7 @@
 				/>
 			</div>
 			<div class="min-w-0">
-				<label for="local-music-quality" class="text-[10px] text-[var(--video-editor-muted)]">
+				<label for="local-music-quality" class="text-xs text-[var(--video-editor-muted)]">
 					{m.video_editor_local_music_quality()}
 				</label>
 				<Select.Root
@@ -350,7 +350,7 @@
 					<Select.Trigger
 						id="local-music-quality"
 						aria-label={m.video_editor_local_music_quality()}
-						class="mt-0.5 h-8 w-full min-w-0 justify-between overflow-hidden rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-[11px] text-[var(--video-editor-text)] shadow-none hover:translate-y-0 hover:bg-[var(--video-editor-panel)]"
+						class="mt-0.5 h-8 w-full min-w-0 justify-between overflow-hidden rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none hover:translate-y-0 hover:bg-[var(--video-editor-panel)]"
 					>
 						<span class="min-w-0 truncate pe-1 text-start">
 							{audioQuality === 'high'
@@ -369,12 +369,12 @@
 		</div>
 
 		<div
-			class="rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 py-1.5 text-[11px] leading-4 text-[var(--video-editor-muted)]"
+			class="rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-control)] px-2 py-1.5 text-xs leading-4 text-[var(--video-editor-muted)]"
 		>
 			{m.video_editor_local_music_download_notice({ size: formatBytes(downloadBytes) })}
 		</div>
 		{#if checkingStorage}
-			<p class="text-[9px] text-[var(--video-editor-muted)]" role="status">
+			<p class="text-xs text-[var(--video-editor-muted)]" role="status">
 				{m.video_editor_local_music_storage_checking()}
 			</p>
 		{:else if storage && !storage.sufficient}
@@ -387,7 +387,7 @@
 				})}
 			/>
 		{:else if storage && storage.readyBytes > 0}
-			<p class="text-[9px] text-[var(--video-editor-muted)]" role="status">
+			<p class="text-xs text-[var(--video-editor-muted)]" role="status">
 				{m.video_editor_local_music_storage_ready({
 					ready: formatBytes(storage.readyBytes),
 					total: formatBytes(storage.expectedBytes)
@@ -396,7 +396,7 @@
 		{/if}
 
 		{#if support === null}
-			<p class="text-[10px] text-[var(--video-editor-muted)]" role="status">
+			<p class="text-xs text-[var(--video-editor-muted)]" role="status">
 				{m.video_editor_local_music_checking()}
 			</p>
 		{:else if !support.supported}
@@ -410,7 +410,7 @@
 		{#if generating && progress}
 			<div aria-live="polite">
 				<div
-					class="mb-0.5 flex items-center justify-between gap-2 text-[9px] text-[var(--video-editor-muted)]"
+					class="mb-0.5 flex items-center justify-between gap-2 text-xs text-[var(--video-editor-muted)]"
 				>
 					<span class="min-w-0 truncate">{progress.message}</span>
 					{#if progress.progress !== null}<span>{Math.round(progress.progress * 100)}%</span>{/if}
@@ -435,7 +435,7 @@
 					></div>
 				</div>
 				{#if progress.receivedBytes && progress.totalBytes}
-					<p class="mt-0.5 text-end text-[9px] text-[var(--video-editor-muted)]">
+					<p class="mt-0.5 text-end text-xs text-[var(--video-editor-muted)]">
 						{formatBytes(progress.receivedBytes)} / {formatBytes(progress.totalBytes)}
 					</p>
 				{/if}
@@ -460,7 +460,7 @@
 
 	<div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
 		{#if generations.length === 0}
-			<p class="py-6 text-center text-[10px] text-[var(--video-editor-muted)]">
+			<p class="py-6 text-center text-xs text-[var(--video-editor-muted)]">
 				{m.video_editor_local_music_empty()}
 			</p>
 		{/if}
@@ -473,10 +473,10 @@
 			>
 				<div class="mb-1 flex items-start justify-between gap-1">
 					<div class="min-w-0">
-						<p class="line-clamp-2 text-[10px] leading-tight text-[var(--video-editor-muted)]">
+						<p class="line-clamp-2 text-xs leading-tight text-[var(--video-editor-muted)]">
 							{generation.result.prompt}
 						</p>
-						<p class="mt-0.5 text-[9px] text-[var(--video-editor-muted)]">
+						<p class="mt-0.5 text-xs text-[var(--video-editor-muted)]">
 							{generation.result.duration.toFixed(0)}s · {generation.result.audioQuality} · {m.video_editor_local_music_seed(
 								{ seed: generation.result.seed }
 							)}

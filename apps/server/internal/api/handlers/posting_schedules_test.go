@@ -64,6 +64,48 @@ func TestPostingScheduleBatchDeleteIsAtomicAndWorkspaceScoped(t *testing.T) {
 	require.Equal(t, http.StatusOK, retry.Code, retry.Body.String())
 }
 
+func TestSuggestedScheduleFillsChosenDaysWithoutDuplicatesAndReplacesOnRequest(t *testing.T) {
+	t.Parallel()
+	srv := newWorkspaceTestServer(t, entitlements.NewSelfHostedService())
+	seedWorkspaceUserAndMember(t, srv.db, "user-1", "user@example.com", models.WorkspaceRoleAdmin)
+	_, err := srv.db.NewCreateTable().Model((*models.PostingSchedule)(nil)).Exec(t.Context())
+	require.NoError(t, err)
+	handler := NewPostingScheduleHandler(srv.db, testAuthenticator{})
+	handler.SuggestSchedule(srv.api)
+	slots := func() map[[3]int]int {
+		var rows []models.PostingSchedule
+		require.NoError(t, srv.db.NewSelect().Model(&rows).Where("workspace_id = ?", "ws-1").Scan(t.Context()))
+		counts := map[[3]int]int{}
+		for _, row := range rows {
+			counts[[3]int{row.DayOfWeek, row.UTCHour, row.UTCMinute}]++
+		}
+		return counts
+	}
+	_, err = srv.db.NewInsert().Model(&models.PostingSchedule{ID: "kept", WorkspaceID: "ws-1", UTCHour: 8, DayOfWeek: 1, IsActive: true}).Exec(t.Context())
+	require.NoError(t, err)
+
+	weekdays := srv.postJSON(t, "/api/v1/posting-schedules/suggest", map[string]any{"workspace_id": "ws-1", "posts_per_day": 2, "days": []int{5, 1, 2, 3, 4, 1}}, "web-token")
+	require.Equal(t, http.StatusOK, weekdays.Code, weekdays.Body.String())
+	counts := slots()
+	require.Len(t, counts, 10, "two times on each of five weekdays")
+	require.Equal(t, 1, counts[[3]int{1, 8, 0}], "an existing time is not duplicated")
+	require.Zero(t, counts[[3]int{0, 8, 0}], "Sunday was not chosen")
+	require.Zero(t, counts[[3]int{6, 18, 0}], "Saturday was not chosen")
+
+	replaced := srv.postJSON(t, "/api/v1/posting-schedules/suggest", map[string]any{"workspace_id": "ws-1", "posts_per_day": 1, "days": []int{0}, "replace": true}, "web-token")
+	require.Equal(t, http.StatusOK, replaced.Code, replaced.Body.String())
+	require.Equal(t, map[[3]int]int{{0, 10, 0}: 1}, slots())
+
+	invalid := srv.postJSON(t, "/api/v1/posting-schedules/suggest", map[string]any{"workspace_id": "ws-1", "posts_per_day": 1, "days": []int{7}}, "web-token")
+	require.Equal(t, http.StatusBadRequest, invalid.Code, invalid.Body.String())
+
+	_, err = srv.db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role = ?", models.WorkspaceRoleViewer).Where("workspace_id = ? AND user_id = ?", "ws-1", "user-1").Exec(t.Context())
+	require.NoError(t, err)
+	viewer := srv.postJSON(t, "/api/v1/posting-schedules/suggest", map[string]any{"workspace_id": "ws-1", "posts_per_day": 1, "replace": true}, "web-token")
+	require.Equal(t, http.StatusForbidden, viewer.Code, viewer.Body.String())
+	require.Len(t, slots(), 1, "a viewer cannot change the posting schedule")
+}
+
 // ---------------------------------------------------------------------------
 // findNextConfiguredScheduleSlotTime tests
 // ---------------------------------------------------------------------------

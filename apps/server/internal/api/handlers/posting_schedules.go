@@ -390,6 +390,8 @@ type SuggestScheduleInput struct {
 	Body struct {
 		WorkspaceID string `json:"workspace_id" doc:"Workspace ID"`
 		PostsPerDay int    `json:"posts_per_day" doc:"Number of posts per day (1-10)"`
+		Days        []int  `json:"days,omitempty" maxItems:"7" doc:"Workspace-local days to fill, 0=Sunday to 6=Saturday. Omit for every day."`
+		Replace     bool   `json:"replace,omitempty" doc:"Remove the workspace's current posting times before adding the suggestion. Otherwise existing times are kept and not duplicated."`
 	}
 }
 
@@ -549,7 +551,12 @@ func (h *PostingScheduleHandler) SuggestSchedule(api huma.API) {
 			return nil, huma.Error400BadRequest("posts_per_day must be between 1 and 10")
 		}
 
-		if err := h.checkWorkspaceAccess(ctx, input.Body.WorkspaceID, userID); err != nil {
+		days, daysErr := suggestionDays(input.Body.Days)
+		if daysErr != nil {
+			return nil, daysErr
+		}
+
+		if err := h.checkWorkspaceAdminAccess(ctx, input.Body.WorkspaceID, userID); err != nil {
 			return nil, err
 		}
 
@@ -584,10 +591,33 @@ func (h *PostingScheduleHandler) SuggestSchedule(api huma.API) {
 			templates = suggestionTemplates[3]
 		}
 
-		// Store workspace-local wall-clock times for all seven days.
-		schedules := make([]models.PostingSchedule, 0, len(templates)*7)
-		for dayOfWeek := 0; dayOfWeek <= 6; dayOfWeek++ {
+		// Store workspace-local wall-clock times for the chosen days.
+		tx, err := h.db.BeginTx(ctx, nil)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to begin transaction")
+		}
+		defer func() { _ = tx.Rollback() }()
+
+		existing := map[[3]int]bool{}
+		if input.Body.Replace {
+			if _, err := tx.NewDelete().Model((*models.PostingSchedule)(nil)).Where("workspace_id = ?", input.Body.WorkspaceID).Exec(ctx); err != nil {
+				return nil, huma.Error500InternalServerError("failed to replace schedule")
+			}
+		} else {
+			var current []models.PostingSchedule
+			if err := tx.NewSelect().Model(&current).Column("day_of_week", "utc_hour", "utc_minute").Where("workspace_id = ?", input.Body.WorkspaceID).Scan(ctx); err != nil {
+				return nil, huma.Error500InternalServerError("failed to read schedule")
+			}
+			for _, slot := range current {
+				existing[[3]int{slot.DayOfWeek, slot.UTCHour, slot.UTCMinute}] = true
+			}
+		}
+		schedules := make([]models.PostingSchedule, 0, len(templates)*len(days))
+		for _, dayOfWeek := range days {
 			for _, t := range templates {
+				if existing[[3]int{dayOfWeek, t.Hour, t.Minute}] {
+					continue
+				}
 				schedules = append(schedules, models.PostingSchedule{
 					ID:          uuid.New().String(),
 					WorkspaceID: input.Body.WorkspaceID,
@@ -600,13 +630,6 @@ func (h *PostingScheduleHandler) SuggestSchedule(api huma.API) {
 				})
 			}
 		}
-
-		// Insert in a transaction
-		tx, err := h.db.BeginTx(ctx, nil)
-		if err != nil {
-			return nil, huma.Error500InternalServerError("failed to begin transaction")
-		}
-		defer func() { _ = tx.Rollback() }()
 
 		for i := range schedules {
 			if _, err := tx.NewInsert().Model(&schedules[i]).Exec(ctx); err != nil {
@@ -628,9 +651,30 @@ func (h *PostingScheduleHandler) SuggestSchedule(api huma.API) {
 			Message   string                    `json:"message" doc:"Message about the result"`
 		}{
 			Schedules: resp,
-			Message:   fmt.Sprintf("Created %d schedule slots (%d per day, 7 days a week)", len(schedules), input.Body.PostsPerDay),
+			Message:   fmt.Sprintf("Created %d schedule slots (%d per day, %d days a week)", len(schedules), input.Body.PostsPerDay, len(days)),
 		}}, nil
 	})
+}
+
+// suggestionDays returns the requested weekdays in order, or every day.
+func suggestionDays(requested []int) ([]int, error) {
+	if len(requested) == 0 {
+		return []int{0, 1, 2, 3, 4, 5, 6}, nil
+	}
+	seen := [7]bool{}
+	for _, day := range requested {
+		if day < 0 || day > 6 {
+			return nil, huma.Error400BadRequest("days must be between 0 (Sunday) and 6 (Saturday)")
+		}
+		seen[day] = true
+	}
+	days := []int{}
+	for day, chosen := range seen {
+		if chosen {
+			days = append(days, day)
+		}
+	}
+	return days, nil
 }
 
 //nolint:gocyclo

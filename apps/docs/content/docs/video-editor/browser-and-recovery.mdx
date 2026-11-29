@@ -1,33 +1,63 @@
 ---
 title: Browser support and recovery
-description: Understand device limits and recover projects, sources, or exports.
+description: Know which browsers work best and recover missing sources, local folders, cloud conflicts, exports, and recordings.
 icon: LifeBuoy
 ---
 
-## Supported browser
+Video Editor runs directly in your browser so your footage stays fast and private. Use this guide to pick a supported browser and recover cleanly if a file moves, a tab reloads, or a cloud conflict occurs.
 
-Use a current desktop version of Chrome or Edge. The editor needs local file access, media codecs, graphics, and browser storage.
+## Supported browsers and local processing
 
-Available codecs, screen capture, and graphics support vary by browser, operating system, and device. Video Editor checks the operation you selected and explains an unavailable option. A WebM download may be available when this device cannot encode the selected MP4 settings.
+Use a current desktop version of **Chrome** or **Edge**. Editing, rendering, and local AI tools (speech transcription, scene search, voice and music generation) run on your device with no server-side render fallback.
 
-Editing, rendering, and transcription run on your device. There is no server rendering or transcription fallback. Local models can use hundreds of megabytes or more. **Models** shows their stored size and lets you remove them.
+- **Local projects** require a browser that supports WebCodecs and local folder access. If your browser does not support WebCodecs, local projects show a compatibility notice; cloud projects can still be opened and reviewed where supported.
+- **Available codecs** depend on your browser, operating system, and GPU. OpenPost checks encoder support ahead of time and only offers formats this device can encode. If MP4 encoding is unavailable on your device, switch to WebM under **Change format** in Export.
+- **Storage for local models**: on-device AI models stay cached in browser storage until you remove them under **Help > Editor settings > Models** or clear site data.
 
-## A source is missing
+## Recover a missing source file
 
-Reconnect the original linked file or local project folder. Cloud projects can download originals that were saved as Project Assets. A compatibility proxy or preview cache is not a replacement for the original during final export.
+If you moved or renamed a linked file on your computer, a notice appears at the top of the **Media** panel.
 
-## A local project will not open
+1. Click the notice (or open **…** on the flagged media card) and choose **Relink file…**.
+2. Pick the file at its new location.
+3. For cloud projects, originals stored as Project Assets download automatically when needed.
 
-Choose the same project folder again when the browser asks for access. Confirm that its project and media files have not been moved separately. Clearing browser data can remove remembered folder permission, even when the files are intact. Switching folders or forgetting a saved folder does not delete its files. If another tab saved a newer project, the editor protects that disk version instead of overwriting it.
+Preview proxies and cached filmstrips are only for smooth playback; final exports always read the original source file.
 
-## A cloud project needs attention
+## Reconnect a local project folder
 
-Open **History** and review its conflict copy. Keep the revision you intend to continue. Restoring a revision creates a new current revision instead of deleting later history. Deleted cloud projects remain in **Cloud Trash** for 30 days.
+Browsers sometimes drop saved folder permission after a restart or after clearing browser data. Your project files are still safe on disk.
 
-## An export stopped
+1. On the Video Editor start screen, select **Reconnect folder** and pick the same folder again.
+2. Confirm that the project file and its media folder have not been separated.
+3. If another tab saved a newer revision of the same local project, OpenPost protects the newer disk copy instead of overwriting it.
 
-Keep the tab open while rendering. After a reload, check **Exports** for the saved job and retry it. If the readiness check reports a missing source or unsupported format, fix that exact item before starting another render.
+Forgetting or switching a workspace folder in the browser never deletes files from your computer.
 
-## Recording was interrupted
+## Resolve a cloud project conflict or restore a version
 
-Return to Recorder and use the recovery result it offers. Keep any verified source tracks, then add or download them. Do not clear site data while recovery files are still needed.
+Open the project name menu in the header (or click the save status chip) and choose **Version history**:
+
+- **Autosaves and checkpoints**: preview earlier revisions and choose **Restore** to make a new current revision without erasing later history.
+- **Conflict copies**: if two tabs or devices edited the same cloud project simultaneously, inspect the conflict copy in **Version history** and keep the version you want.
+- **Deleted cloud projects**: stay in **Cloud Trash** on the Video Editor start screen for 30 days before permanent removal.
+
+## Recover an interrupted export or recording
+
+- **Interrupted export**: keep the tab open while rendering. If the tab closed or reloaded, open the arrow beside **Export** in the header to find the saved job and select **Retry**.
+- **Interrupted recording**: return to [Recorder](/video-editor/recorder). Chunks written to local scratch storage before the crash remain recoverable; save or add the verified tracks before clearing site data.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/start"
+    icon="FolderOpen"
+    title="Start a project"
+    description="Choose between cloud and local projects."
+  />
+  <Card
+    href="/video-editor/export-and-publish"
+    icon="Upload"
+    title="Export and publish"
+    description="Check export options and instant export fixes."
+  />
+</WhatsNext>

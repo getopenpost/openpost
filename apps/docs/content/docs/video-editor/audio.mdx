@@ -1,15 +1,78 @@
 ---
 title: Mix audio
-description: Balance voice and music, record a voiceover, and keep speech clear.
+description: Clean up voice in one switch, duck music under speech, record voiceovers, sync cuts to beats, and balance tracks in the mixer.
 icon: AudioLines
 ---
 
-<Callout type="todo">Some labels below may not match the current editor yet.</Callout>
+Make dialogue clear and keep background music sitting cleanly underneath it. Keep speech, music, and sound effects on separate tracks so you can adjust each one independently.
 
-## Mix speech and music
+## Make a talking voice sound good in one step
 
-Keep voice and music on separate tracks. Lower the music under speech and add fades where it enters or leaves. Mute and solo tracks to find a problem. Loudness and ducking controls can help keep speech clear, but listen through the whole passage before export.
+Select a talking-head or voiceover clip and open the **Audio** section in the inspector:
 
-Use **Record voiceover** to capture narration while the sequence plays. The recording becomes project media and can be trimmed like another audio clip.
+1. Turn on **Enhance voice**. One switch applies a voice EQ preset, a compressor, noise reduction, and loudness normalization (-14 LUFS with a -1 dBTP limiter).
+2. Adjust **Strength** if you want a lighter touch.
+3. Fine-tune **Volume**, **Audio fade in**, and **Audio fade out** in the same section.
 
-Transcription and voice tools depend on the browser, device, and available local storage. If a model or capture option is unavailable, the editor explains the missing requirement.
+Detailed **EQ** (with a pop-out graphic EQ window), **Audio effects**, **Noise reduction**, and **Pitch** sections sit collapsed below **Audio** whenever you want manual control.
+
+## Duck music automatically under speech
+
+When you place a music track under a talk, you do not have to keyframe music volume by hand:
+
+<Steps>
+  <Step title="Select the speech clip.">
+    Select the talking-head or voiceover clip on the timeline.
+  </Step>
+  <Step title="Turn on Duck other audio.">In the inspector, switch on **Duck other audio**.</Step>
+  <Step title="Tune the dip and targets.">
+    Adjust **Amount** (default `-9 dB`), **Attack** (how fast music dips when speech begins), and
+    **Release** (how smoothly music returns after speech ends). By default every other track ducks;
+    uncheck any track under **Only duck these tracks** that should stay steady.
+  </Step>
+</Steps>
+
+## Pick a source audio track
+
+If you imported a multi-track recording (such as a screen capture with microphone audio on track 1 and system audio on track 2), select the clip and pick which stream it plays with **Source track** in the inspector's **Audio** section. Waveforms, playback, transcription, and export all follow your choice.
+
+## Balance tracks in the mixer
+
+Click **Mixer** in the timeline toolbar to open the track mixer below the preview. Every audio track and every video track that carries audio gets its own strip with a volume fader, pan, mute, solo, and a **Master** bus strip. Use **Solo** (`S`) on a track header or mixer strip to isolate one track while hunting for hum or clipping.
+
+## Record a voiceover
+
+Click **Record voiceover** below the preview to narrate while watching your sequence play.
+
+1. Move the playhead where narration should begin and click **Record voiceover**.
+2. Pick your microphone if prompted, then record while the timeline plays silently or through headphones.
+3. Stop recording. The new audio clip lands in your project media and on the timeline, ready to trim or enhance.
+
+## Cut and sync to music beats
+
+Right-click a music clip on the timeline (or open its menu) to find beat tools:
+
+- **Detect beats**: analyzes the track and draws beat markers on the timeline. Toggle beat markers on or off from the timeline toolbar.
+- **Cut on beats**: splits a clip on detected beats.
+- **Sync clips to beats**: aligns selected B-roll cuts to the rhythm of the music.
+
+## If something goes wrong
+
+- **If audio plays out of sync after moving video,** check **Linked selection** (<Kbd>Shift</Kbd>+<Kbd>L</Kbd>) in the timeline toolbar, or right-click the clip to re-link or align audio and video.
+- **If voiceover picks up your timeline playback,** wear headphones while recording or mute the preview speakers.
+- **If an imported video has no waveform,** check **Media info** on its card in the Media panel to confirm whether the file contains an audio stream.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/speech"
+    icon="Captions"
+    title="Speech and captions"
+    description="Edit your video by editing its transcript and add captions."
+  />
+  <Card
+    href="/video-editor/ai-tools"
+    icon="Sparkles"
+    title="Use AI tools"
+    description="Generate voiceovers and music right inside the editor."
+  />
+</WhatsNext>

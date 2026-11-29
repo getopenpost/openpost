@@ -1,10 +1,122 @@
 ---
 title: Keyboard shortcuts
-description: Find and change Video Editor keyboard shortcuts.
+description: Every default Video Editor keyboard shortcut and how to customize bindings.
 icon: Keyboard
 ---
 
-<Callout type="todo">
-  It will list every shortcut and how to change them. Until it is ready, press <Kbd>?</Kbd> in the
-  Video Editor to list every shortcut.
-</Callout>
+Move through playback, cuts, tools, and keyframes without reaching for the mouse. Press <Kbd>?</Kbd> inside the editor at any time to search shortcuts, or open **Help > Editor settings** (<Kbd>⌘</Kbd>+<Kbd>,</Kbd>) to rebind, import, export, or reset them.
+
+On Windows and Linux, use <Kbd>Ctrl</Kbd> wherever <Kbd>⌘</Kbd> is listed below.
+
+## Playback and navigation
+
+| Action                        | Shortcut                                              |
+| ----------------------------- | ----------------------------------------------------- |
+| Play or pause                 | <Kbd>Space</Kbd>                                      |
+| Previous frame                | <Kbd>←</Kbd>                                          |
+| Next frame                    | <Kbd>→</Kbd>                                          |
+| Step 10 frames back / forward | <Kbd>⇧</Kbd>+<Kbd>←</Kbd> / <Kbd>⇧</Kbd>+<Kbd>→</Kbd> |
+| Go to start                   | <Kbd>Home</Kbd>                                       |
+| Go to end                     | <Kbd>End</Kbd>                                        |
+| Previous snap point           | <Kbd>↑</Kbd>                                          |
+| Next snap point               | <Kbd>↓</Kbd>                                          |
+| Shuttle reverse               | <Kbd>J</Kbd>                                          |
+| Shuttle pause                 | <Kbd>K</Kbd>                                          |
+| Shuttle forward               | <Kbd>L</Kbd>                                          |
+
+## Editing and clips
+
+| Action                         | Shortcut                                                                            |
+| ------------------------------ | ----------------------------------------------------------------------------------- |
+| Mark In                        | <Kbd>I</Kbd>                                                                        |
+| Mark Out                       | <Kbd>O</Kbd>                                                                        |
+| Clear In/Out                   | <Kbd>Alt</Kbd>+<Kbd>X</Kbd>                                                         |
+| Extract In/Out                 | <Kbd>'</Kbd>                                                                        |
+| Insert edit                    | <Kbd>,</Kbd>                                                                        |
+| Overwrite edit                 | <Kbd>.</Kbd>                                                                        |
+| Split at playhead              | <Kbd>Alt</Kbd>+<Kbd>C</Kbd> or <Kbd>B</Kbd>                                         |
+| Split at cursor                | <Kbd>⇧</Kbd>+<Kbd>C</Kbd>                                                           |
+| Join clips                     | <Kbd>⇧</Kbd>+<Kbd>J</Kbd>                                                           |
+| Delete selected                | <Kbd>Backspace</Kbd> or <Kbd>⇧</Kbd>+<Kbd>Backspace</Kbd>                           |
+| Ripple delete                  | <Kbd>Delete</Kbd> or <Kbd>⌘</Kbd>+<Kbd>Delete</Kbd>                                 |
+| Freeze frame                   | <Kbd>⇧</Kbd>+<Kbd>F</Kbd>                                                           |
+| Enable or disable clip         | <Kbd>⇧</Kbd>+<Kbd>E</Kbd>                                                           |
+| Link audio and video           | <Kbd>⌘</Kbd>+<Kbd>Alt</Kbd>+<Kbd>L</Kbd>                                            |
+| Unlink audio and video         | <Kbd>Alt</Kbd>+<Kbd>⇧</Kbd>+<Kbd>L</Kbd>                                            |
+| Toggle linked selection        | <Kbd>⇧</Kbd>+<Kbd>L</Kbd>                                                           |
+| Nudge layer 1 px (in preview)  | <Kbd>⇧</Kbd>+<Kbd>←</Kbd> / <Kbd>→</Kbd> / <Kbd>↑</Kbd> / <Kbd>↓</Kbd>              |
+| Nudge layer 10 px (in preview) | <Kbd>⌘</Kbd>+<Kbd>⇧</Kbd>+<Kbd>←</Kbd> / <Kbd>→</Kbd> / <Kbd>↑</Kbd> / <Kbd>↓</Kbd> |
+| Copy / Cut / Paste             | <Kbd>⌘</Kbd>+<Kbd>C</Kbd> / <Kbd>⌘</Kbd>+<Kbd>X</Kbd> / <Kbd>⌘</Kbd>+<Kbd>V</Kbd>   |
+| Select all                     | <Kbd>⌘</Kbd>+<Kbd>A</Kbd>                                                           |
+| Undo / Redo                    | <Kbd>⌘</Kbd>+<Kbd>Z</Kbd> / <Kbd>⌘</Kbd>+<Kbd>⇧</Kbd>+<Kbd>Z</Kbd>                  |
+
+## Timeline tools, tracks, and markers
+
+| Action                 | Shortcut                                                  |
+| ---------------------- | --------------------------------------------------------- |
+| Select tool            | <Kbd>V</Kbd>                                              |
+| Blade tool             | <Kbd>C</Kbd>                                              |
+| Slip tool              | <Kbd>Y</Kbd>                                              |
+| Slide tool             | <Kbd>U</Kbd>                                              |
+| Rate stretch tool      | <Kbd>R</Kbd>                                              |
+| Toggle snapping        | <Kbd>S</Kbd>                                              |
+| Toggle canvas snapping | <Kbd>⇧</Kbd>+<Kbd>S</Kbd>                                 |
+| Zoom in / Zoom out     | <Kbd>⌘</Kbd>+<Kbd>=</Kbd> / <Kbd>⌘</Kbd>+<Kbd>-</Kbd>     |
+| Zoom to fit            | <Kbd>\\</Kbd>                                             |
+| Zoom to 100%           | <Kbd>⇧</Kbd>+<Kbd>\\</Kbd> or <Kbd>⌘</Kbd>+<Kbd>0</Kbd>   |
+| Rename track           | <Kbd>F2</Kbd>                                             |
+| Move track up / down   | <Kbd>Alt</Kbd>+<Kbd>↑</Kbd> / <Kbd>Alt</Kbd>+<Kbd>↓</Kbd> |
+| Add marker             | <Kbd>M</Kbd>                                              |
+| Remove marker          | <Kbd>⇧</Kbd>+<Kbd>M</Kbd>                                 |
+| Previous / Next marker | <Kbd>[</Kbd> / <Kbd>]</Kbd>                               |
+
+## Keyframe editor
+
+| Action                        | Shortcut                                                  |
+| ----------------------------- | --------------------------------------------------------- |
+| Open or close keyframe editor | <Kbd>⇧</Kbd>+<Kbd>K</Kbd>                                 |
+| Add or remove keyframe        | <Kbd>K</Kbd>                                              |
+| Clear keyframes               | <Kbd>⇧</Kbd>+<Kbd>A</Kbd>                                 |
+| Previous / Next keyframe      | <Kbd>Alt</Kbd>+<Kbd>[</Kbd> / <Kbd>Alt</Kbd>+<Kbd>]</Kbd> |
+| Toggle auto-keyframe          | <Kbd>A</Kbd>                                              |
+| Graph / Sheet / Split view    | <Kbd>1</Kbd> / <Kbd>2</Kbd> / <Kbd>3</Kbd>                |
+| Fit graph to keyframes        | <Kbd>F</Kbd>                                              |
+| Select all / Clear selection  | <Kbd>⌘</Kbd>+<Kbd>A</Kbd> / <Kbd>Esc</Kbd>                |
+| Nudge keyframes (1x / 10x)    | Arrows / <Kbd>⇧</Kbd>+Arrows                              |
+
+## Workspace, panels, and project
+
+| Action                  | Shortcut                                                  |
+| ----------------------- | --------------------------------------------------------- |
+| Save                    | <Kbd>⌘</Kbd>+<Kbd>S</Kbd>                                 |
+| Export                  | <Kbd>⌘</Kbd>+<Kbd>⇧</Kbd>+<Kbd>E</Kbd>                    |
+| Edit page / Color page  | <Kbd>Alt</Kbd>+<Kbd>1</Kbd> / <Kbd>Alt</Kbd>+<Kbd>2</Kbd> |
+| Toggle media panel      | <Kbd>⌘</Kbd>+<Kbd>B</Kbd>                                 |
+| Toggle inspector        | <Kbd>⌘</Kbd>+<Kbd>⇧</Kbd>+<Kbd>B</Kbd>                    |
+| Media panel full height | <Kbd>⌘</Kbd>+<Kbd>Alt</Kbd>+<Kbd>←</Kbd>                  |
+| Inspector full height   | <Kbd>⌘</Kbd>+<Kbd>Alt</Kbd>+<Kbd>→</Kbd>                  |
+| Theater mode            | <Kbd>T</Kbd>                                              |
+| Open scene browser      | <Kbd>⌘</Kbd>+<Kbd>⇧</Kbd>+<Kbd>F</Kbd>                    |
+| Command palette         | <Kbd>⌘</Kbd>+<Kbd>K</Kbd>                                 |
+| Editor settings         | <Kbd>⌘</Kbd>+<Kbd>,</Kbd>                                 |
+| Keyboard shortcuts      | <Kbd>?</Kbd>                                              |
+| Performance overlay     | <Kbd>Alt</Kbd>+<Kbd>⇧</Kbd>+<Kbd>P</Kbd>                  |
+
+## Customize shortcuts
+
+Open **Help > Keyboard shortcuts** (<Kbd>?</Kbd>) to search for any command, click its binding, and press a new key combination. OpenPost warns you right away if a key conflicts with another editor action or a browser shortcut. You can export your custom keymap as JSON, import it on another computer, or reset everything to defaults.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/interface"
+    icon="LayoutPanelTop"
+    title="Find your way around"
+    description="Review panels, menus, and layout presets."
+  />
+  <Card
+    href="/video-editor/timeline"
+    icon="Rows3"
+    title="Edit on the timeline"
+    description="Put these shortcuts to work while cutting."
+  />
+</WhatsNext>

@@ -1,28 +1,94 @@
 ---
 title: Animate with keyframes
-description: Animate text, shapes, images, and clips with keyframes, presets, and animated scenes.
+description: Animate text, graphics, clips, and effects with motion presets, keyframes, easing curves, and reusable scenes.
 icon: Move
 ---
 
-<Callout type="todo">It covers the essentials for now.</Callout>
+Bring titles, B-roll, and graphics to life with one-click text and clip motion presets, custom keyframes, twelve easing curves, and reusable nested scenes.
 
-## Animate a layer
+## Animate text in one click
 
-Animate text, shapes, images, video, or supported effects in the Edit timeline:
+Select any text clip and open the inspector's **Animate** tab. **Text motion** sits right at the top with three slots: **In**, **Out**, and **Loop**.
 
-1. Select a clip. In the inspector's **Animate** tab, apply an entrance, exit, or emphasis preset, or set a keyframe with a property's diamond.
-2. Move the playhead and change the value to create the next keyframe.
-3. Open **Keyframes** in the timeline toolbar to change timing in the sheet or easing in the graph.
-4. Play the range.
+1. Open **In**, **Out**, or **Loop** and choose a preset (such as **Typewriter**, **Fade up**, **Pop**, **Rise**, **Cascade**, or **Slide mask**).
+2. Adjust **Duration**, **Offset**, **Stagger**, and **Intensity**, and choose whether the motion steps by **Character**, **Word**, **Line**, or **Whole clip** in **Forward**, **Backward**, **Center**, or **Random** order.
+3. Click an applied pill at the top of **Text motion** to jump the playhead straight to that animation band.
 
-For example, place a title off screen at its first position keyframe. Move one second forward and place it where it should stop. Play the entrance and adjust its timing.
+## Apply clip motion presets
+
+For video, images, shapes, or whole text boxes, open **Motion presets** in the **Animate** tab and pick an **Entrance**, **Exit**, or **Emphasis** tile (such as **Slide right**, **Pop in**, **Zoom in**, **Pulse**, or **Shake**).
+
+- Choose **Replace** to swap existing motion or **Add** to stack motion layers.
+- Open **Options** to scale duration, intensity, or stagger across multi-selected clips.
+- Applied animations list at the top of the tab, where you can jump to their first frame, tweak easing, toggle layers, or remove them.
+- Save a custom keyframe animation under **Saved animations** to reuse it on any clip in the project.
+
+## Animate any property with keyframes
+
+Every animatable property in the inspector (Position, Size, Rotation, Opacity, Volume, Crop, Color, and GPU effect parameters) shows a diamond button beside it.
+
+<Steps>
+  <Step title="Set the first keyframe.">
+    Move the playhead where the motion starts and click the property's diamond (or press{" "}
+    <Kbd>K</Kbd>). The diamond fills in.
+  </Step>
+  <Step title="Set the second keyframe.">
+    Move the playhead forward and change the value. OpenPost creates the second keyframe
+    automatically and interpolates between them.
+  </Step>
+  <Step title="Turn on Auto-keyframe (optional).">
+    Press <Kbd>A</Kbd> in the keyframe editor to record a keyframe whenever you change an
+    already-keyed property at a new frame.
+  </Step>
+</Steps>
+
+## Shape timing in the keyframe editor
+
+Click **Keyframes** in the timeline toolbar (or press <Kbd>Shift</Kbd>+<Kbd>K</Kbd>) to open the shared keyframe editor below the preview. Press <Kbd>Esc</Kbd> to close it.
+
+Switch between three views:
+
+- **Graph** (<Kbd>1</Kbd>): edit value curves and bezier handles directly.
+- **Sheet** (<Kbd>2</Kbd>): drag keyframe diamonds in time across every animated property at once.
+- **Split** (<Kbd>3</Kbd>): view the sheet and value graph side by side on taller screens.
+
+Select a keyframe or segment and open the **Easing** picker to choose from 12 named curves (**Linear**, **Hold**, **Smooth**, **Ease in**, **Ease out**, **Snappy**, **Anticipate**, **Overshoot**, **Gentle spring**, **Bouncy spring**, **Snappy spring**, **Wobbly spring**), create a **Custom curve**, or reuse a saved curve. Press <Kbd>F</Kbd> to fit the graph to your keyframes.
 
 ## Build an animated scene
 
-To animate several layers together, such as a lower third or an end card, select them and choose **Nest selection** from the clip menu (or **Animated scene** in the Animate tab). The layers move into their own sequence and one clip takes their place. Double-click the clip to open the sequence in the timeline; its layers are tracks you edit with the same tools and keyframes. Use the **Back to** link in the sequence switcher to return.
+To animate several layers together, such as a branded lower third or an end card:
 
-Right-click an empty part of the timeline and choose **Add controller** to add an invisible layer that other layers can follow. Set a layer's parent under **Advanced** in the inspector.
+1. Select the clips on the timeline and choose **Clip > Nest selection** (or **Nest selection** in the Animate tab). OpenPost names the nested sequence from the top text layer or clip label and replaces the selection with one clean clip.
+2. Double-click the nested clip to open it as its own timeline tab. Edit its tracks, effects, and keyframes with the same tools.
+3. Use the sequence switcher at the top left of the timeline to return to **Main**.
+
+To link several layers to one motion path inside a sequence, right-click an empty track area and choose **Add controller**, then pick that controller as each layer's **Parent** under **Advanced** in the inspector.
 
 ### Template fields
 
-Make a scene reusable by exposing the values that change each time. Inside the scene, select a text or shape layer and choose **⋯ > Template field** in the inspector header, then pick the text, text color, fill color, or stroke color. Select the scene's clip in the parent sequence to change its template fields for that clip only. An orange dot marks a changed field; reset one field or **Reset all overrides** to return to the scene's values.
+Make a nested scene reusable across a video so each copy carries its own text or colors:
+
+1. Inside the nested sequence, select a text or shape layer, open its inspector header menu (**…**), and choose **Template field**.
+2. Expose the properties you want to vary (text lines, text color, fill color, or stroke color).
+3. Return to the main sequence, copy and paste the nested clip wherever you need it, and select one copy. Its **Template fields** appear in the inspector.
+4. Edit a field to override it for that copy only. An accent dot marks changed fields; reset one field or choose **Reset all overrides** to return to the scene's defaults.
+
+## If something goes wrong
+
+- **If trimming a clip cut off its exit animation,** open the **Animate** tab; when keyframes sit outside the clip's bounds, a banner offers to trim or pull them back inside.
+- **If a nested clip's template fields do not show in the inspector,** make sure you selected the video clip on the main timeline rather than an audio-only track.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/effects-and-transitions"
+    icon="WandSparkles"
+    title="Effects and transitions"
+    description="Stack visual effects and smooth cuts between clips."
+  />
+  <Card
+    href="/video-editor/color"
+    icon="Palette"
+    title="Color grading"
+    description="Apply looks, balance wheels, curves, and scopes."
+  />
+</WhatsNext>

@@ -1,11 +1,70 @@
 ---
 title: Use AI tools
-description: Clean up voice, remove noise, upscale footage, and let an assistant edit with you.
+description: Edit with the built-in Assistant, generate voiceovers and music, search scenes, clean audio, and manage local models.
 icon: Sparkles
 ---
 
-<Callout type="todo">
-  It will cover cleaning up voice, removing noise, splitting at scene changes, upscaling, smoothing
-  motion, model downloads, and the built-in Assistant. Until it is ready, see [Edit an open
-  project](/mcp/mcp-guide/media#edit-an-open-project) for assistant edits.
-</Callout>
+AI tools live right where you do each task rather than in a separate workspace. Most models run locally on your device, show their download size up front, and let you cancel or remove them anytime.
+
+## Edit with the built-in Assistant
+
+Select **Assistant** in the top right of the editor header to open a chat sidebar that can inspect your timeline and make edits directly on your project.
+
+Ask it to do concrete jobs, such as:
+
+- "Cut the silences and add bold vertical captions."
+- "Apply a warm look to the three talking clips and duck the music under my voice."
+- "Add a lower third at 0:04 with my name and title, sliding in with Overshoot."
+- "Reframe this talk for 9:16 Shorts with a blurred background."
+
+Every Assistant edit uses the same undoable command layer as the UI, so press <Kbd>⌘</Kbd>+<Kbd>Z</Kbd> if you want to undo a step. When an external MCP agent is connected to your open project, the header status chip shows that the agent is attached. See [Video editing with MCP](/mcp/mcp-guide/video-editing).
+
+## Generate voiceovers and music
+
+Open **Media > Generate** on the left rail to create audio right inside your project:
+
+- **Voiceover**: type a script (or select **Create voice** on any text clip in the inspector), pick a voice, and generate a narration clip directly into your project media. The panel shows the voice model size before the first download.
+- **Music**: describe a mood or background track (for example, "calm lo-fi beat for a product demo"), choose a length, and generate a royalty-free track locally. Because the music model is larger than 500 MB, the panel asks you to confirm before downloading it.
+
+## Search inside footage and find clips
+
+- **Media > Scenes**: run **Analyze missing** to index your footage on-device, then search by keyword, by meaning (**Semantic**), or by color (**Find a similar palette**). See [Import and organize media](/video-editor/media#find-a-moment-with-scenes).
+- **Find clips…**: open any long recording's card menu (**…**) and choose **Find clips…** to let AI read the transcript and suggest up to three standalone short clips, optionally focused on a topic you type.
+
+## Enhance clips from the context menu
+
+Right-click a clip on the timeline (or open **Enhance** on a media card) for targeted enhancements:
+
+| Action                      | What it does                                                                              |
+| --------------------------- | ----------------------------------------------------------------------------------------- |
+| **Clean voice**             | Applies the one-switch voice polish (EQ, compression, noise reduction, -14 LUFS loudness) |
+| **Remove background noise** | Reduces steady room tone, fan noise, or hum                                               |
+| **Split at scene changes**  | Detects visual cuts in a long clip and splits it into separate timeline clips             |
+| **Upscale**                 | Sharpens and scales up lower-resolution footage                                           |
+| **Smooth motion**           | Generates intermediate frames for smoother slow motion                                    |
+| **Detect beats**            | Finds beat positions on music clips so you can cut or sync visuals to the rhythm          |
+
+## Manage downloaded models
+
+Open **Help > Editor settings** (<Kbd>⌘</Kbd>+<Kbd>,</Kbd>) and select **Models** to see every AI model cached on this device, its exact size, the total space used, and a **Remove** button for any model you no longer need.
+
+## If something goes wrong
+
+- **If a download is running in the background,** click the save status chip in the header to check progress or cancel it.
+- **If Assistant is unavailable,** check that your OpenPost server or workspace has an AI provider configured. Local tools (speech, voice, music, scenes, and clip enhancements) still work on your device without server AI.
+- **If a local model runs slowly,** close other heavy tabs or pick a smaller model in **Model and language** (for speech) or **Editor settings > Models**.
+
+<WhatsNext>
+  <Card
+    href="/video-editor/speech"
+    icon="Captions"
+    title="Speech and captions"
+    description="Transcribe recordings and edit by text."
+  />
+  <Card
+    href="/mcp/mcp-guide/video-editing"
+    icon="Bot"
+    title="Video editing with MCP"
+    description="Drive the open Video Editor from an external AI agent."
+  />
+</WhatsNext>

@@ -87,9 +87,15 @@ Ask: "Clean up the recording in my open video, remove fillers and long pauses, t
   </Step>
   <Step title="Remove the ones you want.">
     `speech.cleanup` removes chosen candidates. `speech.removeFillers`, `speech.shortenPauses`
-    (pauses keep 0.3 s by default) and `speech.removeRepeats` remove every candidate of a kind.
+    (pauses keep 0.3 s by default), `speech.removeRepeats`, and `speech.removeWords` (for exact word
+    IDs or ranges) cut across linked tracks in one undoable step.
   </Step>
-  <Step title="Improve the sound.">`audio.enhanceVoice` turns on Enhance voice.</Step>
+  <Step title="Improve the sound and look.">
+    `audio.enhanceVoice` turns on Enhance voice. `color.look` adds a preset from the Effects gallery
+    (`vintage`, `noir`, `cold`, `warm`, `dramatic`, `faded`, `crt`, `retro-tv` or
+    `trigger-wave-layer`). For music beds, `music.detectBeats`, `music.cutOnBeats`, and
+    `music.syncToBeats` align cuts to the rhythm.
+  </Step>
   <Step title="Add captions.">
     `captions.enable`, then `captions.style` with, for example, the `tiktok` preset and the
     `karaoke` highlight. Captions follow the transcript, so later cuts keep them in sync.
@@ -119,7 +125,9 @@ Ask: "Make three 30-second vertical clips from the strongest moments of this web
   </Step>
   <Step title="Place and trim the source.">
     `media.importWorkspace` adds the webinar from Workspace Media (it takes `workspaceMediaIds` from
-    `list_media`). `media.insert` places it, `clip.trim` trims it and `item.transform` reframes it.
+    `list_media`). `timeline.placeMedia` places it (`media.insert` remains as a legacy alias),
+    `clip.trim` trims it, and `clips.reframe` (`fit`, `fill`, or `fit-blur`) or `item.transform`
+    reframes it for the vertical canvas.
   </Step>
   <Step title="Add a title and export.">
     `text.add` adds a title. `motion.applyPreset`, or `keyframes.add` with `keyframes.setEasing`
@@ -137,7 +145,7 @@ A template is a sequence that publishes fields, such as a title text or a brand 
 
 <Steps>
   <Step title="Open or create the project.">`project_open` or `project_create`.</Step>
-  <Step title="Add the video.">`media.importWorkspace`, then `media.insert`.</Step>
+  <Step title="Add the video.">`media.importWorkspace`, then `timeline.placeMedia`.</Step>
   <Step title="Insert the template and fill its fields.">
     `template.place` takes `compositionId`, `frame` and `fields` by name, such as Title set to
     "Trail Runner 3". `template.setFields` changes them later.

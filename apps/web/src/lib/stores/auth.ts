@@ -21,9 +21,8 @@ import { queryClient } from '$lib/query/client';
 import { getPasskeyAssertion } from '$lib/auth/webauthn';
 import { notificationInbox } from '$lib/stores/notifications.svelte';
 import { workspaceCtx } from '$lib/stores/workspace.svelte';
-import { purgeCloudVideoProjectDeviceData } from '$lib/video-editor/cloud/project-repository';
+import { purgeCloudVideoProjectDeviceData } from '$lib/video-editor/cloud/device-data';
 import { ApiProblem, apiProblem, toUserMessage } from '$lib/errors';
-import { purgeUnsavedDrafts } from '$lib/composer/unsaved-draft-storage';
 import { m } from '$lib/paraglide/messages';
 
 interface AuthState {
@@ -583,7 +582,10 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 		},
 		clearLocal() {
 			purgeCloudVideoProjectDeviceData();
-			void purgeUnsavedDrafts();
+			// Loaded on demand so signed-out pages never download draft storage.
+			void import('$lib/composer/unsaved-draft-storage')
+				.then(({ purgeUnsavedDrafts }) => purgeUnsavedDrafts())
+				.catch(() => undefined);
 			clearAccountState();
 		},
 		/** Marks the session as rejected without discarding the open page. */

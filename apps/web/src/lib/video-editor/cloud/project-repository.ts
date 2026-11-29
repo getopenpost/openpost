@@ -31,15 +31,15 @@ import type { MediaMetadata } from '@openpost/editor-shared/media';
 import {
 	cacheCloudProjectDocument,
 	offlineMediaURL,
-	purgeCloudVideoProjectOfflineData,
 	readOfflineCloudProject
 } from './offline-project-cache';
-import { purgeCloudProjectPosters } from './project-poster-cache';
+import {
+	VIDEO_PROJECT_DEVICE_KEY as DEVICE_KEY,
+	VIDEO_PROJECT_OUTBOX_DATABASE as OUTBOX_DATABASE
+} from './device-data';
 
-const OUTBOX_DATABASE = 'openpost-video-project-sync';
 const OUTBOX_STORE = 'state';
 const OUTBOX_KEY = 'mutation-outbox-v1';
-const DEVICE_KEY = 'openpost:video-project-device-id:v1';
 
 const pendingVideoProjectMutationSchema = z.object({
 	projectId: z.string(),
@@ -62,14 +62,6 @@ const pendingVideoProjectMutationSchema = z.object({
 });
 const cloudDocumentSchema = z.looseObject({});
 type CloudVideoProjectDocument = components['schemas']['VideoProjectResponse']['document'];
-
-export function purgeCloudVideoProjectDeviceData(): void {
-	if (!browser) return;
-	localStorage.removeItem(DEVICE_KEY);
-	indexedDB.deleteDatabase(OUTBOX_DATABASE);
-	purgeCloudVideoProjectOfflineData();
-	purgeCloudProjectPosters();
-}
 
 import type { CloudVideoProject } from './types';
 export type { CloudVideoProject };

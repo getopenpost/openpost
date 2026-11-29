@@ -88,7 +88,7 @@ type profileRow struct {
 	OrganizationID         string    `bun:"organization_id"`
 	WorkspaceID            *string   `bun:"workspace_id"`
 	Revision               int       `bun:"revision"`
-	ProfileJSON            string    `bun:"profile_json"`
+	ProfileJSON            string    `bun:"profile_json,default:'{}'"`
 	AllowWorkspaceOverride bool      `bun:"allow_workspace_override"`
 	UpdatedBy              string    `bun:"updated_by"`
 	UpdatedAt              time.Time `bun:"updated_at"`

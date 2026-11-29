@@ -106,8 +106,8 @@ type ProviderCertificationRun struct {
 	ContractDigest        string    `bun:"contract_digest,notnull" json:"contract_digest"`
 	ApprovalStateAtTest   string    `bun:"approval_state_at_test,notnull" json:"approval_state_at_test"`
 	ApprovalTierAtTest    string    `bun:"approval_tier_at_test,notnull" json:"approval_tier_at_test"`
-	RequiredScopesJSON    string    `bun:"required_scopes_json,notnull" json:"-"`
-	GrantedScopesJSON     string    `bun:"granted_scopes_json,notnull" json:"-"`
+	RequiredScopesJSON    string    `bun:"required_scopes_json,notnull,default:'[]'" json:"-"`
+	GrantedScopesJSON     string    `bun:"granted_scopes_json,notnull,default:'[]'" json:"-"`
 	OperatorRef           string    `bun:"operator_ref,notnull" json:"-"`
 	TestedAt              time.Time `bun:"tested_at,notnull" json:"tested_at"`
 	ExpiresAt             time.Time `bun:"expires_at,notnull" json:"expires_at"`

@@ -55,7 +55,7 @@ func TestSweepQueuesExpiredProfilesWithoutAnalyticsEnabled(t *testing.T) {
 	var jobs []models.Job
 	require.NoError(t, db.NewSelect().Model(&jobs).Where("type = ?", jobregistry.TypeYouTubeProfileAccount).Scan(t.Context()))
 	require.Len(t, jobs, 1)
-	require.Contains(t, jobs[0].Payload, `"account_id":"a"`)
+	require.Contains(t, jobs[0].Payload, `"account_id": "a"`)
 	var next []models.Job
 	require.NoError(t, db.NewSelect().Model(&next).Where("type = ?", jobregistry.TypeYouTubeProfileSweep).Scan(t.Context()))
 	require.Len(t, next, 1)

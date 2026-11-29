@@ -37,7 +37,7 @@ type draftRow struct {
 	OrganizationID string    `bun:"organization_id,notnull"`
 	Revision       int       `bun:"revision,notnull"`
 	Name           string    `bun:"name,notnull"`
-	ManifestJSON   string    `bun:"manifest_json,notnull"`
+	ManifestJSON   string    `bun:"manifest_json,notnull,default:'{}'"`
 	UpdatedBy      string    `bun:"updated_by,notnull"`
 	UpdatedAt      time.Time `bun:"updated_at,notnull"`
 }
@@ -48,7 +48,7 @@ type revisionRow struct {
 	OrganizationID string    `bun:"organization_id,notnull"`
 	Revision       int       `bun:"revision,pk"`
 	Name           string    `bun:"name,notnull"`
-	ManifestJSON   string    `bun:"manifest_json,notnull"`
+	ManifestJSON   string    `bun:"manifest_json,notnull,default:'{}'"`
 	PublishedBy    string    `bun:"published_by,notnull"`
 	PublishedAt    time.Time `bun:"published_at,notnull"`
 	SourceRevision *int      `bun:"source_revision,nullzero"`

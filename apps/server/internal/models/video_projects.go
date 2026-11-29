@@ -27,7 +27,7 @@ type VideoProject struct {
 	WorkspaceID        string    `bun:"workspace_id,notnull" json:"workspace_id"`
 	Name               string    `bun:",notnull" json:"name"`
 	HeadRevision       int64     `bun:"head_revision,notnull,default:1" json:"head_revision"`
-	DocumentJSON       string    `bun:"document_json,notnull" json:"-"`
+	DocumentJSON       string    `bun:"document_json,notnull,default:'{}'" json:"-"`
 	SyncStatus         string    `bun:"sync_status,notnull,default:'pending'" json:"sync_status"`
 	AttentionReason    string    `bun:"attention_reason,notnull,default:''" json:"attention_reason,omitempty"`
 	PreviewObjectKey   string    `bun:"preview_object_key,notnull,default:''" json:"preview_object_key,omitempty"`
@@ -47,7 +47,7 @@ type VideoProjectRevision struct {
 	Revision           int64     `bun:",notnull" json:"revision"`
 	ParentRevision     int64     `bun:"parent_revision,notnull,default:0" json:"parent_revision"`
 	Kind               string    `bun:",notnull" json:"kind"`
-	DocumentJSON       string    `bun:"document_json,notnull" json:"-"`
+	DocumentJSON       string    `bun:"document_json,notnull,default:'{}'" json:"-"`
 	TouchedTargetsJSON string    `bun:"touched_targets_json,notnull,default:'[]'" json:"-"`
 	AuthorUserID       string    `bun:"author_user_id,notnull" json:"author_user_id"`
 	DeviceID           string    `bun:"device_id,notnull,default:''" json:"device_id,omitempty"`
@@ -77,8 +77,8 @@ type VideoProjectConflict struct {
 	BaseRevision       int64     `bun:"base_revision,notnull" json:"base_revision"`
 	HeadRevision       int64     `bun:"head_revision,notnull" json:"head_revision"`
 	MutationID         string    `bun:"mutation_id,notnull" json:"mutation_id"`
-	DocumentJSON       string    `bun:"document_json,notnull" json:"-"`
-	OverlapTargetsJSON string    `bun:"overlap_targets_json,notnull" json:"-"`
+	DocumentJSON       string    `bun:"document_json,notnull,default:'{}'" json:"-"`
+	OverlapTargetsJSON string    `bun:"overlap_targets_json,notnull,default:'[]'" json:"-"`
 	AuthorUserID       string    `bun:"author_user_id,notnull" json:"author_user_id"`
 	DeviceID           string    `bun:"device_id,notnull,default:''" json:"device_id,omitempty"`
 	CreatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`

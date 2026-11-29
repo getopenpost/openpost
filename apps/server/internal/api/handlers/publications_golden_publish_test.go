@@ -148,7 +148,7 @@ func testPublicationAPIThroughWorker(t *testing.T, network string) {
 	})
 	require.Eventually(t, func() bool {
 		var job models.Job
-		err := db.NewSelect().Model(&job).Where("type = ?", "publish_publication").Where("payload LIKE ?", "%"+publication.ID+"%").Scan(t.Context())
+		err := db.NewSelect().Model(&job).Where("type = ?", "publish_publication").Where("payload::text LIKE ?", "%"+publication.ID+"%").Scan(t.Context())
 		return err == nil && job.Status == "completed"
 	}, 5*time.Second, 10*time.Millisecond)
 	finished := request(http.MethodGet, "/api/v1/publications/"+publication.ID, "")

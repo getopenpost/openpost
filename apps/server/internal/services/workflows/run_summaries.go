@@ -8,7 +8,6 @@ import (
 
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
-	"github.com/uptrace/bun/dialect"
 )
 
 // WorkflowRunSummary retains the immutable diagram and execution status needed
@@ -49,30 +48,11 @@ func (s *Service) RunSummaries(ctx context.Context, actor workspaceaccess.ActorF
 	}
 	// Extract only the status fields before crossing the database boundary. Keep
 	// result order and JSON value types, including legacy null result lists.
-	fullResultsQuery := query.Clone().Column("results_json")
-	if s.db.Dialect().Name() == dialect.PG {
-		query = query.ColumnExpr(`(SELECT COALESCE(json_agg(CASE WHEN json_typeof(value) = 'object'
-   THEN json_build_object('step_id', value->'step_id', 'state', value->'state') ELSE value END ORDER BY position), '[]'::json)
-   FROM json_array_elements(CASE WHEN json_typeof(results_json::json) = 'null' THEN '[]'::json ELSE results_json::json END) WITH ORDINALITY AS result(value, position)) AS results_json`)
-	} else {
-		// Both bundled SQLite drivers provide the binary iterator, avoiding a
-		// text serialization and reparse of each potentially large step result.
-		query = query.ColumnExpr(`(SELECT json_group_array(CASE WHEN type = 'object'
-   THEN json_object('step_id', json_extract(value, '$.step_id'), 'state', json_extract(value, '$.state')) ELSE value END ORDER BY key)
-   FROM jsonb_each(CASE json_type(results_json) WHEN 'array' THEN results_json WHEN 'null' THEN '[]' ELSE json('invalid workflow run results') END)) AS results_json`)
-	}
+	query = query.ColumnExpr(`(SELECT COALESCE(jsonb_agg(CASE WHEN jsonb_typeof(value) = 'object'
+   THEN jsonb_build_object('step_id', value->'step_id', 'state', value->'state') ELSE value END ORDER BY position), '[]'::jsonb)
+   FROM jsonb_array_elements(CASE WHEN jsonb_typeof(results_json) = 'null' THEN '[]'::jsonb ELSE results_json END) WITH ORDINALITY AS result(value, position)) AS results_json`)
 	if err := query.Scan(ctx); err != nil {
-		switch database.ErrorCode(err) {
-		case "22P05", "22003", "22P02":
-			// Go accepts authored JSON values such as escaped NUL that PostgreSQL
-			// cannot project. Decode only the summary fields in that rare case.
-			records = nil
-			if err := fullResultsQuery.Scan(ctx); err != nil {
-				return nil, err
-			}
-		default:
-			return nil, err
-		}
+		return nil, err
 	}
 	result := make([]WorkflowRunSummary, 0, len(records))
 	for _, record := range records {
@@ -89,4 +69,14 @@ func (s *Service) RunSummaries(ctx context.Context, actor workspaceaccess.ActorF
 		result = append(result, run)
 	}
 	return result, nil
+}
+
+// marshalStepResults encodes step results for results_json. Provider and model
+// output can carry NUL characters, which jsonb cannot store, so they are dropped.
+func marshalStepResults(results any) ([]byte, error) {
+	raw, err := json.Marshal(results)
+	if err != nil {
+		return nil, err
+	}
+	return database.StripJSONNUL(raw), nil
 }

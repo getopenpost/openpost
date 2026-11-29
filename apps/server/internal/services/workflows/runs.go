@@ -108,7 +108,7 @@ func (s *Service) createSeededRun(ctx context.Context, db bun.IDB, workflow work
 	if results == nil {
 		results = []StepResult{}
 	}
-	resultsJSON, err := json.Marshal(results)
+	resultsJSON, err := marshalStepResults(results)
 	if err != nil {
 		return runRecord{}, err
 	}
@@ -268,7 +268,7 @@ func (s *Service) resumeApprovedRun(ctx context.Context, record runRecord, run R
 	step.State = StateSucceeded
 	step.CompletedAt = &now
 	run.Steps[index] = step
-	resultsJSON, err := json.Marshal(run.Steps)
+	resultsJSON, err := marshalStepResults(run.Steps)
 	if err != nil {
 		return err
 	}
@@ -372,7 +372,7 @@ func (s *Service) approveCommentReply(ctx context.Context, actor workspaceaccess
 	step.Output = effect.Output
 	step.State = StateQueued
 	run.Steps[index] = step
-	raw, err := json.Marshal(run.Steps)
+	raw, err := marshalStepResults(run.Steps)
 	if err != nil {
 		return Run{}, err
 	}

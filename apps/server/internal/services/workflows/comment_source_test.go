@@ -13,43 +13,39 @@ import (
 
 func TestCommentCampaignAdmitsOnlyNewMatchingCommentsOnce(t *testing.T) {
 	t.Parallel()
-	for _, backend := range []string{"sqlite", "postgres"} {
-		t.Run(backend, func(t *testing.T) {
-			s, actor := workflowTestServiceWithDB(t, nil, workflowRunListTestDB(t, backend))
-			now := time.Now().UTC()
-			_, err := s.db.NewInsert().Model(&models.SocialAccount{ID: "ig", WorkspaceID: "ws", Platform: "instagram", AccountID: "owner", AccessTokenEnc: []byte("test"), CreatedAt: now}).Exec(t.Context())
-			require.NoError(t, err)
-			var def Definition
-			require.NoError(t, json.Unmarshal([]byte(`{"schema":1,"source":{"kind":"comment_received","account_ids":["ig"],"keywords":["GRIND"],"match_mode":"word","daily_limit":20},"steps":[{"id":"wait","kind":"wait","inputs":{"minutes":{"literal":0}}}]}`), &def))
-			workflow, err := s.Save(t.Context(), actor, "ws", "", SaveRequest{Name: "Playbook", Definition: def})
-			require.NoError(t, err)
-			workflow, err = s.Publish(t.Context(), actor, "ws", workflow.ID, workflow.Revision)
-			require.NoError(t, err)
-			for _, item := range []models.EngagementItem{
-				{ID: "match", Body: "GRIND please!", RemoteCreatedAt: now.Add(time.Minute)},
-				{ID: "substring", Body: "grinding", RemoteCreatedAt: now.Add(time.Minute)},
-				{ID: "old", Body: "GRIND", RemoteCreatedAt: now.Add(-time.Hour)},
-				{ID: "own", Body: "GRIND", IsOurs: true, RemoteCreatedAt: now.Add(time.Minute)},
-			} {
-				item.WorkspaceID = "ws"
-				item.SocialAccountID = "ig"
-				item.Platform = "instagram"
-				item.Kind = "comment"
-				item.RemoteID = item.ID
-				item.CanReply = true
-				item.CreatedAt = now.Add(time.Minute)
-				item.LastSeenAt = now
-				_, err := s.db.NewInsert().Model(&item).Exec(t.Context())
-				require.NoError(t, err)
-			}
-			require.NoError(t, s.poll(t.Context(), workflow.ID))
-			require.NoError(t, s.poll(t.Context(), workflow.ID))
-			runs, err := s.Runs(t.Context(), actor, "ws", workflow.ID)
-			require.NoError(t, err)
-			require.Len(t, runs, 1)
-			require.Equal(t, "match", runs[0].Source["engagement_id"])
-		})
+	s, actor := workflowTestServiceWithDB(t, nil, newWorkflowSchemaTestDB(t))
+	now := time.Now().UTC()
+	_, err := s.db.NewInsert().Model(&models.SocialAccount{ID: "ig", WorkspaceID: "ws", Platform: "instagram", AccountID: "owner", AccessTokenEnc: []byte("test"), CreatedAt: now}).Exec(t.Context())
+	require.NoError(t, err)
+	var def Definition
+	require.NoError(t, json.Unmarshal([]byte(`{"schema":1,"source":{"kind":"comment_received","account_ids":["ig"],"keywords":["GRIND"],"match_mode":"word","daily_limit":20},"steps":[{"id":"wait","kind":"wait","inputs":{"minutes":{"literal":0}}}]}`), &def))
+	workflow, err := s.Save(t.Context(), actor, "ws", "", SaveRequest{Name: "Playbook", Definition: def})
+	require.NoError(t, err)
+	workflow, err = s.Publish(t.Context(), actor, "ws", workflow.ID, workflow.Revision)
+	require.NoError(t, err)
+	for _, item := range []models.EngagementItem{
+		{ID: "match", Body: "GRIND please!", RemoteCreatedAt: now.Add(time.Minute)},
+		{ID: "substring", Body: "grinding", RemoteCreatedAt: now.Add(time.Minute)},
+		{ID: "old", Body: "GRIND", RemoteCreatedAt: now.Add(-time.Hour)},
+		{ID: "own", Body: "GRIND", IsOurs: true, RemoteCreatedAt: now.Add(time.Minute)},
+	} {
+		item.WorkspaceID = "ws"
+		item.SocialAccountID = "ig"
+		item.Platform = "instagram"
+		item.Kind = "comment"
+		item.RemoteID = item.ID
+		item.CanReply = true
+		item.CreatedAt = now.Add(time.Minute)
+		item.LastSeenAt = now
+		_, err := s.db.NewInsert().Model(&item).Exec(t.Context())
+		require.NoError(t, err)
 	}
+	require.NoError(t, s.poll(t.Context(), workflow.ID))
+	require.NoError(t, s.poll(t.Context(), workflow.ID))
+	runs, err := s.Runs(t.Context(), actor, "ws", workflow.ID)
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	require.Equal(t, "match", runs[0].Source["engagement_id"])
 }
 
 func TestPrivateReplyReviewPreservesItsTargetKind(t *testing.T) {

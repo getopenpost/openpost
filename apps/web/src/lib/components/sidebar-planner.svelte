@@ -22,6 +22,8 @@
 	import type { components } from '$lib/api/types';
 	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
 	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { toUserMessage } from '$lib/errors';
+	import { auth } from '$lib/stores/auth';
 	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
 	import { Skeleton } from '$lib/components/ui/skeleton';
 	import { publicationView } from '$lib/stores/publication-view.svelte';
@@ -169,8 +171,7 @@
 			draftsDataReady = true;
 		} catch (cause) {
 			if (request !== draftsRequest) return;
-			draftsError =
-				cause instanceof Error && cause.message ? cause.message : m.sidebar_drafts_load_failed();
+			draftsError = toUserMessage(cause, m.sidebar_drafts_load_failed());
 		} finally {
 			if (request === draftsRequest) loadingDrafts = false;
 		}
@@ -226,7 +227,7 @@
 			settleQueryMutationSession(view.session, response);
 			if (error) {
 				if (!draftDeleteViewIsCurrent(view)) return { ok: false };
-				throw new Error(error.detail || m.sidebar_delete_draft_failed());
+				throw new Error(m.sidebar_delete_draft_failed(), { cause: error });
 			}
 
 			const listKey = schedulingQueryKeys.publicationLists(view.workspaceId);
@@ -266,7 +267,7 @@
 			if (!draftDeleteViewIsCurrent(view)) return { ok: false };
 			return {
 				ok: false,
-				message: error instanceof Error ? error.message : m.sidebar_delete_draft_failed()
+				message: toUserMessage(error, m.sidebar_delete_draft_failed())
 			};
 		} finally {
 			if (view.sequence === draftMutationSequence) deletingDraftId = '';
@@ -309,7 +310,8 @@
 				</button>
 			</div>
 
-			{#if draftsError}
+			<!-- While the session is expired, the sign-in dialog owns the failure and drafts reload after it. -->
+			{#if draftsError && !$auth.sessionExpired}
 				<InlineNotice tone="error" message={draftsError} class="mx-1 mb-1">
 					{#snippet actions()}
 						<button

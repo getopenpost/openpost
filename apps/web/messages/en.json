@@ -9852,5 +9852,18 @@
 	"settings_no_pending_invitations": "No pending invitations.",
 	"settings_access_history_load_failed": "Access history could not load.",
 	"settings_member_remove_self_body": "You will lose access to this workspace right away. An admin can invite you again later.",
-	"settings_member_deactivate_self_body": "You will lose access to this workspace until another admin reactivates you. Your work stays."
+	"settings_member_deactivate_self_body": "You will lose access to this workspace until another admin reactivates you. Your work stays.",
+	"settings_ownership_transfer_heading": "Transfer ownership",
+	"settings_ownership_no_nominees": "Add another member to this organization before you transfer ownership.",
+	"settings_ownership_needs_nominee": "Choose a successor first.",
+	"settings_ownership_needs_name": "Type {organization} to confirm.",
+	"settings_ownership_needs_password": "Enter your current password.",
+	"settings_sso_provider_name_required": "Enter a display name for this sign-in service.",
+	"settings_sso_issuer_invalid": "Enter the issuer URL, starting with https://.",
+	"settings_sso_client_id_required": "Enter the client ID from your sign-in service.",
+	"settings_sso_client_secret_required": "Enter the client secret from your sign-in service.",
+	"settings_sso_domain_invalid": "Enter a domain like example.com.",
+	"settings_sso_save_provider": "Save sign-in service",
+	"settings_sso_choose_provider": "Choose a sign-in service",
+	"settings_sso_domain_needs_provider": "Add a sign-in service above before you add a domain."
 }

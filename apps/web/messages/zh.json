@@ -9852,5 +9852,18 @@
 	"settings_no_pending_invitations": "没有待处理的邀请。",
 	"settings_access_history_load_failed": "无法加载访问记录。",
 	"settings_member_remove_self_body": "你将立即失去此工作区的访问权限。管理员之后可以再次邀请你。",
-	"settings_member_deactivate_self_body": "在其他管理员重新启用你之前，你将无法访问此工作区。你的内容会保留。"
+	"settings_member_deactivate_self_body": "在其他管理员重新启用你之前，你将无法访问此工作区。你的内容会保留。",
+	"settings_ownership_transfer_heading": "转让所有权",
+	"settings_ownership_no_nominees": "转让所有权前，请先为此组织添加另一位成员。",
+	"settings_ownership_needs_nominee": "请先选择继任者。",
+	"settings_ownership_needs_name": "请输入 {organization} 以确认。",
+	"settings_ownership_needs_password": "请输入当前密码。",
+	"settings_sso_provider_name_required": "请输入此登录服务的显示名称。",
+	"settings_sso_issuer_invalid": "请输入以 https:// 开头的颁发者 URL。",
+	"settings_sso_client_id_required": "请输入登录服务中的客户端 ID。",
+	"settings_sso_client_secret_required": "请输入登录服务中的客户端密钥。",
+	"settings_sso_domain_invalid": "请输入类似 example.com 的域名。",
+	"settings_sso_save_provider": "保存登录服务",
+	"settings_sso_choose_provider": "选择登录服务",
+	"settings_sso_domain_needs_provider": "添加域名前，请先在上方添加登录服务。"
 }

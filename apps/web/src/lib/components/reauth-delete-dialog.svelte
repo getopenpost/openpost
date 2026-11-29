@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import type { Snippet } from 'svelte';
 	import * as Dialog from '$lib/components/ui/dialog';
@@ -184,7 +185,7 @@
 			previewReady = true;
 		} catch (cause) {
 			if (sequence === requestSequence && open && entityID === targetEntityID) {
-				previewError = cause instanceof Error ? cause.message : fallbackPreviewError;
+				previewError = toUserMessage(cause, fallbackPreviewError);
 				loaderBlockers = [];
 				expectedConfirm = '';
 				previewReady = false;
@@ -235,7 +236,7 @@
 			queryClient.removeQueries({ queryKey, exact: true });
 			clear();
 		}
-		capabilityError = cause instanceof Error ? cause.message : m.settings_action_failed();
+		capabilityError = toUserMessage(cause, m.settings_action_failed());
 	}
 
 	function retryCapabilities() {
@@ -301,7 +302,7 @@
 			if (entityID === targetEntityID) open = false;
 		} catch (cause) {
 			if (entityID === targetEntityID) {
-				error = cause instanceof Error ? cause.message : fallbackDeleteError;
+				error = toUserMessage(cause, fallbackDeleteError);
 			}
 		} finally {
 			pending = false;

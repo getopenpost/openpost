@@ -129,7 +129,6 @@
 	<SectionHeader
 		title={m.settings_external_apps()}
 		description={m.settings_external_apps_body()}
-		themeIconRole="link"
 		class="mb-4"
 	/>
 

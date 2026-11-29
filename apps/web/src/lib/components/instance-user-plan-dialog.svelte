@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import type { components } from '$lib/api/types';
@@ -124,7 +125,7 @@
 			}, 1000);
 		} catch (cause) {
 			if (sequence === requestSequence && user?.id === targetUser.id) {
-				error = cause instanceof Error ? cause.message : m.settings_instance_change_plan_failed();
+				error = toUserMessage(cause, m.settings_instance_change_plan_failed());
 			}
 		} finally {
 			if (sequence === requestSequence && user?.id === targetUser.id) saving = false;
@@ -158,7 +159,7 @@
 			}, 1000);
 		} catch (cause) {
 			if (sequence === requestSequence && user?.id === targetUser.id) {
-				error = cause instanceof Error ? cause.message : m.settings_instance_change_plan_failed();
+				error = toUserMessage(cause, m.settings_instance_change_plan_failed());
 			}
 		} finally {
 			if (sequence === requestSequence && user?.id === targetUser.id) saving = false;

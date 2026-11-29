@@ -9852,5 +9852,18 @@
 	"settings_no_pending_invitations": "Нет ожидающих приглашений.",
 	"settings_access_history_load_failed": "Не удалось загрузить историю доступа.",
 	"settings_member_remove_self_body": "Вы сразу потеряете доступ к этому рабочему пространству. Позже администратор сможет пригласить вас снова.",
-	"settings_member_deactivate_self_body": "Вы потеряете доступ к рабочему пространству, пока другой администратор не восстановит его. Ваша работа сохранится."
+	"settings_member_deactivate_self_body": "Вы потеряете доступ к рабочему пространству, пока другой администратор не восстановит его. Ваша работа сохранится.",
+	"settings_ownership_transfer_heading": "Передать владение",
+	"settings_ownership_no_nominees": "Добавьте в организацию другого участника, прежде чем передавать владение.",
+	"settings_ownership_needs_nominee": "Сначала выберите преемника.",
+	"settings_ownership_needs_name": "Введите {organization} для подтверждения.",
+	"settings_ownership_needs_password": "Введите текущий пароль.",
+	"settings_sso_provider_name_required": "Введите отображаемое имя для этой службы входа.",
+	"settings_sso_issuer_invalid": "Введите URL издателя, начинающийся с https://.",
+	"settings_sso_client_id_required": "Введите идентификатор клиента из службы входа.",
+	"settings_sso_client_secret_required": "Введите секрет клиента из службы входа.",
+	"settings_sso_domain_invalid": "Введите домен вида example.com.",
+	"settings_sso_save_provider": "Сохранить службу входа",
+	"settings_sso_choose_provider": "Выберите службу входа",
+	"settings_sso_domain_needs_provider": "Сначала добавьте службу входа выше, затем домен."
 }

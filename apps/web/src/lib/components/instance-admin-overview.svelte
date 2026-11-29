@@ -62,7 +62,6 @@
 		<SectionHeader
 			title={m.settings_instance_overview()}
 			description={m.settings_instance_overview_body()}
-			themeIconRole="analytics"
 			class="mb-4"
 		/>
 

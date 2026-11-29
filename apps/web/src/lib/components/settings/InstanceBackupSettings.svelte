@@ -204,11 +204,7 @@
 </script>
 
 <div class="space-y-4" data-testid="instance-backup">
-	<SectionHeader
-		title={m.settings_backup_title()}
-		description={m.settings_backup_description()}
-		themeIconRole="settings"
-	/>
+	<SectionHeader title={m.settings_backup_title()} description={m.settings_backup_description()} />
 
 	{#if loadError}
 		<InlineNotice tone={status ? 'warning' : 'error'} message={loadError}>

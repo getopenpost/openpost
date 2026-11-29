@@ -9852,5 +9852,18 @@
 	"settings_no_pending_invitations": "Keine offenen Einladungen.",
 	"settings_access_history_load_failed": "Der Zugriffsverlauf konnte nicht geladen werden.",
 	"settings_member_remove_self_body": "Du verlierst sofort den Zugriff auf diesen Workspace. Eine Admin-Person kann dich später erneut einladen.",
-	"settings_member_deactivate_self_body": "Du verlierst den Zugriff auf diesen Workspace, bis eine andere Admin-Person dich reaktiviert. Deine Arbeit bleibt erhalten."
+	"settings_member_deactivate_self_body": "Du verlierst den Zugriff auf diesen Workspace, bis eine andere Admin-Person dich reaktiviert. Deine Arbeit bleibt erhalten.",
+	"settings_ownership_transfer_heading": "Inhaberschaft übertragen",
+	"settings_ownership_no_nominees": "Füge dieser Organisation ein weiteres Mitglied hinzu, bevor du die Inhaberschaft überträgst.",
+	"settings_ownership_needs_nominee": "Wähle zuerst eine Nachfolge aus.",
+	"settings_ownership_needs_name": "Gib zur Bestätigung {organization} ein.",
+	"settings_ownership_needs_password": "Gib dein aktuelles Passwort ein.",
+	"settings_sso_provider_name_required": "Gib einen Anzeigenamen für diesen Anmeldedienst ein.",
+	"settings_sso_issuer_invalid": "Gib die Aussteller-URL ein, beginnend mit https://.",
+	"settings_sso_client_id_required": "Gib die Client-ID deines Anmeldedienstes ein.",
+	"settings_sso_client_secret_required": "Gib das Client-Secret deines Anmeldedienstes ein.",
+	"settings_sso_domain_invalid": "Gib eine Domain wie example.com ein.",
+	"settings_sso_save_provider": "Anmeldedienst speichern",
+	"settings_sso_choose_provider": "Anmeldedienst auswählen",
+	"settings_sso_domain_needs_provider": "Füge oben einen Anmeldedienst hinzu, bevor du eine Domain hinzufügst."
 }

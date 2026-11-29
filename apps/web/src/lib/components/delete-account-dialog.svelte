@@ -47,7 +47,7 @@
 		});
 		if (responseError || !data?.deleted) {
 			if (isCurrentDialog()) {
-				throw new Error(responseError?.detail ?? m.auth_login_failed());
+				throw new Error(m.auth_login_failed(), { cause: responseError });
 			}
 			return false;
 		}

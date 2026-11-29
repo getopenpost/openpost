@@ -83,7 +83,6 @@
 		<SectionHeader
 			title={m.settings_instance_status()}
 			description={m.settings_instance_status_body()}
-			themeIconRole="settings"
 			class="mb-4"
 		/>
 

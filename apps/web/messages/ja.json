@@ -9852,5 +9852,18 @@
 	"settings_no_pending_invitations": "保留中の招待はありません。",
 	"settings_access_history_load_failed": "アクセス履歴を読み込めませんでした。",
 	"settings_member_remove_self_body": "このワークスペースへのアクセスはすぐに失われます。後で管理者が再度招待できます。",
-	"settings_member_deactivate_self_body": "別の管理者が再有効化するまで、このワークスペースにアクセスできなくなります。作業内容は残ります。"
+	"settings_member_deactivate_self_body": "別の管理者が再有効化するまで、このワークスペースにアクセスできなくなります。作業内容は残ります。",
+	"settings_ownership_transfer_heading": "所有権を譲渡",
+	"settings_ownership_no_nominees": "所有権を譲渡する前に、この組織に別のメンバーを追加してください。",
+	"settings_ownership_needs_nominee": "先に後任者を選んでください。",
+	"settings_ownership_needs_name": "確認のため {organization} と入力してください。",
+	"settings_ownership_needs_password": "現在のパスワードを入力してください。",
+	"settings_sso_provider_name_required": "このサインインサービスの表示名を入力してください。",
+	"settings_sso_issuer_invalid": "https:// で始まる発行者 URL を入力してください。",
+	"settings_sso_client_id_required": "サインインサービスのクライアント ID を入力してください。",
+	"settings_sso_client_secret_required": "サインインサービスのクライアントシークレットを入力してください。",
+	"settings_sso_domain_invalid": "example.com のようなドメインを入力してください。",
+	"settings_sso_save_provider": "サインインサービスを保存",
+	"settings_sso_choose_provider": "サインインサービスを選択",
+	"settings_sso_domain_needs_provider": "ドメインを追加する前に、上でサインインサービスを追加してください。"
 }

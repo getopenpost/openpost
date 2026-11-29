@@ -17,3 +17,6 @@
 - Members shows each person's name, picture and role in one row with a menu for access changes. The last active admin can no longer be demoted, deactivated or removed from the list, and the page says why.
 - Invitations validate the email under the field and show "No pending invitations" when there are none.
 - Settings copy uses lowercase "workspace", "organization" and "owner" mid-sentence, says "audit log" and "events" instead of "evidence", and drops engine terms such as "UserInfo" and "Opaque user ID".
+- Ownership separates transferring ownership from deleting the organization, says why Nominate is unavailable, and keeps the workspace selected.
+- Single sign-on checks the provider form and domain under the fields, explains why Add domain is unavailable, and saves the access policy through the save bar.
+- Settings errors read as translated sentences; server validation messages stay visible.

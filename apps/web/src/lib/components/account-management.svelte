@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { UserFacingError, toUserMessage } from '$lib/errors';
 	import YouTubeBrand from './youtube-brand.svelte';
 	import XMessagingSettings from '$lib/components/x-messaging-settings.svelte';
 	import { onDestroy } from 'svelte';
@@ -149,13 +150,13 @@
 	const accountsLoading = $derived(Boolean(selectedWorkspaceId) && accountsQuery.isPending);
 	const accountsLoadError = $derived(
 		accountsMutationError ||
-			(accountsQuery.error instanceof Error ? accountsQuery.error.message : '')
+			(accountsQuery.error ? toUserMessage(accountsQuery.error, m.accounts_load_failed()) : '')
 	);
 	const providerEntries = $derived(providersDenied ? [] : (providersQuery.data ?? []));
 	const providersReady = $derived(providersQuery.data !== undefined && !providersDenied);
 	const providersLoading = $derived(providersQuery.isPending);
 	const providersLoadError = $derived(
-		providersQuery.error instanceof Error ? providersQuery.error.message : ''
+		providersQuery.error ? toUserMessage(providersQuery.error, m.accounts_load_failed()) : ''
 	);
 	const reportAccountsInitialLoad = registerSettingsInitialLoad(
 		SETTINGS_INITIAL_LOAD_PARTICIPANT.accounts
@@ -502,12 +503,12 @@
 			if (!isCurrentRequest()) return { ok: false };
 			return {
 				ok: false,
-				message:
-					e instanceof Error && e.message
-						? e.message
-						: action.kind === 'disconnect-destination'
-							? m.accounts_disconnect_failed()
-							: m.accounts_remove_authorization_failed()
+				message: toUserMessage(
+					e,
+					action.kind === 'disconnect-destination'
+						? m.accounts_disconnect_failed()
+						: m.accounts_remove_authorization_failed()
+				)
 			};
 		}
 	}
@@ -530,7 +531,7 @@
 			if (!actorIsCurrent(identity)) return;
 			queryClient.removeQueries({ queryKey, exact: true });
 			if (shouldPresent() && selectedWorkspaceId === workspaceID) {
-				accountsMutationError = cause instanceof Error ? cause.message : m.accounts_load_failed();
+				accountsMutationError = toUserMessage(cause, m.accounts_load_failed());
 			}
 		}
 	}
@@ -623,7 +624,7 @@
 				editFeatureSelections = {};
 				editFeaturesInitial = {};
 			}
-			editFeaturesError = e instanceof Error ? e.message : m.account_setup_error_load_failed();
+			editFeaturesError = toUserMessage(e, m.account_setup_error_load_failed());
 		} finally {
 			if (requestSequence === editRequestSequence) editFeaturesLoading = false;
 		}
@@ -688,7 +689,7 @@
 					alias: editAccountAlias.trim()
 				}
 			});
-			if (err) throw new Error(err.detail || m.accounts_update_slug_failed());
+			if (err) throw new Error(m.accounts_update_slug_failed(), { cause: err });
 			if (!actorIsCurrent(identity)) return;
 			await queryClient.invalidateQueries({
 				queryKey: openPostQueryKeys.accounts(workspaceID),
@@ -699,7 +700,7 @@
 				const { error: featErr } = await client.POST('/account-features', {
 					body: { workspace_id: workspaceID, choices: featureChoices }
 				});
-				if (featErr) throw new Error(featErr.detail ?? m.account_setup_error_load_failed());
+				if (featErr) throw new Error(m.account_setup_error_load_failed(), { cause: featErr });
 				if (!actorIsCurrent(identity)) return;
 				await queryClient.invalidateQueries({ queryKey: featureQueryKeys.all(workspaceID) });
 				await queryClient.invalidateQueries({
@@ -712,8 +713,7 @@
 			await loadAccounts({ workspaceID });
 		} catch (e) {
 			if (!isCurrentEditor()) return;
-			editAccountError =
-				e instanceof Error && e.message ? e.message : m.accounts_update_slug_failed();
+			editAccountError = toUserMessage(e, m.accounts_update_slug_failed());
 		} finally {
 			if (requestSequence === editRequestSequence) editAccountLoading = false;
 		}
@@ -753,7 +753,7 @@
 				failureMessage = accountMetadataRefreshErrorMessage(response.status);
 				throw requestError;
 			}
-			if (!data) throw new Error(m.accounts_refresh_profile_failed());
+			if (!data) throw new UserFacingError(m.accounts_refresh_profile_failed());
 			if (!actorIsCurrent(identity)) return;
 			queryClient.removeQueries({ queryKey: publicProfileQueryKeys.all() });
 			void queryClient.invalidateQueries({
@@ -843,8 +843,8 @@
 				}
 			});
 			if (!isCurrentConnectionRequest(request)) return;
-			if (err) throw new Error(err.detail || m.accounts_x_connection_start_failed());
-			if (!data?.url) throw new Error(m.accounts_x_connection_start_failed());
+			if (err) throw new Error(m.accounts_x_connection_start_failed(), { cause: err });
+			if (!data?.url) throw new UserFacingError(m.accounts_x_connection_start_failed());
 			clearConnectionFailure();
 			onContinue({
 				kind: 'external-oauth',
@@ -873,7 +873,7 @@
 	) {
 		const request = beginConnectionRequest();
 		if (!request) {
-			throw new Error(m.accounts_create_workspace_first());
+			throw new UserFacingError(m.accounts_create_workspace_first());
 		}
 
 		const { data, error: err } = await client.GET('/accounts/{platform}/auth-url', {
@@ -887,8 +887,8 @@
 			}
 		});
 		if (!isCurrentConnectionRequest(request)) return;
-		if (err) throw new Error(err.detail || m.accounts_connect_failed());
-		if (!data?.url) throw new Error(m.accounts_connect_failed());
+		if (err) throw new Error(m.accounts_connect_failed(), { cause: err });
+		if (!data?.url) throw new UserFacingError(m.accounts_connect_failed());
 		onContinue({
 			kind: 'external-oauth',
 			url: data.url,
@@ -957,7 +957,7 @@
 						? await client.POST('/accounts/lemmy/login', { body: loginBody })
 						: await client.POST('/accounts/piefed/login', { body: loginBody });
 			const { data, error: err } = loginResult;
-			if (err) throw new Error(err.detail || m.accounts_login_failed());
+			if (err) throw new Error(m.accounts_login_failed(), { cause: err });
 			if (!isCurrentRequest()) return;
 			if (data?.selection_required && data?.connection_id) {
 				fediverseChannels = (data.options ?? []).map((option) => ({
@@ -985,7 +985,7 @@
 			onAccountsChanged();
 		} catch (e) {
 			if (!isCurrentRequest()) return;
-			fediverseError = e instanceof Error && e.message ? e.message : m.accounts_login_failed();
+			fediverseError = toUserMessage(e, m.accounts_login_failed());
 			showConnectError(
 				e instanceof Error ? e : new Error(m.accounts_login_failed()),
 				m.accounts_login_failed()
@@ -1014,7 +1014,7 @@
 					body: { selection_id: channelID }
 				}
 			);
-			if (err) throw new Error(err.detail || m.accounts_login_failed());
+			if (err) throw new Error(m.accounts_login_failed(), { cause: err });
 			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
 			if (!isCurrentRequest()) return;
 			fediverseModalOpen = false;
@@ -1033,7 +1033,7 @@
 			onAccountsChanged();
 		} catch (e) {
 			if (!isCurrentRequest()) return;
-			fediverseError = e instanceof Error && e.message ? e.message : m.accounts_login_failed();
+			fediverseError = toUserMessage(e, m.accounts_login_failed());
 		} finally {
 			if (isCurrentRequest()) fediverseLoading = false;
 		}
@@ -1084,7 +1084,7 @@
 					app_password: blueskyAppPassword.trim()
 				}
 			});
-			if (err) throw new Error(err.detail || m.accounts_login_failed());
+			if (err) throw new Error(m.accounts_login_failed(), { cause: err });
 			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
 			if (!isCurrentRequest()) return;
 			blueskyModalOpen = false;
@@ -1103,7 +1103,7 @@
 			onAccountsChanged();
 		} catch (e) {
 			if (!isCurrentRequest()) return;
-			blueskyError = e instanceof Error && e.message ? e.message : m.accounts_login_failed();
+			blueskyError = toUserMessage(e, m.accounts_login_failed());
 			showConnectError(
 				e instanceof Error ? e : new Error(m.accounts_login_failed()),
 				m.accounts_login_failed()
@@ -1134,7 +1134,7 @@
 					private_key: devnullPrivateKey.trim()
 				}
 			});
-			if (err) throw new Error(err.detail || m.accounts_login_failed());
+			if (err) throw new Error(m.accounts_login_failed(), { cause: err });
 			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
 			if (!isCurrentRequest()) return;
 			devnullModalOpen = false;
@@ -1154,7 +1154,7 @@
 			onAccountsChanged();
 		} catch (e) {
 			if (!isCurrentRequest()) return;
-			devnullError = e instanceof Error && e.message ? e.message : m.accounts_login_failed();
+			devnullError = toUserMessage(e, m.accounts_login_failed());
 			showConnectError(
 				e instanceof Error ? e : new Error(m.accounts_login_failed()),
 				m.accounts_login_failed()
@@ -1198,7 +1198,7 @@
 					webhook_url: discordWebhookUrl.trim()
 				}
 			});
-			if (err) throw new Error(err.detail || m.accounts_connect_failed());
+			if (err) throw new Error(m.accounts_connect_failed(), { cause: err });
 			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
 			if (!isCurrentRequest()) return;
 			discordModalOpen = false;
@@ -1248,8 +1248,8 @@
 				}
 			});
 			if (!isCurrentConnectionRequest(request)) return;
-			if (err) throw new Error(err.detail || m.accounts_connect_failed());
-			if (!data?.url) throw new Error(m.accounts_connect_failed());
+			if (err) throw new Error(m.accounts_connect_failed(), { cause: err });
+			if (!data?.url) throw new UserFacingError(m.accounts_connect_failed());
 			clearConnectionFailure();
 			onContinue({
 				kind: 'external-oauth',
@@ -1555,7 +1555,7 @@
 					body: { workspace_id: workspaceID }
 				}
 			);
-			if (requestError) throw new Error(requestError.detail || m.accounts_connect_failed());
+			if (requestError) throw new Error(m.accounts_connect_failed(), { cause: requestError });
 			await refreshAccountsAfterMutation(workspaceID, request.identity, isCurrentRequest);
 			if (!isCurrentRequest()) return;
 			clearConnectionFailure();

@@ -9852,5 +9852,18 @@
 	"settings_no_pending_invitations": "لا توجد دعوات معلّقة.",
 	"settings_access_history_load_failed": "تعذّر تحميل سجل الوصول.",
 	"settings_member_remove_self_body": "ستفقد الوصول إلى مساحة العمل هذه فورًا. يمكن لمسؤول دعوتك مجددًا لاحقًا.",
-	"settings_member_deactivate_self_body": "ستفقد الوصول إلى مساحة العمل هذه حتى يعيد مسؤول آخر تفعيلك. يبقى عملك محفوظًا."
+	"settings_member_deactivate_self_body": "ستفقد الوصول إلى مساحة العمل هذه حتى يعيد مسؤول آخر تفعيلك. يبقى عملك محفوظًا.",
+	"settings_ownership_transfer_heading": "نقل الملكية",
+	"settings_ownership_no_nominees": "أضف عضوًا آخر إلى هذه المؤسسة قبل نقل الملكية.",
+	"settings_ownership_needs_nominee": "اختر خلفًا أولًا.",
+	"settings_ownership_needs_name": "اكتب {organization} للتأكيد.",
+	"settings_ownership_needs_password": "أدخل كلمة المرور الحالية.",
+	"settings_sso_provider_name_required": "أدخل اسم عرض لخدمة تسجيل الدخول هذه.",
+	"settings_sso_issuer_invalid": "أدخل عنوان URL للجهة المصدِرة يبدأ بـ https://.",
+	"settings_sso_client_id_required": "أدخل معرّف العميل من خدمة تسجيل الدخول.",
+	"settings_sso_client_secret_required": "أدخل سر العميل من خدمة تسجيل الدخول.",
+	"settings_sso_domain_invalid": "أدخل نطاقًا مثل example.com.",
+	"settings_sso_save_provider": "حفظ خدمة تسجيل الدخول",
+	"settings_sso_choose_provider": "اختر خدمة تسجيل دخول",
+	"settings_sso_domain_needs_provider": "أضف خدمة تسجيل دخول أعلاه قبل إضافة نطاق."
 }

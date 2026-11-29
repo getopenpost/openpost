@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { readQueryErrorMessage } from '$lib/query/error-message';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
@@ -376,10 +377,10 @@
 			impersonationExpiresAt = data.expires_at;
 		} catch (cause) {
 			if (isCurrentRequest()) {
-				impersonationError =
-					cause instanceof Error
-						? cause.message
-						: m.settings_instance_impersonation_create_failed();
+				impersonationError = toUserMessage(
+					cause,
+					m.settings_instance_impersonation_create_failed()
+				);
 			}
 		} finally {
 			if (isCurrentRequest()) impersonationBusyUserID = '';

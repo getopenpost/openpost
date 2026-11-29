@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import { client } from '$lib/api/client';
@@ -27,6 +28,8 @@
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import SectionHeader from '$lib/components/section-header.svelte';
+	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
+	import FieldFeedback from '$lib/components/field-feedback.svelte';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
 	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
@@ -144,6 +147,42 @@
 			(Boolean(savedPolicySnapshot) && policySnapshot !== savedPolicySnapshot)
 	);
 	const dirty = $derived(active && hasLocalDrafts);
+	const policyDirty = $derived(
+		Boolean(savedPolicySnapshot) && policySnapshot !== savedPolicySnapshot
+	);
+	let providerTouched = $state(false);
+	let domainTouched = $state(false);
+	const providerError = $derived.by(() => {
+		if (!providerName.trim()) return m.settings_sso_provider_name_required();
+		if (!/^https:\/\/\S+$/.test(issuer.trim())) return m.settings_sso_issuer_invalid();
+		if (!clientID.trim()) return m.settings_sso_client_id_required();
+		if (!providerID && !clientSecret.trim()) return m.settings_sso_client_secret_required();
+		return '';
+	});
+	const domainError = $derived(
+		/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(domainName.trim())
+			? ''
+			: m.settings_sso_domain_invalid()
+	);
+
+	function discardPolicy() {
+		const saved = JSON.parse(savedPolicySnapshot) as {
+			policyMode: typeof policyMode;
+			acceptedProviderIDs: string[];
+			assuranceHours: number;
+			passwordLoginAllowed: boolean;
+			apiTokenMode: OrganizationAPITokenMode;
+			maxTokenDays: number;
+			requireTokenReauth: boolean;
+		};
+		policyMode = saved.policyMode;
+		acceptedProviderIDs = saved.acceptedProviderIDs;
+		assuranceHours = saved.assuranceHours;
+		passwordLoginAllowed = saved.passwordLoginAllowed;
+		apiTokenMode = saved.apiTokenMode;
+		maxTokenDays = saved.maxTokenDays;
+		requireTokenReauth = saved.requireTokenReauth;
+	}
 
 	$effect(() => {
 		const key = active ? organizationID : '';
@@ -268,7 +307,7 @@
 				auditEvents = [];
 				policy = null;
 			}
-			error = cause instanceof Error ? cause.message : m.settings_sso_load_failed();
+			error = toUserMessage(cause, m.settings_sso_load_failed());
 		} finally {
 			if (sequence === loadSequence) loading = false;
 		}
@@ -313,7 +352,7 @@
 			if (!auth.projectBootstrap(bootstrap, projection)) return;
 		} catch (cause) {
 			if (mutationIsCurrent(sequence, targetOrganizationID)) {
-				error = cause instanceof Error ? cause.message : m.settings_sso_load_failed();
+				error = toUserMessage(cause, m.settings_sso_load_failed());
 			}
 		}
 	}
@@ -372,6 +411,8 @@
 
 	async function saveProvider(event: SubmitEvent) {
 		event.preventDefault();
+		providerTouched = true;
+		if (providerError) return;
 		const targetOrganizationID = organizationID;
 		const sequence = ++mutationSequence;
 		const actorID = get(auth).user?.id ?? '';
@@ -402,7 +443,7 @@
 					body
 				}
 			);
-			if (saveError) throw new Error(saveError.detail ?? m.settings_sso_provider_save_failed());
+			if (saveError) throw new Error(m.settings_sso_provider_save_failed(), { cause: saveError });
 			if (
 				mutationIsCurrent(sequence, targetOrganizationID) &&
 				providerFormSnapshot() === submittedSnapshot
@@ -414,7 +455,7 @@
 			await refreshWorkspaceAccess(targetOrganizationID, actorID, sequence);
 		} catch (cause) {
 			if (mutationIsCurrent(sequence, targetOrganizationID)) {
-				error = cause instanceof Error ? cause.message : m.settings_sso_provider_save_failed();
+				error = toUserMessage(cause, m.settings_sso_provider_save_failed());
 			}
 		} finally {
 			if (mutationIsCurrent(sequence, targetOrganizationID)) busy = '';
@@ -440,12 +481,13 @@
 					body: { active: !provider.is_active }
 				}
 			);
-			if (updateError) throw new Error(updateError.detail ?? m.settings_sso_provider_save_failed());
+			if (updateError)
+				throw new Error(m.settings_sso_provider_save_failed(), { cause: updateError });
 			await refreshOrganizationQueries(targetOrganizationID, actorID, sequence);
 			await refreshWorkspaceAccess(targetOrganizationID, actorID, sequence);
 		} catch (cause) {
 			if (mutationIsCurrent(sequence, targetOrganizationID)) {
-				error = cause instanceof Error ? cause.message : m.settings_sso_provider_save_failed();
+				error = toUserMessage(cause, m.settings_sso_provider_save_failed());
 			}
 		} finally {
 			if (mutationIsCurrent(sequence, targetOrganizationID)) busy = '';
@@ -481,7 +523,7 @@
 				params: { path: { organization_id: targetOrganizationID } },
 				body
 			});
-			if (saveError) throw new Error(saveError.detail ?? m.settings_sso_policy_save_failed());
+			if (saveError) throw new Error(m.settings_sso_policy_save_failed(), { cause: saveError });
 			if (mutationIsCurrent(sequence, targetOrganizationID)) {
 				notice = m.settings_sso_policy_saved();
 				if (policySnapshot === submittedSnapshot) savedPolicySnapshot = submittedSnapshot;
@@ -506,7 +548,7 @@
 			if (mutationIsCurrent(sequence, targetOrganizationID)) auditEvents = refreshedAudit;
 		} catch (cause) {
 			if (mutationIsCurrent(sequence, targetOrganizationID)) {
-				error = cause instanceof Error ? cause.message : m.settings_sso_policy_save_failed();
+				error = toUserMessage(cause, m.settings_sso_policy_save_failed());
 			}
 		} finally {
 			if (mutationIsCurrent(sequence, targetOrganizationID)) busy = '';
@@ -515,6 +557,8 @@
 
 	async function createDomain(event: SubmitEvent) {
 		event.preventDefault();
+		domainTouched = true;
+		if (domainError || providers.length === 0) return;
 		const targetOrganizationID = organizationID;
 		const sequence = ++mutationSequence;
 		const actorID = get(auth).user?.id ?? '';
@@ -535,7 +579,7 @@
 				}
 			);
 			if (createError || !data) {
-				throw new Error(createError?.detail ?? m.settings_sso_domain_create_failed());
+				throw new Error(m.settings_sso_domain_create_failed(), { cause: createError });
 			}
 			if (mutationIsCurrent(sequence, targetOrganizationID)) {
 				pendingDNS = { name: data.dns_name, value: data.dns_value };
@@ -544,7 +588,7 @@
 			await refreshOrganizationQueries(targetOrganizationID, actorID, sequence);
 		} catch (cause) {
 			if (mutationIsCurrent(sequence, targetOrganizationID)) {
-				error = cause instanceof Error ? cause.message : m.settings_sso_domain_create_failed();
+				error = toUserMessage(cause, m.settings_sso_domain_create_failed());
 			}
 		} finally {
 			if (mutationIsCurrent(sequence, targetOrganizationID)) busy = '';
@@ -569,14 +613,15 @@
 					}
 				}
 			);
-			if (verifyError) throw new Error(verifyError.detail ?? m.settings_sso_domain_verify_failed());
+			if (verifyError)
+				throw new Error(m.settings_sso_domain_verify_failed(), { cause: verifyError });
 			if (mutationIsCurrent(sequence, targetOrganizationID)) {
 				notice = m.settings_sso_domain_verified();
 			}
 			await refreshOrganizationQueries(targetOrganizationID, actorID, sequence);
 		} catch (cause) {
 			if (mutationIsCurrent(sequence, targetOrganizationID)) {
-				error = cause instanceof Error ? cause.message : m.settings_sso_domain_verify_failed();
+				error = toUserMessage(cause, m.settings_sso_domain_verify_failed());
 			}
 		} finally {
 			if (mutationIsCurrent(sequence, targetOrganizationID)) busy = '';
@@ -613,7 +658,6 @@
 			<SectionHeader
 				title={m.settings_sso_providers()}
 				description={m.settings_sso_providers_description()}
-				themeIconRole="organization"
 				class="mb-4"
 			/>
 			<div class="mb-5 space-y-3">
@@ -671,7 +715,7 @@
 				{/each}
 			</div>
 
-			<form onsubmit={saveProvider} class="space-y-4 rounded-xl border bg-muted/10 p-4 sm:p-5">
+			<form onsubmit={saveProvider} novalidate class="space-y-4 rounded-xl border p-4 sm:p-5">
 				<div class="flex items-center justify-between gap-3">
 					<h3 class="font-semibold">
 						{providerID ? m.settings_sso_edit_provider() : m.settings_sso_add_provider()}
@@ -685,15 +729,20 @@
 				<div class="grid gap-4 sm:grid-cols-2">
 					<div class="space-y-2">
 						<Label for="sso-provider-name">{m.settings_sso_provider_name()}</Label>
-						<Input id="sso-provider-name" bind:value={providerName} required />
+						<Input id="sso-provider-name" bind:value={providerName} />
 					</div>
 					<div class="space-y-2">
 						<Label for="sso-issuer">{m.settings_sso_issuer()}</Label>
-						<Input id="sso-issuer" type="url" bind:value={issuer} required />
+						<Input
+							id="sso-issuer"
+							type="url"
+							bind:value={issuer}
+							placeholder="https://login.example.com"
+						/>
 					</div>
 					<div class="space-y-2">
 						<Label for="sso-client-id">{m.settings_sso_client_id()}</Label>
-						<Input id="sso-client-id" bind:value={clientID} required />
+						<Input id="sso-client-id" bind:value={clientID} />
 					</div>
 					<div class="space-y-2">
 						<Label for="sso-client-secret">{m.settings_sso_client_secret()}</Label>
@@ -701,7 +750,6 @@
 							id="sso-client-secret"
 							type="password"
 							bind:value={clientSecret}
-							required={!providerID}
 							placeholder={providerID ? m.settings_sso_secret_unchanged() : ''}
 							autocomplete="new-password"
 						/>
@@ -752,12 +800,19 @@
 						{m.settings_sso_userinfo()}
 					</label>
 				</div>
-				<Button type="submit" disabled={busy === 'provider'} class="gap-2">
+				<FieldFeedback id="sso-provider-error" error={providerError} touched={providerTouched} />
+				<Button
+					type="submit"
+					variant="outline"
+					disabled={busy === 'provider'}
+					aria-describedby="sso-provider-error"
+					class="gap-2"
+				>
 					{#if busy === 'provider'}<ProtectedIcon
 							icon="loading"
 							class="size-4 animate-spin motion-reduce:animate-none"
-						/>{:else}<ThemeIcon role="add" class="size-4" />{/if}
-					{m.common_save()}
+						/>{/if}
+					{providerID ? m.settings_sso_save_provider() : m.settings_sso_add_provider()}
 				</Button>
 			</form>
 		</section>
@@ -766,10 +821,9 @@
 			<SectionHeader
 				title={m.settings_sso_policy()}
 				description={m.settings_sso_policy_description()}
-				themeIconRole="security"
 				class="mb-4"
 			/>
-			<form onsubmit={savePolicy} class="space-y-5">
+			<form onsubmit={savePolicy} novalidate class="space-y-5">
 				<div class="grid gap-4 sm:grid-cols-2">
 					<div class="space-y-2">
 						<Label for="sso-mode">{m.settings_sso_mode()}</Label>
@@ -817,6 +871,9 @@
 				</div>
 				<fieldset class="space-y-2">
 					<legend class="text-sm font-medium">{m.settings_sso_accepted_providers()}</legend>
+					{#if providers.length === 0}
+						<p class="text-sm text-muted-foreground">{m.settings_sso_no_providers()}</p>
+					{/if}
 					<div class="grid gap-2 sm:grid-cols-2">
 						{#each providers as provider (provider.id)}
 							<label class="flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm">
@@ -848,13 +905,12 @@
 				{#if policyMode === 'required'}
 					<InlineNotice tone="warning" message={m.settings_sso_required_warning()} />
 				{/if}
-				<Button type="submit" disabled={busy === 'policy'} class="gap-2">
-					{#if busy === 'policy'}<ProtectedIcon
-							icon="loading"
-							class="size-4 animate-spin motion-reduce:animate-none"
-						/>{/if}
-					{m.common_save()}
-				</Button>
+				<SettingsSaveBar
+					type="submit"
+					dirty={policyDirty}
+					saving={busy === 'policy'}
+					onDiscard={discardPolicy}
+				/>
 			</form>
 		</section>
 
@@ -864,10 +920,21 @@
 				description={m.settings_sso_domains_description()}
 				class="mb-4"
 			/>
-			<form onsubmit={createDomain} class="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+			<form
+				onsubmit={createDomain}
+				novalidate
+				class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-start"
+			>
 				<div class="space-y-2">
 					<Label for="sso-domain">{m.settings_sso_domain()}</Label>
-					<Input id="sso-domain" bind:value={domainName} placeholder="example.com" required />
+					<Input
+						id="sso-domain"
+						bind:value={domainName}
+						placeholder="example.com"
+						aria-describedby="sso-domain-error"
+						aria-invalid={domainTouched && domainError ? true : undefined}
+					/>
+					<FieldFeedback id="sso-domain-error" error={domainError} touched={domainTouched} />
 				</div>
 				<div class="space-y-2">
 					<Label for="sso-domain-provider">{m.settings_sso_provider()}</Label>
@@ -880,14 +947,24 @@
 						}))}
 						class="w-full"
 						ariaLabel={m.settings_sso_provider()}
+						placeholder={m.settings_sso_choose_provider()}
 						disabled={providers.length === 0}
 					/>
 				</div>
-				<div class="flex items-end">
-					<Button type="submit" disabled={busy === 'domain' || providers.length === 0}>
+				<div class="sm:pt-7">
+					<Button
+						type="submit"
+						variant="outline"
+						disabled={busy === 'domain' || providers.length === 0}
+					>
 						{m.settings_sso_add_domain()}
 					</Button>
 				</div>
+				{#if providers.length === 0}
+					<p class="text-xs text-muted-foreground sm:col-span-3">
+						{m.settings_sso_domain_needs_provider()}
+					</p>
+				{/if}
 			</form>
 			{#if pendingDNS}
 				<div class="mt-4 rounded-xl border bg-muted/20 p-4 text-sm">

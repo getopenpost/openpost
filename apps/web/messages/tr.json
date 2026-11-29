@@ -9852,5 +9852,18 @@
 	"settings_no_pending_invitations": "Bekleyen davet yok.",
 	"settings_access_history_load_failed": "Erişim geçmişi yüklenemedi.",
 	"settings_member_remove_self_body": "Bu çalışma alanına erişiminizi hemen kaybedersiniz. Bir yönetici sizi daha sonra yeniden davet edebilir.",
-	"settings_member_deactivate_self_body": "Başka bir yönetici sizi yeniden etkinleştirene kadar bu çalışma alanına erişemezsiniz. Çalışmalarınız korunur."
+	"settings_member_deactivate_self_body": "Başka bir yönetici sizi yeniden etkinleştirene kadar bu çalışma alanına erişemezsiniz. Çalışmalarınız korunur.",
+	"settings_ownership_transfer_heading": "Sahipliği devret",
+	"settings_ownership_no_nominees": "Sahipliği devretmeden önce bu kuruluşa başka bir üye ekleyin.",
+	"settings_ownership_needs_nominee": "Önce bir halef seçin.",
+	"settings_ownership_needs_name": "Onaylamak için {organization} yazın.",
+	"settings_ownership_needs_password": "Mevcut parolanızı girin.",
+	"settings_sso_provider_name_required": "Bu oturum açma hizmeti için bir görünen ad girin.",
+	"settings_sso_issuer_invalid": "https:// ile başlayan yayıncı URL'sini girin.",
+	"settings_sso_client_id_required": "Oturum açma hizmetinizdeki istemci kimliğini girin.",
+	"settings_sso_client_secret_required": "Oturum açma hizmetinizdeki istemci gizli anahtarını girin.",
+	"settings_sso_domain_invalid": "example.com gibi bir alan adı girin.",
+	"settings_sso_save_provider": "Oturum açma hizmetini kaydet",
+	"settings_sso_choose_provider": "Bir oturum açma hizmeti seçin",
+	"settings_sso_domain_needs_provider": "Alan adı eklemeden önce yukarıdan bir oturum açma hizmeti ekleyin."
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { get } from 'svelte/store';
@@ -248,13 +249,13 @@
 						body: billingPortalBody(workspaceID, purpose)
 					});
 			if (!isCurrentRequest()) return;
-			if (err || !data?.url) throw new Error(err?.detail || m.settings_action_failed());
+			if (err || !data?.url) throw new Error(m.settings_action_failed(), { cause: err });
 			billingPortalReturnScope = { workspaceID, organizationID };
 			if (!isCurrentRequest()) return;
 			window.location.assign(data.url);
 		} catch (e) {
 			if (isCurrentRequest()) {
-				billingError = e instanceof Error ? e.message : m.settings_action_failed();
+				billingError = toUserMessage(e, m.settings_action_failed());
 			}
 		} finally {
 			if (isCurrentRequest()) billingPortalBusy = false;
@@ -367,12 +368,7 @@
 
 <svelte:window onfocus={refreshBillingAfterReturn} onpageshow={refreshBillingAfterReturn} />
 
-<SectionHeader
-	title={m.settings_billing()}
-	description={m.settings_billing_body()}
-	themeIconRole="billing"
-	class="mb-4"
->
+<SectionHeader title={m.settings_billing()} description={m.settings_billing_body()} class="mb-4">
 	{#snippet actions()}
 		{#if billingStatus?.can_manage_billing && hasBillingSubscription}
 			<AsyncActionButton

@@ -24,6 +24,7 @@
 	import OrganizationDeleteDialog from '$lib/components/organization-delete-dialog.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import { m } from '$lib/paraglide/messages';
+	import { toUserMessage } from '$lib/errors';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
@@ -153,8 +154,7 @@
 				pendingStateAvailable = false;
 				organizationsReady = false;
 			}
-			organizationListError =
-				cause instanceof Error ? cause.message : m.settings_ownership_load_failed();
+			organizationListError = toUserMessage(cause, m.settings_ownership_load_failed());
 			return false;
 		} finally {
 			loading = false;
@@ -280,7 +280,7 @@
 				pendingStateAvailable = false;
 				displayedOrganizationID = '';
 			}
-			error = cause instanceof Error ? cause.message : m.settings_ownership_load_failed();
+			error = toUserMessage(cause, m.settings_ownership_load_failed());
 		} finally {
 			if (
 				loadGeneration === organizationLoadGeneration &&
@@ -338,7 +338,7 @@
 			showToast(m.settings_ownership_initiated());
 		} catch (cause) {
 			if (mutationIsCurrent()) {
-				error = cause instanceof Error ? cause.message : m.settings_ownership_initiate_failed();
+				error = toUserMessage(cause, m.settings_ownership_initiate_failed());
 			}
 		} finally {
 			if (mutationIsCurrent()) busy = false;
@@ -374,7 +374,7 @@
 			}
 		} catch (cause) {
 			if (mutationIsCurrent()) {
-				error = cause instanceof Error ? cause.message : m.settings_ownership_revoke_failed();
+				error = toUserMessage(cause, m.settings_ownership_revoke_failed());
 			}
 		} finally {
 			if (mutationIsCurrent()) busy = false;
@@ -440,7 +440,7 @@
 		label={m.common_loading()}
 		items={2}
 	/>
-{:else}<div class="space-y-6">
+{:else}<div class="space-y-10">
 		{#if organizationListError}<InlineNotice
 				tone={organizationsReady ? 'warning' : 'error'}
 				message={organizationListError}
@@ -453,102 +453,139 @@
 						>{m.common_retry()}</Button
 					>{/snippet}</InlineNotice
 			>{/if}
-		{#if organizationsReady && organizations.length === 0}<InlineNotice
-				tone="info"
-				message={m.settings_ownership_owner_only()}
-			/>
-		{:else if organizationsReady}<div class="space-y-2 rounded-lg border p-4">
-				<Label for="ownership-organization">{m.settings_ownership_organization()}</Label>
-				<Select.Root type="single" bind:value={organizationID} disabled={busy}>
-					<Select.Trigger id="ownership-organization" class="w-full">
-						{selectedOrganization?.name ?? m.settings_ownership_choose_organization()}
-					</Select.Trigger>
-					<Select.Content>
-						{#each organizations as organization (organization.id)}
-							<Select.Item value={organization.id}>{organization.name}</Select.Item>
-						{/each}
-					</Select.Content>
-				</Select.Root>
+		{#if organizationsReady && organizations.length === 0}
+			<p class="text-sm text-muted-foreground">{m.settings_ownership_owner_only()}</p>
+		{:else if organizationsReady}
+			<div class="space-y-2">
+				{#if organizations.length > 1}
+					<div class="max-w-sm space-y-2">
+						<Label for="ownership-organization">{m.settings_ownership_organization()}</Label>
+						<Select.Root type="single" bind:value={organizationID} disabled={busy}>
+							<Select.Trigger id="ownership-organization" class="w-full">
+								{selectedOrganization?.name ?? m.settings_ownership_choose_organization()}
+							</Select.Trigger>
+							<Select.Content>
+								{#each organizations as organization (organization.id)}
+									<Select.Item value={organization.id}>{organization.name}</Select.Item>
+								{/each}
+							</Select.Content>
+						</Select.Root>
+					</div>
+				{:else}
+					<p class="text-sm font-medium">{selectedOrganization?.name}</p>
+				{/if}
 				{#if currentOwner}
-					<p class="text-sm text-muted-foreground">
+					<p class="text-sm break-all text-muted-foreground">
 						{m.settings_ownership_current_owner({ email: currentOwner.email })}
 					</p>
 				{/if}
 			</div>
 		{/if}
 		{#if organizations.length > 0 && pendingStateAvailable}
-			{#if !isOwner}<InlineNotice tone="info" message={m.settings_ownership_owner_only()} />
-			{:else if transfer}<div class="rounded-lg border p-4">
-					<p class="font-medium">{m.settings_ownership_pending()}</p>
-					<p class="mt-1 text-sm text-muted-foreground">
-						{m.settings_ownership_pending_body({
-							email: transfer.nominee_email,
-							date: new Date(transfer.expires_at).toLocaleString()
-						})}
-					</p>
-					<Button class="mt-4" variant="outline" disabled={busy} onclick={() => void revoke()}
-						>{m.settings_ownership_revoke()}</Button
-					>
-				</div>
-			{:else}<form
-					class="space-y-4 rounded-lg border p-4"
-					onsubmit={(event) => {
-						event.preventDefault();
-						void initiate();
-					}}
-				>
-					<div class="space-y-2">
-						<Label for="ownership-nominee">{m.settings_ownership_nominee()}</Label><Select.Root
-							type="single"
-							bind:value={nomineeUserID}
-							><Select.Trigger id="ownership-nominee" class="w-full"
-								>{selectedNominee?.email || m.settings_ownership_choose_nominee()}</Select.Trigger
-							><Select.Content
-								>{#each eligibleMembers as member (member.user_id)}<Select.Item
-										value={member.user_id}>{member.email} · {member.role}</Select.Item
-									>{/each}</Select.Content
-							></Select.Root
+			{#if !isOwner}<p class="text-sm text-muted-foreground">{m.settings_ownership_owner_only()}</p>
+			{:else}
+				<section class="space-y-4" aria-labelledby="ownership-transfer-heading">
+					<div>
+						<h2 id="ownership-transfer-heading" class="text-base font-semibold">
+							{m.settings_ownership_transfer_heading()}
+						</h2>
+						<p class="mt-1 max-w-2xl text-sm text-muted-foreground">
+							{m.settings_ownership_warning()}
+						</p>
+					</div>
+					{#if transfer}
+						<div class="space-y-3">
+							<p class="font-medium">{m.settings_ownership_pending()}</p>
+							<p class="text-sm text-muted-foreground">
+								{m.settings_ownership_pending_body({
+									email: transfer.nominee_email,
+									date: new Date(transfer.expires_at).toLocaleString()
+								})}
+							</p>
+							<Button variant="outline" disabled={busy} onclick={() => void revoke()}
+								>{m.settings_ownership_revoke()}</Button
+							>
+						</div>
+					{:else if eligibleMembers.length === 0}
+						<p class="text-sm text-muted-foreground">{m.settings_ownership_no_nominees()}</p>
+					{:else}
+						<form
+							class="grid max-w-2xl gap-4 sm:grid-cols-2"
+							novalidate
+							onsubmit={(event) => {
+								event.preventDefault();
+								void initiate();
+							}}
+						>
+							<div class="space-y-2 sm:col-span-2">
+								<Label for="ownership-nominee">{m.settings_ownership_nominee()}</Label><Select.Root
+									type="single"
+									bind:value={nomineeUserID}
+									><Select.Trigger id="ownership-nominee" class="w-full"
+										>{selectedNominee?.email ||
+											m.settings_ownership_choose_nominee()}</Select.Trigger
+									><Select.Content
+										>{#each eligibleMembers as member (member.user_id)}<Select.Item
+												value={member.user_id}>{member.email}</Select.Item
+											>{/each}</Select.Content
+									></Select.Root
+								>
+							</div>
+							<div class="space-y-2">
+								<Label for="ownership-confirm"
+									>{m.settings_ownership_confirm({
+										organization: organizationName
+									})}</Label
+								><Input id="ownership-confirm" bind:value={confirmation} autocomplete="off" />
+							</div>
+							{#if passwordUsable}<div class="space-y-2">
+									<Label for="ownership-password">{m.settings_ownership_password()}</Label><Input
+										id="ownership-password"
+										type="password"
+										bind:value={password}
+										autocomplete="current-password"
+									/>
+								</div>{/if}
+							<div class="flex flex-wrap items-center gap-3 sm:col-span-2">
+								<Button
+									type="submit"
+									variant="outline"
+									disabled={busy ||
+										!nomineeUserID ||
+										confirmation !== organizationName ||
+										(passwordUsable && !password)}
+									aria-describedby="ownership-submit-reason"
+									>{busy ? m.common_saving() : m.settings_ownership_initiate()}</Button
+								>
+								{#if !busy && (!nomineeUserID || confirmation !== organizationName || (passwordUsable && !password))}
+									<p id="ownership-submit-reason" class="text-xs text-muted-foreground">
+										{!nomineeUserID
+											? m.settings_ownership_needs_nominee()
+											: confirmation !== organizationName
+												? m.settings_ownership_needs_name({ organization: organizationName })
+												: m.settings_ownership_needs_password()}
+									</p>
+								{/if}
+							</div>
+						</form>
+					{/if}
+				</section>
+				<section class="space-y-3 border-t pt-8" aria-labelledby="organization-delete-heading">
+					<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+						<div class="min-w-0">
+							<h2 id="organization-delete-heading" class="text-base font-semibold">
+								{m.organization_delete_confirm()}
+							</h2>
+							<p class="mt-1 max-w-2xl text-sm text-muted-foreground">
+								{m.organization_delete_description()}
+							</p>
+						</div>
+						<Button variant="destructive" class="shrink-0" onclick={() => (deleteDialogOpen = true)}
+							>{m.organization_delete_confirm()}</Button
 						>
 					</div>
-					<div class="space-y-2">
-						<Label for="ownership-confirm"
-							>{m.settings_ownership_confirm({
-								organization: organizationName
-							})}</Label
-						><Input id="ownership-confirm" bind:value={confirmation} autocomplete="off" />
-					</div>
-					{#if passwordUsable}<div class="space-y-2">
-							<Label for="ownership-password">{m.settings_ownership_password()}</Label><Input
-								id="ownership-password"
-								type="password"
-								bind:value={password}
-								autocomplete="current-password"
-							/>
-						</div>{/if}
-					<InlineNotice tone="warning" message={m.settings_ownership_warning()} /><Button
-						type="submit"
-						disabled={busy ||
-							!nomineeUserID ||
-							confirmation !== organizationName ||
-							(passwordUsable && !password)}
-						>{busy ? m.common_saving() : m.settings_ownership_initiate()}</Button
-					>
-				</form>{/if}
-			{#if isOwner}<div
-					class="flex flex-col gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center sm:justify-between"
-				>
-					<div>
-						<p class="text-sm font-medium text-destructive">
-							{m.organization_delete_title()}
-						</p>
-						<p class="text-sm text-muted-foreground">
-							{m.organization_delete_description()}
-						</p>
-					</div>
-					<Button variant="destructive" class="shrink-0" onclick={() => (deleteDialogOpen = true)}
-						>{m.organization_delete_confirm()}</Button
-					>
-				</div>{/if}
+				</section>
+			{/if}
 		{/if}
 	</div>{/if}
 

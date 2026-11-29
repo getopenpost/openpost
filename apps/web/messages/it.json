@@ -9852,5 +9852,18 @@
 	"settings_no_pending_invitations": "Nessun invito in sospeso.",
 	"settings_access_history_load_failed": "Non è stato possibile caricare la cronologia degli accessi.",
 	"settings_member_remove_self_body": "Perderai subito l’accesso a questo spazio di lavoro. Un amministratore potrà invitarti di nuovo in seguito.",
-	"settings_member_deactivate_self_body": "Perderai l’accesso a questo spazio di lavoro finché un altro amministratore non ti riattiva. Il tuo lavoro resta."
+	"settings_member_deactivate_self_body": "Perderai l’accesso a questo spazio di lavoro finché un altro amministratore non ti riattiva. Il tuo lavoro resta.",
+	"settings_ownership_transfer_heading": "Trasferisci la proprietà",
+	"settings_ownership_no_nominees": "Aggiungi un altro membro a questa organizzazione prima di trasferire la proprietà.",
+	"settings_ownership_needs_nominee": "Scegli prima un successore.",
+	"settings_ownership_needs_name": "Digita {organization} per confermare.",
+	"settings_ownership_needs_password": "Inserisci la password attuale.",
+	"settings_sso_provider_name_required": "Inserisci un nome visualizzato per questo servizio di accesso.",
+	"settings_sso_issuer_invalid": "Inserisci l’URL dell’emittente, che inizi con https://.",
+	"settings_sso_client_id_required": "Inserisci l’ID client del tuo servizio di accesso.",
+	"settings_sso_client_secret_required": "Inserisci il client secret del tuo servizio di accesso.",
+	"settings_sso_domain_invalid": "Inserisci un dominio come example.com.",
+	"settings_sso_save_provider": "Salva servizio di accesso",
+	"settings_sso_choose_provider": "Scegli un servizio di accesso",
+	"settings_sso_domain_needs_provider": "Aggiungi sopra un servizio di accesso prima di aggiungere un dominio."
 }

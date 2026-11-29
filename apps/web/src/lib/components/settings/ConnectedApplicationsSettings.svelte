@@ -70,7 +70,6 @@
 	<SectionHeader
 		title={m.settings_connected_apps()}
 		description={m.settings_connected_apps_body()}
-		themeIconRole="link"
 		class="mb-4"
 	/>
 

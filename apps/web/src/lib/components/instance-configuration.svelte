@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toUserMessage } from '$lib/errors';
 	import { onDestroy } from 'svelte';
 	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
 	import type { components } from '$lib/api/types';
@@ -193,7 +194,7 @@
 				unsets = {};
 				loaded = false;
 			}
-			error = cause instanceof Error ? cause.message : m.settings_configuration_load_failed();
+			error = toUserMessage(cause, m.settings_configuration_load_failed());
 		} finally {
 			if (!destroyed && sequence === loadRequestSequence) loading = false;
 		}
@@ -267,7 +268,7 @@
 				body: { settings: updates }
 			});
 			if (saveError || !data) {
-				throw new Error(saveError?.detail ?? m.settings_configuration_save_failed());
+				throw new Error(m.settings_configuration_save_failed(), { cause: saveError });
 			}
 			if (!actorIsCurrent(identity)) return;
 			queryClient.setQueryData(adminQueryKeys.instanceSettings(), data);
@@ -281,7 +282,7 @@
 			showToast(m.settings_configuration_saved(), 'success');
 		} catch (cause) {
 			if (operationIsCurrent(generation, identity)) {
-				error = cause instanceof Error ? cause.message : m.settings_configuration_save_failed();
+				error = toUserMessage(cause, m.settings_configuration_save_failed());
 			}
 		} finally {
 			if (operationIsCurrent(generation, identity)) saving = false;
@@ -384,7 +385,7 @@
 				}
 			});
 			if (saveError || !data?.app) {
-				throw new Error(saveError?.detail ?? m.settings_configuration_provider_save_failed());
+				throw new Error(m.settings_configuration_provider_save_failed(), { cause: saveError });
 			}
 			if (!actorIsCurrent(identity)) return;
 			const savedApp = data.app;
@@ -410,8 +411,7 @@
 			showToast(m.settings_configuration_provider_saved(), 'success');
 		} catch (cause) {
 			if (operationIsCurrent(generation, identity)) {
-				error =
-					cause instanceof Error ? cause.message : m.settings_configuration_provider_save_failed();
+				error = toUserMessage(cause, m.settings_configuration_provider_save_failed());
 			}
 		} finally {
 			if (operationIsCurrent(generation, identity)) providerSaving = false;
@@ -743,7 +743,6 @@
 				<SectionHeader
 					title={m.settings_configuration_provider_apps()}
 					description={m.settings_configuration_provider_apps_body()}
-					themeIconRole="key"
 				/>
 				<InlineNotice tone="info">
 					{m.settings_configuration_provider_restart_note()}

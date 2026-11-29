@@ -642,7 +642,7 @@ func (s *Service) ApplyBreakGlassEmails(ctx context.Context, emails []string) (i
 		result, err := tx.NewUpdate().
 			Model((*models.User)(nil)).
 			Set("is_break_glass = ?", true).
-			Where("LOWER(email) IN (?)", bun.List(normalized)).
+			Where("email IN (?)", bun.List(normalized)).
 			Where("is_admin = ?", true).
 			Where("password_hash IS NOT NULL AND password_hash != ''").
 			Where("(totp_enabled_at IS NOT NULL OR passkey_enabled_at IS NOT NULL)").

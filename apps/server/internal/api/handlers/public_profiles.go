@@ -123,7 +123,7 @@ func (h *PublicProfileHandler) getPublicProfile(ctx context.Context, input *GetP
 func (h *PublicProfileHandler) loadPublicProfileUser(ctx context.Context, username string) (*models.User, error) {
 	var user models.User
 	err := h.db.NewSelect().Model(&user).
-		Where("LOWER(username) = ?", username).
+		Where("username = ?", username).
 		Where("public_profile_enabled = ?", true).
 		Scan(ctx)
 	if err == sql.ErrNoRows {

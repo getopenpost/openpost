@@ -6,3 +6,5 @@
 - Media: uploading a file that already exists no longer leaves a broken tile in the library, and any file that fails processing shows a failure state on its tile.
 - Image Editor: a failed export explains the problem in plain words instead of showing raw server text.
 - Image Editor: Apply brand keeps text that already uses a brand color and never leaves text too faint to read on the new background.
+- Image Editor: Escape clears a pixel selection, and a pencil stroke drawn outside the selection says why nothing appeared.
+- Image Editor: canvas coordinates show only while drawing or selecting.

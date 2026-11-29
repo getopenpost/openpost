@@ -498,7 +498,6 @@
 	"version_saved_in_browser": "このブラウザに保存",
 	"version_restore_point_label": "復元前・リビジョン{revision}",
 	"version_preview_loading": "バージョンプレビューを読み込み中",
-	"version_preview_select": "バージョンを選択するとプレビューと変更内容を確認できます。",
 	"version_preview_page": "ページ {total}中{current}",
 	"version_preview_scrub": "プレビュー位置",
 	"version_changes": "現在のバージョンからの変更",

@@ -410,11 +410,7 @@
 						{m.version_preview_loading()}
 					</div>
 				{:else if !revisionPreview}
-					<div
-						class="grid min-h-56 place-items-center px-4 text-center text-sm text-muted-foreground"
-					>
-						{m.version_preview_select()}
-					</div>
+					<div class="min-h-56" aria-hidden="true"></div>
 				{:else}
 					<div class="space-y-3">
 						<div class="h-52 overflow-hidden rounded-md border bg-neutral-900">

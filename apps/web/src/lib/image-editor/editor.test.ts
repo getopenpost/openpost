@@ -464,6 +464,23 @@ describe('OpenPost Image Editor editor layer interactions', () => {
 		expect(bucket?.paint?.spans).toEqual([{ x: 0, y: 0, width: 20 }]);
 	});
 
+	it('reports a pencil stroke that falls fully outside the pixel selection', () => {
+		const editor = new ImageEditorController();
+		editor.load(response());
+		const mask = new Uint8Array(1080 * 1080);
+		mask.fill(1, 10 * 1080 + 20, 10 * 1080 + 40);
+		editor.applyPixelSelection(mask, []);
+		const layers = editor.activePage?.layers.length;
+
+		expect(
+			editor.addPencilStroke([
+				{ x: 600, y: 600 },
+				{ x: 700, y: 700 }
+			])
+		).toBe(false);
+		expect(editor.activePage?.layers.length).toBe(layers);
+	});
+
 	it('moves cut pixels as a floating selection and commits one undoable command', () => {
 		const editor = new ImageEditorController();
 		const initial = response();

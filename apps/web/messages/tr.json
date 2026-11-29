@@ -498,7 +498,6 @@
 	"version_saved_in_browser": "Bu tarayıcıda kaydedildi",
 	"version_restore_point_label": "Geri yükleme öncesi · {revision} sürümü",
 	"version_preview_loading": "Sürüm önizlemesi yükleniyor",
-	"version_preview_select": "Değişikliklerini incelemek için bir sürüm seç ve önizle.",
 	"version_preview_page": "Sayfa {current} / {total}",
 	"version_preview_scrub": "Önizleme konumu",
 	"version_changes": "Mevcut sürümden farklar",

@@ -1441,8 +1441,9 @@ export class ImageEditorController {
 		page.layers.splice(selectedIndex >= 0 ? selectedIndex + 1 : page.layers.length, 0, layer);
 	}
 
-	addPencilStroke(points: SelectionPoint[]): void {
-		if (!this.document || points.length === 0) return;
+	/** Returns false when the stroke left nothing, for example outside the pixel selection. */
+	addPencilStroke(points: SelectionPoint[]): boolean {
+		if (!this.document || points.length === 0) return false;
 		const samples = smoothSelectionPoints(
 			points.map((point) => ({
 				...point,
@@ -1457,7 +1458,7 @@ export class ImageEditorController {
 			this.pencilSize,
 			this.pencilRoughness
 		);
-		if (!stroke) return;
+		if (!stroke) return false;
 		if (this.pixelSelection) {
 			for (let y = 0; y < stroke.height; y++) {
 				for (let x = 0; x < stroke.width; x++) {
@@ -1471,7 +1472,9 @@ export class ImageEditorController {
 				}
 			}
 		}
+		if (!stroke.data.some(Boolean)) return false;
 		this.addPaintRegion(stroke, m.image_editor_pencil());
+		return true;
 	}
 
 	addEraseStroke(

@@ -1961,9 +1961,7 @@
 				: { snappedFrame: proposed, snapTarget: null, didSnap: false };
 			const from = Math.max(0, snap.snappedFrame);
 			activeSnapTarget = from === snap.snappedFrame ? snap.snapTarget : null;
-			const targetTrackId =
-				document.elementFromPoint(clientX, drag.latestClientY)?.closest<HTMLElement>('[data-track]')
-					?.dataset.track ?? drag.original.trackId;
+			const targetTrackId = trackIdAtPoint(clientX, drag.latestClientY) ?? drag.original.trackId;
 			const moves = planLinkedMoveGesture(
 				drag.original,
 				from,
@@ -2134,6 +2132,19 @@
 		);
 		activeSnapTarget = plan.snapTarget;
 		previewUpdateItems([{ id: drag.id, patch: plan.patch }, ...(plan.linkedPatches ?? [])]);
+	}
+
+	/**
+	 * The track row under a point. Clips are skipped: a moving clip's ghost is
+	 * offset into another row while its element stays in its original one.
+	 */
+	function trackIdAtPoint(clientX: number, clientY: number): string | undefined {
+		for (const element of document.elementsFromPoint(clientX, clientY)) {
+			if (element.closest('[data-timeline-item-id]')) continue;
+			const trackId = element.closest<HTMLElement>('[data-track]')?.dataset.track;
+			if (trackId) return trackId;
+		}
+		return undefined;
 	}
 
 	function trackRowTops(): Map<string, number> {

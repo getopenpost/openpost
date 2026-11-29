@@ -333,7 +333,7 @@
 				align="end"
 				side="top"
 				collisionPadding={8}
-				class="transport-overflow video-editor-theme max-h-(--bits-dropdown-menu-content-available-height) min-w-48 overflow-y-auto overscroll-contain"
+				class="transport-overflow video-editor-theme max-h-(--bits-dropdown-menu-content-available-height) min-w-60 overflow-y-auto overscroll-contain"
 				portalProps={fullscreenPortalTarget ? { to: fullscreenPortalTarget } : undefined}
 			>
 				<!-- Only controls that collapsed off the bar, then the view and frame options. -->

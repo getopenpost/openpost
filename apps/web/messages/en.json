@@ -9879,5 +9879,15 @@
 	"media_picker_start_template": "Start from a template",
 	"media_picker_design_image": "Design an image",
 	"workflows_nothing_to_undo": "Nothing to undo.",
-	"workflows_nothing_to_redo": "Nothing to redo."
+	"workflows_nothing_to_redo": "Nothing to redo.",
+	"publication_menu_view": "View",
+	"publication_menu_duplicate": "Duplicate as draft",
+	"publication_menu_duplicating_reason": "Creating the draft copy.",
+	"publication_menu_copy_link": "Copy link",
+	"publication_menu_copy_post_link": "Copy post link",
+	"publication_link_copied": "Link copied.",
+	"publication_link_copy_failed": "Could not copy the link. Try again.",
+	"publication_draft_created": "Draft created.",
+	"publication_open_draft": "Open draft",
+	"publication_menu_actions_for": "Actions for {title}"
 }

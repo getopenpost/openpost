@@ -9879,5 +9879,15 @@
 	"media_picker_start_template": "Parti da un modello",
 	"media_picker_design_image": "Progetta un'immagine",
 	"workflows_nothing_to_undo": "Niente da annullare.",
-	"workflows_nothing_to_redo": "Niente da ripetere."
+	"workflows_nothing_to_redo": "Niente da ripetere.",
+	"publication_menu_view": "Visualizza",
+	"publication_menu_duplicate": "Duplica come bozza",
+	"publication_menu_duplicating_reason": "Creazione della copia come bozza.",
+	"publication_menu_copy_link": "Copia link",
+	"publication_menu_copy_post_link": "Copia link del post",
+	"publication_link_copied": "Link copiato.",
+	"publication_link_copy_failed": "Impossibile copiare il link. Riprova.",
+	"publication_draft_created": "Bozza creata.",
+	"publication_open_draft": "Apri bozza",
+	"publication_menu_actions_for": "Azioni per {title}"
 }

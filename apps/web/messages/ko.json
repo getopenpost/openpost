@@ -9879,5 +9879,15 @@
 	"media_picker_start_template": "템플릿으로 시작",
 	"media_picker_design_image": "이미지 디자인",
 	"workflows_nothing_to_undo": "실행 취소할 내용이 없습니다.",
-	"workflows_nothing_to_redo": "다시 실행할 내용이 없습니다."
+	"workflows_nothing_to_redo": "다시 실행할 내용이 없습니다.",
+	"publication_menu_view": "보기",
+	"publication_menu_duplicate": "초안으로 복제",
+	"publication_menu_duplicating_reason": "초안 사본을 만드는 중입니다.",
+	"publication_menu_copy_link": "링크 복사",
+	"publication_menu_copy_post_link": "게시물 링크 복사",
+	"publication_link_copied": "링크를 복사했습니다.",
+	"publication_link_copy_failed": "링크를 복사하지 못했습니다. 다시 시도하세요.",
+	"publication_draft_created": "초안을 만들었습니다.",
+	"publication_open_draft": "초안 열기",
+	"publication_menu_actions_for": "{title} 작업"
 }

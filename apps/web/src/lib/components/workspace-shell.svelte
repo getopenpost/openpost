@@ -25,27 +25,33 @@
 
 <a
 	href="#main-content"
-	class="fixed start-2 top-2 z-[100] -translate-y-16 rounded-md bg-background px-3 py-2 text-sm font-medium shadow-lg transition-transform focus:translate-y-0 focus:ring-2 focus:ring-ring focus:outline-none"
+	class="fixed start-2 top-2 z-[100] -translate-y-24 rounded-md bg-background px-3 py-2 text-sm font-medium shadow-lg transition-transform focus:translate-y-0 focus:ring-2 focus:ring-ring focus:outline-none"
 >
 	{m.common_skip_to_content()}
 </a>
+<!-- Phones scroll the document so pull to refresh, tap to top and collapsing browser bars work;
+	from md up the shell keeps a fixed frame and the content scrolls inside it. -->
 <Sidebar.Provider
-	style="padding-top: env(safe-area-inset-top); --mobile-bottom-nav-height: 3.5rem; --mobile-bottom-nav-clearance: calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom));"
+	data-document-scroll
+	class="max-md:h-auto max-md:min-h-svh md:pt-[env(safe-area-inset-top)]"
+	style="--mobile-bottom-nav-height: 3.5rem; --mobile-bottom-nav-clearance: calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom));"
 >
 	<SidebarLeft />
 	<Sidebar.Inset
 		id="main-content"
 		tabindex={-1}
-		class="overflow-hidden pb-[var(--mobile-bottom-nav-clearance)] md:pb-0"
+		class="pb-[var(--mobile-bottom-nav-clearance)] md:overflow-hidden md:pb-0"
 	>
-		<div class="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b px-4 md:hidden">
+		<div
+			class="sticky top-0 z-30 flex min-h-12 shrink-0 items-center justify-between gap-3 border-b bg-background/96 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden"
+		>
 			<span class="min-w-0 truncate text-sm font-medium"
 				>{workspaceCtx.currentWorkspace?.name ?? ''}</span
 			>
 			<NotificationBell compact />
 		</div>
 		<BillingRecoveryNotice workspaceID={workspaceCtx.currentWorkspace?.id ?? ''} />
-		<div class="flex min-h-0 flex-1 flex-col overflow-auto">
+		<div class="flex min-h-0 flex-1 flex-col md:overflow-auto">
 			{@render children()}
 		</div>
 		<MobileBottomNav />

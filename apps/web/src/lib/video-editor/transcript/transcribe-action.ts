@@ -15,6 +15,7 @@ import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { editorSettings } from '../settings/editor-settings.svelte';
 import {
 	captionStylePresetById,
+	captionMaxCharsPerLine,
 	defaultCaptionCueLayout,
 	defaultCaptionStylePresetFor,
 	resolveCaptionStylePatch
@@ -124,6 +125,8 @@ export async function transcribeSource(
 export interface CaptionCueLayout {
 	wordsPerLine?: number;
 	maxLines?: number;
+	/** From the caption box and font size; see `captionMaxCharsPerLine`. */
+	maxCharsPerLine?: number;
 }
 
 /**
@@ -150,7 +153,8 @@ export function transcriptCaptionCues(
 	return buildCuesFromWords(cueWords, {
 		fps: timelineFps / speed,
 		maxWordsPerLine: layout.wordsPerLine,
-		maxLines: layout.maxLines
+		maxLines: layout.maxLines,
+		maxCharsPerLine: layout.maxCharsPerLine
 	});
 }
 
@@ -210,7 +214,10 @@ export function resyncTranscriptCaptions(
 				patch: {
 					cues: carryCueFormatting(
 						caption.cues ?? [],
-						transcriptCaptionCues(source, words, timelineStore.fps, captionSource)
+						transcriptCaptionCues(source, words, timelineStore.fps, {
+							...captionSource,
+							maxCharsPerLine: captionMaxCharsPerLine(caption)
+						})
 					)
 				}
 			}
@@ -252,8 +259,6 @@ export function addGeneratedSubtitleItem(
 			previousSource?.type === 'transcript'
 				? { wordsPerLine: previousSource.wordsPerLine, maxLines: previousSource.maxLines }
 				: defaultCaptionCueLayout(resolvedCanvas.width, resolvedCanvas.height);
-		const cues = transcriptCaptionCues(source, words, timelineStore.fps, layout);
-		if (cues.length === 0) throw new Error('Transcription produced no words');
 		if (matches.some((item) => isTrackEffectivelyLocked(item.trackId, timelineStore.tracks))) {
 			throw new UserFacingError(m.video_editor_transcribe_unlock_existing());
 		}
@@ -290,6 +295,11 @@ export function addGeneratedSubtitleItem(
 					resolvedCanvas.width,
 					resolvedCanvas.height
 				);
+		const cues = transcriptCaptionCues(source, words, timelineStore.fps, {
+			...layout,
+			maxCharsPerLine: captionMaxCharsPerLine({ ...existing, ...style })
+		});
+		if (cues.length === 0) throw new Error('Transcription produced no words');
 		const nextItem = {
 			...(existing ?? {}),
 			...style,

@@ -6393,7 +6393,6 @@
 	"video_editor_project_move_to_openpost": "Перенести в OpenPost",
 	"video_editor_project_trash_count": "Корзина ({count})",
 	"video_editor_projects_filters": "Фильтры",
-	"video_editor_projects_more": "Другие действия",
 	"video_editor_project_filter_storage": "Хранилище",
 	"video_editor_project_all_storage": "Везде",
 	"video_editor_project_duplicate_uploads_pending": "Дождитесь загрузки медиафайлов проекта и повторите дублирование.",
@@ -9868,5 +9867,17 @@
 	"settings_security_lead_on": "Двухэтапный вход включён: {methods}.",
 	"settings_security_lead_off": "Двухэтапный вход выключен. Добавьте ниже приложение-аутентификатор или ключ доступа.",
 	"sidebar_draft_actions": "Действия с черновиком: {title}",
-	"sidebar_delete_draft_in_progress": "Этот черновик уже удаляется"
+	"sidebar_delete_draft_in_progress": "Этот черновик уже удаляется",
+	"compose_fix_issues_to_publish": "Исправьте проблемы ({count}), чтобы опубликовать",
+	"compose_fix_issues_to_schedule": "Исправьте проблемы ({count}), чтобы запланировать",
+	"compose_other_ways_to_publish": "Другие способы публикации",
+	"compose_variant_options": "Параметры варианта",
+	"sidebar_profile_settings": "Настройки профиля",
+	"media_picker_take_photo": "Сделать фото",
+	"media_picker_search_stock": "Искать стоковые материалы",
+	"media_picker_make_meme": "Создать мем",
+	"media_picker_start_template": "Начать с шаблона",
+	"media_picker_design_image": "Создать изображение",
+	"workflows_nothing_to_undo": "Нечего отменять.",
+	"workflows_nothing_to_redo": "Нечего повторять."
 }

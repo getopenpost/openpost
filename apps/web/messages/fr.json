@@ -6302,7 +6302,6 @@
 	"video_editor_project_move_to_openpost": "Déplacer vers OpenPost",
 	"video_editor_project_trash_count": "Corbeille ({count})",
 	"video_editor_projects_filters": "Filtres",
-	"video_editor_projects_more": "Plus d'actions",
 	"video_editor_project_filter_storage": "Stockage",
 	"video_editor_project_all_storage": "Partout",
 	"video_editor_project_duplicate_uploads_pending": "Terminez l'envoi des médias de ce projet, puis dupliquez-le à nouveau.",
@@ -9868,5 +9867,17 @@
 	"settings_security_lead_on": "La connexion en deux étapes est activée : {methods}.",
 	"settings_security_lead_off": "La connexion en deux étapes est désactivée. Ajoutez ci-dessous une application d’authentification ou une clé d’accès.",
 	"sidebar_draft_actions": "Actions pour le brouillon : {title}",
-	"sidebar_delete_draft_in_progress": "Ce brouillon est déjà en cours de suppression"
+	"sidebar_delete_draft_in_progress": "Ce brouillon est déjà en cours de suppression",
+	"compose_fix_issues_to_publish": "Corrigez {count} problèmes pour publier",
+	"compose_fix_issues_to_schedule": "Corrigez {count} problèmes pour programmer",
+	"compose_other_ways_to_publish": "Autres façons de publier",
+	"compose_variant_options": "Options de la variante",
+	"sidebar_profile_settings": "Paramètres du profil",
+	"media_picker_take_photo": "Prendre une photo",
+	"media_picker_search_stock": "Rechercher des médias de stock",
+	"media_picker_make_meme": "Créer un mème",
+	"media_picker_start_template": "Partir d'un modèle",
+	"media_picker_design_image": "Concevoir une image",
+	"workflows_nothing_to_undo": "Rien à annuler.",
+	"workflows_nothing_to_redo": "Rien à rétablir."
 }

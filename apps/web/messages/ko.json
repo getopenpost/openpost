@@ -6302,7 +6302,6 @@
 	"video_editor_project_move_to_openpost": "OpenPost로 이동",
 	"video_editor_project_trash_count": "휴지통 ({count})",
 	"video_editor_projects_filters": "필터",
-	"video_editor_projects_more": "추가 작업",
 	"video_editor_project_filter_storage": "저장 위치",
 	"video_editor_project_all_storage": "모든 위치",
 	"video_editor_project_duplicate_uploads_pending": "이 프로젝트의 미디어 업로드를 마친 후 다시 복제하세요.",
@@ -9868,5 +9867,17 @@
 	"settings_security_lead_on": "2단계 로그인이 켜져 있습니다: {methods}.",
 	"settings_security_lead_off": "2단계 로그인이 꺼져 있습니다. 아래에서 인증 앱이나 패스키를 추가하세요.",
 	"sidebar_draft_actions": "초안 작업: {title}",
-	"sidebar_delete_draft_in_progress": "이 초안은 이미 삭제 중입니다"
+	"sidebar_delete_draft_in_progress": "이 초안은 이미 삭제 중입니다",
+	"compose_fix_issues_to_publish": "발행하려면 문제 {count}개를 해결하세요",
+	"compose_fix_issues_to_schedule": "예약하려면 문제 {count}개를 해결하세요",
+	"compose_other_ways_to_publish": "다른 발행 방법",
+	"compose_variant_options": "변형 옵션",
+	"sidebar_profile_settings": "프로필 설정",
+	"media_picker_take_photo": "사진 촬영",
+	"media_picker_search_stock": "스톡 미디어 검색",
+	"media_picker_make_meme": "밈 만들기",
+	"media_picker_start_template": "템플릿으로 시작",
+	"media_picker_design_image": "이미지 디자인",
+	"workflows_nothing_to_undo": "실행 취소할 내용이 없습니다.",
+	"workflows_nothing_to_redo": "다시 실행할 내용이 없습니다."
 }

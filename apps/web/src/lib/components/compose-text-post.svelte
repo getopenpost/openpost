@@ -160,7 +160,7 @@
 	import { requestDestructiveAction } from '$lib/destructive-action';
 	import AppToast from './app-toast.svelte';
 	import AppSelect from './app-select.svelte';
-	import { browser } from '$app/environment';
+	import { formatShortcut } from '$lib/shortcuts';
 	import { toUserMessage, UserFacingError } from '$lib/errors';
 	import { destinationMediaRequirement } from './compose/destination-media';
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
@@ -894,34 +894,50 @@
 			capabilityResolver.capabilityReadinessKnown &&
 			selectedAccounts.every((account) => accountReadiness(account, 'publish_scheduled').canProceed)
 	);
-	const scheduleDisabledReason = $derived(
-		selectedAccounts.length === 0
-			? m.compose_schedule_needs_destination()
-			: canSchedulePublication
-				? m.common_loading()
-				: m.compose_publishing_issues()
-	);
-	const publishDisabledReason = $derived(
-		selectedAccounts.length === 0
-			? m.compose_publish_needs_destination()
-			: m.compose_publishing_issues()
-	);
-	// Everything that stops the primary action, in reading order, for its tooltip and description.
-	const primaryBlockedReasons = $derived.by(() => {
-		if (canSchedulePublication || !capabilityResolver.capabilityReadinessKnown) return [];
+	// Everything that stops an operation, in reading order, for tooltips and menu reasons.
+	function blockersFor(operation: 'publish_immediate' | 'publish_scheduled'): string[] {
 		return uniqueIssueMessages([
 			...localBlockers,
 			...selectedAccounts.flatMap((account) => {
 				const network = getPlatformName(account.platform);
 				const messages = [...accountBlockers(account, true, false)];
-				const readiness = accountReadiness(account, 'publish_scheduled');
+				const readiness = accountReadiness(account, operation);
 				if (!readiness.canProceed) messages.push(readinessReason(account, readiness));
 				return messages.map((message) =>
 					message.includes(network) ? message : `${network}: ${message}`
 				);
 			})
 		]);
+	}
+	const publishBlockers = $derived(
+		canPublishNow || !capabilityResolver.capabilityReadinessKnown
+			? []
+			: blockersFor('publish_immediate')
+	);
+	const publishDisabledReason = $derived.by(() => {
+		if (selectedAccounts.length === 0) return m.compose_publish_needs_destination();
+		if (!capabilityResolver.capabilityReadinessKnown) return m.common_loading();
+		if (publishBlockers.length === 1) return publishBlockers[0];
+		if (publishBlockers.length > 1)
+			return m.compose_fix_issues_to_publish({ count: publishBlockers.length });
+		return m.compose_publishing_issues();
 	});
+	const primaryBlockedReasons = $derived(
+		canSchedulePublication || !capabilityResolver.capabilityReadinessKnown
+			? []
+			: blockersFor('publish_scheduled')
+	);
+	const scheduleDisabledReason = $derived(
+		selectedAccounts.length === 0
+			? m.compose_schedule_needs_destination()
+			: canSchedulePublication
+				? m.common_loading()
+				: primaryBlockedReasons.length === 1
+					? primaryBlockedReasons[0]
+					: primaryBlockedReasons.length > 1
+						? m.compose_fix_issues_to_schedule({ count: primaryBlockedReasons.length })
+						: m.compose_publishing_issues()
+	);
 	const canSaveEditedPost = $derived(
 		hasContent &&
 			selectedAccountIds.length > 0 &&
@@ -3602,7 +3618,6 @@
 	}
 
 	let composerContentElement: HTMLDivElement | null = $state(null);
-	const primaryShortcutKey = browser && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
 	// Mod+Enter adds a post to the thread; Mod+Shift+Enter runs the primary action.
 	function handleComposerShortcut(event: KeyboardEvent) {
@@ -5032,7 +5047,7 @@
 				? m.compose_queue_at_slot({ schedule: queueSlotLabel })
 				: m.compose_queue_next_slot()}
 		publishLabel={m.compose_publish_now()}
-		moreLabel={m.sidebar_more()}
+		moreLabel={m.compose_other_ways_to_publish()}
 		deleteLabel={m.common_delete()}
 		busy={isSubmitting || isSaving || deliveryFeedback.length > 0}
 		deleting={isDeleting}
@@ -5048,7 +5063,7 @@
 		onPublish={() => publish(true)}
 		onDelete={publicationId ? requestDraftDelete : undefined}
 		blockedReasons={primaryBlockedReasons}
-		shortcutHint={`${primaryShortcutKey} Shift Enter`}
+		shortcutHint={formatShortcut('mod+shift+enter')}
 		onBlocked={focusFirstBlocker}
 	/>
 {/snippet}
@@ -5832,7 +5847,7 @@
 													type="button"
 													class="-mx-2 flex min-h-11 items-center gap-1.5 px-2 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground md:mx-0 md:min-h-7 md:px-0"
 													onclick={addPost}
-													title={`${m.compose_add_post()} (${primaryShortcutKey} Enter)`}
+													title={`${m.compose_add_post()} (${formatShortcut('mod+enter')})`}
 													aria-keyshortcuts="Control+Enter Meta+Enter"
 												>
 													<ThemeIcon role="add" class="h-3 w-3" />{m.compose_add_post()}

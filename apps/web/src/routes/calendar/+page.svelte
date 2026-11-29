@@ -1329,7 +1329,10 @@
 												onCheckedChange={() => toggleWorkspace(workspace.id)}
 												class="gap-2"
 											>
-												<span class="h-2 w-2 rounded-full" style={workspaceDotStyle(workspace.id)}
+												<span
+													class="h-2 w-2 rounded-full"
+													data-menu-leading
+													style={workspaceDotStyle(workspace.id)}
 												></span>
 												<span class="truncate">{workspace.name}</span>
 											</DropdownMenu.CheckboxItem>
@@ -1411,7 +1414,7 @@
 												></Button
 											>{/snippet}
 									</DropdownMenu.Trigger>
-									<DropdownMenu.Content class="max-h-72 w-64 overflow-y-auto" align="end">
+									<DropdownMenu.Content class="w-64" align="end">
 										<DropdownMenu.Label>{m.sidebar_accounts()}</DropdownMenu.Label>
 										<DropdownMenu.CheckboxItem
 											checked={selectedAccountIds === null}

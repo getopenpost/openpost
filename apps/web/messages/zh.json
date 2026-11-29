@@ -6302,7 +6302,6 @@
 	"video_editor_project_move_to_openpost": "移到 OpenPost",
 	"video_editor_project_trash_count": "回收站 ({count})",
 	"video_editor_projects_filters": "筛选",
-	"video_editor_projects_more": "更多操作",
 	"video_editor_project_filter_storage": "存储位置",
 	"video_editor_project_all_storage": "全部位置",
 	"video_editor_project_duplicate_uploads_pending": "请先完成此项目媒体的上传，然后再复制。",
@@ -9868,5 +9867,17 @@
 	"settings_security_lead_on": "两步登录已开启：{methods}。",
 	"settings_security_lead_off": "两步登录已关闭。请在下方添加身份验证器应用或通行密钥。",
 	"sidebar_draft_actions": "草稿操作：{title}",
-	"sidebar_delete_draft_in_progress": "此草稿正在删除中"
+	"sidebar_delete_draft_in_progress": "此草稿正在删除中",
+	"compose_fix_issues_to_publish": "请先修复 {count} 个问题再发布",
+	"compose_fix_issues_to_schedule": "请先修复 {count} 个问题再安排发布",
+	"compose_other_ways_to_publish": "其他发布方式",
+	"compose_variant_options": "变体选项",
+	"sidebar_profile_settings": "个人资料设置",
+	"media_picker_take_photo": "拍照",
+	"media_picker_search_stock": "搜索素材库",
+	"media_picker_make_meme": "制作表情包",
+	"media_picker_start_template": "从模板开始",
+	"media_picker_design_image": "设计图片",
+	"workflows_nothing_to_undo": "没有可撤销的操作。",
+	"workflows_nothing_to_redo": "没有可重做的操作。"
 }

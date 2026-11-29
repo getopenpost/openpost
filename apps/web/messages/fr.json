@@ -5600,8 +5600,6 @@
 	"video_editor_scope_short_parade": "Parade",
 	"video_editor_scope_short_vectorscope": "Vecteur",
 	"video_editor_scope_short_waveform": "Forme d'onde",
-	"video_editor_color_grade_copied": "{count} effets d'étalonnage copiés.",
-	"video_editor_color_grade_pasted": "{count} effets d'étalonnage collés.",
 	"video_editor_color_preset_name": "Nom du préréglage d'étalonnage",
 	"video_editor_color_save_preset": "Enregistrer ou mettre à jour le préréglage d'étalonnage",
 	"video_editor_color_presets": "Préréglages d'étalonnage enregistrés",
@@ -9788,6 +9786,5 @@
 	"video_editor_motion_retime_no_change": "Aucun changement. Avec cette durée, des images clés tomberaient sur la même image.",
 	"video_editor_scope_waiting": "Aucune image à mesurer pour l’instant. Les scopes se mettent à jour quand l’aperçu montre ce clip.",
 	"video_editor_scope_select_clip": "Sélectionnez un clip pour voir ses scopes.",
-	"video_editor_color_clip_tile_hint": "{name}. Maj-clic sélectionne une suite de clips ; Cmd ou Ctrl-clic en ajoute ou en retire un.",
 	"video_editor_speech_remove_action_seconds": "{action} ({duration} s)"
 }

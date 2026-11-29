@@ -5717,8 +5717,6 @@
 	"video_editor_scope_short_parade": "Parade",
 	"video_editor_scope_short_vectorscope": "Vetor",
 	"video_editor_scope_short_waveform": "Forma de onda",
-	"video_editor_color_grade_copied": "{count} efeitos de cor copiados.",
-	"video_editor_color_grade_pasted": "{count} efeitos de cor colados.",
 	"video_editor_color_preset_name": "Nome da predefinição de cor",
 	"video_editor_color_save_preset": "Salvar ou atualizar a predefinição de cor",
 	"video_editor_color_presets": "Predefinições de cor salvas",
@@ -9788,6 +9786,5 @@
 	"video_editor_motion_retime_no_change": "Nada mudou. Com essa duração, os quadros-chave ficariam no mesmo quadro.",
 	"video_editor_scope_waiting": "Ainda não há quadro para medir. Os scopes atualizam quando a prévia mostra este clipe.",
 	"video_editor_scope_select_clip": "Selecione um clipe para ver os scopes.",
-	"video_editor_color_clip_tile_hint": "{name}. Shift-clique seleciona uma sequência de clipes; Cmd ou Ctrl-clique adiciona ou remove um.",
 	"video_editor_speech_remove_action_seconds": "{action} ({duration} s)"
 }

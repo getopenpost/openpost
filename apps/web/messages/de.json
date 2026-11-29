@@ -5595,8 +5595,6 @@
 	"video_editor_scope_short_parade": "Parade",
 	"video_editor_scope_short_vectorscope": "Vektor",
 	"video_editor_scope_short_waveform": "Wellenform",
-	"video_editor_color_grade_copied": "{count} Korrektureffekte kopiert.",
-	"video_editor_color_grade_pasted": "{count} Korrektureffekte eingefügt.",
 	"video_editor_color_preset_name": "Name der Korrektur-Voreinstellung",
 	"video_editor_color_save_preset": "Korrektur-Voreinstellung speichern oder aktualisieren",
 	"video_editor_color_presets": "Gespeicherte Korrektur-Voreinstellungen",
@@ -9788,6 +9786,5 @@
 	"video_editor_motion_retime_no_change": "Nichts geändert. Bei dieser Länge lägen Keyframes auf demselben Frame.",
 	"video_editor_scope_waiting": "Noch kein Bild zum Messen. Die Scopes aktualisieren sich, sobald die Vorschau diesen Clip zeigt.",
 	"video_editor_scope_select_clip": "Wähle einen Clip, um seine Scopes zu sehen.",
-	"video_editor_color_clip_tile_hint": "{name}. Umschalt-Klick wählt eine Reihe von Clips, Cmd- oder Strg-Klick fügt einen hinzu oder entfernt ihn.",
 	"video_editor_speech_remove_action_seconds": "{action} ({duration} s)"
 }

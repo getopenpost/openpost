@@ -553,9 +553,10 @@ const pasteClipsCommand = defineEditorCommand({
 		return {
 			...result,
 			changed: true,
-			notice: m.video_editor_clipboard_pasted_items({
-				count: result.pasted.length
-			}),
+			notice:
+				result.pasted.length === 1
+					? m.video_editor_clipboard_pasted_items_one()
+					: m.video_editor_clipboard_pasted_items({ count: result.pasted.length }),
 			tone: 'success' as const
 		};
 	}
@@ -730,7 +731,7 @@ const copyGradeCommand = defineEditorCommand({
 		return {
 			ok: true,
 			...result,
-			notice: m.video_editor_color_grade_copied({ count: result.effectCount }),
+			notice: m.video_editor_color_grade_copied(),
 			tone: 'success' as const
 		};
 	}
@@ -750,7 +751,7 @@ const pasteGradeCommand = defineEditorCommand({
 			ok: true,
 			...result,
 			changed: true,
-			notice: m.video_editor_color_grade_pasted({ count: result.effectCount }),
+			notice: m.video_editor_color_grade_pasted(),
 			tone: 'success' as const
 		};
 	}

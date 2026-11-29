@@ -5600,8 +5600,6 @@
 	"video_editor_scope_short_parade": "Geçit",
 	"video_editor_scope_short_vectorscope": "Vektör",
 	"video_editor_scope_short_waveform": "Dalga",
-	"video_editor_color_grade_copied": "{count} renk düzenleme efekti kopyalandı.",
-	"video_editor_color_grade_pasted": "{count} renk düzenleme efekti yapıştırıldı.",
 	"video_editor_color_preset_name": "Renk düzenleme ön ayarı adı",
 	"video_editor_color_save_preset": "Renk düzenleme ön ayarını kaydet veya güncelle",
 	"video_editor_color_presets": "Kayıtlı renk düzenleme ön ayarları",
@@ -9788,6 +9786,5 @@
 	"video_editor_motion_retime_no_change": "Hiçbir şey değişmedi. Bu sürede anahtar kareler aynı kareye düşer.",
 	"video_editor_scope_waiting": "Henüz ölçülecek kare yok. Önizleme bu klibi gösterdiğinde skoplar güncellenir.",
 	"video_editor_scope_select_clip": "Skoplarını görmek için bir klip seçin.",
-	"video_editor_color_clip_tile_hint": "{name}. Shift ile tıklama bir dizi klip seçer; Cmd veya Ctrl ile tıklama bir klip ekler ya da çıkarır.",
 	"video_editor_speech_remove_action_seconds": "{action} ({duration} sn)"
 }

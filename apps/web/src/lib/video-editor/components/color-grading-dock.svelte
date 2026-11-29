@@ -153,13 +153,13 @@
 	function copyGrade(): void {
 		if (!colorTarget.itemId) return;
 		const result = copyColorGradeFromItem(colorTarget.itemId);
-		if (result) status = m.video_editor_color_grade_copied({ count: result.effectCount });
+		if (result) status = m.video_editor_color_grade_copied();
 	}
 
 	function pasteGrade(): void {
 		const result = pasteColorGradeToItems(editableTargetIds);
 		if (!result) return;
-		status = m.video_editor_color_grade_pasted({ count: result.effectCount });
+		status = m.video_editor_color_grade_pasted();
 		onedit();
 	}
 

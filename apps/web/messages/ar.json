@@ -5724,8 +5724,6 @@
 	"video_editor_scope_short_parade": "الموكب",
 	"video_editor_scope_short_vectorscope": "المتجه",
 	"video_editor_scope_short_waveform": "الموجة",
-	"video_editor_color_grade_copied": "تم نسخ تأثيرات التدريج: {count}.",
-	"video_editor_color_grade_pasted": "تم لصق تأثيرات التدريج: {count}.",
 	"video_editor_color_preset_name": "اسم إعداد التدريج المسبق",
 	"video_editor_color_save_preset": "حفظ إعداد التدريج المسبق أو تحديثه",
 	"video_editor_color_presets": "إعدادات التدريج المسبقة المحفوظة",
@@ -9788,6 +9786,5 @@
 	"video_editor_motion_retime_no_change": "لم يتغير شيء. بهذه المدة ستقع الإطارات المفتاحية على الإطار نفسه.",
 	"video_editor_scope_waiting": "لا يوجد إطار للقياس بعد. تتحدث المخططات عندما تعرض المعاينة هذا المقطع.",
 	"video_editor_scope_select_clip": "اختر مقطعًا لرؤية مخططاته.",
-	"video_editor_color_clip_tile_hint": "{name}. انقر مع Shift لتحديد سلسلة مقاطع، ومع Cmd أو Ctrl لإضافة مقطع أو إزالته.",
 	"video_editor_speech_remove_action_seconds": "{action} ({duration} ث)"
 }

@@ -5600,8 +5600,6 @@
 	"video_editor_scope_short_parade": "Desfile",
 	"video_editor_scope_short_vectorscope": "Vector",
 	"video_editor_scope_short_waveform": "Forma de onda",
-	"video_editor_color_grade_copied": "Efectos de grado copiados {count}.",
-	"video_editor_color_grade_pasted": "Efectos de grado pegados {count}.",
 	"video_editor_color_preset_name": "Nombre preestablecido del grado",
 	"video_editor_color_save_preset": "Guardar o actualizar predefinido grado",
 	"video_editor_color_presets": "Ajustes predeterminados de grado guardados",
@@ -9788,6 +9786,5 @@
 	"video_editor_motion_retime_no_change": "No hubo cambios. Con esa duración, los fotogramas clave caerían en el mismo fotograma.",
 	"video_editor_scope_waiting": "Aún no hay fotograma que medir. Los scopes se actualizan cuando la vista previa muestra este clip.",
 	"video_editor_scope_select_clip": "Selecciona un clip para ver sus scopes.",
-	"video_editor_color_clip_tile_hint": "{name}. Mayús+clic selecciona una serie de clips; Cmd o Ctrl+clic añade o quita uno.",
 	"video_editor_speech_remove_action_seconds": "{action} ({duration} s)"
 }

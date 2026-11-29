@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import { m } from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { Button } from '$lib/components/ui/button';
 	import * as Popover from '$lib/components/ui/popover';
 	import ProgressMeter from '$lib/components/progress-meter.svelte';
@@ -39,27 +40,42 @@
 	const agentLabel = $derived(
 		agent === 'working' ? m.editor_agent_status_working() : m.editor_agent_status_connected()
 	);
+	// Percentages appear only once tasks report progress; until then the
+	// spinner says the work is running.
 	const averageProgress = $derived.by(() => {
 		if (tasks.length === 0 || tasks.some((task) => task.progress === null)) return null;
-		return tasks.reduce((sum, task) => sum + (task.progress ?? 0), 0) / tasks.length;
+		const average = tasks.reduce((sum, task) => sum + (task.progress ?? 0), 0) / tasks.length;
+		return average > 0 ? average : null;
 	});
 	const tasksLabel = $derived(
-		tasks.length === 1
-			? mediaTaskStageLabel(tasks[0]!)
-			: m.video_editor_background_task_count({ count: tasks.length })
+		tasks.length === 0
+			? ''
+			: tasks.length === 1
+				? mediaTaskStageLabel(tasks[0]!)
+				: m.video_editor_background_task_more({
+						task: mediaTaskStageLabel(tasks[0]!),
+						count: tasks.length - 1
+					})
 	);
+	const tasksMeta = $derived(
+		averageProgress === null ? tasksLabel : `${tasksLabel} ${Math.round(averageProgress * 100)}%`
+	);
+	// Save state always leads. Background work and an attached agent show only
+	// once everything is stored; while saving or unsaved, tasks sit beside it.
 	const tone = $derived(
-		editorSession.saveError || failures.length > 0
+		editorSession.saveError
 			? 'error'
-			: tasks.length > 0
-				? 'busy'
-				: agent !== 'none'
-					? 'agent'
-					: editorSession.saving
-						? 'saving'
-						: dirty
-							? 'dirty'
-							: 'saved'
+			: editorSession.saving
+				? 'saving'
+				: dirty
+					? 'dirty'
+					: failures.length > 0
+						? 'error'
+						: tasks.length > 0
+							? 'busy'
+							: agent !== 'none'
+								? 'agent'
+								: 'saved'
 	);
 	const chipLabel = $derived(
 		tone === 'error'
@@ -73,7 +89,23 @@
 					: saveLabel
 	);
 	const chipMeta = $derived(
-		tone === 'busy' && averageProgress !== null ? `${Math.round(averageProgress * 100)}%` : ''
+		tone === 'busy'
+			? averageProgress === null
+				? ''
+				: `${Math.round(averageProgress * 100)}%`
+			: (tone === 'saving' || tone === 'dirty') && tasks.length > 0
+				? tasksMeta
+				: ''
+	);
+
+	const lastSavedLabel = $derived(
+		editorSession.lastSavedAt === null
+			? ''
+			: m.video_editor_status_last_saved({
+					time: new Intl.DateTimeFormat(getLocale(), { timeStyle: 'short' }).format(
+						editorSession.lastSavedAt
+					)
+				})
 	);
 
 	function saveAction(): void {
@@ -119,8 +151,12 @@
 				{:else}
 					<ProtectedIcon icon="success" class="size-3.5 shrink-0" />
 				{/if}
-				<span class="truncate">{chipLabel}</span>
-				{#if chipMeta}<span class="shrink-0 tabular-nums">{chipMeta}</span>{/if}
+				<span class={chipMeta ? 'shrink-0' : 'truncate'}>{chipLabel}</span>
+				{#if chipMeta}
+					<span class="min-w-0 truncate tabular-nums"
+						>{tone === 'busy' ? chipMeta : `· ${chipMeta}`}</span
+					>
+				{/if}
 			</Button>
 		{/snippet}
 	</Popover.Trigger>
@@ -144,6 +180,15 @@
 		</div>
 		{#if editorSession.saveError && !editorSession.saveConflict}
 			<p class="text-xs text-[var(--video-editor-muted)]">{editorSession.saveError}</p>
+		{:else if lastSavedLabel}
+			<p class="flex items-center gap-2 text-xs text-[var(--video-editor-muted)]">
+				<span class="min-w-0 flex-1 truncate">{lastSavedLabel}</span>
+				{#if shell.env.cloudStorage}
+					<Button size="xs" variant="ghost" onclick={() => dialogs.openHistory()}>
+						{m.video_editor_history()}
+					</Button>
+				{/if}
+			</p>
 		{/if}
 
 		{#if agent !== 'none'}
@@ -195,7 +240,7 @@
 						<ProgressMeter
 							class="mt-1.5 h-1 bg-[var(--video-editor-border)]"
 							fillClass="bg-[var(--video-editor-focus)]"
-							fraction={task.progress}
+							fraction={task.progress || null}
 							label={m.video_editor_background_task_progress()}
 							phase={`${task.id}:${task.stage}`}
 						/>

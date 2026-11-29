@@ -204,6 +204,29 @@
 		return routeToastsTo(EDITOR_TOASTER_ID);
 	});
 
+	// Closing or reloading the tab warns while edits are not stored yet, and a
+	// hidden or closing page saves at once instead of waiting for autosave.
+	onMount(() => {
+		const flush = () => void editorSession.flushAutosave().catch(() => undefined);
+		const beforeUnload = (event: BeforeUnloadEvent) => {
+			if (!editorSession.hasUnsavedWork) return;
+			flush();
+			event.preventDefault();
+			event.returnValue = '';
+		};
+		const visibilityChange = () => {
+			if (document.visibilityState === 'hidden') flush();
+		};
+		window.addEventListener('beforeunload', beforeUnload);
+		window.addEventListener('pagehide', flush);
+		document.addEventListener('visibilitychange', visibilityChange);
+		return () => {
+			window.removeEventListener('beforeunload', beforeUnload);
+			window.removeEventListener('pagehide', flush);
+			document.removeEventListener('visibilitychange', visibilityChange);
+		};
+	});
+
 	$effect(() => {
 		if (!projectId) return;
 		previewPlaybackSettings.resetZoom();

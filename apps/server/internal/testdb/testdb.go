@@ -1,245 +1,234 @@
+// Package testdb gives each test its own migrated PostgreSQL database.
+//
+// OPENPOST_TEST_POSTGRES_URL names a server and a role that can create
+// databases. Each test binary migrates one template database, and every test
+// clones it with CREATE DATABASE ... TEMPLATE, which takes milliseconds.
 package testdb
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
+	"regexp"
+	"strconv"
 	"sync"
+	"sync/atomic"
+	"syscall"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/openpost/backend/internal/database"
-	"github.com/openpost/backend/internal/models"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/sqlitedialect"
-	"github.com/uptrace/bun/driver/sqliteshim"
 )
+
+// URLEnv names the server tests run against.
+const URLEnv = "OPENPOST_TEST_POSTGRES_URL"
+
+// maxOpenConnections bounds each test database so parallel packages stay
+// within the server's max_connections.
+const maxOpenConnections = 8
 
 var (
-	sqliteTemplateOnce  sync.Once
-	sqliteTemplateBytes []byte
-	sqliteTemplateErr   error
+	templateOnce sync.Once
+	templateName string
+	templateErr  error
 
-	sqliteBaseOnce  sync.Once
-	sqliteBaseBytes []byte
-	sqliteBaseErr   error
+	databaseSequence atomic.Int64
+
+	// Test databases are named v8test_<pid>_<n> and templates v8tpl_<pid>, so
+	// a later run can drop what a killed process left behind.
+	ownedDatabaseName = regexp.MustCompile(`^v8(?:test|tpl)_(\d+)(?:_\d+)?$`)
 )
 
-func loadSQLiteTemplate() ([]byte, error) {
-	sqliteTemplateOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "openpost-testdb-template-")
-		if err != nil {
-			sqliteTemplateErr = fmt.Errorf("create template dir: %w", err)
-			return
-		}
-		defer func() { _ = os.RemoveAll(dir) }()
-
-		templatePath := filepath.Join(dir, "template.db")
-		dsn := url.URL{Scheme: "file", Path: filepath.ToSlash(templatePath), RawQuery: "mode=rwc"}
-		db, err := database.InitDBWithDriverAndRole("sqlite", dsn.String(), "all")
-		if err != nil {
-			sqliteTemplateErr = fmt.Errorf("init template db: %w", err)
-			return
-		}
-		if err := database.CreateSchema(db); err != nil {
-			_ = db.Close()
-			sqliteTemplateErr = fmt.Errorf("create template schema: %w", err)
-			return
-		}
-		// Flush WAL into the main database file so cloning is a single file write.
-		_, _ = db.Exec("PRAGMA wal_checkpoint(TRUNCATE);")
-		_, _ = db.Exec("PRAGMA journal_mode=DELETE;")
-		if err := db.Close(); err != nil {
-			sqliteTemplateErr = fmt.Errorf("close template db: %w", err)
-			return
-		}
-		data, err := os.ReadFile(templatePath)
-		if err != nil {
-			sqliteTemplateErr = fmt.Errorf("read template db: %w", err)
-			return
-		}
-		sqliteTemplateBytes = data
-	})
-	return sqliteTemplateBytes, sqliteTemplateErr
-}
-
-func loadSQLiteBaseTemplate() ([]byte, error) {
-	sqliteBaseOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "openpost-testdb-base-")
-		if err != nil {
-			sqliteBaseErr = fmt.Errorf("create base template dir: %w", err)
-			return
-		}
-		defer func() { _ = os.RemoveAll(dir) }()
-
-		templatePath := filepath.Join(dir, "base.db")
-		sqldb, err := sql.Open(sqliteshim.ShimName, "file:"+filepath.ToSlash(templatePath)+"?mode=rwc")
-		if err != nil {
-			sqliteBaseErr = fmt.Errorf("open base template db: %w", err)
-			return
-		}
-		sqldb.SetMaxOpenConns(1)
-		db := bun.NewDB(sqldb, sqlitedialect.New())
-
-		ctx := context.Background()
-		baseModels := []any{
-			(*models.Organization)(nil),
-			(*models.OrganizationMember)(nil),
-			(*models.OrganizationInvitation)(nil),
-			(*models.Workspace)(nil),
-			(*models.User)(nil),
-			(*models.WorkspaceMember)(nil),
-			(*models.SocialAccount)(nil),
-			(*models.OAuthGrant)(nil),
-			(*models.DraftRevisionChange)(nil),
-			(*models.WorkspaceFirstConnection)(nil),
-			(*models.WorkspaceActivation)(nil),
-			(*models.ProductAnalyticsEvent)(nil),
-			(*models.OAuthAccountSelectionReservation)(nil),
-			(*models.Post)(nil),
-			(*models.PostDestination)(nil),
-			(*models.PostMedia)(nil),
-			(*models.PostVariant)(nil),
-			(*models.ThreadDraft)(nil),
-			(*models.Publication)(nil),
-			(*models.PublicationSegment)(nil),
-			(*models.PublicationSegmentMedia)(nil),
-			(*models.Rendition)(nil),
-			(*models.RenditionSegment)(nil),
-			(*models.RenditionSegmentMedia)(nil),
-			(*models.RenditionMedia)(nil),
-			(*models.PublicationLifecycleEvent)(nil),
-			(*models.PublicationAuthorization)(nil),
-			(*models.ProviderWriteAttempt)(nil),
-			(*models.MediaAttachment)(nil),
-			(*models.UsageCounter)(nil),
-			(*models.ProviderUsageEvent)(nil),
-			(*models.ProviderUsageReservation)(nil),
-			(*models.ProviderUsagePeriodCounter)(nil),
-			(*models.BillingSubscription)(nil),
-			(*models.BillingWebhookEvent)(nil),
-			(*models.BillingCheckoutAttempt)(nil),
-			(*models.BillingCheckoutCancellation)(nil),
-			(*models.BillingCustomer)(nil),
-			(*models.Job)(nil),
-		}
-		for _, m := range baseModels {
-			if _, err := db.NewCreateTable().Model(m).IfNotExists().Exec(ctx); err != nil {
-				_ = db.Close()
-				sqliteBaseErr = fmt.Errorf("create base table: %w", err)
-				return
-			}
-		}
-		for _, stmt := range []string{
-			`CREATE TABLE IF NOT EXISTS voice_profiles (
-				id TEXT PRIMARY KEY,
-				workspace_id TEXT NOT NULL,
-				name TEXT NOT NULL,
-				normalized_name TEXT NOT NULL,
-				is_default BOOLEAN NOT NULL DEFAULT false,
-				revision INTEGER NOT NULL DEFAULT 1,
-				schema_version INTEGER NOT NULL DEFAULT 1,
-				definition_json TEXT NOT NULL DEFAULT '{}',
-				created_by_id TEXT NOT NULL DEFAULT '',
-				created_at TIMESTAMP NOT NULL DEFAULT current_timestamp,
-				updated_at TIMESTAMP NOT NULL DEFAULT current_timestamp,
-				UNIQUE (id, workspace_id),
-				UNIQUE (workspace_id, normalized_name)
-			)`,
-			`CREATE UNIQUE INDEX IF NOT EXISTS voice_profiles_default_idx ON voice_profiles (workspace_id) WHERE is_default = true`,
-			`CREATE TABLE IF NOT EXISTS voice_profile_account_assignments (
-				social_account_id TEXT PRIMARY KEY,
-				workspace_id TEXT NOT NULL,
-				voice_profile_id TEXT NOT NULL,
-				created_at TIMESTAMP NOT NULL DEFAULT current_timestamp,
-				updated_at TIMESTAMP NOT NULL DEFAULT current_timestamp
-			)`,
-		} {
-			if _, err := db.ExecContext(ctx, stmt); err != nil {
-				_ = db.Close()
-				sqliteBaseErr = fmt.Errorf("create base voice table: %w", err)
-				return
-			}
-		}
-		if err := db.Close(); err != nil {
-			sqliteBaseErr = fmt.Errorf("close base template db: %w", err)
-			return
-		}
-		data, err := os.ReadFile(templatePath)
-		if err != nil {
-			sqliteBaseErr = fmt.Errorf("read base template db: %w", err)
-			return
-		}
-		sqliteBaseBytes = data
-	})
-	return sqliteBaseBytes, sqliteBaseErr
-}
-
-// Open opens a SQLite database with the default "all" role.
-func Open(dsn string) (*bun.DB, error) {
-	return database.InitDBWithDriverAndRole("sqlite", dsn, "all")
-}
-
-// OpenWithDriver opens a database for the given driver with the default "all" role.
-func OpenWithDriver(driver, dsn string) (*bun.DB, error) {
-	return database.InitDBWithDriverAndRole(driver, dsn, "all")
-}
-
-// NewSQLite returns an isolated SQLite test database cloned from a once-per-process
-// migrated schema template. Safe for concurrent t.Parallel() tests.
-func NewSQLite(t testing.TB) *bun.DB {
+// New returns an isolated database with the full schema and foreign keys
+// enforced. It is dropped when the test ends.
+func New(t testing.TB) *bun.DB {
 	t.Helper()
-	return NewSQLiteAt(t, filepath.Join(t.TempDir(), "test.db"))
+	return Open(t, NewURL(t))
 }
 
-// NewSQLiteNoFK returns an isolated migrated SQLite test database with foreign-key
-// enforcement disabled, for unit tests that seed partial fixtures without parent rows.
-func NewSQLiteNoFK(t testing.TB) *bun.DB {
+// NewNoFK returns an isolated migrated database whose sessions run with
+// session_replication_role=replica, so fixtures can seed rows without their
+// parents. That setting also skips ordinary triggers.
+func NewNoFK(t testing.TB) *bun.DB {
 	t.Helper()
-	db := NewSQLite(t)
-	_, err := db.Exec("PRAGMA foreign_keys=OFF;")
+	return Open(t, withParam(t, NewURL(t), "session_replication_role", "replica"))
+}
+
+// NewURL creates an isolated migrated database and returns its URL. Use it
+// with Open when a test needs several handles to one database.
+func NewURL(t testing.TB) string {
+	t.Helper()
+	template, err := migratedTemplate()
+	require.NoError(t, err, "build the migrated template database")
+	return createDatabase(t, template)
+}
+
+// NewEmptyURL creates an isolated database without any schema and returns its
+// URL, for tests of the migration runner itself.
+func NewEmptyURL(t testing.TB) string {
+	t.Helper()
+	return createDatabase(t, "template0")
+}
+
+// Open opens a handle on a test database URL with the "all" role budget. It is
+// closed when the test ends.
+func Open(t testing.TB, rawURL string) *bun.DB {
+	t.Helper()
+	db, err := database.Open(rawURL, "all")
 	require.NoError(t, err)
+	db.SetMaxOpenConns(maxOpenConnections)
+	db.SetMaxIdleConns(2)
+	t.Cleanup(func() { _ = db.Close() })
 	return db
 }
 
-// NewSQLiteBase returns an isolated SQLite test database cloned from a
-// once-per-process unmigrated Bun-table template, creating any extraModels
-// not already present in the base template.
-func NewSQLiteBase(t testing.TB, extraModels ...any) *bun.DB {
+// AdminURL returns OPENPOST_TEST_POSTGRES_URL and fails the test when it is
+// not set.
+func AdminURL(t testing.TB) string {
 	t.Helper()
-	template, err := loadSQLiteBaseTemplate()
-	require.NoError(t, err)
-	testPath := filepath.Join(t.TempDir(), "base.db")
-	require.NoError(t, os.WriteFile(testPath, template, 0o600))
-
-	sqldb, err := sql.Open(sqliteshim.ShimName, testPath)
-	require.NoError(t, err)
-	sqldb.SetMaxOpenConns(1)
-	db := bun.NewDB(sqldb, sqlitedialect.New())
-	t.Cleanup(func() { _ = db.Close() })
-
-	ctx := context.Background()
-	for _, m := range extraModels {
-		_, err := db.NewCreateTable().Model(m).IfNotExists().Exec(ctx)
-		require.NoError(t, err)
+	adminURL, err := adminURL()
+	if err != nil {
+		t.Fatal(err)
 	}
-	return db
+	return adminURL
 }
 
-// NewSQLiteAt writes a fresh migrated schema clone to path and opens it.
-func NewSQLiteAt(t testing.TB, path string) *bun.DB {
-	t.Helper()
-	template, err := loadSQLiteTemplate()
-	require.NoError(t, err)
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
-	require.NoError(t, os.WriteFile(path, template, 0o600))
+func adminURL() (string, error) {
+	value := os.Getenv(URLEnv)
+	if value == "" {
+		return "", fmt.Errorf("%s is required: set it to a PostgreSQL URL whose role can create databases, for example postgres://openpost:openpost@127.0.0.1:5432/openpost?sslmode=disable", URLEnv)
+	}
+	return value, nil
+}
 
-	dsn := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: "mode=rwc"}
-	db, err := Open(dsn.String())
+func createDatabase(t testing.TB, template string) string {
+	t.Helper()
+	admin := AdminURL(t)
+	name := fmt.Sprintf("v8test_%d_%d", os.Getpid(), databaseSequence.Add(1))
+	ctx := context.Background()
+	err := execAdmin(ctx, admin, fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s", pgx.Identifier{name}.Sanitize(), pgx.Identifier{template}.Sanitize()))
+	require.NoError(t, err, "create test database")
+	t.Cleanup(func() {
+		dropCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := dropDatabase(dropCtx, admin, name); err != nil {
+			t.Errorf("drop test database %s: %v", name, err)
+		}
+	})
+	databaseURL, err := urlForDatabase(admin, name)
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	return db
+	return databaseURL
+}
+
+func migratedTemplate() (string, error) {
+	templateOnce.Do(func() {
+		templateName, templateErr = buildTemplate()
+	})
+	return templateName, templateErr
+}
+
+func buildTemplate() (string, error) {
+	admin, err := adminURL()
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	dropAbandonedDatabases(ctx, admin)
+
+	name := fmt.Sprintf("v8tpl_%d", os.Getpid())
+	if err := dropDatabase(ctx, admin, name); err != nil {
+		return "", err
+	}
+	if err := execAdmin(ctx, admin, fmt.Sprintf("CREATE DATABASE %s TEMPLATE template0", pgx.Identifier{name}.Sanitize())); err != nil {
+		return "", fmt.Errorf("create template database: %w", err)
+	}
+	templateURL, err := urlForDatabase(admin, name)
+	if err != nil {
+		return "", err
+	}
+	db, err := database.Open(templateURL, "migrate")
+	if err != nil {
+		return "", err
+	}
+	migrateErr := database.Migrate(ctx, db)
+	// CREATE DATABASE ... TEMPLATE refuses a template with open sessions.
+	closeErr := db.Close()
+	if err := errors.Join(migrateErr, closeErr); err != nil {
+		return "", fmt.Errorf("migrate template database: %w", err)
+	}
+	return name, nil
+}
+
+// dropAbandonedDatabases removes test and template databases whose creating
+// process on this host has exited.
+func dropAbandonedDatabases(ctx context.Context, admin string) {
+	conn, err := pgx.Connect(ctx, admin)
+	if err != nil {
+		return
+	}
+	rows, err := conn.Query(ctx, "SELECT datname FROM pg_database WHERE datname LIKE 'v8test\\_%' OR datname LIKE 'v8tpl\\_%'")
+	if err != nil {
+		_ = conn.Close(ctx)
+		return
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	_ = conn.Close(ctx)
+	if err != nil {
+		return
+	}
+	for _, name := range names {
+		match := ownedDatabaseName.FindStringSubmatch(name)
+		if match == nil {
+			continue
+		}
+		pid, err := strconv.Atoi(match[1])
+		if err != nil || processAlive(pid) {
+			continue
+		}
+		_ = dropDatabase(ctx, admin, name)
+	}
+}
+
+func processAlive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+func dropDatabase(ctx context.Context, admin, name string) error {
+	return execAdmin(ctx, admin, fmt.Sprintf("DROP DATABASE IF EXISTS %s WITH (FORCE)", pgx.Identifier{name}.Sanitize()))
+}
+
+func execAdmin(ctx context.Context, admin, statement string) error {
+	conn, err := pgx.Connect(ctx, admin)
+	if err != nil {
+		return fmt.Errorf("connect to %s: %w", URLEnv, err)
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	_, err = conn.Exec(ctx, statement)
+	return err
+}
+
+func urlForDatabase(admin, name string) (string, error) {
+	parsed, err := url.Parse(admin)
+	if err != nil || parsed.Scheme == "" {
+		return "", fmt.Errorf("%s must be a postgres:// URL", URLEnv)
+	}
+	parsed.Path = "/" + name
+	return parsed.String(), nil
+}
+
+func withParam(t testing.TB, rawURL, key, value string) string {
+	t.Helper()
+	parsed, err := url.Parse(rawURL)
+	require.NoError(t, err)
+	query := parsed.Query()
+	query.Set(key, value)
+	parsed.RawQuery = query.Encode()
+	return parsed.String()
 }

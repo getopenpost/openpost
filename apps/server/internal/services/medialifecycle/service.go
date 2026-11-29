@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openpost/backend/internal/database/migrations"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -279,12 +278,12 @@ func (s *Service) Sweep(ctx context.Context, workspaceID string, now time.Time) 
 	if workspaceID == "" {
 		return errors.New("workspace_id is required for media cleanup")
 	}
-	pending, err := migrations.WorkspaceEditorRevisionMediaBackfillPending(ctx, s.db, workspaceID)
+	pending, err := WorkspaceEditorRevisionMediaBackfillPending(ctx, s.db, workspaceID)
 	if err != nil {
 		return fmt.Errorf("check editor revision media indexing: %w", err)
 	}
 	if pending {
-		if err := migrations.AdvanceWorkspaceEditorRevisionMediaBackfill(ctx, s.db, workspaceID); err != nil {
+		if err := AdvanceWorkspaceEditorRevisionMediaBackfill(ctx, s.db, workspaceID); err != nil {
 			return fmt.Errorf("advance editor revision media indexing: %w", err)
 		}
 	}
@@ -324,7 +323,7 @@ func sweepLifecycleBatch(
 	if err := pruneExpiredEditorRevisions(ctx, tx, workspaceID, now); err != nil {
 		return lifecycleBatchResult{}, fmt.Errorf("prune expired editor revisions: %w", err)
 	}
-	pending, err := migrations.WorkspaceEditorRevisionMediaBackfillPending(
+	pending, err := WorkspaceEditorRevisionMediaBackfillPending(
 		ctx,
 		tx,
 		workspaceID,

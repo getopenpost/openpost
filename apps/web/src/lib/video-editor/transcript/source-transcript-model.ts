@@ -167,6 +167,9 @@ export function timelineTranscriptWords(
 			const start = Math.max(span.start, word.startSeconds);
 			const end = Math.min(span.end, word.endSeconds);
 			if (end <= start) continue;
+			// A word a cut clipped to under a frame no longer plays; `deleted-words` shows it.
+			const clipped = start > word.startSeconds || end < word.endSeconds;
+			if (clipped && end - start < Math.abs(item.speed ?? 1) / timelineFps) continue;
 			const first = sourceSecondsToTimelineFrame(item, start, timelineFps);
 			const second = sourceSecondsToTimelineFrame(item, end, timelineFps);
 			const timelineStartFrame = Math.max(item.from, Math.min(first, second));

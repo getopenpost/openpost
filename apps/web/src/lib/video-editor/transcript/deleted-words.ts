@@ -32,6 +32,10 @@ function isPlayableClip(item: TimelineItem): boolean {
 	return (item.type === 'video' || item.type === 'audio') && Boolean(item.mediaId);
 }
 
+function overlapSeconds(word: TranscriptWord, span: { start: number; end: number }): number {
+	return Math.max(0, Math.min(span.end, word.endSeconds) - Math.max(span.start, word.startSeconds));
+}
+
 /** Cuts between back-to-back pieces of one recording that skipped transcribed words. */
 export function deletedWordGaps(
 	items: readonly TimelineItem[],
@@ -61,10 +65,15 @@ export function deletedWordGaps(
 			const leftSpan = getItemSourceSpanSeconds(left, timelineFps);
 			const rightSpan = getItemSourceSpanSeconds(right, timelineFps);
 			if (!leftSpan || !rightSpan || rightSpan.start - leftSpan.end <= EPSILON_SECONDS) continue;
+			// Cuts snap to frames, so a word whose edge either piece keeps for less than a frame
+			// still counts as cut: it no longer plays, and it must stay restorable.
+			const frameSeconds = (left.speed ?? 1) / timelineFps + EPSILON_SECONDS;
 			const words = (wordsByMedia.get(left.mediaId!) ?? []).filter(
 				(word) =>
-					word.startSeconds >= leftSpan.end - EPSILON_SECONDS &&
-					word.endSeconds <= rightSpan.start + EPSILON_SECONDS
+					word.endSeconds > leftSpan.end + EPSILON_SECONDS &&
+					word.startSeconds < rightSpan.start - EPSILON_SECONDS &&
+					overlapSeconds(word, leftSpan) < frameSeconds &&
+					overlapSeconds(word, rightSpan) < frameSeconds
 			);
 			if (words.length === 0) continue;
 			// Linked video and audio pieces describe the same cut once.

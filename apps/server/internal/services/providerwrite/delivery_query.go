@@ -8,8 +8,7 @@ import (
 )
 
 // LoadCurrentDeliveries returns the newest canonical projection for each
-// rendition in the requested publications. Missing-table tolerance is limited
-// to legacy test fixtures that predate the production migration contract.
+// rendition in the requested publications.
 func LoadCurrentDeliveries(
 	ctx context.Context,
 	db bun.IDB,

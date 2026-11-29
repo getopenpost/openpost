@@ -14,11 +14,9 @@ import (
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
-	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/drafts"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/providerreadiness"
-	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
@@ -926,12 +924,9 @@ func (commands publicationApplication) RetryRendition(
 		return "", publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("target_key is required when an account has multiple publication destinations"))
 	}
 	rendition := renditions[0]
-	if rendition.Status != models.RenditionStatusFailed {
-		return "", publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errors.New("only a failed destination can be retried"))
-	}
-	delivery, err := loadSafeRetryDelivery(ctx, commands.handler.db, rendition)
+	delivery, err := lifecycle.RetryableDelivery(ctx, commands.handler.db, rendition)
 	if err != nil {
-		return "", err
+		return "", retryEligibilityError(err)
 	}
 
 	jobID := commands.newID()
@@ -944,36 +939,23 @@ func (commands publicationApplication) RetryRendition(
 		"authorization_scheduled_at": now.Format(time.RFC3339Nano),
 	})
 	err = commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		if delivery != nil && !sameSafeRetryDelivery(txCtx, tx, rendition, *delivery) {
-			return publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errors.New("the delivery outcome changed; review it before another send"))
+		if err := lifecycle.RequireUnchangedRetry(txCtx, tx, rendition, delivery); err != nil {
+			return retryEligibilityError(err)
 		}
 		return commands.retryRenditionTx(txCtx, tx, publication, &rendition, jobID, batchID, payload, now)
 	})
 	return jobID, err
 }
 
-func loadSafeRetryDelivery(ctx context.Context, db bun.IDB, rendition models.Rendition) (*models.ProviderDelivery, error) {
-	var delivery models.ProviderDelivery
-	err := db.NewSelect().Model(&delivery).Where("rendition_id = ?", rendition.ID).
-		Where("target_key = ?", rendition.TargetKey).Scan(ctx)
-	if err == nil {
-		if providerwrite.DeliveryRecoveryAction(delivery) != providerwrite.RecoveryRetry {
-			return nil, publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errors.New("this delivery outcome must be reconciled or resolved manually before another send"))
+// retryEligibilityError presents the lifecycle retry rule's refusals as
+// lifecycle-state errors and its read failures as temporary ones.
+func retryEligibilityError(err error) error {
+	for _, refusal := range []error{lifecycle.ErrRetryNotFailed, lifecycle.ErrRetryNeedsRecovery, lifecycle.ErrRetryNoSafeOutcome, lifecycle.ErrRetryOutcomeChanged} {
+		if errors.Is(err, refusal) {
+			return publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, refusal)
 		}
-		return &delivery, nil
 	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errors.New("this destination has no confirmed safe delivery outcome to retry"))
-	}
-	return nil, publicationservice.NewError(publicationservice.ErrorTemporaryUnavailable, errors.New("failed to load destination delivery outcome"))
-}
-
-func sameSafeRetryDelivery(ctx context.Context, db bun.IDB, rendition models.Rendition, expected models.ProviderDelivery) bool {
-	var current models.ProviderDelivery
-	err := db.NewSelect().Model(&current).Where("rendition_id = ?", rendition.ID).
-		Where("target_key = ?", rendition.TargetKey).Scan(ctx)
-	return err == nil && current.CurrentAttemptID == expected.CurrentAttemptID &&
-		providerwrite.DeliveryRecoveryAction(current) == providerwrite.RecoveryRetry
+	return publicationservice.NewError(publicationservice.ErrorTemporaryUnavailable, errors.New("failed to load destination delivery outcome"))
 }
 
 func (commands publicationApplication) retryRenditionTx(
@@ -1134,15 +1116,8 @@ func (commands publicationApplication) retryFailedRenditionsTx(
 	if err := commands.handler.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publication.ID); err != nil {
 		return err
 	}
-	var retryRenditions []models.Rendition
-	if err := tx.NewSelect().Model(&retryRenditions).
-		Join("JOIN provider_deliveries AS delivery ON delivery.rendition_id = rendition.id AND delivery.target_key = rendition.target_key").
-		Where("rendition.publication_id = ?", publication.ID).
-		Where("rendition.status = ?", models.RenditionStatusFailed).
-		Where("delivery.state = ?", providerwrite.DeliveryRejected).
-		Where("delivery.retry_safety IN (?, ?)", platform.PublishRetrySafe, platform.PublishRetryIdempotent).
-		Order("rendition.position ASC", "rendition.id ASC").
-		Scan(ctx); err != nil {
+	retryRenditions, err := lifecycle.RetryableFailedRenditions(ctx, tx, publication.ID)
+	if err != nil {
 		return err
 	}
 	retryRenditionIDs := make([]string, 0, len(retryRenditions))

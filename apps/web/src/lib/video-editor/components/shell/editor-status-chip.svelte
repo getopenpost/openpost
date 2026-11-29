@@ -9,6 +9,7 @@
 	import { getLocale } from '$lib/paraglide/runtime';
 	import { Button } from '$lib/components/ui/button';
 	import * as Popover from '$lib/components/ui/popover';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import ProgressMeter from '$lib/components/progress-meter.svelte';
 	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
@@ -120,55 +121,60 @@
 </script>
 
 <Popover.Root>
-	<Popover.Trigger>
-		{#snippet child({ props })}
-			<Button
-				{...props}
-				type="button"
-				variant="ghost"
-				size="sm"
-				class="h-8 max-w-64 min-w-8 gap-1.5 rounded-full text-xs font-normal {showText
-					? 'px-2'
-					: 'px-0'} {tone === 'error'
-					? 'text-destructive hover:text-destructive'
-					: 'text-[var(--video-editor-muted)]'}"
-				aria-label={`${m.video_editor_status_details()}: ${chipLabel}${chipMeta ? ` ${chipMeta}` : ''}`}
-				title={showText ? undefined : chipLabel}
-				data-editor-status={tone}
-			>
-				{#if tone === 'error'}
-					<ProtectedIcon icon="error" class="size-3.5 shrink-0" />
-				{:else if tone === 'busy' || tone === 'saving'}
-					<ProtectedIcon
-						icon="loading"
-						class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
-					/>
-				{:else if tone === 'agent'}
-					<span
-						class="size-2 shrink-0 rounded-full bg-[var(--video-editor-focus)] {agent === 'working'
-							? 'motion-safe:animate-pulse'
-							: ''}"
-						aria-hidden="true"
-					></span>
-				{:else if tone === 'dirty'}
-					<span
-						class="size-1.5 shrink-0 rounded-full bg-[var(--video-editor-muted)]"
-						aria-hidden="true"
-					></span>
-				{:else}
-					<ProtectedIcon icon="success" class="size-3.5 shrink-0" />
-				{/if}
-				{#if showText}
-					<span class={chipMeta ? 'shrink-0' : 'truncate'}>{chipLabel}</span>
-				{/if}
-				{#if showText && chipMeta}
-					<span class="min-w-0 truncate tabular-nums"
-						>{tone === 'busy' ? chipMeta : `· ${chipMeta}`}</span
+	<!-- The glyph alone carries the state, so its words live in the tooltip. -->
+	<Tip label={chipLabel} disabled={showText}>
+		{#snippet trigger(tipProps)}
+			<Popover.Trigger {...tipProps}>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						type="button"
+						variant="ghost"
+						size="sm"
+						class="h-8 max-w-64 min-w-8 gap-1.5 rounded-full text-xs font-normal {showText
+							? 'px-2'
+							: 'px-0'} {tone === 'error'
+							? 'text-destructive hover:text-destructive'
+							: 'text-[var(--video-editor-muted)]'}"
+						aria-label={`${m.video_editor_status_details()}: ${chipLabel}${chipMeta ? ` ${chipMeta}` : ''}`}
+						data-editor-status={tone}
 					>
-				{/if}
-			</Button>
+						{#if tone === 'error'}
+							<ProtectedIcon icon="error" class="size-3.5 shrink-0" />
+						{:else if tone === 'busy' || tone === 'saving'}
+							<ProtectedIcon
+								icon="loading"
+								class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+							/>
+						{:else if tone === 'agent'}
+							<span
+								class="size-2 shrink-0 rounded-full bg-[var(--video-editor-focus)] {agent ===
+								'working'
+									? 'motion-safe:animate-pulse'
+									: ''}"
+								aria-hidden="true"
+							></span>
+						{:else if tone === 'dirty'}
+							<span
+								class="size-1.5 shrink-0 rounded-full bg-[var(--video-editor-muted)]"
+								aria-hidden="true"
+							></span>
+						{:else}
+							<ProtectedIcon icon="success" class="size-3.5 shrink-0" />
+						{/if}
+						{#if showText}
+							<span class={chipMeta ? 'shrink-0' : 'truncate'}>{chipLabel}</span>
+						{/if}
+						{#if showText && chipMeta}
+							<span class="min-w-0 truncate tabular-nums"
+								>{tone === 'busy' ? chipMeta : `· ${chipMeta}`}</span
+							>
+						{/if}
+					</Button>
+				{/snippet}
+			</Popover.Trigger>
 		{/snippet}
-	</Popover.Trigger>
+	</Tip>
 	<Popover.Content
 		side="bottom"
 		align="end"

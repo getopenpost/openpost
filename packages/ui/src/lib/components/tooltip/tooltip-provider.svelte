@@ -1,7 +1,16 @@
 <script lang="ts">
 	import { Tooltip as TooltipPrimitive } from 'bits-ui';
+	import { markSharedTooltipProvider } from './tooltip-context.js';
 
-	let { delayDuration = 0, ...restProps }: TooltipPrimitive.ProviderProps = $props();
+	// A short pause before the first tooltip keeps passing pointers quiet; once one is
+	// open, neighbours open at once, as in native toolbars.
+	let {
+		delayDuration = 450,
+		skipDelayDuration = 300,
+		...restProps
+	}: TooltipPrimitive.ProviderProps = $props();
+
+	markSharedTooltipProvider();
 </script>
 
-<TooltipPrimitive.Provider {delayDuration} {...restProps} />
+<TooltipPrimitive.Provider {delayDuration} {skipDelayDuration} {...restProps} />

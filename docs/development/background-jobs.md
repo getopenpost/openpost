@@ -28,13 +28,13 @@ Add a new kind to `internal/jobregistry/definitions.go`, with a lane and deadlin
 
 Each lane claims its registered kinds one at a time. Publishing has its own lane, and inbox collection and sending have theirs, so a scheduled post never waits behind AI builds, image generation, media probes or sweeps. Everything else runs in the general lane.
 
-Every attempt runs with its kind's deadline (`jobregistry.Timeout`, 10 minutes by default). The heartbeat renews the lease only until that deadline. A job that ignores cancellation is abandoned after a short grace period: its lane moves on, and its lease expires for recovery. A heartbeat that finds the lease taken by another worker cancels the running attempt.
+Every attempt runs with its kind's deadline (`jobregistry.Timeout`, 10 minutes by default). The heartbeat renews the lease only until that deadline. A job that ignores cancellation is abandoned after a short grace period: its lane moves on, and its lease expires for recovery. A heartbeat that finds the lease taken by another worker, or that has not confirmed a renewal for most of the stale window, cancels the running attempt. Failure side effects, such as a destination's shown retry time, commit only with the lease-fenced job update.
 
-The general worker's maintenance loop recovers jobs whose lease is older than `jobregistry.StaleProcessingAge` (15 minutes). Ordinary jobs return to `pending` without incrementing attempts, ambiguous provider writes fail instead of repeating, and publication jobs recover through `services/publishrecovery`, which startup migration also uses. Job payload workspace scoping uses database-portable JSON expressions so the same queue paths work on SQLite and Postgres.
+Each lane's maintenance loop runs beside the lane and recovers that lane's jobs whose lease is older than `jobregistry.StaleProcessingAge` (15 minutes), every 30 seconds. Ordinary jobs return to `pending` without incrementing attempts, ambiguous provider writes fail instead of repeating, and publication jobs recover through `services/publishrecovery`, which startup migration also uses. A publication job that cannot be recovered safely is failed with a visible reason instead of blocking other recovery. Job payload workspace scoping uses database-portable JSON expressions so the same queue paths work on SQLite and Postgres.
 
 ## Retention
 
-The same maintenance loop prunes finished jobs hourly, by their last run time. Completed jobs are kept for 30 days and failed jobs for 90 days, because the Posts page lists failed delivery jobs. Pending and processing jobs are never pruned. Publications, renditions, lifecycle events, authorization receipts and provider write attempts keep the durable record of each post.
+The general lane's maintenance loop prunes finished jobs hourly, by their last run time. Completed jobs are kept for 30 days and failed jobs for 90 days, because the Posts page lists failed delivery jobs. Pending and processing jobs are never pruned. Publications, renditions, lifecycle events, authorization receipts and provider write attempts keep the durable record of each post.
 
 ## Inspecting Jobs
 

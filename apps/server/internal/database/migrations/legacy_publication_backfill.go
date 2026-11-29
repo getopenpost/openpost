@@ -672,10 +672,19 @@ func lockPendingLegacyPublicationAuthorizationJob(ctx context.Context, tx bun.Tx
 // reconcileStaleLegacyPublishPostJobs is the startup handoff for stale
 // compatibility publish_post jobs. Workers never claim this kind, so only a
 // process that crashed before the upgrade can leave one processing.
+//
+// Each job reconciles in its own transactions. A job without a recoverable
+// scope is quarantined as failed; an operational error is returned joined with
+// the others after every remaining job has been attempted.
 func reconcileStaleLegacyPublishPostJobs(ctx context.Context, db *bun.DB, jobIDs []string, cutoff time.Time) error {
+	var failures error
 	// Repair every exact scope first so a same-aggregate processing job cannot
-	// hide from the transaction that translates its sibling.
+	// hide from the transaction that translates its sibling. If any scope
+	// repair fails, defer every migration until all legacy post scopes are
+	// visible.
+	repaired := make([]string, 0, len(jobIDs))
 	for _, jobID := range jobIDs {
+		scoped := false
 		if err := db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 			job, err := lockStaleLegacyPublishPostJob(txCtx, tx, jobID, cutoff)
 			if err != nil || job == nil {
@@ -687,21 +696,29 @@ func reconcileStaleLegacyPublishPostJobs(ctx context.Context, db *bun.DB, jobIDs
 				}
 			}
 			if strings.TrimSpace(job.ScopeID) == "" {
-				return fmt.Errorf("stale legacy publication job %s has no aggregate scope", job.ID)
+				return publishrecovery.QuarantineUnscopedStaleJob(txCtx, tx, job.ID, cutoff)
 			}
+			scoped = true
 			return nil
 		}); err != nil {
-			return fmt.Errorf("repair stale legacy publication job %s: %w", jobID, err)
+			failures = errors.Join(failures, fmt.Errorf("repair stale legacy publication job %s: %w", jobID, err))
+			continue
+		}
+		if scoped {
+			repaired = append(repaired, jobID)
 		}
 	}
-	for _, jobID := range jobIDs {
+	if failures != nil {
+		return failures
+	}
+	for _, jobID := range repaired {
 		if err := db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 			return reconcileStaleLegacyPublicationJobTx(txCtx, tx, jobID, cutoff)
 		}); err != nil {
-			return fmt.Errorf("reconcile stale legacy publication job %s: %w", jobID, err)
+			failures = errors.Join(failures, fmt.Errorf("reconcile stale legacy publication job %s: %w", jobID, err))
 		}
 	}
-	return nil
+	return failures
 }
 
 func lockStaleLegacyPublishPostJob(

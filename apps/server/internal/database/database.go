@@ -47,7 +47,14 @@ type poolConfig struct {
 	MaxIdleConnections    int
 	ConnectionMaxLifetime time.Duration
 	ConnectionMaxIdleTime time.Duration
+	// ReadTimeout bounds one PostgreSQL network read. Zero keeps the driver's
+	// 10 s default, which an index build or backfill on a large table exceeds.
+	ReadTimeout time.Duration
 }
+
+// schemaChangeReadTimeout lets one migration statement run as long as the
+// deploy hook waits for the candidate, instead of failing at the driver default.
+const schemaChangeReadTimeout = 30 * time.Minute
 
 func poolConfigForRole(role string) poolConfig {
 	config := poolConfig{
@@ -66,6 +73,7 @@ func poolConfigForRole(role string) poolConfig {
 	case "migrate", "maintenance":
 		config.MaxOpenConnections = 2
 		config.MaxIdleConnections = 1
+		config.ReadTimeout = schemaChangeReadTimeout
 	}
 	return config
 }
@@ -165,7 +173,11 @@ func initPostgresDB(dsn string, pool poolConfig) (*bun.DB, error) {
 	query.Set("timezone", "UTC")
 	parsedDSN.RawQuery = query.Encode()
 
-	sqldb := sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(parsedDSN.String())))
+	options := []pgdriver.Option{pgdriver.WithDSN(parsedDSN.String())}
+	if pool.ReadTimeout > 0 {
+		options = append(options, pgdriver.WithReadTimeout(pool.ReadTimeout))
+	}
+	sqldb := sql.OpenDB(pgdriver.NewConnector(options...))
 	sqldb.SetMaxOpenConns(pool.MaxOpenConnections)
 	sqldb.SetMaxIdleConns(pool.MaxIdleConnections)
 	sqldb.SetConnMaxLifetime(pool.ConnectionMaxLifetime)

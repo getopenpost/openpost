@@ -261,3 +261,18 @@ func TestLongLivedProcessRejectsAnUnmigratedDatabase(t *testing.T) {
 	require.NoError(t, CreateSchemaLocked(t.Context(), db, "sqlite", dsn))
 	require.NoError(t, RequireCurrentSchema(context.Background(), db))
 }
+
+func TestSchemaChangeRolesOutlastTheDriverReadTimeout(t *testing.T) {
+	// A production migration backfill and index build exceeded the 10 s driver
+	// default and failed the deploy; app traffic keeps the short default.
+	for _, role := range []string{"migrate", "maintenance"} {
+		if got := poolConfigForRole(role).ReadTimeout; got < 10*time.Minute {
+			t.Fatalf("%s read timeout = %s, want at least 10m", role, got)
+		}
+	}
+	for _, role := range []string{"web", "worker", ""} {
+		if got := poolConfigForRole(role).ReadTimeout; got != 0 {
+			t.Fatalf("%s read timeout = %s, want the driver default", role, got)
+		}
+	}
+}

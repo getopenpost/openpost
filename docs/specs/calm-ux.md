@@ -36,6 +36,8 @@ Desktop: logo, workspace switcher, notifications, New post. Then one list: Posts
 
 Phone: Posts, New, Inbox, More, all labelled. More owns Analytics, Ideas, Studio, Media, Automations, Accounts, Settings, Workspace, and Profile.
 
+⌘K (Ctrl+K elsewhere) opens one command palette everywhere signed in, including the editors: pages, settings tabs, Create actions, posts and the open editor's commands. The sidebar shows it under New post; phones open it from More.
+
 Find people lives under Inbox. Reposts lives under Automations. Posting schedule lives with the queue. Editors, Templates, Voice profiles, and Prompts live in Studio.
 
 `/` stays the composer URL. App entry at `/` without parameters follows the device landing preference: Posts by default, New post for writing-first users, who also get Drafts in the sidebar. Every composer entry goes through `ui.startNewPost()`.

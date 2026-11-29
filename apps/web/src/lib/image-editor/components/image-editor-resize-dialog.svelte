@@ -3,6 +3,8 @@
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
 	import * as RadioGroup from '$lib/components/ui/radio-group';
+	import { untrack } from 'svelte';
+	import Disclosure from '$lib/components/disclosure.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { useImageEditor } from '../editor.svelte';
 	import {
@@ -94,22 +96,27 @@
 	let current = $state({ width: 1080, height: 1080 });
 	let preview = $state.raw<{ document: ImageEditorDocument; page: ImageEditorPage } | null>(null);
 
+	// Reset the choices each time the dialog opens, not on every document edit.
 	$effect.pre(() => {
-		if (open && editor.document) {
-			current =
+		if (!open) return;
+		untrack(() => {
+			const document = editor.document;
+			if (!document) return;
+			const size =
 				scope === 'page' && editor.activePage
-					? imageEditorPageDimensions(editor.document, editor.activePage)
-					: { width: editor.document.width_px, height: editor.document.height_px };
+					? imageEditorPageDimensions(document, editor.activePage)
+					: { width: document.width_px, height: document.height_px };
 			const first = formats.find(
-				(item) => item.width !== current.width || item.height !== current.height
+				(item) => item.width !== size.width || item.height !== size.height
 			)!;
+			current = size;
 			format = first.key;
 			width = first.width;
 			height = first.height;
 			mode = 'smart';
 			error = '';
 			preview = null;
-		}
+		});
 	});
 
 	function chooseFormat(key: string): void {
@@ -306,13 +313,8 @@
 								</span>
 							</span>
 						</label>
-						<details class="group" open={mode !== 'smart'}>
-							<summary
-								class="min-h-11 cursor-pointer py-2.5 text-sm text-muted-foreground hover:text-foreground"
-							>
-								{m.image_editor_resize_scale_content()}
-							</summary>
-							<div class="grid gap-2">
+						<Disclosure summary={m.image_editor_resize_scale_content()} open={mode !== 'smart'}>
+							<div class="grid gap-2 pt-2">
 								{#each otherModes as option (option.value)}
 									<label class={optionClass}>
 										<RadioGroup.Item value={option.value} class="mt-0.5" />
@@ -323,7 +325,7 @@
 									</label>
 								{/each}
 							</div>
-						</details>
+						</Disclosure>
 					</RadioGroup.Root>
 				</fieldset>
 			</div>

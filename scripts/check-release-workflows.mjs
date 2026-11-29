@@ -95,8 +95,9 @@ function pushValue(value, scope, depth = 0) {
   expression = expression
     .replace(/^github\.event_name == 'pull_request' && '[^']*' \|\| /u, "")
     .replace(/^github\.event_name == 'push' && /u, "");
-  const quoted = expression.match(/^'([^']*)'(?: \|\| '[^']*')?$/u);
-  if (quoted) return quoted[1];
+  // An empty string is falsy in expressions, so `'' || 'x'` yields 'x'.
+  const quoted = expression.match(/^'([^']*)'(?: \|\| '([^']*)')?$/u);
+  if (quoted) return quoted[1] || (quoted[2] ?? "");
   const alias = expression.match(/^env\.(\w+)$/u);
   if (alias && depth < 5) return pushValue(scope[alias[1]], scope, depth + 1);
   return `\${{ ${expression} }}`;

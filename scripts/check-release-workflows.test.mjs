@@ -174,6 +174,19 @@ test("public site identity sites compare CI aliases as a main push resolves them
   ]);
 });
 
+test("an empty public site identity literal resolves to its fallback", () => {
+  const workflows = identityWorkflows();
+  workflows["public-site-delivery.yml"].env.VITE_OPENPOST_ENVIRONMENT = "ci";
+  const site = workflows["ci.yml"].jobs["public-site"];
+  site.env.VITE_OPENPOST_ENVIRONMENT = "${{ github.event_name == 'push' && '' || 'ci' }}";
+  expect(publicSiteIdentityProblems(workflows)).toEqual([]);
+
+  site.env.VITE_OPENPOST_ENVIRONMENT = "${{ '' }}";
+  expect(publicSiteIdentityProblems(workflows)).toEqual([
+    "ci.yml public-site computes the public site config identity with VITE_OPENPOST_ENVIRONMENT=, but public-site-delivery.yml qualify uses ci",
+  ]);
+});
+
 test("a literal public site identity value against a different delivery binding fails", () => {
   const workflows = identityWorkflows();
   workflows["ci.yml"].jobs["public-site"].steps[0].env.VITE_POSTHOG_PROJECT_TOKEN = "phc_changed";

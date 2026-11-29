@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/pgnotify"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -74,6 +75,8 @@ func (s *Service) recordActivity(ctx context.Context, tx bun.Tx, actor Actor, in
 		if _, err = query.Exec(ctx); err != nil {
 			return err
 		}
+		// Wake the collector at commit instead of on its next safety pass.
+		return pgnotify.Notify(ctx, tx, pgnotify.ChannelInboxCollect, input.WorkspaceID)
 	}
 	return nil
 }

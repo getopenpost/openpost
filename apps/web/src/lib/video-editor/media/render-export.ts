@@ -95,6 +95,7 @@ import { mixAudioWindows } from '../audio/bounded-audio-mixer';
 import { RenderDisposalGate } from './render-disposal';
 import { ResilientVideoFrameDecoder } from './render-video-decoder';
 import { isAbortError } from '@openpost/editor-shared/abort';
+import { loadTextFonts } from '../typography/text-fonts.svelte';
 
 export interface RenderExportProgress {
 	phase: 'preparing' | 'mixing' | 'rendering' | 'encoding' | 'finalizing' | 'uploading';
@@ -870,6 +871,8 @@ export async function renderMultiTrackVideoArtifact(
 		}
 	}
 
+	// Canvas text never loads CSS fonts itself; the first frame must not use the fallback.
+	await loadTextFonts(items);
 	const mixEntries = timelineMixEntries(project, startFrame, endFrame);
 	report(options, 'mixing', 0, totalFrames);
 	// Mixing is now streaming via bounded windows; report mixing as we feed windows during encoding.

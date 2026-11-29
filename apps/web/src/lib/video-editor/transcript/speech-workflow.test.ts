@@ -266,6 +266,25 @@ it('re-lays out caption cues by words per line and turns on karaoke', async () =
 	expect(timelineStore.itemById.get(caption.id)?.captionHighlightMode).toBeUndefined();
 });
 
+it('keeps vertical captions to the line count the renderer will draw', async () => {
+	talk([]);
+	const words = 'welcome back to the channel. Today we are going to talk about shipping'
+		.split(' ')
+		.map((text, index) => ({ text, startSeconds: index * 0.3, endSeconds: index * 0.3 + 0.25 }));
+	addGeneratedSubtitleItem('talk', words, undefined, { width: 1080, height: 1920 });
+	expect(await run('captions.style', { wordsPerLine: null, maxLines: 2 })).toMatchObject({
+		ok: true
+	});
+	const caption = timelineStore.items.find((item) => item.type === 'subtitle')!;
+	// TikTok on 9:16: Anton at 81 px in a 756 px box holds about 18 characters a line.
+	expect(caption.fontSize).toBe(81);
+	expect(caption.transform?.width).toBe(756);
+	const lines = caption.cues!.map((cue) => cue.text.split('\n'));
+	expect(Math.max(...lines.map((cue) => cue.length))).toBeLessThanOrEqual(2);
+	expect(Math.max(...lines.flat().map((line) => line.length))).toBeLessThanOrEqual(18);
+	expect(lines.flat().join(' ')).toBe(words.map((word) => word.text).join(' '));
+});
+
 it('places vertical captions clear of the TikTok, Reels and Shorts interface', () => {
 	expect(defaultCaptionStylePresetFor(1080, 1920, 'netflix')).toBe('tiktok');
 	expect(defaultCaptionStylePresetFor(1920, 1080, 'youtube')).toBe('youtube');

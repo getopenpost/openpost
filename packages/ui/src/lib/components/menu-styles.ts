@@ -6,8 +6,9 @@
  *   only when the viewport cannot fit it, and Floating UI flips it first.
  * - Rows share one height, highlight, destructive colour and shortcut column.
  *   The icon column is styled in `style.css` (`[data-menu-leading]`). A
- *   disabled row's reason is visually hidden (`[data-slot='menu-item-reason']`):
- *   it is announced and shown as a hover tooltip, never as an inline line.
+ *   disabled row's reason is a hidden description (`[data-slot='menu-item-reason']`):
+ *   it is announced after the row's name and shown as a hover tooltip, never
+ *   as an inline line or as part of the name.
  */
 
 const surface =

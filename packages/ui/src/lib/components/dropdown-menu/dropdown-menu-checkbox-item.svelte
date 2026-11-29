@@ -50,7 +50,7 @@
 	<div {...props} aria-disabled="true" aria-describedby={reasonId} title={shownReason}>
 		{@render indicator(checked, indeterminate)}
 		{@render childrenProp?.()}
-		<span id={reasonId} data-slot="menu-item-reason">{shownReason}</span>
+		<span id={reasonId} data-slot="menu-item-reason" hidden>{shownReason}</span>
 	</div>
 {/snippet}
 

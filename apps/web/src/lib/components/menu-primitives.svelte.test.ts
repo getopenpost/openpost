@@ -19,6 +19,8 @@ it('keeps a disabled item reachable with its reason announced and on hover, not 
 	const { screen, onPublish } = await openPostActions();
 	const publish = screen.getByRole('menuitem', { name: /Publish now/ });
 	await expect.element(publish).toHaveAttribute('aria-disabled', 'true');
+	// The reason describes the row; it is not part of the row's name.
+	await expect.element(publish).toHaveAccessibleName('Publish now');
 	await expect.element(publish).toHaveAccessibleDescription('Fix 2 issues to publish');
 	await expect.element(publish).toHaveAttribute('title', 'Fix 2 issues to publish');
 	// Menus stay calm: the reason is never a visible second line, only announced.
@@ -36,6 +38,7 @@ it('gives a disabled toggle row the same announced, hover-only reason and keeps 
 	const { screen, onToggle } = await openPostActions();
 	const toggle = screen.getByRole('menuitemcheckbox', { name: /Auto-publish/ });
 	await expect.element(toggle).toHaveAttribute('aria-disabled', 'true');
+	await expect.element(toggle).toHaveAccessibleName('Auto-publish');
 	await expect.element(toggle).toHaveAccessibleDescription('Connect a channel first');
 	await expect.element(toggle).toHaveAttribute('title', 'Connect a channel first');
 	expect(

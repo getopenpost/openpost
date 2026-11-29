@@ -169,21 +169,6 @@ svg[data-mirror-rtl]:dir(rtl) {
 }
 
 @layer components {
-  /* A disabled row's reason is never shown inline: the row just looks disabled.
-     The reason stays in the accessibility tree (aria-describedby) and in the
-     row's hover tooltip, so menus stay short and calm. */
-  [data-slot="menu-item-reason"] {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border-width: 0;
-  }
-
   [data-theme-type="display"] {
     font-family: var(--theme-type-display-family);
     font-size: var(--theme-type-display-size);

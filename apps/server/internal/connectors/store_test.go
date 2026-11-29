@@ -57,9 +57,10 @@ func TestStoreSavesConnectorAccountsAndBindingsAtomically(t *testing.T) {
 	// the same transaction instead of leaving a partial connector connection.
 	failingSession, err := store.BeginConnection(ctx, "workspace-1", "directus-main", time.Hour)
 	require.NoError(t, err)
-	_, err = db.NewRaw(`CREATE TRIGGER reject_provider_account_binding
-		BEFORE INSERT ON provider_account_bindings
-		BEGIN SELECT RAISE(FAIL, 'binding insert blocked'); END`).Exec(ctx)
+	_, err = db.ExecContext(ctx, `CREATE FUNCTION reject_provider_account_binding() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'binding insert blocked'; END $$;
+		CREATE TRIGGER reject_provider_account_binding BEFORE INSERT ON provider_account_bindings
+		FOR EACH ROW EXECUTE FUNCTION reject_provider_account_binding()`)
 	require.NoError(t, err)
 
 	_, err = store.SaveConnectionAccounts(ctx, failingSession.ID, ConnectionResponse{

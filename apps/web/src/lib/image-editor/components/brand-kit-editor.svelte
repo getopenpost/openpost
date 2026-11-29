@@ -329,15 +329,11 @@
 </script>
 
 <div class="space-y-10" {@attach initializeEditor}>
-	<header>
-		<h2 class="text-base font-semibold">{m.brand_kit_title()}</h2>
-		<p class="mt-1 text-sm text-muted-foreground">{m.brand_kit_description()}</p>
-	</header>
 	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
 
 	<div class="grid gap-10">
 		<section class="space-y-5">
-			<SectionHeader title={m.brand_colors_backgrounds()} description={m.brand_description()} />
+			<SectionHeader title={m.brand_colors_backgrounds()} />
 			<div class="space-y-3">
 				{#each colors as color, index (color.id)}
 					<div
@@ -387,11 +383,7 @@
 				</Button>
 			</div>
 			<div class="space-y-3 border-t pt-5">
-				<SectionHeader
-					title={m.brand_page_backgrounds()}
-					description={m.brand_backgrounds_body()}
-					headingLevel={3}
-				/>
+				<SectionHeader title={m.brand_page_backgrounds()} headingLevel={3} />
 				{#each backgrounds as background, index (background.id)}
 					<div class="grid grid-cols-[minmax(0,1fr)_3rem] gap-2">
 						<ColorPicker
@@ -427,10 +419,7 @@
 	</div>
 
 	<section class="space-y-4 border-t pt-8">
-		<div>
-			<h3 class="font-semibold">{m.brand_logos()}</h3>
-			<p class="mt-1 text-sm text-muted-foreground">{m.brand_logos_description()}</p>
-		</div>
+		<SectionHeader title={m.brand_logos()} />
 		{#if logos.length > 0}
 			<ul class="grid gap-2 sm:grid-cols-2">
 				{#each logos as logo, index (logo.id)}
@@ -478,7 +467,7 @@
 	</section>
 
 	<section class="space-y-5 border-t pt-8">
-		<SectionHeader title={m.brand_fonts()} description={m.brand_fonts_description()} />
+		<SectionHeader title={m.brand_fonts()} />
 		{#if fonts.length > 0}
 			<div class="divide-y rounded-xl border">
 				{#each fonts as font, index (font.id)}
@@ -559,10 +548,7 @@
 	</section>
 
 	<section class="space-y-4 border-t pt-8">
-		<SectionHeader
-			title={m.image_editor_text_styles()}
-			description={m.brand_styles_description()}
-		/>
+		<SectionHeader title={m.image_editor_text_styles()} />
 		{#each textStyles as style, index (style.id)}
 			<details class="rounded-xl border">
 				<summary class="cursor-pointer px-4 py-3">

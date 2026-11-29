@@ -98,10 +98,7 @@
 					</div>
 				</section>
 				<section class="space-y-4">
-					<div>
-						<h2 class="font-semibold">{m.brand_fonts()}</h2>
-						<p class="mt-1 text-sm text-muted-foreground">{m.brand_fonts_description()}</p>
-					</div>
+					<h2 class="font-semibold">{m.brand_fonts()}</h2>
 					<div class="divide-y rounded-xl border">
 						{#each kit.fonts as font (font.id)}
 							<div class="px-3 py-3">

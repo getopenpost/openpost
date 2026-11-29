@@ -133,10 +133,6 @@
 				disabled={locked}
 				onchange={(next) => commit(() => ({ maskInvert: next }))}
 			/>
-		{:else}
-			<p class="py-1 text-xs text-[var(--video-editor-muted)]">
-				{m.video_editor_shape_mask_scope()}
-			</p>
 		{/if}
 	</div>
 </Section>

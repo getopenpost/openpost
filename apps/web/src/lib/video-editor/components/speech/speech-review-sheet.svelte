@@ -176,9 +176,6 @@
 							]}
 							onchange={(value) => editorSettings.set('speechCleanupMethod', value)}
 						/>
-						<p class="px-0.5 pt-1 text-xs text-[var(--video-editor-muted)]">
-							{m.video_editor_speech_method_hint()}
-						</p>
 					</Popover.Content>
 				</Popover.Root>
 			</div>

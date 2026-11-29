@@ -112,33 +112,26 @@
 		]
 	} satisfies Partial<Record<Section, Array<keyof EditorSettingsValue>>>;
 
-	const timelineToggles = $derived<
-		Array<{ key: TimelineToggle; label: string; description: string }>
-	>([
+	const timelineToggles = $derived<Array<{ key: TimelineToggle; label: string }>>([
 		{
 			key: 'snapByDefault',
-			label: m.video_editor_settings_snap_default(),
-			description: m.video_editor_settings_snap_default_description()
+			label: m.video_editor_settings_snap_default()
 		},
 		{
 			key: 'canvasSnapEnabled',
-			label: m.video_editor_settings_canvas_snap(),
-			description: m.video_editor_settings_canvas_snap_description()
+			label: m.video_editor_settings_canvas_snap()
 		},
 		{
 			key: 'showWaveforms',
-			label: m.video_editor_settings_show_waveforms(),
-			description: m.video_editor_settings_show_waveforms_description()
+			label: m.video_editor_settings_show_waveforms()
 		},
 		{
 			key: 'showFilmstrips',
-			label: m.video_editor_settings_show_filmstrips(),
-			description: m.video_editor_settings_show_filmstrips_description()
+			label: m.video_editor_settings_show_filmstrips()
 		},
 		{
 			key: 'extractFilmstrips',
-			label: m.video_editor_settings_extract_filmstrips(),
-			description: m.video_editor_settings_extract_filmstrips_description()
+			label: m.video_editor_settings_extract_filmstrips()
 		}
 	]);
 
@@ -285,7 +278,7 @@
 	>
 		<Dialog.Header class="border-b border-border px-5 py-3 pe-14">
 			<Dialog.Title class="text-base">{m.video_editor_settings_title()}</Dialog.Title>
-			<Dialog.Description class="text-xs text-[var(--video-editor-muted)]">
+			<Dialog.Description class="sr-only">
 				{m.video_editor_settings_description()}
 			</Dialog.Description>
 		</Dialog.Header>
@@ -343,10 +336,7 @@
 							</div>
 							<div class="space-y-3 py-3">
 								<div class="flex items-center justify-between gap-4">
-									{@render rowText(
-										m.video_editor_settings_periodic_autosave(),
-										m.video_editor_settings_periodic_autosave_description()
-									)}
+									{@render rowText(m.video_editor_settings_periodic_autosave())}
 									<EditorSwitch
 										label={m.video_editor_settings_periodic_autosave()}
 										checked={editorSettings.autoSaveIntervalMinutes > 0}
@@ -377,10 +367,7 @@
 							</div>
 							<div class="space-y-3 py-3">
 								<div class="flex items-center justify-between gap-4">
-									{@render rowText(
-										m.video_editor_settings_interface_sounds(),
-										m.video_editor_settings_interface_sounds_description()
-									)}
+									{@render rowText(m.video_editor_settings_interface_sounds())}
 									<EditorSwitch
 										label={m.video_editor_settings_interface_sounds()}
 										checked={soundPreferences.enabled}
@@ -429,11 +416,7 @@
 								{/if}
 							</div>
 							<div class="flex items-center justify-between gap-4 py-3">
-								{@render rowText(
-									m.video_editor_settings_undo_depth(),
-									m.video_editor_settings_undo_depth_description(),
-									'undo-depth'
-								)}
+								{@render rowText(m.video_editor_settings_undo_depth(), undefined, 'undo-depth')}
 								<Input
 									id="undo-depth"
 									type="number"
@@ -458,7 +441,7 @@
 						<div class="divide-y divide-border">
 							{#each timelineToggles as setting (setting.key)}
 								<div class="flex items-center justify-between gap-4 py-3">
-									{@render rowText(setting.label, setting.description)}
+									{@render rowText(setting.label)}
 									<EditorSwitch
 										label={setting.label}
 										checked={editorSettings[setting.key]}
@@ -473,7 +456,7 @@
 						{@render sectionHeader(
 							'settings-ai-title',
 							m.video_editor_settings_ai(),
-							m.video_editor_settings_ai_description(),
+							undefined,
 							() => resetSection('ai')
 						)}
 						<div class="divide-y divide-border">
@@ -541,7 +524,7 @@
 							<div class="flex flex-wrap items-center justify-between gap-3 py-3">
 								{@render rowText(
 									m.video_editor_settings_caption_search_mode(),
-									m.video_editor_settings_caption_search_mode_description(),
+									undefined,
 									'editor-caption-search-mode'
 								)}
 								<AppSelect
@@ -560,7 +543,7 @@
 							<div class="flex flex-wrap items-center justify-between gap-3 py-3">
 								{@render rowText(
 									m.video_editor_settings_default_caption_style(),
-									m.video_editor_settings_default_caption_style_description(),
+									undefined,
 									'editor-default-caption-style'
 								)}
 								<AppSelect
@@ -583,11 +566,7 @@
 					</section>
 				{:else if section === 'storage'}
 					<section aria-labelledby="settings-storage-title">
-						{@render sectionHeader(
-							'settings-storage-title',
-							m.video_editor_settings_storage(),
-							m.video_editor_settings_storage_description()
-						)}
+						{@render sectionHeader('settings-storage-title', m.video_editor_settings_storage())}
 						<div class="divide-y divide-border">
 							{#if missingProxyCount > 0}
 								<div class="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -659,10 +638,7 @@
 									{/if}
 								</div>
 								<div class="flex flex-wrap items-center justify-between gap-3 py-3">
-									{@render rowText(
-										m.video_editor_settings_regenerate_thumbnails(),
-										m.video_editor_settings_regenerate_thumbnails_description()
-									)}
+									{@render rowText(m.video_editor_settings_regenerate_thumbnails())}
 									<Button
 										type="button"
 										variant="outline"
@@ -706,11 +682,7 @@
 					</section>
 				{:else if section === 'models'}
 					<section aria-labelledby="settings-models-title">
-						{@render sectionHeader(
-							'settings-models-title',
-							m.video_editor_settings_models(),
-							m.video_editor_settings_local_models_description()
-						)}
+						{@render sectionHeader('settings-models-title', m.video_editor_settings_models())}
 						<div class="mt-2">
 							<LocalModelsList />
 						</div>

@@ -49,8 +49,6 @@
 					>{m.video_editor_chapters_copy()}</Button
 				>
 			</div>
-		{:else}
-			<p class="text-xs text-[var(--video-editor-muted)]">{m.video_editor_chapters_empty()}</p>
 		{/if}
 	</div>
 </details>

@@ -198,7 +198,7 @@
 	>
 		<Dialog.Header class="border-b border-border px-3 py-2 pe-10">
 			<Dialog.Title class="text-[13px]">{m.video_editor_bento_title()}</Dialog.Title>
-			<Dialog.Description class="mt-0.5 text-xs text-[var(--video-editor-muted)]">
+			<Dialog.Description class="sr-only">
 				{m.video_editor_bento_description({ count: eligibleIds.length })}
 			</Dialog.Description>
 		</Dialog.Header>

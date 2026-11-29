@@ -98,12 +98,13 @@
 	let handledTextVoiceRequestId = $state<string | null>(null);
 	const voiceOptions = $derived(localTtsVoiceOptions(engine));
 	const speedRange = $derived(localTtsSpeedRange(engine));
+	/** Voice sets by what they speak, not by model name. */
+	function engineLabel(value: LocalTtsEngine): string {
+		return value === 'kokoro'
+			? m.video_editor_local_ai_engine_english()
+			: m.video_editor_local_ai_engine_multilingual();
+	}
 	const engineSupported = $derived(supported ?? isLocalTtsSupported(engine));
-	const engineDescription = $derived(
-		engine === 'kokoro'
-			? m.video_editor_local_ai_kokoro_description()
-			: m.video_editor_local_ai_supertonic_description()
-	);
 
 	$effect(() => {
 		if (!textVoiceRequest || textVoiceRequest.id === handledTextVoiceRequestId) return;
@@ -278,12 +279,6 @@
 	</EditorTabs>
 	{#if activeTab === 'voice'}
 		<div class="flex min-h-0 flex-1 flex-col">
-			<div class="border-b border-[var(--video-editor-border)] px-2 py-1.5">
-				<p class="text-xs leading-4 text-[var(--video-editor-muted)]">
-					{m.video_editor_local_ai_voice_description()}
-				</p>
-			</div>
-
 			<div class="space-y-1.5 border-b border-[var(--video-editor-border)] p-2">
 				{#if sourceTextItemId}
 					<div
@@ -349,26 +344,18 @@
 						<Select.Trigger
 							id="local-ai-engine"
 							aria-label={m.video_editor_local_ai_engine()}
-							aria-describedby="local-ai-engine-description"
 							class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none"
 						>
-							<span class="truncate"
-								>{LOCAL_TTS_ENGINE_OPTIONS.find((o) => o.value === engine)?.label ?? engine}</span
-							>
+							<span class="truncate">{engineLabel(engine)}</span>
 						</Select.Trigger>
 						<Select.Content
 							class="video-editor-theme bg-[var(--video-editor-panel)] text-[var(--video-editor-text)]"
 						>
-							{#each LOCAL_TTS_ENGINE_OPTIONS as option}
-								<Select.Item value={option.value}>{option.label}</Select.Item>
+							{#each LOCAL_TTS_ENGINE_OPTIONS as option (option.value)}
+								<Select.Item value={option.value}>{engineLabel(option.value)}</Select.Item>
 							{/each}
 						</Select.Content>
 					</Select.Root>
-					<span
-						id="local-ai-engine-description"
-						class="mt-1 block text-xs leading-4 text-[var(--video-editor-muted)]"
-						>{engineDescription}</span
-					>
 					<Button
 						size="xs"
 						variant="ghost"
@@ -508,11 +495,6 @@
 			</div>
 
 			<div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
-				{#if generations.length === 0}
-					<p class="py-6 text-center text-xs text-[var(--video-editor-muted)]">
-						{m.video_editor_local_ai_empty()}
-					</p>
-				{/if}
 				{#each generations as generation (generation.id)}
 					<article
 						class="cursor-grab rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-1.5 active:cursor-grabbing"

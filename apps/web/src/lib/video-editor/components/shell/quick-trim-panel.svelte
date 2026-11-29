@@ -10,10 +10,8 @@
 	import { editorCommands } from '$lib/video-editor/commands/registry';
 	import { Button } from '$lib/components/ui/button';
 	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
+	import { ThemeIcon } from '$lib/themes/icons';
 	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
 	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
 	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
 	import {
@@ -51,12 +49,6 @@
 		return whole ? [] : kept.map((range) => ({ ...range, key: range.itemId }));
 	});
 	const total = $derived(kept.reduce((sum, range) => sum + (range.end - range.start), 0));
-	const markKeys = $derived(
-		[keyboardShortcuts.bindings.MARK_IN, keyboardShortcuts.bindings.MARK_OUT]
-			.map((binding) => (binding ? formatShortcutBinding(binding) : ''))
-			.filter(Boolean)
-			.join(' / ')
-	);
 
 	// Show the whole file on the timeline when Quick trim opens.
 	onMount(() => {
@@ -112,11 +104,6 @@
 			]}
 			onchange={(value) => (layout.quickTrimMode = value)}
 		/>
-		<p class="text-xs text-[var(--video-editor-muted)]">
-			{keepMode
-				? m.video_editor_quick_trim_hint_keep({ keys: markKeys })
-				: m.video_editor_quick_trim_hint_remove({ keys: markKeys })}
-		</p>
 
 		{#if rows.length === 0}
 			<p
@@ -178,20 +165,11 @@
 		{/if}
 	</div>
 
-	<footer class="shrink-0 space-y-2 border-t border-[var(--video-editor-border)] p-3">
-		<p class="flex items-center gap-1.5 text-xs text-[var(--video-editor-text)] tabular-nums">
-			{m.video_editor_quick_trim_result({ time: formatRangeTime(total) })}
-		</p>
-		{#if editorSession.snapCutsToKeyframes}
-			<p class="flex items-start gap-1.5 text-xs text-[var(--video-editor-muted)]">
-				<ProtectedIcon icon="success" class="mt-px size-3.5 shrink-0 text-success-foreground" />
-				{m.video_editor_quick_trim_instant_hint()}
-			</p>
-		{/if}
+	<footer class="shrink-0 border-t border-[var(--video-editor-border)] p-3">
 		<div class="flex items-center gap-2">
-			<span class="min-w-0 flex-1 text-xs text-[var(--video-editor-muted)]">
-				{m.video_editor_quick_trim_done()}
-			</span>
+			<p class="min-w-0 flex-1 text-xs text-[var(--video-editor-text)] tabular-nums">
+				{m.video_editor_quick_trim_result({ time: formatRangeTime(total) })}
+			</p>
 			<Button size="sm" variant="outline" onclick={() => shell.run('project.export')}>
 				{m.common_export()}
 			</Button>

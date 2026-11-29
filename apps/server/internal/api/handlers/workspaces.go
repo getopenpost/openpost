@@ -416,10 +416,30 @@ type AcceptWorkspaceInvitationByIDInput struct {
 
 type AcceptWorkspaceInvitationOutput struct {
 	Body struct {
-		WorkspaceID string `json:"workspace_id"`
-		Role        string `json:"role"`
-		Accepted    bool   `json:"accepted"`
+		WorkspaceID   string `json:"workspace_id"`
+		WorkspaceName string `json:"workspace_name" doc:"Name of the joined workspace"`
+		Role          string `json:"role"`
+		Accepted      bool   `json:"accepted"`
 	}
+}
+
+type WorkspaceInvitationPreviewInput struct {
+	Token string `query:"token" minLength:"16" doc:"Raw invitation token from the invitation link"`
+}
+
+// WorkspaceInvitationPreviewResponse is what the holder of an invitation link
+// may see before signing in: the workspace, who invited them, and the address
+// the invitation belongs to.
+type WorkspaceInvitationPreviewResponse struct {
+	WorkspaceName string `json:"workspace_name" doc:"Workspace the invitation joins"`
+	InviterName   string `json:"inviter_name" doc:"Display name, username, or email of the person who sent the invitation"`
+	Email         string `json:"email" doc:"Email address the invitation belongs to"`
+	Role          string `json:"role" doc:"Workspace role granted on acceptance"`
+	Status        string `json:"status" enum:"pending,accepted,revoked,expired" doc:"Whether the invitation can still be accepted"`
+}
+
+type WorkspaceInvitationPreviewOutput struct {
+	Body WorkspaceInvitationPreviewResponse
 }
 
 func (h *WorkspaceHandler) CreateWorkspace(api huma.API) {
@@ -865,6 +885,29 @@ func (h *WorkspaceHandler) ListWorkspaceAccessAudit(api huma.API) {
 
 func (h *WorkspaceHandler) AcceptWorkspaceInvitation(api huma.API) {
 	huma.Register(api, huma.Operation{
+		OperationID: "preview-workspace-invitation",
+		Method:      http.MethodGet,
+		Path:        "/workspace-invitations/preview",
+		Summary:     "Preview a workspace invitation",
+		Description: "Names the workspace, the inviter, and the invited email for the holder of an invitation link, before they sign in or create an account.",
+		Tags:        []string{tagWorkspaces},
+		Errors:      []int{404},
+	}, func(ctx context.Context, input *WorkspaceInvitationPreviewInput) (*WorkspaceInvitationPreviewOutput, error) {
+		invitation, err := h.team.FindInvitationByToken(ctx, input.Token)
+		if err != nil {
+			if workspaceteam.ErrorKindOf(err) == workspaceteam.ErrorNotFound {
+				return nil, huma.Error404NotFound("This invitation link isn't valid. Ask a workspace admin for a new one.")
+			}
+			return nil, huma.Error500InternalServerError("failed to load workspace invitation")
+		}
+		preview, err := h.invitationPreview(ctx, invitation)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to load workspace invitation")
+		}
+		return &WorkspaceInvitationPreviewOutput{Body: preview}, nil
+	})
+
+	huma.Register(api, huma.Operation{
 		OperationID:   "accept-workspace-invitation",
 		Method:        http.MethodPost,
 		Path:          "/workspace-invitations/accept",
@@ -915,16 +958,54 @@ func (h *WorkspaceHandler) acceptWorkspaceInvitation(
 	if err := h.team.AcceptInvitation(ctx, invitation, userID); err != nil {
 		return nil, invitationAcceptanceHTTPError(err)
 	}
+	var workspaceName string
+	if err := h.db.NewSelect().Model((*models.Workspace)(nil)).Column("name").
+		Where("id = ?", invitation.WorkspaceID).Scan(ctx, &workspaceName); err != nil {
+		return nil, huma.Error500InternalServerError("failed to load the joined workspace")
+	}
 
-	return &AcceptWorkspaceInvitationOutput{Body: struct {
-		WorkspaceID string `json:"workspace_id"`
-		Role        string `json:"role"`
-		Accepted    bool   `json:"accepted"`
-	}{
-		WorkspaceID: invitation.WorkspaceID,
-		Role:        invitation.Role,
-		Accepted:    true,
-	}}, nil
+	out := &AcceptWorkspaceInvitationOutput{}
+	out.Body.WorkspaceID = invitation.WorkspaceID
+	out.Body.WorkspaceName = workspaceName
+	out.Body.Role = invitation.Role
+	out.Body.Accepted = true
+	return out, nil
+}
+
+func (h *WorkspaceHandler) invitationPreview(ctx context.Context, invitation models.WorkspaceInvitation) (WorkspaceInvitationPreviewResponse, error) {
+	var workspaceName string
+	if err := h.db.NewSelect().Model((*models.Workspace)(nil)).Column("name").
+		Where("id = ?", invitation.WorkspaceID).Scan(ctx, &workspaceName); err != nil {
+		return WorkspaceInvitationPreviewResponse{}, err
+	}
+	var inviter models.User
+	if err := h.db.NewSelect().Model(&inviter).Column("email", "username", "display_name").
+		Where("id = ?", invitation.InvitedByUserID).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return WorkspaceInvitationPreviewResponse{}, err
+	}
+	inviterName := strings.TrimSpace(inviter.DisplayName)
+	if inviterName == "" {
+		inviterName = strings.TrimSpace(inviter.Username)
+	}
+	if inviterName == "" {
+		inviterName = inviter.Email
+	}
+	status := "pending"
+	switch {
+	case !invitation.AcceptedAt.IsZero():
+		status = "accepted"
+	case !invitation.RevokedAt.IsZero():
+		status = "revoked"
+	case !invitation.ExpiresAt.After(time.Now().UTC()):
+		status = "expired"
+	}
+	return WorkspaceInvitationPreviewResponse{
+		WorkspaceName: workspaceName,
+		InviterName:   inviterName,
+		Email:         invitation.Email,
+		Role:          invitation.Role,
+		Status:        status,
+	}, nil
 }
 
 func (h *WorkspaceHandler) checkCreateWorkspaceEntitlement(ctx context.Context, organizationID, userID string) error {

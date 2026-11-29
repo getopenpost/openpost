@@ -71,8 +71,19 @@
 		if (isEmptyImageEditorPaintLayer(layer)) return { kind: 'protected', role: 'editor-paint' };
 		if (layer.type === 'paint') return { kind: 'protected', role: 'editor-paint' };
 		if (layer.type === 'group') return { kind: 'protected', role: 'editor-group' };
-		// Vector shape-layer glyph.
-		return { kind: 'protected', role: 'editor-shapes' };
+		switch (layer.shape?.kind) {
+			case 'rectangle':
+				return { kind: 'protected', role: 'editor-shape-rectangle' };
+			case 'rounded_rectangle':
+				return { kind: 'protected', role: 'editor-shape-rounded-rectangle' };
+			case 'ellipse':
+				return { kind: 'protected', role: 'editor-shape-ellipse' };
+			case 'line':
+				// Same stroke glyph the Add panel uses for the line tool.
+				return { kind: 'theme', role: 'remove' };
+			default:
+				return { kind: 'protected', role: 'editor-shapes' };
+		}
 	}
 
 	function reorder(

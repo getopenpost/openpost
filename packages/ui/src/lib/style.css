@@ -169,8 +169,9 @@ svg[data-mirror-rtl]:dir(rtl) {
 }
 
 @layer components {
-  /* A disabled row's reason sits on its own muted line under the label and
-     never widens the menu. */
+  /* A disabled row's reason sits on its own muted line under the label. It never
+     sets the menu's width; a menu that shows reasons is at least 16rem wide so
+     they wrap at a readable measure. */
   [data-slot="menu-item-reason"] {
     flex: 1 0 100%;
     contain: inline-size;
@@ -1208,6 +1209,16 @@ textarea[data-fabric="textarea"] {
 
 /* Utilities layer so the column wins over row padding utilities. */
 @layer utilities {
+  /* Wins over min-w-* utilities on menu content. */
+  :is(
+    [data-slot$="menu-content"],
+    [data-slot$="menu-sub-content"],
+    [data-slot="menubar-content"],
+    [data-slot="menubar-sub-content"]
+  ):has([data-slot="menu-item-reason"]) {
+    min-inline-size: 16rem;
+  }
+
   /* Menus (dropdown, context, menubar). A row's leading visual is an icon,
      image or [data-menu-leading] element placed first (after a check
      indicator on toggle rows). When any row of a menu has one, rows without

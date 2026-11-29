@@ -15,6 +15,7 @@
 		alignOffset = -4,
 		align = 'start',
 		side = 'bottom',
+		collisionPadding = 8,
 		portalProps,
 		onOpenAutoFocus,
 		onCloseAutoFocus,
@@ -60,6 +61,7 @@
 		{alignOffset}
 		{side}
 		{sideOffset}
+		{collisionPadding}
 		onOpenAutoFocus={handleOpenAutoFocus}
 		onCloseAutoFocus={handleCloseAutoFocus}
 		class={cn(menuContentClass.menubar, className)}

@@ -20,7 +20,6 @@
 	import { Input } from '$lib/components/ui/input';
 	import AppSelect from '$lib/components/app-select.svelte';
 	import MediaTagFilter from '$lib/components/media-tag-filter.svelte';
-	import * as Tooltip from '$lib/components/ui/tooltip';
 	import MediaPicker from '$lib/components/media-picker.svelte';
 	import EmptyState from '$lib/components/empty-state.svelte';
 	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
@@ -47,8 +46,14 @@
 		| { mode: 'overlay'; onclose: () => void }
 	) = $props();
 	const editor = useImageEditor();
+	const SEARCH_DEBOUNCE_MS = 250;
 	const ingestionAbort = new AbortController();
-	onDestroy(() => ingestionAbort.abort());
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+	let searchSequence = 0;
+	onDestroy(() => {
+		clearTimeout(searchTimer);
+		ingestionAbort.abort();
+	});
 	let media = $state<ImageEditorMediaItem[]>([]);
 	let loading = $state(false);
 	let error = $state('');
@@ -124,17 +129,26 @@
 	}
 
 	async function searchMedia(): Promise<void> {
+		clearTimeout(searchTimer);
+		const sequence = ++searchSequence;
 		loading = true;
 		error = '';
 		try {
-			media = guestMode
+			const next = guestMode
 				? await listGuestImageEditorMedia(editor.id, search)
 				: await queryImageEditorMedia(editor.workspaceID, search, 'image', mediaListOptions());
+			if (sequence === searchSequence) media = next;
 		} catch (cause) {
-			error = imageEditorErrorMessage(cause) ?? m.image_editor_search_failed();
+			if (sequence === searchSequence)
+				error = imageEditorErrorMessage(cause) ?? m.image_editor_search_failed();
 		} finally {
-			loading = false;
+			if (sequence === searchSequence) loading = false;
 		}
+	}
+
+	function scheduleSearch(): void {
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(() => void searchMedia(), SEARCH_DEBOUNCE_MS);
 	}
 
 	function mediaListOptions() {
@@ -391,17 +405,15 @@
 		: 'flex h-full min-h-0 min-w-0 flex-col overflow-hidden'}
 	role={mode === 'overlay' ? 'dialog' : undefined}
 	aria-modal={mode === 'overlay' ? true : undefined}
-	aria-label={mode === 'overlay' ? m.image_editor_media() : undefined}
+	aria-label={mode === 'overlay' ? m.image_editor_add() : undefined}
 	onkeydown={handleOverlayKeydown}
 >
 	<div class="flex min-h-8 items-center border-b px-3">
 		<h2 class="min-w-0 flex-1 text-sm font-medium text-foreground">
-			{m.image_editor_media()}
+			{m.image_editor_add()}
 		</h2>
-		{#if onclose}
-			<Button variant="ghost" size="xs" onclick={() => onclose?.()}>
-				{m.common_done()}
-			</Button>
+		<!-- The dock presentation lives in a sheet that owns its own close control. -->
+		{#if mode === 'overlay'}
 			<Button
 				variant="ghost"
 				size="icon-xs"
@@ -419,7 +431,6 @@
 	{/if}
 	<div class="min-h-0 flex-1 overflow-y-auto p-2">
 		<section class="mb-3">
-			<h3 class="mb-1.5 text-xs font-semibold">{m.image_editor_add()}</h3>
 			<div class="flex gap-1" role="toolbar" aria-label={m.image_editor_add()}>
 				<Button
 					variant="outline"
@@ -469,27 +480,12 @@
 			</div>
 		</section>
 		<section class="mb-3 space-y-1.5">
-			<h3 class="text-xs font-semibold">{m.media_source()}</h3>
-			<div
-				class={guestMode ? 'grid grid-cols-3 gap-1' : 'grid grid-cols-4 gap-1'}
-				role="toolbar"
-				aria-label={m.media_source()}
-			>
-				{#if !guestMode}
-					<Button
-						variant="secondary"
-						size="xs"
-						class="min-w-0 px-1"
-						onclick={() => searchInput?.focus()}
-					>
-						<ThemeIcon role="media" />
-						<span class="truncate">{m.image_editor_workspace_category()}</span>
-					</Button>
-				{/if}
+			<div class="grid grid-cols-3 gap-1" role="group" aria-label={m.media_source()}>
 				<Button
 					variant={guestMode && guestSource === 'library' ? 'secondary' : 'outline'}
 					size="xs"
 					class="min-w-0 px-1"
+					aria-pressed={guestMode ? guestSource === 'library' : undefined}
 					onclick={() => {
 						if (guestMode) {
 							guestSource = 'library';
@@ -498,21 +494,23 @@
 					}}
 				>
 					<ThemeIcon role="upload" />
-					<span class="truncate">{m.media_upload_device()}</span>
+					<span class="truncate">{m.media_picker_upload()}</span>
 				</Button>
 				<Button
 					variant={guestMode && guestSource === 'stock' ? 'secondary' : 'outline'}
 					size="xs"
 					class="min-w-0 px-1"
+					aria-pressed={guestMode ? guestSource === 'stock' : undefined}
 					onclick={() => (guestMode ? (guestSource = 'stock') : openPicker('stock'))}
 				>
 					<ThemeIcon role="image" />
-					<span class="truncate">{m.stock_media()}</span>
+					<span class="truncate">{m.video_editor_tool_stock()}</span>
 				</Button>
 				<Button
 					variant={guestMode && guestSource === 'camera' ? 'secondary' : 'outline'}
 					size="xs"
 					class="min-w-0 px-1"
+					aria-pressed={guestMode ? guestSource === 'camera' : undefined}
 					onclick={() => (guestMode ? (guestSource = 'camera') : openPicker('camera'))}
 				>
 					<ThemeIcon role="camera" />
@@ -528,9 +526,6 @@
 			>
 				<ThemeIcon role="check" class="size-3.5 text-success-foreground" />
 				<span class="min-w-0 flex-1 truncate">{addedMessage}</span>
-				{#if onclose}
-					<Button variant="ghost" size="xs" onclick={() => onclose?.()}>{m.common_done()}</Button>
-				{/if}
 			</div>
 		{/if}
 		<Input
@@ -542,33 +537,6 @@
 			onchange={uploadGuestMedia}
 		/>
 		{#if !guestMode || guestSource === 'library'}
-			{#if !guestMode}
-				<div class="mb-2 space-y-2">
-					<div class="overflow-x-auto pb-1">
-						<MediaTagFilter
-							{tags}
-							selectedIds={selectedTagIDs}
-							untagged={showUntagged}
-							onChange={changeTagFilters}
-						/>
-					</div>
-					<AppSelect
-						value={sort}
-						onValueChange={(value) => {
-							sort = value as typeof sort;
-							void searchMedia();
-						}}
-						options={[
-							{ value: 'newest', label: m.media_sort_newest() },
-							{ value: 'oldest', label: m.media_sort_oldest() },
-							{ value: 'name', label: m.media_sort_name() },
-							{ value: 'size', label: m.media_sort_size() },
-							{ value: 'recently_used', label: m.media_recently_used() }
-						]}
-						class="h-7 w-full min-w-0 text-xs"
-					/>
-				</div>
-			{/if}
 			<form
 				class="mb-2 flex gap-1"
 				onsubmit={(event) => {
@@ -587,25 +555,37 @@
 						class="h-7 ps-7 text-xs"
 						placeholder={m.image_editor_search_media()}
 						aria-label={m.image_editor_search_media()}
+						oninput={scheduleSearch}
 					/>
 				</div>
-				<Tooltip.Root>
-					<Tooltip.Trigger>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant="outline"
-								size="icon-sm"
-								type="submit"
-								aria-label={m.image_editor_search_media()}
-							>
-								<ThemeIcon role="search" />
-							</Button>
-						{/snippet}
-					</Tooltip.Trigger>
-					<Tooltip.Content>{m.image_editor_search_media()}</Tooltip.Content>
-				</Tooltip.Root>
+				{#if !guestMode}
+					<AppSelect
+						value={sort}
+						onValueChange={(value) => {
+							sort = value as typeof sort;
+							void searchMedia();
+						}}
+						options={[
+							{ value: 'newest', label: m.media_sort_newest() },
+							{ value: 'oldest', label: m.media_sort_oldest() },
+							{ value: 'name', label: m.media_sort_name() },
+							{ value: 'size', label: m.media_sort_size() },
+							{ value: 'recently_used', label: m.media_recently_used() }
+						]}
+						class="h-7 w-28 min-w-0 shrink-0 text-xs"
+					/>
+				{/if}
 			</form>
+			{#if !guestMode && tags.length > 0}
+				<div class="mb-2 [&_button]:text-xs">
+					<MediaTagFilter
+						{tags}
+						selectedIds={selectedTagIDs}
+						untagged={showUntagged}
+						onChange={changeTagFilters}
+					/>
+				</div>
+			{/if}
 		{/if}
 		{#if guestMode && guestSource === 'stock'}
 			<div class="mb-4 rounded-lg border bg-card p-2">
@@ -639,14 +619,21 @@
 			</div>
 		{/if}
 		{#if editor.selectedLayers[0]?.image}
-			<Button
-				variant={replaceMode ? 'secondary' : 'ghost'}
-				size="sm"
-				class="mb-3 w-full"
-				onclick={() => (replaceMode = !replaceMode)}
-			>
-				{replaceMode ? m.image_editor_choose_replacement() : m.image_editor_replace_image()}
-			</Button>
+			<div class="mb-3 space-y-1">
+				<Button
+					variant={replaceMode ? 'secondary' : 'outline'}
+					size="xs"
+					class="w-full justify-start"
+					aria-pressed={replaceMode}
+					onclick={() => (replaceMode = !replaceMode)}
+				>
+					<ThemeIcon role={replaceMode ? 'check' : 'refresh'} />
+					<span class="truncate">{m.image_editor_replace_image()}</span>
+				</Button>
+				{#if replaceMode}
+					<p class="px-1 text-xs text-muted-foreground">{m.image_editor_choose_replacement()}</p>
+				{/if}
+			</div>
 		{/if}
 
 		{#if (!guestMode || guestSource === 'library') && loading && media.length === 0}

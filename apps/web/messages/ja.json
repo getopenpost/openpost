@@ -6302,7 +6302,6 @@
 	"video_editor_project_move_to_openpost": "OpenPost に移動",
 	"video_editor_project_trash_count": "ゴミ箱 ({count})",
 	"video_editor_projects_filters": "フィルター",
-	"video_editor_projects_more": "その他の操作",
 	"video_editor_project_filter_storage": "保存場所",
 	"video_editor_project_all_storage": "すべての場所",
 	"video_editor_project_duplicate_uploads_pending": "このプロジェクトのメディアのアップロードが終わってから、もう一度複製してください。",
@@ -9868,5 +9867,17 @@
 	"settings_security_lead_on": "2段階サインインはオンです: {methods}。",
 	"settings_security_lead_off": "2段階サインインはオフです。下で認証アプリまたはパスキーを追加してください。",
 	"sidebar_draft_actions": "下書きの操作: {title}",
-	"sidebar_delete_draft_in_progress": "この下書きはすでに削除中です"
+	"sidebar_delete_draft_in_progress": "この下書きはすでに削除中です",
+	"compose_fix_issues_to_publish": "公開するには{count}件の問題を修正してください",
+	"compose_fix_issues_to_schedule": "予約するには{count}件の問題を修正してください",
+	"compose_other_ways_to_publish": "その他の公開方法",
+	"compose_variant_options": "バリアントのオプション",
+	"sidebar_profile_settings": "プロフィール設定",
+	"media_picker_take_photo": "写真を撮る",
+	"media_picker_search_stock": "ストックメディアを検索",
+	"media_picker_make_meme": "ミームを作る",
+	"media_picker_start_template": "テンプレートから始める",
+	"media_picker_design_image": "画像をデザインする",
+	"workflows_nothing_to_undo": "元に戻す操作はありません。",
+	"workflows_nothing_to_redo": "やり直す操作はありません。"
 }

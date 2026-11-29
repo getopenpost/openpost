@@ -441,7 +441,7 @@ test.describe("editable previews", () => {
       page.getByRole("button", { name: "Full preview", exact: true }),
       page
         .getByTestId("composer-variant-toolbar")
-        .getByRole("button", { name: "More", exact: true }),
+        .getByRole("button", { name: "Variant options", exact: true }),
     ];
     const bounds = await Promise.all(rowItems.map((item) => item.boundingBox()));
     expect(bounds.every((bounds) => bounds!.height >= 44)).toBe(true);
@@ -519,7 +519,7 @@ test.describe("editable previews", () => {
     await popup.close();
     await page
       .getByTestId("composer-variant-toolbar")
-      .getByRole("button", { name: "More", exact: true })
+      .getByRole("button", { name: "Variant options", exact: true })
       .focus();
     await page.keyboard.press("Enter");
     await page.getByRole("menuitem", { name: "Use shared", exact: true }).click();
@@ -527,7 +527,7 @@ test.describe("editable previews", () => {
     await expect(
       page
         .getByTestId("composer-variant-toolbar")
-        .getByRole("button", { name: "More", exact: true }),
+        .getByRole("button", { name: "Variant options", exact: true }),
     ).toBeFocused();
     await expect
       .poll(async () => {

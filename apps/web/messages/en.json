@@ -6423,7 +6423,6 @@
 	"video_editor_project_move_to_openpost": "Move to OpenPost",
 	"video_editor_project_trash_count": "Trash ({count})",
 	"video_editor_projects_filters": "Filters",
-	"video_editor_projects_more": "More actions",
 	"video_editor_project_filter_storage": "Storage",
 	"video_editor_project_all_storage": "Anywhere",
 	"video_editor_project_duplicate_uploads_pending": "Finish uploading this project's media, then duplicate it again.",
@@ -9868,5 +9867,17 @@
 	"settings_security_lead_on": "Two-step sign-in is on: {methods}.",
 	"settings_security_lead_off": "Two-step sign-in is off. Add an authenticator app or a passkey below.",
 	"sidebar_draft_actions": "Actions for draft: {title}",
-	"sidebar_delete_draft_in_progress": "This draft is already being deleted"
+	"sidebar_delete_draft_in_progress": "This draft is already being deleted",
+	"compose_fix_issues_to_publish": "Fix {count} issues to publish",
+	"compose_fix_issues_to_schedule": "Fix {count} issues to schedule",
+	"compose_other_ways_to_publish": "Other ways to publish",
+	"compose_variant_options": "Variant options",
+	"sidebar_profile_settings": "Profile settings",
+	"media_picker_take_photo": "Take photo",
+	"media_picker_search_stock": "Search stock media",
+	"media_picker_make_meme": "Make a meme",
+	"media_picker_start_template": "Start from a template",
+	"media_picker_design_image": "Design an image",
+	"workflows_nothing_to_undo": "Nothing to undo.",
+	"workflows_nothing_to_redo": "Nothing to redo."
 }

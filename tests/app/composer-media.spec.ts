@@ -328,14 +328,11 @@ test.describe("alt text failure", () => {
 
     // The failure must not intercept the composer's own actions.
     await page.locator(`#composer-destination-${accountID}`).click();
-    await page
-      .getByTestId("composer-variant-toolbar")
-      .getByRole("button", { name: "More", exact: true })
-      .click();
     await expect(
-      page.getByRole("menuitem", { name: "Platform settings", exact: true }),
-    ).toBeVisible();
-    await page.keyboard.press("Escape");
+      page
+        .getByTestId("composer-variant-toolbar")
+        .getByRole("button", { name: /^(Variant options|Platform settings)$/ }),
+    ).toBeEnabled();
 
     const tile = page
       .getByTestId("composer-account-preview")

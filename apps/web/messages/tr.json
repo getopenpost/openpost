@@ -6302,7 +6302,6 @@
 	"video_editor_project_move_to_openpost": "OpenPost'a taşı",
 	"video_editor_project_trash_count": "Çöp kutusu ({count})",
 	"video_editor_projects_filters": "Filtreler",
-	"video_editor_projects_more": "Diğer işlemler",
 	"video_editor_project_filter_storage": "Depolama",
 	"video_editor_project_all_storage": "Her yerde",
 	"video_editor_project_duplicate_uploads_pending": "Bu projenin medyasını yüklemeyi bitirin, ardından yeniden çoğaltın.",
@@ -9868,5 +9867,17 @@
 	"settings_security_lead_on": "İki adımlı oturum açma açık: {methods}.",
 	"settings_security_lead_off": "İki adımlı oturum açma kapalı. Aşağıdan bir doğrulama uygulaması veya geçiş anahtarı ekleyin.",
 	"sidebar_draft_actions": "Taslak işlemleri: {title}",
-	"sidebar_delete_draft_in_progress": "Bu taslak zaten siliniyor"
+	"sidebar_delete_draft_in_progress": "Bu taslak zaten siliniyor",
+	"compose_fix_issues_to_publish": "Yayınlamak için {count} sorunu düzeltin",
+	"compose_fix_issues_to_schedule": "Zamanlamak için {count} sorunu düzeltin",
+	"compose_other_ways_to_publish": "Diğer yayınlama yolları",
+	"compose_variant_options": "Varyant seçenekleri",
+	"sidebar_profile_settings": "Profil ayarları",
+	"media_picker_take_photo": "Fotoğraf çek",
+	"media_picker_search_stock": "Stok medyada ara",
+	"media_picker_make_meme": "Meme oluştur",
+	"media_picker_start_template": "Şablonla başla",
+	"media_picker_design_image": "Görsel tasarla",
+	"workflows_nothing_to_undo": "Geri alınacak bir şey yok.",
+	"workflows_nothing_to_redo": "Yinelenecek bir şey yok."
 }

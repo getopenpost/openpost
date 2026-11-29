@@ -172,9 +172,13 @@ export async function clickComposerDeliveryAction(page: Page, name: string) {
 }
 
 export async function openComposerPlatformSettings(page: Page): Promise<void> {
-  await page
-    .getByTestId("composer-variant-toolbar")
-    .getByRole("button", { name: "More", exact: true })
-    .click();
-  await page.getByRole("menuitem", { name: "Platform settings", exact: true }).click();
+  const toolbar = page.getByTestId("composer-variant-toolbar");
+  // With nothing else to offer, the toolbar shows Platform settings as a plain button.
+  const menu = toolbar.getByRole("button", { name: "Variant options", exact: true });
+  if (await menu.isVisible()) {
+    await menu.click();
+    await page.getByRole("menuitem", { name: "Platform settings", exact: true }).click();
+  } else {
+    await toolbar.getByRole("button", { name: "Platform settings", exact: true }).click();
+  }
 }

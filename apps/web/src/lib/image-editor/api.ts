@@ -415,24 +415,23 @@ export async function saveImageEditorBrandKit(
 	>
 ): Promise<ImageEditorBrandKit> {
 	const session = captureQueryMutationSession();
-	const { data, error, response } = await client.PUT('/image-editor/brand-kit', {
-		body: {
-			workspace_id: kit.workspace_id,
-			name: kit.name,
-			colors: kit.colors,
-			text_styles: kit.text_styles,
-			backgrounds: kit.backgrounds,
-			fonts: kit.fonts.map((font) => ({
-				media_id: font.media_id,
-				family: font.family,
-				weight: font.weight,
-				style: font.style,
-				license_acknowledged: true
-			})),
-			// Omitted when empty so a kit without logos still saves on servers that predate them.
-			...(kit.logos.length > 0 ? { logos: kit.logos } : {})
-		}
-	});
+	const body: components['schemas']['UpdateImageEditorBrandKitInputBody'] = {
+		workspace_id: kit.workspace_id,
+		name: kit.name,
+		colors: kit.colors,
+		text_styles: kit.text_styles,
+		backgrounds: kit.backgrounds,
+		fonts: kit.fonts.map((font) => ({
+			media_id: font.media_id,
+			family: font.family,
+			weight: font.weight,
+			style: font.style,
+			license_acknowledged: true
+		}))
+	};
+	// Omitted when empty so a kit without logos still saves on servers that predate them.
+	if (kit.logos.length > 0) body.logos = kit.logos;
+	const { data, error, response } = await client.PUT('/image-editor/brand-kit', { body });
 	settleImageEditorMutation(session, response);
 	if (error || !data) throw new Error(problemMessage(error, 'Could not save the brand kit.'));
 	const brandKit = requireImageEditorWorkspace(imageEditorBrandKit(data), kit.workspace_id);

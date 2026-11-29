@@ -43,7 +43,7 @@ export function decoderConfigKey(
  * B-frame streams store a later anchor before the frames that precede it on screen, so only
  * some frame boundaries can end a copied range without a missing reference.
  */
-export function closedCutPoints(decodeOrderTimestamps: readonly number[]): number[] | null {
+function closedCutPoints(decodeOrderTimestamps: readonly number[]): number[] | null {
 	const count = decodeOrderTimestamps.length;
 	let reordered = false;
 	for (let index = 1; index < count; index++) {

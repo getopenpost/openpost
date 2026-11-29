@@ -6,7 +6,7 @@ import { resolveAppPath } from '$lib/app-path';
  * open the route that owns them, keeping the query (load functions cannot
  * read the hash).
  */
-export const routeAliases = {
+const routeAliases = {
 	'/posts': '/publications',
 	'/ideas': '/ideate',
 	'/compose': '/'

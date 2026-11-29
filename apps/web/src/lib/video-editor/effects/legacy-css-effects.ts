@@ -19,7 +19,7 @@
  *   because the shader uses sigma = radius / 3. Clamped to the 0..50 range.
  */
 
-export const LEGACY_CSS_EFFECT_TYPES = [
+const LEGACY_CSS_EFFECT_TYPES = [
 	'brightness',
 	'contrast',
 	'saturation',

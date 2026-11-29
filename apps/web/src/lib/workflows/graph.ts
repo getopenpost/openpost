@@ -42,13 +42,13 @@ function host(value: string | undefined): string {
 }
 
 /** One line that says how a node is set up, so the canvas reads without opening each node. */
-export function sourceSummary(source: Definition['source']): string {
+function sourceSummary(source: Definition['source']): string {
 	if (source.kind === 'rss') return host(source.url) || m.workflows_trigger();
 	if (source.kind === 'github_release') return source.repository || m.workflows_trigger();
 	return m.workflows_trigger();
 }
 
-export function stepSummary(step: Step): string {
+function stepSummary(step: Step): string {
 	const inputs = step.inputs ?? {};
 	switch (step.kind) {
 		case 'build_draft':

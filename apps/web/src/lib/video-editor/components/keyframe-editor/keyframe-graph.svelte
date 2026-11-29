@@ -10,7 +10,6 @@
 		duplicateKeyframes,
 		insertKeyframes,
 		removeKeyframes,
-		setKeyframeEasing,
 		setKeyframeEasings,
 		updateKeyframes,
 		type KeyframeEdit

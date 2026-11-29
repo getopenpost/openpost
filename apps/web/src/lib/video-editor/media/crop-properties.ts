@@ -1,4 +1,7 @@
-import { DEFAULT_PROJECT_HEIGHT, DEFAULT_PROJECT_WIDTH } from '$lib/video-editor/project/defaults';
+import {
+	DEFAULT_PROJECT_HEIGHT,
+	DEFAULT_PROJECT_WIDTH
+} from '$lib/video-editor/project/project-presets';
 import type { CropSettings, KeyframeProperty, TimelineItem } from '$lib/video-editor/project/types';
 
 export type CropKeyframeProperty = Extract<

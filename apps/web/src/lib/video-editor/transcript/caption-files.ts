@@ -20,7 +20,7 @@ import {
 	type SrtCue
 } from './srt';
 
-export { CAPTION_FILE_EXTENSIONS, captionFileFormat, type CaptionFileFormat } from './srt';
+export { CAPTION_FILE_EXTENSIONS, type CaptionFileFormat } from './srt';
 
 export interface ImportCaptionFileOptions {
 	fileName?: string;

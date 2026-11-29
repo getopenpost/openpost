@@ -419,12 +419,3 @@ export function assessExportPreflight(input: ExportPreflightInput): ExportPrefli
 		estimatedFileSizeBytes
 	};
 }
-
-export function summarizePreflightSeverity(
-	checks: readonly ExportPreflightCheck[]
-): ExportPreflightSeverity {
-	if (checks.some((check) => check.severity === 'error')) return 'error';
-	if (checks.some((check) => check.severity === 'warning')) return 'warning';
-	if (checks.some((check) => check.severity === 'info')) return 'info';
-	return 'ok';
-}

@@ -45,6 +45,10 @@
     "packages/ui/src/lib/components/post-editor.svelte",
     // Same boundary for the dithered charts: `@openpost/ui/components/dither` resolves to dist.
     "packages/ui/src/lib/components/dither/index.ts",
+    // Same boundary for the color picker and the menu and tooltip barrels the
+    // web `ui/*` shims re-export.
+    "packages/ui/src/lib/components/color-picker.svelte",
+    "packages/ui/src/lib/components/{context-menu,dropdown-menu,menubar,tooltip}/index.ts",
     // Published and shared library surfaces.
     "packages/*/src/index.{js,mjs,ts}",
     // n8n loads nodes/credentials from dist/ at runtime; the TS sources are
@@ -70,6 +74,7 @@
         "@inlang/paraglide-js",
         "@napi-rs/canvas",
         "@posthog/rollup-plugin",
+        "github-slugger",
         "js-yaml",
         "parse5",
         "tar",

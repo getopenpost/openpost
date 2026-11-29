@@ -197,7 +197,7 @@ function insertedGapPreviewUpdatesForTrack(
 	return [...updatesById.values()];
 }
 
-export function buildRemovedIntervalPreviewUpdatesForSyncLockedTracks(params: {
+function buildRemovedIntervalPreviewUpdatesForSyncLockedTracks(params: {
 	items: TimelineItem[];
 	tracks: TimelineTrack[];
 	editedTrackIds: ReadonlySet<string>;

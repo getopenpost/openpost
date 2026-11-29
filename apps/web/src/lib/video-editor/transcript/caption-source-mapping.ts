@@ -8,11 +8,6 @@ export interface ResolvedTranscriptCaptionTiming {
 	isReversed: boolean;
 }
 
-export interface CaptionFrameRange {
-	start: number;
-	end: number;
-}
-
 /** A direct cue edit detaches a transcript caption layer so later transcript changes keep it. */
 export function detachedCaptionPatch(
 	item: TimelineItem

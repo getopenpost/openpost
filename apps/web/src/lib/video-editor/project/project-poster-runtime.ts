@@ -55,6 +55,7 @@ const service = createProjectPosterService({
 });
 
 /** Local projects keep `thumbnail.jpg` beside `project.json`, where the start page reads it. */
+// fallow-ignore-next-line unused-export -- editor.svelte.ts reads it from a dynamic import namespace, which Fallow does not trace.
 export function localProjectPosterTarget(projectId: string): ProjectPosterTarget {
 	const root = requireWorkspaceRoot();
 	return {
@@ -64,6 +65,7 @@ export function localProjectPosterTarget(projectId: string): ProjectPosterTarget
 	};
 }
 
+// fallow-ignore-next-line unused-export -- editor.svelte.ts reads it from a dynamic import namespace, which Fallow does not trace.
 export function cloudProjectPosterTarget(
 	workspaceId: string,
 	projectId: string
@@ -75,6 +77,7 @@ export function cloudProjectPosterTarget(
 	};
 }
 
+// fallow-ignore-next-line unused-export -- editor.svelte.ts reads it from a dynamic import namespace, which Fallow does not trace.
 export function requestProjectPoster(
 	target: ProjectPosterTarget,
 	project: Project,

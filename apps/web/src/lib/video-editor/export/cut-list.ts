@@ -40,7 +40,7 @@ export class CutListError extends Error {
 }
 
 /** Shorter ranges are rejected: they cannot hold a frame at common frame rates. */
-export const MIN_CUT_SECONDS = 0.05;
+const MIN_CUT_SECONDS = 0.05;
 
 interface ParsedRange {
 	start: number;

@@ -944,6 +944,7 @@ export class OpenPostFabricAdapter {
 	}
 
 	/** The topmost visible, locked, non-group layer painted at a point. */
+	// fallow-ignore-next-line unused-class-member -- called from image-editor-canvas.svelte, which Fallow does not trace.
 	lockedLeafLayerIDAtPoint(point: SelectionPoint): string | null {
 		return this.lockedLeafAtPoint(point)?.id ?? null;
 	}
@@ -1141,6 +1142,7 @@ export class OpenPostFabricAdapter {
 		return mask;
 	}
 
+	// fallow-ignore-next-line unused-class-member -- called from image-editor-canvas.svelte, which Fallow does not trace.
 	rasterizeLayerAtPoint(
 		id: string,
 		point: SelectionPoint
@@ -1255,7 +1257,6 @@ export class OpenPostFabricAdapter {
 		canvas.requestRenderAll();
 	}
 
-	// fallow-ignore-next-line unused-class-member -- called from image-editor-canvas.svelte, which Fallow does not trace.
 	setSelection(ids: string[]): void {
 		this.desiredSelectionIDs = [...ids];
 		if (this.syncing) return;

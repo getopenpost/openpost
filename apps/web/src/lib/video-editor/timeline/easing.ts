@@ -119,10 +119,6 @@ export function isNamedEasing(value: string): value is NamedEasing {
 	return NAMED_BY_ID.has(value);
 }
 
-export function isEasingType(value: string): value is EasingType {
-	return isNamedEasing(value) || value === 'cubic-bezier' || value === 'spring';
-}
-
 export function easingFamily(easing: EasingType): EasingFamily {
 	return NAMED_BY_ID.get(easing)?.family ?? 'custom';
 }
@@ -141,7 +137,7 @@ export function namedEasingForBezier(points: BezierControlPoints): NamedEasing |
 	return null;
 }
 
-export function sameBezier(left: BezierControlPoints, right: BezierControlPoints): boolean {
+function sameBezier(left: BezierControlPoints, right: BezierControlPoints): boolean {
 	return (
 		left.x1 === right.x1 && left.y1 === right.y1 && left.x2 === right.x2 && left.y2 === right.y2
 	);

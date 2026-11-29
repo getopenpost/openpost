@@ -26,7 +26,7 @@ const FEEDBACK_FIELDS = new Set(['ok', 'notice', 'tone', 'sound', 'changed']);
 type ArgumentSchema = z.core.JSONSchema.BaseSchema;
 
 /** JSON Schema for a command's arguments, without zod's safe-integer noise. */
-export function commandArgumentSchema(command: AgentCommand): ArgumentSchema {
+function commandArgumentSchema(command: AgentCommand): ArgumentSchema {
 	if (!command.args) return { type: 'object', properties: {}, additionalProperties: false };
 	const schema = z.toJSONSchema(command.args, { io: 'input', unrepresentable: 'any' });
 	// SAFETY: dropping keys from a JSON Schema document leaves a JSON Schema document.

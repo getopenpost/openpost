@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { UserFacingError, isAbortError, toUserMessage } from '$lib/errors';
 	import { m } from '$lib/paraglide/messages';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { renderQueueRunner } from '../export/render-queue-runner';
 	import { renderQueueStore } from '../export/render-queue-store';
 	import {
@@ -70,8 +70,17 @@
 		scheduleSave();
 	});
 
+	// Only a new project id reloads the queue. The parent re-provides the id (and the
+	// loaders) whenever its project object changes, and a reload then would drop jobs
+	// queued or running since the last save.
+	const targetProjectId = $derived(projectId);
+
 	$effect(() => {
-		const targetId = projectId;
+		const targetId = targetProjectId;
+		untrack(() => loadProject(targetId));
+	});
+
+	function loadProject(targetId: string): void {
 		const version = ++loadVersion;
 		if (loadedProjectId) persist(loadedProjectId, 0);
 		loadedProjectId = null;
@@ -93,7 +102,7 @@
 				lastSignature = signature();
 				reportError(cause, m.video_editor_queue_load_failed());
 			});
-	});
+	}
 
 	onMount(() => {
 		renderQueueRunner.start();

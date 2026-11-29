@@ -1,41 +1,111 @@
 ---
 title: Create a design
-description: Start from a social format, template, workspace file, or post.
+description: Start a design from a social format, a custom size, a template or an image, and find your way around the editor.
 icon: PenLine
 ---
 
-Choose where the design should be saved, then pick a social format, template, or image.
+Every design starts on the same screen, whether you open Image Editor from Studio or from a post. Pick a size or a template, and the editor opens with it.
 
-## Start without signing in
+<BeforeYouStart>
 
-Open [Image Editor](https://app.openpo.st/image-editor). Pick a format, choose a template, or import a PNG, JPEG, or WebP image.
+- Nothing, if the design can live on this device
+- A signed-in workspace to save designs to OpenPost, use Media and templates, or attach the result to a post
 
-Public designs and imported files stay in this browser. Clearing site data or using private browsing can remove them. To keep an editable copy in a workspace, choose **Save to OpenPost** and sign in. The browser copy stays on this device.
+</BeforeYouStart>
 
-## Start in a workspace
+## Start a design
 
-Open **Media → Create → Create design**, or open an image in Media and choose to edit it. Editing leaves the original file unchanged.
+<Steps>
+  <Step title="Open Image Editor.">
+    Go to [app.openpo.st/image-editor](https://app.openpo.st/image-editor), or open **Studio** and
+    choose **Image Editor**. **Your designs** lists what you made before, and **Trash** holds
+    deleted designs until you restore them.
+  </Step>
+  <Step title="Choose where new designs save.">
+    Signed in, pick **OpenPost cloud** or **This device** next to **New design**. Cloud designs sync
+    to your workspace and keep version history. Designs on this device stay in this browser. See
+    [Saving and recovery](/image-editor/saving-and-recovery).
+  </Step>
+  <Step title="Pick a starting point.">
+    Choose a format under **Choose a format**, open **Custom size**, pick a template, or choose
+    **Open an image**.
+  </Step>
+</Steps>
 
-Workspace designs autosave to OpenPost and reopen from Media. They can use workspace media, templates, brand colors, and fonts.
-
-## Start from a post
-
-1. Open the post's media picker, then **Create → Image Editor**. OpenPost saves the draft before opening the editor.
-2. Create the design and check its page order.
-3. Choose **Export and attach** to return the files to the same post, thread part, or thumbnail field.
-
-The editor checks the destination limits again before attaching files.
+The design opens as **Untitled design**. Double-click the name in the top-left corner to rename it, or open the name's menu and choose **Rename**.
 
 ## Choose a size
 
-Use a social preset or enter custom pixel dimensions. Add a solid, transparent, gradient, or image background, then [add layers](/image-editor/layers). Each design supports up to 35 pages, which can have different sizes.
+| Format                       | Size        | Shape  |
+| ---------------------------- | ----------- | ------ |
+| Instagram square             | 1080 × 1080 | 1:1    |
+| Instagram portrait           | 1080 × 1350 | 4:5    |
+| Story, Reel, or TikTok slide | 1080 × 1920 | 9:16   |
+| LinkedIn square              | 1200 × 1200 | 1:1    |
+| LinkedIn landscape           | 1200 × 627  | 1.91:1 |
+| X landscape                  | 1600 × 900  | 16:9   |
+| YouTube thumbnail            | 1280 × 720  | 16:9   |
 
-Image Editor works with still images and pixel dimensions. Use [Video Editor](/video-editor) for animation or video. Use a print tool for CMYK, bleed, or physical units. Arbitrary SVG files and remote image links cannot be added as layers.
+For anything else, open **Custom size**, enter a width and height in pixels, and choose **Create custom design**. Each side can be 64 to 4096 pixels, up to 25 megapixels in total.
+
+A design can hold up to 35 pages, and each page can have its own size. You can change sizes later with [Resize](/image-editor/resize).
+
+## Start from a template
+
+Under **Templates**, browse the featured templates or type in **Search templates**. Choose **Show all** under them, such as **Show all 15 templates**, to see the full list. Signed in, your workspace's own templates appear beside the starter ones.
+
+Choosing a template creates a new design from it. Editing the design never changes the template. See [Templates and brand](/image-editor/templates-and-brand) to save your own.
+
+## Start from an image
+
+- **Open an image** on the start screen makes a new design sized to the file. PNG, JPEG, WebP and GIF files work everywhere; workspace designs also accept AVIF and SVG, and an SVG becomes a flat image. An animated GIF keeps its frames, see [Animated GIFs](/image-editor/animated-gifs).
+- In **Media**, open an image's menu and choose **Edit in OpenPost Image Editor**, or **Remove background** to go straight to that tool. The original file in Media stays unchanged.
+
+## Start from a post
+
+<Steps>
+  <Step title="Open the post's media picker and choose Design an image.">
+    OpenPost saves the draft first, then opens the start screen. **Your designs** is listed at the
+    top so you can attach an existing design instead of making a new one.
+  </Step>
+  <Step title="Make the design.">
+    Check the page order in the page strip. Pages attach in that order.
+  </Step>
+  <Step title="Choose Attach in the top-right corner.">
+    For a cover or thumbnail field the button reads **Use as cover**. The export dialog opens with
+    the post as the destination. See [Export and publish](/image-editor/export-and-publish).
+  </Step>
+</Steps>
 
 ## Find the controls
 
-On desktop, the top bar holds the save state, undo, redo, Color, and Export. Add content from the left tool rail. **Layers** and **Properties** on the right provide keyboard-accessible controls for order and exact values. The bottom page strip selects and orders pages.
+- **Top bar.** The design name opens the Design menu (save, history, resize, export), followed by **Edit**, **Layer**, **Select**, **Tools**, **View** and **Help**. The **Edit** and **Color** tabs in the middle switch between layout work and [color grading](/image-editor/color-and-effects). On the right are **AI images**, the **Assistant**, the save status, **Undo**, **Redo** and **Export**.
+- **Left rail.** **Add** opens text, shapes, your brand and Media. Below it are the tools: select, crop, text, shape, draw, eyedropper and hand.
+- **Right side.** **Layers** lists what is on the page, and **Properties** edits the selection. With nothing selected, Properties shows the page background.
+- **Bottom.** The page strip shows the pages. Expand it to add, reorder, resize or delete pages.
 
-On a phone, the bottom tool rail opens one editing sheet at a time. Use one finger to transform a selected layer and two fingers to pan or zoom.
+Hover any icon to see its name and shortcut. The full list is in [Menus and shortcuts](/image-editor/tools-and-shortcuts).
 
-Zoom and pan change your view only. Guides and safe areas do not appear in exports. Check the save status before closing the tab. See [saving and recovery](/image-editor/saving-and-recovery) if saving fails.
+On a phone or narrow window, the menus move into **More actions** (the three dots), and the bottom bar opens **Add**, **Select**, **Draw**, **Retouch**, **Layers** and **Properties** one sheet at a time. Drag with one finger to move a layer, and pinch with two to zoom or pan.
+
+<details>
+<summary>What Image Editor is not for</summary>
+
+Image Editor makes still and animated images in pixels for screens. Use [Video Editor](/video-editor) for video, and a print tool for CMYK, bleed or physical units. Remote image links can't be added as layers; upload the file first.
+
+</details>
+
+<WhatsNext>
+  <Card
+    href="/image-editor/layers"
+    icon="Layers"
+    title="Add layers"
+    description="Photos, text, shapes and logos."
+  />
+  <Card
+    href="/image-editor/pages-and-carousels"
+    icon="LayoutGrid"
+    title="Build a carousel"
+    description="Add and order pages."
+  />
+</WhatsNext>

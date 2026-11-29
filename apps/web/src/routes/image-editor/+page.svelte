@@ -425,11 +425,7 @@
 </svelte:head>
 
 <div class="image-editor-theme min-h-dvh bg-background text-foreground">
-	<EditorStart
-		title={m.editor_start_image_title()}
-		description={m.editor_start_image_description()}
-		bind:heading={pageHeading}
-	>
+	<EditorStart title={m.editor_start_image_title()} bind:heading={pageHeading}>
 		{#snippet back()}
 			{#if authState.isAuthenticated}<Button
 					href={resolveAppPath('/studio')}
@@ -593,11 +589,7 @@
 					{m.media_lifecycle_trash()}
 				</Button>
 				{#if trashOpen}
-					{#if trashedDesigns.length > 0}
-						<p class="mt-1 text-sm text-muted-foreground">
-							{m.image_editor_trash_restore_independent()}
-						</p>
-					{:else if trashedDesignsQuery.isSuccess}
+					{#if trashedDesigns.length === 0 && trashedDesignsQuery.isSuccess}
 						<p class="mt-1 text-sm text-muted-foreground">{m.image_editor_trash_empty()}</p>
 					{/if}
 					{#if trashedDesignsQuery.isPending}<p
@@ -652,9 +644,6 @@
 			<div class="mt-10 max-w-xl rounded-xl border bg-card p-6">
 				<ThemeIcon role="appearance" class="size-7 text-muted-foreground" />
 				<h2 class="mt-4 text-lg font-semibold">{m.image_editor_not_enabled()}</h2>
-				<p class="mt-2 text-sm leading-6 text-muted-foreground">
-					{m.image_editor_not_enabled_body()}
-				</p>
 			</div>
 		{:else}
 			{#if backgroundLoadError}
@@ -685,9 +674,8 @@
 			</section>
 
 			<Disclosure summary={m.image_editor_custom_size()} class="mt-4 border-b pb-4">
-				<div class="grid gap-4 pt-1 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,32rem)] lg:items-end">
-					<p class="text-sm text-muted-foreground">{m.image_editor_custom_limits()}</p>
-					<div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+				<div class="pt-1">
+					<div class="grid max-w-xl gap-2 sm:grid-cols-[1fr_1fr_auto]">
 						<label class="grid gap-1 text-xs">
 							<span>{m.image_editor_width()}</span>
 							<Input type="number" min="64" max="4096" bind:value={customWidth} />
@@ -714,9 +702,6 @@
 						<SectionHeading level={2} size="section" id="workspace-templates-heading">
 							{m.image_editor_workspace_templates()}
 						</SectionHeading>
-						<p class="mt-1 text-sm text-muted-foreground">
-							{m.image_editor_workspace_templates_body()}
-						</p>
 					</div>
 					{#if workspaceTemplatesQuery.isError}
 						<InlineNotice tone="error" message={m.image_editor_templates_load_failed()}>
@@ -745,9 +730,6 @@
 						<SectionHeading level={2} size="section" id="templates-heading">
 							{m.image_editor_starter_templates()}
 						</SectionHeading>
-						<p class="mt-1 text-sm text-muted-foreground">
-							{m.image_editor_public_templates_description()}
-						</p>
 					</div>
 					{#if workspaceID}
 						<Button variant="ghost" size="sm" href={resolveAppPath('/templates?type=designs')}>
@@ -764,8 +746,8 @@
 			</section>
 
 			{#if storageMode === 'local'}
-				<p class="mt-10 max-w-3xl text-sm leading-6 text-muted-foreground">
-					{m.image_editor_public_storage_note()}
+				<p class="mt-10 text-sm text-muted-foreground">
+					{m.image_editor_public_storage_local()}
 				</p>
 			{/if}
 		{/if}

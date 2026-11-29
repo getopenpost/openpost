@@ -384,10 +384,7 @@
 </svelte:head>
 
 <div class="image-editor-theme min-h-dvh bg-background">
-	<EditorStart
-		title={m.editor_start_image_title()}
-		description={m.editor_start_image_description()}
-	>
+	<EditorStart title={m.editor_start_image_title()}>
 		{#snippet back()}
 			<Button variant="ghost" size="sm" class="text-foreground" onclick={goBack}>
 				<ThemeIcon role="arrow-left" />
@@ -439,9 +436,6 @@
 			<div class="mx-auto max-w-lg rounded-2xl border bg-card p-8 text-center">
 				<ThemeIcon role="appearance" class="mx-auto mb-4 size-8 text-muted-foreground" />
 				<h2 class="text-xl font-semibold">{m.image_editor_not_enabled()}</h2>
-				<p class="mt-2 text-sm text-muted-foreground">
-					{m.image_editor_not_enabled_body()}
-				</p>
 				<Button class="mt-5" onclick={() => goto(resolveAppPath('/media'))}
 					>{m.image_editor_return_media()}</Button
 				>
@@ -520,7 +514,6 @@
 					<SectionHeading level={2} size="section" id="custom-heading">
 						{m.image_editor_custom_size()}
 					</SectionHeading>
-					<p class="mt-1 text-xs text-muted-foreground">{m.image_editor_custom_limits()}</p>
 					<div class="mt-3 grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
 						<label class="grid gap-1 text-xs">
 							<span>{m.image_editor_width()}</span>
@@ -563,9 +556,6 @@
 						<h3 id="workspace-templates-heading" class="text-sm font-semibold">
 							{m.image_editor_workspace_templates()}
 						</h3>
-						<p class="mt-0.5 text-xs text-muted-foreground">
-							{m.image_editor_workspace_templates_body()}
-						</p>
 						<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
 							{#each workspaceTemplates as template (template.id)}
 								{@render templateCard(template)}
@@ -578,9 +568,6 @@
 						<h3 id="starter-templates-heading" class="text-sm font-semibold">
 							{m.image_editor_starter_templates()}
 						</h3>
-						<p class="mt-0.5 text-xs text-muted-foreground">
-							{m.image_editor_starter_templates_body()}
-						</p>
 						<div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
 							{#each visibleStarterTemplates as template (template.id)}
 								{@render templateCard(template)}

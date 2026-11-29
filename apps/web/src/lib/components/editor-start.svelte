@@ -4,7 +4,7 @@
 
 	let {
 		title,
-		description,
+		description = '',
 		actions,
 		center,
 		back,
@@ -12,7 +12,7 @@
 		heading = $bindable()
 	}: {
 		title: string;
-		description: string;
+		description?: string;
 		actions: Snippet;
 		/** Optional header middle, such as the Workspace new projects save to. */
 		center?: Snippet;

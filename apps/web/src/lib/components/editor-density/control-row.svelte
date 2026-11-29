@@ -14,6 +14,7 @@
 	import { m } from '$lib/paraglide/messages';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { cn } from '$lib/utils';
+	import { Tip } from '$lib/components/ui/tooltip';
 
 	let {
 		label,
@@ -60,6 +61,19 @@
 		keyframe?: Snippet;
 		children: Snippet;
 	} = $props();
+
+	/** The label shows its full text in a tooltip only when it is cut off. */
+	let labelTruncated = $state(false);
+	const measureLabel: Attachment<HTMLElement> = (node) => {
+		const update = () => (labelTruncated = node.scrollWidth > node.clientWidth + 1);
+		update();
+		const observer = new ResizeObserver(update);
+		observer.observe(node);
+		return () => observer.disconnect();
+	};
+	const labelTip = $derived(
+		tooltip && tooltip !== label ? { label, hint: tooltip } : labelTruncated ? { label } : null
+	);
 </script>
 
 <div
@@ -70,19 +84,24 @@
 	)}
 	data-editor-control-row
 >
-	<span
-		id={labelId}
-		class={cn(
-			'w-[30%] max-w-28 min-w-12 shrink-0 truncate text-[var(--video-editor-muted)]',
-			labelAttachment && !disabled && 'cursor-ew-resize touch-none select-none'
-		)}
-		title={tooltip ?? label}
-		{@attach labelAttachment}
-		>{#if overridden}<span
-				class="me-1 inline-block size-1.5 rounded-full bg-[var(--video-editor-accent)] align-middle"
-				aria-hidden="true"
-			></span><span class="sr-only">{m.editor_control_overridden()}</span>{/if}{label}</span
-	>
+	<Tip label={labelTip?.label ?? ''} hint={labelTip?.hint} disabled={!labelTip} side="top">
+		{#snippet trigger(props)}
+			<span
+				{...props}
+				id={labelId}
+				class={cn(
+					'w-[30%] max-w-28 min-w-12 shrink-0 truncate text-[var(--video-editor-muted)]',
+					labelAttachment && !disabled && 'cursor-ew-resize touch-none select-none'
+				)}
+				{@attach measureLabel}
+				{@attach labelAttachment}
+				>{#if overridden}<span
+						class="me-1 inline-block size-1.5 rounded-full bg-[var(--video-editor-accent)] align-middle"
+						aria-hidden="true"
+					></span><span class="sr-only">{m.editor_control_overridden()}</span>{/if}{label}</span
+			>
+		{/snippet}
+	</Tip>
 	<!-- The control and its affordances wrap under the label together. -->
 	<div
 		class="flex min-w-0 flex-1 items-center gap-1.5"
@@ -101,17 +120,21 @@
 			</span>
 			<span class="grid size-[22px] shrink-0 place-items-center [@media(pointer:coarse)]:size-11">
 				{#if modified && onreset}
-					<button
-						type="button"
-						{disabled}
-						class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
-						aria-label={resetLabel ?? m.editor_control_reset({ name: label })}
-						title={resetLabel ?? m.editor_control_reset({ name: label })}
-						data-editor-control-reset
-						onclick={onreset}
-					>
-						<ThemeIcon role="undo" class="size-3.5" />
-					</button>
+					<Tip label={resetLabel ?? m.editor_control_reset({ name: label })}>
+						{#snippet trigger(props)}
+							<button
+								{...props}
+								type="button"
+								{disabled}
+								class="grid size-[22px] place-items-center rounded text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control-hover)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)] [@media(pointer:coarse)]:size-11"
+								aria-label={resetLabel ?? m.editor_control_reset({ name: label })}
+								data-editor-control-reset
+								onclick={onreset}
+							>
+								<ThemeIcon role="undo" class="size-3.5" />
+							</button>
+						{/snippet}
+					</Tip>
 				{/if}
 			</span>
 		{/if}

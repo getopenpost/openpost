@@ -220,8 +220,8 @@
 		background: var(--popover);
 		color: var(--popover-foreground);
 		padding: 0.125rem 0.375rem;
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 10px;
+		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
+		font-size: var(--dither-chart-label-size, 10px);
 		font-variant-numeric: tabular-nums;
 		transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
 	}

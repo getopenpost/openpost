@@ -365,14 +365,14 @@ test.describe("product screenshot capture", () => {
       await expect(dailyViewsChart).toBeVisible();
       await expect(page.getByTestId("analytics-network-profile")).toBeVisible();
       await capture(page, `analytics-${captureScheme}.png`, [
-        page.getByRole("heading", { name: "Audience by account" }),
+        page.getByRole("heading", { name: "Audience by network" }),
         dailyViewsChart,
       ]);
 
       await captureDetail(dailyViewsChart, `analytics-detail-${captureScheme}.png`);
       for (const width of [1440, 390, 320]) {
         await page.setViewportSize({ width, height: captureViewport.height });
-        const audience = page.getByRole("region", { name: "Audience by account", exact: true });
+        const audience = page.getByRole("region", { name: "Audience by network", exact: true });
         await expect(audience.getByTestId("analytics-composition-chart")).toBeVisible();
         await page.mouse.move(0, 0);
         await audience.screenshot({

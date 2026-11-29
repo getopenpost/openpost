@@ -1,25 +1,75 @@
+<script lang="ts" module>
+	export type AccountPerformanceSort = 'visibility' | 'engagement' | 'followers' | 'posts';
+</script>
+
 <script lang="ts">
 	import type { components } from '$lib/api/types';
-	import { Button } from '$lib/components/ui/button';
-	import { Sparkline } from '@openpost/ui/components/dither';
-	import { getLocaleTag } from '$lib/i18n';
+	import { networkSwatch } from '$lib/network-colors';
 	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
 	import SectionHeading from '$lib/components/section-heading.svelte';
+	import { ThemeIcon } from '$lib/themes/icons';
 	import { m } from '$lib/paraglide/messages';
+	import { getPlatformName } from '$lib/utils';
 	type Performance = components['schemas']['AccountPerformance'];
-	type SeriesPoint = components['schemas']['SeriesPoint'];
 	let {
 		items,
 		onselect,
 		formatValue,
-		followerSeries = () => []
+		defaultSort = 'visibility'
 	}: {
 		items: Performance[];
 		onselect: (id: string) => void;
 		formatValue: (value: number) => string;
-		/** Account-wide follower totals by day, drawn as a trend beside each account. */
-		followerSeries?: (accountID: string) => SeriesPoint[];
+		/** The metric the page's chart shows; the table follows it until someone picks a column. */
+		defaultSort?: AccountPerformanceSort;
 	} = $props();
+
+	let chosenSort = $state<AccountPerformanceSort | null>(null);
+	const sort = $derived(chosenSort ?? defaultSort);
+
+	/** The measured value for a column, or null when the account has none. */
+	function measured(item: Performance, key: AccountPerformanceSort): number | null {
+		switch (key) {
+			case 'visibility':
+				return item.visibility.measured > 0 ? item.visibility.value : null;
+			case 'engagement':
+				return item.engagement.measured > 0 ? item.engagement.value : null;
+			case 'followers':
+				return item.followers ?? null;
+			case 'posts':
+				return item.publication_count;
+		}
+	}
+
+	// Unmeasured accounts sort last instead of counting as zero.
+	const rows = $derived(
+		items.toSorted((left, right) => {
+			const a = measured(left, sort);
+			const b = measured(right, sort);
+			if (a === null || b === null) return a === null ? (b === null ? 0 : 1) : -1;
+			return b - a;
+		})
+	);
+	const leaderID = $derived.by(() => {
+		const first = rows[0];
+		const second = rows[1];
+		const top = first ? measured(first, sort) : null;
+		if (!first || top === null || top <= 0) return '';
+		const next = second ? measured(second, sort) : null;
+		return next !== null && next === top ? '' : first.account_id;
+	});
+
+	const columns = $derived<{ key: AccountPerformanceSort; label: string }[]>([
+		{ key: 'visibility', label: m.analytics_visibility() },
+		{ key: 'engagement', label: m.analytics_summary_engagement() },
+		{ key: 'followers', label: m.analytics_summary_followers() },
+		{ key: 'posts', label: m.analytics_distinct_posts() }
+	]);
+
+	function display(item: Performance, key: AccountPerformanceSort) {
+		const value = measured(item, key);
+		return value === null ? '-' : formatValue(value);
+	}
 </script>
 
 {#if items.length}
@@ -27,74 +77,89 @@
 		<SectionHeading level={2} size="section" id="analytics-performance-heading"
 			>{m.analytics_account_performance()}</SectionHeading
 		>
-		<div class="mt-3 divide-y divide-border rounded-xl border border-border">
-			{#each items as item (item.account_id)}
-				<div
-					class="grid min-w-0 gap-3 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
-					data-testid="analytics-account-performance"
-				>
-					<Button
-						multiline
-						variant="ghost"
-						class="min-w-0 justify-start text-start"
-						onclick={() => onselect(item.account_id)}
-					>
-						<SocialAccountIdentity
-							name={item.username +
-								(item.status === 'inactive' ? ` · ${m.settings_member_status_inactive()}` : '')}
-							platform={item.platform}
-							avatarUrl={item.avatar_url}
-							size="sm"
-						/>
-					</Button>
-					<dl class="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 text-xs sm:grid-cols-4">
-						<div>
-							<dt class="text-muted-foreground">{m.analytics_visibility()}</dt>
-							<dd class="mt-1 text-sm font-medium tabular-nums">
-								{item.visibility.measured ? formatValue(item.visibility.value) : '—'}
-							</dd>
-						</div>
-						<div>
-							<dt class="text-muted-foreground">{m.analytics_summary_engagement()}</dt>
-							<dd class="mt-1 text-sm font-medium tabular-nums">
-								{item.engagement.measured ? formatValue(item.engagement.value) : '—'}
-							</dd>
-						</div>
-						<div>
-							<dt class="text-muted-foreground">{m.analytics_summary_followers()}</dt>
-							<dd class="mt-1 text-sm font-medium tabular-nums">
-								{item.followers === undefined
-									? '—'
-									: formatValue(item.followers)}{#if item.follower_delta !== undefined}<span
-										class="ms-1 text-xs text-muted-foreground"
-										>({item.follower_delta >= 0 ? '+' : ''}{formatValue(item.follower_delta)})</span
-									>{/if}
-							</dd>
-							{#if followerSeries(item.account_id).length > 1}
-								<dd class="mt-1.5 w-24 max-w-full">
-									<Sparkline
-										data={followerSeries(item.account_id).map((point) => point.value)}
-										label={m.analytics_followers_over_time()}
-										height={22}
-										color="green"
-										format={formatValue}
-										locale={getLocaleTag()}
+		<div class="mt-3 overflow-x-auto rounded-xl border border-border">
+			<table class="w-full min-w-[36rem] text-sm" data-testid="analytics-performance-table">
+				<thead class="border-b border-border bg-muted/30 text-xs text-muted-foreground">
+					<tr>
+						<th scope="col" class="w-2/5 px-3 py-2 text-start font-medium">
+							{m.analytics_account_column()}
+						</th>
+						{#each columns as column (column.key)}
+							<th
+								scope="col"
+								class="px-1 py-1 text-end font-medium"
+								aria-sort={sort === column.key ? 'descending' : 'none'}
+							>
+								<button
+									type="button"
+									class={[
+										'inline-flex min-h-9 items-center gap-1 rounded-md px-2 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11',
+										sort === column.key && 'text-foreground'
+									]}
+									onclick={() => (chosenSort = column.key)}
+								>
+									{column.label}
+									<ThemeIcon
+										role="arrow-down"
+										class={['size-3.5', sort === column.key ? 'opacity-100' : 'opacity-0']}
 									/>
-								</dd>
-							{/if}
-						</div>
-						<div>
-							<dt class="text-muted-foreground">{m.analytics_distinct_posts()}</dt>
-							<dd class="mt-1 text-sm font-medium tabular-nums">
-								{formatValue(item.publication_count)}
-							</dd>
-							<dd class="mt-1 text-muted-foreground">
-								{m.analytics_output_count({ count: item.published })}
-							</dd>
-						</div>
-					</dl>
-				</div>
-			{/each}
+								</button>
+							</th>
+						{/each}
+					</tr>
+				</thead>
+				<tbody class="divide-y divide-border">
+					{#each rows as item (item.account_id)}
+						<tr data-testid="analytics-account-performance" class="align-middle">
+							<td class="max-w-0 px-1 py-1.5">
+								<button
+									type="button"
+									class="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-start hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+									title={m.analytics_filter_to_account()}
+									onclick={() => onselect(item.account_id)}
+								>
+									<span
+										class="size-2.5 shrink-0 rounded-sm"
+										style:background={networkSwatch(item.platform)}
+										aria-hidden="true"
+									></span>
+									<SocialAccountIdentity
+										name={item.username +
+											(item.status === 'inactive'
+												? ` · ${m.settings_member_status_inactive()}`
+												: '')}
+										platform={item.platform}
+										avatarUrl={item.avatar_url}
+										detail={getPlatformName(item.platform)}
+										size="sm"
+										class="min-w-0 flex-1"
+									/>
+									{#if leaderID === item.account_id}
+										<span
+											class="ms-auto shrink-0 rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary"
+											>{m.analytics_leader_badge()}</span
+										>
+									{/if}
+								</button>
+							</td>
+							{#each columns as column (column.key)}
+								<td
+									class={[
+										'px-3 py-1.5 text-end tabular-nums',
+										sort === column.key ? 'font-semibold' : 'text-foreground/80'
+									]}
+								>
+									{#if column.key === 'followers' && item.follower_delta !== undefined && item.follower_delta !== 0}
+										<span class="me-1.5 text-xs font-normal text-muted-foreground"
+											>{item.follower_delta > 0 ? '+' : ''}{formatValue(item.follower_delta)}</span
+										>
+									{/if}{display(item, column.key)}
+								</td>
+							{/each}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
 		</div>
 	</section>
 {/if}

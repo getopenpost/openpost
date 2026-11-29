@@ -494,8 +494,8 @@
 	}
 	.axis {
 		fill: var(--muted-foreground);
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 10px;
+		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
+		font-size: var(--dither-chart-label-size, 10px);
 	}
 	.backing {
 		fill: color-mix(in oklch, var(--foreground) 7%, transparent);
@@ -513,8 +513,8 @@
 		justify-content: flex-end;
 		gap: 0.375rem;
 		color: var(--muted-foreground);
-		font-family: var(--font-mono, ui-monospace, monospace);
-		font-size: 10px;
+		font-family: var(--dither-chart-font, var(--font-mono, ui-monospace, monospace));
+		font-size: var(--dither-chart-label-size, 10px);
 	}
 	.legend-swatches {
 		display: flex;

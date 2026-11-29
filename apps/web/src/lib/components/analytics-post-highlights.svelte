@@ -49,9 +49,9 @@
 						<p class="mt-1 text-xs text-muted-foreground">
 							{m.analytics_visibility()}: {item.visibility
 								? formatValue(item.visibility.value)
-								: '—'} · {m.analytics_summary_engagement()}: {hasEngagementMeasurement(item)
+								: '-'} · {m.analytics_summary_engagement()}: {hasEngagementMeasurement(item)
 								? formatValue(item.engagement)
-								: '—'}
+								: '-'}
 						</p>
 					</div>
 					<div class="flex flex-wrap gap-1">

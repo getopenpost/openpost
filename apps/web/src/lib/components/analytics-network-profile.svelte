@@ -4,6 +4,7 @@
 	import { getLocaleTag } from '$lib/i18n';
 	import { m } from '$lib/paraglide/messages';
 	import { getPlatformName } from '$lib/utils';
+	import { networkColor } from '$lib/network-colors';
 
 	type Performance = components['schemas']['AccountPerformance'];
 	let {
@@ -101,9 +102,10 @@
 		return networks.map((network) => ({
 			details: measures.map((measure) => {
 				const value = measure.read(network);
-				return value === null ? '—' : measure.text(value);
+				return value === null ? '-' : measure.text(value);
 			}),
 			label: getPlatformName(network.platform),
+			color: networkColor(network.platform),
 			values: measures.map((measure, index) => {
 				const value = measure.read(network) ?? 0;
 				const leader = leaders[index] ?? 0;

@@ -249,3 +249,11 @@
 		background-size: 16px 16px;
 	}
 }
+
+/* App charts read in the interface type, in sentence case, at the 13px minimum (docs/specs/calm-ux.md). */
+:root {
+	--dither-chart-font: var(--theme-font-sans);
+	--dither-chart-case: none;
+	--dither-chart-tracking: normal;
+	--dither-chart-label-size: 0.8125rem;
+}

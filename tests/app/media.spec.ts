@@ -103,7 +103,7 @@ test.describe("media history", () => {
     await authenticatePage(page, auth.token);
     await page.goto("/media");
     const search = page.getByRole("searchbox", {
-      name: "Search filename or alt text",
+      name: "Search media",
       exact: true,
     });
     const switcher = page.getByRole("button", {
@@ -265,9 +265,11 @@ test.describe("media trash", () => {
         )
         .first(),
     ).toBeVisible();
-    await expect(
-      inspector.getByRole("button", { name: "Replace file", exact: true }),
-    ).toBeDisabled();
+    await inspector.getByRole("button", { name: "More actions", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Replace file", exact: true })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(await read()).toEqual(original);
     expect(deletions).toBe(0);
   });

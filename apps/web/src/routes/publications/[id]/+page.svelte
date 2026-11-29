@@ -455,14 +455,15 @@
 			: publication
 				? publication.title || m.publication_detail_title()
 				: m.publication_detail_title()}
-		description={publication
-			? m.publication_detail_description({ status: statusLabel(publication.status) })
-			: undefined}
 		loading={!hasLoaded}
 		loadingLayout="composer"
 		loadingMessage={m.publication_edit_loading()}
 	>
 		{#snippet actions()}
+			<Button variant="ghost" size="sm" href={resolve('/publications')} class="gap-1.5">
+				<ThemeIcon role="arrow-left" class="size-4" />
+				{m.activity_title()}
+			</Button>
 			{#if publication}
 				<OverflowMenu label={m.day_posts_actions()}>
 					{#snippet items()}
@@ -499,7 +500,7 @@
 						publication = next;
 					}}
 				/>
-				{#if !canEdit}<PublicationReviewPreview
+				{#if !canEdit || (accountsQuery.data?.length ?? 0) > 0}<PublicationReviewPreview
 						{publication}
 						accounts={accountsQuery.data ?? []}
 					/>{/if}

@@ -305,7 +305,7 @@
 		currentController = new AbortController();
 		try {
 			let uploadFile = item.preparedFile ?? item.file;
-			if (!item.preparedFile && isVideoFile(item.file)) {
+			if (!item.preparedFile && isVideoFile(item.file) && videoConstraints.length > 0) {
 				const edited = await requestVideoEdit(item.file);
 				if (!edited) {
 					updateItem(item.id, {

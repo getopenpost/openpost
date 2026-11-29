@@ -147,17 +147,11 @@
 				{@const custom = isCustomFor(account)}
 				{@const label = tabLabels.get(account.id) ?? accountLabel(account)}
 				<Tip
-					label={issues.length === 1
-						? m.compose_destination_issue_count_one()
-						: issues.length > 1
-							? m.compose_destination_issue_count_other({ count: issues.length })
-							: custom
-								? m.tip_custom_destination()
-								: ''}
+					label={`${label} · ${getPlatformName(account.platform)}`}
 					hint={issues.length > 0
 						? issues.join(' ')
 						: custom
-							? m.tip_custom_destination_hint()
+							? `${m.tip_custom_destination()}. ${m.tip_custom_destination_hint()}`
 							: ''}
 				>
 					{#snippet trigger(tipProps)}

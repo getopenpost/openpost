@@ -946,10 +946,10 @@
 				? m.engagement_activity_reviews()
 				: firstItem.kind === 'mention'
 					? m.engagement_activity_mentions()
-					: count === 1
-						? m.engagement_comment_count_one()
-						: m.engagement_comment_count({ count });
-		return [name, getPlatformName(firstItem.platform), activity].join(' · ');
+					: count > 1
+						? m.engagement_comment_count({ count })
+						: '';
+		return [name, getPlatformName(firstItem.platform), activity].filter(Boolean).join(' · ');
 	}
 
 	function syncStateAccount(state: EngagementSyncState) {
@@ -1114,16 +1114,33 @@
 				active={kindFilter === 'comment' ? 'comments' : kindFilter === 'review' ? 'reviews' : 'all'}
 			/>
 			<div class="flex min-w-0 flex-wrap items-center gap-2">
-				<div class="min-w-0 flex-1 basis-36 sm:max-w-72">
+				<div class="relative min-w-0 flex-1 basis-36 sm:max-w-72">
 					<Input
 						type="search"
 						value={searchInput}
 						oninput={(event) => searchInbox(event.currentTarget.value)}
 						placeholder={m.engagement_search_placeholder()}
 						aria-label={m.engagement_search_placeholder()}
-						class="h-11 sm:h-9"
+						class="h-11 sm:h-9 [&::-webkit-search-cancel-button]:hidden {searchInput ? 'pe-9' : ''}"
 						data-testid="engagement-search"
 					/>
+					{#if searchInput}
+						<Tip label={m.posts_clear_search()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									type="button"
+									variant="ghost"
+									size="icon-sm"
+									class="absolute end-1 top-1/2 size-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+									aria-label={m.posts_clear_search()}
+									onclick={() => searchInbox('')}
+								>
+									<ThemeIcon role="close" class="size-3.5" />
+								</Button>
+							{/snippet}
+						</Tip>
+					{/if}
 				</div>
 				<InboxReadSwitch {unreadOnly} onchange={(next) => (unreadOnly = next)} />
 				<Popover.Root>
@@ -1426,7 +1443,7 @@
 												: m.engagement_untitled_publication())}
 								</h2>
 								<p class="truncate text-xs text-muted-foreground">
-									{groupMeta(firstItem, group.items.length)}
+									<bdi>{groupMeta(firstItem, group.items.length)}</bdi>
 								</p>
 							</div>
 							{#if firstItem.provider_post_url}

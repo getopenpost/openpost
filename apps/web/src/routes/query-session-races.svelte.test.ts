@@ -61,7 +61,7 @@ async function settleLateResponse(response: Promise<unknown>) {
 
 function cachedConversations() {
 	const data = queryClient.getQueryData<InfiniteData<ConversationPage>>(
-		inboxQueryKeys.conversations(workspace.id, { limit: 100 })
+		inboxQueryKeys.conversations(workspace.id, { unreadOnly: true, limit: 100 })
 	);
 	return data?.pages.flatMap((page) => page.items ?? []) ?? [];
 }

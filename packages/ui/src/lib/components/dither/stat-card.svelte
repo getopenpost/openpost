@@ -292,7 +292,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 0.375rem;
-		font-size: 0.75rem;
+		font-size: 0.8125rem;
 	}
 	.stat-change {
 		display: inline-flex;

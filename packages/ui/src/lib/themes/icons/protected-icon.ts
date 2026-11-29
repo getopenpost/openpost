@@ -78,6 +78,7 @@ const PROTECTED_ICON_ROLES = [
   "editor-unlock",
   "editor-skim",
   "editor-trim-tools",
+  "editor-ripple-trim",
   "editor-ripple-delete",
   "editor-split",
   "cloud",

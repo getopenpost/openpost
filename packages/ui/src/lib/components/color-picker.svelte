@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as Popover from './popover/index.js';
+	import { Tip } from './tooltip/index.js';
 	import { Input } from './input/index.js';
 	import { Button } from './button/index.js';
 	import { Slider } from './slider/index.js';
@@ -142,23 +143,29 @@
 		<p class="text-xs font-medium text-muted-foreground">{title}</p>
 		<div class="grid grid-cols-6 gap-1.5">
 			{#each colors as color (color.id)}
-				<button
-					type="button"
-					class="relative aspect-square min-h-9 overflow-hidden rounded-md ring-1 ring-foreground/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
-					style:background={color.value}
-					onclick={() => change(color.value, true)}
-					aria-label={color.name === color.value ? color.value : `${color.name}: ${color.value}`}
-					aria-pressed={normalizeHex(color.value) === hex}
-					title={color.name}
-				>
-					{#if normalizeHex(color.value) === hex}
-						<span
-							class="absolute inset-0 m-auto grid size-5 place-items-center rounded-full bg-background text-foreground shadow-sm"
+				<Tip label={color.name}>
+					{#snippet trigger(tipProps)}
+						<button
+							{...tipProps}
+							type="button"
+							class="relative aspect-square min-h-9 overflow-hidden rounded-md ring-1 ring-foreground/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [@media(pointer:coarse)]:min-h-11"
+							style:background={color.value}
+							onclick={() => change(color.value, true)}
+							aria-label={color.name === color.value
+								? color.value
+								: `${color.name}: ${color.value}`}
+							aria-pressed={normalizeHex(color.value) === hex}
 						>
-							<ThemeIcon role="check" class="size-3.5" />
-						</span>
-					{/if}
-				</button>
+							{#if normalizeHex(color.value) === hex}
+								<span
+									class="absolute inset-0 m-auto grid size-5 place-items-center rounded-full bg-background text-foreground shadow-sm"
+								>
+									<ThemeIcon role="check" class="size-3.5" />
+								</span>
+							{/if}
+						</button>
+					{/snippet}
+				</Tip>
 			{/each}
 		</div>
 	</section>
@@ -176,7 +183,6 @@
 					: `relative flex size-8 min-w-8 items-center justify-center overflow-hidden rounded-md border border-input bg-background p-1 transition-colors hover:border-foreground/35 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:size-11 [@media(pointer:coarse)]:min-w-11 ${triggerClass}`}
 				{disabled}
 				aria-label={label}
-				title={`${label}: ${normalizeHex(value).toUpperCase()}`}
 			>
 				{#if variant === 'field'}
 					<span
@@ -204,16 +210,20 @@
 		<div class="flex items-center justify-between gap-2">
 			<p class="text-sm font-medium">{label}</p>
 			{#if supportsEyeDropper}
-				<Button
-					variant="ghost"
-					size="icon-xs"
-					class="[@media(pointer:coarse)]:size-11"
-					onclick={pickFromScreen}
-					aria-label={m.color_picker_pick_from_screen()}
-					title={m.color_picker_pick_from_screen()}
-				>
-					<ProtectedIcon icon="editor-eyedropper" />
-				</Button>
+				<Tip label={m.color_picker_pick_from_screen()}>
+					{#snippet trigger(tipProps)}
+						<Button
+							{...tipProps}
+							variant="ghost"
+							size="icon-xs"
+							class="[@media(pointer:coarse)]:size-11"
+							onclick={pickFromScreen}
+							aria-label={m.color_picker_pick_from_screen()}
+						>
+							<ProtectedIcon icon="editor-eyedropper" />
+						</Button>
+					{/snippet}
+				</Tip>
 			{/if}
 		</div>
 

@@ -141,23 +141,19 @@
 						</button>
 					{/snippet}
 				</DropdownMenu.Trigger>
-				<DropdownMenu.Content
+				<DropdownMenu.SheetContent
 					bind:ref={moreMenuContent}
 					onOpenAutoFocus={focusMoreMenuOnOpen}
 					onCloseAutoFocus={(event) => {
 						if (moreMenuOpen) event.preventDefault();
 					}}
-					class="mb-1 max-h-[calc(100dvh-5rem-env(safe-area-inset-bottom))] w-[min(22rem,calc(100vw-1rem))] overflow-y-auto overscroll-contain border-border bg-popover! p-1 before:hidden"
-					side="top"
-					align="end"
-					sideOffset={8}
 				>
 					<MobileMoreMenu
 						onNavigate={() => {
 							moreMenuOpen = false;
 						}}
 					/>
-				</DropdownMenu.Content>
+				</DropdownMenu.SheetContent>
 			</DropdownMenu.Root>
 		</li>
 	</ul>

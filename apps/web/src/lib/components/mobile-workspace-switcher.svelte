@@ -1,0 +1,38 @@
+<script lang="ts">
+	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { m } from '$lib/paraglide/messages';
+	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { ThemeIcon } from '$lib/themes/icons';
+	import WorkspaceMenuItems from './workspace-menu-items.svelte';
+	import CreateWorkspaceDialog from './create-workspace-dialog.svelte';
+
+	let open = $state(false);
+	let createWorkspaceOpen = $state(false);
+	const name = $derived(workspaceCtx.currentWorkspace?.name ?? '');
+</script>
+
+<!-- The phone top bar names the Workspace; tapping it switches, as the sidebar title does on larger screens. -->
+<DropdownMenu.Root bind:open>
+	<DropdownMenu.Trigger>
+		{#snippet child({ props })}
+			<button
+				{...props}
+				type="button"
+				class="-ms-2 flex min-h-11 min-w-0 items-center gap-1 rounded-md px-2 text-start focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:bg-muted"
+				aria-label={`${m.sidebar_switch_workspace()}: ${name}`}
+				data-testid="mobile-workspace-trigger"
+			>
+				<span class="min-w-0 truncate text-sm font-medium">{name}</span>
+				<ThemeIcon role="chevron-down" class="size-4 shrink-0 text-muted-foreground" />
+			</button>
+		{/snippet}
+	</DropdownMenu.Trigger>
+	<DropdownMenu.SheetContent>
+		<WorkspaceMenuItems
+			touchSize
+			onSelect={() => (open = false)}
+			onCreate={() => (createWorkspaceOpen = true)}
+		/>
+	</DropdownMenu.SheetContent>
+</DropdownMenu.Root>
+<CreateWorkspaceDialog bind:open={createWorkspaceOpen} />

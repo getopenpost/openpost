@@ -4,6 +4,7 @@
 	import SidebarLeft from './sidebar-left.svelte';
 	import MobileBottomNav from './mobile-bottom-nav.svelte';
 	import NotificationBell from './notification-bell.svelte';
+	import MobileWorkspaceSwitcher from './mobile-workspace-switcher.svelte';
 	import BillingRecoveryNotice from './billing-recovery-notice.svelte';
 	import DayPostsModal from './day-posts-modal.svelte';
 	import FeedbackDialog from './feedback-dialog.svelte';
@@ -45,9 +46,7 @@
 		<div
 			class="sticky top-0 z-30 flex min-h-12 shrink-0 items-center justify-between gap-3 border-b bg-background/96 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden"
 		>
-			<span class="min-w-0 truncate text-sm font-medium"
-				>{workspaceCtx.currentWorkspace?.name ?? ''}</span
-			>
+			<MobileWorkspaceSwitcher />
 			<NotificationBell compact />
 		</div>
 		<BillingRecoveryNotice workspaceID={workspaceCtx.currentWorkspace?.id ?? ''} />

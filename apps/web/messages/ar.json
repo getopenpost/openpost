@@ -10108,5 +10108,8 @@
 	"compose_connect_account": "اربط حسابًا",
 	"compose_connect_account_title": "اربط حسابًا",
 	"compose_connect_account_description": "تبقى مسودتك مفتوحة. بعد ربط الحساب، يُضاف إلى هذا المنشور.",
-	"settings_workspace_admin_only": "يمكن لمسؤولي مساحة العمل فقط تغيير هذه الإعدادات."
+	"settings_workspace_admin_only": "يمكن لمسؤولي مساحة العمل فقط تغيير هذه الإعدادات.",
+	"checkout_billing_unavailable_heading": "الفوترة غير مُعدّة على هذا الخادم",
+	"checkout_billing_unavailable_description": "تعمل مساحات العمل هنا من دون خطة. لبيع الخطط، أضف مزوّد فوترة في إعدادات الخادم.",
+	"checkout_billing_unavailable_back": "العودة إلى OpenPost"
 }

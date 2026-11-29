@@ -10108,5 +10108,8 @@
 	"compose_connect_account": "Hesap bağla",
 	"compose_connect_account_title": "Hesap bağla",
 	"compose_connect_account_description": "Taslağın açık kalır. Hesap bağlandığında bu gönderiye eklenir.",
-	"settings_workspace_admin_only": "Bu ayarları yalnızca çalışma alanı yöneticileri değiştirebilir."
+	"settings_workspace_admin_only": "Bu ayarları yalnızca çalışma alanı yöneticileri değiştirebilir.",
+	"checkout_billing_unavailable_heading": "Bu sunucuda faturalandırma ayarlanmamış",
+	"checkout_billing_unavailable_description": "Buradaki çalışma alanları plan olmadan çalışır. Plan satmak için sunucu ayarlarına bir faturalandırma sağlayıcısı ekle.",
+	"checkout_billing_unavailable_back": "OpenPost'a dön"
 }

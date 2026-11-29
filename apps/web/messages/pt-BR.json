@@ -10108,5 +10108,8 @@
 	"compose_connect_account": "Conectar uma conta",
 	"compose_connect_account_title": "Conecte uma conta",
 	"compose_connect_account_description": "Seu rascunho continua aberto. Quando a conta for conectada, ela será adicionada a este post.",
-	"settings_workspace_admin_only": "Somente administradores do workspace podem alterar estas configurações."
+	"settings_workspace_admin_only": "Somente administradores do workspace podem alterar estas configurações.",
+	"checkout_billing_unavailable_heading": "A cobrança não está configurada neste servidor",
+	"checkout_billing_unavailable_description": "Aqui os workspaces funcionam sem plano. Para vender planos, adicione um provedor de cobrança nas configurações do servidor.",
+	"checkout_billing_unavailable_back": "Voltar ao OpenPost"
 }

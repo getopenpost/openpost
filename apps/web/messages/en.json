@@ -9007,6 +9007,8 @@
 	"workflows_inspect_build": "Inspect build",
 	"workflows_build_details": "Build details",
 	"image_editor_trash_restore_independent": "Restored designs are saved separately from edits opened through Media.",
+	"image_editor_trash_empty": "Trash is empty",
+	"image_editor_design_edited": "Edited {time}",
 	"workflows_node_keyboard_help": "Enter or Space selects a node. Arrow keys move it; Escape clears selection. Use the step button to configure or delete the step.",
 	"workflows_node_keyboard_readonly_help": "Enter or Space selects a node. Escape clears selection. Use the step button to inspect it.",
 	"workflows_no_variable_match": "No matching variables. Try another search.",

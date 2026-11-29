@@ -9007,6 +9007,8 @@
 	"workflows_inspect_build": "فحص البناء",
 	"workflows_build_details": "تفاصيل البناء",
 	"image_editor_trash_restore_independent": "تُحفظ التصاميم المستعادة بشكل منفصل عن التعديلات المفتوحة عبر الوسائط.",
+	"image_editor_trash_empty": "سلة المحذوفات فارغة",
+	"image_editor_design_edited": "آخر تعديل {time}",
 	"workflows_node_keyboard_help": "يحدد Enter أو Space عقدة. تحرّكها مفاتيح الأسهم، ويمسح Esc التحديد. استخدم زر الخطوة للإعداد أو الحذف.",
 	"workflows_node_keyboard_readonly_help": "يحدد Enter أو Space عقدة. يمسح Esc التحديد. استخدم زر الخطوة لفحصها.",
 	"workflows_no_variable_match": "لا توجد متغيرات مطابقة. جرّب بحثًا آخر.",

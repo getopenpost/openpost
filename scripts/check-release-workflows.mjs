@@ -57,7 +57,7 @@ export function publicSiteIdentityProblems(workflows) {
         problems.push(
           `${site.label} computes the public site config identity ${actual === undefined ? "without" : "with"} ${name}, which ${reference.label} ${expected === undefined ? "leaves unset" : "sets"}`,
         );
-      } else if (literal(expected) && literal(actual) && String(expected) !== String(actual)) {
+      } else if (expected !== actual) {
         problems.push(
           `${site.label} computes the public site config identity with ${name}=${actual}, but ${reference.label} uses ${expected}`,
         );
@@ -72,14 +72,34 @@ function identitySites(label, workflow) {
   for (const [name, job] of jobsOf(workflow)) {
     for (const step of job.steps ?? []) {
       if (!(step.run ?? "").includes("public-site-artifact.mjs config")) continue;
-      sites.push({ label: `${label} ${name}`, env: { ...workflow.env, ...job.env, ...step.env } });
+      const scope = { ...workflow.env, ...job.env };
+      const env = Object.fromEntries(
+        Object.entries({ ...scope, ...step.env }).map(([key, value]) => [
+          key,
+          pushValue(value, scope),
+        ]),
+      );
+      sites.push({ label: `${label} ${name}`, env });
     }
   }
   return sites;
 }
 
-function literal(value) {
-  return value !== undefined && !String(value).includes("${{");
+// Delivery only trusts what a main push sealed, so resolve each binding as that
+// push sees it: CI's pull request fixtures drop out and env aliases follow
+// through to the repository variable or literal they name.
+function pushValue(value, scope, depth = 0) {
+  if (value === undefined) return undefined;
+  let expression = String(value).match(/^\$\{\{\s*(.*?)\s*\}\}$/su)?.[1];
+  if (expression === undefined) return String(value);
+  expression = expression
+    .replace(/^github\.event_name == 'pull_request' && '[^']*' \|\| /u, "")
+    .replace(/^github\.event_name == 'push' && /u, "");
+  const quoted = expression.match(/^'([^']*)'(?: \|\| '[^']*')?$/u);
+  if (quoted) return quoted[1];
+  const alias = expression.match(/^env\.(\w+)$/u);
+  if (alias && depth < 5) return pushValue(scope[alias[1]], scope, depth + 1);
+  return `\${{ ${expression} }}`;
 }
 
 function jobsOf(workflow) {

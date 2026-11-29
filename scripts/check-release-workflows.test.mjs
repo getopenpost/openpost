@@ -154,6 +154,34 @@ test("a public site identity site missing, adding or changing a variable fails",
   ]);
 });
 
+test("public site identity sites compare CI aliases as a main push resolves them", () => {
+  const workflows = identityWorkflows();
+  workflows["public-site-delivery.yml"].env.VITE_OPENPOST_ENVIRONMENT = "production";
+  const site = workflows["ci.yml"].jobs["public-site"];
+  site.env = {
+    OPENPOST_MARKETING_POSTHOG_PROJECT_TOKEN:
+      "${{ github.event_name == 'pull_request' && 'phc_browser_fixture' || vars.POSTHOG_PROJECT_TOKEN }}",
+    VITE_OPENPOST_ENVIRONMENT: "${{ github.event_name == 'push' && 'production' || 'ci' }}",
+  };
+  site.steps[0].env.VITE_POSTHOG_PROJECT_TOKEN =
+    "${{ env.OPENPOST_MARKETING_POSTHOG_PROJECT_TOKEN }}";
+  expect(publicSiteIdentityProblems(workflows)).toEqual([]);
+
+  site.env.OPENPOST_MARKETING_POSTHOG_PROJECT_TOKEN =
+    "${{ github.event_name == 'pull_request' && 'phc_browser_fixture' || vars.POSTHOG_STAGING_TOKEN }}";
+  expect(publicSiteIdentityProblems(workflows)).toEqual([
+    "ci.yml public-site computes the public site config identity with VITE_POSTHOG_PROJECT_TOKEN=${{ vars.POSTHOG_STAGING_TOKEN }}, but public-site-delivery.yml qualify uses ${{ vars.POSTHOG_PROJECT_TOKEN }}",
+  ]);
+});
+
+test("a literal public site identity value against a different delivery binding fails", () => {
+  const workflows = identityWorkflows();
+  workflows["ci.yml"].jobs["public-site"].steps[0].env.VITE_POSTHOG_PROJECT_TOKEN = "phc_changed";
+  expect(publicSiteIdentityProblems(workflows)).toEqual([
+    "ci.yml public-site computes the public site config identity with VITE_POSTHOG_PROJECT_TOKEN=phc_changed, but public-site-delivery.yml qualify uses ${{ vars.POSTHOG_PROJECT_TOKEN }}",
+  ]);
+});
+
 test("a workflow that stops computing the public site identity fails", () => {
   const workflows = identityWorkflows();
   workflows["ci.yml"].jobs["public-site"].steps = [];

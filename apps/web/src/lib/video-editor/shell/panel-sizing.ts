@@ -56,32 +56,33 @@ export function layoutBucket(viewportWidth: number): LayoutBucket {
 
 const PRESET_FRACTIONS = {
 	balanced: {
-		compact: { assets: 0.2, inspector: 0.25, timeline: 0.42 },
-		standard: { assets: 0.2, inspector: 0.22, timeline: 0.4 },
-		wide: { assets: 0.17, inspector: 0.17, timeline: 0.4 }
+		compact: { assets: 0.2, inspector: 0.27, timeline: 0.42 },
+		standard: { assets: 0.2, inspector: 0.25, timeline: 0.4 },
+		wide: { assets: 0.17, inspector: 0.2, timeline: 0.4 }
 	},
 	preview: {
-		compact: { assets: 0.19, inspector: 0.2, timeline: 0.36 },
-		standard: { assets: 0.18, inspector: 0.19, timeline: 0.33 },
-		wide: { assets: 0.15, inspector: 0.15, timeline: 0.32 }
+		compact: { assets: 0.19, inspector: 0.24, timeline: 0.36 },
+		standard: { assets: 0.18, inspector: 0.23, timeline: 0.33 },
+		wide: { assets: 0.15, inspector: 0.18, timeline: 0.32 }
 	},
 	timeline: {
-		compact: { assets: 0.2, inspector: 0.25, timeline: 0.55 },
-		standard: { assets: 0.2, inspector: 0.22, timeline: 0.55 },
-		wide: { assets: 0.17, inspector: 0.17, timeline: 0.55 }
+		compact: { assets: 0.2, inspector: 0.27, timeline: 0.55 },
+		standard: { assets: 0.2, inspector: 0.25, timeline: 0.55 },
+		wide: { assets: 0.17, inspector: 0.2, timeline: 0.55 }
 	}
 } satisfies Record<LayoutPreset, Record<LayoutBucket, PanelFractions>>;
 
+/** Inspector defaults sit at 340 to 400px so field labels fit; drag the edge for more. */
 const PIXEL_BOUNDS = {
 	compact: {
 		assets: { min: 260, max: 360 },
-		inspector: { min: 280, max: 360 }
+		inspector: { min: 280, max: 380 }
 	},
 	standard: {
 		assets: { min: 260, max: 420 },
-		inspector: { min: 280, max: 400 }
+		inspector: { min: 300, max: 440 }
 	},
-	wide: { assets: { min: 280, max: 520 }, inspector: { min: 300, max: 480 } }
+	wide: { assets: { min: 280, max: 520 }, inspector: { min: 300, max: 520 } }
 } satisfies Record<LayoutBucket, PanelPixelBounds>;
 
 /** The program preview keeps this share of the window width at every size. */

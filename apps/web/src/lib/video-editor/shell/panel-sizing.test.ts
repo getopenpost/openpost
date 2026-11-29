@@ -46,6 +46,13 @@ describe('editor panel sizing', () => {
 		expect(result.inspector).toBeGreaterThanOrEqual(280);
 	});
 
+	it('opens the inspector wide enough for labels at 1440 and 1920, and keeps 1280 usable', () => {
+		expect(layout(1440, 900).inspector).toBeGreaterThanOrEqual(360);
+		expect(layout(1920, 1080).inspector).toBeGreaterThanOrEqual(380);
+		expect(layout(1920, 1080).inspector).toBeLessThanOrEqual(400);
+		expect(layout(1280, 800).inspector).toBeGreaterThanOrEqual(330);
+	});
+
 	it('shrinks oversized stored panels so the preview keeps its share', () => {
 		const result = layout(1280, 800, { assets: 0.5, inspector: 0.5 });
 		expect(previewWidth(1280, result)).toBeGreaterThanOrEqual(512);

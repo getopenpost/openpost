@@ -36,7 +36,7 @@
 			<h2>Prefer to run it yourself?</h2>
 			<p>
 				Self-hosting has <strong>no software fee</strong>. You pay for your infrastructure and
-				provider API use.
+				provider API use. The official image runs in one container with PostgreSQL included.
 			</p>
 		</div>
 		<a class="focus-ring" href="https://openpo.st/docs/self-hosting" data-sveltekit-reload

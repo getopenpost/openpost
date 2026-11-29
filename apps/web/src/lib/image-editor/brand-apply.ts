@@ -11,7 +11,7 @@
  * Text layers take the largest brand text style when they are headline-sized for their page and
  * the smallest otherwise. Images, gradients, background images and locked layers are kept.
  */
-import { hexToRGB, parseHexColor, rgbToHex } from './color';
+import { hexToRGB, parseHexColor, rgbToHex } from '@openpost/ui/color';
 import { imageEditorPageDimensions } from './page-dimensions';
 import type {
 	ImageEditorBrandKit,

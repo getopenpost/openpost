@@ -793,7 +793,7 @@
 	"image_editor_remove_missing_media": "Удалить отсутствующее содержимое",
 	"image_editor_magic_target_locked": "Целевой слой или его родительская группа заблокированы. Разблокируйте их перед изменением пикселей.",
 	"image_editor_layer_cycled": "Выбран {name}. Нажмите ещё раз с Alt, чтобы переключаться между перекрывающимися слоями.",
-	"image_editor_remove_background_requires_image": "Для удаления фона выберите незаблокированный слой изображения.",
+	"image_editor_command_requires_image_layer": "Сначала выберите незаблокированный слой изображения.",
 	"image_editor_project_busy_explanation": "Дождитесь завершения текущего импорта или экспорта проекта.",
 	"image_editor_no_guides_to_clear": "На этой странице нет направляющих для удаления.",
 	"image_editor_project_exported": "Скачивание редактируемого проекта началось.",

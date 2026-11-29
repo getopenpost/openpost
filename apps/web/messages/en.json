@@ -819,7 +819,7 @@
 	"image_editor_remove_missing_media": "Remove missing content",
 	"image_editor_magic_target_locked": "The target layer or one of its parent groups is locked. Unlock it before changing pixels.",
 	"image_editor_layer_cycled": "Selected {name}. Alt-click again to cycle through overlapping layers.",
-	"image_editor_remove_background_requires_image": "Select an unlocked image layer to remove its background.",
+	"image_editor_command_requires_image_layer": "Select an unlocked image layer first.",
 	"image_editor_project_busy_explanation": "Wait for the current project import or export to finish.",
 	"image_editor_no_guides_to_clear": "This page has no guides to clear.",
 	"image_editor_project_exported": "Editable project download started.",

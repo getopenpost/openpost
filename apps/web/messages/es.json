@@ -819,7 +819,7 @@
 	"image_editor_remove_missing_media": "Quitar el contenido ausente",
 	"image_editor_magic_target_locked": "La capa de destino o uno de sus grupos principales está bloqueada. Desbloquéala antes de cambiar píxeles.",
 	"image_editor_layer_cycled": "Has seleccionado {name}. Vuelve a hacer clic con Alt para recorrer las capas superpuestas.",
-	"image_editor_remove_background_requires_image": "Selecciona una capa de imagen desbloqueada para quitar su fondo.",
+	"image_editor_command_requires_image_layer": "Primero selecciona una capa de imagen desbloqueada.",
 	"image_editor_project_busy_explanation": "Espera a que termine la importación o exportación actual del proyecto.",
 	"image_editor_no_guides_to_clear": "Esta página no tiene guías que borrar.",
 	"image_editor_project_exported": "La descarga del proyecto editable ha comenzado.",

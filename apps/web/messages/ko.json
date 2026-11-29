@@ -819,7 +819,7 @@
 	"image_editor_remove_missing_media": "없는 콘텐츠 삭제",
 	"image_editor_magic_target_locked": "대상 레이어나 상위 그룹 중 하나가 잠겨 있습니다. 픽셀을 변경하기 전에 잠금을 해제하세요.",
 	"image_editor_layer_cycled": "{name} 선택됨. Alt를 누른 채 클릭하면 겹친 레이어를 순환합니다.",
-	"image_editor_remove_background_requires_image": "배경을 제거하려면 잠금 해제된 이미지 레이어를 선택하세요.",
+	"image_editor_command_requires_image_layer": "먼저 잠기지 않은 이미지 레이어를 선택하세요.",
 	"image_editor_project_busy_explanation": "현재 프로젝트 가져오기나 내보내기가 끝날 때까지 기다리세요.",
 	"image_editor_no_guides_to_clear": "이 페이지에는 지울 가이드가 없습니다.",
 	"image_editor_project_exported": "편집 가능한 프로젝트 다운로드를 시작했습니다.",

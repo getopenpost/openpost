@@ -14,12 +14,15 @@ async function openPostActions() {
 	return { screen, onPublish, onArchive };
 }
 
-it('shows a disabled item reason and keeps the item reachable without running it', async () => {
+it('keeps a disabled item reachable with its reason announced and on hover, not inline', async () => {
 	const { screen, onPublish } = await openPostActions();
 	const publish = screen.getByRole('menuitem', { name: /Publish now/ });
 	await expect.element(publish).toHaveAttribute('aria-disabled', 'true');
-	await expect.element(screen.getByText('Fix 2 issues to publish')).toBeVisible();
 	await expect.element(publish).toHaveAccessibleDescription('Fix 2 issues to publish');
+	await expect.element(publish).toHaveAttribute('title', 'Fix 2 issues to publish');
+	// Menus stay calm: the reason is never a visible second line, only announced.
+	const reason = screen.getByText('Fix 2 issues to publish').element();
+	expect(reason.getBoundingClientRect().width).toBeLessThanOrEqual(1);
 
 	await userEvent.keyboard('{ArrowDown}{ArrowDown}');
 	await expect.element(publish).toHaveFocus();

@@ -3769,7 +3769,6 @@
 	"engagement_reply": "رد",
 	"engagement_reply_placeholder": "اكتب ردًا…",
 	"engagement_send_reply": "إرسال الرد",
-	"engagement_send_shortcut": "إرسال الرد (Cmd+Enter أو Ctrl+Enter)",
 	"engagement_replying_as": "الرد باسم {account}",
 	"engagement_reply_sending": "جارٍ الإرسال باسم {account}…",
 	"engagement_replied": "تم الرد",

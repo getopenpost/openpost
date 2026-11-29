@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import * as Select from '$lib/components/ui/select';
 	import { Button } from '$lib/components/ui/button';
 	import { Checkbox } from '$lib/components/ui/checkbox';
@@ -660,16 +661,25 @@ the parent's section rhythm because display: contents would drop it. -->
 									<div class="text-xs text-muted-foreground">{row.label}</div>
 								{/if}
 							</div>
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								onclick={() => requestRemoveTimeRow(row)}
-								aria-label={m.settings_remove_time_row({
+							<Tip
+								label={m.settings_remove_time_row({
 									time: formatTime(row.local_hour, row.local_minute)
 								})}
 							>
-								<ThemeIcon role="delete" class="size-4" />
-							</Button>
+								{#snippet trigger(tipProps)}
+									<Button
+										{...tipProps}
+										variant="ghost"
+										size="icon-sm"
+										onclick={() => requestRemoveTimeRow(row)}
+										aria-label={m.settings_remove_time_row({
+											time: formatTime(row.local_hour, row.local_minute)
+										})}
+									>
+										<ThemeIcon role="delete" class="size-4" />
+									</Button>
+								{/snippet}
+							</Tip>
 						</div>
 						<div
 							class="grid grid-cols-2 gap-2 sm:grid-cols-4"
@@ -727,17 +737,26 @@ the parent's section rhythm because display: contents would drop it. -->
 								</div>
 							{/each}
 							<div class="flex items-center justify-center px-2 py-3">
-								<Button
-									variant="ghost"
-									size="icon"
-									class="h-8 w-8"
-									onclick={() => requestRemoveTimeRow(row)}
-									aria-label={m.settings_remove_time_row({
+								<Tip
+									label={m.settings_remove_time_row({
 										time: formatTime(row.local_hour, row.local_minute)
 									})}
 								>
-									<ThemeIcon role="delete" class="h-4 w-4" />
-								</Button>
+									{#snippet trigger(tipProps)}
+										<Button
+											{...tipProps}
+											variant="ghost"
+											size="icon"
+											class="h-8 w-8"
+											onclick={() => requestRemoveTimeRow(row)}
+											aria-label={m.settings_remove_time_row({
+												time: formatTime(row.local_hour, row.local_minute)
+											})}
+										>
+											<ThemeIcon role="delete" class="h-4 w-4" />
+										</Button>
+									{/snippet}
+								</Tip>
 							</div>
 						</div>
 					{/each}

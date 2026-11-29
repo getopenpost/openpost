@@ -3728,7 +3728,6 @@
 	"engagement_reply": "返信",
 	"engagement_reply_placeholder": "返信を作成…",
 	"engagement_send_reply": "返信を送信",
-	"engagement_send_shortcut": "返信を送信（Cmd+Enter または Ctrl+Enter）",
 	"engagement_replying_as": "{account} として返信",
 	"engagement_reply_sending": "{account} として送信中…",
 	"engagement_replied": "返信済み",

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import type { Snapshot } from '@sveltejs/kit';
@@ -452,14 +453,19 @@
 				<Button variant="ghost" size="sm" onclick={() => library.toggleAll()}>
 					{library.allSelected ? m.media_deselect_all() : m.media_select_all()}
 				</Button>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					onclick={() => library.stopSelecting()}
-					aria-label={m.media_exit_selection()}
-				>
-					<ThemeIcon role="close" />
-				</Button>
+				<Tip label={m.media_exit_selection()}>
+					{#snippet trigger(tipProps)}
+						<Button
+							{...tipProps}
+							variant="ghost"
+							size="icon-sm"
+							onclick={() => library.stopSelecting()}
+							aria-label={m.media_exit_selection()}
+						>
+							<ThemeIcon role="close" />
+						</Button>
+					{/snippet}
+				</Tip>
 			</div>
 			<div class="no-scrollbar flex gap-1 overflow-x-auto">
 				<Button

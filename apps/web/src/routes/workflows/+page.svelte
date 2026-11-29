@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import AutomationsNavigation from '$lib/workflows/automations-navigation.svelte';
@@ -286,18 +287,31 @@
 											: m.workflows_draft()}</Badge
 								><ThemeIcon role="chevron-right" class="size-4 shrink-0" /></a
 							>
-							{#if workspaceCtx.currentWorkspace?.role === 'admin'}<Button
-									variant="ghost"
-									size="icon-sm"
-									class="me-3"
-									disabled={workflow.enabled}
-									title={workflow.enabled ? m.workflows_pause_to_delete() : undefined}
-									aria-label={`${m.common_delete()}: ${workflow.name}`}
-									onclick={() => {
-										deleting = workflow;
-										deleteOpen = true;
-									}}><ThemeIcon role="delete" class="size-4" /></Button
-								>{/if}
+							{#if workspaceCtx.currentWorkspace?.role === 'admin'}<Tip
+									label={m.common_delete()}
+									hint={workflow.enabled ? m.workflows_pause_to_delete() : ''}
+								>
+									{#snippet trigger(tipProps)}
+										<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+										<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+										<span
+											{...tipProps}
+											tabindex={workflow.enabled ? 0 : undefined}
+											class="me-3 inline-flex"
+										>
+											<Button
+												variant="ghost"
+												size="icon-sm"
+												disabled={workflow.enabled}
+												aria-label={`${m.common_delete()}: ${workflow.name}`}
+												onclick={() => {
+													deleting = workflow;
+													deleteOpen = true;
+												}}><ThemeIcon role="delete" class="size-4" /></Button
+											>
+										</span>
+									{/snippet}
+								</Tip>{/if}
 						</div>{/each}
 					{#each repostsQuery.data?.policies ?? [] as policy (policy.id)}
 						<a

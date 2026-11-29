@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { workflowConnectionsQueryOptions } from '@openpost/query-catalog';
@@ -132,16 +133,21 @@
 							adding = true;
 							token = '';
 						}}>{m.workflows_rotate_secret()}</Button
-					><Button
-						size="icon-sm"
-						variant="ghost"
-						disabled={!canAdmin}
-						aria-label={`${m.common_delete()}: ${connection.name}`}
-						onclick={() => {
-							deleting = connection;
-							deleteOpen = true;
-						}}><ThemeIcon role="delete" class="size-4" /></Button
-					>
+					><Tip label={m.common_delete()}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...tipProps}
+								size="icon-sm"
+								variant="ghost"
+								disabled={!canAdmin}
+								aria-label={`${m.common_delete()}: ${connection.name}`}
+								onclick={() => {
+									deleting = connection;
+									deleteOpen = true;
+								}}><ThemeIcon role="delete" class="size-4" /></Button
+							>
+						{/snippet}
+					</Tip>
 				</div>{/each}{#if query.isSuccess && !connections.length}<p
 					class="p-6 text-sm text-muted-foreground"
 				>

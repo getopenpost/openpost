@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import * as Avatar from '$lib/components/ui/avatar';
@@ -963,28 +964,32 @@
 											}}
 										/>
 										<DropdownMenu.Root>
-											<DropdownMenu.Trigger>
-												{#snippet child({ props })}
-													<Button
-														{...props}
-														variant="ghost"
-														size="icon"
-														disabled={Boolean(busyKey)}
-														aria-label={m.settings_member_actions({
-															name: member.display_name || member.email
-														})}
-													>
-														{#if busyKey === `member:${member.user_id}`}
-															<ProtectedIcon
-																icon="loading"
-																class="size-4 animate-spin motion-reduce:animate-none"
-															/>
-														{:else}
-															<ThemeIcon role="more-horizontal" class="size-4" />
-														{/if}
-													</Button>
+											<Tip label={m.common_more_actions()}>
+												{#snippet trigger(tipProps)}
+													<DropdownMenu.Trigger {...tipProps}>
+														{#snippet child({ props })}
+															<Button
+																{...props}
+																variant="ghost"
+																size="icon"
+																disabled={Boolean(busyKey)}
+																aria-label={m.settings_member_actions({
+																	name: member.display_name || member.email
+																})}
+															>
+																{#if busyKey === `member:${member.user_id}`}
+																	<ProtectedIcon
+																		icon="loading"
+																		class="size-4 animate-spin motion-reduce:animate-none"
+																	/>
+																{:else}
+																	<ThemeIcon role="more-horizontal" class="size-4" />
+																{/if}
+															</Button>
+														{/snippet}
+													</DropdownMenu.Trigger>
 												{/snippet}
-											</DropdownMenu.Trigger>
+											</Tip>
 											<DropdownMenu.Content align="end" class="w-56">
 												{#if member.status === 'active'}
 													<DropdownMenu.Item
@@ -1061,26 +1066,30 @@
 										</span>
 										{#if canManage && invitationCanRecover(invitation.status)}
 											<DropdownMenu.Root>
-												<DropdownMenu.Trigger>
-													{#snippet child({ props })}
-														<Button
-															{...props}
-															variant="ghost"
-															size="icon"
-															disabled={Boolean(busyKey)}
-															aria-label={m.settings_member_actions({ name: invitation.email })}
-														>
-															{#if busyKey === `invitation:${invitation.id}`}
-																<ProtectedIcon
-																	icon="loading"
-																	class="size-4 animate-spin motion-reduce:animate-none"
-																/>
-															{:else}
-																<ThemeIcon role="more-horizontal" class="size-4" />
-															{/if}
-														</Button>
+												<Tip label={m.common_more_actions()}>
+													{#snippet trigger(tipProps)}
+														<DropdownMenu.Trigger {...tipProps}>
+															{#snippet child({ props })}
+																<Button
+																	{...props}
+																	variant="ghost"
+																	size="icon"
+																	disabled={Boolean(busyKey)}
+																	aria-label={m.settings_member_actions({ name: invitation.email })}
+																>
+																	{#if busyKey === `invitation:${invitation.id}`}
+																		<ProtectedIcon
+																			icon="loading"
+																			class="size-4 animate-spin motion-reduce:animate-none"
+																		/>
+																	{:else}
+																		<ThemeIcon role="more-horizontal" class="size-4" />
+																	{/if}
+																</Button>
+															{/snippet}
+														</DropdownMenu.Trigger>
 													{/snippet}
-												</DropdownMenu.Trigger>
+												</Tip>
 												<DropdownMenu.Content align="end">
 													<DropdownMenu.Item onSelect={() => void resendInvitation(invitation)}>
 														{m.settings_invitation_resend()}

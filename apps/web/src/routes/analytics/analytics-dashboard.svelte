@@ -6,6 +6,7 @@ FIRST VIEWPORT: Compact reporting controls lead directly into the outcome summar
 FORM: Server-owned insights and content rows preserve source, period, sample, and provider context.
 -->
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import AnalyticsDateRange from '$lib/components/analytics-date-range.svelte';
 	import type { AnalyticsRangeDays } from '@openpost/query-catalog';
@@ -902,36 +903,43 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 			onClearAll={() => selectAccounts([])}
 		/>
 		<AnalyticsDateRange days={rangeDays} from={rangeFrom} to={rangeTo} onchange={setDateRange} />
-		<Button
-			variant="outline"
-			size="icon-sm"
-			class="hidden sm:inline-flex"
-			title={m.analytics_export()}
-			aria-label={m.analytics_export()}
-			disabled={!overview || filterAccounts.length === 0}
-			onclick={() => (exportOpen = true)}
-			data-testid="analytics-export"
-		>
-			<ThemeIcon role="download" class="size-4" />
-		</Button>
+		<Tip label={m.analytics_export()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					variant="outline"
+					size="icon-sm"
+					class="hidden sm:inline-flex"
+					aria-label={m.analytics_export()}
+					disabled={!overview || filterAccounts.length === 0}
+					onclick={() => (exportOpen = true)}
+					data-testid="analytics-export"
+				>
+					<ThemeIcon role="download" class="size-4" />
+				</Button>
+			{/snippet}
+		</Tip>
 		<Popover.Root bind:open={warningsOpen}>
-			<Popover.Trigger>
-				{#snippet child({ props })}
-					<Button
-						{...props}
-						variant="outline"
-						size="icon-sm"
-						title={warningCount ? m.analytics_warnings() : m.analytics_data_notes()}
-						aria-label={warningCount
-							? `${m.analytics_warnings()}: ${warningCount}`
-							: m.analytics_data_notes()}
-						disabled={!overview || filterAccounts.length === 0}
-						data-testid="analytics-warnings"
-					>
-						<ProtectedIcon icon={warningCount ? 'warning' : 'info'} class="size-4" />
-					</Button>
+			<Tip label={warningCount ? m.analytics_warnings() : m.analytics_data_notes()}>
+				{#snippet trigger(tipProps)}
+					<Popover.Trigger {...tipProps}>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant="outline"
+								size="icon-sm"
+								aria-label={warningCount
+									? `${m.analytics_warnings()}: ${warningCount}`
+									: m.analytics_data_notes()}
+								disabled={!overview || filterAccounts.length === 0}
+								data-testid="analytics-warnings"
+							>
+								<ProtectedIcon icon={warningCount ? 'warning' : 'info'} class="size-4" />
+							</Button>
+						{/snippet}
+					</Popover.Trigger>
 				{/snippet}
-			</Popover.Trigger>
+			</Tip>
 			<Popover.Content
 				align="end"
 				collisionPadding={8}
@@ -1088,19 +1096,23 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 		</Popover.Root>
 
 		<DropdownMenu.Root>
-			<DropdownMenu.Trigger>
-				{#snippet child({ props })}
-					<Button
-						{...props}
-						variant="outline"
-						size="icon-sm"
-						class="sm:hidden"
-						aria-label={m.engagement_more_actions()}
-					>
-						<ThemeIcon role="more-horizontal" class="size-4" />
-					</Button>
+			<Tip label={m.common_more_actions()}>
+				{#snippet trigger(tipProps)}
+					<DropdownMenu.Trigger {...tipProps}>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant="outline"
+								size="icon-sm"
+								class="sm:hidden"
+								aria-label={m.engagement_more_actions()}
+							>
+								<ThemeIcon role="more-horizontal" class="size-4" />
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
 				{/snippet}
-			</DropdownMenu.Trigger>
+			</Tip>
 			<DropdownMenu.Content align="end" class="w-56">
 				<DropdownMenu.Item
 					class="min-h-11"
@@ -1119,23 +1131,27 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 
-		<Button
-			variant="outline"
-			size="icon-sm"
-			class="hidden sm:inline-flex"
-			onclick={refreshAnalytics}
-			disabled={!overview || accounts.length === 0 || analyticsAllDisabled}
-			aria-busy={refreshing}
-			aria-disabled={refreshing || undefined}
-			aria-label={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}
-			title={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}
-			data-testid="analytics-refresh"
-		>
-			<ThemeIcon
-				role="refresh"
-				class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
-			/>
-		</Button>
+		<Tip label={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					variant="outline"
+					size="icon-sm"
+					class="hidden sm:inline-flex"
+					onclick={refreshAnalytics}
+					disabled={!overview || accounts.length === 0 || analyticsAllDisabled}
+					aria-busy={refreshing}
+					aria-disabled={refreshing || undefined}
+					aria-label={refreshing ? m.analytics_refreshing() : m.analytics_refresh()}
+					data-testid="analytics-refresh"
+				>
+					<ThemeIcon
+						role="refresh"
+						class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
+					/>
+				</Button>
+			{/snippet}
+		</Tip>
 	</div>
 {/snippet}
 
@@ -1581,23 +1597,29 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 														: m.analytics_repurpose()}
 												</Button>
 											{/if}
-											<Button
-												variant="ghost"
-												size="icon-sm"
-												aria-label={expanded
-													? m.analytics_hide_details()
-													: m.analytics_show_details()}
-												title={expanded ? m.analytics_hide_details() : m.analytics_show_details()}
-												aria-expanded={expanded}
-												aria-controls={`analytics-content-${id.replace(':', '-')}`}
-												onclick={() => (expandedContentID = expanded ? '' : id)}
-												data-testid={`analytics-details-${id}`}
+											<Tip
+												label={expanded ? m.analytics_hide_details() : m.analytics_show_details()}
 											>
-												<ThemeIcon
-													role="chevron-down"
-													class={`size-4 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}
-												/>
-											</Button>
+												{#snippet trigger(tipProps)}
+													<Button
+														{...tipProps}
+														variant="ghost"
+														size="icon-sm"
+														aria-label={expanded
+															? m.analytics_hide_details()
+															: m.analytics_show_details()}
+														aria-expanded={expanded}
+														aria-controls={`analytics-content-${id.replace(':', '-')}`}
+														onclick={() => (expandedContentID = expanded ? '' : id)}
+														data-testid={`analytics-details-${id}`}
+													>
+														<ThemeIcon
+															role="chevron-down"
+															class={`size-4 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}
+														/>
+													</Button>
+												{/snippet}
+											</Tip>
 										</div>
 									</div>
 									{#if expanded}

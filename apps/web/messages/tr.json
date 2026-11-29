@@ -3728,7 +3728,6 @@
 	"engagement_reply": "Yanıtla",
 	"engagement_reply_placeholder": "Bir yanıt yaz…",
 	"engagement_send_reply": "Yanıtı gönder",
-	"engagement_send_shortcut": "Yanıtı gönder (Cmd+Enter veya Ctrl+Enter)",
 	"engagement_replying_as": "{account} olarak yanıtlanıyor",
 	"engagement_reply_sending": "{account} olarak gönderiliyor…",
 	"engagement_replied": "Yanıtlandı",

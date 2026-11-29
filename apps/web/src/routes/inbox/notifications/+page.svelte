@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';
@@ -259,15 +260,19 @@
 					>{m.notifications_mark_all_read()}</span
 				><span class="sr-only sm:hidden">{m.notifications_mark_all_read()}</span>
 			</Button>
-			<Button
-				variant="outline"
-				size="icon"
-				aria-label={m.notifications_open_settings()}
-				title={m.notifications_open_settings()}
-				onclick={() => void goto(resolve('/settings?tab=notifications' as '/'))}
-			>
-				<ThemeIcon role="settings" class="size-4" />
-			</Button>
+			<Tip label={m.notifications_open_settings()}>
+				{#snippet trigger(tipProps)}
+					<Button
+						{...tipProps}
+						variant="outline"
+						size="icon"
+						aria-label={m.notifications_open_settings()}
+						onclick={() => void goto(resolve('/settings?tab=notifications' as '/'))}
+					>
+						<ThemeIcon role="settings" class="size-4" />
+					</Button>
+				{/snippet}
+			</Tip>
 		</div>
 	{/snippet}
 
@@ -361,24 +366,29 @@
 										data-notification-id={notification.id}
 										data-unread={unread}
 									>
-										<span
-											class={[
-												'relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md',
-												tone === 'error'
-													? 'bg-destructive/10 text-destructive'
-													: tone === 'warning'
-														? 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
-														: 'bg-muted text-muted-foreground'
-											]}
-											title={typeLabel || undefined}
-											aria-hidden="true"
-										>
-											{#if typeIcon.kind === 'protected'}
-												<ProtectedIcon icon={typeIcon.role} class="size-4" />
-											{:else}
-												<ThemeIcon role={typeIcon.role} class="size-4" />
-											{/if}
-										</span>
+										<Tip label={typeLabel}>
+											{#snippet trigger(tipProps)}
+												<span
+													{...tipProps}
+													tabindex="-1"
+													class={[
+														'relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md',
+														tone === 'error'
+															? 'bg-destructive/10 text-destructive'
+															: tone === 'warning'
+																? 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
+																: 'bg-muted text-muted-foreground'
+													]}
+													aria-hidden="true"
+												>
+													{#if typeIcon.kind === 'protected'}
+														<ProtectedIcon icon={typeIcon.role} class="size-4" />
+													{:else}
+														<ThemeIcon role={typeIcon.role} class="size-4" />
+													{/if}
+												</span>
+											{/snippet}
+										</Tip>
 										<div class="min-w-0 flex-1">
 											<div class="flex min-w-0 items-start gap-2">
 												{#if canOpen}

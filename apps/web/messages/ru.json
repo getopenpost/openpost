@@ -3740,7 +3740,6 @@
 	"engagement_reply": "Ответить",
 	"engagement_reply_placeholder": "Напишите ответ…",
 	"engagement_send_reply": "Отправить ответ",
-	"engagement_send_shortcut": "Отправить ответ (Cmd+Enter или Ctrl+Enter)",
 	"engagement_replying_as": "Ответ от имени {account}",
 	"engagement_reply_sending": "Отправка от имени {account}…",
 	"engagement_replied": "Отвечено",

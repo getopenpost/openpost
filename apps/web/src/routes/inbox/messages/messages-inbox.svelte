@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import {
@@ -931,20 +932,24 @@
 			issues={collectionIssues}
 			description={m.messages_collection_issues_description()}
 		/>
-		<Button
-			variant="outline"
-			size="icon-sm"
-			aria-label={m.messaging_refresh()}
-			title={m.messaging_refresh()}
-			onclick={refresh}
-			disabled={refreshing || !workspaceId || messagingAllDisabled}
-			data-testid="messages-refresh"
-		>
-			<ThemeIcon
-				role="refresh"
-				class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
-			/>
-		</Button>
+		<Tip label={m.messaging_refresh()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					variant="outline"
+					size="icon-sm"
+					aria-label={m.messaging_refresh()}
+					onclick={refresh}
+					disabled={refreshing || !workspaceId || messagingAllDisabled}
+					data-testid="messages-refresh"
+				>
+					<ThemeIcon
+						role="refresh"
+						class={refreshing ? 'size-4 animate-spin motion-reduce:animate-none' : 'size-4'}
+					/>
+				</Button>
+			{/snippet}
+		</Tip>
 	{/snippet}
 
 	{#snippet navigation()}
@@ -1132,27 +1137,37 @@
 				>
 					{#if selected}
 						<header class="flex min-h-16 items-center gap-3 border-b px-3 sm:px-4">
-							<Button
-								variant="ghost"
-								size="icon"
-								class="lg:hidden"
-								aria-label={m.messages_back()}
-								onclick={() => (selectedId = '')}
-							>
-								<ThemeIcon role="arrow-left" class="size-4" />
-							</Button>
+							<Tip label={m.messages_back()}>
+								{#snippet trigger(tipProps)}
+									<Button
+										{...tipProps}
+										variant="ghost"
+										size="icon"
+										class="lg:hidden"
+										aria-label={m.messages_back()}
+										onclick={() => (selectedId = '')}
+									>
+										<ThemeIcon role="arrow-left" class="size-4" />
+									</Button>
+								{/snippet}
+							</Tip>
 							<div class="min-w-0 flex-1">
 								<h2 class="truncate text-sm font-semibold">{counterpartLabel(selected)}</h2>
 								<p class="truncate text-xs text-muted-foreground">{selected.counterpart_handle}</p>
 							</div>
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={selected.archived_at ? m.messages_restore() : m.messages_archive()}
-								onclick={() => void setArchived(selected)}
-							>
-								<ThemeIcon role="archive" class="size-4" />
-							</Button>
+							<Tip label={selected.archived_at ? m.messages_restore() : m.messages_archive()}>
+								{#snippet trigger(tipProps)}
+									<Button
+										{...tipProps}
+										variant="ghost"
+										size="icon"
+										aria-label={selected.archived_at ? m.messages_restore() : m.messages_archive()}
+										onclick={() => void setArchived(selected)}
+									>
+										<ThemeIcon role="archive" class="size-4" />
+									</Button>
+								{/snippet}
+							</Tip>
 						</header>
 
 						<div
@@ -1341,15 +1356,20 @@
 											required
 											disabled={messagingAllDisabled}
 										/>
-										<Button
-											type="submit"
-											size="icon"
-											class="mb-0.5 shrink-0"
-											disabled={sending || !replyBody.trim() || messagingAllDisabled}
-											aria-label={sendUncertain ? m.common_retry() : m.messages_send()}
-										>
-											<ThemeIcon role="send" class="size-4" />
-										</Button>
+										<Tip label={sendUncertain ? m.common_retry() : m.messages_send()}>
+											{#snippet trigger(tipProps)}
+												<Button
+													{...tipProps}
+													type="submit"
+													size="icon"
+													class="mb-0.5 shrink-0"
+													disabled={sending || !replyBody.trim() || messagingAllDisabled}
+													aria-label={sendUncertain ? m.common_retry() : m.messages_send()}
+												>
+													<ThemeIcon role="send" class="size-4" />
+												</Button>
+											{/snippet}
+										</Tip>
 									</form>
 								{/if}
 							</div>

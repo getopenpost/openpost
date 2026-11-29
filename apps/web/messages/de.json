@@ -3723,7 +3723,6 @@
 	"engagement_reply": "Antworten",
 	"engagement_reply_placeholder": "Schreibe eine Antwort …",
 	"engagement_send_reply": "Antwort senden",
-	"engagement_send_shortcut": "Antwort senden (Cmd+Enter oder Strg+Enter)",
 	"engagement_replying_as": "Antwort als {account}",
 	"engagement_reply_sending": "Wird als {account} gesendet …",
 	"engagement_replied": "Beantwortet",

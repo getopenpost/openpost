@@ -230,7 +230,8 @@
 
 <Dialog.Root bind:open onOpenChange={handleOpenChange}>
 	<Dialog.Content
-		class="start-0 top-0 flex h-dvh max-h-dvh max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[min(760px,calc(100dvh-2rem))] sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl"
+		mobileLayout="fullscreen"
+		class="flex flex-col gap-0 overflow-hidden p-0 sm:max-h-[min(760px,calc(100dvh-2rem))] sm:max-w-2xl"
 	>
 		<Dialog.Header class="border-b px-5 py-4 pe-14">
 			<Dialog.Title>{m.avatar_upload_title()}</Dialog.Title>

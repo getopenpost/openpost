@@ -21,3 +21,4 @@
 - Single sign-on checks the provider form and domain under the fields, explains why Add domain is unavailable, and saves the access policy through the save bar.
 - Settings errors read as translated sentences; server validation messages stay visible.
 - Accounts: connect dialogs check each field under it instead of browser bubbles, provider icons line up, account chips are readable, and the extra "Create a post" button is gone.
+- Organization audit puts its filters in one popover with a workspace picker, shows results first and moves the privacy note below them.

@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "保存登录服务",
 	"settings_sso_choose_provider": "选择登录服务",
 	"settings_sso_domain_needs_provider": "添加域名前，请先在上方添加登录服务。",
-	"accounts_field_required": "请填写此字段以完成连接。"
+	"accounts_field_required": "请填写此字段以完成连接。",
+	"settings_audit_all_workspaces": "所有工作区",
+	"settings_audit_action_placeholder": "任意操作"
 }

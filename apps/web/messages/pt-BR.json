@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "Salvar serviço de login",
 	"settings_sso_choose_provider": "Escolha um serviço de login",
 	"settings_sso_domain_needs_provider": "Adicione acima um serviço de login antes de adicionar um domínio.",
-	"accounts_field_required": "Preencha este campo para conectar."
+	"accounts_field_required": "Preencha este campo para conectar.",
+	"settings_audit_all_workspaces": "Todos os espaços de trabalho",
+	"settings_audit_action_placeholder": "Qualquer ação"
 }

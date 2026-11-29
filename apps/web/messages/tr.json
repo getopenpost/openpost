@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "Oturum açma hizmetini kaydet",
 	"settings_sso_choose_provider": "Bir oturum açma hizmeti seçin",
 	"settings_sso_domain_needs_provider": "Alan adı eklemeden önce yukarıdan bir oturum açma hizmeti ekleyin.",
-	"accounts_field_required": "Bağlanmak için bu alanı doldurun."
+	"accounts_field_required": "Bağlanmak için bu alanı doldurun.",
+	"settings_audit_all_workspaces": "Tüm çalışma alanları",
+	"settings_audit_action_placeholder": "Herhangi bir işlem"
 }

@@ -9865,5 +9865,7 @@
 	"settings_sso_save_provider": "Guardar servicio de inicio de sesión",
 	"settings_sso_choose_provider": "Elige un servicio de inicio de sesión",
 	"settings_sso_domain_needs_provider": "Añade arriba un servicio de inicio de sesión antes de añadir un dominio.",
-	"accounts_field_required": "Completa este campo para conectar."
+	"accounts_field_required": "Completa este campo para conectar.",
+	"settings_audit_all_workspaces": "Todos los espacios de trabajo",
+	"settings_audit_action_placeholder": "Cualquier acción"
 }

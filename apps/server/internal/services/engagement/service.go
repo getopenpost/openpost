@@ -1255,11 +1255,13 @@ type Query struct {
 	Platform      string
 	AccountID     string
 	PublicationID string
-	UnreadOnly    bool
-	Archived      bool
-	Limit         int
-	Offset        int
-	Cursor        *Cursor
+	// Search matches the item text, author name or handle, ignoring case.
+	Search     string
+	UnreadOnly bool
+	Archived   bool
+	Limit      int
+	Offset     int
+	Cursor     *Cursor
 }
 
 type Page struct {
@@ -1285,14 +1287,14 @@ func (s *Service) listEngagement(ctx context.Context, input Query) (Page, error)
 		input.Limit = 50
 	}
 	query := s.db.NewSelect().Model((*models.EngagementItem)(nil)).Where("workspace_id = ?", input.WorkspaceID).Where("(platform <> ? OR last_seen_at > ?)", "youtube", s.now().Add(-dataretention.YouTubeCacheAge))
-	query = engagementFilters(query, input.Platform, input.AccountID, input.PublicationID, input.Kind, input.UnreadOnly, input.Archived)
+	query = engagementFilters(query, input)
 	count, err := query.Count(ctx)
 	if err != nil {
 		return Page{}, err
 	}
 	var items []models.EngagementItem
 	query = s.db.NewSelect().Model(&items).Where("workspace_id = ?", input.WorkspaceID).Where("(platform <> ? OR last_seen_at > ?)", "youtube", s.now().Add(-dataretention.YouTubeCacheAge))
-	query = engagementFilters(query, input.Platform, input.AccountID, input.PublicationID, input.Kind, input.UnreadOnly, input.Archived)
+	query = engagementFilters(query, input)
 	if input.Cursor != nil {
 		query = query.Where(
 			"("+engagementOccurredAtSQL+" < ? OR ("+engagementOccurredAtSQL+" = ? AND (created_at < ? OR (created_at = ? AND id < ?))))",
@@ -1476,24 +1478,28 @@ func (s *Service) resolveRenditionAccount(ctx context.Context, accountID string)
 	return replacement, nil
 }
 
-func engagementFilters(query *bun.SelectQuery, platformName, accountID, publicationID, kind string, unreadOnly, archived bool) *bun.SelectQuery {
+func engagementFilters(query *bun.SelectQuery, input Query) *bun.SelectQuery {
 	query = query.Where("is_ours = ?", false)
-	if kind != "" {
-		query = query.Where("kind = ?", kind)
+	if input.Kind != "" {
+		query = query.Where("kind = ?", input.Kind)
 	}
-	if platformName != "" {
-		query = query.Where("platform = ?", platformName)
+	if input.Platform != "" {
+		query = query.Where("platform = ?", input.Platform)
 	}
-	if accountID != "" {
-		query = query.Where("social_account_id = ?", accountID)
+	if input.AccountID != "" {
+		query = query.Where("social_account_id = ?", input.AccountID)
 	}
-	if publicationID != "" {
-		query = query.Where("rendition_id IN (SELECT id FROM renditions WHERE publication_id = ?)", publicationID)
+	if input.PublicationID != "" {
+		query = query.Where("rendition_id IN (SELECT id FROM renditions WHERE publication_id = ?)", input.PublicationID)
 	}
-	if unreadOnly {
+	if search := strings.TrimSpace(input.Search); search != "" {
+		pattern := "%" + strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(strings.ToLower(search)) + "%"
+		query = query.Where(`(LOWER(body) LIKE ? ESCAPE '\' OR LOWER(author_name) LIKE ? ESCAPE '\' OR LOWER(author_handle) LIKE ? ESCAPE '\')`, pattern, pattern, pattern)
+	}
+	if input.UnreadOnly {
 		query = query.Where("read_at IS NULL")
 	}
-	if archived {
+	if input.Archived {
 		query = query.Where("archived_at IS NOT NULL")
 	} else {
 		query = query.Where("archived_at IS NULL")

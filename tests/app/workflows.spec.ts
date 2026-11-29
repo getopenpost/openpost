@@ -91,8 +91,12 @@ test.describe("workflows", () => {
     await expect(
       page.getByRole("button", { name: "Approve shown revision", exact: true }),
     ).toBeVisible({ timeout: 30000 });
+    // Step outputs repeat the text; the approval card must show the revision it approves.
+    const approval = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "Review post", exact: true }),
+    });
     await expect(
-      page.getByRole("main").getByText("Shipping version 2: Smaller daily tasks.", { exact: true }),
+      approval.getByText("Shipping version 2: Smaller daily tasks.", { exact: true }),
     ).toBeVisible();
     await expect(completedRun).toHaveCount(0);
     await page.getByRole("button", { name: "Approve shown revision", exact: true }).click();
@@ -242,7 +246,7 @@ test.describe("workflows", () => {
     await expect(page.locator('[data-workflow-field="workflow-data"] .workflow-token')).toHaveText(
       "Source: items",
     );
-    await page.getByRole("button", { name: "Test node", exact: true }).click();
+    await page.getByRole("button", { name: "Test this step", exact: true }).click();
     const output = page.getByRole("region", { name: "Output", exact: true });
     await expect(output.getByText("First article", { exact: true })).toBeVisible({
       timeout: 30000,
@@ -256,7 +260,7 @@ test.describe("workflows", () => {
     ]) {
       await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
       await page.getByRole("button", { name: `${name} JavaScript`, exact: true }).click();
-      await page.getByRole("button", { name: "Test node", exact: true }).click();
+      await page.getByRole("button", { name: "Test this step", exact: true }).click();
       await expect(output.getByText(expected, { exact: true })).toBeVisible({
         timeout: 30000,
       });
@@ -264,7 +268,7 @@ test.describe("workflows", () => {
     await page
       .getByLabel("JavaScript", { exact: true })
       .fill('throw new Error("Cannot format this article");');
-    await page.getByRole("button", { name: "Test node", exact: true }).click();
+    await page.getByRole("button", { name: "Test this step", exact: true }).click();
     await expect(output.getByRole("alert")).toContainText("Cannot format this article", {
       timeout: 30000,
     });
@@ -285,17 +289,17 @@ test.describe("workflows", () => {
     await page.goto("/workflows/connections");
     await page.getByRole("button", { name: "Add connection", exact: true }).click();
     await page.getByLabel("Connection name", { exact: true }).fill("Release API");
-    await page.getByLabel("Secret value", { exact: true }).fill("example-test-secret");
+    await page.getByLabel("Personal access token", { exact: true }).fill("example-test-secret");
     await page.getByRole("button", { name: "Save connection", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Release API", exact: true })).toBeVisible();
     await page.reload();
     await expect(page.getByText("example-test-secret", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Replace secret", exact: true }).click();
-    await expect(page.getByLabel("Secret value", { exact: true })).toHaveValue("");
-    await page.getByLabel("Secret value", { exact: true }).fill("replacement-test-secret");
+    await expect(page.getByLabel("Personal access token", { exact: true })).toHaveValue("");
+    await page.getByLabel("Personal access token", { exact: true }).fill("replacement-test-secret");
     await page.getByRole("button", { name: "Save connection", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Release API", exact: true })).toBeVisible();
-    await expect(page.getByLabel("Secret value", { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("Personal access token", { exact: true })).toHaveCount(0);
   });
 
   test("canvas shortcuts undo and redo without stealing text history", async ({ page }) => {
@@ -309,10 +313,10 @@ test.describe("workflows", () => {
     await text.press("ControlOrMeta+Shift+z");
     await expect(text).toHaveText("Original draft");
     await page.getByRole("button", { name: "Back to canvas", exact: true }).click();
-    const draft = page.getByRole("button", { name: "Create draft Create draft", exact: true });
+    const draft = page.getByRole("button", { name: "Create draft", exact: true });
     await draft.focus();
     await page.keyboard.press("ControlOrMeta+d");
-    const nodes = page.getByRole("button", { name: "Create draft Create draft", exact: true });
+    const nodes = page.getByRole("button", { name: "Create draft", exact: true });
     await expect(nodes).toHaveCount(2);
     await page.getByRole("button", { name: "Organize", exact: true }).focus();
     await page.keyboard.press("Control+z");
@@ -452,7 +456,7 @@ test.describe("workflow approval links", () => {
     await expect(page.locator("summary").filter({ hasText: "Second approval marker" })).toHaveCount(
       0,
     );
-    await page.getByRole("tab", { name: "Runs", exact: true }).first().click();
+    await page.getByRole("link", { name: "Runs", exact: true }).first().click();
     await expect(page.locator(`#workflow-run-${first.run.id}`)).toBeVisible();
     // Opening the same notification again must apply its destination again.
     await followApprovalLink(second.href);

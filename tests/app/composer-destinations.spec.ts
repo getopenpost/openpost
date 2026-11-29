@@ -435,18 +435,22 @@ test.describe("editable previews", () => {
     await expect(page.getByText("Custom text", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Use shared", exact: true })).toHaveCount(0);
     const navigation = page.getByRole("region", { name: "Destinations", exact: true });
-    const rowItems = [
-      composerDestinations(page).getByRole("tab", { name: /@previewsky, Bluesky/ }),
+    // Destination tabs keep their own row; the active variant's actions share one row beneath it.
+    const tabBounds = await composerDestinations(page)
+      .getByRole("tab", { name: /@previewsky, Bluesky/ })
+      .boundingBox();
+    const toolbarItems = [
       sharedControl,
       page.getByRole("button", { name: "Full preview", exact: true }),
       page
         .getByTestId("composer-variant-toolbar")
         .getByRole("button", { name: "Variant options", exact: true }),
     ];
-    const bounds = await Promise.all(rowItems.map((item) => item.boundingBox()));
-    expect(bounds.every((bounds) => bounds!.height >= 44)).toBe(true);
+    const bounds = await Promise.all(toolbarItems.map((item) => item.boundingBox()));
+    expect([tabBounds, ...bounds].every((bounds) => bounds!.height >= 44)).toBe(true);
     const centers = bounds.map((bounds) => bounds!.y + bounds!.height / 2);
     expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(4);
+    expect(bounds.every((bounds) => bounds!.y >= tabBounds!.y + tabBounds!.height - 1)).toBe(true);
     const navigationBounds = await navigation.boundingBox();
     const previewBounds = await frame.boundingBox();
     expect(previewBounds!.y - (navigationBounds!.y + navigationBounds!.height)).toBeLessThanOrEqual(

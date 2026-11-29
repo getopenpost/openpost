@@ -1410,6 +1410,18 @@
       "source_refs": ["apps/web/vite.config.ts"]
     },
     {
+      "id": "local-command-palette-recent",
+      "technology": "localStorage",
+      "owner": "OpenPost application navigation",
+      "identifier_kind": "exact",
+      "identifier": "openpost-command-palette-recent",
+      "purpose": "Lists the ids of the last few command palette items run, so Recent shows them first.",
+      "scope": "Application origin for the current browser profile.",
+      "duration": "Until a newer item replaces it or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/components/command-palette/palette-store.svelte.ts"]
+    },
+    {
       "id": "local-publication-view",
       "technology": "localStorage",
       "owner": "OpenPost application navigation",

@@ -24,6 +24,9 @@
 	import { editorSession } from '$lib/video-editor/editor.svelte';
 	import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
 	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
+	import { registerCommandProvider } from '$lib/components/command-palette/palette-store.svelte';
+	import { createVideoEditorCommandProvider } from '$lib/components/command-palette/video-editor-commands';
 	import { timelineCommands } from '$lib/video-editor/commands/timeline-commands';
 	import { cutCommands } from '$lib/video-editor/commands/cut-commands';
 	import { speechCommands } from '$lib/video-editor/commands/speech-commands';
@@ -178,6 +181,17 @@
 			editorCommands.setPresenter(null);
 		};
 	});
+
+	// The command palette lists the open project's commands first.
+	$effect(() =>
+		projectOpen
+			? registerCommandProvider(
+					'video-editor',
+					createVideoEditorCommandProvider(editorCommands, () => keyboardShortcuts.bindings),
+					{ order: -10 }
+				)
+			: undefined
+	);
 
 	// Project lifecycle -------------------------------------------------------------
 

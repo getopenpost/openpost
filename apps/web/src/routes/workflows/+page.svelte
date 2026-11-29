@@ -26,7 +26,8 @@
 		commentTemplates,
 		findStep,
 		sourceLabel,
-		runStateLabel
+		runStateLabel,
+		stepDisplayName
 	} from '$lib/workflows/catalog';
 	import { schedulingQueryAPI } from '$lib/query/scheduling';
 	import RepostHistory from '$lib/workflows/repost-history.svelte';
@@ -199,7 +200,8 @@
 	);
 	function failedStepName(run: NonNullable<typeof runsQuery.data>[number]) {
 		const failed = (run.steps ?? []).find((step) => step.state === 'failed');
-		return failed ? findStep(run.definition.steps ?? [], failed.step_id)?.name : undefined;
+		const step = failed ? findStep(run.definition.steps ?? [], failed.step_id) : undefined;
+		return step ? stepDisplayName(step) : undefined;
 	}
 	let runList = $state<HTMLDivElement | null>(null);
 	async function returnToRuns(event: MouseEvent) {

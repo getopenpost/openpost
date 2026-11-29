@@ -666,13 +666,17 @@
 						>
 					</div>{/if}
 				{#if noDesigns}
-					<EmptyState
-						themeIconRole="image"
-						headingLevel={3}
-						title={m.media_no_designs()}
-						actionLabel={enabled && presets.length > 0 ? m.image_editor_choose_format() : undefined}
-						onAction={focusFormats}
-					/>
+					<div class="@container">
+						<EmptyState
+							themeIconRole="image"
+							headingLevel={3}
+							title={m.media_no_designs()}
+							actionLabel={enabled && presets.length > 0
+								? m.image_editor_choose_format()
+								: undefined}
+							onAction={focusFormats}
+						/>
+					</div>
 				{/if}
 				{#if cloudDesignsQuery.hasNextPage || recentDesigns.length === localLimit}<Button
 						class="mt-4"

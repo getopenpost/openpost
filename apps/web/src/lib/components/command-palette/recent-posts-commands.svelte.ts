@@ -16,7 +16,7 @@ import { resolveAppPath } from '$lib/app-path';
 import { getLocaleTag } from '$lib/i18n';
 import { m } from '$lib/paraglide/messages';
 import { queryAPI } from '$lib/query/api';
-import { queryClient } from '$lib/query/client';
+import { createQueries } from '@tanstack/svelte-query';
 import { workspaceCtx } from '$lib/stores/workspace.svelte';
 import { commandPalette, registerCommandProvider } from './palette-store.svelte';
 import {
@@ -75,60 +75,56 @@ interface PostResults {
 }
 
 export function registerPostCommands(): void {
-	let results = $state.raw<PostResults>({ query: '', posts: [] });
-
+	// The search text the post queries answer; it trails typing by the debounce.
+	let settledQuery = $state('');
 	$effect(() => {
 		const query = commandPalette.query;
+		const delay = query.trim().length >= searchMinLength ? searchDebounceMs : 0;
+		const timer = setTimeout(() => (settledQuery = query), delay);
+		return () => clearTimeout(timer);
+	});
+
+	const request = $derived.by(() => {
+		const query = settledQuery;
 		const term = query.trim();
 		const workspaceId = workspaceCtx.currentWorkspace?.id ?? '';
 		// Inside an editor the palette is for that editor's commands; posts would crowd them.
 		const inEditor = isEditorRoute(page.url.pathname);
-		if (
-			!commandPalette.isOpen ||
-			!workspaceId ||
-			inEditor ||
-			(term && term.length < searchMinLength)
-		) {
-			results = { query, posts: [] };
-			return;
-		}
+		const active =
+			commandPalette.isOpen &&
+			Boolean(workspaceId) &&
+			!inEditor &&
+			(!term || term.length >= searchMinLength);
 		const searching = term.length >= searchMinLength;
-		const buckets = searching ? searchBuckets : (['draft'] as const);
-		const requests = buckets.map((bucket) =>
-			activityPublicationsQueryOptions(queryAPI, workspaceId, bucket, {
-				limit: searching ? searchBucketLimit : draftFetchLimit,
-				search: searching ? term : ''
-			})
-		);
-		let stale = false;
-		const timer = setTimeout(
-			() => {
-				void Promise.all(requests.map((options) => queryClient.fetchQuery(options)))
-					.then((pages) => {
-						if (stale) return;
-						// Some buckets ignore the search parameter, so keep only posts that contain it.
-						const posts = mostRecentlyUpdated(
-							pages
-								.flatMap((page) => page.items)
-								.filter((post) => !searching || postMatchesSearch(post, term)),
-							searching ? searchResultLimit : draftLimit
-						);
-						results = { query, posts };
-					})
-					.catch(() => {
-						// The palette stays usable without post results; a cancelled request lands here too.
-						if (!stale) results = { query, posts: [] };
-					});
-			},
-			searching ? searchDebounceMs : 0
-		);
-		return () => {
-			stale = true;
-			clearTimeout(timer);
-			for (const options of requests) {
-				void queryClient.cancelQueries({ queryKey: options.queryKey, exact: true });
-			}
+		return { active, query, term, searching, workspaceId };
+	});
+
+	const pages = createQueries(() => {
+		const { active, term, searching, workspaceId } = request;
+		const buckets = !active ? [] : searching ? searchBuckets : (['draft'] as const);
+		return {
+			queries: buckets.map((bucket) =>
+				activityPublicationsQueryOptions(queryAPI, workspaceId, bucket, {
+					limit: searching ? searchBucketLimit : draftFetchLimit,
+					search: searching ? term : ''
+				})
+			)
 		};
+	});
+
+	// The palette stays usable without post results: a failed or pending bucket shows nothing.
+	const results = $derived.by<PostResults>(() => {
+		const { active, query, term, searching } = request;
+		if (!active || pages.length === 0 || pages.some((result) => !result.data))
+			return { query, posts: [] };
+		// Some buckets ignore the search parameter, so keep only posts that contain it.
+		const posts = mostRecentlyUpdated(
+			pages
+				.flatMap((result) => result.data?.items ?? [])
+				.filter((post) => !searching || postMatchesSearch(post, term)),
+			searching ? searchResultLimit : draftLimit
+		);
+		return { query, posts };
 	});
 
 	$effect(() =>

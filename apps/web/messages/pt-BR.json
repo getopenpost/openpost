@@ -3763,7 +3763,6 @@
 	"engagement_replying_as": "Respondendo como {account}",
 	"engagement_reply_sending": "Enviando como {account}…",
 	"engagement_replied": "Respondido",
-	"engagement_shortcut_hint": "{action} ({key})",
 	"engagement_hide": "Ocultar",
 	"engagement_delete": "Excluir em {platform}",
 	"engagement_delete_confirm_description": "Isso exclui permanentemente o item em {platform}. Não pode ser desfeito.",

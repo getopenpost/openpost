@@ -10,6 +10,7 @@
 	import InlineNotice from '$lib/components/inline-notice.svelte';
 	import PageLoading from '$lib/components/page-loading.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import * as Tooltip from '$lib/components/ui/tooltip';
 	import { m } from '$lib/paraglide/messages';
 	import { getPlatformName } from '$lib/utils';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -58,6 +59,13 @@
 	const title = $derived(
 		profile ? `${profileName} (@${profile.username})` : m.public_profile_page_title()
 	);
+	let activityTipOpen = $state(false);
+	let hoveredDay = $state.raw<{ cell: HTMLElement; label: string } | null>(null);
+	function trackActivityDay(event: PointerEvent) {
+		const cell = event.target instanceof HTMLElement ? event.target : null;
+		const label = cell?.dataset.activityLabel;
+		hoveredDay = cell && label ? { cell, label } : null;
+	}
 	const activityCells = $derived.by<ActivityCell[]>(() => {
 		const days = profile?.activity ?? [];
 		if (days.length === 0) return [];
@@ -367,26 +375,46 @@
 									<span style:grid-column={month.column}>{month.label}</span>
 								{/each}
 							</div>
-							<div
-								class="activity-grid"
-								role="img"
-								aria-label={m.public_profile_activity_summary({
-									count: formatNumber(profile.active_days ?? 0)
-								})}
+							<!-- One tooltip follows the hovered day, instead of one per cell. -->
+							<Tooltip.Root
+								bind:open={
+									() => activityTipOpen && !!hoveredDay, (value) => (activityTipOpen = value)
+								}
 							>
-								{#each activityCells as day, index (`${day?.date ?? 'pad'}-${index}`)}
-									<i
-										aria-hidden="true"
-										class:pad={!day}
-										class:level-1={day?.level === 1}
-										class:level-2={day?.level === 2}
-										class:level-3={day?.level === 3}
-										class:level-4={day?.level === 4}
-										style:--cell-delay={`${Math.min(index, 90) * 7}ms`}
-										title={day ? `${formatDay(day.date)}: ${postsLabel(day.count)}` : undefined}
-									></i>
-								{/each}
-							</div>
+								<Tooltip.Trigger>
+									{#snippet child({ props })}
+										<div
+											{...props}
+											tabindex={undefined}
+											class="activity-grid"
+											role="img"
+											aria-label={m.public_profile_activity_summary({
+												count: formatNumber(profile.active_days ?? 0)
+											})}
+											onpointerover={trackActivityDay}
+											onpointerleave={() => (hoveredDay = null)}
+										>
+											{#each activityCells as day, index (`${day?.date ?? 'pad'}-${index}`)}
+												<i
+													aria-hidden="true"
+													class:pad={!day}
+													class:level-1={day?.level === 1}
+													class:level-2={day?.level === 2}
+													class:level-3={day?.level === 3}
+													class:level-4={day?.level === 4}
+													style:--cell-delay={`${Math.min(index, 90) * 7}ms`}
+													data-activity-label={day
+														? `${formatDay(day.date)}: ${postsLabel(day.count)}`
+														: undefined}
+												></i>
+											{/each}
+										</div>
+									{/snippet}
+								</Tooltip.Trigger>
+								<Tooltip.Content side="top" customAnchor={hoveredDay?.cell ?? null}
+									>{hoveredDay?.label}</Tooltip.Content
+								>
+							</Tooltip.Root>
 						</div>
 					</div>
 				</section>

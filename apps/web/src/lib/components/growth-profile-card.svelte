@@ -1,4 +1,6 @@
 <script lang="ts">
+	import TruncatedText from '$lib/components/truncated-text.svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import * as Avatar from '$lib/components/ui/avatar';
 	import PlatformIcon from '$lib/components/platform-icon.svelte';
@@ -135,9 +137,11 @@
 		</Avatar.Root>
 		<div class="min-w-0 flex-1">
 			<div class="flex min-w-0 items-center gap-1.5">
-				<h3 class="truncate text-sm leading-5 font-semibold">
-					{recommendation.display_name || handle}
-				</h3>
+				<TruncatedText
+					as="h3"
+					text={recommendation.display_name || handle}
+					class="text-sm leading-5 font-semibold"
+				/>
 				<span class="inline-flex shrink-0 items-center" aria-hidden="true">
 					<PlatformIcon platform={platformKey} class="size-3.5" />
 				</span>
@@ -145,12 +149,12 @@
 					>{platformName}</span
 				>
 			</div>
-			<p class="truncate text-xs leading-4 text-muted-foreground" title={handle}>{handle}</p>
+			<TruncatedText as="p" text={handle} class="text-xs leading-4 text-muted-foreground" />
 		</div>
 	</div>
 
 	{#if hasBio}
-		<p class="line-clamp-3 min-w-0 text-sm leading-5 text-muted-foreground" title={bio}>
+		<p class="line-clamp-3 min-w-0 text-sm leading-5 text-muted-foreground">
 			{bio}
 		</p>
 	{/if}
@@ -216,25 +220,33 @@
 		>
 			{followLabel}
 		</Button>
-		<Button
-			variant="outline"
-			size="icon"
-			class="size-11 shrink-0 md:size-9"
-			onclick={handleOpen}
-			aria-label={m.grow_open_profile_label({ handle })}
-			title={m.grow_open_profile()}
-		>
-			<ThemeIcon role="external-link" class="size-4" />
-		</Button>
-		<Button
-			variant="ghost"
-			size="icon"
-			class="size-11 shrink-0 md:size-9"
-			onclick={handleDismiss}
-			aria-label={m.grow_dismiss_label({ handle })}
-			title={m.grow_dismiss()}
-		>
-			<ThemeIcon role="close" class="size-4" />
-		</Button>
+		<Tip label={m.grow_open_profile()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					variant="outline"
+					size="icon"
+					class="size-11 shrink-0 md:size-9"
+					onclick={handleOpen}
+					aria-label={m.grow_open_profile_label({ handle })}
+				>
+					<ThemeIcon role="external-link" class="size-4" />
+				</Button>
+			{/snippet}
+		</Tip>
+		<Tip label={m.grow_dismiss()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					variant="ghost"
+					size="icon"
+					class="size-11 shrink-0 md:size-9"
+					onclick={handleDismiss}
+					aria-label={m.grow_dismiss_label({ handle })}
+				>
+					<ThemeIcon role="close" class="size-4" />
+				</Button>
+			{/snippet}
+		</Tip>
 	</div>
 </article>

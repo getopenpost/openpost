@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { Input } from '$lib/components/ui/input';
@@ -137,22 +138,32 @@
 								{m.media_tag_assets({ count: tag.item_count })}
 							</p>
 						</div>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							onclick={() => edit(tag)}
-							aria-label={m.media_organization_edit_named({ name: tag.name })}
-						>
-							<ThemeIcon role="edit" />
-						</Button>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							onclick={() => requestDelete(tag)}
-							aria-label={m.media_organization_delete_named({ name: tag.name })}
-						>
-							<ThemeIcon role="delete" />
-						</Button>
+						<Tip label={m.common_edit()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									variant="ghost"
+									size="icon-sm"
+									onclick={() => edit(tag)}
+									aria-label={m.media_organization_edit_named({ name: tag.name })}
+								>
+									<ThemeIcon role="edit" />
+								</Button>
+							{/snippet}
+						</Tip>
+						<Tip label={m.common_delete()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									variant="ghost"
+									size="icon-sm"
+									onclick={() => requestDelete(tag)}
+									aria-label={m.media_organization_delete_named({ name: tag.name })}
+								>
+									<ThemeIcon role="delete" />
+								</Button>
+							{/snippet}
+						</Tip>
 					</div>
 				{/each}
 				{#if tags.length === 0}

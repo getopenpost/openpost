@@ -3,6 +3,7 @@
 	The example stays folded away: it is someone else's post, not yours.
 -->
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import type { PendingPrompt } from '$lib/stores/ui.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { m } from '$lib/paraglide/messages';
@@ -38,14 +39,19 @@
 				{/if}
 			{/if}
 		</div>
-		<Button
-			variant="ghost"
-			size="icon-sm"
-			class="shrink-0"
-			aria-label={m.compose_prompt_dismiss()}
-			onclick={onDismiss}
-		>
-			<ThemeIcon role="close" class="size-4" />
-		</Button>
+		<Tip label={m.compose_prompt_dismiss()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					variant="ghost"
+					size="icon-sm"
+					class="shrink-0"
+					aria-label={m.compose_prompt_dismiss()}
+					onclick={onDismiss}
+				>
+					<ThemeIcon role="close" class="size-4" />
+				</Button>
+			{/snippet}
+		</Tip>
 	</div>
 </section>

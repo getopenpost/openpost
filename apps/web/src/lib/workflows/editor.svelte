@@ -59,7 +59,7 @@
 	import { readQueryErrorMessage } from '$lib/query/error-message';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
-	import * as Tooltip from '$lib/components/ui/tooltip';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { formatShortcut } from '$lib/shortcuts';
 	import * as Tabs from '$lib/components/ui/tabs';
 	import { Input } from '$lib/components/ui/input';
@@ -224,6 +224,17 @@
 	]);
 	const published = $derived(
 		record.enabled && record.revision === record.published_revision && !dirty && !saving
+	);
+	const adminOnlyReason = $derived(canAdmin ? '' : m.tip_admins_only());
+	// Why Publish is off, for its tooltip. Busy and saving are momentary, so they stay silent.
+	const publishBlockedReason = $derived(
+		!canAdmin
+			? m.tip_admins_only()
+			: !doc.name.trim()
+				? m.tip_workflow_name_first()
+				: published
+					? m.workflows_no_unpublished_changes()
+					: ''
 	);
 	let readinessConfirm = $state<'publish' | 'live' | null>(null);
 	function nodeName(id: string) {
@@ -590,26 +601,25 @@
 	run: () => void,
 	icon: 'undo' | 'redo'
 )}
-	<Tooltip.Root>
-		<Tooltip.Trigger>
-			{#snippet child({ props })}
-				<span {...props} class="inline-flex">
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						class="[@media(pointer:coarse)]:size-11"
-						disabled={disabledReason !== ''}
-						onclick={run}
-						aria-keyshortcuts={icon === 'undo'
-							? 'Control+Z Meta+Z'
-							: 'Control+Shift+Z Meta+Shift+Z Control+Y'}
-						aria-label={label}><ThemeIcon role={icon} class="size-4" /></Button
-					>
-				</span>
-			{/snippet}
-		</Tooltip.Trigger>
-		<Tooltip.Content>{disabledReason || `${label} (${shortcut})`}</Tooltip.Content>
-	</Tooltip.Root>
+	<Tip label={disabledReason || label} shortcut={disabledReason ? '' : shortcut}>
+		{#snippet trigger(tipProps)}
+			<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<span {...tipProps} tabindex={disabledReason ? 0 : undefined} class="inline-flex">
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					class="[@media(pointer:coarse)]:size-11"
+					disabled={disabledReason !== ''}
+					onclick={run}
+					aria-keyshortcuts={icon === 'undo'
+						? 'Control+Z Meta+Z'
+						: 'Control+Shift+Z Meta+Shift+Z Control+Y'}
+					aria-label={label}><ThemeIcon role={icon} class="size-4" /></Button
+				>
+			</span>
+		{/snippet}
+	</Tip>
 {/snippet}
 
 <svelte:window onkeydown={shortcut} />
@@ -620,9 +630,17 @@
 	<header
 		class="grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-card px-3 py-2 sm:flex sm:flex-wrap"
 	>
-		<Button variant="ghost" size="icon-sm" href="/workflows" aria-label={m.workflows_back()}
-			><ThemeIcon role="arrow-left" class="size-4" /></Button
-		>
+		<Tip label={m.workflows_back()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					variant="ghost"
+					size="icon-sm"
+					href="/workflows"
+					aria-label={m.workflows_back()}><ThemeIcon role="arrow-left" class="size-4" /></Button
+				>
+			{/snippet}
+		</Tip>
 		<Input
 			id="workflow-name"
 			aria-label={m.workflows_name()}
@@ -671,26 +689,42 @@
 				)}
 			</div>
 			<div class="flex items-center gap-2">
-				{#if sourceKind === 'comment_received' || record.has_comment_replies}<Button
-						size="sm"
-						variant="outline"
-						disabled={!canAdmin || busy}
-						title={m.workflows_comment_stop_help()}
-						onclick={() => action('stop')}>{m.workflows_comment_stop_all()}</Button
-					>{/if}
+				{#if sourceKind === 'comment_received' || record.has_comment_replies}<Tip
+						label={canAdmin ? m.workflows_comment_stop_help() : m.tip_admins_only()}
+					>
+						{#snippet trigger(tipProps)}
+							<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<span {...tipProps} tabindex={!canAdmin ? 0 : undefined} class="inline-flex">
+								<Button
+									size="sm"
+									variant="outline"
+									disabled={!canAdmin || busy}
+									onclick={() => action('stop')}>{m.workflows_comment_stop_all()}</Button
+								>
+							</span>
+						{/snippet}
+					</Tip>{/if}
 				{#if record.enabled}<Button
 						size="sm"
 						variant="outline"
 						disabled={!canAdmin || busy}
 						onclick={() => action('pause')}>{m.workflows_pause()}</Button
 					>{/if}
-				<Button
-					size="sm"
-					disabled={!canAdmin || busy || saving || !doc.name.trim() || published}
-					title={published ? m.workflows_no_unpublished_changes() : undefined}
-					onclick={() => action('publish')}
-					>{record.enabled ? m.workflows_publish_changes() : m.workflows_publish()}</Button
-				>
+				<Tip label={publishBlockedReason}>
+					{#snippet trigger(tipProps)}
+						<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<span {...tipProps} tabindex={publishBlockedReason ? 0 : undefined} class="inline-flex">
+							<Button
+								size="sm"
+								disabled={!!publishBlockedReason || busy || saving}
+								onclick={() => action('publish')}
+								>{record.enabled ? m.workflows_publish_changes() : m.workflows_publish()}</Button
+							>
+						</span>
+					{/snippet}
+				</Tip>
 			</div>
 		</div>
 	</header>
@@ -859,18 +893,26 @@
 							><ProtectedIcon icon="warning" class="size-4" />{m.workflows_needs_attention()} · {canvasIssues.length}</Button
 						>{/if}
 				</div>
-				<Button
-					class="absolute end-3 top-3"
-					variant="outline"
-					size="icon"
-					disabled={!canEdit}
-					aria-label={m.workflows_add_step()}
-					onclick={() => {
-						picker = true;
-						inspector = false;
-						addPort = 'after';
-					}}><ThemeIcon role="add" class="size-5" /></Button
-				>
+				<Tip label={m.workflows_add_step()} hint={adminOnlyReason}>
+					{#snippet trigger(tipProps)}
+						<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+						<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+						<span {...tipProps} tabindex={!canEdit ? 0 : undefined} class="inline-flex">
+							<Button
+								class="absolute end-3 top-3"
+								variant="outline"
+								size="icon"
+								disabled={!canEdit}
+								aria-label={m.workflows_add_step()}
+								onclick={() => {
+									picker = true;
+									inspector = false;
+									addPort = 'after';
+								}}><ThemeIcon role="add" class="size-5" /></Button
+							>
+						</span>
+					{/snippet}
+				</Tip>
 				<div
 					class="absolute end-3 bottom-3 flex items-center gap-2 rounded-lg border bg-card p-2 shadow-sm"
 				>
@@ -976,20 +1018,36 @@
 									: m.workflows_saved()}</span
 						>
 					</div>
-					<Button
-						size="sm"
-						variant="outline"
-						disabled={busy || (canTestNode ? !canAdmin : !canEdit) || panel === 'runs'}
-						onclick={() => (canTestNode ? executeNode() : action('preview'))}
-						title={step?.kind === 'build_draft' ? m.workflows_build_test_help() : undefined}
-						>{canTestNode ? m.workflows_test_node() : m.workflows_run_preview()}</Button
+					<Tip
+						label={adminOnlyReason ||
+							(step?.kind === 'build_draft' ? m.workflows_build_test_help() : '')}
 					>
-					<Button
-						variant="ghost"
-						size="icon-sm"
-						aria-label={m.workflows_close_node()}
-						onclick={() => (inspector = false)}><ThemeIcon role="close" class="size-4" /></Button
-					>
+						{#snippet trigger(tipProps)}
+							<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<span {...tipProps} tabindex={adminOnlyReason ? 0 : undefined} class="inline-flex">
+								<Button
+									size="sm"
+									variant="outline"
+									disabled={busy || !!adminOnlyReason || panel === 'runs'}
+									onclick={() => (canTestNode ? executeNode() : action('preview'))}
+									>{canTestNode ? m.workflows_test_node() : m.workflows_run_preview()}</Button
+								>
+							</span>
+						{/snippet}
+					</Tip>
+					<Tip label={m.workflows_close_node()}>
+						{#snippet trigger(tipProps)}
+							<Button
+								{...tipProps}
+								variant="ghost"
+								size="icon-sm"
+								aria-label={m.workflows_close_node()}
+								onclick={() => (inspector = false)}
+								><ThemeIcon role="close" class="size-4" /></Button
+							>
+						{/snippet}
+					</Tip>
 				</header>
 				{#if error}<div id="workflow-inspector-error" class="border-b p-3">
 						<InlineNotice tone="error" message={error} />

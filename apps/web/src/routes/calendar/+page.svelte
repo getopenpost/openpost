@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { appBranding } from '$lib/app-branding.svelte';
 	import PublicationViewSwitch from '$lib/components/publication-view-switch.svelte';
 	import { goto } from '$app/navigation';
@@ -1228,7 +1229,6 @@
 		{@const monogram = accountMonogram(account.label)}
 		<span
 			class="relative flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-xs font-semibold text-muted-foreground ring-1 ring-background"
-			title={`${platformLabel(account.platform)} ${account.label}`}
 			aria-hidden="true"
 		>
 			<span>{monogram}</span>
@@ -1458,43 +1458,64 @@
 								>{m.settings_posting_schedule()}</span
 							>
 						</Button>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label={m.common_refresh()}
-							disabled={loading || Boolean(reschedulingKey)}
-							onclick={() => loadCalendarData(loadKey, true)}
-						>
-							<ThemeIcon
-								role="refresh"
-								class={cn('size-4', loading && 'animate-spin motion-reduce:animate-none')}
-							/>
-						</Button>
+						<Tip label={m.common_refresh()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									variant="ghost"
+									size="icon-sm"
+									aria-label={m.common_refresh()}
+									disabled={loading || Boolean(reschedulingKey)}
+									onclick={() => loadCalendarData(loadKey, true)}
+								>
+									<ThemeIcon
+										role="refresh"
+										class={cn('size-4', loading && 'animate-spin motion-reduce:animate-none')}
+									/>
+								</Button>
+							{/snippet}
+						</Tip>
 					</div>
 				</div>
 				<div class="flex flex-wrap items-center gap-2">
 					<div class="flex min-w-0 flex-1 items-center gap-1">
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label={viewMode === 'month'
+						<Tip
+							label={viewMode === 'month'
 								? m.calendar_previous_month()
 								: m.calendar_previous_week()}
-							onclick={() => changeMonth(-1)}
 						>
-							<ThemeIcon role="chevron-left" class="size-4" />
-						</Button>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									variant="ghost"
+									size="icon-sm"
+									aria-label={viewMode === 'month'
+										? m.calendar_previous_month()
+										: m.calendar_previous_week()}
+									onclick={() => changeMonth(-1)}
+								>
+									<ThemeIcon role="chevron-left" class="size-4" />
+								</Button>
+							{/snippet}
+						</Tip>
 						<p class="min-w-0 flex-1 text-sm font-semibold sm:flex-none sm:px-2" aria-live="polite">
 							{formatCalendarTitle()}
 						</p>
-						<Button
-							variant="ghost"
-							size="icon-sm"
-							aria-label={viewMode === 'month' ? m.calendar_next_month() : m.calendar_next_week()}
-							onclick={() => changeMonth(1)}
-						>
-							<ThemeIcon role="chevron-right" class="size-4" />
-						</Button>
+						<Tip label={viewMode === 'month' ? m.calendar_next_month() : m.calendar_next_week()}>
+							{#snippet trigger(tipProps)}
+								<Button
+									{...tipProps}
+									variant="ghost"
+									size="icon-sm"
+									aria-label={viewMode === 'month'
+										? m.calendar_next_month()
+										: m.calendar_next_week()}
+									onclick={() => changeMonth(1)}
+								>
+									<ThemeIcon role="chevron-right" class="size-4" />
+								</Button>
+							{/snippet}
+						</Tip>
 						<Button variant="outline" size="sm" onclick={goToToday}>{m.calendar_today()}</Button>
 					</div>
 					<div class="flex items-center gap-2 sm:ms-auto">
@@ -1773,93 +1794,105 @@
 												richChip && item.publication
 													? publicationPreviewMedia(item.publication)
 													: undefined}
-											<button
-												type="button"
-												draggable={item.movable}
-												data-calendar-item
-												class={cn(
-													'month-event @container/chip flex w-full flex-col overflow-hidden rounded-sm border px-1.5 text-start text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-													richChip ? 'gap-0.5 py-1' : 'py-0.5',
-													itemTone(item),
-													draggingKey === item.key && 'opacity-50',
-													reschedulingKey === item.key && 'pointer-events-none opacity-60'
-												)}
-												aria-label={item.accounts.length > 0
-													? `${m.calendar_publication_card({ title: item.title })} · ${accountCountLabel(item.accounts.length)}`
-													: m.calendar_publication_card({ title: item.title })}
-												title={`${formatTime(item.occursAt)} · ${item.title} · ${item.workspaceName}`}
-												ondragstart={(event) => onDragStart(event, item)}
-												ondragend={onDragEnd}
-												onclick={() => openItem(item)}
+											<Tip
+												label={item.title}
+												hint={`${formatTime(item.occursAt)} · ${item.status === 'published' ? m.calendar_status_published() : m.calendar_status_scheduled()} · ${item.workspaceName}`}
 											>
-												{#if richChip}
-													<span class="flex w-full min-w-0 items-start gap-1.5">
-														{#if media?.mime_type.startsWith('image/')}<MediaPreviewImage
-																mediaId={media.id}
-																alt=""
-																thumbnailSize="sm"
-																class="size-9 shrink-0 rounded-sm object-cover"
-															/>{/if}
-														<span class="line-clamp-2 min-w-0 flex-1 leading-4 font-medium"
-															>{item.title}</span
-														>
-													</span>
-													<span
-														class="flex w-full min-w-0 items-center gap-1 text-xs leading-3 text-current/80"
+												{#snippet trigger(tipProps)}
+													<button
+														{...tipProps}
+														type="button"
+														draggable={item.movable}
+														data-calendar-item
+														class={cn(
+															'month-event @container/chip flex w-full flex-col overflow-hidden rounded-sm border px-1.5 text-start text-xs transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+															richChip ? 'gap-0.5 py-1' : 'py-0.5',
+															itemTone(item),
+															draggingKey === item.key && 'opacity-50',
+															reschedulingKey === item.key && 'pointer-events-none opacity-60'
+														)}
+														aria-label={item.accounts.length > 0
+															? `${m.calendar_publication_card({ title: item.title })} · ${accountCountLabel(item.accounts.length)}`
+															: m.calendar_publication_card({ title: item.title })}
+														ondragstart={(event) => onDragStart(event, item)}
+														ondragend={onDragEnd}
+														onclick={() => openItem(item)}
 													>
-														{#if item.accounts.length > 0}
-															<!-- Decorative avatar stack: the button label already announces the account count. It gives way before the time does. -->
+														{#if richChip}
+															<span class="flex w-full min-w-0 items-start gap-1.5">
+																{#if media?.mime_type.startsWith('image/')}<MediaPreviewImage
+																		mediaId={media.id}
+																		alt=""
+																		thumbnailSize="sm"
+																		class="size-9 shrink-0 rounded-sm object-cover"
+																	/>{/if}
+																<span class="line-clamp-2 min-w-0 flex-1 leading-4 font-medium"
+																	>{item.title}</span
+																>
+															</span>
 															<span
-																class="flex min-w-0 shrink items-center -space-x-1 overflow-hidden"
-																aria-hidden="true"
+																class="flex w-full min-w-0 items-center gap-1 text-xs leading-3 text-current/80"
 															>
-																{#each item.accounts.slice(0, 3) as account, index (account.id)}
+																{#if item.accounts.length > 0}
+																	<!-- Decorative avatar stack: the button label already announces the account count. It gives way before the time does. -->
 																	<span
-																		class={cn(
-																			'flex',
-																			index === 2 && 'hidden @min-[9rem]/chip:flex'
-																		)}>{@render tinyAccountAvatar(account)}</span
+																		class="flex min-w-0 shrink items-center -space-x-1 overflow-hidden"
+																		aria-hidden="true"
 																	>
-																{/each}
-																{#if item.accounts.length > 3}
-																	<span
-																		class="hidden size-5 items-center justify-center rounded-full border border-border bg-muted text-xs font-medium text-muted-foreground ring-1 ring-background @min-[9rem]/chip:flex"
-																	>
-																		+{item.accounts.length - 3}
+																		{#each item.accounts.slice(0, 3) as account, index (account.id)}
+																			<span
+																				class={cn(
+																					'flex',
+																					index === 2 && 'hidden @min-[9rem]/chip:flex'
+																				)}>{@render tinyAccountAvatar(account)}</span
+																			>
+																		{/each}
+																		{#if item.accounts.length > 3}
+																			<span
+																				class="hidden size-5 items-center justify-center rounded-full border border-border bg-muted text-xs font-medium text-muted-foreground ring-1 ring-background @min-[9rem]/chip:flex"
+																			>
+																				+{item.accounts.length - 3}
+																			</span>
+																		{/if}
 																	</span>
 																{/if}
+																<time
+																	class="shrink-0 text-xs font-medium text-current/75 tabular-nums"
+																>
+																	{formatTime(item.occursAt)}
+																</time>
+																{#if activeWorkspaceIds.length > 1}
+																	<span
+																		class="size-1.5 shrink-0 rounded-full"
+																		style={workspaceDotStyle(item.workspaceId)}
+																		aria-hidden="true"
+																	></span>
+																	<span class="min-w-0 truncate">{item.workspaceName}</span>
+																{/if}
+																{@render chipStatus(item)}
+															</span>
+														{:else}
+															<span class="flex w-full min-w-0 items-center gap-1.5 leading-4">
+																<time
+																	class="shrink-0 text-xs font-medium text-current/75 tabular-nums"
+																>
+																	{formatTime(item.occursAt)}
+																</time>
+																{#if activeWorkspaceIds.length > 1}
+																	<span
+																		class="size-1.5 shrink-0 rounded-full"
+																		style={workspaceDotStyle(item.workspaceId)}
+																		aria-hidden="true"
+																	></span>
+																{/if}
+																<span class="min-w-0 flex-1 truncate font-medium">{item.title}</span
+																>
+																{@render chipStatus(item)}
 															</span>
 														{/if}
-														<time class="shrink-0 text-xs font-medium text-current/75 tabular-nums">
-															{formatTime(item.occursAt)}
-														</time>
-														{#if activeWorkspaceIds.length > 1}
-															<span
-																class="size-1.5 shrink-0 rounded-full"
-																style={workspaceDotStyle(item.workspaceId)}
-																aria-hidden="true"
-															></span>
-															<span class="min-w-0 truncate">{item.workspaceName}</span>
-														{/if}
-														{@render chipStatus(item)}
-													</span>
-												{:else}
-													<span class="flex w-full min-w-0 items-center gap-1.5 leading-4">
-														<time class="shrink-0 text-xs font-medium text-current/75 tabular-nums">
-															{formatTime(item.occursAt)}
-														</time>
-														{#if activeWorkspaceIds.length > 1}
-															<span
-																class="size-1.5 shrink-0 rounded-full"
-																style={workspaceDotStyle(item.workspaceId)}
-																aria-hidden="true"
-															></span>
-														{/if}
-														<span class="min-w-0 flex-1 truncate font-medium">{item.title}</span>
-														{@render chipStatus(item)}
-													</span>
-												{/if}
-											</button>
+													</button>
+												{/snippet}
+											</Tip>
 										{/each}
 									</div>
 								</div>
@@ -1877,12 +1910,17 @@
 							<div
 								class="sticky top-0 z-30 grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))] border-b bg-background/95 backdrop-blur"
 							>
-								<div
-									class="min-w-0 border-e px-1 py-2 text-xs text-muted-foreground"
-									title={viewerTimeZone}
-								>
-									<span class="block truncate">{timeZoneCity(viewerTimeZone)}</span>
-								</div>
+								<Tip label={viewerTimeZone}>
+									{#snippet trigger(tipProps)}
+										<div
+											{...tipProps}
+											tabindex="-1"
+											class="min-w-0 border-e px-1 py-2 text-xs text-muted-foreground"
+										>
+											<span class="block truncate">{timeZoneCity(viewerTimeZone)}</span>
+										</div>
+									{/snippet}
+								</Tip>
 								{#each weekDays as day (day.key)}
 									<div
 										class={cn(
@@ -2059,14 +2097,18 @@
 									<span class="sr-only">{accountCountLabel(item.accounts.length)}</span>
 									<span class="flex items-center -space-x-1" aria-hidden="true">
 										{#each item.accounts.slice(0, 5) as account (account.id)}
-											<span title={`${platformLabel(account.platform)} ${account.label}`}>
-												<SocialAccountAvatar
-													name={account.label}
-													platform={account.platform}
-													avatarUrl={account.avatarUrl}
-													size="sm"
-												/>
-											</span>
+											<Tip label={account.label} hint={platformLabel(account.platform)}>
+												{#snippet trigger(tipProps)}
+													<span {...tipProps} tabindex="-1">
+														<SocialAccountAvatar
+															name={account.label}
+															platform={account.platform}
+															avatarUrl={account.avatarUrl}
+															size="sm"
+														/>
+													</span>
+												{/snippet}
+											</Tip>
 										{/each}
 										{#if item.accounts.length > 5}
 											<span

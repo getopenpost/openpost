@@ -3763,7 +3763,6 @@
 	"engagement_replying_as": "Rispondi come {account}",
 	"engagement_reply_sending": "Invio come {account}…",
 	"engagement_replied": "Risposto",
-	"engagement_shortcut_hint": "{action} ({key})",
 	"engagement_hide": "Nascondi",
 	"engagement_delete": "Elimina su {platform}",
 	"engagement_delete_confirm_description": "Ciò elimina definitivamente l'elemento su {platform}. Non è possibile annullarlo.",

@@ -3741,7 +3741,6 @@
 	"engagement_replying_as": "Ответ от имени {account}",
 	"engagement_reply_sending": "Отправка от имени {account}…",
 	"engagement_replied": "Отвечено",
-	"engagement_shortcut_hint": "{action} ({key})",
 	"engagement_hide": "Скрыть",
 	"engagement_delete": "Удалить в {platform}",
 	"engagement_delete_confirm_description": "Этот элемент будет удалён из {platform} без возможности восстановления. Это действие нельзя отменить.",

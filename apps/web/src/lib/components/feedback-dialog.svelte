@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { readQueryErrorMessage } from '$lib/query/error-message';
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
@@ -359,16 +360,21 @@
 								alt={m.feedback_screenshot()}
 								class="max-h-52 w-full object-contain"
 							/>
-							<Button
-								type="button"
-								variant="secondary"
-								size="icon-sm"
-								class="absolute end-2 top-2"
-								aria-label={m.feedback_screenshot_remove()}
-								onclick={() => void toggleScreenshot(false)}
-							>
-								<ThemeIcon role="close" class="size-4" />
-							</Button>
+							<Tip label={m.feedback_screenshot_remove()}>
+								{#snippet trigger(tipProps)}
+									<Button
+										{...tipProps}
+										type="button"
+										variant="secondary"
+										size="icon-sm"
+										class="absolute end-2 top-2"
+										aria-label={m.feedback_screenshot_remove()}
+										onclick={() => void toggleScreenshot(false)}
+									>
+										<ThemeIcon role="close" class="size-4" />
+									</Button>
+								{/snippet}
+							</Tip>
 							<p class="px-2 py-1 text-end text-xs text-muted-foreground">
 								{Math.ceil(screenshotBytes / 1024)} KB
 							</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import type { MediaTag } from '$lib/media-tags';
 	import { ThemeIcon } from '$lib/themes/icons';
@@ -65,14 +66,19 @@
 		</Button>
 	{/each}
 	{#if canEdit && onManage}
-		<Button
-			variant="ghost"
-			size="icon-sm"
-			class="min-h-11 min-w-11 rounded-full sm:min-h-8 sm:min-w-8"
-			onclick={onManage}
-			aria-label={m.media_manage_tags()}
-		>
-			<ThemeIcon role="settings" />
-		</Button>
+		<Tip label={m.media_manage_tags()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					variant="ghost"
+					size="icon-sm"
+					class="min-h-11 min-w-11 rounded-full sm:min-h-8 sm:min-w-8"
+					onclick={onManage}
+					aria-label={m.media_manage_tags()}
+				>
+					<ThemeIcon role="settings" />
+				</Button>
+			{/snippet}
+		</Tip>
 	{/if}
 </div>

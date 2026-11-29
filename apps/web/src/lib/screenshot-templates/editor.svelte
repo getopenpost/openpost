@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
+	import { mergeProps } from 'bits-ui';
+	import { formatShortcut } from '$lib/shortcuts';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { beforeNavigate, goto } from '$app/navigation';
@@ -414,38 +417,53 @@
 	aria-busy={busy}
 >
 	<EditorHeader>
-		{#snippet identity()}<Button
-				href={onBack ? undefined : backURL}
-				onclick={onBack
-					? async () => {
-							await save()
-								.then(() => onBack?.())
-								.catch(failure);
-						}
-					: undefined}
-				variant="ghost"
-				size="icon-sm"
-				aria-label={m.common_back()}><ThemeIcon role="arrow-left" class="size-4" /></Button
-			><span class="truncate text-sm font-medium">{m.templates_title()}</span>{/snippet}
+		{#snippet identity()}<Tip label={m.common_back()}>
+				{#snippet trigger(tipProps)}
+					<Button
+						{...tipProps}
+						href={onBack ? undefined : backURL}
+						onclick={onBack
+							? async () => {
+									await save()
+										.then(() => onBack?.())
+										.catch(failure);
+								}
+							: undefined}
+						variant="ghost"
+						size="icon-sm"
+						aria-label={m.common_back()}><ThemeIcon role="arrow-left" class="size-4" /></Button
+					>
+				{/snippet}
+			</Tip><span class="truncate text-sm font-medium">{m.templates_title()}</span>{/snippet}
 		{#snippet workspaces()}<span class="hidden text-xs text-muted-foreground sm:inline"
 				>{templateName(doc.template_id)}</span
 			>{/snippet}
 		{#snippet actions()}<span class="max-w-24 truncate" role="status"
 				>{saving ? m.common_saving() : dirty ? m.templates_unsaved() : m.image_editor_saved()}</span
 			><ToolbarGroup ariaLabel={m.templates_history()}
-				><Button
-					size="icon-sm"
-					variant="ghost"
-					disabled={!canUndo || busy || !canEdit}
-					onclick={undo}
-					aria-label={m.image_editor_undo()}><ThemeIcon role="undo" class="size-3.5" /></Button
-				><Button
-					size="icon-sm"
-					variant="ghost"
-					disabled={!canRedo || busy || !canEdit}
-					onclick={redo}
-					aria-label={m.image_editor_redo()}><ThemeIcon role="redo" class="size-3.5" /></Button
-				></ToolbarGroup
+				><Tip label={m.image_editor_undo()} shortcut={formatShortcut('mod+z')}>
+					{#snippet trigger(tipProps)}
+						<Button
+							{...tipProps}
+							size="icon-sm"
+							variant="ghost"
+							disabled={!canUndo || busy || !canEdit}
+							onclick={undo}
+							aria-label={m.image_editor_undo()}><ThemeIcon role="undo" class="size-3.5" /></Button
+						>
+					{/snippet}
+				</Tip><Tip label={m.image_editor_redo()} shortcut={formatShortcut('mod+shift+z')}>
+					{#snippet trigger(tipProps)}
+						<Button
+							{...tipProps}
+							size="icon-sm"
+							variant="ghost"
+							disabled={!canRedo || busy || !canEdit}
+							onclick={redo}
+							aria-label={m.image_editor_redo()}><ThemeIcon role="redo" class="size-3.5" /></Button
+						>
+					{/snippet}
+				</Tip></ToolbarGroup
 			>{/snippet}
 	</EditorHeader>
 	<div class="flex flex-wrap items-center justify-between gap-2 border-b bg-card px-3 py-2">
@@ -488,13 +506,17 @@
 				>
 				{#if viewportIsNarrow}<DropdownMenu.Root bind:open={exportMenuOpen}
 						><DropdownMenu.Trigger
-							>{#snippet child({ props })}<Button
-									{...props}
-									variant="outline"
-									size="icon-sm"
-									aria-label={m.image_editor_more_actions()}
-									><ThemeIcon role="more-horizontal" class="size-4" /></Button
-								>{/snippet}</DropdownMenu.Trigger
+							>{#snippet child({ props })}<Tip label={m.image_editor_more_actions()}>
+									{#snippet trigger(tipProps)}
+										<Button
+											{...mergeProps(tipProps, props)}
+											variant="outline"
+											size="icon-sm"
+											aria-label={m.image_editor_more_actions()}
+											><ThemeIcon role="more-horizontal" class="size-4" /></Button
+										>
+									{/snippet}
+								</Tip>{/snippet}</DropdownMenu.Trigger
 						><DropdownMenu.Content align="end">
 							<DropdownMenu.Item
 								disabled={busy || exportUnavailable || previewRejected}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { tick } from 'svelte';
 	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
 	import { Button } from '$lib/components/ui/button';
@@ -109,17 +110,22 @@
 
 <div class="relative flex min-w-0 flex-1 items-center" {@attach observeTabs}>
 	{#if overflowStart}
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon-sm"
-			class="absolute start-0 z-10 hidden bg-background/90 text-muted-foreground md:inline-flex"
-			aria-label={m.compose_destination_tabs_previous()}
-			tabindex={-1}
-			onclick={() => scrollTabs('start')}
-		>
-			<ThemeIcon role="chevron-left" class="size-4" />
-		</Button>
+		<Tip label={m.compose_destination_tabs_previous()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					class="absolute start-0 z-10 hidden bg-background/90 text-muted-foreground md:inline-flex"
+					aria-label={m.compose_destination_tabs_previous()}
+					tabindex={-1}
+					onclick={() => scrollTabs('start')}
+				>
+					<ThemeIcon role="chevron-left" class="size-4" />
+				</Button>
+			{/snippet}
+		</Tip>
 	{/if}
 	<Tabs value={activeAccountId ?? 'all'} onValueChange={activate} class="flex min-w-0 flex-1">
 		<TabsList
@@ -140,62 +146,83 @@
 				{@const issues = issuesFor(account)}
 				{@const custom = isCustomFor(account)}
 				{@const label = tabLabels.get(account.id) ?? accountLabel(account)}
-				<TabsTrigger
-					id="composer-destination-{account.id}"
-					value={account.id}
-					class="max-w-full shrink-0 grow-0 gap-1.5 px-3"
-					title={issues.length > 0 ? issues.join('\n') : undefined}
-					aria-label={[
-						label,
-						getPlatformName(account.platform),
-						custom ? m.compose_custom_state() : '',
-						issues.length === 1
-							? m.compose_destination_issue_count_one()
-							: issues.length > 1
-								? m.compose_destination_issue_count_other({ count: issues.length })
-								: ''
-					]
-						.filter(Boolean)
-						.join(', ')}
+				<Tip
+					label={issues.length === 1
+						? m.compose_destination_issue_count_one()
+						: issues.length > 1
+							? m.compose_destination_issue_count_other({ count: issues.length })
+							: custom
+								? m.tip_custom_destination()
+								: ''}
+					hint={issues.length > 0
+						? issues.join(' ')
+						: custom
+							? m.tip_custom_destination_hint()
+							: ''}
 				>
-					<SocialAccountIdentity
-						class="max-w-52"
-						name={label}
-						platform={account.platform}
-						avatarUrl={account.account_avatar_url}
-						size="sm"
-						compactOnMobile
-						showPlatform={false}
-					/>
-					{#if custom}
-						<span
-							class="size-1.5 shrink-0 rounded-full bg-primary"
-							aria-hidden="true"
-							title={m.compose_custom_state()}
-							data-testid="composer-destination-custom"
-						></span>
-					{/if}
-					{#if issues.length > 0}
-						<span
-							class="rounded-full bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive"
-							aria-hidden="true">{issues.length}</span
+					{#snippet trigger(tipProps)}
+						<TabsTrigger
+							{...tipProps}
+							id="composer-destination-{account.id}"
+							value={account.id}
+							class="max-w-full shrink-0 grow-0 gap-1.5 px-3"
+							aria-label={[
+								label,
+								getPlatformName(account.platform),
+								custom ? m.compose_custom_state() : '',
+								issues.length === 1
+									? m.compose_destination_issue_count_one()
+									: issues.length > 1
+										? m.compose_destination_issue_count_other({ count: issues.length })
+										: ''
+							]
+								.filter(Boolean)
+								.join(', ')}
 						>
-					{/if}
-				</TabsTrigger>
+							<SocialAccountIdentity
+								class="max-w-52"
+								name={label}
+								platform={account.platform}
+								avatarUrl={account.account_avatar_url}
+								size="sm"
+								compactOnMobile
+								showPlatform={false}
+							/>
+							{#if custom}
+								<span
+									class="size-1.5 shrink-0 rounded-full bg-primary"
+									aria-hidden="true"
+									data-testid="composer-destination-custom"
+								></span>
+							{/if}
+							{#if issues.length > 0}
+								<span
+									class="rounded-full bg-destructive/10 px-1.5 py-0.5 text-xs text-destructive"
+									aria-hidden="true">{issues.length}</span
+								>
+							{/if}
+						</TabsTrigger>
+					{/snippet}
+				</Tip>
 			{/each}
 		</TabsList>
 	</Tabs>
 	{#if overflowEnd}
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon-sm"
-			class="absolute end-0 z-10 hidden bg-background/90 text-muted-foreground md:inline-flex"
-			aria-label={m.compose_destination_tabs_next()}
-			tabindex={-1}
-			onclick={() => scrollTabs('end')}
-		>
-			<ThemeIcon role="chevron-right" class="size-4" />
-		</Button>
+		<Tip label={m.compose_destination_tabs_next()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					class="absolute end-0 z-10 hidden bg-background/90 text-muted-foreground md:inline-flex"
+					aria-label={m.compose_destination_tabs_next()}
+					tabindex={-1}
+					onclick={() => scrollTabs('end')}
+				>
+					<ThemeIcon role="chevron-right" class="size-4" />
+				</Button>
+			{/snippet}
+		</Tip>
 	{/if}
 </div>

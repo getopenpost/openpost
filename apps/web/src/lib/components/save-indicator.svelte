@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { ProtectedIcon } from '$lib/themes/icons';
 	import { cn } from '$lib/utils';
 	import ActionLabel, { type ActionFace } from './action-label.svelte';
@@ -29,28 +30,33 @@
 	const state = $derived(saving ? 'saving' : saved ? 'saved' : 'idle');
 </script>
 
-<span
-	class={cn(
-		'flex min-w-0 shrink-0 items-center gap-1.5 px-2 text-xs text-muted-foreground',
-		!(saving || saved) && 'invisible',
-		iconOnly && 'px-0',
-		className
-	)}
-	role="status"
-	aria-live="polite"
-	aria-atomic="true"
-	data-testid={testId}
-	data-state={state}
-	title={iconOnly ? (saving ? savingLabel : saved ? savedLabel : undefined) : undefined}
->
-	<span class="sr-only">{saving ? savingLabel : saved ? savedLabel : ''}</span>
-	{#if iconOnly}
-		{#if saving}
-			<ProtectedIcon icon="loading" class="size-3.5 animate-spin motion-reduce:animate-none" />
-		{:else if saved}
-			<ProtectedIcon icon="success" class="size-3.5" />
-		{/if}
-	{:else}
-		<ActionLabel {faces} active={saving ? 'saving' : 'saved'} compact />
-	{/if}
-</span>
+<Tip label={iconOnly ? (saving ? savingLabel : saved ? savedLabel : '') : ''}>
+	{#snippet trigger(tipProps)}
+		<span
+			{...tipProps}
+			tabindex="-1"
+			class={cn(
+				'flex min-w-0 shrink-0 items-center gap-1.5 px-2 text-xs text-muted-foreground',
+				!(saving || saved) && 'invisible',
+				iconOnly && 'px-0',
+				className
+			)}
+			role="status"
+			aria-live="polite"
+			aria-atomic="true"
+			data-testid={testId}
+			data-state={state}
+		>
+			<span class="sr-only">{saving ? savingLabel : saved ? savedLabel : ''}</span>
+			{#if iconOnly}
+				{#if saving}
+					<ProtectedIcon icon="loading" class="size-3.5 animate-spin motion-reduce:animate-none" />
+				{:else if saved}
+					<ProtectedIcon icon="success" class="size-3.5" />
+				{/if}
+			{:else}
+				<ActionLabel {faces} active={saving ? 'saving' : 'saved'} compact />
+			{/if}
+		</span>
+	{/snippet}
+</Tip>

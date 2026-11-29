@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
@@ -50,21 +51,26 @@
 			aria-describedby={describedby}
 			class="pe-12"
 		/>
-		<Button
-			type="button"
-			variant="ghost"
-			size="icon-sm"
-			class="absolute end-0 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-			aria-label={visible ? m.auth_password_hide() : m.auth_password_show()}
-			aria-pressed={visible}
-			onclick={() => (visible = !visible)}
-			{disabled}
-		>
-			{#if visible}
-				<ThemeIcon role="eye-off" />
-			{:else}
-				<ThemeIcon role="eye" />
-			{/if}
-		</Button>
+		<Tip label={visible ? m.auth_password_hide() : m.auth_password_show()}>
+			{#snippet trigger(tipProps)}
+				<Button
+					{...tipProps}
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					class="absolute end-0 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+					aria-label={visible ? m.auth_password_hide() : m.auth_password_show()}
+					aria-pressed={visible}
+					onclick={() => (visible = !visible)}
+					{disabled}
+				>
+					{#if visible}
+						<ThemeIcon role="eye-off" />
+					{:else}
+						<ThemeIcon role="eye" />
+					{/if}
+				</Button>
+			{/snippet}
+		</Tip>
 	</div>
 </div>

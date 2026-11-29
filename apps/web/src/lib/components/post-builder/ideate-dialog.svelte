@@ -1,4 +1,6 @@
 <script lang="ts">
+	import TruncatedText from '$lib/components/truncated-text.svelte';
+	import { Tip } from '$lib/components/ui/tooltip';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { ideate } from '$lib/post-builder/ideate.svelte';
@@ -751,19 +753,34 @@
 								}}><ThemeIcon role="undo" class="size-4" />{m.compose_ai_media_use_source()}</Button
 							>
 						{/if}
-						<Button
-							type="button"
-							variant="ghost"
-							size="sm"
-							class="ms-auto"
-							disabled={active || using || discovering || !selectedAccounts.length}
-							title={m.ideate_suggest_description()}
-							onclick={() => void discover()}
+						<Tip
+							label={!selectedAccounts.length
+								? m.tip_choose_account_first()
+								: m.ideate_suggest_description()}
 						>
-							<ThemeIcon role="search" class="size-4" />{discovering
-								? m.compose_ai_finding_ideas()
-								: m.ideate_suggest()}
-						</Button>
+							{#snippet trigger(tipProps)}
+								<!-- A disabled button gets no pointer events, so the wrapper carries its tooltip. -->
+								<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+								<span
+									{...tipProps}
+									tabindex={!selectedAccounts.length ? 0 : undefined}
+									class="ms-auto inline-flex"
+								>
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										class="ms-auto"
+										disabled={active || using || discovering || !selectedAccounts.length}
+										onclick={() => void discover()}
+									>
+										<ThemeIcon role="search" class="size-4" />{discovering
+											? m.compose_ai_finding_ideas()
+											: m.ideate_suggest()}
+									</Button>
+								</span>
+							{/snippet}
+						</Tip>
 					</div>
 					{#if discoveryError}<InlineNotice tone="error" message={discoveryError} />{/if}
 					{#if discovering}<p class="text-sm text-muted-foreground" role="status">
@@ -808,7 +825,7 @@
 										class="size-14 shrink-0 rounded-md object-cover"
 									/>
 									<div class="min-w-0 flex-1">
-										<p class="truncate text-sm font-medium" title={name}>{name}</p>
+										<TruncatedText as="p" text={name} class="text-sm font-medium" />
 										<label class="flex min-h-11 items-center gap-2 text-xs text-muted-foreground">
 											<Checkbox
 												checked={asset.mayPublish}
@@ -821,17 +838,22 @@
 											{m.ideate_attachment_publishable()}
 										</label>
 									</div>
-									<Button
-										type="button"
-										variant="ghost"
-										size="icon"
-										class="shrink-0"
-										onclick={() => setAssets(assets.filter((item) => item.id !== asset.id))}
-										disabled={active || using}
-										aria-label={m.ideate_remove_attachment({ name })}
-									>
-										<ThemeIcon role="close" class="size-4" />
-									</Button>
+									<Tip label={m.common_remove()}>
+										{#snippet trigger(tipProps)}
+											<Button
+												{...tipProps}
+												type="button"
+												variant="ghost"
+												size="icon"
+												class="shrink-0"
+												onclick={() => setAssets(assets.filter((item) => item.id !== asset.id))}
+												disabled={active || using}
+												aria-label={m.ideate_remove_attachment({ name })}
+											>
+												<ThemeIcon role="close" class="size-4" />
+											</Button>
+										{/snippet}
+									</Tip>
 								</li>
 							{/each}
 						</ul>

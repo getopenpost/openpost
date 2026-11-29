@@ -540,7 +540,6 @@
 			<EmptyState
 				themeIconRole="search"
 				title={m.media_empty_filtered_title()}
-				description={discovery.appliedSearch ? m.media_empty_search_body() : undefined}
 				actionLabel={m.media_show_all()}
 				onAction={() => library.resetFilters()}
 				variant="dashed"
@@ -559,7 +558,6 @@
 			<EmptyState
 				themeIconRole="image"
 				title={m.media_empty_title()}
-				description={m.media_empty_library_body()}
 				actionLabel={canUpload ? m.media_upload_action() : undefined}
 				onAction={canUpload ? () => openUpload() : undefined}
 				variant="dashed"

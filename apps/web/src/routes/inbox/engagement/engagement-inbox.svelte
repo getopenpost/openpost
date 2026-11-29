@@ -294,13 +294,6 @@
 				? m.engagement_comments_empty_title()
 				: m.engagement_empty_title()
 	);
-	const emptyDescription = $derived(
-		kindFilter === 'review'
-			? m.engagement_reviews_empty_description()
-			: kindFilter === 'comment'
-				? m.engagement_comments_empty_description()
-				: m.engagement_empty_description()
-	);
 	// A feature the owner turned off is a choice, not a collection problem; the
 	// empty state already explains how to turn it on.
 	const collectionIssues = $derived<CollectionIssue[]>(
@@ -1341,7 +1334,6 @@
 			<EmptyState
 				themeIconRole="communications"
 				title={m.engagement_feature_disabled_title()}
-				description={m.engagement_feature_disabled_description()}
 				actionLabel={m.feature_disabled_open_details()}
 				actionHref="/settings?tab=accounts"
 				variant="muted"
@@ -1359,7 +1351,6 @@
 				<EmptyState
 					themeIconRole="communications"
 					title={m.engagement_empty_title()}
-					description={m.engagement_empty_description()}
 					actionLabel={m.analytics_no_accounts_action()}
 					actionHref="/settings?tab=accounts"
 					variant="muted"
@@ -1368,7 +1359,6 @@
 				<EmptyState
 					themeIconRole="communications"
 					title={m.engagement_search_empty_title({ query: searchQuery })}
-					description={m.engagement_search_empty_description()}
 					actionLabel={m.engagement_search_clear()}
 					onAction={() => {
 						searchInput = '';
@@ -1380,18 +1370,12 @@
 				<EmptyState
 					themeIconRole="communications"
 					title={m.engagement_empty_unread_title()}
-					description={emptyDescription}
 					actionLabel={m.engagement_empty_show_all()}
 					onAction={() => (unreadOnly = false)}
 					variant="muted"
 				/>
 			{:else}
-				<EmptyState
-					themeIconRole="communications"
-					title={emptyTitle}
-					description={emptyDescription}
-					variant="muted"
-				/>
+				<EmptyState themeIconRole="communications" title={emptyTitle} variant="muted" />
 			{/if}
 		{:else if items.length > 0}
 			<div

@@ -685,7 +685,6 @@
 				<EmptyState
 					themeIconRole="sparkles"
 					title={m.ideate_unavailable_title()}
-					description={m.ideate_unavailable_description()}
 					actionLabel={variant === 'page' ? m.ideate_unavailable_action() : m.common_close()}
 					onAction={() => {
 						if (variant === 'page') ui.startNewPost();

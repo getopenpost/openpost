@@ -126,7 +126,6 @@
 			<EmptyState
 				themeIconRole="edit"
 				title={m.ideate_voice_empty()}
-				description={m.ideate_voice_description()}
 				actionLabel={canEdit ? m.ideate_new_voice() : undefined}
 				onAction={canEdit ? newVoice : undefined}
 				variant="dashed"
@@ -134,7 +133,6 @@
 		{:else}
 			<section class="grid gap-2" aria-labelledby="voice-list-heading">
 				<h2 id="voice-list-heading" class="sr-only">{m.ideate_voice_profiles()}</h2>
-				<p class="text-sm text-muted-foreground">{m.ideate_voice_description()}</p>
 				<ul class="divide-y rounded-xl border">
 					{#each voices as profile (profile.id)}
 						<li>

@@ -3,6 +3,7 @@
 	and then stays mounted, so closing keeps its animation and state.
 -->
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
 	import { createCloudRecordingImportRuntime } from '$lib/video-editor/cloud/cloud-recording';
@@ -24,6 +25,21 @@
 	let feedbackLoaded = false;
 	const recoveryRequested = $derived((recoveryLoaded ||= mediaRecovery.open));
 	const feedbackRequested = $derived((feedbackLoaded ||= ui.isFeedbackOpen));
+
+	// Fetch the dialogs opened from shortcuts while the editor is idle, so
+	// Shift+/ and Mod+, open at once instead of after a module load.
+	onMount(() => {
+		const prefetch = () => {
+			void import('../keyboard-shortcuts-dialog.svelte');
+			void import('../editor-settings-dialog.svelte');
+		};
+		if (!globalThis.requestIdleCallback) {
+			const id = setTimeout(prefetch, 2000);
+			return () => clearTimeout(id);
+		}
+		const id = globalThis.requestIdleCallback(prefetch, { timeout: 5000 });
+		return () => globalThis.cancelIdleCallback(id);
+	});
 
 	function onSubtitlesInserted(result: EmbeddedSubtitleInsertResult): void {
 		if (result.itemIds.length === 0) {

@@ -43,18 +43,26 @@ function isTextEntry(target: EventTarget | null): boolean {
 	return target.closest(TEXT_ENTRY_SELECTOR) !== null;
 }
 
-function targetAllows(command: AnyEditorCommand, target: EventTarget | null): boolean {
+function targetAllows(
+	command: AnyEditorCommand,
+	event: KeyboardEvent,
+	pointerFocus: boolean
+): boolean {
 	switch (command.target ?? 'editor') {
 		case 'any':
 			return true;
 		case 'text':
-			return !isTextEntry(target);
+			return !isTextEntry(event.target);
 		default:
-			return !editorShortcutTargetIsDisabled(target, {
-				allowControls: command.allowControls === true
+			return !editorShortcutTargetIsDisabled(event.target, event, {
+				allowControls: command.allowControls === true,
+				pointerFocus
 			});
 	}
 }
+
+// Keys that move focus or leave an overlay hand focus back to the keyboard.
+const KEYBOARD_FOCUS_KEYS = new Set(['Tab', 'F6']);
 
 function matchedBinding(
 	command: AnyEditorCommand,
@@ -106,11 +114,17 @@ export class EditorCommandRegistry {
 	#registrations: Registration[] = [];
 	#presenter: EditorCommandPresenter | null = null;
 	#listening = false;
+	// Whether the focused control was last focused by a pointer click. Such a
+	// control shows no focus ring, so Space and Enter go to the editor.
+	#pointerFocus = false;
 	readonly #bindings: () => EditorShortcutBindingMap;
 	readonly #onCapture = (event: KeyboardEvent) =>
 		this.dispatchKeydown(event, 'capture', this.#bindings());
 	readonly #onBubble = (event: KeyboardEvent) =>
 		this.dispatchKeydown(event, 'bubble', this.#bindings());
+	readonly #onPointerDown = () => {
+		this.#pointerFocus = true;
+	};
 
 	constructor(bindings: () => EditorShortcutBindingMap = () => keyboardShortcuts.bindings) {
 		this.#bindings = bindings;
@@ -142,9 +156,11 @@ export class EditorCommandRegistry {
 		if (!target || this.#listening === on) return;
 		this.#listening = on;
 		if (on) {
+			target.addEventListener('pointerdown', this.#onPointerDown, true);
 			target.addEventListener('keydown', this.#onCapture, true);
 			target.addEventListener('keydown', this.#onBubble);
 		} else {
+			target.removeEventListener('pointerdown', this.#onPointerDown, true);
 			target.removeEventListener('keydown', this.#onCapture, true);
 			target.removeEventListener('keydown', this.#onBubble);
 		}
@@ -214,7 +230,9 @@ export class EditorCommandRegistry {
 		phase: 'capture' | 'bubble',
 		bindings: EditorShortcutBindingMap
 	): boolean {
+		if (phase === 'capture' && KEYBOARD_FOCUS_KEYS.has(event.key)) this.#pointerFocus = false;
 		if (event.defaultPrevented) return false;
+		const pointerFocus = this.#pointerFocus;
 		const surfaceActive = new Map<EditorCommandSurface, boolean>();
 		const active = (surface: EditorCommandSurface): boolean => {
 			let value = surfaceActive.get(surface);
@@ -235,7 +253,7 @@ export class EditorCommandRegistry {
 			if (event.repeat && command.repeat !== true) continue;
 			const binding = matchedBinding(command, event, bindings);
 			if (!binding) continue;
-			if (!targetAllows(command, event.target)) continue;
+			if (!targetAllows(command, event, pointerFocus)) continue;
 			if (surface && !active(surface)) continue;
 			const ctx: EditorCommandContext = { source: 'keyboard', event, ...binding };
 			const parsed = parseArgs(command, {});

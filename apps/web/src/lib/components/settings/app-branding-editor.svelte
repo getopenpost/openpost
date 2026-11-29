@@ -218,10 +218,10 @@
 								>
 									<ThemeIcon role="upload" class="size-4" />
 									{previews[field.slot] ? m.app_branding_replace() : m.app_branding_upload()}
-									<input
+									<Input
 										id={`app-branding-${field.slot}`}
 										type="file"
-										class="sr-only"
+										class="sr-only !size-px !p-0"
 										accept="image/png,image/jpeg,image/webp"
 										aria-label={field.label}
 										{disabled}

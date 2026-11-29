@@ -34,7 +34,7 @@ describe('toUserMessage', () => {
 			'The export could not finish. Too many requests. Wait a moment and try again.'
 		);
 		expect(toUserMessage(wrapped, CONTEXT)).toBe(
-			'The export could not finish. Your account can’t do this here. Sign in again or ask a Workspace admin.'
+			'The export could not finish. Your account can’t do this here. Sign in again or ask a workspace admin.'
 		);
 	});
 

@@ -2,8 +2,8 @@
 	import { appBranding } from '$lib/app-branding.svelte';
 	import { sidebarPreferences } from '$lib/stores/sidebar-preferences.svelte';
 	import { publicationView } from '$lib/stores/publication-view.svelte';
-	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '$lib/app-path';
 	import { auth } from '$lib/stores/auth';
@@ -12,6 +12,7 @@
 	import { ui } from '$lib/stores/ui.svelte';
 	import { m } from '$lib/paraglide/messages';
 	import {
+		isBrowserHandledClick,
 		isNavigationItemActive,
 		makeNavigation,
 		overviewNavigation,
@@ -142,13 +143,23 @@
 		createWorkspaceOpen = true;
 	}
 
+	// Programmatic navigation for the planner panels' own rows.
 	function navigate(href: string) {
 		sidebar.setOpenMobile(false);
-		if (href === '/') {
-			if (!ui.startNewPost()) return;
-			if (currentPath === '/') return;
-		}
-		goto(resolveAppPath(href === '/publications' ? publicationView.href : href));
+		if (href === '/' && (!ui.startNewPost() || currentPath === '/')) return;
+		void goto(navigationHref(href));
+	}
+
+	function navigationHref(href: string) {
+		return resolveAppPath(href === '/publications' ? publicationView.href : href);
+	}
+
+	// Items are links, so new-tab clicks work; a plain click also closes the
+	// phone sidebar and starts a fresh post for the composer item.
+	function handleNavigationClick(event: MouseEvent, href: string) {
+		if (isBrowserHandledClick(event)) return;
+		sidebar.setOpenMobile(false);
+		if (href === '/' && (!ui.startNewPost() || currentPath === '/')) event.preventDefault();
 	}
 
 	function handleNewPostClick(event: MouseEvent) {
@@ -174,14 +185,23 @@
 			<Sidebar.Menu class="gap-0.5" data-testid={testId}>
 				{#each items as item (item.id)}
 					<Sidebar.MenuItem>
+						{@const active = isSidebarNavigationItemActive(item)}
 						<Sidebar.MenuButton
-							isActive={isSidebarNavigationItemActive(item)}
+							isActive={active}
 							class="h-9 text-sm [@media(pointer:coarse)]:h-11"
 							tooltipContent={item.label}
-							onclick={() => navigate(item.href)}
+							onclick={(event) => handleNavigationClick(event, item.href)}
 						>
-							<ThemeIcon role={item.icon} class="size-4" />
-							<span>{item.label}</span>
+							{#snippet child({ props })}
+								<a
+									{...props}
+									href={navigationHref(item.href)}
+									aria-current={active ? 'page' : undefined}
+								>
+									<ThemeIcon role={item.icon} class="size-4" />
+									<span>{item.label}</span>
+								</a>
+							{/snippet}
 						</Sidebar.MenuButton>
 					</Sidebar.MenuItem>
 				{/each}

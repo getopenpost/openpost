@@ -103,6 +103,21 @@ export const overviewNavigation = navigationItems(overviewNavigationIds);
 export const makeNavigation = navigationItems(makeNavigationIds);
 export const mobileNavigation = navigationItems(mobileNavigationOrder);
 
+/**
+ * Whether a link click belongs to the browser (new tab, new window, download)
+ * rather than to in-app navigation side effects.
+ */
+export function isBrowserHandledClick(event: MouseEvent): boolean {
+	return (
+		event.defaultPrevented ||
+		event.button !== 0 ||
+		event.metaKey ||
+		event.ctrlKey ||
+		event.shiftKey ||
+		event.altKey
+	);
+}
+
 export function isNavigationItemActive(item: PrimaryNavigationItem, pathname: string): boolean {
 	return isAppRouteInFamily(pathname, item.family);
 }

@@ -43,7 +43,10 @@ const acceptances = new Map<string, Promise<unknown>>();
 
 export function acceptInvitationOnce<T>(key: string, accept: () => Promise<T>): Promise<T> {
 	const existing = acceptances.get(key);
-	if (existing) return existing as Promise<T>;
+	if (existing) {
+		// SAFETY: a key only ever stores the promise its own accept() returned, so it resolves to T.
+		return existing as Promise<T>;
+	}
 	const pending = accept().catch((cause: unknown) => {
 		acceptances.delete(key);
 		throw cause;

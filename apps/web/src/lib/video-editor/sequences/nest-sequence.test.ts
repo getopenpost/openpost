@@ -89,7 +89,7 @@ it('accepts exact placement over a non-exclusive adjustment layer', () => {
 });
 
 function videoMedia(id: string, hasAudio: boolean): MediaMetadata {
-	return {
+	const media: MediaMetadata = {
 		id,
 		storageType: 'cloud',
 		fileName: `${id}.mp4`,
@@ -103,7 +103,8 @@ function videoMedia(id: string, hasAudio: boolean): MediaMetadata {
 		bitrate: 0,
 		tags: [],
 		hasAudio
-	} as MediaMetadata;
+	};
+	return media;
 }
 
 it('nests a headline over silent b-roll as one video instance with no audio companion', () => {

@@ -111,6 +111,7 @@
 	import type {
 		KeyframeProperty,
 		TimelineItem,
+		TimelineTrack,
 		TimelineTransition
 	} from '$lib/video-editor/project/types';
 	import { getAnimatablePropertiesForItem } from '$lib/video-editor/timeline/animated-properties';
@@ -188,6 +189,7 @@
 		moveTrack,
 		removeTrackGroupWithContents,
 		removeEmptyTracks,
+		canCreateTrackGroup,
 		toggleTrackGroupCollapsed,
 		ungroupTracks
 	} from '$lib/video-editor/timeline/actions/tracks';
@@ -300,7 +302,6 @@
 		| { kind: 'items'; itemIds: string[]; primaryId: string }
 		| { kind: 'transition'; transitionId: string }
 		| { kind: 'marker'; markerId: string }
-		| { kind: 'track'; trackId: string }
 		| { kind: 'space'; frame: number; trackId: string | null };
 	let timelineContextTarget = $state<TimelineContextTarget | null>(null);
 	let deleteGroupTarget = $state<{
@@ -1077,18 +1078,6 @@
 			if (!marker) return;
 			markers.selectMarker(marker);
 			timelineContextTarget = { kind: 'marker', markerId };
-			return;
-		}
-
-		const headerTrackId = element?.closest<HTMLElement>('[data-track-header]')?.dataset.trackHeader;
-		if (headerTrackId) {
-			const track = timelineStore.tracks.find((candidate) => candidate.id === headerTrackId);
-			if (!track) return;
-			const ids = isTrackGroup(track)
-				? trackChildren(timelineStore.tracks, track.id).map((childTrack) => childTrack.id)
-				: [track.id];
-			if (!ids.every((id) => selectedTrackIds.includes(id))) selectedTrackIds = ids;
-			timelineContextTarget = { kind: 'track', trackId: headerTrackId };
 			return;
 		}
 
@@ -2710,17 +2699,27 @@
 		if (closeGapAtPosition(timelineContextTarget.trackId, timelineContextTarget.frame)) onedit();
 	}
 
-	function closeContextTrackGaps(): void {
-		if (!contextTrack || contextTrack.isGroup) return;
-		if (closeAllGapsOnTrack(contextTrack.id)) onedit();
+	function closeTrackGaps(trackId: string): void {
+		if (closeAllGapsOnTrack(trackId)) onedit();
 	}
 
-	function removeContextEmptyTracks(): void {
-		if (!contextTrack || contextTrack.isGroup) return;
-		const removedIds = new Set(removeEmptyTracks(contextTrack.id));
+	function removeEmptyTracksFrom(trackId: string): void {
+		const removedIds = new Set(removeEmptyTracks(trackId));
 		if (removedIds.size === 0) return;
-		selectedTrackIds = selectedTrackIds.filter((trackId) => !removedIds.has(trackId));
+		selectedTrackIds = selectedTrackIds.filter((id) => !removedIds.has(id));
 		onedit();
+	}
+
+	/** Right-click or "..." on a header selects the track (or the group's tracks) first. */
+	function selectTrackForMenu(track: TimelineTrack): void {
+		const ids = isTrackGroup(track)
+			? trackChildren(timelineStore.tracks, track.id).map((childTrack) => childTrack.id)
+			: [track.id];
+		if (!ids.every((id) => selectedTrackIds.includes(id))) selectedTrackIds = ids;
+	}
+
+	function trackGroupIds(trackId: string): string[] {
+		return selectedTrackIds.includes(trackId) ? selectedTrackIds : [...selectedTrackIds, trackId];
 	}
 
 	onDestroy(() => {
@@ -3018,12 +3017,6 @@
 			(id) => timelineStore.itemById.get(id)?.linkedGroupId !== undefined
 		)
 	);
-	const contextTrack = $derived.by(() => {
-		const target = timelineContextTarget;
-		return target?.kind === 'track'
-			? timelineStore.tracks.find((track) => track.id === target.trackId)
-			: undefined;
-	});
 	const contextSpaceGap = $derived.by(() => {
 		if (timelineContextTarget?.kind !== 'space' || !timelineContextTarget.trackId) return null;
 		return findTrackGapAtFrame(
@@ -3037,14 +3030,6 @@
 			timelineContextTarget?.kind === 'space' &&
 			timelineContextTarget.trackId !== null &&
 			canCloseGapAtPosition(timelineContextTarget.trackId, timelineContextTarget.frame)
-	);
-	const contextTrackGapsCanClose = $derived(
-		contextTrack !== undefined && !contextTrack.isGroup && canCloseAllGapsOnTrack(contextTrack.id)
-	);
-	const contextEmptyTrackIds = $derived.by(() =>
-		contextTrack && !contextTrack.isGroup
-			? emptyTrackIdsForRemoval(timelineStore.tracks, timelineStore.items, contextTrack.id)
-			: []
 	);
 	const contextTransition = $derived.by(() => {
 		const target = timelineContextTarget;
@@ -3184,7 +3169,6 @@
 	<TimelineToolbar
 		{zoom}
 		hint={keyboardMoveHint ?? toolbarHint}
-		{selectedTrackIds}
 		{mixerOpen}
 		keyframesOpen={keyframeSheet.open && selectedItem !== undefined}
 		keyframesDisabledReason={selectedItem ? null : m.video_editor_command_reason_select_clip()}
@@ -3624,6 +3608,14 @@
 											onmoveup={() => editTrack(() => moveTrack(track.id, -1))}
 											onmovedown={() => editTrack(() => moveTrack(track.id, 1))}
 											ongroup={() => groupWithSelection(track.id)}
+											canGroup={() => canCreateTrackGroup(trackGroupIds(track.id))}
+											canCloseGaps={() => canCloseAllGapsOnTrack(track.id)}
+											onclosegaps={() => closeTrackGaps(track.id)}
+											emptyTrackCount={() =>
+												emptyTrackIdsForRemoval(timelineStore.tracks, timelineStore.items, track.id)
+													.length}
+											ondeleteempty={() => removeEmptyTracksFrom(track.id)}
+											onmenuopen={() => selectTrackForMenu(track)}
 											onreorderpointerdown={(event) => trackReorder.start(event, track.id)}
 										/>
 									</div>
@@ -3901,83 +3893,6 @@
 					>
 						{m.video_editor_delete_marker()}
 					</ContextMenu.Item>
-				{:else if contextTrack}
-					<!-- State switches (eye, mute, solo, lock) live on the header itself. -->
-					{#if contextTrack.isGroup}
-						<ContextMenu.Item onclick={() => editTrack(() => ungroupTracks(contextTrack.id))}>
-							{m.video_editor_track_group_ungroup_hint()}
-						</ContextMenu.Item>
-						<ContextMenu.Separator />
-						<ContextMenu.Item
-							variant="destructive"
-							disabled={mediaTracks(timelineStore.tracks).length -
-								trackChildren(timelineStore.tracks, contextTrack.id).length <
-								1}
-							onclick={() => requestDeleteGroup(contextTrack.id)}
-						>
-							{m.video_editor_track_group_delete()}
-						</ContextMenu.Item>
-					{:else}
-						{@const trackKind = contextTrack.kind === 'audio' ? 'audio' : 'video'}
-						{@const clipCount = trackClipCount(contextTrack.id)}
-						<ContextMenu.Item disabled={!contextTrackGapsCanClose} onclick={closeContextTrackGaps}>
-							{m.video_editor_track_close_all_gaps()}
-						</ContextMenu.Item>
-						<ContextMenu.Item
-							disabled={contextEmptyTrackIds.length === 0}
-							onclick={removeContextEmptyTracks}
-						>
-							{m.video_editor_track_delete_empty()}
-						</ContextMenu.Item>
-						<ContextMenu.Separator />
-						<ContextMenu.Item
-							onclick={() =>
-								void editorCommands.invoke('track.add', {
-									kind: trackKind,
-									trackId: contextTrack.id,
-									where: 'above'
-								})}
-						>
-							{m.video_editor_track_add_above()}
-						</ContextMenu.Item>
-						<ContextMenu.Item
-							onclick={() =>
-								void editorCommands.invoke('track.add', {
-									kind: trackKind,
-									trackId: contextTrack.id,
-									where: 'below'
-								})}
-						>
-							{m.video_editor_track_add_below()}
-						</ContextMenu.Item>
-						<ContextMenu.Sub>
-							<ContextMenu.SubTrigger>{m.video_editor_track_height()}</ContextMenu.SubTrigger>
-							<ContextMenu.SubContent class="video-editor-theme w-40">
-								{#each [['s', m.video_editor_track_height_small()], ['m', m.video_editor_track_height_medium()], ['l', m.video_editor_track_height_large()]] as const as [preset, label] (preset)}
-									<ContextMenu.Item
-										onclick={() =>
-											void editorCommands.invoke('track.setHeight', {
-												trackId: contextTrack.id,
-												preset
-											})}
-									>
-										{label}
-									</ContextMenu.Item>
-								{/each}
-							</ContextMenu.SubContent>
-						</ContextMenu.Sub>
-						<ContextMenu.Separator />
-						<ContextMenu.Item
-							variant="destructive"
-							disabled={mediaTracks(timelineStore.tracks).length <= 1}
-							onclick={() =>
-								void editorCommands.invoke('track.remove', { trackId: contextTrack.id })}
-						>
-							{clipCount > 0
-								? m.video_editor_track_delete_with_clips({ count: clipCount })
-								: m.video_editor_track_delete_only()}
-						</ContextMenu.Item>
-					{/if}
 				{:else if timelineContextTarget?.kind === 'space'}
 					{#if contextSpaceGap}
 						<ContextMenu.Item disabled={!contextSpaceGapCanClose} onclick={closeContextGap}>

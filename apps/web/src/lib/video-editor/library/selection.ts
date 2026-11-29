@@ -236,7 +236,6 @@ export async function insertLibrarySelection(
 				stacking: overlay ? 'top' : undefined,
 				from,
 				durationInFrames: item.durationInFrames,
-				label: name,
 				preferredTrackId: placement?.trackId
 			});
 			timelineStore._addItem({ ...item, from, trackId: track.id });

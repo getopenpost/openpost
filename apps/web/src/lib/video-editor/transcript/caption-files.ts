@@ -80,8 +80,7 @@ export function importCaptionFile(content: string, options: ImportCaptionFileOpt
 			kind: 'video',
 			itemType: 'subtitle',
 			from,
-			durationInFrames: end - from,
-			label
+			durationInFrames: end - from
 		});
 		const id = crypto.randomUUID();
 		timelineStore._setItems([

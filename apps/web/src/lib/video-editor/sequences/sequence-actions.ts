@@ -267,7 +267,6 @@ export function nestSequence(
 					itemType: 'composition',
 					from,
 					durationInFrames,
-					label: composition.name,
 					preferredTrackId
 				})
 			: undefined;
@@ -277,7 +276,6 @@ export function nestSequence(
 					itemType: 'audio',
 					from,
 					durationInFrames,
-					label: composition.name,
 					preferredTrackId: hasVisual(composition.items) ? undefined : preferredTrackId
 				})
 			: undefined;
@@ -396,7 +394,6 @@ export function createCompoundClip(itemIds: string[], name = 'Compound Clip'): s
 						itemType: 'composition',
 						from: minFrom,
 						durationInFrames: composition.durationInFrames,
-						label: name,
 						preferredTrackId: preferredVisualTrack.id
 					})
 				: undefined;

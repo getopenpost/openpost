@@ -35,6 +35,7 @@ import (
 	"github.com/openpost/backend/internal/database/migrations"
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/imageprepare"
+	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/memes"
 	"github.com/openpost/backend/internal/netguard"
 	operationallogging "github.com/openpost/backend/internal/operational/logging"
@@ -837,7 +838,7 @@ func main() {
 	workflowService.SetAILimits(cfg.WorkflowsAIEnabled, cfg.WorkflowsAIMonthlyCalls)
 	workflowService.SetDecisionAI(decisionGenerator, cfg.WorkflowDecisionModel)
 	var worker *queue.BackgroundWorker
-	var chatWorkers inboxWorkers
+	var laneWorkers inboxWorkers
 	var discordPresenceService *discordpresence.Service
 	if command.role.runsWorker() {
 		for _, app := range providerAppConfigs {
@@ -863,15 +864,21 @@ func main() {
 		worker.SetBotIngressService(botIngressService)
 		worker.SetEngagementService(engagementService)
 		worker.SetMessagingService(messagingService)
-		worker.ExcludeJobTypes(messagingservice.JobTypeMessagesSync, messagingservice.JobTypeMessageSend, engagementservice.JobTypeEngagementAct)
+		// Each lane claims its registered job kinds one at a time, so scheduled
+		// posts and inbox replies never wait behind builds, probes or sweeps.
+		worker.SetLane(jobregistry.LaneGeneral)
+		publishWorker := queue.NewWorker(db, newWorkerID(), time.Second, publishSvc, tokenManager, storage)
+		publishWorker.SetLane(jobregistry.LanePublish)
+		publishWorker.SetTelemetry(telemetryRecorder)
+		publishWorker.SetDiagnosticsReporter(diagnosticsReporter)
 		collectionWorker := queue.NewWorker(db, newWorkerID(), time.Second, nil, tokenManager, storage)
-		collectionWorker.SetJobTypes(messagingservice.JobTypeMessagesSync)
+		collectionWorker.SetLane(jobregistry.LaneInboxCollection)
 		collectionWorker.SetMessagingService(messagingService)
 		sendWorker := queue.NewWorker(db, newWorkerID(), time.Second, nil, tokenManager, storage)
-		sendWorker.SetJobTypes(messagingservice.JobTypeMessageSend, engagementservice.JobTypeEngagementAct)
+		sendWorker.SetLane(jobregistry.LaneInboxSend)
 		sendWorker.SetMessagingService(messagingService)
 		sendWorker.SetEngagementService(engagementService)
-		chatWorkers = inboxWorkers{collectionWorker, sendWorker}
+		laneWorkers = inboxWorkers{publishWorker, collectionWorker, sendWorker}
 
 		worker.SetNotificationService(notificationService)
 		worker.SetOrganizationOwnershipService(organizationOwnershipService)
@@ -1123,10 +1130,10 @@ func main() {
 	var inboxBackground *inboxProcess
 	if worker != nil {
 		go worker.Start(workerCtx)
-		for _, chatWorker := range chatWorkers {
-			go chatWorker.Start(workerCtx)
+		for _, laneWorker := range laneWorkers {
+			go laneWorker.Start(workerCtx)
 		}
-		inboxBackground = startInboxProcess(workerCtx, append(inboxWorkers{worker}, chatWorkers...), messagingService.RunCollector, func(ctx context.Context) { messagingService.RunTransports(ctx, inboxIngress) }, func(ctx context.Context) {
+		inboxBackground = startInboxProcess(workerCtx, append(inboxWorkers{worker}, laneWorkers...), messagingService.RunCollector, func(ctx context.Context) { messagingService.RunTransports(ctx, inboxIngress) }, func(ctx context.Context) {
 			runInboxMaintenance(ctx, db, inboxIngress, messagingService.ScheduleReceiptDrain)
 		})
 		if discordPresenceService != nil {

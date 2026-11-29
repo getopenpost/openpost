@@ -426,8 +426,14 @@
 		editorSession.scheduleAutosave();
 	}
 
-	function placeMedia(media: MediaMetadata): void {
-		mediaPlacement.begin(mediaDragData('media', media.id, media.fileName));
+	/**
+	 * "+" places at the playhead on the targeted track at once. From the
+	 * keyboard (a click with no pointer) it starts placement mode instead, so
+	 * the arrows choose the spot before Enter.
+	 */
+	function placeMedia(event: MouseEvent, media: MediaMetadata): void {
+		if (event.detail === 0) mediaPlacement.begin(mediaDragData('media', media.id, media.fileName));
+		else addMedia(media, 'playhead');
 	}
 
 	let infoMediaId = $state<string | null>(null);
@@ -1838,7 +1844,7 @@
 											disabled={Boolean(issue)}
 											aria-label={`${m.video_editor_media_place()}: ${media.fileName}`}
 											title={m.video_editor_media_place()}
-											onclick={() => placeMedia(media)}
+											onclick={(event) => placeMedia(event, media)}
 										>
 											<ThemeIcon role="add" class="size-3.5" />
 										</button>

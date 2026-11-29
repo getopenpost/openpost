@@ -9,6 +9,7 @@
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
 	import { m } from '$lib/paraglide/messages';
+	import { getLocaleTag } from '$lib/i18n';
 	import { showToast } from '$lib/toast';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { workspaceCtx } from '$lib/stores/workspace.svelte';
@@ -39,14 +40,17 @@
 	import { projectPresetName } from '$lib/video-editor/project/preset-label';
 	import {
 		cloudProjectRepository,
+		createVideoProject,
 		duplicateProject,
 		exportProjectFile,
+		rememberedNewVideoStorage,
 		renameStoredProject,
 		restoreStoredProject,
 		trashStoredProject,
 		type StoredProjectRef
 	} from '$lib/video-editor/project/project-operations';
 	import {
+		formatShortDate,
 		projectEntryKey,
 		type ProjectListEntry,
 		type ProjectStorage
@@ -67,6 +71,7 @@
 	} from '$lib/video-editor/workspace-fs/trash';
 
 	type OperationKind =
+		| 'create'
 		| 'duplicate'
 		| 'export'
 		| 'import'
@@ -337,6 +342,39 @@
 		newVideoOpen = true;
 	}
 
+	/**
+	 * A format tile is the whole choice: it creates a project with the default
+	 * name where new videos usually go. New video stays for naming or storage
+	 * choices, and opens instead when a local folder still needs connecting.
+	 */
+	async function createWithFormat(format: (typeof PROJECT_PRESETS)[number]): Promise<void> {
+		const workspaceId = workspaceCtx.currentWorkspace?.id ?? '';
+		const storage = workspaceId ? rememberedNewVideoStorage() : 'local';
+		if (storage === 'local' && gate.state !== 'ready') {
+			openNewVideo(format);
+			return;
+		}
+		const failed =
+			storage === 'cloud' ? m.video_editor_cloud_create_failed() : m.video_editor_create_failed();
+		await run('create', format.id, failed, async () => {
+			const projectId = await createVideoProject({
+				name: m.video_editor_new_video_default_name({
+					date: formatShortDate(new Date(), getLocaleTag())
+				}),
+				settings: { width: format.width, height: format.height, fps: format.fps },
+				storage,
+				workspaceId
+			});
+			await goto(
+				resolveAppPath(
+					storage === 'cloud'
+						? `/video-editor/${projectId}?storage=cloud`
+						: `/video-editor/${projectId}`
+				)
+			);
+		});
+	}
+
 	function openProject(entry: Pick<ProjectListEntry, 'id' | 'storage'>): void {
 		void goto(
 			resolveAppPath(
@@ -602,7 +640,12 @@
 		<section aria-label={m.video_editor_format()} class="mb-8">
 			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
 				{#each PROJECT_PRESETS as preset (preset.id)}
-					<button type="button" class="format-tile" onclick={() => openNewVideo(preset)}>
+					<button
+						type="button"
+						class="format-tile"
+						disabled={operation !== null}
+						onclick={() => void createWithFormat(preset)}
+					>
 						<span class="format-tile-frame" aria-hidden="true">
 							<span style={formatFrameStyle(preset.width, preset.height)}></span>
 						</span>
@@ -619,9 +662,6 @@
 						</span>
 					</span>
 					<span class="text-sm font-medium">{m.video_editor_project_preset_custom()}</span>
-					<span class="text-xs text-[var(--video-editor-muted)]"
-						>{m.video_editor_project_preset_custom_size()}</span
-					>
 				</button>
 			</div>
 		</section>

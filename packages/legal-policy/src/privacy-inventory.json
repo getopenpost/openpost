@@ -842,7 +842,7 @@
       "scope": "Application origin.",
       "duration": "Until preferences are replaced or site data is cleared.",
       "necessity": "functional",
-      "source_refs": ["apps/web/src/lib/video-editor/components/new-video-form.svelte"]
+      "source_refs": ["apps/web/src/lib/video-editor/project/project-operations.ts"]
     },
     {
       "id": "cache-video-editor-cloud-posters",

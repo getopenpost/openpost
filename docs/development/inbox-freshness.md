@@ -30,7 +30,7 @@ The account collector has a two-minute lease and a one-minute collection deadlin
 
 ## Separate interactive writes from slow background jobs
 
-The general worker excludes `messages_sync`, `message_send`, and `engagement_action`. A collection worker owns sync and receipt jobs. A separate interactive worker owns message sends and comment actions, so a long media job cannot block a reply. Worker groups and stream supervisors cancel and join at shutdown. The existing recovery sweep remains owned once by the general worker.
+The general worker excludes `messages_sync`, `message_send`, and `engagement_action`. A collection worker owns sync and receipt jobs. A separate interactive worker owns message sends and comment actions, so a long media job cannot block a reply. Worker groups and stream supervisors cancel and join at shutdown. Each lane recovers its own stale leases on a maintenance loop beside it.
 
 Provider callbacks persist receipts before acknowledgement and enqueue an immediate coalesced drain. A one-second pending-receipt scan repairs lost wakeups, and a one-minute maintenance wake handles expired X subscriptions. Receipt processing is idempotent, bounded, and independently retryable per account. No request launches an untracked background delivery goroutine.
 

@@ -69,6 +69,16 @@ func (e *renditionCompletionError) Error() string {
 }
 func (e *renditionCompletionError) Unwrap() error { return e.cause }
 
+// credentialError marks a failure to obtain or refresh the account credential.
+// It keeps the cause for transient classification.
+type credentialError struct {
+	operation string
+	cause     error
+}
+
+func (e *credentialError) Error() string { return e.operation + ": " + e.cause.Error() }
+func (e *credentialError) Unwrap() error { return e.cause }
+
 func ClassifyFailure(err error) Failure {
 	if err == nil {
 		return Failure{}
@@ -91,29 +101,52 @@ func ClassifyFailure(err error) Failure {
 	if retryClass, ok := platform.MediaRetryClassificationForError(err); ok {
 		return classifyMediaUploadFailure(err, retryClass)
 	}
+	// A typed provider response outranks message heuristics: a rejected
+	// request that mentions processing is still a definite rejection.
+	if failure, ok := classifyProviderHTTPFailure(err); ok {
+		return failure
+	}
 	lower := strings.ToLower(err.Error())
 	if strings.Contains(lower, "processing") &&
 		(strings.Contains(lower, "failed") || strings.Contains(lower, "timeout")) {
 		return failureForKind(FailureProviderProcessing, "", 0, 0)
-	}
-	if failure, ok := classifyProviderHTTPFailure(err); ok {
-		return failure
 	}
 
 	var statusErr huma.StatusError
 	if errors.As(err, &statusErr) && statusErr.GetStatus() == http.StatusPaymentRequired {
 		return failureForKind(FailureBillingRequired, "", http.StatusPaymentRequired, 0)
 	}
-	var networkErr net.Error
-	if errors.As(err, &networkErr) || errors.Is(err, context.DeadlineExceeded) {
+	if isNetworkFailure(err) {
 		return failureForKind(FailureNetwork, "", 0, 0)
 	}
 	return classifyFailureMessage(lower)
 }
 
+func isNetworkFailure(err error) bool {
+	var networkErr net.Error
+	return errors.As(err, &networkErr) || errors.Is(err, context.DeadlineExceeded)
+}
+
+// classifyCredentialFailure keeps a transient token-endpoint failure retryable.
+// Every other failure to obtain a credential requires reconnecting the account.
+func classifyCredentialFailure(credential *credentialError) Failure {
+	if isNetworkFailure(credential.cause) || errors.Is(credential.cause, context.Canceled) {
+		return failureForKind(FailureNetwork, "", 0, 0)
+	}
+	if failure, ok := classifyProviderHTTPFailure(credential.cause); ok &&
+		(failure.Retryable || failure.Action == FailureActionReconnect) {
+		return failure
+	}
+	return failureForKind(FailureReconnectRequired, "", 0, 0)
+}
+
 func classifyLocalPublicationFailure(err error) (Failure, bool) {
 	if errors.Is(err, posttext.ErrInvalid) || errors.Is(err, posttext.ErrMetadataRequired) {
 		return failureForKind(FailureValidation, "mention_choice_invalid", 0, 0), true
+	}
+	var credential *credentialError
+	if errors.As(err, &credential) {
+		return classifyCredentialFailure(credential), true
 	}
 	var recovery *renditionRecoveryError
 	if errors.As(err, &recovery) {
@@ -157,47 +190,66 @@ func classifyProviderHTTPFailure(err error) (Failure, bool) {
 		return Failure{}, false
 	}
 	failure := failureForKind(kind, providerErr.Code, providerErr.StatusCode, providerErr.RetryAfter)
-	if code == "x:credits_depleted" {
-		failure.Message = "The X developer account has run out of API credits. Add credits in the X developer console, then try again."
-		failure.Action = FailureActionProvider
-	}
-	if code == "bluesky:unconfirmed_email" {
-		failure.Message = "Verify your email in Bluesky before publishing videos. Text and image posts remain available."
-		failure.Action = FailureActionProvider
-	}
-	if code == "devnull:signature_rejected" {
-		failure.Message = "dev/null rejected the commit signature. Reconnect with the SSH key on your GitHub account."
-		failure.Action = FailureActionReconnect
-	}
-	if code == "devnull:key_or_user_unknown" {
-		failure.Message = "dev/null did not recognize this SSH key or user. Add the key to GitHub, sign in at dev-null.sh, then reconnect."
-		failure.Action = FailureActionReconnect
-	}
-	if code == "devnull:commit_rejected" {
-		failure.Message = "dev/null rejected the commit. It may exceed 4000 characters, 3 images, or 10 MB per image."
-		failure.Action = FailureActionEdit
-	}
-	if code == "devnull:rate_limited" {
-		failure.Message = "dev/null allows 10 commits a minute. OpenPost will retry."
-	}
-	if code == "google:invalid_rapt" {
-		failure.Message = "Google requires a new sign-in or approval from your Workspace administrator. Ask the administrator to trust OpenPost, then reconnect this account."
-		failure.Action = FailureActionReconnect
-	}
-	if code == "pinterest:board_permission:29" {
-		failure.Message = "This Pinterest account cannot publish to the selected board. Choose another board or reconnect the account if its access changed."
-		failure.Action = FailureActionEdit
-	}
-	if code == "youtube:thumbnail_channel_verification_required" {
-		failure.Message = "YouTube published the video but requires channel phone verification before it accepts a custom thumbnail. Verify the channel at youtube.com/verify, then set the thumbnail manually or retry it."
-		failure.Action = FailureActionProvider
-	}
-	if kind == FailurePermission && code == "discord_attach_files_permission_lost" {
-		failure.Message = "Allow Attach Files for the bot in this Discord channel, or remove the attachments."
+	if override, ok := providerFailureOverrides[code]; ok && (override.kind == "" || override.kind == kind) {
+		failure.Message = override.message
+		if override.action != "" {
+			failure.Action = override.action
+		}
 	}
 	failure.Subcode = providerErr.Subcode
 	failure.TraceID = providerErr.TraceID
 	return failure, true
+}
+
+// providerFailureOverride replaces the generic guidance for a provider code.
+// An empty action keeps the action of the classified kind; a kind limits the
+// override to that classification.
+type providerFailureOverride struct {
+	message string
+	action  string
+	kind    string
+}
+
+var providerFailureOverrides = map[string]providerFailureOverride{
+	"x:credits_depleted": {
+		message: "The X developer account has run out of API credits. Add credits in the X developer console, then try again.",
+		action:  FailureActionProvider,
+	},
+	"bluesky:unconfirmed_email": {
+		message: "Verify your email in Bluesky before publishing videos. Text and image posts remain available.",
+		action:  FailureActionProvider,
+	},
+	"devnull:signature_rejected": {
+		message: "dev/null rejected the commit signature. Reconnect with the SSH key on your GitHub account.",
+		action:  FailureActionReconnect,
+	},
+	"devnull:key_or_user_unknown": {
+		message: "dev/null did not recognize this SSH key or user. Add the key to GitHub, sign in at dev-null.sh, then reconnect.",
+		action:  FailureActionReconnect,
+	},
+	"devnull:commit_rejected": {
+		message: "dev/null rejected the commit. It may exceed 4000 characters, 3 images, or 10 MB per image.",
+		action:  FailureActionEdit,
+	},
+	"devnull:rate_limited": {
+		message: "dev/null allows 10 commits a minute. OpenPost will retry.",
+	},
+	"google:invalid_rapt": {
+		message: "Google requires a new sign-in or approval from your Workspace administrator. Ask the administrator to trust OpenPost, then reconnect this account.",
+		action:  FailureActionReconnect,
+	},
+	"pinterest:board_permission:29": {
+		message: "This Pinterest account cannot publish to the selected board. Choose another board or reconnect the account if its access changed.",
+		action:  FailureActionEdit,
+	},
+	"youtube:thumbnail_channel_verification_required": {
+		message: "YouTube published the video but requires channel phone verification before it accepts a custom thumbnail. Verify the channel at youtube.com/verify, then set the thumbnail manually or retry it.",
+		action:  FailureActionProvider,
+	},
+	"discord_attach_files_permission_lost": {
+		message: "Allow Attach Files for the bot in this Discord channel, or remove the attachments.",
+		kind:    FailurePermission,
+	},
 }
 
 func classifyProviderSpecificFailure(providerErr *platform.HTTPError) (Failure, bool) {
@@ -214,6 +266,30 @@ func classifyProviderSpecificFailure(providerErr *platform.HTTPError) (Failure, 
 		// it, so the failure must not mark their account for reconnection.
 		failure := failureForKind(FailurePermission, providerErr.Code, providerErr.StatusCode, 0)
 		failure.Message = "The Discord bot token configured for this server was rejected. An administrator must update the Discord bot token in the server settings, then try publishing again."
+		return failure, true
+	}
+	if providerErr.Code == "pinterest:create_timeout:21" {
+		// Pinterest timed out creating the Pin without confirming whether it
+		// succeeded. Never auto-retry because replaying POST /v5/pins can
+		// create a duplicate Pin.
+		failure := failureForKind(FailureProviderProcessing, providerErr.Code, providerErr.StatusCode, 0)
+		failure.Retryable = false
+		failure.Action = FailureActionProvider
+		failure.Message = "Pinterest timed out while creating the Pin, so the Pin may already have been published. Check Pinterest before trying again."
+		return failure, true
+	}
+	if providerErr.Code == "pinterest:temporarily_refused:1" {
+		failure := failureForKind(FailureProviderServer, providerErr.Code, providerErr.StatusCode, 0)
+		failure.Retryable = true
+		failure.Action = FailureActionRetry
+		failure.Message = "Pinterest temporarily refused this Pin. OpenPost will retry later."
+		return failure, true
+	}
+	if providerErr.Code == "linkedin:duplicate_content" {
+		failure := failureForKind(FailureDuplicateContent, providerErr.Code, providerErr.StatusCode, 0)
+		failure.Retryable = false
+		failure.Action = FailureActionEdit
+		failure.Message = "LinkedIn reported this post as a duplicate of an existing post. Check LinkedIn before editing or republishing."
 		return failure, true
 	}
 	return classifyMetaFailure(providerErr)
@@ -242,37 +318,42 @@ func providerFailureKindByStatus(status int, code string) string {
 	}
 }
 
+type metaFailureSpec struct {
+	kind      string
+	retryable bool
+}
+
+var metaFailureSpecs = map[string]metaFailureSpec{
+	"meta:checkpoint:190:459":                {kind: FailureReconnectRequired},
+	"meta:checkpoint:instagram":              {kind: FailureReconnectRequired},
+	"meta:missing_page_role:190:492":         {kind: FailurePermission},
+	"meta:nonexistent:100:33":                {kind: FailureValidation},
+	"meta:rate_limit:368:1390008":            {kind: FailureRateLimited, retryable: true},
+	"meta:trial_reel_limit:2207078":          {kind: FailureRateLimited, retryable: true},
+	"meta:media_silent_audio:2207082":        {kind: FailureProviderProcessing, retryable: true},
+	"meta:media_not_ready:9004:2207052":      {kind: FailureProviderProcessing},
+	"meta:invalid_collaborator:110:2207018":  {kind: FailureValidation},
+	"meta:first_comment_rejected:20:1772107": {kind: FailureValidation},
+	"meta:invalid_link_attachment:4279047":   {kind: FailureValidation},
+	"meta:media_url_blocked_by_robots":       {kind: FailureValidation},
+	"meta:media_format:2207085":              {kind: FailureValidation},
+}
+
 // classifyMetaFailure maps normalized Meta error codes to failure kinds with
 // distinct recovery actions: checkpoint and expired credentials reconnect,
 // a lost Page role reconnects after an admin grants it back, terminal media
 // or missing objects ask for an edit, and transient outages retry.
 func classifyMetaFailure(providerErr *platform.HTTPError) (Failure, bool) {
-	var kind string
-	var retryable bool
-	switch code := providerErr.Code; {
-	case code == "meta:checkpoint:190:459" || code == "meta:checkpoint:instagram":
-		kind = FailureReconnectRequired
-	case code == "meta:missing_page_role:190:492":
-		kind = FailurePermission
-	case code == "meta:nonexistent:100:33":
-		kind = FailureValidation
-	case code == "meta:rate_limit:368:1390008" || code == "meta:trial_reel_limit:2207078":
-		kind = FailureRateLimited
-		retryable = true
-	case code == "meta:media_silent_audio:2207082":
-		kind = FailureProviderProcessing
-		retryable = true
-	case code == "meta:media_not_ready:9004:2207052":
-		kind = FailureProviderProcessing
-	case code == "meta:invalid_collaborator:110:2207018" || code == "meta:first_comment_rejected:20:1772107":
-		kind = FailureValidation
-	case code == "meta:media_format:2207085" || strings.HasPrefix(code, "meta:media_rejected:"):
-		kind = FailureValidation
-	default:
+	spec, ok := metaFailureSpecs[providerErr.Code]
+	if !ok && strings.HasPrefix(providerErr.Code, "meta:media_rejected:") {
+		spec = metaFailureSpec{kind: FailureValidation}
+		ok = true
+	}
+	if !ok {
 		return Failure{}, false
 	}
-	failure := failureForKind(kind, providerErr.Code, providerErr.StatusCode, providerErr.RetryAfter)
-	failure.Retryable = retryable
+	failure := failureForKind(spec.kind, providerErr.Code, providerErr.StatusCode, providerErr.RetryAfter)
+	failure.Retryable = spec.retryable
 	if message := platform.MetaFailureMessage(providerErr.Code); message != "" {
 		failure.Message = message
 	}

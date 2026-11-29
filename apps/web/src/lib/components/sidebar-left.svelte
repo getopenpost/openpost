@@ -32,6 +32,8 @@
 	import type { Workspace } from '$lib/api/client';
 	import NotificationBell from './notification-bell.svelte';
 	import { Button } from '$lib/components/ui/button';
+	import { commandPalette } from '$lib/components/command-palette/palette-store.svelte';
+	import { formatShortcut, isApplePlatform } from '$lib/shortcuts';
 
 	let authState = $derived($auth);
 	let createWorkspaceOpen = $state(false);
@@ -154,6 +156,13 @@
 		if (!ui.startNewPost() || currentPath === '/') event.preventDefault();
 	}
 
+	const commandPaletteShortcut = formatShortcut('mod+k');
+
+	function openCommandPalette() {
+		sidebar.setOpenMobile(false);
+		commandPalette.open();
+	}
+
 	function isSidebarNavigationItemActive(item: PrimaryNavigationItem) {
 		return isNavigationItemActive(item, currentPath);
 	}
@@ -247,6 +256,25 @@
 				{#if sidebar.state !== 'collapsed'}<span>{m.sidebar_new_post()}</span>{/if}
 			</Button>
 		{/if}
+		<Sidebar.Menu>
+			<Sidebar.MenuItem>
+				<Sidebar.MenuButton
+					class="h-9 text-sm text-sidebar-foreground/70 [@media(pointer:coarse)]:h-11"
+					tooltipContent={`${m.command_palette_open()} (${commandPaletteShortcut})`}
+					aria-keyshortcuts={isApplePlatform() ? 'Meta+K' : 'Control+K'}
+					data-testid="sidebar-command-palette"
+					onclick={openCommandPalette}
+				>
+					<ThemeIcon role="search" class="size-4" />
+					<span class="min-w-0 flex-1 truncate">{m.command_palette_open()}</span>
+					<kbd
+						dir="ltr"
+						class="ms-auto shrink-0 font-sans text-xs text-sidebar-foreground/55 group-data-[collapsible=icon]:hidden"
+						>{commandPaletteShortcut}</kbd
+					>
+				</Sidebar.MenuButton>
+			</Sidebar.MenuItem>
+		</Sidebar.Menu>
 	</Sidebar.Header>
 
 	<Sidebar.Content class="gap-4 overflow-y-auto px-2 py-2">

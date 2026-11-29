@@ -21,6 +21,7 @@
 	} from '../types';
 	import ColorPicker from '$lib/components/color-picker.svelte';
 	import { ThemeIcon } from '$lib/themes/icons';
+	import { formatPercent } from '$lib/i18n';
 
 	let { onOpenMedia = () => undefined }: { onOpenMedia?: () => void } = $props();
 
@@ -486,9 +487,7 @@
 
 	{#if background.type !== 'transparent'}
 		<label class="grid gap-1 text-xs">
-			<span
-				>{m.image_editor_background_opacity({ value: Math.round(background.opacity * 100) })}</span
-			>
+			<span>{m.image_editor_background_opacity({ value: formatPercent(background.opacity) })}</span>
 			<Slider
 				value={background.opacity}
 				min={0}
@@ -496,7 +495,7 @@
 				step={0.01}
 				disabled={!editor.canEdit}
 				ariaLabel={m.image_editor_background_opacity({
-					value: Math.round(background.opacity * 100)
+					value: formatPercent(background.opacity)
 				})}
 				onValueChange={setOpacity}
 			/>

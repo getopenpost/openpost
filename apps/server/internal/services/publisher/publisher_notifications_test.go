@@ -104,7 +104,7 @@ func TestCreateReconnectNotificationsClaimsCredentialGenerationOnce(t *testing.T
 	require.Len(t, connectorRows, 1, "the connector is notified once for the claimed generation")
 	require.Equal(t, "account_needs_attention:account-1:1", connectorRows[0].DedupKey)
 	require.Equal(t, "Connected account needs attention", connectorRows[0].Title)
-	require.Contains(t, connectorRows[0].PayloadJSON, `"credential_generation":"1"`)
+	require.Contains(t, connectorRows[0].PayloadJSON, `"credential_generation": "1"`)
 
 	require.Len(t, reconnectNotificationRows(t, server.db, "admin-1"), 1, "active administrators are notified once")
 	require.Len(t, reconnectNotificationRows(t, server.db, "editor-1"), 0, "editors cannot reconnect the account")

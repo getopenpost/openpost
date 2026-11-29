@@ -40,7 +40,7 @@ func TestHandlePublishPublicationJobRecordsAmbiguousFailureWithoutRetry(t *testi
 	requireLifecycleTypes(t, events, lifecycle.EventRetried, lifecycle.EventProviderProcessing, lifecycle.EventFailed)
 	require.Contains(t, events[len(events)-1].MetadataJSON, string(FailureUnknown))
 	require.Contains(t, events[len(events)-1].MetadataJSON, "ambiguous_provider_write")
-	require.Contains(t, events[len(events)-1].MetadataJSON, `"retryable":false`)
+	require.Contains(t, events[len(events)-1].MetadataJSON, `"retryable": false`)
 	require.NotContains(t, events[len(events)-1].MetadataJSON, "provider rejected post")
 }
 
@@ -71,7 +71,7 @@ func TestSuccessfulFinalPublicationEnqueuesQueueEmptiedReminder(t *testing.T) {
 
 	count, err := srv.db.NewSelect().Model((*models.Job)(nil)).
 		Where("type = ?", notifications.JobTypeEmailDelivery).
-		Where("payload LIKE ?", "%queue_reminder%").Count(t.Context())
+		Where("payload::text LIKE ?", "%queue_reminder%").Count(t.Context())
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
 }

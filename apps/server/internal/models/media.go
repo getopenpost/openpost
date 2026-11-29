@@ -40,8 +40,8 @@ type MediaAttachment struct {
 	PublicURLCheckedAt time.Time `bun:"public_url_checked_at,nullzero" json:"public_url_checked_at"`
 	PublicURLStatus    int       `bun:"public_url_status,notnull,default:0" json:"public_url_status"`
 	PublicURLError     string    `bun:"public_url_error,notnull,default:''" json:"public_url_error"`
-	ThumbnailsJSON     string    `bun:"thumbnails" json:"thumbnails"` // JSON: {"sm": "sm_xxx.jpg", "md": "md_xxx.jpg"}
-	FileHash           string    `json:"-"`                           // SHA-256, unique within a workspace
+	ThumbnailsJSON     string    `bun:"thumbnails,nullzero" json:"thumbnails"` // JSON: {"sm": "sm_xxx.jpg", "md": "md_xxx.jpg"}
+	FileHash           string    `json:"-"`                                    // SHA-256, unique within a workspace
 	Source             string    `bun:",notnull,default:'upload'" json:"source"`
 	AssetKind          string    `bun:"asset_kind,notnull,default:'library'" json:"asset_kind"`
 	ParentMediaID      string    `bun:"parent_media_id,nullzero" json:"parent_media_id,omitempty"`
@@ -72,7 +72,7 @@ type MediaGenerationRecipe struct {
 	TemplateName      string    `bun:"template_name,notnull,default:''" json:"template_name"`
 	TemplateSourceURL string    `bun:"template_source_url,notnull,default:''" json:"template_source_url,omitempty"`
 	CatalogRevision   string    `bun:"catalog_revision,notnull,default:''" json:"catalog_revision,omitempty"`
-	RecipeJSON        string    `bun:"recipe_json,notnull" json:"recipe_json"`
+	RecipeJSON        string    `bun:"recipe_json,notnull,default:'{}'" json:"recipe_json"`
 	CreatedAt         time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 }
 
@@ -173,8 +173,8 @@ type DesignReturnToken struct {
 	ReturnURL       string    `bun:",notnull" json:"return_url"`
 	Purpose         string    `bun:",notnull" json:"purpose"`
 	MaxSelection    int       `bun:",notnull" json:"max_selection"`
-	ConstraintsJSON string    `bun:"constraints_json,notnull" json:"constraints_json"`
-	ResultMediaIDs  string    `bun:"result_media_ids,notnull" json:"result_media_ids"`
+	ConstraintsJSON string    `bun:"constraints_json,notnull,default:'{}'" json:"constraints_json"`
+	ResultMediaIDs  string    `bun:"result_media_ids,notnull,default:'[]'" json:"result_media_ids"`
 	DesignID        string    `bun:"design_id" json:"design_id"`
 	CreatedAt       time.Time `bun:",notnull,default:current_timestamp" json:"created_at"`
 	ExpiresAt       time.Time `bun:",notnull" json:"expires_at"`
@@ -203,7 +203,7 @@ type StockSearchCache struct {
 	Provider               string    `bun:",pk" json:"provider"`
 	MediaKind              string    `bun:"media_kind,pk" json:"media_kind"`
 	QueryHash              string    `bun:"query_hash,pk" json:"query_hash"`
-	NormalizedResponseJSON string    `bun:"normalized_response_json,notnull" json:"-"`
+	NormalizedResponseJSON string    `bun:"normalized_response_json,notnull,default:'{}'" json:"-"`
 	ExpiresAt              time.Time `bun:",notnull" json:"expires_at"`
 	CreatedAt              time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 	UpdatedAt              time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
@@ -219,7 +219,7 @@ type DesignTemplate struct {
 	Category       string    `bun:",notnull,default:''" json:"category"`
 	PresetKey      string    `bun:"preset_key,notnull,default:''" json:"preset_key"`
 	SchemaVersion  int       `bun:"schema_version,notnull,default:1" json:"schema_version"`
-	SnapshotJSON   string    `bun:"snapshot_json,notnull" json:"snapshot_json"`
+	SnapshotJSON   string    `bun:"snapshot_json,notnull,default:'{}'" json:"snapshot_json"`
 	PreviewMediaID string    `bun:"preview_media_id,nullzero" json:"preview_media_id,omitempty"`
 	CreatedAt      time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 	UpdatedAt      time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`

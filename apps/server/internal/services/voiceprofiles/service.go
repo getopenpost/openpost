@@ -24,7 +24,7 @@ type profileRow struct {
 	IsDefault      bool      `bun:"is_default,notnull"`
 	Revision       int       `bun:"revision,notnull"`
 	SchemaVersion  int       `bun:"schema_version,notnull"`
-	DefinitionJSON string    `bun:"definition_json,notnull"`
+	DefinitionJSON string    `bun:"definition_json,notnull,default:'{}'"`
 	CreatedByID    string    `bun:"created_by_id,notnull"`
 	CreatedAt      time.Time `bun:"created_at,notnull"`
 	UpdatedAt      time.Time `bun:"updated_at,notnull"`

@@ -358,7 +358,7 @@ func TestHTTPJSONFailureRetainsSafeDiagnosisWithoutRepeatingRequest(t *testing.T
 	var receipt externalEffectRecord
 	require.NoError(t, s.db.NewSelect().Model(&receipt).Where("run_id = ?", run.ID).Scan(t.Context()))
 	require.Equal(t, StateFailed, receipt.State)
-	require.Contains(t, receipt.OutputJSON, `"status":502`)
+	require.Contains(t, receipt.OutputJSON, `"status": 502`)
 	require.NotContains(t, receipt.OutputJSON, secret)
 	require.NotContains(t, receipt.OutputJSON, "private-response-body")
 	require.Equal(t, 1, calls)

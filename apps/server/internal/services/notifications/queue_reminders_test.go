@@ -75,7 +75,7 @@ func queueReminderEmailJobs(t *testing.T, db *bun.DB) []models.Job {
 	var jobs []models.Job
 	require.NoError(t, db.NewSelect().Model(&jobs).
 		Where("type = ?", jobregistry.TypeNotificationEmail).
-		Where("payload LIKE ?", "%queue_reminder%").
+		Where("payload::text LIKE ?", "%queue_reminder%").
 		Order("run_at ASC", "id ASC").Scan(t.Context()))
 	return jobs
 }

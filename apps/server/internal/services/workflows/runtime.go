@@ -151,7 +151,7 @@ func requireScheduleApproval(record runRecord, inputs map[string]any) error {
 }
 
 func (s *Service) finishRunStep(ctx context.Context, record runRecord, results []StepResult, remaining []Step, state, message string, wakeAt *time.Time) error {
-	resultJSON, err := json.Marshal(results)
+	resultJSON, err := marshalStepResults(results)
 	if err != nil {
 		return err
 	}

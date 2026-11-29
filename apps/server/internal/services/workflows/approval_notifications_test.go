@@ -313,7 +313,7 @@ func TestParkedApprovalSurvivesAPoisonedRecipient(t *testing.T) {
 	addApprover(t, s, "broken", models.WorkspaceRoleClient)
 
 	_, err := s.db.NewInsert().Model(&models.UserNotificationPreference{
-		UserID: "broken", PreferencesJSON: "{not json", UpdatedAt: time.Now().UTC(),
+		UserID: "broken", PreferencesJSON: "42", UpdatedAt: time.Now().UTC(),
 	}).Exec(t.Context())
 	require.NoError(t, err)
 
@@ -459,7 +459,7 @@ func TestApprovalExpiryNotificationRetriesAfterRecipientFailure(t *testing.T) {
 	addApprover(t, s, "approver", models.WorkspaceRoleClient)
 	run := parkApproval(t, s, actor)
 	_, err := s.db.NewInsert().Model(&models.UserNotificationPreference{
-		UserID: "approver", PreferencesJSON: "{invalid", UpdatedAt: time.Now().UTC(),
+		UserID: "approver", PreferencesJSON: "42", UpdatedAt: time.Now().UTC(),
 	}).Exec(t.Context())
 	require.NoError(t, err)
 	_, err = s.db.NewUpdate().Model((*runRecord)(nil)).Set("created_at = ?", time.Now().UTC().Add(-MaxRunAge-time.Hour)).Where("id = ?", run.ID).Exec(t.Context())

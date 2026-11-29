@@ -142,7 +142,7 @@ type BuildRecord struct {
 	IdempotencyKey     string     `bun:",notnull"`
 	RequestFingerprint string     `bun:",notnull"`
 	AuthorityJSON      string     `bun:",notnull,default:'{}'"`
-	RequestJSON        string     `bun:",notnull"`
+	RequestJSON        string     `bun:",notnull,default:'{}'"`
 	VoiceSnapshotJSON  string     `bun:",notnull,default:'{}'"`
 	ResultJSON         string     `bun:",notnull,default:'{}'"`
 	Model              string     `bun:",notnull,default:''"`

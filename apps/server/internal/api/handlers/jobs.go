@@ -278,13 +278,12 @@ func (h *JobHandler) getWorkspaceScopedJob(ctx context.Context, jobID string) (m
 	}
 
 	var workspaceID string
-	publicationScopeExpr := "COALESCE(NULLIF(TRIM(job.scope_id), ''), " +
-		safeJobPayloadTextExpr(h.db, "publication_id") + ")"
+	publicationScopeExpr := "COALESCE(NULLIF(TRIM(job.scope_id), ''), job.payload ->> 'publication_id')"
 	err := h.db.NewSelect().
 		TableExpr("jobs AS job").
 		ColumnExpr("COALESCE(inbox_workspace.id, publication.workspace_id, sa.workspace_id, '')").
 		Join("LEFT JOIN publications AS publication ON job.type IN (?, ?) AND publication.id = "+publicationScopeExpr, jobTypePublishPublication, jobTypePublishPost).
-		Join("LEFT JOIN social_accounts AS sa ON sa.id = "+safeJobPayloadTextExpr(h.db, "account_id")).
+		Join("LEFT JOIN social_accounts AS sa ON sa.id = job.payload ->> 'account_id'").
 		Join("LEFT JOIN workspaces AS inbox_workspace ON job.type IN (?, ?, ?, ?, ?) AND inbox_workspace.id = NULLIF(TRIM(job.scope_id), '')", jobregistry.TypeMessagesSync, jobregistry.TypeMessageSend, jobregistry.TypeEngagementSync, jobregistry.TypeEngagementAction, jobregistry.TypeEngagementReviewAction).
 		Where("job.id = ?", jobID).
 		Scan(ctx, &workspaceID)
@@ -302,13 +301,12 @@ func (h *JobHandler) listJobsQuery(
 	runFrom time.Time,
 	runBefore time.Time,
 ) *bun.SelectQuery {
-	publicationScopeExpr := "COALESCE(NULLIF(TRIM(job.scope_id), ''), " +
-		safeJobPayloadTextExpr(h.db, "publication_id") + ")"
+	publicationScopeExpr := "COALESCE(NULLIF(TRIM(job.scope_id), ''), job.payload ->> 'publication_id')"
 	query := h.db.NewSelect().
 		Model(model).
 		ModelTableExpr("jobs AS job").
 		Join("LEFT JOIN publications AS publication ON job.type IN (?, ?) AND publication.id = "+publicationScopeExpr, jobTypePublishPublication, jobTypePublishPost).
-		Join("LEFT JOIN social_accounts AS sa ON sa.id = "+safeJobPayloadTextExpr(h.db, "account_id")).
+		Join("LEFT JOIN social_accounts AS sa ON sa.id = job.payload ->> 'account_id'").
 		Join("LEFT JOIN workspaces AS inbox_workspace ON job.type IN (?, ?, ?, ?, ?) AND inbox_workspace.id = NULLIF(TRIM(job.scope_id), '')", jobregistry.TypeMessagesSync, jobregistry.TypeMessageSend, jobregistry.TypeEngagementSync, jobregistry.TypeEngagementAction, jobregistry.TypeEngagementReviewAction)
 
 	if input.Status != "" {

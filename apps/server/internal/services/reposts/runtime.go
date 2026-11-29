@@ -176,8 +176,8 @@ func (s *Service) handleSweep(ctx context.Context) error {
 		Join("JOIN publications AS publication ON publication.id = rendition.publication_id").
 		Where("rendition.status = ?", models.RenditionStatusPublished).
 		Where("COALESCE(publication.actual_run_at, rendition.updated_at) >= ?", cutoff).
-		Where("publication.repost_override_json NOT LIKE ?", `%"mode":"off"%`).
-		Where("publication.repost_override_json LIKE ? OR EXISTS (SELECT 1 FROM repost_policies AS policy WHERE policy.workspace_id = publication.workspace_id AND policy.enabled = ?)", `%"mode":"custom"%`, true).
+		Where("COALESCE(publication.repost_override_json ->> 'mode', '') <> 'off'").
+		Where("publication.repost_override_json ->> 'mode' = 'custom' OR EXISTS (SELECT 1 FROM repost_policies AS policy WHERE policy.workspace_id = publication.workspace_id AND policy.enabled = ?)", true).
 		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("list repost sweep renditions: %w", err)
 	}

@@ -960,7 +960,7 @@
 					}}
 					placeholder={m.messages_search()}
 					aria-label={m.messages_search()}
-					class="h-11 min-w-0 basis-full sm:h-9 sm:max-w-72 sm:flex-1 sm:basis-auto"
+					class="h-11 min-w-0 flex-1 basis-36 sm:h-9 sm:max-w-72"
 				/>
 				<InboxReadSwitch
 					{unreadOnly}
@@ -975,13 +975,13 @@
 							<Button
 								{...props}
 								variant="outline"
-								class="h-11 sm:h-9"
+								class="h-11 max-sm:min-w-11 max-sm:px-3 sm:h-9"
 								aria-label={activeFilterCount
 									? m.engagement_filter_button_active({ count: activeFilterCount })
 									: m.engagement_filter_button()}
 							>
 								<ThemeIcon role="filter" class="size-4" />
-								{m.engagement_filter_button()}
+								<span class="max-sm:sr-only">{m.engagement_filter_button()}</span>
 								{#if activeFilterCount}
 									<span
 										class="min-w-5 rounded-full bg-muted px-1.5 text-xs text-foreground tabular-nums"

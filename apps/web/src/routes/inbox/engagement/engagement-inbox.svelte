@@ -1111,7 +1111,7 @@
 				active={kindFilter === 'comment' ? 'comments' : kindFilter === 'review' ? 'reviews' : 'all'}
 			/>
 			<div class="flex min-w-0 flex-wrap items-center gap-2">
-				<div class="min-w-0 basis-full sm:max-w-72 sm:flex-1 sm:basis-auto">
+				<div class="min-w-0 flex-1 basis-36 sm:max-w-72">
 					<Input
 						type="search"
 						value={searchInput}
@@ -1129,13 +1129,13 @@
 							<Button
 								{...props}
 								variant="outline"
-								class="h-11 sm:h-9"
+								class="h-11 max-sm:min-w-11 max-sm:px-3 sm:h-9"
 								aria-label={activeFilterCount
 									? m.engagement_filter_button_active({ count: activeFilterCount })
 									: m.engagement_filter_button()}
 							>
 								<ThemeIcon role="filter" class="size-4" />
-								{m.engagement_filter_button()}
+								<span class="max-sm:sr-only">{m.engagement_filter_button()}</span>
 								{#if activeFilterCount}
 									<span
 										class="min-w-5 rounded-full bg-muted px-1.5 text-xs text-foreground tabular-nums"

@@ -36,17 +36,8 @@ test.describe("media corrupt upload", () => {
       headers: { Authorization: `Bearer ${auth.token}` },
     });
     expect(response.ok()).toBe(true);
-    const failedRecords = (await response.json()).media;
-    expect(failedRecords).toHaveLength(1);
-    expect(failedRecords[0]).toMatchObject({
-      processing_status: "failed",
-      size: corruptBytes.byteLength,
-    });
-    expect(
-      failedRecords.filter(
-        (record: { processing_status: string }) => record.processing_status === "ready",
-      ),
-    ).toEqual([]);
+    // A rejected file retires its upload reservation; the library lists no asset for it.
+    expect((await response.json()).media).toEqual([]);
     await page.getByRole("button", { name: "Remove corrupt.png", exact: true }).click();
     await page.locator('input[type="file"]').setInputFiles({
       name: "valid.png",
@@ -59,17 +50,7 @@ test.describe("media corrupt upload", () => {
     const recovered = await request.get(`/api/v1/media?workspace_id=${workspace.id}`, {
       headers: { Authorization: `Bearer ${auth.token}` },
     });
-    const allRecords = (await recovered.json()).media;
-    expect(allRecords).toHaveLength(2);
-    expect(
-      allRecords.find((record: { id: string }) => record.id === failedRecords[0].id),
-    ).toMatchObject({
-      processing_status: "failed",
-      size: corruptBytes.byteLength,
-    });
-    const records = allRecords.filter(
-      (record: { processing_status: string }) => record.processing_status === "ready",
-    );
+    const records = (await recovered.json()).media;
     expect(records).toHaveLength(1);
     expect(records[0].processing_status).toBe("ready");
     expect(records[0].width).toBeGreaterThan(0);

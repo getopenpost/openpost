@@ -96,6 +96,7 @@ export function createFindClipsReview(getContext: () => FindClipsContext) {
 	let stale = $state(false);
 	let created = $state<FindClipsResult[]>([]);
 	let request: AbortController | null = null;
+	let snapshotSourceKey = '';
 	let lifetime = 0;
 	let operationVersion = 0;
 	let restoredChoices: z.infer<typeof receiptSchema>['choices'] = [];
@@ -233,6 +234,7 @@ export function createFindClipsReview(getContext: () => FindClipsContext) {
 			const source = await repurposeSourceSnapshot(captured.context.source);
 			if (!captured.current() || controller.signal.aborted) return;
 			snapshot = source;
+			snapshotSourceKey = repurposeSourceKey(captured.context.source);
 			const value = await operation(source, captured, controller);
 			if (!value) return;
 			if (!captured.current() || controller.signal.aborted) {
@@ -445,6 +447,17 @@ export function createFindClipsReview(getContext: () => FindClipsContext) {
 			creating = false;
 		}
 	}
+	/** Drops a finished review once its source, transcript or audio track no longer matches. */
+	function checkSource() {
+		if (!snapshot || busy || creating) return;
+		if (repurposeSourceKey(getContext().source) === snapshotSourceKey) return;
+		snapshot = null;
+		result = null;
+		candidates = [];
+		created = [];
+		restoredChoices = [];
+		stale = true;
+	}
 	function dispose() {
 		lifetime++;
 		request?.abort();
@@ -485,6 +498,7 @@ export function createFindClipsReview(getContext: () => FindClipsContext) {
 		adjustTime,
 		select,
 		createSelected,
+		checkSource,
 		dispose
 	};
 }

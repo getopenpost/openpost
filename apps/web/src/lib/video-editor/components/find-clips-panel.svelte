@@ -54,6 +54,9 @@
 	onMount(() => {
 		void review.restore();
 	});
+	$effect(() => {
+		review.checkSource();
+	});
 	onDestroy(() => review.dispose());
 
 	function seek(time: number): void {

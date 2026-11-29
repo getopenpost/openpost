@@ -118,8 +118,19 @@ test('invalidates ready review when the transcript changes and restores only mat
 	await expect
 		.element(screen.getByRole('button', { name: 'Useful lesson', exact: true }))
 		.toBeVisible();
-	const changed = structuredClone(current);
-	changed.source.transcript!.words[1]!.text = 'Corrected words';
+	const transcript = current.source.transcript!;
+	const changed: FindClipsContext = {
+		...current,
+		source: {
+			...current.source,
+			transcript: {
+				...transcript,
+				words: transcript.words.map((word, index) =>
+					index === 1 ? { ...word, text: 'Corrected words' } : word
+				)
+			}
+		}
+	};
 	await screen.rerender({ context: changed });
 	await expect
 		.element(
@@ -220,13 +231,13 @@ test('reopening retains completed clip links and only creates remaining candidat
 	await userEvent.tab();
 	await screen.getByRole('checkbox', { name: 'Include The example', exact: true }).click();
 	await screen.getByRole('button', { name: 'Create clips (1)', exact: true }).click();
-	await expect.element(screen.getByRole('link', { name: 'Open clip project' })).toBeVisible();
+	await expect.element(screen.getByRole('button', { name: 'Open clip project' })).toBeVisible();
 	api.read.mockResolvedValue(ready(api.request.mock.calls[0]![0]));
 	await screen.unmount();
 	const reopened = await render(FindClipsPanel, {
 		props: { context: current, onopen: vi.fn() }
 	});
-	await expect.element(reopened.getByRole('link', { name: 'Open clip project' })).toBeVisible();
+	await expect.element(reopened.getByRole('button', { name: 'Open clip project' })).toBeVisible();
 	await expect
 		.element(reopened.getByRole('button', { name: 'Useful lesson', exact: true }))
 		.toBeVisible();

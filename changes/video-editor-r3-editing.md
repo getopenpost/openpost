@@ -8,3 +8,4 @@
 ### Fixed
 
 - Video Editor: trimming the end of an overlay clip no longer cuts the clips on the main track.
+- Video Editor: Find clips drops its results and asks you to search again when the transcript or audio track changes, instead of offering clips cut from the old words.

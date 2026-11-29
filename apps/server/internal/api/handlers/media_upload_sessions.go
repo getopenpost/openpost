@@ -38,7 +38,7 @@ func (h *MediaHandler) createMediaUploadSession(ctx context.Context, input *Crea
 	if workspaceID == "" {
 		return nil, huma.Error400BadRequest(errWorkspaceIDRequired)
 	}
-	if err := h.ensureMediaWorkspaceEditAccess(ctx, userID, workspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return nil, err
 	}
 	var idempotencyRequest *idempotency.Request
@@ -593,7 +593,7 @@ func (h *MediaHandler) loadDirectMediaUpload(ctx context.Context, userID, worksp
 	if media.WorkspaceID != workspaceID {
 		return media, huma.Error403Forbidden(errWorkspaceAccessDenied)
 	}
-	if err := h.ensureMediaWorkspaceEditAccess(ctx, userID, workspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return media, err
 	}
 	if !directMediaUploadFinalized(media) &&
@@ -779,32 +779,30 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 	var media models.MediaAttachment
 	if err := h.db.NewSelect().Model(&media).Where("id = ?", mediaID).Scan(c.Request().Context()); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return c.JSON(http.StatusNotFound, map[string]string{fieldError: errMediaNotFound})
+			return writeProblem(c, http.StatusNotFound, "", errMediaNotFound)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to load media upload session"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to load media upload session")
 	}
-	if ok, err := h.userCanEditWorkspace(c.Request().Context(), media.WorkspaceID, userID); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: errValidateWorkspaceAccess})
-	} else if !ok {
-		return c.JSON(http.StatusForbidden, map[string]string{fieldError: errWorkspaceAccessDenied})
+	if err := requireWorkspaceLevel(c.Request().Context(), h.db, media.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
+		return writeProblemError(c, err)
 	}
 	if h.storage == nil || media.StorageType != h.storage.Driver() {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "media upload session does not use this instance's storage"})
+		return writeProblem(c, http.StatusBadRequest, "", "media upload session does not use this instance's storage")
 	}
 	if media.ProcessingStatus != mediaProcessingStatus {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "media upload session is not pending"})
+		return writeProblem(c, http.StatusBadRequest, "", "media upload session is not pending")
 	}
 	if media.CreatedAt.IsZero() || time.Since(media.CreatedAt) > mediaUploadSessionTTL(media.Size) {
 		h.markMediaUploadFailed(c.Request().Context(), media.ID)
-		return c.JSON(http.StatusGone, map[string]string{fieldError: "media upload session expired"})
+		return writeProblem(c, http.StatusGone, "", "media upload session expired")
 	}
 
 	sizeLimit := mediaUploadSizeLimit(media.AssetKind, media.OriginalFilename, media.MimeType)
 	if media.Size <= 0 || media.Size > sizeLimit {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: mediaUploadSizeError(sizeLimit)})
+		return writeProblem(c, http.StatusBadRequest, "", mediaUploadSizeError(sizeLimit))
 	}
 	if contentLength := c.Request().ContentLength; contentLength >= 0 && contentLength != media.Size {
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "uploaded media size does not match upload session"})
+		return writeProblem(c, http.StatusBadRequest, "", "uploaded media size does not match upload session")
 	}
 	ctx := c.Request().Context()
 	claimResult, err := h.db.NewUpdate().
@@ -813,11 +811,11 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 		Where("id = ? AND processing_status = ?", media.ID, mediaProcessingStatus).
 		Exec(ctx)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to claim media upload session"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to claim media upload session")
 	}
 	claimed, err := claimResult.RowsAffected()
 	if err != nil || claimed != 1 {
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "media upload session is already in use"})
+		return writeProblem(c, http.StatusConflict, "", "media upload session is already in use")
 	}
 	objectKey := filepath.Base(media.FilePath)
 	cleanupFailedUpload := func() error {
@@ -851,19 +849,19 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
 			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
 		}
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "failed to stream media upload"})
+		return writeProblem(c, http.StatusBadRequest, "", "failed to stream media upload")
 	}
 	if counter.count > sizeLimit {
 		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
 			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
 		}
-		return c.JSON(http.StatusRequestEntityTooLarge, map[string]string{fieldError: mediaUploadSizeError(sizeLimit)})
+		return writeProblem(c, http.StatusRequestEntityTooLarge, "", mediaUploadSizeError(sizeLimit))
 	}
 	if counter.count != media.Size {
 		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
 			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
 		}
-		return c.JSON(http.StatusBadRequest, map[string]string{fieldError: "uploaded media size does not match upload session"})
+		return writeProblem(c, http.StatusBadRequest, "", "uploaded media size does not match upload session")
 	}
 	updateResult, err := h.db.NewUpdate().
 		Model(&media).
@@ -874,14 +872,14 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
 			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{fieldError: "failed to save media upload session"})
+		return writeProblem(c, http.StatusInternalServerError, "", "failed to save media upload session")
 	}
 	rowsAffected, err := updateResult.RowsAffected()
 	if err != nil || rowsAffected != 1 {
 		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
 			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
 		}
-		return c.JSON(http.StatusConflict, map[string]string{fieldError: "media upload session is no longer pending"})
+		return writeProblem(c, http.StatusConflict, "", "media upload session is no longer pending")
 	}
 	return c.NoContent(http.StatusNoContent)
 }

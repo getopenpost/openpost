@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/imageprepare"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 type PrepareMediaImageBody struct {
@@ -130,7 +131,7 @@ func (h *MediaHandler) loadImagePreparationSource(ctx context.Context, userID, m
 		}
 		return models.MediaAttachment{}, models.SocialAccount{}, huma.Error500InternalServerError("Could not read image")
 	}
-	if err := h.ensureMediaWorkspaceEditAccess(ctx, userID, original.WorkspaceID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, original.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return models.MediaAttachment{}, models.SocialAccount{}, err
 	}
 	var account models.SocialAccount

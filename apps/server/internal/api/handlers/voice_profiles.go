@@ -273,25 +273,7 @@ func (h *VoiceProfileHandler) requireWorkspaceAccess(ctx context.Context, worksp
 	if h == nil || h.db == nil || h.profiles == nil {
 		return huma.Error503ServiceUnavailable("Voice Profiles are unavailable")
 	}
-	var (
-		allowed bool
-		err     error
-	)
-	if edit {
-		allowed, err = workspaceEditAllowed(ctx, h.db, workspaceID, middleware.GetUserID(ctx))
-	} else {
-		allowed, err = workspaceReadAllowed(ctx, h.db, workspaceID, middleware.GetUserID(ctx))
-	}
-	if err != nil {
-		return huma.Error503ServiceUnavailable("Voice Profiles are temporarily unavailable")
-	}
-	if !allowed {
-		if edit {
-			return huma.Error403Forbidden("workspace editor role required")
-		}
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
-	}
-	return nil
+	return requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceEditOrRead(edit))
 }
 
 func voiceProfileError(err error) error {

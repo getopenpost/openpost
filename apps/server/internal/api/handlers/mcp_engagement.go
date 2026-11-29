@@ -193,11 +193,11 @@ func (h *MCPHandler) moderateComment(ctx context.Context, userID, operation stri
 func (h *MCPHandler) loadMCPCommentContext(ctx context.Context, userID, renditionID string) (*models.Rendition, *models.Publication, *models.SocialAccount, *mcpError) {
 	var rendition models.Rendition
 	if err := h.db.NewSelect().Model(&rendition).Where("id = ?", renditionID).Scan(ctx); err != nil {
-		return nil, nil, nil, &mcpError{Code: -32602, Message: "variant not found"}
+		return nil, nil, nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "variant not found"}
 	}
 	var publication models.Publication
 	if err := h.db.NewSelect().Model(&publication).Where("id = ?", rendition.PublicationID).Scan(ctx); err != nil {
-		return nil, nil, nil, &mcpError{Code: -32602, Message: "post not found"}
+		return nil, nil, nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found"}
 	}
 	if rpcErr := h.ensureWorkspaceAccess(ctx, userID, publication.WorkspaceID); rpcErr != nil {
 		return nil, nil, nil, rpcErr
@@ -207,7 +207,7 @@ func (h *MCPHandler) loadMCPCommentContext(ctx context.Context, userID, renditio
 		Model(&account).
 		Where("id = ? AND workspace_id = ? AND is_active = ?", rendition.SocialAccountID, publication.WorkspaceID, true).
 		Scan(ctx); err != nil {
-		return nil, nil, nil, &mcpError{Code: -32602, Message: "social account not found"}
+		return nil, nil, nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "social account not found"}
 	}
 	return &rendition, &publication, &account, nil
 }
@@ -271,7 +271,7 @@ func (h *MCPHandler) getPostMetrics(ctx context.Context, userID string, args map
 	}
 	post, err := h.publicationHandler().publicationApplication().Get(ctx, userID, postID)
 	if err != nil {
-		return nil, &mcpError{Code: -32602, Message: "post not found or unavailable"}
+		return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
 	}
 	var renditions []models.Rendition
 	if err := h.db.NewSelect().Model(&renditions).

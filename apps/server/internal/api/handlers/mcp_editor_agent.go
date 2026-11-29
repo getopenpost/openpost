@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/services/editoragent"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
 
 func editorAgentSchema(fields map[string]any, required ...string) map[string]any {
@@ -444,23 +445,11 @@ func mcpEditorHistoryRedoTool() mcpOperationDefinition {
 }
 
 func (h *MCPHandler) checkEditorAgentAccess(ctx context.Context, userID, workspaceID, operation string) *mcpError {
-	if workspaceID == "" || (mcpWorkspaceScopeFromContext(ctx) != "" && mcpWorkspaceScopeFromContext(ctx) != workspaceID) {
-		return &mcpError{Code: -32602, Message: "workspace_id is missing or outside token scope"}
-	}
-	var allowed bool
-	var err error
+	level := workspaceaccess.LevelRead
 	if editorAgentEditOperation(operation) || operation == "preview_render" || operation == "preview_audio" {
-		allowed, err = workspaceEditAllowed(ctx, h.db, workspaceID, userID)
-	} else {
-		allowed, err = workspaceReadAllowed(ctx, h.db, workspaceID, userID)
+		level = workspaceaccess.LevelEdit
 	}
-	if err != nil {
-		return &mcpError{Code: -32603, Message: "could not check Workspace access"}
-	}
-	if !allowed {
-		return &mcpError{Code: -32602, Message: "Workspace access denied"}
-	}
-	return nil
+	return h.ensureWorkspaceLevel(ctx, userID, workspaceID, level)
 }
 
 func (h *MCPHandler) callEditorAgentTool(ctx context.Context, userID, operation string, args map[string]any) (any, *mcpError) {

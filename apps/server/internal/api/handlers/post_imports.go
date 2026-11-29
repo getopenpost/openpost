@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/services/postimport"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -76,12 +77,8 @@ func (h *PostImportHandler) RegisterRoutes(api huma.API) {
 		if workspaceID == "" {
 			return nil, huma.Error400BadRequest("workspace_id is required")
 		}
-		allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, middleware.GetUserID(ctx))
-		if err != nil {
-			return nil, huma.Error500InternalServerError("could not check workspace access")
-		}
-		if !allowed {
-			return nil, huma.Error403Forbidden("workspace read denied")
+		if err := requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
+			return nil, err
 		}
 		return h.read(ctx, workspaceID, input.AccountID, input.Cursor, input.Limit)
 	})
@@ -96,12 +93,8 @@ func (h *PostImportHandler) RegisterRoutes(api huma.API) {
 		if workspaceID == "" {
 			return nil, huma.Error400BadRequest("workspace_id is required")
 		}
-		allowed, err := workspaceEditAllowed(ctx, h.db, workspaceID, middleware.GetUserID(ctx))
-		if err != nil {
-			return nil, huma.Error500InternalServerError("could not check workspace access")
-		}
-		if !allowed {
-			return nil, huma.Error403Forbidden("workspace edit denied")
+		if err := requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
+			return nil, err
 		}
 		current, err := h.service.ReadOverview(ctx, workspaceID, input.AccountID, "", 50)
 		if errors.Is(err, postimport.ErrAccountNotFound) {

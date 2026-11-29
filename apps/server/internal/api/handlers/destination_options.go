@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -103,7 +104,7 @@ func (h *DestinationOptionsHandler) RegisterRoutes(api huma.API) {
 			Scan(ctx); err != nil {
 			return nil, huma.Error404NotFound("connected account not found")
 		}
-		if err := providerReadinessWorkspaceAccess(ctx, h.db, account.WorkspaceID, middleware.GetUserID(ctx)); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 			return nil, err
 		}
 
@@ -278,7 +279,7 @@ func (h *DestinationOptionsHandler) loadDestinationAccount(ctx context.Context, 
 		Scan(ctx); err != nil {
 		return models.SocialAccount{}, huma.Error404NotFound("connected account not found")
 	}
-	if err := providerReadinessWorkspaceAccess(ctx, h.db, account.WorkspaceID, middleware.GetUserID(ctx)); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 		return models.SocialAccount{}, err
 	}
 	return account, nil

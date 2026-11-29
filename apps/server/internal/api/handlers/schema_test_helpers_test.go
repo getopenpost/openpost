@@ -16,6 +16,7 @@ func TestMain(m *testing.M) {
 		}
 		return
 	}
+	InstallProblemDetails()
 	os.Exit(m.Run())
 }
 

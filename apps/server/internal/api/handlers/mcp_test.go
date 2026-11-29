@@ -464,7 +464,7 @@ func TestMCPReadOnlyScopeHidesAndRejectsMutations(t *testing.T) {
 	})
 	var queryOut map[string]any
 	require.NoError(t, json.Unmarshal(queryResp.Body.Bytes(), &queryOut))
-	require.NotContains(t, queryOut, "error")
+	mcpStructuredContent(t, queryOut)
 
 	for _, toolName := range []string{mcpToolExecute, mcpToolCreatePub} {
 		mutationResp := srv.request(t, "read-token", map[string]any{
@@ -485,7 +485,9 @@ func TestMCPReadOnlyScopeHidesAndRejectsMutations(t *testing.T) {
 		})
 		var mutationOut map[string]any
 		require.NoError(t, json.Unmarshal(mutationResp.Body.Bytes(), &mutationOut))
-		require.Contains(t, mutationOut["error"].(map[string]any)["message"], "mcp:read")
+		code, message := mcpToolFailure(t, mutationOut)
+		require.Equal(t, mcpToolErrorInsufficientScope, code)
+		require.Contains(t, message, "mcp:read")
 	}
 }
 
@@ -634,7 +636,9 @@ func TestMCPWorkspaceScopedTokenFiltersAndRejectsOtherWorkspaces(t *testing.T) {
 	require.Equal(t, http.StatusOK, createResp.Code)
 	var createOut map[string]any
 	require.NoError(t, json.Unmarshal(createResp.Body.Bytes(), &createOut))
-	require.Equal(t, "workspace outside token scope", createOut["error"].(map[string]any)["message"])
+	code, message := mcpToolFailure(t, createOut)
+	require.Equal(t, problemWorkspaceOutsideScope, code)
+	require.Equal(t, "workspace outside token scope", message)
 
 	count, err := srv.db.NewSelect().
 		Model((*models.Publication)(nil)).
@@ -665,10 +669,9 @@ func TestMCPCommentMutationRejectsCredentialBoundToAnotherWorkspace(t *testing.T
 	require.Equal(t, http.StatusOK, resp.Code)
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &out))
-	require.NotNil(t, out["error"])
-	rpcError := out["error"].(map[string]any)
-	require.Equal(t, float64(-32602), rpcError["code"])
-	require.Equal(t, "workspace outside token scope", rpcError["message"])
+	code, message := mcpToolFailure(t, out)
+	require.Equal(t, problemWorkspaceOutsideScope, code)
+	require.Equal(t, "workspace outside token scope", message)
 	jobs, err := srv.db.NewSelect().Model((*models.Job)(nil)).Count(ctx)
 	require.NoError(t, err)
 	require.Zero(t, jobs)
@@ -775,9 +778,32 @@ func TestMCPCallUploadMediaFromURLRejectsLocalhost(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.Code)
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &out))
-	rpcErr := out["error"].(map[string]any)
-	require.Contains(t, rpcErr["message"], "private or local address")
+	require.Contains(t, mcpErrorMessage(t, out), "private or local address")
 	var count int
 	require.NoError(t, srv.db.NewSelect().ColumnExpr("COUNT(*)").TableExpr("media_attachments").Scan(context.Background(), &count))
 	require.Equal(t, 0, count)
+}
+
+func TestMCPToolFailuresAreToolResultsAndProtocolErrorsStayJSONRPC(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	_, err := srv.db.ExecContext(t.Context(), "UPDATE workspace_members SET role = 'viewer' WHERE workspace_id = 'ws-1' AND user_id = 'user-1'")
+	require.NoError(t, err)
+
+	denied := mcpCallOperation(t, srv, "web-token", "viewer-create", mcpToolCreatePub, map[string]any{
+		"workspace_id": "ws-1", "content_profile": "short_text", "source_text": "Viewer draft",
+	})
+	code, message := mcpToolFailure(t, denied)
+	require.Equal(t, problemWorkspaceRoleRequired, code)
+	require.Equal(t, "this action needs edit access to this workspace", message)
+
+	missing := mcpCallOperation(t, srv, "web-token", "missing-post", mcpToolGetPub, map[string]any{"post_id": "missing"})
+	code, _ = mcpToolFailure(t, missing)
+	require.Equal(t, "not_found", code)
+
+	unknown := mcpCallOperation(t, srv, "web-token", "unknown-tool", "no_such_tool", map[string]any{})
+	rpcErr, ok := unknown["error"].(map[string]any)
+	require.True(t, ok, "an unknown tool is a protocol error: %v", unknown)
+	require.Equal(t, float64(-32602), rpcErr["code"])
+	require.Nil(t, unknown["result"])
 }

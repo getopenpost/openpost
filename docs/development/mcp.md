@@ -224,6 +224,43 @@ GET /api/v1/mcp/activity?limit=20
 GET /api/v1/mcp/activity?workspace_id=<workspace-id>
 ```
 
+## Errors
+
+JSON-RPC errors are reserved for protocol failures: malformed requests
+(`-32600`, `-32700`), unknown tools or operations, arguments that do not match
+the tool's input schema (`-32602`), and a server result that breaks the
+advertised output schema (`-32603`).
+
+A failure while a tool runs is a tool result with `isError: true`, as the [MCP
+specification](https://modelcontextprotocol.io/specification/2025-06-18/server/tools#error-handling)
+recommends, so the model can read it and recover. The first text block is the
+human message; the second repeats it as JSON with a stable code:
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "this action needs edit access to this workspace"
+    },
+    {
+      "type": "text",
+      "text": "{\"error\":{\"code\":\"workspace_role_required\",\"message\":\"this action needs edit access to this workspace\"}}"
+    }
+  ],
+  "isError": true
+}
+```
+
+Codes match the REST problem `code` where both surfaces share a check:
+`workspace_id_required`, `workspace_access_denied`, `workspace_role_required`,
+`workspace_outside_token_scope`, `not_found`, and the post command categories
+`invalid_input`, `revision_conflict`, `invalid_lifecycle_state`,
+`provider_readiness` and `temporary_unavailable`. A state-changing call with
+an `mcp:read` token returns `insufficient_scope`. Other failures use
+`invalid_arguments` or `internal_error`. Error results carry no
+`structuredContent`.
+
 ## Advertised tools
 
 `/mcp` advertises the discoverable operations below with their exact schemas.

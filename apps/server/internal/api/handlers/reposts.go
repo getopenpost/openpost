@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -59,7 +60,7 @@ func (h *RepostHandler) RegisterRoutes(api huma.API) {
 		Errors:      []int{403, 409},
 	}, func(ctx context.Context, input *GetRepostSettingsInput) (*RepostSettingsOutput, error) {
 		userID := middleware.GetUserID(ctx)
-		if err := h.checkWorkspaceAccess(ctx, input.WorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 			return nil, err
 		}
 		settings, err := h.service.Settings(ctx, input.WorkspaceID, userID, repostRequestCredential(ctx))
@@ -79,7 +80,7 @@ func (h *RepostHandler) RegisterRoutes(api huma.API) {
 		Errors:      []int{400, 403, 409},
 	}, func(ctx context.Context, input *SaveRepostSettingsInput) (*RepostSettingsOutput, error) {
 		userID := middleware.GetUserID(ctx)
-		if err := h.checkWorkspaceAdminAccess(ctx, input.Body.WorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.Body.WorkspaceID, userID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 		settings, err := h.service.ReplacePolicies(
@@ -106,7 +107,7 @@ func (h *RepostHandler) RegisterRoutes(api huma.API) {
 		Errors:      []int{403, 404},
 	}, func(ctx context.Context, input *RevokeRepostGrantInput) (*RepostGrantOutput, error) {
 		userID := middleware.GetUserID(ctx)
-		if err := h.checkWorkspaceAdminAccess(ctx, input.WorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, userID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 		if err := h.service.RevokeGrant(ctx, input.GrantID, input.WorkspaceID, userID, repostRequestCredential(ctx)); err != nil {
@@ -124,28 +125,6 @@ func repostRequestCredential(ctx context.Context) repostservice.RequestCredentia
 		TokenID:     middleware.GetTokenID(ctx),
 		WorkspaceID: middleware.GetWorkspaceID(ctx),
 	}
-}
-
-func (h *RepostHandler) checkWorkspaceAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
-	}
-	return nil
-}
-
-func (h *RepostHandler) checkWorkspaceAdminAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceAdminAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden("workspace admin role required")
-	}
-	return nil
 }
 
 func repostHTTPError(err error) error {

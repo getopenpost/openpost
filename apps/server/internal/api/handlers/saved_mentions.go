@@ -56,23 +56,7 @@ func RegisterSavedMentionRoutes(api huma.API, db *bun.DB, auth middleware.Authen
 type savedMentionHandler struct{ db *bun.DB }
 
 func (h savedMentionHandler) access(ctx context.Context, workspace string, edit bool) error {
-	if workspace == "" {
-		return huma.Error400BadRequest(errWorkspaceIDRequired)
-	}
-	var allowed bool
-	var err error
-	if edit {
-		allowed, err = workspaceEditAllowed(ctx, h.db, workspace, middleware.GetUserID(ctx))
-	} else {
-		allowed, err = workspaceReadAllowed(ctx, h.db, workspace, middleware.GetUserID(ctx))
-	}
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
-	}
-	return nil
+	return requireWorkspaceLevel(ctx, h.db, workspace, middleware.GetUserID(ctx), workspaceEditOrRead(edit))
 }
 
 func (h savedMentionHandler) list(ctx context.Context, input *SavedMentionListInput) (*SavedMentionListOutput, error) {

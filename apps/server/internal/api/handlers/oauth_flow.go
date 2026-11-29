@@ -15,11 +15,12 @@ import (
 	account_saver "github.com/openpost/backend/internal/services/account_saver"
 	"github.com/openpost/backend/internal/services/oauthstate"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/textutil"
 )
 
 func (h *OAuthHandler) ensureCanStartAccountConnection(ctx context.Context, workspaceID, userID string) error {
-	if err := h.checkWorkspaceConnectAccess(ctx, workspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelConnect); err != nil {
 		return err
 	}
 	if err := h.accountSaver.CheckSocialAccountQuota(ctx, middleware.GetUserID(ctx), workspaceID); err != nil {
@@ -393,7 +394,7 @@ func (h *OAuthHandler) resolveOAuthCallbackSession(ctx context.Context, input *O
 		resp, err := h.redirectWithOAuthFailure(input.Platform, "session_mismatch", nil, workspaceID)
 		return nil, resp, err
 	}
-	if err := h.checkWorkspaceConnectAccess(ctx, workspaceID, userID); err != nil {
+	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelConnect); err != nil {
 		resp, err := h.redirectWithOAuthFailure(input.Platform, "workspace_access_denied", err, workspaceID)
 		return nil, resp, err
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
 
@@ -23,28 +24,6 @@ type PostingScheduleHandler struct {
 
 func NewPostingScheduleHandler(db *bun.DB, authenticator middleware.Authenticator) *PostingScheduleHandler {
 	return &PostingScheduleHandler{db: db, auth: authenticator}
-}
-
-func (h *PostingScheduleHandler) checkWorkspaceAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceReadAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden(errWorkspaceAccessDenied)
-	}
-	return nil
-}
-
-func (h *PostingScheduleHandler) checkWorkspaceAdminAccess(ctx context.Context, workspaceID, userID string) error {
-	allowed, err := workspaceAdminAllowed(ctx, h.db, workspaceID, userID)
-	if err != nil {
-		return huma.Error500InternalServerError(errValidateWorkspaceAccess)
-	}
-	if !allowed {
-		return huma.Error403Forbidden("workspace admin role required")
-	}
-	return nil
 }
 
 type PostingScheduleResponse struct {
@@ -81,7 +60,7 @@ func (h *PostingScheduleHandler) ListSchedules(api huma.API) {
 	}, func(ctx context.Context, input *ListPostingSchedulesInput) (*ListPostingSchedulesOutput, error) {
 		userID := middleware.GetUserID(ctx)
 
-		if err := h.checkWorkspaceAccess(ctx, input.WorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 			return nil, err
 		}
 
@@ -155,7 +134,7 @@ func (h *PostingScheduleHandler) CreateSchedule(api huma.API) {
 			return nil, huma.Error400BadRequest("day_of_week must be between 0 (Sunday) and 6 (Saturday)")
 		}
 
-		if err := h.checkWorkspaceAdminAccess(ctx, input.Body.WorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.Body.WorkspaceID, userID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 
@@ -246,7 +225,7 @@ func (h *PostingScheduleHandler) UpdateSchedule(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to fetch schedule")
 		}
 
-		if err := h.checkWorkspaceAdminAccess(ctx, schedule.WorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, schedule.WorkspaceID, userID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 
@@ -321,7 +300,7 @@ func (h *PostingScheduleHandler) DeleteSchedule(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to fetch schedule")
 		}
 
-		if err := h.checkWorkspaceAdminAccess(ctx, schedule.WorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, schedule.WorkspaceID, userID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 
@@ -352,7 +331,7 @@ func (h *PostingScheduleHandler) BatchDeleteSchedules(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 500},
 	}, func(ctx context.Context, input *BatchDeletePostingSchedulesInput) (*DeletePostingScheduleOutput, error) {
-		if err := h.checkWorkspaceAdminAccess(ctx, input.Body.WorkspaceID, middleware.GetUserID(ctx)); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.Body.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 		for _, id := range input.Body.IDs {
@@ -556,7 +535,7 @@ func (h *PostingScheduleHandler) SuggestSchedule(api huma.API) {
 			return nil, daysErr
 		}
 
-		if err := h.checkWorkspaceAdminAccess(ctx, input.Body.WorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.Body.WorkspaceID, userID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
 
@@ -710,7 +689,7 @@ func (h *PostingScheduleHandler) GetNextAvailableSlot(api huma.API) {
 	}, func(ctx context.Context, input *NextAvailableSlotInput) (*NextAvailableSlotOutput, error) {
 		userID := middleware.GetUserID(ctx)
 
-		if err := h.checkWorkspaceAccess(ctx, input.WorkspaceID, userID); err != nil {
+		if err := requireWorkspaceLevel(ctx, h.db, input.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 			return nil, err
 		}
 

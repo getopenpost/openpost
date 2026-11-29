@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationauth"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/usage"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
 )
@@ -41,7 +42,7 @@ func (h *PublicationHandler) failureDismissal(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if err := h.checkWorkspaceEditAccess(ctx, publication.WorkspaceID, middleware.GetUserID(ctx)); err != nil {
+			if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelEdit); err != nil {
 				return nil, err
 			}
 			if publication.Status != models.PublicationStatusFailed {

@@ -10452,6 +10452,11 @@ export interface components {
              */
             readonly $schema?: string;
             /**
+             * @description A stable, machine-readable error code. Clients branch on this value rather than on detail text.
+             * @example not_found
+             */
+            code: string;
+            /**
              * @description A human-readable explanation specific to this occurrence of the problem.
              * @example Property foo is required but is missing.
              */

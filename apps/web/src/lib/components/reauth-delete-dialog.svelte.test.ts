@@ -98,7 +98,11 @@ describe('ReauthDeleteDialog shared delete flow', () => {
 	it('keeps the dialog open with the failure visible so the user can retry', async () => {
 		const onDelete = vi
 			.fn()
-			.mockRejectedValueOnce(new Error('The server rejected deletion.'))
+			.mockRejectedValueOnce(
+				new Error('Delete failed', {
+					cause: { status: 409, detail: 'The server rejected deletion.' }
+				})
+			)
 			.mockResolvedValue(undefined);
 		const screen = await render(ReauthDeleteDialog, baseProps({ onDelete }));
 		const deleteButton = screen.getByRole('button', {
@@ -109,7 +113,7 @@ describe('ReauthDeleteDialog shared delete flow', () => {
 		await screen.getByLabelText('Current password').fill('secret-123');
 		await deleteButton.click();
 
-		await expect.element(screen.getByText('The server rejected deletion.')).toBeVisible();
+		await expect.element(screen.getByText(/The server rejected deletion\./)).toBeVisible();
 		await expect.element(screen.getByRole('dialog')).toBeVisible();
 		await expect.element(deleteButton).not.toBeDisabled();
 

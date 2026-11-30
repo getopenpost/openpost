@@ -6,15 +6,17 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
 
 func TestConfirmFirstWorkspaceConcurrentKeysPostgres(t *testing.T) {
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
-	db := testdb.NewNoFK(t)
+	db := testdb.New(t)
 	db.SetMaxOpenConns(24)
+	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com", PasswordHash: "hash"}).Exec(t.Context())
+	require.NoError(t, err)
 	assertConcurrentFirstWorkspaceConfirmation(t, db)
 }
 

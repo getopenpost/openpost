@@ -166,8 +166,10 @@ Start with `docker compose logs --tail=100 openpost`. Replace `docker compose` w
 
 The server exits at startup when its configuration or storage is wrong, and the last log lines name the reason.
 
-- `OPENPOST_ENCRYPTION_KEY must be at least 32 characters` or `must not use a public example placeholder`: a secret you set must be at least 32 characters and not a public example. Remove it on a new install to have OpenPost generate one. On an existing install, restore your original value.
-- `OPENPOST_ENCRYPTION_KEY is not set ... already holds data encrypted with a key` or `the generated encryption key ... does not match`: the database was encrypted with a key OpenPost does not have. Set `OPENPOST_ENCRYPTION_KEY` to the original key, or restore `/data/secrets/instance.json` from your backup.
+- `OPENPOST_ENCRYPTION_KEY is not set`, `is shorter than 32 characters` or `is a published example value`, followed by `does not decrypt with it`: the key is weak and the stored data was encrypted with a different one, so OpenPost cannot replace the key [automatically](/self-hosting/upgrade-to-v8#weak-secrets-from-v7) and changed nothing. Set `OPENPOST_ENCRYPTION_KEY` to the key that encrypted the data.
+- `... protected by a different key that is not in /data/secrets/instance.json`: OpenPost replaced a weak key earlier and the secrets file is gone. Restore `/data/secrets/instance.json` from your backup; the weak value in your configuration cannot read the data any more.
+- `the generated encryption key ... does not match` or `cannot decrypt this database's data`: the database was encrypted with a key OpenPost does not have. Set `OPENPOST_ENCRYPTION_KEY` to the original key, or restore `/data/secrets/instance.json` from your backup.
+- On Hosted, any secret that is unset, short or a published example stops the server; set a strong value.
 - A permission or database startup error: the image fixes the ownership of `/data` and drops root, so remove any `user:` line from your Compose file. On a bind mount, check that the filesystem allows ownership changes (some NAS shares do not), and that the disk is not full.
 - Any other configuration error: run `docker compose run --rm --no-deps openpost ./openpost check-config`. It prints `"status":"ok"` or the setting that is invalid.
 - A schema or recovery error after a downgrade or interrupted restore: restore the database backup that matches the image you run.
@@ -207,7 +209,7 @@ OpenPost accepts a browser write only when the request's `Origin` matches its ow
 - The proxy changes `Host`. OpenPost ignores `X-Forwarded-Host`, so forward the original `Host` header.
 - `OPENPOST_APP_URL` is not your public HTTPS origin.
 
-Recreate the container after changes, then sign in and save a draft. See [reverse proxy](/self-hosting/reverse-proxy#proxy-setup). If you are signed out after every restart, the JWT secret is changing between starts; set it once in `.env`.
+Recreate the container after changes, then sign in and save a draft. See [reverse proxy](/self-hosting/reverse-proxy#proxy-setup). If you are signed out after every restart, the JWT secret is changing between starts; set it once in `.env`. A single sign-out after upgrading to v8 is expected when the v7 JWT secret was [weak or missing](/self-hosting/upgrade-to-v8#weak-secrets-from-v7).
 
 ### Connecting an account fails at the callback
 

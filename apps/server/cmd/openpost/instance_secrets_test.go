@@ -1,11 +1,21 @@
 package main
 
 import (
+	"compress/gzip"
+	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/openpost/backend/internal/config"
+	"github.com/openpost/backend/internal/database"
+	"github.com/openpost/backend/internal/services/auth"
+	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/sqliteimport"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -28,7 +38,46 @@ func startSecrets(t *testing.T, db *bun.DB, dataDir string) (*config.Config, err
 	if err != nil {
 		return cfg, err
 	}
-	return cfg, checkEncryptionKeyFingerprint(t.Context(), db, cfg, resolution.EncryptionKey)
+	return cfg, settleInstanceSecrets(t.Context(), db, cfg, resolution, dataDir)
+}
+
+// startWith resolves and settles the secrets for the current environment,
+// as start-up does after migrations.
+func startWith(t *testing.T, db *bun.DB, dataDir string) (*config.Config, error) {
+	t.Helper()
+	cfg := config.Load()
+	resolution, err := resolveInstanceSecrets(t.Context(), db, cfg, dataDir)
+	if err != nil {
+		return cfg, err
+	}
+	return cfg, settleInstanceSecrets(t.Context(), db, cfg, resolution, dataDir)
+}
+
+func storedSecrets(t *testing.T, dataDir string) map[string]string {
+	t.Helper()
+	raw, err := os.ReadFile(config.InstanceSecretsPath(dataDir))
+	if errors.Is(err, os.ErrNotExist) {
+		return map[string]string{}
+	}
+	require.NoError(t, err)
+	stored := map[string]string{}
+	require.NoError(t, json.Unmarshal(raw, &stored))
+	return stored
+}
+
+func storedSetting(t *testing.T, db *bun.DB, key string) []byte {
+	t.Helper()
+	var ciphertext []byte
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT value_encrypted FROM instance_settings WHERE key = ?`, key).Scan(&ciphertext))
+	return ciphertext
+}
+
+func seedEncryptedSetting(t *testing.T, db *bun.DB, key, encryptionKey, plaintext string) {
+	t.Helper()
+	ciphertext, err := crypto.NewTokenEncryptor(encryptionKey).Encrypt(plaintext)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO instance_settings (key, value_encrypted) VALUES (?, ?)`, key, ciphertext)
+	require.NoError(t, err)
 }
 
 func recordedFingerprint(t *testing.T, db *bun.DB) string {
@@ -60,9 +109,13 @@ func TestMissingKeyRefusesToStartOverEncryptedData(t *testing.T) {
 	dataDir := t.TempDir()
 
 	_, err = startSecrets(t, db, dataDir)
-	require.ErrorContains(t, err, "already holds data encrypted with a key")
-	_, statErr := os.Stat(config.InstanceSecretsPath(dataDir))
-	require.ErrorIs(t, statErr, os.ErrNotExist, "no key is generated over existing data")
+	require.ErrorContains(t, err, "does not decrypt with it")
+	require.ErrorContains(t, err, "instance_settings.value_encrypted")
+	require.NotContains(t, storedSecrets(t, dataDir), "encryption_key", "no key is generated over existing data")
+	require.Equal(t, []byte{0x01}, storedSetting(t, db, "OPENPOST_SMTP_PASSWORD"))
+	_, found, err := storedKeyFingerprint(t.Context(), db)
+	require.NoError(t, err)
+	require.False(t, found)
 }
 
 func TestMissingKeyRefusesToStartWhenTheDatabaseRecordedAKey(t *testing.T) {
@@ -71,7 +124,7 @@ func TestMissingKeyRefusesToStartWhenTheDatabaseRecordedAKey(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = startSecrets(t, db, t.TempDir())
-	require.ErrorContains(t, err, "already holds data encrypted with a key")
+	require.ErrorContains(t, err, "protected by a different key")
 }
 
 func TestMissingKeyRefusesToStartBeforeImportingAV7Database(t *testing.T) {
@@ -79,8 +132,11 @@ func TestMissingKeyRefusesToStartBeforeImportingAV7Database(t *testing.T) {
 	cfg := selfHostedConfigWithoutSecrets(t)
 	require.NoError(t, os.WriteFile(cfg.V7SQLiteImportPath, []byte("v7"), 0o600))
 
-	_, err := resolveInstanceSecrets(t.Context(), db, cfg, t.TempDir())
-	require.ErrorContains(t, err, "already holds data encrypted with a key")
+	dataDir := t.TempDir()
+	resolution, err := resolveInstanceSecrets(t.Context(), db, cfg, dataDir)
+	require.NoError(t, err)
+	require.True(t, resolution.RecoverEncryptionKey, "the imported data decides whether the key can be replaced")
+	require.NotContains(t, storedSecrets(t, dataDir), "encryption_key")
 }
 
 func TestAnEmptyDatabaseAcceptsAGeneratedKey(t *testing.T) {
@@ -117,4 +173,182 @@ func TestKeyFingerprintMismatch(t *testing.T) {
 		require.NoError(t, checkEncryptionKeyFingerprint(t.Context(), db, cfg, resolution.EncryptionKey))
 		require.Equal(t, config.EncryptionKeyFingerprint("b8d7b76210b84570bfa504515e240f66"), recordedFingerprint(t, db))
 	})
+}
+
+func TestAWeakEncryptionKeyIsReplacedAndItsDataReEncrypted(t *testing.T) {
+	for name, weakKey := range map[string]string{
+		"unset":                 "",
+		"template placeholder":  "change-this-encryption-key-32chars",
+		"replace-with template": "REPLACE-WITH-GENERATED-ENCRYPTION-KEY",
+		"published guide value": "Zq3+HHO6+8hYt4mFhvO7TYgq1UIaGASgqoj0pouz268=",
+		"shorter than 32 chars": "my-encryption-key",
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := testdb.New(t)
+			dataDir := t.TempDir()
+			seedEncryptedSetting(t, db, "OPENPOST_SMTP_PASSWORD", weakKey, "smtp-password")
+			promptCiphertext, err := crypto.NewTokenEncryptor(weakKey).Encrypt("prompt-override")
+			require.NoError(t, err)
+			_, err = db.ExecContext(t.Context(), `INSERT INTO ai_prompt_overrides (key, value_encrypted) VALUES ('caption', ?)`, promptCiphertext)
+			require.NoError(t, err)
+
+			selfHostedConfigWithoutSecrets(t)
+			t.Setenv("OPENPOST_ENCRYPTION_KEY", weakKey)
+			cfg, err := startWith(t, db, dataDir)
+			require.NoError(t, err)
+
+			newKey := cfg.EncryptionKey
+			require.Empty(t, config.WeakSecretReason(newKey))
+			require.Equal(t, newKey, storedSecrets(t, dataDir)["encryption_key"])
+			require.Equal(t, config.EncryptionKeyFingerprint(newKey), recordedFingerprint(t, db))
+			require.Equal(t, newKey, cfg.MediaSigningKey, "media URLs stop being signed with the weak key")
+			plaintext, err := crypto.NewTokenEncryptor(newKey).Decrypt(storedSetting(t, db, "OPENPOST_SMTP_PASSWORD"))
+			require.NoError(t, err)
+			require.Equal(t, "smtp-password", plaintext)
+			_, err = crypto.NewTokenEncryptor(weakKey).Decrypt(storedSetting(t, db, "OPENPOST_SMTP_PASSWORD"))
+			require.Error(t, err, "the weak key no longer reads the data")
+			var prompt []byte
+			require.NoError(t, db.QueryRowContext(t.Context(), `SELECT value_encrypted FROM ai_prompt_overrides WHERE key = 'caption'`).Scan(&prompt))
+			plaintext, err = crypto.NewTokenEncryptor(newKey).Decrypt(prompt)
+			require.NoError(t, err)
+			require.Equal(t, "prompt-override", plaintext)
+
+			// The next start keeps the generated key and ignores the weak value.
+			restarted, err := startWith(t, db, dataDir)
+			require.NoError(t, err)
+			require.Equal(t, newKey, restarted.EncryptionKey)
+
+			// Without the secrets file the retired weak key is refused.
+			_, err = startWith(t, db, t.TempDir())
+			require.ErrorContains(t, err, "protected by a different key")
+			require.ErrorContains(t, err, "restore")
+		})
+	}
+}
+
+func TestDataTheWeakKeyCannotDecryptIsRefusedAndLeftUntouched(t *testing.T) {
+	db := testdb.New(t)
+	dataDir := t.TempDir()
+	seedEncryptedSetting(t, db, "OPENPOST_SMTP_PASSWORD", "the-real-key-the-operator-forgot-to-copy", "smtp-password")
+	before := storedSetting(t, db, "OPENPOST_SMTP_PASSWORD")
+
+	selfHostedConfigWithoutSecrets(t)
+	t.Setenv("OPENPOST_ENCRYPTION_KEY", "change-this-encryption-key-32chars")
+	_, err := startWith(t, db, dataDir)
+
+	require.ErrorContains(t, err, "does not decrypt with it")
+	require.ErrorContains(t, err, "changed nothing")
+	require.Equal(t, before, storedSetting(t, db, "OPENPOST_SMTP_PASSWORD"))
+	require.NotContains(t, storedSecrets(t, dataDir), "encryption_key")
+	_, found, err := storedKeyFingerprint(t.Context(), db)
+	require.NoError(t, err)
+	require.False(t, found)
+}
+
+func TestAnInterruptedRecoveryFinishesWithTheStoredKey(t *testing.T) {
+	db := testdb.New(t)
+	dataDir := t.TempDir()
+	seedEncryptedSetting(t, db, "OPENPOST_SMTP_PASSWORD", "", "smtp-password")
+	// A recovery stored its key, then stopped before its transaction committed.
+	storedKey, err := config.StoreNewEncryptionKey(dataDir)
+	require.NoError(t, err)
+
+	cfg, err := startSecrets(t, db, dataDir)
+
+	require.NoError(t, err)
+	require.Equal(t, storedKey, cfg.EncryptionKey)
+	require.Equal(t, config.EncryptionKeyFingerprint(storedKey), recordedFingerprint(t, db))
+	plaintext, err := crypto.NewTokenEncryptor(storedKey).Decrypt(storedSetting(t, db, "OPENPOST_SMTP_PASSWORD"))
+	require.NoError(t, err)
+	require.Equal(t, "smtp-password", plaintext)
+}
+
+func TestAWeakJWTSecretIsReplacedAndEverySessionSignedOut(t *testing.T) {
+	for name, weakSecret := range map[string]string{
+		"unset":                 "",
+		"template placeholder":  "change-this-jwt-secret-min-32-chars",
+		"published guide value": "qJpqQkoqvIGMg+54N8mTBGAMkkmzf6RIiX14/ehY9b8=",
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := testdb.New(t)
+			dataDir := t.TempDir()
+			_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, email) VALUES ('admin', 'admin@example.com')`)
+			require.NoError(t, err)
+			_, err = db.ExecContext(t.Context(), `INSERT INTO user_sessions (id, user_id, expires_at) VALUES ('session', 'admin', ?)`, time.Now().Add(time.Hour))
+			require.NoError(t, err)
+			forged, err := jwt.NewWithClaims(jwt.SigningMethodHS256, &auth.Claims{
+				UserID: "admin",
+				RegisteredClaims: jwt.RegisteredClaims{
+					Issuer:    "openpost",
+					ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+				},
+			}).SignedString([]byte(weakSecret))
+			require.NoError(t, err)
+
+			selfHostedConfigWithoutSecrets(t)
+			t.Setenv("OPENPOST_JWT_SECRET", weakSecret)
+			cfg, err := startWith(t, db, dataDir)
+			require.NoError(t, err)
+
+			require.Empty(t, config.WeakSecretReason(cfg.JWTSecret))
+			require.Equal(t, cfg.JWTSecret, storedSecrets(t, dataDir)["jwt_secret"])
+			_, err = auth.NewService(cfg.JWTSecret).ValidateToken(forged)
+			require.Error(t, err, "a token signed with the weak secret is rejected")
+			var revoked bool
+			require.NoError(t, db.QueryRowContext(t.Context(), `SELECT revoked_at IS NOT NULL FROM user_sessions WHERE id = 'session'`).Scan(&revoked))
+			require.True(t, revoked)
+
+			restarted, err := startWith(t, db, dataDir)
+			require.NoError(t, err)
+			require.Equal(t, cfg.JWTSecret, restarted.JWTSecret, "the generated secret outlives the weak environment value")
+		})
+	}
+}
+
+// The v7.43.2 fixture holds Mastodon tokens encrypted with a strong key. A
+// start without that key imports the file ciphertext for ciphertext, then
+// finds the data unreadable with the missing (empty) key and refuses.
+func TestAV7ImportWithoutItsKeyIsRefusedAndTheImportedDataKept(t *testing.T) {
+	url := testdb.NewEmptyURL(t)
+	db := testdb.Open(t, url)
+	cfg := selfHostedConfigWithoutSecrets(t)
+	cfg.V7SQLiteImportPath = unpackV7Fixture(t, filepath.Dir(cfg.V7SQLiteImportPath))
+	dataDir := t.TempDir()
+
+	resolution, err := resolveInstanceSecrets(t.Context(), db, cfg, dataDir)
+	require.NoError(t, err)
+	require.True(t, resolution.RecoverEncryptionKey)
+	imported, err := sqliteimport.ImportIfNeeded(t.Context(), cfg.V7SQLiteImportPath, url, t.Logf)
+	require.NoError(t, err)
+	require.True(t, imported)
+	require.NoError(t, database.Migrate(t.Context(), db))
+	var before []byte
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT access_token_encrypted FROM social_accounts WHERE access_token_encrypted IS NOT NULL LIMIT 1`).Scan(&before))
+
+	err = settleInstanceSecrets(t.Context(), db, cfg, resolution, dataDir)
+
+	require.ErrorContains(t, err, "OPENPOST_ENCRYPTION_KEY is not set, but this database holds data that does not decrypt with it")
+	var after []byte
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT access_token_encrypted FROM social_accounts WHERE access_token_encrypted IS NOT NULL LIMIT 1`).Scan(&after))
+	require.Equal(t, before, after)
+	plaintext, err := crypto.NewTokenEncryptor("v7-fixture-encryption-key-0123456789abcd").Decrypt(after)
+	require.NoError(t, err)
+	require.NotEmpty(t, plaintext, "the original key still reads the imported data")
+	require.NotContains(t, storedSecrets(t, dataDir), "encryption_key")
+}
+
+func unpackV7Fixture(t *testing.T, dir string) string {
+	t.Helper()
+	compressed, err := os.Open(filepath.Join("..", "..", "internal", "sqliteimport", "testdata", "v7.43.2.db.gz"))
+	require.NoError(t, err)
+	defer compressed.Close()
+	reader, err := gzip.NewReader(compressed)
+	require.NoError(t, err)
+	path := filepath.Join(dir, "openpost.db")
+	out, err := os.Create(path)
+	require.NoError(t, err)
+	_, err = io.Copy(out, reader)
+	require.NoError(t, err)
+	require.NoError(t, out.Close())
+	return path
 }

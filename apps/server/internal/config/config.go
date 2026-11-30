@@ -727,6 +727,16 @@ func (c *Config) ValidateRuntime() error {
 	if err := c.validateSecurityRuntime(); err != nil {
 		return err
 	}
+	// Sessions are signed with this secret; an unset or published value lets
+	// anyone forge a session, so normal startup refuses it (not only check-config).
+	if reason := WeakSecretReason(c.JWTSecret); reason != "" {
+		return fmt.Errorf("OPENPOST_JWT_SECRET %s. Generate one with `openssl rand -base64 32`, set it, and restart OpenPost; everyone signs in again once", reason)
+	}
+	// Changing the encryption key would make stored tokens unreadable, so a weak
+	// one is reported rather than refused. OpenPost v8 replaces it automatically.
+	if reason := WeakSecretReason(c.EncryptionKey); reason != "" {
+		log.Printf("WARNING: OPENPOST_ENCRYPTION_KEY %s. Stored account tokens are not protected; OpenPost v8 replaces a weak key and re-encrypts them on upgrade", reason)
+	}
 
 	if c.Edition != EditionCloud {
 		return nil
@@ -1309,8 +1319,6 @@ func Init() {
 }
 
 func validateBootstrapSecrets(jwtSecret, encryptionKey string) error {
-	const documentedRandomSecretPlaceholder = "replace-with-a-random-secret-at-least-32-characters-long"
-
 	for _, secret := range []struct {
 		name  string
 		value string
@@ -1318,18 +1326,45 @@ func validateBootstrapSecrets(jwtSecret, encryptionKey string) error {
 		{name: "OPENPOST_JWT_SECRET", value: jwtSecret},
 		{name: "OPENPOST_ENCRYPTION_KEY", value: encryptionKey},
 	} {
-		if secret.value == "" {
-			return fmt.Errorf("FATAL: %s is required", secret.name)
-		}
-		if len(secret.value) < minSecretLength {
-			return fmt.Errorf("FATAL: %s must be at least %d characters (got %d)", secret.name, minSecretLength, len(secret.value))
-		}
-		normalized := strings.ToLower(strings.TrimSpace(secret.value))
-		if strings.HasPrefix(normalized, "change-this-") || normalized == documentedRandomSecretPlaceholder {
-			return fmt.Errorf("FATAL: %s must not use a public example placeholder", secret.name)
+		if reason := WeakSecretReason(secret.value); reason != "" {
+			return fmt.Errorf("FATAL: %s %s", secret.name, reason)
 		}
 	}
 	return nil
+}
+
+// publicExampleSecrets are values published in OpenPost templates, guides and
+// third-party install walkthroughs. Anyone can read them, so an instance that
+// uses one has no secret at all.
+var publicExampleSecrets = map[string]bool{
+	"replace-with-a-random-secret-at-least-32-characters-long": true,
+	// A community Synology guide published these two values.
+	strings.ToLower("qJpqQkoqvIGMg+54N8mTBGAMkkmzf6RIiX14/ehY9b8="): true,
+	strings.ToLower("Zq3+HHO6+8hYt4mFhvO7TYgq1UIaGASgqoj0pouz268="): true,
+}
+
+var publicExampleSecretPrefixes = []string{"change-this-", "replace-with-", "your_generated_", "your-generated-"}
+
+// WeakSecretReason says why a secret cannot protect an instance: it is unset,
+// a published example value, or shorter than 32 characters. It returns ""
+// for an acceptable secret.
+func WeakSecretReason(value string) string {
+	if value == "" {
+		return "is not set"
+	}
+	normalized := strings.ToLower(strings.TrimSpace(value))
+	if publicExampleSecrets[normalized] {
+		return "is a published example value"
+	}
+	for _, prefix := range publicExampleSecretPrefixes {
+		if strings.HasPrefix(normalized, prefix) {
+			return "is a published example value"
+		}
+	}
+	if len(value) < minSecretLength {
+		return fmt.Sprintf("is shorter than %d characters", minSecretLength)
+	}
+	return ""
 }
 
 func (c *Config) validateSecurityRuntime() error {

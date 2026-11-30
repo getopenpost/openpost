@@ -4,6 +4,71 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [8.0.2] - 2026-11-30
+
+### Changed
+
+- Analytics trend and follower days now follow the Workspace timezone from Workspace settings instead of UTC, including across daylight saving changes. An empty or unknown timezone uses UTC. Workspaces set to UTC see the same days as before.
+- Custom analytics date ranges (`from` and `to`) are calendar days in the Workspace timezone, so the first and last day of a range are whole local days.
+- The analytics export's daily table and its `from`/`to` dates use the same Workspace days as the dashboard. The export `timezone` still controls publish times and day, week and month grouping.
+- The audit log merges its sources in one database query. A page can now hold fewer items than the limit when some events are hidden by projected filters, but paging continues to the end without skipping events.
+- Public registration on self-hosted instances now closes once the first account exists unless `OPENPOST_DISABLE_REGISTRATIONS=false` is set. An empty value counts as unset. Accounts that a configured single sign-on provider creates at first sign-in stay allowed unless the variable is explicitly `true`. Hosted is unchanged.
+- The sign-up page of a fresh instance offers registration to the first administrator even when registration is closed afterwards.
+- `OPENPOST_PUBLIC_URL` defaults to `OPENPOST_APP_URL` without a trailing slash, and `OPENPOST_MEDIA_URL` defaults to `/media` under it.
+- The database enforces the links between Organizations, Workspaces, Publications, destinations, Media, Social Accounts, memberships, sessions and credentials, so deleting one removes what it owns. Workspace, Organization and account deletion check for pending jobs in one database query instead of loading every job.
+- References that stored an empty value for "none" (a Workspace's Organization, a post's Social Set, Workspace-scoped API tokens, prompts, notifications and CLI sign-ins) now store no value and are enforced by the database. The API still returns an empty string for these fields.
+- Reordering, adding or removing thread segments saves in fewer database statements.
+- Inbox updates, scheduled posts that are due, editor agent requests and queued background work start within moments of the change instead of waiting for the next once-a-second check, including across several server processes. Each process holds one extra PostgreSQL connection for notifications.
+- An idle OpenPost server queries its database far less often: idle queue lanes, open inbox tabs and the inbox collector wait for PostgreSQL notifications and re-check only every 15 to 30 seconds.
+- Requests that hit a PostgreSQL serialization failure, deadlock or lock timeout answer `503` with `Retry-After: 5` instead of a generic server error.
+- Organization, Workspace, Publication and credential locks no longer write the locked row, which removes a row version and its WAL from every guarded job enqueue and upload.
+- Instance backups export every table with PostgreSQL `COPY` and restore into a fresh v8 schema in one transaction. A v7 backup ZIP restores through the SQLite importer. Backup operations now exclude each other across processes.
+- The image starts as root only to fix the ownership of `/data`, then runs as the `openpost` user, so `user: 0:0` is no longer needed. Started as another user, for example `user: 1000:1000`, it runs directly. The image no longer ships SQLite or sets `OPENPOST_DATABASE_DRIVER` and `OPENPOST_DATABASE_PATH`.
+- Release binaries need `OPENPOST_DATABASE_URL` unless PostgreSQL server programs are on `PATH`.
+- OpenPost runs on PostgreSQL only. `OPENPOST_DATABASE_URL` (or `DATABASE_URL`) is required, and `OPENPOST_DATABASE_DRIVER` is removed. `OPENPOST_DATABASE_PATH` now only names a v7 SQLite file to import.
+- Existing PostgreSQL databases upgrade in place from any v7 release from v7.0.0 on.
+- Back up `/data` before upgrading: starting v7 again does not undo the move to PostgreSQL. See [Upgrade to v8](https://openpo.st/docs/self-hosting/upgrade-to-v8).
+- Upgrading a PostgreSQL database that v7 has migrated since early releases now brings its schema to exactly the shape of a new v8 install: column types, defaults, NOT NULL, checks, indexes and triggers are aligned, and the retired v7 Post tables (`posts`, `post_destinations`, `post_variants`, `post_media`, `post_media_deliveries`, `thread_drafts`) and v7's `schema_migrations` are dropped. The upgrade stops, without changing anything, if a legacy Post has no Publication, a `publish_post` job is still pending, or the database has tables, columns, functions or types that OpenPost does not know; the message names them.
+- Search in Posts, Inbox comments and messages, the media library, Image Editor designs, Team and instance users ignores accents as well as case, so "creme" finds "Crème". Post, comment, message, alt-text and design-title search matches whole words from their first letters ("launc" finds "launch") and accepts "quoted phrases", `-word` to exclude a word, and `or`. Names, handles, emails, filenames and tag names still match any part of the text. Results keep their existing order.
+- Email addresses, usernames, invitation emails and Social Set names are unique regardless of letter case in the database. The upgrade stops with a count if two accounts share an email that differs only in case, or two Social Sets in one workspace share a name that differs only in case. Merge or rename them, then start OpenPost again.
+- Every stored timestamp is now `timestamptz`, and JSON documents (job payloads, publication and rendition settings, workflow runs, video projects, analytics metrics and others) are stored as `jsonb`. The upgrade converts existing data in place; empty values become the column's empty JSON value and escaped NUL characters are removed. If a stored value is not valid JSON, the upgrade stops and names the table, column and rows to repair.
+- JSON read back through the API in string fields (for example `repost_override_json`) uses PostgreSQL's normalized formatting: keys may be reordered and spacing changes. The values are unchanged.
+- Workflow step results and Video Editor documents drop NUL characters before they are stored.
+- OpenPost v8 upgrades databases from any v7 release from v7.0.0 on, SQLite and PostgreSQL alike, so installs pinned to an older v7 tag (such as the Umbrel app on v7.39.0) no longer need to start the last v7 release first. On the first start v8 applies the v7 changes the database had not reached, then its own. A database from before v7.0.0 still stops with a message asking you to start v7.45.0 once.
+
+### Added
+
+- Self-hosted instances generate `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY` on first start when they are unset or empty, store them in `/data/secrets/instance.json` (mode 0600), and reuse them on later starts. Values set in the environment always win and never overwrite the file. Instance backup ZIPs do not include the file.
+- OpenPost records a fingerprint of the encryption key in the database. A self-hosted instance refuses to start instead of generating a new key over existing encrypted data or a pending v7 import, and refuses a generated key that does not match the recorded one.
+- Invitees can register with their invitation link while public registration is closed. The register request accepts an optional `invitation_token`.
+- The container image runs a bundled PostgreSQL 17 in `/data/postgres` when `OPENPOST_DATABASE_URL` is unset. It listens only on a Unix socket, and OpenPost starts and stops it.
+- On first start against an empty PostgreSQL database, OpenPost imports the v7 SQLite file at `OPENPOST_DATABASE_PATH` (default `/data/db/openpost.db`), keeps a `openpost.db.pre-v8-backup` copy, and renames the file to `openpost.db.migrated-to-postgres`. A failed import rolls back and leaves the file untouched. SQLite files from v7.0.0 onward are supported.
+- `openpost db import-sqlite --from <file> --to <url> [--dry-run]` runs the same import by hand and prints the row count of every table.
+
+### Fixed
+
+- The server checks its bootstrap secrets at start-up again. Since v5.2.0 only `check-config` validated them, so a self-hosted server could start with an empty JWT secret or encryption key. Hosted now refuses to start without either secret.
+- Deleting a Publication now removes its destinations, thread segments, media links and history. Before, those rows stayed behind in the database. The upgrade removes these leftovers from earlier deletions.
+- Deleting a Workspace now removes its designs, design templates and Brand Kit. Before, those rows stayed behind, and a Workspace whose designs had saved revisions could not be deleted. The upgrade keeps existing designs; it clears design and page previews that point at media which no longer exists.
+- Reposts on PostgreSQL record their provider writes again. Each repost attempt was rejected by a database check, so policy reposts failed.
+- The MCP `list_media` tool's `used` and `unused` filters failed on every database without the retired `post_media` table. They now match the Media Library's definition of used media.
+- Posts approved by a client can be scheduled and published again. On PostgreSQL every approval was treated as stale.
+- External application tokens can reach Workspaces again. Their authorization query failed on PostgreSQL, including on Hosted v7.
+- The Organization theme library lists themes again instead of reporting the theme service as unavailable.
+- Repeating an identical screenshot template export reuses the existing media instead of reporting a different recipe.
+- Analytics syncs back off again when metrics have not changed, so unchanged accounts and posts call providers less often.
+- Comments with attachments are no longer marked edited on every sync, and workflow runs of the published definition record the published revision.
+- Times returned by the API are in UTC even when the server's local time zone is not UTC.
+- `rotate-encryption-key` re-encrypts outgoing webhook signing secrets. They were left on the previous key.
+
+### Security
+
+- Self-hosted instances replace a weak `OPENPOST_ENCRYPTION_KEY` on start-up. A key that is unset, shorter than 32 characters or a published example value (template placeholders such as `change-this-...` and `REPLACE-WITH-...`, and the values from a community Synology guide) protected nothing in v7. When every kind of stored secret decrypts with it, OpenPost generates a new key, stores it in `/data/secrets/instance.json`, re-encrypts all stored secrets in one transaction and records the new key. Otherwise it refuses to start and changes nothing. Before a v7 SQLite import, OpenPost checks that the key it will use decrypts the secrets in the SQLite file; without such a key it refuses before importing and leaves the SQLite file in place.
+- Self-hosted instances replace a weak `OPENPOST_JWT_SECRET` the same way and sign out every session once. v7 instances started without the secret signed sessions with an empty key, so anyone could forge one.
+- After a replacement the generated value wins over the weak environment value, which is ignored with a warning on every start until it is removed.
+- The sign-in service refuses to sign or accept tokens with an empty secret.
+- Hosted refuses to start with a weak JWT secret or encryption key, not only a missing one. `OPENPOST_PROXY_AUTH_SECRET`, `OPENPOST_MEDIA_SIGNING_KEY` and `OPENPOST_ENCRYPTION_PREVIOUS_KEYS` reject published example values as well as short ones.
+
 ## [7.45.0] - 2026-11-30
 
 ### Changed

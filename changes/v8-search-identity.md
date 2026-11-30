@@ -1,4 +1,0 @@
-### Changed
-
-- Search in Posts, Inbox comments and messages, the media library, Image Editor designs, Team and instance users ignores accents as well as case, so "creme" finds "Crème". Post, comment, message, alt-text and design-title search matches whole words from their first letters ("launc" finds "launch") and accepts "quoted phrases", `-word` to exclude a word, and `or`. Names, handles, emails, filenames and tag names still match any part of the text. Results keep their existing order.
-- Email addresses, usernames, invitation emails and Social Set names are unique regardless of letter case in the database. The upgrade stops with a count if two accounts share an email that differs only in case, or two Social Sets in one workspace share a name that differs only in case. Merge or rename them, then start OpenPost again.

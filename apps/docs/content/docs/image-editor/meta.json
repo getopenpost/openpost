@@ -1,6 +1,6 @@
 {
   "title": "Image Editor",
-  "icon": "Paintbrush",
+  "icon": "Image",
   "root": true,
   "pages": [
     "index",

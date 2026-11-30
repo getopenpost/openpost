@@ -47,7 +47,7 @@ RUN adduser -D -u 1000 openpost
 WORKDIR /app
 
 COPY --from=backend-builder /app/apps/server/openpost .
-COPY deploy/docker/entrypoint.sh /usr/local/bin/openpost-entrypoint
+COPY --chmod=0755 deploy/docker/entrypoint.sh /usr/local/bin/openpost-entrypoint
 
 RUN mkdir -p /data/media && chown -R openpost:openpost /data
 

@@ -631,7 +631,7 @@ func (commands publicationApplication) Delete(
 			return err
 		}
 		if _, err := tx.NewDelete().Model((*models.Job)(nil)).
-			Where(primaryPublishPublicationJobWhere(commands.handler.db), jobTypePublishPublication, current.ID).
+			Where(primaryPublishPublicationJobWhere(), jobTypePublishPublication, current.ID).
 			Exec(txCtx); err != nil {
 			return fmt.Errorf("delete publication jobs: %w", err)
 		}
@@ -1241,7 +1241,7 @@ func (h *PublicationHandler) replacePendingRetryJobsTx(
 ) error {
 	var jobs []models.Job
 	if err := tx.NewSelect().Model(&jobs).
-		Where(primaryPublishPublicationJobWhere(h.db), jobTypePublishPublication, publicationID).
+		Where(primaryPublishPublicationJobWhere(), jobTypePublishPublication, publicationID).
 		Where("status = ?", jobStatusPending).
 		Order("id ASC").
 		Scan(ctx); err != nil {

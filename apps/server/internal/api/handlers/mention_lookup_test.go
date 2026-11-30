@@ -28,7 +28,7 @@ func TestMentionLookupHonorsCurrentDelegatedAccountGrantsBeforeProviderIO(t *tes
 	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())
 	require.NoError(t, err)
-	seedFKInstallation(t, db, "installation-1", "user-1")
+	seedFKInstallation(t, db)
 	_, err = db.NewInsert().Model(&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "workspace-1"}).Exec(t.Context())
 	require.NoError(t, err)
 	seedHandlerAccount(t, db, "bsky", "bluesky")

@@ -65,7 +65,8 @@ function normalizedBeatFrames(beatFrames: readonly number[], config: BeatSyncCon
 export function planBeatSync(
 	items: readonly TimelineItem[],
 	beatFrames: readonly number[],
-	config: BeatSyncConfig
+	config: BeatSyncConfig,
+	availableDuration: (item: TimelineItem) => number = () => Number.POSITIVE_INFINITY
 ): BeatSyncTiming[] {
 	const clips = items
 		.filter(isBeatSyncEligibleItem)
@@ -100,7 +101,12 @@ export function planBeatSync(
 			config.mode === 'one-per-beat'
 				? 1
 				: Math.max(1, Math.round(clip.durationInFrames / Math.max(1, averageInterval)));
-		const endIndex = Math.min(beatIndex + beatsToSpan, beats.length - 1);
+		let endIndex = Math.min(beatIndex + beatsToSpan, beats.length - 1);
+		// End on the last beat the clip's footage reaches; a longer span would be
+		// capped when applied and leave a gap before the next clip.
+		const available = availableDuration(clip);
+		while (endIndex > beatIndex + 1 && (beats[endIndex] ?? start) - start > available)
+			endIndex -= 1;
 		const end = beats[endIndex];
 		if (end === undefined || end <= start) break;
 		timings.push({
@@ -192,7 +198,11 @@ export function syncTracksToBeatMarkersAtomic(request: BeatSyncRequest): BeatSyn
 			skippedLocked += trackItems.length;
 			continue;
 		}
-		const trackTimings = planBeatSync(trackItems, request.beatFrames, request.config);
+		const trackTimings = planBeatSync(trackItems, request.beatFrames, request.config, (item) =>
+			Math.min(
+				...getSynchronizedLinkedItems(timelineStore.items, item.id).map(availableTimelineDuration)
+			)
+		);
 		timings.push(...trackTimings);
 		for (const timing of trackTimings) {
 			for (const linked of getSynchronizedLinkedItems(timelineStore.items, timing.id)) {

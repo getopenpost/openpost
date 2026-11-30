@@ -42,6 +42,7 @@ func (adapter *preflightAdapter) GetProfile(context.Context, string) (*platform.
 
 func preflightTestDB(t *testing.T) *bun.DB {
 	t.Helper()
+	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
 	db := testdb.NewNoFK(t)
 	return db
 }

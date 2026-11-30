@@ -17,7 +17,7 @@ import (
 
 func seedSnapshotFixture(t *testing.T) *bun.DB {
 	t.Helper()
-	db := testdb.NewNoFK(t)
+	db := testdb.New(t)
 	ctx := t.Context()
 	created := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	insert := func(model any) {
@@ -25,6 +25,8 @@ func seedSnapshotFixture(t *testing.T) *bun.DB {
 		_, err := db.NewInsert().Model(model).Exec(ctx)
 		require.NoError(t, err)
 	}
+	insert(&models.User{ID: "user-1", Email: "user-1@example.test"})
+	insert(&models.Workspace{ID: "workspace-1", Name: "Workspace"})
 	insert(&models.Publication{
 		ID: "publication-1", WorkspaceID: "workspace-1", CreatedByID: "user-1", Title: "Launch notes",
 		Revision: 3, Status: models.PublicationStatusDraft, MetadataJSON: "{}", ReleasePlanJSON: "{}",
@@ -61,10 +63,14 @@ func seedSnapshotFixture(t *testing.T) *bun.DB {
 			Status: models.RenditionStatusDraft, CreatedAt: created,
 		},
 	})
+	insert(&[]models.PublicationSegment{
+		{ID: "publication-segment-0", PublicationID: "publication-1", Position: 0},
+		{ID: "publication-segment-1", PublicationID: "publication-1", Position: 1},
+	})
 	insert(&[]models.RenditionSegment{
-		{ID: "segment-2", RenditionID: "rendition-thread", Position: 1, Body: "Second post", Description: "Second description", URL: "https://example.com/2", SettingsJSON: `{"b":2,"a":1}`},
-		{ID: "segment-1", RenditionID: "rendition-thread", Position: 0, Body: "First post", Title: "First title", SettingsJSON: `{}`},
-		{ID: "segment-plain", RenditionID: "rendition-plain", Position: 0, Body: "Plain body", SettingsJSON: `{}`},
+		{ID: "segment-2", RenditionID: "rendition-thread", PublicationSegmentID: "publication-segment-1", Position: 1, Body: "Second post", Description: "Second description", URL: "https://example.com/2", SettingsJSON: `{"b":2,"a":1}`},
+		{ID: "segment-1", RenditionID: "rendition-thread", PublicationSegmentID: "publication-segment-0", Position: 0, Body: "First post", Title: "First title", SettingsJSON: `{}`},
+		{ID: "segment-plain", RenditionID: "rendition-plain", PublicationSegmentID: "publication-segment-0", Position: 0, Body: "Plain body", SettingsJSON: `{}`},
 	})
 	insert(&[]models.RenditionSegmentMedia{
 		{RenditionSegmentID: "segment-1", MediaID: "media-b", Role: "attachment", DisplayOrder: 1, SettingsJSON: `{"z":true,"a":[1,2]}`},
@@ -78,12 +84,13 @@ func seedSnapshotFixture(t *testing.T) *bun.DB {
 	return db
 }
 
-// The expected values were recorded from the per-segment loader before media
-// and segment reads were batched. Authorization receipts and review approvals
-// stored by earlier releases must keep validating against the batched loader.
+// The expected values were recorded from the v7.43.2 per-segment loader with
+// this fixture inserted row by row. Authorization receipts and review
+// approvals stored by earlier releases must keep validating against the
+// batched loader.
 var recordedSnapshots = map[string]publicationauth.Snapshot{
-	"rendition-thread": {WorkspaceID: "workspace-1", PublicationRevision: 3, SocialAccountID: "account-x", TargetKey: "x", ContentHash: "sha256:183d98d8d2f4b3cb8556fc2496f800630177ef7ad0aa7e1e9e54113d4263734f", MediaHash: "sha256:9e5516d734dd80d1fab42aadb2119c477a8d6c290820f0fd020dbfd4c3eb0387", SettingsHash: "sha256:3719dac8c2b437427761ec33103d5af889c4d94987bb2bae1e315e05b4e349c4", ProviderPolicyMode: "x.standard"},
-	"rendition-legacy": {WorkspaceID: "workspace-1", PublicationRevision: 3, SocialAccountID: "account-m", TargetKey: "mastodon:https://social.example", ContentHash: "sha256:7550730cb23731873d176a37821c38b44ab6432368395bb3a1ed96a5313c9b02", MediaHash: "sha256:c849b47d327689ba6013ca3ddb763125bffb11f184f33c6a138ab52059c82711", SettingsHash: "sha256:9f9aa40e81aaff5decb570fc000e562d180491bbacebcb7448ef5d9f843b0fa3", ProviderPolicyMode: "mastodon.standard"},
+	"rendition-thread": {WorkspaceID: "workspace-1", PublicationRevision: 3, SocialAccountID: "account-x", TargetKey: "x", ContentHash: "sha256:642eb23232cd324b4c4e18198bd92cdb8fb073bf5fb4f5e31eabcea972960af9", MediaHash: "sha256:0cf9157a1a550e4fd0cde41a3cfc0ab9bd0d72f41bd766e5c1e51cfcb0b7d073", SettingsHash: "sha256:3719dac8c2b437427761ec33103d5af889c4d94987bb2bae1e315e05b4e349c4", ProviderPolicyMode: "x.standard"},
+	"rendition-legacy": {WorkspaceID: "workspace-1", PublicationRevision: 3, SocialAccountID: "account-m", TargetKey: "mastodon:https://social.example", ContentHash: "sha256:4cab49ccbbc0db2754b2d4ea4ee0177a8d64002277968c0dbb17515726ce32d8", MediaHash: "sha256:c849b47d327689ba6013ca3ddb763125bffb11f184f33c6a138ab52059c82711", SettingsHash: "sha256:9f9aa40e81aaff5decb570fc000e562d180491bbacebcb7448ef5d9f843b0fa3", ProviderPolicyMode: "mastodon.standard"},
 	"rendition-plain":  {WorkspaceID: "workspace-1", PublicationRevision: 3, SocialAccountID: "account-x", TargetKey: "x:plain", ContentHash: "sha256:cbcf0ef311d9044435a4e2c8041f7bf92c8ffe9ee09a2ffcd94a02180983132e", MediaHash: "sha256:d0b60c5171592f2268c05457046d85c988ec35c51d51a2aedc72897e66e182fe", SettingsHash: "sha256:63e47b896322ec24fdc642caf8cd317d2a59591151881824731bcb39363483d0", ProviderPolicyMode: "x.standard"},
 }
 
@@ -151,7 +158,9 @@ func TestBatchedSnapshotsKeepRecordedHashesWithBoundedQueries(t *testing.T) {
 func TestSnapshotRejectsSettingMediaOutsideWorkspace(t *testing.T) {
 	db := seedSnapshotFixture(t)
 	ctx := t.Context()
-	_, err := db.NewUpdate().Model((*models.MediaAttachment)(nil)).Set("workspace_id = ?", "workspace-2").
+	_, err := db.NewInsert().Model(&models.Workspace{ID: "workspace-2", Name: "Other"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewUpdate().Model((*models.MediaAttachment)(nil)).Set("workspace_id = ?", "workspace-2").
 		Where("id = ?", "media-cover").Exec(ctx)
 	require.NoError(t, err)
 	_, err = publicationauth.SnapshotForRendition(ctx, db, "publication-1", "rendition-legacy")

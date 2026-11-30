@@ -1436,6 +1436,7 @@
 	"nav_automations": "Automations",
 	"personal_landing": "Open the app on",
 	"personal_sidebar_drafts": "Show drafts in the sidebar",
+	"personal_composer_compact_tabs": "Show only account pictures in composer tabs",
 	"studio_hint_image": "Design images and carousels.",
 	"studio_hint_video": "Edit videos on a full timeline.",
 	"studio_hint_quick_trim": "Trim a recording and export it without re-encoding.",

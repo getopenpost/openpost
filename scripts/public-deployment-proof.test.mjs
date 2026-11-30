@@ -429,8 +429,5 @@ test("resolves section Markdown from each surface source", () => {
   assert.equal(markdownOutputForRoute("/self-hosting", "marketing"), "self-hosting.md");
   assert.equal(markdownOutputForRoute("/self-hosting", "documentation"), "self-hosting/index.md");
   assert.equal(markdownOutputForRoute("/api-reference", "documentation"), "api-reference/index.md");
-  assert.equal(
-    markdownOutputForRoute("/mcp/coding-assistants", "documentation"),
-    "mcp/coding-assistants.md",
-  );
+  assert.equal(markdownOutputForRoute("/mcp/claude-code", "documentation"), "mcp/claude-code.md");
 });

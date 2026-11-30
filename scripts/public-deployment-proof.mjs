@@ -714,9 +714,9 @@ export async function buildPublicProofChecks({
     {
       kind: "redirect",
       name: "documentation canonical redirect",
-      url: "https://openpo.st/docs/mcp/coding-assistants/?openpost_proof=redirect",
+      url: "https://openpo.st/docs/mcp/claude-code/?openpost_proof=redirect",
       status: 308,
-      location: "/docs/mcp/coding-assistants?openpost_proof=redirect",
+      location: "/docs/mcp/claude-code?openpost_proof=redirect",
     },
     {
       kind: "redirect",

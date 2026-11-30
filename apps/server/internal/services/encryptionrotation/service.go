@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -47,6 +48,7 @@ var columnTargets = []columnTarget{
 	{table: "social_accounts", primaryKeys: []string{"id"}, columns: []string{"access_token_encrypted", "refresh_token_encrypted"}},
 	{table: "oauth_account_selections", primaryKeys: []string{"id"}, columns: []string{"access_token_encrypted", "refresh_token_encrypted"}},
 	{table: "rendition_media_deliveries", primaryKeys: []string{"rendition_id", "media_id"}, columns: []string{"session_state_encrypted"}},
+	{table: "external_webhook_subscriptions", primaryKeys: []string{"id"}, columns: []string{"secret_encrypted"}},
 }
 
 type jsonTarget struct {
@@ -76,8 +78,10 @@ type queryExecutor interface {
 }
 
 // Rotate rewrites every maintained ciphertext in bounded compare-and-swap
-// batches, then authenticates a complete current-key verification pass.
-func Rotate(ctx context.Context, db *bun.DB, encryptor *servicecrypto.TokenEncryptor) (Result, error) {
+// batches, then authenticates a complete current-key verification pass. Each
+// batch commits on its own; pass a bun.Tx to make the whole rotation one
+// transaction (batches then run in savepoints).
+func Rotate(ctx context.Context, db bun.IDB, encryptor *servicecrypto.TokenEncryptor) (Result, error) {
 	var result Result
 	deleted, err := deleteExpiredXOAuthRequests(
 		ctx,
@@ -112,7 +116,7 @@ func Rotate(ctx context.Context, db *bun.DB, encryptor *servicecrypto.TokenEncry
 
 // Verify authenticates every nonempty maintained ciphertext with the current
 // primary key. A successful result is the gate for removing previous keys.
-func Verify(ctx context.Context, db *bun.DB, encryptor *servicecrypto.TokenEncryptor) (int, error) {
+func Verify(ctx context.Context, db bun.IDB, encryptor *servicecrypto.TokenEncryptor) (int, error) {
 	if err := verifyNoXOAuthRequests(ctx, db); err != nil {
 		return 0, err
 	}
@@ -134,7 +138,63 @@ func Verify(ctx context.Context, db *bun.DB, encryptor *servicecrypto.TokenEncry
 	return verified, nil
 }
 
-func deleteExpiredXOAuthRequests(ctx context.Context, db *bun.DB, cutoff time.Time) (int, error) {
+// Probe decrypts the first stored value of every maintained ciphertext
+// family with encryptor and returns how many it decrypted. It reads only, so
+// it proves which key protects the data before anything is rewritten.
+func Probe(ctx context.Context, db bun.IDB, encryptor *servicecrypto.TokenEncryptor) (int, error) {
+	probed := 0
+	for _, target := range columnTargets {
+		for _, column := range target.columns {
+			var ciphertext []byte
+			err := db.QueryRowContext(ctx, fmt.Sprintf(
+				"SELECT %s FROM %s WHERE octet_length(%s) > 0 ORDER BY %s LIMIT 1",
+				quoteIdentifier(column), quoteIdentifier(target.table), quoteIdentifier(column), joinIdentifiers(target.primaryKeys),
+			)).Scan(&ciphertext)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return 0, fmt.Errorf("read %s.%s: %w", target.table, column, err)
+			}
+			if _, err := encryptor.Decrypt(ciphertext); err != nil {
+				return 0, fmt.Errorf("%s.%s: decrypt ciphertext: %w", target.table, column, err)
+			}
+			probed++
+		}
+	}
+	for _, target := range jsonTargets {
+		cursor := ""
+		found := false
+		for !found {
+			batch, err := loadJSONBatch(ctx, db, target, cursor)
+			if err != nil {
+				return 0, err
+			}
+			if len(batch) == 0 {
+				break
+			}
+			for _, row := range batch {
+				_, ciphertext, present, err := encryptedJSONField(row.payload, target.field)
+				if err != nil {
+					return 0, fmt.Errorf("%s.payload.%s: decode ciphertext: %w", target.table, target.field, err)
+				}
+				if !present || len(ciphertext) == 0 {
+					continue
+				}
+				if _, err := encryptor.Decrypt(ciphertext); err != nil {
+					return 0, fmt.Errorf("%s.payload.%s: decrypt ciphertext: %w", target.table, target.field, err)
+				}
+				probed++
+				found = true
+				break
+			}
+			cursor = batch[len(batch)-1].id
+		}
+	}
+	return probed, nil
+}
+
+func deleteExpiredXOAuthRequests(ctx context.Context, db bun.IDB, cutoff time.Time) (int, error) {
 	deleted := 0
 	for {
 		result, err := db.ExecContext(
@@ -164,7 +224,7 @@ WHERE "request_token" IN (
 	}
 }
 
-func verifyNoXOAuthRequests(ctx context.Context, db *bun.DB) error {
+func verifyNoXOAuthRequests(ctx context.Context, db bun.IDB) error {
 	var count int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM "x_oauth_request_tokens"`).Scan(&count); err != nil {
 		return fmt.Errorf("count X OAuth request secrets: %w", err)
@@ -177,7 +237,7 @@ func verifyNoXOAuthRequests(ctx context.Context, db *bun.DB) error {
 
 func rotateColumnTarget(
 	ctx context.Context,
-	db *bun.DB,
+	db bun.IDB,
 	encryptor *servicecrypto.TokenEncryptor,
 	target columnTarget,
 	result *Result,
@@ -199,7 +259,7 @@ func rotateColumnTarget(
 
 func rotateInBatches[Row any, Cursor any](
 	ctx context.Context,
-	db *bun.DB,
+	db bun.IDB,
 	cursor Cursor,
 	load func(context.Context, queryExecutor, Cursor) ([]Row, error),
 	rotate func(context.Context, queryExecutor, Row) (int, int, error),
@@ -392,7 +452,7 @@ func updateColumnRow(
 
 func rotateJSONTarget(
 	ctx context.Context,
-	db *bun.DB,
+	db bun.IDB,
 	encryptor *servicecrypto.TokenEncryptor,
 	target jsonTarget,
 	result *Result,
@@ -512,7 +572,7 @@ func encryptedJSONField(payload, field string) (map[string]json.RawMessage, []by
 
 func verifyColumnTarget(
 	ctx context.Context,
-	db *bun.DB,
+	db bun.IDB,
 	encryptor *servicecrypto.TokenEncryptor,
 	target columnTarget,
 ) (int, error) {
@@ -543,7 +603,7 @@ func verifyColumnTarget(
 
 func verifyJSONTarget(
 	ctx context.Context,
-	db *bun.DB,
+	db bun.IDB,
 	encryptor *servicecrypto.TokenEncryptor,
 	target jsonTarget,
 ) (int, error) {

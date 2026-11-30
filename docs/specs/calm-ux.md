@@ -13,11 +13,11 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 
 ## Visual system
 
-- Default theme: `calm` in `packages/ui/src/lib/themes/builtins/calm.ts`. Saved organization and Workspace themes keep precedence.
-- Type: Manrope. `text-sm` (14px) for controls and body; `text-xs` is 13px and the minimum outside editors. Editors set `data-density="editor"` and keep 12px. Never use arbitrary sizes under 13px outside editors.
+- Default theme: `workshop` in `packages/ui/src/lib/themes/builtins/workshop.ts`, built on the shared recipe in `house.ts`. Every built-in shares that recipe and changes only its palette. Saved organization and Workspace themes keep precedence.
+- Type: Geist. `text-sm` (14px) for controls and body; `text-xs` is 13px and the minimum outside editors. Editors set `data-density="editor"` and keep 12px. Never use arbitrary sizes under 13px outside editors.
 - Sentence case. No uppercase tracking labels.
 - Separate regions with spacing and one soft border, never nested cards. Cards are for groups that act as one object.
-- Dither is the OpenPost signature and ties the product together: focal and primary buttons, charts, progress, skeletons, empty states, and brand moments. Ordinary and quiet buttons stay plain so secondary actions never look disabled.
+- Dither is the OpenPost signature and ties the product together: focal, primary, and ordinary buttons, charts, progress, skeletons, empty states, and brand moments. Ordinary buttons keep their outline and surface fill so they never look disabled. Quiet buttons stay plain.
 - Motion is short and purposeful: 160ms to 240ms ease-out, respecting reduced motion, no idle animation.
 - Touch targets stay 44px on coarse pointers. Keep visible focus in both schemes.
 
@@ -57,4 +57,4 @@ Find people lives under Inbox. Reposts lives under Automations. Posting schedule
 - **Inbox**: title Inbox, Unread default, search plus one filter popover, All, Comments, Messages, Reviews. Per-account collection problems sit behind one Collection issues control in the header, never one banner per account. A feature the owner turned off is not an issue.
 - **Ideas**: a page, not a launcher. The shell owns one builder so a running build survives navigation; the composer opens the same builder as a dialog.
 - **Analytics**: one sentence, tiles that switch the dithered chart, one coverage line, dashes for unmeasured.
-- **Settings**: left rail. You, Workspace, Plan, Advanced. Organization and Instance scopes stay under Advanced and appear only for people who can use them. Branding merges into one page. Accounts is its own destination.
+- **Settings**: left rail. You, Workspace, Plan, Advanced. Organization and Instance scopes stay under Advanced and appear only for people who can use them. Branding merges into one page. Accounts is its own destination. Appearance shows every assignable theme as one grid that applies on click; the app is the preview. Custom themes and organization defaults sit below it for admins. Search and filters appear only when a list is long enough to need them.

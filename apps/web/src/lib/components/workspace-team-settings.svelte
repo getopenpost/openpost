@@ -134,6 +134,13 @@
 	}
 	const draftDirty = $derived(Boolean(inviteEmail.trim()) || inviteRole !== 'editor');
 	const normalizedSearch = $derived(search.trim().toLocaleLowerCase());
+	// Search and filters earn their row only once there are enough people to sift.
+	const showTeamFilters = $derived(
+		(team?.members.length ?? 0) + (team?.invitations.length ?? 0) > 6 ||
+			Boolean(normalizedSearch) ||
+			roleFilter !== 'all' ||
+			statusFilter !== 'all'
+	);
 	const filteredMembers = $derived.by(() => {
 		if (
 			!team ||
@@ -894,34 +901,36 @@
 		</div>
 	{/if}
 
-	<div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]">
-		<div class="relative col-span-2 min-w-0 sm:col-span-1">
-			<ThemeIcon
-				role="search"
-				class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+	{#if showTeamFilters}
+		<div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_10rem]">
+			<div class="relative col-span-2 min-w-0 sm:col-span-1">
+				<ThemeIcon
+					role="search"
+					class="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+				/>
+				<Input
+					id="team-search"
+					data-testid="team-search"
+					bind:value={search}
+					class="ps-9"
+					aria-label={m.settings_team_search()}
+					placeholder={m.settings_team_search_placeholder()}
+				/>
+			</div>
+			<AppSelect
+				id="team-role-filter"
+				bind:value={roleFilter}
+				options={roleOptions}
+				ariaLabel={m.settings_team_filter_role()}
 			/>
-			<Input
-				id="team-search"
-				data-testid="team-search"
-				bind:value={search}
-				class="ps-9"
-				aria-label={m.settings_team_search()}
-				placeholder={m.settings_team_search_placeholder()}
+			<AppSelect
+				id="team-status-filter"
+				bind:value={statusFilter}
+				options={statusOptions}
+				ariaLabel={m.settings_team_filter_status()}
 			/>
 		</div>
-		<AppSelect
-			id="team-role-filter"
-			bind:value={roleFilter}
-			options={roleOptions}
-			ariaLabel={m.settings_team_filter_role()}
-		/>
-		<AppSelect
-			id="team-status-filter"
-			bind:value={statusFilter}
-			options={statusOptions}
-			ariaLabel={m.settings_team_filter_status()}
-		/>
-	</div>
+	{/if}
 
 	{#if !hasResults}
 		<p class="py-6 text-sm text-muted-foreground">{m.settings_team_no_results()}</p>

@@ -70,6 +70,7 @@
 	let uploadingLogo = $state(false);
 	let error = $state('');
 	let fontFamily = $state('');
+	let fontFormOpen = $state(false);
 	let fontWeight = $state(400);
 	let fontStyle = $state<'normal' | 'italic'>('normal');
 	let fontLicenseAcknowledged = $state(false);
@@ -270,6 +271,7 @@
 			failedFontIDs.delete(uploaded.id);
 			fontFamily = '';
 			fontLicenseAcknowledged = false;
+			fontFormOpen = false;
 		} catch (cause) {
 			error = toUserMessage(cause, m.brand_font_upload_failed());
 		} finally {
@@ -332,102 +334,103 @@
 <div class="space-y-10" {@attach initializeEditor}>
 	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
 
-	<div class="grid gap-10">
-		<section class="space-y-5">
-			<SectionHeader title={m.brand_colors_backgrounds()} />
-			<div class="space-y-3">
-				{#each colors as color, index (color.id)}
-					<div
-						class="grid grid-cols-[minmax(0,1fr)_3rem] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_9rem_3rem]"
-					>
-						<label class="grid gap-1 text-xs font-medium">
-							<span class="sr-only">{m.brand_color_name()}</span>
-							<Input
-								class="min-h-11"
-								value={color.name}
-								placeholder={m.brand_color_name()}
-								oninput={(event) => updateColor(index, 'name', event.currentTarget.value)}
-							/>
-						</label>
-						<div class="col-start-1 sm:col-start-2 sm:row-start-1">
-							<ColorPicker
-								label={m.brand_choose_color({ name: color.name || m.image_editor_brand() })}
-								value={color.value}
-								brandColors={colors}
-								triggerClass="min-h-11"
-								onChange={(value) => updateColor(index, 'value', value)}
-							/>
-						</div>
-						<IconTooltip label={m.brand_remove_color()}>
-							{#snippet trigger(props)}
-								<Button
-									{...props}
-									variant="ghost"
-									size="icon"
-									class="col-start-2 row-start-1 size-11 sm:col-start-3"
-									aria-label={m.brand_remove_color()}
-									onclick={() => (colors = colors.filter((_, itemIndex) => itemIndex !== index))}
-								>
-									<ThemeIcon role="delete" />
-								</Button>
-							{/snippet}
-						</IconTooltip>
-					</div>
-				{/each}
-				<Button
-					variant="outline"
-					size="sm"
-					class="min-h-11"
-					onclick={() =>
-						(colors = [
-							...colors,
-							{ id: crypto.randomUUID(), name: m.brand_new_color(), value: nextBrandColor(colors) }
-						])}
+	<section class="space-y-4">
+		<SectionHeader title={m.brand_colors()} />
+		<div class="space-y-3">
+			{#each colors as color, index (color.id)}
+				<div
+					class="grid grid-cols-[minmax(0,1fr)_3rem] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_9rem_3rem]"
 				>
-					<ThemeIcon role="add" />
-					{m.brand_add_color()}
-				</Button>
-			</div>
-			<div class="space-y-3 border-t pt-5">
-				<SectionHeader title={m.brand_page_backgrounds()} headingLevel={3} />
-				{#each backgrounds as background, index (background.id)}
-					<div class="grid grid-cols-[minmax(0,1fr)_3rem] gap-2">
-						<ColorPicker
-							label={m.brand_choose_background()}
-							value={background.value}
-							brandColors={colors}
-							onChange={(value) => updateBackground(index, value)}
+					<label class="grid gap-1 text-xs font-medium">
+						<span class="sr-only">{m.brand_color_name()}</span>
+						<Input
+							class="min-h-11"
+							value={color.name}
+							placeholder={m.brand_color_name()}
+							oninput={(event) => updateColor(index, 'name', event.currentTarget.value)}
 						/>
-						<IconTooltip label={m.brand_remove_background()}>
-							{#snippet trigger(props)}
-								<Button
-									{...props}
-									variant="ghost"
-									size="icon"
-									class="size-11"
-									aria-label={m.brand_remove_background()}
-									onclick={() =>
-										(backgrounds = backgrounds.filter((_, itemIndex) => itemIndex !== index))}
-								>
-									<ThemeIcon role="delete" />
-								</Button>
-							{/snippet}
-						</IconTooltip>
+					</label>
+					<div class="col-start-1 sm:col-start-2 sm:row-start-1">
+						<ColorPicker
+							label={m.brand_choose_color({ name: color.name || m.image_editor_brand() })}
+							value={color.value}
+							brandColors={colors}
+							triggerClass="min-h-11"
+							onChange={(value) => updateColor(index, 'value', value)}
+						/>
 					</div>
-				{/each}
-				<Button
-					variant="outline"
-					size="sm"
-					class="min-h-11"
-					onclick={() =>
-						(backgrounds = [...backgrounds, { id: crypto.randomUUID(), value: '#ffffff' }])}
-				>
-					<ThemeIcon role="add" />
-					{m.brand_add_background()}
-				</Button>
-			</div>
-		</section>
-	</div>
+					<IconTooltip label={m.brand_remove_color()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								variant="ghost"
+								size="icon"
+								class="col-start-2 row-start-1 size-11 sm:col-start-3"
+								aria-label={m.brand_remove_color()}
+								onclick={() => (colors = colors.filter((_, itemIndex) => itemIndex !== index))}
+							>
+								<ThemeIcon role="delete" />
+							</Button>
+						{/snippet}
+					</IconTooltip>
+				</div>
+			{/each}
+			<Button
+				variant="outline"
+				size="sm"
+				class="min-h-11"
+				onclick={() =>
+					(colors = [
+						...colors,
+						{ id: crypto.randomUUID(), name: m.brand_new_color(), value: nextBrandColor(colors) }
+					])}
+			>
+				<ThemeIcon role="add" />
+				{m.brand_add_color()}
+			</Button>
+		</div>
+	</section>
+
+	<section class="space-y-4 border-t pt-8">
+		<SectionHeader title={m.brand_page_backgrounds()} />
+		<div class="space-y-3">
+			{#each backgrounds as background, index (background.id)}
+				<div class="grid grid-cols-[minmax(0,1fr)_3rem] gap-2">
+					<ColorPicker
+						label={m.brand_choose_background()}
+						value={background.value}
+						brandColors={colors}
+						onChange={(value) => updateBackground(index, value)}
+					/>
+					<IconTooltip label={m.brand_remove_background()}>
+						{#snippet trigger(props)}
+							<Button
+								{...props}
+								variant="ghost"
+								size="icon"
+								class="size-11"
+								aria-label={m.brand_remove_background()}
+								onclick={() =>
+									(backgrounds = backgrounds.filter((_, itemIndex) => itemIndex !== index))}
+							>
+								<ThemeIcon role="delete" />
+							</Button>
+						{/snippet}
+					</IconTooltip>
+				</div>
+			{/each}
+			<Button
+				variant="outline"
+				size="sm"
+				class="min-h-11"
+				onclick={() =>
+					(backgrounds = [...backgrounds, { id: crypto.randomUUID(), value: '#ffffff' }])}
+			>
+				<ThemeIcon role="add" />
+				{m.brand_add_background()}
+			</Button>
+		</div>
+	</section>
 
 	<section class="space-y-4 border-t pt-8">
 		<SectionHeader title={m.brand_logos()} />
@@ -518,12 +521,19 @@
 				{/each}
 			</div>
 		{/if}
-		<details class="rounded-xl border">
-			<summary class="flex min-h-12 cursor-pointer items-center gap-2 px-3 text-sm font-medium">
-				<ThemeIcon role="add" class="size-4" />
-				{m.brand_add_font()}
-			</summary>
-			<div class="space-y-4 border-t p-3">
+		<Button
+			variant="outline"
+			size="sm"
+			class="min-h-11"
+			aria-expanded={fontFormOpen}
+			aria-controls="brand-font-form"
+			onclick={() => (fontFormOpen = !fontFormOpen)}
+		>
+			<ThemeIcon role="add" />
+			{m.brand_add_font()}
+		</Button>
+		{#if fontFormOpen}
+			<div id="brand-font-form" class="space-y-4 rounded-xl border p-3">
 				<div class="grid gap-3 sm:grid-cols-3">
 					<label class="grid gap-1.5 text-sm font-medium">
 						<span>{m.brand_family_name()}</span>
@@ -565,7 +575,7 @@
 					onfile={(file) => void uploadBrandFont(file)}
 				/>
 			</div>
-		</details>
+		{/if}
 	</section>
 
 	<section class="space-y-4 border-t pt-8">

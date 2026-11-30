@@ -9,14 +9,14 @@ const FONT_IDENTITY = "8f".repeat(32);
 
 function resourceBackedContract(): NativeResolvedThemeContract {
   const base = createBuiltinThemeContract({
-    familyId: "notebook",
-    identity: "notebook@custom-7",
+    familyId: "moss",
+    identity: "moss@custom-7",
     workspaceId: "workspace-1",
   });
   return {
     ...base,
     resources: {
-      identity: "notebook@custom-7:resources",
+      identity: "moss@custom-7:resources",
       fonts: [
         {
           id: "font-1",

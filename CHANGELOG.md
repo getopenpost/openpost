@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [8.1.0] - 2026-11-30
+
+### Added
+
+- Image editor: **Cut out subject** in the Layer menu removes the background on a new layer above the photo, in place, so text and shapes can sit between the subject and its background in one step.
+
+### Fixed
+
+- Video editor: syncing clips to beats no longer leaves a gap after a clip whose footage ends just before its beat. The clip now ends on the last beat its footage reaches.
+- Composer: the "Image optimized without quality loss" notice no longer stays on an empty composer after a post is scheduled.
+
+### Changed
+
+- Themes and colors are now separate choices. Pick one of five styles (Dithered, Flat, Soft, Sharp, or Editorial), which set type, corners, spacing, and how buttons and cards look, then one of six colors (Orange, Green, Blue, Violet, Rose, or Graphite). Every combination supports light and dark, and the default is Dithered in Orange.
+- Settings > Appearance shows the styles as cards with the colors below them. Custom themes sit beside the styles, and admins make the current theme the organization default with Use current theme.
+- Workspaces and organizations on Workshop, Moss, Studio, Iris, or Graphite move to Dithered in Orange, Green, Blue, Violet, or Graphite. Upgrades apply schema migration 0071 automatically.
+
 ## [8.0.4] - 2026-11-30
 
 ### Fixed

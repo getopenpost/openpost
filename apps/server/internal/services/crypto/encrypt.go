@@ -94,6 +94,28 @@ func NewTokenEncryptorWithKeyring(primaryKeyID, primaryKey string, previousKeys 
 	}, nil
 }
 
+// RetiredWeakKeyID names the weak key while start-up re-encrypts its data.
+const RetiredWeakKeyID = "retired-weak-key"
+
+// NewWeakKeyRecoveryEncryptor re-encrypts data written with a weak key, which
+// may be empty: v7 self-hosted instances started without
+// OPENPOST_ENCRYPTION_KEY encrypted with the empty key. It writes envelopes
+// with newKey under the default key ID, which a single-key encryptor for
+// newKey reads as its own.
+func NewWeakKeyRecoveryEncryptor(newKey, weakKey string) (*TokenEncryptor, error) {
+	if newKey == "" || newKey == weakKey {
+		return nil, errors.New("a new encryption key different from the weak key is required")
+	}
+	primary := deriveKey(newKey)
+	return &TokenEncryptor{
+		key:           primary,
+		primaryKeyID:  defaultEncryptionKeyID,
+		keys:          map[string][]byte{defaultEncryptionKeyID: primary, RetiredWeakKeyID: deriveKey(weakKey)},
+		legacyKeyIDs:  []string{RetiredWeakKeyID, defaultEncryptionKeyID},
+		writeEnvelope: true,
+	}, nil
+}
+
 func deriveKey(key string) []byte {
 	hash := sha256.Sum256([]byte(key))
 	return hash[:]

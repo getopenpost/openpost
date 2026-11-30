@@ -40,7 +40,7 @@ BEGIN
 		AND c.table_name IN ('provider_inbox_receipts', 'x_messaging_grants', 'x_messaging_auth_requests', 'x_messaging_receipts',
 			'workflow_connections', 'users', 'identity_providers', 'oidc_auth_requests', 'oidc_native_handoffs', 'mastodon_instances',
 			'provider_apps', 'instance_settings', 'ai_prompt_overrides', 'oauth_grants', 'social_accounts', 'oauth_account_selections',
-			'rendition_media_deliveries', 'auth_challenges', 'jobs')
+			'rendition_media_deliveries', 'external_webhook_subscriptions', 'auth_challenges', 'jobs')
 		AND NOT EXISTS (
 			SELECT 1 FROM information_schema.key_column_usage k
 			JOIN information_schema.table_constraints tc ON tc.constraint_name = k.constraint_name AND tc.table_schema = k.table_schema
@@ -93,6 +93,7 @@ func seedEncryptedColumns(t *testing.T, db *bun.DB, key string) []encryptedFixtu
 		{table: "oauth_account_selections", column: "access_token_encrypted", primaryKey: []string{"id"}, keyValues: []string{"selection"}, plaintext: "selection-access"},
 		{table: "oauth_account_selections", column: "refresh_token_encrypted", primaryKey: []string{"id"}, keyValues: []string{"selection"}, plaintext: "selection-refresh"},
 		{table: "rendition_media_deliveries", column: "session_state_encrypted", primaryKey: []string{"rendition_id", "media_id"}, keyValues: []string{"rendition", "media"}, plaintext: "upload-session"},
+		{table: "external_webhook_subscriptions", column: "secret_encrypted", primaryKey: []string{"id"}, keyValues: []string{"webhook"}, plaintext: "webhook-signing-secret"},
 	}
 
 	insertedRows := make(map[string]bool)
@@ -161,8 +162,8 @@ func TestRotateReencryptsEveryPersistedCiphertextAndVerifiesCurrentKey(t *testin
 	result, err := Rotate(t.Context(), db, encryptor)
 
 	require.NoError(t, err)
-	require.Equal(t, 25, result.RotatedCiphertexts)
-	require.Equal(t, 25, result.VerifiedCiphertexts)
+	require.Equal(t, 26, result.RotatedCiphertexts)
+	require.Equal(t, 26, result.VerifiedCiphertexts)
 	for _, fixture := range fixtures {
 		var ciphertext []byte
 		arguments := make([]any, 0, len(fixture.keyValues))
@@ -189,7 +190,7 @@ func TestRotateReencryptsEveryPersistedCiphertextAndVerifiesCurrentKey(t *testin
 	secondResult, err := Rotate(t.Context(), db, encryptor)
 	require.NoError(t, err)
 	require.Zero(t, secondResult.RotatedCiphertexts)
-	require.Equal(t, 25, secondResult.VerifiedCiphertexts)
+	require.Equal(t, 26, secondResult.VerifiedCiphertexts)
 }
 
 func TestRotateRollsBackWhenAnyCiphertextCannotBeVerified(t *testing.T) {
@@ -250,6 +251,43 @@ func TestVerifyFailsClosedBeforePreviousKeysAreRemoved(t *testing.T) {
 	require.Zero(t, verified)
 	require.ErrorContains(t, err, "users.totp_secret_encrypted")
 	require.ErrorContains(t, err, "instead of the current primary")
+}
+
+func TestProbeDecryptsOneValuePerFamilyWithoutWriting(t *testing.T) {
+	const key = "old-encryption-key-with-at-least-thirty-two-characters"
+	db := rotationTestDB(t)
+	fixtures := seedEncryptedColumns(t, db, key)
+
+	probed, err := Probe(t.Context(), db, servicecrypto.NewTokenEncryptor(key))
+	require.NoError(t, err)
+	require.Equal(t, len(fixtures), probed)
+
+	_, err = Probe(t.Context(), db, servicecrypto.NewTokenEncryptor("another-encryption-key-with-thirty-two-characters"))
+	require.ErrorContains(t, err, "decrypt ciphertext")
+}
+
+func TestRotateInsideATransactionRollsBackEveryBatch(t *testing.T) {
+	const oldKey = "old-encryption-key-with-at-least-thirty-two-characters"
+	db := rotationTestDB(t)
+	for index := 0; index < rotationBatchSize+1; index++ {
+		_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, totp_secret_encrypted) VALUES (?, ?)`,
+			fmt.Sprintf("user-%03d", index), legacyCiphertext(t, oldKey, "secret"))
+		require.NoError(t, err)
+	}
+	_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, totp_secret_encrypted) VALUES ('user-999', '\x01'::bytea)`)
+	require.NoError(t, err)
+	encryptor, err := servicecrypto.NewWeakKeyRecoveryEncryptor("new-encryption-key-with-at-least-thirty-two-characters", oldKey)
+	require.NoError(t, err)
+
+	err = db.RunInTx(t.Context(), nil, func(ctx context.Context, tx bun.Tx) error {
+		_, err := Rotate(ctx, &tx, encryptor)
+		return err
+	})
+
+	require.ErrorContains(t, err, "users.totp_secret_encrypted")
+	var first []byte
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT totp_secret_encrypted FROM users WHERE id = 'user-000'`).Scan(&first))
+	require.Error(t, encryptor.VerifyCurrentCiphertext(first), "the first committed batch rolls back with the outer transaction")
 }
 
 func requireEncryptedJSONField(

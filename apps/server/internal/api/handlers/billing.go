@@ -395,7 +395,7 @@ type BillingStatusResponse struct {
 	Usage               map[string]int64            `json:"usage,omitempty" doc:"Current-month product usage counters for a mirrored subscription"`
 	PeriodStart         string                      `json:"period_start,omitempty" doc:"UTC month start for the usage counters"`
 	ProviderCosts       []usage.ProviderCostSummary `json:"provider_costs" doc:"Confirmed hosted provider-cost estimates and unresolved reservations, separate from the product subscription"`
-	BillingContactEmail string                      `json:"billing_contact_email,omitempty" doc:"Billing contact email from the latest Paddle customer snapshot"`
+	BillingContactEmail string                      `json:"billing_contact_email,omitempty" doc:"Billing contact email from the latest Paddle customer snapshot, only for people who can manage billing"`
 }
 
 type BillingStatusOutput struct {
@@ -494,6 +494,9 @@ func (h *BillingHandler) billingStatusForOrganization(
 		return nil, huma.Error500InternalServerError("failed to parse billing entitlements")
 	}
 	response.Limits = limits
+	if !canManageBilling {
+		return &BillingStatusOutput{Body: response}, nil
+	}
 	var billingContactEmail string
 	err = h.db.NewSelect().
 		Model((*models.BillingCustomer)(nil)).

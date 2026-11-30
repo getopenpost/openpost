@@ -4447,7 +4447,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List organization members */
+        /**
+         * List organization members
+         * @description Requires the Organization Owner or Admin role.
+         */
         get: operations["list-organization-team"];
         put?: never;
         post?: never;
@@ -8130,7 +8133,7 @@ export interface components {
             readonly $schema?: string;
             /** @description Whether failed payment currently restricts paid-plan access */
             access_restricted: boolean;
-            /** @description Billing contact email from the latest Paddle customer snapshot */
+            /** @description Billing contact email from the latest Paddle customer snapshot, only for people who can manage billing */
             billing_contact_email?: string;
             /** @description Whether the current user may manage organization billing */
             can_manage_billing: boolean;

@@ -16,9 +16,12 @@ import (
 )
 
 func TestSubscriptionSnapshotOrderingPostgres(t *testing.T) {
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
-	db := testdb.NewNoFK(t)
+	db := testdb.New(t)
 	db.SetMaxOpenConns(16)
+	_, err := db.NewInsert().Model(&models.Organization{ID: "org-ordering", Name: "Ordering"}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Workspace{ID: "workspace-ordering", OrganizationID: "org-ordering", Name: "Ordering"}).Exec(t.Context())
+	require.NoError(t, err)
 
 	exerciseSubscriptionSnapshotOrdering(t, db)
 }

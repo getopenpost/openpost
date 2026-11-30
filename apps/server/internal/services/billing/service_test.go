@@ -58,8 +58,14 @@ func (f *fakePaddleAPI) CreateCustomerPortalSession(_ context.Context, input *pa
 
 func newBillingTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
-	db := testdb.NewNoFK(t)
+	db := testdb.New(t)
+	for _, user := range []models.User{
+		{ID: "owner", Email: "owner@example.com", Username: "owner", DisplayName: "Owner Example", AvatarURL: "/avatars/owner.png", PasswordHash: "hash"},
+		{ID: "user-1", Email: "user-1@example.com", PasswordHash: "hash"},
+	} {
+		_, err := db.NewInsert().Model(&user).Exec(context.Background())
+		require.NoError(t, err)
+	}
 	_, err := db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "OpenPost", CreatedByID: "owner", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}).Exec(context.Background())
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(context.Background())

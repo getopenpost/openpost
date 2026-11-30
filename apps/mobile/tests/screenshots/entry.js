@@ -11,6 +11,7 @@ global.Date = class extends SystemDate {
 };
 const { Image } = require("react-native");
 const photoAsset = require("../../../../tests/app/fixtures/product-screenshots/lisbon-tram.png");
+const ideatePreview = require("./ideate-preview");
 const photo = Image.resolveAssetSource
   ? Image.resolveAssetSource(photoAsset).uri
   : typeof photoAsset === "string"
@@ -585,34 +586,31 @@ global.fetch = async (input, options = {}) => {
         document: body.document,
         workspace_id: workspace.id,
       });
-    if (path === "/media/upload-session") {
-      if (body.mime_type !== "image/png" || body.source !== "screenshot_template")
-        return jsonResponse({ detail: "Expected an editable PNG" }, 422);
-      const fs = require("expo-file-system/legacy");
-      const base64 = await fs.readAsStringAsync(`${fs.cacheDirectory}ideate-native-design.png`, {
-        encoding: fs.EncodingType.Base64,
+    // Ideate visuals preview and export through the server renderer.
+    if (path === "/screenshot-templates/previews") {
+      if (body.document?.template_id !== "messages")
+        return jsonResponse({ detail: "Unexpected visual document" }, 422);
+      return jsonResponse({
+        mime_type: "image/jpeg",
+        data_base64: ideatePreview.base64,
+        width: ideatePreview.width,
+        height: ideatePreview.height,
+        scale: 2,
+        regions: [],
       });
-      const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-      const width = new DataView(bytes.buffer).getUint32(16);
-      const height = new DataView(bytes.buffer).getUint32(20);
-      if (!base64.startsWith("iVBORw0KGgo") || width !== 1080 || !height)
-        return jsonResponse({ detail: "Native artifact export was invalid" }, 422);
+    }
+    if (path === "/screenshot-templates/designs/native-design/exports") {
       global.ideateExport = {
-        id: "native-png",
-        url: `data:image/png;base64,${base64}`,
-        mime_type: "image/png",
-        original_filename: body.filename,
-        width,
-        height,
+        id: "native-visual",
+        url: `data:image/jpeg;base64,${ideatePreview.base64}`,
+        mime_type: "image/jpeg",
+        original_filename: "a-smaller-codebase.jpg",
+        width: ideatePreview.width,
+        height: ideatePreview.height,
         alt_text: body.alt_text,
       };
-      return jsonResponse({ media_id: "native-png", deduped: true });
+      return jsonResponse({ media: global.ideateExport });
     }
-    if (
-      path === "/media/upload-session/native-png/complete" ||
-      path === "/screenshot-templates/designs/native-design/exports"
-    )
-      return jsonResponse({});
     if (path === "/publication-builds/native-four-posts/options/option-2/commit") {
       if (
         body.expected_revision !== ideateBuild.revision ||

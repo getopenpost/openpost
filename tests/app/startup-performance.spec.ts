@@ -35,8 +35,10 @@ test("login stays within its JavaScript budget with analytics disabled", async (
   await page.waitForLoadState("networkidle");
   const scriptBytes = await downloadedScriptBytes(page);
   // Decoded bytes make the budget independent of server compression settings.
+  // Production message modules carry every locale's text, so finishing a
+  // translation pass grows this page even though only one locale renders.
   expect(scriptBytes).toBeGreaterThan(0);
-  expect(scriptBytes).toBeLessThan(1_200_000);
+  expect(scriptBytes).toBeLessThan(1_250_000);
 });
 
 test("a failed settings download leaves navigation usable and can recover", async ({

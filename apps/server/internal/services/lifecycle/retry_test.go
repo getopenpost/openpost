@@ -14,6 +14,7 @@ import (
 
 func TestRetryEligibilityFollowsTheDeliveryProjection(t *testing.T) {
 	t.Parallel()
+	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
 	db := testdb.NewNoFK(t)
 	ctx := t.Context()
 	now := time.Now().UTC()

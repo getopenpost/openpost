@@ -13,10 +13,13 @@ import (
 
 func TestOverviewInsightsUseLatestStoredSnapshotsAcrossTheFullFilteredPopulation(t *testing.T) {
 	t.Parallel()
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
-	db := testdb.NewNoFK(t)
+	db := testdb.New(t)
 	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
 	metadata := `{"likes":{"unit":"count","aggregation":"lifetime_total","source":"provider"},"views":{"unit":"count","aggregation":"lifetime_total","source":"provider"}}`
+	for _, row := range []any{&models.User{ID: "user", Email: "user@example.com", PasswordHash: "hash"}, &models.Organization{ID: "organization", Name: "Analytics"}, &models.Workspace{ID: "workspace", OrganizationID: "organization", Name: "Analytics"}, &models.Workspace{ID: "other-workspace", OrganizationID: "organization", Name: "Other"}} {
+		_, err := db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
 	for i := range 2 {
 		account := models.SocialAccount{ID: fmt.Sprintf("account-%d", i), WorkspaceID: "workspace", Platform: "test", AccountUsername: fmt.Sprintf("person-%d", i), IsActive: true, AccessTokenEnc: []byte("fixture-token")}
 		_, err := db.NewInsert().Model(&account).Exec(t.Context())

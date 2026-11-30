@@ -120,7 +120,7 @@ func Start(ctx context.Context, dataDir string, logf func(string, ...any)) (*Ser
 	}
 	server.socketDir = socketDir
 	clearStalePID(dataDir, logf)
-	if err := server.launch(); err != nil {
+	if err := server.launch(ctx); err != nil {
 		return nil, err
 	}
 	if err := server.waitReady(ctx); err != nil {
@@ -276,7 +276,7 @@ func clearStalePID(dataDir string, logf func(string, ...any)) {
 	}
 }
 
-func (s *Server) launch() error {
+func (s *Server) launch(ctx context.Context) error {
 	args := []string{
 		"-D", s.pgdata(),
 		"-c", "listen_addresses=",
@@ -300,7 +300,9 @@ func (s *Server) launch() error {
 		"-c", "log_timezone=UTC",
 		"-c", "timezone=UTC",
 	}
-	cmd := exec.Command("postgres", args...)
+	// Stop owns the server's lifetime: ending the start-up context must not
+	// kill it.
+	cmd := exec.CommandContext(context.WithoutCancel(ctx), "postgres", args...)
 	cmd.Env = childEnvironment()
 	cmd.SysProcAttr = childProcessAttributes()
 	output, err := cmd.StderrPipe()

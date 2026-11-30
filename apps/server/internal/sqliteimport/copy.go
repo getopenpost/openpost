@@ -153,35 +153,35 @@ func foreignKeyOrder(tables map[string][]targetColumn, keys []foreignKey) ([]str
 			parents[key.Table][key.References] = true
 		}
 	}
-	names := make([]string, 0, len(tables))
-	for name := range tables {
+	order, cyclic := parentsFirst(parents)
+	var deferred []foreignKey
+	for _, key := range keys {
+		if key.Table == key.References || (cyclic[key.Table] && cyclic[key.References]) {
+			deferred = append(deferred, key)
+		}
+	}
+	return order, deferred
+}
+
+// parentsFirst orders the tables of parents (table to its parent tables) so
+// every table follows its parents, by name among equals. Tables in a cycle
+// come last and are reported as cyclic.
+func parentsFirst(parents map[string]map[string]bool) ([]string, map[string]bool) {
+	names := make([]string, 0, len(parents))
+	for name := range parents {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-
 	placed := map[string]bool{}
-	var order []string
-	for len(order) < len(names) {
-		progressed := false
+	order := make([]string, 0, len(names))
+	for progressed := true; progressed; {
+		progressed = false
 		for _, name := range names {
-			if placed[name] {
-				continue
-			}
-			ready := true
-			for parent := range parents[name] {
-				if !placed[parent] {
-					ready = false
-					break
-				}
-			}
-			if ready {
+			if !placed[name] && allPlaced(parents[name], placed) {
 				placed[name] = true
 				order = append(order, name)
 				progressed = true
 			}
-		}
-		if !progressed {
-			break
 		}
 	}
 	cyclic := map[string]bool{}
@@ -191,13 +191,16 @@ func foreignKeyOrder(tables map[string][]targetColumn, keys []foreignKey) ([]str
 			order = append(order, name)
 		}
 	}
-	var deferred []foreignKey
-	for _, key := range keys {
-		if key.Table == key.References || (cyclic[key.Table] && cyclic[key.References]) {
-			deferred = append(deferred, key)
+	return order, cyclic
+}
+
+func allPlaced(tables map[string]bool, placed map[string]bool) bool {
+	for table := range tables {
+		if !placed[table] {
+			return false
 		}
 	}
-	return order, deferred
+	return true
 }
 
 // sqliteTables maps lower-cased table names to their SQLite spelling.
@@ -272,6 +275,10 @@ func copyTable(ctx context.Context, tx pgx.Tx, source *sql.Tx, table tablePlan, 
 	copied, err := tx.CopyFrom(ctx, pgx.Identifier{table.Name}, names, reader)
 	if err != nil {
 		return copied, fmt.Errorf("copy table %s: %w", table.Name, err)
+	}
+	// CopyFrom reports reader.Err; the source rows are checked here as well.
+	if err := rows.Err(); err != nil {
+		return copied, fmt.Errorf("read SQLite table %s: %w", table.Name, err)
 	}
 	for i, repair := range reader.repairs {
 		if repair.NUL > 0 || repair.InvalidUTF8 > 0 {

@@ -81,75 +81,15 @@ func (c *Config) ResolveInstanceSecrets(dataDir string, encryptedDataExists func
 	if err != nil {
 		return resolution, err
 	}
-	changed := false
-	ignoreWeak := func(name, value string) {
-		if value != "" {
-			log.Printf("WARNING: %s %s, so OpenPost ignores it and uses the generated value in %s. Remove %s from your configuration.",
-				name, WeakSecretReason(value), resolution.Path, name)
-		}
+	keyChanged, err := c.resolveEncryptionKey(&resolution, &stored, encryptedDataExists)
+	if err != nil {
+		return resolution, err
 	}
-
-	if environmentKey := c.EncryptionKey; WeakSecretReason(environmentKey) == "" {
-		if stored.EncryptionKey != "" && stored.EncryptionKey != environmentKey {
-			log.Printf("WARNING: OPENPOST_ENCRYPTION_KEY is set and differs from the generated value in %s; using the environment value and leaving the file unchanged", resolution.Path)
-		}
-	} else {
-		resolution.WeakEncryptionKey = environmentKey
-		switch {
-		case WeakSecretReason(stored.EncryptionKey) == "":
-			ignoreWeak("OPENPOST_ENCRYPTION_KEY", environmentKey)
-			c.ReplaceEncryptionKey(stored.EncryptionKey)
-			resolution.EncryptionKey = SecretFromFile
-		default:
-			hasData := false
-			if encryptedDataExists != nil {
-				if hasData, err = encryptedDataExists(); err != nil {
-					return resolution, err
-				}
-			}
-			if hasData {
-				resolution.RecoverEncryptionKey = true
-				break
-			}
-			generated, err := generateSecret()
-			if err != nil {
-				return resolution, err
-			}
-			if environmentKey != "" {
-				log.Printf("WARNING: OPENPOST_ENCRYPTION_KEY %s. Nothing was encrypted with it, so OpenPost generated a new key in %s and ignores the environment value. Remove OPENPOST_ENCRYPTION_KEY from your configuration.",
-					WeakSecretReason(environmentKey), resolution.Path)
-			}
-			c.ReplaceEncryptionKey(generated)
-			stored.EncryptionKey = generated
-			resolution.EncryptionKey = SecretGenerated
-			changed = true
-		}
+	jwtChanged, err := c.resolveJWTSecret(&resolution, &stored)
+	if err != nil {
+		return resolution, err
 	}
-
-	if environmentSecret := c.JWTSecret; WeakSecretReason(environmentSecret) == "" {
-		if stored.JWTSecret != "" && stored.JWTSecret != environmentSecret {
-			log.Printf("WARNING: OPENPOST_JWT_SECRET is set and differs from the generated value in %s; using the environment value and leaving the file unchanged", resolution.Path)
-		}
-	} else if WeakSecretReason(stored.JWTSecret) == "" {
-		ignoreWeak("OPENPOST_JWT_SECRET", environmentSecret)
-		c.JWTSecret = stored.JWTSecret
-		resolution.JWTSecret = SecretFromFile
-	} else {
-		generated, err := generateSecret()
-		if err != nil {
-			return resolution, err
-		}
-		if environmentSecret != "" {
-			log.Printf("WARNING: OPENPOST_JWT_SECRET %s, so anyone could sign in as any account. OpenPost generated a new secret in %s and ignores the environment value; everyone has to sign in again. Remove OPENPOST_JWT_SECRET from your configuration.",
-				WeakSecretReason(environmentSecret), resolution.Path)
-		}
-		c.JWTSecret, stored.JWTSecret = generated, generated
-		resolution.JWTSecret = SecretGenerated
-		resolution.JWTSecretReplaced = true
-		changed = true
-	}
-
-	if changed {
+	if keyChanged || jwtChanged {
 		if stored.CreatedAt.IsZero() {
 			stored.CreatedAt = time.Now().UTC()
 		}
@@ -165,6 +105,86 @@ func (c *Config) ResolveInstanceSecrets(dataDir string, encryptedDataExists func
 		return resolution, validateSecrets(c.JWTSecret, "", true)
 	}
 	return resolution, validateBootstrapSecrets(c.JWTSecret, c.EncryptionKey)
+}
+
+// resolveEncryptionKey applies the encryption key rules of
+// ResolveInstanceSecrets and reports whether stored gained a generated key.
+func (c *Config) resolveEncryptionKey(resolution *SecretResolution, stored *instanceSecretsFile, encryptedDataExists func() (bool, error)) (bool, error) {
+	environmentKey := c.EncryptionKey
+	if WeakSecretReason(environmentKey) == "" {
+		if stored.EncryptionKey != "" && stored.EncryptionKey != environmentKey {
+			log.Printf("WARNING: OPENPOST_ENCRYPTION_KEY is set and differs from the generated value in %s; using the environment value and leaving the file unchanged", resolution.Path)
+		}
+		return false, nil
+	}
+	resolution.WeakEncryptionKey = environmentKey
+	if WeakSecretReason(stored.EncryptionKey) == "" {
+		warnIgnoredWeakSecret("OPENPOST_ENCRYPTION_KEY", environmentKey, resolution.Path)
+		c.ReplaceEncryptionKey(stored.EncryptionKey)
+		resolution.EncryptionKey = SecretFromFile
+		return false, nil
+	}
+	if encryptedDataExists != nil {
+		hasData, err := encryptedDataExists()
+		if err != nil {
+			return false, err
+		}
+		if hasData {
+			resolution.RecoverEncryptionKey = true
+			return false, nil
+		}
+	}
+	generated, err := generateSecret()
+	if err != nil {
+		return false, err
+	}
+	if environmentKey != "" {
+		log.Printf("WARNING: OPENPOST_ENCRYPTION_KEY %s. Nothing was encrypted with it, so OpenPost generated a new key in %s and ignores the environment value. Remove OPENPOST_ENCRYPTION_KEY from your configuration.",
+			WeakSecretReason(environmentKey), resolution.Path)
+	}
+	c.ReplaceEncryptionKey(generated)
+	stored.EncryptionKey = generated
+	resolution.EncryptionKey = SecretGenerated
+	return true, nil
+}
+
+// resolveJWTSecret applies the JWT secret rules of ResolveInstanceSecrets and
+// reports whether stored gained a generated secret.
+func (c *Config) resolveJWTSecret(resolution *SecretResolution, stored *instanceSecretsFile) (bool, error) {
+	environmentSecret := c.JWTSecret
+	if WeakSecretReason(environmentSecret) == "" {
+		if stored.JWTSecret != "" && stored.JWTSecret != environmentSecret {
+			log.Printf("WARNING: OPENPOST_JWT_SECRET is set and differs from the generated value in %s; using the environment value and leaving the file unchanged", resolution.Path)
+		}
+		return false, nil
+	}
+	if WeakSecretReason(stored.JWTSecret) == "" {
+		warnIgnoredWeakSecret("OPENPOST_JWT_SECRET", environmentSecret, resolution.Path)
+		c.JWTSecret = stored.JWTSecret
+		resolution.JWTSecret = SecretFromFile
+		return false, nil
+	}
+	generated, err := generateSecret()
+	if err != nil {
+		return false, err
+	}
+	if environmentSecret != "" {
+		log.Printf("WARNING: OPENPOST_JWT_SECRET %s, so anyone could sign in as any account. OpenPost generated a new secret in %s and ignores the environment value; everyone has to sign in again. Remove OPENPOST_JWT_SECRET from your configuration.",
+			WeakSecretReason(environmentSecret), resolution.Path)
+	}
+	c.JWTSecret, stored.JWTSecret = generated, generated
+	resolution.JWTSecret = SecretGenerated
+	resolution.JWTSecretReplaced = true
+	return true, nil
+}
+
+// warnIgnoredWeakSecret explains that a weak environment value lost to the
+// generated value in the secrets file.
+func warnIgnoredWeakSecret(name, value, path string) {
+	if value != "" {
+		log.Printf("WARNING: %s %s, so OpenPost ignores it and uses the generated value in %s. Remove %s from your configuration.",
+			name, WeakSecretReason(value), path, name)
+	}
 }
 
 // ReplaceEncryptionKey switches to a new encryption key. Media URLs that were

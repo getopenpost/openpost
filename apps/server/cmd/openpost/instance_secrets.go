@@ -86,53 +86,14 @@ func recoverWeakEncryptionKey(ctx context.Context, db *bun.DB, cfg *config.Confi
 	}
 	var probed int
 	var result encryptionrotation.Result
-	refused := false
 	err := db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		// Processes starting together recover one at a time; a later one
-		// sees the recorded new key and refuses until it is restarted.
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('openpost.encryption-key-recovery'))`); err != nil {
-			return err
-		}
-		stored, found, err := storedKeyFingerprint(ctx, &tx)
-		if err != nil {
-			return fmt.Errorf("read the recorded encryption key fingerprint: %w", err)
-		}
-		if found && stored != config.EncryptionKeyFingerprint(weakKey) && (newKey == "" || stored != config.EncryptionKeyFingerprint(newKey)) {
-			refused = true
-			return fmt.Errorf("OPENPOST_ENCRYPTION_KEY %s, and this database's data is protected by a different key that is not in %s. "+
-				"If OpenPost replaced the weak key earlier, restore %s from your backup. Otherwise set OPENPOST_ENCRYPTION_KEY to the key this database was encrypted with", reason, secretsPath, secretsPath)
-		}
-		if probed, err = encryptionrotation.Probe(ctx, &tx, crypto.NewTokenEncryptor(weakKey)); err != nil {
-			refused = true
-			return fmt.Errorf("OPENPOST_ENCRYPTION_KEY %s, but this database holds data that does not decrypt with it (%v), so OpenPost cannot replace it automatically and changed nothing. "+
-				"Set OPENPOST_ENCRYPTION_KEY to the key this database was encrypted with, or restore %s from your backup", reason, err, secretsPath)
-		}
-		if newKey == "" {
-			// Stored before any data depends on it. If this transaction
-			// fails, the next start finds the key and finishes the job.
-			if newKey, err = config.StoreNewEncryptionKey(dataDir); err != nil {
-				return err
-			}
-		}
-		encryptor, err := crypto.NewWeakKeyRecoveryEncryptor(newKey, weakKey)
-		if err != nil {
-			return err
-		}
-		// Pending X sign-in requests hold secrets rotation cannot rewrite.
-		// They last minutes; anyone mid-connection starts again.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM x_oauth_request_tokens`); err != nil {
-			return fmt.Errorf("clear pending X sign-in requests: %w", err)
-		}
-		if result, err = encryptionrotation.Rotate(ctx, &tx, encryptor); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO instance_encryption_key (singleton, fingerprint) VALUES (true, ?)
-			ON CONFLICT (singleton) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, recorded_at = now()`,
-			config.EncryptionKeyFingerprint(newKey))
+		var err error
+		newKey, probed, result, err = reencryptWeakKeyData(ctx, tx, dataDir, weakKey, newKey)
 		return err
 	})
-	if refused {
-		return err
+	var refusal recoveryRefusal
+	if errors.As(err, &refusal) {
+		return refusal.err
 	}
 	if err != nil {
 		return fmt.Errorf("OPENPOST_ENCRYPTION_KEY %s and re-encrypting the data with a new key failed; the data was left unchanged and the next start tries again: %w", reason, err)
@@ -148,6 +109,61 @@ func recoverWeakEncryptionKey(ctx context.Context, db *bun.DB, cfg *config.Confi
 		"Back this file up with your data and remove OPENPOST_ENCRYPTION_KEY from your configuration; OpenPost ignores the old value from now on. "+
 		"Instance backups made before this start were encrypted with the old key.", reason, secretsPath, result.RotatedCiphertexts)
 	return nil
+}
+
+// recoveryRefusal is a recovery that must not run: the data is not the weak
+// key's. Nothing was written.
+type recoveryRefusal struct{ err error }
+
+func (r recoveryRefusal) Error() string { return r.err.Error() }
+
+// reencryptWeakKeyData is the transaction of recoverWeakEncryptionKey. It
+// returns the new key, how many families it probed and the rotation result.
+func reencryptWeakKeyData(ctx context.Context, tx bun.Tx, dataDir, weakKey, newKey string) (string, int, encryptionrotation.Result, error) {
+	reason := config.WeakSecretReason(weakKey)
+	secretsPath := config.InstanceSecretsPath(dataDir)
+	// Processes starting together recover one at a time; a later one sees
+	// the recorded new key and refuses until it is restarted.
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('openpost.encryption-key-recovery'))`); err != nil {
+		return "", 0, encryptionrotation.Result{}, err
+	}
+	stored, found, err := storedKeyFingerprint(ctx, &tx)
+	if err != nil {
+		return "", 0, encryptionrotation.Result{}, fmt.Errorf("read the recorded encryption key fingerprint: %w", err)
+	}
+	if found && stored != config.EncryptionKeyFingerprint(weakKey) && (newKey == "" || stored != config.EncryptionKeyFingerprint(newKey)) {
+		return "", 0, encryptionrotation.Result{}, recoveryRefusal{fmt.Errorf("OPENPOST_ENCRYPTION_KEY %s, and this database's data is protected by a different key that is not in %s. "+
+			"If OpenPost replaced the weak key earlier, restore %s from your backup. Otherwise set OPENPOST_ENCRYPTION_KEY to the key this database was encrypted with", reason, secretsPath, secretsPath)}
+	}
+	probed, err := encryptionrotation.Probe(ctx, &tx, crypto.NewTokenEncryptor(weakKey))
+	if err != nil {
+		return "", 0, encryptionrotation.Result{}, recoveryRefusal{fmt.Errorf("OPENPOST_ENCRYPTION_KEY %s, but this database holds data that does not decrypt with it (%v), so OpenPost cannot replace it automatically and changed nothing. "+
+			"Set OPENPOST_ENCRYPTION_KEY to the key this database was encrypted with, or restore %s from your backup", reason, err, secretsPath)}
+	}
+	if newKey == "" {
+		// Stored before any data depends on it. If this transaction fails,
+		// the next start finds the key and finishes the job.
+		if newKey, err = config.StoreNewEncryptionKey(dataDir); err != nil {
+			return "", 0, encryptionrotation.Result{}, err
+		}
+	}
+	encryptor, err := crypto.NewWeakKeyRecoveryEncryptor(newKey, weakKey)
+	if err != nil {
+		return "", 0, encryptionrotation.Result{}, err
+	}
+	// Pending X sign-in requests hold secrets rotation cannot rewrite. They
+	// last minutes; anyone mid-connection starts again.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM x_oauth_request_tokens`); err != nil {
+		return "", 0, encryptionrotation.Result{}, fmt.Errorf("clear pending X sign-in requests: %w", err)
+	}
+	result, err := encryptionrotation.Rotate(ctx, &tx, encryptor)
+	if err != nil {
+		return "", 0, encryptionrotation.Result{}, err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO instance_encryption_key (singleton, fingerprint) VALUES (true, ?)
+		ON CONFLICT (singleton) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, recorded_at = now()`,
+		config.EncryptionKeyFingerprint(newKey))
+	return newKey, probed, result, err
 }
 
 // signOutEverySession revokes the sessions signed with the replaced JWT

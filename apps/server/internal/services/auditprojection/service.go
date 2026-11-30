@@ -160,6 +160,32 @@ func (s *Service) list(ctx context.Context, input Query) (Page, error) {
 		return Page{Items: []AuditEvent{}}, nil
 	}
 
+	union := s.unionBranches(input, limit+1)
+	if union == nil {
+		return Page{Items: []AuditEvent{}}, nil
+	}
+
+	// Each branch reads at most limit+1 rows through its own (time, id)
+	// index; one statement merges them in the cursor order.
+	var rows []auditRow
+	err := s.db.NewSelect().TableExpr("(?) AS u", union).
+		ColumnExpr("u.*").
+		ColumnExpr("COALESCE(NULLIF(u.organization_id, ''), NULLIF(?, ''), w.organization_id, '') AS resolved_organization_id", input.OrganizationID).
+		Join("LEFT JOIN workspaces AS w ON w.id = u.workspace_id AND u.workspace_id <> ''").
+		OrderExpr(`u.occurred_at DESC, u.source COLLATE "C" DESC, u.id COLLATE "C" DESC`).
+		Limit(int64(limit+1)).
+		Scan(ctx, &rows)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return Page{}, err
+	}
+
+	return projectPage(rows, input, limit), nil
+}
+
+// unionBranches combines the source branches that can match input into one
+// UNION ALL query, each reading at most limit rows. It returns nil when no
+// source can match.
+func (s *Service) unionBranches(input Query, limit int) *bun.SelectQuery {
 	branches := []struct {
 		source Source
 		build  func(Query, int) *bun.SelectQuery
@@ -182,7 +208,7 @@ func (s *Service) list(ctx context.Context, input Query) (Page, error) {
 		if !sourceSupportsResource(branch.source, input.ResourceType) || (input.WorkspaceID != "" && branch.source == SourceImpersonation) {
 			continue
 		}
-		query := branch.build(input, limit+1)
+		query := branch.build(input, limit)
 		if query == nil {
 			continue
 		}
@@ -192,24 +218,12 @@ func (s *Service) list(ctx context.Context, input Query) (Page, error) {
 			union = union.UnionAll(query)
 		}
 	}
-	if union == nil {
-		return Page{Items: []AuditEvent{}}, nil
-	}
+	return union
+}
 
-	// Each branch reads at most limit+1 rows through its own (time, id)
-	// index; one statement merges them in the cursor order.
-	var rows []auditRow
-	err := s.db.NewSelect().TableExpr("(?) AS u", union).
-		ColumnExpr("u.*").
-		ColumnExpr("COALESCE(NULLIF(u.organization_id, ''), NULLIF(?, ''), w.organization_id, '') AS resolved_organization_id", input.OrganizationID).
-		Join("LEFT JOIN workspaces AS w ON w.id = u.workspace_id AND u.workspace_id <> ''").
-		OrderExpr(`u.occurred_at DESC, u.source COLLATE "C" DESC, u.id COLLATE "C" DESC`).
-		Limit(int64(limit+1)).
-		Scan(ctx, &rows)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return Page{}, err
-	}
-
+// projectPage keeps the rows that pass the projected filters. rows holds up
+// to limit+1 rows; an extra row means another page follows.
+func projectPage(rows []auditRow, input Query, limit int) Page {
 	page := Page{Items: make([]AuditEvent, 0, min(len(rows), limit))}
 	considered := rows
 	if len(rows) > limit {
@@ -228,7 +242,7 @@ func (s *Service) list(ctx context.Context, input Query) (Page, error) {
 			page.Items = append(page.Items, event)
 		}
 	}
-	return page, nil
+	return page
 }
 
 // auditRow is the column set every source projects into the merged query.
@@ -333,7 +347,7 @@ func (s *Service) organizationOwnershipBranch(input Query, limit int) *bun.Selec
 	if input.OrganizationID != "" {
 		query = query.Where("organization_id = ?", input.OrganizationID)
 	}
-	query = applyCommonSQLFilters(query, "created_at", "actor_user_id", "action", SourceOrganizationOwnership, input)
+	query = applyCommonSQLFilters(query, SourceOrganizationOwnership, input)
 	if input.Result != "" {
 		query = query.Where("result = ?", input.Result)
 	}
@@ -350,7 +364,7 @@ func (s *Service) organizationLifecycleBranch(input Query, limit int) *bun.Selec
 	if input.OrganizationID != "" {
 		query = query.Where("organization_id = ?", input.OrganizationID)
 	}
-	return applyCommonSQLFilters(query, "created_at", "actor_user_id", "action", SourceOrganizationLifecycle, input)
+	return applyCommonSQLFilters(query, SourceOrganizationLifecycle, input)
 }
 
 func (s *Service) workspaceLifecycleBranch(input Query, limit int) *bun.SelectQuery {
@@ -361,7 +375,7 @@ func (s *Service) workspaceLifecycleBranch(input Query, limit int) *bun.SelectQu
 		query = query.Where("organization_id = ?", input.OrganizationID)
 	}
 	query = applyWorkspaceFilter(query, "workspace_id", input)
-	return applyCommonSQLFilters(query, "created_at", "actor_user_id", "action", SourceWorkspaceLifecycle, input)
+	return applyCommonSQLFilters(query, SourceWorkspaceLifecycle, input)
 }
 
 func (s *Service) identityBranch(input Query, limit int) *bun.SelectQuery {
@@ -376,7 +390,7 @@ func (s *Service) identityBranch(input Query, limit int) *bun.SelectQuery {
 	if input.OrganizationID != "" {
 		query = query.Where("(organization_id = ? OR (COALESCE(organization_id, '') = '' AND provider_id IN (SELECT id FROM identity_providers WHERE organization_id = ?)))", input.OrganizationID, input.OrganizationID)
 	}
-	query = applyCommonSQLFilters(query, "created_at", "actor_user_id", "action", SourceIdentity, input)
+	query = applyCommonSQLFilters(query, SourceIdentity, input)
 	return applyIdentityResourceFilter(query, input.ResourceType)
 }
 
@@ -548,8 +562,8 @@ func orderBranch(query *bun.SelectQuery, occurredColumn, idColumn string, limit 
 	return query.OrderExpr(occurredColumn + ` DESC, (` + idColumn + `) COLLATE "C" DESC`).Limit(int64(limit))
 }
 
-func applyCommonSQLFilters(query *bun.SelectQuery, createdColumn, actorColumn, actionColumn string, source Source, input Query) *bun.SelectQuery {
-	return applyCommonSQLFiltersWithID(query, createdColumn, "id", actorColumn, actionColumn, source, input)
+func applyCommonSQLFilters(query *bun.SelectQuery, source Source, input Query) *bun.SelectQuery {
+	return applyCommonSQLFiltersWithID(query, "created_at", "id", "actor_user_id", "action", source, input)
 }
 
 func applyCommonSQLFiltersWithID(query *bun.SelectQuery, createdColumn, idColumn, actorColumn, actionColumn string, source Source, input Query) *bun.SelectQuery {

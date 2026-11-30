@@ -155,7 +155,7 @@ func TestExecuteTakesOverAnExpiredRecord(t *testing.T) {
 	t.Parallel()
 	db := newStoreTestDB(t)
 	mutations := 0
-	execute := func(ctx context.Context, tx bun.Tx) (testResult, error) {
+	execute := func(context.Context, bun.Tx) (testResult, error) {
 		mutations++
 		return testResult{ID: fmt.Sprintf("publication-%d", mutations)}, nil
 	}

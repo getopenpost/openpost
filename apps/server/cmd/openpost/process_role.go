@@ -48,8 +48,12 @@ func parseProcessCommand(args []string) (processCommand, error) {
 	if len(args) != 1 {
 		return processCommand{}, fmt.Errorf("%s", processUsage)
 	}
+	return parseSingleWordCommand(args[0])
+}
 
-	switch args[0] {
+// parseSingleWordCommand parses the commands that take no arguments.
+func parseSingleWordCommand(command string) (processCommand, error) {
+	switch command {
 	case string(processRoleAll):
 		return processCommand{role: processRoleAll}, nil
 	case string(processRoleWeb):
@@ -65,7 +69,7 @@ func parseProcessCommand(args []string) (processCommand, error) {
 	case "help", "-h", "--help":
 		return processCommand{showHelp: true}, nil
 	default:
-		return processCommand{}, fmt.Errorf("unknown command %q\n%s", args[0], processUsage)
+		return processCommand{}, fmt.Errorf("unknown command %q\n%s", command, processUsage)
 	}
 }
 

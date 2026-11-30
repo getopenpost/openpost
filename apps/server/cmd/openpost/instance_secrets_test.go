@@ -65,10 +65,10 @@ func storedSecrets(t *testing.T, dataDir string) map[string]string {
 	return stored
 }
 
-func storedSetting(t *testing.T, db *bun.DB, key string) []byte {
+func storedSMTPPassword(t *testing.T, db *bun.DB) []byte {
 	t.Helper()
 	var ciphertext []byte
-	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT value_encrypted FROM instance_settings WHERE key = ?`, key).Scan(&ciphertext))
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT value_encrypted FROM instance_settings WHERE key = 'OPENPOST_SMTP_PASSWORD'`).Scan(&ciphertext))
 	return ciphertext
 }
 
@@ -112,7 +112,7 @@ func TestMissingKeyRefusesToStartOverEncryptedData(t *testing.T) {
 	require.ErrorContains(t, err, "does not decrypt with it")
 	require.ErrorContains(t, err, "instance_settings.value_encrypted")
 	require.NotContains(t, storedSecrets(t, dataDir), "encryption_key", "no key is generated over existing data")
-	require.Equal(t, []byte{0x01}, storedSetting(t, db, "OPENPOST_SMTP_PASSWORD"))
+	require.Equal(t, []byte{0x01}, storedSMTPPassword(t, db))
 	_, found, err := storedKeyFingerprint(t.Context(), db)
 	require.NoError(t, err)
 	require.False(t, found)
@@ -202,10 +202,10 @@ func TestAWeakEncryptionKeyIsReplacedAndItsDataReEncrypted(t *testing.T) {
 			require.Equal(t, newKey, storedSecrets(t, dataDir)["encryption_key"])
 			require.Equal(t, config.EncryptionKeyFingerprint(newKey), recordedFingerprint(t, db))
 			require.Equal(t, newKey, cfg.MediaSigningKey, "media URLs stop being signed with the weak key")
-			plaintext, err := crypto.NewTokenEncryptor(newKey).Decrypt(storedSetting(t, db, "OPENPOST_SMTP_PASSWORD"))
+			plaintext, err := crypto.NewTokenEncryptor(newKey).Decrypt(storedSMTPPassword(t, db))
 			require.NoError(t, err)
 			require.Equal(t, "smtp-password", plaintext)
-			_, err = crypto.NewTokenEncryptor(weakKey).Decrypt(storedSetting(t, db, "OPENPOST_SMTP_PASSWORD"))
+			_, err = crypto.NewTokenEncryptor(weakKey).Decrypt(storedSMTPPassword(t, db))
 			require.Error(t, err, "the weak key no longer reads the data")
 			var prompt []byte
 			require.NoError(t, db.QueryRowContext(t.Context(), `SELECT value_encrypted FROM ai_prompt_overrides WHERE key = 'caption'`).Scan(&prompt))
@@ -230,7 +230,7 @@ func TestDataTheWeakKeyCannotDecryptIsRefusedAndLeftUntouched(t *testing.T) {
 	db := testdb.New(t)
 	dataDir := t.TempDir()
 	seedEncryptedSetting(t, db, "OPENPOST_SMTP_PASSWORD", "the-real-key-the-operator-forgot-to-copy", "smtp-password")
-	before := storedSetting(t, db, "OPENPOST_SMTP_PASSWORD")
+	before := storedSMTPPassword(t, db)
 
 	selfHostedConfigWithoutSecrets(t)
 	t.Setenv("OPENPOST_ENCRYPTION_KEY", "change-this-encryption-key-32chars")
@@ -238,7 +238,7 @@ func TestDataTheWeakKeyCannotDecryptIsRefusedAndLeftUntouched(t *testing.T) {
 
 	require.ErrorContains(t, err, "does not decrypt with it")
 	require.ErrorContains(t, err, "changed nothing")
-	require.Equal(t, before, storedSetting(t, db, "OPENPOST_SMTP_PASSWORD"))
+	require.Equal(t, before, storedSMTPPassword(t, db))
 	require.NotContains(t, storedSecrets(t, dataDir), "encryption_key")
 	_, found, err := storedKeyFingerprint(t.Context(), db)
 	require.NoError(t, err)
@@ -258,7 +258,7 @@ func TestAnInterruptedRecoveryFinishesWithTheStoredKey(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, storedKey, cfg.EncryptionKey)
 	require.Equal(t, config.EncryptionKeyFingerprint(storedKey), recordedFingerprint(t, db))
-	plaintext, err := crypto.NewTokenEncryptor(storedKey).Decrypt(storedSetting(t, db, "OPENPOST_SMTP_PASSWORD"))
+	plaintext, err := crypto.NewTokenEncryptor(storedKey).Decrypt(storedSMTPPassword(t, db))
 	require.NoError(t, err)
 	require.Equal(t, "smtp-password", plaintext)
 }

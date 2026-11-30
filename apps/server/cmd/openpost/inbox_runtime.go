@@ -75,15 +75,7 @@ func runInboxMaintenance(ctx context.Context, db *bun.DB, ingress *providerinbox
 	lastMaintenance := time.Time{}
 	for {
 		wait := inboxMaintenanceSafetyPoll
-		var next sql.NullTime
-		err := db.NewRaw(`SELECT min(due) FROM (
-			SELECT min(next_attempt_at) AS due FROM provider_inbox_receipts WHERE processed_at IS NULL
-			UNION ALL
-			SELECT min(COALESCE(next_attempt_at, created_at)) FROM x_messaging_receipts WHERE processed = false
-		) AS pending`).Scan(ctx, &next)
-		if err != nil && ctx.Err() == nil {
-			log.Printf("inspect provider inbox work: %v", err)
-		}
+		next := nextInboxReceiptAttempt(ctx, db)
 		due := next.Valid && !next.Time.After(time.Now())
 		if next.Valid && !due {
 			wait = min(wait, time.Until(next.Time))
@@ -115,6 +107,22 @@ func runInboxMaintenance(ctx context.Context, db *bun.DB, ingress *providerinbox
 		case <-timer.C:
 		}
 	}
+}
+
+// nextInboxReceiptAttempt returns when the earliest unprocessed receipt is
+// due. A failed read is logged and reported as no pending work, so the loop
+// retries after the safety poll.
+func nextInboxReceiptAttempt(ctx context.Context, db *bun.DB) sql.NullTime {
+	var next sql.NullTime
+	err := db.NewRaw(`SELECT min(due) FROM (
+		SELECT min(next_attempt_at) AS due FROM provider_inbox_receipts WHERE processed_at IS NULL
+		UNION ALL
+		SELECT min(COALESCE(next_attempt_at, created_at)) FROM x_messaging_receipts WHERE processed = false
+	) AS pending`).Scan(ctx, &next)
+	if err != nil && ctx.Err() == nil {
+		log.Printf("inspect provider inbox work: %v", err)
+	}
+	return next
 }
 
 type inboxProcess struct {

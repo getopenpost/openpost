@@ -17,36 +17,40 @@ func TestListPagesAcrossSourcesWithEqualTimestampsWithoutSkipsOrDuplicates(t *te
 	ctx := t.Context()
 	tied := time.Date(2026, 3, 8, 7, 0, 0, 0, time.UTC)
 	older := tied.Add(-time.Minute)
-	rows := []any{
+	insert := func(rows ...any) {
+		for _, row := range rows {
+			_, err := db.NewInsert().Model(row).Exec(ctx)
+			require.NoError(t, err)
+		}
+	}
+	insert(
 		&models.Workspace{ID: "ws", OrganizationID: "org", Name: "Audit"},
 		&models.Workspace{ID: "other-ws", OrganizationID: "other-org", Name: "Other"},
-	}
+	)
+	ids := []string{"b", "a-2", "a-10", "A"}
 	// expected is newest first: time, then source, then id, descending bytes.
-	var expected []string
-	for index, id := range []string{"b", "a-2", "a-10", "A"} {
-		rows = append(rows,
+	sources := []string{"wl", "wa", "pl", "ol"}
+	expected := make([]string, 0, len(sources)*len(ids)+1)
+	for index, id := range ids {
+		insert(
 			&models.WorkspaceLifecycleAuditEvent{ID: "wl-" + id, OrganizationID: "org", WorkspaceID: "ws", WorkspaceName: "Audit", Action: "workspace.renamed", CreatedAt: tied},
 			&models.WorkspaceAccessAuditEvent{ID: "wa-" + id, WorkspaceID: "ws", SubjectUserID: fmt.Sprintf("user-%d", index), Action: "member.added", Role: "editor", CreatedAt: tied},
 			&models.OrganizationLifecycleAuditEvent{ID: "ol-" + id, OrganizationID: "org", OrganizationName: "Org", Action: "organization.renamed", CreatedAt: tied},
 			&models.PublicationLifecycleEvent{ID: "pl-" + id, WorkspaceID: "ws", PublicationID: "post", Type: "publication.published", Status: "published", CreatedAt: tied},
 		)
 	}
-	for _, source := range []string{"wl", "wa", "pl", "ol"} {
-		for _, id := range []string{"b", "a-2", "a-10", "A"} {
+	for _, source := range sources {
+		for _, id := range ids {
 			expected = append(expected, source+"-"+id)
 		}
 	}
-	rows = append(rows,
+	insert(
 		&models.WorkspaceLifecycleAuditEvent{ID: "wl-old", OrganizationID: "org", WorkspaceID: "ws", WorkspaceName: "Audit", Action: "workspace.created", CreatedAt: older},
 		// Other Organizations' evidence never enters this scope.
 		&models.WorkspaceLifecycleAuditEvent{ID: "wl-foreign", OrganizationID: "other-org", WorkspaceID: "other-ws", WorkspaceName: "Other", Action: "workspace.created", CreatedAt: tied},
 		&models.PublicationLifecycleEvent{ID: "pl-foreign", WorkspaceID: "other-ws", PublicationID: "post", Type: "publication.published", Status: "published", CreatedAt: tied},
 	)
 	expected = append(expected, "wl-old")
-	for _, row := range rows {
-		_, err := db.NewInsert().Model(row).Exec(ctx)
-		require.NoError(t, err)
-	}
 
 	service := NewService(db)
 	for _, limit := range []int{1, 3, 5, 50} {

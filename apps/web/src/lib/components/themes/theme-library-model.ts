@@ -22,7 +22,9 @@ export function builtInThemeParts(
 ): { style: ThemeStyleId; color: ThemeColorId } | undefined {
 	if (reference?.kind !== 'built_in') return undefined;
 	const separator = reference.id.indexOf('-');
+	// SAFETY: the style part is checked against THEME_STYLE_IDS before it is returned.
 	const style = reference.id.slice(0, separator) as ThemeStyleId;
+	// SAFETY: the colour part is checked against THEME_COLOR_IDS before it is returned.
 	const color = reference.id.slice(separator + 1) as ThemeColorId;
 	if (!THEME_STYLE_IDS.includes(style) || !THEME_COLOR_IDS.includes(color)) return undefined;
 	return { style, color };

@@ -104,6 +104,10 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 		require.NoError(t, db.NewSelect().ColumnExpr("COUNT(*)").TableExpr(table).Scan(t.Context(), &count), table)
 		require.Zero(t, count, table)
 	}
+	requireNoReferences(t, db, []string{
+		"user-1", "org-1", "workspace-1", "account-1", "media-1", "publication-1", "segment-1",
+		"rendition-1", "rendition-segment-1", "token-1", "job-1", session.ID,
+	})
 }
 
 func TestAccountDeletionPreviewsOwnershipTransferAndBlocksActiveBilling(t *testing.T) {

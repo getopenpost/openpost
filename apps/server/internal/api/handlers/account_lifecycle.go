@@ -939,47 +939,30 @@ func deletePersonalOrganizations(ctx context.Context, tx bun.Tx, organizationIDs
 		}
 	}
 
-	for _, deletion := range []struct {
-		model any
-		where string
-	}{
-		{(*models.BillingSubscription)(nil), "organization_id IN (?)"},
-		{(*models.OrganizationInvitation)(nil), "organization_id IN (?)"},
-		{(*models.OrganizationMember)(nil), "organization_id IN (?)"},
-		{(*models.Organization)(nil), "id IN (?)"},
-	} {
-		if _, err := tx.NewDelete().Model(deletion.model).Where(deletion.where, bun.List(organizationIDs)).Exec(ctx); err != nil {
-			return err
-		}
-	}
-	return nil
+	// Foreign keys remove the Organizations' members, invitations, billing
+	// rows and settings.
+	_, err := tx.NewDelete().Model((*models.Organization)(nil)).Where("id IN (?)", bun.List(organizationIDs)).Exec(ctx)
+	return err
 }
 
+// deleteUserScopedData removes the user's rows that the users foreign keys do
+// not: jobs that name the user, publication authorizations they gave, and
+// columns that store ” for "no user". Sessions, credentials, memberships and
+// sent invitations go with the user row; accepted invitations keep their row
+// without the user.
 func deleteUserScopedData(ctx context.Context, tx bun.Tx, userID string) error {
-	if _, err := tx.NewDelete().Model((*models.PublicationAuthorization)(nil)).Where("actor_user_id = ?", userID).Exec(ctx); err != nil {
+	if err := workspacedeletion.DeleteJobsReferencing(ctx, tx, []string{userID}); err != nil {
 		return err
 	}
-	for _, invitation := range []any{(*models.OrganizationInvitation)(nil), (*models.WorkspaceInvitation)(nil)} {
-		if _, err := tx.NewDelete().Model(invitation).Where("invited_by_user_id = ?", userID).Exec(ctx); err != nil {
-			return err
-		}
-	}
-	if err := workspacedeletion.DeleteJobsReferencing(ctx, tx, map[string]struct{}{userID: {}}); err != nil {
-		return err
-	}
-	for _, model := range []any{
-		(*models.UserPasskey)(nil), (*models.UserSession)(nil), (*models.AuthChallenge)(nil),
-		(*models.PasswordResetToken)(nil), (*models.APIToken)(nil), (*models.MCPOAuthCode)(nil),
-		(*models.CLIAuthSession)(nil), (*models.MCPToolCall)(nil), (*models.XOAuthRequestToken)(nil),
-		(*models.OAuthAccountSelection)(nil), (*models.Prompt)(nil), (*models.WorkspaceMember)(nil),
-		(*models.OrganizationMember)(nil),
+	for _, deletion := range []struct {
+		model  any
+		column string
+	}{
+		{(*models.PublicationAuthorization)(nil), "actor_user_id"},
+		{(*models.CLIAuthSession)(nil), "user_id"},
+		{(*models.Prompt)(nil), "user_id"},
 	} {
-		if _, err := tx.NewDelete().Model(model).Where("user_id = ?", userID).Exec(ctx); err != nil {
-			return err
-		}
-	}
-	for _, invitation := range []any{(*models.OrganizationInvitation)(nil), (*models.WorkspaceInvitation)(nil)} {
-		if _, err := tx.NewUpdate().Model(invitation).Set("accepted_by_user_id = NULL").Where("accepted_by_user_id = ?", userID).Exec(ctx); err != nil {
+		if _, err := tx.NewDelete().Model(deletion.model).Where("? = ?", bun.Ident(deletion.column), userID).Exec(ctx); err != nil {
 			return err
 		}
 	}

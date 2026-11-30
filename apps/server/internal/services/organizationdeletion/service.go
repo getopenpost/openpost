@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspacedeletion"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 )
 
 const ReauthAction = "organization.delete"
@@ -235,144 +236,51 @@ func validThemeCleanupObjectKey(organizationID, objectKey string) bool {
 	return len(objectKey) > len(prefix) && path.Clean(objectKey) == objectKey && strings.HasPrefix(objectKey, prefix)
 }
 
+// deleteOrganizationData removes what the Organization's foreign keys do not:
+// jobs that name it, ownership transfer notifications, theme asset links that
+// protect their assets (ON DELETE RESTRICT), and credentials whose Workspace
+// or Organization column stores ” for "none".
 func deleteOrganizationData(ctx context.Context, tx bun.Tx, organizationID string, workspaceIDs []string) error {
-	providerIDs, err := organizationIdentityProviderIDs(ctx, tx, organizationID)
-	if err != nil {
+	var transferIDs []string
+	if err := tx.NewSelect().Model((*models.OrganizationOwnershipTransfer)(nil)).Column("id").Where("organization_id = ?", organizationID).Scan(ctx, &transferIDs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	transferIDs, err := organizationTransferIDs(ctx, tx, organizationID)
-	if err != nil {
-		return err
-	}
-	if err := deleteTransferNotifications(ctx, tx, transferIDs); err != nil {
-		return err
-	}
-	jobReferences := map[string]struct{}{organizationID: {}}
+	jobReferences := []string{organizationID}
+	dedupKeys := make([]string, 0, len(transferIDs))
 	for _, transferID := range transferIDs {
-		jobReferences[transferID] = struct{}{}
-		jobReferences["/ownership-transfer?id="+transferID] = struct{}{}
+		jobReferences = append(jobReferences, transferID, "/ownership-transfer?id="+transferID)
+		dedupKeys = append(dedupKeys, "ownership-transfer:"+transferID)
+	}
+	if len(dedupKeys) > 0 {
+		if _, err := tx.NewDelete().Model((*models.UserNotification)(nil)).Where("dedup_key IN (?)", bun.List(dedupKeys)).Exec(ctx); err != nil {
+			return err
+		}
 	}
 	billingReferences, err := workspacedeletion.OrganizationBillingReferences(ctx, tx, organizationID)
 	if err != nil {
 		return err
 	}
-	for reference := range billingReferences {
-		jobReferences[reference] = struct{}{}
-	}
-	if err := workspacedeletion.DeleteJobsReferencing(ctx, tx, jobReferences); err != nil {
+	if err := workspacedeletion.DeleteJobsReferencing(ctx, tx, append(jobReferences, billingReferences...)); err != nil {
 		return err
 	}
-	if err := deleteOrganizationRows(ctx, tx, organizationID); err != nil {
-		return err
-	}
-	if err := deleteProviderIdentityRows(ctx, tx, providerIDs); err != nil {
-		return err
-	}
-	if _, err := tx.NewDelete().Model((*models.IdentityProvider)(nil)).Where("organization_id = ?", organizationID).Exec(ctx); err != nil {
-		return err
-	}
-	return deleteWorkspaceCredentials(ctx, tx, workspaceIDs)
-}
-
-func organizationIdentityProviderIDs(ctx context.Context, tx bun.Tx, organizationID string) ([]string, error) {
-	var ids []string
-	err := tx.NewSelect().Model((*models.IdentityProvider)(nil)).Column("id").Where("organization_id = ?", organizationID).Scan(ctx, &ids)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
-	}
-	return ids, err
-}
-
-func organizationTransferIDs(ctx context.Context, tx bun.Tx, organizationID string) ([]string, error) {
-	var ids []string
-	err := tx.NewSelect().Model((*models.OrganizationOwnershipTransfer)(nil)).Column("id").Where("organization_id = ?", organizationID).Scan(ctx, &ids)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
-	}
-	return ids, err
-}
-
-func deleteTransferNotifications(ctx context.Context, tx bun.Tx, transferIDs []string) error {
-	for _, transferID := range transferIDs {
-		if _, err := tx.NewDelete().Model((*models.UserNotification)(nil)).Where("dedup_key = ?", "ownership-transfer:"+transferID).Exec(ctx); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func deleteOrganizationRows(ctx context.Context, tx bun.Tx, organizationID string) error {
-	if err := deleteOrganizationThemeRows(ctx, tx, organizationID); err != nil {
-		return err
-	}
-	for _, deletion := range []struct {
-		model any
-		where string
-		args  []any
-	}{
-		{(*models.APIToken)(nil), "organization_id = ?", []any{organizationID}},
-		{(*models.MCPOAuthCode)(nil), "organization_id = ?", []any{organizationID}},
-		{(*models.CLIAuthSession)(nil), "organization_id = ?", []any{organizationID}},
-		{(*models.OIDCAuthRequest)(nil), "organization_id = ?", []any{organizationID}},
-		{(*models.UserImpersonationGrantOrganization)(nil), "organization_id = ?", []any{organizationID}},
-		{(*models.IdentityProviderDomain)(nil), "organization_id = ?", []any{organizationID}},
-		{(*models.OrganizationSSOPolicy)(nil), "organization_id = ?", []any{organizationID}},
-		{(*models.BillingCheckoutAttempt)(nil), "organization_id = ?", []any{organizationID}},
-		{(*models.BillingSubscription)(nil), "organization_id = ?", []any{organizationID}},
-		{(*models.OrganizationInvitation)(nil), "organization_id = ?", []any{organizationID}},
-		{(*models.OrganizationOwnershipTransfer)(nil), "organization_id = ?", []any{organizationID}},
-		{(*models.OrganizationMember)(nil), "organization_id = ?", []any{organizationID}},
-	} {
-		if _, err := tx.NewDelete().Model(deletion.model).Where(deletion.where, deletion.args...).Exec(ctx); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func deleteOrganizationThemeRows(ctx context.Context, tx bun.Tx, organizationID string) error {
 	for _, statement := range []string{
-		`DELETE FROM organization_theme_draft_assets WHERE theme_id IN (SELECT id FROM organization_themes WHERE organization_id = ?)`,
-		`DELETE FROM organization_theme_revision_assets WHERE theme_id IN (SELECT id FROM organization_themes WHERE organization_id = ?)`,
-		`DELETE FROM organization_theme_drafts WHERE organization_id = ?`,
-		`DELETE FROM organization_theme_revisions WHERE organization_id = ?`,
-		`DELETE FROM organization_theme_assets WHERE organization_id = ?`,
-		`DELETE FROM app_branding_profiles WHERE organization_id = ?`,
-		`DELETE FROM workspace_theme_assignments WHERE organization_id = ?`,
-		`DELETE FROM organization_theme_settings WHERE organization_id = ?`,
-		`DELETE FROM organization_themes WHERE organization_id = ?`,
+		`DELETE FROM organization_theme_draft_assets WHERE theme_id IN (SELECT id FROM organization_themes WHERE organization_id = ?0)`,
+		`DELETE FROM organization_theme_revision_assets WHERE theme_id IN (SELECT id FROM organization_themes WHERE organization_id = ?0)`,
+		`DELETE FROM cli_auth_sessions WHERE organization_id = ?0 OR workspace_id = ANY(?1)`,
+		`DELETE FROM api_tokens WHERE workspace_id = ANY(?1)`,
+		`DELETE FROM mcp_oauth_codes WHERE workspace_id = ANY(?1)`,
 	} {
-		if _, err := tx.NewRaw(statement, organizationID).Exec(ctx); err != nil {
+		if _, err := tx.NewRaw(statement, organizationID, pgdialect.Array(workspaceIDs)).Exec(ctx); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func deleteProviderIdentityRows(ctx context.Context, tx bun.Tx, providerIDs []string) error {
-	if len(providerIDs) > 0 {
-		for _, model := range []any{(*models.SessionIdentityAssurance)(nil), (*models.UserIdentity)(nil)} {
-			if _, err := tx.NewDelete().Model(model).Where("provider_id IN (?)", bun.List(providerIDs)).Exec(ctx); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+type organizationDB interface {
+	NewSelect() *bun.SelectQuery
+	NewRaw(query string, args ...any) *bun.RawQuery
 }
-
-func deleteWorkspaceCredentials(ctx context.Context, tx bun.Tx, workspaceIDs []string) error {
-	if len(workspaceIDs) == 0 {
-		return nil
-	}
-	for _, model := range []any{(*models.APIToken)(nil), (*models.MCPOAuthCode)(nil), (*models.CLIAuthSession)(nil)} {
-		if _, err := tx.NewDelete().Model(model).Where("workspace_id IN (?)", bun.List(workspaceIDs)).Exec(ctx); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-type organizationDB interface{ NewSelect() *bun.SelectQuery }
 
 func (s *Service) preview(ctx context.Context, db organizationDB, organization *models.Organization) (Preview, error) {
 	workspaces, ids, err := loadOrganizationWorkspaces(ctx, db, organization.ID)

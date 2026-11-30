@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 )
 
 const ReauthAction = "workspace.delete"
@@ -241,7 +242,10 @@ func (s *Service) reauthenticate(ctx context.Context, actor Actor, confirmation 
 	return &UseCaseError{Kind: ErrorAuth, Message: "recent reauthentication is required"}
 }
 
-type deletionDB interface{ NewSelect() *bun.SelectQuery }
+type deletionDB interface {
+	NewSelect() *bun.SelectQuery
+	NewRaw(query string, args ...any) *bun.RawQuery
+}
 
 func (s *Service) blockers(ctx context.Context, db deletionDB, workspace *models.Workspace) ([]Blocker, error) {
 	blockers := []Blocker{}
@@ -286,23 +290,8 @@ func (s *Service) jobBlockers(ctx context.Context, db deletionDB, workspaceID st
 	if err != nil {
 		return false, false, err
 	}
-	var jobs []models.Job
-	if err := db.NewSelect().Model(&jobs).Where("status IN (?)", bun.List([]string{"pending", "processing"})).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, false, err
-	}
-	writes, cleanup := false, false
-	now := time.Now().UTC()
-	for _, job := range jobs {
-		if !jobReferences(job, references) {
-			continue
-		}
-		if job.Type == jobregistry.TypeStorageDelete || (job.Type == jobregistry.TypeMediaCleanup && (job.Status == jobregistry.StatusProcessing || !job.RunAt.After(now))) {
-			cleanup = true
-		} else if job.Type != jobregistry.TypeMediaCleanup {
-			writes = true
-		}
-	}
-	return writes, cleanup, nil
+	pending, cleanup, err := inspectReferencedJobs(ctx, db, references)
+	return pending > 0, cleanup > 0, err
 }
 
 func storedObjectKeys(ctx context.Context, db deletionDB, workspaceID string) ([]string, error) {
@@ -353,7 +342,7 @@ type PendingWork struct {
 	CleanupJobs    int `json:"pending_cleanup_jobs"`
 }
 
-func InspectPendingWorkWithReferences(ctx context.Context, db deletionDB, workspaceIDs []string, extraReferences map[string]struct{}, decryptors ...AcceptURLDecryptor) (PendingWork, error) {
+func InspectPendingWorkWithReferences(ctx context.Context, db deletionDB, workspaceIDs, extraReferences []string, decryptors ...AcceptURLDecryptor) (PendingWork, error) {
 	result := PendingWork{}
 	if len(workspaceIDs) == 0 && len(extraReferences) == 0 {
 		return result, nil
@@ -371,9 +360,7 @@ func InspectPendingWorkWithReferences(ctx context.Context, db deletionDB, worksp
 	if err != nil {
 		return result, err
 	}
-	for reference := range extraReferences {
-		references[reference] = struct{}{}
-	}
+	references = append(references, extraReferences...)
 	result.Jobs, result.CleanupJobs, err = inspectReferencedJobs(ctx, db, references)
 	if err != nil {
 		return result, err
@@ -391,146 +378,88 @@ func pendingProviderWriteCount(ctx context.Context, db deletionDB, workspaceIDs 
 		Count(ctx)
 }
 
-func inspectReferencedJobs(ctx context.Context, db deletionDB, references map[string]struct{}) (int, int, error) {
-	var jobs []models.Job
-	if err := db.NewSelect().Model(&jobs).Where("status IN (?)", bun.List([]string{"pending", "processing"})).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, err
+// jobReferencePredicate matches a job that names one of the references in ?0
+// by id, by scope, or as any string value anywhere in its payload.
+const jobReferencePredicate = `(id = ANY(?0) OR scope_id = ANY(?0) OR EXISTS (
+	SELECT 1 FROM jsonb_path_query(payload, 'strict $.**') AS value
+	WHERE jsonb_typeof(value) = 'string' AND value #>> '{}' = ANY(?0)))`
+
+// inspectReferencedJobs counts unfinished jobs that reference the deleted
+// records: cleanup jobs that are due or running, and every other job except
+// future media cleanup, which the deletion supersedes.
+func inspectReferencedJobs(ctx context.Context, db deletionDB, references []string) (int, int, error) {
+	references = nonEmptyReferences(references)
+	if len(references) == 0 {
+		return 0, 0, nil
 	}
-	pending, cleanup := 0, 0
-	now := time.Now().UTC()
-	for _, job := range jobs {
-		if !jobReferences(job, references) {
-			continue
-		}
-		if job.Type == jobregistry.TypeStorageDelete || (job.Type == jobregistry.TypeMediaCleanup && (job.Status == jobregistry.StatusProcessing || !job.RunAt.After(now))) {
-			cleanup++
-		} else if job.Type != jobregistry.TypeMediaCleanup {
-			pending++
-		}
+	var counts struct {
+		Pending int `bun:"pending"`
+		Cleanup int `bun:"cleanup"`
 	}
-	return pending, cleanup, nil
+	err := db.NewRaw(`SELECT
+			count(*) FILTER (WHERE type NOT IN (?1, ?2)) AS pending,
+			count(*) FILTER (WHERE type = ?1 OR (type = ?2 AND (status = ?3 OR run_at <= ?4))) AS cleanup
+		FROM jobs
+		WHERE status IN (?5, ?3) AND `+jobReferencePredicate,
+		pgdialect.Array(references), jobregistry.TypeStorageDelete, jobregistry.TypeMediaCleanup,
+		jobregistry.StatusProcessing, time.Now().UTC(), jobregistry.StatusPending,
+	).Scan(ctx, &counts)
+	return counts.Pending, counts.Cleanup, err
 }
 
-func OrganizationBillingReferences(ctx context.Context, db deletionDB, organizationID string) (map[string]struct{}, error) {
-	refs := map[string]struct{}{}
-	var subscriptionIDs []string
-	if err := db.NewSelect().Model((*models.BillingSubscription)(nil)).Column("provider_subscription_id").Where("organization_id = ? AND provider_subscription_id != ''", organizationID).Scan(ctx, &subscriptionIDs); err != nil && !errors.Is(err, sql.ErrNoRows) {
+// OrganizationBillingReferences returns the billing identifiers that jobs of
+// the Organization can carry in their payloads.
+func OrganizationBillingReferences(ctx context.Context, db deletionDB, organizationID string) ([]string, error) {
+	refs := []string{}
+	err := db.NewRaw(`SELECT provider_subscription_id FROM billing_subscriptions WHERE organization_id = ?0 AND provider_subscription_id <> ''
+		UNION ALL SELECT checkout_attempt_id FROM billing_checkout_attempts WHERE organization_id = ?0
+		UNION ALL SELECT provider_subscription_id FROM billing_checkout_attempts WHERE organization_id = ?0 AND provider_subscription_id <> ''`,
+		organizationID).Scan(ctx, &refs)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return refs, err
+}
+
+// workspaceReferencesQuery lists every identifier of a Workspace's records
+// that a job payload can carry.
+const workspaceReferencesQuery = `WITH publication AS (SELECT id FROM publications WHERE workspace_id = ANY(?0)),
+	rendition AS (SELECT id FROM renditions WHERE publication_id IN (SELECT id FROM publication)),
+	invitation AS (SELECT id, email_delivery_job_id FROM workspace_invitations WHERE workspace_id = ANY(?0))
+SELECT id FROM publication
+UNION ALL SELECT id FROM publication_segments WHERE publication_id IN (SELECT id FROM publication)
+UNION ALL SELECT id FROM rendition
+UNION ALL SELECT id FROM rendition_segments WHERE rendition_id IN (SELECT id FROM rendition)
+UNION ALL SELECT id FROM social_accounts WHERE workspace_id = ANY(?0)
+UNION ALL SELECT id FROM media_attachments WHERE workspace_id = ANY(?0)
+UNION ALL SELECT id FROM conversations WHERE workspace_id = ANY(?0)
+UNION ALL SELECT id FROM direct_messages WHERE workspace_id = ANY(?0)
+UNION ALL SELECT id FROM invitation
+UNION ALL SELECT email_delivery_job_id FROM invitation WHERE email_delivery_job_id <> ''
+UNION ALL SELECT delivery_id FROM workspace_invitation_delivery_events WHERE invitation_id IN (SELECT id FROM invitation)
+UNION ALL SELECT id FROM publication_builds WHERE workspace_id = ANY(?0)
+UNION ALL SELECT provider_subscription_id FROM billing_subscriptions WHERE workspace_id = ANY(?0) AND provider_subscription_id <> ''
+UNION ALL SELECT checkout_attempt_id FROM billing_checkout_attempts WHERE workspace_id = ANY(?0)
+UNION ALL SELECT provider_subscription_id FROM billing_checkout_attempts WHERE workspace_id = ANY(?0) AND provider_subscription_id <> ''`
+
+func loadDeletionReferences(ctx context.Context, db deletionDB, workspaceIDs, objectKeys []string, decryptor AcceptURLDecryptor) ([]string, error) {
+	refs := append(append([]string{}, workspaceIDs...), objectKeys...)
+	if len(workspaceIDs) == 0 {
+		return refs, nil
+	}
+	var ids []string
+	if err := db.NewRaw(workspaceReferencesQuery, pgdialect.Array(workspaceIDs)).Scan(ctx, &ids); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	var attempts []struct {
-		CheckoutAttemptID      string `bun:"checkout_attempt_id"`
-		ProviderSubscriptionID string `bun:"provider_subscription_id"`
-	}
-	if err := db.NewSelect().Table("billing_checkout_attempts").Column("checkout_attempt_id", "provider_subscription_id").Where("organization_id = ?", organizationID).Scan(ctx, &attempts); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	for _, id := range subscriptionIDs {
-		refs[id] = struct{}{}
-	}
-	for _, attempt := range attempts {
-		refs[attempt.CheckoutAttemptID] = struct{}{}
-		if attempt.ProviderSubscriptionID != "" {
-			refs[attempt.ProviderSubscriptionID] = struct{}{}
-		}
-	}
-	return refs, nil
-}
-
-type deletionIDs struct {
-	publications, publicationSegments, renditions, renditionSegments []string
-	accounts, media, conversations, messages, invitations            []string
-	publicationBuilds                                                []string
-}
-
-func loadDeletionIDs(ctx context.Context, db deletionDB, workspaceIDs []string) (deletionIDs, error) {
-	ids := deletionIDs{}
-	for _, scan := range []struct{ model, dest any }{{(*models.Publication)(nil), &ids.publications}, {(*models.SocialAccount)(nil), &ids.accounts}, {(*models.MediaAttachment)(nil), &ids.media}, {(*models.Conversation)(nil), &ids.conversations}, {(*models.DirectMessage)(nil), &ids.messages}, {(*models.WorkspaceInvitation)(nil), &ids.invitations}} {
-		if err := db.NewSelect().Model(scan.model).Column("id").Where("workspace_id IN (?)", bun.List(workspaceIDs)).Scan(ctx, scan.dest); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return ids, err
-		}
-	}
-	if err := db.NewSelect().Table("publication_builds").Column("id").Where("workspace_id IN (?)", bun.List(workspaceIDs)).Scan(ctx, &ids.publicationBuilds); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return ids, err
-	}
-	if len(ids.publications) > 0 {
-		if err := db.NewSelect().Model((*models.PublicationSegment)(nil)).Column("id").Where("publication_id IN (?)", bun.List(ids.publications)).Scan(ctx, &ids.publicationSegments); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return ids, err
-		}
-		if err := db.NewSelect().Model((*models.Rendition)(nil)).Column("id").Where("publication_id IN (?)", bun.List(ids.publications)).Scan(ctx, &ids.renditions); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return ids, err
-		}
-	}
-	if len(ids.renditions) > 0 {
-		if err := db.NewSelect().Model((*models.RenditionSegment)(nil)).Column("id").Where("rendition_id IN (?)", bun.List(ids.renditions)).Scan(ctx, &ids.renditionSegments); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return ids, err
-		}
-	}
-	return ids, nil
-}
-
-//nolint:gocyclo // Every reference source must remain visible in the deletion inventory.
-func loadDeletionReferences(ctx context.Context, db deletionDB, workspaceIDs, objectKeys []string, decryptor AcceptURLDecryptor) (map[string]struct{}, error) {
-	ids, err := loadDeletionIDs(ctx, db, workspaceIDs)
+	legacyJobIDs, err := legacyInvitationDeliveryJobIDs(ctx, db, workspaceIDs, decryptor)
 	if err != nil {
 		return nil, err
 	}
-	refs := map[string]struct{}{}
-	for _, values := range [][]string{workspaceIDs, ids.publications, ids.publicationSegments, ids.renditions, ids.renditionSegments, ids.accounts, ids.media, ids.conversations, ids.messages, ids.invitations, ids.publicationBuilds, objectKeys} {
-		for _, id := range values {
-			refs[id] = struct{}{}
-		}
-	}
-	var invitationJobIDs []string
-	if err := db.NewSelect().Model((*models.WorkspaceInvitation)(nil)).Column("email_delivery_job_id").Where("workspace_id IN (?) AND email_delivery_job_id != ''", bun.List(workspaceIDs)).Scan(ctx, &invitationJobIDs); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	for _, id := range invitationJobIDs {
-		refs[id] = struct{}{}
-	}
-	if len(ids.invitations) > 0 {
-		var historicalDeliveryIDs []string
-		if err := db.NewSelect().Model((*models.WorkspaceInvitationDeliveryEvent)(nil)).
-			Column("delivery_id").
-			Where("invitation_id IN (?)", bun.List(ids.invitations)).
-			Scan(ctx, &historicalDeliveryIDs); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
-		}
-		for _, id := range historicalDeliveryIDs {
-			refs[id] = struct{}{}
-		}
-		legacyJobIDs, err := legacyInvitationDeliveryJobIDs(ctx, db, ids.invitations, decryptor)
-		if err != nil {
-			return nil, err
-		}
-		for _, id := range legacyJobIDs {
-			refs[id] = struct{}{}
-		}
-	}
-	var subscriptionIDs []string
-	if err := db.NewSelect().Model((*models.BillingSubscription)(nil)).Column("provider_subscription_id").Where("workspace_id IN (?) AND provider_subscription_id != ''", bun.List(workspaceIDs)).Scan(ctx, &subscriptionIDs); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	var checkoutReferences []struct {
-		CheckoutAttemptID      string `bun:"checkout_attempt_id"`
-		ProviderSubscriptionID string `bun:"provider_subscription_id"`
-	}
-	if err := db.NewSelect().Table("billing_checkout_attempts").Column("checkout_attempt_id", "provider_subscription_id").Where("workspace_id IN (?)", bun.List(workspaceIDs)).Scan(ctx, &checkoutReferences); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
-	for _, id := range subscriptionIDs {
-		refs[id] = struct{}{}
-	}
-	for _, attempt := range checkoutReferences {
-		refs[attempt.CheckoutAttemptID] = struct{}{}
-		if attempt.ProviderSubscriptionID != "" {
-			refs[attempt.ProviderSubscriptionID] = struct{}{}
-		}
-	}
-	return refs, nil
+	return append(append(refs, ids...), legacyJobIDs...), nil
 }
 
 //nolint:gocyclo // Each legacy-field and cryptographic boundary check must fail closed.
-func legacyInvitationDeliveryJobIDs(ctx context.Context, db deletionDB, invitationIDs []string, decryptor AcceptURLDecryptor) ([]string, error) {
+func legacyInvitationDeliveryJobIDs(ctx context.Context, db deletionDB, workspaceIDs []string, decryptor AcceptURLDecryptor) ([]string, error) {
 	if decryptor == nil {
 		return []string{}, nil
 	}
@@ -540,11 +469,20 @@ func legacyInvitationDeliveryJobIDs(ctx context.Context, db deletionDB, invitati
 	var boundaries []invitationBoundary
 	if err := db.NewSelect().TableExpr("workspace_invitations AS invitation").
 		ColumnExpr("invitation.id").
-		Where("invitation.id IN (?)", bun.List(invitationIDs)).Scan(ctx, &boundaries); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		Where("invitation.workspace_id IN (?)", bun.List(workspaceIDs)).Scan(ctx, &boundaries); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
+	if len(boundaries) == 0 {
+		return []string{}, nil
+	}
+	// Legacy invitation emails name neither the invitation nor the Workspace;
+	// only their encrypted accept URL ties them to one.
 	var jobs []models.Job
-	if err := db.NewSelect().Model(&jobs).Column("id", "payload").Where("type = ?", jobregistry.TypeNotificationEmail).Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := db.NewSelect().Model(&jobs).Column("id", "payload").
+		Where("type = ?", jobregistry.TypeNotificationEmail).
+		Where("COALESCE(payload->>'invitation_id', '') = '' AND COALESCE(payload->>'workspace_id', '') = ''").
+		Where("COALESCE(payload->>'accept_url_encrypted', '') <> ''").
+		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 	jobIDs := []string{}
@@ -596,10 +534,12 @@ func EnqueueStorageCleanup(ctx context.Context, tx bun.Tx, objectKeys []string) 
 	return jobregistry.EnqueueStorageDeletes(ctx, tx, objectKeys)
 }
 
+// DeleteWorkspaceData deletes the Workspaces and, through their foreign keys,
+// everything they own. Jobs, stored branding objects and the columns that use
+// ” for "no Workspace" have no key and are handled here.
 func DeleteWorkspaceData(ctx context.Context, tx bun.Tx, workspaceIDs []string, decryptors ...AcceptURLDecryptor) error {
-	ids, err := loadDeletionIDs(ctx, tx, workspaceIDs)
-	if err != nil {
-		return err
+	if len(workspaceIDs) == 0 {
+		return nil
 	}
 	references, err := loadDeletionReferences(ctx, tx, workspaceIDs, nil, firstDecryptor(decryptors))
 	if err != nil {
@@ -626,99 +566,42 @@ func DeleteWorkspaceData(ctx context.Context, tx bun.Tx, workspaceIDs []string, 
 			return err
 		}
 	}
-	if _, err := tx.NewDelete().Table("app_branding_profiles").Where("workspace_id IN (?)", bun.List(workspaceIDs)).Exec(ctx); err != nil {
-		return err
-	}
-	for _, deletion := range deletionPlan(workspaceIDs, ids) {
-		if _, err := tx.NewDelete().Model(deletion.model).Where(deletion.where, deletion.args...).Exec(ctx); err != nil {
+	workspaceList := pgdialect.Array(workspaceIDs)
+	for _, statement := range []string{
+		// Screenshot templates protect their source media from deletion
+		// (ON DELETE RESTRICT); release that ownership before the media goes.
+		`DELETE FROM screenshot_template_media_references WHERE media_id IN (SELECT id FROM media_attachments WHERE workspace_id = ANY(?0))`,
+		`DELETE FROM screenshot_template_recipe_media_references WHERE media_id IN (SELECT id FROM media_attachments WHERE workspace_id = ANY(?0))`,
+		`DELETE FROM prompts WHERE workspace_id = ANY(?0)`,
+		`DELETE FROM user_notifications WHERE workspace_id = ANY(?0)`,
+		`DELETE FROM workspaces WHERE id = ANY(?0)`,
+	} {
+		if _, err := tx.NewRaw(statement, workspaceList).Exec(ctx); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-type modelDeletion struct {
-	model any
-	where string
-	args  []any
+// DeleteJobsReferencing deletes every job, in any status, that names one of
+// the references by id, by scope or anywhere in its payload.
+func DeleteJobsReferencing(ctx context.Context, tx bun.Tx, references []string) error {
+	references = nonEmptyReferences(references)
+	if len(references) == 0 {
+		return nil
+	}
+	_, err := tx.NewRaw(`DELETE FROM jobs WHERE `+jobReferencePredicate, pgdialect.Array(references)).Exec(ctx)
+	return err
 }
 
-func deletionPlan(workspaceIDs []string, ids deletionIDs) []modelDeletion {
-	deletions := []modelDeletion{}
-	// Release screenshot source ownership before deleting workspace media.
-	deletions = appendDeletions(deletions, ids.media, "media_id IN (?)", (*models.ScreenshotTemplateMediaReference)(nil), (*models.ScreenshotTemplateRecipeMediaReference)(nil))
-	deletions = appendDeletions(deletions, workspaceIDs, "workspace_id IN (?)", (*models.ScreenshotTemplateDesign)(nil))
-	deletions = appendDeletions(deletions, workspaceIDs, "workspace_id IN (?)", (*models.AnalyticsAccountSnapshot)(nil), (*models.AnalyticsRenditionSnapshot)(nil), (*models.AnalyticsSyncState)(nil))
-	deletions = appendDeletions(deletions, ids.renditionSegments, "rendition_segment_id IN (?)", (*models.RenditionSegmentMedia)(nil))
-	deletions = appendDeletions(deletions, ids.renditions, "rendition_id IN (?)", (*models.RenditionMediaDeliveryRelation)(nil), (*models.RenditionMediaDelivery)(nil), (*models.RenditionMedia)(nil), (*models.RenditionSegment)(nil))
-	deletions = appendDeletions(deletions, ids.publicationSegments, "segment_id IN (?)", (*models.PublicationSegmentMedia)(nil))
-	deletions = appendDeletions(deletions, ids.publications, "publication_id IN (?)", (*models.PublicationAsset)(nil), (*models.PublicationAuthorization)(nil), (*models.PublicationLifecycleEvent)(nil), (*models.PublicationSegment)(nil), (*models.Rendition)(nil))
-	deletions = appendDeletions(deletions, ids.accounts, "social_account_id IN (?)", (*models.RenditionMediaDelivery)(nil))
-	deletions = appendDeletions(deletions, ids.media, "media_id IN (?)", (*models.RenditionMediaDelivery)(nil), (*models.PublicationAsset)(nil), (*models.RenditionMedia)(nil))
-	deletions = appendDeletions(deletions, ids.invitations, "invitation_id IN (?)", (*models.WorkspaceInvitationDeliveryEvent)(nil))
-	deletions = appendDeletions(deletions, workspaceIDs, "workspace_id IN (?)", (*models.Publication)(nil), (*models.SocialAccount)(nil), (*models.MediaAttachment)(nil), (*models.PostingSchedule)(nil), (*models.Prompt)(nil), (*models.UsageCounter)(nil), (*models.OAuthAccountSelection)(nil), (*models.XOAuthRequestToken)(nil), (*models.WorkspaceFirstConnection)(nil), (*models.WorkspaceFirstComposition)(nil), (*models.WorkspaceInvitation)(nil), (*models.WorkspaceMember)(nil), (*models.UserNotification)(nil), (*models.MCPToolCall)(nil))
-	return appendDeletions(deletions, workspaceIDs, "id IN (?)", (*models.Workspace)(nil))
-}
-func appendDeletions(out []modelDeletion, ids []string, where string, modelsToDelete ...any) []modelDeletion {
-	if len(ids) == 0 {
-		return out
-	}
-	for _, model := range modelsToDelete {
-		out = append(out, modelDeletion{model: model, where: where, args: []any{bun.List(ids)}})
+// nonEmptyReferences drops blank values, which would otherwise match every
+// job without a scope.
+func nonEmptyReferences(references []string) []string {
+	out := make([]string, 0, len(references))
+	for _, reference := range references {
+		if strings.TrimSpace(reference) != "" {
+			out = append(out, reference)
+		}
 	}
 	return out
-}
-func DeleteJobsReferencing(ctx context.Context, tx bun.Tx, refs map[string]struct{}) error {
-	var jobs []models.Job
-	if err := tx.NewSelect().Model(&jobs).Column("id", "scope_id", "payload").Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	for _, job := range jobs {
-		if !jobReferences(job, refs) {
-			continue
-		}
-		if _, err := tx.NewDelete().Model((*models.Job)(nil)).Where("id = ?", job.ID).Exec(ctx); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func jobReferences(job models.Job, refs map[string]struct{}) bool {
-	if _, ok := refs[job.ID]; ok {
-		return true
-	}
-	if _, ok := refs[job.ScopeID]; ok {
-		return true
-	}
-	return JobPayloadReferences(job.Payload, refs)
-}
-
-func JobPayloadReferences(raw string, refs map[string]struct{}) bool {
-	var payload any
-	if json.Unmarshal([]byte(raw), &payload) != nil {
-		return false
-	}
-	var visit func(any) bool
-	visit = func(value any) bool {
-		switch typed := value.(type) {
-		case string:
-			_, ok := refs[typed]
-			return ok
-		case []any:
-			for _, item := range typed {
-				if visit(item) {
-					return true
-				}
-			}
-		case map[string]any:
-			for _, item := range typed {
-				if visit(item) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-	return visit(payload)
 }

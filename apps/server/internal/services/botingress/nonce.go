@@ -115,25 +115,19 @@ func (s *Service) IssueNonce(ctx context.Context, input IssueNonceInput) (Issued
 
 func (s *Service) consumeClaims(ctx context.Context, db bun.IDB, claims credentialClaims, now time.Time, subjectReference string) (*models.BotConnectionNonce, error) {
 	subjectReference = strings.TrimSpace(subjectReference)
-	result, err := db.NewUpdate().Model((*models.BotConnectionNonce)(nil)).
+	var row models.BotConnectionNonce
+	err := db.NewUpdate().Model(&row).
 		Set("consumed_at = ?", now).
 		Set("expected_subject_reference = ?", subjectReference).
 		Where("id = ? AND provider = ? AND nonce_hash = ?", claims.ID, claims.Provider, hashNonce(claims.Nonce)).
 		Where("consumed_at IS NULL AND expires_at > ?", now).
 		Where("(expected_subject_reference = '' OR expected_subject_reference = ?)", subjectReference).
-		Exec(ctx)
-	if err != nil {
-		return nil, ErrIngressUnavailable
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return nil, ErrIngressUnavailable
-	}
-	if rows != 1 {
+		Returning("*").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, s.classifyNonceRejection(ctx, db, claims, now, subjectReference)
 	}
-	var row models.BotConnectionNonce
-	if err := db.NewSelect().Model(&row).Where("id = ?", claims.ID).Scan(ctx); err != nil {
+	if err != nil {
 		return nil, ErrIngressUnavailable
 	}
 	return &row, nil

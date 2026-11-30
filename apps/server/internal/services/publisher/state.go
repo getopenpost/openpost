@@ -432,19 +432,11 @@ func (s *Service) recordCredentialFailureTransition(ctx context.Context, db bun.
 	if !failureAt.IsZero() {
 		claim = claim.Where("(preflight_success_at IS NULL OR preflight_success_at < ?)", failureAt.UTC())
 	}
-	result, err := claim.Exec(ctx)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected != 1 {
-		return nil
-	}
 	var account models.SocialAccount
-	if err := db.NewSelect().Model(&account).Where("id = ?", accountID).Scan(ctx); err != nil {
+	if err := claim.Model(&account).Returning("*").Scan(ctx); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
 		return err
 	}
 	// The claimed break must also mark the account unhealthy so a later

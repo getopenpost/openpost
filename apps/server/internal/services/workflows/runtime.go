@@ -24,17 +24,14 @@ func (s *Service) executeRun(ctx context.Context, id string) error {
 	now := time.Now().UTC()
 	leaseUntil := now.Add(runLeaseDuration)
 	token := uuid.NewString()
-	claimed, err := s.db.NewUpdate().Model((*runRecord)(nil)).Set("lease_token = ?, lease_until = ?, state = ?", token, leaseUntil, StateRunning).
+	var record runRecord
+	err := s.db.NewUpdate().Model(&record).Set("lease_token = ?, lease_until = ?, state = ?", token, leaseUntil, StateRunning).
 		Where("id = ? AND state IN (?)", id, bun.List([]string{StateQueued, StateRunning, StateWaiting})).
-		Where("(wake_at IS NULL OR wake_at <= ?) AND (lease_until IS NULL OR lease_until <= ?)", now, now).Exec(ctx)
-	if err != nil {
-		return err
-	}
-	if n, _ := claimed.RowsAffected(); n != 1 {
+		Where("(wake_at IS NULL OR wake_at <= ?) AND (lease_until IS NULL OR lease_until <= ?)", now, now).Returning("*").Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
-	var record runRecord
-	if err := s.db.NewSelect().Model(&record).Where("id = ? AND lease_token = ?", id, token).Scan(ctx); err != nil {
+	if err != nil {
 		return err
 	}
 	run, err := decodeRun(record)

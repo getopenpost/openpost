@@ -42,15 +42,23 @@ func (adapter *preflightAdapter) GetProfile(context.Context, string) (*platform.
 
 func preflightTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
-	db := testdb.NewNoFK(t)
+	db := testdb.New(t)
 	return db
 }
 
 func seedPreflightCandidate(t *testing.T, db *bun.DB, runAt time.Time) {
 	t.Helper()
 	now := runAt.Add(-time.Hour)
-	_, err := db.NewInsert().Model(&models.SocialAccount{
+	_, err := db.NewInsert().Model(&[]models.User{
+		{ID: "user-1", Email: "user-1@example.test"},
+		{ID: "user-2", Email: "user-2@example.test"},
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "Org", CreatedByID: "user-1"}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Workspace{ID: "workspace-1", OrganizationID: "org-1", Name: "Launch"}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.SocialAccount{
 		ID: "account-1", WorkspaceID: "workspace-1", Slug: "account", Platform: "x",
 		AccountID: "provider-account-1", AccountUsername: "Founder", CapabilityState: "{}",
 		AccessTokenEnc: []byte("test-token"), IsActive: true, CreatedAt: now,
@@ -76,11 +84,11 @@ func seedPreflightCandidate(t *testing.T, db *bun.DB, runAt time.Time) {
 func seedPreflightReconnectRecipients(t *testing.T, db *bun.DB, connectorID string) {
 	t.Helper()
 	ctx := t.Context()
-	_, err := db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "Org"}).Exec(ctx)
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.Workspace{ID: "workspace-1", OrganizationID: "org-1", Name: "Launch"}).Exec(ctx)
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.OAuthGrant{
+	for _, id := range []string{connectorID, "admin-1", "admin-2", "editor-1", "admin-inactive"} {
+		_, err := db.NewInsert().Model(&models.User{ID: id, Email: id + "@example.test"}).On("CONFLICT DO NOTHING").Exec(ctx)
+		require.NoError(t, err)
+	}
+	_, err := db.NewInsert().Model(&models.OAuthGrant{
 		ID: "grant-1", WorkspaceID: "workspace-1", Provider: "x",
 		ConsentedByID: connectorID, AccessTokenEnc: []byte("test-token"),
 	}).Exec(ctx)

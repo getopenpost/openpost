@@ -197,7 +197,7 @@ A password with characters such as `@`, `:`, `/`, `?`, `#` or `%` must be percen
 
 ### The import from v7 failed
 
-The log names the failing table or check. OpenPost rolled back and left the SQLite file untouched, so [roll back to v7.43.2](/self-hosting/upgrade-to-v8#roll-back) or fix the cause and restart. A SQLite file from before v7.40 needs v7.43.2 started once. A PostgreSQL database that is not at migration 184 needs the same.
+The log names the failing table or check. OpenPost rolled back and left the SQLite file untouched, so [roll back to v7](/self-hosting/upgrade-to-v8#roll-back) or fix the cause and restart. v8 upgrades SQLite files and PostgreSQL databases from any v7 release, v7.0.0 or later. A database from before v7.0.0 needs v7.43.2 started once first.
 
 ### Sign-in fails or loops behind a proxy
 

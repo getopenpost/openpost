@@ -279,6 +279,8 @@
 	"image_editor_move_out_of_group": "إخراج من المجموعة",
 	"image_editor_ungroup": "فك التجميع",
 	"image_editor_remove_background": "إزالة الخلفية",
+	"image_editor_cut_out_subject": "قص العنصر الرئيسي",
+	"image_editor_layer_cutout_name": "{name} مقصوص",
 	"image_editor_toggle_inspector": "لوحة الخصائص",
 	"image_editor_fit_canvas": "ملاءمة اللوحة",
 	"image_editor_zoom_100": "تكبير إلى 100%",

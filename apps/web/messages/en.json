@@ -289,6 +289,8 @@
 	"image_editor_move_out_of_group": "Move out of group",
 	"image_editor_ungroup": "Ungroup",
 	"image_editor_remove_background": "Remove background",
+	"image_editor_cut_out_subject": "Cut out subject",
+	"image_editor_layer_cutout_name": "{name} cutout",
 	"image_editor_toggle_inspector": "Properties panel",
 	"image_editor_fit_canvas": "Fit canvas",
 	"image_editor_zoom_100": "Zoom to 100%",

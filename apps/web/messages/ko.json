@@ -279,6 +279,8 @@
 	"image_editor_move_out_of_group": "그룹 밖으로 이동",
 	"image_editor_ungroup": "그룹 해제",
 	"image_editor_remove_background": "배경 제거",
+	"image_editor_cut_out_subject": "피사체 잘라내기",
+	"image_editor_layer_cutout_name": "{name} 잘라낸 부분",
 	"image_editor_toggle_inspector": "속성 패널",
 	"image_editor_fit_canvas": "캔버스에 맞추기",
 	"image_editor_zoom_100": "100%로 확대",

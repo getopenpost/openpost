@@ -279,6 +279,8 @@
 	"image_editor_move_out_of_group": "Sposta fuori dal gruppo",
 	"image_editor_ungroup": "Separa",
 	"image_editor_remove_background": "Rimuovi lo sfondo",
+	"image_editor_cut_out_subject": "Scontorna soggetto",
+	"image_editor_layer_cutout_name": "{name} scontornato",
 	"image_editor_toggle_inspector": "Pannello delle proprietà",
 	"image_editor_fit_canvas": "Adatta alla vista",
 	"image_editor_zoom_100": "Zoom al 100%",

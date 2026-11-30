@@ -279,6 +279,8 @@
 	"image_editor_move_out_of_group": "Sortir du groupe",
 	"image_editor_ungroup": "Dégrouper",
 	"image_editor_remove_background": "Supprimer l’arrière-plan",
+	"image_editor_cut_out_subject": "Détourer le sujet",
+	"image_editor_layer_cutout_name": "{name} détouré",
 	"image_editor_toggle_inspector": "Panneau des propriétés",
 	"image_editor_fit_canvas": "Ajuster le canevas",
 	"image_editor_zoom_100": "Zoom à 100 %",

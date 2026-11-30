@@ -18832,6 +18832,11 @@
 						"format": "email",
 						"type": "string"
 					},
+					"invitation_token": {
+						"description": "Pending workspace invitation token for this email; lets the invitee register while public registration is closed",
+						"maxLength": 256,
+						"type": "string"
+					},
 					"password": {
 						"description": "User password (min 12 characters)",
 						"maxLength": 1024,

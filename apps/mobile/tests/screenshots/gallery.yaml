@@ -48,10 +48,15 @@ appId: com.openpost.app
 - assertVisible: Queue next slot
 - takeScreenshot: composer-${SCHEME}
 - tapOn: ".*Choose Social Set and destinations.*"
-- assertVisible: Shortform writing
+# The chooser loads Social Sets and accounts after it opens.
+- extendedWaitUntil:
+    visible: Shortform writing
+    timeout: 20000
 # With more than five accounts the chooser adds search above the list, so
 # later rows sit below the fold. The count line proves the accounts loaded.
-- assertVisible: ".*accounts shown"
+- extendedWaitUntil:
+    visible: ".*accounts shown"
+    timeout: 20000
 - assertVisible: Close
 - tapOn: Close
 

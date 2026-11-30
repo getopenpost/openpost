@@ -238,7 +238,9 @@ func TestSyncSkipsPostsPublishedThroughOpenPost(t *testing.T) {
 	db := newPostImportTestDB(t)
 	account := seedPostImportAccount(t, db, "bluesky", "did:plc:owner", "")
 	now := time.Now().UTC()
-	_, err := db.NewInsert().Model(&models.Rendition{
+	_, err := db.NewInsert().Model(&models.Publication{ID: "publication-1", WorkspaceID: account.WorkspaceID, CreatedByID: "user-1", CreatedAt: now, UpdatedAt: now}).Exec(context.Background())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Rendition{
 		ID: "rendition-1", PublicationID: "publication-1", SocialAccountID: account.ID,
 		TargetKey: "t", Platform: "bluesky", Profile: "p",
 		Body: "published via openpost", Status: "published",

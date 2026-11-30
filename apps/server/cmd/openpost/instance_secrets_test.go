@@ -12,7 +12,6 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/openpost/backend/internal/config"
-	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/sqliteimport"
@@ -305,36 +304,53 @@ func TestAWeakJWTSecretIsReplacedAndEverySessionSignedOut(t *testing.T) {
 	}
 }
 
-// The v7.43.2 fixture holds Mastodon tokens encrypted with a strong key. A
-// start without that key imports the file ciphertext for ciphertext, then
-// finds the data unreadable with the missing (empty) key and refuses.
-func TestAV7ImportWithoutItsKeyIsRefusedAndTheImportedDataKept(t *testing.T) {
-	url := testdb.NewEmptyURL(t)
-	db := testdb.Open(t, url)
-	cfg := selfHostedConfigWithoutSecrets(t)
-	cfg.V7SQLiteImportPath = unpackV7Fixture(t, filepath.Dir(cfg.V7SQLiteImportPath))
-	dataDir := t.TempDir()
+// The v7.43.2 fixture holds Mastodon tokens encrypted with a strong key.
+// Start-up decides from the SQLite file whether a key it uses reads them, and
+// refuses before importing when none does.
+func TestAV7DatabaseIsImportedOnlyWithAKeyThatReadsIt(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		key     string
+		refusal string
+	}{
+		{name: "missing key", refusal: "cannot be read with OPENPOST_ENCRYPTION_KEY, which is not set"},
+		{name: "another strong key", key: "another-strong-encryption-key-0123456789", refusal: "cannot be read with OPENPOST_ENCRYPTION_KEY ("},
+		{name: "the v7 key", key: "v7-fixture-encryption-key-0123456789abcd"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			url := testdb.NewEmptyURL(t)
+			db := testdb.Open(t, url)
+			cfg := selfHostedConfigWithoutSecrets(t)
+			cfg.EncryptionKey = test.key
+			cfg.DatabaseURL = url
+			cfg.V7SQLiteImportPath = unpackV7Fixture(t, filepath.Dir(cfg.V7SQLiteImportPath))
+			original, err := os.ReadFile(cfg.V7SQLiteImportPath)
+			require.NoError(t, err)
+			dataDir := t.TempDir()
+			resolution, err := resolveInstanceSecrets(t.Context(), db, cfg, dataDir)
+			require.NoError(t, err)
 
-	resolution, err := resolveInstanceSecrets(t.Context(), db, cfg, dataDir)
-	require.NoError(t, err)
-	require.True(t, resolution.RecoverEncryptionKey)
-	imported, err := sqliteimport.ImportIfNeeded(t.Context(), cfg.V7SQLiteImportPath, url, t.Logf)
-	require.NoError(t, err)
-	require.True(t, imported)
-	require.NoError(t, database.Migrate(t.Context(), db))
-	var before []byte
-	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT access_token_encrypted FROM social_accounts WHERE access_token_encrypted IS NOT NULL LIMIT 1`).Scan(&before))
+			err = importV7Database(t.Context(), cfg, resolution)
 
-	err = settleInstanceSecrets(t.Context(), db, cfg, resolution, dataDir)
-
-	require.ErrorContains(t, err, "OPENPOST_ENCRYPTION_KEY is not set, but this database holds data that does not decrypt with it")
-	var after []byte
-	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT access_token_encrypted FROM social_accounts WHERE access_token_encrypted IS NOT NULL LIMIT 1`).Scan(&after))
-	require.Equal(t, before, after)
-	plaintext, err := crypto.NewTokenEncryptor("v7-fixture-encryption-key-0123456789abcd").Decrypt(after)
-	require.NoError(t, err)
-	require.NotEmpty(t, plaintext, "the original key still reads the imported data")
-	require.NotContains(t, storedSecrets(t, dataDir), "encryption_key")
+			if test.refusal == "" {
+				require.NoError(t, err)
+				require.NoFileExists(t, cfg.V7SQLiteImportPath)
+				require.FileExists(t, cfg.V7SQLiteImportPath+sqliteimport.MigratedSuffix)
+				return
+			}
+			require.ErrorContains(t, err, test.refusal)
+			require.ErrorContains(t, err, "did not import it and left the SQLite file untouched")
+			after, err := os.ReadFile(cfg.V7SQLiteImportPath)
+			require.NoError(t, err)
+			require.Equal(t, original, after)
+			require.NoFileExists(t, cfg.V7SQLiteImportPath+sqliteimport.MigratedSuffix)
+			require.NoFileExists(t, cfg.V7SQLiteImportPath+sqliteimport.BackupSuffix)
+			pending, err := sqliteimport.Pending(t.Context(), cfg.V7SQLiteImportPath, url)
+			require.NoError(t, err)
+			require.True(t, pending, "PostgreSQL stays empty, so the next start imports")
+			require.NotContains(t, storedSecrets(t, dataDir), "encryption_key")
+		})
+	}
 }
 
 func unpackV7Fixture(t *testing.T, dir string) string {

@@ -52,10 +52,11 @@ v8 brings the database up to date itself: on the first start it applies the v7 c
 
 On first start, when the PostgreSQL database is empty and a SQLite file exists, OpenPost:
 
-1. Copies a backup of the SQLite file to `openpost.db.pre-v8-backup` next to it.
-2. Creates the schema and copies every table in one transaction.
-3. Verifies the row count of every table against the SQLite file.
-4. Renames the SQLite file to `openpost.db.migrated-to-postgres` only after it succeeds.
+1. Checks that its encryption key decrypts a sample of every kind of secret stored in the SQLite file. A weak key that decrypts is fine; OpenPost replaces it after the import (see [weak secrets](#weak-secrets-from-v7)).
+2. Copies a backup of the SQLite file to `openpost.db.pre-v8-backup` next to it.
+3. Creates the schema and copies every table in one transaction.
+4. Verifies the row count of every table against the SQLite file.
+5. Renames the SQLite file to `openpost.db.migrated-to-postgres` only after it succeeds.
 
 If anything fails, OpenPost rolls back and leaves the SQLite file untouched. The source defaults to `/data/db/openpost.db`. Set `OPENPOST_DATABASE_PATH` only when your v7 file lives elsewhere.
 
@@ -63,7 +64,7 @@ If anything fails, OpenPost rolls back and leaves the SQLite file untouched. The
 
 v7 started without `OPENPOST_JWT_SECRET` or `OPENPOST_ENCRYPTION_KEY`, or with a value copied from a template or install guide, and then protected nothing: anyone could sign in as any account and read the stored provider tokens. v8 treats a secret as weak when it is unset, shorter than 32 characters, or a published example such as `change-this-...`, `REPLACE-WITH-...` or a value from a community guide, and fixes it on the first start:
 
-- **Encryption key.** OpenPost decrypts a sample of every kind of stored secret with the weak key. When that works, it generates a new key, stores it in `/data/secrets/instance.json`, re-encrypts every stored secret in one transaction and records the new key. The log shows a `WARNING` that says how many values it re-encrypted. If any sample does not decrypt, OpenPost changes no secret and refuses to start; set `OPENPOST_ENCRYPTION_KEY` to the key that encrypted the data and start again. This check runs after the SQLite import, so on a first v8 start the data is already in PostgreSQL and the SQLite file already renamed. The next start does not import again.
+- **Encryption key.** OpenPost decrypts a sample of every kind of stored secret with the weak key. When that works, it generates a new key, stores it in `/data/secrets/instance.json`, re-encrypts every stored secret in one transaction and records the new key. The log shows a `WARNING` that says how many values it re-encrypted. If any sample does not decrypt, OpenPost changes no secret and refuses to start; set `OPENPOST_ENCRYPTION_KEY` to the key that encrypted the data and start again. On a first v8 start this check reads the SQLite file before the import, so a refused start imports nothing and leaves `openpost.db` in place for v7 or the next attempt.
 - **JWT secret.** OpenPost generates a new secret, stores it in the same file and signs out every session once. Everyone signs in again with their password. Email verification and email change links sent before the upgrade stop working.
 
 After the replacement the file wins over the weak value, so the next starts keep working while the old value is still in your Compose file or `.env`. Each start logs a warning until you remove it. Then back up `/data/secrets/instance.json` with your data: it now holds the only copy of the key. Instance backups made before the replacement carry the old key and are refused on restore, so make a new backup. Rolling back to v7 after the replacement leaves saved provider connections unreadable in v7.
@@ -93,7 +94,7 @@ The renamed file is a complete v7 database, so going back is safe while v8 has n
   </Step>
 </Steps>
 
-If the import failed instead, the SQLite file is untouched. Pin your v7 tag until you know why, and keep the logs. If v8 stopped after the import, for example because the encryption key did not match, the file was already renamed: rename it back as above before you start v7, or v7 starts with an empty database.
+If the import failed or v8 refused to start before it, for example because the encryption key did not decrypt the SQLite data, the SQLite file is untouched. Pin your v7 tag until you know why, and keep the logs. If v8 stopped after a completed import, the file was already renamed: rename it back as above before you start v7, or v7 starts with an empty database.
 
 ## The `latest` tag
 

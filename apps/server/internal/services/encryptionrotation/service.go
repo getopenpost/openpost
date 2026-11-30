@@ -72,9 +72,20 @@ type jsonRow struct {
 	payload string
 }
 
-type queryExecutor interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
+// Reader is the read-only access ProbeExisting needs. A bun.IDB satisfies it,
+// and so does a database/sql transaction on a v7 SQLite file.
+type Reader interface {
+	rowsQuerier
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+type rowsQuerier interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+type queryExecutor interface {
+	rowsQuerier
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }
 
 // Rotate rewrites every maintained ciphertext in bounded compare-and-swap
@@ -142,56 +153,89 @@ func Verify(ctx context.Context, db bun.IDB, encryptor *servicecrypto.TokenEncry
 // family with encryptor and returns how many it decrypted. It reads only, so
 // it proves which key protects the data before anything is rewritten.
 func Probe(ctx context.Context, db bun.IDB, encryptor *servicecrypto.TokenEncryptor) (int, error) {
+	return ProbeExisting(ctx, db, encryptor, nil)
+}
+
+// ProbeExisting is Probe for a database that may lack some families, such as
+// a v7 SQLite file from before a table existed. has reports whether a table
+// has a column; families it lacks are skipped. A nil has means every family
+// exists.
+func ProbeExisting(ctx context.Context, db Reader, encryptor *servicecrypto.TokenEncryptor, has func(table, column string) bool) (int, error) {
+	exists := func(table, column string) bool { return has == nil || has(table, column) }
 	probed := 0
 	for _, target := range columnTargets {
 		for _, column := range target.columns {
-			var ciphertext []byte
-			err := db.QueryRowContext(ctx, fmt.Sprintf(
-				"SELECT %s FROM %s WHERE octet_length(%s) > 0 ORDER BY %s LIMIT 1",
-				quoteIdentifier(column), quoteIdentifier(target.table), quoteIdentifier(column), joinIdentifiers(target.primaryKeys),
-			)).Scan(&ciphertext)
-			if errors.Is(err, sql.ErrNoRows) {
+			if !exists(target.table, column) {
 				continue
 			}
-			if err != nil {
-				return 0, fmt.Errorf("read %s.%s: %w", target.table, column, err)
-			}
-			if _, err := encryptor.Decrypt(ciphertext); err != nil {
-				return 0, fmt.Errorf("%s.%s: decrypt ciphertext: %w", target.table, column, err)
-			}
-			probed++
-		}
-	}
-	for _, target := range jsonTargets {
-		cursor := ""
-		found := false
-		for !found {
-			batch, err := loadJSONBatch(ctx, db, target, cursor)
+			found, err := probeColumn(ctx, db, encryptor, target, column)
 			if err != nil {
 				return 0, err
 			}
-			if len(batch) == 0 {
-				break
-			}
-			for _, row := range batch {
-				_, ciphertext, present, err := encryptedJSONField(row.payload, target.field)
-				if err != nil {
-					return 0, fmt.Errorf("%s.payload.%s: decode ciphertext: %w", target.table, target.field, err)
-				}
-				if !present || len(ciphertext) == 0 {
-					continue
-				}
-				if _, err := encryptor.Decrypt(ciphertext); err != nil {
-					return 0, fmt.Errorf("%s.payload.%s: decrypt ciphertext: %w", target.table, target.field, err)
-				}
+			if found {
 				probed++
-				found = true
-				break
 			}
-			cursor = batch[len(batch)-1].id
+		}
+	}
+	for _, target := range jsonTargets {
+		if !exists(target.table, "payload") {
+			continue
+		}
+		found, err := probeJSON(ctx, db, encryptor, target)
+		if err != nil {
+			return 0, err
+		}
+		if found {
+			probed++
 		}
 	}
 	return probed, nil
+}
+
+// probeColumn decrypts the first nonempty value of one column, reporting
+// whether the column held one.
+func probeColumn(ctx context.Context, db Reader, encryptor *servicecrypto.TokenEncryptor, target columnTarget, column string) (bool, error) {
+	var ciphertext []byte
+	err := db.QueryRowContext(ctx, fmt.Sprintf(
+		"SELECT %s FROM %s WHERE octet_length(%s) > 0 ORDER BY %s LIMIT 1",
+		quoteIdentifier(column), quoteIdentifier(target.table), quoteIdentifier(column), joinIdentifiers(target.primaryKeys),
+	)).Scan(&ciphertext)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read %s.%s: %w", target.table, column, err)
+	}
+	if _, err := encryptor.Decrypt(ciphertext); err != nil {
+		return false, fmt.Errorf("%s.%s: decrypt ciphertext: %w", target.table, column, err)
+	}
+	return true, nil
+}
+
+// probeJSON decrypts the first encrypted field of one JSON payload family,
+// reporting whether any payload held one.
+func probeJSON(ctx context.Context, db Reader, encryptor *servicecrypto.TokenEncryptor, target jsonTarget) (bool, error) {
+	cursor := ""
+	for {
+		batch, err := loadJSONBatch(ctx, db, target, cursor)
+		if err != nil || len(batch) == 0 {
+			return false, err
+		}
+		for _, row := range batch {
+			_, ciphertext, present, err := encryptedJSONField(row.payload, target.field)
+			if err != nil {
+				return false, fmt.Errorf("%s.payload.%s: decode ciphertext: %w", target.table, target.field, err)
+			}
+			if !present || len(ciphertext) == 0 {
+				continue
+			}
+			if _, err := encryptor.Decrypt(ciphertext); err != nil {
+				return false, fmt.Errorf("%s.payload.%s: decrypt ciphertext: %w", target.table, target.field, err)
+			}
+			return true, nil
+		}
+		cursor = batch[len(batch)-1].id
+	}
 }
 
 func deleteExpiredXOAuthRequests(ctx context.Context, db bun.IDB, cutoff time.Time) (int, error) {
@@ -472,7 +516,7 @@ func rotateJSONTarget(
 	)
 }
 
-func loadJSONBatch(ctx context.Context, db queryExecutor, target jsonTarget, cursor string) ([]jsonRow, error) {
+func loadJSONBatch(ctx context.Context, db rowsQuerier, target jsonTarget, cursor string) ([]jsonRow, error) {
 	query := fmt.Sprintf(
 		"SELECT id, payload FROM %s WHERE type = ? AND id > ? ORDER BY id LIMIT ?",
 		quoteIdentifier(target.table),

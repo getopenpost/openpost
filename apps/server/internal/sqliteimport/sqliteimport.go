@@ -86,9 +86,10 @@ type Result struct {
 	Committed    bool
 }
 
-// ImportIfNeeded imports the SQLite file at sqlitePath when it exists and the
-// PostgreSQL database has no schema at all. It reports whether it imported.
-func ImportIfNeeded(ctx context.Context, sqlitePath, targetURL string, logf func(string, ...any)) (bool, error) {
+// Pending reports whether start-up would import the SQLite file at
+// sqlitePath: the file exists and the PostgreSQL database at targetURL has no
+// schema at all.
+func Pending(ctx context.Context, sqlitePath, targetURL string) (bool, error) {
 	if strings.TrimSpace(sqlitePath) == "" {
 		return false, nil
 	}
@@ -103,20 +104,37 @@ func ImportIfNeeded(ctx context.Context, sqlitePath, targetURL string, logf func
 	if err != nil {
 		return false, err
 	}
-	empty, err := isEmpty(ctx, pool)
-	pool.Close()
+	defer pool.Close()
+	return isEmpty(ctx, pool)
+}
+
+// ReadSource opens the SQLite file at path read-only and calls read with one
+// read transaction on it. has reports whether a table has a column, since
+// older v7 files lack tables and columns that later releases added.
+func ReadSource(ctx context.Context, path string, read func(ctx context.Context, source *sql.Tx, has func(table, column string) bool) error) error {
+	source, err := openSource(path)
 	if err != nil {
-		return false, err
+		return err
 	}
-	if !empty {
-		return false, nil
+	defer func() { _ = source.Close() }()
+	tx, err := source.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("read the SQLite database: %w", err)
 	}
-	options := Options{Logf: logf}
-	options.logf("Found a v7 SQLite database at %s and an empty PostgreSQL database; importing", sqlitePath)
-	if _, err := Import(ctx, sqlitePath, targetURL, options); err != nil {
-		return false, err
+	defer func() { _ = tx.Rollback() }()
+	tables, err := sqliteTables(ctx, tx)
+	if err != nil {
+		return err
 	}
-	return true, nil
+	columns := map[string]map[string]bool{}
+	for lower, name := range tables {
+		if columns[lower], err = sqliteColumns(ctx, tx, name); err != nil {
+			return err
+		}
+	}
+	return read(ctx, tx, func(table, column string) bool {
+		return columns[strings.ToLower(table)][strings.ToLower(column)]
+	})
 }
 
 type querier interface {

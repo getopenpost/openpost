@@ -15,6 +15,8 @@ func TestMain(m *testing.M) {
 		_ = os.Unsetenv(key)
 		_ = os.Unsetenv(key + "_FILE")
 	}
+	// Normal startup refuses a weak session secret; tests that do not set one get a strong value.
+	_ = os.Setenv("OPENPOST_JWT_SECRET", strongTestJWTSecret)
 	os.Exit(m.Run())
 }
 
@@ -290,6 +292,7 @@ func TestLoadReadsBillingDiscordWebhookFromFile(t *testing.T) {
 
 func TestValidateRuntimeRejectsCloudLocalDefaults(t *testing.T) {
 	cfg := &Config{
+		JWTSecret:      strongTestJWTSecret,
 		Edition:        EditionCloud,
 		DatabaseDriver: DatabaseDriverSQLite,
 		DatabasePath:   "file:openpost.db?cache=shared&mode=rwc",
@@ -307,6 +310,7 @@ func TestValidateRuntimeRejectsCloudLocalDefaults(t *testing.T) {
 
 func validCloudRuntimeConfig() *Config {
 	return &Config{
+		JWTSecret:                   strongTestJWTSecret,
 		Edition:                     EditionCloud,
 		DatabaseDriver:              DatabaseDriverPostgres,
 		DatabaseURL:                 "postgres://openpost:secret@db.internal:5432/openpost?sslmode=require",
@@ -402,4 +406,30 @@ func TestValidateRuntimeRejectsCustomAIEndpointForHosted(t *testing.T) {
 	cfg := validCloudRuntimeConfig()
 	cfg.AIBaseURL = "https://gateway.example.test/v1"
 	require.ErrorContains(t, cfg.ValidateRuntime(), "OPENPOST_AI_BASE_URL must be empty")
+}
+
+const strongTestJWTSecret = "config-test-session-secret-with-more-than-thirty-two-chars"
+
+func TestValidateRuntimeRejectsWeakSessionSecrets(t *testing.T) {
+	for name, secret := range map[string]string{
+		"unset":                 "",
+		"short":                 "too-short-secret",
+		"template placeholder":  "REPLACE-WITH-A-LONG-RANDOM-SECRET-FROM-OPENSSL-RAND",
+		"documented example":    "change-this-to-a-random-secret-of-at-least-32-chars",
+		"community guide value": "qJpqQkoqvIGMg+54N8mTBGAMkkmzf6RIiX14/ehY9b8=",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("OPENPOST_JWT_SECRET", secret)
+
+			err := Load().ValidateRuntime()
+
+			require.ErrorContains(t, err, "OPENPOST_JWT_SECRET")
+			if secret != "" {
+				require.NotContains(t, err.Error(), secret)
+			}
+		})
+	}
+
+	t.Setenv("OPENPOST_JWT_SECRET", strongTestJWTSecret)
+	require.NoError(t, Load().ValidateRuntime())
 }

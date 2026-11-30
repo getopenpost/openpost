@@ -66,6 +66,7 @@ func TestVideoProjectRetentionDeletesExpiredStateAndProtectsReferencedMedia(t *t
 
 func newVideoProjectLifecycleTestDB(t *testing.T) *bun.DB {
 	t.Helper()
+	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
 	return testdb.NewNoFK(t)
 }
 

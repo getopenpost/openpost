@@ -277,3 +277,22 @@ func insightTestContent(id, accountID, provider string, publishedAt time.Time, e
 		Metrics: metrics, MetricMetadata: metadata,
 	}
 }
+
+func TestUnchangedMetricsBackOffTheNextSync(t *testing.T) {
+	t.Parallel()
+	db := newAnalyticsTestDB(t)
+	account := seedAnalyticsAccount(t, db, "")
+	service := NewService(db, staticTokenSource{})
+	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	service.now = func() time.Time { return now }
+	values := platform.AnalyticsValues{platform.MetricImpressions: 99, platform.MetricLikes: 3}
+
+	for range 2 {
+		require.NoError(t, service.recordSuccess(t.Context(), subjectAccount, account.ID, account, "", "", values, nil, time.Hour))
+		now = now.Add(time.Hour)
+	}
+	state, err := service.loadState(t.Context(), subjectAccount, account.ID)
+	require.NoError(t, err)
+	require.Equal(t, 1, state.UnchangedStreak)
+	require.Equal(t, now.Add(-time.Hour).Add(2*time.Hour), state.NextSyncAt)
+}

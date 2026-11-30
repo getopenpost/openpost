@@ -349,25 +349,30 @@ func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, 
 		if loadErr != nil {
 			return nil, loadErr
 		}
+		segmentMedia := make([][]MediaSummary, len(segments))
+		destinationMedia := []capabilities.MediaItem{}
+		for segmentIndex, segment := range segments {
+			segmentMedia[segmentIndex] = deliveredSegmentMedia(segment)
+			if strings.HasPrefix(segment.ID, "legacy:") {
+				segmentMedia[segmentIndex] = mediaByRendition[rendition.ID]
+			}
+			destinationMedia = append(destinationMedia, capabilityMediaFromSummaries(segmentMedia[segmentIndex])...)
+		}
 		for segmentIndex, segment := range segments {
 			issues = append(issues, validatePublicationPoll(rendition, segment, canonicalSegments, len(segments))...)
 			issues = append(issues, validatePublicationMentions(rendition, accountsByID[rendition.SocialAccountID], segment, canonicalSegments, len(segments))...)
 			segment = projectSegmentMentionText(segment, rendition, accountsByID[rendition.SocialAccountID], canonicalSegments, len(segments))
 			segmentSettings := mergePublicationSettings(destinationSettings, segment.Settings)
 			issues = append(issues, validateTextCardOutput(rendition, segment, segmentSettings)...)
-			segmentMedia := deliveredSegmentMedia(segment)
-			if strings.HasPrefix(segment.ID, "legacy:") {
-				segmentMedia = mediaByRendition[rendition.ID]
-			}
-			mediaItems := capabilityMediaFromSummaries(segmentMedia)
-			segmentIssues := capabilities.ValidateOutput(
+			segmentIssues := capabilities.ValidateSegmentOutput(
 				rendition.Platform,
 				rendition.OutputProfile,
 				rendition.Profile,
 				segment.Body,
 				publicationFirstNonEmpty(segment.Title, rendition.Title),
 				publicationFirstNonEmpty(segment.Description, rendition.Description),
-				mediaItems,
+				capabilityMediaFromSummaries(segmentMedia[segmentIndex]),
+				destinationMedia,
 				segmentSettings,
 			)
 			segmentIssues = append(segmentIssues, instagramLoginSettingsIssues(accountsByID[rendition.SocialAccountID], rendition, segmentSettings)...)

@@ -492,7 +492,8 @@ func (t *ThreadsAdapter) createContainer(ctx context.Context, accessToken, userI
 	if req.ReplyToID != "" {
 		payload["reply_to_id"] = req.ReplyToID
 	}
-	if settingBool(req.Settings, "spoiler") {
+	// Spoiler marks media, so a text-only segment of a thread never sends it.
+	if mediaURL != "" && settingBool(req.Settings, "spoiler") {
 		payload["is_spoiler_media"] = "true"
 	}
 	if altText := mediaAltTextAt(req, 0); altText != "" {

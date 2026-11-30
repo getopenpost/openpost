@@ -45,7 +45,7 @@ func TestExternalApplicationPublicationWritersRequireStoredAccountGrants(t *test
 				db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.Publication)(nil), (*models.ExternalAppAccountGrant)(nil), (*models.ExternalAppInstallation)(nil), (*models.ExternalAppWorkspaceGrant)(nil), (*models.Job)(nil))
 				t.Cleanup(func() { require.NoError(t, db.Close()) })
 				seedFKWorkspace(t, db, "workspace-1", "", "user-1")
-				seedFKInstallation(t, db, "installation-1", "user-1")
+				seedFKInstallation(t, db)
 				var err error
 				_, err = db.NewInsert().Model(&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "workspace-1"}).Exec(t.Context())
 				require.NoError(t, err)
@@ -127,7 +127,7 @@ func TestExternalApplicationPublicationActionsRequireEveryDestinationGrant(t *te
 	ctx := context.WithValue(t.Context(), middleware.InstallationIDKey, "installation-1")
 	handler := NewPublicationHandler(db, nil, nil)
 	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
-	seedFKInstallation(t, db, "installation-1", "user-1")
+	seedFKInstallation(t, db)
 	seedHandlerAccount(t, db, "account-1", "x")
 	seedHandlerAccount(t, db, "account-2", "x")
 	_, err := db.NewInsert().Model(&models.Publication{ID: "publication-1", WorkspaceID: "workspace-1", CreatedByID: "user-1"}).Exec(ctx)

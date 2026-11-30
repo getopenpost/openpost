@@ -158,20 +158,21 @@ describe('OpenPost Image Editor design resize', () => {
 			}
 		}
 
-		it('turns a 4:5 post into a story without bands or cropping', () => {
+		it('turns a 4:5 post into a story without bands', () => {
 			const resized = resizeImageEditorDocument(launchPost(), {
 				width: 1080,
 				height: 1920,
 				mode: 'smart'
 			});
 
-			expect(layer(resized, 'photo').transform).toMatchObject({
-				x: 0,
-				y: 0,
-				width: 1080,
-				height: 1920
-			});
-			expect(layer(resized, 'photo').image?.fit).toBe('cover');
+			// The photo keeps its shape, covers the taller page, and stays centered where it was.
+			const scale = 1920 / 1350;
+			const photo = layer(resized, 'photo').transform;
+			expect(photo.width).toBeCloseTo(1080 * scale);
+			expect(photo.height).toBeCloseTo(1920);
+			expect(photo.x).toBeCloseTo(540 - 540 * scale);
+			expect(photo.y).toBeCloseTo(0);
+			expect(layer(resized, 'photo').image?.fit).toBe('stretch');
 			expect(layer(resized, 'logo').transform).toMatchObject({
 				x: 64,
 				y: 64,
@@ -201,6 +202,28 @@ describe('OpenPost Image Editor design resize', () => {
 			expect(validateImageEditorDocument(resized)).toEqual([]);
 		});
 
+		it('keeps a framed photo and its aligned cutout on the same subject', () => {
+			const document = blankImageEditorDocument({ ...preset, width_px: 1080, height_px: 1350 });
+			// A wide photo framed so the subject at x = 540 sits in the middle of the page.
+			const photo = imageLayer('framed', 2021, 1349, -70, 1);
+			const cutout = { ...imageLayer('cutout', 2021, 1349, -70, 1) };
+			document.pages[0].layers = [photo, cutout];
+
+			const resized = resizeImageEditorDocument(document, {
+				width: 1080,
+				height: 1920,
+				mode: 'smart'
+			});
+
+			const framed = layer(resized, 'framed').transform;
+			expect(layer(resized, 'cutout').transform).toEqual(framed);
+			// The page center lands on the same photo point, so the subject stays centered.
+			const subject = (540 - framed.x) / framed.width;
+			expect(subject).toBeCloseTo((540 + 70) / 2021, 3);
+			expect(framed.x).toBeLessThanOrEqual(0);
+			expect(framed.x + framed.width).toBeGreaterThanOrEqual(1080);
+		});
+
 		it('scales content by the short side for a landscape target', () => {
 			const resized = resizeImageEditorDocument(launchPost(), {
 				width: 1920,
@@ -218,10 +241,11 @@ describe('OpenPost Image Editor design resize', () => {
 			expect(headline.transform.width).toBeCloseTo(761.6);
 			expect(headline.transform.y).toBeCloseTo(1080 - 130 * 0.8 - 220 * 0.8);
 			expect(headline.text?.font_size).toBeCloseTo(76.8);
-			expect(layer(resized, 'photo').transform).toMatchObject({
-				width: 1920,
-				height: 1080
-			});
+			// The portrait photo covers the wide page by its width, centered vertically.
+			const photo = layer(resized, 'photo').transform;
+			expect(photo).toMatchObject({ x: 0, width: 1920 });
+			expect(photo.height).toBeCloseTo(1350 * (1920 / 1080));
+			expect(photo.y + photo.height / 2).toBeCloseTo(540);
 			expectInsidePage(resized);
 		});
 

@@ -381,29 +381,21 @@ func (r *Relay) leaseOnce(ctx context.Context, sessionID, userID, epoch string) 
 		return nil, err
 	}
 	now := r.now().UTC()
-	for range 4 {
-		request := new(Request)
-		err := r.db.NewSelect().Model(request).
-			Where("session_id = ? AND expires_at > ? AND (status = 'queued' OR (status = 'leased' AND lease_until < ?))", sessionID, now, now).
-			Order("created_at ASC").Limit(1).Scan(ctx)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil, nil
-			}
-			return nil, err
-		}
-		result, err := r.db.NewUpdate().Model((*Request)(nil)).
-			Set("status = 'leased'").Set("lease_until = ?", now.Add(leaseLifetime)).Set("updated_at = ?", now).
-			Where("id = ? AND (status = 'queued' OR (status = 'leased' AND lease_until < ?))", request.ID, now).Exec(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if count, _ := result.RowsAffected(); count == 1 {
-			request.Status = "leased"
-			return request, nil
-		}
+	eligible := "session_id = ? AND expires_at > ? AND (status = 'queued' OR (status = 'leased' AND lease_until < ?))"
+	next := r.db.NewSelect().Model((*Request)(nil)).Column("id").
+		Where(eligible, sessionID, now, now).
+		Order("created_at ASC").Limit(1).For("UPDATE SKIP LOCKED")
+	request := new(Request)
+	err := r.db.NewUpdate().Model(request).
+		Set("status = 'leased'").Set("lease_until = ?", now.Add(leaseLifetime)).Set("updated_at = ?", now).
+		Where("id = (?)", next).Returning("*").Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
 	}
-	return nil, nil
+	if err != nil {
+		return nil, err
+	}
+	return request, nil
 }
 
 func (r *Relay) Respond(ctx context.Context, sessionID, userID, epoch, requestID string, result, failure json.RawMessage, state *SessionState) error {

@@ -148,6 +148,7 @@ func TestYouTubeExternalRevocationExpiresAfterProfileDeadline(t *testing.T) {
 
 func TestYouTubeRetirementPostgresPreservesOtherWorkspace(t *testing.T) {
 	t.Parallel()
+	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
 	db := testdb.NewNoFK(t)
 	now := time.Now().UTC()
 	for _, model := range []any{&models.Organization{ID: "pg-org", Name: "Review"}, &models.Workspace{ID: "pg-ws", OrganizationID: "pg-org", Name: "Review"}, &models.SocialAccount{ID: "pg-account", WorkspaceID: "pg-ws", Slug: "youtube", Platform: "youtube", AccountID: "channel-id", AccountUsername: "Fetched profile", AccountAvatarURL: "/avatars/avatar_pg.png", AccessTokenEnc: []byte{}, IsActive: false, ProfileFetchedAt: now}, &models.EngagementItem{ID: "pg-comment", WorkspaceID: "pg-ws", SocialAccountID: "pg-account", Platform: "youtube", RemoteID: "remote-comment", AuthorName: "Fetched author", LastSeenAt: now}, &models.UserNotification{ID: "pg-notification", UserID: "user", WorkspaceID: "pg-ws", Href: "/inbox/engagement?item=pg-comment", PayloadJSON: `{"author_name":"Fetched author"}`}, &models.UserNotification{ID: "other-notification", UserID: "other-user", WorkspaceID: "other-ws", Href: "/inbox/engagement?item=pg-comment", PayloadJSON: `{"author_name":"Other workspace"}`}} {

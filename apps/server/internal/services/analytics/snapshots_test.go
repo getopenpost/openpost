@@ -13,6 +13,7 @@ import (
 
 func TestOverviewInsightsUseLatestStoredSnapshotsAcrossTheFullFilteredPopulation(t *testing.T) {
 	t.Parallel()
+	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
 	db := testdb.NewNoFK(t)
 	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
 	metadata := `{"likes":{"unit":"count","aggregation":"lifetime_total","source":"provider"},"views":{"unit":"count","aggregation":"lifetime_total","source":"provider"}}`

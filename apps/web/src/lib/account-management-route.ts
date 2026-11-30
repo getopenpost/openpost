@@ -20,7 +20,7 @@ export type AccountManagementURLFeedback = {
 // Mirrors the server's typed HTTP diagnostic grammar. Callback URLs are
 // user-editable, so never display arbitrary provider text from a query string.
 const oauthDiagnostic =
-	/^HTTP [45]\d{2}(?:; code=[A-Za-z0-9_.:-]{1,96})?(?:; subcode=[A-Za-z0-9_.:-]{1,96})?(?:; trace=[A-Za-z0-9_.:-]{1,96})?$/;
+	/^HTTP [45]\d{2}(?:; code=[A-Za-z0-9_.:-]{1,96})?(?:; subcode=[A-Za-z0-9_.:-]{1,96})?(?:; trace=[A-Za-z0-9_.:-]{1,96})?(?:; step=[a-z_]{1,40})?$/;
 
 const profileDiagnostics = new Set([
 	'profile=invalid_response',

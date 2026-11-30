@@ -57,6 +57,9 @@ func oauthProviderDiagnostic(err error) string {
 			parts = append(parts, field.key+"="+field.value)
 		}
 	}
+	if step := platform.OAuthFailedStep(err); step != "" {
+		parts = append(parts, "step="+step)
+	}
 	return strings.Join(parts, "; ")
 }
 

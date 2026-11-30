@@ -115,7 +115,7 @@ For a newer app, authorize through a **Facebook Login for Business** configurati
 2. Select **Create new configuration**, grant it the Instagram permissions OpenPost needs (`instagram_basic`, `instagram_content_publish`, `instagram_manage_comments`, `instagram_manage_messages`, `instagram_manage_insights`), and select **Use this configuration**.
 3. Enter your redirect URI and copy the **Configuration ID** (`config_id`). OpenPost sends this ID instead of a permission list.
 
-Then add `config_id` to your Instagram entry in `OPENPOST_PROVIDER_APPS`. The field is optional, and an entry without it keeps using the permission list:
+Then add `config_id` to your Instagram entry in `OPENPOST_PROVIDER_APPS`. Provider apps saved in **Settings** have no `config_id` field, so a Unified Login app must be configured in the environment. The field is optional, and an entry without it keeps using the permission list:
 
 ```json
 {
@@ -126,6 +126,8 @@ Then add `config_id` to your Instagram entry in `OPENPOST_PROVIDER_APPS`. The fi
   "config_id": "your-facebook-login-for-business-configuration-id"
 }
 ```
+
+With a `config_id`, OpenPost asks Meta for an authorization code (`response_type=code` with `override_default_response_type=true`). A configuration that issues **System-user access tokens** returns a token that never expires or lasts 60 days, and OpenPost keeps it as issued. A configuration that issues short-lived **User access tokens** is upgraded to a long-lived token, as in the scope-based flow.
 
 See Meta's [Instagram API with Unified Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login) and [Facebook Login for Business](https://developers.facebook.com/docs/facebook-login/facebook-login-for-business/) documentation. End-to-end verification against a freshly created Meta app is still pending ([issue #495](https://github.com/getopenpost/openpost/issues/495)). If your new app behaves differently, please report it there.
 
@@ -211,6 +213,10 @@ Check app review, the scopes granted in consent and the exact redirect URI. Reco
 ### A new Meta app fails with "Invalid platform app" or "Invalid Scopes"
 
 Meta forces newer apps onto Unified Login. Use a Facebook Login for Business configuration and add its `config_id` to the Instagram provider app entry, as in the Unified Login note under [Configure the Meta app](#configure-the-meta-app).
+
+### OpenPost could not exchange the authorization code
+
+The message ends with a diagnostic such as `HTTP 400; code=1; trace=...; step=code_exchange`. `step` names the Meta request that failed: `code_exchange` redeems the code from the dialog, and `long_lived_token_exchange` upgrades a short-lived token. Meta's `code=1` on these requests usually means it rejected the App Secret ("Error validating client secret"). Copy the secret again from **App settings → Basic** of the app whose ID is in `client_id`, and check that no other Instagram entry in `OPENPOST_PROVIDER_APPS` replaces it. Restart OpenPost after changing the environment.
 
 ### Instagram shows the post but OpenPost reports a failed or uncertain delivery
 

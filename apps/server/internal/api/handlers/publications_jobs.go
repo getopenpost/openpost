@@ -260,7 +260,7 @@ func (h *PublicationHandler) publicationScheduleUsageChargedForOffset(ctx contex
 	err := db.NewSelect().TableExpr("jobs AS charged_job").
 		ColumnExpr("charged_authorization.scheduled_at").
 		Join("JOIN publication_authorizations AS charged_authorization ON charged_authorization.job_id = charged_job.id").
-		Where(aliasedPrimaryPublishPublicationJobWhere(h.db, "charged_job"), jobTypePublishPublication, publication.ID).
+		Where(aliasedPrimaryPublishPublicationJobWhere("charged_job"), jobTypePublishPublication, publication.ID).
 		Where("charged_job.status = ?", jobStatusPending).
 		Where("charged_authorization.policy_mode IN (?)", bun.List([]string{
 			publicationauth.PolicyScheduled, publicationauth.PolicyLegacyScheduled,
@@ -502,7 +502,7 @@ func (h *PublicationHandler) lockActivePrimaryPublicationJobsTx(ctx context.Cont
 	return tx.NewSelect().
 		Model((*models.Job)(nil)).
 		Column("id").
-		Where(primaryPublishPublicationJobWhere(h.db), jobTypePublishPublication, publicationID).
+		Where(primaryPublishPublicationJobWhere(), jobTypePublishPublication, publicationID).
 		Where("status IN (?)", bun.List([]string{jobStatusPending, jobStatusProcessing, "failed"})).
 		Order("id ASC").
 		For("UPDATE").
@@ -512,7 +512,7 @@ func (h *PublicationHandler) lockActivePrimaryPublicationJobsTx(ctx context.Cont
 func (h *PublicationHandler) deletePendingPrimaryPublicationJobsTx(ctx context.Context, tx bun.Tx, publicationID string) error {
 	_, err := tx.NewDelete().
 		Model((*models.Job)(nil)).
-		Where(primaryPublishPublicationJobWhere(h.db), jobTypePublishPublication, publicationID).
+		Where(primaryPublishPublicationJobWhere(), jobTypePublishPublication, publicationID).
 		Where("status = ?", jobStatusPending).
 		Exec(ctx)
 	return err
@@ -521,7 +521,7 @@ func (h *PublicationHandler) deletePendingPrimaryPublicationJobsTx(ctx context.C
 func (h *PublicationHandler) rejectProcessingPrimaryPublicationJobTx(ctx context.Context, tx bun.Tx, publicationID string) error {
 	count, err := tx.NewSelect().
 		Model((*models.Job)(nil)).
-		Where(primaryPublishPublicationJobWhere(h.db), jobTypePublishPublication, publicationID).
+		Where(primaryPublishPublicationJobWhere(), jobTypePublishPublication, publicationID).
 		Where("status = ?", jobStatusProcessing).
 		Count(ctx)
 	if err != nil {
@@ -536,7 +536,7 @@ func (h *PublicationHandler) rejectProcessingPrimaryPublicationJobTx(ctx context
 func (h *PublicationHandler) rejectPendingPrimaryPublicationJobTx(ctx context.Context, tx bun.Tx, publicationID string) error {
 	count, err := tx.NewSelect().
 		Model((*models.Job)(nil)).
-		Where(primaryPublishPublicationJobWhere(h.db), jobTypePublishPublication, publicationID).
+		Where(primaryPublishPublicationJobWhere(), jobTypePublishPublication, publicationID).
 		Where("status = ?", jobStatusPending).
 		Count(ctx)
 	if err != nil {
@@ -680,7 +680,7 @@ func (h *PublicationHandler) loadProtectedPrimaryPublicationAttemptsTx(ctx conte
 	if err := tx.NewSelect().TableExpr("jobs AS protected_job").
 		ColumnExpr("protected_attempt.*").
 		Join("JOIN provider_write_attempts AS protected_attempt ON protected_attempt.job_id = protected_job.id").
-		Where(aliasedPrimaryPublishPublicationJobWhere(h.db, "protected_job"), jobTypePublishPublication, publicationID).
+		Where(aliasedPrimaryPublishPublicationJobWhere("protected_job"), jobTypePublishPublication, publicationID).
 		Where("protected_job.status IN (?)", bun.List([]string{jobStatusPending, "failed"})).
 		Where("protected_attempt.status IN (?)", bun.List([]string{
 			providerwrite.StatusSending,

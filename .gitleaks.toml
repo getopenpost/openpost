@@ -45,3 +45,17 @@ condition = "AND"
 regexTarget = "match"
 paths = ['''(?:^|/)patches/@asamuzakjp%2Fcss-color@3\.2\.0\.patch$''']
 regexes = ['''-token",t\.Close(?:Paren|Square)="''']
+
+[[allowlists]]
+description = "Instance-secret tests use fixed fake keys: published example values the weak-secret check must reject, strong-looking test values, and the key the v7 SQLite fixtures were encrypted with"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+  '''(?:^|/)apps/server/cmd/openpost/instance_secrets_test\.go$''',
+  '''(?:^|/)apps/server/internal/config/instance_secrets_test\.go$''',
+  '''(?:^|/)apps/server/internal/database/upgrade_v7_test\.go$''',
+  '''(?:^|/)apps/server/internal/sqliteimport/sqliteimport_test\.go$''',
+]
+regexes = [
+  '''^(?:3daf47b368ac4e64b2791a807b32fc05|b8d7b76210b84570bfa504515e240f66|Zq3\+HHO6\+8hYt4mFhvO7TYgq1UIaGASgqoj0pouz268=|v7-fixture-encryption-key-0123456789abcd)$''',
+]

@@ -269,11 +269,11 @@ func (h *PublicationHandler) publicationScheduleUsageChargedForOffset(ctx contex
 	if err != nil {
 		return false, err
 	}
-	target := publication.ScheduledAt.UTC()
+	target := publication.ScheduledAt
 	offset := time.Duration(randomDelayMinutes) * time.Minute
 	for _, authorizedAt := range authorizedTimes {
 		// Reconstruct the nominal scheduled month from the randomized run time.
-		nominal := authorizedAt.UTC().Add(-offset)
+		nominal := authorizedAt.Add(-offset)
 		if nominal.Year() == target.Year() && nominal.Month() == target.Month() {
 			return true, nil
 		}

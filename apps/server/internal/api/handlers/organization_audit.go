@@ -375,7 +375,7 @@ func encodeAuditCursor(cursor *auditprojection.Cursor) string {
 	if cursor == nil {
 		return ""
 	}
-	payload, err := json.Marshal(auditCursorPayload{OccurredAt: cursor.OccurredAt.UTC(), Source: cursor.Source, ID: cursor.ID})
+	payload, err := json.Marshal(auditCursorPayload{OccurredAt: cursor.OccurredAt, Source: cursor.Source, ID: cursor.ID})
 	if err != nil {
 		return ""
 	}

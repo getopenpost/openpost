@@ -143,7 +143,7 @@ function isImageEditorBackgroundLayer(
 }
 
 /**
- * Smart layout: backgrounds refill the new page, everything else keeps its size
+ * Smart layout: backgrounds grow to cover the new page around the same center, everything else keeps its size
  * relative to the short side and stays anchored to its nearest edge per axis.
  */
 function smartResizePage(
@@ -152,6 +152,7 @@ function smartResizePage(
 	options: ImageEditorResizeOptions
 ): ImageEditorPage {
 	const scale = Math.min(options.width / size.width, options.height / size.height);
+	const coverScale = Math.max(options.width / size.width, options.height / size.height);
 	const byID = new Map(page.layers.map((layer) => [layer.id, layer]));
 	const rootOf = (layer: ImageEditorLayer): ImageEditorLayer => {
 		let current = layer;
@@ -183,14 +184,16 @@ function smartResizePage(
 				...stretchGeometry,
 				styleScale: scale
 			});
+			// Grow by the axis that needs it most, keeping the shape, and map the old page
+			// center to the new one: the framed subject stays centered and cutouts stay aligned.
+			const { x, y, width, height } = layer.transform;
 			resized.transform = {
 				...resized.transform,
-				x: 0,
-				y: 0,
-				width: options.width,
-				height: options.height
+				x: options.width / 2 - (size.width / 2 - x) * coverScale,
+				y: options.height / 2 - (size.height / 2 - y) * coverScale,
+				width: width * coverScale,
+				height: height * coverScale
 			};
-			if (resized.image) resized.image = { ...resized.image, fit: 'cover' };
 			return resized;
 		}
 		const resized = resizeLayer(layer, {

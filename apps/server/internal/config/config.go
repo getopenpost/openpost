@@ -727,15 +727,8 @@ func (c *Config) ValidateRuntime() error {
 	if err := c.validateSecurityRuntime(); err != nil {
 		return err
 	}
-	// Sessions are signed with this secret; an unset or published value lets
-	// anyone forge a session, so normal startup refuses it (not only check-config).
-	if reason := WeakSecretReason(c.JWTSecret); reason != "" {
-		return fmt.Errorf("OPENPOST_JWT_SECRET %s. Generate one with `openssl rand -base64 32`, set it, and restart OpenPost; everyone signs in again once", reason)
-	}
-	// Changing the encryption key would make stored tokens unreadable, so a weak
-	// one is reported rather than refused. OpenPost v8 replaces it automatically.
-	if reason := WeakSecretReason(c.EncryptionKey); reason != "" {
-		log.Printf("WARNING: OPENPOST_ENCRYPTION_KEY %s. Stored account tokens are not protected; OpenPost v8 replaces a weak key and re-encrypts them on upgrade", reason)
+	if err := c.validateRuntimeSecrets(); err != nil {
+		return err
 	}
 
 	if c.Edition != EditionCloud {
@@ -1365,6 +1358,21 @@ func WeakSecretReason(value string) string {
 		return fmt.Sprintf("is shorter than %d characters", minSecretLength)
 	}
 	return ""
+}
+
+// validateRuntimeSecrets runs at normal startup, not only in check-config.
+func (c *Config) validateRuntimeSecrets() error {
+	// Sessions are signed with this secret; an unset or published value lets
+	// anyone forge a session.
+	if reason := WeakSecretReason(c.JWTSecret); reason != "" {
+		return fmt.Errorf("OPENPOST_JWT_SECRET %s. Generate one with `openssl rand -base64 32`, set it, and restart OpenPost; everyone signs in again once", reason)
+	}
+	// Changing the encryption key would make stored tokens unreadable, so a weak
+	// one is reported rather than refused. OpenPost v8 replaces it automatically.
+	if reason := WeakSecretReason(c.EncryptionKey); reason != "" {
+		log.Printf("WARNING: OPENPOST_ENCRYPTION_KEY %s. Stored account tokens are not protected; OpenPost v8 replaces a weak key and re-encrypts them on upgrade", reason)
+	}
+	return nil
 }
 
 func (c *Config) validateSecurityRuntime() error {

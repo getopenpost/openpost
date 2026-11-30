@@ -49,7 +49,9 @@ appId: com.openpost.app
 - takeScreenshot: composer-${SCHEME}
 - tapOn: ".*Choose Social Set and destinations.*"
 - assertVisible: Shortform writing
-- assertVisible: ".*Studio team.*"
+# With more than five accounts the chooser adds search above the list, so
+# later rows sit below the fold. The count line proves the accounts loaded.
+- assertVisible: ".*accounts shown"
 - assertVisible: Close
 - tapOn: Close
 

@@ -140,47 +140,17 @@ func checkCompatible(manifest Manifest, current Current) error {
 	if manifest.StorageDriver != current.StorageDriver {
 		return ErrUnsupportedBackup
 	}
+	var err error
 	switch {
 	case manifest.FormatVersion == formatVersionV7 && manifest.DatabaseDriver == driverSQLite:
-		// v7 backups restore through the SQLite importer, which reads v7.0.0
-		// and later.
-		if manifest.DatabaseBytes == 0 {
-			return ErrInvalidArchive
-		}
-		if manifest.SchemaVersion < sqliteimport.MinSourceVersion {
-			return ErrUnsupportedBackup
-		}
-		if manifest.SchemaVersion > sqliteimport.MaxSourceVersion {
-			return ErrBackupTooNew
-		}
+		err = checkV7Manifest(manifest)
 	case manifest.FormatVersion == FormatVersion && manifest.DatabaseDriver == driverPostgres:
-		if len(manifest.SchemaVersions) == 0 || len(manifest.Tables) == 0 {
-			return ErrInvalidArchive
-		}
-		for _, version := range manifest.SchemaVersions {
-			if !slices.Contains(current.SchemaVersions, version) {
-				return ErrBackupTooNew
-			}
-		}
-		var total int64
-		seen := map[string]bool{}
-		for _, table := range manifest.Tables {
-			if !tableNamePattern.MatchString(table.Name) || seen[table.Name] || len(table.Columns) == 0 || table.Rows < 0 || table.Bytes < 0 {
-				return ErrInvalidArchive
-			}
-			for _, column := range table.Columns {
-				if !tableNamePattern.MatchString(column) {
-					return ErrInvalidArchive
-				}
-			}
-			seen[table.Name] = true
-			total += table.Bytes
-		}
-		if total != manifest.DatabaseBytes {
-			return ErrInvalidArchive
-		}
+		err = checkPostgresManifest(manifest, current.SchemaVersions)
 	default:
-		return ErrUnsupportedBackup
+		err = ErrUnsupportedBackup
+	}
+	if err != nil {
+		return err
 	}
 	if manifest.EncryptionKeyFingerprint != current.EncryptionKeyFingerprint {
 		return ErrKeyMismatch
@@ -188,63 +158,136 @@ func checkCompatible(manifest Manifest, current Current) error {
 	return nil
 }
 
-func extractArchive(reader *zip.ReadCloser, pendingDir string, manifest Manifest) error {
-	tables := map[string]Table{}
-	for _, table := range manifest.Tables {
-		tables[tablePrefix+table.Name+tableSuffix] = table
-	}
-	foundTables := map[string]bool{}
-	var foundDatabase bool
-	var mediaFiles int
-	var mediaBytes int64
-	for _, file := range reader.File {
-		table, isTable := tables[file.Name]
-		switch {
-		case file.Name == manifestEntry:
-		case manifest.FormatVersion == formatVersionV7 && file.Name == sqliteEntry:
-			foundDatabase = true
-			target := filepath.Join(pendingDir, filepath.FromSlash(sqliteEntry))
-			written, digest, err := extractFile(file, target, manifest.DatabaseBytes)
-			if err != nil {
-				return err
-			}
-			if written != manifest.DatabaseBytes || digest != manifest.DatabaseSHA256 {
-				return ErrInvalidArchive
-			}
-		case isTable && !foundTables[file.Name]:
-			foundTables[file.Name] = true
-			target := filepath.Join(pendingDir, filepath.FromSlash(file.Name))
-			written, digest, err := extractFile(file, target, table.Bytes)
-			if err != nil {
-				return err
-			}
-			if written != table.Bytes || digest != table.SHA256 {
-				return ErrInvalidArchive
-			}
-		case strings.HasPrefix(file.Name, mediaPrefix):
-			if file.FileInfo().IsDir() {
-				continue
-			}
-			relative, ok := safeRelativePath(strings.TrimPrefix(file.Name, mediaPrefix))
-			if !ok {
-				return ErrInvalidArchive
-			}
-			remaining := manifest.MediaBytes - mediaBytes
-			target := filepath.Join(pendingDir, "media", filepath.FromSlash(relative))
-			written, _, err := extractFile(file, target, remaining)
-			if err != nil {
-				return err
-			}
-			mediaFiles++
-			mediaBytes += written
-		default:
-			return ErrInvalidArchive
-		}
-	}
-	if manifest.FormatVersion == formatVersionV7 && !foundDatabase {
+// checkV7Manifest accepts a v7 SQLite backup the importer can read: v7.0.0
+// and later.
+func checkV7Manifest(manifest Manifest) error {
+	if manifest.DatabaseBytes == 0 {
 		return ErrInvalidArchive
 	}
-	if len(foundTables) != len(tables) || mediaFiles != manifest.MediaFiles || mediaBytes != manifest.MediaBytes {
+	if manifest.SchemaVersion < sqliteimport.MinSourceVersion {
+		return ErrUnsupportedBackup
+	}
+	if manifest.SchemaVersion > sqliteimport.MaxSourceVersion {
+		return ErrBackupTooNew
+	}
+	return nil
+}
+
+// checkPostgresManifest accepts a v8 backup whose migrations this build knows
+// and whose table list is well formed and adds up to the database size.
+func checkPostgresManifest(manifest Manifest, schemaVersions []int64) error {
+	if len(manifest.SchemaVersions) == 0 || len(manifest.Tables) == 0 {
+		return ErrInvalidArchive
+	}
+	for _, version := range manifest.SchemaVersions {
+		if !slices.Contains(schemaVersions, version) {
+			return ErrBackupTooNew
+		}
+	}
+	var total int64
+	seen := map[string]bool{}
+	for _, table := range manifest.Tables {
+		if !tableNamePattern.MatchString(table.Name) || seen[table.Name] || len(table.Columns) == 0 || table.Rows < 0 || table.Bytes < 0 {
+			return ErrInvalidArchive
+		}
+		for _, column := range table.Columns {
+			if !tableNamePattern.MatchString(column) {
+				return ErrInvalidArchive
+			}
+		}
+		seen[table.Name] = true
+		total += table.Bytes
+	}
+	if total != manifest.DatabaseBytes {
+		return ErrInvalidArchive
+	}
+	return nil
+}
+
+func extractArchive(reader *zip.ReadCloser, pendingDir string, manifest Manifest) error {
+	extraction := archiveExtraction{
+		manifest:    manifest,
+		pendingDir:  pendingDir,
+		tables:      map[string]Table{},
+		foundTables: map[string]bool{},
+	}
+	for _, table := range manifest.Tables {
+		extraction.tables[tablePrefix+table.Name+tableSuffix] = table
+	}
+	for _, file := range reader.File {
+		if err := extraction.extract(file); err != nil {
+			return err
+		}
+	}
+	return extraction.complete()
+}
+
+// archiveExtraction tracks what an archive held so far against its manifest.
+type archiveExtraction struct {
+	manifest      Manifest
+	pendingDir    string
+	tables        map[string]Table
+	foundTables   map[string]bool
+	foundDatabase bool
+	mediaFiles    int
+	mediaBytes    int64
+}
+
+// extract writes one archive entry under the pending folder, or rejects an
+// entry the manifest does not describe.
+func (e *archiveExtraction) extract(file *zip.File) error {
+	table, isTable := e.tables[file.Name]
+	switch {
+	case file.Name == manifestEntry:
+		return nil
+	case e.manifest.FormatVersion == formatVersionV7 && file.Name == sqliteEntry:
+		e.foundDatabase = true
+		target := filepath.Join(e.pendingDir, filepath.FromSlash(sqliteEntry))
+		return extractVerifiedFile(file, target, e.manifest.DatabaseBytes, e.manifest.DatabaseSHA256)
+	case isTable && !e.foundTables[file.Name]:
+		e.foundTables[file.Name] = true
+		target := filepath.Join(e.pendingDir, filepath.FromSlash(file.Name))
+		return extractVerifiedFile(file, target, table.Bytes, table.SHA256)
+	case strings.HasPrefix(file.Name, mediaPrefix):
+		if file.FileInfo().IsDir() {
+			return nil
+		}
+		relative, ok := safeRelativePath(strings.TrimPrefix(file.Name, mediaPrefix))
+		if !ok {
+			return ErrInvalidArchive
+		}
+		target := filepath.Join(e.pendingDir, "media", filepath.FromSlash(relative))
+		written, _, err := extractFile(file, target, e.manifest.MediaBytes-e.mediaBytes)
+		if err != nil {
+			return err
+		}
+		e.mediaFiles++
+		e.mediaBytes += written
+		return nil
+	default:
+		return ErrInvalidArchive
+	}
+}
+
+// complete checks that the archive held everything its manifest lists.
+func (e *archiveExtraction) complete() error {
+	if e.manifest.FormatVersion == formatVersionV7 && !e.foundDatabase {
+		return ErrInvalidArchive
+	}
+	if len(e.foundTables) != len(e.tables) || e.mediaFiles != e.manifest.MediaFiles || e.mediaBytes != e.manifest.MediaBytes {
+		return ErrInvalidArchive
+	}
+	return nil
+}
+
+// extractVerifiedFile extracts a file whose exact size and SHA-256 the
+// manifest records.
+func extractVerifiedFile(file *zip.File, target string, size int64, sha string) error {
+	written, digest, err := extractFile(file, target, size)
+	if err != nil {
+		return err
+	}
+	if written != size || digest != sha {
 		return ErrInvalidArchive
 	}
 	return nil

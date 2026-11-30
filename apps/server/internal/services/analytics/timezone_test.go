@@ -24,13 +24,14 @@ func seedZoneWorkspace(t *testing.T, timezone string, publishedAt time.Time, mea
 	db := testdb.New(t)
 	ctx := t.Context()
 	contentMetadata := `{"views":{"unit":"count","aggregation":"lifetime_total","source":"provider"}}`
-	rows := []any{
+	rows := make([]any, 0, 5+2*len(measurements))
+	rows = append(rows,
 		&models.Organization{ID: "org", Name: "Zones", CreatedByID: "user"},
 		&models.Workspace{ID: "ws", OrganizationID: "org", Name: "Zones", Timezone: timezone},
 		&models.SocialAccount{ID: "account", WorkspaceID: "ws", Slug: "account", Platform: "test", AccountID: "remote", AccountUsername: "person", AccessTokenEnc: []byte("token"), IsActive: true},
 		&models.Publication{ID: "post", WorkspaceID: "ws", CreatedByID: "user", Status: models.PublicationStatusPublished, ActualRunAt: publishedAt, Title: "Launch"},
 		&models.Rendition{ID: "rendition", PublicationID: "post", SocialAccountID: "account", Platform: "test", Status: models.RenditionStatusPublished},
-	}
+	)
 	for index, measurement := range measurements {
 		at, err := time.Parse(time.RFC3339, measurement.at)
 		require.NoError(t, err)

@@ -7,7 +7,8 @@
 	} from '@openpost/query-catalog';
 	import { Input } from '$lib/components/ui/input';
 	import { Label } from '$lib/components/ui/label';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
+	import { Button } from '$lib/components/ui/button';
+	import FileUploadButton from '$lib/components/file-upload-button.svelte';
 	import { ThemeIcon } from '$lib/themes/icons';
 	import { showToast } from '$lib/toast';
 	import { toUserMessage } from '$lib/errors';
@@ -205,30 +206,15 @@
 										<ThemeIcon role="image" class="size-5 text-muted-foreground" />
 									{/if}
 								</div>
-								<label
-									class={[
-										buttonVariants({ variant: 'outline' }),
-										'cursor-pointer focus-within:ring-2 focus-within:ring-ring/30',
-										(disabled || !canEdit || busy) && 'pointer-events-none opacity-50'
-									]}
-								>
-									<ThemeIcon role="upload" class="size-4" />
-									{previews[field.slot] ? m.app_branding_replace() : m.app_branding_upload()}
-									<Input
-										id={`app-branding-${field.slot}`}
-										type="file"
-										class="sr-only !size-px !p-0"
-										accept="image/png,image/jpeg,image/webp"
-										aria-label={field.label}
-										{disabled}
-										aria-describedby="app-branding-image-help"
-										onchange={(event) => {
-											const file = event.currentTarget.files?.[0];
-											event.currentTarget.value = '';
-											if (file) void upload(field.slot, file);
-										}}
-									/>
-								</label>
+								<FileUploadButton
+									id={`app-branding-${field.slot}`}
+									label={previews[field.slot] ? m.app_branding_replace() : m.app_branding_upload()}
+									accept="image/png,image/jpeg,image/webp"
+									ariaLabel={field.label}
+									ariaDescribedBy="app-branding-image-help"
+									disabled={disabled || !canEdit || busy}
+									onfile={(file) => void upload(field.slot, file)}
+								/>
 								{#if previews[field.slot]}
 									<Button
 										variant="ghost"

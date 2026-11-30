@@ -31,15 +31,19 @@ const (
 	// OldestV7Migration is the last migration of v7.0.0, the oldest v7
 	// database that v8 upgrades by itself.
 	OldestV7Migration int64 = 144
-	// FinalV7Migration is the last entry v7 wrote to schema_migrations.
-	FinalV7Migration int64 = 184
+	// FinalV7Migration is the last entry v7 wrote to schema_migrations, by
+	// FinalV7Release. Migration 185 only changed data, so a database at 185
+	// has the v7.43.2 schema that 0001 holds; 0063 repeats its data change.
+	FinalV7Migration int64 = 185
+	// FinalV7Release is the v7 release that ran FinalV7Migration.
+	FinalV7Release = "v7.45.0"
 	// V7CatchUpVersion is the schema file that replays the v7 migrations an
 	// older v7 database is missing.
 	V7CatchUpVersion int64 = 3
 )
 
-// ErrV7SchemaTooOld reports a database from before v7.0. Only v7.43.2 can
-// bring it forward.
+// ErrV7SchemaTooOld reports a database from before v7.0. Only v7 can bring it
+// forward.
 var ErrV7SchemaTooOld = errors.New("database was created by an OpenPost older than v7.0")
 
 var schemaFileName = regexp.MustCompile(`^(\d{4})_[a-z0-9_]+\.sql$`)
@@ -226,11 +230,11 @@ func adoptV7Schema(ctx context.Context, conn *sql.Conn, baseline schemaFile) (bo
 	switch {
 	case !latestV7.Valid || latestV7.Int64 < OldestV7Migration:
 		return false, fmt.Errorf(
-			"%w: it is at migration %d and OpenPost v8 upgrades v7.0.0 (migration %d) and later. Start OpenPost v7.43.2 once against this database, wait until it is serving, stop it, then start v8",
-			ErrV7SchemaTooOld, latestV7.Int64, OldestV7Migration,
+			"%w: it is at migration %d and OpenPost v8 upgrades v7.0.0 (migration %d) and later. Start OpenPost %s once against this database, wait until it is serving, stop it, then start v8",
+			ErrV7SchemaTooOld, latestV7.Int64, OldestV7Migration, FinalV7Release,
 		)
 	case latestV7.Int64 > FinalV7Migration:
-		return false, fmt.Errorf("database is at v7 migration %d, newer than OpenPost v7.43.2 (migration %d)", latestV7.Int64, FinalV7Migration)
+		return false, fmt.Errorf("database is at v7 migration %d, newer than OpenPost %s (migration %d)", latestV7.Int64, FinalV7Release, FinalV7Migration)
 	}
 	if _, err := conn.ExecContext(ctx,
 		"INSERT INTO schema_versions (version, name) VALUES ($1, $2)",

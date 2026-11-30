@@ -10,14 +10,14 @@ OpenPost v8 stores its data in PostgreSQL 17 only. The official image includes a
 
 <BeforeYouStart>
 
-- A v7 instance on any release from v7.0.0 on. You do not need to upgrade to v7.43.2 first.
+- A v7 instance on any release from v7.0.0 on. You do not need to upgrade to v7.45.0, the last v7 release, first.
 - The `.env` values you run today, especially `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY`
 - A [backup](/self-hosting/maintenance) of `/data`, taken with the container stopped
 - Free disk space for a second copy of the database
 
 </BeforeYouStart>
 
-v8 brings the database up to date itself: on the first start it applies the v7 changes your release had not reached yet, then the v8 ones. This holds for SQLite files and for PostgreSQL databases that v7 created. A database from before v7.0.0 makes v8 explain this and exit without changing anything: start v7.43.2 once against it, wait until it is serving, stop it, then start v8.
+v8 brings the database up to date itself: on the first start it applies the v7 changes your release had not reached yet, then the v8 ones. This holds for SQLite files and for PostgreSQL databases that v7 created. A database from before v7.0.0 makes v8 explain this and exit without changing anything: start v7.45.0 once against it, wait until it is serving, stop it, then start v8.
 
 ## Upgrade
 
@@ -87,7 +87,7 @@ The renamed file is a complete v7 database, so going back is safe while v8 has n
     backup of `data`.
   </Step>
   <Step title="Pin v7 and start.">
-    Set the image to the v7 tag you noted, or `ghcr.io/getopenpost/openpost:v7.43.2`, and run
+    Set the image to the v7 tag you noted, or `ghcr.io/getopenpost/openpost:v7.45.0`, and run
     `docker compose up -d openpost`. Anything you created in v8 is not in the SQLite file. Posts
     that came due while v8 ran are still scheduled in the file, and v7 publishes them again as soon
     as it starts, even when v8 already published them.

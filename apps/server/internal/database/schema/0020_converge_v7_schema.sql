@@ -169,7 +169,7 @@ BEGIN
 	END IF;
 	IF cardinality(problems) > 0 THEN
 		RAISE EXCEPTION 'legacy v7 Post data has not been migrated to Publications: %', array_to_string(problems, '; ')
-			USING HINT = 'Start OpenPost v7.43.2 once against this database and let it finish its legacy Post backfill, then start v8.';
+			USING HINT = 'Start OpenPost v7.45.0 once against this database and let it finish its legacy Post backfill, then start v8.';
 	END IF;
 
 	-- 3. Legacy tables. One statement drops them together with the foreign

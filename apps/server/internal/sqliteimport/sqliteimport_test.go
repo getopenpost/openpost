@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -131,6 +132,8 @@ func TestImportV7SQLiteDatabase(t *testing.T) {
 		`UPDATE users SET created_at = '2025-06-07T08:09:10.5Z'`,
 		`UPDATE jobs SET created_at = '2025-06-07 08:09:10.25 +0200 CEST m=+0.000123' WHERE id = 'fixture-job'`,
 		`UPDATE voice_profiles SET created_at = '2025-06-07 08:09:10', updated_at = 1749283750`,
+		// v7.45.0's final migration only changed data; its files import too.
+		`INSERT INTO schema_migrations (version, applied_at) VALUES (185, 0)`,
 	)
 	want := sqliteCounts(t, source)
 	target := testdb.NewEmptyURL(t)
@@ -471,8 +474,14 @@ func TestRefusesSQLiteOlderThanV70AndNonEmptyTargets(t *testing.T) {
 	source := fixtureFile(t)
 	execSQLite(t, source, "DELETE FROM schema_migrations WHERE version >= 144")
 	_, err := Import(ctx, source, testdb.NewEmptyURL(t), quietOptions(t))
-	if !errors.Is(err, ErrUnsupportedSource) || !strings.Contains(err.Error(), "v7.43.2") {
-		t.Fatalf("Import = %v, want a v7.43.2 hint", err)
+	if !errors.Is(err, ErrUnsupportedSource) || !strings.Contains(err.Error(), "v7.45.0") {
+		t.Fatalf("Import = %v, want a v7.45.0 hint", err)
+	}
+
+	newer := fixtureFile(t)
+	execSQLite(t, newer, fmt.Sprintf("INSERT INTO schema_migrations (version, applied_at) VALUES (%d, 0)", MaxSourceVersion+1))
+	if _, err := Import(ctx, newer, testdb.NewEmptyURL(t), quietOptions(t)); !errors.Is(err, ErrUnsupportedSource) || !strings.Contains(err.Error(), "newer than OpenPost v7.45.0") {
+		t.Fatalf("Import of a newer file = %v", err)
 	}
 
 	migrated := testdb.NewURL(t)

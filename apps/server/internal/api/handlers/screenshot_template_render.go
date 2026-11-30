@@ -214,11 +214,14 @@ func saveScreenshotTemplateRecipe(ctx context.Context, db *bun.DB, workspaceID, 
 		if _, err := tx.NewInsert().Model(&recipe).On("CONFLICT (media_id) DO NOTHING").Exec(ctx); err != nil {
 			return huma.Error500InternalServerError("failed to save template recipe")
 		}
-		var saved models.MediaGenerationRecipe
-		if err := tx.NewSelect().Model(&saved).Where("media_id = ?", mediaID).Scan(ctx); err != nil {
+		// jsonb equality ignores the formatting PostgreSQL applies on storage.
+		identical, err := tx.NewSelect().Model((*models.MediaGenerationRecipe)(nil)).
+			Where("media_id = ? AND kind = ? AND recipe_json = ?::jsonb", mediaID, "screenshot_template", recipe.RecipeJSON).
+			Exists(ctx)
+		if err != nil {
 			return huma.Error500InternalServerError("failed to read template recipe")
 		}
-		if saved.RecipeJSON != recipe.RecipeJSON || saved.Kind != "screenshot_template" {
+		if !identical {
 			return huma.Error409Conflict("this media already has a different recipe")
 		}
 		for _, id := range ids {

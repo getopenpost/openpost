@@ -313,10 +313,13 @@
 	.muted {
 		color: var(--muted-foreground);
 	}
+	/* Cards in a row stretch to the tallest; the trend stays on the bottom edge. */
 	.stat-trend {
 		position: relative;
 		display: block;
+		flex-shrink: 0;
 		height: 56px;
+		margin-top: auto;
 	}
 	.stat-trend svg {
 		position: absolute;

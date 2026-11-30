@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [8.2.0] - 2026-11-30
+
+### Fixed
+
+- Instagram Unified Login (`config_id`) asks Meta for an authorization code with `override_default_response_type=true`, and keeps System-user access tokens as issued instead of trying to upgrade them to long-lived tokens.
+- When OpenPost cannot exchange an authorization code, the diagnostic now names the failing Meta request (`step=code_exchange` or `step=long_lived_token_exchange`).
+- Composer: account tabs wrapped in a tooltip keep their underline style instead of showing a filled pill.
+- Image editor: a text box now grows to fit its longest word when you enlarge the font, and stays centered or right-aligned around the same edge, so alignment and export match the canvas.
+- Image editor: Smart layout resizes a framed photo around the same point, so the subject stays in frame when a post becomes a Story or a banner, and cut-out layers stay aligned with their photo.
+
+### Changed
+
+- Analytics: the network comparison shows one bar per network for each measure, with its value, instead of a radar chart where smaller networks collapsed to dots.
+
+### Security
+
+- Listing an Organization's members now requires the Organization Owner or Admin role. Accepting any Workspace invitation, including a client invitation, adds the person to the Organization, which let clients see the email addresses of people in other Workspaces.
+- Billing status includes the billing contact email only for people who can manage billing.
+- Post review requests and decisions check Workspace access before they lock a post or check whether it can still be edited, so people outside the Workspace no longer learn whether a post was published.
+
 ## [8.1.0] - 2026-11-30
 
 ### Added

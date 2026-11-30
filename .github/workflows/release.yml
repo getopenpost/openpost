@@ -759,7 +759,7 @@ jobs:
         # Bot writes require the configured OpenPost GitHub App.
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ vars.OPENPOST_BOT_APP_ID }}
+          client-id: ${{ vars.OPENPOST_BOT_APP_ID }}
           private-key: ${{ secrets.OPENPOST_BOT_PRIVATE_KEY }}
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

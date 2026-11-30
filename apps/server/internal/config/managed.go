@@ -44,7 +44,7 @@ type ManagedSettingDefinition struct {
 }
 
 var managedSettingDefinitions = []ManagedSettingDefinition{
-	{Key: "OPENPOST_DISABLE_REGISTRATIONS", Group: "accounts", Label: "Disable new registrations", Description: "Stop new password and identity-provider registrations without affecting existing users.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_DISABLE_REGISTRATIONS"}},
+	{Key: "OPENPOST_DISABLE_REGISTRATIONS", Group: "accounts", Label: "Disable new registrations", Description: "Stop new password and identity-provider registrations once the first account exists. Invitations and existing users are not affected.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_DISABLE_REGISTRATIONS"}},
 	{Key: "OPENPOST_OAUTH_DYNAMIC_REGISTRATION_ENABLED", Group: "authentication", Label: "OAuth dynamic client registration", Description: "Allow external applications to register OAuth clients without operator approval.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_OAUTH_DYNAMIC_REGISTRATION_ENABLED"}},
 	{Key: "OPENPOST_PUBLIC_PROFILES_ENABLED", Group: "accounts", Label: "Public profiles", Description: "Allow users to publish username-based profiles with per-field visibility controls.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_PUBLIC_PROFILES_ENABLED"}},
 	{Key: "OPENPOST_LEGAL_ACCEPTANCE_REQUIRED", Group: "accounts", Label: "Require legal acceptance", Description: "Require users to accept the configured terms and privacy policy versions.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_LEGAL_ACCEPTANCE_REQUIRED"}},
@@ -183,6 +183,18 @@ func boolBinding(field func(*Config) *bool) managedSettingBinding {
 	}
 }
 
+// registrationsBinding records that a value saved in Settings replaces the
+// self-hosted default.
+func registrationsBinding() managedSettingBinding {
+	binding := boolBinding(func(c *Config) *bool { return &c.DisableRegistrations })
+	set := binding.set
+	binding.set = func(c *Config, value string) {
+		set(c, value)
+		c.registrationsClosedByDefault = false
+	}
+	return binding
+}
+
 func intBinding(field func(*Config) *int) managedSettingBinding {
 	return managedSettingBinding{
 		get: func(c *Config) string { return strconv.Itoa(*field(c)) },
@@ -205,7 +217,7 @@ func listBinding(field func(*Config) *[]string) managedSettingBinding {
 }
 
 var managedSettingBindings = map[string]managedSettingBinding{
-	"OPENPOST_DISABLE_REGISTRATIONS":                boolBinding(func(c *Config) *bool { return &c.DisableRegistrations }),
+	"OPENPOST_DISABLE_REGISTRATIONS":                registrationsBinding(),
 	"OPENPOST_OAUTH_DYNAMIC_REGISTRATION_ENABLED":   boolBinding(func(c *Config) *bool { return &c.OAuthDCR }),
 	"OPENPOST_PUBLIC_PROFILES_ENABLED":              boolBinding(func(c *Config) *bool { return &c.PublicProfilesEnabled }),
 	"OPENPOST_LEGAL_ACCEPTANCE_REQUIRED":            boolBinding(func(c *Config) *bool { return &c.LegalAcceptanceRequired }),

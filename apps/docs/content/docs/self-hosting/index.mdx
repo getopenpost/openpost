@@ -41,7 +41,7 @@ chmod 600 .env
 
 For a public instance, replace the URL with your HTTPS origin, for example `https://post.example.com`. OpenPost derives its public and media addresses from it.
 
-If you leave the two secrets out, OpenPost generates them on first start and stores them under `/data`. Setting them yourself keeps them in `.env`, apart from the data volume, which makes them easier to back up.
+If you leave the two secrets out, OpenPost generates them on first start and stores them in `/data/secrets/instance.json`. Setting them yourself keeps them in `.env`, apart from the data volume, which makes them easier to back up.
 
   </Step>
   <Step title="Start OpenPost.">
@@ -107,7 +107,7 @@ Use `openpost-server-darwin-arm64` on Apple Silicon. A release binary has no bun
 
 <Callout type="warning" title="Keep both secrets">
 
-Back up `.env` with your data, and keep both values identical across restarts, upgrades and restores.
+Back up `.env` with your data, or `/data/secrets/instance.json` if OpenPost generated the secrets, and keep both values identical across restarts, upgrades and restores.
 
 - `OPENPOST_ENCRYPTION_KEY` encrypts connected-account tokens and secrets saved in the app. If you lose it, those accounts and settings cannot be read and you must reconnect every account. A web-app restore is refused when the key differs.
 - `OPENPOST_JWT_SECRET` signs sign-in sessions and other signed links. If you lose it, everyone is signed out. Stored data is not affected.

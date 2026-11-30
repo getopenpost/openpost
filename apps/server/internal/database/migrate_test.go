@@ -14,7 +14,9 @@ import (
 )
 
 // Tables in the v7.43.2 schema, without v7's schema_migrations.
-const v7BaselineTables = 212
+// v8Tables is the v7 baseline's 212 tables plus those later files add:
+// instance_encryption_key (0070).
+const v8Tables = 213
 
 func appliedSchemaVersions(t *testing.T, db *bun.DB) []int64 {
 	t.Helper()
@@ -76,7 +78,7 @@ func TestMigrateCreatesTheSchemaOnAnEmptyDatabase(t *testing.T) {
 
 	var tables int
 	require.NoError(t, db.NewRaw("SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name <> 'schema_versions'").Scan(t.Context(), &tables))
-	require.Equal(t, v7BaselineTables, tables)
+	require.Equal(t, v8Tables, tables)
 	require.False(t, tableExists(t, db, "schema_migrations"), "fresh v8 databases carry no v7 history")
 	for _, extension := range []string{"citext", "pg_trgm", "unaccent"} {
 		require.True(t, extensionInstalled(t, db, extension), extension)

@@ -201,6 +201,10 @@ type Config struct {
 	PaddleAgencyAnnualPriceID   string
 
 	encryptionKeyringLoadErr error
+
+	// registrationsClosedByDefault is true when DisableRegistrations comes
+	// from the self-hosted default rather than the environment or Settings.
+	registrationsClosedByDefault bool
 }
 
 const (
@@ -253,22 +257,24 @@ func Load() *Config {
 	}
 
 	cfg := &Config{
-		Edition:                 edition,
-		Port:                    getEnvWithFallbacks("OPENPOST_PORT", "8080"),
-		V7SQLiteImportPath:      getEnvWithFallbacks("OPENPOST_DATABASE_PATH", DefaultV7SQLiteImportPath, "OPENPOST_DB_PATH"),
-		DatabaseURL:             getEnvWithFallbacks("OPENPOST_DATABASE_URL", "", "DATABASE_URL"),
-		JWTSecret:               getEnvWithFallbacks("OPENPOST_JWT_SECRET", "", "JWT_SECRET"),
-		EncryptionKey:           getEnvWithFallbacks("OPENPOST_ENCRYPTION_KEY", "", "ENCRYPTION_KEY"),
-		EncryptionKeyID:         strings.TrimSpace(encryptionKeyID),
-		ProxyAuthSecret:         getEnvDefault("OPENPOST_PROXY_AUTH_SECRET", ""),
-		ProxyAuthWorkspaceName:  strings.TrimSpace(getEnvDefault("OPENPOST_PROXY_AUTH_WORKSPACE_NAME", "My Workspace")),
-		DisableRegistrations:    getEnvBoolWithAliases(false, "OPENPOST_DISABLE_REGISTRATIONS"),
+		Edition:                edition,
+		Port:                   getEnvWithFallbacks("OPENPOST_PORT", "8080"),
+		V7SQLiteImportPath:     getEnvWithFallbacks("OPENPOST_DATABASE_PATH", DefaultV7SQLiteImportPath, "OPENPOST_DB_PATH"),
+		DatabaseURL:            getEnvWithFallbacks("OPENPOST_DATABASE_URL", "", "DATABASE_URL"),
+		JWTSecret:              getEnvWithFallbacks("OPENPOST_JWT_SECRET", "", "JWT_SECRET"),
+		EncryptionKey:          getEnvWithFallbacks("OPENPOST_ENCRYPTION_KEY", "", "ENCRYPTION_KEY"),
+		EncryptionKeyID:        strings.TrimSpace(encryptionKeyID),
+		ProxyAuthSecret:        getEnvDefault("OPENPOST_PROXY_AUTH_SECRET", ""),
+		ProxyAuthWorkspaceName: strings.TrimSpace(getEnvDefault("OPENPOST_PROXY_AUTH_WORKSPACE_NAME", "My Workspace")),
+		// Self-hosted registration closes after the first account unless the
+		// operator sets false; Hosted admission is governed by the waitlist.
+		DisableRegistrations:    getEnvBoolWithAliases(edition != EditionCloud, "OPENPOST_DISABLE_REGISTRATIONS"),
 		HostedWaitlistEnabled:   edition == EditionCloud && getEnvBoolWithAliases(true, "OPENPOST_HOSTED_WAITLIST_ENABLED"),
 		OAuthDCR:                getEnvBoolWithAliases(false, "OPENPOST_OAUTH_DYNAMIC_REGISTRATION_ENABLED"),
 		MCPMode:                 getEnvEnum("OPENPOST_MCP_MODE", MCPModeDirect, MCPModeDirect, MCPModeSearch, MCPModeBoth),
 		PublicProfilesEnabled:   getEnvBoolWithAliases(true, "OPENPOST_PUBLIC_PROFILES_ENABLED"),
 		FrontendURL:             frontendURL,
-		PublicURL:               getEnvWithFallbacks("OPENPOST_PUBLIC_URL", "", "OPENPOST_APP_URL", "OPENPOST_FRONTEND_URL"),
+		PublicURL:               strings.TrimRight(strings.TrimSpace(getEnvDefault("OPENPOST_PUBLIC_URL", "")), "/"),
 		LegalAcceptanceRequired: getEnvBoolWithAliases(legalRequired, "OPENPOST_LEGAL_ACCEPTANCE_REQUIRED"),
 		TermsURL:                strings.TrimRight(getEnvDefault("OPENPOST_TERMS_URL", defaultTermsURL), "/"),
 		PrivacyURL:              strings.TrimRight(getEnvDefault("OPENPOST_PRIVACY_URL", defaultPrivacyURL), "/"),
@@ -410,8 +416,16 @@ func Load() *Config {
 		PaddleAgencyMonthlyPriceID:  getEnvDefault("OPENPOST_PADDLE_AGENCY_MONTHLY_PRICE_ID", ""),
 		PaddleAgencyAnnualPriceID:   getEnvDefault("OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID", ""),
 	}
+	cfg.registrationsClosedByDefault = edition != EditionCloud && !envValueSet("OPENPOST_DISABLE_REGISTRATIONS")
 	finalizeLoadedConfig(cfg, encryptionKeyIDErr)
 	return cfg
+}
+
+// RegistrationsClosedByDefault reports whether registration is closed only by
+// the self-hosted default. Accounts that single sign-on providers create on
+// first sign-in stay allowed then; an explicit true closes those too.
+func (c *Config) RegistrationsClosedByDefault() bool {
+	return c.DisableRegistrations && c.registrationsClosedByDefault
 }
 
 func finalizeLoadedConfig(cfg *Config, encryptionKeyIDErr error) {
@@ -1299,15 +1313,21 @@ func oauthRedirectFromFrontend(primary, alias, frontend, path string) string {
 	return strings.TrimRight(frontend, "/") + path
 }
 
-func Init() {
-	jwtSecret := getEnvWithFallbacks("OPENPOST_JWT_SECRET", "", "JWT_SECRET")
-	encryptionKey := getEnvWithFallbacks("OPENPOST_ENCRYPTION_KEY", "", "ENCRYPTION_KEY")
-	if err := validateBootstrapSecrets(jwtSecret, encryptionKey); err != nil {
-		log.Fatal(err)
+// ValidateConfiguredSecrets checks the bootstrap secrets as configured, before
+// ResolveInstanceSecrets runs. Self-hosted instances may leave them unset
+// because they are generated on first start.
+func (c *Config) ValidateConfiguredSecrets() error {
+	if c.Edition == EditionCloud {
+		return validateBootstrapSecrets(c.JWTSecret, c.EncryptionKey)
 	}
+	return validateSecrets(c.JWTSecret, c.EncryptionKey, true)
 }
 
 func validateBootstrapSecrets(jwtSecret, encryptionKey string) error {
+	return validateSecrets(jwtSecret, encryptionKey, false)
+}
+
+func validateSecrets(jwtSecret, encryptionKey string, allowUnset bool) error {
 	const documentedRandomSecretPlaceholder = "replace-with-a-random-secret-at-least-32-characters-long"
 
 	for _, secret := range []struct {
@@ -1318,6 +1338,9 @@ func validateBootstrapSecrets(jwtSecret, encryptionKey string) error {
 		{name: "OPENPOST_ENCRYPTION_KEY", value: encryptionKey},
 	} {
 		if secret.value == "" {
+			if allowUnset {
+				continue
+			}
 			return fmt.Errorf("FATAL: %s is required", secret.name)
 		}
 		if len(secret.value) < minSecretLength {

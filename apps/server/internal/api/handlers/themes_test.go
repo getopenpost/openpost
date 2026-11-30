@@ -45,7 +45,7 @@ func TestThemeHTTPLifecyclePreservesAdvancedManifestAndServesOpaqueAssets(t *tes
 		"media_type": "image/png", "content_base64": base64.StdEncoding.EncodeToString(decorationBytes),
 	})
 
-	manifest := themes.BuiltIns()["workshop"]
+	manifest := themes.BuiltIns()["dither-orange"]
 	manifest.IconPack = themes.IconPhosphor
 	manifest.Schemes.Light.Typography.Body.Family = "Roboto"
 	manifest.Schemes.Light.Typography.Body.Weight = 400
@@ -75,7 +75,7 @@ func TestThemeHTTPLifecyclePreservesAdvancedManifestAndServesOpaqueAssets(t *tes
 	require.Equal(t, http.StatusOK, assignmentResponse.Code, assignmentResponse.Body.String())
 
 	draftOnlyResponse := themeRequest(t, e, http.MethodPost, "/api/v1/themes", map[string]any{
-		"organization_id": "org-1", "name": "Draft only", "manifest": themes.BuiltIns()["moss"],
+		"organization_id": "org-1", "name": "Draft only", "manifest": themes.BuiltIns()["dither-green"],
 	})
 	require.Equal(t, http.StatusOK, draftOnlyResponse.Code, draftOnlyResponse.Body.String())
 	libraryResponse := themeRequest(t, e, http.MethodGet, "/api/v1/themes?organization_id=org-1", nil)
@@ -178,7 +178,7 @@ func TestThemeHTTPLifecyclePreservesAdvancedManifestAndServesOpaqueAssets(t *tes
 
 	guardedAssetDelete := themeRequest(t, e, http.MethodDelete, "/api/v1/theme-assets/"+decoration.ID+"?organization_id=org-1&confirm=true", nil)
 	require.Equal(t, http.StatusConflict, guardedAssetDelete.Code, guardedAssetDelete.Body.String())
-	updatedManifest := themes.BuiltIns()["workshop"]
+	updatedManifest := themes.BuiltIns()["dither-orange"]
 	updatedManifest.Description = "Published update"
 	updatedResponse := themeRequest(t, e, http.MethodPut, "/api/v1/themes/"+url.PathEscape(themeID)+"/draft", map[string]any{
 		"organization_id": "org-1", "expected_revision": 1, "name": "Launch kit", "manifest": updatedManifest,
@@ -234,12 +234,12 @@ func TestThemeHTTPLifecyclePreservesAdvancedManifestAndServesOpaqueAssets(t *tes
 	require.Equal(t, http.StatusConflict, deleteInUse.Code, deleteInUse.Body.String())
 	var workshopReference themes.ThemeReference
 	for _, summary := range catalog.Items {
-		if summary.Reference.ID == "workshop" {
+		if summary.Reference.ID == "dither-orange" {
 			workshopReference = summary.Reference
 			break
 		}
 	}
-	require.Equal(t, "workshop", workshopReference.ID)
+	require.Equal(t, "dither-orange", workshopReference.ID)
 	lockedResponse := themeRequest(t, e, http.MethodPut, "/api/v1/theme-settings/organization", map[string]any{
 		"organization_id": "org-1", "default_reference": workshopReference, "assignments_locked": true,
 	})
@@ -250,7 +250,7 @@ func TestThemeHTTPLifecyclePreservesAdvancedManifestAndServesOpaqueAssets(t *tes
 	require.NoError(t, json.Unmarshal(lockedSettingsResponse.Body.Bytes(), &lockedSettings))
 	require.True(t, lockedSettings.AssignmentsLocked)
 	require.Nil(t, lockedSettings.WorkspaceSelection)
-	require.Equal(t, "workshop", lockedSettings.EffectiveSelection.ID)
+	require.Equal(t, "dither-orange", lockedSettings.EffectiveSelection.ID)
 
 	var linked int
 	require.NoError(t, db.NewRaw("SELECT COUNT(*) FROM organization_theme_revision_assets WHERE theme_id = ?", themeID).Scan(t.Context(), &linked))
@@ -334,7 +334,7 @@ func TestThemeHTTPAvailableDetailDoesNotEnumerateStaleOrInaccessibleThemes(t *te
 	t.Parallel()
 	e, _, _ := newThemeTestServer(t)
 	createdResponse := themeRequest(t, e, http.MethodPost, "/api/v1/themes", map[string]any{
-		"organization_id": "org-1", "name": "Immutable preview", "duplicate_built_in_id": "studio",
+		"organization_id": "org-1", "name": "Immutable preview", "duplicate_built_in_id": "flat-blue",
 	})
 	require.Equal(t, http.StatusOK, createdResponse.Code, createdResponse.Body.String())
 	var created themes.Theme

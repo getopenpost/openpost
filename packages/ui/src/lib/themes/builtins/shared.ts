@@ -1,12 +1,8 @@
 import type {
-  ResolvedTheme,
   ThemeColorTokens,
   ThemeComponentRecipes,
   ThemeCornerTokens,
   ThemeElevationTokens,
-  ThemeFamilyId,
-  ThemeIconPackId,
-  ThemeManifest,
   ThemeMotionTokens,
   ThemeMotionRecipe,
   ThemeMotionRecipeName,
@@ -414,26 +410,5 @@ export function scheme(
     motion: themeMotion(options.motion),
     shell: { ...standardShell, ...options.shell },
     components: { ...standardComponents, ...options.components },
-  };
-}
-
-export function theme(
-  id: ThemeFamilyId,
-  name: string,
-  description: string,
-  iconPack: ThemeIconPackId,
-  schemes: Partial<Record<ThemeScheme, ThemeSchemeManifest>>,
-): ThemeManifest {
-  return {
-    schemaVersion: 1,
-    id,
-    revision: "builtin-v1",
-    name,
-    description,
-    iconPack,
-    supportedSchemes: (["light", "dark"] as const).filter((candidate) => schemes[candidate]),
-    schemes,
-    fonts: [],
-    assets: [],
   };
 }

@@ -18,27 +18,27 @@ describe('theme manifest value validation', () => {
 	});
 
 	it('enforces readable type and usable shell minima', () => {
-		const tinyBody = resolveBuiltInTheme('workshop', 'light').manifest;
+		const tinyBody = resolveBuiltInTheme('dither-orange', 'light').manifest;
 		tinyBody.typography.body.size = '0.5rem';
 		expect(isSafeThemeSchemeManifestValues(tinyBody)).toBe(false);
 
-		const shortHeader = resolveBuiltInTheme('workshop', 'light').manifest;
+		const shortHeader = resolveBuiltInTheme('dither-orange', 'light').manifest;
 		shortHeader.shell.headerHeight = '2rem';
 		expect(isSafeThemeSchemeManifestValues(shortHeader)).toBe(false);
 	});
 
 	it('keeps semantic text pairs readable and status colors distinct', () => {
-		const unreadableSelection = resolveBuiltInTheme('workshop', 'light').manifest;
+		const unreadableSelection = resolveBuiltInTheme('dither-orange', 'light').manifest;
 		unreadableSelection.colors.selectionInk = unreadableSelection.colors.selection;
 		expect(isSafeThemeSchemeManifestValues(unreadableSelection)).toBe(false);
 
-		const indistinguishableStatus = resolveBuiltInTheme('workshop', 'light').manifest;
+		const indistinguishableStatus = resolveBuiltInTheme('dither-orange', 'light').manifest;
 		indistinguishableStatus.colors.info = indistinguishableStatus.colors.success;
 		expect(isSafeThemeSchemeManifestValues(indistinguishableStatus)).toBe(false);
 	});
 
 	it('rejects unreadable focal, destructive and link hover text independently', () => {
-		const control = resolveBuiltInTheme('workshop', 'light').manifest;
+		const control = resolveBuiltInTheme('dither-orange', 'light').manifest;
 		expect(isSafeThemeSchemeManifestValues(control), 'original palette control').toBe(true);
 		for (const [background, ink] of [
 			['actionFocalHover', 'actionFocalInk'],
@@ -60,11 +60,11 @@ describe('theme manifest value validation', () => {
 	});
 
 	it('keeps focus visible and destructive actions semantically distinct', () => {
-		const invisibleFocus = resolveBuiltInTheme('workshop', 'light').manifest;
+		const invisibleFocus = resolveBuiltInTheme('dither-orange', 'light').manifest;
 		invisibleFocus.colors.focus = invisibleFocus.colors.canvas;
 		expect(isSafeThemeSchemeManifestValues(invisibleFocus)).toBe(false);
 
-		const unsafeDestructive = resolveBuiltInTheme('workshop', 'light').manifest;
+		const unsafeDestructive = resolveBuiltInTheme('dither-orange', 'light').manifest;
 		unsafeDestructive.colors.actionDestructive = unsafeDestructive.colors.actionPrimary;
 		unsafeDestructive.colors.actionDestructiveHover = unsafeDestructive.colors.actionPrimaryHover;
 		unsafeDestructive.colors.actionDestructiveActive = unsafeDestructive.colors.actionPrimaryActive;
@@ -73,7 +73,7 @@ describe('theme manifest value validation', () => {
 	});
 
 	it('rejects a custom Dither button recipe when its texture makes the label unreadable', () => {
-		const manifest = resolveBuiltInTheme('workshop', 'light').manifest;
+		const manifest = resolveBuiltInTheme('dither-orange', 'light').manifest;
 		manifest.components.button = 'solid';
 		manifest.colors.actionFocal = 'oklch(0.55 0.155 45)';
 		manifest.colors.actionFocalHover = 'oklch(0.53 0.155 45)';
@@ -84,7 +84,7 @@ describe('theme manifest value validation', () => {
 	});
 
 	it('rejects a readable custom palette whose dither cells have indistinguishable luminance', () => {
-		const manifest = resolveBuiltInTheme('dither', 'light').manifest;
+		const manifest = resolveBuiltInTheme('dither-orange', 'light').manifest;
 		Object.assign(manifest.colors, {
 			actionFocal: '#7309cb',
 			actionFocalHover: '#6b08b5',

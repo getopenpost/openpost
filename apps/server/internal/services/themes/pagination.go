@@ -112,7 +112,7 @@ func validThemeCursor(cursor themePageCursor) bool {
 }
 
 func validBuiltInThemeCursor(cursor themePageCursor) bool {
-	return cursor.BuiltInIndex >= 0 && cursor.BuiltInIndex < len(builtInOrder) &&
+	return cursor.BuiltInIndex >= 0 && cursor.BuiltInIndex < len(builtInCatalog().order) &&
 		cursor.NormalizedName == "" && cursor.CreatedAt.IsZero() && cursor.ID == "" && cursor.Revision == 0
 }
 

@@ -66,10 +66,17 @@ test.describe("theme management", () => {
     await openPostsFromSidebar(page);
     await expect(page).toHaveURL(/\/publications(?:\?|$)/);
     await page.goBack();
-    await expect(page.getByRole("radio", { name: "Moss", exact: true })).toBeEnabled();
-    await page.getByRole("radio", { name: "Moss", exact: true }).click();
-    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "moss");
-    await expect(page.getByRole("radio", { name: "Moss", exact: true })).toBeChecked();
+    // A custom theme owns its colours; choosing a style starts from the default colour.
+    await expect(page.getByRole("radio", { name: "Green", exact: true })).toBeDisabled();
+    await expect(page.getByRole("radio", { name: "Flat", exact: true })).toBeEnabled();
+    await page.getByRole("radio", { name: "Flat", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "flat-orange");
+    await expect(page.getByRole("radio", { name: "Flat", exact: true })).toBeChecked();
+    // Colour is a separate choice that keeps the style.
+    await page.getByRole("radio", { name: "Green", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "flat-green");
+    await expect(page.getByRole("radio", { name: "Flat", exact: true })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Green", exact: true })).toBeChecked();
     await openPostsFromSidebar(page);
     await expect(page).toHaveURL(/\/publications(?:\?|$)/);
     await page.goBack();
@@ -101,18 +108,18 @@ test.describe("profile theme continuity", () => {
       headers: { Authorization: `Bearer ${token}` },
     });
     const identity = await me.json();
-    await assignBuiltInTheme(request, token, workspace.id, "moss");
+    await assignBuiltInTheme(request, token, workspace.id, "soft-green");
     await authenticatePage(page, token);
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
     await page.goto(`/u/${identity.username}`);
     await expect(
       page.getByRole("heading", { name: "Publishing record", exact: true }),
     ).toBeVisible();
-    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "moss");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "soft-green");
     await expect(page.locator("html")).toHaveAttribute("data-theme-scheme", "light");
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.reload();
-    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "moss");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "soft-green");
     const colors = await page.locator(".profile-canvas").evaluate((element) => {
       const sample = document.createElement("span");
       element.append(sample);
@@ -126,17 +133,17 @@ test.describe("profile theme continuity", () => {
     expect(colors.activity).toBe(colors.primary);
     await page.context().clearCookies();
     await page.goto(`/u/${identity.username}`);
-    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "workshop");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-id", "dither-orange");
     await expect(
       page.getByRole("heading", { name: "Publishing record", exact: true }),
     ).toBeVisible();
   });
 
-  test("anonymous app entry uses the default Workshop theme", async ({ page }) => {
+  test("anonymous app entry uses the default theme", async ({ page }) => {
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
       await page.goto("/login");
-      await expect(page.locator("html")).toHaveAttribute("data-theme-id", "workshop");
+      await expect(page.locator("html")).toHaveAttribute("data-theme-id", "dither-orange");
       await expect(page.locator("html")).toHaveAttribute("data-theme-scheme", scheme);
       await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
     }

@@ -1,12 +1,32 @@
 import type { components } from '$lib/api/types';
+import {
+	BUILT_IN_REVISION,
+	DEFAULT_BUILT_IN_THEME,
+	THEME_COLOR_IDS,
+	THEME_STYLE_IDS,
+	type ThemeColorId,
+	type ThemeStyleId
+} from '$lib/themes';
 
 export type ThemeReference = components['schemas']['ThemeReference'];
 
-export const WORKSHOP_REFERENCE: ThemeReference = {
+export const DEFAULT_THEME_REFERENCE: ThemeReference = {
 	kind: 'built_in',
-	id: 'workshop',
-	version: 1
+	id: DEFAULT_BUILT_IN_THEME.id,
+	version: Number(BUILT_IN_REVISION.replace('builtin-v', ''))
 };
+
+/** Split a built-in theme ID ("<style>-<color>") into its style and colour. */
+export function builtInThemeParts(
+	reference: ThemeReference | undefined
+): { style: ThemeStyleId; color: ThemeColorId } | undefined {
+	if (reference?.kind !== 'built_in') return undefined;
+	const separator = reference.id.indexOf('-');
+	const style = reference.id.slice(0, separator) as ThemeStyleId;
+	const color = reference.id.slice(separator + 1) as ThemeColorId;
+	if (!THEME_STYLE_IDS.includes(style) || !THEME_COLOR_IDS.includes(color)) return undefined;
+	return { style, color };
+}
 
 function builtInThemeReference(id: string, version = 1): ThemeReference {
 	if (!Number.isInteger(version) || version < 1) {

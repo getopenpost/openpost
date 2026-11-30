@@ -21,7 +21,7 @@ import (
 func TestWorkspaceAssignmentLockAndDeleteGuards(t *testing.T) {
 	service, _ := newThemeTestService(t)
 	actor := Actor{UserID: "admin-1"}
-	theme, err := service.Create(t.Context(), actor, CreateInput{OrganizationID: "org-1", Name: "Custom", DuplicateBuiltInID: "studio"})
+	theme, err := service.Create(t.Context(), actor, CreateInput{OrganizationID: "org-1", Name: "Custom", DuplicateBuiltInID: "flat-blue"})
 	require.NoError(t, err)
 	_, err = service.Publish(t.Context(), actor, theme.Summary.Reference.ID, PublishInput{OrganizationID: "org-1", ExpectedDraftRevision: 1, ExpectedPublishedRevision: 0})
 	require.NoError(t, err)
@@ -33,22 +33,22 @@ func TestWorkspaceAssignmentLockAndDeleteGuards(t *testing.T) {
 	require.ErrorIs(t, err, ErrThemeInUse)
 
 	_, err = service.SetOrganizationSettings(t.Context(), actor, OrganizationSettingsInput{
-		OrganizationID: "org-1", DefaultReference: builtInReference(BuiltIns()["workshop"]), AssignmentsLocked: true,
+		OrganizationID: "org-1", DefaultReference: builtInReference(BuiltIns()["dither-orange"]), AssignmentsLocked: true,
 	})
 	require.NoError(t, err)
 	resolved, err := service.Resolve(t.Context(), actor, ResolveInput{WorkspaceID: "workspace-1", Scheme: SchemeLight})
 	require.NoError(t, err)
-	require.Equal(t, "workshop", resolved.ID, "a lock must apply the Organization default, not a stale Workspace choice")
+	require.Equal(t, "dither-orange", resolved.ID, "a lock must apply the Organization default, not a stale Workspace choice")
 	_, err = service.AssignWorkspace(t.Context(), actor, WorkspaceAssignmentInput{WorkspaceID: "workspace-1", Reference: nil})
 	require.ErrorIs(t, err, ErrAssignmentLocked)
 
 	_, err = service.SetOrganizationSettings(t.Context(), actor, OrganizationSettingsInput{
-		OrganizationID: "org-1", DefaultReference: builtInReference(BuiltIns()["workshop"]), AssignmentsLocked: false,
+		OrganizationID: "org-1", DefaultReference: builtInReference(BuiltIns()["dither-orange"]), AssignmentsLocked: false,
 	})
 	require.NoError(t, err)
 	resolved, err = service.Resolve(t.Context(), actor, ResolveInput{WorkspaceID: "workspace-1", Scheme: SchemeLight})
 	require.NoError(t, err)
-	require.Equal(t, "workshop", resolved.ID, "unlocking must not resurrect the deleted override")
+	require.Equal(t, "dither-orange", resolved.ID, "unlocking must not resurrect the deleted override")
 	require.NoError(t, service.Delete(t.Context(), actor, theme.Summary.Reference.ID, DeleteInput{OrganizationID: "org-1"}))
 }
 
@@ -114,25 +114,25 @@ func TestWorkspaceAdministratorCanListOnlyPublishedAvailableThemes(t *testing.T)
 	admin := Actor{UserID: "admin-1"}
 	_, err := db.ExecContext(t.Context(), `INSERT INTO workspace_members (workspace_id, user_id, role, status) VALUES ('workspace-1', 'workspace-admin', 'admin', 'active')`)
 	require.NoError(t, err)
-	publishedTheme, err := service.Create(t.Context(), admin, CreateInput{OrganizationID: "org-1", Name: "Published", DuplicateBuiltInID: "studio"})
+	publishedTheme, err := service.Create(t.Context(), admin, CreateInput{OrganizationID: "org-1", Name: "Published", DuplicateBuiltInID: "flat-blue"})
 	require.NoError(t, err)
 	_, err = service.Publish(t.Context(), admin, publishedTheme.Summary.Reference.ID, PublishInput{OrganizationID: "org-1", ExpectedDraftRevision: 1, ExpectedPublishedRevision: 0})
 	require.NoError(t, err)
-	_, err = service.Create(t.Context(), admin, CreateInput{OrganizationID: "org-1", Name: "Draft only", DuplicateBuiltInID: "moss"})
+	_, err = service.Create(t.Context(), admin, CreateInput{OrganizationID: "org-1", Name: "Draft only", DuplicateBuiltInID: "soft-green"})
 	require.NoError(t, err)
 
 	workspaceAdmin := Actor{UserID: "workspace-admin"}
 	available, err := service.Available(t.Context(), workspaceAdmin, "workspace-1", PageOptions{Limit: MaxThemePageLimit})
 	require.NoError(t, err)
-	require.Len(t, available.Items, len(builtInOrder)+1)
-	require.Equal(t, builtInOrder, summaryIDs(available.Items[:len(builtInOrder)]))
-	require.Equal(t, "Published", available.Items[len(builtInOrder)].Name)
-	require.Zero(t, available.Items[len(builtInOrder)].DraftRevision)
+	require.Len(t, available.Items, len(builtInCatalog().order)+1)
+	require.Equal(t, builtInCatalog().order, summaryIDs(available.Items[:len(builtInCatalog().order)]))
+	require.Equal(t, "Published", available.Items[len(builtInCatalog().order)].Name)
+	require.Zero(t, available.Items[len(builtInCatalog().order)].DraftRevision)
 	preview, err := service.AvailableDetail(t.Context(), workspaceAdmin, "workspace-1", publishedTheme.Summary.Reference.ID, 1)
 	require.NoError(t, err)
 	require.Equal(t, publishedTheme.Summary.Reference.ID, preview.Manifest.ID)
 	require.Equal(t, "1", preview.Manifest.Revision)
-	publishedAt := available.Items[len(builtInOrder)].UpdatedAt
+	publishedAt := available.Items[len(builtInCatalog().order)].UpdatedAt
 	changedDraft := publishedTheme.Draft.Manifest
 	changedDraft.Description = "Unpublished activity"
 	_, err = service.UpdateDraft(t.Context(), admin, publishedTheme.Summary.Reference.ID, UpdateDraftInput{
@@ -141,7 +141,7 @@ func TestWorkspaceAdministratorCanListOnlyPublishedAvailableThemes(t *testing.T)
 	require.NoError(t, err)
 	available, err = service.Available(t.Context(), workspaceAdmin, "workspace-1", PageOptions{Limit: MaxThemePageLimit})
 	require.NoError(t, err)
-	require.Equal(t, publishedAt, available.Items[len(builtInOrder)].UpdatedAt, "catalog timestamps must not reveal draft activity")
+	require.Equal(t, publishedAt, available.Items[len(builtInCatalog().order)].UpdatedAt, "catalog timestamps must not reveal draft activity")
 	preview, err = service.AvailableDetail(t.Context(), workspaceAdmin, "workspace-1", publishedTheme.Summary.Reference.ID, 1)
 	require.NoError(t, err)
 	require.NotEqual(t, "Unpublished activity", preview.Manifest.Description)
@@ -162,7 +162,7 @@ func TestWorkspaceAdministratorCanPreviewPublishedCatalogResources(t *testing.T)
 		OrganizationID: "org-1", Kind: AssetIllustration, Name: "Preview art", MediaType: "image/png", Content: bytes.NewReader(pngImage(t, 80, 40)),
 	})
 	require.NoError(t, err)
-	manifest := BuiltIns()["workshop"]
+	manifest := BuiltIns()["dither-orange"]
 	manifest.Assets = []ThemeAsset{{ID: asset.ID, Slot: "header-decoration", SourceURL: "asset:" + asset.ID, MimeType: "image/png", Alt: "Preview"}}
 	theme, err := service.Create(t.Context(), admin, CreateInput{OrganizationID: "org-1", Name: "Previewable", Manifest: manifest})
 	require.NoError(t, err)
@@ -192,7 +192,7 @@ func TestWorkspaceAdministratorCanPreviewPublishedCatalogResources(t *testing.T)
 
 func TestListFailsClosedWhenDraftStorageIsMissing(t *testing.T) {
 	service, db := newThemeTestService(t)
-	_, err := service.Create(t.Context(), Actor{UserID: "admin-1"}, CreateInput{OrganizationID: "org-1", Name: "Stored", DuplicateBuiltInID: "studio"})
+	_, err := service.Create(t.Context(), Actor{UserID: "admin-1"}, CreateInput{OrganizationID: "org-1", Name: "Stored", DuplicateBuiltInID: "flat-blue"})
 	require.NoError(t, err)
 	_, err = db.ExecContext(t.Context(), `ALTER TABLE organization_theme_drafts RENAME TO organization_theme_drafts_unavailable`)
 	require.NoError(t, err)

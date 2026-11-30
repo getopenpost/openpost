@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { createBuiltinThemeContract } from "./builtins";
+import { createTestThemeContract } from "./test-themes.test";
 import type { NativeResolvedThemeContract } from "./contract";
 import { nativeThemeRuntimeFontFamily } from "./font-family";
 import { stageNativeThemeResources, type NativeThemeResourceStageAdapter } from "./resource-stage";
@@ -8,8 +8,8 @@ import { stageNativeThemeResources, type NativeThemeResourceStageAdapter } from 
 const FONT_IDENTITY = "8f".repeat(32);
 
 function resourceBackedContract(): NativeResolvedThemeContract {
-  const base = createBuiltinThemeContract({
-    familyId: "moss",
+  const base = createTestThemeContract({
+    themeId: "moss",
     identity: "moss@custom-7",
     workspaceId: "workspace-1",
   });
@@ -134,8 +134,8 @@ describe("native theme resource staging", () => {
   });
 
   test("does no work for a theme without external resources", async () => {
-    const contract = createBuiltinThemeContract({
-      familyId: "studio",
+    const contract = createTestThemeContract({
+      themeId: "studio",
       identity: "studio@builtin-v1",
       workspaceId: "workspace-1",
     });

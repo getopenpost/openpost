@@ -46,7 +46,7 @@ function loaders(overrides: Partial<ThemeRuntimeLoaders> = {}): ThemeRuntimeLoad
 	};
 }
 
-function organizationTheme(family: 'studio' | 'moss' = 'studio'): WebResolvedTheme {
+function organizationTheme(family: 'flat-blue' | 'soft-green' = 'flat-blue'): WebResolvedTheme {
 	const theme: WebResolvedTheme = resolveBuiltInTheme(family, 'light');
 	theme.id = 'theme-id';
 	theme.revision = '2';
@@ -139,7 +139,7 @@ describe('WebThemeRuntime', () => {
 			sourceUrl: '/api/v1/theme-assets/draft-paper/content?organization_id=organization-id',
 			mimeType: 'image/png'
 		} satisfies ThemeAsset;
-		const editorPreview = organizationTheme('moss');
+		const editorPreview = organizationTheme('soft-green');
 		editorPreview.revision = 'draft-3';
 		editorPreview.webResourceScope = 'editor-preview';
 		editorPreview.assets = [resource];
@@ -166,7 +166,7 @@ describe('WebThemeRuntime', () => {
 		const scope = fakeScope();
 		const runtimeLoaders = loaders();
 		const runtime = new WebThemeRuntime(runtimeLoaders);
-		const selected = organizationTheme('moss');
+		const selected = organizationTheme('soft-green');
 		selected.assets.push({
 			id: 'remote-paper',
 			slot: 'background-texture',
@@ -176,13 +176,13 @@ describe('WebThemeRuntime', () => {
 
 		expect(await runtime.apply(selected, scope)).toBe(true);
 		expect(scope.getAttribute('data-theme-fallback')).toBe('unsafe-resource');
-		expect(scope.getAttribute('data-theme-id')).toBe('workshop');
+		expect(scope.getAttribute('data-theme-id')).toBe('dither-orange');
 		expect(runtimeLoaders.loadAssets).toHaveBeenCalledWith([]);
 	});
 
 	it('rejects unsafe raster MIME and paths independently of resource scope', async () => {
 		const runtime = new WebThemeRuntime(loaders());
-		const selected = organizationTheme('moss');
+		const selected = organizationTheme('soft-green');
 		selected.assets.push({
 			id: 'preview-paper',
 			slot: 'header-decoration',
@@ -212,7 +212,7 @@ describe('WebThemeRuntime', () => {
 	it('keeps the current scope intact until all theme resources are ready', async () => {
 		const fonts = deferred();
 		const scope = fakeScope();
-		scope.setAttribute('data-theme-id', 'workshop');
+		scope.setAttribute('data-theme-id', 'dither-orange');
 		scope.style.setProperty('--background', 'old-canvas');
 		const runtime = new WebThemeRuntime(
 			loaders({
@@ -222,15 +222,17 @@ describe('WebThemeRuntime', () => {
 				}
 			})
 		);
-		const pending = runtime.apply(resolveBuiltInTheme('studio', 'light'), scope);
+		const pending = runtime.apply(resolveBuiltInTheme('flat-blue', 'light'), scope);
 
-		expect(scope.getAttribute('data-theme-id')).toBe('workshop');
+		expect(scope.getAttribute('data-theme-id')).toBe('dither-orange');
 		expect(scope.properties.get('--background')).toBe('old-canvas');
 
 		fonts.resolve();
 		expect(await pending).toBe(true);
-		expect(scope.getAttribute('data-theme-id')).toBe('studio');
-		expect(scope.properties.get('--background')).toBe('oklch(0.985 0.004 250)');
+		expect(scope.getAttribute('data-theme-id')).toBe('flat-blue');
+		expect(scope.properties.get('--background')).toBe(
+			resolveBuiltInTheme('flat-blue', 'light').manifest.colors.canvas
+		);
 	});
 
 	it('releases staged fonts after stale preparation, replacement, and clear', async () => {
@@ -251,26 +253,27 @@ describe('WebThemeRuntime', () => {
 
 		// Built-ins share Lucide, so the stale request uses an organization icon pack.
 		const stale = runtime.apply(
-			{ ...resolveBuiltInTheme('workshop', 'light'), iconPack: 'tabler' },
+			{ ...resolveBuiltInTheme('dither-orange', 'light'), iconPack: 'tabler' },
 			scope
 		);
-		expect(await runtime.apply(resolveBuiltInTheme('moss', 'light'), scope)).toBe(true);
+		expect(await runtime.apply(resolveBuiltInTheme('soft-green', 'light'), scope)).toBe(true);
 		firstPack.resolve();
 		expect(await stale).toBe(false);
-		expect(scope.getAttribute('data-theme-id'), 'stale preparation must preserve latest moss').toBe(
-			'moss'
-		);
+		expect(
+			scope.getAttribute('data-theme-id'),
+			'stale preparation must preserve the latest theme'
+		).toBe('soft-green');
 		expect(releases[0]).toHaveBeenCalledOnce();
 		expect(releases[1]).not.toHaveBeenCalled();
 
-		expect(await runtime.apply(resolveBuiltInTheme('iris', 'light'), scope)).toBe(true);
+		expect(await runtime.apply(resolveBuiltInTheme('sharp-violet', 'light'), scope)).toBe(true);
 		expect(releases[1]).toHaveBeenCalledOnce();
 		expect(releases[2]).not.toHaveBeenCalled();
 		runtime.clear(scope);
 		expect(releases[2]).toHaveBeenCalledOnce();
 	});
 
-	it('commits the embedded Workshop fallback when a selected resource cannot load', async () => {
+	it('commits the embedded default fallback when a selected resource cannot load', async () => {
 		const scope = fakeScope();
 		const runtime = new WebThemeRuntime(
 			loaders({
@@ -283,11 +286,11 @@ describe('WebThemeRuntime', () => {
 
 		expect(
 			await runtime.apply(
-				{ ...resolveBuiltInTheme('studio', 'light'), iconPack: 'heroicons-outline' },
+				{ ...resolveBuiltInTheme('flat-blue', 'light'), iconPack: 'heroicons-outline' },
 				scope
 			)
 		).toBe(true);
-		expect(scope.getAttribute('data-theme-id')).toBe('workshop');
+		expect(scope.getAttribute('data-theme-id')).toBe('dither-orange');
 		expect(scope.getAttribute('data-theme-fallback')).toBe('resource-failed');
 		expect(scope.properties.get('--action-focal')).toBe('oklch(0.5 0.165 45)');
 	});
@@ -302,8 +305,10 @@ describe('WebThemeRuntime', () => {
 			})
 		);
 
-		await expect(runtime.apply(resolveBuiltInTheme('studio', 'light'), scope)).resolves.toBe(true);
-		expect(scope.getAttribute('data-theme-id')).toBe('workshop');
+		await expect(runtime.apply(resolveBuiltInTheme('flat-blue', 'light'), scope)).resolves.toBe(
+			true
+		);
+		expect(scope.getAttribute('data-theme-id')).toBe('dither-orange');
 		expect(scope.getAttribute('data-theme-fallback')).toBe('resource-failed');
 		expect(scope.properties.get('--action-focal')).toBe('oklch(0.5 0.165 45)');
 	});
@@ -311,30 +316,30 @@ describe('WebThemeRuntime', () => {
 	it('rejects protected editor token drift as one invalid manifest', async () => {
 		const scope = fakeScope();
 		const runtime = new WebThemeRuntime(loaders());
-		const selected = resolveBuiltInTheme('moss', 'light');
+		const selected = resolveBuiltInTheme('soft-green', 'light');
 		selected.manifest.protectedEditor.timelineWaveform = 'transparent';
 
 		expect(await runtime.apply(selected, scope)).toBe(true);
-		expect(scope.getAttribute('data-theme-id')).toBe('workshop');
+		expect(scope.getAttribute('data-theme-id')).toBe('dither-orange');
 		expect(scope.getAttribute('data-theme-fallback')).toBe('invalid-manifest');
 		expect(scope.properties.get('--timeline-waveform')).toBe('oklch(0.3 0.05 245)');
 	});
 
 	it('rejects remote CSS and negative or unbounded render values before committing', async () => {
 		const unsafeThemes = [
-			(selected = resolveBuiltInTheme('studio', 'light')) => {
+			(selected = resolveBuiltInTheme('flat-blue', 'light')) => {
 				selected.manifest.colors.canvas = 'url(https://example.com/track.png)';
 				return selected;
 			},
-			(selected = resolveBuiltInTheme('studio', 'light')) => {
+			(selected = resolveBuiltInTheme('flat-blue', 'light')) => {
 				selected.manifest.spacing.pageGutter = '-1rem';
 				return selected;
 			},
-			(selected = resolveBuiltInTheme('studio', 'light')) => {
+			(selected = resolveBuiltInTheme('flat-blue', 'light')) => {
 				selected.manifest.shell.sidebarWidth = '99999px';
 				return selected;
 			},
-			(selected = resolveBuiltInTheme('studio', 'light')) => {
+			(selected = resolveBuiltInTheme('flat-blue', 'light')) => {
 				selected.manifest.motion.pageTransition.duration = '3s';
 				return selected;
 			}
@@ -346,7 +351,7 @@ describe('WebThemeRuntime', () => {
 			const runtime = new WebThemeRuntime(loaders());
 
 			expect(await runtime.apply(unsafeTheme(), scope)).toBe(true);
-			expect(scope.getAttribute('data-theme-id')).toBe('workshop');
+			expect(scope.getAttribute('data-theme-id')).toBe('dither-orange');
 			expect(scope.getAttribute('data-theme-fallback')).toBe('invalid-manifest');
 			expect(scope.properties.get('--background')).toBe('oklch(0.985 0.003 70)');
 		}

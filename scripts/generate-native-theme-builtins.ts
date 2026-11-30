@@ -1,4 +1,4 @@
-import { BUILT_IN_THEMES } from "../packages/ui/src/lib/themes/builtins";
+import { DEFAULT_BUILT_IN_THEME } from "../packages/ui/src/lib/themes/builtins";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
@@ -27,7 +27,9 @@ interface CanonicalBuiltinTheme {
 
 const projectRoot = resolve(import.meta.dir, "..");
 const outputPath = resolve(projectRoot, "apps/mobile/src/theme/builtins.generated.ts");
-const canonical = BUILT_IN_THEMES as readonly CanonicalBuiltinTheme[];
+// Native resolves themes through the server and keeps only the default as its
+// offline and recovery theme.
+const canonical = [DEFAULT_BUILT_IN_THEME] as readonly CanonicalBuiltinTheme[];
 
 const families: Record<string, NativeThemeFamily> = {};
 for (const family of canonical) {

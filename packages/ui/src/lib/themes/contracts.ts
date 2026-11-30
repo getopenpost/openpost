@@ -4,8 +4,12 @@ export type ThemeScheme = (typeof THEME_SCHEMES)[number];
 export { DITHER_BUTTON_OPACITY as THEME_DITHER_BUTTON_OPACITY } from "@openpost/dither";
 export const THEME_DITHER_MAX_OPACITY = 0.22;
 
-const THEME_FAMILY_IDS = ["workshop", "moss", "studio", "iris", "graphite"] as const;
-export type ThemeFamilyId = (typeof THEME_FAMILY_IDS)[number];
+/** Built-in themes are a structural style worn in an accent colour. */
+export const THEME_STYLE_IDS = ["dither", "flat", "soft", "sharp", "editorial"] as const;
+export type ThemeStyleId = (typeof THEME_STYLE_IDS)[number];
+export const THEME_COLOR_IDS = ["orange", "green", "blue", "violet", "rose", "graphite"] as const;
+export type ThemeColorId = (typeof THEME_COLOR_IDS)[number];
+export type ThemeFamilyId = `${ThemeStyleId}-${ThemeColorId}`;
 
 export const THEME_ICON_PACK_IDS = [
   "lucide",

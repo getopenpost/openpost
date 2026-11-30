@@ -1,19 +1,19 @@
 import { describe, expect, test } from "bun:test";
 
 import { createNativeThemeActivationStore } from "./activation-store";
-import { createBuiltinThemeContract } from "./builtins";
+import { createTestThemeContract } from "./test-themes.test";
 
 describe("native theme activation store", () => {
   test("clears the old workspace theme before publishing a workspace transition", () => {
     const store = createNativeThemeActivationStore();
     const sessionScope = store.bindSession("server-1:session-1");
-    const first = createBuiltinThemeContract({
-      familyId: "studio",
+    const first = createTestThemeContract({
+      themeId: "studio",
       identity: "studio@1",
       workspaceId: "workspace-1",
     });
-    const second = createBuiltinThemeContract({
-      familyId: "moss",
+    const second = createTestThemeContract({
+      themeId: "moss",
       identity: "moss@1",
       workspaceId: "workspace-2",
     });
@@ -46,8 +46,8 @@ describe("native theme activation store", () => {
   test("does not stage a resource-backed contract with a partial resource set", () => {
     const store = createNativeThemeActivationStore();
     const sessionScope = store.bindSession("server-1:session-1");
-    const base = createBuiltinThemeContract({
-      familyId: "studio",
+    const base = createTestThemeContract({
+      themeId: "studio",
       identity: "studio@2",
       workspaceId: "workspace-1",
     });
@@ -87,8 +87,8 @@ describe("native theme activation store", () => {
   test("rejects a late theme response from an earlier signed-in session", () => {
     const store = createNativeThemeActivationStore();
     const oldScope = store.bindSession("server-1:session-1");
-    const contract = createBuiltinThemeContract({
-      familyId: "studio",
+    const contract = createTestThemeContract({
+      themeId: "studio",
       identity: "studio@3",
       workspaceId: "workspace-1",
     });

@@ -176,7 +176,7 @@ func (s *Service) Resolve(ctx context.Context, actor Actor, input ResolveInput) 
 			if errors.Is(err, errResourceFailed) {
 				reason = FallbackResourceFailed
 			}
-			fallback := workshopFallback(input.Scheme, reason)
+			fallback := defaultFallback(input.Scheme, reason)
 			fallback.organizationID = decision.OrganizationID
 			return fallback, nil
 		}

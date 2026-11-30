@@ -92,7 +92,7 @@ components:
 
 ## Overview
 
-**Default authenticated app theme: Workshop. Public entry pages, anonymous profiles, recovery, and documentation use Workshop too. Marketing keeps its original public palette with Dither texture.**
+**Default authenticated app theme: Dithered in Orange (`dither-orange`). Public entry pages, anonymous profiles, recovery, and documentation use it too. Marketing keeps its original public palette with Dither texture.**
 
 `docs/specs/calm-ux.md` is the binding contract for shared grammar and navigation. Where this document and that contract differ, the contract wins.
 
@@ -118,7 +118,7 @@ README lockups keep the exact outlined wordmark and three solid Converge modules
 
 ## Colors
 
-The frontmatter tokens define Workshop, the default app theme. `packages/ui/src/lib/themes/builtins/house.ts` owns the shared recipe, and `workshop.ts` and `palettes.ts` choose each built-in's palette. Neutrals carry the interface and the warm accent stays scarce. Custom themes replace complete semantic roles rather than overriding isolated CSS values.
+The frontmatter tokens define the default app theme, Dithered in Orange. Built-in themes are a style worn in a color: `packages/ui/src/lib/themes/builtins/styles.ts` owns the five styles (neutrals, type, spacing, shape, and component recipes), and `colors.ts` owns the six colors, which replace only accent tokens (focal actions, links, selection, active navigation, and charts). Neutrals carry the interface and the warm accent stays scarce. Custom themes replace complete semantic roles rather than overriding isolated CSS values.
 
 ### Primary
 
@@ -238,7 +238,7 @@ The timeline uses a hybrid track model. The ordered primary sequence and project
 
 ## Elevation & Depth
 
-Workshop is flat by default. Its surfaces separate through warm tonal changes, hairline borders, and restrained rings. Other families may select a bounded elevation recipe, but resting hierarchy must remain clear and temporary layers must remain distinguishable.
+The Dithered style is flat by default. Its surfaces separate through warm tonal changes, hairline borders, and restrained rings. Other families may select a bounded elevation recipe, but resting hierarchy must remain clear and temporary layers must remain distinguishable.
 
 Modal backdrops darken the page in both schemes. Keep the scrim independent of text colors so dark mode never turns it white.
 
@@ -251,7 +251,7 @@ Modal backdrops darken the page in both schemes. Keep the scrim independent of t
 
 ## Shapes
 
-Workshop uses a 12px base corner, 10px controls, 12px cards, and 14–16px prominent media. Theme recipes may vary bounded control and container shapes while keeping hit targets and state legible. Pills and full circles remain intentional shapes for compact controls, statuses, avatars, and focal actions, not a universal card treatment.
+The Dithered style uses an 8px base corner, 6px controls, 12px cards, and 12px prominent media. Theme recipes may vary bounded control and container shapes while keeping hit targets and state legible. Pills and full circles remain intentional shapes for compact controls, statuses, avatars, and focal actions, not a universal card treatment.
 
 ## Components
 
@@ -259,7 +259,7 @@ Workshop uses a 12px base corner, 10px controls, 12px cards, and 14–16px promi
 
 Dither is OpenPost's signature and the one texture across the product. Never remove it from the surfaces below without an explicit brand decision.
 
-Every built-in applies it to focal, primary, and ordinary buttons, chart fills, progress, skeletons, empty-state halos, and brand moments. Ordinary buttons keep their outline and surface fill, so the texture reads as a soft edge rather than a disabled state. Quiet buttons and tool buttons inside editors stay plain. Workshop's focal accent is `oklch(0.5 0.165 45)` in light and `oklch(0.72 0.155 45)` in dark, which keeps text at 4.5:1 over the texture.
+The Dithered style applies it to focal, primary, and ordinary buttons, chart fills, progress, skeletons, empty-state halos, and brand moments. Ordinary buttons keep their outline and surface fill, so the texture reads as a soft edge rather than a disabled state. Quiet buttons and tool buttons inside editors stay plain. The Orange focal accent is `oklch(0.5 0.165 45)` in light and `oklch(0.72 0.155 45)` in dark, which keeps text at 4.5:1 over the texture.
 
 Ordered Bayer textures sit behind button labels, along card bottoms, inside chart bars, and over shared skeletons and progress fills. Text, focus rings, and chart value boundaries stay solid. Charts retain semantic series colors, labels, and keyboard interaction. Forced-colors mode removes visible decoration. Native clients use the same palette and shape tokens with the shared Bayer renderer.
 

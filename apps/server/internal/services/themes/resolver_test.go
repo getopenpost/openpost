@@ -8,7 +8,7 @@ import (
 )
 
 func TestResolverFallsBackAsAWholeForUnsafeOrUnavailableResources(t *testing.T) {
-	family := BuiltIns()["workshop"]
+	family := BuiltIns()["dither-orange"]
 	family.ID = "custom-1"
 	family.Revision = "1"
 	for _, test := range []struct {
@@ -25,7 +25,7 @@ func TestResolverFallsBackAsAWholeForUnsafeOrUnavailableResources(t *testing.T) 
 			require.NoError(t, err)
 			require.Equal(t, ResolutionFallback, resolved.Source)
 			require.Equal(t, test.reason, resolved.FallbackReason)
-			require.Equal(t, Workshop(SchemeLight), resolved.Manifest)
+			require.Equal(t, DefaultScheme(SchemeLight), resolved.Manifest)
 		})
 	}
 }

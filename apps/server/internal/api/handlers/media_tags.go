@@ -502,7 +502,7 @@ func (h *ImageEditorHandler) updateTemplate(ctx context.Context, input *UpdateIm
 			Set("preset_key = ?", input.Body.Document.PresetKey).
 			Set("schema_version = ?", imageEditorSchemaVersion).
 			Set("snapshot_json = ?", string(snapshot)).
-			Set("preview_media_id = ?", strings.TrimSpace(input.Body.PreviewMediaID)).
+			Set("preview_media_id = NULLIF(?, '')", strings.TrimSpace(input.Body.PreviewMediaID)).
 			Set("updated_at = ?", now).
 			WherePK().
 			Exec(txCtx); err != nil {

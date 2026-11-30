@@ -7,8 +7,8 @@ const outputDirectory = "assets/demos";
 const maxBytes = 2_000_000;
 const demos = [
   { name: "publishing", width: 1280, fps: 8, colors: 128 },
-  { name: "image-editor", width: 800, fps: 6, colors: 96 },
-  { name: "video-editor", width: 800, fps: 8, colors: 112 },
+  { name: "image-editor", width: 800, fps: 5, colors: 96, still: true },
+  { name: "video-editor", width: 768, fps: 6, colors: 80, still: true },
 ];
 
 function run(command, args) {
@@ -19,8 +19,15 @@ function run(command, args) {
   if (result.status !== 0) throw new Error(`${command} failed (${result.status})`);
 }
 
+// Pass demo names to re-encode only those clips.
+const selected = process.argv.slice(2);
+const unknown = selected.filter((name) => !demos.some((demo) => demo.name === name));
+if (unknown.length) throw new Error(`Unknown demo: ${unknown.join(", ")}`);
+
 await mkdir(outputDirectory, { recursive: true });
-for (const { name, width, fps, colors } of demos) {
+for (const { name, width, fps, colors, still } of demos.filter(
+  (demo) => selected.length === 0 || selected.includes(demo.name),
+)) {
   const source = join(sourceDirectory, `${name}.ffconcat`);
   const gif = join(sourceDirectory, `${name}.gif`);
   const optimized = join(sourceDirectory, `${name}-optimized.gif`);
@@ -109,6 +116,23 @@ for (const { name, width, fps, colors } of demos) {
     );
   await copyFile(optimized, join(outputDirectory, `${name}.gif`));
   await copyFile(join(sourceDirectory, `${name}.mp4`), join(outputDirectory, `${name}.mp4`));
+  // The scene marked as the still (or the last frame) is the README's reduced-motion image.
+  if (still)
+    run("ffmpeg", [
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-y",
+      "-i",
+      (await stat(join(sourceDirectory, `${name}-still.png`)).catch(() => null))
+        ? join(sourceDirectory, `${name}-still.png`)
+        : join(sourceDirectory, `${name}-last.png`),
+      "-c:v",
+      "libwebp",
+      "-quality",
+      "82",
+      join(outputDirectory, `${name}.webp`),
+    ]);
   const timestamp = (seconds) => {
     const milliseconds = Math.round(seconds * 1000);
     return `${String(Math.floor(milliseconds / 3_600_000)).padStart(2, "0")}:${String(Math.floor(milliseconds / 60_000) % 60).padStart(2, "0")}:${String(Math.floor(milliseconds / 1000) % 60).padStart(2, "0")}.${String(milliseconds % 1000).padStart(3, "0")}`;

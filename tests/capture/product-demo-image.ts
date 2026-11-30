@@ -3,14 +3,11 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { record, outputDirectory } from "./product-demo-recording";
 import { renameDocument } from "../app/helpers";
-import { uploadImageFixture } from "../app/product-capture-fixtures";
 
-import type {
-  ImageEditorDocument,
-  ImageEditorLayer,
-} from "../../apps/web/src/lib/image-editor/types";
+import type { ImageEditorDocument } from "../../apps/web/src/lib/image-editor/types";
 
 const assets = "tests/app/fixtures/product-demos";
+const page4x5 = { width: 1080, height: 1350 };
 
 export async function imageEditorDemo({
   page,
@@ -24,33 +21,33 @@ export async function imageEditorDemo({
   token: string;
 }) {
   const headers = { Authorization: `Bearer ${token}` };
-  const font = await request.post("/api/v1/media/upload", {
-    headers,
-    multipart: {
-      workspace_id: workspaceID,
-      source: "upload",
-      asset_kind: "brand_font",
-      file: {
-        name: "Bangers-Regular.ttf",
-        mimeType: "font/ttf",
-        buffer: await readFile(join(assets, "Bangers-Regular.ttf")),
+  const upload = async (name: string, mimeType: string, assetKind: string) => {
+    const response = await request.post("/api/v1/media/upload", {
+      headers,
+      multipart: {
+        workspace_id: workspaceID,
+        source: "upload",
+        asset_kind: assetKind,
+        ...(assetKind === "library" ? { retention_class: "library" } : {}),
+        file: { name, mimeType, buffer: await readFile(join(assets, name)) },
       },
-    },
-  });
-  expect(font.ok(), await font.text()).toBe(true);
-  const fontID = (await font.json()).id;
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    return (await response.json()).id as string;
+  };
+  const fontID = await upload("Anton-Regular.ttf", "font/ttf", "brand_font");
   const kit = await request.put("/api/v1/image-editor/brand-kit", {
     headers,
     data: {
       workspace_id: workspaceID,
-      name: "RISC-V tutorial",
+      name: "Lisbon",
       colors: [],
       text_styles: [],
       backgrounds: [],
       fonts: [
         {
           media_id: fontID,
-          family: "Bangers",
+          family: "Anton",
           weight: 400,
           style: "normal",
           license_acknowledged: true,
@@ -59,13 +56,8 @@ export async function imageEditorDemo({
     },
   });
   expect(kit.ok(), await kit.text()).toBe(true);
-  const logoID = await uploadImageFixture(
-    request,
-    token,
-    workspaceID,
-    "risc-v-logo.png",
-    await readFile(join(assets, "risc-v-logo.png")),
-  );
+  const photoID = await upload("estrela-28.jpg", "image/jpeg", "library");
+  // The library panel shows only the photo this story edits.
   await page.route("**/api/v1/media?**", (route) =>
     route.fulfill({
       json: {
@@ -74,15 +66,15 @@ export async function imageEditorDemo({
         offset: 0,
         media: [
           {
-            id: logoID,
+            id: photoID,
             workspace_id: workspaceID,
-            original_filename: "risc-v-logo.png",
-            mime_type: "image/png",
-            width: 1100,
-            height: 218,
-            size: 143144,
-            url: `/media/${logoID}`,
-            thumbnail_url: `/media/${logoID}`,
+            original_filename: "estrela-28.jpg",
+            mime_type: "image/jpeg",
+            width: 2200,
+            height: 1468,
+            size: 451934,
+            url: `/media/${photoID}`,
+            thumbnail_url: `/media/${photoID}`,
             processing_status: "ready",
             processing_progress: 100,
             created_at: "2026-08-20T13:00:00Z",
@@ -92,30 +84,26 @@ export async function imageEditorDemo({
       },
     }),
   );
+
   await page.goto(`/image-editor/new?workspace=${workspaceID}`);
   await expect(page.getByRole("heading", { name: "Choose a format" })).toBeVisible();
-  const properties = page.locator(".image-editor-inspector");
   const stage = page.getByTestId("image-editor-stage");
+  const inspector = () => page.locator(".image-editor-inspector").last();
+  const workspaceTab = (name: "Edit" | "Color") =>
+    page
+      .getByRole("tab", { name, exact: true })
+      .or(page.getByRole("radio", { name, exact: true }))
+      .first();
   const design = async (): Promise<ImageEditorDocument> => {
     const id = new URL(page.url()).pathname.split("/").at(-1);
     return (await (await request.get(`/api/v1/image-editor/designs/${id}`, { headers })).json())
       .document;
   };
-  const layer = async (text: string) => {
-    let selected: ImageEditorLayer | undefined;
-    await expect
-      .poll(async () => {
-        selected = (await design()).pages[0].layers.find(
-          (item) => item.text?.text === text || item.name === text,
-        );
-        return Boolean(selected);
-      })
-      .toBe(true);
-    return selected!;
-  };
+  const layers = async () => (await design()).pages[0].layers;
+  // Drags use page coordinates so the scene reads the same at any zoom.
   const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
     const box = (await stage.boundingBox())!;
-    const scale = box.width / 1280;
+    const scale = box.width / page4x5.width;
     await page.mouse.move(box.x + from.x * scale, box.y + from.y * scale);
     await page.waitForTimeout(120);
     await page.mouse.down();
@@ -129,119 +117,174 @@ export async function imageEditorDemo({
     await page.mouse.up();
     await page.waitForTimeout(180);
   };
-  const color = async (name: string, hex: string) => {
-    await properties.getByRole("button", { name, exact: true }).click();
-    await page.getByRole("textbox", { name: "Hex color", exact: true }).fill(hex);
+  const transform = async (values: [string, number][]) => {
+    const fields = inspector();
+    if (!(await fields.getByRole("spinbutton", { name: "Y", exact: true }).isVisible()))
+      await fields.getByRole("button", { name: /^Transform/ }).click();
+    for (const [name, value] of values) {
+      const field = fields.getByRole("spinbutton", { name, exact: true });
+      await field.fill(String(value));
+      await field.press("Tab");
+    }
+  };
+  // Each slider spans -100 to 100, so a drag from its center sets the value.
+  const slide = async (name: string, value: number) => {
+    const slider = page.getByRole("slider", { name, exact: true });
+    await slider.scrollIntoViewIfNeeded();
+    const box = (await slider.boundingBox())!;
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + (box.width * value) / 200, box.y + box.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+  };
+  const addText = async (text: string, size: number, y: number, letterSpacing: number) => {
+    const textButton = page
+      .locator("[role=dialog], [data-slot=popover-content]")
+      .getByRole("button", { name: "Text", exact: true })
+      .first();
+    // The Add button toggles its panel, which can still be open from the last add.
+    const add = page.getByRole("button", { name: "Add", exact: true }).first();
+    await add.click();
+    if (!(await textButton.isVisible({ timeout: 1000 }).catch(() => false))) await add.click();
+    await textButton.click();
+    await page
+      .locator("[role=dialog], [data-slot=popover-content]")
+      .getByRole("button", { name: "Close", exact: true })
+      .first()
+      .click();
+    const fields = inspector();
+    await fields.locator("textarea").fill(text);
+    await fields.locator("textarea").press("Tab");
+    await fields.getByRole("button", { name: "Font family", exact: true }).click();
+    await page.getByRole("button", { name: "Anton", exact: true }).first().click();
+    await fields.getByRole("spinbutton", { name: "Size", exact: true }).fill(String(size));
+    await fields.getByRole("spinbutton", { name: "Size", exact: true }).press("Tab");
+    await fields.getByRole("button", { name: "Color", exact: true }).click();
+    await page.getByRole("textbox", { name: "Hex color", exact: true }).fill("#FFFFFF");
     await page.getByRole("textbox", { name: "Hex color", exact: true }).press("Enter");
     await page.keyboard.press("Escape");
+    await fields
+      .getByRole("spinbutton", { name: "Letter spacing", exact: true })
+      .fill(String(letterSpacing));
+    await fields.getByRole("spinbutton", { name: "Letter spacing", exact: true }).press("Tab");
+    await fields.getByRole("button", { name: "Center", exact: true }).click();
+    await transform([
+      ["W", 1000],
+      ["X", 40],
+      ["Y", y],
+    ]);
+    await expect
+      .poll(async () => (await layers()).some((layer) => layer.text?.text === text))
+      .toBe(true);
   };
-  const title = async (text: string, fontSize: number, x: number, y: number, hex = "#FFFFFF") => {
-    await page.getByRole("menuitem", { name: "Tools", exact: true }).click();
-    await page.getByRole("menuitem", { name: /^Text\b/ }).click();
-    const input = page.getByRole("textbox", { name: "Text", exact: true });
-    await input.fill(text);
-    await input.press("End");
-    await input.press("Tab");
-    await page.getByRole("button", { name: "Font family", exact: true }).click();
-    await page.getByRole("button", { name: "Bangers", exact: true }).click();
-    await color("Color", hex);
-    const current = await layer(text);
-    const t = current.transform;
-    // Fabric's one-line text box includes its font ascent and descent; the
-    // document's authored height can be shorter than the visible resize box.
-    const height = current.text!.font_size * 1.13;
-    const factor = fontSize / current.text!.font_size;
-    await drag(
-      { x: t.x + t.width, y: t.y + height },
-      { x: t.x + t.width * factor, y: t.y + height * factor },
-    );
-    await expect.poll(async () => (await layer(text)).transform.width).toBeGreaterThan(t.width);
-    await properties.getByRole("spinbutton", { name: "Size", exact: true }).fill(String(fontSize));
-    await properties.getByRole("spinbutton", { name: "Size", exact: true }).press("Tab");
-    await properties.getByRole("button", { name: "Left", exact: true }).click();
-    await expect.poll(async () => (await layer(text)).text!.font_size).toBe(fontSize);
-    const resized = await layer(text);
-    await drag(
-      {
-        x: resized.transform.x + resized.text!.font_size * 0.25,
-        y: resized.transform.y + resized.text!.font_size * 0.5,
-      },
-      { x: x + resized.text!.font_size * 0.25, y: y + resized.text!.font_size * 0.5 },
-    );
-    await page.keyboard.press("Escape");
-  };
+
   await record(page, "image-editor", [
     {
-      title: "Start with a blank thumbnail",
+      title: "Start with a photo",
       seconds: 4,
-      hold: 1200,
+      hold: 900,
       run: async () => {
-        await page.getByRole("button", { name: /YouTube thumbnail/ }).click();
+        await page.getByRole("button", { name: /Instagram portrait/ }).click();
         await expect(stage).toBeVisible();
-        await renameDocument(page, "Programa em RISC-V em 30 minutos");
-        await color("Background color", "#1F1F1F");
+        await renameDocument(page, "Lisboa · tram 28");
+        await page.getByRole("button", { name: "Add", exact: true }).first().click();
+        const photo = page.getByRole("button", { name: /estrela-28\.jpg/ });
+        await expect(photo).toBeVisible();
+        const box = (await stage.boundingBox())!;
+        await photo.dragTo(stage, { targetPosition: { x: box.width / 2, y: box.height / 2 } });
+        await page.getByRole("button", { name: "Close", exact: true }).last().click();
+        await expect.poll(async () => (await layers()).length).toBe(1);
       },
     },
     {
-      title: "Drag in your logo",
+      title: "Frame the shot",
+      seconds: 4,
+      hold: 900,
+      run: async () => {
+        // Scale the photo to the page height, then center the tram.
+        let t = (await layers())[0].transform;
+        await drag({ x: t.x + t.width, y: t.y + t.height }, { x: t.x + 2025, y: t.y + 1350 });
+        await expect.poll(async () => (await layers())[0].transform.width).toBeGreaterThan(1900);
+        t = (await layers())[0].transform;
+        await drag({ x: 600, y: 900 }, { x: 600 - 68 - t.x, y: 900 - t.y });
+        await expect.poll(async () => (await layers())[0].transform.x).toBeLessThan(-40);
+      },
+    },
+    {
+      title: "Give it a night look",
       seconds: 5,
       hold: 1200,
       run: async () => {
-        await page.getByRole("button", { name: "Add", exact: true }).first().click();
-        const logo = page.getByRole("button", { name: /risc-v-logo\.png/ });
-        await expect(logo).toBeVisible();
-        const target = (await stage.boundingBox())!;
-        await logo.dragTo(stage, { targetPosition: { x: target.width / 2, y: target.height / 2 } });
-        await page.getByRole("button", { name: "Close", exact: true }).last().click();
-        await expect.poll(async () => (await design()).pages[0].layers.length).toBe(1);
-        const logoLayer = await layer("risc-v-logo.png");
-        const t = logoLayer.transform;
-        await drag({ x: t.x + t.width, y: t.y + t.height }, { x: t.x + 1100, y: t.y + 218 });
+        await workspaceTab("Color").click();
+        await slide("Contrast", 22);
+        await slide("Highlights", -20);
+        await slide("Shadows", -8);
+        await slide("Temperature", 12);
+        await slide("Vibrance", 25);
+      },
+    },
+    {
+      title: "Cut out the tram",
+      seconds: 5,
+      hold: 1200,
+      run: async () => {
+        await workspaceTab("Edit").click();
+        // The cutout lands on a new layer above the untouched photo, aligned to it.
+        await page.getByRole("menuitem", { name: "Layer", exact: true }).click();
+        await page.getByRole("menuitem", { name: "Cut out subject" }).click();
+        await expect(page.getByText(/Background removed/).first()).toBeVisible({
+          timeout: 120_000,
+        });
+        await expect.poll(async () => (await layers()).length).toBe(2);
+        const [photo, cutout] = await layers();
+        expect(cutout.transform).toEqual(photo.transform);
+      },
+    },
+    {
+      title: "Set the title behind it",
+      seconds: 6,
+      hold: 1500,
+      run: async () => {
+        await addText("LISBOA", 330, 230, 6);
+        // Send the title under the cutout so the tram sits in front of it.
+        await page.getByRole("menuitem", { name: "Layer", exact: true }).click();
+        await page.getByRole("menuitem", { name: /^Send backward/ }).click();
         await expect
-          .poll(async () => (await layer("risc-v-logo.png")).transform.width)
-          .toBeGreaterThan(t.width);
-        const scaled = (await layer("risc-v-logo.png")).transform;
-        await drag(
-          { x: scaled.x + scaled.width / 2, y: scaled.y + scaled.height / 2 },
-          { x: 90 + scaled.width / 2, y: 250 + scaled.height / 2 },
-        );
+          .poll(async () => (await layers()).map((layer) => layer.text?.text ?? "image"))
+          .toEqual(["image", "LISBOA", "image"]);
+      },
+    },
+    {
+      title: "Add a finishing line",
+      seconds: 4,
+      hold: 1200,
+      run: async () => {
+        await addText("TRAM 28 · ESTRELA", 46, 150, 14);
         await page.keyboard.press("Escape");
       },
     },
     {
-      title: "Size and place the heading",
-      seconds: 5,
-      hold: 1200,
-      run: () => title("PROGRAMA EM", 171, 218, 49),
-    },
-    {
-      title: "Build the second line",
+      title: "Ready to post",
       seconds: 4,
-      hold: 1200,
-      run: () => title("EM", 159, 223, 509),
-    },
-    {
-      title: "Make the number stand out",
-      seconds: 5,
-      hold: 1200,
-      run: () => title("30", 209, 405, 462, "#FF8500"),
-    },
-    {
-      title: "Finish the layout",
-      seconds: 5,
-      hold: 1200,
-      run: () => title("MINUTOS", 160, 640, 509),
-    },
-    {
-      title: "Download your thumbnail",
-      seconds: 4,
-      hold: 2000,
+      hold: 2200,
+      still: true,
       run: async () => {
         await page.getByRole("button", { name: "Export", exact: true }).click();
         const dialog = page.getByRole("dialog");
         const download = page.waitForEvent("download");
         await dialog.getByRole("button", { name: "Download", exact: true }).click();
-        await (await download).saveAs(join(outputDirectory, "thumbnail.png"));
+        await (await download).saveAs(join(outputDirectory, "lisboa.png"));
+        await page.keyboard.press("Escape");
+        // Let the download toast leave; a status region keeps its text for screen readers.
+        await page.mouse.move(640, 300);
+        await page.waitForTimeout(4500);
+        // End on the finished design without selection handles.
+        await page.getByRole("menuitem", { name: "Select", exact: true }).click();
+        await page.getByRole("menuitem", { name: /^Deselect/ }).click();
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        await page.waitForTimeout(300);
       },
     },
   ]);

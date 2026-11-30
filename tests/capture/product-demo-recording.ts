@@ -4,7 +4,14 @@ import { join } from "node:path";
 
 export const outputDirectory = "tmp/product-demos";
 const viewport = { width: 1280, height: 800 };
-export type Scene = { title: string; run: () => Promise<void>; hold?: number; seconds?: number };
+export type Scene = {
+  title: string;
+  run: () => Promise<void>;
+  hold?: number;
+  seconds?: number;
+  /** Saves this scene's finished frame as the README's reduced-motion still. */
+  still?: boolean;
+};
 
 export async function record(page: Page, name: string, scenes: Scene[]) {
   for (const scene of scenes) {
@@ -48,6 +55,11 @@ export async function record(page: Page, name: string, scenes: Scene[]) {
         // Even an immediate action needs a frame in each phase to retain its duration.
         await captureFrame();
         await scene.run();
+        if (scene.still)
+          await page.screenshot({
+            path: join(outputDirectory, `${name}-still.png`),
+            timeout: 60_000,
+          });
         phase = "hold";
         await captureFrame();
         await page.waitForTimeout(scene.hold ?? 1800);

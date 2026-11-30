@@ -1,27 +1,29 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   createVideoEditorProject,
-  fixtureDirectory,
   installLocalVideoWorkspace,
 } from "../app/product-capture-fixtures";
 import { record } from "./product-demo-recording";
 
+const assets = "tests/app/fixtures/product-demos";
+const shots = ["lisbon-praca", "lisbon-graffiti", "lisbon-dance", "lisbon-night"] as const;
+// Each shot is 4.8 seconds at 30 fps. Trimming its first 0.6 seconds leaves
+// footage before every cut, which the transitions blend from.
+const shotFrames = 144;
+const headFrames = 18;
+const look = process.env.OPENPOST_DEMO_VIDEO_LOOK ?? "warm";
+
 export async function videoEditorDemo(page: Page) {
   const files = await Promise.all(
-    [
-      {
-        name: "study-sos-demo.mp4",
-        path: join(fixtureDirectory, "study-sos-demo.mp4"),
-        type: "video/mp4",
-      },
-      {
-        name: "tutorial-music.wav",
-        path: "tests/app/fixtures/product-demos/tutorial-music.wav",
-        type: "audio/wav",
-      },
-    ].map(async (file) => ({ ...file, bytes: (await readFile(file.path)).toString("base64") })),
+    [...shots.map((name) => [`${name}.mp4`, "video/mp4"]), ["lisbon-beat.mp3", "audio/mpeg"]].map(
+      async ([name, type]) => ({
+        name,
+        type,
+        bytes: (await readFile(join(assets, name))).toString("base64"),
+      }),
+    ),
   );
   await installLocalVideoWorkspace(page, files[0].bytes);
   await page.addInitScript((files) => {
@@ -38,223 +40,192 @@ export async function videoEditorDemo(page: Page) {
         })),
     });
   }, files);
-  await createVideoEditorProject(page, "Study SOS · YouTube");
-  const clips = page.locator("[data-timeline-item-id]");
+  await createVideoEditorProject(page, "Lisboa");
+  const expand = page.getByRole("button", { name: /Expand assets panel/ });
+  if (await expand.isVisible().catch(() => false)) await expand.click();
+
   const clip = (name: string) =>
-    clips.filter({ has: page.getByRole("button", { name: new RegExp(`^${name}\\. Drag`) }) });
+    page.locator("[data-timeline-item-id]").filter({ hasText: name }).first();
+  const rail = (name: string) =>
+    page.getByRole("tab", { name, exact: true }).filter({ visible: true }).first();
+  const effectsTab = (name: "Effects" | "Transitions") =>
+    page
+      .getByRole("tablist", { name: "Effects", exact: true })
+      .getByRole("tab", { name, exact: true });
   const seek = async (frame: number) => {
-    const ruler = page.getByRole("slider", { name: "Timeline playhead", exact: true });
-    await ruler.focus();
-    await ruler.press("Home");
-    for (let n = 0; n < Math.floor(frame / 10); n++) await ruler.press("Shift+ArrowRight");
-    for (let n = 0; n < frame % 10; n++) await ruler.press("ArrowRight");
+    const timecode = [
+      Math.floor(frame / 108_000),
+      Math.floor(frame / 1800) % 60,
+      Math.floor(frame / 30) % 60,
+      frame % 30,
+    ]
+      .map((part) => String(part).padStart(2, "0"))
+      .join(":");
+    await page.getByRole("button", { name: /^Go to time/ }).click();
+    const input = page.getByRole("textbox", { name: "Go to time", exact: true });
+    await input.fill(timecode);
+    await input.press("Enter");
+    // Leave no focus tooltip on the time field in the recording.
+    await page.waitForTimeout(150);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.getByRole("button", { name: /^Go to time/ }).hover();
+    await page.mouse.move(640, 260);
   };
-  let footage: Locator;
-  const assets = page.getByRole("navigation", { name: "Assets", exact: true });
-  const timelineMore = () =>
-    page.getByRole("button", { name: "study-sos-demo.mp4: More actions", exact: true });
-  const trimEnd = async (name: string, frame: number) => {
-    await clip(name)
-      .getByRole("button", { name: /Drag to move/ })
-      .click();
-    await seek(frame);
-    const selected = clip(name);
-    const box = (await selected.boundingBox())!;
-    const ruler = page.getByRole("slider", { name: "Timeline playhead", exact: true });
-    const start = (await ruler.boundingBox())!.x + 180;
-    const end = selected.getByRole("button", { name: "Trim clip end", exact: true });
-    const handle = (await end.boundingBox())!;
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(
-      handle.x + handle.width / 2 + start + frame * 4 - box.x - box.width,
-      handle.y + handle.height / 2,
-      { steps: 10 },
-    );
-    await page.mouse.up();
-    await expect.poll(async () => (await selected.boundingBox())!.width).toBeLessThan(box.width);
+  const clipMenu = async (name: string, ...path: string[]) => {
+    await clip(name).click({ button: "right", position: { x: 30, y: 14 } });
+    for (const item of path.slice(0, -1))
+      await page.getByRole("menuitem", { name: item, exact: true }).hover();
+    await page.getByRole("menuitem", { name: path.at(-1), exact: true }).click();
   };
+  const quiet = () => page.mouse.move(640, 260);
+
   await record(page, "video-editor", [
     {
-      title: "Start with an opening",
+      title: "Bring in your shots",
       seconds: 4,
-      hold: 1200,
+      hold: 700,
       run: async () => {
-        await assets.getByRole("tab", { name: "Elements", exact: true }).click();
-        await page.getByRole("searchbox", { name: "Search elements" }).fill("Sunset mesh");
-        await page.getByRole("button", { name: "Sunset mesh", exact: true }).click();
-        await trimEnd("Sunset mesh", 60);
-        await seek(0);
-      },
-    },
-    {
-      title: "Give it a title",
-      seconds: 4,
-      hold: 1200,
-      run: async () => {
-        await assets.getByRole("tab", { name: "Text", exact: true }).click();
-        await page.getByRole("button", { name: "Add text", exact: true }).click();
-        const inspector = page.locator("#video-editor-tools-panel");
-        await inspector.locator("textarea").fill("STUDY SOS");
-        await inspector.locator("textarea").press("Tab");
-        await inspector.getByRole("button", { name: "Browse styles", exact: true }).click();
-        await page.getByRole("button", { name: "Apply Poster", exact: true }).click();
-        await trimEnd("STUDY SOS", 60);
-        await seek(0);
-      },
-    },
-    {
-      title: "Animate the title in and out",
-      seconds: 5,
-      hold: 1200,
-      run: async () => {
-        await clip("STUDY SOS")
-          .getByRole("button", { name: /Drag to move/ })
-          .click();
-        const inspector = page.locator("#video-editor-tools-panel");
-        await inspector.getByRole("tab", { name: "Animation", exact: true }).click();
-        const search = inspector.getByRole("searchbox", { name: "Search animation", exact: true });
-        await search.fill("Pop in");
-        await inspector.getByRole("button", { name: "Replace Pop in", exact: true }).click();
-        await inspector.getByRole("button", { name: "Add", exact: true }).click();
-        await search.fill("Fade out");
-        await inspector.getByRole("button", { name: "Add Fade out", exact: true }).click();
-        await seek(30);
-      },
-    },
-    {
-      title: "Bring in footage and music",
-      seconds: 5,
-      hold: 1200,
-      run: async () => {
-        await seek(60);
-        await assets.getByRole("tab", { name: "Media", exact: true }).click();
         await page.getByRole("button", { name: "Import media", exact: true }).click();
-        // From the keyboard, "+" starts placement mode so the arrows pick the track.
-        await page.getByRole("button", { name: /Place on timeline: study-sos-demo\.mp4/ }).focus();
-        await page.keyboard.press("Enter");
-        await expect(page.locator("[data-media-placement-status]")).toBeVisible();
-        await page.keyboard.press("ArrowDown");
-        await page.keyboard.press("Enter");
-        await expect(clip("study-sos-demo.mp4")).toHaveCount(1);
-        await page.keyboard.press("Escape");
-        footage = page.locator(
-          `[data-timeline-item-id="${await clip("study-sos-demo.mp4").getAttribute("data-timeline-item-id")}"]`,
-        );
-        await seek(0);
-        await page.getByRole("button", { name: /Place on timeline: tutorial-music\.wav/ }).click();
-        await expect(clip("tutorial-music.wav")).toHaveCount(1);
-        await page.mouse.move(800, 300);
         await expect(
-          page.getByText("Choose a track and click to place this clip. Escape cancels.", {
-            exact: true,
-          }),
-        ).toHaveCount(0, { timeout: 10_000 });
-      },
-    },
-    {
-      title: "Cut and blend the footage",
-      seconds: 6,
-      hold: 1200,
-      run: async () => {
-        await seek(180);
-        await footage.getByRole("button", { name: /Drag to move/ }).click({ button: "right" });
-        await page.getByRole("menuitem", { name: /Split at playhead/ }).click();
-        await expect(clip("study-sos-demo.mp4")).toHaveCount(2);
-        const second = clip("study-sos-demo.mp4").last();
-        await footage.getByRole("button", { name: /Drag to move/ }).click();
-        await seek(165);
-        await timelineMore().click();
-        await page.getByRole("menuitem", { name: "Trim end to playhead", exact: true }).click();
-        await second.getByRole("button", { name: /Drag to move/ }).click();
-        await seek(195);
-        await timelineMore().click();
-        await page.getByRole("menuitem", { name: "Trim start to playhead", exact: true }).click();
-        const left = (await footage.boundingBox())!;
-        const right = (await second.boundingBox())!;
-        await page.mouse.move(right.x + 48, right.y + right.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(left.x + left.width + 48, right.y + right.height / 2, { steps: 10 });
-        await page.mouse.up();
-        await expect
-          .poll(async () => {
-            const a = (await footage.boundingBox())!;
-            const b = (await second.boundingBox())!;
-            return Math.abs(a.x + a.width - b.x);
-          })
-          .toBeLessThanOrEqual(4);
-        await assets.getByRole("tab", { name: "Effects", exact: true }).click();
+          page.getByRole("button", { name: "Place on timeline: lisbon-beat.mp3" }),
+        ).toBeVisible({ timeout: 30_000 });
+        for (const name of shots) {
+          await page
+            .getByRole("button", { name: `More actions for ${name}.mp4`, exact: true })
+            .click();
+          await page.getByRole("menuitem", { name: "Add at end of sequence", exact: true }).click();
+        }
+        await page.getByRole("button", { name: "Go to start", exact: true }).click();
         await page
-          .getByRole("tablist", { name: "Effects", exact: true })
-          .getByRole("tab", { name: "Transitions", exact: true })
+          .getByRole("button", { name: "More actions for lisbon-beat.mp3", exact: true })
           .click();
-        await page.getByRole("button", { name: "Fade", exact: true }).click();
-        await expect(page.locator("[data-transition-id]")).toHaveCount(1);
-        await seek(165);
+        await page.getByRole("menuitem", { name: "Add at playhead", exact: true }).click();
+        await page.getByRole("button", { name: "Fit timeline", exact: true }).click();
+        await expect(page.locator("[data-timeline-item-id]")).toHaveCount(5);
+        await quiet();
       },
     },
     {
-      title: "Add a little texture",
-      seconds: 5,
-      hold: 1200,
-      run: async () => {
-        await footage.getByRole("button", { name: /Drag to move/ }).click();
-        await page
-          .getByRole("tablist", { name: "Effects", exact: true })
-          .getByRole("tab", { name: "Effects", exact: true })
-          .click();
-        const search = page.getByRole("searchbox", { name: "Search effects", exact: true });
-        await search.fill("Vignette");
-        await page.locator('[data-gallery-item="gpu-vignette"]').click();
-        await page.waitForTimeout(300);
-        await search.fill("Glow");
-        await page.locator('[data-gallery-item="gpu-glow"]').click();
-        await seek(115);
-      },
-    },
-    {
-      title: "Warm up the color",
-      seconds: 5,
-      hold: 1200,
-      run: async () => {
-        await page
-          .getByRole("tablist", { name: "Editor workspaces", exact: true })
-          .getByRole("tab", { name: "Color", exact: true })
-          .click();
-        const wheel = page.getByRole("slider", { name: "Gain color wheel", exact: true });
-        await expect(wheel).toBeVisible();
-        const box = (await wheel.boundingBox())!;
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(box.x + box.width * 0.56, box.y + box.height * 0.46, { steps: 8 });
-        await page.mouse.up();
-        await page.waitForTimeout(300);
-        await page.getByRole("tab", { name: "Curves", exact: true }).click();
-        const curve = page.getByRole("group", { name: "Master curve editor", exact: true });
-        await expect(curve).toBeVisible();
-        const graph = (await curve.boundingBox())!;
-        await page.mouse.click(graph.x + graph.width * 0.6, graph.y + graph.height * 0.35);
-      },
-    },
-    {
-      title: "Preview the finished edit",
-      seconds: 6,
+      title: "Trim to the best part",
+      seconds: 3,
       hold: 500,
       run: async () => {
-        await page.getByRole("button", { name: "Back to edit", exact: true }).click();
-        await seek(0);
+        // Later shots first, so a trim never moves a shot that is still to come.
+        for (const [index, name] of [...shots.entries()].reverse()) {
+          await clip(name).click({ position: { x: 30, y: 30 } });
+          await seek(index * shotFrames + headFrames);
+          await clipMenu(name, "Trim start to playhead");
+        }
+        await quiet();
+      },
+    },
+    {
+      title: "Cut to the beat",
+      seconds: 4,
+      hold: 1100,
+      run: async () => {
+        await clipMenu("lisbon-beat", "Audio", "Detect beats");
+        await expect(page.getByText(/^Added \d+ beat markers\.$/).first()).toBeVisible({
+          timeout: 30_000,
+        });
+        await clipMenu("lisbon-beat", "Audio", "Sync clips to beats");
+        await expect(page.getByText("Synced clips: 4.").first()).toBeVisible();
+        await quiet();
+      },
+    },
+    {
+      title: "Blend the cuts",
+      seconds: 4,
+      hold: 1100,
+      run: async () => {
+        await rail("Effects").click();
+        await effectsTab("Transitions").click();
+        for (const [name, transition] of [
+          ["lisbon-praca", "Light leak burn"],
+          ["lisbon-graffiti", "Lens warp zoom"],
+          ["lisbon-dance", "Dip to color"],
+        ] as const) {
+          await clip(name).click({ position: { x: 30, y: 30 } });
+          await page.getByRole("button", { name: transition, exact: true }).click();
+        }
+        await expect(page.locator("[data-transition-id]")).toHaveCount(3);
+        // Shots now cut every four seconds; rest on the light leak at the first cut.
+        await seek(120);
+        await quiet();
+      },
+    },
+    {
+      title: "Add a title",
+      seconds: 4,
+      hold: 1200,
+      run: async () => {
+        await page.getByRole("button", { name: "Go to start", exact: true }).click();
+        await rail("Text").click();
+        await page.getByRole("button", { name: "Cinematic", exact: true }).click();
+        const inspector = page.locator("#video-editor-tools-panel");
+        await inspector.locator("textarea").fill("LISBOA");
+        await inspector.locator("textarea").press("Tab");
+        await inspector.getByRole("textbox", { name: "Size", exact: true }).fill("260");
+        await inspector.getByRole("textbox", { name: "Size", exact: true }).press("Tab");
+        await inspector.getByRole("tab", { name: "Animate", exact: true }).click();
+        // Letters rise in one by one, then the title blurs away.
+        for (const [section, motion] of [
+          ["In", "Cascade"],
+          ["Out", "Blur out"],
+        ] as const) {
+          await inspector.getByRole("button", { name: section, exact: true }).click();
+          await inspector.getByRole("button", { name: motion, exact: true }).click();
+        }
+        await seek(45);
+        await quiet();
+      },
+    },
+    {
+      title: "Grade every shot",
+      seconds: 4,
+      hold: 1200,
+      still: true,
+      run: async () => {
+        await page.getByRole("button", { name: "Go to start", exact: true }).click();
+        await rail("Effects").click();
+        await effectsTab("Effects").click();
+        await page.getByRole("button", { name: "Add adjustment layer", exact: true }).click();
+        await page.getByRole("button", { name: "Fit timeline", exact: true }).click();
+        const layer = clip("Adjustment layer");
+        const end = (await layer
+          .getByRole("button", { name: "Trim clip end", exact: true })
+          .boundingBox())!;
+        const night = (await clip("lisbon-night").boundingBox())!;
+        await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(night.x + night.width, end.y + end.height / 2, { steps: 12 });
+        await page.mouse.up();
+        await page.locator(`[data-gallery-item="preset:${look}"]`).click();
+        await page.locator('[data-gallery-item="gpu-vignette"]').click();
+        await seek(290);
+        await quiet();
+      },
+    },
+    {
+      title: "Watch it back",
+      seconds: 4,
+      hold: 300,
+      run: async () => {
+        await seek(96);
         await page.getByRole("button", { name: "Play", exact: true }).click();
-        await page.waitForTimeout(5500);
+        await page.waitForTimeout(3800);
         await page.getByRole("button", { name: "Pause", exact: true }).click();
       },
     },
     {
-      title: "Ready for YouTube",
+      title: "Export and post",
       seconds: 3,
-      hold: 1800,
+      hold: 1600,
       run: async () => {
         await page.getByRole("banner").getByRole("button", { name: "Export", exact: true }).click();
-        await expect(page.getByRole("dialog", { name: "Export video" })).toBeVisible();
+        const dialog = page.getByRole("dialog", { name: "Export", exact: true });
+        await expect(dialog).toBeVisible();
+        await dialog.getByRole("button", { name: /^End audio at/ }).click();
       },
     },
   ]);

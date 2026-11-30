@@ -1,7 +1,7 @@
 # Refresh the README demos
 
 The README has three scripted captures of the real OpenPost interface: publishing,
-thumbnail design, and video editing. From the repository root, with the project
+photo design, and video editing. From the repository root, with the project
 development environment active, run them against the local browser-test app:
 
 ```sh
@@ -24,7 +24,9 @@ or live publishing. No social account credentials are needed.
 
 Raw WebM recordings, lossless PNG frames, encoding intermediates and the exported
 thumbnail go into ignored `tmp/product-demos/`. The encoder writes the three README GIFs,
-matching MP4 videos and WebVTT captions to `assets/demos/`.
+matching MP4 videos and WebVTT captions to `assets/demos/`, plus a WebP still for each
+editor demo. A scene marked `still: true` supplies that still; it is the README's
+reduced-motion image for the demo. Pass demo names to re-encode only those clips.
 Each GIF must stay below 2,000,000 bytes. The encoding command fails
 when a clip exceeds that budget. Check the entire loop before keeping its output.
 
@@ -34,9 +36,10 @@ timeout 600 bun scripts/encode-product-demos.mjs
 ```
 
 The publishing GIF uses the original 1280px width so it stays sharp across the
-desktop README. The smaller editor demos use 800px width. Each clip has one palette. Publishing and video editing
-use 8 frames per second; the thumbnail edit uses 6. Palettes use 96 to 128
-colors, with per-clip settings in `scripts/encode-product-demos.mjs`.
+desktop README. The photo demo uses 800px and the video demo 768px, because real
+photos and footage cost far more bytes than interface pixels. Each clip has one palette.
+Publishing uses 8 frames per second, the video edit 6, and the photo edit 5. Palettes
+use 80 to 128 colors, with per-clip settings in `scripts/encode-product-demos.mjs`.
 The browser captures PNG frames with timestamps, preserving unchanged pixels for
 GIF compression. The recorder fits each scene's actions into its allotted time
 and preserves a separate reading pause. GIF and MP4 exports use the same timeline,
@@ -79,18 +82,22 @@ Playwright 1.61, so no recorder dependency or separate application is needed.
 and GIF encoding. [Gifsicle](https://www.lcdf.org/gifsicle/) optimizes the result.
 Both tools come from the project Devenv environment.
 
-The image scenario rebuilds Rodrigo's RISC-V thumbnail reference using Bangers,
-a cropped logo, and separate text layers. Import, sizing, and placement use the
-editor's drag controls; font style and colors use the inspector. Font attribution
-and the supplied reference are in `tests/app/fixtures/product-demos/`.
+The photo scenario turns a CC0 night photo of Lisbon's tram 28 into an Instagram
+portrait post: it frames the photo with drag handles, grades it with the Color
+sliders, cuts out the tram on an aligned copy, sets the title LISBOA in Anton
+behind the cutout, adds a kicker line, and exports. Anton is uploaded as a brand
+font.
 
-The video scenario adds an animated opening and title, original instrumental
-music, title entrance and exit animations, a cut with a dissolve, two effects, and
-color wheel and curve adjustments.
-GIFs and screen-capture MP4s are silent. The project includes the music track.
-It reuses the existing
-[Study SOS demo footage](https://www.youtube.com/watch?v=-m-ea3jfRpo) from the product
-screenshot fixtures.
+The video scenario cuts four short CC BY Lisbon clips to an original 120 BPM track:
+it trims each shot's head, detects beats and syncs the cuts to them, adds Light leak
+burn, Lens warp zoom and Dip to color transitions, a Cinematic title with Cascade and
+Blur out motion, and a Warm look with a vignette on an adjustment layer, then plays
+it back. Trimming each head leaves footage before every cut for the transitions.
+GIFs and screen-capture MP4s are silent; the project includes the music track.
+
+The fixtures, their licenses and the attribution the README shows are listed in
+`tests/app/fixtures/product-demos/README.md`. CC BY footage needs that credit
+wherever the demo appears.
 
 Other tools considered on 6 October 2026:
 

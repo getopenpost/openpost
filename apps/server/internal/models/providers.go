@@ -412,7 +412,7 @@ type BotIngressEvent struct {
 	ProviderEventID    string    `bun:"provider_event_id,notnull" json:"provider_event_id"`
 	Kind               string    `bun:",notnull" json:"kind"`
 	WorkspaceID        string    `bun:"workspace_id,nullzero" json:"workspace_id,omitempty"`
-	SocialAccountID    string    `bun:"social_account_id,notnull,default:''" json:"social_account_id,omitempty"`
+	SocialAccountID    string    `bun:"social_account_id,nullzero" json:"social_account_id,omitempty"`
 	ConnectionNonceID  string    `bun:"connection_nonce_id,notnull,default:''" json:"connection_nonce_id,omitempty"`
 	SubjectReference   string    `bun:"subject_reference,notnull,default:''" json:"subject_reference,omitempty"`
 	ParentReference    string    `bun:"parent_reference,notnull,default:''" json:"parent_reference,omitempty"`

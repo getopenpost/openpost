@@ -27,7 +27,7 @@ type Publication struct {
 	Audience       string `json:"audience"`
 	Status         string `bun:",notnull,default:'draft'" json:"status"`
 	Revision       int    `bun:",notnull,default:1" json:"revision"`
-	ReviewID       string `bun:"review_id,notnull,default:''" json:"review_id,omitempty"`
+	ReviewID       string `bun:"review_id,nullzero" json:"review_id,omitempty"`
 	ReviewEpoch    int    `bun:"review_epoch,notnull,default:0" json:"review_epoch,omitempty"`
 	ReviewState    string `bun:"review_state,notnull,default:''" json:"review_state,omitempty"`
 
@@ -526,7 +526,7 @@ type PostingSchedule struct {
 
 	ID          string `bun:",pk" json:"id"`
 	WorkspaceID string `bun:",notnull" json:"workspace_id"`
-	SetID       string `json:"-"` // Legacy column kept for old databases; schedules are workspace-scoped.
+	SetID       string `bun:"set_id,nullzero" json:"-"` // Legacy column kept for old databases; schedules are workspace-scoped.
 
 	// Legacy column names; values are workspace-local wall-clock fields so
 	// recurring slots remain stable through daylight-saving transitions.

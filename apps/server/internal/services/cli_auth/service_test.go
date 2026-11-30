@@ -37,5 +37,5 @@ func TestExpireIfNeededDoesNotOverwriteAConcurrentApproval(t *testing.T) {
 
 func newCLIAuthServiceTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	return testdb.NewNoFK(t)
+	return testdb.New(t)
 }

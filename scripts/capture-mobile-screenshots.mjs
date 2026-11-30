@@ -21,6 +21,9 @@ const env = {
   EXPO_OVERRIDE_METRO_CONFIG: metroConfig,
   CI: "1",
   MAESTRO_CLI_NO_ANALYTICS: "1",
+  // A restored simulator on a hosted runner can take minutes to accept the
+  // XCTest driver; the default wait makes the gallery retry fail on start-up.
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: process.env.MAESTRO_DRIVER_STARTUP_TIMEOUT ?? "180000",
 };
 function cleanup() {
   activeChild?.kill("SIGTERM");

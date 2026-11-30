@@ -135,11 +135,7 @@
 			onscroll={measureOverflow}
 			aria-label={m.compose_destination_tabs()}
 		>
-			<TabsTrigger
-				id="composer-destination-all"
-				value="all"
-				class="max-w-full shrink-0 grow-0 px-3"
-			>
+			<TabsTrigger id="composer-destination-all" value="all" class="max-w-full flex-none px-3">
 				{m.compose_all_channels()}
 			</TabsTrigger>
 			{#each accounts as account (account.id)}
@@ -159,7 +155,7 @@
 							{...tipProps}
 							id="composer-destination-{account.id}"
 							value={account.id}
-							class="max-w-full shrink-0 grow-0 gap-1.5 px-3"
+							class="max-w-full flex-none gap-1.5 px-3"
 							aria-label={[
 								// The network follows as its own part, so the visible disambiguation is not repeated.
 								accountLabel(account),

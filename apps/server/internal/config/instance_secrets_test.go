@@ -35,9 +35,9 @@ func TestGeneratedSecretsPersistAcrossRestarts(t *testing.T) {
 	require.Equal(t, first.EncryptionKey, stored["encryption_key"])
 
 	second := Load()
-	resolution, err = second.ResolveInstanceSecrets(dataDir, func() error {
+	resolution, err = second.ResolveInstanceSecrets(dataDir, func() (bool, error) {
 		t.Fatal("a stored key must not be regenerated")
-		return nil
+		return false, nil
 	})
 	require.NoError(t, err)
 	require.Equal(t, SecretFromFile, resolution.JWTSecret)
@@ -72,9 +72,9 @@ func TestEnvironmentSecretsOnlyGenerateWhatIsMissing(t *testing.T) {
 	dataDir := t.TempDir()
 	t.Setenv("OPENPOST_ENCRYPTION_KEY", "b8d7b76210b84570bfa504515e240f66")
 	cfg := Load()
-	resolution, err := cfg.ResolveInstanceSecrets(dataDir, func() error {
+	resolution, err := cfg.ResolveInstanceSecrets(dataDir, func() (bool, error) {
 		t.Fatal("an explicit encryption key must not trigger key generation")
-		return nil
+		return false, nil
 	})
 	require.NoError(t, err)
 	require.Equal(t, SecretFromEnvironment, resolution.EncryptionKey)
@@ -85,20 +85,56 @@ func TestEnvironmentSecretsOnlyGenerateWhatIsMissing(t *testing.T) {
 	require.NotContains(t, string(raw), "b8d7b76210b84570bfa504515e240f66", "environment secrets are never copied to disk")
 }
 
-func TestRefusedKeyGenerationWritesNothing(t *testing.T) {
+func TestAFailedEncryptedDataCheckWritesNothing(t *testing.T) {
 	dataDir := t.TempDir()
-	refusal := errors.New("encrypted data exists")
-	_, err := Load().ResolveInstanceSecrets(dataDir, func() error { return refusal })
-	require.ErrorIs(t, err, refusal)
+	failure := errors.New("database unavailable")
+	_, err := Load().ResolveInstanceSecrets(dataDir, func() (bool, error) { return false, failure })
+	require.ErrorIs(t, err, failure)
 	_, statErr := os.Stat(InstanceSecretsPath(dataDir))
 	require.ErrorIs(t, statErr, os.ErrNotExist)
 }
 
-func TestExplicitSecretsAreStillValidated(t *testing.T) {
+func TestEncryptedDataKeepsTheWeakKeyForRecovery(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("OPENPOST_ENCRYPTION_KEY", "change-this-encryption-key-32chars")
+	cfg := Load()
+	resolution, err := cfg.ResolveInstanceSecrets(dataDir, func() (bool, error) { return true, nil })
+	require.NoError(t, err)
+	require.True(t, resolution.RecoverEncryptionKey)
+	require.Equal(t, "change-this-encryption-key-32chars", resolution.WeakEncryptionKey)
+	require.Equal(t, "change-this-encryption-key-32chars", cfg.EncryptionKey, "start-up reads the data with it before replacing it")
+	var stored map[string]string
+	raw, err := os.ReadFile(InstanceSecretsPath(dataDir))
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &stored))
+	require.NotContains(t, stored, "encryption_key")
+}
+
+func TestWeakSecretsAreRecognized(t *testing.T) {
+	for _, value := range []string{
+		"",
+		"too-short",
+		"change-this-jwt-secret-min-32-chars",
+		"REPLACE-WITH-GENERATED-ENCRYPTION-KEY",
+		"YOUR_GENERATED_ENCRYPTION_KEY",
+		"replace-with-a-random-secret-at-least-32-characters-long",
+		"qJpqQkoqvIGMg+54N8mTBGAMkkmzf6RIiX14/ehY9b8=",
+		"Zq3+HHO6+8hYt4mFhvO7TYgq1UIaGASgqoj0pouz268=",
+	} {
+		require.NotEmpty(t, WeakSecretReason(value), "%q", value)
+	}
+	require.Empty(t, WeakSecretReason("b8d7b76210b84570bfa504515e240f66"))
+}
+
+func TestWeakSelfHostedSecretsAreReplacedButCheckConfigStillReportsThem(t *testing.T) {
+	dataDir := t.TempDir()
 	t.Setenv("OPENPOST_JWT_SECRET", "too-short")
-	_, err := Load().ResolveInstanceSecrets(t.TempDir(), nil)
-	require.ErrorContains(t, err, "OPENPOST_JWT_SECRET must be at least 32 characters")
-	require.ErrorContains(t, Load().ValidateConfiguredSecrets(), "OPENPOST_JWT_SECRET must be at least 32 characters")
+	cfg := Load()
+	resolution, err := cfg.ResolveInstanceSecrets(dataDir, nil)
+	require.NoError(t, err)
+	require.True(t, resolution.JWTSecretReplaced)
+	require.Empty(t, WeakSecretReason(cfg.JWTSecret))
+	require.ErrorContains(t, Load().ValidateConfiguredSecrets(), "OPENPOST_JWT_SECRET is shorter than 32 characters")
 
 	t.Setenv("OPENPOST_JWT_SECRET", "")
 	require.NoError(t, Load().ValidateConfiguredSecrets(), "self-hosted instances generate unset secrets")
@@ -108,9 +144,24 @@ func TestHostedNeverGeneratesSecrets(t *testing.T) {
 	dataDir := t.TempDir()
 	t.Setenv("OPENPOST_EDITION", EditionCloud)
 	_, err := Load().ResolveInstanceSecrets(dataDir, nil)
-	require.ErrorContains(t, err, "is required")
+	require.ErrorContains(t, err, "is not set")
 	_, statErr := os.Stat(InstanceSecretsPath(dataDir))
 	require.ErrorIs(t, statErr, os.ErrNotExist)
+}
+
+func TestHostedRefusesWeakSecrets(t *testing.T) {
+	t.Setenv("OPENPOST_EDITION", EditionCloud)
+	t.Setenv("OPENPOST_JWT_SECRET", "3daf47b368ac4e64b2791a807b32fc05")
+	for _, weak := range []string{"too-short", "change-this-encryption-key-32chars", "Zq3+HHO6+8hYt4mFhvO7TYgq1UIaGASgqoj0pouz268="} {
+		t.Setenv("OPENPOST_ENCRYPTION_KEY", weak)
+		_, err := Load().ResolveInstanceSecrets(t.TempDir(), nil)
+		require.ErrorContains(t, err, "FATAL: OPENPOST_ENCRYPTION_KEY", "%q", weak)
+	}
+}
+
+func TestProxyAuthSecretRejectsPublishedExamples(t *testing.T) {
+	t.Setenv("OPENPOST_PROXY_AUTH_SECRET", "change-this-proxy-secret-at-least-32-chars")
+	require.ErrorContains(t, Load().validateProxyAuthentication(), "OPENPOST_PROXY_AUTH_SECRET is a published example value")
 }
 
 func TestRegistrationClosesAfterTheFirstAccountUnlessExplicitlyOpen(t *testing.T) {

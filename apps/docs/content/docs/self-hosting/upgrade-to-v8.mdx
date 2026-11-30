@@ -29,8 +29,8 @@ v8 brings the database up to date itself: on the first start it applies the v7 c
   <Step title="Keep your secrets.">
     Keep the same `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY`. Changed values make saved
     provider credentials unreadable or sign everyone out. v7 installs already pass them, so do not
-    remove them. Without them, OpenPost refuses to start rather than generate a new key for your
-    data.
+    remove them. If they are missing or weak, OpenPost replaces them on the first start; see [weak
+    secrets from v7](#weak-secrets-from-v7).
   </Step>
   <Step title="Simplify your Compose file.">
     Remove `user: 0:0` and the `OPENPOST_DATABASE_DRIVER` and `OPENPOST_DATABASE_PATH` lines. Keep
@@ -58,6 +58,15 @@ On first start, when the PostgreSQL database is empty and a SQLite file exists, 
 4. Renames the SQLite file to `openpost.db.migrated-to-postgres` only after it succeeds.
 
 If anything fails, OpenPost rolls back and leaves the SQLite file untouched. The source defaults to `/data/db/openpost.db`. Set `OPENPOST_DATABASE_PATH` only when your v7 file lives elsewhere.
+
+## Weak secrets from v7
+
+v7 started without `OPENPOST_JWT_SECRET` or `OPENPOST_ENCRYPTION_KEY`, or with a value copied from a template or install guide, and then protected nothing: anyone could sign in as any account and read the stored provider tokens. v8 treats a secret as weak when it is unset, shorter than 32 characters, or a published example such as `change-this-...`, `REPLACE-WITH-...` or a value from a community guide, and fixes it on the first start:
+
+- **Encryption key.** OpenPost decrypts a sample of every kind of stored secret with the weak key. When that works, it generates a new key, stores it in `/data/secrets/instance.json`, re-encrypts every stored secret in one transaction and records the new key. The log shows a `WARNING` that says how many values it re-encrypted. If any sample does not decrypt, OpenPost changes nothing and refuses to start; set `OPENPOST_ENCRYPTION_KEY` to the key that encrypted the data.
+- **JWT secret.** OpenPost generates a new secret, stores it in the same file and signs out every session once. Everyone signs in again with their password. Email verification and email change links sent before the upgrade stop working.
+
+After the replacement the file wins over the weak value, so the next starts keep working while the old value is still in your Compose file or `.env`. Each start logs a warning until you remove it. Then back up `/data/secrets/instance.json` with your data: it now holds the only copy of the key. Instance backups made before the replacement carry the old key and are refused on restore, so make a new backup. Rolling back to v7 after the replacement leaves saved provider connections unreadable in v7.
 
 ## Verify the import
 

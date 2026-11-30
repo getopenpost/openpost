@@ -29,7 +29,8 @@ PostgreSQL installs follow the same rule: run v7.43.2 once so the database reach
   <Step title="Keep your secrets.">
     Keep the same `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY`. Changed values make saved
     provider credentials unreadable or sign everyone out. v7 installs already pass them, so do not
-    remove them.
+    remove them. Without them, OpenPost refuses to start rather than generate a new key for your
+    data.
   </Step>
   <Step title="Simplify your Compose file.">
     Remove `user: 0:0` and the `OPENPOST_DATABASE_DRIVER` and `OPENPOST_DATABASE_PATH` lines. Keep

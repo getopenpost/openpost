@@ -16,17 +16,17 @@ Variables that OpenPost needs before it can read its database, such as addresses
 
 Who can sign up, which policies they accept, and the contact shown to them.
 
-| Variable                             | Default | What it does                                                                                                           |
-| ------------------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `OPENPOST_DISABLE_REGISTRATIONS`     | Off     | **Disable new registrations.** Stop new password and identity-provider registrations without affecting existing users. |
-| `OPENPOST_PUBLIC_PROFILES_ENABLED`   | On      | **Public profiles.** Allow users to publish username-based profiles with per-field visibility controls.                |
-| `OPENPOST_LEGAL_ACCEPTANCE_REQUIRED` | Off     | **Require legal acceptance.** Require users to accept the configured terms and privacy policy versions.                |
-| `OPENPOST_TERMS_URL`                 | Not set | **Terms URL.** Public URL for the terms of service.                                                                    |
-| `OPENPOST_PRIVACY_URL`               | Not set | **Privacy URL.** Public URL for the privacy policy.                                                                    |
-| `OPENPOST_TERMS_VERSION`             | Not set | **Terms version.** Version recorded when a user accepts the terms.                                                     |
-| `OPENPOST_PRIVACY_VERSION`           | Not set | **Privacy version.** Version recorded when a user accepts the privacy policy.                                          |
-| `OPENPOST_SUPPORT_EMAIL`             | Not set | **Support email.** Contact address shown in account and policy flows.                                                  |
-| `OPENPOST_UPDATE_CHECK_ENABLED`      | On      | **Release checks.** Check for new stable OpenPost releases in Instance settings.                                       |
+| Variable                             | Default | What it does                                                                                                                                                         |
+| ------------------------------------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENPOST_DISABLE_REGISTRATIONS`     | On      | **Disable new registrations.** Stop new password and identity-provider registrations once the first account exists. Invitations and existing users are not affected. |
+| `OPENPOST_PUBLIC_PROFILES_ENABLED`   | On      | **Public profiles.** Allow users to publish username-based profiles with per-field visibility controls.                                                              |
+| `OPENPOST_LEGAL_ACCEPTANCE_REQUIRED` | Off     | **Require legal acceptance.** Require users to accept the configured terms and privacy policy versions.                                                              |
+| `OPENPOST_TERMS_URL`                 | Not set | **Terms URL.** Public URL for the terms of service.                                                                                                                  |
+| `OPENPOST_PRIVACY_URL`               | Not set | **Privacy URL.** Public URL for the privacy policy.                                                                                                                  |
+| `OPENPOST_TERMS_VERSION`             | Not set | **Terms version.** Version recorded when a user accepts the terms.                                                                                                   |
+| `OPENPOST_PRIVACY_VERSION`           | Not set | **Privacy version.** Version recorded when a user accepts the privacy policy.                                                                                        |
+| `OPENPOST_SUPPORT_EMAIL`             | Not set | **Support email.** Contact address shown in account and policy flows.                                                                                                |
+| `OPENPOST_UPDATE_CHECK_ENABLED`      | On      | **Release checks.** Check for new stable OpenPost releases in Instance settings.                                                                                     |
 
 ## Sign-in
 

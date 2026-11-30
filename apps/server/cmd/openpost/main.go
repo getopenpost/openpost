@@ -325,11 +325,12 @@ func main() {
 		JITEnabled:   true,
 	}}
 	identityService := identity.NewService(db, tokenEncryptor, identity.Config{
-		PublicURL:             cfg.PublicURL,
-		NativeCallbackURL:     cfg.OIDCNativeCallbackURL,
-		RegistrationsDisabled: cfg.DisableRegistrations,
-		RequireExplicitSignup: cfg.Edition == config.EditionCloud,
-		WaitlistEnabled:       cfg.HostedWaitlistEnabled,
+		PublicURL:                    cfg.PublicURL,
+		NativeCallbackURL:            cfg.OIDCNativeCallbackURL,
+		RegistrationsDisabled:        cfg.DisableRegistrations,
+		RegistrationsClosedByDefault: cfg.RegistrationsClosedByDefault(),
+		RequireExplicitSignup:        cfg.Edition == config.EditionCloud,
+		WaitlistEnabled:              cfg.HostedWaitlistEnabled,
 		Environment: identity.EnvironmentProviderConfig{
 			Issuer:            cfg.OIDCIssuer,
 			ClientID:          cfg.OIDCClientID,
@@ -1198,7 +1199,9 @@ func runCheckConfigCommand(cfg *config.Config, diagnosticsReporter *diagnostics.
 	if err := cfg.ValidateRuntime(); err != nil {
 		fatalWithDiagnostics(diagnosticsReporter, err)
 	}
-	config.Init()
+	if err := cfg.ValidateConfiguredSecrets(); err != nil {
+		fatalWithDiagnostics(diagnosticsReporter, err)
+	}
 	if err := json.NewEncoder(os.Stdout).Encode(map[string]string{
 		"status":          "ok",
 		"edition":         cfg.Edition,
@@ -1238,6 +1241,17 @@ func openApplicationDatabase(cfg *config.Config, command processCommand, backupP
 		}
 		stopBundledPostgres()
 	}
+	// The migrate role needs no secrets; every other process resolves them
+	// before a staged restore compares key fingerprints.
+	needsSecrets := command.role != processRoleMigrate
+	var secrets config.SecretResolution
+	if needsSecrets {
+		secrets, err = resolveInstanceSecrets(context.Background(), db, cfg, backupPaths.DataDir)
+		if err != nil {
+			closeDatabase()
+			fatalWithDiagnostics(diagnosticsReporter, err)
+		}
+	}
 
 	if command.role == processRoleAll && cfg.StorageDriver == config.StorageDriverLocal {
 		versions, err := database.SchemaVersions()
@@ -1270,6 +1284,12 @@ func openApplicationDatabase(cfg *config.Config, command processCommand, backupP
 		}
 	} else if err := database.RequireCurrentSchema(context.Background(), db); err != nil {
 		fatalWithDiagnostics(diagnosticsReporter, err)
+	}
+	if needsSecrets && cfg.Edition != config.EditionCloud {
+		if err := checkEncryptionKeyFingerprint(context.Background(), db, cfg, secrets.EncryptionKey); err != nil {
+			closeDatabase()
+			fatalWithDiagnostics(diagnosticsReporter, err)
+		}
 	}
 	return db, closeDatabase
 }

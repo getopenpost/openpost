@@ -85,9 +85,13 @@ type Config struct {
 	Environment           EnvironmentProviderConfig
 	FirstParty            []EnvironmentProviderConfig
 	RegistrationsDisabled bool
-	WaitlistEnabled       bool
-	RequireExplicitSignup bool
-	DefaultAssuranceAge   time.Duration
+	// RegistrationsClosedByDefault keeps first sign-in accounts from
+	// configured single sign-on providers allowed when registration is closed
+	// only by the self-hosted default.
+	RegistrationsClosedByDefault bool
+	WaitlistEnabled              bool
+	RequireExplicitSignup        bool
+	DefaultAssuranceAge          time.Duration
 }
 
 type Service struct {
@@ -1006,7 +1010,8 @@ func (s *Service) insertJITUser(
 	if err != nil {
 		return err
 	}
-	if s.config.RegistrationsDisabled && userCount > 0 {
+	ssoProvisioning := provider.Source != "first_party" && s.config.RegistrationsClosedByDefault
+	if s.config.RegistrationsDisabled && userCount > 0 && !ssoProvisioning {
 		return ErrRegistrationsClosed
 	}
 	if provider.Source == "first_party" && userCount == 0 {

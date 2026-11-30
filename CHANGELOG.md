@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [8.2.1] - 2026-11-30
+
+### Fixed
+
+- Threads threads that mix media posts with text-only replies validate again when the spoiler toggle is set, and a spoiler is only sent for the posts that carry media.
+- A switched-off option left over from an earlier format or attachment no longer blocks a post as an unsupported setting.
+- Upgrading a v7 SQLite instance to v8 no longer fails at `social_accounts` when accounts were connected through an OAuth grant. Their empty stored tokens now import as empty values instead of NULL, for both the automatic import and `openpost db import-sqlite`.
+
+### Changed
+
+- Every language now has the newest image editor, video editor, theme, settings and composer text instead of English. Arabic is complete thanks to a community contribution.
+
 ## [8.2.0] - 2026-11-30
 
 ### Fixed

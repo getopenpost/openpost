@@ -1,6 +1,6 @@
 ---
 title: Install and use the OpenPost skill
-description: Teach a terminal-capable coding assistant to operate OpenPost through the CLI, with drafts first and changes only when you ask.
+description: Teach a coding assistant to operate OpenPost through the CLI.
 icon: PackageCheck
 ---
 
@@ -12,7 +12,7 @@ icon: PackageCheck
 
 </BeforeYouStart>
 
-The `openpost-cli` skill gives an assistant instructions for operating OpenPost. It does not install the CLI, provide a connection, or store credentials. A working [MCP connection](/mcp/mcp-guide) does not need this skill.
+The `openpost-cli` skill gives an assistant instructions for the CLI. It does not install the CLI or store credentials. Skip it if you already have a working [MCP connection](/mcp/mcp-guide).
 
 ## Install the skill
 
@@ -54,7 +54,7 @@ For a self-hosted instance, replace the Hosted origin with your instance URL.
 npx skills add https://github.com/getopenpost/openpost --skill openpost-cli
 ```
 
-The skill is also published as a deterministic archive at [openpo.st/.well-known/agent-skills/openpost-cli.tar.gz](https://openpo.st/.well-known/agent-skills/openpost-cli.tar.gz) for clients that support Agent Skills discovery or archive installation. Follow the assistant's own Agent Skills documentation when it does not support `npx skills`.
+For clients that do not support `npx skills`, install the archive at [openpo.st/.well-known/agent-skills/openpost-cli.tar.gz](https://openpo.st/.well-known/agent-skills/openpost-cli.tar.gz) following the assistant's Agent Skills documentation.
 
   </Step>
   <Step title="Check the setup.">
@@ -72,8 +72,6 @@ openpost workspace list --json
 
 ## Use the skill
 
-The skill works in four habits.
-
 | Habit             | What the assistant does                                                                                                                                                                   |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Confirm context   | Inspects the active instance, identity, and workspaces with `--json`. Passes `--profile`, `--instance`, or `--workspace` when the saved context is missing or ambiguous.                  |
@@ -81,9 +79,9 @@ The skill works in four habits.
 | Authorize changes | Scheduling, publishing, retries, comment moderation, account disconnection, slot generation and deletion run only when you ask. It defaults to an unpublished draft.                      |
 | Check results     | Reads back the saved object, its lifecycle events, related job, and each destination variant.                                                                                             |
 
-It uses the stored keyring token or `OPENPOST_TOKEN` without printing it. It also checks provider readiness and capabilities before a new destination or format, and it does not add `--force` after a revision conflict.
+It uses the stored keyring token or `OPENPOST_TOKEN` without printing it, checks provider readiness before a new destination or format, and never adds `--force` after a revision conflict.
 
-The skill does not make the assistant infallible. Read the proposed command before a destructive or public action, and inspect the result in OpenPost. For every command and flag, see the [CLI reference](/automate/cli/reference).
+Read each command before a destructive or public action, and inspect the result in OpenPost. All commands and flags are in the [CLI reference](/automate/cli/reference).
 
 ## Try a task
 

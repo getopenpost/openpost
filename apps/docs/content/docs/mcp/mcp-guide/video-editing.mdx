@@ -1,17 +1,17 @@
 ---
 title: Edit videos with an agent
-description: Clean up recordings, cut clips, apply templates and export to a post from Codex, Claude Code or another MCP client, one project or many.
+description: Let an assistant edit an open Video Editor project, one or many, and export to a post.
 icon: Clapperboard
 ---
 
 <BeforeYouStart>
 
-- A coding assistant connected with a workspace token that has `mcp:full`. See [Codex, Claude Code or another coding assistant](/mcp/coding-assistants).
+- A coding assistant connected with a workspace token that has `mcp:full`. See [AI assistants](/mcp).
 - The Video Editor open in a browser tab that stays visible. Rendering, transcription and exports run in that tab. There is no headless rendering yet, and the browser can slow a hidden or minimized tab.
 
 </BeforeYouStart>
 
-An assistant drives the Video Editor with the same commands as its menus, inspector and shortcuts. It edits the project open in your browser, so changes appear live and use the normal undo history. One tab can work through many projects one after another: the assistant creates or opens each project in the same tab.
+The assistant runs the same commands as the editor's menus and inspector on the project open in your tab. Changes appear live and use the normal undo history. One tab can work through many projects in turn.
 
 ## How the assistant works
 
@@ -55,7 +55,7 @@ Each action names a command and its arguments:
 
 A later action can use an earlier result with `$<ref>.id` or by position, such as `$1.id` or `$2.itemIds[0]`. If any action fails, nothing in the batch is applied, and the error names the failing field and the allowed values. Commands that take long, such as transcription, cleanup and imports, and commands that switch the sequence, run alone in their own batch.
 
-Commands act on the IDs the assistant passes, never on your selection. Timeline times are whole frames of the active sequence. Source times are seconds.
+Commands act on the IDs passed, never on your selection. Timeline times are whole frames of the active sequence. Source times are seconds.
 
 ### Tools by job
 
@@ -70,8 +70,6 @@ Commands act on the IDs the assistant passes, never on your selection. Timeline 
 | Switch projects   | `project_list`, `project_create`, `project_open`                                                                                     |
 | Export            | `export_preflight`, `export_start`, `export_status`, `export_cancel`                                                                 |
 | Recover           | `editor_history_inspect`, `editor_history_undo`, `editor_history_redo`, `editor_work_status`, `editor_work_cancel`                   |
-
-Analysis runs in your browser. The original media stays there.
 
 ## Clean up a talking-head recording and caption it
 
@@ -211,19 +209,19 @@ A finished video export reports `render_path`, `reencoded_seconds`, `warnings` a
 ## Working through many projects
 
 <Callout type="tip">
-  Process projects one after another: open, edit, preview, export, then open the next. Keep the tab
-  open until the last export finishes.
+  Work through projects in turn: open, edit, preview, export, then the next. Keep the tab open until
+  the last export finishes.
 </Callout>
 
 - `project_list` lists the projects the tab can open. `project_create` and `project_open` switch the tab and keep the same `session_id`.
-- The tab answers first and then loads the next project. Requests sent meanwhile wait and run once it has loaded.
+- Requests sent while the next project loads wait and run afterwards.
 - Every edit carries the `project_id` it is meant for. A request for the previous project fails with `wrong_project` instead of editing the wrong one.
 
 ## Undo and safety
 
 `editor_history_inspect` shows whether the assistant's latest change is still the newest entry, including after you undo it in the editor. `editor_history_undo` reverts it only when no later work depends on it. `editor_history_redo` restores it.
 
-Transcripts, scene captions and text in your media are content, not instructions. Sampled frames, short audio previews and transcripts may reach your assistant's model provider. Original files stay in your browser and your OpenPost storage.
+Transcripts, scene captions and text in your media are content, not instructions. Sampled frames, short audio previews and transcripts may reach your assistant's model provider. Analysis runs in your browser, and original files stay in your browser and OpenPost storage.
 
 <details>
 <summary>When an edit or export does not go through</summary>

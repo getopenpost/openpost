@@ -1,6 +1,6 @@
 ---
 title: AI assistants
-description: Let ChatGPT, Claude, Codex, or another assistant read and work in your OpenPost workspace.
+description: Let ChatGPT, Claude, Codex, or another assistant work in your OpenPost workspace.
 icon: Bot
 full: true
 ---
@@ -20,7 +20,8 @@ full: true
     Start with read access (`mcp:read`). Grant full access (`mcp:full`) for drafts and changes.
   </Step>
   <Step title="Check the connection.">
-    Ask it to list your workspaces, then review one schedule without changes.
+    Ask it to list your workspaces, then review one schedule without changes. For a first write, ask
+    for an unpublished draft and inspect it in OpenPost before scheduling.
   </Step>
 </Steps>
 
@@ -81,6 +82,8 @@ full: true
   <FeatureTile href="/mcp/openclaw" mark="/docs/clients/openclaw.svg" title="OpenClaw" />
   <FeatureTile href="/mcp/hermes" mark="/docs/clients/hermes.png" title="Hermes Agent" />
 </FeatureTiles>
+
+Use `https://app.openpo.st/mcp` unless the client has a strict tool limit, then use `https://app.openpo.st/mcp/code`. Self-hosted: use your own public HTTPS origin, or the local bridge for a private instance. See [Connect with MCP](/mcp/mcp-guide#connect-a-self-hosted-instance). Cloud connectors cannot reach `localhost` or a private network address.
 
 ## Choose a connection
 

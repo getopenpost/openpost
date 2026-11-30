@@ -4,7 +4,7 @@ description: Add the networks you post to, choose what OpenPost may do with each
 icon: Link2
 ---
 
-Connect each social account once per workspace, then pick it in the composer whenever you post. Connections belong to the workspace, so everyone in it can post to them, and a second workspace starts with none.
+Connect each social account once per workspace, then pick it in the composer. Everyone in the workspace can post to it; other workspaces start with none.
 
 <BeforeYouStart>
 
@@ -14,6 +14,13 @@ Connect each social account once per workspace, then pick it in the composer whe
 </BeforeYouStart>
 
 ## Connect an account
+
+<Screenshot
+  src="/docs/assets/screenshots/accounts-light.webp"
+  darkSrc="/docs/assets/screenshots/accounts-dark.webp"
+  alt="The Accounts page with connected accounts above the Add an account list."
+  caption="Connected accounts on top, networks to add below, each with a Connect button."
+/>
 
 <Steps>
   <Step title="Open Accounts.">
@@ -39,14 +46,14 @@ On a self-hosted server, a network marked **Admin setup required** needs your ad
 
 ## What each network needs
 
-| Network                                                                                      | What you need                                                                                         |
-| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| X, LinkedIn, Threads, Facebook Pages, Instagram, YouTube, TikTok, Pinterest, Google Business | Your sign-in for that network, with access to the destination                                         |
-| Bluesky                                                                                      | Your **Handle** and an **App password** from Bluesky's Settings → App Passwords                       |
-| Mastodon, Pixelfed                                                                           | Your **Server address**, such as `mastodon.social`, then that server's sign-in                        |
-| PeerTube, Lemmy, PieFed                                                                      | The **Instance URL**, your **Username** and **Password**. With several channels, choose one.          |
-| Discord                                                                                      | A channel **Webhook URL** from Channel settings → Integrations → Webhooks, or **Install Discord bot** |
-| Telegram                                                                                     | Add the OpenPost bot as a channel admin, then post the connection command it gives you in that chat   |
+| Network                                                                                      | What you need                                                                                             |
+| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| X, LinkedIn, Threads, Facebook Pages, Instagram, YouTube, TikTok, Pinterest, Google Business | Your sign-in for that network, with access to the destination                                             |
+| Bluesky                                                                                      | Your **Handle** and an **App password** from Bluesky's Settings → App Passwords (not your login password) |
+| Mastodon, Pixelfed                                                                           | Your **Server address**, such as `mastodon.social`, then that server's sign-in                            |
+| PeerTube, Lemmy, PieFed                                                                      | The **Instance URL**, your **Username** and **Password**. With several channels, choose one.              |
+| Discord                                                                                      | A channel **Webhook URL** from Channel settings → Integrations → Webhooks, or **Install Discord bot**     |
+| Telegram                                                                                     | Add the OpenPost bot as a channel admin, then post the connection command it gives you in that chat       |
 
 A few networks have extra rules:
 

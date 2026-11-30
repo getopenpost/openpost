@@ -8,7 +8,6 @@ icon: codex
 
 - Codex CLI, the IDE extension, or the Codex desktop app. They share MCP configuration on the same host.
 - An OpenPost account with access to the workspace you want to use
-- The endpoint `https://app.openpo.st/mcp`, or your own HTTPS origin followed by `/mcp`
 
 </BeforeYouStart>
 
@@ -63,24 +62,3 @@ In Codex CLI, run `codex mcp list`. In the desktop app, check the MCP server lis
 **The server is private.** Use the [local bridge](/mcp/mcp-guide#connect-a-self-hosted-instance) on the same machine as Codex. In `config.toml`, set `command = "openpost-mcp"` and `args = ["--profile", "local"]` instead of `url`.
 
 See [Codex MCP configuration](https://developers.openai.com/codex/mcp) for client settings.
-
-<WhatsNext>
-  <Card
-    href="/mcp/mcp-guide"
-    icon="Plug"
-    title="Connect with MCP"
-    description="Endpoints, scopes and sign-in."
-  />
-  <Card
-    href="/mcp/mcp-guide/use-cases"
-    icon="ListChecks"
-    title="Tasks"
-    description="What to ask an assistant."
-  />
-  <Card
-    href="/mcp/mcp-guide/tool-reference"
-    icon="Wrench"
-    title="Tool reference"
-    description="Every MCP tool."
-  />
-</WhatsNext>

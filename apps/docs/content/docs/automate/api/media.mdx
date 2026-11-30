@@ -11,7 +11,7 @@ icon: ImageUp
 
 </BeforeYouStart>
 
-An upload takes three requests: create a session, send the bytes to its target, then complete the session. If OpenPost already has identical ready media in the workspace, the first response has `deduped: true`. Use its `media_id` and skip the other two requests. JavaScript and TypeScript code can call [`media.upload()`](/automate/sdk/publications#upload-and-attach-media) to run all three.
+An upload takes three requests: create a session, send the bytes, complete the session. If the workspace already has identical ready media, the first response has `deduped: true`: use its `media_id` and skip the other two. In JavaScript, [`media.upload()`](/automate/sdk/publications#upload-and-attach-media) runs all three.
 
 <Steps>
   <Step title="Create a session.">
@@ -89,7 +89,7 @@ fi
   </Step>
   <Step title="Complete the session.">
 
-Complete the session with the returned `media_id`, your workspace ID, and your OpenPost bearer token. Completion starts the normal validation and media-processing flow.
+Completion starts validation and media processing.
 
 ```bash
 if [ "$DEDUPED" = "false" ]; then
@@ -103,7 +103,7 @@ if [ "$DEDUPED" = "false" ]; then
 fi
 ```
 
-Use the completion response's `id` in Publication or Rendition media fields. When the create-session response is deduplicated, use its `media_id` instead and skip steps 2 and 3.
+Use the completion response's `id` in Publication or Rendition media fields.
 
 The [create upload session reference](/api-reference/media/create-media-upload-session) has the exact request and response schemas.
 
@@ -122,9 +122,9 @@ After uploading an image, call `POST /api/v1/media/{id}/prepare-image` with a co
 }
 ```
 
-OpenPost resolves the connected account's limits, then pads and downscales the image without cropping. It may re-encode the copy to fit accepted formats and byte limits. JPEG padding is white; PNG and WebP preserve transparent padding. Animated images are rejected to avoid losing frames. Inputs and image allocations are bounded; an image that cannot fit returns an error.
+OpenPost pads and downscales the image to the account's limits without cropping, and may re-encode it to fit formats and byte limits. JPEG padding is white; PNG and WebP keep transparent padding. Animated images are rejected. An image that cannot fit returns an error.
 
-The response contains `status: "ready"` and a separate `media` object, including its ID, known `width` and `height`, and `parent_media_id`. Preparation finishes before the response. Attach the returned ID explicitly. Existing posts and the original asset are unchanged. Repeating the same preparation reuses a matching ready copy when available. This operation prepares an image; validate the complete post separately before publishing.
+The response has `status: "ready"` and a separate `media` object with its ID, `width`, `height`, and `parent_media_id`. Attach the returned ID explicitly: the original asset and existing posts are unchanged. Repeating the request reuses a matching copy. Validate the complete post separately before publishing.
 
 <WhatsNext>
   <Card

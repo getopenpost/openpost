@@ -1,6 +1,6 @@
 ---
 title: Connect Perplexity
-description: Use OpenPost through a custom remote Perplexity connector.
+description: Connect OpenPost through a custom remote connector.
 icon: perplexity
 ---
 
@@ -8,7 +8,6 @@ icon: perplexity
 
 - A Perplexity account with custom remote connectors enabled (an organization administrator may control which connectors you can add)
 - An OpenPost account with access to the workspace you want to use
-- The endpoint `https://app.openpo.st/mcp`, or your own public HTTPS origin followed by `/mcp`
 
 </BeforeYouStart>
 
@@ -42,24 +41,3 @@ If your connector configuration uses a bearer header instead, create a developer
 **A self-hosted server does not respond.** It needs a publicly reachable HTTPS URL. Perplexity's cloud cannot reach your laptop's `localhost`.
 
 See [Perplexity's remote connector announcement](https://www.perplexity.ai/changelog/what-we-shipped---march-13-2026).
-
-<WhatsNext>
-  <Card
-    href="/mcp/mcp-guide"
-    icon="Plug"
-    title="Connect with MCP"
-    description="Endpoints, scopes and sign-in."
-  />
-  <Card
-    href="/mcp/mcp-guide/use-cases"
-    icon="ListChecks"
-    title="Tasks"
-    description="What to ask an assistant."
-  />
-  <Card
-    href="/mcp/mcp-guide/tool-reference"
-    icon="Wrench"
-    title="Tool reference"
-    description="Every MCP tool."
-  />
-</WhatsNext>

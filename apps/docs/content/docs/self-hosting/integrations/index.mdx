@@ -4,7 +4,7 @@ description: Choose a social network, configure its credentials, and connect you
 icon: Plug
 ---
 
-Pick the network you want to connect. Each guide covers its setup, permissions, and a first test post. If you use [OpenPost Hosted](https://app.openpo.st), go straight to [connecting your accounts](/guides/accounts); these guides are for people running their own server.
+Pick a network to set up on your own server. On [OpenPost Hosted](https://app.openpo.st), go straight to [connecting your accounts](/guides/accounts).
 
 ## Choose a social network
 
@@ -50,7 +50,7 @@ After you configure a developer app, each workspace connects its own social acco
 
 ## Save your provider credentials
 
-Save the credentials from your network's guide as a provider app. You can use **Settings → Advanced → Configuration → Provider apps**, an `OPENPOST_PROVIDER_APPS` JSON array, or a mounted `OPENPOST_PROVIDER_APPS_FILE`. [Provider apps](/self-hosting/configuration#provider-apps) explains each method, which networks the form covers, and which one wins when they disagree. Use the JSON array for Pinterest, Telegram, Google Business and Discord bot credentials, which the form does not offer.
+Each network guide ends in a credentials step. Save them as a provider app in **Settings → Advanced → Configuration → Provider apps**, an `OPENPOST_PROVIDER_APPS` JSON array, or a mounted `OPENPOST_PROVIDER_APPS_FILE`, then restart OpenPost (recreate the container after editing `.env`). [Provider apps](/self-hosting/configuration#provider-apps) covers each method and which one wins. Pinterest, Telegram, Google Business and Discord bot credentials need the JSON array, because the form does not offer them.
 
 ## Register the right callback
 

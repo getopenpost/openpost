@@ -11,7 +11,7 @@ icon: Send
 
 </BeforeYouStart>
 
-The SDK calls a post a `Publication` and its version for one account a `Rendition`. Create a draft, check it, then validate and schedule or publish it.
+The SDK calls a post a `Publication` and its version for one account a `Rendition`.
 
 ## Create a draft
 
@@ -71,7 +71,7 @@ Ranges use UTF-8 bytes. Choose identities separately for each network and preser
 
 ## Upload and attach media
 
-`media.upload()` handles the OpenPost upload-session flow. It reserves the media record, sends the bytes to the returned storage target, and completes the record.
+`media.upload()` runs the whole upload-session flow.
 
 ```ts
 const bytes = new Uint8Array(await Bun.file("cover.png").arrayBuffer());
@@ -85,7 +85,7 @@ const asset = await openpost.media.upload({
 });
 ```
 
-External storage targets receive only the upload headers returned by OpenPost. The SDK never sends your OpenPost bearer token to another origin.
+The SDK never sends your bearer token to an external storage origin.
 
 Attach the returned ID when you create a Publication:
 

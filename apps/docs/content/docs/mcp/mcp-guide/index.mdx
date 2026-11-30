@@ -1,21 +1,21 @@
 ---
 title: Connect with MCP
-description: Pick an endpoint and a scope, sign in, and confirm your assistant can read your workspaces before it changes anything.
+description: Pick an endpoint and scope, sign in, and verify read access.
 icon: Plug
 ---
 
 <BeforeYouStart>
 
-- An MCP client, such as ChatGPT, Claude, Codex or Cursor. Its exact settings are on [Chat assistants](/mcp/chat-assistants) and [Coding assistants](/mcp/coding-assistants).
+- An MCP client, such as ChatGPT, Claude, Codex or Cursor. Its exact settings are on [AI assistants](/mcp).
 - An OpenPost account with access to the workspace you want the assistant to use.
 
 </BeforeYouStart>
 
-MCP lets an assistant inspect posts, variants, schedules, accounts, media and delivery results. With `mcp:full` it can also draft, schedule, publish, reply and edit open editors. Every call passes through the same workspace checks and validation as the app.
+With MCP an assistant can inspect posts, schedules, accounts, media and delivery results. With `mcp:full` it can also draft, schedule, publish, reply and edit open editors. Every call goes through the app's workspace checks and validation.
 
 ## Choose an endpoint
 
-OpenPost serves two endpoints. They share authentication, scopes, workspace checks and operation behavior. Only the tool list differs.
+Both endpoints share authentication, scopes and behavior. Only the tool list differs.
 
 <Tabs>
   <Tab title="Direct tools">
@@ -26,7 +26,7 @@ Use this endpoint for most clients:
 https://app.openpo.st/mcp
 ```
 
-It lists each operation as its own tool, so an assistant can call `list_workspaces`, `list_posts` or `create_post` with that operation's input schema. Choose it when the client copes with a full tool catalog. The tool names and schemas are clear from the first message.
+It lists each operation as its own tool, such as `list_workspaces`, `list_posts` or `create_post`, each with its input schema.
 
   </Tab>
   <Tab title="Compact tools">
@@ -47,7 +47,7 @@ It exposes a small routing set instead of every operation:
 | `render_scheduler_widget`   | Shows structured OpenPost data in the ChatGPT Apps widget.                                                     | `mcp:read` |
 | `render_local_media_upload` | Opens the device file picker for a workspace. Its one-use upload ticket tool is app-only and needs `mcp:full`. | `mcp:read` |
 
-A read-only connection never receives `execute_operation`, and search results leave out write operations. The server rejects an operation sent through the wrong tool. The compact endpoint does not run model-written code. Each request still goes through OpenPost's typed handlers.
+A read-only connection never receives `execute_operation`, and search results leave out write operations. The server rejects an operation sent through the wrong tool. No model-written code runs.
 
   </Tab>
 </Tabs>
@@ -64,7 +64,7 @@ Self-hosted operators can set `OPENPOST_MCP_MODE` to control the tool list at `/
 | `search` | Compact search, read, and write tools, plus compatible app widgets. |
 | `both`   | Individual operation tools and the compact tools.                   |
 
-`/mcp/code` always uses the compact list. The mode never changes permissions. Some clients cache tool definitions, so refresh the server metadata or start a new session after you change an endpoint or mode.
+`/mcp/code` always uses the compact list. The mode never changes permissions. After changing an endpoint or mode, refresh the server metadata or start a new session, because some clients cache tool definitions.
 
 ## Sign in
 
@@ -87,7 +87,7 @@ Self-hosted operators can set `OPENPOST_MCP_MODE` to control the tool list at `/
   paste it into a conversation or commit it to a config file.
 </Callout>
 
-OpenPost checks the scope and workspace access of the token on every call. A client's own approval prompt is extra, not a substitute.
+OpenPost checks scope and workspace access on every call.
 
 ## Choose a scope
 
@@ -100,19 +100,19 @@ An OAuth request with no scope defaults to `mcp:full`, so ask for `mcp:read` exp
 
 ### Review before publishing
 
-Tell the assistant where to stop:
+Tell the assistant where to stop, for example:
 
 ```text
 Create an unpublished draft for my review. Do not schedule or publish it.
 ```
 
-Before anything goes out, check the workspace, destination accounts, text, media and time. A scheduled or queued post is not a published one. When delivery is partial or fails, ask the assistant to read the post's variants and lifecycle events.
+Before anything goes out, check the workspace, accounts, text, media and time. A scheduled or queued post is not published. If delivery is partial or fails, ask the assistant to read the post's variants and lifecycle events.
 
 Recent calls appear under **Settings → You → Developer access** in **Recent MCP activity**, with the client, tool, workspace and result.
 
 ## Connect a self-hosted instance
 
-Use remote HTTP when the client can reach your OpenPost instance. Use the local bridge when a desktop client can reach the instance from your computer but the client's cloud service cannot.
+Use remote HTTP when the client can reach your instance. Use the local bridge when only your computer can.
 
 ### Public HTTPS
 
@@ -122,7 +122,7 @@ Replace the Hosted origin with your own and keep the MCP path:
 https://openpost.example.com/mcp
 ```
 
-Use `/mcp/code` for the compact list. Your reverse proxy must serve the instance over HTTPS, keep authorization headers, and forward POST requests. OAuth-aware clients also read the discovery paths under `/.well-known/`.
+Use `/mcp/code` for the compact list. Your reverse proxy must serve HTTPS, keep authorization headers, forward POST requests, and expose the `/.well-known/` discovery paths for OAuth clients.
 
 ### Private instance and local bridge
 
@@ -156,7 +156,7 @@ Replace the URL with your instance's origin.
 }
 ```
 
-The bridge reads the saved profile and token and forwards messages to the instance's `/mcp` endpoint. The client starts the process, so no separate terminal stays open.
+The client starts the bridge, which forwards messages to the instance's `/mcp` endpoint using the saved profile.
 
   </Step>
 </Steps>
@@ -177,7 +177,7 @@ Ask the assistant:
 List my OpenPost workspaces.
 ```
 
-Then name one workspace and ask for its schedule without changes. This checks the account, the workspace and read access.
+Then name one workspace and ask for its schedule without changes. A correct answer confirms the account, workspace and read access.
 
 <WhatsNext>
   <Card

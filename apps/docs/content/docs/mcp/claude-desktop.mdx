@@ -1,6 +1,6 @@
 ---
 title: Connect Claude Desktop
-description: Connect through Claude account settings or a local OpenPost bridge.
+description: Connect through Claude account settings or a local bridge.
 icon: claude
 ---
 
@@ -12,7 +12,7 @@ icon: claude
 
 </BeforeYouStart>
 
-Choose the remote connector for Hosted. Use the local bridge when your OpenPost instance is reachable only from your computer.
+Use the remote connector for Hosted. Use the local bridge when only your computer can reach your instance.
 
 ## Add OpenPost
 
@@ -28,7 +28,7 @@ Choose the remote connector for Hosted. Use the local bridge when your OpenPost 
   </Step>
 </Steps>
 
-Remote connectors run from Claude's cloud even when you use the desktop app. They cannot reach your computer's `localhost`.
+Remote connectors run from Claude's cloud, so they cannot reach `localhost`.
 
   </Tab>
   <Tab title="Local bridge">
@@ -67,31 +67,8 @@ Ask, "List my OpenPost workspaces." Then name one and ask for its schedule witho
 
 ## If it does not connect
 
-**The local bridge fails to authenticate.** Sign in again with the `local` profile from the same computer account that runs Claude Desktop.
-
-**The command is not found.** Put the absolute path from `command -v openpost-mcp` in `command`.
+**The bridge fails to authenticate or is not found.** If not found, put the absolute path from `command -v openpost-mcp` in `command`. For authentication, sign in again with the `local` profile from the same computer account that runs Claude Desktop.
 
 **The remote connector cannot reach a private server.** Use the local bridge, or give OpenPost a public HTTPS address.
 
 Using another Claude client? See [Claude web](/mcp/claude) or [Claude Code](/mcp/claude-code). See [local MCP setup](https://modelcontextprotocol.io/docs/develop/connect-local-servers) for desktop configuration details.
-
-<WhatsNext>
-  <Card
-    href="/mcp/mcp-guide"
-    icon="Plug"
-    title="Connect with MCP"
-    description="Endpoints, scopes and sign-in."
-  />
-  <Card
-    href="/mcp/mcp-guide/use-cases"
-    icon="ListChecks"
-    title="Tasks"
-    description="What to ask an assistant."
-  />
-  <Card
-    href="/mcp/mcp-guide/tool-reference"
-    icon="Wrench"
-    title="Tool reference"
-    description="Every MCP tool."
-  />
-</WhatsNext>

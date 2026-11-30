@@ -1,6 +1,6 @@
 ---
 title: Upload media
-description: Let an assistant reuse workspace media, import a public URL, upload a local file or fit an image to a destination.
+description: Reuse workspace media, import a URL, upload a file, or fit an image to a destination.
 icon: Images
 ---
 
@@ -20,11 +20,11 @@ Whichever path you pick, the result is a workspace media item with an ID. The as
 | On your device            | `render_local_media_upload` (file picker) | Normal media limits                         |
 | On your device, no picker | `upload_media_base64`                     | 8 MiB decoded, 12 MiB for the whole request |
 
-OpenPost applies the usual media limits, permissions, quota, storage, deduplication and analysis checks on every path.
+Every path applies the usual media limits, permissions, quota and deduplication.
 
 ## Reuse media that is already there
 
-Ask the assistant to list recent media, pick the right item and attach its media ID to a post. `list_media` returns the newest items first, with processing state and usage. It pages with `cursor` and `next_cursor`. `get_media` reads one item. `update_media` changes its favorite flag or alt text.
+Ask the assistant to pick an item and attach its media ID to a post. `list_media` returns the newest first, with processing state and usage, and pages with `cursor` and `next_cursor`. `get_media` reads one item. `update_media` changes its favorite flag or alt text.
 
 ## Upload from a public URL
 
@@ -38,7 +38,7 @@ Ask the assistant to list recent media, pick the right item and attach its media
   </Step>
 </Steps>
 
-Use this only when the file is already public. Do not create a temporary public link for a private file when your client supports local uploads.
+Use this only for files that are already public. For a private file, upload it locally instead of creating a public link.
 
 ## Upload a local file
 
@@ -47,7 +47,7 @@ Use this only when the file is already public. Do not create a temporary public 
 
 A client that supports MCP Apps can open the picker with `render_local_media_upload`, which needs only read access. Creating the upload ticket and uploading the file need `mcp:full`.
 
-The file travels from the app straight to OpenPost. Its bytes and upload credential never enter the conversation. The one-use ticket is bound to your account and the selected workspace, and expires after ten minutes.
+The file goes straight to OpenPost, so its bytes and upload credential never enter the conversation. The one-use ticket is bound to your account and workspace and expires after ten minutes.
 
   </Tab>
   <Tab title="Base64 fallback">
@@ -62,7 +62,7 @@ If the client can read local files but cannot show the picker, it can call `uplo
 | `mime_type`      | No       | Checked against the decoded content.                  |
 | `alt_text`       | No       | Accessible text for the media.                        |
 
-The encoded file passes through the assistant's tool arguments, so keep it small. For larger files, upload in OpenPost first and ask the assistant to reuse the item.
+The file passes through the assistant's tool arguments, so keep it small. For larger files, upload in OpenPost and ask the assistant to reuse the item.
 
   </Tab>
 </Tabs>
@@ -88,14 +88,14 @@ The copy is padded, downscaled or re-encoded as needed. The original stays. Anim
 
 ## Edit an open project
 
-An assistant can edit a project you have open in the Image Editor or Video Editor, with the same commands as the editor's own controls. Changes appear live and use the editor's normal undo history.
+An assistant can edit a project open in the Image Editor or Video Editor. Changes appear live and use the editor's undo history.
 
 <Steps>
   <Step title="Open the project in your browser.">
     Sign in to the workspace and keep the tab open and visible.
   </Step>
   <Step title="Connect an assistant with editing access.">
-    Use [Codex or Claude Code](/mcp/coding-assistants) with `mcp:full`.
+    Use [Codex or Claude Code](/mcp) with `mcp:full`.
   </Step>
   <Step title="Ask for the edit.">
     For example: "In my open video, make the title larger, use a favorite text style that fits, and
@@ -104,7 +104,7 @@ An assistant can edit a project you have open in the Image Editor or Video Edito
   </Step>
 </Steps>
 
-Follow the task guide for your editor: [Edit videos with an agent](/mcp/mcp-guide/video-editing) covers cleanups, captions, clips and templates across many videos, and [Edit images with an agent](/mcp/mcp-guide/image-editing) covers layers and pages.
+See [Edit videos with an agent](/mcp/mcp-guide/video-editing) and [Edit images with an agent](/mcp/mcp-guide/image-editing).
 
 When the assistant exports, OpenPost adds the file to Workspace Media and returns its media ID, so the assistant can attach it to a post. Ask for a project-only export to keep the video in the project's exports instead.
 
@@ -114,7 +114,7 @@ When the assistant exports, OpenPost adds the file to Workspace Media and return
   visible as limits.
 </Callout>
 
-Keep the browser project open while the assistant edits or exports. Unattended editing with the browser closed is not supported.
+Keep the project open while the assistant edits or exports. Editing with the browser closed is not supported.
 
 <details>
 <summary>Style choices and the built-in Assistant</summary>

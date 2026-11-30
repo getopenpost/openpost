@@ -17,7 +17,7 @@ A complete backup has four parts: the database (accounts, schedules, post state)
 Instance administrators can create and restore a backup without a terminal. Open **Settings → Advanced → Instance** and find **Backup and restore**.
 
 - **Download backup** creates one ZIP with every database table and every uploaded media file. The server keeps running, and the ZIP restores into a fresh v8 instance, bundled or external.
-- **Restore this backup** checks the uploaded file first and changes nothing until you type `restore` to confirm. The server then restarts and replaces its data. Restore into a fresh instance with the same `OPENPOST_ENCRYPTION_KEY`. A v7 backup ZIP restores too, through the importer described in [Upgrade to v8](/self-hosting/upgrade-to-v8).
+- **Restore this backup** checks the uploaded file first and changes nothing until you type `restore` to confirm. The server then restarts and replaces its data. Restore into a fresh instance with the same `OPENPOST_ENCRYPTION_KEY`. To restore a v7 ZIP, see [Upgrade to v8](/self-hosting/upgrade-to-v8#use-an-external-postgresql-instead).
 
 The ZIP contains private instance data, including API tokens and session records. It does not contain environment variables, the Compose file, external services or `OPENPOST_ENCRYPTION_KEY`. A restore is refused when the key differs, because saved provider credentials would be unreadable.
 
@@ -199,7 +199,7 @@ A password with characters such as `@`, `:`, `/`, `?`, `#` or `%` must be percen
 
 ### The import from v7 failed
 
-The log names the failing table or check. OpenPost rolled back and left the SQLite file untouched, so [roll back to v7](/self-hosting/upgrade-to-v8#roll-back) or fix the cause and restart. v8 upgrades SQLite files and PostgreSQL databases from any v7 release, v7.0.0 or later. A database from before v7.0.0 needs v7.45.0 started once first.
+The log names the failing table or check, and OpenPost leaves the v7 file untouched. Fix the cause and restart, or follow [Upgrade to v8](/self-hosting/upgrade-to-v8#roll-back) to go back.
 
 ### Sign-in fails or loops behind a proxy
 

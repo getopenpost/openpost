@@ -129,9 +129,9 @@
 /workflows/examples /workflows#examples 301
 /workflows/examples/ /workflows#examples 301
 /workflows/examples.md /workflows/index.md#examples 301
-/self-hosting/docker-run /self-hosting#try-it-with-docker-run 301
-/self-hosting/docker-run/ /self-hosting#try-it-with-docker-run 301
-/self-hosting/docker-run.md /self-hosting/index.md#try-it-with-docker-run 301
+/self-hosting/docker-run /self-hosting#install-openpost 301
+/self-hosting/docker-run/ /self-hosting#install-openpost 301
+/self-hosting/docker-run.md /self-hosting/index.md#install-openpost 301
 /video-editor/color-motion-and-effects /video-editor/color 301
 /video-editor/color-motion-and-effects/ /video-editor/color 301
 /video-editor/color-motion-and-effects.md /video-editor/color.md 301
@@ -141,3 +141,7 @@
 /video-editor/quick-cut-and-recorder /video-editor/quick-trim 301
 /video-editor/quick-cut-and-recorder/ /video-editor/quick-trim 301
 /video-editor/quick-cut-and-recorder.md /video-editor/quick-trim.md 301
+/mcp/chat-assistants /mcp 301
+/mcp/coding-assistants /mcp 301
+/mcp/chat-assistants.md /mcp/index.md 301
+/mcp/coding-assistants.md /mcp/index.md 301

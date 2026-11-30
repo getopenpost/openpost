@@ -96,7 +96,7 @@ func (rejectingAuthenticator) AuthenticateBearer(_ context.Context, _ string) (*
 
 func TestCompositeServicePreservesAPITokenScope(t *testing.T) {
 	ctx := context.Background()
-	db := testdb.NewNoFK(t)
+	db := testdb.New(t)
 	if _, err := db.NewInsert().Model(&models.User{
 		ID:           "user-1",
 		Email:        "user@example.com",
@@ -151,7 +151,7 @@ func TestCompositeServicePreservesAPITokenScope(t *testing.T) {
 
 func TestJWTAuthenticatorRejectsRevokedSession(t *testing.T) {
 	ctx := context.Background()
-	db := testdb.NewNoFK(t)
+	db := testdb.New(t)
 	_, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "user@example.com", PasswordHash: "hash"}).Exec(ctx)
 	require.NoError(t, err)
 

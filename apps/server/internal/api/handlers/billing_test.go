@@ -531,6 +531,10 @@ func TestPastDueBillingStatusIsVisibleWithoutBillingPermission(t *testing.T) {
 		PastDueSince:           pastDueSince,
 	}).Exec(t.Context())
 	require.NoError(t, err)
+	_, err = srv.db.NewInsert().Model(&models.BillingCustomer{
+		Provider: billing.ProviderPaddle, ProviderCustomerID: "ctm_1", Email: "finance@agency.example",
+	}).Exec(t.Context())
+	require.NoError(t, err)
 
 	status := srv.getJSON(t, "/api/v1/billing/status?workspace_id=ws-1")
 	require.Equal(t, http.StatusOK, status.Code, status.Body.String())
@@ -539,4 +543,5 @@ func TestPastDueBillingStatusIsVisibleWithoutBillingPermission(t *testing.T) {
 	require.Equal(t, "past_due", body["status"])
 	require.Equal(t, false, body["can_manage_billing"])
 	require.Equal(t, true, body["access_restricted"])
+	require.NotContains(t, status.Body.String(), "finance@agency.example", "the billing contact is for people who manage billing")
 }

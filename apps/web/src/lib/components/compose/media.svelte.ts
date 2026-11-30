@@ -1063,8 +1063,9 @@ export class ComposerMedia {
 		this.host.scheduleAutoSave();
 	};
 
-	/** Forgets type, size, preview, and alt-text metadata when the composer clears its media. */
+	/** Forgets type, size, preview, alt-text metadata and the preparation notice when the composer clears its media. */
 	clearMetadata = () => {
+		this.imagePreparationNotice = '';
 		this.mediaAltTexts = new Map();
 		this.mediaMimeTypes = new Map();
 		this.mediaPreviewMetadata.clear();

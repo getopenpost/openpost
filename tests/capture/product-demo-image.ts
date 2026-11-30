@@ -213,16 +213,23 @@ export async function imageEditorDemo({
       },
     },
     {
-      title: "Give it a night look",
-      seconds: 5,
-      hold: 1200,
+      title: "Grade the color",
+      seconds: 7,
+      hold: 1400,
       run: async () => {
         await workspaceTab("Color").click();
-        await slide("Contrast", 22);
-        await slide("Highlights", -20);
-        await slide("Shadows", -8);
-        await slide("Temperature", 12);
-        await slide("Vibrance", 25);
+        await slide("Exposure", 6);
+        await slide("Contrast", 32);
+        await slide("Highlights", -30);
+        await slide("Shadows", -20);
+        await slide("Temperature", 20);
+        await slide("Tint", 6);
+        await slide("Vibrance", 40);
+        // Flip to the untouched photo and back so the grade reads at GIF size.
+        const compare = page.locator(".image-editor-inspector").last();
+        await compare.getByRole("button", { name: "Before", exact: true }).click();
+        await page.waitForTimeout(900);
+        await compare.getByRole("button", { name: "After", exact: true }).click();
       },
     },
     {

@@ -7,7 +7,7 @@ const outputDirectory = "assets/demos";
 const maxBytes = 2_000_000;
 const demos = [
   { name: "publishing", width: 1280, fps: 8, colors: 128 },
-  { name: "image-editor", width: 800, fps: 5, colors: 96, still: true },
+  { name: "image-editor", width: 768, fps: 5, colors: 96, still: true },
   { name: "video-editor", width: 768, fps: 6, colors: 80, still: true },
 ];
 

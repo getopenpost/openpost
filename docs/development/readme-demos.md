@@ -36,7 +36,7 @@ timeout 600 bun scripts/encode-product-demos.mjs
 ```
 
 The publishing GIF uses the original 1280px width so it stays sharp across the
-desktop README. The photo demo uses 800px and the video demo 768px, because real
+desktop README. The editor demos use 768px, because real
 photos and footage cost far more bytes than interface pixels. Each clip has one palette.
 Publishing uses 8 frames per second, the video edit 6, and the photo edit 5. Palettes
 use 80 to 128 colors, with per-clip settings in `scripts/encode-product-demos.mjs`.
@@ -84,7 +84,7 @@ Both tools come from the project Devenv environment.
 
 The photo scenario turns a CC0 night photo of Lisbon's tram 28 into an Instagram
 portrait post: it frames the photo with drag handles, grades it with the Color
-sliders, cuts out the tram on an aligned copy, sets the title LISBOA in Anton
+sliders and flips Before and After, cuts out the tram on an aligned copy, sets the title LISBOA in Anton
 behind the cutout, adds a kicker line, and exports. Anton is uploaded as a brand
 font.
 

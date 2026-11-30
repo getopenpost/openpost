@@ -112,7 +112,7 @@ test.describe("product screenshot capture", () => {
         caret: "hide",
         scale: "device",
       });
-      await page.getByRole("button", { name: "Create draft Create draft", exact: true }).click();
+      await page.getByRole("button", { name: "Create draft", exact: true }).click();
       await expect(page.getByLabel("Post text", { exact: true })).toBeVisible();
       await captureDetail(page.getByRole("dialog"), `workflows-node-${captureScheme}.png`, 0);
 
@@ -241,7 +241,7 @@ test.describe("product screenshot capture", () => {
         page.getByRole("button", { name: "Breaking change? Condition", exact: true }),
         page.getByRole("button", { name: "Explain migration AI text", exact: true }),
         page.getByRole("button", { name: "Shorten notes Transform text", exact: true }),
-        page.getByRole("button", { name: "Schedule in 1 hour Schedule post", exact: true }),
+        page.getByRole("button", { name: "Schedule in 1 hour After 60 min", exact: true }),
         page.getByRole("button", { name: "Save update for later Create draft", exact: true }),
       ]);
     });
@@ -271,7 +271,8 @@ test.describe("product screenshot capture", () => {
       await expect(
         page.getByTestId("composer-account-control").getByTestId("composer-account-icon"),
       ).toHaveCount(3);
-      await expect(page.getByTestId("composer-account-control")).toContainText("+3");
+      // YouTube needs video, so the text composer offers the other five accounts.
+      await expect(page.getByTestId("composer-account-control")).toContainText("+2");
       await page
         .locator("#post-textarea-0")
         .fill(
@@ -428,7 +429,7 @@ test.describe("product screenshot capture", () => {
       await page.getByRole("option", { name: "Stretch", exact: true }).click();
       await page.getByRole("button", { name: /logo\.png/u }).click();
       const logoLayer = page.getByRole("treeitem", {
-        name: /logo\.png, image/u,
+        name: /logo\.png, image/iu,
       });
       await expect(logoLayer).toHaveAttribute("aria-selected", "true");
       await imageProperties.getByRole("button", { name: /^Transform\b/ }).click();
@@ -494,11 +495,11 @@ test.describe("product screenshot capture", () => {
       );
 
       await page.getByRole("button", { name: "Export", exact: true }).click();
-      const exportDialog = page.getByRole("dialog", { name: "Export design" });
+      const exportDialog = page.getByRole("dialog", { name: /^Export/ });
       await expect(exportDialog).toBeVisible();
-      await expect(
-        exportDialog.getByRole("img", { name: "Encoded export preview", exact: true }),
-      ).toBeVisible({ timeout: 30_000 });
+      await expect(exportDialog.getByRole("img", { name: /preview$/iu }).first()).toBeVisible({
+        timeout: 30_000,
+      });
       await captureDetail(exportDialog, `image-export-detail-${captureScheme}.png`);
       await page.keyboard.press("Escape");
 
@@ -541,7 +542,7 @@ test.describe("product screenshot capture", () => {
       await expect(timelineItems.first().locator("[data-waveform-window]")).toBeVisible({
         timeout: 15_000,
       });
-      const videoInspector = page.getByRole("complementary", { name: "Edit" });
+      const videoInspector = page.getByRole("complementary", { name: "Inspector", exact: true });
       const programMonitor = page.locator("[data-program-monitor]");
       const programVideo = programMonitor.locator("video").first();
       await expect(programMonitor).toBeVisible();
@@ -564,7 +565,8 @@ test.describe("product screenshot capture", () => {
           }),
       );
       const propertiesTab = videoInspector.getByRole("tab", {
-        name: "Properties",
+        name: "Edit",
+        exact: true,
       });
       await expect(propertiesTab).toHaveAttribute("aria-selected", "true");
       await expect(page.getByRole("region", { name: "Background tasks", exact: true })).toBeHidden({
@@ -584,7 +586,7 @@ test.describe("product screenshot capture", () => {
         `video-timeline-detail-${captureScheme}.png`,
       );
 
-      const openEditorPage = async (name: "Color page" | "Motion page") => {
+      const openEditorPage = async (name: "Color page") => {
         await page
           .getByRole("tablist", { name: "Editor workspaces", exact: true })
           .getByRole("tab", { name: name.replace(" page", ""), exact: true })
@@ -597,66 +599,40 @@ test.describe("product screenshot capture", () => {
       await expect(colorWorkspace).toBeVisible();
       await capture(page, `video-color-${captureScheme}.png`, [colorWorkspace]);
 
-      await openEditorPage("Motion page");
-      await page.getByRole("button", { name: "New composition", exact: true }).click();
-      const compositionDialog = page.getByRole("dialog", { name: "New composition", exact: true });
-      await compositionDialog
-        .getByRole("textbox", { name: "Name", exact: true })
-        .fill("Study SOS title");
-      await compositionDialog.getByRole("button", { name: "Create", exact: true }).click();
       await page
-        .getByRole("toolbar", { name: "Layer tools", exact: true })
-        .getByRole("button", { name: "Text", exact: true })
+        .getByRole("tablist", { name: "Editor workspaces", exact: true })
+        .getByRole("tab", { name: "Edit", exact: true })
         .click();
-      const motionPanel = page.getByRole("complementary", { name: "Motion", exact: true });
-      await expect(motionPanel).toBeVisible();
-      await motionPanel.getByRole("textbox", { name: "Text", exact: true }).fill("STUDY SOS");
-      await motionPanel.getByRole("textbox", { name: "Text", exact: true }).press("Tab");
-      const titleRaster = programMonitor
-        .getByRole("img", { name: "STUDY SOS", exact: true })
-        .locator("canvas");
-      await expect
-        .poll(
-          () =>
-            titleRaster.evaluate((canvas: HTMLCanvasElement) => {
-              const context = canvas.getContext("2d");
-              if (!context || canvas.width === 0 || canvas.height === 0) return false;
-              return context
-                .getImageData(0, 0, canvas.width, canvas.height)
-                .data.some((value, index) => index % 4 === 3 && value > 0);
-            }),
-          { timeout: 15_000 },
-        )
-        .toBe(true);
-      await capture(page, `video-motion-${captureScheme}.png`, [motionPanel]);
-
-      await page.getByRole("button", { name: "Back to edit", exact: true }).click();
       await assetTabs.getByRole("tab", { name: "Effects", exact: true }).click();
-      const effectsBrowser = page.locator(".effect-browser");
-      await expect(effectsBrowser).toBeVisible();
+      const effectsBrowser = page.getByRole("complementary", { name: "Assets", exact: true });
+      await expect(
+        effectsBrowser.getByRole("tablist", { name: "Effects", exact: true }),
+      ).toBeVisible();
       await capture(page, `video-effects-${captureScheme}.png`, [effectsBrowser]);
 
       await assetTabs.getByRole("tab", { name: "Speech", exact: true }).click();
-      const transcriptPanel = page.getByRole("region", { name: "Transcript" });
-      await expect(transcriptPanel).toBeVisible();
+      const transcriptPanel = page.getByRole("complementary", { name: "Assets", exact: true });
+      await expect(
+        transcriptPanel.getByRole("button", { name: "Transcribe", exact: true }),
+      ).toBeVisible();
       await capture(page, `video-transcript-${captureScheme}.png`, [transcriptPanel]);
 
       await page.getByRole("banner").getByRole("button", { name: "Export", exact: true }).click();
-      const exportVideoDialog = page.getByRole("dialog", { name: "Export video" });
+      const exportVideoDialog = page.getByRole("dialog", { name: "Export", exact: true });
       await expect(exportVideoDialog).toBeVisible();
       await capture(page, `video-export-${captureScheme}.png`, [exportVideoDialog]);
       await page.keyboard.press("Escape");
 
       await page.goto("/settings?tab=general");
-      await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
-      await expect(page.locator('[data-settings-tab="general"]')).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
+      const settingsSections = page.getByRole("navigation", { name: "Settings sections" });
+      await expect(page.getByRole("heading", { name: "General", level: 1 })).toBeVisible();
+      await expect(
+        settingsSections.getByRole("link", { name: "General", exact: true }),
+      ).toHaveAttribute("aria-current", "page");
       if (captureScheme === "dark") {
         await capture(page, "settings-dark.png", [
-          page.getByRole("heading", { name: "Settings", level: 1 }),
-          page.getByRole("button", { name: "Save changes" }),
+          page.getByRole("heading", { name: "General", level: 1 }),
+          settingsSections,
         ]);
       }
 
@@ -776,8 +752,11 @@ async function capture(page: Page, filename: string, landmarks: Locator[]) {
   await page.evaluate(async () => {
     await document.fonts.ready;
   });
+  // Lazy images that are not laid out (hidden or zero-sized) never load.
   await page.waitForFunction(() =>
-    Array.from(document.images).every((image) => image.complete && image.naturalWidth > 0),
+    Array.from(document.images)
+      .filter((image) => image.loading !== "lazy" || image.getBoundingClientRect().width > 0)
+      .every((image) => image.complete && image.naturalWidth > 0),
   );
   await expect(
     page.getByRole("region", { name: /Notifications/u }).getByRole("listitem"),

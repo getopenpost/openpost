@@ -66,8 +66,12 @@ func TestVideoProjectRetentionDeletesExpiredStateAndProtectsReferencedMedia(t *t
 
 func newVideoProjectLifecycleTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
-	return testdb.NewNoFK(t)
+	db := testdb.New(t)
+	_, err := db.NewInsert().Model(&models.User{ID: "user", Email: "user@example.test"}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Workspace{ID: "workspace", Name: "Workspace"}).Exec(t.Context())
+	require.NoError(t, err)
+	return db
 }
 
 func rowExists(t *testing.T, db *bun.DB, model any, query string, args ...any) bool {

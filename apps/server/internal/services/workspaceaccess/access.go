@@ -123,11 +123,11 @@ func (a Authorizer) Authorize(ctx context.Context, workspaceID string, actor Act
 		return decision, nil
 	}
 	if actor.ExternalInstallationID != "" {
-		count, err := a.db.NewSelect().TableExpr("external_app_workspace_grants AS grant").
-			Join("JOIN external_app_installations AS installation ON installation.id = grant.installation_id").
-			Where("grant.installation_id = ? AND grant.workspace_id = ?", actor.ExternalInstallationID, workspaceID).
+		count, err := a.db.NewSelect().TableExpr("external_app_workspace_grants AS workspace_grant").
+			Join("JOIN external_app_installations AS installation ON installation.id = workspace_grant.installation_id").
+			Where("workspace_grant.installation_id = ? AND workspace_grant.workspace_id = ?", actor.ExternalInstallationID, workspaceID).
 			Where("installation.sponsor_user_id = ?", actor.UserID).
-			Where("installation.revoked_at IS NULL AND grant.revoked_at IS NULL").Count(ctx)
+			Where("installation.revoked_at IS NULL AND workspace_grant.revoked_at IS NULL").Count(ctx)
 		if err != nil {
 			return Decision{}, err
 		}

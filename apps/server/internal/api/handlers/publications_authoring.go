@@ -359,6 +359,7 @@ func (h *PublicationHandler) insertPublicationSegments(
 	}
 	now := time.Now().UTC()
 	segments := make([]models.PublicationSegment, 0, len(inputs))
+	var media []models.PublicationSegmentMedia
 	for position, input := range inputs {
 		if err := validateAuthoredMediaRoles(input.Media); err != nil {
 			return nil, err
@@ -375,24 +376,14 @@ func (h *PublicationHandler) insertPublicationSegments(
 			CreatedAt:     now,
 			UpdatedAt:     now,
 		}
-		if _, err := tx.NewInsert().Model(&segment).Exec(ctx); err != nil {
-			return nil, err
-		}
-		for order, media := range input.Media {
-			row := models.PublicationSegmentMedia{
-				SegmentID:            segment.ID,
-				MediaID:              media.MediaID,
-				Role:                 publicationFirstNonEmpty(media.Role, "attachment"),
-				DisplayOrder:         order,
-				AltText:              media.AltText,
-				ThumbnailTimestampMS: media.ThumbnailTimestampMS,
-				SettingsJSON:         publicationMediaSettingsJSON(media.Settings),
-			}
-			if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
-				return nil, err
-			}
-		}
+		media = appendPublicationSegmentMedia(media, segment.ID, input.Media)
 		segments = append(segments, segment)
+	}
+	if err := insertRows(ctx, tx, &segments); err != nil {
+		return nil, err
+	}
+	if err := insertRows(ctx, tx, &media); err != nil {
+		return nil, err
 	}
 	if err := medialifecycle.TouchWithDB(ctx, tx, allPublicationMediaIDs(nil, inputs, nil), now); err != nil {
 		return nil, err
@@ -435,25 +426,18 @@ func (h *PublicationHandler) replacePublicationSegments(
 	for _, segment := range existing {
 		existingByID[segment.ID] = segment
 	}
-	// Vacate the nonnegative positions before reordering or replacing segments.
-	// Keep IDs intact so destination overrides survive; the transaction hides
-	// these temporary positions and rolls them back if any write fails.
-	if len(existing) > 0 {
-		if _, err := tx.NewUpdate().Model((*models.PublicationSegment)(nil)).
-			Set("position = -position - 1").
-			Where("publication_id = ?", publication.ID).
-			Exec(ctx); err != nil {
-			return err
-		}
-	}
+	// Positions are unique per Publication but checked at commit, so segments
+	// can move in place. Keep IDs intact so destination overrides survive.
 	keptIDs := make([]string, 0, len(inputs))
+	var created []models.PublicationSegment
+	var media []models.PublicationSegmentMedia
 	now := time.Now().UTC()
 	for position, input := range inputs {
 		segmentID := strings.TrimSpace(input.ID)
 		existingSegment, exists := existingByID[segmentID]
 		if segmentID == "" || !exists {
 			segmentID = uuid.New().String()
-			row := &models.PublicationSegment{
+			created = append(created, models.PublicationSegment{
 				ID:            segmentID,
 				PublicationID: publication.ID,
 				Position:      position,
@@ -464,10 +448,7 @@ func (h *PublicationHandler) replacePublicationSegments(
 				SettingsJSON:  mustJSON(input.Settings),
 				CreatedAt:     now,
 				UpdatedAt:     now,
-			}
-			if _, err := tx.NewInsert().Model(row).Exec(ctx); err != nil {
-				return err
-			}
+			})
 		} else {
 			existingSegment.Position = position
 			existingSegment.Body = input.Body
@@ -483,28 +464,23 @@ func (h *PublicationHandler) replacePublicationSegments(
 				Exec(ctx); err != nil {
 				return err
 			}
-			if _, err := tx.NewDelete().
-				Model((*models.PublicationSegmentMedia)(nil)).
-				Where("segment_id = ?", segmentID).
-				Exec(ctx); err != nil {
-				return err
-			}
 		}
-		for order, media := range input.Media {
-			row := &models.PublicationSegmentMedia{
-				SegmentID:            segmentID,
-				MediaID:              media.MediaID,
-				Role:                 publicationFirstNonEmpty(media.Role, "attachment"),
-				DisplayOrder:         order,
-				AltText:              media.AltText,
-				ThumbnailTimestampMS: media.ThumbnailTimestampMS,
-				SettingsJSON:         publicationMediaSettingsJSON(media.Settings),
-			}
-			if _, err := tx.NewInsert().Model(row).Exec(ctx); err != nil {
-				return err
-			}
-		}
+		media = appendPublicationSegmentMedia(media, segmentID, input.Media)
 		keptIDs = append(keptIDs, segmentID)
+	}
+	if len(existing) > 0 {
+		if _, err := tx.NewDelete().
+			Model((*models.PublicationSegmentMedia)(nil)).
+			Where("segment_id IN (SELECT id FROM publication_segments WHERE publication_id = ?)", publication.ID).
+			Exec(ctx); err != nil {
+			return err
+		}
+	}
+	if err := insertRows(ctx, tx, &created); err != nil {
+		return err
+	}
+	if err := insertRows(ctx, tx, &media); err != nil {
+		return err
 	}
 	removedIDs := make([]string, 0, len(existing))
 	for _, segment := range existing {
@@ -526,6 +502,21 @@ func (h *PublicationHandler) replacePublicationSegments(
 	}
 	previousMediaIDs = append(previousMediaIDs, allPublicationMediaIDs(nil, inputs, nil)...)
 	return medialifecycle.TouchWithDB(ctx, tx, previousMediaIDs, now)
+}
+
+func appendPublicationSegmentMedia(rows []models.PublicationSegmentMedia, segmentID string, inputs []PublicationMediaInput) []models.PublicationSegmentMedia {
+	for order, media := range inputs {
+		rows = append(rows, models.PublicationSegmentMedia{
+			SegmentID:            segmentID,
+			MediaID:              media.MediaID,
+			Role:                 publicationFirstNonEmpty(media.Role, "attachment"),
+			DisplayOrder:         order,
+			AltText:              media.AltText,
+			ThumbnailTimestampMS: media.ThumbnailTimestampMS,
+			SettingsJSON:         publicationMediaSettingsJSON(media.Settings),
+		})
+	}
+	return rows
 }
 
 func syncPublicationFirstSegmentBodyTx(
@@ -743,6 +734,10 @@ func (h *PublicationHandler) insertRenditionSegments(
 ) error {
 	now := time.Now().UTC()
 	legacyMediaSeen := map[string]struct{}{}
+	segments := make([]models.RenditionSegment, 0, len(inputs))
+	var omittedMediaIDs []string
+	var segmentMedia []models.RenditionSegmentMedia
+	var legacyMedia []models.RenditionMedia
 	for position, input := range inputs {
 		canonical := canonicalPublicationSegment(
 			position,
@@ -814,7 +809,7 @@ func (h *PublicationHandler) insertRenditionSegments(
 				return err
 			}
 		}
-		segment := &models.RenditionSegment{
+		segment := models.RenditionSegment{
 			ID:                   uuid.New().String(),
 			RenditionID:          rendition.ID,
 			PublicationSegmentID: canonical.ID,
@@ -836,9 +831,6 @@ func (h *PublicationHandler) insertRenditionSegments(
 		if segment.PublicationSegmentID == "" {
 			return huma.Error400BadRequest("rendition segment does not match a canonical publication segment")
 		}
-		if _, err := tx.NewInsert().Model(segment).Exec(ctx); err != nil {
-			return err
-		}
 		mediaInputs := input.Media
 		canonicalMedia := []PublicationMediaInput{}
 		if position < len(canonicalInputs) {
@@ -852,9 +844,10 @@ func (h *PublicationHandler) insertRenditionSegments(
 			mediaInherited = *input.MediaInherited
 		}
 		segment.MediaInherited = mediaInherited
-		if _, err := tx.NewUpdate().Model(segment).Column("media_inherited").Where("id = ?", segment.ID).Exec(ctx); err != nil {
-			return err
+		if !mediaInherited {
+			omittedMediaIDs = append(omittedMediaIDs, segment.ID)
 		}
+		segments = append(segments, segment)
 		if mediaInherited {
 			mediaInputs = canonicalMedia
 		} else if len(mediaInputs) == 0 && input.MediaInherited == nil && position < len(canonicalInputs) {
@@ -862,7 +855,7 @@ func (h *PublicationHandler) insertRenditionSegments(
 		}
 		for order, media := range mediaInputs {
 			role := publicationFirstNonEmpty(media.Role, "attachment")
-			row := models.RenditionSegmentMedia{
+			segmentMedia = append(segmentMedia, models.RenditionSegmentMedia{
 				RenditionSegmentID:   segment.ID,
 				MediaID:              media.MediaID,
 				Role:                 role,
@@ -870,28 +863,37 @@ func (h *PublicationHandler) insertRenditionSegments(
 				AltText:              media.AltText,
 				ThumbnailTimestampMS: media.ThumbnailTimestampMS,
 				SettingsJSON:         publicationMediaSettingsJSON(media.Settings),
-			}
-			if _, err := tx.NewInsert().Model(&row).Exec(ctx); err != nil {
-				return err
-			}
+			})
 			if _, seen := legacyMediaSeen[media.MediaID]; seen {
 				continue
 			}
 			legacyMediaSeen[media.MediaID] = struct{}{}
-			legacy := models.RenditionMedia{
+			legacyMedia = append(legacyMedia, models.RenditionMedia{
 				RenditionID:          rendition.ID,
 				MediaID:              media.MediaID,
 				Role:                 role,
 				DisplayOrder:         len(legacyMediaSeen) - 1,
 				AltText:              media.AltText,
 				ThumbnailTimestampMS: media.ThumbnailTimestampMS,
-			}
-			if _, err := tx.NewInsert().Model(&legacy).Exec(ctx); err != nil {
-				return err
-			}
+			})
 		}
 	}
-	return nil
+	if err := insertRows(ctx, tx, &segments); err != nil {
+		return err
+	}
+	// Bun writes DEFAULT (true) for a false media_inherited, so clear it after.
+	if len(omittedMediaIDs) > 0 {
+		if _, err := tx.NewUpdate().Model((*models.RenditionSegment)(nil)).
+			Set("media_inherited = false").
+			Where("id IN (?)", bun.List(omittedMediaIDs)).
+			Exec(ctx); err != nil {
+			return err
+		}
+	}
+	if err := insertRows(ctx, tx, &segmentMedia); err != nil {
+		return err
+	}
+	return insertRows(ctx, tx, &legacyMedia)
 }
 
 func canonicalPublicationSegment(

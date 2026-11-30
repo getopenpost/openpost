@@ -47,7 +47,11 @@ func TestQueueReminderSettingsRequireActiveMembershipAndPropagateAuthorizationEr
 
 func seedQueueReminderWorkspace(t *testing.T, db *bun.DB, now time.Time) {
 	t.Helper()
-	_, err := db.NewInsert().Model(&models.WorkspaceActivation{
+	_, err := db.NewInsert().Model(&models.SocialAccount{
+		ID: "account-1", WorkspaceID: "workspace-1", Platform: "x", AccountID: "x-account-1", AccessTokenEnc: []byte("ciphertext"), IsActive: true,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.WorkspaceActivation{
 		ID: "activation:workspace-1", WorkspaceID: "workspace-1", PublicationID: "queued", CreatedAt: now,
 	}).Exec(t.Context())
 	require.NoError(t, err)

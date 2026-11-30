@@ -39,7 +39,6 @@ const images = [
     "video-preview-detail",
     "video-timeline-detail",
     "video-color",
-    "video-motion",
     "video-effects",
     "video-transcript",
     "video-export",

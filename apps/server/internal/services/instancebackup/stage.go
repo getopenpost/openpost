@@ -142,7 +142,7 @@ func checkCompatible(manifest Manifest, current Current) error {
 	}
 	switch {
 	case manifest.FormatVersion == formatVersionV7 && manifest.DatabaseDriver == driverSQLite:
-		// v7 backups restore through the SQLite importer, which reads v7.40
+		// v7 backups restore through the SQLite importer, which reads v7.0.0
 		// and later.
 		if manifest.DatabaseBytes == 0 {
 			return ErrInvalidArchive

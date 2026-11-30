@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/openpost/backend/internal/database"
+	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/testdb"
 )
@@ -28,7 +29,17 @@ const fixtureEncryptionKey = "v7-fixture-encryption-key-0123456789abcd"
 
 func fixtureFile(t *testing.T) string {
 	t.Helper()
-	compressed, err := os.Open(filepath.Join("testdata", "v7.43.2.db.gz"))
+	return releaseFixtureFile(t, "v7.43.2")
+}
+
+// releaseFixtureFile unpacks testdata/<tag>.db.gz. The v7.0.0 and v7.39.0
+// files were written by those releases' servers: a registration (password
+// olderFixturePassword), a workspace, a media upload, a draft and a scheduled
+// Publication, and a Mastodon account with tokens encrypted by that release
+// under fixtureEncryptionKey, inserted between two starts.
+func releaseFixtureFile(t *testing.T, tag string) string {
+	t.Helper()
+	compressed, err := os.Open(filepath.Join("testdata", tag+".db.gz"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,6 +250,126 @@ func TestImportV7SQLiteDatabase(t *testing.T) {
 	}
 }
 
+const olderFixturePassword = "Upgrade-Password-123!"
+
+// olderReleaseRows adds rows that the v7 migrations after 144 rewrite: a
+// Rendition authored before the fixture's one (149 orders by creation), the
+// synthetic "All channels" Social Set older releases created (180 removes it
+// unless edited), and engagement items without a native identity (172).
+const olderReleaseRows = `
+CREATE TEMP TABLE earlier_rendition AS SELECT * FROM renditions;
+UPDATE earlier_rendition SET id = 'earlier-rendition', target_key = 'mastodon:earlier', created_at = datetime(created_at, '-1 hour');
+INSERT INTO renditions SELECT * FROM earlier_rendition;
+INSERT INTO social_sets (id, workspace_id, name, is_default, created_at, updated_at)
+	SELECT 'default:' || id, id, 'All channels', 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00' FROM workspaces
+	UNION ALL SELECT 'team-set', id, 'Team', 0, '2026-01-01 00:00:00', '2026-01-01 00:00:00' FROM workspaces;
+INSERT INTO social_set_accounts (social_set_id, social_account_id, display_order, default_output_profile, created_at)
+	SELECT id, 'up-account', 0, '', '2026-01-01 00:00:00' FROM social_sets;
+INSERT INTO engagement_items (id, workspace_id, rendition_id, social_account_id, platform, remote_id, last_seen_at)
+	SELECT 'bluesky-item', p.workspace_id, r.id, r.social_account_id, 'bluesky', '{"uri":"at://did:plc:fixture/app.bsky.feed.post/1","cid":"c"}', '2026-01-01 00:00:00'
+	FROM renditions r JOIN publications p ON p.id = r.publication_id WHERE r.id <> 'earlier-rendition'
+	UNION ALL SELECT 'mastodon-item', p.workspace_id, r.id, r.social_account_id, 'mastodon', '109876', '2026-01-01 00:00:00'
+	FROM renditions r JOIN publications p ON p.id = r.publication_id WHERE r.id <> 'earlier-rendition';
+`
+
+func TestImportsSQLiteFromOlderV7Releases(t *testing.T) {
+	for tag, want := range map[string]struct {
+		version   int64
+		positions map[string]int
+	}{
+		// 149 orders a v7.0.0 file's Renditions by creation.
+		"v7.0.0": {144, map[string]int{"earlier-rendition": 0, "later": 1}},
+		// v7.39.0 (the Umbrel pin) already has positions; the copy keeps its own.
+		"v7.39.0": {179, map[string]int{"earlier-rendition": 0, "later": 0}},
+	} {
+		t.Run(tag, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			source := releaseFixtureFile(t, tag)
+			execSQLite(t, source, olderReleaseRows)
+			target := testdb.NewEmptyURL(t)
+
+			result, err := Import(ctx, source, target, quietOptions(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.SourceVersion != want.version || !result.Committed {
+				t.Fatalf("result = %+v", result)
+			}
+			pool := openPool(t, target)
+
+			var passwordHash string
+			if err := pool.QueryRow(ctx, "SELECT password_hash FROM users").Scan(&passwordHash); err != nil {
+				t.Fatal(err)
+			}
+			if !auth.NewService("").CheckPassword(olderFixturePassword, passwordHash) {
+				t.Fatal("the v7 password no longer signs in")
+			}
+			var access, refresh []byte
+			if err := pool.QueryRow(ctx, "SELECT access_token_encrypted, refresh_token_encrypted FROM social_accounts WHERE id = 'up-account'").Scan(&access, &refresh); err != nil {
+				t.Fatal(err)
+			}
+			encryptor := crypto.NewTokenEncryptor(fixtureEncryptionKey)
+			if plain, err := encryptor.Decrypt(access); err != nil || plain != "up-access-token" {
+				t.Fatalf("access token = %q, %v", plain, err)
+			}
+			if plain, err := encryptor.Decrypt(refresh); err != nil || plain != "up-refresh-token" {
+				t.Fatalf("refresh token = %q, %v", plain, err)
+			}
+			var publications, media int
+			if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM publications WHERE status IN ('draft', 'scheduled')), (SELECT count(*) FROM media_attachments)").Scan(&publications, &media); err != nil {
+				t.Fatal(err)
+			}
+			if publications != 2 || media != 1 {
+				t.Fatalf("publications = %d, media = %d", publications, media)
+			}
+
+			rows, err := pool.Query(ctx, "SELECT id, position FROM renditions")
+			if err != nil {
+				t.Fatal(err)
+			}
+			positions := map[string]int{}
+			for rows.Next() {
+				var id string
+				var position int
+				if err := rows.Scan(&id, &position); err != nil {
+					t.Fatal(err)
+				}
+				if id != "earlier-rendition" {
+					id = "later"
+				}
+				positions[id] = position
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatal(err)
+			}
+			if len(positions) != 2 || positions["earlier-rendition"] != want.positions["earlier-rendition"] || positions["later"] != want.positions["later"] {
+				t.Fatalf("rendition positions = %v, want %v", positions, want.positions)
+			}
+
+			var sets, setAccounts int
+			var teamKept bool
+			if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM social_sets), EXISTS (SELECT 1 FROM social_sets WHERE id = 'team-set'), (SELECT count(*) FROM social_set_accounts)").Scan(&sets, &teamKept, &setAccounts); err != nil {
+				t.Fatal(err)
+			}
+			if sets != 1 || !teamKept || setAccounts != 1 {
+				t.Fatalf("social sets = %d (team kept %v), set accounts = %d; want only the Team set", sets, teamKept, setAccounts)
+			}
+			var bluesky, mastodon string
+			if err := pool.QueryRow(ctx, "SELECT (SELECT native_remote_id FROM engagement_items WHERE id = 'bluesky-item'), (SELECT native_remote_id FROM engagement_items WHERE id = 'mastodon-item')").Scan(&bluesky, &mastodon); err != nil {
+				t.Fatal(err)
+			}
+			if bluesky != "at://did:plc:fixture/app.bsky.feed.post/1" || mastodon != "109876" {
+				t.Fatalf("native identities = %q, %q", bluesky, mastodon)
+			}
+			var leftover bool
+			if err := pool.QueryRow(ctx, "SELECT to_regclass('schema_migrations') IS NOT NULL").Scan(&leftover); err != nil || leftover {
+				t.Fatalf("v7 history left behind = %v, %v", leftover, err)
+			}
+		})
+	}
+}
+
 func TestFailedImportRollsBackAndRetries(t *testing.T) {
 	ctx := context.Background()
 	source := fixtureFile(t)
@@ -306,10 +437,10 @@ func TestDryRunCommitsNothing(t *testing.T) {
 	}
 }
 
-func TestRefusesSQLiteOlderThanV740AndNonEmptyTargets(t *testing.T) {
+func TestRefusesSQLiteOlderThanV70AndNonEmptyTargets(t *testing.T) {
 	ctx := context.Background()
 	source := fixtureFile(t)
-	execSQLite(t, source, "DELETE FROM schema_migrations WHERE version >= 179")
+	execSQLite(t, source, "DELETE FROM schema_migrations WHERE version >= 144")
 	_, err := Import(ctx, source, testdb.NewEmptyURL(t), quietOptions(t))
 	if !errors.Is(err, ErrUnsupportedSource) || !strings.Contains(err.Error(), "v7.43.2") {
 		t.Fatalf("Import = %v, want a v7.43.2 hint", err)

@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/encryptionrotation"
 	"github.com/openpost/backend/internal/testdb"
 )
 
@@ -244,9 +245,35 @@ func TestImportV7SQLiteDatabase(t *testing.T) {
 
 	// Startup never imports into a database that has a schema.
 	again := fixtureFile(t)
-	imported, err := ImportIfNeeded(ctx, again, target, t.Logf)
-	if err != nil || imported {
-		t.Fatalf("ImportIfNeeded on a migrated database = %v, %v", imported, err)
+	pending, err := Pending(ctx, again, target)
+	if err != nil || pending {
+		t.Fatalf("Pending on a migrated database = %v, %v", pending, err)
+	}
+}
+
+// A v7.0.0 file lacks tables that later releases encrypt secrets in; the key
+// probe skips them and still reads the Mastodon tokens it has.
+func TestReadSourceProbesTheSecretsOfAnOlderFile(t *testing.T) {
+	path := releaseFixtureFile(t, "v7.0.0")
+	probe := func(key string) (int, error) {
+		var probed int
+		err := ReadSource(t.Context(), path, func(ctx context.Context, source *sql.Tx, has func(table, column string) bool) error {
+			if has("x_messaging_grants", "access_token_encrypted") {
+				t.Error("v7.0.0 has no X messaging grants")
+			}
+			var err error
+			probed, err = encryptionrotation.ProbeExisting(ctx, source, crypto.NewTokenEncryptor(key), has)
+			return err
+		})
+		return probed, err
+	}
+
+	probed, err := probe(fixtureEncryptionKey)
+	if err != nil || probed == 0 {
+		t.Fatalf("probe with the v7 key = %d, %v", probed, err)
+	}
+	if _, err := probe("another-strong-encryption-key-0123456789"); err == nil || !strings.Contains(err.Error(), "decrypt") {
+		t.Fatalf("probe with another key = %v, want a decryption failure", err)
 	}
 }
 
@@ -399,9 +426,11 @@ func TestFailedImportRollsBackAndRetries(t *testing.T) {
 		t.Fatal("failed import changed the SQLite file")
 	}
 
-	imported, err := ImportIfNeeded(ctx, source, target, t.Logf)
-	if err != nil || !imported {
-		t.Fatalf("retry = %v, %v", imported, err)
+	if pending, err := Pending(ctx, source, target); err != nil || !pending {
+		t.Fatalf("pending after failure = %v, %v", pending, err)
+	}
+	if _, err := Import(ctx, source, target, quietOptions(t)); err != nil {
+		t.Fatalf("retry: %v", err)
 	}
 	var jobs int64
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM jobs").Scan(&jobs); err != nil || jobs == 0 {

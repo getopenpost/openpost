@@ -46,7 +46,7 @@ Email the maintainer at `openpost+security@rgo.pt` and include:
 - Back up secrets together with the database and media directory.
 - Store backups in a secure location.
 - Consider encrypting backups at rest.
-- Restrict filesystem permissions on the SQLite database, media folder, and backup artifacts.
+- Restrict filesystem permissions on the PostgreSQL data directory (`/data/postgres` in the container image), media folder, generated secrets, and backup artifacts.
 
 ### OAuth Provider Security
 

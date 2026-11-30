@@ -18,6 +18,21 @@ and app surfaces. Commit the changed images in the same PR as the UI change
 after inspecting them — a capture whose locators no longer match fails loudly,
 but purely visual drift does not.
 
+## Using a screenshot in the docs
+
+Reference both schemes with the `Screenshot` component, beside the step it helps:
+
+```mdx
+<Screenshot
+  src="/docs/assets/screenshots/<name>-light.webp"
+  darkSrc="/docs/assets/screenshots/<name>-dark.webp"
+  alt="What the image shows."
+  caption="What the reader should notice."
+/>
+```
+
+Then list both files in the `docs` surface in `scripts/asset-surfaces.ts` and run `bun scripts/sync-assets.mjs`. The sync fails when the surface lists an image no page references, so remove the entries when a page drops an image. For a new subject, add a capture to `tests/capture/product-screenshots.spec.ts` instead of committing a hand-taken image, so the next capture run refreshes it.
+
 ## Checklist for editor UI PRs
 
 - Run the capture command above.

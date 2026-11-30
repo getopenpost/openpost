@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { page } from 'vitest/browser';
 import '../../routes/layout.css';
 import type { components } from '$lib/api/types';
 import { client, type SocialAccount } from '$lib/api/client';
@@ -439,3 +440,47 @@ function deferred<T>() {
 	});
 	return { promise, resolve };
 }
+
+describe('account picker layout', () => {
+	it('never scrolls sideways with a full two-column account list', async () => {
+		queryClient.clear();
+		getMock.mockReset();
+		getMock.mockImplementation(() => Promise.resolve(response([])));
+		await page.viewport(1280, 900);
+		const platforms = [
+			'tiktok',
+			'linkedin',
+			'devnull',
+			'facebook',
+			'instagram',
+			'lemmy',
+			'threads',
+			'x',
+			'youtube',
+			'mastodon',
+			'bluesky',
+			'pinterest'
+		];
+		const accounts = platforms.map((platform, index) =>
+			socialAccount(`acc-${index}`, platform, index % 2 ? 'rodrgds' : 'studywithroccoaccount')
+		);
+		const screen = await render(SocialSetControl, {
+			workspaceId: 'workspace-layout',
+			accounts,
+			capabilities: [],
+			selectedAccountIds: accounts.slice(0, 6).map((account) => account.id),
+			onToggle: vi.fn(),
+			onApply: vi.fn()
+		});
+		await screen.getByTestId('composer-account-control').click();
+		await expect.element(screen.getByTestId('composer-account-row').first()).toBeVisible();
+
+		// Row checkboxes enlarge their touch target past the row edge, so the
+		// content box may be a few pixels wider; the list must still not pan sideways.
+		const body = document.querySelector<HTMLElement>('.social-set-picker-body')!;
+		const overflowX = getComputedStyle(body).overflowX;
+		const pansSideways =
+			body.scrollWidth > body.clientWidth && overflowX !== 'hidden' && overflowX !== 'clip';
+		expect(pansSideways).toBe(false);
+	});
+});

@@ -3,7 +3,7 @@
 -- added by hand-written v7 migrations are text or integer where Bun created
 -- character varying or bigint, and defaults, NOT NULL flags, checks and
 -- indexes differ. This migration makes an adopted v7 database structurally
--- identical to a fresh v8 database at this point (0001, 0002, 0010-0013), so
+-- identical to a fresh v8 database at this point (0001-0003, 0010-0013), so
 -- every later migration sees one schema.
 --
 -- Only adopted databases (those with v7's schema_migrations table) run it.
@@ -87,7 +87,7 @@ DECLARE
 		'post_media_deliveries', 'provider_media_states', 'post_variants', 'post_media',
 		'post_destinations', 'thread_drafts', 'posts', 'schema_migrations'
 	];
-	expected_versions constant bigint[] := ARRAY[1, 2, 10, 11, 12, 13];
+	expected_versions constant bigint[] := ARRAY[1, 2, 3, 10, 11, 12, 13];
 	applied bigint[];
 	problems text[] := '{}';
 	target record;

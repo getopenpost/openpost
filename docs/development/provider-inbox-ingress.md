@@ -65,4 +65,4 @@ Run the provider and database suites in the project environment:
 devenv shell -- bash -c 'cd apps/server && go test ./internal/platform ./internal/services/providerinbox ./internal/database'
 ```
 
-`providerinbox` tests create fresh SQLite databases by default. Set `OPENPOST_TEST_POSTGRES_URL` to a disposable local PostgreSQL database to run the same tests in isolated temporary schemas. The tests drop those schemas on completion. No live provider account is required.
+`providerinbox` tests need `OPENPOST_TEST_POSTGRES_URL` set to a disposable local PostgreSQL database. They run in isolated temporary schemas and drop those schemas on completion. No live provider account is required.

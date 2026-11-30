@@ -74,7 +74,7 @@ provider app, account, format, or policy mode is currently live-certified.
 
 Migration 077 creates immutable approval-review, certification-run,
 certification-check, and runtime-control ledgers. The database rejects updates
-and deletes on SQLite and PostgreSQL. Records contain normalized outcomes and
+and deletes. Records contain normalized outcomes and
 one-way fingerprints only; never store a token, raw provider response, provider
 URL, account ID, or operator identity in this ledger.
 

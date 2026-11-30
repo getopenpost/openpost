@@ -39,9 +39,7 @@ initiating actor loses edit permission; fresh writes still require permission.
 Migrations 171 and 172 preserve existing comment foreign keys and dependent receipts.
 Native object identities deduplicate Bluesky comments and mention notifications
 without replacing existing item IDs or opaque reply references.
-PostgreSQL drops the Rendition non-null constraint. SQLite rebuilds the installed
-table on one connection with foreign keys disabled outside the transaction,
-preserves columns/indexes/triggers and verifies foreign keys before commit.
+PostgreSQL drops the Rendition non-null constraint.
 Migration 173 adds a stable job lease generation. Acquiring a job increments it;
 heartbeats update only the liveness timestamp. Provider fences and local review
 commits compare the acquisition generation, including when retry counters reset.

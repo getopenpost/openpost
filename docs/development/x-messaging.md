@@ -25,7 +25,7 @@ The configured callback must hand its `state` and `code` to the authenticated co
 
 ## Wire the server owners
 
-Migration `167_x_messaging_oauth2.sql` is additive and works with SQLite and PostgreSQL. It adds separate grant, PKCE request, quota, subscription and encrypted receipt tables. Disabling the feature leaves OAuth1 publishing intact. Do not drop these tables while subscriptions or unreconciled reservations exist.
+Migration `167_x_messaging_oauth2.sql` is additive. It adds separate grant, PKCE request, quota, subscription and encrypted receipt tables. Disabling the feature leaves OAuth1 publishing intact. Do not drop these tables while subscriptions or unreconciled reservations exist.
 
 1. Load `config.LoadXMessaging()` and construct `oauth2messaging.Config` from its fields. Pass the database, shared token encryptor and existing `usage.Service` to `oauth2messaging.NewService`.
 2. Before `usageService.SetProviderCostPolicy`, wrap the existing policy with `oauth2messaging.AddPricing(policy, messagingBudget)`. This adds `x_activity` accounting with the documented inbound price and preserves the `x` publishing policy. Install the policy in either edition when messaging subscriptions are configured.
@@ -63,7 +63,7 @@ The durable quota owner reserves before each X messaging request and retains amb
 
 ## Verify without activating a paid API
 
-Run the focused service, adapter, configuration and encryption-rotation tests. They use isolated SQLite databases and local HTTP fixtures. The tests cover real PKCE exchange, wrong provider identity, unchanged OAuth1 storage, encrypted supplemental credentials, one refresh owner, missing-grant fallback, invalid-refresh handling, quota persistence and boundaries, pre-activation budget admission, signed receipts, queue failure/replay and encrypted-XChat rejection. They never activate an external subscription.
+Run the focused service, adapter, configuration and encryption-rotation tests. They use isolated PostgreSQL databases and local HTTP fixtures. The tests cover real PKCE exchange, wrong provider identity, unchanged OAuth1 storage, encrypted supplemental credentials, one refresh owner, missing-grant fallback, invalid-refresh handling, quota persistence and boundaries, pre-activation budget admission, signed receipts, queue failure/replay and encrypted-XChat rejection. They never activate an external subscription.
 
 Set `OPENPOST_TEST_POSTGRES_URL` to a disposable local PostgreSQL database to run the service suite against isolated temporary schemas and the full production migrations. Integration verified these service behaviors on PostgreSQL as well as SQLite. Live provider entitlement, consent, registered webhook delivery and actual billing require an authorized installation and explicit operator budget; local fixtures do not establish them.
 

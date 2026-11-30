@@ -753,7 +753,8 @@ func missingScopes(granted string, required []string) []string {
 }
 
 // IsEffectiveEnabledWithDB evaluates admission inside the caller's transaction.
-// Opening a second connection here deadlocks SQLite's single-connection pool.
+// Opening a second connection here would hold an extra pooled connection
+// while the caller's transaction is open and would not see its uncommitted writes.
 func (s *Service) IsEffectiveEnabledWithDB(ctx context.Context, db bun.IDB, accountID, feature string) (bool, error) {
 	s.providersMu.RLock()
 	policy := s.planPolicy

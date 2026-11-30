@@ -100,7 +100,7 @@ var allowedProviders = map[string]struct{}{
 // allowedDBDrivers and allowedStorageDrivers keep driver identification
 // low-cardinality. Unknown drivers are normalized to "other".
 var allowedDBDrivers = map[string]struct{}{
-	"sqlite": {}, "postgres": {}, "other": {},
+	"postgres": {}, "other": {},
 }
 
 var allowedStorageDrivers = map[string]struct{}{

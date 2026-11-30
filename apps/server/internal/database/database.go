@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/uptrace/bun"
@@ -71,6 +72,17 @@ func parseConnConfig(dsn string) (*pgx.ConnConfig, error) {
 	return config, nil
 }
 
+// scanTimesInUTC makes the connection return timestamptz values in UTC. pgx
+// otherwise converts them to the process zone, so a host whose TZ is not UTC
+// would see local offsets in responses, cursors and calendar fields.
+func scanTimesInUTC(_ context.Context, conn *pgx.Conn) error {
+	conn.TypeMap().RegisterType(&pgtype.Type{
+		Name: "timestamptz", OID: pgtype.TimestamptzOID,
+		Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC},
+	})
+	return nil
+}
+
 // Open returns the Bun handle for a process role, backed by pgx through its
 // database/sql adapter. The connection is opened lazily.
 func Open(dsn, role string) (*bun.DB, error) {
@@ -87,7 +99,7 @@ func Open(dsn, role string) (*bun.DB, error) {
 		pool.ConnectionMaxLifetime,
 		pool.ConnectionMaxIdleTime,
 	)
-	sqldb := stdlib.OpenDB(*connConfig)
+	sqldb := stdlib.OpenDB(*connConfig, stdlib.OptionAfterConnect(scanTimesInUTC))
 	sqldb.SetMaxOpenConns(pool.MaxOpenConnections)
 	sqldb.SetMaxIdleConns(pool.MaxIdleConnections)
 	sqldb.SetConnMaxLifetime(pool.ConnectionMaxLifetime)
@@ -107,6 +119,7 @@ func OpenPool(ctx context.Context, dsn, role string) (*pgxpool.Pool, error) {
 		return nil, errInvalidDatabaseURL
 	}
 	config.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	config.AfterConnect = scanTimesInUTC
 	pool := poolConfigForRole(role)
 	config.MaxConns = int32(pool.MaxOpenConnections) //nolint:gosec // Role budgets are small constants.
 	config.MaxConnLifetime = pool.ConnectionMaxLifetime

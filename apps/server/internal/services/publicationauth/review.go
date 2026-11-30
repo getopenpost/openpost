@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
@@ -56,7 +57,16 @@ func RequireReview(ctx context.Context, db bun.IDB, publicationID string) error 
 	if err != nil {
 		return err
 	}
-	if review.FingerprintsJSON != current {
+	// The stored fingerprints are jsonb, which PostgreSQL re-serializes, so
+	// compare the decoded snapshots rather than the text.
+	var approved, now []Snapshot
+	if err := json.Unmarshal([]byte(review.FingerprintsJSON), &approved); err != nil {
+		return errors.Join(ErrReviewRequired, err)
+	}
+	if err := json.Unmarshal([]byte(current), &now); err != nil {
+		return err
+	}
+	if !slices.Equal(approved, now) {
 		return ErrReviewRequired
 	}
 	return nil

@@ -111,14 +111,14 @@ func TestMigrateAdoptsAFinalV7Database(t *testing.T) {
 	require.Equal(t, "kept@example.test", email)
 }
 
-func TestMigrateRefusesAV7DatabaseBeforeItsFinalMigration(t *testing.T) {
+func TestMigrateRefusesADatabaseFromBeforeV70(t *testing.T) {
 	t.Parallel()
 	db := testdb.Open(t, testdb.NewEmptyURL(t))
-	seedV7Database(t, db, 183)
+	seedV7Database(t, db, database.OldestV7Migration-1)
 
 	err := database.Migrate(t.Context(), db)
-	require.ErrorIs(t, err, database.ErrV7SchemaNotFinal)
-	require.ErrorContains(t, err, "v7 migration 183")
+	require.ErrorIs(t, err, database.ErrV7SchemaTooOld)
+	require.ErrorContains(t, err, "at migration 143")
 	require.ErrorContains(t, err, "Start OpenPost v7.43.2 once")
 
 	require.Empty(t, appliedSchemaVersions(t, db))

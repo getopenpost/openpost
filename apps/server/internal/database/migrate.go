@@ -24,17 +24,23 @@ const (
 	// takes, so concurrent starts apply each file once.
 	migrationLockID int64 = 0x4f70656e506f7374
 
-	// baselineVersion is the v7.43.2 schema. v7 databases at their final
-	// migration already have it and adopt it without running it.
+	// baselineVersion is the v7.43.2 schema. v7 databases adopt it without
+	// running it; 0003 replays the v7 migrations an older one is missing.
 	baselineVersion int64 = 1
 
-	// finalV7Migration is the last entry v7 wrote to schema_migrations.
-	finalV7Migration int64 = 184
+	// OldestV7Migration is the last migration of v7.0.0, the oldest v7
+	// database that v8 upgrades by itself.
+	OldestV7Migration int64 = 144
+	// FinalV7Migration is the last entry v7 wrote to schema_migrations.
+	FinalV7Migration int64 = 184
+	// V7CatchUpVersion is the schema file that replays the v7 migrations an
+	// older v7 database is missing.
+	V7CatchUpVersion int64 = 3
 )
 
-// ErrV7SchemaNotFinal reports a v7 database that stopped before the last v7
-// migration. Only v7.43.2 can bring it forward.
-var ErrV7SchemaNotFinal = errors.New("database was created by an older OpenPost v7")
+// ErrV7SchemaTooOld reports a database from before v7.0. Only v7.43.2 can
+// bring it forward.
+var ErrV7SchemaTooOld = errors.New("database was created by an OpenPost older than v7.0")
 
 var schemaFileName = regexp.MustCompile(`^(\d{4})_[a-z0-9_]+\.sql$`)
 
@@ -202,9 +208,9 @@ func appliedVersions(ctx context.Context, conn *sql.Conn) (map[int64]bool, error
 	return applied, rows.Err()
 }
 
-// adoptV7Schema records the baseline as applied when the database already
-// holds the final v7 schema. A database without v7 history gets the baseline
-// from the normal file loop.
+// adoptV7Schema records the baseline as applied when the database holds a v7
+// schema from v7.0.0 onward; 0003 brings an older v7 schema to v7.43.2. A
+// database without v7 history gets the baseline from the normal file loop.
 func adoptV7Schema(ctx context.Context, conn *sql.Conn, baseline schemaFile) (bool, error) {
 	var hasV7History bool
 	if err := conn.QueryRowContext(ctx, "SELECT to_regclass('schema_migrations') IS NOT NULL").Scan(&hasV7History); err != nil {
@@ -217,11 +223,14 @@ func adoptV7Schema(ctx context.Context, conn *sql.Conn, baseline schemaFile) (bo
 	if err := conn.QueryRowContext(ctx, "SELECT max(version) FROM schema_migrations").Scan(&latestV7); err != nil {
 		return false, fmt.Errorf("read v7 schema history: %w", err)
 	}
-	if !latestV7.Valid || latestV7.Int64 != finalV7Migration {
+	switch {
+	case !latestV7.Valid || latestV7.Int64 < OldestV7Migration:
 		return false, fmt.Errorf(
-			"%w: it is at v7 migration %d and OpenPost v8 needs migration %d. Start OpenPost v7.43.2 once against this database, wait until it is serving, stop it, then start v8",
-			ErrV7SchemaNotFinal, latestV7.Int64, finalV7Migration,
+			"%w: it is at migration %d and OpenPost v8 upgrades v7.0.0 (migration %d) and later. Start OpenPost v7.43.2 once against this database, wait until it is serving, stop it, then start v8",
+			ErrV7SchemaTooOld, latestV7.Int64, OldestV7Migration,
 		)
+	case latestV7.Int64 > FinalV7Migration:
+		return false, fmt.Errorf("database is at v7 migration %d, newer than OpenPost v7.43.2 (migration %d)", latestV7.Int64, FinalV7Migration)
 	}
 	if _, err := conn.ExecContext(ctx,
 		"INSERT INTO schema_versions (version, name) VALUES ($1, $2)",
@@ -229,7 +238,7 @@ func adoptV7Schema(ctx context.Context, conn *sql.Conn, baseline schemaFile) (bo
 	); err != nil {
 		return false, fmt.Errorf("record adopted v7 schema: %w", err)
 	}
-	log.Printf("Adopted the OpenPost v7.43.2 schema as %s", baseline.Name)
+	log.Printf("Adopted the OpenPost v7 schema at v7 migration %d as %s", latestV7.Int64, baseline.Name)
 	return true, nil
 }
 

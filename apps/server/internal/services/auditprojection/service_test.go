@@ -12,6 +12,7 @@ import (
 
 func TestListPagesAcrossSourcesWithEqualTimestampsWithoutSkipsOrDuplicates(t *testing.T) {
 	t.Parallel()
+	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
 	db := testdb.NewNoFK(t)
 	ctx := t.Context()
 	tied := time.Date(2026, 3, 8, 7, 0, 0, 0, time.UTC)

@@ -250,32 +250,9 @@ func Load(ctx context.Context, tx pgx.Tx, sqlitePath string, options Options) (R
 		return result, err
 	}
 	result.Skipped = plan.skipped
-	for _, skipped := range plan.skipped {
-		if skipped.Rows > 0 && skipped.Table != "schema_migrations" {
-			options.logf("Skipped SQLite table %s (%d rows): OpenPost v8 has no such table", skipped.Table, skipped.Rows)
-		}
-	}
-	for _, constraint := range plan.deferred {
-		if _, err := tx.Exec(ctx, fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s",
-			pgx.Identifier{constraint.Table}.Sanitize(), pgx.Identifier{constraint.Name}.Sanitize())); err != nil {
-			return result, fmt.Errorf("defer foreign key %s: %w", constraint.Name, err)
-		}
-	}
-	for _, table := range plan.tables {
-		copied, err := copyTable(ctx, tx, sourceTx, table, options)
-		if err != nil {
-			return result, err
-		}
-		if copied != table.SourceRows {
-			return result, fmt.Errorf("%w in table %s: SQLite has %d rows, copied %d", errCountMismatch, table.Name, table.SourceRows, copied)
-		}
-		result.Tables = append(result.Tables, TableCount{Table: table.Name, Rows: copied})
-	}
-	for _, constraint := range plan.deferred {
-		if _, err := tx.Exec(ctx, fmt.Sprintf("ALTER TABLE %s ADD CONSTRAINT %s %s",
-			pgx.Identifier{constraint.Table}.Sanitize(), pgx.Identifier{constraint.Name}.Sanitize(), constraint.Definition)); err != nil {
-			return result, fmt.Errorf("restore foreign key %s on %s: %w", constraint.Name, constraint.Table, err)
-		}
+	logSkippedTables(plan.skipped, options)
+	if result.Tables, err = copyPlanned(ctx, tx, sourceTx, plan, options); err != nil {
+		return result, err
 	}
 	if err := database.ResetSequencesTx(ctx, tx); err != nil {
 		return result, err
@@ -294,24 +271,50 @@ func Load(ctx context.Context, tx pgx.Tx, sqlitePath string, options Options) (R
 	return result, nil
 }
 
+func logSkippedTables(skipped []TableCount, options Options) {
+	for _, table := range skipped {
+		if table.Rows > 0 && table.Table != "schema_migrations" {
+			options.logf("Skipped SQLite table %s (%d rows): OpenPost v8 has no such table", table.Table, table.Rows)
+		}
+	}
+}
+
+// copyPlanned copies every planned table and checks each count. Foreign keys
+// that cannot be ordered are dropped for the copy and restored after it, which
+// validates the copied rows against them.
+func copyPlanned(ctx context.Context, tx pgx.Tx, sourceTx *sql.Tx, plan copyPlan, options Options) ([]TableCount, error) {
+	for _, constraint := range plan.deferred {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("ALTER TABLE %s DROP CONSTRAINT %s",
+			pgx.Identifier{constraint.Table}.Sanitize(), pgx.Identifier{constraint.Name}.Sanitize())); err != nil {
+			return nil, fmt.Errorf("defer foreign key %s: %w", constraint.Name, err)
+		}
+	}
+	counts := make([]TableCount, 0, len(plan.tables))
+	for _, table := range plan.tables {
+		copied, err := copyTable(ctx, tx, sourceTx, table, options)
+		if err != nil {
+			return nil, err
+		}
+		if copied != table.SourceRows {
+			return nil, fmt.Errorf("%w in table %s: SQLite has %d rows, copied %d", errCountMismatch, table.Name, table.SourceRows, copied)
+		}
+		counts = append(counts, TableCount{Table: table.Name, Rows: copied})
+	}
+	for _, constraint := range plan.deferred {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("ALTER TABLE %s ADD CONSTRAINT %s %s",
+			pgx.Identifier{constraint.Table}.Sanitize(), pgx.Identifier{constraint.Name}.Sanitize(), constraint.Definition)); err != nil {
+			return nil, fmt.Errorf("restore foreign key %s on %s: %w", constraint.Name, constraint.Table, err)
+		}
+	}
+	return counts, nil
+}
+
 // catchUp runs the data changes of the v7 migrations the SQLite file is
 // missing (schema file 0003) on the copied rows. 0003 reads the file's v7
 // history from a temporary schema_migrations that the commit drops.
 func catchUp(ctx context.Context, tx pgx.Tx, source *sql.Tx) error {
-	rows, err := source.QueryContext(ctx, "SELECT version FROM schema_migrations")
+	versions, err := sourceMigrationHistory(ctx, source)
 	if err != nil {
-		return fmt.Errorf("read the SQLite migration history: %w", err)
-	}
-	var versions []int64
-	for rows.Next() {
-		var version int64
-		if err := rows.Scan(&version); err != nil {
-			_ = rows.Close()
-			return fmt.Errorf("read the SQLite migration history: %w", err)
-		}
-		versions = append(versions, version)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return fmt.Errorf("read the SQLite migration history: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE schema_migrations (
@@ -324,6 +327,23 @@ func catchUp(ctx context.Context, tx pgx.Tx, source *sql.Tx) error {
 		return fmt.Errorf("stage the v7 migration history: %w", err)
 	}
 	return database.ApplySchemaTx(ctx, tx, []int64{database.V7CatchUpVersion})
+}
+
+func sourceMigrationHistory(ctx context.Context, source *sql.Tx) ([]int64, error) {
+	rows, err := source.QueryContext(ctx, "SELECT version FROM schema_migrations")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var versions []int64
+	for rows.Next() {
+		var version int64
+		if err := rows.Scan(&version); err != nil {
+			return nil, err
+		}
+		versions = append(versions, version)
+	}
+	return versions, rows.Err()
 }
 
 func openSource(path string) (*sql.DB, error) {

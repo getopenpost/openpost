@@ -754,25 +754,32 @@ func (c *Config) ValidateRuntime() error {
 	missing = append(missing, c.invalidCloudContentAIConfig()...)
 	missing = append(missing, c.invalidCloudCORSConfig()...)
 	missing = append(missing, c.missingCloudTelemetryConfig()...)
-	if c.XMonthlyBudgetMicrousd < 0 {
-		missing = append(missing, "OPENPOST_X_MONTHLY_BUDGET_MICROUSD >= 0")
-	}
-	if c.XPostCreateCostMicrousd < 0 {
-		missing = append(missing, "OPENPOST_X_POST_CREATE_COST_MICROUSD >= 0")
-	}
-	if c.XPostCreateWithURLCostMicrousd < 0 {
-		missing = append(missing, "OPENPOST_X_POST_CREATE_WITH_URL_COST_MICROUSD >= 0")
-	}
-	if c.XEngagementDailyReadBudget < 0 {
-		missing = append(missing, "OPENPOST_X_ENGAGEMENT_DAILY_READ_BUDGET >= 0")
-	}
-	if c.ProviderUsageRetentionDays < 0 {
-		missing = append(missing, "OPENPOST_PROVIDER_USAGE_RETENTION_DAYS >= 0")
-	}
+	missing = append(missing, c.invalidCloudUsageBudgetConfig()...)
 	if len(missing) > 0 {
 		return fmt.Errorf("OPENPOST_EDITION=cloud requires: %s", strings.Join(missing, ", "))
 	}
 	return nil
+}
+
+// invalidCloudUsageBudgetConfig lists the provider budget and retention
+// settings that must not be negative.
+func (c *Config) invalidCloudUsageBudgetConfig() []string {
+	var invalid []string
+	for _, setting := range []struct {
+		name  string
+		value int64
+	}{
+		{"OPENPOST_X_MONTHLY_BUDGET_MICROUSD", c.XMonthlyBudgetMicrousd},
+		{"OPENPOST_X_POST_CREATE_COST_MICROUSD", c.XPostCreateCostMicrousd},
+		{"OPENPOST_X_POST_CREATE_WITH_URL_COST_MICROUSD", c.XPostCreateWithURLCostMicrousd},
+		{"OPENPOST_X_ENGAGEMENT_DAILY_READ_BUDGET", int64(c.XEngagementDailyReadBudget)},
+		{"OPENPOST_PROVIDER_USAGE_RETENTION_DAYS", int64(c.ProviderUsageRetentionDays)},
+	} {
+		if setting.value < 0 {
+			invalid = append(invalid, setting.name+" >= 0")
+		}
+	}
+	return invalid
 }
 
 func validateBillingDiscordWebhookURL(rawURL string) error {

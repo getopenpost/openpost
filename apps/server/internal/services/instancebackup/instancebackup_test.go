@@ -74,9 +74,9 @@ func (f fixture) restore(t *testing.T, archive []byte) {
 	}
 }
 
-func (f fixture) exec(t *testing.T, query string, args ...any) {
+func (f fixture) exec(t *testing.T, query string) {
 	t.Helper()
-	if _, err := f.db.ExecContext(context.Background(), query, args...); err != nil {
+	if _, err := f.db.ExecContext(context.Background(), query); err != nil {
 		t.Fatalf("%s: %v", query, err)
 	}
 }

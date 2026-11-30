@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -598,7 +599,7 @@ func (s *Service) recordSuccess(
 	if err != nil {
 		return fmt.Errorf("load analytics sync state: %w", err)
 	}
-	unchanged := state != nil && state.MetricsJSON == string(metricsJSON) && state.MetricMetadataJSON == metadataJSON
+	unchanged := state != nil && sameJSON(state.MetricsJSON, string(metricsJSON)) && sameJSON(state.MetricMetadataJSON, metadataJSON)
 	streak := 0
 	if unchanged {
 		streak = state.UnchangedStreak + 1
@@ -803,6 +804,16 @@ func (s *Service) subjectDue(ctx context.Context, subjectType, subjectID string,
 		return false, nil
 	}
 	return !state.NextSyncAt.After(now), nil
+}
+
+// sameJSON compares JSON documents by value: the stored side is jsonb, which
+// PostgreSQL re-serializes with its own key order and spacing.
+func sameJSON(stored, encoded string) bool {
+	var left, right any
+	if json.Unmarshal([]byte(stored), &left) != nil || json.Unmarshal([]byte(encoded), &right) != nil {
+		return false
+	}
+	return reflect.DeepEqual(left, right)
 }
 
 func (s *Service) loadState(ctx context.Context, subjectType, subjectID string) (*models.AnalyticsSyncState, error) {

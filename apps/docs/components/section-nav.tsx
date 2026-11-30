@@ -16,7 +16,7 @@ import {
   Image as ImageIcon,
   Workflow,
   Braces,
-  FileCode2,
+  FileCode,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 
@@ -42,7 +42,7 @@ export function SectionNav() {
     automate: Braces,
     mcp: Bot,
     "self-hosting": Server,
-    "api-reference": FileCode2,
+    "api-reference": FileCode,
   };
   useEffect(() => {
     const nav = navigation.current;

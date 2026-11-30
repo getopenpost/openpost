@@ -67,3 +67,23 @@ it('shows only pictures when compact tabs are chosen, naming the network once on
 	// In compact mode the name appears only in the tooltip, and names its network once.
 	await expect.element(page.getByText('@rodrgds · Threads', { exact: true })).toBeVisible();
 });
+
+it('marks the selected account with the theme underline, not a filled background', async () => {
+	// The default style's tab recipe, as the theme scope sets it on the app.
+	document.documentElement.setAttribute('data-theme-tabs', 'underline');
+	const screen = await render(ComposerDestinationTabs, {
+		accounts: destinations,
+		activeAccountId: 'threads',
+		onActivate: () => {},
+		accountLabel: (destination: SocialAccount) => `@${destination.account_username}`,
+		issuesFor: () => [],
+		isCustomFor: () => false
+	});
+
+	// Each account tab also carries a tooltip; the tab must still be styled as a tab.
+	const tab = screen.getByRole('tab', { name: /^@rodrgds, Threads/ });
+	await expect.element(tab).toHaveAttribute('aria-selected', 'true');
+	expect(getComputedStyle(tab.element()).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+	expect(getComputedStyle(tab.element(), '::after').opacity).toBe('1');
+	document.documentElement.removeAttribute('data-theme-tabs');
+});

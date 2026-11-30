@@ -35,6 +35,13 @@
 	} = $props();
 
 	let open = $state(false);
+
+	// Omitted, not set to undefined: a spread undefined would still erase the control's own
+	// data-slot, which theme recipes select on.
+	function controlProps(props: TriggerProps): TriggerProps {
+		const { 'data-slot': _slot, ...rest } = props as TriggerProps & { 'data-slot'?: string };
+		return rest;
+	}
 </script>
 
 {#if disabled}
@@ -45,7 +52,7 @@
 	<Root bind:open={() => open && !!label, (value) => (open = value && !!label)}>
 		<Trigger>
 			{#snippet child({ props })}
-				{@render trigger(props)}
+				{@render trigger(controlProps(props))}
 			{/snippet}
 		</Trigger>
 		<Content {side} class={hint ? 'max-w-64 flex-col items-start gap-0.5' : undefined}>

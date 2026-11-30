@@ -25,7 +25,7 @@ OpenPost v8 runs on PostgreSQL only. The application drops SQLite, its dual-dial
 ## Schema and migrations
 
 - One migration runner for PostgreSQL: ordered, embedded SQL files under a single advisory lock, each in its own transaction. It replaces the Go migration registry, the SQLite rebuild plans and the migration file locks.
-- `0001` is the v7.43 PostgreSQL schema, taken from a fully migrated v7 database. Existing PostgreSQL databases at v7 migration 184 adopt it without changes. Databases older than 184 must start v7.43.2 once first; v8 explains this and exits.
+- `0001` is the v7.43 PostgreSQL schema, taken from a fully migrated v7 database. Existing PostgreSQL databases from v7.0.0 (v7 migration 144) onward adopt it; `0003` replays the v7 migrations up to 184 that an older one is missing, with their data changes. Databases from before v7.0.0 must start v7.43.2 once first; v8 explains this and exits.
 - Later migrations convert to v8 types and add v8 indexes: `TIMESTAMP` to `TIMESTAMPTZ` (stored values are UTC), JSON text to `JSONB` (empty strings become `NULL` or the column's empty value), emails, usernames and handles to `citext`, trigram and full-text indexes, partial queue indexes, `UNLOGGED` rate-limit tables.
 - The schema files are the source of truth. Bun models describe rows for queries; they no longer create tables.
 
@@ -35,7 +35,7 @@ OpenPost v8 runs on PostgreSQL only. The application drops SQLite, its dual-dial
 - On first start, when the PostgreSQL database is empty and a v7 SQLite file exists (`OPENPOST_DATABASE_PATH`, default `/data/db/openpost.db`), OpenPost copies a backup of the file, creates the `0001` schema, copies every table in foreign-key order in one transaction, converts values (integer booleans, text timestamps, JSON text), resets sequences, verifies row counts per table, then applies the remaining migrations. A failure rolls back and leaves the SQLite file untouched. On success the file is renamed to `openpost.db.migrated-to-postgres`.
 - `openpost db import-sqlite --from <file> --to <url> [--dry-run]` runs the same import for external databases.
 - Restoring a v7 instance backup ZIP uses the same importer.
-- Supported source: v7 SQLite databases from v7.40 onward, with columns missing from older files taking their defaults. Older files must start v7.43.2 once.
+- Supported source: v7 SQLite databases from v7.0.0 onward. Columns missing from older files take their defaults, and the data changes of the v7 migrations they are missing (`0003`) run in the import transaction. Older files must start v7.43.2 once.
 
 ## Application changes
 

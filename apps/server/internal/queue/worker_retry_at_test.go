@@ -16,8 +16,10 @@ func seedRetryingDestinations(t *testing.T, db *bun.DB, shownRetryAt time.Time) 
 	t.Helper()
 	seedTerminalJobPublication(t, db)
 	now := time.Now().UTC()
+	_, err := db.NewInsert().Model(&models.PublicationSegment{ID: "source-segment", PublicationID: "publication-terminal", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
+	require.NoError(t, err)
 	for _, id := range []string{"rendition-a", "rendition-b"} {
-		_, err := db.NewInsert().Model(&models.Rendition{
+		_, err = db.NewInsert().Model(&models.Rendition{
 			ID: id, PublicationID: "publication-terminal", SocialAccountID: "account-" + id, TargetKey: id,
 			Platform: "bluesky", Profile: "post", Status: models.RenditionStatusFailed,
 			ErrorRetryable: true, ErrorRetryAt: shownRetryAt, CreatedAt: now, UpdatedAt: now,

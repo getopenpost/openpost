@@ -21,6 +21,9 @@ func insertDueJob(t *testing.T, db *bun.DB, id, jobType string) {
 	job, err := jobregistry.NewJob(jobType, `{"id":"`+id+`"}`, time.Now().UTC().Add(-time.Minute))
 	require.NoError(t, err)
 	job.ID = id
+	if job.ScopeID == "" {
+		job.ScopeID = id
+	}
 	_, err = db.NewInsert().Model(job).Exec(t.Context())
 	require.NoError(t, err)
 }

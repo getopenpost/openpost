@@ -69,7 +69,7 @@ func TestWorkerDiagnosticsReportedWhenPersistenceFails(t *testing.T) {
 
 	db := createTestDB(t)
 	job := &models.Job{
-		ID: "job-diag-persist", Type: jobregistry.TypePublishPost, Payload: `{}`,
+		ID: "job-diag-persist", Type: jobregistry.TypePublishPost, ScopeID: "post-diag", Payload: `{}`,
 		Status: jobStatusProcessing, RunAt: time.Now().UTC().Add(-time.Minute),
 		MaxAttempts: 1, LockedAt: time.Now().UTC(), LockedBy: "worker-diag",
 	}

@@ -76,7 +76,7 @@ func TestWorkerMarksStaleProviderWriteAmbiguousBeforeRequeue(t *testing.T) {
 	ctx := t.Context()
 	now := time.Now().UTC()
 	job := &models.Job{
-		ID: uuid.NewString(), Type: jobTypePublishPublication, Payload: "{}",
+		ID: uuid.NewString(), Type: jobTypePublishPublication, ScopeID: "publication-stale", Payload: "{}",
 		Status: jobStatusProcessing, RunAt: now.Add(-time.Hour), MaxAttempts: 3,
 		LockedAt: now.Add(-20 * time.Minute), LockedBy: "dead-worker",
 	}
@@ -242,7 +242,7 @@ func TestTerminalPublishFailureEffectsRequireTheCurrentLease(t *testing.T) {
 func TestUnrecoverableStalePublicationJobDoesNotHaltTheQueue(t *testing.T) {
 	t.Parallel()
 
-	db := createTestDB(t)
+	db := createLegacyJobTestDB(t)
 	now := time.Now().UTC()
 	jobs := []models.Job{{
 		// A stale publication job whose payload names no aggregate.

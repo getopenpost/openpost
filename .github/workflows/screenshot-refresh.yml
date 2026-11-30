@@ -20,7 +20,8 @@ env:
 jobs:
   mobile:
     runs-on: macos-15
-    timeout-minutes: 60
+    # The native build alone takes about 30 minutes before both color schemes are captured.
+    timeout-minutes: 90
     permissions:
       contents: read
     steps:

@@ -74,6 +74,10 @@ describe('theme manifest value validation', () => {
 
 	it('rejects a custom Dither button recipe when its texture makes the label unreadable', () => {
 		const manifest = resolveBuiltInTheme('workshop', 'light').manifest;
+		manifest.components.button = 'solid';
+		manifest.colors.actionFocal = 'oklch(0.55 0.155 45)';
+		manifest.colors.actionFocalHover = 'oklch(0.53 0.155 45)';
+		manifest.colors.actionFocalActive = 'oklch(0.51 0.15 45)';
 		expect(isSafeThemeSchemeManifestValues(manifest)).toBe(true);
 		manifest.components.button = 'dither';
 		expect(isSafeThemeSchemeManifestValues(manifest)).toBe(false);

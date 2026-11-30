@@ -37,7 +37,6 @@
 	import TelemetryConsent from '$lib/components/telemetry-consent.svelte';
 	import { QueryClientProvider } from '@tanstack/svelte-query';
 	import { queryClient } from '$lib/query/client';
-	import { provideApplicationThemePreview } from '$lib/themes/application-preview.svelte';
 	import ThemeAppShell from '$lib/components/themes/theme-app-shell.svelte';
 	import { createPublicationQueryInvalidationBridge } from '$lib/query/publication-invalidation';
 	import { ui } from '$lib/stores/ui.svelte';
@@ -94,7 +93,6 @@
 		color_picker_lightness: m.image_editor_lightness,
 		color_picker_opacity: m.theme_editor_opacity
 	});
-	provideApplicationThemePreview();
 	const unsavedChanges = setUnsavedChanges(new UnsavedChangesContext());
 	const publicationQueryInvalidationBridge = createPublicationQueryInvalidationBridge(queryClient);
 

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
 	BUILT_IN_THEMES,
 	WORKSHOP_FALLBACK_THEME,
-	getBuiltInTheme,
 	resolveBuiltInTheme,
 	themeColorContrastRatio
 } from '@openpost/ui/themes/index.js';
@@ -35,10 +34,10 @@ function chartColorDistance(
 }
 
 describe('built-in themes', () => {
-	it('keeps Dither action text readable through the strongest texture tier', () => {
-		for (const id of ['dither', 'dither-moss'] as const) {
+	it('keeps every built-in action readable through the strongest dither texture tier', () => {
+		for (const { id, schemes } of BUILT_IN_THEMES) {
 			for (const scheme of ['light', 'dark'] as const) {
-				const colors = getBuiltInTheme(id).schemes[scheme]!.colors;
+				const colors = schemes[scheme]!.colors;
 				for (const intent of ['actionFocal', 'actionPrimary', 'actionOrdinary'] as const) {
 					const ink = colors[`${intent}Ink`];
 					for (const state of [intent, `${intent}Hover`, `${intent}Active`] as const) {
@@ -94,14 +93,14 @@ describe('built-in themes', () => {
 		}
 	});
 
-	it('falls back to a complete Workshop scheme without mixing families', () => {
-		const midnightInLight = resolveBuiltInTheme('midnight', 'light');
+	it('falls back to a complete Workshop scheme for a retired built-in', () => {
+		const retired = resolveBuiltInTheme('calm', 'light');
 		const expected = WORKSHOP_FALLBACK_THEME.schemes.light!;
 
-		expect(midnightInLight.source).toBe('fallback');
-		expect(midnightInLight.id).toBe('workshop');
-		expect(midnightInLight.fallbackReason).toBe('unsupported-scheme');
-		expect(midnightInLight.manifest).toEqual(expected);
-		expect(midnightInLight.manifest).not.toBe(expected);
+		expect(retired.source).toBe('fallback');
+		expect(retired.id).toBe('workshop');
+		expect(retired.fallbackReason).toBe('missing-theme');
+		expect(retired.manifest).toEqual(expected);
+		expect(retired.manifest).not.toBe(expected);
 	});
 });

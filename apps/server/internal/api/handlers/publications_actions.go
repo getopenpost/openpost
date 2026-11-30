@@ -580,11 +580,11 @@ func (h *PublicationHandler) activePublicationReplyJobsTx(
 	}
 	var jobs []models.Job
 	query := tx.NewSelect().Model(&jobs).
-		Where(replyPublishPublicationJobWhere(h.db), jobTypePublishPublication, publicationID).
+		Where(replyPublishPublicationJobWhere(), jobTypePublishPublication, publicationID).
 		Where("status IN (?)", bun.List([]string{jobStatusPending, jobStatusProcessing, "failed"})).
 		Order("id ASC")
 	if renditionIDs != nil {
-		query = query.Where(jobPayloadTextExpr(h.db, "rendition_id")+" IN (?)", bun.List(renditionIDs))
+		query = query.Where(jobPayloadTextExpr("rendition_id")+" IN (?)", bun.List(renditionIDs))
 	}
 	query = query.For("UPDATE")
 	if err := query.Scan(ctx); err != nil {

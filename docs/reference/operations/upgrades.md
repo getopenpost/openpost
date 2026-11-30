@@ -2,6 +2,8 @@
 
 OpenPost uses SemVer. Read the [release notes](https://github.com/getopenpost/openpost/releases/latest) before every upgrade. A major version can require changes to your setup. Minor and patch releases stay compatible.
 
+Upgrading from v7? Follow [Upgrade to v8](https://openpo.st/docs/self-hosting/upgrade-to-v8). v8 moves your data to PostgreSQL, and starting v7 again afterwards does not undo that, so back up `/data` first.
+
 ## Docker Compose
 
 ```bash
@@ -21,7 +23,7 @@ required when `web` and `worker` run as separate processes.
 - Back up the database, media, and secrets together
 - Pull the new image or binary
 - Restart OpenPost
-- If you want to lock down signups after setup, set `OPENPOST_DISABLE_REGISTRATIONS=true` before or after the upgrade and restart OpenPost.
+- Self-hosted registration closes after the first account. Set `OPENPOST_DISABLE_REGISTRATIONS=false` only if you want public signups.
 - Check `/api/v1/ready`
 - Check scheduled posts, Activity, and recent logs
 

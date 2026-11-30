@@ -136,7 +136,7 @@ func TestApplicationRegistrationRejectsUnboundedMetadata(t *testing.T) {
 
 func newExternalAppsTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	db := testdb.NewNoFK(t)
+	db := testdb.New(t)
 	return db
 }
 

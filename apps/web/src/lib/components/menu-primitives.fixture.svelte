@@ -1,6 +1,8 @@
 <script lang="ts">
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import * as Menubar from '$lib/components/ui/menubar';
+	import * as ContextMenu from '$lib/components/ui/context-menu';
+	import * as Popover from '$lib/components/ui/popover';
 
 	let {
 		onPublish,
@@ -38,3 +40,21 @@
 		<Menubar.Content><Menubar.Item>Undo</Menubar.Item></Menubar.Content>
 	</Menubar.Menu>
 </Menubar.Root>
+
+<ContextMenu.Root>
+	<ContextMenu.Trigger class="block h-16 w-48">Clip</ContextMenu.Trigger>
+	<ContextMenu.Content><ContextMenu.Item>Split</ContextMenu.Item></ContextMenu.Content>
+</ContextMenu.Root>
+
+<Popover.Root>
+	<Popover.Trigger>Color</Popover.Trigger>
+	<Popover.Content>Swatches</Popover.Content>
+</Popover.Root>
+
+<!-- Editor canvases and timelines keep their drags to themselves this way. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+	data-testid="drag-surface"
+	class="mt-48 h-24 w-96"
+	onpointerdown={(event) => event.stopPropagation()}
+></div>

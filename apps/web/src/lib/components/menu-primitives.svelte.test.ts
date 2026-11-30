@@ -69,3 +69,28 @@ it('returns focus to the menubar menu that was opened by pointer', async () => {
 	await userEvent.keyboard('{Escape}');
 	await expect.element(screen.getByRole('menuitem', { name: 'Edit' })).toHaveFocus();
 });
+
+it('closes every menu kind when the outside press lands on a surface that keeps its pointer events', async () => {
+	const screen = await render(Fixture, { onPublish: vi.fn(), onArchive: vi.fn() });
+	const surface = screen.getByTestId('drag-surface');
+
+	await screen.getByRole('button', { name: 'Post actions' }).click();
+	await expect.element(screen.getByRole('menuitem', { name: 'Archive' })).toBeVisible();
+	await surface.click();
+	await expect.element(screen.getByRole('menuitem', { name: 'Archive' })).not.toBeInTheDocument();
+
+	await screen.getByText('Clip').click({ button: 'right' });
+	await expect.element(screen.getByRole('menuitem', { name: 'Split' })).toBeVisible();
+	await surface.click();
+	await expect.element(screen.getByRole('menuitem', { name: 'Split' })).not.toBeInTheDocument();
+
+	await screen.getByRole('menuitem', { name: 'File' }).click();
+	await expect.element(screen.getByRole('menuitem', { name: 'Save' })).toBeVisible();
+	await surface.click();
+	await expect.element(screen.getByRole('menuitem', { name: 'Save' })).not.toBeInTheDocument();
+
+	await screen.getByRole('button', { name: 'Color' }).click();
+	await expect.element(screen.getByText('Swatches')).toBeVisible();
+	await surface.click();
+	await expect.element(screen.getByText('Swatches')).not.toBeInTheDocument();
+});

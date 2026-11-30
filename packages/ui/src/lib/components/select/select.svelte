@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { closeOnStoppedOutsidePress } from '../stopped-outside-press.svelte.js';
 	import { Select as SelectPrimitive } from 'bits-ui';
 
 	type Props =
@@ -6,6 +7,14 @@
 		| Extract<SelectPrimitive.RootProps, { type: 'multiple' }>;
 
 	let { open = $bindable(false), value = $bindable(), ...restProps }: Props = $props();
+
+	closeOnStoppedOutsidePress(
+		() => open,
+		() => {
+			open = false;
+			restProps.onOpenChange?.(false);
+		}
+	);
 </script>
 
 {#if restProps.type === 'multiple'}

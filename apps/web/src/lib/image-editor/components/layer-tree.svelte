@@ -488,7 +488,7 @@
 					animate:flip={{ duration: prefersReducedMotion.current ? 0 : 160 }}
 					transition:slide={{ duration: prefersReducedMotion.current ? 0 : 160 }}
 				>
-					<ContextMenu.Root
+					<UiContextMenu.Root
 						onOpenChange={(open) => {
 							if (open) ensureContextSelection(layer);
 						}}
@@ -682,7 +682,7 @@
 						<UiContextMenu.Content class="max-w-72 min-w-52">
 							<LayerContextMenuItems onRename={() => startContextRename(layer)} />
 						</UiContextMenu.Content>
-					</ContextMenu.Root>
+					</UiContextMenu.Root>
 				</div>
 			{/each}
 		{:else}

@@ -12,8 +12,7 @@ import (
 
 func TestListPagesAcrossSourcesWithEqualTimestampsWithoutSkipsOrDuplicates(t *testing.T) {
 	t.Parallel()
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
-	db := testdb.NewNoFK(t)
+	db := testdb.New(t)
 	ctx := t.Context()
 	tied := time.Date(2026, 3, 8, 7, 0, 0, 0, time.UTC)
 	older := tied.Add(-time.Minute)
@@ -23,10 +22,19 @@ func TestListPagesAcrossSourcesWithEqualTimestampsWithoutSkipsOrDuplicates(t *te
 			require.NoError(t, err)
 		}
 	}
+	for index := range 4 {
+		insert(&models.User{ID: fmt.Sprintf("user-%d", index), Email: fmt.Sprintf("user-%d@example.com", index), PasswordHash: "hash"})
+	}
 	insert(
+		&models.Organization{ID: "org", Name: "Org"},
+		&models.Organization{ID: "other-org", Name: "Other"},
 		&models.Workspace{ID: "ws", OrganizationID: "org", Name: "Audit"},
 		&models.Workspace{ID: "other-ws", OrganizationID: "other-org", Name: "Other"},
 	)
+	now := time.Now().UTC()
+	for _, publication := range []struct{ id, workspaceID string }{{"post", "ws"}, {"other-post", "other-ws"}} {
+		insert(&models.Publication{ID: publication.id, WorkspaceID: publication.workspaceID, CreatedByID: "user-0", SourceText: "Post", SourceContent: "Post", Status: models.PublicationStatusPublished, ScheduledAt: now, CreatedAt: now, UpdatedAt: now})
+	}
 	ids := []string{"b", "a-2", "a-10", "A"}
 	// expected is newest first: time, then source, then id, descending bytes.
 	sources := []string{"wl", "wa", "pl", "ol"}
@@ -48,7 +56,7 @@ func TestListPagesAcrossSourcesWithEqualTimestampsWithoutSkipsOrDuplicates(t *te
 		&models.WorkspaceLifecycleAuditEvent{ID: "wl-old", OrganizationID: "org", WorkspaceID: "ws", WorkspaceName: "Audit", Action: "workspace.created", CreatedAt: older},
 		// Other Organizations' evidence never enters this scope.
 		&models.WorkspaceLifecycleAuditEvent{ID: "wl-foreign", OrganizationID: "other-org", WorkspaceID: "other-ws", WorkspaceName: "Other", Action: "workspace.created", CreatedAt: tied},
-		&models.PublicationLifecycleEvent{ID: "pl-foreign", WorkspaceID: "other-ws", PublicationID: "post", Type: "publication.published", Status: "published", CreatedAt: tied},
+		&models.PublicationLifecycleEvent{ID: "pl-foreign", WorkspaceID: "other-ws", PublicationID: "other-post", Type: "publication.published", Status: "published", CreatedAt: tied},
 	)
 	expected = append(expected, "wl-old")
 

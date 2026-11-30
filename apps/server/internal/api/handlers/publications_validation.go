@@ -349,15 +349,7 @@ func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, 
 		if loadErr != nil {
 			return nil, loadErr
 		}
-		segmentMedia := make([][]MediaSummary, len(segments))
-		destinationMedia := []capabilities.MediaItem{}
-		for segmentIndex, segment := range segments {
-			segmentMedia[segmentIndex] = deliveredSegmentMedia(segment)
-			if strings.HasPrefix(segment.ID, "legacy:") {
-				segmentMedia[segmentIndex] = mediaByRendition[rendition.ID]
-			}
-			destinationMedia = append(destinationMedia, capabilityMediaFromSummaries(segmentMedia[segmentIndex])...)
-		}
+		segmentMedia, destinationMedia := renditionSegmentMedia(segments, mediaByRendition[rendition.ID])
 		for segmentIndex, segment := range segments {
 			issues = append(issues, validatePublicationPoll(rendition, segment, canonicalSegments, len(segments))...)
 			issues = append(issues, validatePublicationMentions(rendition, accountsByID[rendition.SocialAccountID], segment, canonicalSegments, len(segments))...)
@@ -726,4 +718,19 @@ func hasBlockingIssues(issues []capabilities.ValidationIssue) bool {
 		}
 	}
 	return false
+}
+
+// renditionSegmentMedia returns each segment's delivered media and the media of
+// the whole rendition, which destination-scoped settings are validated against.
+func renditionSegmentMedia(segments []RenditionSegmentResponse, renditionMedia []MediaSummary) ([][]MediaSummary, []capabilities.MediaItem) {
+	segmentMedia := make([][]MediaSummary, len(segments))
+	destinationMedia := make([]capabilities.MediaItem, 0, len(segments))
+	for index, segment := range segments {
+		segmentMedia[index] = deliveredSegmentMedia(segment)
+		if strings.HasPrefix(segment.ID, "legacy:") {
+			segmentMedia[index] = renditionMedia
+		}
+		destinationMedia = append(destinationMedia, capabilityMediaFromSummaries(segmentMedia[index])...)
+	}
+	return segmentMedia, destinationMedia
 }

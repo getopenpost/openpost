@@ -13,10 +13,9 @@
 		items: ThemeLibraryItem[];
 		organizationDefaultReference: ThemeReference;
 		selectedReference: ThemeReference;
-		previewReference: ThemeReference;
 		canManage?: boolean;
 		busy?: boolean;
-		onChoose: (reference: ThemeReference) => void;
+		onCreate?: () => void;
 		onEdit: (themeID: string) => void;
 		onDeleteRequest: (item: ThemeLibraryItem) => void;
 	}
@@ -25,42 +24,38 @@
 		items,
 		organizationDefaultReference,
 		selectedReference,
-		previewReference,
 		canManage = false,
 		busy = false,
-		onChoose,
+		onCreate,
 		onEdit,
 		onDeleteRequest
 	}: Props = $props();
 </script>
 
-<div class="space-y-4 border-t border-border pt-6">
-	<div class="flex flex-wrap items-end justify-between gap-3">
-		<div>
-			<h3 class="font-semibold">{m.theme_library_organization_themes()}</h3>
+<section class="space-y-3" aria-labelledby="theme-library-organization-heading">
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<div class="min-w-0">
+			<h3 id="theme-library-organization-heading" class="font-semibold">
+				{m.theme_library_organization_themes()}
+			</h3>
+			{#if items.length === 0}
+				<p class="mt-0.5 text-sm text-muted-foreground">{m.theme_library_empty_description()}</p>
+			{/if}
 		</div>
+		{#if onCreate}
+			<Button intent="ordinary" onclick={onCreate} disabled={busy}
+				>{m.theme_library_create_theme()}</Button
+			>
+		{/if}
 	</div>
 
-	{#if items.length === 0}
-		<div class="py-2">
-			<div>
-				<p class="text-sm font-medium">{m.theme_library_empty_title()}</p>
-				<p class="mt-1 text-sm text-muted-foreground">{m.theme_library_empty_description()}</p>
-			</div>
-		</div>
-	{:else}
+	{#if items.length > 0}
 		<div class="divide-y divide-border border-y border-border">
 			{#each items as item (themeReferenceKey(item.reference))}
-				{@const chosen = sameThemeReference(item.reference, previewReference)}
-				<div
-					class={[
-						'flex flex-wrap items-center justify-between gap-3 py-3',
-						chosen && '-mx-3 rounded-md bg-navigation-active/60 px-3'
-					]}
-				>
+				<div class="flex flex-wrap items-center justify-between gap-3 py-3">
 					<div class="min-w-0">
 						<div class="flex flex-wrap items-center gap-2">
-							<p class="font-medium">{item.manifest.name}</p>
+							<p class="text-sm font-medium">{item.manifest.name}</p>
 							{#if sameThemeReference(item.reference, selectedReference)}
 								<span
 									class="rounded-[var(--theme-radius-pill,999px)] bg-success/12 px-2 py-0.5 text-xs font-medium text-success-foreground"
@@ -77,7 +72,7 @@
 										: m.theme_library_published()}
 							</span>
 						</div>
-						<p class="mt-1 text-sm text-muted-foreground">
+						<p class="mt-0.5 text-xs text-muted-foreground">
 							{m.theme_library_revision_workspaces({
 								revision: item.manifest.revision,
 								count: item.assignedWorkspaces ?? 0
@@ -102,15 +97,8 @@
 					<div class="flex flex-wrap gap-2">
 						<Button
 							size="sm"
-							intent="ordinary"
-							aria-pressed={chosen}
-							aria-label={m.theme_library_choose({ name: item.manifest.name })}
-							onclick={() => onChoose(item.reference)}
-							disabled={busy}>{m.theme_library_choose_short()}</Button
-						>
-						<Button
-							size="sm"
 							intent="quiet"
+							aria-label={`${m.common_edit()} ${item.manifest.name}`}
 							onclick={() => onEdit(item.manifest.id)}
 							disabled={!canManage || busy}>{m.common_edit()}</Button
 						>
@@ -132,4 +120,4 @@
 			{/each}
 		</div>
 	{/if}
-</div>
+</section>

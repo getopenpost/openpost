@@ -417,18 +417,6 @@ export function scheme(
   };
 }
 
-export function companionScheme(
-  base: ThemeSchemeManifest,
-  colorSeed: ColorSeed,
-  protectedScheme: ThemeScheme,
-): ThemeSchemeManifest {
-  return {
-    ...base,
-    colors: colors(colorSeed),
-    protectedEditor: protectedEditorTokens(protectedScheme),
-  };
-}
-
 export function theme(
   id: ThemeFamilyId,
   name: string,
@@ -447,18 +435,5 @@ export function theme(
     schemes,
     fonts: [],
     assets: [],
-  };
-}
-
-export function themeV2(
-  id: ThemeFamilyId,
-  name: string,
-  description: string,
-  iconPack: ThemeIconPackId,
-  schemes: Partial<Record<ThemeScheme, ThemeSchemeManifest>>,
-): ThemeManifest {
-  return {
-    ...theme(id, name, description, iconPack, schemes),
-    revision: "builtin-v2",
   };
 }

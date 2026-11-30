@@ -6,6 +6,7 @@ import lucidePack from "./icon-packs/lucide.generated";
 import phosphorPack from "./icon-packs/phosphor.generated";
 import tablerPack from "./icon-packs/tabler.generated";
 import { createBuiltinThemeContract } from "./builtins";
+import { BUILTIN_ICON_ROLE_MAPS } from "./icon-packs";
 import { NATIVE_ICON_ROLES, type NativeIconPackId, type NativeThemeSnapshot } from "./contract";
 import type { NativeThemeIconData, NativeThemeIconPack } from "./icon-data";
 import {
@@ -87,7 +88,7 @@ test("rejects an incomplete pack as a unit instead of mixing it with Lucide", as
 
 test("a corrupt manifest role map selects complete Lucide for every role", async () => {
   await loadNativeThemeIconPack("tabler");
-  const manifest = builtinSnapshot("midnight", "dark").manifest;
+  const manifest = withIconPack(builtinSnapshot("graphite", "dark"), "tabler").manifest;
   const corruptManifest = {
     ...manifest,
     iconography: {
@@ -112,7 +113,7 @@ test("publishes a native theme snapshot only after its complete pack is staged",
     ),
   );
   const stager = createNativeThemeIconStager(registry);
-  const requested = builtinSnapshot("playroom", "light");
+  const requested = withIconPack(builtinSnapshot("moss", "light"), "phosphor");
   const fallback = builtinSnapshot("workshop", "light");
   const published: NativeThemeSnapshot[] = [];
 
@@ -189,6 +190,20 @@ function builtinSnapshot(
     systemScheme: preference,
     workspaceId: "workspace-1",
   });
+}
+
+// Built-ins all use Lucide; organization themes may choose another pack.
+function withIconPack(
+  snapshot: NativeThemeSnapshot,
+  packId: NativeIconPackId,
+): NativeThemeSnapshot {
+  return {
+    ...snapshot,
+    manifest: {
+      ...snapshot.manifest,
+      iconography: { packId, roles: BUILTIN_ICON_ROLE_MAPS[packId] },
+    },
+  };
 }
 
 function packLoaders(

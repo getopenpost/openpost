@@ -256,7 +256,7 @@ function resolveSettingsDestination(destination: DeclaredSettingsDestination): S
 /** The rail and page-header icon for each destination. */
 export const settingsDestinationIcons = {
 	profile: 'user',
-	preferences: 'appearance',
+	preferences: 'controls',
 	notifications: 'notification',
 	security: 'security',
 	developer: 'code',
@@ -270,7 +270,7 @@ export const settingsDestinationIcons = {
 	audit: 'history',
 	ownership: 'organization',
 	instance: 'storage',
-	configuration: 'controls',
+	configuration: 'settings',
 	'ai-prompts': 'sparkles',
 	users: 'users',
 	'instance-audit': 'history',

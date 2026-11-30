@@ -72,6 +72,18 @@ func TestStartInitializesRestartsAndRefusesSecondOwner(t *testing.T) {
 	if _, err := Start(ctx, dataDir, t.Logf); err == nil {
 		t.Fatal("a second Start on the same directory succeeded")
 	}
+	// /data can be a Docker Desktop, SMB or NFS share that cannot hold Unix
+	// sockets, so the server never listens inside its data directory.
+	if sockets, _ := filepath.Glob(filepath.Join(dataDir, ".s.PGSQL.*")); len(sockets) > 0 {
+		t.Fatalf("the data directory holds sockets: %v", sockets)
+	}
+	// Another data directory runs its own server beside this one.
+	other, err := Start(ctx, filepath.Join(t.TempDir(), "postgres"), t.Logf)
+	if err != nil {
+		t.Fatalf("a second data directory could not start: %v", err)
+	}
+	query(t, other.URL(), "SELECT 1")
+	other.Stop()
 	query(t, server.URL(), "CREATE TABLE kept (value text); INSERT INTO kept VALUES ('survives restart'); CREATE EXTENSION citext; CREATE EXTENSION pg_trgm; CREATE EXTENSION unaccent")
 	server.Stop()
 	if _, err := os.Stat(filepath.Join(dataDir, "data", "postmaster.pid")); !os.IsNotExist(err) {

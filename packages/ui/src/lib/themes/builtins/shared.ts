@@ -333,7 +333,7 @@ export function roleTokens(
   return { ...base, ...override };
 }
 
-export function themeTypography(overrides: TypographyOverrides = {}): ThemeTypographyTokens {
+function themeTypography(overrides: TypographyOverrides = {}): ThemeTypographyTokens {
   return {
     display: roleTokens(workshopTypography.display, overrides.display),
     title: roleTokens(workshopTypography.title, overrides.title),
@@ -376,7 +376,7 @@ export function motionRecipe(
   return { ...base, ...override };
 }
 
-export function themeMotion(overrides: MotionOverrides = {}): ThemeMotionTokens {
+function themeMotion(overrides: MotionOverrides = {}): ThemeMotionTokens {
   return {
     press: motionRecipe(standardMotion.press, overrides.press),
     hover: motionRecipe(standardMotion.hover, overrides.hover),

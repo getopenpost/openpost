@@ -100,3 +100,31 @@ func TestMissingPasswordHashUsesPasswordVerificationCost(t *testing.T) {
 		t.Fatalf("missing-account verification %s bypassed password KDF cost %s", missing, known)
 	}
 }
+
+// v7 self-hosted instances started without OPENPOST_JWT_SECRET signed
+// sessions with an empty HMAC key, which golang-jwt accepts.
+func TestAnEmptySecretNeitherSignsNorAcceptsTokens(t *testing.T) {
+	t.Parallel()
+
+	forged, err := jwt.NewWithClaims(jwt.SigningMethodHS256, &Claims{
+		UserID: "admin",
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    "openpost",
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+	}).SignedString([]byte{})
+	if err != nil {
+		t.Fatalf("sign with the empty key: %v", err)
+	}
+
+	service := NewService("")
+	if _, err := service.ValidateToken(forged); err == nil {
+		t.Fatal("expected an empty-key service to reject a token signed with the empty key")
+	}
+	if _, err := service.GenerateToken("admin", "admin@example.com"); err == nil {
+		t.Fatal("expected an empty-key service to refuse to sign")
+	}
+	if _, err := NewService("a-strong-secret-with-at-least-32-characters").ValidateToken(forged); err == nil {
+		t.Fatal("expected a token signed with the empty key to fail against a real secret")
+	}
+}

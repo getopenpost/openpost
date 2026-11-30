@@ -236,7 +236,7 @@ func (s *Service) listOrganizationSummaryRows(ctx context.Context, organizationI
 		ColumnExpr("theme.normalized_name AS normalized_name").
 		ColumnExpr("theme.created_at AS sort_at").
 		ColumnExpr("COALESCE(draft.revision, 0) AS draft_revision").
-		ColumnExpr("COALESCE(draft.manifest_json, '') AS manifest_json").
+		ColumnExpr("COALESCE(draft.manifest_json::text, '') AS manifest_json").
 		ColumnExpr("theme.updated_at AS updated_at").
 		ColumnExpr("theme.updated_at AS published_at").
 		Join("LEFT JOIN organization_theme_drafts AS draft ON draft.theme_id = theme.id AND draft.organization_id = theme.organization_id").

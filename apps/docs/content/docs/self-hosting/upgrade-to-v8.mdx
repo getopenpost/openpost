@@ -10,14 +10,14 @@ OpenPost v8 stores its data in PostgreSQL 17 only. The official image includes a
 
 <BeforeYouStart>
 
-- A v7 instance on v7.43.2 or later. A SQLite file from before v7.40 must start v7.43.2 once first.
+- A v7 instance on any release from v7.0.0 on. You do not need to upgrade to v7.43.2 first.
 - The `.env` values you run today, especially `OPENPOST_JWT_SECRET` and `OPENPOST_ENCRYPTION_KEY`
 - A [backup](/self-hosting/maintenance) of `/data`, taken with the container stopped
 - Free disk space for a second copy of the database
 
 </BeforeYouStart>
 
-PostgreSQL installs follow the same rule: run v7.43.2 once so the database reaches migration 184. v8 then adopts the schema without changes. An older database makes v8 explain this and exit without changing anything.
+v8 brings the database up to date itself: on the first start it applies the v7 changes your release had not reached yet, then the v8 ones. This holds for SQLite files and for PostgreSQL databases that v7 created. A database from before v7.0.0 makes v8 explain this and exit without changing anything: start v7.43.2 once against it, wait until it is serving, stop it, then start v8.
 
 ## Upgrade
 
@@ -76,13 +76,13 @@ The renamed file is a complete v7 database, so going back is safe while v8 has n
     Rename `data/db/openpost.db.migrated-to-postgres` back to `data/db/openpost.db`, or restore your
     backup of `data`.
   </Step>
-  <Step title="Pin v7.43.2 and start.">
-    Set the image to `ghcr.io/getopenpost/openpost:v7.43.2` and run `docker compose up -d openpost`.
-    Anything you created in v8 is not in the SQLite file.
+  <Step title="Pin v7 and start.">
+    Set the image to the v7 tag you noted, or `ghcr.io/getopenpost/openpost:v7.43.2`, and run
+    `docker compose up -d openpost`. Anything you created in v8 is not in the SQLite file.
   </Step>
 </Steps>
 
-If the import failed instead, the SQLite file is untouched. Pin v7.43.2 until you know why, and keep the logs.
+If the import failed instead, the SQLite file is untouched. Pin your v7 tag until you know why, and keep the logs.
 
 ## The `latest` tag
 

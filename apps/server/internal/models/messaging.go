@@ -263,7 +263,7 @@ type UserNotificationDigestItem struct {
 
 	ID                  string    `bun:",pk" json:"id"`
 	UserID              string    `bun:"user_id,notnull" json:"user_id"`
-	WorkspaceID         string    `bun:"workspace_id,notnull,default:''" json:"workspace_id,omitempty"`
+	WorkspaceID         string    `bun:"workspace_id,nullzero" json:"workspace_id,omitempty"`
 	WorkspaceScopeKnown bool      `bun:"workspace_scope_known,notnull,default:false" json:"workspace_scope_known"`
 	Type                string    `bun:",notnull" json:"type"`
 	Title               string    `bun:",notnull" json:"title"`

@@ -520,13 +520,13 @@
 				class="w-full min-w-0 justify-start gap-1 overflow-x-auto"
 				aria-label={m.media_source()}
 			>
-				<TabsTrigger value="library" class="min-h-11 shrink-0 grow-0 px-3 sm:min-h-0">
+				<TabsTrigger value="library" class="min-h-11 flex-none px-3 sm:min-h-0">
 					<ThemeIcon role="media" />
 					{m.media_picker_library()}
 				</TabsTrigger>
 				<TabsTrigger
 					value="device"
-					class="min-h-11 shrink-0 grow-0 px-3 sm:min-h-0"
+					class="min-h-11 flex-none px-3 sm:min-h-0"
 					disabled={actionLoading || selectedIDs.length >= maxSelection}
 				>
 					<ThemeIcon role="upload" />
@@ -535,7 +535,7 @@
 				{#if !useCompactNavigation && canUseCamera}
 					<TabsTrigger
 						value="camera"
-						class="min-h-11 shrink-0 grow-0 px-3 sm:min-h-0"
+						class="min-h-11 flex-none px-3 sm:min-h-0"
 						disabled={actionLoading || selectedIDs.length >= maxSelection}
 					>
 						<ThemeIcon role="camera" />
@@ -545,7 +545,7 @@
 				{#if !useCompactNavigation && canUseStock}
 					<TabsTrigger
 						value="stock"
-						class="min-h-11 shrink-0 grow-0 px-3 sm:min-h-0"
+						class="min-h-11 flex-none px-3 sm:min-h-0"
 						disabled={actionLoading || selectedIDs.length >= maxSelection}
 					>
 						<ThemeIcon role="image" />
@@ -555,7 +555,7 @@
 				{#if !useCompactNavigation && canUseMeme}
 					<TabsTrigger
 						value="meme"
-						class="min-h-11 shrink-0 grow-0 px-3 sm:min-h-0"
+						class="min-h-11 flex-none px-3 sm:min-h-0"
 						disabled={actionLoading || selectedIDs.length >= maxSelection}
 					>
 						<ProtectedIcon icon="editor-emoji" />

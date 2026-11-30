@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
@@ -103,4 +104,32 @@ func TestWorkspaceClientReviewRequirementBlocksUnsubmittedPosts(t *testing.T) {
 	queued, err := h.publicationApplication().Schedule(ctx, "user-1", post.ID, approved.Revision, providerreadiness.ExecutionIntentProduction)
 	require.NoError(t, err, "the approved version can be scheduled")
 	require.NotEmpty(t, queued.JobID)
+}
+
+func TestReviewEndpointsDoNotRevealStatusOutsideTheWorkspace(t *testing.T) {
+	t.Setenv("OPENPOST_CLIENT_REVIEWS_ENABLED", "true")
+	srv := newMCPTestServer(t)
+	ctx := t.Context()
+	h := srv.handler.publicationHandler()
+	at := time.Now().UTC().Add(2 * time.Hour)
+	post, err := h.publicationApplication().Create(ctx, "user-1", CreatePublicationBody{WorkspaceID: "ws-1", SourceText: "Private launch notes", SocialAccountIDs: []string{"account-1"}, ScheduledAt: &at})
+	require.NoError(t, err)
+	// A removed client keeps an account and may remember the publication ID.
+	seedHandlerUsers(t, srv.db, "client-1")
+	_, err = srv.db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "client-1", Role: models.WorkspaceRoleClient, Status: models.WorkspaceMemberStatusInactive}).Exec(ctx)
+	require.NoError(t, err)
+	outsider := echo.New()
+	outsiderAPI := humaecho.NewV4WithGroup(outsider, outsider.Group("/api/v1"), huma.DefaultConfig("Outsider", "1"))
+	NewPublicationHandler(srv.db, reviewClientAuthenticator{}, nil).RegisterRoutes(outsiderAPI)
+
+	for _, status := range []string{models.PublicationStatusDraft, models.PublicationStatusPublished, models.PublicationStatusFailed} {
+		_, err = srv.db.NewUpdate().Model((*models.Publication)(nil)).Set("status = ?", status).Where("id = ?", post.ID).Exec(ctx)
+		require.NoError(t, err)
+		request := publicationApplicationRequest(ctx, t, outsider, http.MethodPost, "/api/v1/publications/"+post.ID+"/reviews", map[string]any{"expected_revision": 1, "reviewer_id": "client-1", "note": ""})
+		require.Equal(t, http.StatusForbidden, request.Code, "%s: %s", status, request.Body.String())
+		require.NotContains(t, request.Body.String(), "editable")
+		decide := publicationApplicationRequest(ctx, t, outsider, http.MethodPut, "/api/v1/publications/"+post.ID+"/reviews/"+uuid.NewString(), map[string]any{"expected_epoch": 1, "decision": "approved", "feedback": ""})
+		require.Equal(t, http.StatusForbidden, decide.Code, "%s: %s", status, decide.Body.String())
+		require.NotContains(t, decide.Body.String(), "editable")
+	}
 }

@@ -251,7 +251,7 @@ func Load(ctx context.Context, tx pgx.Tx, sqlitePath string, options Options) (R
 	}
 	result.Skipped = plan.skipped
 	for _, skipped := range plan.skipped {
-		if skipped.Rows > 0 {
+		if skipped.Rows > 0 && skipped.Table != "schema_migrations" {
 			options.logf("Skipped SQLite table %s (%d rows): OpenPost v8 has no such table", skipped.Table, skipped.Rows)
 		}
 	}

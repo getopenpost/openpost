@@ -163,7 +163,7 @@ func TestExternalApplicationLifecycleActionsRequireEveryDestinationGrant(t *test
 		(*models.ExternalAppInstallation)(nil), (*models.ExternalAppWorkspaceGrant)(nil), (*models.Job)(nil))
 	ctx := t.Context()
 	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
-	seedFKInstallation(t, db, "installation-1", "user-1")
+	seedFKInstallation(t, db)
 	seedHandlerAccount(t, db, "account-1", "x")
 	seedHandlerAccount(t, db, "account-2", "x")
 	for _, model := range []any{

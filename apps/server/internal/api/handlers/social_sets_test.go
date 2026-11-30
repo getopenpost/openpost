@@ -205,18 +205,19 @@ func seedFKWorkspace(t testing.TB, db bun.IDB, workspaceID, organizationID strin
 	require.NoError(t, err)
 }
 
-// seedFKInstallation stores an external application and one installation of it.
-func seedFKInstallation(t testing.TB, db bun.IDB, installationID, sponsorUserID string) {
+// seedFKInstallation stores an external application and its installation
+// "installation-1", sponsored by "user-1".
+func seedFKInstallation(t testing.TB, db bun.IDB) {
 	t.Helper()
 	ctx := context.Background()
-	seedHandlerUsers(t, db, sponsorUserID)
+	seedHandlerUsers(t, db, "user-1")
 	_, err := db.NewInsert().Model(&models.ExternalApplication{
-		ID: "application-" + installationID, ClientID: "client-" + installationID, Name: "App",
+		ID: "application-1", ClientID: "client-1", Name: "App",
 		ClientType: "confidential", AllowedScopes: "drafts:write",
 	}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.ExternalAppInstallation{
-		ID: installationID, ApplicationID: "application-" + installationID, SponsorUserID: sponsorUserID,
+		ID: "installation-1", ApplicationID: "application-1", SponsorUserID: "user-1",
 	}).Exec(ctx)
 	require.NoError(t, err)
 }

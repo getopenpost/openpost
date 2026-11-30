@@ -535,8 +535,8 @@ func EnqueueStorageCleanup(ctx context.Context, tx bun.Tx, objectKeys []string) 
 }
 
 // DeleteWorkspaceData deletes the Workspaces and, through their foreign keys,
-// everything they own. Jobs, stored branding objects and the columns that use
-// ” for "no Workspace" have no key and are handled here.
+// everything they own. Jobs, stored branding objects and media that designs
+// still protect have no cascading key and are handled here.
 func DeleteWorkspaceData(ctx context.Context, tx bun.Tx, workspaceIDs []string, decryptors ...AcceptURLDecryptor) error {
 	if len(workspaceIDs) == 0 {
 		return nil
@@ -568,12 +568,16 @@ func DeleteWorkspaceData(ctx context.Context, tx bun.Tx, workspaceIDs []string, 
 	}
 	workspaceList := pgdialect.Array(workspaceIDs)
 	for _, statement := range []string{
-		// Screenshot templates protect their source media from deletion
-		// (ON DELETE RESTRICT); release that ownership before the media goes.
+		// Screenshot templates, designs, design templates and Brand Kit fonts
+		// protect their media from deletion (ON DELETE RESTRICT), which the
+		// cascade from the Workspace checks before it reaches the designs;
+		// release that ownership before the media goes.
 		`DELETE FROM screenshot_template_media_references WHERE media_id IN (SELECT id FROM media_attachments WHERE workspace_id = ANY(?0))`,
 		`DELETE FROM screenshot_template_recipe_media_references WHERE media_id IN (SELECT id FROM media_attachments WHERE workspace_id = ANY(?0))`,
-		`DELETE FROM prompts WHERE workspace_id = ANY(?0)`,
-		`DELETE FROM user_notifications WHERE workspace_id = ANY(?0)`,
+		`DELETE FROM design_revision_media_references WHERE media_id IN (SELECT id FROM media_attachments WHERE workspace_id = ANY(?0))`,
+		`DELETE FROM design_media_references WHERE media_id IN (SELECT id FROM media_attachments WHERE workspace_id = ANY(?0))`,
+		`DELETE FROM design_template_media_references WHERE media_id IN (SELECT id FROM media_attachments WHERE workspace_id = ANY(?0))`,
+		`DELETE FROM brand_fonts WHERE media_id IN (SELECT id FROM media_attachments WHERE workspace_id = ANY(?0))`,
 		`DELETE FROM workspaces WHERE id = ANY(?0)`,
 	} {
 		if _, err := tx.NewRaw(statement, workspaceList).Exec(ctx); err != nil {

@@ -16,7 +16,7 @@ One container serves the app, runs background jobs and includes its own PostgreS
 
 </BeforeYouStart>
 
-You can test locally first. Set the final public URLs before you connect social accounts, because providers check callbacks and fetch media from them.
+You can test locally first, but set the final public URLs before you connect social accounts, because providers check callbacks and fetch media from them.
 
 ## Install OpenPost
 
@@ -71,7 +71,7 @@ The container fixes the ownership of `/data` at start, so the folder needs no `c
 docker compose up -d
 ```
 
-`latest` is fine for a first look. For production, replace it with a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) and record the tag with your backups.
+`latest` is fine for a first look. Pin a release tag for production, as described in [Move from a trial to production](#move-from-a-trial-to-production).
 
   </Tab>
   <Tab title="docker run">
@@ -181,18 +181,13 @@ echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
 
 For a managed PostgreSQL, create an empty database and a user that owns it, then set `OPENPOST_DATABASE_URL` to its connection string, with `?sslmode=require` if the provider needs TLS. OpenPost needs PostgreSQL 17 and creates the `citext`, `pg_trgm` and `unaccent` extensions itself. They ship with PostgreSQL, and the database owner can create them. Back this database up with `pg_dump` as well as the [instance backup](/self-hosting/maintenance).
 
-<Callout type="note" title="Coming from v7?">
-  Mount the same `/data` folder and your SQLite data imports on first start. See [Upgrade to
-  v8](/self-hosting/upgrade-to-v8).
-</Callout>
+## Move from a trial to production
 
-## Try it with Docker run
-
-The `docker run` tab above is for trials. Before you connect social accounts, move to Docker Compose: keep the same `.env` secrets, copy the trial data from the `openpost_data` volume if you need it, and replace the local URLs with your final HTTPS origin. Then configure [provider integrations](/self-hosting/integrations) and [backups](/self-hosting/maintenance).
-
-## Prepare for production
-
-Use a versioned image from [GitHub Releases](https://github.com/getopenpost/openpost/releases). Upgrading from v7? Read [Upgrade to v8](/self-hosting/upgrade-to-v8) first. [Back up and test a restore](/self-hosting/maintenance) of the database, media, deployment files and secrets before you rely on scheduled posts. Set up [email delivery](/self-hosting/email) before you require email verification.
+- Replace `latest` with a release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) and record the tag with your backups.
+- If you started with `docker run`, switch to Docker Compose before you connect social accounts. Keep the same `.env` secrets, copy the data out of the `openpost_data` volume if you need it, and set `OPENPOST_APP_URL` to your final HTTPS origin.
+- [Back up and test a restore](/self-hosting/maintenance) of the database, media, deployment files and secrets before you rely on scheduled posts.
+- Set up [email delivery](/self-hosting/email) before you require email verification.
+- Upgrading from v7? Follow [Upgrade to v8](/self-hosting/upgrade-to-v8) instead of a fresh install.
 
 ## Choose a platform
 

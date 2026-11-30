@@ -12,7 +12,7 @@ icon: Terminal
 
 </BeforeYouStart>
 
-The `openpost` CLI controls a running OpenPost instance and follows the same workspace permissions and post lifecycle as the app. Use it when work starts in a terminal. For a long-running JavaScript service, use the [SDK](/automate/sdk). For a visual workflow, use [n8n](/automate/n8n).
+The `openpost` CLI controls a running instance. For a long-running JavaScript service, use the [SDK](/automate/sdk). For a visual workflow, use [n8n](/automate/n8n).
 
 <Steps>
   <Step title="Install the CLI.">
@@ -92,8 +92,7 @@ Replace `personal` with a name or ID from the list. The choice belongs to the ac
 </Steps>
 
 <Callout type="warning" title="A pasted token is a secret">
-  Do not type a token into a command line, where shell history keeps it. Pipe it from a secret
-  store, as above.
+  Pipe it from a secret store, as above. Shell history keeps anything typed on a command line.
 </Callout>
 
 ## Keep several instances apart

@@ -11,7 +11,7 @@ icon: Workflow
 
 </BeforeYouStart>
 
-Creating a post does not schedule or publish it. Build the workflow one step at a time.
+Creating a post does not schedule or publish it.
 
 <Steps>
   <Step title="Start with input.">
@@ -43,8 +43,6 @@ Creating a post does not schedule or publish it. Build the workflow one step at 
   </Step>
 </Steps>
 
-A queued action does not prove every network published the post.
-
 ## Upload media
 
 Use **Media → Upload Binary** when an earlier node returns an image or video as binary data.
@@ -62,7 +60,7 @@ Use **Media → Upload Binary** when an earlier node returns an image or video a
   </Step>
 </Steps>
 
-The node creates the media record, sends the bytes to the upload target OpenPost returns, and completes the upload. OpenPost still checks quota, file type, size, and each network's limits afterward, so a finished upload can need processing before it is ready to publish. If OpenPost already holds identical media, the node returns it and uploads nothing.
+The node runs the full upload. A finished upload can still need processing, and quota, file type, and network limits are checked afterward. If OpenPost already holds identical media, the node returns it and uploads nothing.
 
 <Callout type="note" title="Self-hosted storage receives the token">
   With local storage, which is the default for self-hosting, the upload target is an OpenPost

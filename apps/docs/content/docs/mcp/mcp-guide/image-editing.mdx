@@ -1,17 +1,17 @@
 ---
 title: Edit images with an agent
-description: Let an assistant inspect an open Image Editor design, change its layers and pages, check the render and export it to Workspace Media.
+description: Let an assistant edit an open Image Editor design and export it.
 icon: Paintbrush
 ---
 
 <BeforeYouStart>
 
-- A coding assistant connected with `mcp:full`. See [Coding assistants](/mcp/coding-assistants).
+- A coding assistant connected with `mcp:full`. See [AI assistants](/mcp).
 - The design open in the Image Editor, in a signed-in browser tab you can edit. The tab must stay open while the assistant works.
 
 </BeforeYouStart>
 
-The assistant edits the design in your open tab, so changes appear in the editor as it works, and you can undo them like your own. It reads exact page and layer IDs first and never acts on your selection. To ask for edits without a coding assistant, use the [Assistant](/image-editor/ai-images#edit-with-the-assistant) button in the editor, which works the same way.
+The assistant edits the design in your open tab. Changes appear as it works and you can undo them like your own. It reads exact page and layer IDs first and never acts on your selection. Without a coding assistant, use the editor's [Assistant](/image-editor/ai-images#edit-with-the-assistant) button.
 
 ## Edit a design
 
@@ -65,8 +65,8 @@ Each action has a `kind`, a `target_id` for the layer or page it changes, and a 
 The page an action names must be the active one, or it fails with `wrong_page`. `editor_reveal` opens a page and optionally selects a layer. It moves only your view, never the design. A locked layer, or one inside a locked group, rejects edits, and there is no action to unlock it: unlock it yourself in **Layers** if you want the assistant to change it.
 
 <Callout type="note">
-  A stale `revision` means the design changed since the assistant read it. It should call
-  `editor_context` and `image_inspect` again before it retries.
+  A stale `revision` means the design changed. The assistant should call `editor_context` and
+  `image_inspect` again before retrying.
 </Callout>
 
 ## Undo an agent edit

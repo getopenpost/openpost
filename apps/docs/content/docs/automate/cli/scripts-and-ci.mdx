@@ -11,7 +11,7 @@ icon: ScrollText
 
 </BeforeYouStart>
 
-Add `--json` for machine-readable output. Human tables and wording may change. JSON follows the API response shape.
+Add `--json` for machine-readable output in the API response shape. Table and prose output may change.
 
 ```sh
 publication_json=$(openpost --profile ci --json post create \
@@ -59,7 +59,7 @@ openpost workspace list --json
 
 ## Avoid duplicate drafts
 
-If `post create --schedule` says the draft was created but scheduling failed, retry the existing post with the command in the error. Do not rerun `post create`, which makes another draft. Store the post ID in your job output, and check it before a rerun creates anything.
+Store the post ID in your job output and check it before a rerun creates anything. If `post create --schedule` reports a saved draft but failed scheduling, run the command in the error against the existing post, not `post create` again.
 
 In a script, use an RFC 3339 time, or pass `--yes`. A natural-language time like `"tomorrow 2pm"` otherwise waits for a confirmation prompt.
 

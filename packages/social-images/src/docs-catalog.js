@@ -311,7 +311,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/analytics.mdx",
     "title": "Analytics",
-    "description": "See which posts and networks are working, compare accounts, export the numbers, and turn a winner into your next post.",
+    "description": "See which posts and networks work, compare accounts, export the numbers, and repurpose a winner.",
     "route": "/guides/analytics",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -456,7 +456,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/notifications.mdx",
     "title": "Choose your notifications",
-    "description": "Decide which events reach you in the app or by email, get a daily digest, and mute everything for a while.",
+    "description": "Choose which events reach you by email, set a daily digest, and mute for a while.",
     "route": "/guides/notifications",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -553,7 +553,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/settings.mdx",
     "title": "Settings",
-    "description": "Find every setting, from your profile and sign-in security to the workspace's timezone, theme, brand, schedule, and plan.",
+    "description": "Where to find each setting, from your profile and security to workspace timezone, theme, brand, and plan.",
     "route": "/guides/settings",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -569,7 +569,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/studio.mdx",
     "title": "Studio",
-    "description": "Find the editors, the recorder, and the reusable pieces that make every post faster, such as templates, voice profiles, prompts, and your brand kit.",
+    "description": "Open the editors and recorder, and manage templates, voice profiles, prompts, and your brand kit.",
     "route": "/guides/studio",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -601,7 +601,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/visuals.mdx",
     "title": "Make text cards and memes",
-    "description": "Turn a text post into an image for Instagram and Pixelfed, and make a captioned meme without opening an editor.",
+    "description": "Turn text into an image card for Instagram and Pixelfed, and make a captioned meme.",
     "route": "/guides/visuals",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -617,7 +617,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "guides/workspaces.mdx",
     "title": "Workspaces and team",
-    "description": "Keep each brand separate in its own workspace, invite people with the right role, and have clients approve posts before they go out.",
+    "description": "Create workspaces, invite people with a role, and have clients approve posts before they go out.",
     "route": "/guides/workspaces",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -858,7 +858,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "index.mdx",
     "title": "Learn OpenPost",
-    "description": "Write a post once, shape it for every network, and keep your week publishing while you get back to building.",
+    "description": "Write a post once, shape it for every network, and let the queue publish it on time.",
     "route": "/",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -889,25 +889,9 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
-    "page": "mcp/chat-assistants.mdx",
-    "title": "Chat assistants",
-    "description": "Pick your chat assistant and connect it to OpenPost through MCP in a few minutes.",
-    "route": "/mcp/chat-assistants",
-    "agentRepresentation": {
-      "membership": "ordinary"
-    },
-    "agentDiscovery": {
-      "membership": "unlisted"
-    },
-    "agentCorpus": {
-      "membership": "included",
-      "section": "mcp"
-    }
-  },
-  {
     "page": "mcp/chatgpt.mdx",
     "title": "Connect ChatGPT",
-    "description": "Connect OpenPost's MCP server to ChatGPT for schedule reviews and drafts.",
+    "description": "Connect OpenPost's MCP server to ChatGPT.",
     "route": "/mcp/chatgpt",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -939,7 +923,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "mcp/claude-desktop.mdx",
     "title": "Connect Claude Desktop",
-    "description": "Connect through Claude account settings or a local OpenPost bridge.",
+    "description": "Connect through Claude account settings or a local bridge.",
     "route": "/mcp/claude-desktop",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -973,22 +957,6 @@ export const docsPageCatalog = Object.freeze([
     "title": "Connect Codex",
     "description": "Add OpenPost to Codex with remote MCP and browser sign-in.",
     "route": "/mcp/codex",
-    "agentRepresentation": {
-      "membership": "ordinary"
-    },
-    "agentDiscovery": {
-      "membership": "unlisted"
-    },
-    "agentCorpus": {
-      "membership": "included",
-      "section": "mcp"
-    }
-  },
-  {
-    "page": "mcp/coding-assistants.mdx",
-    "title": "Coding assistants",
-    "description": "Pick your editor or terminal agent and connect it to OpenPost through MCP.",
-    "route": "/mcp/coding-assistants",
     "agentRepresentation": {
       "membership": "ordinary"
     },
@@ -1067,7 +1035,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "mcp/grok-bot.mdx",
     "title": "Create a Grok Bot for OpenPost",
-    "description": "Build a Grok Bot that reviews your schedule and prepares OpenPost drafts, with a read-only weekly review you can share as a template.",
+    "description": "Build a Grok Bot that reviews your OpenPost schedule and prepares drafts.",
     "route": "/mcp/grok-bot",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1115,7 +1083,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "mcp/index.mdx",
     "title": "AI assistants",
-    "description": "Let ChatGPT, Claude, Codex, or another assistant read and work in your OpenPost workspace.",
+    "description": "Let ChatGPT, Claude, Codex, or another assistant work in your OpenPost workspace.",
     "route": "/mcp",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1132,7 +1100,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "mcp/mcp-guide/image-editing.mdx",
     "title": "Edit images with an agent",
-    "description": "Let an assistant inspect an open Image Editor design, change its layers and pages, check the render and export it to Workspace Media.",
+    "description": "Let an assistant edit an open Image Editor design and export it.",
     "route": "/mcp/mcp-guide/image-editing",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1148,7 +1116,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "mcp/mcp-guide/index.mdx",
     "title": "Connect with MCP",
-    "description": "Pick an endpoint and a scope, sign in, and confirm your assistant can read your workspaces before it changes anything.",
+    "description": "Pick an endpoint and scope, sign in, and verify read access.",
     "route": "/mcp/mcp-guide",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1164,7 +1132,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "mcp/mcp-guide/media.mdx",
     "title": "Upload media",
-    "description": "Let an assistant reuse workspace media, import a public URL, upload a local file or fit an image to a destination.",
+    "description": "Reuse workspace media, import a URL, upload a file, or fit an image to a destination.",
     "route": "/mcp/mcp-guide/media",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1196,7 +1164,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "mcp/mcp-guide/use-cases.mdx",
     "title": "Tasks and troubleshooting",
-    "description": "Prompts to copy for reviewing, drafting, scheduling and replying through MCP, and fixes by symptom when a connection or delivery fails.",
+    "description": "Prompts to copy for common tasks, and fixes by symptom.",
     "route": "/mcp/mcp-guide/use-cases",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1212,7 +1180,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "mcp/mcp-guide/video-editing.mdx",
     "title": "Edit videos with an agent",
-    "description": "Clean up recordings, cut clips, apply templates and export to a post from Codex, Claude Code or another MCP client, one project or many.",
+    "description": "Let an assistant edit an open Video Editor project, one or many, and export to a post.",
     "route": "/mcp/mcp-guide/video-editing",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1260,7 +1228,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "mcp/perplexity.mdx",
     "title": "Connect Perplexity",
-    "description": "Use OpenPost through a custom remote Perplexity connector.",
+    "description": "Connect OpenPost through a custom remote connector.",
     "route": "/mcp/perplexity",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1276,7 +1244,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "mcp/skills/index.mdx",
     "title": "Install and use the OpenPost skill",
-    "description": "Teach a terminal-capable coding assistant to operate OpenPost through the CLI, with drafts first and changes only when you ask.",
+    "description": "Teach a coding assistant to operate OpenPost through the CLI.",
     "route": "/mcp/skills",
     "agentRepresentation": {
       "membership": "ordinary"

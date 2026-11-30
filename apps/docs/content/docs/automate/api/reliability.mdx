@@ -15,11 +15,11 @@ icon: ShieldCheck
 
 Publication responses include a `revision`. Send that value as `expected_revision` when the operation asks for it. If someone edits the Publication first, OpenPost returns `409` instead of overwriting their change.
 
-Read the current Publication after a conflict. Compare it with your intended change, then submit a new request with the current revision.
+After a `409`, read the current Publication, compare it with your change, and resubmit with the current revision.
 
 ## Protect replays with idempotency keys
 
-Send a stable `Idempotency-Key` for operations that declare the header in the [API reference](/api-reference). Reuse the same key only when retrying the same logical request with the same input. OpenPost returns `409` when the key was already used with different input.
+Send a stable `Idempotency-Key` on operations that declare it in the [API reference](/api-reference). Reuse a key only to retry the same request with the same input. A key reused with different input returns `409`.
 
 <Callout type="warning" title="An uncertain write can double-post">
   If a write times out or returns `5xx`, do not send it again until you read the saved post, unless
@@ -70,9 +70,9 @@ Record the response's `X-Request-ID` in integration logs.
 Deprecated operations keep working for at least 90 days and two stable releases after their announcement. The API reference marks them.
 
 | Deprecated                             | Use instead                                                                                           |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `POST /publication-builds/{id}/commit` | Read the build, choose an option, and send `POST /publication-builds/{id}/options/{option_id}/commit` |
-| `GET /diagnostics/config`              | `GET /diagnostics/public-config`, which returns the same diagnostics switch without a token           | It helps trace one failed request without logging credentials or full payloads. |
+| `GET /diagnostics/config`              | `GET /diagnostics/public-config`, which returns the same diagnostics switch without a token           |
 
 <WhatsNext>
   <Card

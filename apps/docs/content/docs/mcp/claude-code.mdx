@@ -8,11 +8,8 @@ icon: claude
 
 - Claude Code installed
 - An OpenPost account with access to the workspace you want to use
-- The endpoint `https://app.openpo.st/mcp`, or your own HTTPS origin followed by `/mcp`
 
 </BeforeYouStart>
-
-User scope makes OpenPost available across your projects.
 
 ## Add the server
 
@@ -25,6 +22,8 @@ User scope makes OpenPost available across your projects.
 ```sh
 claude mcp add --transport http --scope user openpost https://app.openpo.st/mcp
 ```
+
+User scope makes OpenPost available in all your projects.
 
 For a self-hosted server, replace the Hosted origin with your server's HTTPS origin and keep `/mcp`.
 
@@ -60,24 +59,3 @@ Use one connection for `openpost`, not both.
 **Both connections exist.** Remove one so only a single server is named `openpost`.
 
 Using another Claude client? See [Claude web](/mcp/claude) or [Claude Desktop](/mcp/claude-desktop). See [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp).
-
-<WhatsNext>
-  <Card
-    href="/mcp/mcp-guide"
-    icon="Plug"
-    title="Connect with MCP"
-    description="Endpoints, scopes and sign-in."
-  />
-  <Card
-    href="/mcp/mcp-guide/use-cases"
-    icon="ListChecks"
-    title="Tasks"
-    description="What to ask an assistant."
-  />
-  <Card
-    href="/mcp/mcp-guide/tool-reference"
-    icon="Wrench"
-    title="Tool reference"
-    description="Every MCP tool."
-  />
-</WhatsNext>

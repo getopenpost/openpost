@@ -12,7 +12,7 @@ icon: Braces
 
 </BeforeYouStart>
 
-The SDK has no runtime dependencies and uses the platform `fetch`. It covers workspaces, accounts, Social Sets, posts, media, Inbox activity, and jobs. For another language, or an operation the SDK lacks, use the [HTTP API](/automate/api).
+The SDK has no runtime dependencies and uses the platform `fetch`. For another language, or an operation it lacks, use the [HTTP API](/automate/api).
 
 ## Install
 
@@ -46,7 +46,7 @@ bun add @getopenpost/sdk
   </Step>
   <Step title="Create a developer token.">
 
-Open **Settings → You → Developer access** and create a token. Use one token per integration, give it only the access it needs, limit it to one workspace when you can, and choose an expiry. See [token expiry](/automate/api#choose-token-expiry).
+Open **Settings → You → Developer access** and create a token. Use one per integration, with the least access it needs, limited to one workspace, and with an expiry. See [token expiry](/automate/api#choose-token-expiry). Read it from an environment variable or secret store, never from source code.
 
   </Step>
   <Step title="Create the client.">
@@ -72,11 +72,6 @@ Use an ID from this response as `workspaceId`. A workspace-bound token cannot re
 
   </Step>
 </Steps>
-
-<Callout type="warning" title="Keep the token out of your code">
-  Read it from an environment variable or your platform's secret store. Never commit it or print it
-  in logs.
-</Callout>
 
 ## Configure the client
 

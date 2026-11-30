@@ -41,27 +41,24 @@ full: true
   />
 </Cards>
 
-Each one uses the same workspace permissions, account checks, and publishing jobs as the app.
+All four use the app's workspace permissions and publishing jobs.
 
 ## Your first integration
 
 <Steps>
   <Step title="List the workspaces your credentials can open.">
-    This confirms the token works and shows which workspace IDs you can use.
+    Confirms the token works and shows your workspace IDs.
   </Step>
-  <Step title="Create an unpublished draft.">
-    Check its accounts, text, media, and settings in the app before you add scheduling.
-  </Step>
+  <Step title="Create an unpublished draft.">Check it in the app before you add scheduling.</Step>
   <Step title="Schedule or publish, then check each destination.">
-    Publishing runs in the background. Read the result for every account, not only the request's
-    response.
+    Publishing runs in the background. Read each account's result, not only the response.
   </Step>
 </Steps>
 
 <Callout type="warning" title="Before anything runs unattended">
-  Read how revisions, retries, and background jobs work for [the SDK](/automate/sdk/reliability),
-  [the HTTP API](/automate/api/reliability), or [n8n](/automate/n8n/reliability). A retry should
-  never write twice, and every post has its own outcome.
+  Read the retry rules for [the SDK](/automate/sdk/reliability), [the HTTP
+  API](/automate/api/reliability), or [n8n](/automate/n8n/reliability). A retry must not write
+  twice.
 </Callout>
 
 ## More ways to build

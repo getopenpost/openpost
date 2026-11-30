@@ -1,6 +1,6 @@
 ---
 title: Create a Grok Bot for OpenPost
-description: Build a Grok Bot that reviews your schedule and prepares OpenPost drafts, with a read-only weekly review you can share as a template.
+description: Build a Grok Bot that reviews your OpenPost schedule and prepares drafts.
 icon: grok
 ---
 
@@ -12,7 +12,7 @@ icon: grok
 
 </BeforeYouStart>
 
-The Bot uses the HTTP API, not MCP, so it is separate from [Grok web and Grok Build](/mcp/grok). Each person who installs your shared template must configure their own credentials.
+The Bot uses the HTTP API, not MCP, so it is separate from [Grok web and Grok Build](/mcp/grok). Each person who installs a shared template configures their own credentials.
 
 ## Create the Bot
 
@@ -21,10 +21,10 @@ The Bot uses the HTTP API, not MCP, so it is separate from [Grok web and Grok Bu
     Choose **New > Create new Bot**, then open **Edit Profile**. Use the OpenPost mark as the avatar and paste the name, label, and description from the prompt kit below.
   </Step>
   <Step title="Save the API skill.">
-    Paste the skill from the prompt kit into the Bot conversation and ask it to save the instructions as a skill. It contains no credential. Keep your token out of the conversation, skill, and routine.
+    Paste the skill from the prompt kit into the Bot conversation and ask it to save it as a skill. Keep your token out of the conversation, skill, and routine.
   </Step>
   <Step title="Connect your account.">
-    Follow the [HTTP API setup](/automate/api) to create a workspace-bound, expiring developer token. Start with `api:read`; add `api:write` only when you need drafts or other changes. Enter the token through a supported secure secret request or credential field. If neither is available, stop setup and do not paste it into chat.
+    Create a workspace-bound, expiring developer token as in the [HTTP API setup](/automate/api). Start with `api:read`; add `api:write` only for drafts or other changes. Enter it through a secure secret request or credential field. If neither is available, stop and do not paste it into chat.
   </Step>
   <Step title="Check the connection.">
 
@@ -38,17 +38,17 @@ Choose a workspace from the returned list and ask the Bot to review its schedule
 
   </Step>
   <Step title="Add a weekly review (optional).">
-    Choose a workspace and an IANA timezone, name the routine **Weekly OpenPost review**, and save the routine instructions from the kit. It reads stored state only. It never publishes, changes posts, refreshes providers, or retries deliveries.
+    Choose a workspace and an IANA timezone, name the routine **Weekly OpenPost review**, and save the routine instructions from the kit. It only reads stored state.
   </Step>
   <Step title="Share the template (optional).">
-    Remove complete credentials, private URLs, and account data from the profile, skill, and routine. The `op_cli_` prefix in the instructions is expected; a complete token is not. Open **Share > Create template**, choose **Public link**, then copy the link and verify its preview.
+    Remove credentials, private URLs, and account data from the profile, skill, and routine. The `op_cli_` prefix is expected; a complete token is not. Open **Share > Create template**, choose **Public link**, then copy the link and verify its preview.
   </Step>
 </Steps>
 
 <Callout type="warning" title="Bots share one cloud computer">
-  Bots on your account share their cloud computer, so credentials stored there may be available to
-  your other Bots. A template never gives installers your session or credentials. Check xAI's
-  [current sharing steps](https://docs.x.ai/grok-bot/bots) before publishing.
+  Your Bots share one cloud computer, so credentials stored there may reach your other Bots. A
+  template never gives installers your credentials. Check xAI's [sharing
+  steps](https://docs.x.ai/grok-bot/bots) before publishing.
 </Callout>
 
 ## If it does not work

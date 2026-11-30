@@ -5,7 +5,7 @@ test("page options provide working document and assistant links", async ({ page 
   page.on("pageerror", (error) => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const [route, title] of [
-    ["/docs/mcp/coding-assistants", "Coding assistants"],
+    ["/docs/mcp/claude", "Connect Claude web"],
     ["/docs/video-editor/quick-trim", "Trim with Quick trim"],
   ]) {
     await page.goto(route);
@@ -163,8 +163,6 @@ test("social integration directory opens each network setup guide", async ({ pag
 // Every guide in the reader-facing sections renders its heading.
 const sectionGuides = [
   ["/mcp", "AI assistants"],
-  ["/mcp/chat-assistants", "Chat assistants"],
-  ["/mcp/coding-assistants", "Coding assistants"],
   ["/mcp/mcp-guide", "Connect with MCP"],
   ["/mcp/grok-bot", "Create a Grok Bot for OpenPost"],
   ["/mcp/mcp-guide/media", "Upload media"],
@@ -273,19 +271,26 @@ test("mobile sidebar closes with Escape and restores its trigger", async ({ page
   await expect(trigger).toBeFocused();
 });
 
-test("mobile drawer switches documentation sections", async ({ page }) => {
+test("phones switch sections from the header and list each section once", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/docs/video-editor/timeline");
+  await page
+    .getByRole("navigation", { name: "Documentation sections" })
+    .getByRole("link", { name: "Image Editor" })
+    .click();
+  await expect(page).toHaveURL(/\/docs\/image-editor$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Image Editor" })).toBeVisible();
   await page
     .locator("#nd-subnav")
     .getByRole("button", { name: "Open Sidebar", exact: true })
     .click();
   const sidebar = page.locator("#nd-sidebar-mobile");
-  await sidebar.getByRole("button", { name: /Video Editor/ }).click();
-  await page.getByRole("link", { name: "Image Editor" }).last().click();
-  await expect(page).toHaveURL(/\/docs\/image-editor$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Image Editor" })).toBeVisible();
+  await expect(sidebar.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute(
+    "href",
+    /\/docs\/image-editor$/,
+  );
+  await expect(sidebar.getByText("Image Editor", { exact: true })).toHaveCount(0);
 });
 
 // One phone-width sweep across representative pages replaces per-section

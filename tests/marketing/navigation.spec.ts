@@ -216,7 +216,7 @@ test.describe("docs route recovery", () => {
         "/api-reference/editor-agent/save-editor-preference",
         "/docs/api-reference/editor-agent/save-editor-preference",
       ],
-      ["/mcp/chat-assistants", "/docs/mcp/chat-assistants"],
+      ["/mcp/claude", "/docs/mcp/claude"],
       ["/guides/screenshot-templates", "/docs/guides/screenshot-templates"],
     ]) {
       const response = await request.get(from, { maxRedirects: 0 });

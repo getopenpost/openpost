@@ -369,7 +369,7 @@ type mcpDocEntry struct {
 // on the app origin. TestMCPDocRegistryPathsExist keeps every path on a
 // published page, so update an entry whenever its page moves.
 var mcpDocRegistry = []mcpDocEntry{
-	{Title: "AI assistants", Path: "/docs/mcp", Snippet: "Pick a chat or coding assistant and connect it to OpenPost over MCP.", Keywords: "mcp setup connect assistant install agent choose compare"},
+	{Title: "AI assistants", Path: "/docs/mcp", Snippet: "Pick a chat or coding assistant and connect it to OpenPost over MCP.", Keywords: "mcp setup connect assistant install agent choose compare devin antigravity opencode openclaw hermes"},
 	{Title: "Connect with MCP", Path: "/docs/mcp/mcp-guide", Snippet: "Choose the direct or compact endpoint, sign in, pick a scope, and verify access.", Keywords: "mcp endpoint direct compact code mode oauth token sign in connect"},
 	{Title: "MCP scopes and safety", Path: "/docs/mcp/mcp-guide#choose-a-scope", Snippet: "mcp:read versus mcp:full, workspace-bound tokens, and stopping before publish.", Keywords: "mcp scopes permissions safety approval mcp:read mcp:full destructive review"},
 	{Title: "Connect a self-hosted instance", Path: "/docs/mcp/mcp-guide#connect-a-self-hosted-instance", Snippet: "Point an assistant at your own OpenPost server, including the openpost-mcp stdio bridge.", Keywords: "mcp self-hosted local stdio proxy bridge openpost-mcp instance"},
@@ -390,7 +390,6 @@ var mcpDocRegistry = []mcpDocEntry{
 	{Title: "Gemini CLI setup", Path: "/docs/mcp/gemini-cli", Snippet: "Use OpenPost from Gemini CLI.", Keywords: "gemini cli setup google terminal"},
 	{Title: "Grok setup", Path: "/docs/mcp/grok", Snippet: "Connect Grok to OpenPost.", Keywords: "grok xai setup connector"},
 	{Title: "Perplexity setup", Path: "/docs/mcp/perplexity", Snippet: "Use OpenPost from Perplexity.", Keywords: "perplexity setup search assistant"},
-	{Title: "Other coding agents", Path: "/docs/mcp/coding-assistants", Snippet: "Devin, Antigravity, OpenCode, OpenClaw, Hermes and other MCP clients.", Keywords: "coding assistants devin antigravity opencode openclaw hermes agents"},
 	{Title: "Quickstart", Path: "/docs/guides/quickstart", Snippet: "Connect an account and publish your first post.", Keywords: "quickstart start first post publish begin onboard"},
 	{Title: "Create and publish", Path: "/docs/guides/publishing", Snippet: "Write once, adjust each network's variant, and publish or schedule.", Keywords: "publishing publish compose draft variants threads polls validate destinations"},
 	{Title: "Schedule posts", Path: "/docs/guides/scheduling", Snippet: "Pick a time or the next free slot, then plan the week in Calendar.", Keywords: "scheduling schedule calendar slots timing queue batch"},

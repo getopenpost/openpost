@@ -11,13 +11,13 @@ icon: FileCode
 
 </BeforeYouStart>
 
-Use the HTTP API from any language, or for an operation the SDK does not cover. Hosted uses this base URL:
+Hosted base URL:
 
 ```text
 https://app.openpo.st/api/v1
 ```
 
-For self-hosting, append `/api/v1` to your public OpenPost address.
+For self-hosting, append `/api/v1` to your public address. Use the API from any language, or for an operation the SDK lacks.
 
 ## Make your first request
 
@@ -37,7 +37,7 @@ Set `OPENPOST_TOKEN` to the token you copied. For self-hosting, replace the host
 
   </Step>
   <Step title="Pick a workspace.">
-    Use an ID from the response wherever an operation asks for `workspace_id`. OpenPost checks scope and workspace on every private request, so a different ID does not widen a workspace-bound token.
+    Use an ID from the response wherever an operation asks for `workspace_id`. A workspace-bound token cannot reach another workspace.
   </Step>
 </Steps>
 
@@ -68,11 +68,11 @@ Expired and revoked tokens fail with `401`. `openpost auth token list` shows a t
 - Revoke a token when its integration stops running.
 - Use HTTPS for every remote instance.
 
-`401` means the token is missing, invalid, expired, or revoked. `403` means the token lacks a scope or workspace, or the account or plan cannot run the operation.
+For what `401` and `403` mean, see [errors by status](/automate/api/reliability#handle-errors-by-status).
 
 ## Use the API reference
 
-The [API reference](/api-reference) is generated from the current OpenAPI contract and lists every path, body, response, and header. Download the contract from [`/openapi.json`](/openapi.json) to generate a client. These guides cover common workflows, and do not replace the reference.
+The [API reference](/api-reference) lists every path, body, response, and header. Download the contract from [`/openapi.json`](/openapi.json) to generate a client.
 
 <WhatsNext>
   <Card

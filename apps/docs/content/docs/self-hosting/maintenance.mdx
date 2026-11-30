@@ -4,11 +4,12 @@ description: Back up, upgrade, restore and troubleshoot a self-hosted instance, 
 icon: ArchiveRestore
 ---
 
-A complete backup has four parts: the database (accounts, schedules, post state), the media directory (uploaded files), your deployment files (Compose file or unit), and `.env` with the secrets. The bundled PostgreSQL keeps its files in `/data/postgres`, but a copy of that folder is only consistent when the container is stopped. Keep it private and off the server, and test a restore before you rely on it.
+A complete backup has four parts: the database (accounts, schedules, post state), the media directory (uploaded files), your deployment files (Compose file or unit), and the secrets: `.env`, or `/data/secrets/instance.json` when OpenPost generated them. The bundled PostgreSQL keeps its files in `/data/postgres`, but a copy of that folder is only consistent when the container is stopped. Keep it private and off the server, and test a restore before you rely on it.
 
 <Callout type="warning" title="Back up the secrets with the data">
-  `OPENPOST_ENCRYPTION_KEY` is not stored in any backup. Without it, connected accounts and saved
-  settings cannot be read. See [which secrets matter](/self-hosting#install-openpost).
+  `OPENPOST_ENCRYPTION_KEY` is not stored in any backup ZIP, and neither is the generated
+  `/data/secrets/instance.json`. Without the key, connected accounts and saved settings cannot be
+  read. See [which secrets matter](/self-hosting#install-openpost).
 </Callout>
 
 ## Back up from the web app
@@ -165,7 +166,8 @@ Start with `docker compose logs --tail=100 openpost`. Replace `docker compose` w
 
 The server exits at startup when its configuration or storage is wrong, and the last log lines name the reason.
 
-- `OPENPOST_JWT_SECRET is required` or `OPENPOST_ENCRYPTION_KEY must be at least 32 characters`: both secrets must be set, at least 32 characters, and not a public example. Regenerate with `openssl rand -base64 32` on a new install only. On an existing one, restore your original values.
+- `OPENPOST_ENCRYPTION_KEY must be at least 32 characters` or `must not use a public example placeholder`: a secret you set must be at least 32 characters and not a public example. Remove it on a new install to have OpenPost generate one. On an existing install, restore your original value.
+- `OPENPOST_ENCRYPTION_KEY is not set ... already holds data encrypted with a key` or `the generated encryption key ... does not match`: the database was encrypted with a key OpenPost does not have. Set `OPENPOST_ENCRYPTION_KEY` to the original key, or restore `/data/secrets/instance.json` from your backup.
 - A permission or database startup error: the image fixes the ownership of `/data` and drops root, so remove any `user:` line from your Compose file. On a bind mount, check that the filesystem allows ownership changes (some NAS shares do not), and that the disk is not full.
 - Any other configuration error: run `docker compose run --rm --no-deps openpost ./openpost check-config`. It prints `"status":"ok"` or the setting that is invalid.
 - A schema or recovery error after a downgrade or interrupted restore: restore the database backup that matches the image you run.

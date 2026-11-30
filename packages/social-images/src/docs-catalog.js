@@ -1324,7 +1324,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/binary.mdx",
     "title": "Install from a binary",
-    "description": "Run OpenPost as a single binary that serves the app and processes background jobs, with a systemd service on Linux and no Docker.",
+    "description": "Run OpenPost from a release binary that serves the app and processes background jobs, with a systemd service on Linux and no Docker.",
     "route": "/self-hosting/binary",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1340,7 +1340,7 @@ export const docsPageCatalog = Object.freeze([
   {
     "page": "self-hosting/casaos.mdx",
     "title": "Install on CasaOS",
-    "description": "Import OpenPost as a CasaOS customized app, set your device address and secrets, and check that it is ready before you connect social accounts.",
+    "description": "Import OpenPost as a CasaOS customized app, set your device address, and check that it is ready before you connect social accounts.",
     "route": "/self-hosting/casaos",
     "agentRepresentation": {
       "membership": "ordinary"
@@ -1883,9 +1883,25 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "self-hosting/upgrade-to-v8.mdx",
+    "title": "Upgrade to v8",
+    "description": "Move a v7 instance to OpenPost v8, which runs on PostgreSQL, and keep your SQLite data, secrets and a way back.",
+    "route": "/self-hosting/upgrade-to-v8",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
     "page": "self-hosting/zimaos.mdx",
     "title": "Install OpenPost on ZimaOS with Docker Compose",
-    "description": "Import OpenPost as a ZimaOS custom app, set your device address and secrets, and check that it is ready before you connect social accounts.",
+    "description": "Import OpenPost as a ZimaOS custom app, set your device address, and check that it is ready before you connect social accounts.",
     "route": "/self-hosting/zimaos",
     "agentRepresentation": {
       "membership": "ordinary"

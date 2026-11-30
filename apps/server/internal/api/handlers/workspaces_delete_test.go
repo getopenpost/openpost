@@ -106,4 +106,7 @@ func TestConcurrentWorkspaceDeletionKeepsFinalWorkspace(t *testing.T) {
 	close(errorsByWorkspace)
 
 	require.Equal(t, 1, countRows[models.Workspace](t, server.db, "organization_id = ?", "org-1"))
+	var deletedID string
+	require.NoError(t, server.db.NewRaw("SELECT id FROM unnest(ARRAY['workspace-1', 'workspace-2']) AS id WHERE id NOT IN (SELECT id FROM workspaces)").Scan(t.Context(), &deletedID))
+	requireNoReferences(t, server.db, []string{deletedID}, "workspace_lifecycle_audit_events")
 }

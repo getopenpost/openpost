@@ -173,14 +173,6 @@ func (h *PublicationHandler) replaceAllPublicationRenditions(
 	if err := h.rejectReplyJobsForReplacedTargetsTx(ctx, tx, publication.ID, renditionIDs); err != nil {
 		return err
 	}
-	if len(renditionIDs) > 0 {
-		if _, err := tx.NewDelete().
-			Model((*models.RenditionMedia)(nil)).
-			Where("rendition_id IN (?)", bun.List(renditionIDs)).
-			Exec(ctx); err != nil {
-			return err
-		}
-	}
 	if _, err := tx.NewDelete().
 		Model((*models.Rendition)(nil)).
 		Where("publication_id = ?", publication.ID).

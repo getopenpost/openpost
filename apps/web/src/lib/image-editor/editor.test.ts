@@ -129,6 +129,32 @@ describe('OpenPost Image Editor editor layer interactions', () => {
 		expect(editor.selectedLayers[0].image?.fit).toBe('cover');
 	});
 
+	it('adds a cut-out subject in place directly above its photo, as one undo step', () => {
+		const editor = new ImageEditorController();
+		const empty = response();
+		empty.document.pages[0].layers = [];
+		editor.load(empty);
+		editor.addImage({ id: 'photo', width: 1600, height: 1067, name: 'Photo' });
+		const photo = editor.selectedLayers[0];
+		editor.updateTransform(photo.id, { x: -70, y: 1, width: 2021, height: 1349 });
+		editor.addImage({ id: 'logo', width: 512, height: 512, name: 'Logo' });
+
+		editor.addCutoutAbove(photo.id, 'photo-cutout');
+
+		const layers = editor.activePage!.layers;
+		expect(layers.map((item) => item.image?.media_id)).toEqual(['photo', 'photo-cutout', 'logo']);
+		const cutout = layers[1];
+		expect(cutout.transform).toEqual(layers[0].transform);
+		expect(cutout.name).toBe('Photo cutout');
+		expect(editor.selectedLayerIDs).toEqual([cutout.id]);
+
+		editor.undo();
+		expect(editor.activePage!.layers.map((item) => item.image?.media_id)).toEqual([
+			'photo',
+			'logo'
+		]);
+	});
+
 	it('aligns one layer to the page and several layers to their shared bounds', () => {
 		const editor = new ImageEditorController();
 		editor.load(response());

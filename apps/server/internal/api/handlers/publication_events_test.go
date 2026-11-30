@@ -51,6 +51,8 @@ func testPublicationEventsPaginatesSafeActorAttributedHistory(t *testing.T, db *
 		Status: models.PublicationStatusFailed, Revision: 2, CreatedAt: now.Add(-4 * time.Hour), UpdatedAt: now,
 	}).Exec(ctx)
 	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.SocialAccount{ID: "account-1", WorkspaceID: "ws-1", Slug: "x-events", Platform: "x", AccountID: "x-events", AccessTokenEnc: []byte("encrypted"), IsActive: true, CreatedAt: now}).Exec(ctx)
+	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Rendition{
 		ID: "rendition-1", PublicationID: "publication-1", SocialAccountID: "account-1",
 		Platform: "x", Status: models.RenditionStatusFailed, ErrorMessage: "The provider rejected this post.",

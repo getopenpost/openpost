@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/uptrace/bun"
 )
@@ -42,6 +43,9 @@ func (*synchronizeConsumeSelectsHook) AfterQuery(context.Context, *bun.QueryEven
 func TestConsumeReturnsPayloadToOneConcurrentConsumer(t *testing.T) {
 	ctx := context.Background()
 	db := testdb.New(t)
+	if _, err := db.NewInsert().Model(&models.User{ID: "user-1", Email: "user-1@example.com"}).Exec(ctx); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
 
 	store := NewStore(db)
 	state, err := store.Create(ctx, Payload{

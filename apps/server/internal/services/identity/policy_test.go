@@ -264,6 +264,8 @@ func TestEvaluateOrganizationAccessRejectsWorkspaceBoundTokens(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, decision.Allowed)
 
+	_, err = f.db.NewInsert().Model(&models.Organization{ID: "other-org", Name: "Other", CreatedByID: f.user.ID}).Exec(ctx)
+	require.NoError(t, err)
 	f.insertToken(t, "other-organization-token", "", "other-org", "", time.Time{})
 	decision, err = EvaluateOrganizationAccess(
 		ctx, f.db, f.workspace.OrganizationID, f.user.ID, "", "other-organization-token",

@@ -35,56 +35,13 @@ func newMCPTestServer(t *testing.T) *mcpTestServer {
 
 func newMCPTestServerWithEntitlement(t *testing.T, entitlement entitlements.Service) *mcpTestServer {
 	t.Helper()
+	return newMCPTestServerOnDB(t, createHandlerTestDB(t), entitlement)
+}
 
-	db := createHandlerTestDB(
-		t,
-		(*models.User)(nil),
-		(*models.Organization)(nil),
-		(*models.Workspace)(nil),
-		(*models.WorkspaceActivation)(nil),
-		(*models.ProductAnalyticsEvent)(nil),
-		(*models.WorkspaceMember)(nil),
-		(*models.SocialAccount)(nil),
-		(*models.Job)(nil),
-		(*models.UsageCounter)(nil),
-		(*models.PostingSchedule)(nil),
-		(*models.MediaAttachment)(nil),
-		(*models.ScreenshotTemplateDesign)(nil),
-		(*models.ScreenshotTemplateMediaReference)(nil),
-		(*models.ScreenshotTemplateRecipeMediaReference)(nil),
-		(*models.MediaGenerationRecipe)(nil),
-		(*models.DesignDocument)(nil),
-		(*models.DesignRevision)(nil),
-		(*models.DesignRevisionMediaReference)(nil),
-		(*models.DesignRevisionMediaIndexState)(nil),
-		(*models.VideoProject)(nil),
-		(*models.ProjectAsset)(nil),
-		(*models.RenditionMediaDelivery)(nil),
-		(*models.RenditionMediaDeliveryRelation)(nil),
-		(*models.DesignPage)(nil),
-		(*models.DesignMediaReference)(nil),
-		(*models.DesignTemplate)(nil),
-		(*models.DesignTemplateMediaReference)(nil),
-		(*models.BrandKit)(nil),
-		(*models.ImageEditorEffectPreset)(nil),
-		(*models.BrandFont)(nil),
-		(*models.MediaCollection)(nil),
-		(*models.MediaCollectionItem)(nil),
-		(*models.MediaTag)(nil),
-		(*models.MediaTagAssignment)(nil),
-		(*models.MCPToolCall)(nil),
-		(*models.MCPMediaUploadTicket)(nil),
-		(*models.ProviderApp)(nil),
-		(*models.Publication)(nil),
-		(*models.PublicationAsset)(nil),
-		(*models.PublicationSegment)(nil),
-		(*models.PublicationSegmentMedia)(nil),
-		(*models.Rendition)(nil),
-		(*models.RenditionSegment)(nil),
-		(*models.RenditionSegmentMedia)(nil),
-		(*models.RenditionMedia)(nil),
-		(*models.PublicationLifecycleEvent)(nil),
-	)
+// newMCPTestServerOnDB seeds the MCP fixture into db, for tests that need
+// foreign keys enforced (testdb.New) instead of the default fixture database.
+func newMCPTestServerOnDB(t *testing.T, db *bun.DB, entitlement entitlements.Service) *mcpTestServer {
+	t.Helper()
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.User{
 		ID:        "user-1",

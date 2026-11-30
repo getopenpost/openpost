@@ -65,11 +65,26 @@ func unixTimestamp(value int64) time.Time {
 }
 
 // convert maps one SQLite storage value (nil, int64, float64, string or
-// []byte) to the Go value pgx encodes for the target column.
+// []byte) to the Go value pgx encodes for the target column. Only an untyped
+// nil is SQLite NULL: modernc.org/sqlite reads a zero-length BLOB as a nil
+// []byte, and pgx would send that as NULL, so it becomes an empty slice here.
 func convert(value any, column targetColumn, repairs *textRepairs) (any, error) {
 	if value == nil {
 		return nil, nil
 	}
+	if blob, ok := value.([]byte); ok && blob == nil {
+		value = []byte{}
+	}
+	converted, err := convertValue(value, column, repairs)
+	if err == nil && converted == nil && !column.Nullable {
+		// An empty timestamp has no PostgreSQL value; name the row instead of
+		// letting COPY fail on the constraint.
+		return nil, fmt.Errorf("empty value %q in a NOT NULL %s column", truncate(asText(value)), column.Type)
+	}
+	return converted, err
+}
+
+func convertValue(value any, column targetColumn, repairs *textRepairs) (any, error) {
 	switch column.Type {
 	case "bool":
 		return toBool(value)
@@ -88,13 +103,11 @@ func convert(value any, column targetColumn, repairs *textRepairs) (any, error) 
 		}
 		return parseTimestamp(text)
 	case "bytea":
-		switch v := value.(type) {
-		case []byte:
+		if v, ok := value.([]byte); ok {
 			return v, nil
-		case string:
-			return []byte(v), nil
 		}
-		return []byte(asText(value)), nil
+		// Appending to an empty slice keeps "" a non-nil, empty bytea.
+		return append([]byte{}, asText(value)...), nil
 	case "int2", "int4", "int8":
 		return toInt(value)
 	case "float4", "float8", "numeric":

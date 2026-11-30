@@ -111,3 +111,44 @@ func TestThreadsPublishMixedMediaCarousel(t *testing.T) {
 		t.Fatalf("expected thread-1, got %q", id)
 	}
 }
+
+// Issue #553: a rendition-wide spoiler marks media only, so a text-only
+// thread reply is published without is_spoiler_media.
+func TestThreadsTextReplyOmitsSpoilerMedia(t *testing.T) {
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		switch {
+		case req.Method == http.MethodPost && req.URL.String() == "https://graph.threads.net/v1.0/user-1/threads":
+			body, err := io.ReadAll(req.Body)
+			if err != nil {
+				t.Fatalf("reading container body: %v", err)
+			}
+			form, err := url.ParseQuery(string(body))
+			if err != nil {
+				t.Fatalf("parsing container body: %v", err)
+			}
+			if form.Get("media_type") != "TEXT" || form.Has("is_spoiler_media") {
+				t.Fatalf("unexpected text reply form %#v", form)
+			}
+			return jsonResponse(req, `{"id":"container-1"}`), nil
+		case req.Method == http.MethodGet && req.URL.Path == "/v1.0/container-1":
+			return jsonResponse(req, `{"status":"FINISHED"}`), nil
+		case req.Method == http.MethodPost && req.URL.String() == "https://graph.threads.net/v1.0/user-1/threads_publish":
+			return jsonResponse(req, `{"id":"reply-1"}`), nil
+		default:
+			t.Fatalf("unexpected request %s %s", req.Method, req.URL.String())
+			return nil, nil
+		}
+	})}
+
+	_, err := NewThreadsAdapter("", "", "").Publish(context.Background(), "threads-token", "user-1", &PublishRequest{
+		Content:   "Text-only reply",
+		ReplyToID: "root-1",
+		Settings:  map[string]any{"spoiler": true},
+	})
+	if err != nil {
+		t.Fatalf("Publish returned error: %v", err)
+	}
+}

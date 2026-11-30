@@ -254,6 +254,47 @@ func TestImportV7SQLiteDatabase(t *testing.T) {
 	}
 }
 
+// v7 stored an account connected through an OAuth grant with zero-length token
+// BLOBs and kept its tokens on the grant (issue #556). The empty BLOBs must
+// arrive as empty bytea, not NULL, and the account must still reach its tokens.
+func TestImportsGrantBackedAccountWithEmptyTokenBlobs(t *testing.T) {
+	ctx := context.Background()
+	source := fixtureFile(t)
+	grantToken, err := crypto.NewTokenEncryptor(fixtureEncryptionKey).Encrypt("grant-access-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	execSQLite(t, source,
+		fmt.Sprintf(`INSERT INTO oauth_grants (id, workspace_id, provider, access_token_encrypted, refresh_token_encrypted)
+			SELECT 'grant-556', workspace_id, 'youtube', X'%x', X'' FROM social_accounts WHERE id = 'fixture-account'`, grantToken),
+		`INSERT INTO social_accounts (id, workspace_id, slug, platform, account_id, oauth_grant_id, access_token_encrypted, refresh_token_encrypted)
+			SELECT 'grant-account', workspace_id, 'grant-youtube', 'youtube', 'channel-556', 'grant-556', X'', X''
+			FROM social_accounts WHERE id = 'fixture-account'`,
+	)
+	target := testdb.NewEmptyURL(t)
+	if _, err := Import(ctx, source, target, quietOptions(t)); err != nil {
+		t.Fatal(err)
+	}
+
+	pool := openPool(t, target)
+	var access, refresh, grantAccess, grantRefresh []byte
+	if err := pool.QueryRow(ctx, `SELECT a.access_token_encrypted, a.refresh_token_encrypted,
+			g.access_token_encrypted, g.refresh_token_encrypted
+		FROM social_accounts a JOIN oauth_grants g ON g.id = a.oauth_grant_id
+		WHERE a.id = 'grant-account'`).Scan(&access, &refresh, &grantAccess, &grantRefresh); err != nil {
+		t.Fatal(err)
+	}
+	if access == nil || len(access) != 0 || refresh == nil || len(refresh) != 0 {
+		t.Fatalf("account tokens = %#v, %#v, want empty bytea", access, refresh)
+	}
+	if grantRefresh == nil || len(grantRefresh) != 0 {
+		t.Fatalf("grant refresh token = %#v, want empty bytea", grantRefresh)
+	}
+	if plain, err := crypto.NewTokenEncryptor(fixtureEncryptionKey).Decrypt(grantAccess); err != nil || plain != "grant-access-token" {
+		t.Fatalf("grant access token = %q, %v", plain, err)
+	}
+}
+
 // A v7.0.0 file lacks tables that later releases encrypt secrets in; the key
 // probe skips them and still reads the Mastodon tokens it has.
 func TestReadSourceProbesTheSecretsOfAnOlderFile(t *testing.T) {
@@ -559,7 +600,7 @@ func TestConvert(t *testing.T) {
 		{"12", "int8", int64(12)},
 	}
 	for _, tc := range cases {
-		got, err := convert(tc.value, targetColumn{Name: "c", Type: tc.column}, &repairs)
+		got, err := convert(tc.value, targetColumn{Name: "c", Type: tc.column, Nullable: true}, &repairs)
 		if err != nil {
 			t.Fatalf("convert(%q, %s): %v", tc.value, tc.column, err)
 		}
@@ -578,7 +619,24 @@ func TestConvert(t *testing.T) {
 			}
 		}
 	}
-	if _, err := convert("yesterday", targetColumn{Name: "c", Type: "timestamptz"}, &repairs); err == nil {
+	if _, err := convert("yesterday", targetColumn{Name: "c", Type: "timestamptz", Nullable: true}, &repairs); err == nil {
 		t.Fatal("unparseable timestamp accepted")
+	}
+	// The driver reads a zero-length BLOB as a nil []byte, and pgx sends a nil
+	// []byte as NULL; only an untyped nil is SQLite NULL.
+	for _, value := range []any{[]byte(nil), []byte{}, ""} {
+		got, err := convert(value, targetColumn{Name: "c", Type: "bytea"}, &repairs)
+		if blob, ok := got.([]byte); err != nil || !ok || blob == nil || len(blob) != 0 {
+			t.Fatalf("convert(%#v, bytea) = %#v, %v, want empty bytea", value, got, err)
+		}
+	}
+	if got, err := convert([]byte(nil), targetColumn{Name: "c", Type: "text"}, &repairs); err != nil || got != "" {
+		t.Fatalf("convert(nil []byte, text) = %#v, %v", got, err)
+	}
+	if got, err := convert(nil, targetColumn{Name: "c", Type: "bytea", Nullable: true}, &repairs); err != nil || got != nil {
+		t.Fatalf("convert(NULL, bytea) = %#v, %v", got, err)
+	}
+	if _, err := convert("", targetColumn{Name: "c", Type: "timestamptz"}, &repairs); err == nil {
+		t.Fatal("empty timestamp converted to NULL for a NOT NULL column")
 	}
 }

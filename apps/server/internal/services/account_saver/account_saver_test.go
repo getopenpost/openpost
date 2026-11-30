@@ -19,7 +19,7 @@ func accountSaverActor(userID string) workspaceaccess.ActorFacts {
 	return workspaceaccess.ActorFacts{UserID: userID}
 }
 
-// createTestDB creates an in-memory SQLite database for testing.
+// createTestDB creates a PostgreSQL database for testing.
 func createTestDB(t *testing.T) *bun.DB {
 	return testdb.New(t)
 }

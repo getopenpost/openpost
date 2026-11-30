@@ -46,7 +46,7 @@ A definite pre-send failure may be retried through the dedicated retry endpoint.
 
 ## Verify and operate
 
-Migrations 165 through 169 are additive for SQLite and PostgreSQL. Run migration once before separate Hosted web and worker roles. Self-hosted `all` follows the existing automatic migration policy. Downgrading binaries requires stopping new Inbox workers and explicit paid subscriptions first; keep the additive tables and unreconciled provider-write/cost records.
+Migrations 165 through 169 are additive. Run migration once before separate Hosted web and worker roles. Self-hosted `all` follows the existing automatic migration policy. Downgrading binaries requires stopping new Inbox workers and explicit paid subscriptions first; keep the additive tables and unreconciled provider-write/cost records.
 
 The focused tests cover request replay, echo races, unread/archive behavior, stale reaction snapshots, credential revocation, foreground coalescing, queue separation, and PostgreSQL commit ordering. Run them in Devenv:
 

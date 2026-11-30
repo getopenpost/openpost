@@ -66,8 +66,8 @@ const (
 	IdleSafetyPoll                     = 30 * time.Second
 	jobRetentionInterval               = time.Hour
 	publicationBuilderUnavailableRetry = time.Minute
-	// jobFinalizationTimeout must outlast SQLite's 5s busy_timeout so a
-	// briefly locked database cannot strand a finished job in processing.
+	// jobFinalizationTimeout lets a finished job be recorded after its run
+	// context ends, so a brief database stall cannot strand it in processing.
 	jobFinalizationTimeout  = 15 * time.Second
 	jobAbandonGrace         = time.Minute
 	postImportSweepInterval = 15 * time.Minute

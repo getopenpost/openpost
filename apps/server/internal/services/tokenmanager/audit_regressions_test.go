@@ -12,7 +12,7 @@ import (
 )
 
 func TestPermanentRefreshFailureNotifiesConnectorAndAdminOncePerGeneration(t *testing.T) {
-	db := newGrantSQLiteDB(t)
+	db := newGrantTestDB(t)
 	for _, model := range []any{
 		(*models.Organization)(nil),
 		(*models.Workspace)(nil),

@@ -485,7 +485,8 @@ export function docsDescriptionForPage(page) {
       "Configure OpenPost storage, databases, URLs, providers, updates, and production settings.",
     Operations:
       "Operate OpenPost with clear health checks, logs, backups, upgrades, and recovery steps.",
-    "Self-hosting": "Run OpenPost as one Go service with SQLite and local media by default.",
+    "Self-hosting":
+      "Run OpenPost as one container with PostgreSQL included and local media by default.",
     "CLI guide": "Use OpenPost from a terminal, script, scheduled job, or CI workflow.",
     "MCP guide": "Connect AI tools to OpenPost without sharing social account credentials.",
     "Developer docs":

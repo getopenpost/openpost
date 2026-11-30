@@ -13,7 +13,7 @@ import (
 func createProviderAppsTestDB(t *testing.T) *bun.DB {
 	t.Helper()
 
-	return testdb.NewNoFK(t)
+	return testdb.New(t)
 }
 
 func TestInstagramLoginAppsKeepSeparateSecrets(t *testing.T) {

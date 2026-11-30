@@ -46,7 +46,7 @@ func decryptToken(t *testing.T, encryptor *crypto.TokenEncryptor, ciphertext []b
 }
 
 func TestForceRefreshAccessTokenMarksGrantFailedAfterPermanentProviderFailure(t *testing.T) {
-	db := newGrantSQLiteDB(t)
+	db := newGrantTestDB(t)
 	encryptor := crypto.NewTokenEncryptor("grant-concurrency-secret")
 	seedSharedGrant(t, db, encryptor)
 	manager := NewTokenManager(db, encryptor)

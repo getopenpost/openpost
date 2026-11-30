@@ -317,8 +317,9 @@ in
       ];
       default = "selfhost";
       description = ''
-        OpenPost edition. `selfhost` keeps SQLite and local media defaults.
-        `cloud` wires the container for Postgres and S3-compatible storage.
+        OpenPost edition. `selfhost` runs the image's bundled PostgreSQL and keeps
+        media under /data. `cloud` wires the container to the openpost-postgres
+        container and S3-compatible storage.
       '';
     };
 
@@ -459,7 +460,6 @@ in
     ]
     ++ lib.optionals (!isCloud) [
       "d /var/lib/openpost/data 0750 ${toString openpostHostUid} ${toString openpostHostGid} -"
-      "d /var/lib/openpost/data/db 0750 ${toString openpostHostUid} ${toString openpostHostGid} -"
       "d /var/lib/openpost/data/media 0750 ${toString openpostHostUid} ${toString openpostHostGid} -"
     ];
 

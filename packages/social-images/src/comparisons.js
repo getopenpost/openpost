@@ -173,7 +173,7 @@ export const comparisonGuides = [
       },
       {
         title: "Compare self-hosting responsibilities",
-        text: "OpenPost's default deployment uses one container with SQLite and local media storage. Postiz's recommended Docker Compose stack includes the application, PostgreSQL, Redis, and Temporal. OpenPost can fit an operator who wants fewer services to maintain; Postiz can fit an operator already comfortable with its stack and provider coverage.",
+        text: "OpenPost's default deployment uses one container with PostgreSQL included and local media storage. Postiz's recommended Docker Compose stack includes the application, PostgreSQL, Redis, and Temporal. OpenPost can fit an operator who wants fewer services to maintain; Postiz can fit an operator already comfortable with its stack and provider coverage.",
         items: [
           "Both require you to maintain backups, upgrades, storage, credentials, and the provider applications your accounts need.",
           "Postiz documents a Polotno license requirement for its self-hosted design editor. Check that requirement and any AI provider costs before budgeting media features.",

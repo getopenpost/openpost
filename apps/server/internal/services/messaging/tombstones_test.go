@@ -11,11 +11,8 @@ import (
 	"github.com/uptrace/bun"
 )
 
-func messagingBackendFixture(t *testing.T, backend string) (*Service, *bun.DB, models.SocialAccount, Actor) {
+func messagingBackendFixture(t *testing.T) (*Service, *bun.DB, models.SocialAccount, Actor) {
 	t.Helper()
-	if backend == "sqlite" {
-		return messagingFixture(t)
-	}
 	db := testdb.New(t)
 	account := models.SocialAccount{ID: "account", WorkspaceID: "workspace", Platform: "bluesky", AccountID: "did:plc:self", Slug: "self", AccessTokenEnc: []byte("token"), IsActive: true}
 	for _, row := range []any{

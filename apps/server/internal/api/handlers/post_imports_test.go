@@ -23,13 +23,7 @@ func TestPostImportsCanBeEnabledReadAndDisabledWithinWorkspace(t *testing.T) {
 		(*models.SocialAccount)(nil), (*models.PostImportState)(nil),
 		(*models.ImportedPost)(nil), (*models.Job)(nil),
 	}
-	t.Run("sqlite", func(t *testing.T) {
-		testPostImportsLifecycle(t, createHandlerTestDB(t, modelsToCreate...))
-	})
-	t.Run("postgres", func(t *testing.T) {
-		db := createHandlerPostgresTestDB(t, modelsToCreate...)
-		testPostImportsLifecycle(t, db)
-	})
+	testPostImportsLifecycle(t, createHandlerPostgresTestDB(t, modelsToCreate...))
 }
 
 func testPostImportsLifecycle(t *testing.T, db *bun.DB) {

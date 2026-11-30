@@ -57,7 +57,7 @@ func (a *blockingRefreshAdapter) Publish(context.Context, string, string, *platf
 	return platform.PublishResult{}, nil
 }
 
-func newGrantSQLiteDB(t *testing.T) *bun.DB {
+func newGrantTestDB(t *testing.T) *bun.DB {
 	t.Helper()
 	db := testdb.NewNoFK(t)
 	seedGrantConcurrencyOrganization(t, db)
@@ -171,11 +171,11 @@ func exerciseConcurrentSiblingRefresh(t *testing.T, db *bun.DB) {
 }
 
 func TestConcurrentSiblingRefreshRotatesGrantOnce(t *testing.T) {
-	exerciseConcurrentSiblingRefresh(t, newGrantSQLiteDB(t))
+	exerciseConcurrentSiblingRefresh(t, newGrantTestDB(t))
 }
 
 func TestRevocationWinsRefreshCompareAndSwap(t *testing.T) {
-	db := newGrantSQLiteDB(t)
+	db := newGrantTestDB(t)
 	encryptor := crypto.NewTokenEncryptor("grant-concurrency-secret")
 	seedSharedGrant(t, db, encryptor)
 	adapter := &blockingRefreshAdapter{started: make(chan struct{}), release: make(chan struct{})}

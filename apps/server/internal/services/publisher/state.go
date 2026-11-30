@@ -179,8 +179,8 @@ func (s *Service) completeSegment(ctx context.Context, renditionID, segmentID, e
 // finalizePublication derives the publication status from its renditions in
 // the same transaction that writes it. Touching the publication row first
 // serializes concurrent destination jobs: PostgreSQL holds the row lock until
-// commit and SQLite holds its write lock, so a slower job cannot write a
-// status derived from an older snapshot of the renditions.
+// commit, so a slower job cannot write a status derived from an older snapshot
+// of the renditions.
 func (s *Service) finalizePublication(ctx context.Context, publication *models.Publication) error {
 	var status string
 	err := s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {

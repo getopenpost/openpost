@@ -35,7 +35,7 @@ func ingestTestBody(t *testing.T) []byte {
 		Operation:      "/api/v1/publications",
 		ErrorCode:      diagnostics.CodeAPI5xx,
 		HTTPStatus:     http.StatusInternalServerError,
-		DBDriver:       "sqlite",
+		DBDriver:       "postgres",
 		StorageDriver:  "local",
 		FirstSeen:      now,
 		LastSeen:       now,

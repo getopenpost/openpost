@@ -1,10 +1,10 @@
 <script lang="ts">
 	import type { components } from '$lib/api/types';
-	import { RadarChart, type RadarSeries } from '@openpost/ui/components/dither';
+	import PlatformIcon from '$lib/components/platform-icon.svelte';
 	import { getLocaleTag } from '$lib/i18n';
 	import { m } from '$lib/paraglide/messages';
 	import { getPlatformName } from '$lib/utils';
-	import { networkColor } from '$lib/network-colors';
+	import { networkSwatch } from '$lib/network-colors';
 
 	type Performance = components['schemas']['AccountPerformance'];
 	let {
@@ -15,7 +15,7 @@
 		formatValue: (value: number) => string;
 	} = $props();
 
-	/** More networks than this turns the radar into noise; the strongest ones stay. */
+	/** More networks than this makes each measure too tall to compare; the strongest ones stay. */
 	const MAX_NETWORKS = 4;
 
 	type Totals = {
@@ -94,38 +94,73 @@
 		{ label: m.analytics_distinct_posts(), read: (n: Totals) => n.posts, text: formatValue }
 	]);
 
-	// Each axis is scaled to the strongest network, so one large audience cannot flatten the rest.
-	const series = $derived.by((): RadarSeries[] => {
-		const leaders = measures.map((measure) =>
-			Math.max(0, ...networks.map((network) => measure.read(network) ?? 0))
-		);
-		return networks.map((network) => ({
-			details: measures.map((measure) => {
-				const value = measure.read(network);
-				return value === null ? '-' : measure.text(value);
-			}),
-			label: getPlatformName(network.platform),
-			color: networkColor(network.platform),
-			values: measures.map((measure, index) => {
-				const value = measure.read(network) ?? 0;
-				const leader = leaders[index] ?? 0;
-				return leader > 0 ? (value / leader) * 100 : 0;
-			})
-		}));
-	});
-	// SAFETY: `measures` is a fixed, non-empty literal list, so its labels form a non-empty tuple.
-	const axes = $derived(measures.map((measure): string => measure.label) as [string, ...string[]]);
+	// Each measure is read against its own leader, so one large audience cannot flatten the rest.
+	const rows = $derived(
+		measures.map((measure) => {
+			const values = networks.map((network) => measure.read(network));
+			const leader = Math.max(0, ...values.map((value) => value ?? 0));
+			return {
+				label: measure.label,
+				bars: networks.map((network, index) => {
+					const value = values[index] ?? null;
+					return {
+						platform: network.platform,
+						name: getPlatformName(network.platform),
+						text: value === null ? '-' : measure.text(value),
+						// A non-zero value always shows a sliver, so it never reads as missing.
+						width: value && leader > 0 ? Math.max(2, (value / leader) * 100) : 0,
+						leads: value !== null && leader > 0 && value === leader
+					};
+				})
+			};
+		})
+	);
 </script>
 
-{#if series.length >= 2}
-	<RadarChart
-		{axes}
-		series={series as [RadarSeries, ...RadarSeries[]]}
-		max={100}
-		size={520}
-		format={(value) => `${Math.round(value)}%`}
-		locale={getLocaleTag()}
-		summary={m.analytics_network_profile_description()}
-		testId="analytics-network-profile"
-	/>
+{#if networks.length >= 2}
+	<div
+		class="flex min-w-0 flex-col gap-4"
+		role="group"
+		aria-label={m.analytics_network_profile_title()}
+		data-testid="analytics-network-profile"
+	>
+		<p class="text-sm text-muted-foreground">{m.analytics_network_profile_description()}</p>
+		<ul class="flex flex-wrap gap-x-4 gap-y-1.5 text-sm" aria-hidden="true">
+			{#each networks as network (network.platform)}
+				<li class="flex items-center gap-1.5">
+					<span
+						class="size-2.5 shrink-0 rounded-sm"
+						style:background-color={networkSwatch(network.platform)}
+					></span>
+					<PlatformIcon platform={network.platform} class="size-3.5 shrink-0" />
+					<span>{getPlatformName(network.platform)}</span>
+				</li>
+			{/each}
+		</ul>
+		<dl class="grid gap-3">
+			{#each rows as row (row.label)}
+				<div class="grid gap-1">
+					<dt class="text-xs font-medium text-muted-foreground">{row.label}</dt>
+					{#each row.bars as bar (bar.platform)}
+						<dd class="grid grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-3 leading-4">
+							<span class="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+								<span
+									class="block h-full rounded-full"
+									style:width="{bar.width}%"
+									style:background-color={networkSwatch(bar.platform)}
+								></span>
+							</span>
+							<span
+								class="truncate text-end text-xs tabular-nums {bar.leads
+									? 'font-medium text-foreground'
+									: 'text-muted-foreground'}"
+							>
+								<span class="sr-only">{bar.name}: </span>{bar.text}
+							</span>
+						</dd>
+					{/each}
+				</div>
+			{/each}
+		</dl>
+	</div>
 {/if}

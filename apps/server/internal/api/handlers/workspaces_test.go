@@ -108,6 +108,7 @@ func newWorkspaceTestServerWithAuthenticator(t *testing.T, entitlement entitleme
 	handler.UpdateWorkspaceMember(api)
 	handler.RemoveWorkspaceMember(api)
 	handler.ListWorkspaceAccessAudit(api)
+	handler.ListOrganizationTeam(api)
 	handler.ListOrganizationAudit(api)
 	handler.ExportOrganizationAudit(api)
 	handler.ListInstanceAudit(api)
@@ -445,4 +446,35 @@ func TestCreateWorkspaceRechecksLimitAfterCompetingCreation(t *testing.T) {
 	count, err := srv.db.NewSelect().Model((*models.Workspace)(nil)).Count(t.Context())
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
+}
+
+func TestOrganizationTeamIsHiddenFromWorkspaceClients(t *testing.T) {
+	t.Parallel()
+	authenticator := workspaceTestAuthenticator{
+		"owner-token":  {UserID: "owner-1", Email: "owner@example.com"},
+		"client-token": {UserID: "client-1", Email: "client@example.com"},
+	}
+	srv := newWorkspaceTestServerWithAuthenticator(t, nil, authenticator)
+	seedWorkspaceUserAndMember(t, srv.db, "owner-1", "owner@example.com", models.WorkspaceRoleAdmin)
+	_, err := srv.db.NewInsert().Model(&models.User{ID: "client-1", Email: "client@example.com"}).Exec(t.Context())
+	require.NoError(t, err)
+
+	created := srv.postJSON(t, "/api/v1/workspaces/ws-1/invitations", map[string]string{
+		"email": "client@example.com", "role": models.WorkspaceRoleClient,
+	}, "owner-token")
+	require.Equal(t, http.StatusOK, created.Code, created.Body.String())
+	var invitation WorkspaceInvitationResponse
+	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &invitation))
+	acceptURL, err := url.Parse(invitation.AcceptURL)
+	require.NoError(t, err)
+	accepted := srv.postJSON(t, "/api/v1/workspace-invitations/accept", map[string]string{"token": acceptURL.Query().Get("token")}, "client-token")
+	require.Equal(t, http.StatusOK, accepted.Code, accepted.Body.String())
+
+	clientTeam := srv.getJSON(t, "/api/v1/organizations/org-1/team", "client-token")
+	require.Equal(t, http.StatusForbidden, clientTeam.Code, clientTeam.Body.String())
+	require.NotContains(t, clientTeam.Body.String(), "owner@example.com")
+
+	ownerTeam := srv.getJSON(t, "/api/v1/organizations/org-1/team", "owner-token")
+	require.Equal(t, http.StatusOK, ownerTeam.Code, ownerTeam.Body.String())
+	require.Contains(t, ownerTeam.Body.String(), "client@example.com")
 }

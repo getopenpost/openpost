@@ -705,11 +705,15 @@ func (h *WorkspaceHandler) ListOrganizationTeam(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/organizations/{id}/team",
 		Summary:     "List organization members",
+		Description: "Requires the Organization Owner or Admin role.",
 		Tags:        []string{tagWorkspaces},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{403, 404},
 	}, func(ctx context.Context, input *OrganizationTeamInput) (*OrganizationTeamOutput, error) {
-		if _, err := h.requireOrganizationMember(ctx, input.PathID, middleware.GetUserID(ctx)); err != nil {
+		// Accepting any Workspace invitation, client ones included, adds an
+		// Organization membership, so membership alone must not reveal every
+		// member's email address.
+		if err := h.requireOrganizationAdmin(ctx, input.PathID, middleware.GetUserID(ctx)); err != nil {
 			return nil, err
 		}
 		members, err := h.listOrganizationMembers(ctx, input.PathID)

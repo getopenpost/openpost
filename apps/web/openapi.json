@@ -2897,7 +2897,7 @@
 						"type": "boolean"
 					},
 					"billing_contact_email": {
-						"description": "Billing contact email from the latest Paddle customer snapshot",
+						"description": "Billing contact email from the latest Paddle customer snapshot, only for people who can manage billing",
 						"type": "string"
 					},
 					"can_manage_billing": {
@@ -50957,6 +50957,7 @@
 		},
 		"/organizations/{id}/team": {
 			"get": {
+				"description": "Requires the Organization Owner or Admin role.",
 				"operationId": "list-organization-team",
 				"parameters": [
 					{

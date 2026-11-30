@@ -170,20 +170,16 @@ func (s *Service) Cancel(ctx context.Context, actor workspaceaccess.ActorFacts, 
 		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
 			return err
 		}
-		result, err := tx.NewUpdate().Model((*runRecord)(nil)).Set("state = ?, revision = revision + 1, wake_at = NULL, updated_at = ?", StateCancelled, time.Now().UTC()).
-			Where("id = ? AND workspace_id = ? AND revision = ? AND state IN (?)", id, workspaceID, expected, bun.List([]string{StateQueued, StateRunning, StateWaiting, StateApproval})).Exec(ctx)
+		err := tx.NewUpdate().Model(&cancelled).Set("state = ?, revision = revision + 1, wake_at = NULL, updated_at = ?", StateCancelled, time.Now().UTC()).
+			Where("id = ? AND workspace_id = ? AND revision = ? AND state IN (?)", id, workspaceID, expected, bun.List([]string{StateQueued, StateRunning, StateWaiting, StateApproval})).Returning("*").Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrState
+		}
 		if err != nil {
 			return err
 		}
-		if n, _ := result.RowsAffected(); n != 1 {
-			return ErrState
-		}
-		// Read back the row that was just cancelled so the notices it left
-		// behind can be resolved. The stored results still describe the parked
-		// step, which is what resolution needs.
-		if err := tx.NewSelect().Model(&cancelled).Where("id = ?", id).Scan(ctx); err != nil {
-			return err
-		}
+		// The returned row is the one just cancelled; its stored results still
+		// describe the parked step, which is what notice resolution needs.
 		if step, ok := parkedApproval(decodeRunResults(cancelled)); ok {
 			return s.enqueueApprovalNotice(ctx, tx, cancelled, step.StepID, "resolved")
 		}

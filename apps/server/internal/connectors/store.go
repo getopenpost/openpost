@@ -175,26 +175,20 @@ func (s *Store) CompleteConnection(
 		return models.ConnectorConnectionSession{}, fmt.Errorf("encode connector connection accounts: %w", err)
 	}
 	now := s.now()
-	result, err := s.db.NewUpdate().Model((*models.ConnectorConnectionSession)(nil)).
+	var session models.ConnectorConnectionSession
+	err = s.db.NewUpdate().Model(&session).
 		Set("state = ?", "complete").
 		Set("connection_ref = ?", connectionRef).
 		Set("accounts_json = ?", string(accountsJSON)).
 		Set("updated_at = ?", now).
 		Where("id = ? AND state = ? AND expires_at > ?", sessionID, "pending", now).
-		Exec(ctx)
-	if err != nil {
-		return models.ConnectorConnectionSession{}, fmt.Errorf("complete connector connection: %w", err)
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return models.ConnectorConnectionSession{}, fmt.Errorf("check connector connection completion: %w", err)
-	}
-	if rows != 1 {
+		Returning("*").
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
 		return models.ConnectorConnectionSession{}, fmt.Errorf("connector connection session is not pending or has expired")
 	}
-	var session models.ConnectorConnectionSession
-	if err := s.db.NewSelect().Model(&session).Where("id = ?", sessionID).Scan(ctx); err != nil {
-		return models.ConnectorConnectionSession{}, fmt.Errorf("load completed connector connection: %w", err)
+	if err != nil {
+		return models.ConnectorConnectionSession{}, fmt.Errorf("complete connector connection: %w", err)
 	}
 	return session, nil
 }

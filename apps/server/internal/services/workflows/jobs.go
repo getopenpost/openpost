@@ -2,6 +2,7 @@ package workflows
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -126,15 +127,12 @@ func (s *Service) expireApprovals(ctx context.Context, now time.Time) error {
 func (s *Service) poll(ctx context.Context, id string) error {
 	now := time.Now().UTC()
 	leaseUntil := now.Add(time.Minute)
-	result, err := s.db.NewUpdate().Model((*workflowRecord)(nil)).Set("poll_lease_until = ?", leaseUntil).Where("id = ? AND enabled = ? AND (poll_lease_until IS NULL OR poll_lease_until <= ?)", id, true, now).Exec(ctx)
-	if err != nil {
-		return err
-	}
-	if n, _ := result.RowsAffected(); n != 1 {
+	var record workflowRecord
+	err := s.db.NewUpdate().Model(&record).Set("poll_lease_until = ?", leaseUntil).Where("id = ? AND enabled = ? AND (poll_lease_until IS NULL OR poll_lease_until <= ?)", id, true, now).Returning("*").Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
-	var record workflowRecord
-	if err := s.db.NewSelect().Model(&record).Where("id = ?", id).Scan(ctx); err != nil {
+	if err != nil {
 		return err
 	}
 	var def Definition

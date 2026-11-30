@@ -268,19 +268,16 @@ func (s *Service) Cancel(ctx context.Context, userID, challengeID string) error 
 }
 
 func (s *Service) recordFailedAttempt(ctx context.Context, challengeID, userID string, now time.Time) error {
-	result, err := s.db.NewUpdate().Model((*models.EmailChangeChallenge)(nil)).
+	var attempts int
+	err := s.db.NewUpdate().Model((*models.EmailChangeChallenge)(nil)).
 		Set("attempts = attempts + 1").
 		Where("id = ? AND user_id = ? AND consumed_at IS NULL AND canceled_at IS NULL AND expires_at > ? AND attempts < ?", challengeID, userID, now, MaxAttempts).
-		Exec(ctx)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil || affected != 1 {
+		Returning("attempts").
+		Scan(ctx, &attempts)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrTooManyAttempts
 	}
-	var attempts int
-	if err := s.db.NewSelect().Model((*models.EmailChangeChallenge)(nil)).Column("attempts").Where("id = ?", challengeID).Scan(ctx, &attempts); err != nil {
+	if err != nil {
 		return err
 	}
 	if attempts >= MaxAttempts {

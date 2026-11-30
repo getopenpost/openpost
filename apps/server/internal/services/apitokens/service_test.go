@@ -44,14 +44,12 @@ func (*blockLastUsedUpdateHook) AfterQuery(context.Context, *bun.QueryEvent) {}
 
 func newServiceTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
-	return testdb.NewNoFK(t)
+	return testdb.New(t)
 }
 
 func newConcurrentServiceTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
-	return testdb.NewNoFK(t)
+	return testdb.New(t)
 }
 
 func TestGenerateTokenStoresHashOnlyAndDefaultExpiry(t *testing.T) {
@@ -258,5 +256,10 @@ func seedServiceUser(ctx context.Context, t *testing.T, db *bun.DB) {
 		Email:        "user@example.com",
 		PasswordHash: "hash",
 	}).Exec(ctx)
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	_, err = db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "Org", CreatedAt: now, UpdatedAt: now}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", OrganizationID: "org-1", Name: "Workspace", CreatedAt: now}).Exec(ctx)
 	require.NoError(t, err)
 }

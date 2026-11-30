@@ -880,13 +880,15 @@ test.describe("video editor visual tracks", () => {
     await expect(projectMenu(page)).toBeVisible({ timeout: 30_000 });
     await expect(destination.locator("[data-timeline-item-id]")).toHaveCount(1);
     const backgroundsSearch = page.getByRole("searchbox", { name: "Search elements" });
-    if (!(await backgroundsSearch.isVisible())) {
-      await page
-        .getByRole("navigation", { name: "Assets", exact: true })
-        .getByRole("tab", { name: "Elements", exact: true })
-        .click();
-    }
-    await expect(backgroundsSearch).toBeVisible();
+    // The reloaded editor restores its last panel; clicking an already selected tab
+    // collapses the panel, so open Elements only when it is not the restored tab.
+    const elementsTab = page
+      .getByRole("navigation", { name: "Assets", exact: true })
+      .getByRole("tab", { name: "Elements", exact: true });
+    await expect(async () => {
+      if ((await elementsTab.getAttribute("aria-selected")) !== "true") await elementsTab.click();
+      await expect(backgroundsSearch).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     await backgroundsSearch.fill("Ocean mesh");
     await gallery.getByRole("button", { name: "Ocean mesh", exact: true }).click();
     const sunset = page.getByRole("button", { name: /^Sunset mesh\. Press Enter to move/ });

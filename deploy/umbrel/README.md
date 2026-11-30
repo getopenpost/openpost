@@ -52,7 +52,7 @@ Pin the stable release tag and its multi-architecture index digest together.
 Verify that the index contains both `linux/amd64` and `linux/arm64`:
 
 ```sh
-docker buildx imagetools inspect ghcr.io/getopenpost/openpost:v7.39.0
+docker buildx imagetools inspect ghcr.io/getopenpost/openpost:v8.0.3
 ```
 
 From the Umbrel Apps checkout, run its maintained package checks:

@@ -28,7 +28,7 @@ type encryptedFixture struct {
 
 func rotationTestDB(t *testing.T) *bun.DB {
 	t.Helper()
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
+	// NoFK: fixtures seed bare rows with only the primary key and encrypted column across ~20 tables, with NOT NULL relaxed below, so no parent rows exist.
 	db := testdb.NewNoFK(t)
 	// Fixtures seed only the primary key and the encrypted column, so relax the
 	// other NOT NULL constraints on the production tables under test.

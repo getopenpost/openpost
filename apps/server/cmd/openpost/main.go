@@ -206,7 +206,7 @@ func main() {
 	db, closeDatabase := openApplicationDatabase(cfg, command, instanceBackupPaths, diagnosticsReporter)
 
 	if command.role == processRoleMigrate {
-		reportMigrationStatus(cfg, diagnosticsReporter)
+		reportMigrationStatus(diagnosticsReporter)
 		closeDatabase()
 		return
 	}
@@ -1241,60 +1241,104 @@ func openApplicationDatabase(cfg *config.Config, command processCommand, backupP
 		}
 		stopBundledPostgres()
 	}
-	// The migrate role needs no secrets; every other process resolves them
-	// before a staged restore compares key fingerprints.
-	needsSecrets := command.role != processRoleMigrate
-	var secrets config.SecretResolution
-	if needsSecrets {
-		secrets, err = resolveInstanceSecrets(context.Background(), db, cfg, backupPaths.DataDir)
-		if err != nil {
-			closeDatabase()
-			fatalWithDiagnostics(diagnosticsReporter, err)
+	if err := prepareApplicationDatabase(context.Background(), db, cfg, command.role, backupPaths); err != nil {
+		closeDatabase()
+		var stageErr startupStageError
+		if errors.As(err, &stageErr) {
+			diagnosticsReporter.ReportStartupFailureSync(stageErr.stage, diagnostics.CodeStartupFailed)
 		}
-	}
-
-	if command.role == processRoleAll && cfg.StorageDriver == config.StorageDriverLocal {
-		versions, err := database.SchemaVersions()
-		if err != nil {
-			fatalfWithDiagnostics(diagnosticsReporter, "failed to read the backup schema versions: %v", err)
-		}
-		applied, err := instancebackup.ApplyPending(context.Background(), db, backupPaths, instancebackup.Current{
-			StorageDriver:            cfg.StorageDriver,
-			SchemaVersions:           versions,
-			EncryptionKeyFingerprint: instancebackup.KeyFingerprint(cfg.EncryptionKey),
-		}, time.Now())
-		if err != nil {
-			fatalfWithDiagnostics(diagnosticsReporter, "failed to apply the staged backup restore: %v", err)
-		}
-		if applied {
-			log.Println("Applied the staged backup restore; the previous data was kept in a pre-restore folder")
-		}
-	}
-	if command.role.autoMigrates() {
-		if _, err := sqliteimport.ImportIfNeeded(context.Background(), cfg.V7SQLiteImportPath, cfg.DatabaseURL, log.Printf); err != nil {
-			diagnosticsReporter.ReportStartupFailureSync("db_migrate", diagnostics.CodeStartupFailed)
-			fatalfWithDiagnostics(diagnosticsReporter, "v7 SQLite import failed; the SQLite file was left untouched: %v", err)
-		}
-		if err := database.Migrate(context.Background(), db); err != nil {
-			diagnosticsReporter.ReportStartupFailureSync("db_migrate", diagnostics.CodeStartupFailed)
-			fatalfWithDiagnostics(diagnosticsReporter, "database schema initialization failed: %v", err)
-		}
-		if err := medialifecycle.AdvanceEditorRevisionMediaBackfill(context.Background(), db); err != nil {
-			fatalfWithDiagnostics(diagnosticsReporter, "design revision media index failed: %v", err)
-		}
-	} else if err := database.RequireCurrentSchema(context.Background(), db); err != nil {
 		fatalWithDiagnostics(diagnosticsReporter, err)
-	}
-	if needsSecrets && cfg.Edition != config.EditionCloud {
-		if err := settleInstanceSecrets(context.Background(), db, cfg, secrets, backupPaths.DataDir); err != nil {
-			closeDatabase()
-			fatalWithDiagnostics(diagnosticsReporter, err)
-		}
 	}
 	return db, closeDatabase
 }
 
-func reportMigrationStatus(cfg *config.Config, diagnosticsReporter *diagnostics.Reporter) {
+// startupStageError marks a start-up failure that diagnostics report under
+// stage.
+type startupStageError struct {
+	stage string
+	err   error
+}
+
+func (e startupStageError) Error() string { return e.err.Error() }
+func (e startupStageError) Unwrap() error { return e.err }
+
+// prepareApplicationDatabase brings the database to the state role needs:
+// secrets resolved, a staged restore applied, a pending v7 SQLite file
+// imported and migrations run, or the schema verified for roles that do not
+// migrate.
+func prepareApplicationDatabase(ctx context.Context, db *bun.DB, cfg *config.Config, role processRole, backupPaths instancebackup.Paths) error {
+	pendingImport := false
+	if role.autoMigrates() {
+		var err error
+		if pendingImport, err = sqliteimport.Pending(ctx, cfg.V7SQLiteImportPath, cfg.DatabaseURL); err != nil {
+			return startupStageError{"db_migrate", fmt.Errorf("v7 SQLite import failed; the SQLite file was left untouched: %w", err)}
+		}
+	}
+	// The migrate role needs no secrets unless it imports v7 data; every
+	// other process resolves them before a staged restore compares key
+	// fingerprints.
+	needsSecrets := role != processRoleMigrate || pendingImport
+	var secrets config.SecretResolution
+	if needsSecrets {
+		var err error
+		if secrets, err = resolveInstanceSecrets(ctx, db, cfg, backupPaths.DataDir); err != nil {
+			return err
+		}
+	}
+	if role == processRoleAll && cfg.StorageDriver == config.StorageDriverLocal {
+		if err := applyStagedRestore(ctx, db, cfg, backupPaths); err != nil {
+			return err
+		}
+	}
+	if err := migrateApplicationDatabase(ctx, db, cfg, role, pendingImport, secrets); err != nil {
+		return err
+	}
+	if needsSecrets && cfg.Edition != config.EditionCloud {
+		return settleInstanceSecrets(ctx, db, cfg, secrets, backupPaths.DataDir)
+	}
+	return nil
+}
+
+func applyStagedRestore(ctx context.Context, db *bun.DB, cfg *config.Config, backupPaths instancebackup.Paths) error {
+	versions, err := database.SchemaVersions()
+	if err != nil {
+		return fmt.Errorf("failed to read the backup schema versions: %w", err)
+	}
+	applied, err := instancebackup.ApplyPending(ctx, db, backupPaths, instancebackup.Current{
+		StorageDriver:            cfg.StorageDriver,
+		SchemaVersions:           versions,
+		EncryptionKeyFingerprint: instancebackup.KeyFingerprint(cfg.EncryptionKey),
+	}, time.Now())
+	if err != nil {
+		return fmt.Errorf("failed to apply the staged backup restore: %w", err)
+	}
+	if applied {
+		log.Println("Applied the staged backup restore; the previous data was kept in a pre-restore folder")
+	}
+	return nil
+}
+
+// migrateApplicationDatabase imports a pending v7 SQLite file and applies the
+// migrations for roles that migrate; other roles only verify the schema.
+func migrateApplicationDatabase(ctx context.Context, db *bun.DB, cfg *config.Config, role processRole, pendingImport bool, secrets config.SecretResolution) error {
+	if !role.autoMigrates() {
+		return database.RequireCurrentSchema(ctx, db)
+	}
+	if pendingImport {
+		if err := importV7Database(ctx, cfg, secrets); err != nil {
+			return startupStageError{"db_migrate", err}
+		}
+	}
+	if err := database.Migrate(ctx, db); err != nil {
+		return startupStageError{"db_migrate", fmt.Errorf("database schema initialization failed: %w", err)}
+	}
+	if err := medialifecycle.AdvanceEditorRevisionMediaBackfill(ctx, db); err != nil {
+		return fmt.Errorf("design revision media index failed: %w", err)
+	}
+	return nil
+}
+
+func reportMigrationStatus(diagnosticsReporter *diagnostics.Reporter) {
 	if err := json.NewEncoder(os.Stdout).Encode(map[string]string{
 		"status":          "migrated",
 		"database_driver": databaseDriver,

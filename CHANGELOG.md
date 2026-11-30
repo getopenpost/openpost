@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [7.43.3] - 2026-11-30
+
+### Security
+
+- Self-hosting: OpenPost refuses to start when `OPENPOST_JWT_SECRET` is unset, shorter than 32 characters, or a published example value such as a template placeholder. Before, only `check-config` checked it, so an instance started without a real secret signed sessions with a value anyone could use to sign in as any user. Generate one with `openssl rand -base64 32`, set it, and restart; everyone signs in again once. A weak `OPENPOST_ENCRYPTION_KEY` is reported in the log; OpenPost v8 replaces it and re-encrypts stored tokens on upgrade.
+
 ## [7.43.2] - 2026-11-29
 
 ### Added

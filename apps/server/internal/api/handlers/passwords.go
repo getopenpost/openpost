@@ -128,7 +128,17 @@ func (h *AuthHandler) Configuration(api huma.API) {
 			out.Body.WorkAccountSignIn = available
 		}
 		out.Body.WaitlistEnabled = h.waitlist != nil
-		out.Body.RegistrationEnabled = !h.registrationsDisabled && h.waitlist == nil
+		registrationOpen := !h.registrationsDisabled
+		if !registrationOpen && h.waitlist == nil {
+			// The first account can always register, so a fresh instance
+			// offers sign-up even when registration closes after it.
+			hasUsers, err := h.db.NewSelect().Model((*models.User)(nil)).Exists(ctx)
+			if err != nil {
+				return nil, huma.Error500InternalServerError("failed to load authentication configuration")
+			}
+			registrationOpen = !hasUsers
+		}
+		out.Body.RegistrationEnabled = registrationOpen && h.waitlist == nil
 		out.Body.PasswordResetEnabled = h.passwordResetSender != nil
 		out.Body.EmailVerificationRequired = h.emailVerificationRequired
 		out.Body.PublicProfilesEnabled = h.publicProfilesEnabled

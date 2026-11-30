@@ -32,6 +32,7 @@ import (
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/services/waitlist"
+	"github.com/openpost/backend/internal/services/workspaceteam"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/usernames"
 	"github.com/uptrace/bun"
@@ -158,6 +159,7 @@ type RegisterInput struct {
 		Password            string `json:"password" minLength:"12" maxLength:"1024" doc:"User password (min 12 characters)"`
 		AcceptedLegal       *bool  `json:"accepted_legal,omitempty" doc:"Whether the user accepted the current terms and privacy policy"`
 		PurchaseChoiceToken string `json:"purchase_choice_token,omitempty" doc:"Integrity-protected hosted plan and billing-period choice; required for hosted registration"`
+		InvitationToken     string `json:"invitation_token,omitempty" maxLength:"256" doc:"Pending workspace invitation token for this email; lets the invitee register while public registration is closed"`
 	}
 }
 
@@ -455,6 +457,7 @@ func (h *AuthHandler) handleRegister(ctx context.Context, input *RegisterInput) 
 		input.Body.Username,
 		input.Body.Password,
 		acceptedLegal,
+		input.Body.InvitationToken,
 	)
 	if err != nil {
 		return nil, registrationHTTPError(err)
@@ -545,7 +548,7 @@ func registrationHTTPError(err error) error {
 	}
 }
 
-func (h *AuthHandler) registerUserWithPolicy(ctx context.Context, email, username, password string, acceptedLegal bool) (*models.User, error) {
+func (h *AuthHandler) registerUserWithPolicy(ctx context.Context, email, username, password string, acceptedLegal bool, invitationToken string) (*models.User, error) {
 	normalizedEmail := strings.TrimSpace(strings.ToLower(email))
 	normalizedUsername := usernames.Normalize(username)
 	userID := uuid.New().String()
@@ -578,7 +581,7 @@ func (h *AuthHandler) registerUserWithPolicy(ctx context.Context, email, usernam
 	}
 
 	err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		return h.insertRegistrationUser(txCtx, tx, user)
+		return h.insertRegistrationUser(txCtx, tx, user, invitationToken)
 	})
 	if err != nil {
 		return nil, err
@@ -587,7 +590,7 @@ func (h *AuthHandler) registerUserWithPolicy(ctx context.Context, email, usernam
 	return user, nil
 }
 
-func (h *AuthHandler) insertRegistrationUser(ctx context.Context, tx bun.Tx, user *models.User) error {
+func (h *AuthHandler) insertRegistrationUser(ctx context.Context, tx bun.Tx, user *models.User, invitationToken string) error {
 	if h.waitlist != nil {
 		return errRegistrationsDisabled
 	}
@@ -599,7 +602,15 @@ func (h *AuthHandler) insertRegistrationUser(ctx context.Context, tx bun.Tx, use
 		return err
 	}
 	if h.registrationsDisabled && userCount > 0 {
-		return errRegistrationsDisabled
+		invited := false
+		if strings.TrimSpace(invitationToken) != "" {
+			if invited, err = workspaceteam.InvitationAdmitsRegistration(ctx, tx, user.Email, invitationToken, user.CreatedAt); err != nil {
+				return err
+			}
+		}
+		if !invited {
+			return errRegistrationsDisabled
+		}
 	}
 	if err := ensureRegistrationIdentityAvailable(ctx, tx, user.Email, user.Username); err != nil {
 		return err

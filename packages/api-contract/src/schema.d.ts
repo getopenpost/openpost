@@ -14915,6 +14915,8 @@ export interface components {
              * @description User email address
              */
             email: string;
+            /** @description Pending workspace invitation token for this email; lets the invitee register while public registration is closed */
+            invitation_token?: string;
             /** @description User password (min 12 characters) */
             password: string;
             /** @description Integrity-protected hosted plan and billing-period choice; required for hosted registration */

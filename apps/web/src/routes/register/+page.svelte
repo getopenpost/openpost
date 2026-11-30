@@ -50,6 +50,13 @@
 
 	let email = $state('');
 	let invitation = $state.raw<InvitationPreview | null>(null);
+	// An invitation link still admits its invitee when public registration is closed.
+	const invitationToken = invitationTokenFromRedirect(page.url);
+	const passwordRegistrationAllowed = (configuration: AuthConfiguration | null) =>
+		Boolean(
+			configuration?.registration_enabled ||
+			(invitationToken && configuration && !configuration.waitlist_enabled)
+		);
 	let password = $state('');
 	let confirmPassword = $state('');
 	let error = $state('');
@@ -104,7 +111,10 @@
 				error = m.auth_config_load_failed();
 			} else if (configurationResult) {
 				authConfiguration = configurationResult;
-				if (!configurationResult.registration_enabled && !configurationResult.waitlist_enabled) {
+				if (
+					!passwordRegistrationAllowed(configurationResult) &&
+					!configurationResult.waitlist_enabled
+				) {
 					error = m.auth_registration_disabled();
 				}
 				if (
@@ -178,9 +188,8 @@
 
 	// An invitee signs up with the invited address and joins without creating a workspace.
 	async function loadInvitation() {
-		const token = invitationTokenFromRedirect(page.url);
-		if (!token) return;
-		const preview = await loadInvitationPreview(token).catch(() => null);
+		if (!invitationToken) return;
+		const preview = await loadInvitationPreview(invitationToken).catch(() => null);
 		if (!active || !preview || preview.status !== 'pending') return;
 		invitation = preview;
 		email = preview.email;
@@ -229,7 +238,7 @@
 			error = m.auth_config_load_failed();
 			return;
 		}
-		if (!authConfiguration.registration_enabled) {
+		if (!passwordRegistrationAllowed(authConfiguration)) {
 			error = m.auth_registration_disabled();
 			return;
 		}
@@ -276,7 +285,8 @@
 			email,
 			password,
 			acceptedLegal,
-			purchaseChoiceToken: selectedPurchaseChoice?.token
+			purchaseChoiceToken: selectedPurchaseChoice?.token,
+			invitationToken: invitationToken || undefined
 		});
 		if (!isCurrentRequest()) return;
 
@@ -463,7 +473,7 @@
 				disabled={isLoading ||
 					configurationLoading ||
 					!authConfiguration ||
-					!authConfiguration.registration_enabled ||
+					!passwordRegistrationAllowed(authConfiguration) ||
 					purchaseChoiceLoading ||
 					(Boolean(authConfiguration?.purchase_choice_required) && !purchaseChoice) ||
 					(Boolean(authConfiguration?.legal_acceptance_required) && !acceptedLegal)}

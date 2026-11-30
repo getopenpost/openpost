@@ -56,6 +56,7 @@ interface RegisterInput {
 	password: string;
 	acceptedLegal: boolean;
 	purchaseChoiceToken?: string;
+	invitationToken?: string;
 }
 
 interface UserProjectionToken {
@@ -385,7 +386,8 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 			username,
 			password,
 			acceptedLegal,
-			purchaseChoiceToken
+			purchaseChoiceToken,
+			invitationToken
 		}: RegisterInput) {
 			const actionGeneration = beginAuthAction();
 			const releaseAction = await acquireAuthActionTurn(actionGeneration);
@@ -397,7 +399,8 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 						username: username || undefined,
 						password,
 						accepted_legal: acceptedLegal,
-						purchase_choice_token: purchaseChoiceToken
+						purchase_choice_token: purchaseChoiceToken,
+						invitation_token: invitationToken
 					}
 				});
 				if (await discardSupersededSession(actionGeneration, data?.user)) {

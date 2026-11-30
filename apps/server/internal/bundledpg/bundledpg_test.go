@@ -9,7 +9,54 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/openpost/backend/internal/database"
 )
+
+// An instance backup restore drops the populated schema and recreates every
+// schema version in one transaction. That holds a lock on every table and
+// index at once, which must fit the bundled server's lock table.
+func TestRestoreShapedTransactionFitsTheLockTable(t *testing.T) {
+	if !Available() {
+		t.Skip("PostgreSQL server programs are not on PATH")
+	}
+	ctx := context.Background()
+	server, err := Start(ctx, filepath.Join(t.TempDir(), "postgres"), t.Logf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Stop()
+	db, err := database.Open(server.URL(), "migrate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	versions, err := database.SchemaVersions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, server.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.ApplySchemaTx(ctx, tx, versions); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestStartInitializesRestartsAndRefusesSecondOwner(t *testing.T) {
 	if !Available() {

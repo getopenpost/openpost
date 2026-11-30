@@ -284,6 +284,9 @@ func (s *Server) launch() error {
 		"-c", "unix_socket_directories=" + s.socketDir,
 		"-c", "unix_socket_permissions=0700",
 		"-c", "max_connections=50",
+		// An instance backup restore recreates the whole schema in one
+		// transaction and locks every table and index at once.
+		"-c", "max_locks_per_transaction=512",
 		"-c", "shared_buffers=128MB",
 		"-c", "work_mem=8MB",
 		"-c", "maintenance_work_mem=64MB",

@@ -21,6 +21,7 @@ func accountSaverActor(userID string) workspaceaccess.ActorFacts {
 
 // createTestDB creates an in-memory SQLite database for testing.
 func createTestDB(t *testing.T) *bun.DB {
+	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
 	return testdb.NewNoFK(t)
 }
 

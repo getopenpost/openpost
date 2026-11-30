@@ -41,6 +41,7 @@ Thumbs.db
 node_modules/
 .turbo/
 .svelte-kit/
+.svelte-check/
 apps/web/build/
 apps/web/.vite/
 apps/web/static/assets/

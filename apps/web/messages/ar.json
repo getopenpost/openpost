@@ -9081,7 +9081,7 @@
 	"video_editor_blend_overlay_hint": "يعزّز التباين: تزداد المناطق الداكنة عتمةً والمناطق الفاتحة إشراقًا.",
 	"video_editor_blend_soft_light_hint": "تعزيز لطيف للتباين، كإضاءة منتشرة ناعمة.",
 	"video_editor_blend_hard_light_hint": "تعزيز قوي للتباين، كإضاءة كاشفة حادة.",
-	"video_editor_blend_vivid_light_hint": "تباين مكثّف يحرق الألوان أو يراوغها حسب المقطع.",
+	"video_editor_blend_vivid_light_hint": "تباين مكثّف يُعتّم الألوان أو يُفتّحها بحسب ألوان المقطع.",
 	"video_editor_blend_linear_light_hint": "تباين قوي يضيف السطوع أو يطرحه حسب المقطع.",
 	"video_editor_blend_pin_light_hint": "يستبدل بألوان المقطع فقط حيث تكون أغمق أو أفتح مما أسفله.",
 	"video_editor_blend_hard_mix_hint": "يدفع كل قناة لونية إلى الحد الأقصى أو الصفر لمظهر حاد الطبقات.",

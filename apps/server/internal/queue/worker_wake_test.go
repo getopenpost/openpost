@@ -10,6 +10,7 @@ import (
 	"github.com/openpost/backend/internal/pgnotify/pgnotifytest"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
 )
 
 // startIdleWorker runs a worker whose safety poll never fires during the test,
@@ -33,9 +34,16 @@ func startIdleWorker(t *testing.T, lane jobregistry.Lane) (<-chan time.Time, str
 	return claimed, url
 }
 
-func enqueueRefresh(t *testing.T, url string, runAt time.Time) {
+// openWriter returns another process's pool, connected before any timing starts.
+func openWriter(t *testing.T, url string) *bun.DB {
 	t.Helper()
-	writer := testdb.Open(t, url) // another process's pool
+	writer := testdb.Open(t, url)
+	require.NoError(t, writer.PingContext(t.Context()))
+	return writer
+}
+
+func enqueueRefresh(t *testing.T, writer *bun.DB, runAt time.Time) {
+	t.Helper()
 	_, _, err := jobregistry.Enqueue(t.Context(), writer, jobregistry.Spec{Type: jobregistry.TypeRefreshToken, Payload: `{}`, RunAt: runAt})
 	require.NoError(t, err)
 }
@@ -44,9 +52,11 @@ func TestIdleWorkerClaimsCommittedJobWithoutWaitingForPoll(t *testing.T) {
 	definition, ok := jobregistry.Lookup(jobregistry.TypeRefreshToken)
 	require.True(t, ok)
 	claimed, url := startIdleWorker(t, definition.Lane)
+	writer := openWriter(t, url)
 
+	// Time from the insert, not from opening the writer's connection.
 	enqueued := time.Now()
-	enqueueRefresh(t, url, enqueued)
+	enqueueRefresh(t, writer, enqueued)
 	select {
 	case at := <-claimed:
 		// The old lanes polled once a second.
@@ -60,9 +70,10 @@ func TestIdleWorkerWakesAtTheNextScheduledJob(t *testing.T) {
 	definition, ok := jobregistry.Lookup(jobregistry.TypeRefreshToken)
 	require.True(t, ok)
 	claimed, url := startIdleWorker(t, definition.Lane)
+	writer := openWriter(t, url)
 
 	runAt := time.Now().Add(800 * time.Millisecond)
-	enqueueRefresh(t, url, runAt)
+	enqueueRefresh(t, writer, runAt)
 	select {
 	case at := <-claimed:
 		require.False(t, at.Before(runAt), "a scheduled job must not run early")

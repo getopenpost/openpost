@@ -1015,9 +1015,9 @@ func (s *Service) renditionPublishedAt(ctx context.Context, publicationID string
 		return time.Time{}, fmt.Errorf("load analytics publication time: %w", err)
 	}
 	if !publication.ActualRunAt.IsZero() {
-		return publication.ActualRunAt.UTC(), nil
+		return publication.ActualRunAt, nil
 	}
-	return publication.UpdatedAt.UTC(), nil
+	return publication.UpdatedAt, nil
 }
 
 func stateID(subjectType, subjectID string) string {

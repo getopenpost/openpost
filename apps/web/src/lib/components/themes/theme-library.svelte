@@ -1,22 +1,31 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import AppSelect from '$lib/components/app-select.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
 	import Disclosure from '$lib/components/disclosure.svelte';
 	import { getCurrentLocale, onLocaleChange } from '$lib/i18n';
 	import { m } from '$lib/paraglide/messages';
-	import { BUILT_IN_THEMES, type ThemeScheme } from '$lib/themes';
+	import {
+		BUILT_IN_COLORS,
+		BUILT_IN_STYLES,
+		BUILT_IN_THEMES,
+		DEFAULT_THEME_COLOR,
+		DEFAULT_THEME_STYLE,
+		type ThemeColorId,
+		type ThemeScheme,
+		type ThemeStyleId
+	} from '$lib/themes';
 	import { themeCodePointLength } from './theme-editor-model';
 	import { parseThemeExternalErrorMessage } from './theme-editor-presenter';
 	import ThemeLibraryBuiltins from './theme-library-builtins.svelte';
+	import ThemeLibraryColors from './theme-library-colors.svelte';
 	import ThemeLibraryCreateDialog from './theme-library-create-dialog.svelte';
 	import ThemeLibraryOrganizationList from './theme-library-organization-list.svelte';
 	import {
 		builtInManifestReference,
+		builtInThemeParts,
+		DEFAULT_THEME_REFERENCE,
 		sameThemeReference,
-		themeReferenceKey,
-		WORKSHOP_REFERENCE,
 		type ThemeReference
 	} from './theme-library-model';
 	import type { CreateThemeInput, ThemeLibraryItem } from './theme-library-types';
@@ -57,9 +66,9 @@
 		organizationThemesLoading = false,
 		onLoadMoreOrganizationThemes,
 		loadingMoreOrganizationThemes = false,
-		selectedReference = WORKSHOP_REFERENCE,
+		selectedReference = DEFAULT_THEME_REFERENCE,
 		workspaceReference,
-		organizationDefaultReference = WORKSHOP_REFERENCE,
+		organizationDefaultReference = DEFAULT_THEME_REFERENCE,
 		workspaceSelectionLocked = false,
 		scheme = 'light',
 		canManageOrganization = false,
@@ -78,7 +87,7 @@
 	let lockDialogOpen = $state(false);
 	let createDialogOpen = $state(false);
 	let createName = $state('');
-	let createSourceReference = $state<ThemeReference>(WORKSHOP_REFERENCE);
+	let createSourceReference = $state<ThemeReference>(DEFAULT_THEME_REFERENCE);
 	let createError = $state('');
 	let activeLocale = $state(untrack(getCurrentLocale));
 	let actionError = $state('');
@@ -88,20 +97,46 @@
 		builtInThemes.length > 0 ? builtInThemes : localBuiltInThemes
 	);
 	const allItems = $derived([...effectiveBuiltInThemes, ...organizationThemes]);
-	const copySourceItems = $derived(allItems.filter((item) => item.state !== 'draft'));
-	const workshopReference = $derived(
-		effectiveBuiltInThemes.find((item) => item.manifest.id === 'workshop')?.reference ??
-			WORKSHOP_REFERENCE
+	const publishedOrganizationThemes = $derived(
+		organizationThemes.filter((item) => item.state !== 'draft')
 	);
-	const createSourceItem = $derived(
-		copySourceItems.find((item) => sameThemeReference(item.reference, createSourceReference)) ??
-			effectiveBuiltInThemes[0]!
+	// A built-in theme is a style in a colour. Custom themes carry their own colours,
+	// so choosing a style from one starts from the default colour.
+	const selectedParts = $derived(builtInThemeParts(selectedReference));
+	const activeStyle = $derived(selectedParts?.style ?? DEFAULT_THEME_STYLE);
+	const activeColor = $derived(selectedParts?.color ?? DEFAULT_THEME_COLOR);
+	function builtInItem(style: ThemeStyleId, color: ThemeColorId) {
+		return effectiveBuiltInThemes.find((item) => item.manifest.id === `${style}-${color}`);
+	}
+	const styleCards = $derived(
+		BUILT_IN_STYLES.flatMap((style) => {
+			const item = builtInItem(style.id, activeColor);
+			return item ? [{ item, label: style.name, current: selectedParts?.style === style.id }] : [];
+		})
 	);
-	// Published organization themes sit beside the built-ins; drafts stay in the management list.
-	const assignableItems = $derived([
-		...effectiveBuiltInThemes,
+	// Published organization themes sit beside the styles; drafts stay in the management list.
+	const themeCards = $derived([
+		...styleCards,
+		...publishedOrganizationThemes.map((item) => ({
+			item,
+			label: item.manifest.name,
+			current: sameThemeReference(item.reference, selectedReference)
+		}))
+	]);
+	const colorOptions = $derived(
+		BUILT_IN_COLORS.flatMap((color) => {
+			const item = builtInItem(activeStyle, color.id);
+			return item ? [{ color, reference: item.reference }] : [];
+		})
+	);
+	const copySourceItems = $derived([
+		...styleCards.map((card) => card.item),
 		...organizationThemes.filter((item) => item.state !== 'draft')
 	]);
+	const createSourceItem = $derived(
+		copySourceItems.find((item) => sameThemeReference(item.reference, createSourceReference)) ??
+			copySourceItems[0]!
+	);
 	const workspaceInherits = $derived(workspaceReference === undefined);
 	const libraryBusy = $derived(busy || pendingAction);
 	const pickerDisabled = $derived(
@@ -114,6 +149,9 @@
 	const defaultName = $derived(
 		allItems.find((item) => sameThemeReference(item.reference, organizationDefaultReference))
 			?.manifest.name ?? m.theme_library_workshop({}, { locale: activeLocale })
+	);
+	const selectionIsDefault = $derived(
+		sameThemeReference(selectedReference, organizationDefaultReference)
 	);
 
 	async function deleteTheme() {
@@ -197,19 +235,10 @@
 		);
 	}
 
-	const defaultOptions = $derived(
-		assignableItems.map((item) => ({
-			value: themeReferenceKey(item.reference),
-			label: item.manifest.name
-		}))
-	);
-
-	function setDefault(key: string) {
-		const item = assignableItems.find(
-			(candidate) => themeReferenceKey(candidate.reference) === key
-		);
-		if (!item || sameThemeReference(item.reference, organizationDefaultReference)) return;
-		void runAction(() => onSetDefault?.(item.reference), m.theme_library_default_change_failed());
+	function useSelectionAsDefault() {
+		if (selectionIsDefault) return;
+		const reference = selectedReference;
+		void runAction(() => onSetDefault?.(reference), m.theme_library_default_change_failed());
 	}
 </script>
 
@@ -240,14 +269,21 @@
 			{/if}
 
 			<ThemeLibraryBuiltins
-				items={assignableItems}
-				{selectedReference}
+				cards={themeCards}
 				{scheme}
 				disabled={pickerDisabled}
 				describedBy="theme-library-scope"
 				onApply={applyTheme}
 			/>
 		</div>
+
+		<ThemeLibraryColors
+			options={colorOptions}
+			selected={selectedParts?.color}
+			{scheme}
+			disabled={pickerDisabled || !selectedParts}
+			onApply={applyTheme}
+		/>
 
 		{#if canManageOrganization && !organizationThemesLoading}
 			<ThemeLibraryOrganizationList
@@ -256,7 +292,7 @@
 				{selectedReference}
 				canManage={canManageOrganization}
 				busy={libraryBusy}
-				onCreate={onCreate ? () => openCreateDialog(workshopReference) : undefined}
+				onCreate={onCreate ? () => openCreateDialog(selectedReference) : undefined}
 				onEdit={(themeID) => void runAction(() => onEdit?.(themeID), m.theme_library_open_failed())}
 				onDeleteRequest={(item) => {
 					deleteCandidate = item;
@@ -285,14 +321,11 @@
 								{m.theme_library_new_workspaces_default({ name: defaultName })}
 							</p>
 						</div>
-						<AppSelect
-							value={themeReferenceKey(organizationDefaultReference)}
-							options={defaultOptions}
-							ariaLabel={m.theme_library_organization_default()}
-							class="min-h-11 w-full sm:w-52"
-							disabled={!onSetDefault || libraryBusy}
-							onValueChange={setDefault}
-						/>
+						<Button
+							intent="ordinary"
+							disabled={!onSetDefault || libraryBusy || selectionIsDefault}
+							onclick={useSelectionAsDefault}>{m.theme_library_use_current_as_default()}</Button
+						>
 					</div>
 
 					<div class="flex items-center justify-between gap-4 py-4">

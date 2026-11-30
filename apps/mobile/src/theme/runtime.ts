@@ -1,4 +1,8 @@
-import { BUILTIN_THEME_FAMILIES, validateNativeThemeManifest } from "./builtins";
+import {
+  BUILTIN_THEME_FAMILIES,
+  DEFAULT_BUILTIN_THEME_ID,
+  validateNativeThemeManifest,
+} from "./builtins";
 import {
   NATIVE_THEME_CONTRACT_VERSION,
   type NativeResolvedThemeContract,
@@ -35,16 +39,16 @@ export function resolveNativeTheme({
   const effectiveScheme = resolveEffectiveScheme(preference, systemScheme);
 
   if (!contract) {
-    return workshopFallback(workspaceId, preference, effectiveScheme, "contract-unavailable");
+    return defaultFallback(workspaceId, preference, effectiveScheme, "contract-unavailable");
   }
   if (contract.workspaceId !== workspaceId) {
-    return workshopFallback(workspaceId, preference, effectiveScheme, "stale-contract");
+    return defaultFallback(workspaceId, preference, effectiveScheme, "stale-contract");
   }
   if (!validContractMetadata(contract)) {
-    return workshopFallback(workspaceId, preference, effectiveScheme, "invalid-contract");
+    return defaultFallback(workspaceId, preference, effectiveScheme, "invalid-contract");
   }
   if (!contract.supportedSchemes.includes(effectiveScheme)) {
-    return workshopFallback(workspaceId, preference, effectiveScheme, "unsupported-scheme");
+    return defaultFallback(workspaceId, preference, effectiveScheme, "unsupported-scheme");
   }
 
   const manifest = contract.manifests[effectiveScheme];
@@ -54,10 +58,10 @@ export function resolveNativeTheme({
     manifest.familyId !== contract.themeId ||
     !manifestResourcesMatch(manifest, contract)
   ) {
-    return workshopFallback(workspaceId, preference, effectiveScheme, "invalid-contract");
+    return defaultFallback(workspaceId, preference, effectiveScheme, "invalid-contract");
   }
   if (!nativeThemeResourcesReady(contract, stagedResources)) {
-    return workshopFallback(workspaceId, preference, effectiveScheme, "resources-unavailable");
+    return defaultFallback(workspaceId, preference, effectiveScheme, "resources-unavailable");
   }
 
   return deepFreeze({
@@ -111,20 +115,20 @@ function manifestResourcesMatch(
   });
 }
 
-function workshopFallback(
+function defaultFallback(
   workspaceId: string | null,
   preference: NativeThemePreference,
   effectiveScheme: NativeThemeScheme,
   reason: NativeThemeFallbackReason,
 ): NativeThemeSnapshot {
-  const family = BUILTIN_THEME_FAMILIES.workshop;
+  const family = BUILTIN_THEME_FAMILIES[DEFAULT_BUILTIN_THEME_ID];
   const manifest = family.manifests[effectiveScheme]!;
   return deepFreeze({
     activationKey: activationKey(
       workspaceId,
       preference,
       effectiveScheme,
-      `workshop@${family.revision}:fallback:${reason}`,
+      `${family.id}@${family.revision}:fallback:${reason}`,
     ),
     workspaceId,
     preference,
@@ -148,7 +152,7 @@ export function resolveNativeThemeFallback({
   reason: NativeThemeFallbackReason;
   workspaceId: string | null;
 }): NativeThemeSnapshot {
-  return workshopFallback(workspaceId, preference, effectiveScheme, reason);
+  return defaultFallback(workspaceId, preference, effectiveScheme, reason);
 }
 
 function activationKey(

@@ -13,7 +13,7 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 
 ## Visual system
 
-- Default theme: `workshop` in `packages/ui/src/lib/themes/builtins/workshop.ts`, built on the shared recipe in `house.ts`. Every built-in shares that recipe and changes only its palette. Saved organization and Workspace themes keep precedence.
+- Default theme: `dither-orange`, the Dithered style (`packages/ui/src/lib/themes/builtins/styles.ts`) in the Orange color (`colors.ts`). Built-in themes are any style in any color; a color replaces only accent tokens. Saved organization and Workspace themes keep precedence.
 - Type: Geist. `text-sm` (14px) for controls and body; `text-xs` is 13px and the minimum outside editors. Editors set `data-density="editor"` and keep 12px. Never use arbitrary sizes under 13px outside editors.
 - Sentence case. No uppercase tracking labels.
 - Separate regions with spacing and one soft border, never nested cards. Cards are for groups that act as one object.

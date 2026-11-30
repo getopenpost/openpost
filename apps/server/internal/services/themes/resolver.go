@@ -46,48 +46,48 @@ func (r *resolver) resolveReference(ctx context.Context, organizationID string, 
 	if reference.Kind == ReferenceBuiltIn {
 		family, ok := builtIn(reference.ID)
 		if !ok || reference.Version != builtInVersion(family) {
-			return workshopFallback(scheme, FallbackInvalidReference), nil
+			return defaultFallback(scheme, FallbackInvalidReference), nil
 		}
 		manifest := family.Schemes.For(scheme)
 		if manifest == nil {
-			return workshopFallback(scheme, FallbackUnsupportedScheme), nil
+			return defaultFallback(scheme, FallbackUnsupportedScheme), nil
 		}
 		return resolved(family, reference, scheme, *manifest, ResolutionBuiltIn, FallbackNone), nil
 	}
 	if reference.Kind != ReferenceCustom || reference.ID == "" || reference.Version < 1 {
-		return workshopFallback(scheme, FallbackInvalidReference), nil
+		return defaultFallback(scheme, FallbackInvalidReference), nil
 	}
 	revision, err := r.store.published(ctx, organizationID, reference.ID, reference.Version)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrInaccessible), errors.Is(err, ErrNotFound):
-			return workshopFallback(scheme, FallbackMissing), nil
+			return defaultFallback(scheme, FallbackMissing), nil
 		case errors.Is(err, errStoredManifest):
-			return workshopFallback(scheme, FallbackInvalidManifest), nil
+			return defaultFallback(scheme, FallbackInvalidManifest), nil
 		default:
 			return ResolvedTheme{}, fmt.Errorf("%w: load published theme", ErrUnavailable)
 		}
 	}
 	if revision == nil || revision.Revision != reference.Version {
-		return workshopFallback(scheme, FallbackUnpublished), nil
+		return defaultFallback(scheme, FallbackUnpublished), nil
 	}
 	if err := r.store.publishedResourcesAvailable(ctx, organizationID, reference.ID, reference.Version, revision.Manifest); err != nil {
 		switch {
 		case errors.Is(err, errUnsafeResource):
-			return workshopFallback(scheme, FallbackUnsafeResource), nil
+			return defaultFallback(scheme, FallbackUnsafeResource), nil
 		case errors.Is(err, errResourceFailed):
-			return workshopFallback(scheme, FallbackResourceFailed), nil
+			return defaultFallback(scheme, FallbackResourceFailed), nil
 		default:
 			return ResolvedTheme{}, fmt.Errorf("%w: validate published resources", ErrUnavailable)
 		}
 	}
 	manifest := revision.Manifest.Schemes.For(scheme)
 	if manifest == nil {
-		return workshopFallback(scheme, FallbackUnsupportedScheme), nil
+		return defaultFallback(scheme, FallbackUnsupportedScheme), nil
 	}
 	normalized, err := NormalizeSchemeManifest(scheme, *manifest)
 	if err != nil {
-		return workshopFallback(scheme, FallbackInvalidManifest), nil
+		return defaultFallback(scheme, FallbackInvalidManifest), nil
 	}
 	return resolved(revision.Manifest, reference, scheme, normalized, ResolutionOrganization, FallbackNone), nil
 }
@@ -137,10 +137,10 @@ func runtimeFontFaces(fonts []ThemeFontFace) []ThemeRuntimeFontFace {
 	return result
 }
 
-func workshopFallback(scheme ColorScheme, reason FallbackReason) ResolvedTheme {
-	family, _ := builtIn("workshop")
+func defaultFallback(scheme ColorScheme, reason FallbackReason) ResolvedTheme {
+	family, _ := builtIn(DefaultBuiltInID)
 	reference := builtInReference(family)
-	result := resolved(family, reference, scheme, Workshop(scheme), ResolutionFallback, reason)
-	result.CacheIdentity = fmt.Sprintf("fallback:workshop:%d:%s:%s", reference.Version, scheme, reason)
+	result := resolved(family, reference, scheme, DefaultScheme(scheme), ResolutionFallback, reason)
+	result.CacheIdentity = fmt.Sprintf("fallback:%s:%d:%s:%s", DefaultBuiltInID, reference.Version, scheme, reason)
 	return result
 }

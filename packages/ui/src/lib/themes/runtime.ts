@@ -1,5 +1,5 @@
 import { DITHER_GRADIENT_MASK } from "@openpost/dither";
-import { resolveWorkshopTheme } from "./workshop.js";
+import { resolveDefaultTheme } from "./default-theme.js";
 import {
   THEME_COLOR_TOKEN_KEYS,
   THEME_BORDER_STYLES,
@@ -386,7 +386,7 @@ function cssFontName(name: string): string {
   return JSON.stringify(name);
 }
 
-function cssFontFamily(family: string, fallbacks: readonly string[]): string {
+export function cssFontFamily(family: string, fallbacks: readonly string[]): string {
   return [family, ...fallbacks].map(cssFontName).join(", ");
 }
 
@@ -711,7 +711,7 @@ function fallbackTheme(
   theme: WebResolvedTheme,
   reason: "invalid-manifest" | "unsafe-resource" | "resource-failed",
 ): ResolvedTheme {
-  const fallback = resolveWorkshopTheme(theme.requestedScheme);
+  const fallback = resolveDefaultTheme(theme.requestedScheme);
   return { ...fallback, source: "fallback", fallbackReason: reason };
 }
 

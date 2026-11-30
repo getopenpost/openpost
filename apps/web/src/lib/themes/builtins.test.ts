@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+	BUILT_IN_COLORS,
+	BUILT_IN_REVISION,
+	BUILT_IN_STYLES,
 	BUILT_IN_THEMES,
-	WORKSHOP_FALLBACK_THEME,
+	DEFAULT_BUILT_IN_THEME,
 	resolveBuiltInTheme,
 	themeColorContrastRatio
 } from '@openpost/ui/themes/index.js';
@@ -56,7 +59,26 @@ describe('built-in themes', () => {
 	});
 
 	it('matches the canonical v1 fixture consumed by the Go service', () => {
-		expect(BUILT_IN_THEMES).toEqual(canonicalBuiltIns);
+		expect(canonicalBuiltIns).toEqual(
+			JSON.parse(
+				JSON.stringify({
+					revision: BUILT_IN_REVISION,
+					styles: BUILT_IN_STYLES,
+					colors: BUILT_IN_COLORS
+				})
+			)
+		);
+	});
+
+	it('offers every style in every colour', () => {
+		expect(BUILT_IN_THEMES).toHaveLength(BUILT_IN_STYLES.length * BUILT_IN_COLORS.length);
+		const flatBlue = resolveBuiltInTheme('flat-blue', 'light');
+		expect(flatBlue.source).toBe('builtin');
+		expect(flatBlue.name).toBe('Flat · Blue');
+		expect(flatBlue.manifest.components.card).toBe('flat');
+		expect(flatBlue.manifest.colors.actionFocal).toBe(
+			BUILT_IN_COLORS.find((color) => color.id === 'blue')!.schemes.light.actionFocal
+		);
 	});
 
 	it('gives every built-in scheme five chromatic, distinguishable chart series', () => {
@@ -93,12 +115,12 @@ describe('built-in themes', () => {
 		}
 	});
 
-	it('falls back to a complete Workshop scheme for a retired built-in', () => {
-		const retired = resolveBuiltInTheme('calm', 'light');
-		const expected = WORKSHOP_FALLBACK_THEME.schemes.light!;
+	it('falls back to the complete default scheme for a retired built-in', () => {
+		const retired = resolveBuiltInTheme('workshop', 'light');
+		const expected = DEFAULT_BUILT_IN_THEME.schemes.light!;
 
 		expect(retired.source).toBe('fallback');
-		expect(retired.id).toBe('workshop');
+		expect(retired.id).toBe('dither-orange');
 		expect(retired.fallbackReason).toBe('missing-theme');
 		expect(retired.manifest).toEqual(expected);
 		expect(retired.manifest).not.toBe(expected);

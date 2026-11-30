@@ -31,7 +31,7 @@ describe("native built-in themes", () => {
   });
 
   test("rejects unsafe native values before React Native receives them", () => {
-    const manifest = structuredClone(BUILTIN_THEME_FAMILIES.workshop.manifests.light!);
+    const manifest = structuredClone(BUILTIN_THEME_FAMILIES["dither-orange"].manifests.light!);
     const invalidManifests = [
       { ...manifest, colors: { ...manifest.colors, primary: "not-a-color" } },
       {

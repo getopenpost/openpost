@@ -45,7 +45,7 @@ const (
 	OwnershipTransferSemanticKind    = "organization_ownership_nomination"
 	OwnershipTransferReviewAction    = "ownership_transfer.review"
 
-	visibleWorkspaceNotifications = "(workspace_id = ? OR workspace_id = '')"
+	visibleWorkspaceNotifications = "(workspace_id = ? OR workspace_id IS NULL)"
 )
 
 var (

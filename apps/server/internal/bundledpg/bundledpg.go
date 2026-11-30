@@ -1,14 +1,16 @@
 //go:build unix
 
 // Package bundledpg runs the PostgreSQL server that ships in the OpenPost
-// container image as a child process. It listens only on a Unix socket in its
-// data directory; OpenPost connects to it with a generated password.
+// container image as a child process. It listens only on a Unix socket in a
+// private temporary directory; OpenPost connects to it with a generated
+// password.
 package bundledpg
 
 import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -119,7 +121,8 @@ func Start(ctx context.Context, dataDir string, logf func(string, ...any)) (*Ser
 		return nil, err
 	}
 	server.socketDir = socketDir
-	clearStalePID(dataDir, logf)
+	clearStalePID(filepath.Join(dataDir, "data", "postmaster.pid"), logf)
+	clearStalePID(filepath.Join(socketDir, ".s.PGSQL."+strconv.Itoa(port)+".lock"), logf)
 	if err := server.launch(ctx); err != nil {
 		return nil, err
 	}
@@ -229,32 +232,36 @@ func writePrivate(path, content string) error {
 	return os.Rename(temporary, path)
 }
 
-// socketDirectory is the data directory, unless its socket path would be too
-// long for the platform; then a short private directory under the system
-// temporary directory is used.
+// socketDirectory is a private directory under the system temporary
+// directory, never the data directory: /data can be a Docker Desktop, SMB or
+// NFS share that cannot hold Unix sockets. It is keyed by the data directory,
+// so servers for different data directories never share a socket.
 func socketDirectory(dataDir string) (string, error) {
-	if len(filepath.Join(dataDir, ".s.PGSQL."+strconv.Itoa(port))) <= maxSocketPath {
-		return dataDir, nil
+	absolute, err := filepath.Abs(dataDir)
+	if err != nil {
+		absolute = dataDir
 	}
-	fallback := filepath.Join(os.TempDir(), "openpost-pg-"+strconv.Itoa(os.Getuid()))
-	if len(filepath.Join(fallback, ".s.PGSQL."+strconv.Itoa(port))) > maxSocketPath {
-		fallback = filepath.Join("/tmp", "openpost-pg-"+strconv.Itoa(os.Getuid()))
+	sum := sha256.Sum256([]byte(absolute))
+	name := "openpost-pg-" + strconv.Itoa(os.Getuid()) + "-" + hex.EncodeToString(sum[:6])
+	dir := filepath.Join(os.TempDir(), name)
+	if len(filepath.Join(dir, ".s.PGSQL."+strconv.Itoa(port))) > maxSocketPath {
+		dir = filepath.Join("/tmp", name)
 	}
-	if err := os.MkdirAll(fallback, 0o700); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("create the bundled PostgreSQL socket directory: %w", err)
 	}
-	if err := os.Chmod(fallback, 0o700); err != nil {
-		return "", err
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return "", fmt.Errorf("secure the bundled PostgreSQL socket directory: %w", err)
 	}
-	return fallback, nil
+	return dir, nil
 }
 
-// clearStalePID removes postmaster.pid when the process it names is alive but
-// is not PostgreSQL, which happens when a container restart reuses the PID.
-// PostgreSQL itself removes files whose process is gone, and refuses to start
-// while another postmaster really runs.
-func clearStalePID(dataDir string, logf func(string, ...any)) {
-	path := filepath.Join(dataDir, "data", "postmaster.pid")
+// clearStalePID removes a PostgreSQL lock file (postmaster.pid or the
+// socket's lock) when the process it names is alive but is not PostgreSQL,
+// which happens when a container restart reuses the PID. PostgreSQL itself
+// removes files whose process is gone, and refuses to start while another
+// postmaster really runs.
+func clearStalePID(path string, logf func(string, ...any)) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return

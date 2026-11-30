@@ -26,8 +26,15 @@ function uniformMask(coverage: number) {
 export const docsDitherTextures = {
   "--docs-dither-half": uniformMask(0.5),
   "--docs-dither-quarter": uniformMask(0.25),
-  "--docs-dither-wash": gradientMask({ direction: "up", length: 72 }),
-  "--docs-dither-wash-hover": gradientMask({ direction: "up", length: 72, intensity: 1.5 }),
+  // "down" is dense at the bottom edge. The button kind fades to fully clear cells at
+  // the top, so the card wash has no hard edge where it starts.
+  "--docs-dither-wash": gradientMask({ direction: "down", length: 72, kind: "button" }),
+  "--docs-dither-wash-hover": gradientMask({
+    direction: "down",
+    length: 72,
+    intensity: 1.5,
+    kind: "button",
+  }),
   "--docs-dither-rule": gradientMask({ direction: "left", length: 192 }),
   "--docs-dither-field": gradientMask({ direction: "up", length: 280 }),
 } as Record<string, string>;

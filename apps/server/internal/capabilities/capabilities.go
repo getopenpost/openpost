@@ -1591,6 +1591,16 @@ func NormalizeResolvedSettings(provider, profile string, settings map[string]any
 }
 
 func ValidateOutput(provider, outputProfile, fallbackProfile, body, title, description string, media []MediaItem, settings map[string]any) []ValidationIssue {
+	return ValidateSegmentOutput(provider, outputProfile, fallbackProfile, body, title, description, media, media, settings)
+}
+
+// ValidateSegmentOutput validates one segment of a destination whose segments
+// together carry destinationMedia. Destination-scoped settings belong to the
+// whole rendition, so they apply when the destination's combined media shape
+// supports them, the same rule Resolve uses to offer them. Segment and media
+// settings follow the segment's own shape. Adapters apply a media-only
+// destination setting to the segments that carry media.
+func ValidateSegmentOutput(provider, outputProfile, fallbackProfile, body, title, description string, media, destinationMedia []MediaItem, settings map[string]any) []ValidationIssue {
 	if textcards.Supported(provider, outputProfile) {
 		style, err := textcards.Parse(settings)
 		if err == nil && style.Applies(provider, outputProfile, body, len(media)) {
@@ -1601,6 +1611,7 @@ func ValidateOutput(provider, outputProfile, fallbackProfile, body, title, descr
 		}
 	}
 	shape := resolveMediaShape([]ResolveSegment{{Media: media}}, settingsValue(settings, "url"))
+	destinationShape := resolveMediaShape([]ResolveSegment{{Media: destinationMedia}}, settingsValue(settings, "url"))
 	settings = NormalizeMediaTextLinkSettings(provider, len(media), settings)
 	if capability, ok := findOutputForValidation(provider, outputProfile, fallbackProfile, shape); ok {
 		intent := ""
@@ -1609,14 +1620,38 @@ func ValidateOutput(provider, outputProfile, fallbackProfile, body, title, descr
 		}
 		active := make([]SettingDefinition, 0, len(capability.Settings))
 		for _, setting := range capability.Settings {
-			if settingApplies(setting, intent, capability.OutputProfile, shape) {
-				active = append(active, setting)
+			settingShape := destinationShape
+			if setting.Scope == SettingScopeSegment || setting.Scope == SettingScopeMediaItem {
+				settingShape = shape
 			}
+			if settingApplies(setting, intent, capability.OutputProfile, settingShape) {
+				active = append(active, setting)
+				continue
+			}
+			settings = withoutDisabledBoolean(settings, setting)
 		}
 		capability.Settings = active
 		return validateCapability(capability, body, title, description, media, settings)
 	}
 	return Validate(provider, fallbackProfile, body, title, description, media, settings)
+}
+
+// withoutDisabledBoolean drops a boolean setting that is switched off when it
+// does not apply to the current content. An off toggle requests nothing, so a
+// value kept from an earlier format or media shape is not an unsupported
+// setting. A switched-on value is kept and still reported.
+func withoutDisabledBoolean(settings map[string]any, setting SettingDefinition) map[string]any {
+	value, ok := settings[setting.Key]
+	if setting.Type != "boolean" || !ok || value == nil || settingBooleanValue(settings, setting.Key) {
+		return settings
+	}
+	out := make(map[string]any, len(settings)-1)
+	for key, item := range settings {
+		if key != setting.Key {
+			out[key] = item
+		}
+	}
+	return out
 }
 
 //nolint:gocyclo

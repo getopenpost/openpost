@@ -16,6 +16,7 @@
 		sidebarPreferences,
 		type LandingPreference
 	} from '$lib/stores/sidebar-preferences.svelte';
+	import { composerPreferences } from '$lib/stores/composer-preferences.svelte';
 	import { soundPreferences } from '$lib/stores/sound-preferences.svelte';
 	import { m } from '$lib/paraglide/messages';
 
@@ -94,6 +95,17 @@
 			checked={sidebarPreferences.draftsVisible}
 			onCheckedChange={(checked) =>
 				changed(() => sidebarPreferences.setDraftsVisible(checked === true))}
+		/>
+	</div>
+	<div class="flex min-h-11 max-w-md items-center justify-between gap-3">
+		<Label class="flex min-h-11 flex-1 items-center" for="preferences-compact-destination-tabs"
+			>{m.personal_composer_compact_tabs()}</Label
+		>
+		<Checkbox
+			id="preferences-compact-destination-tabs"
+			checked={composerPreferences.compactDestinationTabs}
+			onCheckedChange={(checked) =>
+				changed(() => composerPreferences.setCompactDestinationTabs(checked === true))}
 		/>
 	</div>
 	<div class="flex min-h-11 max-w-md items-center justify-between gap-3">

@@ -175,7 +175,7 @@ func TestExchangeCodeRejectsWrongVerifierAndResource(t *testing.T) {
 func newMCPOAuthTestDB(t *testing.T) *bun.DB {
 	t.Helper()
 
-	return testdb.NewNoFK(t)
+	return testdb.New(t)
 }
 
 func seedMCPOAuthWorkspace(ctx context.Context, t *testing.T, db *bun.DB, workspaceID, userID string) {

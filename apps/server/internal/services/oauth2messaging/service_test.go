@@ -51,7 +51,7 @@ func messagingTestDB(t *testing.T) *bun.DB {
 		require.NoError(t, err)
 		return db
 	}
-	return testdb.NewNoFK(t)
+	return testdb.New(t)
 }
 func seedGrant(t *testing.T, s *Service, expires time.Time) {
 	t.Helper()

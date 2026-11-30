@@ -106,6 +106,26 @@ describe('beat sync timeline actions', () => {
 		});
 	});
 
+	it('ends a short clip on the last beat its footage reaches, leaving no gap', () => {
+		timelineStore._setTracks([track('visual')]);
+		// 126 frames of footage round to eight 16-frame beats (128), two more than exist.
+		timelineStore._setItems([
+			clip('short-tail', { durationInFrames: 126, sourceEnd: 126, sourceDuration: 126 }),
+			clip('next', { from: 126, durationInFrames: 60, sourceEnd: 60 })
+		]);
+
+		syncTracksToBeatMarkersAtomic({
+			trackIds: ['visual'],
+			beatFrames: Array.from({ length: 20 }, (_, index) => index * 16),
+			config: { mode: 'smart', cadence: 1, offsetFrames: 0 }
+		});
+
+		const first = timelineStore.itemById.get('short-tail')!;
+		const second = timelineStore.itemById.get('next')!;
+		expect(first).toMatchObject({ from: 0, durationInFrames: 112 });
+		expect(second.from).toBe(first.from + first.durationInFrames);
+	});
+
 	it('does not partly retime a linked pair when either track is locked', () => {
 		timelineStore._setTracks([track('visual'), track('audio', true)]);
 		timelineStore._setItems([

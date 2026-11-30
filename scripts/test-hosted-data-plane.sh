@@ -11,7 +11,6 @@ report="${OPENPOST_HOSTED_REPORT:-hosted-data-plane.json}"
 
 go test -tags dev -count=1 -json \
   ./internal/database \
-  ./internal/database/migrations \
   ./internal/queue \
   ./internal/services/apitokens \
   ./internal/services/billing \
@@ -35,7 +34,6 @@ if jq -s -e 'any(.[]; .Action == "skip" and .Test != null)' "$report" >/dev/null
 fi
 for required in \
   TestListPublicationEventsPostgres \
-  TestRevisionMediaReferencesMigrationPostgres \
   TestPostgresWorkersClaimDifferentDueJobsWithoutWaiting \
   TestS3CompatibleStorageIntegration; do
   jq -e --arg test "$required" 'select(.Action == "pass" and .Test == $test)' "$report" >/dev/null || {

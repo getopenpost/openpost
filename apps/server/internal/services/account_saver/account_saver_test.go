@@ -21,13 +21,14 @@ func accountSaverActor(userID string) workspaceaccess.ActorFacts {
 
 // createTestDB creates an in-memory SQLite database for testing.
 func createTestDB(t *testing.T) *bun.DB {
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
-	return testdb.NewNoFK(t)
+	return testdb.New(t)
 }
 
 func seedWorkspaceMember(t *testing.T, db *bun.DB, workspaceID, userID string) {
 	now := time.Now().UTC()
-	_, err := db.NewInsert().Model(&models.Organization{ID: "organization-" + workspaceID, Name: workspaceID, CreatedAt: now, UpdatedAt: now}).On("CONFLICT DO NOTHING").Exec(t.Context())
+	_, err := db.NewInsert().Model(&models.User{ID: userID, Email: userID + "@example.test"}).On("CONFLICT DO NOTHING").Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Organization{ID: "organization-" + workspaceID, Name: workspaceID, CreatedAt: now, UpdatedAt: now}).On("CONFLICT DO NOTHING").Exec(t.Context())
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: workspaceID, OrganizationID: "organization-" + workspaceID, Name: workspaceID, CreatedAt: now}).On("CONFLICT DO NOTHING").Exec(t.Context())
 	require.NoError(t, err)

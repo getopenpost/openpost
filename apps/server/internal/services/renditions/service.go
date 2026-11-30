@@ -64,16 +64,10 @@ func MatchingIDsTx(
 }
 
 // DeleteRowsTx removes only the exact rendition targets already fenced by the
-// caller's active-job checks.
+// caller's active-job checks. Their segments and media links go with them.
 func DeleteRowsTx(ctx context.Context, tx bun.Tx, renditionIDs []string) error {
 	if len(renditionIDs) == 0 {
 		return nil
-	}
-	if _, err := tx.NewDelete().
-		Model((*models.RenditionMedia)(nil)).
-		Where("rendition_id IN (?)", bun.List(renditionIDs)).
-		Exec(ctx); err != nil {
-		return err
 	}
 	_, err := tx.NewDelete().
 		Model((*models.Rendition)(nil)).

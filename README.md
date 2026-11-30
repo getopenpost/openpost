@@ -90,31 +90,33 @@
 
 ### Design images and carousels
 
-Design thumbnails and multi-page carousels with layers, templates, and custom fonts.
-Remove backgrounds in your browser, then export your design or attach it to a post.
+Design posts, thumbnails, and multi-page carousels with layers, templates, and custom fonts.
+Grade photos, remove backgrounds or cut out a subject in your browser, then export your design or attach it to a post.
 [Try the image editor](https://app.openpo.st/image-editor) · [Image editor guide](https://openpo.st/docs/image-editor)
 
 <a href="https://app.openpo.st/image-editor">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/screenshots/image-editor-dark.webp">
-    <img src="./assets/demos/image-editor.gif" alt="Recreate a RISC-V YouTube thumbnail by dragging, resizing, and styling its logo and text" width="640">
+    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/demos/image-editor.webp">
+    <img src="./assets/demos/image-editor.gif" alt="Turn a night photo of Lisbon's tram 28 into a poster: frame it, give it a night look, cut out the tram, and set the title LISBOA behind it" width="640">
   </picture>
 </a>
 
 ### Edit and record videos
 
-Trim and arrange clips on a multitrack timeline. Add captions, animations, transitions,
-effects, and audio, or cut footage by selecting words in its transcript.
+Trim and arrange clips on a multitrack timeline and cut them to the beat of your music. Add captions,
+animations, transitions, effects, and audio, or cut footage by selecting words in its transcript.
 The [Recorder](https://openpo.st/docs/video-editor/recorder) captures your
 screen, camera, and microphone for the same timeline.
 [Try the video editor](https://app.openpo.st/video-editor) · [Video editor guide](https://openpo.st/docs/video-editor)
 
 <a href="https://app.openpo.st/video-editor">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/screenshots/video-editor-dark.webp">
-    <img src="./assets/demos/video-editor.gif" alt="Animate a title in and out, add music, cut footage, apply a transition and effects, and adjust its color" width="640">
+    <source media="(prefers-reduced-motion: reduce)" srcset="./assets/demos/video-editor.webp">
+    <img src="./assets/demos/video-editor.gif" alt="Cut four Lisbon shots to the beat of a track, blend the cuts with transitions, add an animated title, grade every shot, and play it back" width="640">
   </picture>
 </a>
+
+<sub>Demo footage: excerpts of Lisbon tram videos by jazzcool, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, via Wikimedia Commons. Demo photo: "Estrela 28" by Terry Kearney, CC0. <a href="./tests/app/fixtures/product-demos/README.md">Sources</a>.</sub>
 
 ## Get started
 

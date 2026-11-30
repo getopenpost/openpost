@@ -228,11 +228,11 @@ for (const name of ["publishing", "image-editor", "video-editor"] as const) {
           title: "Check your results",
           seconds: 5,
           run: async () => {
-            await page.getByRole("button", { name: "Analytics", exact: true }).click();
+            await page.getByRole("link", { name: "Analytics", exact: true }).click();
             await expect(
               page.getByRole("heading", { name: "Analytics", exact: true }),
             ).toBeVisible();
-            await expect(page.getByRole("img", { name: "Visibility" })).toBeVisible();
+            await expect(page.getByText(/led visibility with/)).toBeVisible();
           },
           hold: 3000,
         },
@@ -240,7 +240,7 @@ for (const name of ["publishing", "image-editor", "video-editor"] as const) {
           title: "Reply in one inbox",
           seconds: 5,
           run: async () => {
-            await page.getByRole("button", { name: "Inbox", exact: true }).click();
+            await page.getByRole("link", { name: "Inbox", exact: true }).click();
             await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
           },
           hold: 3000,

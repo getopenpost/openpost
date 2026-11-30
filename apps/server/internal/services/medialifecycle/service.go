@@ -37,7 +37,6 @@ const (
 	jsonUpdateBatchSize          = 150
 	editorRevisionPruneBatchSize = 250
 	videoProjectPruneBatchSize   = 100
-	threadDraftPrefix            = "__openpost_thread__:"
 )
 
 var settingMediaKeys = map[string]struct{}{
@@ -798,7 +797,7 @@ func (snapshot *protectionSnapshot) loadJSON(
 		candidateSet[id] = struct{}{}
 	}
 	for _, row := range rows {
-		ids, decodeErr := mediaIDsFromJSONReference(row)
+		ids, decodeErr := settingMediaIDs(row.Payload)
 		if decodeErr != nil {
 			return fmt.Errorf("decode %s %s media references: %w", row.Kind, row.OwnerID, decodeErr)
 		}
@@ -813,115 +812,6 @@ func (snapshot *protectionSnapshot) loadJSON(
 		snapshot.legacyJSON = append(snapshot.legacyJSON, row)
 	}
 	return nil
-}
-
-func mediaIDsFromJSONReference(row jsonReferenceRow) ([]string, error) {
-	switch row.Kind {
-	case "post_variant":
-		return decodeStringArray(row.Payload)
-	case "thread_draft", "legacy_thread_draft":
-		return threadDraftMediaIDs(row.Payload)
-	default:
-		return settingMediaIDs(row.Payload)
-	}
-}
-
-func decodeStringArray(raw string) ([]string, error) {
-	var ids []string
-	if err := json.Unmarshal([]byte(raw), &ids); err != nil {
-		return nil, err
-	}
-	return uniqueIDs(ids), nil
-}
-
-func threadDraftMediaIDs(raw string) ([]string, error) {
-	decoded, err := decodeThreadDraft(raw)
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]string, 0)
-	if err := walkThreadDraftMedia(decoded, func(id string) { ids = append(ids, id) }, nil); err != nil {
-		return nil, err
-	}
-	return uniqueIDs(ids), nil
-}
-
-func decodeThreadDraft(raw string) (map[string]any, error) {
-	if !strings.HasPrefix(raw, threadDraftPrefix) {
-		return nil, errors.New("thread draft prefix is missing")
-	}
-	var decoded map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimPrefix(raw, threadDraftPrefix)), &decoded); err != nil {
-		return nil, err
-	}
-	if decoded == nil {
-		return nil, errors.New("thread draft must be a JSON object")
-	}
-	return decoded, nil
-}
-
-func walkThreadDraftMedia(node any, visit func(string), remove map[string]struct{}) error {
-	switch value := node.(type) {
-	case map[string]any:
-		return walkThreadDraftMap(value, visit, remove)
-	case []any:
-		return walkThreadDraftArray(value, visit, remove)
-	}
-	return nil
-}
-
-func walkThreadDraftMap(value map[string]any, visit func(string), remove map[string]struct{}) error {
-	for key, child := range value {
-		if key == "m" || key == "mediaIds" {
-			filtered, err := walkThreadMediaArray(key, child, visit, remove)
-			if err != nil {
-				return err
-			}
-			if remove != nil && child != nil {
-				value[key] = filtered
-			}
-			continue
-		}
-		if err := walkThreadDraftMedia(child, visit, remove); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func walkThreadDraftArray(value []any, visit func(string), remove map[string]struct{}) error {
-	for _, child := range value {
-		if err := walkThreadDraftMedia(child, visit, remove); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func walkThreadMediaArray(key string, child any, visit func(string), remove map[string]struct{}) ([]any, error) {
-	if child == nil {
-		return nil, nil
-	}
-	items, ok := child.([]any)
-	if !ok {
-		return nil, fmt.Errorf("%s must be an array", key)
-	}
-	filtered := make([]any, 0, len(items))
-	for _, item := range items {
-		id, ok := item.(string)
-		if !ok {
-			return nil, fmt.Errorf("%s must contain only strings", key)
-		}
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		visit(id)
-		if _, drop := remove[id]; !drop {
-			filtered = append(filtered, id)
-		}
-	}
-	return filtered, nil
 }
 
 func settingMediaIDs(raw string) ([]string, error) {
@@ -1004,16 +894,7 @@ func purgeMediaBatch(
 	if err := rewriteHistoricalJSONReferences(ctx, tx, snapshot.legacyJSON, remove); err != nil {
 		return err
 	}
-	for _, model := range []any{
-		(*models.RenditionMedia)(nil),
-		(*models.PublicationSegmentMedia)(nil),
-		(*models.RenditionSegmentMedia)(nil),
-		(*models.PublicationAsset)(nil),
-	} {
-		if _, err := tx.NewDelete().Model(model).Where("media_id IN (?)", bun.List(ids)).Exec(ctx); err != nil {
-			return err
-		}
-	}
+	// Publication and Rendition media links cascade with the media row.
 	result, err := tx.NewDelete().Model((*models.MediaAttachment)(nil)).
 		Where("id IN (?)", bun.List(ids)).
 		Exec(ctx)
@@ -1064,9 +945,6 @@ func rewriteHistoricalJSONReferences(
 	rows []jsonReferenceRow,
 	remove map[string]struct{},
 ) error {
-	variantUpdates := make(map[string]string)
-	threadUpdates := make(map[string]string)
-	postUpdates := make(map[string]string)
 	settingUpdates := map[string]map[string]string{
 		"rendition_settings":                 {},
 		"publication_segment_settings":       {},
@@ -1075,49 +953,22 @@ func rewriteHistoricalJSONReferences(
 		"rendition_segment_media_settings":   {},
 	}
 	for _, row := range rows {
-		switch row.Kind {
-		case "post_variant":
-			updated, changed, err := rewriteStringArray(row.Payload, remove)
-			if err != nil {
-				return fmt.Errorf("rewrite post variant %s media references: %w", row.OwnerID, err)
-			}
-			if changed {
-				variantUpdates[row.OwnerID] = updated
-			}
-		case "thread_draft", "legacy_thread_draft":
-			updated, changed, err := rewriteThreadDraft(row.Payload, remove)
-			if err != nil {
-				return fmt.Errorf("rewrite %s %s media references: %w", row.Kind, row.OwnerID, err)
-			}
-			if !changed {
-				continue
-			}
-			if row.Kind == "thread_draft" {
-				threadUpdates[row.OwnerID] = updated
-			} else {
-				postUpdates[row.OwnerID] = updated
-			}
-		default:
-			updates, ok := settingUpdates[row.Kind]
-			if !ok {
-				return fmt.Errorf("rewrite historical media references: unknown kind %q", row.Kind)
-			}
-			updated, changed, err := rewriteSettingMedia(row.Payload, remove)
-			if err != nil {
-				return fmt.Errorf("rewrite %s %s media references: %w", row.Kind, row.OwnerID, err)
-			}
-			if changed {
-				updates[row.OwnerID] = updated
-			}
+		updates, ok := settingUpdates[row.Kind]
+		if !ok {
+			return fmt.Errorf("rewrite historical media references: unknown kind %q", row.Kind)
+		}
+		updated, changed, err := rewriteSettingMedia(row.Payload, remove)
+		if err != nil {
+			return fmt.Errorf("rewrite %s %s media references: %w", row.Kind, row.OwnerID, err)
+		}
+		if changed {
+			updates[row.OwnerID] = updated
 		}
 	}
 	for _, update := range []struct {
 		table, idColumn, valueColumn string
 		values                       map[string]string
 	}{
-		{table: "post_variants", idColumn: "id", valueColumn: "media_ids", values: variantUpdates},
-		{table: "thread_drafts", idColumn: "post_id", valueColumn: "draft_json", values: threadUpdates},
-		{table: "posts", idColumn: "id", valueColumn: "content", values: postUpdates},
 		{table: "renditions", idColumn: "id", valueColumn: "settings_json", values: settingUpdates["rendition_settings"]},
 		{table: "publication_segments", idColumn: "id", valueColumn: "settings_json", values: settingUpdates["publication_segment_settings"]},
 		{table: "rendition_segments", idColumn: "id", valueColumn: "settings_json", values: settingUpdates["rendition_segment_settings"]},
@@ -1129,51 +980,6 @@ func rewriteHistoricalJSONReferences(
 		}
 	}
 	return nil
-}
-
-func rewriteStringArray(raw string, remove map[string]struct{}) (string, bool, error) {
-	ids, err := decodeStringArray(raw)
-	if err != nil {
-		return "", false, err
-	}
-	filtered := make([]string, 0, len(ids))
-	changed := false
-	for _, id := range ids {
-		if _, drop := remove[id]; drop {
-			changed = true
-			continue
-		}
-		filtered = append(filtered, id)
-	}
-	if !changed {
-		return raw, false, nil
-	}
-	encoded, err := json.Marshal(filtered)
-	return string(encoded), true, err
-}
-
-func rewriteThreadDraft(raw string, remove map[string]struct{}) (string, bool, error) {
-	decoded, err := decodeThreadDraft(raw)
-	if err != nil {
-		return "", false, err
-	}
-	changed := false
-	visit := func(id string) {
-		if _, drop := remove[id]; drop {
-			changed = true
-		}
-	}
-	if err := walkThreadDraftMedia(decoded, visit, remove); err != nil {
-		return "", false, err
-	}
-	if !changed {
-		return raw, false, nil
-	}
-	encoded, err := json.Marshal(decoded)
-	if err != nil {
-		return "", false, err
-	}
-	return threadDraftPrefix + string(encoded), true, nil
 }
 
 func rewriteSettingMedia(raw string, remove map[string]struct{}) (string, bool, error) {

@@ -66,7 +66,7 @@ func textCardProtection(ctx context.Context, tx bun.Tx, workspaceID string, ids 
 	// Normal expiry may rewrite historical references. Replacing an image must
 	// preserve them, including JSON-only cover or thumbnail selections.
 	for _, reference := range snapshot.legacyJSON {
-		referenced, err := mediaIDsFromJSONReference(reference)
+		referenced, err := settingMediaIDs(reference.Payload)
 		if err != nil {
 			return nil, err
 		}

@@ -62,16 +62,18 @@ func (h *PublicationHandler) requestPublicationReview(ctx context.Context, input
 	userID := middleware.GetUserID(ctx)
 	var response PublicationReviewResponse
 	err := h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		post, err := h.loadPublicationForMutationTx(ctx, tx, input.PathID)
+		post, err := h.loadAuthorizedPublicationForMutationTx(ctx, tx, input.PathID, func(workspaceID string) error {
+			decision, err := workspaceDecision(ctx, tx, workspaceID, userID, workspaceaccess.LevelEdit)
+			if err != nil {
+				return err
+			}
+			if !decision.Allowed {
+				return huma.Error403Forbidden("workspace edit access required")
+			}
+			return nil
+		})
 		if err != nil {
 			return err
-		}
-		decision, err := workspaceDecision(ctx, tx, post.WorkspaceID, userID, workspaceaccess.LevelEdit)
-		if err != nil {
-			return err
-		}
-		if !decision.Allowed {
-			return huma.Error403Forbidden("workspace edit access required")
 		}
 		prior, err := replayPublicationReviewTx(ctx, tx, post, userID, input)
 		if err != nil {
@@ -277,17 +279,21 @@ func (h *PublicationHandler) preparePublicationReviewTx(ctx context.Context, tx 
 }
 
 func (h *PublicationHandler) loadAssignedPublicationReviewTx(ctx context.Context, tx bun.Tx, input *PublicationReviewDecisionInput) (*models.Publication, models.PublicationReview, error) {
-	post, err := h.loadPublicationForMutationTx(ctx, tx, input.PathID)
-	if err != nil {
-		return nil, models.PublicationReview{}, err
-	}
 	userID := middleware.GetUserID(ctx)
-	decision, err := workspaceDecision(ctx, tx, post.WorkspaceID, userID, workspaceaccess.LevelApprove)
+	var decision workspaceaccess.Decision
+	post, err := h.loadAuthorizedPublicationForMutationTx(ctx, tx, input.PathID, func(workspaceID string) error {
+		var err error
+		decision, err = workspaceDecision(ctx, tx, workspaceID, userID, workspaceaccess.LevelApprove)
+		if err != nil {
+			return err
+		}
+		if !decision.Allowed {
+			return huma.Error403Forbidden("client approval access required")
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, models.PublicationReview{}, err
-	}
-	if !decision.Allowed {
-		return nil, models.PublicationReview{}, huma.Error403Forbidden("client approval access required")
 	}
 	if post.ReviewID != input.ReviewID || post.ReviewEpoch != input.Body.ExpectedEpoch {
 		return nil, models.PublicationReview{}, huma.Error409Conflict("this post changed; ask the author to send a new review")

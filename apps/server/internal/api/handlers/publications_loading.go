@@ -253,15 +253,27 @@ func (h *PublicationHandler) loadEditablePublicationTx(ctx context.Context, tx b
 }
 
 func (h *PublicationHandler) loadPublicationForMutationTx(ctx context.Context, tx bun.Tx, publicationID string) (*models.Publication, error) {
-	return h.loadPublicationForMutationWithPolicyTx(ctx, tx, publicationID, false)
+	return h.loadPublicationForMutationWithPolicyTx(ctx, tx, publicationID, false, nil)
+}
+
+// loadAuthorizedPublicationForMutationTx is for callers that have not
+// authorized the publication's Workspace yet. It authorizes before taking any
+// lock and again once the locks are held, both before the status check, so a
+// caller outside the Workspace neither holds the locks nor learns whether the
+// publication is still editable.
+func (h *PublicationHandler) loadAuthorizedPublicationForMutationTx(ctx context.Context, tx bun.Tx, publicationID string, authorize func(workspaceID string) error) (*models.Publication, error) {
+	return h.loadPublicationForMutationWithPolicyTx(ctx, tx, publicationID, false, authorize)
 }
 
 func (h *PublicationHandler) loadPublicationForDeleteTx(ctx context.Context, tx bun.Tx, publicationID string, additionalStatuses ...string) (*models.Publication, error) {
-	return h.loadPublicationForMutationWithPolicyTx(ctx, tx, publicationID, true, additionalStatuses...)
+	return h.loadPublicationForMutationWithPolicyTx(ctx, tx, publicationID, true, nil, additionalStatuses...)
 }
 
-func (h *PublicationHandler) loadPublicationForMutationWithPolicyTx(ctx context.Context, tx bun.Tx, publicationID string, allowPublishedAccepted bool, additionalStatuses ...string) (*models.Publication, error) {
+func (h *PublicationHandler) loadPublicationForMutationWithPolicyTx(ctx context.Context, tx bun.Tx, publicationID string, allowPublishedAccepted bool, authorize func(workspaceID string) error, additionalStatuses ...string) (*models.Publication, error) {
 	publicationID = publicationPathID(publicationID)
+	if err := authorizePublicationBeforeLockTx(ctx, tx, publicationID, authorize); err != nil {
+		return nil, err
+	}
 	if err := lockOrganizationForPublicationMutationTx(ctx, tx, publicationID); err != nil {
 		return nil, err
 	}
@@ -275,25 +287,47 @@ func (h *PublicationHandler) loadPublicationForMutationWithPolicyTx(ctx context.
 		}
 		return nil, err
 	}
+	if authorize != nil {
+		if err := authorize(publication.WorkspaceID); err != nil {
+			return nil, err
+		}
+	}
 	if !isPublicationEditable(publication.Status) && !slices.Contains(additionalStatuses, publication.Status) {
 		return nil, errPublicationNotEditable
 	}
-	if err := h.lockActivePrimaryPublicationJobsTx(ctx, tx, publicationID); err != nil {
+	if err := h.guardPrimaryPublicationJobsTx(ctx, tx, publicationID, allowPublishedAccepted); err != nil {
 		return nil, err
-	}
-	if err := h.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
-		return nil, err
-	}
-	if allowPublishedAccepted {
-		if err := h.rejectUnpublishedProtectedPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
-			return nil, err
-		}
-	} else {
-		if err := h.rejectProtectedPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
-			return nil, err
-		}
 	}
 	return &publication, nil
+}
+
+// authorizePublicationBeforeLockTx runs authorize, when given, against the
+// publication's Workspace without taking any lock.
+func authorizePublicationBeforeLockTx(ctx context.Context, tx bun.Tx, publicationID string, authorize func(workspaceID string) error) error {
+	if authorize == nil {
+		return nil
+	}
+	var workspaceID string
+	if err := tx.NewSelect().Model((*models.Publication)(nil)).Column("workspace_id").Where("id = ?", publicationID).Scan(ctx, &workspaceID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return errPublicationNotFound
+		}
+		return err
+	}
+	return authorize(workspaceID)
+}
+
+func (h *PublicationHandler) guardPrimaryPublicationJobsTx(ctx context.Context, tx bun.Tx, publicationID string, allowPublishedAccepted bool) error {
+	if err := h.lockActivePrimaryPublicationJobsTx(ctx, tx, publicationID); err != nil {
+		return err
+	}
+	if err := h.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
+		return err
+	}
+	if allowPublishedAccepted {
+		return h.rejectUnpublishedProtectedPrimaryPublicationJobTx(ctx, tx, publicationID)
+	}
+	return h.rejectProtectedPrimaryPublicationJobTx(ctx, tx, publicationID)
 }
 
 func publicationPathID(value string) string {

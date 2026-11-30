@@ -14,6 +14,7 @@ import (
 func newSubscriptionEntitlementTestDB(t *testing.T) *bun.DB {
 	t.Helper()
 
+	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
 	db := testdb.NewNoFK(t)
 	_, err := db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "Subscribed", CreatedByID: "user-1"}).Exec(context.Background())
 	require.NoError(t, err)

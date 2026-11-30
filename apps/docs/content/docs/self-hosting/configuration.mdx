@@ -73,7 +73,7 @@ openssl rand -base64 32
 openssl rand -base64 32
 ```
 
-Set `OPENPOST_JWT_SECRET` to the first value and `OPENPOST_ENCRYPTION_KEY` to the second. When you leave them unset or empty, OpenPost generates both on first start and stores them in `/data/secrets/instance.json` (readable only by the OpenPost user), then reuses them. Values you set always win; the file is never rewritten to match them. OpenPost refuses to generate a new encryption key for a database that already holds encrypted data, and refuses a generated key that does not match the key the database recorded. Set them explicitly when you migrate from v7 and keep the values you already use. They must be at least 32 characters and may not be a public example placeholder.
+Set `OPENPOST_JWT_SECRET` to the first value and `OPENPOST_ENCRYPTION_KEY` to the second. When you leave them unset or empty, OpenPost generates both on first start and stores them in `/data/secrets/instance.json` (readable only by the OpenPost user), then reuses them. Values you set win when they are strong; the file is never rewritten to match them. A value shorter than 32 characters or copied from a published example counts as weak: OpenPost replaces it with a generated one and ignores it from then on (see [weak secrets from v7](/self-hosting/upgrade-to-v8#weak-secrets-from-v7)). OpenPost refuses to generate a new encryption key for a database whose data it cannot read, and refuses a generated key that does not match the key the database recorded. Set them explicitly when you migrate from v7 and keep the values you already use.
 
 <Callout type="warning" title="Keep both secrets stable">
   Back up both secrets with your data and keep them the same across restarts and restores. Losing

@@ -43,25 +43,38 @@ type SecretResolution struct {
 	JWTSecret     SecretSource
 	EncryptionKey SecretSource
 	Path          string
+	// WeakEncryptionKey is the weak or missing (empty) environment value
+	// when no strong one was set. A v7 instance may have encrypted data
+	// with it, so recovery reads data with it before re-encrypting.
+	WeakEncryptionKey string
+	// RecoverEncryptionKey means no strong key exists yet and the database
+	// may hold data encrypted with WeakEncryptionKey. EncryptionKey still
+	// holds that weak key; start-up must recover it after migrations.
+	RecoverEncryptionKey bool
+	// JWTSecretReplaced means a new JWT secret was generated, so every
+	// session signed before this start is invalid.
+	JWTSecretReplaced bool
 }
 
-// ResolveInstanceSecrets fills JWTSecret and EncryptionKey. Environment values
-// always win. On self-hosted instances a missing value is read from the
-// secrets file under dataDir, or generated and stored there on first start.
-// beforeGeneratingKey runs before a new encryption key is generated and can
-// refuse, for example when the database already holds encrypted data. Hosted
-// instances never generate secrets.
-func (c *Config) ResolveInstanceSecrets(dataDir string, beforeGeneratingKey func() error) (SecretResolution, error) {
+// ResolveInstanceSecrets fills JWTSecret and EncryptionKey.
+//
+// Hosted instances take both from the deployment and refuse to start when
+// either is weak (unset, a published example, or shorter than 32
+// characters).
+//
+// On self-hosted instances a strong environment value always wins. A weak or
+// missing value is replaced by the generated value stored in the secrets file
+// under dataDir; a weak environment value is then ignored with a warning, and
+// stays ignored for as long as the file exists. Without a stored value a new
+// JWT secret is generated. A new encryption key is generated only when
+// encryptedDataExists reports no data; otherwise RecoverEncryptionKey is set
+// and the weak key is kept until start-up re-encrypts the data with a new key.
+func (c *Config) ResolveInstanceSecrets(dataDir string, encryptedDataExists func() (bool, error)) (SecretResolution, error) {
 	resolution := SecretResolution{JWTSecret: SecretFromEnvironment, EncryptionKey: SecretFromEnvironment}
 	if c.Edition == EditionCloud {
 		// Hosted keeps its existing contract: both secrets come from the
-		// deployment. Only refuse to run without them.
-		for name, value := range map[string]string{"OPENPOST_JWT_SECRET": c.JWTSecret, "OPENPOST_ENCRYPTION_KEY": c.EncryptionKey} {
-			if value == "" {
-				return resolution, fmt.Errorf("FATAL: %s is required", name)
-			}
-		}
-		return resolution, nil
+		// deployment. Refuse to run with weak ones.
+		return resolution, validateBootstrapSecrets(c.JWTSecret, c.EncryptionKey)
 	}
 	resolution.Path = InstanceSecretsPath(dataDir)
 	stored, err := readInstanceSecrets(resolution.Path)
@@ -69,37 +82,73 @@ func (c *Config) ResolveInstanceSecrets(dataDir string, beforeGeneratingKey func
 		return resolution, err
 	}
 	changed := false
-	resolve := func(name string, value *string, storedValue *string, source *SecretSource, guard func() error) error {
+	ignoreWeak := func(name, value string) {
+		if value != "" {
+			log.Printf("WARNING: %s %s, so OpenPost ignores it and uses the generated value in %s. Remove %s from your configuration.",
+				name, WeakSecretReason(value), resolution.Path, name)
+		}
+	}
+
+	if environmentKey := c.EncryptionKey; WeakSecretReason(environmentKey) == "" {
+		if stored.EncryptionKey != "" && stored.EncryptionKey != environmentKey {
+			log.Printf("WARNING: OPENPOST_ENCRYPTION_KEY is set and differs from the generated value in %s; using the environment value and leaving the file unchanged", resolution.Path)
+		}
+	} else {
+		resolution.WeakEncryptionKey = environmentKey
 		switch {
-		case *value != "":
-			if *storedValue != "" && *storedValue != *value {
-				log.Printf("WARNING: %s is set and differs from the generated value in %s; using the environment value and leaving the file unchanged", name, resolution.Path)
-			}
-		case *storedValue != "":
-			*value = *storedValue
-			*source = SecretFromFile
+		case WeakSecretReason(stored.EncryptionKey) == "":
+			ignoreWeak("OPENPOST_ENCRYPTION_KEY", environmentKey)
+			c.ReplaceEncryptionKey(stored.EncryptionKey)
+			resolution.EncryptionKey = SecretFromFile
 		default:
-			if guard != nil {
-				if err := guard(); err != nil {
-					return err
+			hasData := false
+			if encryptedDataExists != nil {
+				if hasData, err = encryptedDataExists(); err != nil {
+					return resolution, err
 				}
+			}
+			if hasData {
+				resolution.RecoverEncryptionKey = true
+				break
 			}
 			generated, err := generateSecret()
 			if err != nil {
-				return err
+				return resolution, err
 			}
-			*value, *storedValue = generated, generated
-			*source = SecretGenerated
+			if environmentKey != "" {
+				log.Printf("WARNING: OPENPOST_ENCRYPTION_KEY %s. Nothing was encrypted with it, so OpenPost generated a new key in %s and ignores the environment value. Remove OPENPOST_ENCRYPTION_KEY from your configuration.",
+					WeakSecretReason(environmentKey), resolution.Path)
+			}
+			c.ReplaceEncryptionKey(generated)
+			stored.EncryptionKey = generated
+			resolution.EncryptionKey = SecretGenerated
 			changed = true
 		}
-		return nil
 	}
-	if err := resolve("OPENPOST_ENCRYPTION_KEY", &c.EncryptionKey, &stored.EncryptionKey, &resolution.EncryptionKey, beforeGeneratingKey); err != nil {
-		return resolution, err
+
+	if environmentSecret := c.JWTSecret; WeakSecretReason(environmentSecret) == "" {
+		if stored.JWTSecret != "" && stored.JWTSecret != environmentSecret {
+			log.Printf("WARNING: OPENPOST_JWT_SECRET is set and differs from the generated value in %s; using the environment value and leaving the file unchanged", resolution.Path)
+		}
+	} else if WeakSecretReason(stored.JWTSecret) == "" {
+		ignoreWeak("OPENPOST_JWT_SECRET", environmentSecret)
+		c.JWTSecret = stored.JWTSecret
+		resolution.JWTSecret = SecretFromFile
+	} else {
+		generated, err := generateSecret()
+		if err != nil {
+			return resolution, err
+		}
+		if environmentSecret != "" {
+			log.Printf("WARNING: OPENPOST_JWT_SECRET %s, so anyone could sign in as any account. OpenPost generated a new secret in %s and ignores the environment value; everyone has to sign in again. Remove OPENPOST_JWT_SECRET from your configuration.",
+				WeakSecretReason(environmentSecret), resolution.Path)
+		}
+		c.JWTSecret, stored.JWTSecret = generated, generated
+		resolution.JWTSecret = SecretGenerated
+		resolution.JWTSecretReplaced = true
+		changed = true
 	}
-	if err := resolve("OPENPOST_JWT_SECRET", &c.JWTSecret, &stored.JWTSecret, &resolution.JWTSecret, nil); err != nil {
-		return resolution, err
-	}
+
 	if changed {
 		if stored.CreatedAt.IsZero() {
 			stored.CreatedAt = time.Now().UTC()
@@ -112,7 +161,43 @@ func (c *Config) ResolveInstanceSecrets(dataDir string, beforeGeneratingKey func
 	if c.MediaSigningKey == "" {
 		c.MediaSigningKey = c.EncryptionKey
 	}
+	if resolution.RecoverEncryptionKey {
+		return resolution, validateSecrets(c.JWTSecret, "", true)
+	}
 	return resolution, validateBootstrapSecrets(c.JWTSecret, c.EncryptionKey)
+}
+
+// ReplaceEncryptionKey switches to a new encryption key. Media URLs that were
+// signed with the old key by default are signed with the new one.
+func (c *Config) ReplaceEncryptionKey(key string) {
+	if c.MediaSigningKey == "" || c.MediaSigningKey == c.EncryptionKey {
+		c.MediaSigningKey = key
+	}
+	c.EncryptionKey = key
+}
+
+// StoreNewEncryptionKey generates an encryption key and stores it in the
+// secrets file under dataDir before any data is encrypted with it, so a crash
+// can never lose the key that protects the data. It does not switch the
+// configuration to the new key.
+func StoreNewEncryptionKey(dataDir string) (string, error) {
+	path := InstanceSecretsPath(dataDir)
+	stored, err := readInstanceSecrets(path)
+	if err != nil {
+		return "", err
+	}
+	generated, err := generateSecret()
+	if err != nil {
+		return "", err
+	}
+	stored.EncryptionKey = generated
+	if stored.CreatedAt.IsZero() {
+		stored.CreatedAt = time.Now().UTC()
+	}
+	if err := writeInstanceSecrets(path, stored); err != nil {
+		return "", err
+	}
+	return generated, nil
 }
 
 // EncryptionKeyFingerprint identifies an encryption key without revealing it.

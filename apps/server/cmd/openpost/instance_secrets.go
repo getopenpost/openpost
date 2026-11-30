@@ -9,17 +9,20 @@ import (
 	"os"
 
 	"github.com/openpost/backend/internal/config"
+	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/encryptionrotation"
 	"github.com/uptrace/bun"
 )
 
 // resolveInstanceSecrets reads or generates the self-hosted bootstrap secrets.
 // It runs once the database is reachable so a new encryption key is never
-// generated for a database that already holds encrypted data.
+// generated for a database that already holds encrypted data; such a
+// database keeps its weak key until settleInstanceSecrets recovers it.
 func resolveInstanceSecrets(ctx context.Context, db *bun.DB, cfg *config.Config, dataDir string) (config.SecretResolution, error) {
-	return cfg.ResolveInstanceSecrets(dataDir, func() error {
+	return cfg.ResolveInstanceSecrets(dataDir, func() (bool, error) {
 		hasData, err := encryptedDataExists(ctx, db)
 		if err != nil {
-			return fmt.Errorf("check for encrypted data before generating an encryption key: %w", err)
+			return false, fmt.Errorf("check for encrypted data before generating an encryption key: %w", err)
 		}
 		if !hasData {
 			// A v7 SQLite file still waiting for import holds data encrypted
@@ -28,14 +31,137 @@ func resolveInstanceSecrets(ctx context.Context, db *bun.DB, cfg *config.Config,
 				hasData = true
 			}
 		}
-		if hasData {
-			return errors.New("OPENPOST_ENCRYPTION_KEY is not set and no generated key was found in " +
-				config.InstanceSecretsPath(dataDir) + ", but this database already holds data encrypted with a key. " +
-				"A new key would make saved accounts and settings unreadable, so OpenPost will not start. " +
-				"Set OPENPOST_ENCRYPTION_KEY to the key this instance used, or restore the secrets file from your backup")
-		}
-		return nil
+		return hasData, nil
 	})
+}
+
+// settleInstanceSecrets runs after migrations (and the v7 SQLite import) on
+// self-hosted instances. It replaces a weak encryption key whose data it can
+// read, signs everyone out after a JWT secret was replaced, and checks the
+// configured key against the one the database recorded.
+func settleInstanceSecrets(ctx context.Context, db *bun.DB, cfg *config.Config, secrets config.SecretResolution, dataDir string) error {
+	if secrets.JWTSecretReplaced {
+		if err := signOutEverySession(ctx, db); err != nil {
+			return err
+		}
+	}
+	if secrets.RecoverEncryptionKey {
+		return recoverWeakEncryptionKey(ctx, db, cfg, dataDir, secrets.WeakEncryptionKey, "")
+	}
+	if secrets.EncryptionKey == config.SecretFromFile {
+		// The stored key replaced a weak or missing environment key. When the
+		// database has not recorded a key yet, prove the stored key reads its
+		// data. If it does not, a recovery stored its key and stopped before
+		// re-encrypting: finish it with the same key.
+		_, found, err := storedKeyFingerprint(ctx, db)
+		if err != nil {
+			return fmt.Errorf("read the recorded encryption key fingerprint: %w", err)
+		}
+		if !found {
+			if _, probeErr := encryptionrotation.Probe(ctx, db, crypto.NewTokenEncryptor(cfg.EncryptionKey)); probeErr != nil {
+				if _, weakErr := encryptionrotation.Probe(ctx, db, crypto.NewTokenEncryptor(secrets.WeakEncryptionKey)); weakErr == nil {
+					return recoverWeakEncryptionKey(ctx, db, cfg, dataDir, secrets.WeakEncryptionKey, cfg.EncryptionKey)
+				}
+				return errors.New("the generated encryption key in " + config.InstanceSecretsPath(dataDir) +
+					" cannot decrypt this database's data (" + probeErr.Error() + "). " +
+					"Set OPENPOST_ENCRYPTION_KEY to the original key, or restore the secrets file that belongs to this database")
+			}
+		}
+	}
+	return checkEncryptionKeyFingerprint(ctx, db, cfg, secrets.EncryptionKey)
+}
+
+// recoverWeakEncryptionKey re-encrypts every stored secret that was written
+// with weakKey (empty, a published example, or too short) with a strong key,
+// in one transaction, and records the new key. newKey is the key to use; an
+// empty newKey generates one and stores it in the secrets file first, so the
+// key protecting the data is on disk before any data depends on it. Nothing
+// is written when the data does not decrypt with weakKey.
+func recoverWeakEncryptionKey(ctx context.Context, db *bun.DB, cfg *config.Config, dataDir, weakKey, newKey string) error {
+	reason := config.WeakSecretReason(weakKey)
+	secretsPath := config.InstanceSecretsPath(dataDir)
+	if cfg.EncryptionKeyID != "" {
+		return fmt.Errorf("OPENPOST_ENCRYPTION_KEY %s. OpenPost replaces weak keys automatically only without OPENPOST_ENCRYPTION_KEY_ID; "+
+			"with a keyring, configure a strong primary key yourself", reason)
+	}
+	var probed int
+	var result encryptionrotation.Result
+	refused := false
+	err := db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// Processes starting together recover one at a time; a later one
+		// sees the recorded new key and refuses until it is restarted.
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('openpost.encryption-key-recovery'))`); err != nil {
+			return err
+		}
+		stored, found, err := storedKeyFingerprint(ctx, &tx)
+		if err != nil {
+			return fmt.Errorf("read the recorded encryption key fingerprint: %w", err)
+		}
+		if found && stored != config.EncryptionKeyFingerprint(weakKey) && (newKey == "" || stored != config.EncryptionKeyFingerprint(newKey)) {
+			refused = true
+			return fmt.Errorf("OPENPOST_ENCRYPTION_KEY %s, and this database's data is protected by a different key that is not in %s. "+
+				"If OpenPost replaced the weak key earlier, restore %s from your backup. Otherwise set OPENPOST_ENCRYPTION_KEY to the key this database was encrypted with", reason, secretsPath, secretsPath)
+		}
+		if probed, err = encryptionrotation.Probe(ctx, &tx, crypto.NewTokenEncryptor(weakKey)); err != nil {
+			refused = true
+			return fmt.Errorf("OPENPOST_ENCRYPTION_KEY %s, but this database holds data that does not decrypt with it (%v), so OpenPost cannot replace it automatically and changed nothing. "+
+				"Set OPENPOST_ENCRYPTION_KEY to the key this database was encrypted with, or restore %s from your backup", reason, err, secretsPath)
+		}
+		if newKey == "" {
+			// Stored before any data depends on it. If this transaction
+			// fails, the next start finds the key and finishes the job.
+			if newKey, err = config.StoreNewEncryptionKey(dataDir); err != nil {
+				return err
+			}
+		}
+		encryptor, err := crypto.NewWeakKeyRecoveryEncryptor(newKey, weakKey)
+		if err != nil {
+			return err
+		}
+		// Pending X sign-in requests hold secrets rotation cannot rewrite.
+		// They last minutes; anyone mid-connection starts again.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM x_oauth_request_tokens`); err != nil {
+			return fmt.Errorf("clear pending X sign-in requests: %w", err)
+		}
+		if result, err = encryptionrotation.Rotate(ctx, &tx, encryptor); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO instance_encryption_key (singleton, fingerprint) VALUES (true, ?)
+			ON CONFLICT (singleton) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, recorded_at = now()`,
+			config.EncryptionKeyFingerprint(newKey))
+		return err
+	})
+	if refused {
+		return err
+	}
+	if err != nil {
+		return fmt.Errorf("OPENPOST_ENCRYPTION_KEY %s and re-encrypting the data with a new key failed; the data was left unchanged and the next start tries again: %w", reason, err)
+	}
+	cfg.ReplaceEncryptionKey(newKey)
+	if probed == 0 && result.RotatedCiphertexts == 0 {
+		log.Printf("WARNING: OPENPOST_ENCRYPTION_KEY %s. Nothing was encrypted with it, so OpenPost generated a new key and stored it in %s. "+
+			"Back this file up with your data and remove OPENPOST_ENCRYPTION_KEY from your configuration.", reason, secretsPath)
+		return nil
+	}
+	log.Printf("WARNING: OPENPOST_ENCRYPTION_KEY %s, so anyone could read the account tokens and passwords this instance stored. "+
+		"OpenPost generated a new key, stored it in %s, and re-encrypted %d stored secrets with it. "+
+		"Back this file up with your data and remove OPENPOST_ENCRYPTION_KEY from your configuration; OpenPost ignores the old value from now on. "+
+		"Instance backups made before this start were encrypted with the old key.", reason, secretsPath, result.RotatedCiphertexts)
+	return nil
+}
+
+// signOutEverySession revokes the sessions signed with the replaced JWT
+// secret. Their tokens no longer verify; this also clears them from every
+// account's session list.
+func signOutEverySession(ctx context.Context, db *bun.DB) error {
+	result, err := db.ExecContext(ctx, `UPDATE user_sessions SET revoked_at = now() WHERE revoked_at IS NULL`)
+	if err != nil {
+		return fmt.Errorf("sign out sessions signed with the replaced JWT secret: %w", err)
+	}
+	if revoked, _ := result.RowsAffected(); revoked > 0 {
+		log.Printf("WARNING: OpenPost replaced a weak or missing OPENPOST_JWT_SECRET and signed out all %d sessions; everyone has to sign in again.", revoked)
+	}
+	return nil
 }
 
 // encryptedDataExists reports whether the database records an encryption key

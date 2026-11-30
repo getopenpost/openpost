@@ -798,8 +798,8 @@ func (c *Config) validateProxyAuthentication() error {
 	if c.ProxyAuthSecret == "" {
 		return nil
 	}
-	if len(c.ProxyAuthSecret) < minSecretLength {
-		return fmt.Errorf("OPENPOST_PROXY_AUTH_SECRET must be at least %d characters", minSecretLength)
+	if err := secretError("OPENPOST_PROXY_AUTH_SECRET", c.ProxyAuthSecret); err != nil {
+		return err
 	}
 	if c.Edition == EditionCloud {
 		return errors.New("OPENPOST_PROXY_AUTH_SECRET is only supported with OPENPOST_EDITION=selfhost")
@@ -833,12 +833,8 @@ func (c *Config) ValidateEncryptionKeyring() error {
 		if keyID == c.EncryptionKeyID {
 			return fmt.Errorf("OPENPOST_ENCRYPTION_PREVIOUS_KEYS must not contain the current primary key ID")
 		}
-		key := c.EncryptionPreviousKeys[keyID]
-		if len(key) < minSecretLength {
-			return fmt.Errorf("OPENPOST_ENCRYPTION_PREVIOUS_KEYS key %q must be at least %d characters", keyID, minSecretLength)
-		}
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(key)), "change-this-") {
-			return fmt.Errorf("OPENPOST_ENCRYPTION_PREVIOUS_KEYS key %q must not use a public example placeholder", keyID)
+		if err := secretError(fmt.Sprintf("OPENPOST_ENCRYPTION_PREVIOUS_KEYS key %q", keyID), c.EncryptionPreviousKeys[keyID]); err != nil {
+			return err
 		}
 	}
 	return validateMediaSigningKey(c.MediaSigningKey, c.EncryptionKey)
@@ -848,13 +844,7 @@ func validateMediaSigningKey(key, encryptionKey string) error {
 	if key == "" || key == encryptionKey {
 		return nil
 	}
-	if len(key) < minSecretLength {
-		return fmt.Errorf("OPENPOST_MEDIA_SIGNING_KEY must be at least %d characters", minSecretLength)
-	}
-	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(key)), "change-this-") {
-		return fmt.Errorf("OPENPOST_MEDIA_SIGNING_KEY must not use a public example placeholder")
-	}
-	return nil
+	return secretError("OPENPOST_MEDIA_SIGNING_KEY", key)
 }
 
 func validateEncryptionKeyID(keyID string) error {
@@ -1328,8 +1318,6 @@ func validateBootstrapSecrets(jwtSecret, encryptionKey string) error {
 }
 
 func validateSecrets(jwtSecret, encryptionKey string, allowUnset bool) error {
-	const documentedRandomSecretPlaceholder = "replace-with-a-random-secret-at-least-32-characters-long"
-
 	for _, secret := range []struct {
 		name  string
 		value string
@@ -1337,19 +1325,53 @@ func validateSecrets(jwtSecret, encryptionKey string, allowUnset bool) error {
 		{name: "OPENPOST_JWT_SECRET", value: jwtSecret},
 		{name: "OPENPOST_ENCRYPTION_KEY", value: encryptionKey},
 	} {
-		if secret.value == "" {
-			if allowUnset {
-				continue
-			}
-			return fmt.Errorf("FATAL: %s is required", secret.name)
+		if secret.value == "" && allowUnset {
+			continue
 		}
-		if len(secret.value) < minSecretLength {
-			return fmt.Errorf("FATAL: %s must be at least %d characters (got %d)", secret.name, minSecretLength, len(secret.value))
+		if err := secretError(secret.name, secret.value); err != nil {
+			return fmt.Errorf("FATAL: %w", err)
 		}
-		normalized := strings.ToLower(strings.TrimSpace(secret.value))
-		if strings.HasPrefix(normalized, "change-this-") || normalized == documentedRandomSecretPlaceholder {
-			return fmt.Errorf("FATAL: %s must not use a public example placeholder", secret.name)
+	}
+	return nil
+}
+
+// publicExampleSecrets are values published in OpenPost templates, guides and
+// third-party install walkthroughs. Anyone can read them, so an instance that
+// uses one has no secret at all.
+var publicExampleSecrets = map[string]bool{
+	"replace-with-a-random-secret-at-least-32-characters-long": true,
+	// mariushosting.com's Synology guide published these two values.
+	strings.ToLower("qJpqQkoqvIGMg+54N8mTBGAMkkmzf6RIiX14/ehY9b8="): true,
+	strings.ToLower("Zq3+HHO6+8hYt4mFhvO7TYgq1UIaGASgqoj0pouz268="): true,
+}
+
+var publicExampleSecretPrefixes = []string{"change-this-", "replace-with-", "your_generated_", "your-generated-"}
+
+// WeakSecretReason says why a secret cannot protect an instance: it is unset,
+// a published example value, or shorter than 32 characters. It returns ""
+// for an acceptable secret.
+func WeakSecretReason(value string) string {
+	if value == "" {
+		return "is not set"
+	}
+	normalized := strings.ToLower(strings.TrimSpace(value))
+	if publicExampleSecrets[normalized] {
+		return "is a published example value"
+	}
+	for _, prefix := range publicExampleSecretPrefixes {
+		if strings.HasPrefix(normalized, prefix) {
+			return "is a published example value"
 		}
+	}
+	if len(value) < minSecretLength {
+		return fmt.Sprintf("is shorter than %d characters", minSecretLength)
+	}
+	return ""
+}
+
+func secretError(name, value string) error {
+	if reason := WeakSecretReason(value); reason != "" {
+		return fmt.Errorf("%s %s", name, reason)
 	}
 	return nil
 }

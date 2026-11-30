@@ -1286,7 +1286,7 @@ func openApplicationDatabase(cfg *config.Config, command processCommand, backupP
 		fatalWithDiagnostics(diagnosticsReporter, err)
 	}
 	if needsSecrets && cfg.Edition != config.EditionCloud {
-		if err := checkEncryptionKeyFingerprint(context.Background(), db, cfg, secrets.EncryptionKey); err != nil {
+		if err := settleInstanceSecrets(context.Background(), db, cfg, secrets, backupPaths.DataDir); err != nil {
 			closeDatabase()
 			fatalWithDiagnostics(diagnosticsReporter, err)
 		}

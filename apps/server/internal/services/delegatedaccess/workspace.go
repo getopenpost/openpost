@@ -32,7 +32,7 @@ func activeGrant(ctx context.Context, db bun.IDB, installationID, sponsorUserID,
 		Where("external_app_workspace_grant.installation_id = ? AND external_app_workspace_grant.workspace_id = ?", strings.TrimSpace(installationID), strings.TrimSpace(workspaceID)).
 		Where("installation.sponsor_user_id = ? AND installation.revoked_at IS NULL AND external_app_workspace_grant.revoked_at IS NULL", strings.TrimSpace(sponsorUserID)).
 		Where("member.status = ? AND member.role = ?", models.WorkspaceMemberStatusActive, models.WorkspaceRoleAdmin).
-		Where("workspace.organization_id = external_app_workspace_grant.organization_id").
+		Where("COALESCE(workspace.organization_id, '') = external_app_workspace_grant.organization_id").
 		Column("external_app_workspace_grant.*").
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {

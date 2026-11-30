@@ -38,6 +38,7 @@ func testPostImportsLifecycle(t *testing.T, db *bun.DB) {
 	now := time.Now().UTC()
 	for _, row := range []any{
 		&models.User{ID: "user-1", Email: "user@example.com"},
+		&models.Organization{ID: "org-1", Name: "Organization", CreatedByID: "user-1"},
 		&models.Workspace{ID: "workspace-1", OrganizationID: "org-1", Name: "One"},
 		&models.Workspace{ID: "workspace-2", OrganizationID: "org-1", Name: "Two"},
 		&models.WorkspaceMember{WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleEditor, Status: models.WorkspaceMemberStatusActive},

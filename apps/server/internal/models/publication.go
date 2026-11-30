@@ -18,7 +18,7 @@ type Publication struct {
 	Intent         string `bun:"intent,notnull,default:'post'" json:"intent"`
 	CreationPreset string `bun:"creation_preset,notnull,default:'post'" json:"creation_preset"`
 	CreationSource string `bun:"creation_source,notnull,default:'unknown'" json:"creation_source"`
-	SocialSetID    string `bun:"social_set_id,notnull,default:''" json:"social_set_id,omitempty"`
+	SocialSetID    string `bun:"social_set_id,nullzero" json:"social_set_id,omitempty"`
 	ContentProfile string `bun:"content_profile,notnull,default:'short_text'" json:"content_profile"`
 	SourceText     string `bun:"source_text,notnull,default:''" json:"source_text"`
 	SourceContent  string `bun:"source_content,notnull" json:"source_content"` // legacy mirror until old post flows are removed

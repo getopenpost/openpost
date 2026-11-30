@@ -829,7 +829,9 @@
 				{/if}
 			</div>
 
-			<div class="social-set-picker-body min-h-0 flex-1 overflow-y-auto overscroll-contain">
+			<div
+				class="social-set-picker-body min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+			>
 				{#if loadError}
 					<InlineNotice tone="error" size="compact" message={loadError} class="mx-2 my-1">
 						{#snippet actions()}<Button

@@ -235,7 +235,7 @@ func encodeEngagementCursor(cursor *engagement.Cursor) string {
 		return ""
 	}
 	payload, err := json.Marshal(engagementCursorPayload{
-		OccurredAt: cursor.OccurredAt.UTC(), CreatedAt: cursor.CreatedAt.UTC(), ID: cursor.ID,
+		OccurredAt: cursor.OccurredAt, CreatedAt: cursor.CreatedAt, ID: cursor.ID,
 	})
 	if err != nil {
 		return ""
@@ -274,7 +274,7 @@ func encodeConversationCursor(cursor *messaging.ConversationCursor) string {
 		return ""
 	}
 	payload, err := json.Marshal(conversationCursorPayload{
-		OccurredAt: cursor.OccurredAt.UTC(), ID: cursor.ID,
+		OccurredAt: cursor.OccurredAt, ID: cursor.ID,
 	})
 	if err != nil {
 		return ""
@@ -314,7 +314,7 @@ func encodeMessageCursor(cursor *messaging.MessageCursor) string {
 		return ""
 	}
 	payload, err := json.Marshal(messageCursorPayload{
-		OccurredAt: cursor.OccurredAt.UTC(), CreatedAt: cursor.CreatedAt.UTC(), ID: cursor.ID,
+		OccurredAt: cursor.OccurredAt, CreatedAt: cursor.CreatedAt, ID: cursor.ID,
 	})
 	if err != nil {
 		return ""

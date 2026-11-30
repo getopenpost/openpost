@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/credentialguard"
+	"github.com/openpost/backend/internal/services/workspaceteam"
 	"github.com/uptrace/bun"
 )
 
@@ -255,7 +256,15 @@ func (s *Service) complete(ctx context.Context, challenge models.EmailVerificati
 			return err
 		}
 		if s.config.RegistrationsDisabled && verifiedCount > 0 {
-			return ErrRegistrationsClosed
+			// Invitees registered with their invitation while registration was
+			// closed; the verified address still has to be invited.
+			invited, err := workspaceteam.InvitationAdmitsRegistration(txCtx, tx, user.Email, "", now)
+			if err != nil {
+				return err
+			}
+			if !invited {
+				return ErrRegistrationsClosed
+			}
 		}
 		result, err := tx.NewUpdate().Model((*models.EmailVerificationChallenge)(nil)).
 			Set("consumed_at = ?", now).

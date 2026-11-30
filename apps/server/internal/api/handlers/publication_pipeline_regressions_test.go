@@ -66,6 +66,7 @@ func seedPipelineJob(t *testing.T, db *bun.DB, id, renditionID, status string, r
 
 func seedPipelineAttempt(t *testing.T, db *bun.DB, id, jobID, renditionID, status string) {
 	t.Helper()
+	seedFKAuthorization(t, db, "auth-"+id, "ws-1", pipelinePublicationID, renditionID, "account-1", "x")
 	_, err := db.NewInsert().Model(&models.ProviderWriteAttempt{
 		ID: id, OperationID: "authorization:auth-" + id + ":" + renditionID + ":publish", AttemptNumber: 1,
 		JobID: jobID, AuthorizationID: "auth-" + id, WorkspaceID: "ws-1", PublicationID: pipelinePublicationID,
@@ -90,6 +91,7 @@ func TestRetryFailedRenditionsKeepsSiblingDestinationJobs(t *testing.T) {
 	later := time.Now().UTC().Add(2 * time.Hour)
 	seedPipelineRendition(t, srv.db, "rendition-failed", "x:failed", models.RenditionStatusFailed, 0, time.Time{})
 	seedPipelineRendition(t, srv.db, "rendition-later", "x:later", models.RenditionStatusScheduled, 1, later)
+	seedPipelineAttempt(t, srv.db, "rejected-attempt", "", "rendition-failed", providerwrite.StatusDefiniteFailure)
 	_, err := srv.db.NewInsert().Model(&models.ProviderDelivery{
 		ID: "delivery-failed", WorkspaceID: "ws-1", PublicationID: pipelinePublicationID, RenditionID: "rendition-failed",
 		SocialAccountID: "account-1", TargetKey: "x:failed", Provider: "x", State: providerwrite.DeliveryRejected,
@@ -160,8 +162,11 @@ func TestExternalApplicationLifecycleActionsRequireEveryDestinationGrant(t *test
 	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.Publication)(nil), (*models.ExternalAppAccountGrant)(nil),
 		(*models.ExternalAppInstallation)(nil), (*models.ExternalAppWorkspaceGrant)(nil), (*models.Job)(nil))
 	ctx := t.Context()
+	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
+	seedFKInstallation(t, db, "installation-1", "user-1")
+	seedHandlerAccount(t, db, "account-1", "x")
+	seedHandlerAccount(t, db, "account-2", "x")
 	for _, model := range []any{
-		&models.ExternalAppInstallation{ID: "installation-1", SponsorUserID: "user-1"},
 		&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "workspace-1"},
 		&models.WorkspaceMember{WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin},
 		&models.Publication{
@@ -174,8 +179,6 @@ func TestExternalApplicationLifecycleActionsRequireEveryDestinationGrant(t *test
 		_, err := db.NewInsert().Model(model).Exec(ctx)
 		require.NoError(t, err)
 	}
-	seedHandlerAccount(t, db, "account-1", "x")
-	seedHandlerAccount(t, db, "account-2", "x")
 	seedHandlerRendition(t, db, "rendition-1", "publication-1", "account-1", "x", "Ungranted destination", models.RenditionStatusFailed)
 	seedHandlerRendition(t, db, "rendition-2", "publication-1", "account-2", "x", "Granted destination", models.RenditionStatusPublished)
 
@@ -341,6 +344,7 @@ func TestAcceptedPublishedAttemptBlocksEditButAllowsDelete(t *testing.T) {
 		Payload: `{"publication_id":"` + pipelinePublicationID + `"}`, Status: jobStatusPending, RunAt: time.Now().UTC().Add(time.Hour),
 	}).Exec(ctx)
 	require.NoError(t, err)
+	seedFKAuthorization(t, srv.db, "auth-1", "ws-1", pipelinePublicationID, "rendition-published", "account-1", "x:account-1")
 	_, err = srv.db.NewInsert().Model(&models.ProviderWriteAttempt{
 		ID: "attempt-accepted", OperationID: "authorization:auth-1:rendition-published:publish",
 		AuthorizationID: "auth-1", JobID: "job-partial", WorkspaceID: "ws-1",

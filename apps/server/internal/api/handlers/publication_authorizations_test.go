@@ -111,6 +111,11 @@ func TestAccountExportRedactsPublicationAuthorizationSecretsAndFingerprints(t *t
 	t.Parallel()
 	db := createHandlerTestDB(t, (*models.Publication)(nil), (*models.APIToken)(nil))
 	now := time.Now().UTC()
+	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
+	_, err := db.NewInsert().Model(&models.Publication{
+		ID: "publication-1", WorkspaceID: "workspace-1", CreatedByID: "user-1",
+	}).Exec(t.Context())
+	require.NoError(t, err)
 	receipt := &models.PublicationAuthorization{
 		ID: "authorization-1", BatchID: "batch-1", JobID: "job-secret",
 		WorkspaceID: "workspace-1", PublicationID: "publication-1", RenditionID: "rendition-1",
@@ -122,7 +127,7 @@ func TestAccountExportRedactsPublicationAuthorizationSecretsAndFingerprints(t *t
 		SettingsHash: "sha256:settings-secret", PolicyMode: publicationauth.PolicyScheduled,
 		ConfirmedAt: now, CreatedAt: now,
 	}
-	_, err := db.NewInsert().Model(receipt).Exec(t.Context())
+	_, err = db.NewInsert().Model(receipt).Exec(t.Context())
 	require.NoError(t, err)
 	exported := AccountExport{
 		Publications: []AccountExportPublication{}, Posts: []AccountExportPost{},
@@ -155,6 +160,7 @@ func seedPublicationAuthorizationHandlerFixture(t *testing.T, db *bun.DB) {
 	t.Helper()
 	seedHandlerWorkspace(t, db)
 	now := time.Now().UTC().Truncate(time.Second)
+	seedHandlerUsers(t, db, "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin,
 	}).Exec(t.Context())

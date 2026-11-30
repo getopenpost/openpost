@@ -42,6 +42,7 @@ func TestProviderRevocationFailureKeepsTheLocalGrantRetryable(t *testing.T) {
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "workspace-1", OrganizationID: "organization-1", Name: "OAuth"}).Exec(ctx)
 	require.NoError(t, err)
+	seedHandlerUsers(t, db, "user-1")
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(ctx)
 	require.NoError(t, err)
 	encryptor := crypto.NewTokenEncryptor("test-key")
@@ -92,6 +93,7 @@ func TestDisconnectDestinationAndRevokeSharedGrantHaveDistinctImpact(t *testing.
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "workspace-1", OrganizationID: "organization-1", Name: "OAuth"}).Exec(ctx)
 	require.NoError(t, err)
+	seedHandlerUsers(t, db, "user-1")
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "workspace-1",
 		UserID:      "user-1",
@@ -205,6 +207,7 @@ func TestYouTubeRevocationCommitsBeforeRetryableCleanup(t *testing.T) {
 			db := newAnalyticsHandlerTestDB(t, "revoke-ws")
 			ctx := t.Context()
 			now := time.Now().UTC()
+			seedHandlerUsers(t, db, "user-1")
 			_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "revoke-ws", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(ctx)
 			require.NoError(t, err)
 			encryptor := crypto.NewTokenEncryptor("test-key")
@@ -218,12 +221,11 @@ func TestYouTubeRevocationCommitsBeforeRetryableCleanup(t *testing.T) {
 			require.NoError(t, err)
 			_, err = db.NewInsert().Model(&models.AnalyticsAccountSnapshot{ID: "revoke-snapshot", WorkspaceID: "revoke-ws", SocialAccountID: account.ID, Platform: "youtube", MetricsJSON: `{"views":10}`, CapturedAt: now}).Exec(ctx)
 			require.NoError(t, err)
-			trigger := `CREATE TRIGGER fail_youtube_retention BEFORE DELETE ON analytics_account_snapshots BEGIN SELECT RAISE(ABORT,'temporary cleanup failure'); END`
 			if failure == "queue" {
-				trigger = `CREATE TRIGGER fail_youtube_retention BEFORE INSERT ON jobs BEGIN SELECT RAISE(ABORT,'temporary job receipt failure'); END`
+				failRowsWith(t, db, "jobs", "BEFORE INSERT", "", "temporary job receipt failure")
+			} else {
+				failRowsWith(t, db, "analytics_account_snapshots", "BEFORE DELETE", "", "temporary cleanup failure")
 			}
-			_, err = db.ExecContext(ctx, trigger)
-			require.NoError(t, err)
 			adapter := &authorizationRevokingAdapter{}
 			handler := NewOAuthHandler(db, encryptor, map[string]platform.Adapter{"youtube": adapter}, testAuthenticator{}, false, "https://app.openpost.test")
 			e := echo.New()
@@ -248,7 +250,7 @@ func TestYouTubeRevocationCommitsBeforeRetryableCleanup(t *testing.T) {
 			} else {
 				require.Positive(t, count, "cleanup must remain durable after a transient retention error")
 			}
-			_, err = db.ExecContext(ctx, "DROP TRIGGER fail_youtube_retention")
+			_, err = db.ExecContext(ctx, "DROP FUNCTION IF EXISTS fail_jobs, fail_analytics_account_snapshots CASCADE")
 			require.NoError(t, err)
 			require.NoError(t, youtubeprofile.NewService(db, nil, nil).HandleJob(ctx, jobregistry.TypeYouTubeProfileSweep, "{}"))
 			require.NoError(t, db.NewSelect().Model(account).WherePK().Scan(ctx))

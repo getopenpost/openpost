@@ -81,6 +81,7 @@ func newAccountMetadataTestServerWithDatabase(t *testing.T, adapter platform.Ada
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", OrganizationID: "org-1", Name: "Workspace"}).Exec(t.Context())
 	require.NoError(t, err)
+	seedHandlerUsers(t, db, "user-1")
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1",
 		UserID:      "user-1",

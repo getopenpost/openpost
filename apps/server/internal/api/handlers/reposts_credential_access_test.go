@@ -328,6 +328,7 @@ func seedRepostCredentialFixture(t *testing.T, db *bun.DB) {
 			APITokenMode:            models.OrganizationSSOTokensScoped,
 			MaxTokenLifetimeSeconds: int((30 * 24 * time.Hour).Seconds()),
 		},
+		&models.UserSession{ID: repostCredentialBrowserSessionID, UserID: "user-1", ExpiresAt: now.Add(12 * time.Hour)},
 		&models.SessionIdentityAssurance{
 			SessionID: repostCredentialBrowserSessionID, ProviderID: repostCredentialProviderID,
 			UserID: "user-1", AuthTime: now, ExpiresAt: now.Add(12 * time.Hour),

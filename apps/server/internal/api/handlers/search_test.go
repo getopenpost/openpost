@@ -16,6 +16,8 @@ import (
 func TestPublicationListSearchFoldsAccentsAndMatchesWordPrefixes(t *testing.T) {
 	t.Parallel()
 	db := createHandlerTestDB(t)
+	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
+	seedFKWorkspace(t, db, "workspace-2", "", "user-1")
 	createdAt := time.Date(2026, time.August, 9, 12, 0, 0, 0, time.UTC)
 	for _, publication := range []models.Publication{
 		{ID: "creme", WorkspaceID: "workspace-1", Title: "Crème brûlée launch", SourceText: "Dessert menu"},
@@ -52,6 +54,8 @@ func TestPublicationListSearchFoldsAccentsAndMatchesWordPrefixes(t *testing.T) {
 func TestMediaLibrarySearchMatchesFilenamesAltTextAndTags(t *testing.T) {
 	t.Parallel()
 	db := createHandlerTestDB(t)
+	seedFKWorkspace(t, db, "ws-1", "", "user-1")
+	seedFKWorkspace(t, db, "ws-2", "", "user-1")
 	for _, media := range []models.MediaAttachment{
 		{ID: "filename", WorkspaceID: "ws-1", OriginalFilename: "Café_Opening-2026.JPG"},
 		{ID: "alt", WorkspaceID: "ws-1", OriginalFilename: "upload.png", AltText: "Team photo at the Señora Lounge"},

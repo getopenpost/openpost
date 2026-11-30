@@ -129,6 +129,7 @@ func newPublicationDiscoveryTestServer(
 		(*models.Publication)(nil),
 	)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	seedFKWorkspace(t, db, "ws-1", "", "user-1", "user-2")
 	members := []models.WorkspaceMember{
 		{
 			WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin,

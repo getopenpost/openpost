@@ -63,7 +63,16 @@ func TestMCPListMediaUsedFilterMatchesTheMediaLibrary(t *testing.T) {
 	base := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
 	mcpSeedMedia(t, srv, "media-in-post", base)
 	mcpSeedMedia(t, srv, "media-idle", base.Add(-time.Hour))
-	_, err := srv.db.ExecContext(t.Context(),
+	_, err := srv.db.NewInsert().Model(&models.Publication{
+		ID: "publication-used", WorkspaceID: "ws-1", CreatedByID: "user-1", Title: "Used",
+		SourceContent: "Used", Status: models.PublicationStatusDraft,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = srv.db.NewInsert().Model(&models.PublicationSegment{
+		ID: "segment-1", PublicationID: "publication-used",
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = srv.db.ExecContext(t.Context(),
 		`INSERT INTO publication_segment_media (segment_id, media_id) VALUES ('segment-1', 'media-in-post')`)
 	require.NoError(t, err)
 

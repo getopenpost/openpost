@@ -95,6 +95,7 @@ func testPublicationAPIThroughWorker(t *testing.T, network string) {
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "workspace-1", OrganizationID: "organization-1", Name: "Golden"}).Exec(t.Context())
 	require.NoError(t, err)
+	seedHandlerUsers(t, db, "user-1")
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())
 	require.NoError(t, err)
 	account := &models.SocialAccount{ID: "account-1", WorkspaceID: "workspace-1", Platform: network, Slug: "founder", AccountID: "founder", InstanceURL: providerURL, AccessTokenEnc: token, IsActive: true}

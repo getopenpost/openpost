@@ -59,9 +59,18 @@ func (*emptyReader) Read([]byte) (int, error) { return 0, io.EOF }
 
 func createTestDB(t *testing.T) *bun.DB {
 	t.Helper()
+	return seedTestDB(t, testdb.New(t))
+}
 
-	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
-	db := testdb.NewNoFK(t)
+// createLegacyJobTestDB disables triggers because legacy-job tests need an active publication job
+// with no scope_id (a poison payload, or a publish_post carrying only publication_id), which the scope trigger rejects and production cannot create.
+func createLegacyJobTestDB(t *testing.T) *bun.DB {
+	t.Helper()
+	return seedTestDB(t, testdb.NewNoFK(t))
+}
+
+func seedTestDB(t *testing.T, db *bun.DB) *bun.DB {
+	t.Helper()
 	now := time.Now().UTC()
 	_, err := db.NewInsert().Model(&models.Organization{ID: "organization-1", Name: "Queue", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
 	require.NoError(t, err)
@@ -71,6 +80,18 @@ func createTestDB(t *testing.T) *bun.DB {
 		{ID: "ws-1", OrganizationID: "organization-1", Name: "Refresh", CreatedAt: now},
 	}).Exec(t.Context())
 	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.User{ID: "user-1", Email: "user-1@example.test"}).Exec(t.Context())
+	require.NoError(t, err)
+	for _, account := range []models.SocialAccount{
+		{ID: "account-1", WorkspaceID: "workspace-1", Slug: "account-1", Platform: "x", AccountID: "x-account-1"},
+		{ID: "account-rendition-a", WorkspaceID: "workspace-10", Slug: "account-a", Platform: "bluesky", AccountID: "bluesky-a"},
+		{ID: "account-rendition-b", WorkspaceID: "workspace-10", Slug: "account-b", Platform: "bluesky", AccountID: "bluesky-b"},
+	} {
+		account.AccessTokenEnc = []byte("ciphertext")
+		account.IsActive = true
+		_, err = db.NewInsert().Model(&account).Exec(t.Context())
+		require.NoError(t, err)
+	}
 	require.NoError(t, jobregistry.EnsureActiveDedupeIndex(context.Background(), db))
 	return db
 }
@@ -285,7 +306,7 @@ func TestProviderFailureTelemetryWaitsForTerminalAttempt(t *testing.T) {
 	worker := NewWorker(db, "diagnostics-worker", time.Second, nil, nil, stubStorage{})
 	recorder := &telemetry.MemoryRecorder{}
 	worker.SetTelemetry(recorder)
-	job := &models.Job{ID: "diagnostic-job", Type: jobregistry.TypePublishPublication, Payload: `{"private":"customer prose"}`, Status: jobStatusProcessing, LockedBy: "diagnostics-worker", MaxAttempts: 2, RunAt: time.Now().UTC()}
+	job := &models.Job{ID: "diagnostic-job", Type: jobregistry.TypePublishPublication, ScopeID: "publication-diagnostic", Payload: `{"private":"customer prose"}`, Status: jobStatusProcessing, LockedBy: "diagnostics-worker", MaxAttempts: 2, RunAt: time.Now().UTC()}
 	_, err := db.NewInsert().Model(job).Exec(t.Context())
 	require.NoError(t, err)
 	providerErr := platform.NewHTTPError(503, nil, []byte(`{"error":{"code":24,"error_subcode":4279009,"message":"Hello from Acme","fbtrace_id":"trace123"}}`))
@@ -326,7 +347,7 @@ func finishTerminalJob(t *testing.T, db *bun.DB, worker *BackgroundWorker, job *
 }
 
 func TestTerminalFailureCarriesPublishWorkspaceID(t *testing.T) {
-	db := createTestDB(t)
+	db := createLegacyJobTestDB(t)
 	defer db.Close()
 	seedTerminalJobPublication(t, db)
 	worker := NewWorker(db, "workspace-worker", time.Second, nil, nil, stubStorage{})
@@ -430,7 +451,7 @@ func TestTerminalFailureCarriesPublicationBuildWorkspaceID(t *testing.T) {
 func TestWorkerPendingPublicationDoesNotExhaustRetries(t *testing.T) {
 	db := createTestDB(t)
 	now := time.Now().UTC()
-	job := &models.Job{ID: "inbox-continuation", Type: jobregistry.TypePublishPublication, Payload: `{}`, Status: jobStatusProcessing, RunAt: now, MaxAttempts: 1, LockedAt: now, LockedBy: "worker"}
+	job := &models.Job{ID: "inbox-continuation", Type: jobregistry.TypePublishPublication, ScopeID: "publication-inbox", Payload: `{}`, Status: jobStatusProcessing, RunAt: now, MaxAttempts: 1, LockedAt: now, LockedBy: "worker"}
 	_, err := db.NewInsert().Model(job).Exec(t.Context())
 	require.NoError(t, err)
 	worker := NewWorker(db, "worker", time.Second, nil, nil, stubStorage{})

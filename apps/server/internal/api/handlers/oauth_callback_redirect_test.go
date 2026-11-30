@@ -130,7 +130,10 @@ func TestXOAuthCallbackDenialPreservesWorkspaceScope(t *testing.T) {
 	t.Parallel()
 
 	db := createHandlerTestDB(t, (*models.XOAuthRequestToken)(nil))
-	_, err := db.NewInsert().Model(&models.XOAuthRequestToken{
+	seedHandlerUsers(t, db, "user-1")
+	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.XOAuthRequestToken{
 		RequestToken:  "denied-token",
 		RequestSecret: "request-secret",
 		WorkspaceID:   "ws-1",
@@ -167,6 +170,7 @@ func newOAuthCallbackRedirectTestServer(t *testing.T, providerName string, adapt
 		(*models.Job)(nil),
 	)
 	seedOAuthTestWorkspace(t, db)
+	seedHandlerUsers(t, db, "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1",
 		UserID:      "user-1",

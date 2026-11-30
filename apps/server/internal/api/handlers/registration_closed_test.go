@@ -57,6 +57,7 @@ func TestClosedRegistrationAdmitsTheFirstAccountAndInvitees(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, register("stranger@example.com", ""))
 
 	const token = "invitation-token-for-the-invitee"
+	seedFKWorkspace(t, db, "workspace-1", "", owner.ID)
 	_, err := db.NewInsert().Model(&models.WorkspaceInvitation{
 		ID: "invitation-1", WorkspaceID: "workspace-1", Email: "invitee@example.com", Role: "editor",
 		InvitedByUserID: owner.ID, TokenHash: workspaceteam.HashInvitationToken(token), ExpiresAt: time.Now().Add(time.Hour),

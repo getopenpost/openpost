@@ -70,7 +70,7 @@ func TestCloudVideoProjectCreateLoadAndWorkspaceAuthorization(t *testing.T) {
 	var loadedProject VideoProjectResponse
 	require.NoError(t, json.Unmarshal(loaded.Body.Bytes(), &loadedProject))
 	require.Equal(t, project.ID, loadedProject.ID)
-	require.Equal(t, project.Document, loadedProject.Document)
+	require.JSONEq(t, string(project.Document.RawMessage), string(loadedProject.Document.RawMessage))
 
 	viewerCreate := server.request(t, "viewer-token", http.MethodPost, "/api/v1/video-projects", map[string]any{
 		"workspace_id": "ws-1",

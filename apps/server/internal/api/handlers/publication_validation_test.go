@@ -19,6 +19,7 @@ func TestValidatePublicationIncludesMissingScope(t *testing.T) {
 		(*models.SocialAccount)(nil),
 	)
 	ctx := context.Background()
+	seedFKWorkspace(t, db, "ws-1", "", "user-1")
 	_, err := db.NewInsert().Model(&models.Publication{
 		ID:             "publication-scopes",
 		WorkspaceID:    "ws-1",

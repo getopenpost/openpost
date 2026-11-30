@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/openpost/backend/internal/models"
@@ -10,12 +11,41 @@ import (
 	"github.com/uptrace/bun"
 )
 
-// createHandlerTestDB opens a fully migrated schema. Foreign keys are off so
-// handler fixtures can seed only the rows a behavior needs; the listed models
-// are accepted for readability and already exist in the migrated schema.
+// createHandlerTestDB opens a fully migrated schema with foreign keys and
+// triggers enforced, so fixtures seed the parent rows production requires.
+// The listed models are accepted for readability and already exist.
 func createHandlerTestDB(t testing.TB, _ ...interface{}) *bun.DB {
 	t.Helper()
-	return testdb.NewNoFK(t)
+	return testdb.New(t)
+}
+
+// seedHandlerUsers inserts minimal users for membership and authorship keys.
+// Existing ids are left alone.
+func seedHandlerUsers(t testing.TB, db bun.IDB, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		_, err := db.NewInsert().Model(&models.User{ID: id, Email: id + "@example.test"}).
+			On("CONFLICT (id) DO NOTHING").Exec(context.Background())
+		require.NoError(t, err)
+	}
+}
+
+// failRowsWith installs a row trigger that raises message for event (for
+// example "BEFORE INSERT"), on rows matching the optional when condition.
+func failRowsWith(t testing.TB, db bun.IDB, table, event, when, message string) {
+	t.Helper()
+	name := "fail_" + table
+	_, err := db.ExecContext(context.Background(), fmt.Sprintf(
+		"CREATE FUNCTION %s() RETURNS trigger LANGUAGE plpgsql AS $fn$ BEGIN RAISE EXCEPTION '%s'; END $fn$",
+		name, message))
+	require.NoError(t, err)
+	condition := ""
+	if when != "" {
+		condition = "WHEN (" + when + ")"
+	}
+	_, err = db.ExecContext(context.Background(), fmt.Sprintf(
+		"CREATE TRIGGER %s %s ON %s FOR EACH ROW %s EXECUTE FUNCTION %s()", name, event, table, condition, name))
+	require.NoError(t, err)
 }
 
 func seedHandlerAccount(t *testing.T, db *bun.DB, id, platform string) {

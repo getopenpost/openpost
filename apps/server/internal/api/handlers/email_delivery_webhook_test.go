@@ -26,6 +26,7 @@ func TestEmailDeliveryWebhookAuthenticatesAndRedactsIdempotentEvidence(t *testin
 		(*models.WorkspaceInvitationDeliveryEvent)(nil),
 	)
 	now := time.Date(2026, 8, 14, 12, 0, 0, 0, time.UTC)
+	seedFKWorkspace(t, db, "workspace-1", "", "admin-1")
 	invitation := &models.WorkspaceInvitation{
 		ID: "invitation-1", WorkspaceID: "workspace-1", Email: "secret-person@example.com",
 		Role: "viewer", InvitedByUserID: "admin-1", TokenHash: "secret-token-hash",

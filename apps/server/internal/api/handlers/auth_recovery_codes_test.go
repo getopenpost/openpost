@@ -281,6 +281,7 @@ func TestLoginMFAMethodsOnlyAdvertisesAnUnusedRecoveryCode(t *testing.T) {
 	handler := NewAuthHandler(db, nil, nil, nil, nil, false)
 	ctx := context.Background()
 	user := &models.User{ID: "user-1", TOTPSecretEnc: []byte("encrypted")}
+	seedHandlerUsers(t, db, user.ID)
 
 	methods, err := handler.loginMFAMethods(ctx, user)
 	require.NoError(t, err)

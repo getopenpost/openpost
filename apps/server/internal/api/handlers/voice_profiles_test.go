@@ -141,6 +141,8 @@ func newVoiceProfilesTestServer(t *testing.T) *voiceProfilesTestServer {
 	t.Helper()
 	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.SocialAccount)(nil))
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	seedFKWorkspace(t, db, "ws-1", "", "user-1")
+	seedFKWorkspace(t, db, "ws-2", "", "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin,
 		Status: models.WorkspaceMemberStatusActive,

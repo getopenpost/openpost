@@ -44,8 +44,9 @@ func TestExternalApplicationPublicationWritersRequireStoredAccountGrants(t *test
 			t.Run(tc.name+"/"+key, func(t *testing.T) {
 				db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.Publication)(nil), (*models.ExternalAppAccountGrant)(nil), (*models.ExternalAppInstallation)(nil), (*models.ExternalAppWorkspaceGrant)(nil), (*models.Job)(nil))
 				t.Cleanup(func() { require.NoError(t, db.Close()) })
-				_, err := db.NewInsert().Model(&models.ExternalAppInstallation{ID: "installation-1", SponsorUserID: "user-1"}).Exec(t.Context())
-				require.NoError(t, err)
+				seedFKWorkspace(t, db, "workspace-1", "", "user-1")
+				seedFKInstallation(t, db, "installation-1", "user-1")
+				var err error
 				_, err = db.NewInsert().Model(&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "workspace-1"}).Exec(t.Context())
 				require.NoError(t, err)
 				_, err = db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())
@@ -57,6 +58,8 @@ func TestExternalApplicationPublicationWritersRequireStoredAccountGrants(t *test
 					ScheduledAt: time.Now().UTC().Add(time.Hour), MetadataJSON: "{}", ReleasePlanJSON: "{}",
 				}
 				_, err = db.NewInsert().Model(&publication).Exec(t.Context())
+				require.NoError(t, err)
+				_, err = db.NewInsert().Model(&models.PublicationSegment{ID: "segment-1", PublicationID: publication.ID, Body: "Original content"}).Exec(t.Context())
 				require.NoError(t, err)
 				seedHandlerAccount(t, db, "account-1", "x")
 				seedHandlerAccount(t, db, "account-2", "x")
@@ -123,6 +126,10 @@ func TestExternalApplicationPublicationActionsRequireEveryDestinationGrant(t *te
 	db := createHandlerTestDB(t, (*models.Rendition)(nil), (*models.ExternalAppAccountGrant)(nil))
 	ctx := context.WithValue(t.Context(), middleware.InstallationIDKey, "installation-1")
 	handler := NewPublicationHandler(db, nil, nil)
+	seedFKWorkspace(t, db, "workspace-1", "", "user-1")
+	seedFKInstallation(t, db, "installation-1", "user-1")
+	seedHandlerAccount(t, db, "account-1", "x")
+	seedHandlerAccount(t, db, "account-2", "x")
 	_, err := db.NewInsert().Model(&models.Publication{ID: "publication-1", WorkspaceID: "workspace-1", CreatedByID: "user-1"}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.ExternalAppWorkspaceGrant{InstallationID: "installation-1", WorkspaceID: "workspace-1"}).Exec(ctx)

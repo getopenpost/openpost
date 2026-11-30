@@ -61,6 +61,7 @@ func (i *imageImporter) ImportGeneratedImage(ctx context.Context, input MediaImp
 }
 func testImageService(t *testing.T) (*Service, *imageProvider, *imageImporter, workspaceaccess.ActorFacts) {
 	t.Helper()
+	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
 	db := testdb.NewNoFK(t)
 	var err error
 	for _, model := range []any{&models.User{ID: "user", Email: "user@example.test"}, &models.User{ID: "other", Email: "other@example.test"}, &models.Workspace{ID: "ws", OrganizationID: "org", Name: "Workspace"}, &models.Workspace{ID: "foreign", OrganizationID: "foreign-org", Name: "Other"}, &models.WorkspaceMember{UserID: "user", WorkspaceID: "ws", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive}, &models.WorkspaceMember{UserID: "other", WorkspaceID: "ws", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive}} {

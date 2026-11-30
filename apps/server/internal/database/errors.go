@@ -27,32 +27,10 @@ func ErrorCode(err error) string {
 	return ""
 }
 
-// ConstraintName returns the constraint (or unique index) a PostgreSQL
-// integrity error names, or "".
-func ConstraintName(err error) string {
-	var postgresError *pgconn.PgError
-	if errors.As(err, &postgresError) {
-		return postgresError.ConstraintName
-	}
-	return ""
-}
-
 // IsUniqueViolation reports a unique violation. With constraint names, it
 // matches only violations of one of those constraints or unique indexes.
 func IsUniqueViolation(err error, constraints ...string) bool {
 	return isConstraintError(err, CodeUniqueViolation, constraints)
-}
-
-// IsForeignKeyViolation reports a foreign key violation, optionally limited
-// to the named constraints.
-func IsForeignKeyViolation(err error, constraints ...string) bool {
-	return isConstraintError(err, CodeForeignKeyViolation, constraints)
-}
-
-// IsCheckViolation reports a check constraint violation, optionally limited
-// to the named constraints.
-func IsCheckViolation(err error, constraints ...string) bool {
-	return isConstraintError(err, CodeCheckViolation, constraints)
 }
 
 // IsRetryableConflict reports a serialization failure or deadlock: the

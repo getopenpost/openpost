@@ -108,12 +108,6 @@ func SupportsAnalytics(platformName string, capabilityState string) bool {
 	return lookupFeatureSupport(platformName, capabilityState).seedAnalytics
 }
 
-// SupportsEngagement reports whether the given platform has an engagement adapter
-// that is enabled. Canonical for migration backfill.
-func SupportsEngagement(platformName string) bool {
-	return lookupFeatureSupport(platformName, "").engagement
-}
-
 func isLinkedInCommunityManagementState(raw string) bool {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {

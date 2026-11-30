@@ -302,7 +302,7 @@ type APIToken struct {
 	TokenHash          string    `bun:",unique,notnull" json:"-"`
 	TokenPrefix        string    `bun:",notnull" json:"token_prefix"`
 	Scope              string    `bun:",notnull,default:'cli:full'" json:"scope"`
-	WorkspaceID        string    `json:"workspace_id"`
+	WorkspaceID        string    `bun:"workspace_id,nullzero" json:"workspace_id"`
 	OrganizationID     string    `bun:"organization_id,nullzero" json:"organization_id,omitempty"`
 	IdentityProviderID string    `bun:"identity_provider_id,nullzero" json:"identity_provider_id,omitempty"`
 	AssuredAt          time.Time `bun:"assured_at,nullzero" json:"assured_at,omitempty"`
@@ -436,7 +436,7 @@ type MCPOAuthCode struct {
 	ClientName          string    `json:"client_name"`
 	RedirectURI         string    `bun:",notnull" json:"redirect_uri"`
 	Scope               string    `bun:",notnull,default:'mcp:full'" json:"scope"`
-	WorkspaceID         string    `json:"workspace_id"`
+	WorkspaceID         string    `bun:"workspace_id,nullzero" json:"workspace_id"`
 	OrganizationID      string    `bun:"organization_id,nullzero" json:"organization_id,omitempty"`
 	IdentityProviderID  string    `bun:"identity_provider_id,nullzero" json:"identity_provider_id,omitempty"`
 	AssuredAt           time.Time `bun:"assured_at,nullzero" json:"assured_at,omitempty"`
@@ -472,7 +472,7 @@ type CLIAuthSession struct {
 	bun.BaseModel `bun:"table:cli_auth_sessions"`
 
 	ID                 string    `bun:",pk" json:"id"`
-	UserID             string    `json:"user_id"`
+	UserID             string    `bun:"user_id,nullzero" json:"user_id"`
 	DeviceCodeHash     string    `bun:",unique,notnull" json:"-"`
 	UserCodeHash       string    `bun:",unique,notnull" json:"-"`
 	ClientName         string    `bun:",notnull" json:"client_name"`

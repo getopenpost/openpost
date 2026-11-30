@@ -158,6 +158,8 @@ func TestEvaluateWorkspaceAccessAuthorizationMatrix(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, decision.Allowed)
 
+	_, err = f.db.NewInsert().Model(&models.Workspace{ID: "another-workspace", OrganizationID: f.workspace.OrganizationID, Name: "Another"}).Exec(ctx)
+	require.NoError(t, err)
 	f.insertToken(t, "wrong-workspace-token", f.provider.ID, f.workspace.OrganizationID, "another-workspace", now)
 	decision, err = EvaluateWorkspaceAccess(ctx, f.db, f.workspace.ID, f.user.ID, "", "wrong-workspace-token")
 	require.NoError(t, err)

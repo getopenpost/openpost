@@ -284,8 +284,8 @@ func (s *Service) approveSession(
 		Set("user_id = ?", userID).
 		Set("requested_scopes = ?", scopes).
 		Set("client_name = ?", tokenName).
-		Set("workspace_id = ?", workspaceID).
-		Set("organization_id = ?", strings.TrimSpace(options.OrganizationID)).
+		Set("workspace_id = NULLIF(?, '')", workspaceID).
+		Set("organization_id = NULLIF(?, '')", strings.TrimSpace(options.OrganizationID)).
 		Set("identity_provider_id = ?", strings.TrimSpace(options.IdentityProviderID)).
 		Set("assured_at = ?", nullTime(options.AssuredAt)).
 		Set("token_expires_at = ?", nullTime(options.TokenExpiresAt)).

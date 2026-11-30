@@ -494,8 +494,8 @@ type Prompt struct {
 	bun.BaseModel `bun:"table:prompts"`
 
 	ID          string    `bun:",pk" json:"id"`
-	WorkspaceID string    `json:"workspace_id"` // null = global prompt
-	UserID      string    `json:"user_id"`      // null = workspace/global prompt
+	WorkspaceID string    `bun:"workspace_id,nullzero" json:"workspace_id"` // null = global prompt
+	UserID      string    `bun:"user_id,nullzero" json:"user_id"`           // null = workspace/global prompt
 	Text        string    `bun:",notnull" json:"text"`
 	Example     string    `bun:",notnull,default:''" json:"example"`
 	Category    string    `bun:",notnull" json:"category"`

@@ -167,7 +167,7 @@ type Workspace struct {
 	bun.BaseModel `bun:"table:workspaces"`
 
 	ID             string `bun:",pk" json:"id"`
-	OrganizationID string `bun:"organization_id" json:"organization_id"`
+	OrganizationID string `bun:"organization_id,nullzero" json:"organization_id"`
 	Name           string `bun:",notnull" json:"name"`
 	AvatarURL      string `bun:"avatar_url" json:"avatar_url"`
 	Color          string `bun:",notnull,default:'#f97316'" json:"color"`

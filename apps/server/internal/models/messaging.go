@@ -187,7 +187,7 @@ type UserNotification struct {
 
 	ID          string               `bun:",pk" json:"id"`
 	UserID      string               `bun:"user_id,notnull" json:"user_id"`
-	WorkspaceID string               `bun:"workspace_id,notnull,default:''" json:"workspace_id"`
+	WorkspaceID string               `bun:"workspace_id,nullzero" json:"workspace_id"`
 	Type        string               `bun:",notnull" json:"type"`
 	Title       string               `bun:",notnull" json:"title"`
 	Body        string               `bun:",notnull,default:''" json:"body"`

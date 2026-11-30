@@ -16,7 +16,6 @@ import (
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspacedeletion"
 	"github.com/uptrace/bun"
-	"github.com/uptrace/bun/dialect/pgdialect"
 )
 
 const ReauthAction = "organization.delete"
@@ -178,7 +177,7 @@ func (s *Service) deleteInTx(ctx context.Context, tx bun.Tx, organizationID, act
 	if err := workspacedeletion.DeleteWorkspaceData(ctx, tx, workspaceIDs, s.decryptor); err != nil {
 		return err
 	}
-	if err := deleteOrganizationData(ctx, tx, current.ID, workspaceIDs); err != nil {
+	if err := deleteOrganizationData(ctx, tx, current.ID); err != nil {
 		return err
 	}
 	result, err := tx.NewDelete().Model((*models.Organization)(nil)).Where("id = ?", current.ID).Exec(ctx)
@@ -237,10 +236,10 @@ func validThemeCleanupObjectKey(organizationID, objectKey string) bool {
 }
 
 // deleteOrganizationData removes what the Organization's foreign keys do not:
-// jobs that name it, ownership transfer notifications, theme asset links that
-// protect their assets (ON DELETE RESTRICT), and credentials whose Workspace
-// or Organization column stores ” for "none".
-func deleteOrganizationData(ctx context.Context, tx bun.Tx, organizationID string, workspaceIDs []string) error {
+// jobs that name it, ownership transfer notifications, and theme asset links
+// that protect their assets (ON DELETE RESTRICT). Credentials and CLI sessions
+// scoped to its Workspaces cascade with them.
+func deleteOrganizationData(ctx context.Context, tx bun.Tx, organizationID string) error {
 	var transferIDs []string
 	if err := tx.NewSelect().Model((*models.OrganizationOwnershipTransfer)(nil)).Column("id").Where("organization_id = ?", organizationID).Scan(ctx, &transferIDs); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -266,11 +265,8 @@ func deleteOrganizationData(ctx context.Context, tx bun.Tx, organizationID strin
 	for _, statement := range []string{
 		`DELETE FROM organization_theme_draft_assets WHERE theme_id IN (SELECT id FROM organization_themes WHERE organization_id = ?0)`,
 		`DELETE FROM organization_theme_revision_assets WHERE theme_id IN (SELECT id FROM organization_themes WHERE organization_id = ?0)`,
-		`DELETE FROM cli_auth_sessions WHERE organization_id = ?0 OR workspace_id = ANY(?1)`,
-		`DELETE FROM api_tokens WHERE workspace_id = ANY(?1)`,
-		`DELETE FROM mcp_oauth_codes WHERE workspace_id = ANY(?1)`,
 	} {
-		if _, err := tx.NewRaw(statement, organizationID, pgdialect.Array(workspaceIDs)).Exec(ctx); err != nil {
+		if _, err := tx.NewRaw(statement, organizationID).Exec(ctx); err != nil {
 			return err
 		}
 	}

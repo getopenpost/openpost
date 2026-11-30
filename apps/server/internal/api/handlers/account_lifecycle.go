@@ -946,8 +946,8 @@ func deletePersonalOrganizations(ctx context.Context, tx bun.Tx, organizationIDs
 }
 
 // deleteUserScopedData removes the user's rows that the users foreign keys do
-// not: jobs that name the user, publication authorizations they gave, and
-// columns that store ” for "no user". Sessions, credentials, memberships and
+// not: jobs that name the user and publication authorizations they gave.
+// Sessions, CLI sessions, prompts, credentials, memberships and
 // sent invitations go with the user row; accepted invitations keep their row
 // without the user.
 func deleteUserScopedData(ctx context.Context, tx bun.Tx, userID string) error {
@@ -959,8 +959,6 @@ func deleteUserScopedData(ctx context.Context, tx bun.Tx, userID string) error {
 		column string
 	}{
 		{(*models.PublicationAuthorization)(nil), "actor_user_id"},
-		{(*models.CLIAuthSession)(nil), "user_id"},
-		{(*models.Prompt)(nil), "user_id"},
 	} {
 		if _, err := tx.NewDelete().Model(deletion.model).Where("? = ?", bun.Ident(deletion.column), userID).Exec(ctx); err != nil {
 			return err

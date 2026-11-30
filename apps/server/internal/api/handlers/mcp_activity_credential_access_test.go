@@ -102,6 +102,7 @@ func seedMCPActivityCredentialAccessFixture(t *testing.T, db *bun.DB) {
 	now := time.Now().UTC().Truncate(time.Second)
 	rows := []any{
 		&models.User{ID: "user-1", Email: "user@example.com", PasswordHash: "hash"},
+		&models.User{ID: "user-2", Email: "other@example.com", PasswordHash: "hash"},
 		&models.User{ID: "user-3", Email: "no-workspace@example.com", PasswordHash: "hash"},
 		&models.Organization{
 			ID: mcpActivityOrganizationID, Name: "MCP activity SSO", CreatedByID: "user-1", CreatedAt: now,

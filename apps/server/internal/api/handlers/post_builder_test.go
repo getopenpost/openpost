@@ -48,6 +48,8 @@ func (f postBuilderFunc) Shorten(context.Context, postgeneration.ShortenInput) (
 func newPostBuilderTestServer(t *testing.T, builder postgeneration.Builder) *postBuilderTestServer {
 	t.Helper()
 	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.SocialAccount)(nil))
+	seedFKWorkspace(t, db, "ws-1", "", "user-1")
+	seedFKWorkspace(t, db, "ws-2", "", "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())
 	require.NoError(t, err)
 	accounts := []models.SocialAccount{

@@ -93,6 +93,7 @@ func newMediaCaptionTestServer(t *testing.T, captioner imagecaption.Captioner) *
 	)
 	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(t.Context())
 	require.NoError(t, err)
+	seedHandlerUsers(t, db, "user-1")
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1",
 		UserID:      "user-1",

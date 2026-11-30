@@ -212,6 +212,12 @@ func newPublicationBuildTestServer(t *testing.T) *publicationBuildTestServer {
 	}
 	_, err = db.NewInsert().Model(&users).Exec(t.Context())
 	require.NoError(t, err)
+	organizations := []models.Organization{
+		{ID: "org-1", Name: "OpenPost", CreatedByID: "user-1"},
+		{ID: "org-2", Name: "Other", CreatedByID: "user-1"},
+	}
+	_, err = db.NewInsert().Model(&organizations).Exec(t.Context())
+	require.NoError(t, err)
 	workspaces := []models.Workspace{
 		{ID: "ws-1", OrganizationID: "org-1", Name: "OpenPost"},
 		{ID: "ws-2", OrganizationID: "org-2", Name: "Other"},
@@ -238,6 +244,12 @@ func newPublicationBuildTestServer(t *testing.T) *publicationBuildTestServer {
 		APITokenMode: models.OrganizationSSOTokensScoped, MaxTokenLifetimeSeconds: 3600,
 	}
 	_, err = db.NewInsert().Model(policy).Exec(t.Context())
+	require.NoError(t, err)
+	sessions := []models.UserSession{
+		{ID: "session-1", UserID: "user-1", ExpiresAt: now.Add(24 * time.Hour)},
+		{ID: "session-2", UserID: "user-2", ExpiresAt: now.Add(24 * time.Hour)},
+	}
+	_, err = db.NewInsert().Model(&sessions).Exec(t.Context())
 	require.NoError(t, err)
 	assurances := []models.SessionIdentityAssurance{
 		{SessionID: "session-1", ProviderID: "provider-1", UserID: "user-1", AuthTime: now, ExpiresAt: now.Add(24 * time.Hour)},

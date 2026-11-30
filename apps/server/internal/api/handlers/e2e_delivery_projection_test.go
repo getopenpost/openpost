@@ -28,6 +28,8 @@ func (e2eProjectionAuthenticator) AuthenticateBearer(_ context.Context, token st
 func TestE2EDeliveryProjectionPersistsAuthorizedStateAndRejectsOutsiders(t *testing.T) {
 	db := createHandlerTestDB(t)
 	var err error
+	seedFKWorkspace(t, db, "workspace-1", "", "owner-1", "viewer-1")
+	seedHandlerAccount(t, db, "account-1", "mastodon")
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "workspace-1", UserID: "owner-1", Role: models.WorkspaceRoleAdmin,
 		Status: models.WorkspaceMemberStatusActive,

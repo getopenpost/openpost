@@ -19,6 +19,7 @@ func TestComposerResolvesDestinationMedia(t *testing.T) {
 	db := createHandlerTestDB(t, (*models.Workspace)(nil), (*models.WorkspaceMember)(nil), (*models.SocialAccount)(nil), (*models.MediaAttachment)(nil))
 	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws", Name: "Test"}).Exec(t.Context())
 	require.NoError(t, err)
+	seedHandlerUsers(t, db, "user-1")
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())
 	require.NoError(t, err)
 	for _, provider := range []string{"x", "threads", "instagram"} {

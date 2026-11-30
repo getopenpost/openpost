@@ -10,6 +10,7 @@ import (
 func TestImageEditorBrandKitKeepsWorkspaceImageLogos(t *testing.T) {
 	t.Parallel()
 	h, ctx := newImageEditorHandlerTest(t)
+	seedFKWorkspace(t, h.db, "workspace-2", "", "user-1")
 	media := []models.MediaAttachment{
 		{ID: "logo-1", WorkspaceID: "workspace-1", FileHash: "logo-1", MimeType: "image/png", OriginalFilename: "logo.png"},
 		{ID: "clip-1", WorkspaceID: "workspace-1", FileHash: "clip-1", MimeType: "video/mp4", OriginalFilename: "clip.mp4"},

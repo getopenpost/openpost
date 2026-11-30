@@ -33,6 +33,7 @@ func newMCPActivityTestServer(t *testing.T) *mcpActivityTestServer {
 	require.NoError(t, err)
 	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-2", Name: "Other"}).Exec(ctx)
 	require.NoError(t, err)
+	seedHandlerUsers(t, db, "user-1")
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1",
 		UserID:      "user-1",

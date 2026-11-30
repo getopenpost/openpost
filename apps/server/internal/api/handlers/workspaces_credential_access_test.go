@@ -247,6 +247,7 @@ func TestCreateWorkspaceRechecksPreferredOrganizationCredentialAccess(t *testing
 			ProviderIDs: `["` + providerID + `"]`, AssuranceMaxAgeSeconds: int((12 * time.Hour).Seconds()),
 			APITokenMode: models.OrganizationSSOTokensScoped, MaxTokenLifetimeSeconds: int((30 * 24 * time.Hour).Seconds()),
 		},
+		&models.UserSession{ID: sessionID, UserID: userID, ExpiresAt: now.Add(12 * time.Hour)},
 		&models.SessionIdentityAssurance{
 			SessionID: sessionID, ProviderID: providerID, UserID: userID,
 			AuthTime: now, ExpiresAt: now.Add(12 * time.Hour), CreatedAt: now,
@@ -470,6 +471,7 @@ func seedWorkspaceCredentialAccessFixture(t *testing.T, db *bun.DB) {
 			Name: "Invitee all workspaces", TokenHash: "workspace-invitee-unbound-hash",
 			TokenPrefix: "invitee-unbound", Scope: apitokens.ScopeCLI, ExpiresAt: now.Add(24 * time.Hour),
 		},
+		&models.UserSession{ID: workspaceCredentialInviteeSessionID, UserID: workspaceCredentialInviteeUserID, ExpiresAt: now.Add(12 * time.Hour)},
 		&models.SessionIdentityAssurance{
 			SessionID: workspaceCredentialInviteeSessionID, ProviderID: workspaceCredentialProviderID,
 			UserID: workspaceCredentialInviteeUserID, AuthTime: now,

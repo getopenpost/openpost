@@ -59,6 +59,7 @@ func TestRetryPublicationRenditionPreservesAcceptedWriteIdentityUntilExactTarget
 			seedHandlerWorkspace(t, db)
 			ctx := t.Context()
 			now := time.Now().UTC()
+			seedHandlerUsers(t, db, "user-1")
 			_, err := db.NewInsert().Model(&models.WorkspaceMember{
 				WorkspaceID: "workspace-1", UserID: "user-1", Role: models.WorkspaceRoleEditor,
 			}).Exec(ctx)
@@ -80,6 +81,11 @@ func TestRetryPublicationRenditionPreservesAcceptedWriteIdentityUntilExactTarget
 			}).Exec(ctx)
 			require.NoError(t, err)
 			if testCase.acceptedSubject != "rendition-1" {
+				_, err = db.NewInsert().Model(&[]models.PublicationSegment{
+					{ID: "source-1", PublicationID: publication.ID, Position: 0, Body: "First"},
+					{ID: "source-2", PublicationID: publication.ID, Position: 1, Body: "Second"},
+				}).Exec(ctx)
+				require.NoError(t, err)
 				for _, segment := range []models.RenditionSegment{
 					{
 						ID: "segment-1", RenditionID: "rendition-1", PublicationSegmentID: "source-1",
@@ -96,6 +102,7 @@ func TestRetryPublicationRenditionPreservesAcceptedWriteIdentityUntilExactTarget
 					require.NoError(t, err)
 				}
 			}
+			seedFKAuthorization(t, db, "receipt-old", publication.WorkspaceID, publication.ID, "rendition-1", "account-1", "x")
 			_, err = db.NewInsert().Model(&models.ProviderWriteAttempt{
 				ID: "attempt-accepted", OperationID: "authorization:receipt-old:" + testCase.acceptedSubject + ":publish",
 				AttemptNumber: 1, JobID: "job-old", AuthorizationID: "receipt-old",

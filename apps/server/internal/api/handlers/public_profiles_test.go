@@ -52,10 +52,11 @@ func TestPublicProfileReturnsOptInPublishingActivity(t *testing.T) {
 		{ID: "publication-3", WorkspaceID: workspace.ID, CreatedByID: user.ID, Title: "Three", SourceContent: "Three", Status: models.PublicationStatusPublished, ActualRunAt: now.AddDate(0, 0, -3), UpdatedAt: now.AddDate(0, 0, -3)},
 	}
 	require.NoError(t, insertProfileRows(ctx, db, &publications))
+	seedHandlerAccount(t, db, "account-1", "x")
 	renditions := []models.Rendition{
-		{ID: "rendition-1", PublicationID: "publication-1", Platform: "x", Profile: "short_text", Status: models.RenditionStatusPublished},
-		{ID: "rendition-2", PublicationID: "publication-2", Platform: "x", Profile: "short_text", Status: models.RenditionStatusPublished},
-		{ID: "rendition-3", PublicationID: "publication-3", Platform: "linkedin", Profile: "short_text", Status: models.RenditionStatusPublished},
+		{ID: "rendition-1", PublicationID: "publication-1", SocialAccountID: "account-1", Platform: "x", Profile: "short_text", Status: models.RenditionStatusPublished},
+		{ID: "rendition-2", PublicationID: "publication-2", SocialAccountID: "account-1", Platform: "x", Profile: "short_text", Status: models.RenditionStatusPublished},
+		{ID: "rendition-3", PublicationID: "publication-3", SocialAccountID: "account-1", Platform: "linkedin", Profile: "short_text", Status: models.RenditionStatusPublished},
 	}
 	require.NoError(t, insertProfileRows(ctx, db, &renditions))
 

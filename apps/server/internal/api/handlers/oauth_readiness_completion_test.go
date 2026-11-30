@@ -177,6 +177,7 @@ func mcpProviderReadiness(t *testing.T) *providerreadiness.Service {
 
 func insertOAuthReadinessWorkspaceMember(t *testing.T, db *bun.DB) {
 	t.Helper()
+	seedFKWorkspace(t, db, "ws-1", "", "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1",
 		UserID:      "user-1",

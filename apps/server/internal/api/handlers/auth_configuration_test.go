@@ -37,6 +37,7 @@ func TestAuthConfigurationOffersWorkAccountsOnlyWithAVerifiedDomain(t *testing.T
 	require.False(t, workAccountSignIn(), "no provider")
 
 	now := time.Now().UTC()
+	seedFKWorkspace(t, db, "workspace-1", "organization-1", "user-1")
 	_, err := db.NewInsert().Model(&models.IdentityProvider{
 		ID: "provider-1", OrganizationID: "organization-1", Issuer: "https://id.example.com",
 		Name: "Example", ClientID: "client", IsActive: true, CreatedAt: now,

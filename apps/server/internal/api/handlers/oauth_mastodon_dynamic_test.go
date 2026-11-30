@@ -47,7 +47,10 @@ func TestGetAuthURLRegistersDynamicMastodonInstance(t *testing.T) {
 		(*models.AuthChallenge)(nil),
 		(*models.SocialAccount)(nil),
 	)
-	_, err := db.NewInsert().Model(&models.WorkspaceMember{
+	seedHandlerUsers(t, db, "user-1")
+	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1",
 		UserID:      "user-1",
 		Role:        models.WorkspaceRoleAdmin,
@@ -124,7 +127,11 @@ func TestGetAuthURLRegistersDynamicMastodonInstance(t *testing.T) {
 
 	var state models.AuthChallenge
 	require.NoError(t, db.NewSelect().Model(&state).Where("id = ?", authURL.Query().Get("state")).Scan(ctx))
-	require.Contains(t, state.Payload, `"server_name":"`+instanceServer.URL+`"`)
+	var statePayload struct {
+		ServerName string `json:"server_name"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(state.Payload), &statePayload))
+	require.Equal(t, instanceServer.URL, statePayload.ServerName)
 	require.Contains(t, registeredProviders, "mastodon:"+instanceServer.URL)
 	require.NotContains(t, providerCatalog, "mastodon:"+instanceServer.URL)
 

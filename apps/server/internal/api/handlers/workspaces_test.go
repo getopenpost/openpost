@@ -272,6 +272,7 @@ func TestCreateWorkspaceReusesOwnersActiveSubscribedOrganization(t *testing.T) {
 
 	srv := newWorkspaceTestServer(t, entitlements.NewSelfHostedService())
 	ctx := t.Context()
+	seedHandlerUsers(t, srv.db, "user-1")
 	_, err := srv.db.NewInsert().Model(&models.Organization{
 		ID: "org-agency", Name: "Agency", CreatedByID: "user-1", CreatedAt: time.Now().UTC(),
 	}).Exec(ctx)

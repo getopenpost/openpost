@@ -248,6 +248,7 @@ func newMediaDirectUploadTestServerWithAuthenticator(
 	ctx := context.Background()
 	_, err := db.NewInsert().Model(&models.Workspace{ID: "ws-1", Name: "Launch"}).Exec(ctx)
 	require.NoError(t, err)
+	seedHandlerUsers(t, db, "user-1")
 	_, err = db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1",
 		UserID:      "user-1",
@@ -541,8 +542,7 @@ func TestDirectUploadAdmissionHidesDatabaseFailures(t *testing.T) {
 				mediaID = srv.createUploadSession(t, "copy.txt", "text/plain", 12)
 				storage.objects[mediaID+".txt"] = []byte("hello direct")
 			}
-			_, err := srv.db.ExecContext(t.Context(), "CREATE TRIGGER fail_media_admission BEFORE UPDATE OF name ON workspaces BEGIN SELECT RAISE(ABORT, 'private media admission database detail'); END")
-			require.NoError(t, err)
+			failRowsWith(t, srv.db, "media_attachments", "BEFORE INSERT OR UPDATE", "", "private media admission database detail")
 			var response *httptest.ResponseRecorder
 			if operation == "reserve" {
 				response = srv.postJSON(t, "/api/v1/media/upload-session", map[string]any{"workspace_id": "ws-1", "filename": "copy.txt", "mime_type": "text/plain", "size": 12})

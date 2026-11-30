@@ -52,6 +52,7 @@ func TestThreadsLocationOptionsRequireLocationTaggingScope(t *testing.T) {
 	t.Parallel()
 	db := createHandlerTestDB(t, (*models.WorkspaceMember)(nil), (*models.SocialAccount)(nil))
 	ctx := context.Background()
+	seedFKWorkspace(t, db, "ws-1", "", "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1",
 		UserID:      "user-1",

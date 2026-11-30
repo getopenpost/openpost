@@ -323,14 +323,7 @@ func TestMemeRenderRollsBackMediaWhenPostInsertBookkeepingFails(t *testing.T) {
 	t.Parallel()
 
 	srv := newMemeHandlerTestServer(t, nil)
-	_, err := srv.db.Exec(`
-		CREATE TRIGGER fail_meme_usage_insert
-		BEFORE INSERT ON usage_counters
-		BEGIN
-			SELECT RAISE(FAIL, 'forced usage failure');
-		END;
-	`)
-	require.NoError(t, err)
+	failRowsWith(t, srv.db, "usage_counters", "BEFORE INSERT", "", "forced usage failure")
 	response := srv.request(t, http.MethodPost, "/api/v1/memes/render", map[string]any{
 		"workspace_id": "ws-1", "template_id": "drake", "captions": []string{"one", "two"}, "format": "png",
 	})

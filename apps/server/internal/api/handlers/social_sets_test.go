@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
@@ -154,6 +155,7 @@ func newSocialSetsTestServer(t *testing.T) *socialSetsTestServer {
 		(*models.Rendition)(nil),
 	)
 	ctx := context.Background()
+	seedFKWorkspace(t, db, "ws-1", "", "user-1")
 	_, err := db.NewInsert().Model(&models.WorkspaceMember{
 		WorkspaceID: "ws-1", UserID: "user-1", Role: "admin",
 	}).Exec(ctx)
@@ -185,4 +187,51 @@ func (s *socialSetsTestServer) request(t *testing.T, method, path string, body a
 	recorder := httptest.NewRecorder()
 	s.echo.ServeHTTP(recorder, req)
 	return recorder
+}
+
+// seedFKWorkspace stores the users, optional organization, and workspace that
+// foreign keys require. Existing rows are left alone.
+func seedFKWorkspace(t testing.TB, db bun.IDB, workspaceID, organizationID string, userIDs ...string) {
+	t.Helper()
+	ctx := context.Background()
+	seedHandlerUsers(t, db, userIDs...)
+	if organizationID != "" {
+		_, err := db.NewInsert().Model(&models.Organization{ID: organizationID, Name: organizationID, CreatedByID: userIDs[0]}).
+			On("CONFLICT (id) DO NOTHING").Exec(ctx)
+		require.NoError(t, err)
+	}
+	_, err := db.NewInsert().Model(&models.Workspace{ID: workspaceID, OrganizationID: organizationID, Name: workspaceID}).
+		On("CONFLICT (id) DO NOTHING").Exec(ctx)
+	require.NoError(t, err)
+}
+
+// seedFKInstallation stores an external application and one installation of it.
+func seedFKInstallation(t testing.TB, db bun.IDB, installationID, sponsorUserID string) {
+	t.Helper()
+	ctx := context.Background()
+	seedHandlerUsers(t, db, sponsorUserID)
+	_, err := db.NewInsert().Model(&models.ExternalApplication{
+		ID: "application-" + installationID, ClientID: "client-" + installationID, Name: "App",
+		ClientType: "confidential", AllowedScopes: "drafts:write",
+	}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.ExternalAppInstallation{
+		ID: installationID, ApplicationID: "application-" + installationID, SponsorUserID: sponsorUserID,
+	}).Exec(ctx)
+	require.NoError(t, err)
+}
+
+// seedFKAuthorization stores the publication authorization a provider write
+// attempt references.
+func seedFKAuthorization(t testing.TB, db bun.IDB, id, workspaceID, publicationID, renditionID, accountID, targetKey string) {
+	t.Helper()
+	now := time.Now().UTC()
+	_, err := db.NewInsert().Model(&models.PublicationAuthorization{
+		ID: id, BatchID: "batch-" + id, WorkspaceID: workspaceID, PublicationID: publicationID,
+		RenditionID: renditionID, Action: "publish", ActorOrigin: "worker", ActorUserID: "user-1", PublicationRevision: 1,
+		SocialAccountID: accountID, TargetKey: targetKey, ScheduledAt: now,
+		ContentHash: "sha256:content", MediaHash: "sha256:media", SettingsHash: "sha256:settings",
+		PolicyMode: "scheduled", ConfirmedAt: now,
+	}).Exec(context.Background())
+	require.NoError(t, err)
 }

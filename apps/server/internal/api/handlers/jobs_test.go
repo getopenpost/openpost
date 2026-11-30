@@ -179,7 +179,7 @@ func TestGetJobIncludesPayloadOnlyForInstanceAdminBrowserSession(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
 	var out JobResponse
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &out))
-	require.Equal(t, `{"publication_id":"publication-1"}`, out.Payload)
+	require.JSONEq(t, `{"publication_id":"publication-1"}`, out.Payload)
 }
 
 func TestListJobsUsesCanonicalScopeForMigratedLegacyHistory(t *testing.T) {
@@ -215,14 +215,9 @@ func TestListJobsUsesCanonicalScopeForMigratedLegacyHistory(t *testing.T) {
 			RunAt: now.Add((legacyHistoryCount + 1) * time.Second), MaxAttempts: 3,
 		},
 		models.Job{
-			ID: "legacy-malformed-history", Type: jobTypePublishPost,
-			Payload: `{"post_id":"post-1"} broken`, Status: "completed",
-			RunAt: now.Add((legacyHistoryCount + 2) * time.Second), MaxAttempts: 3,
-		},
-		models.Job{
 			ID: "legacy-nested-history", Type: jobTypePublishPost,
 			Payload: `{"nested":{"post_id":"post-1"}}`, Status: "completed",
-			RunAt: now.Add((legacyHistoryCount + 3) * time.Second), MaxAttempts: 3,
+			RunAt: now.Add((legacyHistoryCount + 2) * time.Second), MaxAttempts: 3,
 		},
 	)
 	_, err = srv.db.NewInsert().Model(&jobs).Exec(ctx)

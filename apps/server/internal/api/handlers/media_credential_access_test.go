@@ -78,6 +78,7 @@ func TestMediaBearerQueryAuthorizationAndCachePolicy(t *testing.T) {
 			ProviderIDs: `["` + providerID + `"]`, AssuranceMaxAgeSeconds: int((12 * time.Hour).Seconds()),
 			APITokenMode: models.OrganizationSSOTokensScoped, MaxTokenLifetimeSeconds: int((30 * 24 * time.Hour).Seconds()),
 		},
+		&models.UserSession{ID: "browser-session", UserID: userID, ExpiresAt: now.Add(12 * time.Hour)},
 		&models.SessionIdentityAssurance{
 			SessionID: "browser-session", ProviderID: providerID, UserID: userID,
 			AuthTime: now, ExpiresAt: now.Add(12 * time.Hour), CreatedAt: now,

@@ -60,6 +60,7 @@ func (*emptyReader) Read([]byte) (int, error) { return 0, io.EOF }
 func createTestDB(t *testing.T) *bun.DB {
 	t.Helper()
 
+	// NoFK: fixtures insert child rows without their parent rows (FK violation when enforced).
 	db := testdb.NewNoFK(t)
 	now := time.Now().UTC()
 	_, err := db.NewInsert().Model(&models.Organization{ID: "organization-1", Name: "Queue", CreatedAt: now, UpdatedAt: now}).Exec(t.Context())

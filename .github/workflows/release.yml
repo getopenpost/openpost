@@ -217,9 +217,9 @@ jobs:
 
   build-binaries:
     name: Build server (${{ matrix.os }}-${{ matrix.arch }})
-    # Every target cross-compiles on Linux. SQLite uses the pure-Go modernc
-    # driver on all three targets (sqliteshim), so darwin and windows need no
-    # cgo and no macOS runner queue on the release path.
+    # Every target cross-compiles on Linux. The v7 SQLite importer uses the
+    # pure-Go modernc driver, so darwin and windows need no cgo and no macOS
+    # runner queue on the release path.
     runs-on: ubuntu-latest
     needs: setup
     timeout-minutes: 15

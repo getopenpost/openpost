@@ -249,7 +249,7 @@ func (deleteFailingStorage) Delete(context.Context, string) error {
 func seedThemeTestAccess(t *testing.T, db *bun.DB) {
 	t.Helper()
 	statements := []string{
-		`INSERT INTO users (id, email) VALUES ('admin-1', 'admin@example.test'), ('member-1', 'member@example.test')`,
+		`INSERT INTO users (id, email) VALUES ('admin-1', 'admin@example.test'), ('member-1', 'member@example.test'), ('editor-1', 'editor@example.test'), ('workspace-admin', 'workspace-admin@example.test')`,
 		`INSERT INTO organizations (id, name, created_by) VALUES ('org-1', 'OpenPost', 'admin-1')`,
 		`INSERT INTO organization_members (organization_id, user_id, role) VALUES ('org-1', 'admin-1', 'admin'), ('org-1', 'member-1', 'member')`,
 		`INSERT INTO workspaces (id, organization_id, name) VALUES ('workspace-1', 'org-1', 'Main')`,

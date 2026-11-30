@@ -151,10 +151,12 @@ func TestAutomaticRenditionSourcesExcludeWorkflowCreatedPosts(t *testing.T) {
 			w, err = s.Publish(t.Context(), actor, "ws", w.ID, w.Revision)
 			require.NoError(t, err)
 			now := time.Now().UTC()
+			_, err = s.db.NewInsert().Model(&models.SocialAccount{ID: "account", WorkspaceID: "ws", Platform: "x", AccountID: "x-account", Slug: "x-account", AccessTokenEnc: []byte("token"), CreatedAt: now}).Exec(t.Context())
+			require.NoError(t, err)
 			for _, origin := range []string{"web", "autopost"} {
 				_, err = s.db.NewInsert().Model(&models.Publication{ID: origin, WorkspaceID: "ws", CreatedByID: "user", CreationSource: origin, CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
 				require.NoError(t, err)
-				_, err = s.db.NewInsert().Model(&models.Rendition{ID: origin, PublicationID: origin, Status: models.RenditionStatusPublished, CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
+				_, err = s.db.NewInsert().Model(&models.Rendition{ID: origin, PublicationID: origin, SocialAccountID: "account", Status: models.RenditionStatusPublished, CreatedAt: now, UpdatedAt: now}).Exec(t.Context())
 				require.NoError(t, err)
 				event := "published"
 				if kind == "rendition_failed" {

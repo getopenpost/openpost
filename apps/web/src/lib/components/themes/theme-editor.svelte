@@ -14,6 +14,7 @@
 	import {
 		BUNDLED_THEME_FONTS,
 		BUNDLED_THEME_FONT_IDS,
+		DEFAULT_BUILT_IN_THEME,
 		THEME_ICON_PACK_IDS,
 		resolveBuiltInTheme,
 		type ThemeIconPackId,
@@ -267,7 +268,7 @@
 	): WebResolvedTheme {
 		if (forceFallback) {
 			return {
-				...resolveBuiltInTheme('workshop', requestedScheme),
+				...resolveBuiltInTheme(DEFAULT_BUILT_IN_THEME.id, requestedScheme),
 				source: 'fallback',
 				fallbackReason: 'invalid-manifest'
 			};
@@ -275,7 +276,7 @@
 		const selected = theme.schemes[requestedScheme];
 		if (!selected) {
 			return {
-				...resolveBuiltInTheme('workshop', requestedScheme),
+				...resolveBuiltInTheme(DEFAULT_BUILT_IN_THEME.id, requestedScheme),
 				source: 'fallback',
 				fallbackReason: 'unsupported-scheme'
 			};
@@ -285,7 +286,7 @@
 			[...theme.fonts, ...theme.assets].some((resource) => resource.sourceUrl.startsWith('asset:'))
 		) {
 			return {
-				...resolveBuiltInTheme('workshop', requestedScheme),
+				...resolveBuiltInTheme(DEFAULT_BUILT_IN_THEME.id, requestedScheme),
 				source: 'fallback',
 				fallbackReason: 'unsafe-resource'
 			};
@@ -441,7 +442,7 @@
 		if (!isThemeEditorSection(panel)) return;
 		const sectionBaseline = cloneTheme(baseline);
 		sectionBaseline.schemes[scheme] ??= structuredClone(
-			resolveBuiltInTheme('workshop', scheme).manifest
+			resolveBuiltInTheme(DEFAULT_BUILT_IN_THEME.id, scheme).manifest
 		);
 		applyDraft(
 			m.theme_editor_section_reset({ section: panelLabels[panel].toLowerCase() }),
@@ -474,7 +475,7 @@
 
 	function addScheme() {
 		if (draft.schemes[scheme]) return;
-		const workshop = resolveBuiltInTheme('workshop', scheme).manifest;
+		const workshop = resolveBuiltInTheme(DEFAULT_BUILT_IN_THEME.id, scheme).manifest;
 		const next = cloneTheme(draft);
 		next.schemes[scheme] = structuredClone(workshop);
 		next.supportedSchemes = (['light', 'dark'] as const).filter(

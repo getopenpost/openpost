@@ -227,7 +227,7 @@ test.describe("app branding", () => {
     await expect(logo).toBeVisible();
     const logoURL = await logo.getAttribute("src");
     expect(logoURL).toContain("/app-branding/");
-    await assignBuiltInTheme(request, token, workspace.id, "workshop");
+    await assignBuiltInTheme(request, token, workspace.id, "dither-orange");
     await page.reload();
     await expect(page.getByTestId("sidebar-home-brand")).toHaveAccessibleName(
       "Studio Social home",

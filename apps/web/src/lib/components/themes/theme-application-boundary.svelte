@@ -2,7 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { WebThemeRuntime } from '$lib/themes/runtime';
 	import type { ThemeScheme, WebResolvedTheme } from '$lib/themes/contracts';
-	import { resolveWorkshopTheme } from '@openpost/ui/themes/workshop';
+	import { resolveDefaultTheme } from '@openpost/ui/themes/default-theme';
 
 	let {
 		active,
@@ -32,7 +32,7 @@
 
 	function unavailableTheme(requestedScheme: ThemeScheme): WebResolvedTheme {
 		return {
-			...resolveWorkshopTheme(requestedScheme),
+			...resolveDefaultTheme(requestedScheme),
 			source: 'fallback',
 			fallbackReason: 'missing-theme'
 		};

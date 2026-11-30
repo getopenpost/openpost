@@ -133,10 +133,11 @@ func New(db *bun.DB) *Service {
 }
 
 func (s *Service) ListBuiltIns() []BuiltInFamily {
-	all := BuiltIns()
-	result := make([]BuiltInFamily, 0, len(builtInOrder))
-	for _, id := range builtInOrder {
-		result = append(result, all[id])
+	order := builtInCatalog().order
+	result := make([]BuiltInFamily, 0, len(order))
+	for _, id := range order {
+		family, _ := builtIn(id)
+		result = append(result, family)
 	}
 	return result
 }

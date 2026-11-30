@@ -1,6 +1,10 @@
 package database
 
-import "bytes"
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+)
 
 var jsonNULEscape = []byte(`\u0000`)
 
@@ -24,4 +28,16 @@ func StripJSONNUL(raw []byte) []byte {
 		i++
 	}
 	return out
+}
+
+// SameJSON reports whether two JSON documents hold the same value. jsonb
+// re-serializes what it stores with its own key order and spacing, so a value
+// read back never matches a fresh encoding as text. Invalid JSON is never
+// the same as anything.
+func SameJSON(left, right string) bool {
+	var a, b any
+	if json.Unmarshal([]byte(left), &a) != nil || json.Unmarshal([]byte(right), &b) != nil {
+		return false
+	}
+	return reflect.DeepEqual(a, b)
 }

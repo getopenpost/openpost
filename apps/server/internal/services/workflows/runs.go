@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -115,7 +116,7 @@ func (s *Service) createSeededRun(ctx context.Context, db bun.IDB, workflow work
 	revision := seed.revision
 	if revision == 0 {
 		revision = workflow.Revision
-		if workflow.PublishedRevision > 0 && workflow.PublishedJSON == string(definitionJSON) {
+		if workflow.PublishedRevision > 0 && database.SameJSON(workflow.PublishedJSON, string(definitionJSON)) {
 			revision = workflow.PublishedRevision
 		}
 	}

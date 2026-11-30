@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/textutil"
 
 	"github.com/google/uuid"
@@ -687,7 +688,7 @@ func engagementEditedAt(existing models.EngagementItem, comment platform.Comment
 		return remoteUpdatedAt
 	}
 	if existing.ID != "" &&
-		(existing.Body != boundedText(comment.Text, 10000) || existing.AttachmentsJSON != attachments) {
+		(existing.Body != boundedText(comment.Text, 10000) || !database.SameJSON(existing.AttachmentsJSON, attachments)) {
 		return now
 	}
 	return existing.EditedAt

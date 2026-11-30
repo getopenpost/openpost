@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { Tip } from '$lib/components/ui/tooltip';
 	import { tick } from 'svelte';
+	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
 	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
+	import { composerPreferences } from '$lib/stores/composer-preferences.svelte';
 	import { Button } from '$lib/components/ui/button';
 	import { Tabs, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
 	import { ThemeIcon } from '$lib/themes/icons';
@@ -142,12 +144,23 @@
 				{@const issues = issuesFor(account)}
 				{@const custom = isCustomFor(account)}
 				{@const label = tabLabels.get(account.id) ?? accountLabel(account)}
+				{@const compact = composerPreferences.compactDestinationTabs}
 				<Tip
-					label={`${label} · ${getPlatformName(account.platform)}`}
+					label={compact
+						? `${accountLabel(account)} · ${getPlatformName(account.platform)}`
+						: issues.length === 1
+							? m.compose_destination_issue_count_one()
+							: issues.length > 1
+								? m.compose_destination_issue_count_other({ count: issues.length })
+								: custom
+									? m.tip_custom_destination()
+									: ''}
 					hint={issues.length > 0
 						? issues.join(' ')
 						: custom
-							? `${m.tip_custom_destination()}. ${m.tip_custom_destination_hint()}`
+							? compact
+								? `${m.tip_custom_destination()}. ${m.tip_custom_destination_hint()}`
+								: m.tip_custom_destination_hint()
 							: ''}
 				>
 					{#snippet trigger(tipProps)}
@@ -155,7 +168,7 @@
 							{...tipProps}
 							id="composer-destination-{account.id}"
 							value={account.id}
-							class="max-w-full flex-none gap-1.5 px-3"
+							class={compact ? 'flex-none gap-1 px-1.5' : 'max-w-full flex-none gap-1.5 px-3'}
 							aria-label={[
 								// The network follows as its own part, so the visible disambiguation is not repeated.
 								accountLabel(account),
@@ -170,15 +183,24 @@
 								.filter(Boolean)
 								.join(', ')}
 						>
-							<SocialAccountIdentity
-								class="max-w-52"
-								name={label}
-								platform={account.platform}
-								avatarUrl={account.account_avatar_url}
-								size="sm"
-								compactOnMobile
-								showPlatform={false}
-							/>
+							{#if compact}
+								<SocialAccountAvatar
+									name={accountLabel(account)}
+									platform={account.platform}
+									avatarUrl={account.account_avatar_url}
+									size="sm"
+								/>
+							{:else}
+								<SocialAccountIdentity
+									class="max-w-52"
+									name={label}
+									platform={account.platform}
+									avatarUrl={account.account_avatar_url}
+									size="sm"
+									compactOnMobile
+									showPlatform={false}
+								/>
+							{/if}
 							{#if custom}
 								<span
 									class="size-1.5 shrink-0 rounded-full bg-primary"

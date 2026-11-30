@@ -652,6 +652,18 @@
       "source_refs": ["apps/web/src/lib/stores/sound-preferences.svelte.ts"]
     },
     {
+      "id": "local-composer-compact-destination-tabs",
+      "technology": "localStorage",
+      "owner": "OpenPost composer",
+      "identifier_kind": "exact",
+      "identifier": "openpost-composer-compact-destination-tabs",
+      "purpose": "Keeps the choice to show composer destination tabs as account pictures only.",
+      "scope": "Application origin.",
+      "duration": "Until the preference changes or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/stores/composer-preferences.svelte.ts"]
+    },
+    {
       "id": "local-oauth-workspace",
       "technology": "localStorage",
       "owner": "OpenPost social-account connection flow",

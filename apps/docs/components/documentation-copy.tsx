@@ -30,6 +30,7 @@ function DocumentationCopyButton({
   const [failed, setFailed] = useState(false);
   const [text, setText] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const descriptionId = useId();
   useEffect(
     () => () => {
@@ -71,6 +72,7 @@ function DocumentationCopyButton({
     <Popover open={failed} onOpenChange={setFailed}>
       <PopoverTrigger asChild>
         <button
+          ref={trigger}
           type="button"
           onClick={(event) => {
             event.preventDefault();
@@ -88,6 +90,12 @@ function DocumentationCopyButton({
       <PopoverContent
         className="w-[min(320px,calc(100vw-32px))] space-y-3"
         onOpenAutoFocus={(event) => event.preventDefault()}
+        // React replays a focus queued before hydration onto the trigger after the
+        // popover opens. Radix counts any focus outside, the trigger included, as
+        // leaving and then skips returning focus on Escape; the trigger is ours.
+        onInteractOutside={(event) => {
+          if (trigger.current?.contains(event.target as Node)) event.preventDefault();
+        }}
       >
         <p id={descriptionId} role="alert" className="text-sm">
           Could not copy. Select the text and copy it manually, or retry.

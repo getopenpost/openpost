@@ -1611,6 +1611,34 @@ export class OpenPostFabricAdapter {
 		];
 	}
 
+	/**
+	 * Fabric widens a word-wrapped text box to fit its longest word. Save that width,
+	 * growing around the alignment edge, so selection, alignment and export match the canvas.
+	 */
+	private reportGrownTextBox(layer: ImageEditorLayer, object: FabricObject): void {
+		const text = layer.text;
+		if (this.readOnly || !text || text.wrap === 'character') return;
+		if (text.curve && text.curve.type !== 'none') return;
+		const width = object.width ?? 0;
+		const extra = width - layer.transform.width;
+		if (extra <= 0.5) return;
+		const shift =
+			layer.transform.rotation !== 0
+				? 0
+				: text.align === 'center'
+					? extra / 2
+					: text.align === 'right'
+						? extra
+						: 0;
+		const layerID = layer.id;
+		const x = layer.transform.x - shift;
+		const height = Math.max(layer.transform.height, object.height ?? 0);
+		// Report after the current sync finishes; the editor then syncs the saved size back.
+		queueMicrotask(() => {
+			if (!this.disposed) this.onTransform(layerID, { x, width, height });
+		});
+	}
+
 	private emitTextChange(target?: FabricObject): void {
 		const layerID = target?.__imageEditorLayerID;
 		if (!layerID || this.syncing || !target || !isEditableFabricText(target)) return;
@@ -2083,7 +2111,10 @@ export class OpenPostFabricAdapter {
 			} else {
 				object = new this.fabric.Textbox(layer.text.text, textOptions);
 			}
-			if (isEditableFabricText(object)) this.applyTextRuns(object, layer.text);
+			if (isEditableFabricText(object)) {
+				this.applyTextRuns(object, layer.text);
+				this.reportGrownTextBox(layer, object);
+			}
 			await this.refreshCurvedText(object, layer);
 			if (signal.aborted) return null;
 		}
@@ -2373,6 +2404,7 @@ export class OpenPostFabricAdapter {
 				backgroundColor: layer.text.highlight_color
 			});
 			this.applyTextRuns(textObject, layer.text);
+			this.reportGrownTextBox(layer, textObject);
 			if (textChanged && textObject.isEditing && textObject.hiddenTextarea) {
 				// Fabric's model setter does not update the input that owns the next canvas edit.
 				textObject.hiddenTextarea.value = text;

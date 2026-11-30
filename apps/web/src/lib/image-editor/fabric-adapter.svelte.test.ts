@@ -85,6 +85,7 @@ async function mountAdapter(
 			text: string,
 			edit?: ImageEditorTextEdit
 		) => ImageEditorTextValue | void;
+		onTransform?: (id: string, updates: Partial<ImageEditorLayer['transform']>) => void;
 	} = {}
 ) {
 	const canvas = window.document.createElement('canvas');
@@ -97,7 +98,7 @@ async function mountAdapter(
 		staticCanvas: options.staticCanvas,
 		renderScale: options.renderScale,
 		onSelection: () => undefined,
-		onTransform: () => undefined,
+		onTransform: options.onTransform ?? (() => undefined),
 		onTextChange: options.onTextChange ?? (() => undefined)
 	});
 	await adapter.mount();
@@ -442,6 +443,46 @@ it('uses the Fabric textarea edit position for repeated text', async () => {
 		target.exitEditing();
 	} finally {
 		mounted.adapter.dispose();
+	}
+});
+
+it('widens a text box to its longest word and keeps centered text centered', async () => {
+	const layer: ImageEditorLayer = {
+		...renderLayer('title', 300, 40, 300, 100),
+		type: 'text',
+		shape: undefined,
+		text: {
+			text: 'LISBOA',
+			font_family: 'Arial',
+			font_weight: 700,
+			font_style: 'normal',
+			font_size: 200,
+			color: '#000000',
+			align: 'center',
+			line_height: 1.1,
+			letter_spacing: 0,
+			stroke_width: 0,
+			shadow: { color: '#00000000', blur: 0, offset_x: 0, offset_y: 0 }
+		}
+	};
+	const page = pageFixture([layer]);
+	const transforms: Array<Partial<ImageEditorLayer['transform']>> = [];
+	const mounted = await mountAdapter(documentFixture(page, 1200, 400), page, {
+		onTransform: (id, updates) => {
+			if (id === 'title') transforms.push(updates);
+		}
+	});
+	try {
+		await settleCanvas();
+		const grown = transforms.at(-1);
+		expect(grown?.width).toBeGreaterThan(300);
+		// The saved box is as tall as the larger glyphs.
+		expect(grown?.height).toBeGreaterThan(200);
+		// The box grows evenly on both sides, so the word stays centered where it was.
+		expect((grown?.x ?? 0) + (grown?.width ?? 0) / 2).toBeCloseTo(300 + 300 / 2, 0);
+	} finally {
+		mounted.adapter.dispose();
+		mounted.canvas.remove();
 	}
 });
 

@@ -279,6 +279,8 @@
 	"image_editor_move_out_of_group": "Aus Gruppe verschieben",
 	"image_editor_ungroup": "Gruppierung aufheben",
 	"image_editor_remove_background": "Hintergrund entfernen",
+	"image_editor_cut_out_subject": "Motiv freistellen",
+	"image_editor_layer_cutout_name": "{name} freigestellt",
 	"image_editor_toggle_inspector": "Eigenschaftenbereich",
 	"image_editor_fit_canvas": "Arbeits­fläche einpassen",
 	"image_editor_zoom_100": "Auf 100 % zoomen",

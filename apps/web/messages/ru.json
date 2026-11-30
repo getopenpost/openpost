@@ -255,6 +255,8 @@
 	"image_editor_move_out_of_group": "Переместить из группы",
 	"image_editor_ungroup": "Разгруппировать",
 	"image_editor_remove_background": "Удалить фон",
+	"image_editor_cut_out_subject": "Вырезать объект",
+	"image_editor_layer_cutout_name": "{name} (вырезано)",
 	"image_editor_toggle_inspector": "Панель свойств",
 	"image_editor_fit_canvas": "Вписать холст",
 	"image_editor_zoom_100": "Масштаб 100%",

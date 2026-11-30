@@ -279,6 +279,8 @@
 	"image_editor_move_out_of_group": "グループ外に移動",
 	"image_editor_ungroup": "グループ解除",
 	"image_editor_remove_background": "背景を除去",
+	"image_editor_cut_out_subject": "被写体を切り抜く",
+	"image_editor_layer_cutout_name": "{name}（切り抜き）",
 	"image_editor_toggle_inspector": "プロパティパネル",
 	"image_editor_fit_canvas": "キャンバスに合わせる",
 	"image_editor_zoom_100": "100%表示",

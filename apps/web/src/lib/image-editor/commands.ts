@@ -22,6 +22,7 @@ export type ImageEditorCommandID =
 	| 'merge_selected'
 	| 'flatten_page'
 	| 'remove_background'
+	| 'cut_out_subject'
 	| 'fill_page'
 	| 'bring_to_front'
 	| 'bring_forward'
@@ -301,6 +302,13 @@ export const IMAGE_EDITOR_COMMANDS: readonly ImageEditorCommandDescriptor[] = [
 		shortcuts: [],
 		availability: 'image_selection',
 		menuOrder: 30
+	},
+	{
+		id: 'cut_out_subject',
+		category: 'layer',
+		shortcuts: [],
+		availability: 'image_selection',
+		menuOrder: 31
 	},
 	{
 		id: 'rasterize',

@@ -279,6 +279,8 @@
 	"image_editor_move_out_of_group": "Gruptan çıkar",
 	"image_editor_ungroup": "Grubu çöz",
 	"image_editor_remove_background": "Arka planı kaldır",
+	"image_editor_cut_out_subject": "Ana nesneyi kes",
+	"image_editor_layer_cutout_name": "{name} kesimi",
 	"image_editor_toggle_inspector": "Özellikler paneli",
 	"image_editor_fit_canvas": "Tuvale sığdır",
 	"image_editor_zoom_100": "%100 yakınlaştır",

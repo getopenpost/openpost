@@ -279,6 +279,8 @@
 	"image_editor_move_out_of_group": "移出分组",
 	"image_editor_ungroup": "取消分组",
 	"image_editor_remove_background": "移除背景",
+	"image_editor_cut_out_subject": "抠出主体",
+	"image_editor_layer_cutout_name": "{name} 抠图",
 	"image_editor_toggle_inspector": "属性面板",
 	"image_editor_fit_canvas": "适应画布",
 	"image_editor_zoom_100": "缩放到 100%",

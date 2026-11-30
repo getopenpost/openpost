@@ -2210,6 +2210,27 @@ export class ImageEditorController {
 		this.selectionAnchorID = candidate?.id ?? '';
 	}
 
+	/** Inserts a copy of an image layer showing `mediaID`, in place, directly above it. */
+	addCutoutAbove(layerID: string, mediaID: string): string | undefined {
+		const source = this.activePage?.layers.find((layer) => layer.id === layerID);
+		if (!source?.image) return undefined;
+		const cutout: ImageEditorLayer = {
+			...structuredClone(source),
+			id: imageEditorID('layer'),
+			name: m.image_editor_layer_cutout_name({ name: source.name }),
+			image: { ...structuredClone(source.image), media_id: mediaID }
+		};
+		this.mutate('Cut out subject', (document) => {
+			const page = document.pages.find((item) => item.id === this.activePageID);
+			if (!page) return;
+			const index = page.layers.findIndex((layer) => layer.id === layerID);
+			page.layers.splice(index >= 0 ? index + 1 : page.layers.length, 0, cutout);
+		});
+		this.selectedLayerIDs = [cutout.id];
+		this.selectionAnchorID = cutout.id;
+		return cutout.id;
+	}
+
 	duplicateSelected(): void {
 		const page = this.activePage;
 		const roots = this.selectedRootLayers();

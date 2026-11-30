@@ -142,6 +142,7 @@
 	<ContextMenu.Separator />
 	{@render commandItem('fill_page')}
 	{@render commandItem('remove_background')}
+	{@render commandItem('cut_out_subject')}
 {/if}
 <ContextMenu.Separator />
 {@render commandItem('delete', 'destructive')}

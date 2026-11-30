@@ -383,6 +383,7 @@
 	let rasterError = $state('');
 	let rasterAbort: AbortController | null = null;
 	let backgroundOptimizeDialogOpen = $state(false);
+	let backgroundKeepOriginal = false;
 	let mobileSheet = $state<'assets' | 'layers' | 'properties' | null>(null);
 	let assetOverlayOpen = $state(false);
 	let assetOverlayTrigger = $state<HTMLButtonElement | null>(null);
@@ -1830,6 +1831,7 @@
 		merge_selected: () => void bakeLayers('merge_selected'),
 		flatten_page: () => void bakeLayers('flatten_page'),
 		remove_background: () => void removeBackground(),
+		cut_out_subject: () => void removeBackground(false, true),
 		fill_page: () => editor.fillPageWithSelectedImages(),
 		bring_to_front: () => editor.reorderSelected('front'),
 		bring_forward: () => editor.reorderSelected('forward'),
@@ -2080,6 +2082,7 @@
 			merge_selected: m.image_editor_merge_selected(),
 			flatten_page: m.image_editor_flatten_page(),
 			remove_background: m.image_editor_remove_background(),
+			cut_out_subject: m.image_editor_cut_out_subject(),
 			fill_page: m.image_editor_fill_page(),
 			bring_to_front: m.image_editor_bring_front(),
 			bring_forward: m.image_editor_bring_forward(),
@@ -2343,7 +2346,8 @@
 		}
 	}
 
-	async function removeBackground(optimizeLarge = false): Promise<void> {
+	/** With keepOriginal, the cutout becomes a new layer above the untouched photo. */
+	async function removeBackground(optimizeLarge = false, keepOriginal = false): Promise<void> {
 		const layer = editor.selectedLayers.find(
 			(candidate) => candidate.image && !editor.isLayerLocked(candidate.id)
 		);
@@ -2371,6 +2375,7 @@
 				!optimizeLarge &&
 				(source.size > 15 * 1024 * 1024 || sourcePixels > 16_000_000 || sourceMaxDimension > 4096)
 			) {
+				backgroundKeepOriginal = keepOriginal;
 				backgroundOptimizeDialogOpen = true;
 				return;
 			}
@@ -2400,9 +2405,11 @@
 						retentionClass: 'library'
 					});
 			editor.refreshMediaLibrary();
-			editor.updateLayer(layer.id, {
-				image: { ...layer.image, media_id: uploaded.id }
-			});
+			if (keepOriginal) editor.addCutoutAbove(layer.id, uploaded.id);
+			else
+				editor.updateLayer(layer.id, {
+					image: { ...layer.image, media_id: uploaded.id }
+				});
 			statusAnnouncement = m.image_editor_background_done();
 			showToast(m.image_editor_background_done(), 'success', {
 				actionLabel: m.image_editor_undo(),
@@ -3644,6 +3651,13 @@
 						icon="editor-effects"
 					/>{m.image_editor_remove_background()}</DropdownMenu.Item
 				>
+				<DropdownMenu.Item
+					onclick={() => removeBackground(false, true)}
+					disabled={!editor.selectedLayers[0]?.image}
+					><ProtectedIcon
+						icon="editor-effects"
+					/>{m.image_editor_cut_out_subject()}</DropdownMenu.Item
+				>
 			{/snippet}
 		</ToolFamilyButton>
 		<Button
@@ -3876,7 +3890,7 @@
 			<Button
 				onclick={() => {
 					backgroundOptimizeDialogOpen = false;
-					void removeBackground(true);
+					void removeBackground(true, backgroundKeepOriginal);
 				}}>{m.image_editor_optimize_continue()}</Button
 			>
 		</Dialog.Footer>

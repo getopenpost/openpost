@@ -95,20 +95,37 @@ func TestMigrateCreatesTheSchemaOnAnEmptyDatabase(t *testing.T) {
 
 func TestMigrateAdoptsAFinalV7Database(t *testing.T) {
 	t.Parallel()
+	// v7.43.2 stopped at 184; 185 (v7.45.0) changed data only, so both hold
+	// the baseline schema.
+	for _, latest := range []int64{184, database.FinalV7Migration} {
+		t.Run(fmt.Sprint(latest), func(t *testing.T) {
+			t.Parallel()
+			db := testdb.Open(t, testdb.NewEmptyURL(t))
+			seedV7Database(t, db, latest)
+			_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, email, created_at) VALUES ('user-1', 'kept@example.test', now())`)
+			require.NoError(t, err)
+
+			// Running 0001 again would fail on the existing tables.
+			require.NoError(t, database.Migrate(t.Context(), db))
+			require.NoError(t, database.RequireCurrentSchema(t.Context(), db))
+			require.Equal(t, latestVersions(t), appliedSchemaVersions(t, db))
+			require.True(t, extensionInstalled(t, db, "citext"), "later files still run after adoption")
+
+			var email string
+			require.NoError(t, db.NewRaw("SELECT email FROM users WHERE id = 'user-1'").Scan(t.Context(), &email))
+			require.Equal(t, "kept@example.test", email)
+		})
+	}
+}
+
+func TestMigrateRefusesADatabaseNewerThanTheFinalV7Release(t *testing.T) {
+	t.Parallel()
 	db := testdb.Open(t, testdb.NewEmptyURL(t))
-	seedV7Database(t, db, 184)
-	_, err := db.ExecContext(t.Context(), `INSERT INTO users (id, email, created_at) VALUES ('user-1', 'kept@example.test', now())`)
-	require.NoError(t, err)
+	seedV7Database(t, db, database.FinalV7Migration+1)
 
-	// Running 0001 again would fail on the existing tables.
-	require.NoError(t, database.Migrate(t.Context(), db))
-	require.NoError(t, database.RequireCurrentSchema(t.Context(), db))
-	require.Equal(t, latestVersions(t), appliedSchemaVersions(t, db))
-	require.True(t, extensionInstalled(t, db, "citext"), "later files still run after adoption")
-
-	var email string
-	require.NoError(t, db.NewRaw("SELECT email FROM users WHERE id = 'user-1'").Scan(t.Context(), &email))
-	require.Equal(t, "kept@example.test", email)
+	err := database.Migrate(t.Context(), db)
+	require.ErrorContains(t, err, "newer than OpenPost v7.45.0")
+	require.Empty(t, appliedSchemaVersions(t, db))
 }
 
 func TestMigrateRefusesADatabaseFromBeforeV70(t *testing.T) {
@@ -119,7 +136,7 @@ func TestMigrateRefusesADatabaseFromBeforeV70(t *testing.T) {
 	err := database.Migrate(t.Context(), db)
 	require.ErrorIs(t, err, database.ErrV7SchemaTooOld)
 	require.ErrorContains(t, err, "at migration 143")
-	require.ErrorContains(t, err, "Start OpenPost v7.43.2 once")
+	require.ErrorContains(t, err, "Start OpenPost v7.45.0 once")
 
 	require.Empty(t, appliedSchemaVersions(t, db))
 	require.False(t, extensionInstalled(t, db, "citext"), "no v8 file runs on a refused database")

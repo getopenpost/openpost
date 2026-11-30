@@ -44,11 +44,17 @@ describe("native theme runtime", () => {
   });
 
   test("falls back as one complete theme when the selected family lacks the effective scheme", () => {
-    const contract = createBuiltinThemeContract({
-      familyId: "midnight",
-      identity: "midnight@1",
+    // Built-ins ship both schemes, so model an organization theme that only has dark.
+    const both = createBuiltinThemeContract({
+      familyId: "moss",
+      identity: "moss@1",
       workspaceId: "workspace-1",
     });
+    const contract = {
+      ...both,
+      supportedSchemes: ["dark" as const],
+      manifests: { dark: both.manifests.dark },
+    };
 
     const resolved = resolveNativeTheme({
       contract,
@@ -63,7 +69,7 @@ describe("native theme runtime", () => {
       kind: "fallback",
       reason: "unsupported-scheme",
     });
-    expect(resolved.manifest.id).toBe("workshop-light-builtin-v3");
+    expect(resolved.manifest.id).toBe("workshop-light-builtin-v4");
   });
 
   test("falls back on invalid contract manifests before they reach React Native", () => {
@@ -255,7 +261,7 @@ describe("native theme runtime", () => {
     expect(active.source).toEqual({
       kind: "contract",
       identity: "studio@7",
-      revision: "builtin-v2",
+      revision: "builtin-v3",
       resolutionSource: "builtin",
     });
     expect(active.resources?.assets).toEqual({

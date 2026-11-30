@@ -1177,12 +1177,6 @@ textarea[data-fabric="textarea"] {
   }
 }
 
-/* Calm reserves the signature texture for the actions that lead a screen.
-   The shared dither rules are unlayered, so this override must be too. */
-[data-theme-id="calm"] [data-dither-button][data-action-intent="ordinary"] {
-  --dither-button-visible: none;
-}
-
 /* Utilities layer so the column wins over row padding utilities. */
 @layer utilities {
   /* Menus (dropdown, context, menubar). A row's leading visual is an icon,

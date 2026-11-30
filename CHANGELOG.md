@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [7.44.0] - 2026-11-30
+
+### Added
+
+- Composer: Preferences can show destination tabs as account pictures only, with each account name and network in the tab tooltip.
+
+### Fixed
+
+- Composer: destination tabs show each account name beside its avatar again, and the media picker tabs keep their full labels.
+- Composer: the account picker no longer scrolls sideways.
+- External applications: workspace access checks for external application tokens work on PostgreSQL again; a reserved word in the query made every check fail on Hosted.
+
 ## [7.43.3] - 2026-11-30
 
 ### Security

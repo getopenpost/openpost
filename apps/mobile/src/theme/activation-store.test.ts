@@ -13,8 +13,8 @@ describe("native theme activation store", () => {
       workspaceId: "workspace-1",
     });
     const second = createBuiltinThemeContract({
-      familyId: "notebook",
-      identity: "notebook@1",
+      familyId: "moss",
+      identity: "moss@1",
       workspaceId: "workspace-2",
     });
 

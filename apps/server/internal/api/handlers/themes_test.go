@@ -75,7 +75,7 @@ func TestThemeHTTPLifecyclePreservesAdvancedManifestAndServesOpaqueAssets(t *tes
 	require.Equal(t, http.StatusOK, assignmentResponse.Code, assignmentResponse.Body.String())
 
 	draftOnlyResponse := themeRequest(t, e, http.MethodPost, "/api/v1/themes", map[string]any{
-		"organization_id": "org-1", "name": "Draft only", "manifest": themes.BuiltIns()["notebook"],
+		"organization_id": "org-1", "name": "Draft only", "manifest": themes.BuiltIns()["moss"],
 	})
 	require.Equal(t, http.StatusOK, draftOnlyResponse.Code, draftOnlyResponse.Body.String())
 	libraryResponse := themeRequest(t, e, http.MethodGet, "/api/v1/themes?organization_id=org-1", nil)

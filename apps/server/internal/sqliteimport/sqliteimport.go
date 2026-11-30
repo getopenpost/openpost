@@ -28,7 +28,7 @@ const (
 	// their defaults, and the data changes of the v7 migrations the file is
 	// missing run after the copy.
 	MinSourceVersion = database.OldestV7Migration
-	// MaxSourceVersion is the final v7 migration (v7.43.2).
+	// MaxSourceVersion is the final v7 migration (database.FinalV7Release).
 	MaxSourceVersion = database.FinalV7Migration
 
 	// BackupSuffix names the copy taken before anything else happens.
@@ -399,10 +399,10 @@ func sourceVersion(ctx context.Context, source *sql.DB) (int64, error) {
 	}
 	switch {
 	case !version.Valid || version.Int64 < MinSourceVersion:
-		return 0, fmt.Errorf("%w: it was last migrated by an OpenPost older than v7.0 (migration %d). Start OpenPost v7.43.2 once against it, wait until it is serving, stop it, then start v8",
-			ErrUnsupportedSource, version.Int64)
+		return 0, fmt.Errorf("%w: it was last migrated by an OpenPost older than v7.0 (migration %d). Start OpenPost %s once against it, wait until it is serving, stop it, then start v8",
+			ErrUnsupportedSource, version.Int64, database.FinalV7Release)
 	case version.Int64 > MaxSourceVersion:
-		return 0, fmt.Errorf("%w: its migration %d is newer than OpenPost v7.43.2", ErrUnsupportedSource, version.Int64)
+		return 0, fmt.Errorf("%w: its migration %d is newer than OpenPost %s", ErrUnsupportedSource, version.Int64, database.FinalV7Release)
 	}
 	return version.Int64, nil
 }

@@ -2,18 +2,18 @@
 name: OpenPost
 description: Calm publishing workspace with one warm accent, a dithered signature, semantic themes, and uniform shared chrome.
 colors:
-  primary: "oklch(0.45 0.125 45)"
-  primary-dark-theme: "oklch(0.76 0.115 45)"
-  canvas: "oklch(0.993 0.0015 80)"
-  canvas-dark: "oklch(0.175 0.005 80)"
+  primary: "oklch(0.5 0.165 45)"
+  primary-dark-theme: "oklch(0.72 0.155 45)"
+  canvas: "oklch(0.985 0.003 70)"
+  canvas-dark: "oklch(0.16 0.008 70)"
   surface: "oklch(1 0 0)"
-  surface-dark: "oklch(0.205 0.005 80)"
-  ink: "oklch(0.24 0.008 80)"
-  ink-dark: "oklch(0.95 0.004 80)"
-  muted-ink: "oklch(0.47 0.01 80)"
-  muted-ink-dark: "oklch(0.75 0.007 80)"
-  border: "oklch(0.915 0.004 80)"
-  border-dark: "oklch(0.3 0.006 80)"
+  surface-dark: "oklch(0.195 0.009 70)"
+  ink: "oklch(0.2 0.012 70)"
+  ink-dark: "oklch(0.94 0.003 70)"
+  muted-ink: "oklch(0.5 0.015 70)"
+  muted-ink-dark: "oklch(0.72 0.008 70)"
+  border: "oklch(0.905 0.006 70)"
+  border-dark: "oklch(0.28 0.011 70)"
   danger: "oklch(0.53 0.19 25)"
   danger-dark: "oklch(0.66 0.19 25)"
   success-ink: "oklch(0.37 0.09 155)"
@@ -26,19 +26,19 @@ typography:
     lineHeight: 1
     letterSpacing: "-0.02em"
   display:
-    fontFamily: "Manrope Variable, Manrope, system-ui, sans-serif"
+    fontFamily: "Geist Variable, Geist, system-ui, sans-serif"
     fontSize: "clamp(2.25rem, 7vw, 3.75rem)"
     fontWeight: 600
     lineHeight: 1.04
     letterSpacing: "-0.025em"
   app-title:
-    fontFamily: "Manrope Variable, Manrope, system-ui, sans-serif"
+    fontFamily: "Geist Variable, Geist, system-ui, sans-serif"
     fontSize: "1.25rem"
     fontWeight: 600
     lineHeight: 1.4
     letterSpacing: "-0.025em"
   body:
-    fontFamily: "Manrope Variable, Manrope, system-ui, sans-serif"
+    fontFamily: "Geist Variable, Geist, system-ui, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.5
@@ -53,10 +53,10 @@ typography:
     fontWeight: 400
     lineHeight: 1.5
 rounded:
-  sm: "0.5rem"
-  md: "0.625rem"
+  sm: "0.375rem"
+  md: "0.5rem"
   lg: "0.75rem"
-  media: "0.875rem"
+  media: "0.75rem"
   xl: "1rem"
 spacing:
   xs: "0.25rem"
@@ -92,11 +92,11 @@ components:
 
 ## Overview
 
-**Default authenticated app theme: Calm. Public entry pages and anonymous profiles use Calm too. Marketing keeps its original public palette with Dither texture. Recovery and documentation theme: Workshop.**
+**Default authenticated app theme: Workshop. Public entry pages, anonymous profiles, recovery, and documentation use Workshop too. Marketing keeps its original public palette with Dither texture.**
 
 `docs/specs/calm-ux.md` is the binding contract for shared grammar and navigation. Where this document and that contract differ, the contract wins.
 
-OpenPost is a calm working environment for solo founders and creators who do not want to waste time, and it must still work for small teams and agencies. Each screen answers one question. Organizations without saved theme settings start with Calm: near-white paper or soft charcoal, Manrope, soft dividers, and one warm accent. Dither is the signature material that ties the product together, on focal and primary actions, charts, progress, skeletons, empty states, and brand moments. Saved organization and workspace choices take precedence. Dither and Dither Moss remain selectable themes. Marketing preserves its green, blue, and lilac public palette, with Dither as a restrained visual effect. Workshop remains the complete fallback and documentation reference.
+OpenPost is a calm working environment for solo founders and creators who do not want to waste time, and it must still work for small teams and agencies. Each screen answers one question. Organizations without saved theme settings start with Workshop: warm paper or charcoal, Geist, soft dividers, and one dithered orange signal. Dither is the signature material that ties the product together, on focal, primary, and ordinary actions, charts, progress, skeletons, empty states, and brand moments. Saved organization and workspace choices take precedence. The built-in themes (Workshop, Moss, Studio, Iris, and Graphite) share one recipe and differ only in palette, so every built-in keeps the same structure and dither treatment. Organizations that need a different structure create their own theme. Marketing preserves its green, blue, and lilac public palette, with Dither as a restrained visual effect. Workshop is also the complete fallback and documentation reference.
 
 The authenticated app stays focused and predictable. Marketing keeps its spacious public layout, colorful authored panels, shared neutral controls, and sparse Dither texture. Documentation uses Fumadocs with separate Guides, Self-hosting, and API reference navigation, sharing the product palette, assets, and direct voice. Every built-in family supports its declared schemes completely. When a family does not support the effective scheme, the complete Workshop scheme renders instead. Themes never mix token fragments.
 
@@ -118,7 +118,7 @@ README lockups keep the exact outlined wordmark and three solid Converge modules
 
 ## Colors
 
-The frontmatter tokens define Calm, the default app theme, owned by `packages/ui/src/lib/themes/builtins/calm.ts`. Neutrals carry the interface and the warm accent stays scarce. The named colors below belong to Workshop, the complete fallback and documentation reference. Dither's palette is in `packages/ui/src/lib/themes/builtins/dither.ts`. Custom themes replace complete semantic roles rather than overriding isolated CSS values.
+The frontmatter tokens define Workshop, the default app theme. `packages/ui/src/lib/themes/builtins/house.ts` owns the shared recipe, and `workshop.ts` and `palettes.ts` choose each built-in's palette. Neutrals carry the interface and the warm accent stays scarce. Custom themes replace complete semantic roles rather than overriding isolated CSS values.
 
 ### Primary
 
@@ -134,7 +134,7 @@ The frontmatter tokens define Calm, the default app theme, owned by `packages/ui
 - **Failure Red** (`danger`, `danger-dark`): Destructive actions and genuine error state only.
 - **Success Green** (`success-ink`, `success-ink-dark`): Confirmed success text and icons.
 
-**The One Signal Rule.** The accent marks the next action, not decoration. In Calm, focal and primary share it, so a screen never shows two competing fills, and selected navigation uses neutral `navigation-active`. Every theme assigns the same semantic jobs to its own action, focus, and selection roles.
+**The One Signal Rule.** The accent marks the next action, not decoration. Focal carries the accent and primary uses charcoal ink, so the accent stays the only colored fill on a screen. Selected navigation uses a faint accent tint in `navigation-active`. Every theme assigns the same semantic jobs to its own action, focus, and selection roles.
 
 **The Complete Scheme Rule.** A supported scheme is incomplete until its contrast, borders, hover state, focus state, reduced-motion behavior, and browser surfaces work together. A single-scheme family is valid, but its unsupported scheme must fall back to complete Workshop rather than improvise an inversion.
 
@@ -171,9 +171,7 @@ Organization themes are versioned visual documents. They may control semantic co
 
 ## Typography
 
-**Calm Font:** Manrope Variable for the wordmark, display, titles, and interface text, with system sans fallbacks. It carries Cyrillic; Japanese, Korean, and Chinese use system fallbacks.
-
-**Workshop Font:** Geist Variable.
+**Interface font:** Geist Variable for display, titles, and interface text, with system sans fallbacks. It carries Cyrillic; Japanese, Korean, and Chinese use system fallbacks. Manrope stays the wordmark face.
 
 **Label/Mono Font:** the platform UI monospace stack
 
@@ -196,7 +194,7 @@ Organization themes are versioned visual documents. They may control semantic co
 
 ## Layout
 
-The app uses a centered content column up to 68rem in Calm (72rem in Workshop) with 1rem mobile gutters, 1.5rem tablet gutters, and 2rem large-screen gutters. Theme density may adjust bounded internal gaps, but it cannot remove safe gutters or change route structure. Shared page containers establish the route rhythm. Page headers switch from stacked to split action layout through a 44rem container query so they respond to available content width rather than the viewport alone.
+The app uses a centered content column up to 68rem with 1rem mobile gutters, 1.5rem tablet gutters, and 2rem large-screen gutters. Theme density may adjust bounded internal gaps, but it cannot remove safe gutters or change route structure. Shared page containers establish the route rhythm. Page headers switch from stacked to split action layout through a 44rem container query so they respond to available content width rather than the viewport alone.
 
 Public pages use a wider 78rem frame and larger responsive section spacing. Documentation keeps a reading-first column and conventional sidebar. Mobile app navigation respects safe-area insets, labels every tab, keeps New distinct, and leaves enough bottom clearance for content. Coarse-pointer controls have a minimum 44px target.
 
@@ -261,7 +259,7 @@ Workshop uses a 12px base corner, 10px controls, 12px cards, and 14–16px promi
 
 Dither is OpenPost's signature and the one texture across the product. Never remove it from the surfaces below without an explicit brand decision.
 
-Calm applies it to focal and primary buttons, chart fills, progress, skeletons, empty-state halos, and brand moments. Ordinary and quiet buttons stay plain so secondary actions never look disabled, and tool buttons inside editors stay plain. Its focal accent is `oklch(0.45 0.125 45)` in light and `oklch(0.76 0.115 45)` in dark, which keeps text at 4.5:1 over the texture. The Dither theme itself pairs orange-brown actions at hue 45 with warm paper or charcoal and Geist, and textures ordinary buttons too. Dither Moss uses green actions, warm neutrals, DM Sans, and tonal navigation.
+Every built-in applies it to focal, primary, and ordinary buttons, chart fills, progress, skeletons, empty-state halos, and brand moments. Ordinary buttons keep their outline and surface fill, so the texture reads as a soft edge rather than a disabled state. Quiet buttons and tool buttons inside editors stay plain. Workshop's focal accent is `oklch(0.5 0.165 45)` in light and `oklch(0.72 0.155 45)` in dark, which keeps text at 4.5:1 over the texture.
 
 Ordered Bayer textures sit behind button labels, along card bottoms, inside chart bars, and over shared skeletons and progress fills. Text, focus rings, and chart value boundaries stay solid. Charts retain semantic series colors, labels, and keyboard interaction. Forced-colors mode removes visible decoration. Native clients use the same palette and shape tokens with the shared Bayer renderer.
 

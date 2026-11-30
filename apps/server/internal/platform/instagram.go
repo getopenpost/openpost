@@ -166,7 +166,10 @@ func (i *InstagramAdapter) GenerateAuthURL(state string) (string, map[string]str
 		// configurations: the configuration's config_id replaces the
 		// scope list in the dialog, and auth_type has no meaning there.
 		// The code exchange stays the shared oauth/access_token endpoint.
+		// System-user configurations default to another response type,
+		// so Meta only honours response_type=code with the override.
 		params.Set("config_id", i.configID)
+		params.Set("override_default_response_type", "true")
 		return facebookOAuthBaseURL + "/" + i.graphVersion + "/dialog/oauth?" + params.Encode(), nil
 	}
 	params.Set("scope", strings.Join(instagramScopes(), ","))
@@ -178,9 +181,19 @@ func (i *InstagramAdapter) ExchangeCode(ctx context.Context, code string, _ map[
 	if i.instagramLogin {
 		return i.exchangeInstagramLoginCode(ctx, code)
 	}
-	token, err := exchangeMetaAuthCode(ctx, i.graphURL, i.clientID, i.clientSecret, i.redirectURI, "instagram", code)
+	token, err := exchangeMetaCode(ctx, i.graphURL, i.clientID, i.clientSecret, i.redirectURI, "instagram", code)
 	if err != nil {
 		return nil, err
+	}
+	// A Unified Login configuration can issue a business integration
+	// system-user token, which never expires or lasts 60 days. Meta documents
+	// fb_exchange_token only for short-lived user tokens and expiring system
+	// users, so only those are upgraded.
+	if i.configID == "" || metaTokenIsShortLived(token) {
+		token, err = exchangeMetaLongLivedToken(ctx, i.graphURL, i.clientID, i.clientSecret, "instagram", token.AccessToken)
+		if err != nil {
+			return nil, err
+		}
 	}
 	scopes, err := fetchMetaGrantedScopes(ctx, i.graphURL, token.AccessToken)
 	if err != nil {

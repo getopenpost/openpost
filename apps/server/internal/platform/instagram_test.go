@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -433,4 +434,84 @@ func TestInstagramResumeCarouselCreateCheckpointsAdvance(t *testing.T) {
 		require.Equal(t, PublishSubmissionPending, result.SubmissionState)
 		require.Equal(t, "ig1:f:parent-1", result.ProviderReference)
 	})
+}
+
+func TestInstagramUnifiedLoginAuthURLRequestsAnAuthorizationCode(t *testing.T) {
+	adapter := NewInstagramAdapter("client-id", "client-secret", "https://app.example/callback")
+	adapter.configID = "config-1"
+	authURL, _ := adapter.GenerateAuthURL("state-1")
+	parsed, err := url.Parse(authURL)
+	require.NoError(t, err)
+	query := parsed.Query()
+	require.Equal(t, "config-1", query.Get("config_id"))
+	require.Equal(t, "code", query.Get("response_type"))
+	require.Equal(t, "true", query.Get("override_default_response_type"), "system-user configurations otherwise ignore response_type=code")
+	require.Empty(t, query.Get("scope"))
+}
+
+func TestInstagramUnifiedLoginKeepsTokensThatAlreadyLast(t *testing.T) {
+	t.Setenv("META_GRAPH_API_VERSION", "v25.0")
+	cases := []struct {
+		name          string
+		codeResponse  string
+		wantToken     string
+		wantExchanges int
+	}{
+		{name: "system user token that never expires", codeResponse: `{"access_token":"system-user-token","token_type":"bearer"}`, wantToken: "system-user-token"},
+		{name: "system user token that expires in 60 days", codeResponse: `{"access_token":"system-user-token","token_type":"bearer","expires_in":5183944}`, wantToken: "system-user-token"},
+		{name: "short-lived user token", codeResponse: `{"access_token":"short-token","token_type":"bearer","expires_in":3600}`, wantToken: "long-token", wantExchanges: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			originalClient := httpClient
+			defer func() { httpClient = originalClient }()
+			exchanges := 0
+			httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				switch req.URL.Path {
+				case "/v25.0/oauth/access_token":
+					require.NoError(t, req.ParseForm())
+					if req.PostForm.Get(grantType) == "fb_exchange_token" {
+						exchanges++
+						return jsonResponse(req, `{"access_token":"long-token","token_type":"bearer","expires_in":5184000}`), nil
+					}
+					return jsonResponse(req, tc.codeResponse), nil
+				case "/v25.0/me/permissions":
+					return jsonResponse(req, `{"data":[{"permission":"instagram_basic","status":"granted"}]}`), nil
+				default:
+					t.Fatalf("unexpected request %s %s", req.Method, req.URL.String())
+					return nil, nil
+				}
+			})}
+			adapter := NewInstagramAdapter("client-id", "client-secret", "https://app.example/callback")
+			adapter.configID = "config-1"
+			token, err := adapter.ExchangeCode(context.Background(), "auth-code", nil)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantToken, token.AccessToken)
+			require.Equal(t, tc.wantExchanges, exchanges)
+		})
+	}
+}
+
+func TestMetaTokenExchangeFailureNamesTheFailingStep(t *testing.T) {
+	t.Setenv("META_GRAPH_API_VERSION", "v25.0")
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+	failLongLived := false
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		require.NoError(t, req.ParseForm())
+		if longLived := req.PostForm.Get(grantType) == "fb_exchange_token"; longLived == failLongLived {
+			return jsonResponseWithStatus(req, http.StatusBadRequest, `{"error":{"message":"Error validating client secret.","type":"OAuthException","code":1}}`), nil
+		}
+		return jsonResponse(req, `{"access_token":"short-token","token_type":"bearer","expires_in":3600}`), nil
+	})}
+	adapter := NewInstagramAdapter("client-id", "wrong-secret", "https://app.example/callback")
+
+	_, err := adapter.ExchangeCode(context.Background(), "auth-code", nil)
+	require.Error(t, err)
+	require.Equal(t, OAuthStepCodeExchange, OAuthFailedStep(err))
+
+	failLongLived = true
+	_, err = adapter.ExchangeCode(context.Background(), "auth-code", nil)
+	require.Error(t, err)
+	require.Equal(t, OAuthStepLongLivedTokenExchange, OAuthFailedStep(err))
 }

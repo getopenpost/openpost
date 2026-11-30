@@ -89,6 +89,16 @@ func (f *FacebookAdapter) ExchangeCode(ctx context.Context, code string, _ map[s
 }
 
 func exchangeMetaAuthCode(ctx context.Context, graphURL func(string) string, clientID, clientSecret, redirectURI, providerName, code string) (*TokenResult, error) {
+	token, err := exchangeMetaCode(ctx, graphURL, clientID, clientSecret, redirectURI, providerName, code)
+	if err != nil {
+		return nil, err
+	}
+	return exchangeMetaLongLivedToken(ctx, graphURL, clientID, clientSecret, providerName, token.AccessToken)
+}
+
+// exchangeMetaCode redeems an authorization code without converting the
+// resulting token into a long-lived one.
+func exchangeMetaCode(ctx context.Context, graphURL func(string) string, clientID, clientSecret, redirectURI, providerName, code string) (*TokenResult, error) {
 	params := url.Values{}
 	params.Set(oauthParamClientID, clientID)
 	params.Set(oauthParamClientSecret, clientSecret)
@@ -98,19 +108,13 @@ func exchangeMetaAuthCode(ctx context.Context, graphURL func(string) string, cli
 	label := providerName + " token exchange"
 	respBody, err := doMetaRequest(ctx, http.MethodPost, graphURL("oauth/access_token"), strings.NewReader(params.Encode()), map[string]string{headerContentType: contentTypeForm})
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", label, err)
+		return nil, &OAuthStepError{Step: OAuthStepCodeExchange, Err: fmt.Errorf("%s: %w", label, err)}
 	}
-
-	tokenResp, err := decodeFacebookToken(label, respBody)
+	token, err := decodeFacebookToken(label, respBody)
 	if err != nil {
-		return nil, err
+		return nil, &OAuthStepError{Step: OAuthStepCodeExchange, Err: err}
 	}
-
-	longLived, err := exchangeMetaLongLivedToken(ctx, graphURL, clientID, clientSecret, providerName, tokenResp.AccessToken)
-	if err != nil {
-		return nil, err
-	}
-	return longLived, nil
+	return token, nil
 }
 
 func exchangeMetaLongLivedToken(ctx context.Context, graphURL func(string) string, clientID, clientSecret, providerName, accessToken string) (*TokenResult, error) {
@@ -123,9 +127,21 @@ func exchangeMetaLongLivedToken(ctx context.Context, graphURL func(string) strin
 	label := providerName + " long-lived token exchange"
 	respBody, err := doMetaRequest(ctx, http.MethodPost, graphURL("oauth/access_token"), strings.NewReader(params.Encode()), map[string]string{headerContentType: contentTypeForm})
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", label, err)
+		return nil, &OAuthStepError{Step: OAuthStepLongLivedTokenExchange, Err: fmt.Errorf("%s: %w", label, err)}
 	}
-	return decodeFacebookToken(label, respBody)
+	token, err := decodeFacebookToken(label, respBody)
+	if err != nil {
+		return nil, &OAuthStepError{Step: OAuthStepLongLivedTokenExchange, Err: err}
+	}
+	return token, nil
+}
+
+// metaShortLivedTokenLifetime separates short-lived user tokens, which last
+// about an hour, from tokens that already last for days or never expire.
+const metaShortLivedTokenLifetime = 24 * time.Hour
+
+func metaTokenIsShortLived(token *TokenResult) bool {
+	return token.ExpiresIn > 0 && time.Duration(token.ExpiresIn)*time.Second < metaShortLivedTokenLifetime
 }
 
 func decodeFacebookToken(label string, respBody []byte) (*TokenResult, error) {

@@ -329,3 +329,29 @@ func parseMetaUsageRetryAfter(headers http.Header) time.Duration {
 	}
 	return delay
 }
+
+// OAuth steps a connection failure can name without exposing provider text.
+const (
+	OAuthStepCodeExchange           = "code_exchange"
+	OAuthStepLongLivedTokenExchange = "long_lived_token_exchange"
+)
+
+// OAuthStepError records which request of a multi-request OAuth exchange
+// failed, so a diagnostic can tell a rejected code apart from a rejected
+// token upgrade.
+type OAuthStepError struct {
+	Step string
+	Err  error
+}
+
+func (e *OAuthStepError) Error() string { return e.Err.Error() }
+func (e *OAuthStepError) Unwrap() error { return e.Err }
+
+// OAuthFailedStep returns the failing OAuth step recorded in err, if any.
+func OAuthFailedStep(err error) string {
+	var stepErr *OAuthStepError
+	if errors.As(err, &stepErr) {
+		return stepErr.Step
+	}
+	return ""
+}

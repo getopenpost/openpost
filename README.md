@@ -97,7 +97,7 @@ Grade photos, remove backgrounds or cut out a subject in your browser, then expo
 <a href="https://app.openpo.st/image-editor">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="./assets/demos/image-editor.webp">
-    <img src="./assets/demos/image-editor.gif" alt="Turn a night photo of Lisbon's tram 28 into a poster: frame it, give it a night look, cut out the tram, and set the title LISBOA behind it" width="640">
+    <img src="./assets/demos/image-editor.gif" alt="Turn a night photo of Lisbon's tram 28 into a poster: frame it, grade its color, cut out the tram, and set the title LISBOA behind it" width="640">
   </picture>
 </a>
 

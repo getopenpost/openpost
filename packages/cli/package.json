@@ -56,6 +56,6 @@
     "node": ">=20"
   },
   "openpost": {
-    "releaseTag": "v8.0.1"
+    "releaseTag": "v8.0.2"
   }
 }

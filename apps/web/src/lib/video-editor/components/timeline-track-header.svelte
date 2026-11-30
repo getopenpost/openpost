@@ -249,9 +249,9 @@
 {/snippet}
 
 <div
-	class="group/header flex size-full min-w-0 items-center gap-1 border-e border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] ps-1 pe-0.5 {selected
-		? 'ring-1 ring-[var(--video-editor-accent)] ring-inset'
-		: ''}"
+	class="group/header flex size-full min-w-0 items-center gap-1 border-e border-[var(--video-editor-border)] ps-1 pe-0.5 {selected
+		? 'bg-[var(--video-editor-selection)]'
+		: 'bg-[var(--video-editor-panel)]'}"
 	data-track-header={track.id}
 	role="group"
 	aria-label={badge ? `${badge} ${track.name}` : track.name}

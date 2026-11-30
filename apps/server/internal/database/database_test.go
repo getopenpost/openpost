@@ -3,6 +3,7 @@ package database_test
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/testdb"
@@ -64,6 +65,26 @@ func TestConnectionsUseUTCWithoutAStatementTimeout(t *testing.T) {
 	t.Cleanup(pool.Close)
 	require.NoError(t, pool.QueryRow(t.Context(), "SELECT current_setting('TimeZone')").Scan(&timezone))
 	require.Equal(t, "UTC", timezone)
+}
+
+// Times read from the database come back in UTC whatever the process zone,
+// so callers need not normalize them.
+func TestScannedTimesAreUTCWhateverTheProcessZone(t *testing.T) {
+	local := time.Local
+	time.Local = time.FixedZone("UTC+9", 9*60*60)
+	t.Cleanup(func() { time.Local = local })
+
+	db := testdb.Open(t, testdb.AdminURL(t))
+	var scanned time.Time
+	require.NoError(t, db.NewRaw("SELECT TIMESTAMPTZ '2026-01-02 03:04:05+00'").Scan(t.Context(), &scanned))
+	require.Equal(t, time.UTC, scanned.Location())
+	require.Equal(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), scanned)
+
+	pool, err := database.OpenPool(t.Context(), testdb.AdminURL(t), "worker")
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	require.NoError(t, pool.QueryRow(t.Context(), "SELECT TIMESTAMPTZ '2026-01-02 03:04:05+00'").Scan(&scanned))
+	require.Equal(t, time.UTC, scanned.Location())
 }
 
 func TestStripJSONNULKeepsEscapedBackslashes(t *testing.T) {

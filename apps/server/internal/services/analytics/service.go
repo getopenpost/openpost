@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -710,6 +711,10 @@ func (s *Service) recordUnavailable(ctx context.Context, subjectType, subjectID 
 
 func (s *Service) recordFailure(ctx context.Context, subjectType, subjectID string, account models.SocialAccount, adapter platform.AnalyticsAdapter, cause error) error {
 	status, code, retryAfter := classifyAnalyticsError(cause)
+	if status == platform.AnalyticsStatusFailed {
+		// Provider errors carry status, code and trace only, never response bodies or tokens.
+		log.Printf("analytics %s sync for %s account %s failed: %v", subjectType, account.Platform, account.ID, cause)
+	}
 	now := s.now()
 	next := now.Add(time.Hour)
 	switch status {
@@ -1057,7 +1062,12 @@ func classifyAnalyticsError(err error) (platform.AnalyticsStatus, string, time.D
 		case http.StatusTooManyRequests:
 			return platform.AnalyticsStatusRateLimited, httpErr.Code, httpErr.RetryAfter
 		}
-		return platform.AnalyticsStatusFailed, httpErr.Code, httpErr.RetryAfter
+		code := httpErr.Code
+		if code == "" {
+			// Keep failures diagnosable when the provider names no error code.
+			code = fmt.Sprintf("http_%d", httpErr.StatusCode)
+		}
+		return platform.AnalyticsStatusFailed, code, httpErr.RetryAfter
 	}
 	return platform.AnalyticsStatusFailed, "provider_request_failed", 0
 }

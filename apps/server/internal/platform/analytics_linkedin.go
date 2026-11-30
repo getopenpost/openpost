@@ -156,14 +156,14 @@ func fetchLinkedInMemberContentAnalytics(ctx context.Context, accessToken string
 		for _, metric := range metrics {
 			query := url.Values{
 				"q":           {"entity"},
-				"entity":      {entity},
 				"queryType":   {metric.Query},
 				"aggregation": {"TOTAL"},
 			}
 			body, err := DoRequest(
 				ctx,
 				http.MethodGet,
-				"https://api.linkedin.com/rest/memberCreatorPostAnalytics?"+query.Encode(),
+				// The entity union keeps literal Rest.li punctuation around the encoded URN.
+				"https://api.linkedin.com/rest/memberCreatorPostAnalytics?"+query.Encode()+"&entity="+entity,
 				nil,
 				linkedinHeaders(accessToken, linkedInAPIVersion()),
 			)
@@ -194,13 +194,15 @@ func fetchLinkedInMemberContentAnalytics(ctx context.Context, accessToken string
 	return values, nil
 }
 
+// linkedinAnalyticsEntity is the Rest.li union memberCreatorPostAnalytics
+// expects for one post, such as (share:urn%3Ali%3Ashare%3A123).
 func linkedinAnalyticsEntity(id string) (string, bool) {
 	id = strings.TrimSpace(id)
 	switch {
 	case strings.HasPrefix(id, "urn:li:share:"):
-		return id, true
+		return "(share:" + url.QueryEscape(id) + ")", true
 	case strings.HasPrefix(id, "urn:li:ugcPost:"):
-		return id, true
+		return "(ugc:" + url.QueryEscape(id) + ")", true
 	default:
 		return "", false
 	}

@@ -23,11 +23,13 @@ import (
 )
 
 const (
-	// MinSourceVersion is the last v7 migration of v7.40.0, the oldest
-	// SQLite file this importer reads. Columns added later take defaults.
-	MinSourceVersion int64 = 179
+	// MinSourceVersion is the last v7 migration of v7.0.0, the oldest SQLite
+	// file this importer reads. Tables added later start empty, columns take
+	// their defaults, and the data changes of the v7 migrations the file is
+	// missing run after the copy.
+	MinSourceVersion = database.OldestV7Migration
 	// MaxSourceVersion is the final v7 migration (v7.43.2).
-	MaxSourceVersion int64 = 184
+	MaxSourceVersion = database.FinalV7Migration
 
 	// BackupSuffix names the copy taken before anything else happens.
 	BackupSuffix = ".pre-v8-backup"
@@ -286,7 +288,42 @@ func Load(ctx context.Context, tx pgx.Tx, sqlitePath string, options Options) (R
 	if err := verifyCounts(ctx, tx, plan); err != nil {
 		return result, err
 	}
+	if err := catchUp(ctx, tx, sourceTx); err != nil {
+		return result, err
+	}
 	return result, nil
+}
+
+// catchUp runs the data changes of the v7 migrations the SQLite file is
+// missing (schema file 0003) on the copied rows. 0003 reads the file's v7
+// history from a temporary schema_migrations that the commit drops.
+func catchUp(ctx context.Context, tx pgx.Tx, source *sql.Tx) error {
+	rows, err := source.QueryContext(ctx, "SELECT version FROM schema_migrations")
+	if err != nil {
+		return fmt.Errorf("read the SQLite migration history: %w", err)
+	}
+	var versions []int64
+	for rows.Next() {
+		var version int64
+		if err := rows.Scan(&version); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("read the SQLite migration history: %w", err)
+		}
+		versions = append(versions, version)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return fmt.Errorf("read the SQLite migration history: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `CREATE TEMP TABLE schema_migrations (
+		version BIGINT PRIMARY KEY,
+		applied_at BIGINT NOT NULL
+	) ON COMMIT DROP`); err != nil {
+		return fmt.Errorf("stage the v7 migration history: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO schema_migrations (version, applied_at) SELECT unnest($1::bigint[]), 0", versions); err != nil {
+		return fmt.Errorf("stage the v7 migration history: %w", err)
+	}
+	return database.ApplySchemaTx(ctx, tx, []int64{database.V7CatchUpVersion})
 }
 
 func openSource(path string) (*sql.DB, error) {
@@ -324,7 +361,7 @@ func sourceVersion(ctx context.Context, source *sql.DB) (int64, error) {
 	}
 	switch {
 	case !version.Valid || version.Int64 < MinSourceVersion:
-		return 0, fmt.Errorf("%w: it was last migrated by an OpenPost older than v7.40 (migration %d). Start OpenPost v7.43.2 once against it, wait until it is serving, stop it, then start v8",
+		return 0, fmt.Errorf("%w: it was last migrated by an OpenPost older than v7.0 (migration %d). Start OpenPost v7.43.2 once against it, wait until it is serving, stop it, then start v8",
 			ErrUnsupportedSource, version.Int64)
 	case version.Int64 > MaxSourceVersion:
 		return 0, fmt.Errorf("%w: its migration %d is newer than OpenPost v7.43.2", ErrUnsupportedSource, version.Int64)

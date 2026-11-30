@@ -1,7 +1,7 @@
 ### Added
 
 - The container image runs a bundled PostgreSQL 17 in `/data/postgres` when `OPENPOST_DATABASE_URL` is unset. It listens only on a Unix socket, and OpenPost starts and stops it.
-- On first start against an empty PostgreSQL database, OpenPost imports the v7 SQLite file at `OPENPOST_DATABASE_PATH` (default `/data/db/openpost.db`), keeps a `openpost.db.pre-v8-backup` copy, and renames the file to `openpost.db.migrated-to-postgres`. A failed import rolls back and leaves the file untouched. SQLite files from v7.40 onward are supported.
+- On first start against an empty PostgreSQL database, OpenPost imports the v7 SQLite file at `OPENPOST_DATABASE_PATH` (default `/data/db/openpost.db`), keeps a `openpost.db.pre-v8-backup` copy, and renames the file to `openpost.db.migrated-to-postgres`. A failed import rolls back and leaves the file untouched. SQLite files from v7.0.0 onward are supported.
 - `openpost db import-sqlite --from <file> --to <url> [--dry-run]` runs the same import by hand and prints the row count of every table.
 
 ### Changed

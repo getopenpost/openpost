@@ -31,7 +31,7 @@ Root task scopes remain `frontend`, `backend`, `cli`, `marketing`, and `docs`. G
 
 For release workflow changes, run `bun run check -- workflows` and `bun run check -- release-version`. Knip production patterns in `config/knip.jsonc` must end in `!`; keep build-generated asset inputs explicit and test fixtures outside the production graph.
 
-For agent instructions or workflow tooling, read `AGENTS.md`, `.agents/skills/agent-workflow/SKILL.md`, and `scripts/agent-doctor.mjs`; verify with `bun run check -- agents`. The default checker validates repository-owned files and the local label table without network access. See `docs/agents/triage-labels.md` for the explicit live GitHub label check. Global skills are supplied by the agent environment. Third-party skills copied into `.agents/skills/` are listed with their upstream, commit and license in `.agents/skills/THIRD_PARTY.md`.
+For agent instructions or workflow tooling, read `AGENTS.md`, `.agents/skills/agent-workflow/SKILL.md`, and `scripts/agent-doctor.mjs`; verify with `bun run check -- agents`. The default checker validates repository-owned files and the local label table without network access. See `docs/agents/triage-labels.md` for the explicit live GitHub label check. Global skills are supplied by the agent environment. Skills shared across projects, such as `adr-authoring`, `ai-debt-detector`, `pushback`, `ci-cd-best-practices` and `conventional-commit`, are copied into `.agents/skills/` unchanged.
 
 Run repository gates from the root with `bun run <gate> -- <scope>`. Omit the scope for the complete repository gate.
 

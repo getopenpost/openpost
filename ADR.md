@@ -76,4 +76,4 @@ How we will know the decision holds: tests, CI gates, checks or observations, an
 
 ## For agents
 
-Before starting work that matches [When an ADR is required](#when-an-adr-is-required), check `docs/adr/` for an Accepted ADR that covers it. If none does, write a Proposed ADR with the `adr-authoring` skill, report it, and stop until a maintainer decides. Do not mark an ADR Accepted on a maintainer's behalf, and do not treat a Proposed ADR as authorization.
+Before starting work that matches [When an ADR is required](#when-an-adr-is-required), check `docs/adr/` for an Accepted ADR that covers it. If none does, write a Proposed ADR with the `adr-authoring`, `pushback` and `ai-debt-detector` skills, report it, and stop until a maintainer decides. Do not mark an ADR Accepted on a maintainer's behalf, and do not treat a Proposed ADR as authorization.

@@ -72,7 +72,7 @@ func TestPublicationTransportsRejectViewerMutations(t *testing.T) {
 		"social_account_ids": []string{"account-1"},
 	})
 	require.Nil(t, rpcErr)
-	publicationID := publication.(map[string]any)["structuredContent"].(map[string]any)["publication"].(mcpPublicationStatus).ID
+	publicationID := publication.(map[string]any)["structuredContent"].(map[string]any)["post"].(mcpPublicationStatus).ID
 	_, err := srv.db.NewUpdate().
 		Model((*models.WorkspaceMember)(nil)).
 		Set("role = ?", models.WorkspaceRoleViewer).
@@ -92,23 +92,23 @@ func TestPublicationTransportsRejectViewerMutations(t *testing.T) {
 	mutations := []func() (any, *mcpError){
 		func() (any, *mcpError) {
 			return srv.handler.updatePublication(ctx, "user-1", map[string]any{
-				"publication_id": publicationID, "expected_revision": 1, "title": "Forbidden update",
+				"post_id": publicationID, "expected_revision": 1, "title": "Forbidden update",
 			})
 		},
 		func() (any, *mcpError) {
 			return srv.handler.setPublicationRenditions(ctx, "user-1", map[string]any{
-				"publication_id": publicationID, "expected_revision": 1,
-				"renditions": []map[string]any{{"social_account_id": "account-1", "body": "Forbidden update"}},
+				"post_id": publicationID, "expected_revision": 1,
+				"variants": []map[string]any{{"social_account_id": "account-1", "body": "Forbidden update"}},
 			})
 		},
 		func() (any, *mcpError) {
 			return srv.handler.schedulePublication(ctx, "user-1", map[string]any{
-				"publication_id": publicationID, "expected_revision": 1,
+				"post_id": publicationID, "expected_revision": 1,
 			})
 		},
 		func() (any, *mcpError) {
 			return srv.handler.publishPublicationNow(ctx, "user-1", map[string]any{
-				"publication_id": publicationID, "expected_revision": 1,
+				"post_id": publicationID, "expected_revision": 1,
 			})
 		},
 	}

@@ -32,7 +32,7 @@ func TestPublicationWritesRejectUnknownSocialSetsWithAClientError(t *testing.T) 
 		"source_text": "Draft", "social_account_ids": []string{"account-1"},
 	})
 	require.Nil(t, rpcErr)
-	publicationID := draft.(map[string]any)["structuredContent"].(map[string]any)["publication"].(mcpPublicationStatus).ID
+	publicationID := draft.(map[string]any)["structuredContent"].(map[string]any)["post"].(mcpPublicationStatus).ID
 
 	updated := publicationApplicationRequest(ctx, t, restEcho, http.MethodPut, "/api/v1/publications/"+publicationID, map[string]any{
 		"expected_revision": 1, "social_set_id": "missing-set",

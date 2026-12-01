@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { portableVideoProjectDocument } from '@openpost/video-project';
-	import { compareRevisionItems, sameRevisionValue } from '$lib/revision-comparison';
-	import { m } from '$lib/paraglide/messages';
+	import { compareRevisionItems, sameRevisionValue } from '#lib/revision-comparison.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import type { Project } from '../project/types';
 
 	let { current, document }: { current: Project; document: Project } = $props();

@@ -1,20 +1,20 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { formatBytes as formatByteSize } from '$lib/byte-size';
-	import { Button } from '$lib/components/ui/button';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import {
 		clearLocalModelCache,
 		inspectAllLocalModelCaches,
 		type LocalModelCacheSummary
-	} from '$lib/video-editor/local-ai/model-cache';
-	import { localModelFeatureLabel } from '$lib/video-editor/local-ai/model-i18n';
-	import { preferredModelBackend } from '$lib/video-editor/local-ai/model-manifest';
+	} from '#lib/video-editor/local-ai/model-cache.ts';
+	import { localModelFeatureLabel } from '#lib/video-editor/local-ai/model-i18n.ts';
+	import { preferredModelBackend } from '#lib/video-editor/local-ai/model-manifest.ts';
 	import {
 		inspectLocalAiRuntimes,
 		unloadAllLocalAiRuntimes
-	} from '$lib/video-editor/local-ai/runtime-registry';
+	} from '#lib/video-editor/local-ai/runtime-registry.ts';
 	import { onMount } from 'svelte';
 
 	let loading = $state(true);

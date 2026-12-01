@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { purgeCloudVideoProjectOfflineData } from './offline-project-cache';
 import { purgeCloudProjectPosters } from './project-poster-cache';
 

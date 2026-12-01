@@ -6,13 +6,13 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import EditorHeader from '$lib/components/editor-header.svelte';
-	import LanguageSwitcher from '$lib/components/language-switcher.svelte';
-	import Logo from '$lib/components/Logo.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { resolveAppPath } from '$lib/app-path';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import EditorHeader from '#lib/components/editor-header.svelte';
+	import LanguageSwitcher from '#lib/components/language-switcher.svelte';
+	import Logo from '#lib/components/Logo.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let {
 		tool,

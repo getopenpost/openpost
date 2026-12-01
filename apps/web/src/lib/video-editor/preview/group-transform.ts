@@ -1,5 +1,5 @@
 /** Pure multi-item canvas transform geometry. */
-import type { ItemTransform } from '$lib/video-editor/project/types';
+import type { ItemTransform } from '#lib/video-editor/project/types.ts';
 import {
 	applyCanvasMoveSnapping,
 	applyCanvasResizeSnapping,

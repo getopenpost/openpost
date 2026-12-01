@@ -1,6 +1,6 @@
 /* Plain-language sentences and fix labels for instant-export blockers. */
 import type { VideoCodec } from 'mediabunny';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { TimelineItem } from '../../project/types';
 import type { InstantBlocker } from '../../export/instant-plan';
 import { fixReachesInstant, type ExportReason } from '../../export/export-fixes';

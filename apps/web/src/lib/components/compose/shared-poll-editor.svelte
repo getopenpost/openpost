@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { untrack } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import PollContentFields from './poll-content-fields.svelte';
 	import PollDestinationEditor from './poll-destination-editor.svelte';
 	import {

@@ -7,20 +7,20 @@
 import {
 	inspectorSections,
 	type InspectorSectionId
-} from '$lib/video-editor/inspector/inspector-sections';
-import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-import type { TimelineItem } from '$lib/video-editor/project/types';
-import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+} from '#lib/video-editor/inspector/inspector-sections.ts';
+import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 import {
 	getAnimatablePropertiesForItem,
 	resolveAnimatedItemAt
-} from '$lib/video-editor/timeline/animated-properties';
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
+} from '#lib/video-editor/timeline/animated-properties.ts';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
 import {
 	loadTimelineTranscripts,
 	timelineTranscript
-} from '$lib/video-editor/transcript/timeline-transcript.svelte';
+} from '#lib/video-editor/transcript/timeline-transcript.svelte.ts';
 import { EditorAgentOperationError } from './browser-relay';
 
 type FieldRule = readonly (keyof TimelineItem)[] | RegExp;

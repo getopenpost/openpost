@@ -5,18 +5,18 @@
 	 * selected clip.
 	 */
 	import { untrack } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { fitKeyframeSpanToViewport } from '$lib/video-editor/timeline/timeline-viewport';
-	import type { KeyframeProperty, TimelineItem } from '$lib/video-editor/project/types';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { fitKeyframeSpanToViewport } from '#lib/video-editor/timeline/timeline-viewport.ts';
+	import type { KeyframeProperty, TimelineItem } from '#lib/video-editor/project/types.ts';
 	import KeyframeEditor from './keyframe-editor/keyframe-editor.svelte';
 	import { itemKeyframeRows } from './keyframe-editor/keyframe-rows';
-	import { keyframeSheet } from '$lib/video-editor/timeline/stores/keyframe-sheet-store.svelte';
+	import { keyframeSheet } from '#lib/video-editor/timeline/stores/keyframe-sheet-store.svelte.ts';
 
 	let {
 		item,

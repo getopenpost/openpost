@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { client } from '$lib/api/client';
-import { queryClient } from '$lib/query/client';
+import { client } from '#lib/api/client.ts';
+import { queryClient } from '#lib/query/client.ts';
 import { CloudVideoProjectRepository } from './project-repository';
 
 describe('CloudVideoProjectRepository media reload', () => {

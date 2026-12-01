@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import TemplatePreview from './template-preview.svelte';
 	import { imageEditorTemplateName } from '../template-name';
 	import type { ImageEditorTemplate } from '../types';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 
 	let {
 		template,

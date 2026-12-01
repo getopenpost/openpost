@@ -1,72 +1,72 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { formatClockHour, formatClockTime } from '$lib/relative-time';
-	import { appBranding } from '$lib/app-branding.svelte';
-	import PublicationViewSwitch from '$lib/components/publication-view-switch.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { formatClockHour, formatClockTime } from '#lib/relative-time.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import PublicationViewSwitch from '#lib/components/publication-view-switch.svelte';
 	import { goto } from '$app/navigation';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { SvelteDate, SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { client, type SocialAccount } from '$lib/api/client';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { client, type SocialAccount } from '#lib/api/client.ts';
 	import {
 		openPostQueryKeys,
 		schedulingPublicationsQueryOptions,
 		seedPublicationDetail
 	} from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import { loadWorkspaceAccounts } from '$lib/api/performance-cache';
-	import type { components } from '$lib/api/types';
-	import { publicationCalendarOccurrence } from '$lib/publication-calendar';
-	import CalendarDragOverlay from '$lib/calendar/calendar-drag-overlay.svelte';
-	import { createCalendarTimeIndex } from '$lib/calendar/calendar-time-index';
-	import { accountCountLabel } from '$lib/calendar/account-count';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import { loadWorkspaceAccounts } from '#lib/api/performance-cache.ts';
+	import type { components } from '#lib/api/types.js';
+	import { publicationCalendarOccurrence } from '#lib/publication-calendar.ts';
+	import CalendarDragOverlay from '#lib/calendar/calendar-drag-overlay.svelte';
+	import { createCalendarTimeIndex } from '#lib/calendar/calendar-time-index.ts';
+	import { accountCountLabel } from '#lib/calendar/account-count.ts';
 	import {
 		resolveWeekCalendarTarget,
 		WeekCalendarDragController,
 		type WeekCalendarTarget
-	} from '$lib/calendar/calendar-drag';
+	} from '#lib/calendar/calendar-drag.ts';
 	import {
 		isFutureSchedule,
 		workspaceClock,
 		workspaceDateKeyFromISO,
 		workspaceScheduleMoveToDate,
 		workspaceScheduleToISO
-	} from '$lib/components/compose/schedule-timezone';
-	import { publicationPreviewMedia } from '$lib/publication-preview';
-	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
-	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { getLocaleTag } from '$lib/i18n';
-	import { formatSocialAccountName } from '$lib/utils';
-	import { workspaceColor } from '$lib/workspace-color';
-	import { m } from '$lib/paraglide/messages';
-	import { ui } from '$lib/stores/ui.svelte';
+	} from '#lib/components/compose/schedule-timezone.ts';
+	import { publicationPreviewMedia } from '#lib/publication-preview.ts';
+	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatSocialAccountName } from '#lib/utils.ts';
+	import { workspaceColor } from '#lib/workspace-color.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ui } from '#lib/stores/ui.svelte.ts';
 	import {
 		activityBucketForStatus,
 		publicationInvalidationForWorkspace
-	} from '$lib/publication-invalidation';
-	import { WorkspaceContextError, workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { cn } from '$lib/utils';
+	} from '#lib/publication-invalidation.ts';
+	import { WorkspaceContextError, workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { cn } from '#lib/utils.ts';
 	import { CalendarDate } from '@internationalized/date';
 
 	type Publication = components['schemas']['PublicationResponse'];
@@ -262,6 +262,7 @@
 			return inVisibleMonth && platformMatches && statusMatches && accountMatches;
 		})
 	);
+
 	const hasSelectedFilters = $derived(
 		selectedStatus !== 'all' ||
 			selectedAccountIds !== null ||
@@ -420,6 +421,7 @@
 			const shouldRefresh = workspaceIds.some((workspaceId) => {
 				const invalidation = publicationInvalidationForWorkspace(batch, workspaceId);
 				if (!invalidation?.scopes.includes('calendar')) return false;
+
 				return (
 					invalidation.dateKeys.length === 0 ||
 					invalidation.dateKeys.some(
@@ -712,7 +714,7 @@
 		if (time) params.set('time', time);
 		const workspaceId = composeWorkspaceId();
 		if (workspaceId) params.set('workspace_id', workspaceId);
-		goto(resolve(`/?${params.toString()}`));
+		goto(resolve(`?${params.toString()}`));
 	}
 
 	function onDragStart(event: DragEvent, item: CalendarItem) {
@@ -766,6 +768,7 @@
 			0,
 			Math.min(3, Math.floor(((event.clientY - bounds.top) / bounds.height) * 4))
 		);
+
 		return `${String(hour).padStart(2, '0')}:${String(quarter * 15).padStart(2, '0')}`;
 	}
 
@@ -863,6 +866,7 @@
 
 	function sameWeekDragSlot(item: CalendarItem, target: WeekDragTarget) {
 		const parts = timeParts(item.occursAt);
+
 		return (
 			workspaceDateKeyFromISO(item.occursAt, viewerTimeZone) === target.day.key &&
 			parts.hour * 60 + parts.minute === target.minutes
@@ -1480,7 +1484,7 @@
 							variant="ghost"
 							size="sm"
 							class="hidden gap-1.5 sm:inline-flex"
-							href={resolve('/settings') + '?tab=schedule#posting-schedule'}
+							href={resolve('settings') + '?tab=schedule#posting-schedule'}
 						>
 							<ThemeIcon role="calendar" class="size-4" />{m.settings_posting_schedule()}
 						</Button>
@@ -1739,11 +1743,13 @@
 									onkeydown={(event) => void onCompactDateKeyDown(event, day)}
 								>
 									<span>{day.date.getDate()}</span>
+
 									<span class="flex h-1 items-center gap-0.5" aria-hidden="true">
-										{#each dayItems.slice(0, 3) as item (item.key)}<span
-												class="size-1 rounded-full bg-current"
-											></span>{/each}
+										{#each dayItems.slice(0, 3) as item (item.key)}
+											<span class="size-1 rounded-full bg-current"></span>
+										{/each}
 									</span>
+
 									<span class="sr-only" id={`calendar-date-count-${day.key}`}
 										>{formatDayPostCount(dayItems.length)}</span
 									>
@@ -1769,8 +1775,9 @@
 									size="sm"
 									class="gap-1.5"
 									onclick={() => createPostOnDate(selectedCompactDay.date)}
-									><ThemeIcon role="add" class="size-4" />{m.calendar_create_post()}</Button
 								>
+									<ThemeIcon role="add" class="size-4" />{m.calendar_create_post()}
+								</Button>
 							{/if}
 						</div>
 						{#if compactDayItems.length === 0}
@@ -1797,6 +1804,7 @@
 											<span class="line-clamp-2 block text-sm leading-snug font-medium"
 												>{item.title}</span
 											>
+
 											<span
 												class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
 											>

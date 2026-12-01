@@ -1,5 +1,5 @@
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
 
 export type ImageCaptionResult = components['schemas']['GenerateMediaAltTextOutputBody'];
 

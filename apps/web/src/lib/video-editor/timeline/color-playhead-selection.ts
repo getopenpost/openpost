@@ -1,4 +1,4 @@
-import type { TimelineItem, TimelineTrack } from '$lib/video-editor/project/types';
+import type { TimelineItem, TimelineTrack } from '#lib/video-editor/project/types.ts';
 import { isColorTimelineItem } from './color-mini-timeline';
 
 // Match FreeCut's Color-page target order: grade source footage before overlays

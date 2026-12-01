@@ -6,23 +6,23 @@
 -->
 <script lang="ts">
 	import { MediaQuery } from 'svelte/reactivity';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import * as Menubar from '$lib/components/ui/menubar';
-	import EditorHeader from '$lib/components/editor-header.svelte';
-	import EditorMenubar from '$lib/components/editor-menubar.svelte';
-	import EditorTitleMenu from '$lib/components/editor-title-menu.svelte';
-	import EditorWorkspaceTabs from '$lib/components/editor-workspace-tabs.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import * as Menubar from '#lib/components/ui/menubar/index.ts';
+	import EditorHeader from '#lib/components/editor-header.svelte';
+	import EditorMenubar from '#lib/components/editor-menubar.svelte';
+	import EditorTitleMenu from '#lib/components/editor-title-menu.svelte';
+	import EditorWorkspaceTabs from '#lib/components/editor-workspace-tabs.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { editorWorkspace } from '$lib/video-editor/workspaces/editor-workspace.svelte';
-	import { LAYOUT_PRESETS, type LayoutPreset } from '$lib/video-editor/shell/panel-sizing';
-	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
+	import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { editorWorkspace } from '#lib/video-editor/workspaces/editor-workspace.svelte.ts';
+	import { LAYOUT_PRESETS, type LayoutPreset } from '#lib/video-editor/shell/panel-sizing.ts';
+	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import ExportButton from './export-button.svelte';
 	import EditorStatusChip from './editor-status-chip.svelte';
 

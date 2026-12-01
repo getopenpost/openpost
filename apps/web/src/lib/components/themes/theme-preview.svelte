@@ -6,14 +6,14 @@
 
 <script lang="ts">
 	import { mount, onMount, unmount, untrack } from 'svelte';
-	import { getCurrentLocale, onLocaleChange } from '$lib/i18n';
-	import type { Locale } from '$lib/paraglide/runtime';
+	import { getCurrentLocale, onLocaleChange } from '#lib/i18n.ts';
+	import type { Locale } from '#lib/paraglide/runtime.js';
 	import {
 		mountThemePreviewDocument,
 		type ThemePreviewDocument,
 		type WebThemeRuntime,
 		type WebResolvedTheme
-	} from '$lib/themes';
+	} from '#lib/themes/index.ts';
 	import ThemePreviewSceneContent from './theme-preview-scene.svelte';
 	import type {
 		ThemePreviewScene as ThemePreviewSceneValue,

@@ -6,15 +6,15 @@
  * registered by any editor surface appear here without agent-side changes.
  */
 import { z, type ZodType } from 'zod';
-import { editorCommands } from '$lib/video-editor/commands/registry';
+import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 import type {
 	EditorCommand,
 	EditorCommandContext,
 	EditorCommandFailure,
 	EditorCommandResult
-} from '$lib/video-editor/commands/types';
-import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
-import { keyframeSelectionStore } from '$lib/video-editor/timeline/stores/keyframe-selection-store.svelte';
+} from '#lib/video-editor/commands/types.ts';
+import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
+import { keyframeSelectionStore } from '#lib/video-editor/timeline/stores/keyframe-selection-store.svelte.ts';
 import { EditorAgentOperationError } from './browser-relay';
 
 // oxlint-disable-next-line typescript/no-explicit-any -- heterogeneous command storage

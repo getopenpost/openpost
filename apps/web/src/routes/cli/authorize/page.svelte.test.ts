@@ -6,17 +6,9 @@ const mocks = (() => {
 	type PageValue = { url: URL };
 	type Subscriber<T> = (value: T) => void;
 
-	let pageValue: PageValue = {
+	const pageValue = $state<PageValue>({
 		url: new URL('http://localhost/cli/authorize?user_code=CODE-A')
-	};
-	const pageSubscribers = new Set<Subscriber<PageValue>>();
-	const pageStore = {
-		subscribe(run: Subscriber<PageValue>) {
-			pageSubscribers.add(run);
-			run(pageValue);
-			return () => pageSubscribers.delete(run);
-		}
-	};
+	});
 	const authValue = {
 		user: { id: 'user-1' },
 		isLoading: false,
@@ -33,7 +25,7 @@ const mocks = (() => {
 		get: vi.fn(),
 		post: vi.fn(),
 		goto: vi.fn(),
-		pageStore,
+		pageValue,
 		authStore,
 		workspace: {
 			currentWorkspace: { id: 'workspace-a', name: 'Launch' },
@@ -43,8 +35,7 @@ const mocks = (() => {
 			]
 		},
 		setPage(path: string) {
-			pageValue = { url: new URL(path, 'http://localhost') };
-			for (const subscriber of pageSubscribers) subscriber(pageValue);
+			pageValue.url = new URL(path, 'http://localhost');
 		}
 	};
 })();
@@ -52,7 +43,7 @@ const mocks = (() => {
 function renderAuthorizePage() {
 	return render(AuthorizePage, {
 		dependencies: {
-			page: mocks.pageStore,
+			page: mocks.pageValue,
 			auth: mocks.authStore,
 			workspace: mocks.workspace,
 			get: mocks.get,

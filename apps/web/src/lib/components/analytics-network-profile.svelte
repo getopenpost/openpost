@@ -1,10 +1,10 @@
 <script lang="ts">
-	import type { components } from '$lib/api/types';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { getPlatformName } from '$lib/utils';
-	import { networkSwatch } from '$lib/network-colors';
+	import type { components } from '#lib/api/types.js';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getPlatformName } from '#lib/utils.ts';
+	import { networkSwatch } from '#lib/network-colors.ts';
 
 	type Performance = components['schemas']['AccountPerformance'];
 	let {

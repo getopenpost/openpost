@@ -1,10 +1,10 @@
-import { applyAPIRequestHeaders } from '$lib/api/client';
-import type { components } from '$lib/api/types';
-import type { VideoConstraint, VideoPreparationProgress } from '$lib/video/types';
-import type { StockMediaProvenance } from '$lib/stock-media';
-import { isSVGFile, rasterizeSVGToPNG } from '$lib/media/svg-rasterize';
-import { m } from '$lib/paraglide/messages';
-import { queryMediaStorage } from '$lib/query/media';
+import { applyAPIRequestHeaders } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
+import type { VideoConstraint, VideoPreparationProgress } from '#lib/video/types.ts';
+import type { StockMediaProvenance } from '#lib/stock-media.ts';
+import { isSVGFile, rasterizeSVGToPNG } from '#lib/media/svg-rasterize.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { queryMediaStorage } from '#lib/query/media.ts';
 
 export type MediaUploadResult = components['schemas']['MediaUploadResult'];
 
@@ -131,7 +131,7 @@ export async function uploadMediaFile({
 		}
 	}
 	if (prepareVideo && (file.type.startsWith('video/') || looksLikeVideo(file.name))) {
-		const { prepareVideoForUpload } = await import('$lib/video/prepare');
+		const { prepareVideoForUpload } = await import('#lib/video/prepare.ts');
 		const prepared = await prepareVideoForUpload(file, videoConstraints, onProgress, signal);
 		uploadFile = prepared.file;
 	}

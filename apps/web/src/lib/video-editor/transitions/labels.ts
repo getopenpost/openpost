@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 const transitionLabels: Record<string, () => string> = {
 	fade: m.video_editor_transition_preset_fade,

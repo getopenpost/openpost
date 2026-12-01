@@ -4,15 +4,15 @@
 		workspaceSettingsQueryKeys,
 		workspaceSetupQueryOptions
 	} from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
-	import { workspaceSettingsQueryAPI } from '$lib/query/workspace-settings';
-	import { resolveAppPath } from '$lib/app-path';
-	import type { components } from '$lib/api/types';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import { ui } from '$lib/stores/ui.svelte';
+	import { queryClient } from '#lib/query/client.ts';
+	import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import type { components } from '#lib/api/types.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ui } from '#lib/stores/ui.svelte.ts';
 
 	type Setup = components['schemas']['WorkspaceSetupResponse'];
 	type SetupStepID = NonNullable<Setup['steps']>[number]['id'];

@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onMount } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let {
 		onCapture,

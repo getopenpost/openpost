@@ -3,13 +3,13 @@
 </script>
 
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import type { components } from '$lib/api/types';
-	import { networkSwatch } from '$lib/network-colors';
-	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
-	import SectionHeading from '$lib/components/section-heading.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import type { components } from '#lib/api/types.js';
+	import { networkSwatch } from '#lib/network-colors.ts';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
+	import SectionHeading from '#lib/components/section-heading.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	type Performance = components['schemas']['AccountPerformance'];
 	let {
 		items,

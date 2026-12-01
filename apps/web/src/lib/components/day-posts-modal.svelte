@@ -1,44 +1,44 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Button } from '$lib/components/ui/button';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import OverflowMenu from '$lib/components/overflow-menu.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import { client, type SocialAccount } from '$lib/api/client';
-	import { loadWorkspaceAccounts } from '$lib/api/performance-cache';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import OverflowMenu from '#lib/components/overflow-menu.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import { client, type SocialAccount } from '#lib/api/client.ts';
+	import { loadWorkspaceAccounts } from '#lib/api/performance-cache.ts';
 	import { openPostQueryKeys, schedulingPublicationsQueryOptions } from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { activityBucketForStatus } from '$lib/publication-invalidation';
-	import { mediaUsageStatusLabel } from '$lib/media-presentation';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import type { components } from '$lib/api/types';
-	import { publicationCalendarOccurrence } from '$lib/publication-calendar';
-	import { workspaceClock } from '$lib/components/compose/schedule-timezone';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { activityBucketForStatus } from '#lib/publication-invalidation.ts';
+	import { mediaUsageStatusLabel } from '#lib/media-presentation.ts';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import type { components } from '#lib/api/types.js';
+	import { publicationCalendarOccurrence } from '#lib/publication-calendar.ts';
+	import { workspaceClock } from '#lib/components/compose/schedule-timezone.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { CalendarDate, type DateValue } from '@internationalized/date';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { formatClockTime } from '$lib/relative-time';
-	import { formatSocialAccountName, getStatusColor } from '$lib/utils';
-	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { formatClockTime } from '#lib/relative-time.ts';
+	import { formatSocialAccountName, getStatusColor } from '#lib/utils.ts';
+	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
-	import { requestDestructiveAction } from '$lib/destructive-action';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { requestDestructiveAction } from '#lib/destructive-action.ts';
 
 	type Publication = components['schemas']['PublicationResponse'];
 

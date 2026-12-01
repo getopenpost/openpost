@@ -1,5 +1,5 @@
-import type { AppSelectOption } from '$lib/components/app-select.svelte';
-import { m } from '$lib/paraglide/messages';
+import type { AppSelectOption } from '#lib/components/app-select.svelte';
+import { m } from '#lib/paraglide/messages.js';
 import { BLEND_MODE_GROUPS, type BlendMode } from './blend-modes';
 
 /** The modes a solo creator reaches for; other modes stay listed only while in use. */

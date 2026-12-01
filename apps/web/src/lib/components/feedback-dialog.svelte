@@ -1,24 +1,27 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { readQueryErrorMessage } from '$lib/query/error-message';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { feedbackDiagnostics, type FeedbackDiagnosticsSnapshot } from '$lib/feedback-diagnostics';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import {
+		feedbackDiagnostics,
+		type FeedbackDiagnosticsSnapshot
+	} from '#lib/feedback-diagnostics.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { feedbackConfigQueryOptions } from '@openpost/query-catalog';
-	import { feedbackQueryAPI } from '$lib/query/feedback';
-	import Disclosure from '$lib/components/disclosure.svelte';
+	import { feedbackQueryAPI } from '#lib/query/feedback.ts';
+	import Disclosure from '#lib/components/disclosure.svelte';
 
 	type FeedbackCategory = 'bug' | 'idea' | 'question';
 

@@ -1,9 +1,9 @@
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import {
 	groupItemContainsPoint,
 	type GroupTransform,
 	type Point
-} from '$lib/video-editor/preview/group-transform';
+} from '#lib/video-editor/preview/group-transform.ts';
 
 export interface CanvasLayerCandidate {
 	item: TimelineItem;

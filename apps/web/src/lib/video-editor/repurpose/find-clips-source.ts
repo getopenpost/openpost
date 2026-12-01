@@ -1,5 +1,5 @@
 /* The media item "Find clips…" reviews: its identity, file and transcript words. */
-import type { RepurposeCandidate, RepurposeRequest } from '$lib/query/repurpose';
+import type { RepurposeCandidate, RepurposeRequest } from '#lib/query/repurpose.ts';
 
 export interface FindClipsSource {
 	id: string;

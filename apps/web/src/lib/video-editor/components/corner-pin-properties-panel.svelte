@@ -1,17 +1,22 @@
 <!-- Corner pin offsets per corner. Dragging the corners on the canvas edits the same values. -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { ControlRow, HintButton, ScrubField, Section } from '$lib/components/editor-density';
-	import type { TimelineItem, TimelineItemCornerPin } from '$lib/video-editor/project/types';
+	import { m } from '#lib/paraglide/messages.js';
+	import {
+		ControlRow,
+		HintButton,
+		ScrubField,
+		Section
+	} from '#lib/components/editor-density/index.ts';
+	import type { TimelineItem, TimelineItemCornerPin } from '#lib/video-editor/project/types.ts';
 	import {
 		resolveCornerPinForSize,
 		withCornerPinReferenceSize,
 		type CornerPinKey,
 		type CornerPinOffsets
-	} from '$lib/video-editor/preview/corner-pin';
+	} from '#lib/video-editor/preview/corner-pin.ts';
 	import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 	import { isTrackEffectivelyLocked } from '../timeline/utils/track-groups';
-	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
+	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
 
 	let {
 		item,

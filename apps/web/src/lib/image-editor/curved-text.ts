@@ -1,11 +1,11 @@
 import type { IText, Path } from 'fabric';
-import { getAuthenticatedMediaURL } from '$lib/media-url';
-import { registeredEditorFontSources } from '$lib/editor-fonts';
+import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+import { registeredEditorFontSources } from '#lib/editor-fonts.ts';
 import { imageEditorTextFontFamily, loadImageEditorTextFont } from './fonts';
 import { textGraphemes, textRunStyleAt } from './text-runs';
 import type { ImageEditorTextValue } from './types';
 import { IMAGE_EDITOR_EXPORT_WORKING_MEMORY_LIMIT } from './export-budget';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const fontSources = new Map<string | Blob, Promise<string>>();

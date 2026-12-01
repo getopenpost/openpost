@@ -1,4 +1,4 @@
-import type { PostItem, VariantPost } from '$lib/components/compose/draft-utils';
+import type { PostItem, VariantPost } from '#lib/components/compose/draft-utils.ts';
 
 interface ComposerBuildFingerprintInput {
 	posts: readonly PostItem[];

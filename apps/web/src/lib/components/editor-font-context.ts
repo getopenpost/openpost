@@ -1,5 +1,5 @@
 import { getContext, setContext } from 'svelte';
-import type { EditorBrandFont } from '$lib/editor-fonts';
+import type { EditorBrandFont } from '#lib/editor-fonts.ts';
 
 export interface EditorFontSelection {
 	family: string;

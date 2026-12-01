@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { client } from '$lib/api/client';
-	import type { operations } from '$lib/api/types';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { client } from '#lib/api/client.ts';
+	import type { operations } from '#lib/api/types.js';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		promptCategoriesQueryOptions,
@@ -11,34 +11,34 @@
 		promptsQueryOptions,
 		type Prompt
 	} from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { promptQueryAPI } from '$lib/query/prompts';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { auth } from '$lib/stores/auth';
-	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import * as Select from '$lib/components/ui/select';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import SectionHeading from '$lib/components/section-heading.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import ListSearch from '$lib/components/list-search.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import { showToast } from '$lib/toast';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { promptQueryAPI } from '#lib/query/prompts.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import SectionHeading from '#lib/components/section-heading.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import ListSearch from '#lib/components/list-search.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { showToast } from '#lib/toast.ts';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	type PromptsQueryParams = NonNullable<operations['get-random-prompt']['parameters']['query']>;
 
 	let selectedCategory = $state<string>('all');

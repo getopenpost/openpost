@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import type { EditorColorEffectParams as GpuParamValues } from '$lib/editor-color-grade/rendering';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { EditorColorEffectParams as GpuParamValues } from '#lib/editor-color-grade/rendering.ts';
 	type GpuEffect = { id: string; enabled: boolean; params: GpuParamValues };
 	import {
 		CURVE_CHANNELS,
@@ -17,7 +17,7 @@
 		serializeCurveChannelPoints,
 		type CurveChannel,
 		type CurvePoint
-	} from '$lib/editor-color-grade/curves';
+	} from '#lib/editor-color-grade/curves.ts';
 
 	let {
 		gpuEffect,

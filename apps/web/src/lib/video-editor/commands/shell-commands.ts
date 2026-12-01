@@ -3,9 +3,9 @@
  * workspaces, layout and long-running clip tasks.
  */
 import { z } from 'zod';
-import { m } from '$lib/paraglide/messages';
-import { ui } from '$lib/stores/ui.svelte';
-import { isAbortError, toUserMessage } from '$lib/errors';
+import { m } from '#lib/paraglide/messages.js';
+import { ui } from '#lib/stores/ui.svelte.ts';
+import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { sequenceStore } from '../sequences/sequence-store.svelte';

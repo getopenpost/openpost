@@ -5,7 +5,7 @@
  * these, so the instant-export fixes behave the same everywhere.
  */
 import { z } from 'zod';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { mediaPool } from '../media/pool.svelte';

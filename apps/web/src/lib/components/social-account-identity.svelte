@@ -1,7 +1,7 @@
 <script lang="ts">
-	import TruncatedText from '$lib/components/truncated-text.svelte';
-	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
-	import { cn, getPlatformKey, getPlatformName } from '$lib/utils';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
+	import { cn, getPlatformKey, getPlatformName } from '#lib/utils.ts';
 
 	interface Props {
 		name: string;

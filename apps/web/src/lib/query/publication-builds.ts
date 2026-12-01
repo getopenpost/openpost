@@ -2,9 +2,9 @@ import {
 	publicationBuilderConfigOptions,
 	type PublicationBuildQueryAPI
 } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 export const publicationBuildQueryAPI: PublicationBuildQueryAPI = {
 	async get(workspaceID, id, signal) {

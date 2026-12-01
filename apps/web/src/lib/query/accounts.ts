@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/query-core';
 import { accountMutationCachePlan, type AccountCatalogQueryAPI } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import { executeQueryCachePlan } from './cache-plan';
 import { queryGET } from './transport';
 

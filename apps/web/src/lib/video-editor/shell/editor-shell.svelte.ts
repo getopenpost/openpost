@@ -7,10 +7,11 @@
 import { getContext, setContext, tick } from 'svelte';
 import { z } from 'zod';
 import { goto } from '$app/navigation';
-import { m } from '$lib/paraglide/messages';
-import { resolveAppPath } from '$lib/app-path';
-import { showToast } from '$lib/toast';
-import { isAbortError, toUserMessage } from '$lib/errors';
+import type { ReadonlyURL } from '$app/state';
+import { m } from '#lib/paraglide/messages.js';
+import { resolveAppPath } from '#lib/app-path.ts';
+import { showToast } from '#lib/toast.ts';
+import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { editorCommands } from '../commands/registry';
@@ -48,7 +49,7 @@ export interface EditorShellEnvironment {
 	readonly projectId: string;
 	readonly cloudStorage: boolean;
 	readonly workspaceId: string | undefined;
-	readonly url: URL;
+	readonly url: ReadonlyURL;
 	readonly project: Project | null;
 }
 

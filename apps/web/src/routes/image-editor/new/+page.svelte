@@ -1,40 +1,40 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount } from 'svelte';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import { page } from '$app/stores';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { page } from '$app/state';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import {
 		createImageEditorDesign,
 		instantiateImageEditorTemplate,
 		type CreateImageEditorDesignInput
-	} from '$lib/image-editor/api';
-	import { queryImageEditorConfig, queryImageEditorTemplates } from '$lib/query/image-editor';
+	} from '#lib/image-editor/api.ts';
+	import { queryImageEditorConfig, queryImageEditorTemplates } from '#lib/query/image-editor.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { queryClient } from '$lib/query/client';
+	} from '#lib/query/authorization-boundary.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import { imageEditorQueryKeys, type ImageEditorConfig } from '@openpost/query-catalog';
-	import type { ImageEditorPreset, ImageEditorTemplate } from '$lib/image-editor/types';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import { startImageEditorMetric } from '$lib/image-editor/telemetry';
-	import EditorStart from '$lib/components/editor-start.svelte';
-	import SectionHeading from '$lib/components/section-heading.svelte';
-	import ImageEditorStartSections from '$lib/image-editor/components/image-editor-start-sections.svelte';
-	import ImageEditorDesignCard from '$lib/image-editor/components/image-editor-design-card.svelte';
+	import type { ImageEditorPreset, ImageEditorTemplate } from '#lib/image-editor/types.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { startImageEditorMetric } from '#lib/image-editor/telemetry.ts';
+	import EditorStart from '#lib/components/editor-start.svelte';
+	import SectionHeading from '#lib/components/section-heading.svelte';
+	import ImageEditorStartSections from '#lib/image-editor/components/image-editor-start-sections.svelte';
+	import ImageEditorDesignCard from '#lib/image-editor/components/image-editor-design-card.svelte';
 	import { createInfiniteQuery } from '@tanstack/svelte-query';
 	import { imageEditorDesignCatalogQueryOptions } from '@openpost/query-catalog';
-	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '$lib/query/image-editor';
-	import { editorHandoffReturnURL } from '$lib/editor-handoff';
+	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
+	import { editorHandoffReturnURL } from '#lib/editor-handoff.ts';
 
 	interface ImageEditorSize {
 		width: number;
@@ -61,14 +61,14 @@
 	let templates = $state.raw<ImageEditorTemplate[]>([]);
 	let creationSequence = 0;
 	let workspaceID = $derived(
-		$page.url.searchParams.get('workspace') || workspaceCtx.currentWorkspace?.id || ''
+		page.url.searchParams.get('workspace') || workspaceCtx.currentWorkspace?.id || ''
 	);
-	let returnToken = $derived($page.url.searchParams.get('return_token') || '');
-	let sourceMediaID = $derived($page.url.searchParams.get('source_media') || '');
-	let sourceName = $derived($page.url.searchParams.get('source_name') || '');
-	let sourceWidth = $derived(Number($page.url.searchParams.get('width') || 0));
-	let sourceHeight = $derived(Number($page.url.searchParams.get('height') || 0));
-	let initialAction = $derived($page.url.searchParams.get('action') || '');
+	let returnToken = $derived(page.url.searchParams.get('return_token') || '');
+	let sourceMediaID = $derived(page.url.searchParams.get('source_media') || '');
+	let sourceName = $derived(page.url.searchParams.get('source_name') || '');
+	let sourceWidth = $derived(Number(page.url.searchParams.get('width') || 0));
+	let sourceHeight = $derived(Number(page.url.searchParams.get('height') || 0));
+	let initialAction = $derived(page.url.searchParams.get('action') || '');
 	let workspaceTemplates = $derived(templates.filter((template) => !template.built_in));
 	let starterTemplates = $derived(templates.filter((template) => template.built_in));
 	let usableContent = $derived(
@@ -107,7 +107,7 @@
 		let loadFailed = false;
 		try {
 			const configPromise = queryImageEditorConfig();
-			await workspaceCtx.initialize($page.url.searchParams.get('workspace') || undefined);
+			await workspaceCtx.initialize(page.url.searchParams.get('workspace') || undefined);
 			const requestedWorkspaceID = workspaceID;
 			if (!requestedWorkspaceID) throw new Error(m.image_editor_open_failed());
 			hydrateCachedState(requestedWorkspaceID);
@@ -144,13 +144,13 @@
 				await createFromSource();
 				return;
 			}
-			const requestedTemplate = $page.url.searchParams.get('template');
+			const requestedTemplate = page.url.searchParams.get('template');
 			const template = templates.find((candidate) => candidate.id === requestedTemplate);
 			if (template) {
 				await createTemplate(template);
 				return;
 			}
-			const requestedPreset = $page.url.searchParams.get('preset');
+			const requestedPreset = page.url.searchParams.get('preset');
 			if (requestedPreset && presets.some((preset) => preset.key === requestedPreset)) {
 				await createPreset(requestedPreset);
 			}
@@ -293,6 +293,7 @@
 			{ limit: 8 }
 		)
 	);
+
 	const recentDesigns = $derived(
 		workspaceID ? (recentDesignsQuery.data?.pages[0]?.designs ?? []) : []
 	);
@@ -319,7 +320,9 @@
 	<link rel="canonical" href="https://app.openpo.st/image-editor/new" />
 	<meta property="og:site_name" content="OpenPost" />
 	<meta property="og:type" content="website" />
+
 	<meta property="og:title" content="Free social media image editor - OpenPost Image Editor" />
+
 	<meta
 		property="og:description"
 		content="Create posts, carousel pages, Story slides, and thumbnails in your browser."
@@ -332,7 +335,9 @@
 	<meta property="og:image:height" content="630" />
 	<meta property="og:image:alt" content="Image Editor OpenPost editor social preview." />
 	<meta name="twitter:card" content="summary_large_image" />
+
 	<meta name="twitter:title" content="Free social media image editor - OpenPost Image Editor" />
+
 	<meta
 		name="twitter:description"
 		content="Create posts, carousel pages, Story slides, and thumbnails in your browser."

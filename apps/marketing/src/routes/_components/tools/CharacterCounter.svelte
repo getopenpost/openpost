@@ -2,7 +2,7 @@
 	import { RotateCcw, Sparkles } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import DraftNextAction from './DraftNextAction.svelte';
 	import {
 		COUNTER_PLATFORMS,

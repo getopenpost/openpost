@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import { resolveAppErrorProjection } from '$lib/app-error-presentation';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { resolveAppErrorProjection } from '#lib/app-error-presentation.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	interface Props {
 		status: number;

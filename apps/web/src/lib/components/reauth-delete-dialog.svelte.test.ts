@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { setLocale } from '$lib/paraglide/runtime';
-import { acquireReauthGrant } from '$lib/auth/reauth';
+import { setLocale } from '#lib/paraglide/runtime.js';
+import { acquireReauthGrant } from '#lib/auth/reauth.ts';
 import ReauthDeleteDialog from './reauth-delete-dialog.svelte';
 
 // oxlint-disable-next-line anti-slop/no-module-mocking
-vi.mock('$lib/auth/reauth', () => ({ acquireReauthGrant: vi.fn() }));
+vi.mock('#lib/auth/reauth.ts', () => ({ acquireReauthGrant: vi.fn() }));
 
 const grantMock = vi.mocked(acquireReauthGrant);
 

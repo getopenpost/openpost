@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, it, vi, type MockInstance } from 'vitest
 import { commands, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { QueryClientProvider } from '@tanstack/svelte-query';
-import { client, type Workspace } from '$lib/api/client';
-import { queryClient } from '$lib/query/client';
-import { workspaceCtx } from '$lib/stores/workspace.svelte';
+import { client, type Workspace } from '#lib/api/client.ts';
+import { queryClient } from '#lib/query/client.ts';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import Editor from './editor.svelte';
 import type { Workflow, Run } from './api';
 import '../../routes/layout.css';

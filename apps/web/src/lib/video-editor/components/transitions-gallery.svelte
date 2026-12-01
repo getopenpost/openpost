@@ -6,21 +6,21 @@
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
-	import type { TransitionDirection } from '$lib/video-editor/project/types';
-	import { transitionCatalog } from '$lib/video-editor/transitions/catalog';
-	import type { TransitionDefinition } from '$lib/video-editor/transitions/types';
-	import { videoLibrary } from '$lib/video-editor/library/library-store.svelte';
-	import type { LibraryEntry } from '$lib/video-editor/library/types';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
+	import type { TransitionDirection } from '#lib/video-editor/project/types.ts';
+	import { transitionCatalog } from '#lib/video-editor/transitions/catalog.ts';
+	import type { TransitionDefinition } from '#lib/video-editor/transitions/types.ts';
+	import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
+	import type { LibraryEntry } from '#lib/video-editor/library/types.ts';
 	import {
 		clearTransitionDragData,
 		setTransitionDragData,
 		TRANSITION_DRAG_MIME,
 		type TransitionDragData
-	} from '$lib/video-editor/timeline/transition-drop';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/timeline/transition-drop.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import TransitionThumbnail from './transition-thumbnail.svelte';
 	import Gallery from './gallery/gallery.svelte';
 	import { applyToHint } from './gallery/gallery-hints';

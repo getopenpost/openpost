@@ -5,12 +5,12 @@
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import { defaultAdvancedFilters, type MediaAdvancedFilters } from './media-library.svelte';
 
 	interface Props {

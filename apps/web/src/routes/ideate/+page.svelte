@@ -2,12 +2,12 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { ideate } from '$lib/post-builder/ideate.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { resolveAppPath } from '$lib/app-path';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { ideate } from '#lib/post-builder/ideate.svelte.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 

@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { m } from '$lib/paraglide/messages';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { m } from '#lib/paraglide/messages.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	let {
 		workspaceID,

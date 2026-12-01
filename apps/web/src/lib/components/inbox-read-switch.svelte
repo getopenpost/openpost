@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import { cn } from '$lib/utils';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { cn } from '#lib/utils.ts';
 
 	/** The read state an Inbox list shows. It sits beside search so the current view is never hidden in a popover. */
 	let { unreadOnly, onchange }: { unreadOnly: boolean; onchange: (unreadOnly: boolean) => void } =

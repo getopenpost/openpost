@@ -1,5 +1,5 @@
 import { cssColor, type DitherColor, type DitherColorName } from '@openpost/dither/engine';
-import { getPlatformKey } from '$lib/utils';
+import { getPlatformKey } from '#lib/utils.ts';
 
 /**
  * Every Analytics chart, legend and note colours a network the same way, so

@@ -15,7 +15,7 @@ import type {
 import { CURRENT_SCHEMA_VERSION, getMigrationsToApply } from './migrations';
 import { clampBackground } from '../backgrounds/types';
 import { mediaTracks, normalizeTrackGroups } from '../timeline/utils/track-groups';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { normalizeAudioEffects } from '../audio/audio-effects';
 import {
 	DEFAULT_PROJECT_HEIGHT,
@@ -23,7 +23,7 @@ import {
 	isValidProjectCreationSettings,
 	type ProjectCreationSettings
 } from './project-presets';
-import { createUUID } from '$lib/crypto-random-uuid';
+import { createUUID } from '#lib/crypto-random-uuid.ts';
 import { normalizeItemKeyframeOrder } from './keyframe-order';
 import { DEFAULT_AUDIO_TRACK_HEIGHT, DEFAULT_VIDEO_TRACK_HEIGHT } from '../timeline/track-resize';
 

@@ -1,20 +1,13 @@
-<!--
-THESIS: Analytics leads with measured outcomes, then audience and account performance.
-OWN-WORLD: It uses OpenPost's flat borders, compact controls, and provider marks.
-STORY: Choose accounts and dates, compare outcomes, then inspect the source post.
-FIRST VIEWPORT: Compact reporting controls lead directly into the outcome summary and chart.
-FORM: Server-owned insights and content rows preserve source, period, sample, and provider context.
--->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { appBranding } from '$lib/app-branding.svelte';
-	import AnalyticsDateRange from '$lib/components/analytics-date-range.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import AnalyticsDateRange from '#lib/components/analytics-date-range.svelte';
 	import type { AnalyticsRangeDays } from '@openpost/query-catalog';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
-	import AnalyticsExportDialog from '$lib/components/analytics-export-dialog.svelte';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import Disclosure from '$lib/components/disclosure.svelte';
+	import AnalyticsExportDialog from '#lib/components/analytics-export-dialog.svelte';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import Disclosure from '#lib/components/disclosure.svelte';
 	import {
 		accountFeaturesQueryOptions,
 		analyticsOverviewQueryOptions,
@@ -22,53 +15,59 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 		OpenPostQueryError
 	} from '@openpost/query-catalog';
 	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
-	import { goto, replaceState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { analyticsQueryAPI } from '$lib/query/analytics';
-	import { queryClient } from '$lib/query/client';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { analyticsQueryAPI } from '#lib/query/analytics.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { featureQueryAPI } from '$lib/query/features';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Select from '$lib/components/ui/select';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import AppToast from '$lib/components/app-toast.svelte';
-	import AnalyticsPerformanceChart from '$lib/components/analytics-performance-chart.svelte';
-	import AnalyticsNetworkProfile from '$lib/components/analytics-network-profile.svelte';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { featureQueryAPI } from '#lib/query/features.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import AppToast from '#lib/components/app-toast.svelte';
+	import AnalyticsPerformanceChart from '#lib/components/analytics-performance-chart.svelte';
+	import AnalyticsNetworkProfile from '#lib/components/analytics-network-profile.svelte';
 	import { StatCard } from '@openpost/ui/components/dither';
-	import SocialSetControl from '$lib/components/social-set-control.svelte';
-	import AnalyticsAccountPerformance from '$lib/components/analytics-account-performance.svelte';
-	import AnalyticsPostHighlights from '$lib/components/analytics-post-highlights.svelte';
-	import AnalyticsAccountComposition from '$lib/components/analytics-account-composition.svelte';
-	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
-	import SectionHeading from '$lib/components/section-heading.svelte';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
-	import { toUserMessage } from '$lib/errors';
-	import { analyticsMetricLabel } from '$lib/analytics-metric-label';
-	import { formatSocialAccountLabel, formatSocialAccountName, getPlatformName } from '$lib/utils';
+	import SocialSetControl from '#lib/components/social-set-control.svelte';
+	import AnalyticsAccountPerformance from '#lib/components/analytics-account-performance.svelte';
+	import AnalyticsPostHighlights from '#lib/components/analytics-post-highlights.svelte';
+	import AnalyticsAccountComposition from '#lib/components/analytics-account-composition.svelte';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
+	import SectionHeading from '#lib/components/section-heading.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { analyticsMetricLabel } from '#lib/analytics-metric-label.ts';
+
+	import {
+		formatSocialAccountLabel,
+		formatSocialAccountName,
+		getPlatformName
+	} from '#lib/utils.ts';
+
 	import {
 		appendAnalyticsContentPage,
 		hasEngagementMeasurement,
 		insightHasRanking,
 		type AnalyticsSortMode
 	} from '@openpost/query-catalog';
-	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '$lib/feature-disabled';
+	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
 
 	type AnalyticsOverview = components['schemas']['Overview'];
 	type AnalyticsAccount = components['schemas']['AccountOverview'];
@@ -351,17 +350,16 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 				total: scopedAccounts.length
 			});
 		}
+
 		const measured =
 			chartMetric === 'visibility'
 				? (displayedSummary.visibility?.measured ?? 0)
 				: (displayedSummary.engagement?.measured ?? 0);
+
 		const metricLabel =
 			chartMetric === 'visibility' ? m.analytics_visibility() : m.analytics_summary_engagement();
-		return m.analytics_metric_coverage({
-			metric: metricLabel,
-			measured,
-			total: destinationCount
-		});
+
+		return m.analytics_metric_coverage({ metric: metricLabel, measured, total: destinationCount });
 	});
 	const summaryLine = $derived(
 		[
@@ -458,10 +456,13 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 		const renditionID = params.get('repurpose_rendition_id') || '';
 		if (!publicationID || !renditionID) return;
 		handledRepurposeURL = page.url.href;
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
+
 		for (const name of ['repurpose_type', 'repurpose_publication_id', 'repurpose_rendition_id'])
 			url.searchParams.delete(name);
-		replaceState(url, page.state);
+
+		goto(url, { shallow: true, replace: true, state: page.state });
+
 		void repurposeReference({
 			type: 'openpost',
 			publication_id: publicationID,
@@ -530,7 +531,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 		rangeDays = days;
 		rangeFrom = from;
 		rangeTo = to;
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('days', String(days));
 		if (from && to) {
 			url.searchParams.set('from', from);
@@ -539,7 +540,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 			url.searchParams.delete('from');
 			url.searchParams.delete('to');
 		}
-		replaceState(url, page.state);
+		goto(url, { shallow: true, replace: true, state: page.state });
 	}
 
 	function combineAnalyticsPages(pages: AnalyticsOverview[]): AnalyticsOverview | null {
@@ -852,6 +853,14 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 			: m.analytics_evidence_engagement_actions();
 	}
 </script>
+
+<!--
+THESIS: Analytics leads with measured outcomes, then audience and account performance.
+OWN-WORLD: It uses OpenPost's flat borders, compact controls, and provider marks.
+STORY: Choose accounts and dates, compare outcomes, then inspect the source post.
+FIRST VIEWPORT: Compact reporting controls lead directly into the outcome summary and chart.
+FORM: Server-owned insights and content rows preserve source, period, sample, and provider context.
+-->
 
 <svelte:head>
 	<title>{m.analytics_title()} · {appBranding.profile.display_name}</title>

@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { showToast } from '$lib/toast';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { showToast } from '#lib/toast.ts';
 	import { videoLibrary } from '../library/library-store.svelte';
 	import type { LibraryRecipe } from '../library/types';
 	let {

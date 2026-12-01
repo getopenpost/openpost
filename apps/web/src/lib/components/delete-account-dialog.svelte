@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { get } from 'svelte/store';
-	import ReauthDeleteDialog from '$lib/components/reauth-delete-dialog.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { client, type AccountDeletionImpact } from '$lib/api/client';
-	import { auth } from '$lib/stores/auth';
-	import { m } from '$lib/paraglide/messages';
+	import ReauthDeleteDialog from '#lib/components/reauth-delete-dialog.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { client, type AccountDeletionImpact } from '#lib/api/client.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		open?: boolean;

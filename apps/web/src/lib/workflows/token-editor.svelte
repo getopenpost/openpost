@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { referenceTokens } from './reference-path';
 	import { onMount } from 'svelte';
 	import { EditorState, Compartment } from '@codemirror/state';
@@ -17,11 +17,11 @@
 	import { javascript } from '@codemirror/lang-javascript';
 	import { referenceExists } from './validation';
 	import type { Reference } from './fields';
-	import { Button } from '$lib/components/ui/button';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as Command from '$lib/components/ui/command';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Command from '#lib/components/ui/command/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	let {
 		id,
 		label,

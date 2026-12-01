@@ -23,8 +23,8 @@
 	 * ```
 	 */
 	import type { Snippet } from 'svelte';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import ControlRow from './control-row.svelte';
 	import { ControlGesture } from './control-gesture';
 	import ScrubField from './scrub-field.svelte';

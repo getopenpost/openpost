@@ -1,16 +1,16 @@
-import type { TimelineItem } from '$lib/video-editor/project/types';
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
-import { effectiveMediaTracks } from '$lib/video-editor/timeline/utils/track-groups';
-import { getSynchronizedLinkedItems } from '$lib/video-editor/timeline/utils/linked-items';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+import { effectiveMediaTracks } from '#lib/video-editor/timeline/utils/track-groups.ts';
+import { getSynchronizedLinkedItems } from '#lib/video-editor/timeline/utils/linked-items.ts';
 import {
 	getMaxTimelineDuration,
 	timelineToSourceFrames
-} from '$lib/video-editor/timeline/utils/source-calculations';
-import { scaleItemKeyframes } from '$lib/video-editor/timeline/edit-constraints';
-import { scaleItemVectorKeyframes } from '$lib/video-editor/timeline/vector-keyframes';
-import { pruneInvalidTransitions } from '$lib/video-editor/timeline/actions/transitions.svelte';
-import { updatesIntroduceExclusiveTrackOverlap } from '$lib/video-editor/timeline/track-occupancy';
+} from '#lib/video-editor/timeline/utils/source-calculations.ts';
+import { scaleItemKeyframes } from '#lib/video-editor/timeline/edit-constraints.ts';
+import { scaleItemVectorKeyframes } from '#lib/video-editor/timeline/vector-keyframes.ts';
+import { pruneInvalidTransitions } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
+import { updatesIntroduceExclusiveTrackOverlap } from '#lib/video-editor/timeline/track-occupancy.ts';
 
 export type BeatSyncMode = 'smart' | 'one-per-beat' | 'preserve-duration';
 export type BeatCadence = 1 | 2 | 4;

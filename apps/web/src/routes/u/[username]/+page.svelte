@@ -1,18 +1,18 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { readQueryErrorMessage } from '$lib/query/error-message';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import type { Attachment } from 'svelte/attachments';
 	import { ArrowRight } from '@lucide/svelte';
-	import Logo from '$lib/components/Logo.svelte';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { m } from '$lib/paraglide/messages';
-	import { getPlatformName } from '$lib/utils';
+	import Logo from '#lib/components/Logo.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getPlatformName } from '#lib/utils.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		authConfigurationQueryOptions,
@@ -20,10 +20,10 @@
 		publicProfileQueryOptions,
 		type PublicProfile
 	} from '@openpost/query-catalog';
-	import { authQueryAPI } from '$lib/query/auth';
-	import { publicProfileQueryAPI } from '$lib/query/public-profiles';
-	import { auth } from '$lib/stores/auth';
-	import { getLocaleTag } from '$lib/i18n';
+	import { authQueryAPI } from '#lib/query/auth.ts';
+	import { publicProfileQueryAPI } from '#lib/query/public-profiles.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
 
 	type ActivityCell = NonNullable<PublicProfile['activity']>[number] | null;
 

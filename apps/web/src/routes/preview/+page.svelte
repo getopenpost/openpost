@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { page } from '$app/stores';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { page } from '$app/state';
 	import {
 		SocialPreviewPage,
 		platformNames,
 		type PreviewModel,
 		type PreviewScheme
 	} from '@openpost/social-preview';
-	import { Button } from '$lib/components/ui/button';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import { channelName } from '$lib/preview-window';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { channelName } from '#lib/preview-window.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	type PreviewChannelMessage =
 		| { type: 'ready' }
@@ -33,7 +33,7 @@
 	);
 
 	onMount(() => {
-		const token = $page.url.searchParams.get('token');
+		const token = page.url.searchParams.get('token');
 		if (!token || typeof BroadcastChannel === 'undefined') {
 			invalid = true;
 			return;
@@ -100,6 +100,7 @@
 		</div>
 	</div>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users can focus this scroll region to pan a preview wider than the window.) -->
+
 	<div class="preview-stage" tabindex="0" role="region" aria-label={m.compose_preview()}>
 		<div class="preview-frame" style:width={previewWidth ? `${previewWidth}px` : '100%'}>
 			<SocialPreviewPage {model} {scheme} />

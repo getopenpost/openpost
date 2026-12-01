@@ -2,7 +2,7 @@
 	import { CalendarDays, Check, ClipboardCopy, Download, Info } from '@lucide/svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
-	import AppSelect from '$lib/components/app-select.svelte';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import {
 		TIMEZONES,
 		WEEKDAYS,

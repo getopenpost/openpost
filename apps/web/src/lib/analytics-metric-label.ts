@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 export function analyticsMetricLabel(key: string): string {
 	switch (key) {

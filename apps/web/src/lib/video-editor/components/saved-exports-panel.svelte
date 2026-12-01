@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { exportFolderName } from '../workspace-fs/export-storage';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		deleteExportEntry,
 		listExportEntries,
@@ -14,7 +14,7 @@
 		type ExportEntry
 	} from '../workspace-fs/exports';
 	import { createLogger } from '@openpost/editor-shared/workspace';
-	import { formatBytes as formatByteSize } from '$lib/byte-size';
+	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
 
 	const logger = createLogger('SavedExports');
 

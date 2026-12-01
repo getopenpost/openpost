@@ -1,45 +1,45 @@
 <script lang="ts">
-	import { isAbortError, toUserMessage } from '$lib/errors';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { isAbortError, toUserMessage } from '#lib/errors.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import EditorStart from '$lib/components/editor-start.svelte';
-	import EditorFormatButton from '$lib/components/editor-format-button.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
-	import { showToast } from '$lib/toast';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import EditorStart from '#lib/components/editor-start.svelte';
+	import EditorFormatButton from '#lib/components/editor-format-button.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import type { BundleProgress } from '@openpost/editor-shared/project-bundle';
 	import { onPermissionLost } from '@openpost/editor-shared/workspace';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import NewVideoDialog from '$lib/video-editor/components/new-video-dialog.svelte';
+	import NewVideoDialog from '#lib/video-editor/components/new-video-dialog.svelte';
 	import ProjectList, {
 		type ProjectListActions
-	} from '$lib/video-editor/components/project-list.svelte';
+	} from '#lib/video-editor/components/project-list.svelte';
 	import ProjectTrashDialog, {
 		type TrashedProject
-	} from '$lib/video-editor/components/project-trash-dialog.svelte';
-	import type { ProjectSettingsTarget } from '$lib/video-editor/components/project-settings-dialog.svelte';
-	import WorkspaceGatePanel from '$lib/video-editor/components/workspace-gate-panel.svelte';
-	import WorkspaceIndicator from '$lib/video-editor/components/workspace-indicator.svelte';
-	import { createWorkspaceGate } from '$lib/video-editor/gate/workspace-gate.svelte';
-	import { importProjectBundle } from '$lib/video-editor/project-bundle/bundle-import';
-	import { importProjectSnapshotFile } from '$lib/video-editor/project-bundle/snapshot-service';
-	import { importLocalProjectToCloud } from '$lib/video-editor/cloud/import-local-project';
-	import { readCloudProjectPoster } from '$lib/video-editor/cloud/project-poster-cache';
-	import type { CloudVideoProjectSummary } from '$lib/video-editor/cloud/project-repository';
+	} from '#lib/video-editor/components/project-trash-dialog.svelte';
+	import type { ProjectSettingsTarget } from '#lib/video-editor/components/project-settings-dialog.svelte';
+	import WorkspaceGatePanel from '#lib/video-editor/components/workspace-gate-panel.svelte';
+	import WorkspaceIndicator from '#lib/video-editor/components/workspace-indicator.svelte';
+	import { createWorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';
+	import { importProjectBundle } from '#lib/video-editor/project-bundle/bundle-import.ts';
+	import { importProjectSnapshotFile } from '#lib/video-editor/project-bundle/snapshot-service.ts';
+	import { importLocalProjectToCloud } from '#lib/video-editor/cloud/import-local-project.ts';
+	import { readCloudProjectPoster } from '#lib/video-editor/cloud/project-poster-cache.ts';
+	import type { CloudVideoProjectSummary } from '#lib/video-editor/cloud/project-repository.ts';
 	import {
 		isCloudProjectAvailableOffline,
 		keepCloudProjectAvailableOffline,
 		removeCloudProjectOfflineCopy
-	} from '$lib/video-editor/cloud/offline-project-cache';
-	import { projectPresetName } from '$lib/video-editor/project/preset-label';
+	} from '#lib/video-editor/cloud/offline-project-cache.ts';
+	import { projectPresetName } from '#lib/video-editor/project/preset-label.ts';
 	import {
 		cloudProjectRepository,
 		createVideoProject,
@@ -50,26 +50,26 @@
 		restoreStoredProject,
 		trashStoredProject,
 		type StoredProjectRef
-	} from '$lib/video-editor/project/project-operations';
+	} from '#lib/video-editor/project/project-operations.ts';
 	import {
 		formatShortDate,
 		projectEntryKey,
 		type ProjectListEntry,
 		type ProjectStorage
-	} from '$lib/video-editor/project/project-list';
+	} from '#lib/video-editor/project/project-list.ts';
 	import {
 		PROJECT_PRESETS,
 		type ProjectCreationSettings
-	} from '$lib/video-editor/project/project-presets';
-	import { permanentlyDeleteProject } from '$lib/video-editor/project/project-trash';
-	import { createWorkspaceProjectCatalog } from '$lib/video-editor/project/workspace-project-catalog.svelte';
-	import { releaseLocalVideoProjectThumbnails } from '$lib/video-editor/project/workspace-project-catalog';
+	} from '#lib/video-editor/project/project-presets.ts';
+	import { permanentlyDeleteProject } from '#lib/video-editor/project/project-trash.ts';
+	import { createWorkspaceProjectCatalog } from '#lib/video-editor/project/workspace-project-catalog.svelte.ts';
+	import { releaseLocalVideoProjectThumbnails } from '#lib/video-editor/project/workspace-project-catalog.ts';
 	import {
 		DEFAULT_TRASH_TTL_MS,
 		listTrashedProjects,
 		sweepTrashOlderThan,
 		type TrashedProjectEntry
-	} from '$lib/video-editor/workspace-fs/trash';
+	} from '#lib/video-editor/workspace-fs/trash.ts';
 
 	type OperationKind =
 		| 'create'
@@ -749,7 +749,7 @@
 <NewVideoDialog bind:open={newVideoOpen} initialFormat={newVideoFormat} {gate} />
 
 {#if settingsTarget}
-	{#await import('$lib/video-editor/components/project-settings-dialog.svelte') then { default: ProjectSettingsDialog }}
+	{#await import('#lib/video-editor/components/project-settings-dialog.svelte') then { default: ProjectSettingsDialog }}
 		<ProjectSettingsDialog
 			bind:open={settingsOpen}
 			target={settingsTarget}

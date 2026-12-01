@@ -1,13 +1,13 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import {
 		mediaThumbAlt,
 		mediaThumbKind,
 		mediaThumbnailURL,
 		type MediaThumbItem
-	} from '$lib/media-thumbnail';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	} from '#lib/media-thumbnail.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let {
 		item,

@@ -4,8 +4,8 @@
  * command presenter turns it into feedback.
  */
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
-import { m } from '$lib/paraglide/messages';
-import { isAbortError, toUserMessage } from '$lib/errors';
+import { m } from '#lib/paraglide/messages.js';
+import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { canExtractEmbeddedSubtitles } from '../media/embedded-subtitle-service';

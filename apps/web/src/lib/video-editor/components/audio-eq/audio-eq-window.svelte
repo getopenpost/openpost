@@ -5,12 +5,12 @@
 -->
 <script lang="ts">
 	import { Portal } from 'bits-ui';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { EqTarget } from '$lib/video-editor/audio/eq-target';
-	import { eqWindow } from '$lib/video-editor/audio/eq-window.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { EqTarget } from '#lib/video-editor/audio/eq-target.ts';
+	import { eqWindow } from '#lib/video-editor/audio/eq-window.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import AudioEqEditor from './audio-eq-editor.svelte';
 
 	let { target, onedit }: { target: EqTarget; onedit: () => void } = $props();

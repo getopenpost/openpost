@@ -1,17 +1,17 @@
 <!-- Pitch: semitones and cents, independent of speed. -->
 <script lang="ts">
-	import { NumberControl, Section } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
+	import { NumberControl, Section } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		clampAudioPitchCents,
 		clampAudioPitchSemitones
-	} from '$lib/video-editor/audio/audio-pitch';
+	} from '#lib/video-editor/audio/audio-pitch.ts';
 	import {
 		numberFieldGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
-	import { sharedNumber } from '$lib/video-editor/inspector/resolved-at-playhead';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
+	import { sharedNumber } from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 
 	let {
 		items,

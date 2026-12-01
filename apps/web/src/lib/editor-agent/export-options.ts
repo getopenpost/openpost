@@ -4,11 +4,11 @@
  */
 import { z } from 'zod';
 import { EditorAgentOperationError, type EditorAgentRequest } from './browser-relay';
-import type { ExportPreflightSettings } from '$lib/video-editor/media/export-preflight';
-import type { PreflightExportResult } from '$lib/video-editor/export/export-plan';
-import type { InstantBlocker, InstantFix } from '$lib/video-editor/export/instant-plan';
-import { exportReasons } from '$lib/video-editor/export/export-fixes';
-import type { Project } from '$lib/video-editor/project/types';
+import type { ExportPreflightSettings } from '#lib/video-editor/media/export-preflight.ts';
+import type { PreflightExportResult } from '#lib/video-editor/export/export-plan.ts';
+import type { InstantBlocker, InstantFix } from '#lib/video-editor/export/instant-plan.ts';
+import { exportReasons } from '#lib/video-editor/export/export-fixes.ts';
+import type { Project } from '#lib/video-editor/project/types.ts';
 
 export interface AgentExportOptions {
 	settings: ExportPreflightSettings & {

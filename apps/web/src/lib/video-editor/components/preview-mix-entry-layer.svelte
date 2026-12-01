@@ -2,58 +2,58 @@
 <script lang="ts">
 	import { timerToneBlob } from '../timers/audio';
 	import { untrack } from 'svelte';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import {
 		mixEntryPlaybackRateAtTime,
 		mixEntrySourceTimeAtTime,
 		type MixEntry
-	} from '$lib/video-editor/media/render-plan';
-	import { previewPlaybackSettings } from '$lib/video-editor/preview/playback-settings.svelte';
-	import { clampMonitorVolume } from '$lib/video-editor/preview/playback-settings';
-	import { SeekScheduler, seekDriftExceeded } from '$lib/video-editor/preview/seek-throttle';
-	import { transitionGainAtProgress } from '$lib/video-editor/audio/transition-crossfade';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
+	} from '#lib/video-editor/media/render-plan.ts';
+	import { previewPlaybackSettings } from '#lib/video-editor/preview/playback-settings.svelte.ts';
+	import { clampMonitorVolume } from '#lib/video-editor/preview/playback-settings.ts';
+	import { SeekScheduler, seekDriftExceeded } from '#lib/video-editor/preview/seek-throttle.ts';
+	import { transitionGainAtProgress } from '#lib/video-editor/audio/transition-crossfade.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
 	import {
 		isAudioPitchShiftActive,
 		getAudioPitchRatioFromSemitones
-	} from '$lib/video-editor/audio/audio-pitch';
-	import { isAudioEqStageActive } from '$lib/video-editor/audio/audio-eq';
-	import { isNoiseReductionActive } from '$lib/video-editor/audio/audio-noise-reduction';
-	import { prepareNoiseReducedPreviewAudio } from '$lib/video-editor/audio/audio-noise-reduction-preview';
-	import { hasActiveAudioEffects } from '$lib/video-editor/audio/audio-effects';
+	} from '#lib/video-editor/audio/audio-pitch.ts';
+	import { isAudioEqStageActive } from '#lib/video-editor/audio/audio-eq.ts';
+	import { isNoiseReductionActive } from '#lib/video-editor/audio/audio-noise-reduction.ts';
+	import { prepareNoiseReducedPreviewAudio } from '#lib/video-editor/audio/audio-noise-reduction-preview.ts';
+	import { hasActiveAudioEffects } from '#lib/video-editor/audio/audio-effects.ts';
 	import {
 		decodedPreviewAudio,
 		previewAudioContext
-	} from '$lib/video-editor/audio/reverse-preview-audio';
+	} from '#lib/video-editor/audio/reverse-preview-audio.ts';
 	import {
 		createPreviewClipAudioGraph,
 		rampPreviewClipGain,
 		setPreviewClipEq,
 		type PreviewClipAudioGraph
-	} from '$lib/video-editor/audio/preview-audio-graph';
+	} from '#lib/video-editor/audio/preview-audio-graph.ts';
 	import {
 		ensureSoundTouchPreviewWorkletLoaded,
 		SOUND_TOUCH_PREVIEW_PROCESSOR_NAME
-	} from '$lib/video-editor/audio/soundtouch-preview-worklet';
-	import { prepareAudioBufferForSoundTouchPreview } from '$lib/video-editor/audio/soundtouch-preview-buffer';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+	} from '#lib/video-editor/audio/soundtouch-preview-worklet.ts';
+	import { prepareAudioBufferForSoundTouchPreview } from '#lib/video-editor/audio/soundtouch-preview-buffer.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { isAc3AudioCodec } from '@openpost/editor-shared/media';
 	import {
 		attachAudioSourceToMixer,
 		setMixerMaster,
 		setMixerTrackPreviewGain
-	} from '$lib/video-editor/audio/audio-mixer';
-	import { mixerDbToGain } from '$lib/video-editor/audio/mixer-utils';
+	} from '#lib/video-editor/audio/audio-mixer.ts';
+	import { mixerDbToGain } from '#lib/video-editor/audio/mixer-utils.ts';
 	import {
 		mixEntryDuckGainAtTime,
 		type MixEntryDuckWindow
-	} from '$lib/video-editor/audio/audio-ducking';
+	} from '#lib/video-editor/audio/audio-ducking.ts';
 	import {
 		getShuttleMediaPlaybackRate,
 		isReverseShuttleRate
-	} from '$lib/video-editor/preview/shuttle';
-	import { createReverseShuttleScheduler } from '$lib/video-editor/audio/reverse-shuttle-scheduler';
+	} from '#lib/video-editor/preview/shuttle.ts';
+	import { createReverseShuttleScheduler } from '#lib/video-editor/audio/reverse-shuttle-scheduler.ts';
 
 	let {
 		entry,

@@ -1,4 +1,4 @@
-import type { MemeSuggestionCandidate } from '$lib/meme-generator/types';
+import type { MemeSuggestionCandidate } from '#lib/meme-generator/types.ts';
 
 export type AIMemePreviewState = 'idle' | 'loading' | 'ready' | 'failed';
 

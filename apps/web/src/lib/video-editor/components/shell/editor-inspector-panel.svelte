@@ -5,21 +5,21 @@
 -->
 <script lang="ts">
 	import { mergeProps } from 'bits-ui';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { LazyPanel } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { LazyPanel } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-	import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import InspectorPanel from '../inspector/inspector-panel.svelte';
 
 	const shell = getEditorShell();

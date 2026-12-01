@@ -1,5 +1,5 @@
 /** Geometry shared by preview and export. Ported from FreeCut (MIT). */
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { calculateMediaCropLayout, type CropInsets, type Rect } from './crop-layout';
 import { TEXT_DEFAULTS } from '../typography/text-style';
 import { readNumber } from '../effects/gpu/types';

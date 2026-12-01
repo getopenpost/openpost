@@ -1,36 +1,36 @@
 /* oxlint-disable anti-slop/no-shape-in-symbol-names, anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-known-value-widening, anti-slop/require-safety-comment-for-type-assertion -- This browser executor validates the MCP JSON operation payload and returns editor-specific evidence with the existing timeline action owners. */
-import { editorSession } from '$lib/video-editor/editor.svelte';
-import { projectFontAssets } from '$lib/video-editor/typography/project-font-assets';
-import type { TextStyleFields, TimelineItem } from '$lib/video-editor/project/types';
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions.svelte';
-import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { projectFontAssets } from '#lib/video-editor/typography/project-font-assets.ts';
+import type { TextStyleFields, TimelineItem } from '#lib/video-editor/project/types.ts';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
+import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 import {
 	commandHistory,
 	executeAtomic
-} from '$lib/video-editor/timeline/commands/command-store.svelte';
+} from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 import {
 	addTextItemAtFrame,
 	addShapeItem,
 	addMarker,
 	setCurrentFrame,
 	updateItemProperties
-} from '$lib/video-editor/timeline/actions/items';
-import { insertMediaAtFrame } from '$lib/video-editor/timeline/actions/insert-media';
-import { setItemProperties } from '$lib/video-editor/timeline/actions/keyframes';
-import { setTextContent } from '$lib/video-editor/timeline/actions/text-layout';
-import { textContentPatch } from '$lib/video-editor/typography/text-item-spans';
-import { addTrack, renameTrack } from '$lib/video-editor/timeline/actions/tracks';
-import { addTransition } from '$lib/video-editor/timeline/actions/transitions.svelte';
+} from '#lib/video-editor/timeline/actions/items.ts';
+import { insertMediaAtFrame } from '#lib/video-editor/timeline/actions/insert-media.ts';
+import { setItemProperties } from '#lib/video-editor/timeline/actions/keyframes.ts';
+import { setTextContent } from '#lib/video-editor/timeline/actions/text-layout.ts';
+import { textContentPatch } from '#lib/video-editor/typography/text-item-spans.ts';
+import { addTrack, renameTrack } from '#lib/video-editor/timeline/actions/tracks.ts';
+import { addTransition } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
 import {
 	isTrackEffectivelyLocked,
 	stackedMediaTracks,
 	trackBadges
-} from '$lib/video-editor/timeline/utils/track-groups';
-import { trackTargets } from '$lib/video-editor/timeline/stores/track-target-store.svelte';
-import type { ItemTransformPatch } from '$lib/video-editor/timeline/actions/clip-edits';
-import { invokeEditorCommand } from '$lib/video-editor/commands/registry';
-import type { EditorCommand, EditorCommandResult } from '$lib/video-editor/commands/types';
+} from '#lib/video-editor/timeline/utils/track-groups.ts';
+import { trackTargets } from '#lib/video-editor/timeline/stores/track-target-store.svelte.ts';
+import type { ItemTransformPatch } from '#lib/video-editor/timeline/actions/clip-edits.ts';
+import { invokeEditorCommand } from '#lib/video-editor/commands/registry.ts';
+import type { EditorCommand, EditorCommandResult } from '#lib/video-editor/commands/types.ts';
 import {
 	deleteClipsCommand,
 	duplicateClipsCommand,
@@ -42,19 +42,19 @@ import {
 	splitCommand,
 	transformItemCommand,
 	trimClipCommand
-} from '$lib/video-editor/commands/timeline-commands';
+} from '#lib/video-editor/commands/timeline-commands.ts';
 import { z } from 'zod';
 import {
 	cloudProjectRepository,
 	createVideoProject
-} from '$lib/video-editor/project/project-operations';
+} from '#lib/video-editor/project/project-operations.ts';
 import {
 	DEFAULT_PROJECT_CREATION_SETTINGS,
 	PROJECT_FPS_OPTIONS,
 	isValidProjectCreationSettings
-} from '$lib/video-editor/project/project-presets';
-import { getAllProjects } from '$lib/video-editor/workspace-fs/projects';
-import { isTrackSyncLockEnabled } from '$lib/video-editor/timeline/utils/track-sync-lock';
+} from '#lib/video-editor/project/project-presets.ts';
+import { getAllProjects } from '#lib/video-editor/workspace-fs/projects.ts';
+import { isTrackSyncLockEnabled } from '#lib/video-editor/timeline/utils/track-sync-lock.ts';
 import {
 	AFTER_RESPONSE,
 	EditorAgentOperationError,
@@ -74,59 +74,63 @@ import {
 	inspectVideoTranscript,
 	videoSequenceSummaries
 } from './video-inspect.svelte';
-import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import {
 	captureSourceTranscriptStorage,
 	getSourceTranscript,
 	sourceTranscriptMatchesMedia
-} from '$lib/video-editor/workspace-fs/source-transcripts';
+} from '#lib/video-editor/workspace-fs/source-transcripts.ts';
 
 /** Where the open project keeps source transcripts: its cloud Workspace or the local folder. */
 function transcriptStorage() {
 	return captureSourceTranscriptStorage(editorSession.storageWorkspaceId);
 }
-import { sourceFrameToTimelineOffset } from '$lib/video-editor/timeline/source-time-map';
-import { captureSnapshot } from '$lib/video-editor/timeline/commands/snapshot.svelte';
-import { createExportableSequences } from '$lib/video-editor/export/exportable-sequences';
+import { sourceFrameToTimelineOffset } from '#lib/video-editor/timeline/source-time-map.ts';
+import { captureSnapshot } from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
+import { createExportableSequences } from '#lib/video-editor/export/exportable-sequences.ts';
 import {
 	renderTimelineAudioArtifact,
 	renderTimelineFrame
-} from '$lib/video-editor/media/render-export';
+} from '#lib/video-editor/media/render-export.ts';
 import { encodeEditorAudioPreview, encodeEditorPreview } from './preview';
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
-import { resolveMediaBlob } from '$lib/video-editor/media/import.svelte';
-import { ensureProResDecoderForCodec } from '$lib/video-editor/media/prores-decoder';
-import { addBackgroundItem } from '$lib/video-editor/timeline/actions/backgrounds';
-import { transcriptionService } from '$lib/video-editor/transcript/transcription-service.svelte';
-import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
-import { addEffect, updateEffect, removeEffect } from '$lib/video-editor/timeline/actions/effects';
-import { importCaptionFile } from '$lib/video-editor/transcript/caption-files';
-import { detachedCaptionPatch } from '$lib/video-editor/transcript/caption-source-mapping';
-import { GPU_EFFECT_CATALOG, getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
-import type { GpuParamSchema, GpuParamValue } from '$lib/video-editor/effects/gpu/types';
+import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
+import { ensureProResDecoderForCodec } from '#lib/video-editor/media/prores-decoder.ts';
+import { addBackgroundItem } from '#lib/video-editor/timeline/actions/backgrounds.ts';
+import { transcriptionService } from '#lib/video-editor/transcript/transcription-service.svelte.ts';
+import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
+import {
+	addEffect,
+	updateEffect,
+	removeEffect
+} from '#lib/video-editor/timeline/actions/effects.ts';
+import { importCaptionFile } from '#lib/video-editor/transcript/caption-files.ts';
+import { detachedCaptionPatch } from '#lib/video-editor/transcript/caption-source-mapping.ts';
+import { GPU_EFFECT_CATALOG, getGpuEffect } from '#lib/video-editor/effects/gpu/registry.ts';
+import type { GpuParamSchema, GpuParamValue } from '#lib/video-editor/effects/gpu/types.ts';
 import {
 	LEGACY_CSS_DEFAULT_AMOUNTS,
 	isLegacyCssEffectType,
 	legacyCssEffectToGpu
-} from '$lib/video-editor/effects/legacy-css-effects';
-import { renderVideoExport } from '$lib/video-editor/media/render-execution';
-import { sendToOpenPost } from '$lib/video-editor/send-to-openpost';
+} from '#lib/video-editor/effects/legacy-css-effects.ts';
+import { renderVideoExport } from '#lib/video-editor/media/render-execution.ts';
+import { sendToOpenPost } from '#lib/video-editor/send-to-openpost.ts';
 import { cancelEditorExport, editorExportStatus, startEditorExport } from './export-jobs';
 import { agentPreflightRecord, parseAgentExportOptions } from './export-options';
-import { preflightExport } from '$lib/video-editor/export/export-plan';
-import { sceneBrowser } from '$lib/video-editor/media/scene-search/scene-browser.svelte';
-import { isSceneAnalyzableMedia } from '$lib/video-editor/media/scene-search/scene-analysis-client';
-import { sceneAnalysisMatchesMedia } from '$lib/video-editor/workspace-fs/scene-analysis';
-import { rankScenes } from '$lib/video-editor/media/scene-search/rank';
+import { preflightExport } from '#lib/video-editor/export/export-plan.ts';
+import { sceneBrowser } from '#lib/video-editor/media/scene-search/scene-browser.svelte.ts';
+import { isSceneAnalyzableMedia } from '#lib/video-editor/media/scene-search/scene-analysis-client.ts';
+import { sceneAnalysisMatchesMedia } from '#lib/video-editor/workspace-fs/scene-analysis.ts';
+import { rankScenes } from '#lib/video-editor/media/scene-search/rank.ts';
 import { videoAgentLibrary, videoLibraryRecord } from './video-library.svelte';
-import { videoLibrary } from '$lib/video-editor/library/library-store.svelte';
-import { applyLibraryEntry } from '$lib/video-editor/library/apply';
-import { captureLibrarySelection } from '$lib/video-editor/library/selection';
-import type { LibraryTextSlot } from '$lib/video-editor/library/types';
+import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
+import { applyLibraryEntry } from '#lib/video-editor/library/apply.ts';
+import { captureLibrarySelection } from '#lib/video-editor/library/selection.ts';
+import type { LibraryTextSlot } from '#lib/video-editor/library/types.ts';
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 import type { EditorStyleDefinition } from './preferences';
 import { observedStyle, videoStylePatch, validateStyleFont } from './style';
-import type { SceneAnalysis } from '$lib/video-editor/media/scene-search/types';
+import type { SceneAnalysis } from '#lib/video-editor/media/scene-search/types.ts';
 
 interface AgentAction {
 	kind: string;

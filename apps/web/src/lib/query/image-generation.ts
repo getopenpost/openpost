@@ -6,8 +6,8 @@ import {
 	imageGenerationKeys,
 	type ImageGenerationRun
 } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
-import { m } from '$lib/paraglide/messages';
+import { client } from '#lib/api/client.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { queryGET } from './transport';
 import { queryClient } from './client';
 import { captureQueryMutationSession, settleQueryMutationSession } from './authorization-boundary';

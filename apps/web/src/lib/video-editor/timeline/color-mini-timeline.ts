@@ -1,5 +1,5 @@
-import { paintOrder } from '$lib/video-editor/media/render-plan';
-import type { TimelineItem, TimelineTrack } from '$lib/video-editor/project/types';
+import { paintOrder } from '#lib/video-editor/media/render-plan.ts';
+import type { TimelineItem, TimelineTrack } from '#lib/video-editor/project/types.ts';
 
 export function isColorTimelineItem(item: TimelineItem): boolean {
 	return item.type !== 'audio' && item.type !== 'subtitle' && item.type !== 'controller';

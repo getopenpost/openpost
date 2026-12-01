@@ -7,17 +7,17 @@
  */
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
-import { isEditorRoute } from '$lib/app-navigation';
+import { isEditorRoute } from '#lib/app-navigation.ts';
 import {
 	activityPublicationsQueryOptions,
 	type ActivityPublicationBucket
 } from '@openpost/query-catalog';
-import { resolveAppPath } from '$lib/app-path';
-import { getLocaleTag } from '$lib/i18n';
-import { m } from '$lib/paraglide/messages';
-import { queryAPI } from '$lib/query/api';
+import { resolveAppPath } from '#lib/app-path.ts';
+import { getLocaleTag } from '#lib/i18n.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { queryAPI } from '#lib/query/api.ts';
 import { createQueries } from '@tanstack/svelte-query';
-import { workspaceCtx } from '$lib/stores/workspace.svelte';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { commandPalette, registerCommandProvider } from './palette-store.svelte';
 import {
 	mostRecentlyUpdated,

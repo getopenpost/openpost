@@ -29,7 +29,7 @@ OpenPost serves solo founders and creators who do not want to waste time. Small 
 - `InlineNotice`: error and warning that need action. Success goes through toast. Info rarely.
 - `EmptyState`: one short title, at most one line of help, and an action when one exists.
 - Rows: one line, title first, status as a quiet badge, metadata in muted text. Hide zero counts.
-- Tooltips carry explanation, so screens stay quiet. Use the shared `Tip` (`$lib/components/ui/tooltip`) and never a native `title` for a user-facing hint. One provider in the root layout opens the first tooltip after a short pause and its neighbours at once.
+- Tooltips carry explanation, so screens stay quiet. Use the shared `Tip` (`#lib/components/ui/tooltip/index.ts`) and never a native `title` for a user-facing hint. One provider in the root layout opens the first tooltip after a short pause and its neighbours at once.
   - Every icon-only control: its name and shortcut.
   - Truncated names: the full text.
   - Status glyphs, such as save state or a connected agent: the state in words.

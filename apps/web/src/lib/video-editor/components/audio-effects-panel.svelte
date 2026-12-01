@@ -1,28 +1,28 @@
 <script lang="ts">
-	import ReorderList from '$lib/components/reorder-list.svelte';
+	import ReorderList from '#lib/components/reorder-list.svelte';
 	import {
 		Disclosure as EditorDisclosure,
 		EditorSwitch,
 		NumberControl,
 		Section,
 		type ControlGestureCallbacks
-	} from '$lib/components/editor-density';
-	import { Button } from '$lib/components/ui/button';
-	import AppSelect, { type AppSelectOption } from '$lib/components/app-select.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
-	import { createPropertyGesture } from '$lib/video-editor/timeline/actions/property-gesture';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { executeAtomicBoolean } from '$lib/video-editor/timeline/commands/command-store.svelte';
+	} from '#lib/components/editor-density/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import AppSelect, { type AppSelectOption } from '#lib/components/app-select.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
+	import { createPropertyGesture } from '#lib/video-editor/timeline/actions/property-gesture.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { executeAtomicBoolean } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import {
 		createDefaultAudioEffect,
 		isAudioEffectType,
 		normalizeAudioEffects,
 		type AudioEffect,
 		type AudioEffectType
-	} from '$lib/video-editor/audio/audio-effects';
+	} from '#lib/video-editor/audio/audio-effects.ts';
 
 	let {
 		items,

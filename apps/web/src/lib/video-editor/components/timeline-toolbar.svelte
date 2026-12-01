@@ -5,29 +5,29 @@
 	a registered command or a panel toggle; nothing here edits directly.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import { mergeProps } from 'bits-ui';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { EditorSlider } from '$lib/components/editor-density';
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { EditorSlider } from '#lib/components/editor-density/index.ts';
+	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import type { EditorCommandArguments } from '$lib/video-editor/commands/types';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
-	import { previewPlaybackSettings } from '$lib/video-editor/preview/playback-settings.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import type { EditorCommandArguments } from '#lib/video-editor/commands/types.ts';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
+	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
+	import { previewPlaybackSettings } from '#lib/video-editor/preview/playback-settings.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		TRIM_TOOLS,
 		isTrimTool,
 		timelineTool,
 		type TimelineTool,
 		type TrimTool
-	} from '$lib/video-editor/timeline/stores/timeline-tool-store.svelte';
-	import { timelineZoomToSlider } from '$lib/video-editor/timeline/zoom';
-	import type { TimelineMarker } from '$lib/video-editor/project/types';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
+	} from '#lib/video-editor/timeline/stores/timeline-tool-store.svelte.ts';
+	import { timelineZoomToSlider } from '#lib/video-editor/timeline/zoom.ts';
+	import type { TimelineMarker } from '#lib/video-editor/project/types.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import MarkerListPopover from './marker-list-popover.svelte';
 	import SequenceSwitcher from './sequence-switcher.svelte';
 

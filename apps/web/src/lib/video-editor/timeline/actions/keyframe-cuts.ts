@@ -5,7 +5,7 @@
  */
 
 import type { MediaMetadata } from '@openpost/editor-shared/media';
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import type { KeyframeCut } from '../../export/export-fixes';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';

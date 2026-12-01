@@ -17,7 +17,7 @@ import type {
 import { resolveMediaBlob } from '../media/resolve-media-blob';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { Project } from '../project/types';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 // fallow-ignore-next-line code-duplication -- pre-existing clone of snapshot-service.ts; flagged because this file was edited.
 export interface CloudBundleRepository {

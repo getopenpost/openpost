@@ -4,19 +4,19 @@
 -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import ActionToast from '$lib/components/action-toast.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import { showCustomToast } from '$lib/toast';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import ActionToast from '#lib/components/action-toast.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { showCustomToast } from '#lib/toast.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { imageEditorConfigQueryOptions } from '@openpost/query-catalog';
-	import { imageEditorQueryAPI } from '$lib/query/image-editor';
+	import { imageEditorQueryAPI } from '#lib/query/image-editor.ts';
 	import { createImageEditorDesign, saveImageEditorDesign } from '../api';
 	import { cloneImageEditorDocument, cloneImageEditorPage } from '../document';
 	import { useImageEditor } from '../editor.svelte';

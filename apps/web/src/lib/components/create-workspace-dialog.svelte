@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import FormField from '$lib/components/form-field.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { auth } from '$lib/stores/auth';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import FormField from '#lib/components/form-field.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { auth } from '#lib/stores/auth.ts';
 	import { get } from 'svelte/store';
 	import { workspaceCreationCachePlan } from '@openpost/query-catalog';
-	import { executeQueryCachePlan } from '$lib/query/cache-plan';
-	import { queryClient } from '$lib/query/client';
-	import { m } from '$lib/paraglide/messages';
+	import { executeQueryCachePlan } from '#lib/query/cache-plan.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		open?: boolean;

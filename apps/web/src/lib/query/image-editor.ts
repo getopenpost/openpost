@@ -19,8 +19,8 @@ import {
 	mediaListQueryOptions,
 	runWithCallerAbort
 } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
 import type {
 	ImageEditorBrandKit,
 	ImageEditorDesignSummary,
@@ -29,7 +29,7 @@ import type {
 	ImageEditorRevisionResponse,
 	ImageEditorRevisionSummary,
 	ImageEditorTemplate
-} from '$lib/image-editor/types';
+} from '#lib/image-editor/types.ts';
 import { mediaQueryAPI } from './media';
 import { queryClient } from './client';
 import { queryGET } from './transport';

@@ -5,7 +5,7 @@ import type {
 	EasingType,
 	KeyframeProperty,
 	TimelineItem
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 import type {
 	KeyframeClipboard,
 	KeyframeClipboardEntry

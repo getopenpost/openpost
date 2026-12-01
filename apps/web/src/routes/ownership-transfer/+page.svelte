@@ -1,24 +1,24 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { auth } from '$lib/stores/auth';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { auth } from '#lib/stores/auth.ts';
 	import { get } from 'svelte/store';
 	import {
 		isBillingStatusQueryKey,
 		isWorkspaceSetupQueryKey,
 		organizationQueryKeys
 	} from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { queryClient } from '#lib/query/client.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	type Transfer = components['schemas']['OwnershipTransferResponse'];
 	const authState = $derived($auth);
 	const transferID = $derived(page.url.searchParams.get('id') ?? '');

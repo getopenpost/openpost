@@ -1,10 +1,10 @@
 <script lang="ts">
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as Command from '$lib/components/ui/command';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { formatShortcut } from '$lib/shortcuts';
-	import { m } from '$lib/paraglide/messages';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Command from '#lib/components/ui/command/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { formatShortcut } from '#lib/shortcuts.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { createAppCommandProvider } from './app-commands';
 	import { registerPostCommands } from './recent-posts-commands.svelte';
 	import { paletteScore } from './palette-score';

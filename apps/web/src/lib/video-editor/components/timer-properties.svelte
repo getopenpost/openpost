@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Input } from '$lib/components/ui/input';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Input } from '#lib/components/ui/input/index.ts';
 	import {
 		ColorRow,
 		ControlRow,
@@ -10,9 +10,9 @@
 		SegmentedRow,
 		SelectRow,
 		SwitchRow
-	} from '$lib/components/editor-density';
-	import { Button } from '$lib/components/ui/button';
-	import { showToast } from '$lib/toast';
+	} from '#lib/components/editor-density/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { showToast } from '#lib/toast.ts';
 	import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 	import { executeAtomic } from '../timeline/commands/command-store.svelte';
 	import { trimItemEnd, updateItemProperties } from '../timeline/actions/items';

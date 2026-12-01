@@ -1,5 +1,5 @@
-import { m } from '$lib/paraglide/messages';
-import { UserFacingError } from '$lib/errors';
+import { m } from '#lib/paraglide/messages.js';
+import { UserFacingError } from '#lib/errors.ts';
 import { updateMedia } from '../workspace-fs/media';
 import { mediaPool } from './pool.svelte';
 

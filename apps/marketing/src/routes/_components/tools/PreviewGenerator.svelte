@@ -25,7 +25,7 @@
 	import { Input } from '@openpost/ui/components/input';
 	import * as Sheet from '@openpost/ui/components/sheet';
 	import { Textarea } from '@openpost/ui/components/textarea';
-	import AppSelect from '$lib/components/app-select.svelte';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import { validatePreviewImage } from './local-image';
 	import DraftNextAction from './DraftNextAction.svelte';
 	import { draftTransferLimits } from '@openpost/draft-transfer';

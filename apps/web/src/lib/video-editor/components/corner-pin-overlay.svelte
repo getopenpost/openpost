@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import type { TimelineItem, TimelineItemCornerPin } from '$lib/video-editor/project/types';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { TimelineItem, TimelineItemCornerPin } from '#lib/video-editor/project/types.ts';
 	import {
 		cornerPinPoints,
 		resolveCornerPinForSize,
 		withCornerPinReferenceSize,
 		type CornerPinKey,
 		type CornerPinOffsets
-	} from '$lib/video-editor/preview/corner-pin';
+	} from '#lib/video-editor/preview/corner-pin.ts';
 
 	let {
 		item,

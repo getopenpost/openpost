@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { m } from '$lib/paraglide/messages';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	/**
 	 * One select-all header for account pickers whose contract supports

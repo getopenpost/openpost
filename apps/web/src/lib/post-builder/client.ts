@@ -1,7 +1,7 @@
 import type { components } from '@openpost/api-contract';
-import { applyAPIRequestHeaders, client } from '$lib/api/client';
-import { ApiProblem } from '$lib/errors';
-import { queryTransportRequest } from '$lib/query/transport';
+import { applyAPIRequestHeaders, client } from '#lib/api/client.ts';
+import { ApiProblem } from '#lib/errors.ts';
+import { queryTransportRequest } from '#lib/query/transport.ts';
 import type { ScreenshotDocument } from '@openpost/query-catalog';
 
 export interface PublicationBuildMediaPlan {

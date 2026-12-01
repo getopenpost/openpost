@@ -1,15 +1,15 @@
 import { goto } from '$app/navigation';
 import { setMode } from 'mode-watcher';
-import { showToast } from '$lib/toast';
-import { resolveAppPath } from '$lib/app-path';
-import { m } from '$lib/paraglide/messages';
-import { ui } from '$lib/stores/ui.svelte';
-import { workspaceCtx } from '$lib/stores/workspace.svelte';
-import { publicationView } from '$lib/stores/publication-view.svelte';
-import { getSettingsDestinations, settingsDestinationIcons } from '$lib/settings-navigation';
-import { saveWorkflow } from '$lib/workflows/api';
-import type { Workspace } from '$lib/api/client';
-import type { UnsavedChangesContext } from '$lib/unsaved-changes.svelte';
+import { showToast } from '#lib/toast.ts';
+import { resolveAppPath } from '#lib/app-path.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { ui } from '#lib/stores/ui.svelte.ts';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+import { publicationView } from '#lib/stores/publication-view.svelte.ts';
+import { getSettingsDestinations, settingsDestinationIcons } from '#lib/settings-navigation.ts';
+import { saveWorkflow } from '#lib/workflows/api.ts';
+import type { Workspace } from '#lib/api/client.ts';
+import type { UnsavedChangesContext } from '#lib/unsaved-changes.svelte.ts';
 import type {
 	CommandPaletteGroup,
 	CommandPaletteItem,

@@ -4,9 +4,9 @@
  * their arguments to the selection and playhead; agents pass explicit ids.
  */
 import { z } from 'zod';
-import { formatNumber } from '$lib/components/editor-density/scrub-math';
-import { getLocaleTag } from '$lib/i18n';
-import { m } from '$lib/paraglide/messages';
+import { formatNumber } from '#lib/components/editor-density/scrub-math.ts';
+import { getLocaleTag } from '#lib/i18n.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
 import { previewDiagnostics } from '../preview/diagnostics.svelte';

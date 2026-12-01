@@ -1,34 +1,37 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { page } from '$app/state';
 	import { onMount, tick, untrack } from 'svelte';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { notificationInbox, type Notification } from '$lib/stores/notifications.svelte';
-	import type { components } from '$lib/api/types';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { notificationInbox, type Notification } from '#lib/stores/notifications.svelte.ts';
+	import type { components } from '#lib/api/types.js';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import {
 		isKnownNotificationTopic,
 		notificationTopicIcon,
 		notificationTopicLabel,
 		notificationTopicTone
-	} from '$lib/notification-topics';
-	import { runNotificationAction as runAction } from '$lib/notification-actions';
-	import { formatActivityTime, formatFullTimestamp } from '$lib/relative-time';
-	import { presentNotification, isSafeLocalNotificationHref } from '$lib/notification-presentation';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import AppToast from '$lib/components/app-toast.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tabs from '$lib/components/ui/tabs';
+	} from '#lib/notification-topics.ts';
+	import { runNotificationAction as runAction } from '#lib/notification-actions.ts';
+	import { formatActivityTime, formatFullTimestamp } from '#lib/relative-time.ts';
+	import {
+		presentNotification,
+		isSafeLocalNotificationHref
+	} from '#lib/notification-presentation.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import AppToast from '#lib/components/app-toast.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tabs from '#lib/components/ui/tabs/index.ts';
 
 	type NotificationAction = NonNullable<Notification['actions']>[number];
 	type ReadFilter = 'all' | 'unread' | 'read';

@@ -10,8 +10,8 @@
 	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import Volume2 from '@lucide/svelte/icons/volume-2';
 	import VolumeX from '@lucide/svelte/icons/volume-x';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
-	import { soundPreferences } from '$lib/stores/sound-preferences.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
 	import {
 		marketingNavigation,
 		platforms,
@@ -117,7 +117,7 @@
 				>
 					{#each platforms.filter( (platform) => getChannelStory(platform.slug) ) as platform (platform.slug)}
 						<a
-							href={resolve(`/platforms/${platform.slug}`)}
+							href={resolve(`platforms/${platform.slug}`)}
 							class="focus-ring inline-flex min-h-11 items-center justify-center rounded-md text-muted-foreground/75 transition-colors hover:text-primary {platform.slug ===
 							'youtube'
 								? 'col-span-2 px-2 text-sm font-medium'
@@ -193,19 +193,19 @@
 				</button>
 				<a
 					class="focus-ring inline-flex min-h-11 items-center rounded-md transition-colors hover:text-foreground"
-					href={resolve('/privacy')}>Privacy</a
+					href={resolve('privacy')}>Privacy</a
 				>
 				<a
 					class="focus-ring inline-flex min-h-11 items-center rounded-md transition-colors hover:text-foreground"
-					href={resolve('/terms')}>Terms</a
+					href={resolve('terms')}>Terms</a
 				>
 				<a
 					class="focus-ring inline-flex min-h-11 items-center rounded-md transition-colors hover:text-foreground"
-					href={resolve('/refunds')}>Refunds</a
+					href={resolve('refunds')}>Refunds</a
 				>
 				<a
 					class="focus-ring inline-flex min-h-11 items-center rounded-md transition-colors hover:text-foreground"
-					href={resolve('/trust')}>Trust</a
+					href={resolve('trust')}>Trust</a
 				>
 			</span>
 		</div>

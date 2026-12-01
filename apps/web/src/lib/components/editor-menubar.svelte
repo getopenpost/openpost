@@ -15,8 +15,8 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import * as Menubar from '$lib/components/ui/menubar';
-	import { cn } from '$lib/utils';
+	import * as Menubar from '#lib/components/ui/menubar/index.ts';
+	import { cn } from '#lib/utils.ts';
 
 	interface Props {
 		ariaLabel: string;

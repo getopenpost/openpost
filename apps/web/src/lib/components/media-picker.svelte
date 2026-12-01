@@ -1,43 +1,43 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { mergeProps } from 'bits-ui';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { untrack } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Tabs, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import MediaTagFilter from '$lib/components/media-tag-filter.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import MediaTagFilter from '#lib/components/media-tag-filter.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import MediaAcquisitionPanel from './media-acquisition-panel.svelte';
 	import MediaThumbnail from './media-thumbnail.svelte';
-	import type { MediaUploadResult } from '$lib/media-upload-client';
-	import type { MediaPickerVideoSelection } from '$lib/media-picker';
-	import { queryImageEditorMedia } from '$lib/query/image-editor';
-	import type { ImageEditorMediaItem } from '$lib/image-editor/types';
+	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
+	import type { MediaPickerVideoSelection } from '#lib/media-picker.ts';
+	import { queryImageEditorMedia } from '#lib/query/image-editor.ts';
+	import type { ImageEditorMediaItem } from '#lib/image-editor/types.ts';
 	import { mediaQueryKeys } from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
-	import { listMediaTags, type MediaTag } from '$lib/media-tags';
-	import { getLocaleTag } from '$lib/i18n';
-	import { listMemeTemplates, memeGeneratorAPI } from '$lib/meme-generator/api';
+	import { queryClient } from '#lib/query/client.ts';
+	import { listMediaTags, type MediaTag } from '#lib/media-tags.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { listMemeTemplates, memeGeneratorAPI } from '#lib/meme-generator/api.ts';
 	import type {
 		MemeGeneratorAPI,
 		MemeRenderResult,
 		MemeSuggestionCandidate
-	} from '$lib/meme-generator/types';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import { toUserMessage } from '$lib/errors';
-	import type { VideoConstraint } from '$lib/video/types';
+	} from '#lib/meme-generator/types.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { toUserMessage } from '#lib/errors.ts';
+	import type { VideoConstraint } from '#lib/video/types.ts';
 
 	let {
 		open = $bindable(false),

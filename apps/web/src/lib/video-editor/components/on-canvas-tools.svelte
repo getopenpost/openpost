@@ -1,7 +1,7 @@
 <!-- Direct crop, anchor, text, and motion-path editing over the preview. -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		CropSettings,
 		ItemTransform,
@@ -9,9 +9,9 @@
 		TextSpan,
 		TimelineItem,
 		TimelineItemCornerPin
-	} from '$lib/video-editor/project/types';
-	import { loadedTextFontFamily } from '$lib/video-editor/typography/text-style';
-	import { editorFontAssetFamily } from '$lib/editor-font-identity';
+	} from '#lib/video-editor/project/types.ts';
+	import { loadedTextFontFamily } from '#lib/video-editor/typography/text-style.ts';
+	import { editorFontAssetFamily } from '#lib/editor-font-identity.ts';
 	import {
 		buildMotionPathPoints,
 		calculateAnchorDrag,
@@ -30,18 +30,18 @@
 		transformHandleCursor,
 		transformHandlePoint,
 		type TransformHandle
-	} from '$lib/video-editor/preview/on-canvas-tools';
-	import { withSpatialTangent } from '$lib/video-editor/timeline/vector-keyframes';
+	} from '#lib/video-editor/preview/on-canvas-tools.ts';
+	import { withSpatialTangent } from '#lib/video-editor/timeline/vector-keyframes.ts';
 	import {
 		applyCanvasMoveSnapping,
 		applyCanvasResizeSnapping,
 		computeCanvasItemBounds,
 		type CanvasSnapLine,
 		type SnapTransform
-	} from '$lib/video-editor/preview/canvas-snapping';
-	import type { AnimatedItemMotionContext } from '$lib/video-editor/timeline/animated-properties';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { Tip } from '$lib/components/ui/tooltip';
+	} from '#lib/video-editor/preview/canvas-snapping.ts';
+	import type { AnimatedItemMotionContext } from '#lib/video-editor/timeline/animated-properties.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import PathEditorOverlay from './path-editor-overlay.svelte';
 	import MaskEditorOverlay from './mask-editor-overlay.svelte';
 	import CornerPinOverlay from './corner-pin-overlay.svelte';

@@ -8,7 +8,7 @@
  * key. Adapted from FreeCut (MIT), keyframe timing-strip scaling math.
  */
 
-import type { KeyframeProperty } from '$lib/video-editor/project/types';
+import type { KeyframeProperty } from '#lib/video-editor/project/types.ts';
 import type { BlockedFrameRange } from './keyframe-dopesheet';
 import { keyframeIdentity, type EditorKeyframe } from './keyframe-editor';
 

@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { m } from '$lib/paraglide/messages';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { captureSnapshot } from '$lib/video-editor/timeline/commands/snapshot.svelte';
-	import type { TimelineSnapshot } from '$lib/video-editor/timeline/commands/types';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { captureSnapshot } from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
+	import type { TimelineSnapshot } from '#lib/video-editor/timeline/commands/types.ts';
 	import {
 		activeMixerTrackIds,
 		readMixerMasterLevels,
 		readMixerTrackLevels,
 		setMixerMaster,
 		setMixerTrackPreviewGain
-	} from '$lib/video-editor/audio/audio-mixer';
+	} from '#lib/video-editor/audio/audio-mixer.ts';
 	import {
 		MIXER_MAX_DB,
 		MIXER_MIN_DB,
@@ -25,20 +25,20 @@
 		mixerFaderPercentToDb,
 		mixerGainToDb,
 		type MeterBallistics
-	} from '$lib/video-editor/audio/mixer-utils';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { defineEditorCommand } from '$lib/video-editor/commands/types';
-	import type { AudioEqSettings } from '$lib/video-editor/audio/types';
-	import { eqTargetsEqual } from '$lib/video-editor/audio/eq-target';
-	import { eqWindow } from '$lib/video-editor/audio/eq-window.svelte';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
+	} from '#lib/video-editor/audio/mixer-utils.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
+	import type { AudioEqSettings } from '#lib/video-editor/audio/types.ts';
+	import { eqTargetsEqual } from '#lib/video-editor/audio/eq-target.ts';
+	import { eqWindow } from '#lib/video-editor/audio/eq-window.svelte.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import {
 		appendResolvedAudioEqSources,
 		isAudioEqStageActive
-	} from '$lib/video-editor/audio/audio-eq';
+	} from '#lib/video-editor/audio/audio-eq.ts';
 
 	type FaderTarget = { kind: 'track'; trackId: string } | { kind: 'master' };
 	interface FaderGesture {

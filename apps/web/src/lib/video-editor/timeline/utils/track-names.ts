@@ -1,5 +1,5 @@
-import { m } from '$lib/paraglide/messages';
-import { locales } from '$lib/paraglide/runtime';
+import { m } from '#lib/paraglide/messages.js';
+import { locales } from '#lib/paraglide/runtime.js';
 
 const NUMBER_TOKEN = '\u0000';
 

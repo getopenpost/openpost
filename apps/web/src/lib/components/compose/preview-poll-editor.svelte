@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onDestroy, tick, type Snippet } from 'svelte';
 	import type { PreviewPoll } from '@openpost/social-preview';
-	import { Button } from '$lib/components/ui/button';
-	import * as Select from '$lib/components/ui/select';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import PollContentFields from './poll-content-fields.svelte';
 	import {
 		hasPollContent,

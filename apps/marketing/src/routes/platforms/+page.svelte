@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import PostizSocialLogo from '../_components/PostizSocialLogo.svelte';
 	import HeroAccent from '../_components/HeroAccent.svelte';
 	import { platforms } from '../_marketing';

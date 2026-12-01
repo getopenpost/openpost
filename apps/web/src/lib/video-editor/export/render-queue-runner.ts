@@ -1,6 +1,6 @@
 import { captureTelemetryEvent } from '@openpost/telemetry';
-import { m } from '$lib/paraglide/messages';
-import { toUserMessage } from '$lib/errors';
+import { m } from '#lib/paraglide/messages.js';
+import { toUserMessage } from '#lib/errors.ts';
 import { projectForRenderJob } from './render-queue-job';
 import { estimateExportSeconds } from './export-fixes';
 import { recordExportSpeed } from './export-speed';

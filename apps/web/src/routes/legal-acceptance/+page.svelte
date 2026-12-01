@@ -1,25 +1,25 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { readQueryErrorMessage } from '$lib/query/error-message';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { goto } from '$app/navigation';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { resolve } from '$app/paths';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
-	import { resolveAppPath } from '$lib/app-path';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Label } from '$lib/components/ui/label';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import { client } from '$lib/api/client';
-	import { auth } from '$lib/stores/auth';
-	import { m } from '$lib/paraglide/messages';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { client } from '#lib/api/client.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { page } from '$app/state';
-	import { safeSameOriginRedirect } from '$lib/redirects';
+	import { safeSameOriginRedirect } from '#lib/redirects.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { authConfigurationQueryOptions } from '@openpost/query-catalog';
-	import { authQueryAPI } from '$lib/query/auth';
+	import { authQueryAPI } from '#lib/query/auth.ts';
 
 	let acceptedLegal = $state(false);
 	let loading = $state(false);
@@ -78,7 +78,7 @@
 		) {
 			return;
 		}
-		await goto(resolve('/login'));
+		await goto(resolve('login'));
 	}
 </script>
 

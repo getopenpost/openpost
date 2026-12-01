@@ -7,9 +7,9 @@
  * timeline store and cue model.
  */
 
-import { UserFacingError } from '$lib/errors';
+import { UserFacingError } from '#lib/errors.ts';
 import type { SubtitleCue, TimelineItem } from '../project/types';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { execute } from '../timeline/commands/command-store.svelte';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { editorSettings } from '../settings/editor-settings.svelte';

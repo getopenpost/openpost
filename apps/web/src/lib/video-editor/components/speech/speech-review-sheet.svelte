@@ -4,16 +4,16 @@
 	`speech.cleanup` with the checked suggestions, one undoable edit.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import { mergeProps } from 'bits-ui';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { ControlRow, SegmentedRow } from '$lib/components/editor-density';
-	import { EditorSlider as Slider } from '$lib/components/editor-density';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { ControlRow, SegmentedRow } from '#lib/components/editor-density/index.ts';
+	import { EditorSlider as Slider } from '#lib/components/editor-density/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { editorCommands } from '../../commands/registry';
 	import { editorSession } from '../../editor.svelte';
 	import { editorSettings } from '../../settings/editor-settings.svelte';

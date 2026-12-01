@@ -4,7 +4,7 @@
  * browser both read it, so labels, grouping and ordering cannot drift.
  */
 
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { EffectTemplate } from '../timeline/effect-drop';
 import { BUILT_IN_EFFECT_PRESETS } from './effect-presets';
 import { gpuEffectLabel } from './gpu/i18n';

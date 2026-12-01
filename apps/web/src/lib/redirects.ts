@@ -1,4 +1,6 @@
-export function safeSameOriginRedirect(url: URL, fallback = '/') {
+import type { ReadonlyURL } from '$app/state';
+
+export function safeSameOriginRedirect(url: ReadonlyURL, fallback = '/') {
 	const redirect = url.searchParams.get('redirect');
 	if (!redirect || redirect.startsWith('//') || redirect.startsWith('\\')) return fallback;
 

@@ -1,7 +1,7 @@
 import type { WorkflowQueryAPI, WorkflowRunSummaryQueryAPI } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 export const workflowQueryAPI: WorkflowQueryAPI & WorkflowRunSummaryQueryAPI = {
 	async list(ws, signal) {
 		const { data } = await queryGET({

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { imageEditorQueryKeys } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
-import { queryClient } from '$lib/query/client';
-import { toUserMessage } from '$lib/errors';
-import { registerQueryAuthorizationBoundary } from '$lib/query/authorization-boundary';
+import { client } from '#lib/api/client.ts';
+import { queryClient } from '#lib/query/client.ts';
+import { toUserMessage } from '#lib/errors.ts';
+import { registerQueryAuthorizationBoundary } from '#lib/query/authorization-boundary.ts';
 import {
 	createImageEditorDesign,
 	deleteImageEditorDesign,

@@ -1,11 +1,11 @@
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import {
 	computeCornerPinHomography,
 	hasCornerPin,
 	projectCornerPinPoint,
 	resolveCornerPinForSize,
 	type CornerPinHomography
-} from '$lib/video-editor/preview/corner-pin';
+} from '#lib/video-editor/preview/corner-pin.ts';
 
 export interface SpatialPoint {
 	x: number;

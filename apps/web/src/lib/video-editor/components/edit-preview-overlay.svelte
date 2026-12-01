@@ -1,8 +1,8 @@
 <!-- Compact edit comparison overlay: 2-up for rolling/ripple, 4-up with baseline corners for slip/slide. -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { editPreviewStore } from '$lib/video-editor/preview/edit-preview-store.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { editPreviewStore } from '#lib/video-editor/preview/edit-preview-store.svelte.ts';
 	import {
 		buildRipplePanels,
 		buildRollingPanels,
@@ -10,10 +10,10 @@
 		buildSlipPanels,
 		createFittedVirtualItem,
 		type EditPreviewPanel
-	} from '$lib/video-editor/timeline/edit-preview-frames';
+	} from '#lib/video-editor/timeline/edit-preview-frames.ts';
 	import PreviewLayer from './preview-layer.svelte';
-	import { shouldUseAutomaticProxy } from '$lib/video-editor/media/proxy-client';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+	import { shouldUseAutomaticProxy } from '#lib/video-editor/media/proxy-client.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 
 	let {
 		canvasWidth,
@@ -83,7 +83,7 @@
 
 	function fittedItem(
 		panel: EditPreviewPanel
-	): import('$lib/video-editor/project/types').TimelineItem | null {
+	): import('#lib/video-editor/project/types.ts').TimelineItem | null {
 		if (!panel.item || panel.isGap) return null;
 		return createFittedVirtualItem(panel.item, canvasWidth, canvasHeight);
 	}

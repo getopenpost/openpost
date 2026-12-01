@@ -1,7 +1,7 @@
-import { browser } from '$app/environment';
-import { client, type Workspace } from '$lib/api/client';
-import { m } from '$lib/paraglide/messages';
-import { errorStatus, UserFacingError } from '$lib/errors';
+import { browser } from '$app/env';
+import { client, type Workspace } from '#lib/api/client.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { errorStatus, UserFacingError } from '#lib/errors.ts';
 import {
 	appBootstrapQueryOptions,
 	adminQueryKeys,
@@ -20,9 +20,9 @@ import {
 	type AppBootstrap,
 	type AppBootstrapWorkspaceSettings
 } from '@openpost/query-catalog';
-import { appBootstrapQueryAPI } from '$lib/query/bootstrap';
-import { queryClient } from '$lib/query/client';
-import { workspaceSettingsQueryAPI } from '$lib/query/workspace-settings';
+import { appBootstrapQueryAPI } from '#lib/query/bootstrap.ts';
+import { queryClient } from '#lib/query/client.ts';
+import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
 
 export type WorkspaceContextErrorCode =
 	| 'load-workspaces'
@@ -299,6 +299,7 @@ export class WorkspaceContext {
 		const previousWorkspaces = this.workspaces;
 		this.workspaces = bootstrap.workspaces ?? [];
 		this.pruneRevokedWorkspaceQueries(previousWorkspaces, this.workspaces);
+
 		if (
 			workspaceSelectionRevision !== this.workspaceSwitchRequestSequence ||
 			(selectionIsCurrent && !selectionIsCurrent()) ||
@@ -500,10 +501,7 @@ export class WorkspaceContext {
 						queryKey: adminQueryKeys.usersRoot()
 					}),
 					queryClient.invalidateQueries({ queryKey: developerQueryKeys.all }),
-					queryClient.invalidateQueries({
-						queryKey: organizationQueryKeys.all(),
-						exact: true
-					}),
+					queryClient.invalidateQueries({ queryKey: organizationQueryKeys.all(), exact: true }),
 					...(lostWorkspace?.organization_id
 						? [
 								queryClient.invalidateQueries({
@@ -675,10 +673,8 @@ export class WorkspaceContext {
 			if (updates.slot_end_hour !== undefined) this.settings.slot_end_hour = updates.slot_end_hour;
 			if (updates.slot_interval_minutes !== undefined)
 				this.settings.slot_interval_minutes = updates.slot_interval_minutes;
-			this.savedSettings = {
-				...this.savedSettings,
-				...structuredClone(updates)
-			};
+
+			this.savedSettings = { ...this.savedSettings, ...structuredClone(updates) };
 			this.workspaces = this.workspaces.map((workspace) =>
 				workspace.id === workspaceID ? (this.currentWorkspace ?? workspace) : workspace
 			);

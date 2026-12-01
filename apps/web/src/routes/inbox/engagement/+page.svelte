@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import EngagementInbox from './engagement-inbox.svelte';
 
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ColorScope } from '$lib/video-editor/effects/scope-cpu-renderer';
+	import type { ColorScope } from '#lib/video-editor/effects/scope-cpu-renderer.ts';
 
 	const LUMA_GUIDES = [0, 25, 50, 75, 100] as const;
 	const PARADE_CHANNELS = [

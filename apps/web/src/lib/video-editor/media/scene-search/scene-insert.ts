@@ -7,7 +7,7 @@ import { trackRangeIsOpen } from '../../timeline/track-occupancy';
 import { effectiveMediaTracks } from '../../timeline/utils/track-groups';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { MediaScene } from './types';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { insertMediaAtFrame } from '../../timeline/actions/insert-media';
 
 function trackIsOpen(trackId: string, from: number, end: number): boolean {

@@ -1,21 +1,29 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import AppSelect, { type AppSelectOption } from '$lib/components/app-select.svelte';
+	import AppSelect, { type AppSelectOption } from '#lib/components/app-select.svelte';
 	import { mergeProps } from 'bits-ui';
-	import { Input } from '$lib/components/ui/input';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { m } from '$lib/paraglide/messages';
-	import type { EasingType, SpeedRampPoint, TimelineItem } from '$lib/video-editor/project/types';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type {
+		EasingType,
+		SpeedRampPoint,
+		TimelineItem
+	} from '#lib/video-editor/project/types.ts';
 	import {
 		addItemsSpeedPoint,
 		speedPointSourceFrameRange,
 		removeItemsSpeedPoint,
 		updateItemsSpeedPoint
-	} from '$lib/video-editor/timeline/actions/items';
-	import { evaluateEasing, isNamedEasing, NAMED_EASINGS } from '$lib/video-editor/timeline/easing';
+	} from '#lib/video-editor/timeline/actions/items.ts';
+	import {
+		evaluateEasing,
+		isNamedEasing,
+		NAMED_EASINGS
+	} from '#lib/video-editor/timeline/easing.ts';
 	import { easingLabel } from './keyframe-editor/easing-labels';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let { itemId, itemIds, onedit }: { itemId: string; itemIds: string[]; onedit: () => void } =
 		$props();

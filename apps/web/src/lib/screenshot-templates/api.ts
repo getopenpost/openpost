@@ -1,18 +1,18 @@
-import { client } from '$lib/api/client';
-import { type QueryTransportResponse } from '$lib/query/transport';
+import { client } from '#lib/api/client.ts';
+import { type QueryTransportResponse } from '#lib/query/transport.ts';
 import {
 	captureQueryMutationSession,
 	settleQueryMutationSession
-} from '$lib/query/authorization-boundary';
-import { queryClient } from '$lib/query/client';
-import { inScreenshotWorkspace } from '$lib/query/screenshot-templates';
+} from '#lib/query/authorization-boundary.ts';
+import { queryClient } from '#lib/query/client.ts';
+import { inScreenshotWorkspace } from '#lib/query/screenshot-templates.ts';
 import {
 	screenshotTemplateKeys,
 	type ScreenshotDocument,
 	type ScreenshotTemplateQueryAPI
 } from '@openpost/query-catalog';
-import { m } from '$lib/paraglide/messages';
-import { LivePreviewError } from '$lib/live-preview.svelte';
+import { m } from '#lib/paraglide/messages.js';
+import { LivePreviewError } from '#lib/live-preview.svelte.ts';
 
 export class ScreenshotSaveError extends Error {
 	constructor(

@@ -36,7 +36,7 @@ import {
 	prepareMediaImportFile
 } from './media-file-types';
 import { mediaTaskId, mediaTasks } from './media-tasks.svelte';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 const logger = createLogger('MediaImport');
 

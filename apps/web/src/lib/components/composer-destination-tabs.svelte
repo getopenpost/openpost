@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { tick } from 'svelte';
-	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
-	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
-	import { composerPreferences } from '$lib/stores/composer-preferences.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Tabs, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import { getPlatformName } from '$lib/utils';
-	import type { SocialAccount } from '$lib/api/client';
+	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
+	import { composerPreferences } from '#lib/stores/composer-preferences.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getPlatformName } from '#lib/utils.ts';
+	import type { SocialAccount } from '#lib/api/client.ts';
 
 	interface Props {
 		accounts: SocialAccount[];

@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { z } from 'zod';
 	import { createPreviewModel, normalizePreviewPlatform } from '@openpost/social-preview';
-	import type { SocialAccount } from '$lib/api/client';
-	import ComposerPreview from '$lib/components/composer-preview.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { formatSocialAccountName } from '$lib/utils';
-	import { m } from '$lib/paraglide/messages';
+	import type { SocialAccount } from '#lib/api/client.ts';
+	import ComposerPreview from '#lib/components/composer-preview.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { formatSocialAccountName } from '#lib/utils.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	let { output, accounts }: { output: unknown; accounts: SocialAccount[] } = $props();
 	const schema = z.object({
 		posts: z

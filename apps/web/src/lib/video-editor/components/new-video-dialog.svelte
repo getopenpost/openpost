@@ -10,11 +10,11 @@
 	 * - `oncreated` runs after the project exists. Without it the dialog opens the
 	 *   new project in the editor.
 	 */
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { m } from '$lib/paraglide/messages';
-	import type { WorkspaceGate } from '$lib/video-editor/gate/workspace-gate.svelte';
-	import type { ProjectStorage } from '$lib/video-editor/project/project-list';
-	import type { ProjectCreationSettings } from '$lib/video-editor/project/project-presets';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { WorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';
+	import type { ProjectStorage } from '#lib/video-editor/project/project-list.ts';
+	import type { ProjectCreationSettings } from '#lib/video-editor/project/project-presets.ts';
 	import NewVideoForm from './new-video-form.svelte';
 
 	let {

@@ -1,9 +1,12 @@
 <script lang="ts">
-	import TruncatedText from '$lib/components/truncated-text.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { ComposerSessionMediaQueue, type PasteMediaUploadItem } from '$lib/composer/media-queue';
-	import type { MediaUploadResult } from '$lib/media-upload-client';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import {
+		ComposerSessionMediaQueue,
+		type PasteMediaUploadItem
+	} from '#lib/composer/media-queue.ts';
+	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
 
 	interface Props {
 		uploads: PasteMediaUploadItem[];

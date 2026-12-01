@@ -7,31 +7,31 @@
  * reports nothing: the next actor's library never sees an old actor's result.
  */
 import { goto } from '$app/navigation';
-import { client } from '$lib/api/client';
-import { resolveAppPath } from '$lib/app-path';
-import { toUserMessage } from '$lib/errors';
-import { getAuthenticatedMediaURL } from '$lib/media-url';
-import { uploadMediaFile } from '$lib/media-upload-client';
+import { client } from '#lib/api/client.ts';
+import { resolveAppPath } from '#lib/app-path.ts';
+import { toUserMessage } from '#lib/errors.ts';
+import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import {
 	MediaBatchDeletionRejected,
 	remainingMediaDeletionIDs,
 	requestRecoverableMediaBatchDeletion
-} from '$lib/media-batch-deletion';
-import { createMediaTag, updateMediaTagItems } from '$lib/media-tags';
-import { canDeleteMedia, type MediaItem } from '$lib/media-presentation';
-import { m } from '$lib/paraglide/messages';
-import { queryClient } from '$lib/query/client';
+} from '#lib/media-batch-deletion.ts';
+import { createMediaTag, updateMediaTagItems } from '#lib/media-tags.ts';
+import { canDeleteMedia, type MediaItem } from '#lib/media-presentation.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { queryClient } from '#lib/query/client.ts';
 import {
 	captureQueryMutationSession,
 	queryMutationSessionIsCurrent,
 	settleQueryMutationSession,
 	type QueryMutationSession
-} from '$lib/query/authorization-boundary';
-import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
+} from '#lib/query/authorization-boundary.ts';
+import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 import { mediaQueryKeys, reconcileMediaListItemMutation } from '@openpost/query-catalog';
-import { soundPreferences } from '$lib/stores/sound-preferences.svelte';
-import { ui } from '$lib/stores/ui.svelte';
-import { showToast } from '$lib/toast';
+import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
+import { ui } from '#lib/stores/ui.svelte.ts';
+import { showToast } from '#lib/toast.ts';
 import type { MediaLibrary } from './media-library.svelte';
 
 interface MutationContext {

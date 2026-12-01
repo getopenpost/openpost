@@ -1,24 +1,28 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onDestroy, untrack } from 'svelte';
 	import type { ScreenshotDocument } from '@openpost/query-catalog';
-	import ConversationFields from '$lib/screenshot-templates/conversation-fields.svelte';
-	import ReceiptFields from '$lib/screenshot-templates/receipt-fields.svelte';
-	import StatusFields from '$lib/screenshot-templates/status-fields.svelte';
-	import MemeFields from '$lib/screenshot-templates/meme-fields.svelte';
+	import ConversationFields from '#lib/screenshot-templates/conversation-fields.svelte';
+	import ReceiptFields from '#lib/screenshot-templates/receipt-fields.svelte';
+	import StatusFields from '#lib/screenshot-templates/status-fields.svelte';
+	import MemeFields from '#lib/screenshot-templates/meme-fields.svelte';
 	import { createPreviewModel, normalizePreviewPlatform } from '@openpost/social-preview';
-	import type { SocialAccount } from '$lib/api/client';
-	import type { PublicationPostOption } from '$lib/post-builder/client';
-	import { renderPostVisual, releasePostVisual, type PostVisual } from '$lib/post-builder/visuals';
-	import { getAuthenticatedMediaByID } from '$lib/media-url';
-	import { formatSocialAccountName } from '$lib/utils';
-	import ComposerPreview from '$lib/components/composer-preview.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { openPreviewWindow, type PreviewWindowSession } from '$lib/preview-window';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import type { SocialAccount } from '#lib/api/client.ts';
+	import type { PublicationPostOption } from '#lib/post-builder/client.ts';
+	import {
+		renderPostVisual,
+		releasePostVisual,
+		type PostVisual
+	} from '#lib/post-builder/visuals.ts';
+	import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
+	import { formatSocialAccountName } from '#lib/utils.ts';
+	import ComposerPreview from '#lib/components/composer-preview.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { openPreviewWindow, type PreviewWindowSession } from '#lib/preview-window.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	let {
 		option,
 		account,
@@ -32,7 +36,7 @@
 		option: PublicationPostOption;
 		account?: SocialAccount;
 		workspaceId: string;
-		sources?: NonNullable<import('$lib/post-builder/client').PublicationBuildResult['sources']>;
+		sources?: NonNullable<import('#lib/post-builder/client.ts').PublicationBuildResult['sources']>;
 		busy?: boolean;
 		/** Fill the use action only when it is the one choice on screen. */
 		prominent?: boolean;

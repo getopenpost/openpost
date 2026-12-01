@@ -23,7 +23,7 @@ import type {
 	TimelineItem,
 	VectorKeyframe,
 	VectorKeyframeProperty
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 import { cloneBackground } from '../../backgrounds/types';
 import { sequenceStore } from '../../sequences/sequence-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
@@ -67,20 +67,20 @@ import {
 	vectorKeyframesPatch
 } from '../vector-keyframes';
 import { autoKeyframeStore } from '../stores/auto-keyframe-store.svelte';
-import { isColorGradeTargetEditable } from '$lib/video-editor/effects/color-targets';
+import { isColorGradeTargetEditable } from '#lib/video-editor/effects/color-targets.ts';
 import {
 	buildEffectKeyframeProperty,
 	effectKeyframeValue,
 	effectPropertyPatch,
 	isEffectKeyframeProperty
-} from '$lib/video-editor/effects/effect-keyframes';
-import { getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
+} from '#lib/video-editor/effects/effect-keyframes.ts';
+import { getGpuEffect } from '#lib/video-editor/effects/gpu/registry.ts';
 import {
 	defaultGpuParams,
 	normalizeGpuParam,
 	type GpuParamValue
-} from '$lib/video-editor/effects/gpu/types';
-import type { GpuEffect } from '$lib/video-editor/effects/types';
+} from '#lib/video-editor/effects/gpu/types.ts';
+import type { GpuEffect } from '#lib/video-editor/effects/types.ts';
 import {
 	clonePathVertices,
 	isPathVertexKeyframeProperty,
@@ -90,7 +90,7 @@ import {
 	cropSourceDimensions,
 	cropWithPropertyPixels,
 	type CropKeyframeProperty
-} from '$lib/video-editor/media/crop-properties';
+} from '#lib/video-editor/media/crop-properties.ts';
 export { interpolateAt } from '../keyframe-interpolation';
 
 export interface KeyframeEdit {

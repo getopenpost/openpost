@@ -1,9 +1,9 @@
-import { m } from '$lib/paraglide/messages';
-import { showToast } from '$lib/toast';
-import { downloadStockAsset, resolveStockAsset, stockAssetAttribution } from '$lib/stock-media';
+import { m } from '#lib/paraglide/messages.js';
+import { showToast } from '#lib/toast.ts';
+import { downloadStockAsset, resolveStockAsset, stockAssetAttribution } from '#lib/stock-media.ts';
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
-import { editorSession } from '$lib/video-editor/editor.svelte';
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import { videoLibrary } from '../library/library-store.svelte';
 import { applyLibraryEntry } from '../library/apply';
 import { addTimer } from '../timers/actions';
@@ -11,36 +11,36 @@ import {
 	addShapeItem,
 	addTextItemAtFrame,
 	addTextTemplateItem
-} from '$lib/video-editor/timeline/actions/items';
+} from '#lib/video-editor/timeline/actions/items.ts';
 import {
 	clearGeneratedItemDragData,
 	getGeneratedItemDragData,
 	type GeneratedItemDragData
-} from '$lib/video-editor/timeline/generated-item-drag';
-import { localizedTextStylePresetCopy } from '$lib/video-editor/typography/text-style-preset-copy';
-import { addBackgroundItem } from '$lib/video-editor/timeline/actions/backgrounds';
+} from '#lib/video-editor/timeline/generated-item-drag.ts';
+import { localizedTextStylePresetCopy } from '#lib/video-editor/typography/text-style-preset-copy.ts';
+import { addBackgroundItem } from '#lib/video-editor/timeline/actions/backgrounds.ts';
 import {
 	planOpenTrackForRange,
 	trackRangeIsOpen
-} from '$lib/video-editor/timeline/track-occupancy';
-import { trackTargets } from '$lib/video-editor/timeline/stores/track-target-store.svelte';
-import { emitEditorSound } from '$lib/video-editor/sounds/editor-sounds';
-import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+} from '#lib/video-editor/timeline/track-occupancy.ts';
+import { trackTargets } from '#lib/video-editor/timeline/stores/track-target-store.svelte.ts';
+import { emitEditorSound } from '#lib/video-editor/sounds/editor-sounds.ts';
+import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import {
 	calculateAdaptiveSnapThreshold,
 	calculateMoveSnap,
 	type SnapTarget
-} from '$lib/video-editor/timeline/snapping';
+} from '#lib/video-editor/timeline/snapping.ts';
 import {
 	addTransition,
 	transitionsStore,
 	updateTransitionPresentation
-} from '$lib/video-editor/timeline/actions/transitions.svelte';
+} from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
 import {
 	effectiveMediaTracks,
 	isTrackGroup,
 	visibleTrackRows
-} from '$lib/video-editor/timeline/utils/track-groups';
+} from '#lib/video-editor/timeline/utils/track-groups.ts';
 import {
 	areItemIdListsEqual,
 	clearEffectDragData,
@@ -48,57 +48,57 @@ import {
 	isDragPointInsideElement,
 	resolveEffectDropTargetIds,
 	type EffectDragData
-} from '$lib/video-editor/timeline/effect-drop';
+} from '#lib/video-editor/timeline/effect-drop.ts';
 import {
 	clearTransitionDragData,
 	getTransitionDragData,
 	resolveTransitionDropTarget,
 	type TransitionDropTarget
-} from '$lib/video-editor/timeline/transition-drop';
+} from '#lib/video-editor/timeline/transition-drop.ts';
 import {
 	addAdjustmentLayerWithEffects,
 	addEffectTemplates
-} from '$lib/video-editor/timeline/actions/effects';
+} from '#lib/video-editor/timeline/actions/effects.ts';
 import {
 	clearSceneDragData,
 	getSceneDragData
-} from '$lib/video-editor/media/scene-search/scene-drag';
-import { insertSceneAtFrame } from '$lib/video-editor/media/scene-search/scene-insert';
+} from '#lib/video-editor/media/scene-search/scene-drag.ts';
+import { insertSceneAtFrame } from '#lib/video-editor/media/scene-search/scene-insert.ts';
 import {
 	clearActiveMediaDrag,
 	getMediaDragData,
 	type MediaDragData
-} from '$lib/video-editor/media/media-drag';
-import { mediaPlacement } from '$lib/video-editor/media/media-placement.svelte';
+} from '#lib/video-editor/media/media-drag.ts';
+import { mediaPlacement } from '#lib/video-editor/media/media-placement.svelte.ts';
 import {
 	clearStickerDragData,
 	getActiveStickerForDrag,
 	getStickerDragData
-} from '$lib/video-editor/stickers/sticker-drag';
+} from '#lib/video-editor/stickers/sticker-drag.ts';
 import {
 	fluentEmojiAttribution,
 	fluentEmojiStickerFile,
 	loadFluentEmojiCatalog
-} from '$lib/video-editor/stickers/fluent-emoji';
-import { commitImportedAsset } from '$lib/video-editor/media/commit-imported-asset';
+} from '#lib/video-editor/stickers/fluent-emoji.ts';
+import { commitImportedAsset } from '#lib/video-editor/media/commit-imported-asset.ts';
 import {
 	clearStockDragData,
 	getActiveStockAsset,
 	getStockDragData,
 	type StockDragData
-} from '$lib/video-editor/media/stock-drag';
+} from '#lib/video-editor/media/stock-drag.ts';
 import {
 	clearLottieDragData,
 	getActiveLottieAnimation,
 	getLottieDragData,
 	type LottieDragData
-} from '$lib/video-editor/lottie/lottie-drag';
+} from '#lib/video-editor/lottie/lottie-drag.ts';
 import {
 	LOTTIEFILES_LICENSE,
 	LOTTIEFILES_LICENSE_URL,
 	lottieFilesAttribution
-} from '$lib/video-editor/lottie/lottiefiles-api';
-import { importRemoteLottie } from '$lib/video-editor/media/import.svelte';
+} from '#lib/video-editor/lottie/lottiefiles-api.ts';
+import { importRemoteLottie } from '#lib/video-editor/media/import.svelte.ts';
 import {
 	evaluateExactMediaPlacement,
 	mediaDropAutoScrollDelta,
@@ -106,11 +106,11 @@ import {
 	mediaTimelineKind,
 	planExactSequencePlacement,
 	type MediaDropRejection
-} from '$lib/video-editor/media/media-drop-placement';
-import { insertMediaAtFrame } from '$lib/video-editor/timeline/actions/insert-media';
-import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-import { nestSequenceOnExactTracks } from '$lib/video-editor/sequences/sequence-actions';
-import { wouldCreateCompositionCycle } from '$lib/video-editor/sequences/composition-graph';
+} from '#lib/video-editor/media/media-drop-placement.ts';
+import { insertMediaAtFrame } from '#lib/video-editor/timeline/actions/insert-media.ts';
+import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+import { nestSequenceOnExactTracks } from '#lib/video-editor/sequences/sequence-actions.ts';
+import { wouldCreateCompositionCycle } from '#lib/video-editor/sequences/composition-graph.ts';
 
 export interface TimelineDropTargetsInput {
 	scrollContainer: () => HTMLDivElement | null;

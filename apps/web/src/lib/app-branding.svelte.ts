@@ -1,6 +1,6 @@
 import { defaultAppBranding, type AppBrandingProfile } from '@openpost/query-catalog';
-import { workspaceCtx } from '$lib/stores/workspace.svelte';
-import { auth } from '$lib/stores/auth';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+import { auth } from '#lib/stores/auth.ts';
 import { get } from 'svelte/store';
 
 // Branding is intentionally memory-only and scoped to the current identity.

@@ -1,5 +1,5 @@
-import type { components } from '$lib/api/types';
-import { getPlatformKey } from '$lib/utils';
+import type { components } from '#lib/api/types.js';
+import { getPlatformKey } from '#lib/utils.ts';
 
 export type RecommendationView = components['schemas']['RecommendationView'];
 export type SyncStateView = components['schemas']['SyncStateView'];

@@ -1,4 +1,4 @@
-import { validEditorColorTools } from '$lib/editor-color-grade/model';
+import { validEditorColorTools } from '#lib/editor-color-grade/model.ts';
 import { validTextRuns } from './text-runs';
 import { validImageEditorLensEffect } from './lens-effects';
 import { validImageEditorAnimation } from './animation';
@@ -17,7 +17,7 @@ import {
 import {
 	IMAGE_COLOR_GRADE_VERSION,
 	defaultEditorColorGradeAdjustments
-} from '$lib/editor-color-grade/model';
+} from '#lib/editor-color-grade/model.ts';
 import { imageEditorPageDimensions } from './page-dimensions';
 
 const HEX_COLOR = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i;

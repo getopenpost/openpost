@@ -3,9 +3,9 @@ import { cloneImageEditorDocument } from './document';
 import type { ImageEditorController } from './editor.svelte';
 import type { ImageEditorDocument, ImageEditorLayer, ImageEditorPage } from './types';
 import { imageEditorPageDimensions } from './page-dimensions';
-import { uploadMediaFile } from '$lib/media-upload-client';
-import type { ImageGenerationRequest, ImageGenerationRun } from '$lib/query/image-generation';
-import { m } from '$lib/paraglide/messages';
+import { uploadMediaFile } from '#lib/media-upload-client.ts';
+import type { ImageGenerationRequest, ImageGenerationRun } from '#lib/query/image-generation.ts';
+import { m } from '#lib/paraglide/messages.js';
 import stableJSON from 'safe-stable-stringify';
 
 export async function imageAITargetFingerprint(

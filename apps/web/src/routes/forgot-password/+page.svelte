@@ -1,18 +1,18 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { readQueryErrorMessage } from '$lib/query/error-message';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { resolve } from '$app/paths';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import { client } from '$lib/api/client';
-	import { m } from '$lib/paraglide/messages';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { client } from '#lib/api/client.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { authConfigurationQueryOptions } from '@openpost/query-catalog';
-	import { authQueryAPI } from '$lib/query/auth';
+	import { authQueryAPI } from '#lib/query/auth.ts';
 
 	let email = $state('');
 	let error = $state('');
@@ -55,7 +55,7 @@
 		icon={successIcon}
 	>
 		<a
-			href={resolve('/login')}
+			href={resolve('login')}
 			class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
 		>
 			{m.auth_login_submit()}
@@ -133,7 +133,7 @@
 
 		<p class="mt-6 text-center text-sm">
 			<a
-				href={resolve('/login')}
+				href={resolve('login')}
 				class="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
 				>{m.auth_login_submit()}</a
 			>

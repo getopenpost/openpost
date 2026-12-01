@@ -1,17 +1,17 @@
 <script lang="ts">
-	import TruncatedText from '$lib/components/truncated-text.svelte';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { schedulingPublicationsQueryOptions } from '@openpost/query-catalog';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import { queryClient } from '$lib/query/client';
-	import { publicationInvalidationForWorkspace } from '$lib/publication-invalidation';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
-	import { formatClockTime } from '$lib/relative-time';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { publicationInvalidationForWorkspace } from '#lib/publication-invalidation.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatClockTime } from '#lib/relative-time.ts';
 
 	let { onNavigate }: { onNavigate: (href: string) => void } = $props();
 

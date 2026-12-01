@@ -34,8 +34,8 @@ import { getNextShuttleRate, type ShuttleDirection } from './preview/shuttle';
 import { unsupportedProjectSchemaVersion } from './project/project-editability';
 import { migrateProjectDocument } from './project/defaults';
 import { loadProjectFontAssets } from './typography/project-font-assets';
-import { m } from '$lib/paraglide/messages';
-import { toUserMessage } from '$lib/errors';
+import { m } from '#lib/paraglide/messages.js';
+import { toUserMessage } from '#lib/errors.ts';
 import {
 	CloudVideoProjectConflictError,
 	CloudVideoProjectRepository,

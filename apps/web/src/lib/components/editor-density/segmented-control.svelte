@@ -20,8 +20,8 @@
 	 * The selected segment is raised, never filled with the accent colour.
 	 */
 	import type { Attachment } from 'svelte/attachments';
-	import { cn } from '$lib/utils';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { cn } from '#lib/utils.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 
 	let {
 		label,

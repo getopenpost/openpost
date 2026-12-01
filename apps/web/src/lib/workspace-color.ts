@@ -1,4 +1,4 @@
-import type { Workspace } from '$lib/api/client';
+import type { Workspace } from '#lib/api/client.ts';
 
 export const DEFAULT_WORKSPACE_COLOR = '#f97316';
 

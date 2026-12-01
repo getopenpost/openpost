@@ -1,5 +1,5 @@
 /** Canvas move and resize snapping. Ported from FreeCut (MIT). */
-import type { ItemTransform } from '$lib/video-editor/project/types';
+import type { ItemTransform } from '#lib/video-editor/project/types.ts';
 
 export type SnapTransform = Required<
 	Pick<ItemTransform, 'x' | 'y' | 'width' | 'height' | 'rotation'>

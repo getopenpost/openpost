@@ -1,7 +1,7 @@
 <script lang="ts">
 	import PaperBackgroundControls from './paper-background-controls.svelte';
-	import { ColorRow, NumberControl } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
+	import { ColorRow, NumberControl } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import type { ShaderBackground } from '../project/types';
 	import { shaderColorCount } from '../backgrounds/shaders';
 

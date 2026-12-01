@@ -3,13 +3,13 @@
 	motion it created, and Remove. Easing and length rewrite every key the preset made.
 -->
 <script lang="ts">
-	import { ControlRow, NumberControl } from '$lib/components/editor-density';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { m } from '$lib/paraglide/messages';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import type { EditorCommandArguments } from '$lib/video-editor/commands/types';
-	import type { EasingConfig, EasingType } from '$lib/video-editor/project/types';
-	import type { AnimationKeyframeApplication } from '$lib/video-editor/timeline/actions/keyframes';
+	import { ControlRow, NumberControl } from '#lib/components/editor-density/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import type { EditorCommandArguments } from '#lib/video-editor/commands/types.ts';
+	import type { EasingConfig, EasingType } from '#lib/video-editor/project/types.ts';
+	import type { AnimationKeyframeApplication } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import EasingCurve from '../keyframe-editor/easing-curve.svelte';
 	import EasingPopover from '../keyframe-editor/easing-popover.svelte';
 	import { easingLabel } from '../keyframe-editor/easing-labels';

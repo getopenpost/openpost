@@ -2,8 +2,8 @@
 	import { navigating } from '$app/state';
 	import { BProgress } from '@bprogress/core';
 	import { onDestroy } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { createDelayedVisibility } from '$lib/query/presentation.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { createDelayedVisibility } from '#lib/query/presentation.svelte.ts';
 
 	let host: HTMLDivElement;
 	const pending = createDelayedVisibility(() => Boolean(navigating.to) && !navigating.willUnload);

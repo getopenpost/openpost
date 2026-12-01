@@ -1,4 +1,4 @@
-import { UserFacingError } from '$lib/errors';
+import { UserFacingError } from '#lib/errors.ts';
 import type { LibraryEntry } from './types';
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { applyLibraryTextStyle, insertLibrarySelection } from './selection';
@@ -13,7 +13,7 @@ import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { videoLibrary } from './library-store.svelte';
 import { commandHistory } from '../timeline/commands/command-store.svelte';
 import { executeAtomic } from '../timeline/commands/command-store.svelte';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 interface LibraryApplyOptions {
 	selectedIds: string[];

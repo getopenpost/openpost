@@ -2,7 +2,7 @@ import type { GradeEffectSnapshot, PickedColor } from './color-grade';
 import type { GpuEffect, ItemEffect } from './types';
 import { defaultGpuParams, type GpuParamValues } from './gpu/types';
 import { getGpuEffect } from './gpu/registry';
-import type { EditorColorComparisonMode } from '$lib/editor-color-grade/controls';
+import type { EditorColorComparisonMode } from '#lib/editor-color-grade/controls.ts';
 
 export type ColorComparisonMode = EditorColorComparisonMode;
 export type ColorPickerKind = 'white-balance' | 'black-point' | 'white-point';

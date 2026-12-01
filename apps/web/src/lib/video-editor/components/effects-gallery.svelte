@@ -6,25 +6,25 @@
 -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { effectCatalog } from '$lib/video-editor/effects/catalog';
-	import { videoLibrary } from '$lib/video-editor/library/library-store.svelte';
-	import type { LibraryEntry } from '$lib/video-editor/library/types';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { effectCatalog } from '#lib/video-editor/effects/catalog.ts';
+	import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
+	import type { LibraryEntry } from '#lib/video-editor/library/types.ts';
 	import {
 		addAdjustmentLayerWithEffects,
 		addEffectTemplates
-	} from '$lib/video-editor/timeline/actions/effects';
+	} from '#lib/video-editor/timeline/actions/effects.ts';
 	import {
 		canApplyDroppedEffectsToItem,
 		clearEffectDragData,
 		setEffectDragData,
 		type EffectDragData,
 		type EffectTemplate
-	} from '$lib/video-editor/timeline/effect-drop';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
+	} from '#lib/video-editor/timeline/effect-drop.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
 	import EffectThumbnail from './effect-thumbnail.svelte';
 	import Gallery from './gallery/gallery.svelte';
 	import { addAtPlayheadHint, applyOrAddHint } from './gallery/gallery-hints';

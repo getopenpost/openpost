@@ -1,46 +1,50 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { replaceState } from '$app/navigation';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import type { components } from '$lib/api/types';
-	import { client } from '$lib/api/client';
+	import type { components } from '#lib/api/types.js';
+	import { client } from '#lib/api/client.ts';
 	import { repostAutomationQueryOptions, schedulingQueryKeys } from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import * as Select from '$lib/components/ui/select';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
-	import AccountPickerList from '$lib/components/account-picker/list.svelte';
-	import AccountPickerRow from '$lib/components/account-picker/row.svelte';
-	import RepostStageEditor from '$lib/components/repost-stage-editor.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { formatSocialAccountLabel, formatSocialAccountName, getPlatformName } from '$lib/utils';
-	import { showToast } from '$lib/toast';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	} from '#lib/settings-initial-load.svelte.ts';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
+	import AccountPickerList from '#lib/components/account-picker/list.svelte';
+	import AccountPickerRow from '#lib/components/account-picker/row.svelte';
+	import RepostStageEditor from '#lib/components/repost-stage-editor.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import {
+		formatSocialAccountLabel,
+		formatSocialAccountName,
+		getPlatformName
+	} from '#lib/utils.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	type RepostSettings = components['schemas']['SettingsResponse'];
 	type RepostAccount = components['schemas']['AccountOption'];
@@ -174,9 +178,9 @@
 		if (template && !appliedTemplate && data.can_manage) {
 			appliedTemplate = true;
 			addPolicy(template);
-			const url = new URL(page.url);
+			const url = new URL(page.url.href);
 			url.searchParams.delete('template');
-			replaceState(url, page.state);
+			goto(url, { shallow: true, replace: true, state: page.state });
 		}
 	}
 

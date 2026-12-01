@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { MediaStreamInfo } from './stream-catalog';
 
 /** "Audio 2 · English commentary · AAC · 2 ch" or "Video 1 · H264 · 1920 × 1080". */

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { components as Components } from '$lib/api/types';
+	import type { components as Components } from '#lib/api/types.js';
 
 	/** The Automations template that drafts replies for one comment's post. */
 	export function commentAutomationLink(item: Components['schemas']['EngagementItem']): string {
@@ -24,16 +24,16 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { commentAutomationQueryOptions, inboxQueryKeys } from '@openpost/query-catalog';
-	import type { components } from '$lib/api/types';
-	import { commentAutomationQueryAPI } from '$lib/query/comment-automation';
-	import { queryClient } from '$lib/query/client';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { takeOverComment } from '$lib/workflows/api';
-	import CommentReplyReview from '$lib/workflows/comment-reply-review.svelte';
+	import type { components } from '#lib/api/types.js';
+	import { commentAutomationQueryAPI } from '#lib/query/comment-automation.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { takeOverComment } from '#lib/workflows/api.ts';
+	import CommentReplyReview from '#lib/workflows/comment-reply-review.svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import { Button } from './ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import Disclosure from '$lib/components/disclosure.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import Disclosure from '#lib/components/disclosure.svelte';
 	let { item }: { item: components['schemas']['EngagementItem'] } = $props();
 	let expanded = $state(false),
 		busy = $state(false),

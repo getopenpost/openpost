@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
-	import { recorderErrorMessage } from '$lib/video-editor/recorder/error-message';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { recorderErrorMessage } from '#lib/video-editor/recorder/error-message.ts';
 	import { onMount, untrack } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { showToast } from '$lib/toast';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { showToast } from '#lib/toast.ts';
 	import { recordingExtension } from '../recorder/record-mime';
 	import {
 		recorder as defaultRecorder,
@@ -21,17 +21,17 @@
 		type RecorderKind,
 		type RecorderSelection,
 		type ScreenCaptureTruth
-	} from '$lib/video-editor/recorder/recorder.svelte';
+	} from '#lib/video-editor/recorder/recorder.svelte.ts';
 	import {
 		insertRecordingArtifacts,
 		type RecordingImportRuntime
-	} from '$lib/video-editor/recorder/insert-recording';
+	} from '#lib/video-editor/recorder/insert-recording.ts';
 	import {
 		recorderPreferences as defaultPreferences,
 		type RecorderPreferencesStore
-	} from '$lib/video-editor/recorder/recorder-preferences.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
+	} from '#lib/video-editor/recorder/recorder-preferences.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 
 	let {
 		open = false,

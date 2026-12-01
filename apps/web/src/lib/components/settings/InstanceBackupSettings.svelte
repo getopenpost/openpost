@@ -1,21 +1,21 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onDestroy } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { queryClient } from '$lib/query/client';
+	import { queryClient } from '#lib/query/client.ts';
 	import { instanceBackupQueryOptions } from '@openpost/query-catalog';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
 	import {
 		BACKUP_EXPORT_URL,
 		InstanceBackupError,
@@ -29,12 +29,12 @@
 		type BackupErrorCode,
 		type BackupStatus,
 		type BackupSummary
-	} from '$lib/instance-backup';
-	import { getLocaleTag } from '$lib/i18n';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import { formatBytes as formatByteSize } from '$lib/byte-size';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	} from '#lib/instance-backup.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 
 	type Phase = 'idle' | 'uploading' | 'confirming' | 'restarting' | 'restarted' | 'timeout';
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import TextField from './text-field.svelte';
 	import ImageField from './image-field.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import type { Meme } from './meme';
 	let {
 		workspaceId,

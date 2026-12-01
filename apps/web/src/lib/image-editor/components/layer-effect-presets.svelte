@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Input } from '$lib/components/ui/input';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import { saveImageEditorEffectPreset, deleteImageEditorEffectPreset } from '../api';
 	import { defaultLayerEffects } from '../effects';
 	import { useImageEditor } from '../editor.svelte';

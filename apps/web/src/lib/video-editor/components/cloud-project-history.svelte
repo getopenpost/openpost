@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { m } from '$lib/paraglide/messages';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		CloudVideoProjectRepository,
 		CloudProjectSourceUploadsPendingError,
 		type CloudVideoProjectConflict,
 		type CloudVideoProjectRevision
-	} from '$lib/video-editor/cloud/project-repository';
+	} from '#lib/video-editor/cloud/project-repository.ts';
 	import CloudRevisionDetails from './cloud-revision-details.svelte';
-	import type { Project } from '$lib/video-editor/project/types';
+	import type { Project } from '#lib/video-editor/project/types.ts';
 
 	let {
 		open = $bindable(false),

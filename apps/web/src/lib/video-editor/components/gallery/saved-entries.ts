@@ -4,9 +4,9 @@
  * selections. Favourited catalogue items share the library store but keep
  * their catalogue id (`<scope>:<catalogId>`), so only user-saved entries count.
  */
-import { m } from '$lib/paraglide/messages';
-import { showToast } from '$lib/toast';
-import { toUserMessage } from '$lib/errors';
+import { m } from '#lib/paraglide/messages.js';
+import { showToast } from '#lib/toast.ts';
+import { toUserMessage } from '#lib/errors.ts';
 import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { applyLibraryEntry } from '../../library/apply';
 import { videoLibrary } from '../../library/library-store.svelte';

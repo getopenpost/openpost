@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { mergeProps } from 'bits-ui';
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import {
 		buildTimelineDensityBuckets,
 		timelineNavigatorMetrics,
 		timelineNavigatorPan,
 		timelineNavigatorResize
-	} from '$lib/video-editor/timeline/timeline-viewport';
+	} from '#lib/video-editor/timeline/timeline-viewport.ts';
 
 	let {
 		timelineWidth,

@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { createInfiniteQuery, createQueries, createQuery } from '@tanstack/svelte-query';
 	import { mode } from 'mode-watcher';
-	import { replaceState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 
 	import { themeMutationCachePlan } from '@openpost/query-catalog';
-	import { client } from '$lib/api/client';
+	import { client } from '#lib/api/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { queryClient } from '$lib/query/client';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		themeAvailableThemesOptions,
 		themeOrganizationThemeOptions,
@@ -19,19 +19,19 @@
 		themeAvailableThemeOptions,
 		themeRevisionsOptions,
 		themeSettingsOptions
-	} from '$lib/query/themes';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import PageLoading from '$lib/components/page-loading.svelte';
+	} from '#lib/query/themes.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import PageLoading from '#lib/components/page-loading.svelte';
 	import ThemeEditor from './theme-editor.svelte';
 	import ThemeLibrary from './theme-library.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import type { ThemeManifest } from '$lib/themes';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import type { ThemeManifest } from '#lib/themes/index.ts';
 	import type { CreateThemeInput, ThemeLibraryItem } from './theme-library-types';
 	import type { ThemeReference } from './theme-library-model';
 	import type { ThemeRevisionItem } from './theme-editor-types';
-	import type { components } from '$lib/api/types';
+	import type { components } from '#lib/api/types.js';
 
 	type ThemeSettings = components['schemas']['ThemeSettings'];
 
@@ -49,11 +49,11 @@
 		query.addEventListener('change', onChange);
 		return () => query.removeEventListener('change', onChange);
 	});
+
 	let preferredMode = $derived(mode.current ?? 'system');
 	let scheme: 'light' | 'dark' = $derived(
 		preferredMode === 'dark' || (preferredMode === 'system' && systemDark) ? 'dark' : 'light'
 	);
-
 	const settings = createQuery(() => themeSettingsOptions(workspaceID));
 	const available = createQuery(() => themeAvailableThemesOptions(workspaceID));
 
@@ -306,14 +306,14 @@
 		const url = new URL(page.url.href);
 		url.searchParams.set('tab', 'appearance');
 		url.searchParams.set('theme', themeID);
-		replaceState(url.href, {});
+		goto(url.href, { shallow: true, replace: true });
 		editingThemeID = themeID;
 	}
 
 	function closeEditor() {
 		const url = new URL(page.url.href);
 		url.searchParams.delete('theme');
-		replaceState(url.href, {});
+		goto(url.href, { shallow: true, replace: true });
 		editingThemeID = '';
 	}
 

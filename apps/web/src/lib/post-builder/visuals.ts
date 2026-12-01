@@ -3,12 +3,12 @@ import {
 	createScreenshotDesign,
 	exportScreenshotDesign,
 	previewScreenshot
-} from '$lib/screenshot-templates/api';
-import { memeInput } from '$lib/screenshot-templates/meme';
-import { memeGeneratorAPI, memePreviewDataURL } from '$lib/meme-generator/api';
-import type { MediaUploadResult } from '$lib/media-upload-client';
-import { workspaceCtx } from '$lib/stores/workspace.svelte';
-import { m } from '$lib/paraglide/messages';
+} from '#lib/screenshot-templates/api.ts';
+import { memeInput } from '#lib/screenshot-templates/meme.ts';
+import { memeGeneratorAPI, memePreviewDataURL } from '#lib/meme-generator/api.ts';
+import type { MediaUploadResult } from '#lib/media-upload-client.ts';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 export interface PostVisual {
 	url: string;

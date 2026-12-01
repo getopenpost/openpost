@@ -1,5 +1,5 @@
-import { m } from '$lib/paraglide/messages';
-import { imageEditorErrorMessage } from '$lib/image-editor/animation-error-message';
+import { m } from '#lib/paraglide/messages.js';
+import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 import { ImageEditorImportError } from '../image-import';
 
 /* Error classification shared by the Image Editor shell and its dialogs. */

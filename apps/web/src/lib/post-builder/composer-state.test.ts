@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { PostItem, VariantPost } from '$lib/components/compose/draft-utils';
+import type { PostItem, VariantPost } from '#lib/components/compose/draft-utils.ts';
 import { composerBuildFingerprint } from './composer-state';
 
 function fingerprint(

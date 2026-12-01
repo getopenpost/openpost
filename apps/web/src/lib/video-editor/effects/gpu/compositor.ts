@@ -15,7 +15,7 @@
 import type {
 	EditorColorCompositor,
 	EditorColorRenderEffect
-} from '$lib/editor-color-grade/rendering';
+} from '#lib/editor-color-grade/rendering.ts';
 import { BLEND_MODE_INDEX, type BlendMode } from './blend-modes';
 import { BLEND_MODES_GLSL, EFFECT_COMMON_GLSL, FULLSCREEN_VERTEX_GLSL } from './shader-source';
 import { getGpuEffect } from './registry';

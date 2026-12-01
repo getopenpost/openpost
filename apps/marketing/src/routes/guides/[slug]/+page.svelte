@@ -28,11 +28,13 @@
 		<header class="guide-hero">
 			<div class="hero-copy">
 				<a
-					href={data.guide.comparison ? '/comparisons' : resolve('/guides')}
+					href={data.guide.comparison ? '/comparisons' : resolve('guides')}
 					class="focus-ring inline-flex min-h-11 items-center gap-2 rounded-md text-sm text-primary"
-					><ArrowLeft size={16} aria-hidden="true" />
-					{data.guide.comparison ? 'All comparisons' : 'All guides and comparisons'}</a
 				>
+					<ArrowLeft size={16} aria-hidden="true" />
+					{data.guide.comparison ? 'All comparisons' : 'All guides and comparisons'}
+				</a>
+
 				<h1 class="guide-title mt-5">{data.guide.question}</h1>
 				<p class="mt-6 text-sm text-muted-foreground">
 					By OpenPost · Reviewed <time datetime={data.guide.reviewedAt}
@@ -147,11 +149,12 @@
 					<a
 						class="sidebar-link focus-ring text-primary"
 						href={data.guide.comparison?.toolHref ?? '/tools'}
-						>{data.guide.comparison?.toolLabel ?? 'Explore free tools'}<ArrowRight
+					>
+						{data.guide.comparison?.toolLabel ?? 'Explore free tools'}<ArrowRight
 							size={16}
 							aria-hidden="true"
-						/></a
-					>
+						/>
+					</a>
 				</div>
 				<nav aria-label="Related resources" class="sidebar-section">
 					<h2 class="text-sm font-semibold">Related resources</h2>

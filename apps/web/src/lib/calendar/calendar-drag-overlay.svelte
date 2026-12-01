@@ -1,5 +1,5 @@
 <script lang="ts">
-	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
+	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import type { WeekCalendarTarget } from './calendar-drag';
 
 	type DragAccount = {

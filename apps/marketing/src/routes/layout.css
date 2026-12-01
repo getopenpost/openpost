@@ -30,11 +30,12 @@
 
 @source './**/*.{svelte,ts}';
 /*
- * Marketing still compiles web-owned $lib components (svelte.config files.lib maps
- * $lib to ../web/src/lib) such as app-select, platform-icon and progress-meter.
+ * Marketing still compiles web-owned components (its #lib/* subpath import maps
+ * to @openpost/web/lib/*, which is apps/web/src/lib) such as app-select,
+ * platform-icon and progress-meter.
  * Their utilities must be scanned until those components move into @openpost/ui.
  * telemetry-consent, color-picker and editor-color-magnifier already live in
- * @openpost/ui and are scanned through its own style.css; the matching web $lib
+ * @openpost/ui and are scanned through its own style.css; the matching web #lib
  * paths are thin forwarding shims. Verified 2026-10-18: removing this line drops
  * utilities (e.g. used by the AppSelect/PlatformIcon/ProgressMeter tool components)
  * rendered on marketing pages. See issue #439.

@@ -1,8 +1,13 @@
 <!-- Duck other audio while these clips play: amount, attack, release and which tracks duck. -->
 <script lang="ts">
-	import { EditorSwitch, NumberControl, Section, SwitchRow } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
-	import type { AudioDuckingSettings, TimelineItem } from '$lib/video-editor/project/types';
+	import {
+		EditorSwitch,
+		NumberControl,
+		Section,
+		SwitchRow
+	} from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { AudioDuckingSettings, TimelineItem } from '#lib/video-editor/project/types.ts';
 	import {
 		DUCKING_DEFAULT_ATTACK_SEC,
 		DUCKING_DEFAULT_RELEASE_SEC,
@@ -10,14 +15,14 @@
 		DUCKING_MAX_RELEASE_SEC,
 		DUCKING_MIN_DB,
 		normalizeAudioDucking
-	} from '$lib/video-editor/audio/audio-ducking';
+	} from '#lib/video-editor/audio/audio-ducking.ts';
 	import {
 		staticFieldGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
-	import { sharedNumber, sharedValue } from '$lib/video-editor/inspector/resolved-at-playhead';
-	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
+	import { sharedNumber, sharedValue } from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
 		items,

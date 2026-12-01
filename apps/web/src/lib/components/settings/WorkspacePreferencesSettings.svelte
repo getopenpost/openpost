@@ -1,29 +1,29 @@
 <script lang="ts">
-	import * as Avatar from '$lib/components/ui/avatar';
-	import * as Select from '$lib/components/ui/select';
-	import { Button } from '$lib/components/ui/button';
-	import { Label } from '$lib/components/ui/label';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import FormField from '$lib/components/form-field.svelte';
-	import ColorPicker from '$lib/components/color-picker.svelte';
-	import MediaPicker from '$lib/components/media-picker.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import * as Avatar from '#lib/components/ui/avatar/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import FormField from '#lib/components/form-field.svelte';
+	import ColorPicker from '#lib/components/color-picker.svelte';
+	import MediaPicker from '#lib/components/media-picker.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { workspaceDeletionPreviewQueryOptions } from '@openpost/query-catalog';
-	import { toUserMessage } from '$lib/errors';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import { queryImageEditorBrandKit } from '$lib/query/image-editor';
-	import { workspaceSettingsQueryAPI } from '$lib/query/workspace-settings';
-	import type { ImageEditorBrandKit } from '$lib/image-editor/types';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import { showToast } from '$lib/toast';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import TimezoneSelect from '$lib/components/timezone-select.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import { queryImageEditorBrandKit } from '#lib/query/image-editor.ts';
+	import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
+	import type { ImageEditorBrandKit } from '#lib/image-editor/types.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import TimezoneSelect from '#lib/components/timezone-select.svelte';
 
 	let {
 		onDelete

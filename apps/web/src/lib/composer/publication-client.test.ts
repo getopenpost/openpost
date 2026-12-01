@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openPostQueryKeys, schedulingQueryKeys } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
-import { queryClient } from '$lib/query/client';
-import { registerQueryAuthorizationBoundary } from '$lib/query/authorization-boundary';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
+import { queryClient } from '#lib/query/client.ts';
+import { registerQueryAuthorizationBoundary } from '#lib/query/authorization-boundary.ts';
 import { createComposerPublicationClient } from './publication-client';
-import { toUserMessage } from '$lib/errors';
+import { toUserMessage } from '#lib/errors.ts';
 import { ComposerClientError } from './session';
 
 type Publication = components['schemas']['PublicationResponse'];

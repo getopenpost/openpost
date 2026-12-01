@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		ColorRow,
 		ControlRow,
@@ -10,25 +10,28 @@
 		SegmentedRow,
 		SelectRow,
 		SwitchRow
-	} from '$lib/components/editor-density';
-	import { Input } from '$lib/components/ui/input';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { resolveMediaBlob } from '$lib/video-editor/media/import.svelte';
+	} from '#lib/components/editor-density/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
 	import {
 		extractLottieAnimation,
 		extractLottieManifest,
 		parseLottieMetadata,
 		type LottieAnimationEntry
-	} from '$lib/video-editor/lottie/metadata';
-	import { extractLottieTextLayers, type LottieTextLayer } from '$lib/video-editor/lottie/text';
-	import { extractLottieColorLayers, type LottieColorLayer } from '$lib/video-editor/lottie/color';
+	} from '#lib/video-editor/lottie/metadata.ts';
+	import { extractLottieTextLayers, type LottieTextLayer } from '#lib/video-editor/lottie/text.ts';
+	import {
+		extractLottieColorLayers,
+		type LottieColorLayer
+	} from '#lib/video-editor/lottie/color.ts';
 	import {
 		extractLottieValueSlots,
 		type LottieValueSlot,
 		type LottieSlotValue
-	} from '$lib/video-editor/lottie/slots';
+	} from '#lib/video-editor/lottie/slots.ts';
 
 	let {
 		item,

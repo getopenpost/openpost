@@ -10,8 +10,8 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import ProgressMeter from '$lib/components/progress-meter.svelte';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import ProgressMeter from '#lib/components/progress-meter.svelte';
 	import { ObjectURLSlot } from './local-image';
 	import {
 		MEDIA_MAX_BYTES,

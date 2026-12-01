@@ -12,7 +12,7 @@ This page is for contributors changing the web app or its shared marketing contr
 - Keep API calls typed
 - Preserve adapter-static output because the backend embeds the built assets
 - Reuse the shared Shadcn-svelte controls from `apps/web/src/lib/components/ui/` for inputs, text areas, selects, checkboxes, radio groups, sliders, and related form UI
-- Keep marketing controls on those same primitives; the marketing SvelteKit project resolves `$lib` to the shared frontend library
+- Keep marketing controls on those same primitives; the marketing SvelteKit project resolves `#lib/*` to the shared frontend library
 - Do not add visible native `input`, `select`, or `textarea` elements outside the shared primitives
 
 ## Browser baseline

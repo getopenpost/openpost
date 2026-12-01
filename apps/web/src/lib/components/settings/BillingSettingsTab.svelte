@@ -1,47 +1,47 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { get } from 'svelte/store';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { getLocaleTag } from '$lib/i18n';
-	import { formatBytes as formatByteSize } from '$lib/byte-size';
-	import { checkoutPathForPlan, hostedPlanFromSearchParams } from '$lib/billing';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
+	import { checkoutPathForPlan, hostedPlanFromSearchParams } from '#lib/billing.ts';
 	import {
 		billingPortalBody,
 		requiresBillingRecovery,
 		type BillingPortalPurpose
-	} from '$lib/billing-recovery';
+	} from '#lib/billing-recovery.ts';
 	import {
 		billingPlans as billingPlanDefinitions,
 		type BillingStatus,
 		type ProviderCostSummary
 	} from '../../../routes/settings/settings-data';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import AsyncActionButton from '$lib/components/async-action-button.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { resolveAppPath } from '$lib/app-path';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import AsyncActionButton from '#lib/components/async-action-button.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import {
 		billingQueryKeys,
 		billingStatusQueryOptions,
 		OpenPostQueryError
 	} from '@openpost/query-catalog';
-	import { billingQueryAPI, invalidateBillingDependencies } from '$lib/query/billing';
-	import { queryClient } from '$lib/query/client';
+	import { billingQueryAPI, invalidateBillingDependencies } from '#lib/query/billing.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
-	import { auth } from '$lib/stores/auth';
+	} from '#lib/settings-initial-load.svelte.ts';
+	import { auth } from '#lib/stores/auth.ts';
 
 	let billingBusyPlan = $state('');
 	let billingPortalBusy = $state(false);

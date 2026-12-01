@@ -1,11 +1,11 @@
 import createClient from 'openapi-fetch';
 import type { paths, components } from './types';
-import { feedbackDiagnostics } from '$lib/feedback-diagnostics';
+import { feedbackDiagnostics } from '#lib/feedback-diagnostics.ts';
 import {
 	captureQueryAuthorizationIdentity,
 	isSessionUnauthorized,
 	settleQueryUnauthorized
-} from '$lib/query/authorization-boundary';
+} from '#lib/query/authorization-boundary.ts';
 import { applyTelemetryRequestHeaders } from '@openpost/telemetry';
 
 // Re-export schema types for convenience

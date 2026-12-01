@@ -3,7 +3,7 @@
 	import { effectPosterUrl } from '../effects/preview/catalog-posters';
 	import { createPreviewActivity } from '../effects/preview/preview-activity.svelte';
 	import { selectedClipPosterBitmap } from './gallery/selected-clip-poster';
-	import type { EffectTemplate } from '$lib/video-editor/timeline/effect-drop';
+	import type { EffectTemplate } from '#lib/video-editor/timeline/effect-drop.ts';
 	import {
 		EFFECT_PREVIEW_HEIGHT,
 		EFFECT_PREVIEW_WIDTH,
@@ -12,7 +12,7 @@
 		ensureEffectPreviewPipeline,
 		getEffectPreviewPoster,
 		renderEffectPreviewFrame
-	} from '$lib/video-editor/effects/preview/effect-preview-engine';
+	} from '#lib/video-editor/effects/preview/effect-preview-engine.ts';
 
 	let {
 		effectId,

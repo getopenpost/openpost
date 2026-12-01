@@ -1,31 +1,31 @@
 <script lang="ts">
-	import { isAbortError } from '$lib/errors';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	import { isAbortError } from '#lib/errors.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { onDestroy, onMount } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import SelectRow from '$lib/components/editor-density/select-row.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { nearestColorFamily } from '$lib/video-editor/media/scene-search/color-boost';
-	import { isSceneAnalyzableMedia } from '$lib/video-editor/media/scene-search/scene-analysis-client';
-	import { sceneBrowser } from '$lib/video-editor/media/scene-search/scene-browser.svelte';
-	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
-	import { insertSceneAtPlayhead } from '$lib/video-editor/media/scene-search/scene-insert';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
+	import SelectRow from '#lib/components/editor-density/select-row.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { nearestColorFamily } from '#lib/video-editor/media/scene-search/color-boost.ts';
+	import { isSceneAnalyzableMedia } from '#lib/video-editor/media/scene-search/scene-analysis-client.ts';
+	import { sceneBrowser } from '#lib/video-editor/media/scene-search/scene-browser.svelte.ts';
+	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
+	import { insertSceneAtPlayhead } from '#lib/video-editor/media/scene-search/scene-insert.ts';
 	import {
 		clearSceneDragData,
 		setSceneDragData
-	} from '$lib/video-editor/media/scene-search/scene-drag';
+	} from '#lib/video-editor/media/scene-search/scene-drag.ts';
 	import {
 		clusterPaletteEntries,
 		flattenLibraryPalettes
-	} from '$lib/video-editor/media/scene-search/library-palette';
-	import type { MediaScene } from '$lib/video-editor/media/scene-search/types';
-	import { formatMediaDuration } from '$lib/media-duration';
+	} from '#lib/video-editor/media/scene-search/library-palette.ts';
+	import type { MediaScene } from '#lib/video-editor/media/scene-search/types.ts';
+	import { formatMediaDuration } from '#lib/media-duration.ts';
 	import SceneThumbnail from './scene-thumbnail.svelte';
 	import Gallery from './gallery/gallery.svelte';
 	import { addAtPlayheadHint } from './gallery/gallery-hints';

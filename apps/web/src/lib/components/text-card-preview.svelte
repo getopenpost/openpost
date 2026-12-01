@@ -1,18 +1,18 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { LivePreview, LivePreviewError } from '$lib/live-preview.svelte';
-	import { renderTextCardPreview } from '$lib/text-card-renderer';
-	import { m } from '$lib/paraglide/messages';
+	import { LivePreview, LivePreviewError } from '#lib/live-preview.svelte.ts';
+	import { renderTextCardPreview } from '#lib/text-card-renderer.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		textCardRequestKey,
 		type TextCardIdentity,
 		type TextCardImage,
 		type TextCardRequest,
 		type TextCardResult
-	} from '$lib/text-cards';
+	} from '#lib/text-cards.ts';
 	import type { ComposerSettings } from './compose/modes';
 	import InlineNotice from './inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '#lib/components/ui/button/index.ts';
 
 	let {
 		request,

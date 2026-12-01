@@ -1,9 +1,9 @@
 <script lang="ts">
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import { locales, type Locale } from '$lib/paraglide/runtime';
-	import { getCurrentLocale, localeLabels, switchLocale } from '$lib/i18n';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { locales, type Locale } from '#lib/paraglide/runtime.js';
+	import { getCurrentLocale, localeLabels, switchLocale } from '#lib/i18n.ts';
 
 	interface Props {
 		compact?: boolean;

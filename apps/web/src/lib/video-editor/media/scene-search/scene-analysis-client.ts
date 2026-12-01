@@ -1,6 +1,6 @@
 /** Scene analysis client and persistent cache coordinator. */
 
-import { abortError } from '$lib/errors';
+import { abortError } from '#lib/errors.ts';
 import { resolveMediaBlob } from '../import.svelte';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import {

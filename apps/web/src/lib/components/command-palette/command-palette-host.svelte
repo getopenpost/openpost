@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { captureClientException } from '@openpost/telemetry';
-	import { isApplePlatform } from '$lib/shortcuts';
+	import { isApplePlatform } from '#lib/shortcuts.ts';
 	import { commandPalette } from './palette-store.svelte';
 
 	interface Props {

@@ -24,7 +24,7 @@ The scanner observes DOM mutations. It does not count component executions or me
 Use the shared adapter at the owning operation, including its failure and cancellation path:
 
 ```ts
-import { startProfileSpan } from "$lib/performance/profiling";
+import { startProfileSpan } from "#lib/performance/profiling.ts";
 
 const finishProfile = startProfileSpan("Media", "Load waveform");
 try {

@@ -4,18 +4,18 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { createCloudRecordingImportRuntime } from '$lib/video-editor/cloud/cloud-recording';
-	import { CloudVideoProjectRepository } from '$lib/video-editor/cloud/project-repository';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { mediaRecovery } from '$lib/video-editor/media/media-recovery.svelte';
-	import type { Project } from '$lib/video-editor/project/types';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { showToast } from '$lib/toast';
-	import type { EmbeddedSubtitleInsertResult } from '$lib/video-editor/media/embedded-subtitle-service';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { createCloudRecordingImportRuntime } from '#lib/video-editor/cloud/cloud-recording.ts';
+	import { CloudVideoProjectRepository } from '#lib/video-editor/cloud/project-repository.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { mediaRecovery } from '#lib/video-editor/media/media-recovery.svelte.ts';
+	import type { Project } from '#lib/video-editor/project/types.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { showToast } from '#lib/toast.ts';
+	import type { EmbeddedSubtitleInsertResult } from '#lib/video-editor/media/embedded-subtitle-service.ts';
 
 	const shell = getEditorShell();
 	const { dialogs } = shell;
@@ -136,7 +136,7 @@
 {/if}
 
 {#if feedbackRequested}
-	{#await import('$lib/components/feedback-dialog.svelte') then { default: FeedbackDialog }}
+	{#await import('#lib/components/feedback-dialog.svelte') then { default: FeedbackDialog }}
 		<FeedbackDialog />
 	{/await}
 {/if}

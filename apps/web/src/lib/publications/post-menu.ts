@@ -1,6 +1,6 @@
-import type { ObjectMenuEntry } from '$lib/components/object-menu-entries.svelte';
-import type { components } from '$lib/api/types';
-import { m } from '$lib/paraglide/messages';
+import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
+import type { components } from '#lib/api/types.js';
+import { m } from '#lib/paraglide/messages.js';
 
 type Publication = components['schemas']['PublicationResponse'];
 

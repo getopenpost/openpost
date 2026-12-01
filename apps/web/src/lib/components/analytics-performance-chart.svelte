@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { components } from '$lib/api/types';
+	import type { components } from '#lib/api/types.js';
 	import { AreaChart, BarChart } from '@openpost/ui/components/dither';
-	import { getLocaleTag } from '$lib/i18n';
-	import { getPlatformName } from '$lib/utils';
-	import { networkColor, OTHER_NETWORK_COLOR } from '$lib/network-colors';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { getPlatformName } from '#lib/utils.ts';
+	import { networkColor, OTHER_NETWORK_COLOR } from '#lib/network-colors.ts';
 
 	type DailyPoint = components['schemas']['DailyBreakdownPoint'];
 	type SeriesPoint = components['schemas']['SeriesPoint'];

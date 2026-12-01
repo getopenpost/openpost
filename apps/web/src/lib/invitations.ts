@@ -1,11 +1,12 @@
-import { client } from '$lib/api/client';
+import type { ReadonlyURL } from '$app/state';
+import { client } from '#lib/api/client.ts';
 import type { components } from '@openpost/api-contract';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 export type InvitationPreview = components['schemas']['WorkspaceInvitationPreviewResponse'];
 
 /** The invitation token carried in a `redirect=/invite?token=…` parameter, if any. */
-export function invitationTokenFromRedirect(url: URL): string {
+export function invitationTokenFromRedirect(url: ReadonlyURL): string {
 	const redirect = url.searchParams.get('redirect') ?? '';
 	if (!redirect.startsWith('/invite?')) return '';
 	return new URLSearchParams(redirect.slice('/invite?'.length)).get('token') ?? '';

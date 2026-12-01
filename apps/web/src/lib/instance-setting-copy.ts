@@ -1,4 +1,4 @@
-import { getCurrentLocale } from '$lib/i18n';
+import { getCurrentLocale } from '#lib/i18n.ts';
 
 interface SettingCopyInput {
 	key: string;

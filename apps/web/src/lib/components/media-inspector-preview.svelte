@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import MediaTagPicker from '$lib/components/media-tag-picker.svelte';
-	import GridAltEditor from '$lib/components/grid-alt-editor.svelte';
-	import MediaThumbnail from '$lib/components/media-thumbnail.svelte';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import type { MediaTag } from '$lib/media-tags';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import MediaTagPicker from '#lib/components/media-tag-picker.svelte';
+	import GridAltEditor from '#lib/components/grid-alt-editor.svelte';
+	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import type { MediaTag } from '#lib/media-tags.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		formatSize,
 		formatVideoDuration,
@@ -17,7 +17,7 @@
 		isVideo,
 		mediaSourceLabel,
 		type MediaItem
-	} from '$lib/media-presentation';
+	} from '#lib/media-presentation.ts';
 
 	interface Props {
 		media: MediaItem;

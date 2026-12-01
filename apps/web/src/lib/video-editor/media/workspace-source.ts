@@ -1,7 +1,7 @@
-import { UserFacingError } from '$lib/errors';
-import { queryMediaMetadata } from '$lib/query/media';
-import { getAuthenticatedMediaByID } from '$lib/media-url';
-import { m } from '$lib/paraglide/messages';
+import { UserFacingError } from '#lib/errors.ts';
+import { queryMediaMetadata } from '#lib/query/media.ts';
+import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /** Resolve the authorized Workspace media before either editor creates a source asset. */
 export async function loadWorkspaceMediaFile(

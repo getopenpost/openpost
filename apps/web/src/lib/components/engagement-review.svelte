@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { jobStatusQueryOptions, inboxQueryKeys } from '@openpost/query-catalog';
-	import type { components } from '$lib/api/types';
-	import { inboxQueryAPI } from '$lib/query/inbox';
-	import { queryClient } from '$lib/query/client';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import type { components } from '#lib/api/types.js';
+	import { inboxQueryAPI } from '#lib/query/inbox.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	let { item }: { item: components['schemas']['EngagementItem'] } = $props();
 	const review = $derived(item.subject?.review);

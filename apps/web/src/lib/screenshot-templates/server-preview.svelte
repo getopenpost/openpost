@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import { TEMPLATE_WIDTH } from './document';
 	import type { ScreenshotPreviewImage } from './api';
 

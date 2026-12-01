@@ -5,10 +5,10 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import * as Menubar from '$lib/components/ui/menubar';
-	import { Input } from '$lib/components/ui/input';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { cn } from '$lib/utils';
+	import * as Menubar from '#lib/components/ui/menubar/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { cn } from '#lib/utils.ts';
 	import { getEditorMenubar } from './editor-menubar.svelte';
 
 	interface Props {

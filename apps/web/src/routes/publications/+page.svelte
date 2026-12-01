@@ -1,59 +1,62 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { resolve } from '$app/paths';
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { publicationMasonry } from '$lib/publication-masonry';
-	import { publicationPreviewMedia } from '$lib/publication-preview';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Label } from '$lib/components/ui/label';
-	import BatchScheduleDialog from '$lib/components/batch-schedule-dialog.svelte';
-	import PublicationDraftGallery from '$lib/components/publication-draft-gallery.svelte';
-	import PublicationViewSwitch from '$lib/components/publication-view-switch.svelte';
-	import CopyButton from '$lib/components/copy-button.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import ListSearch from '$lib/components/list-search.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { publicationMasonry } from '#lib/publication-masonry.ts';
+	import { publicationPreviewMedia } from '#lib/publication-preview.ts';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import BatchScheduleDialog from '#lib/components/batch-schedule-dialog.svelte';
+	import PublicationDraftGallery from '#lib/components/publication-draft-gallery.svelte';
+	import PublicationViewSwitch from '#lib/components/publication-view-switch.svelte';
+	import CopyButton from '#lib/components/copy-button.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import ListSearch from '#lib/components/list-search.svelte';
 	import { goto } from '$app/navigation';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
-	import type { ThemeIconRole } from '$lib/themes';
-	import type { ProtectedIconRole } from '$lib/themes/icons';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import type { ProtectedIconRole } from '#lib/themes/icons/index.ts';
 	import { page } from '$app/state';
 	import { onDestroy, untrack } from 'svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { client, type SocialAccount } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { publicationActivityOccurrence } from '$lib/publication-calendar';
-	import { accountCountLabel } from '$lib/calendar/account-count';
-	import { publicationView, isPublicationListTab } from '$lib/stores/publication-view.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Tabs, TabsList, TabsTrigger, TabsContent } from '$lib/components/ui/tabs';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PublicationDeliveryCard from '$lib/components/publication-delivery-card.svelte';
-	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
-	import { deliveryRecoveryAction } from '$lib/delivery-presentation';
-	import { buildDeliveryReport } from '$lib/delivery-report';
-	import { toUserMessage } from '$lib/errors';
-	import { createComposerPublicationClient } from '$lib/composer/publication-client';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import ObjectActionsMenu from '$lib/components/object-actions-menu.svelte';
-	import ObjectMenuEntries from '$lib/components/object-menu-entries.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import { requestDestructiveAction } from '$lib/destructive-action';
-	import { copyPublicationLink, duplicatePublicationAsDraft } from '$lib/publications/post-actions';
-	import { publicationDeleteKind, publicationMenuEntries } from '$lib/publications/post-menu';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
-	import { resolveAppPath } from '$lib/app-path';
-	import { dismissToast, showToast } from '$lib/toast';
-	import { formatSocialAccountName } from '$lib/utils';
+	import { client, type SocialAccount } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { publicationActivityOccurrence } from '#lib/publication-calendar.ts';
+	import { accountCountLabel } from '#lib/calendar/account-count.ts';
+	import { publicationView, isPublicationListTab } from '#lib/stores/publication-view.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tabs, TabsList, TabsTrigger, TabsContent } from '#lib/components/ui/tabs/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PublicationDeliveryCard from '#lib/components/publication-delivery-card.svelte';
+	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
+	import { deliveryRecoveryAction } from '#lib/delivery-presentation.ts';
+	import { buildDeliveryReport } from '#lib/delivery-report.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
+	import ObjectMenuEntries from '#lib/components/object-menu-entries.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import { requestDestructiveAction } from '#lib/destructive-action.ts';
+	import {
+		copyPublicationLink,
+		duplicatePublicationAsDraft
+	} from '#lib/publications/post-actions.ts';
+	import { publicationDeleteKind, publicationMenuEntries } from '#lib/publications/post-menu.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { dismissToast, showToast } from '#lib/toast.ts';
+	import { formatSocialAccountName } from '#lib/utils.ts';
 	import { createInfiniteQuery, createQuery, type InfiniteData } from '@tanstack/svelte-query';
 	import {
 		activityPublicationsInfiniteQueryOptions,
@@ -64,9 +67,9 @@
 		type ActivityPublicationBucket
 	} from '@openpost/query-catalog';
 	import type { QueryPageResult } from '@openpost/query-catalog';
-	import { queryAPI } from '$lib/query/api';
-	import { queryClient } from '$lib/query/client';
-	import { QueryProjectionTracker } from '$lib/query/projection';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { QueryProjectionTracker } from '#lib/query/projection.ts';
 	import {
 		PublicationOperationScope,
 		type PublicationOperation
@@ -142,10 +145,10 @@
 		activeTab = value;
 		publicationView.rememberListTab(value);
 		if (page.route.id !== '/publications') return;
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		if (value === 'scheduled') url.searchParams.delete('tab');
 		else url.searchParams.set('tab', value);
-		void goto(url, { replaceState: true, noScroll: true, keepFocus: true });
+		void goto(url, { replace: true, reset: false });
 	}
 	const publicationPageSize = 40;
 	const jobPageSize = 50;
@@ -284,6 +287,7 @@
 				failedJobsInfinite.isFetching &&
 				!failedJobsInfinite.isFetchingNextPage)
 	);
+
 	const visibleError = $derived(error || queryError);
 	const initialQueriesSettled = $derived(
 		!publicationsInfinite.isPending &&
@@ -563,6 +567,7 @@
 
 	function destinationName(destination: ActivityDestination) {
 		const account = destinationAccount(destination);
+
 		return (
 			formatSocialAccountName(
 				account?.account_username,
@@ -663,6 +668,7 @@
 				}
 			);
 		}
+
 		void queryClient.invalidateQueries({
 			queryKey: openPostQueryKeys.publications.activityRoot(workspaceId)
 		});
@@ -716,15 +722,15 @@
 								id: post.publication_id,
 								account_id: destination.social_account_id
 							},
-							query: {
-								target_key: destination.target_key
-							}
+							query: { target_key: destination.target_key }
 						}
 					}
 				);
+
 				if (retryError) {
 					throw new Error(retryError.detail || m.activity_delivery_failed());
 				}
+
 				if (
 					!(await reconcileActivityPublication(operation, post.publication_id, [
 						'failed',
@@ -732,6 +738,7 @@
 					]))
 				)
 					return;
+
 				if (actionSequence === destinationActionSequence && activityViewIsCurrent(operation)) {
 					successMessage = m.activity_retry_queued();
 					await loadData();
@@ -1417,11 +1424,13 @@
 					variant="ghost"
 					size="sm"
 					class="gap-1.5"
-					href={resolve('/settings') + '?tab=schedule#posting-schedule'}
-					><ThemeIcon role="calendar" class="size-4" /><span class="max-sm:sr-only"
+					href={resolve('settings') + '?tab=schedule#posting-schedule'}
+				>
+					<ThemeIcon role="calendar" class="size-4" /><span class="max-sm:sr-only"
 						>{m.settings_posting_schedule()}</span
-					></Button
-				>{/if}
+					>
+				</Button>
+			{/if}
 			{#if workspaceCtx.currentWorkspace?.can_edit}
 				{#if activeTab === 'drafts'}
 					<Button
@@ -1481,9 +1490,9 @@
 					</p>
 				</div>
 				{#if searchQuery}
-					<Button variant="ghost" size="sm" class="shrink-0" onclick={() => (searchQuery = '')}>
-						{m.posts_clear_search()}
-					</Button>
+					<Button variant="ghost" size="sm" class="shrink-0" onclick={() => (searchQuery = '')}
+						>{m.posts_clear_search()}</Button
+					>
 				{/if}
 			</div>
 		{/if}

@@ -4,7 +4,7 @@
  * available, and report the cuts as source-frame positions.
  */
 
-import { throwIfAborted } from '$lib/errors';
+import { throwIfAborted } from '#lib/errors.ts';
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny';
 import { ensureProResDecoderForCodec } from './prores-decoder';
 import { resolveMediaBlob } from './import.svelte';

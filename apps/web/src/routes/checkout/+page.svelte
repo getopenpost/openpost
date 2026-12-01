@@ -1,17 +1,17 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount } from 'svelte';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import Logo from '$lib/components/Logo.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Card, CardContent } from '$lib/components/ui/card';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import Logo from '#lib/components/Logo.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Card, CardContent } from '#lib/components/ui/card/index.ts';
 	import {
 		billingPeriodFromSearchParams,
 		onboardingPathForPlan,
@@ -21,22 +21,22 @@
 		paddleTransactionIDFromSearchParams,
 		type BillingPeriod,
 		type HostedPlanID
-	} from '$lib/billing';
-	import { safeSameOriginRedirect } from '$lib/redirects';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/billing.ts';
+	import { safeSameOriginRedirect } from '#lib/redirects.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { initializePaddle, type Paddle, type PaddleEventData } from '@paddle/paddle-js';
-	import { resolveAppPath } from '$lib/app-path';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import {
 		billingCheckoutConfigQueryOptions,
 		OpenPostQueryError,
 		organizationQueryKeys,
 		workspaceSettingsQueryKeys
 	} from '@openpost/query-catalog';
-	import { billingQueryAPI, invalidateBillingDependencies } from '$lib/query/billing';
-	import { queryClient } from '$lib/query/client';
-	import { auth } from '$lib/stores/auth';
-	import { apiProblem, errorStatus, toUserMessage } from '$lib/errors';
+	import { billingQueryAPI, invalidateBillingDependencies } from '#lib/query/billing.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { apiProblem, errorStatus, toUserMessage } from '#lib/errors.ts';
 
 	type BillingURL = components['schemas']['BillingURLResponse'];
 	type BrowserCheckoutConfig = components['schemas']['BillingCheckoutConfigResponse'];
@@ -478,7 +478,10 @@
 			.then(async () => {
 				if (stopped) return;
 				if (!workspaceCtx.currentWorkspace?.id) {
-					const target = new URL(onboardingPathForPlan(selectedPlanID, billingPeriod), page.url);
+					const target = new URL(
+						onboardingPathForPlan(selectedPlanID, billingPeriod),
+						page.url.href
+					);
 					const redirect = safeSameOriginRedirect(page.url, '');
 					if (redirect) target.searchParams.set('redirect', redirect);
 					if (stopped) return;

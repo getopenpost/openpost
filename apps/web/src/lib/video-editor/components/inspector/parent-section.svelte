@@ -3,17 +3,17 @@
 	the same sequence while keeping their current pose. Errors show under the row.
 -->
 <script lang="ts">
-	import { HintButton, Section, SelectRow } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
-	import { targetsLocked } from '$lib/video-editor/inspector/inspector-gestures';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
+	import { HintButton, Section, SelectRow } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { targetsLocked } from '#lib/video-editor/inspector/inspector-gestures.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import {
 		detachTransformParent,
 		setTransformParent,
 		type SetTransformParentResult
-	} from '$lib/video-editor/timeline/actions/transform-parenting';
-	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/timeline/actions/transform-parenting.ts';
+	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
 		items,

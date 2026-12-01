@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/types';
+import type { components } from '#lib/api/types.js';
 
 type ValidationIssue = components['schemas']['ValidationIssue'];
 

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { HTMLDetailsAttributes } from 'svelte/elements';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { ThemeIconRole } from '$lib/themes/contracts.js';
-	import { cn } from '$lib/utils';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '#lib/themes/contracts.js';
+	import { cn } from '#lib/utils.ts';
 
 	type Props = Omit<HTMLDetailsAttributes, 'open' | 'class'> & {
 		/** Sentence-case label; never rendered uppercase. */

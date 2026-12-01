@@ -1,8 +1,8 @@
 import { getContext, setContext } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { current, enablePatches, Immer, isDraft } from 'immer';
-import { m } from '$lib/paraglide/messages';
-import type { CurveChannel } from '$lib/editor-color-grade/curves';
+import { m } from '#lib/paraglide/messages.js';
+import type { CurveChannel } from '#lib/editor-color-grade/curves.ts';
 import {
 	blankImageEditorPage,
 	cloneImageEditorLayer,
@@ -29,7 +29,7 @@ import {
 	transformImageEditorCollectiveMember,
 	type ImageEditorCollectiveTransformKey
 } from './collective-transform';
-import { EditorHistory } from '$lib/editor-history';
+import { EditorHistory } from '#lib/editor-history.ts';
 import { scaleImageEditorText } from './resize';
 import { editTextWithRuns, styleTextRange, type ImageEditorTextEdit } from './text-runs';
 import {
@@ -85,7 +85,7 @@ import {
 	type EditorColorWheels,
 	type EditorColorCurves,
 	defaultEditorColorWheels
-} from '$lib/editor-color-grade/model';
+} from '#lib/editor-color-grade/model.ts';
 
 const IMAGE_EDITOR_CONTEXT = Symbol('openpost-image-editor-editor');
 const DEFAULT_TEXT_COLOR = '#1c1917';

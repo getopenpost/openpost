@@ -1,5 +1,5 @@
 import { StreamTarget, type StreamTargetChunk } from 'mediabunny';
-import type { OpenPostFileSystemDirectoryHandle } from '$lib/browser-capabilities';
+import type { OpenPostFileSystemDirectoryHandle } from '#lib/browser-capabilities.ts';
 
 const TEMP_DIRECTORY = 'openpost-video-streams';
 const STALE_AGE_MS = 24 * 60 * 60 * 1_000;

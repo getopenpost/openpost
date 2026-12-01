@@ -6,8 +6,8 @@
 	 * keyboard never clips; modifier keys toggle the shown layer.
 	 */
 	import type { EditorShortcutId } from '@openpost/editor-shared/settings';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		isModifierToken,
 		type KeyboardKey,

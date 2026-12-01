@@ -3,15 +3,15 @@
 	format) and, inside a nested sequence, its template fields.
 -->
 <script lang="ts">
-	import { LazyPanel } from '$lib/components/editor-density';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { projectPresetName } from '$lib/video-editor/project/preset-label';
-	import { PROJECT_PRESETS } from '$lib/video-editor/project/project-presets';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { getLocaleTag } from '$lib/i18n';
+	import { LazyPanel } from '#lib/components/editor-density/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { projectPresetName } from '#lib/video-editor/project/preset-label.ts';
+	import { PROJECT_PRESETS } from '#lib/video-editor/project/project-presets.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
 
 	let { onedit }: { onedit: () => void } = $props();
 

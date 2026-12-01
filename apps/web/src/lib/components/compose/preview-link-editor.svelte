@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import type { PreviewCard } from '@openpost/social-preview';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import type { PollDestination } from './polls';
 	import type { ComposerSettings } from './modes';
 	import { type LinkChoice } from './links';

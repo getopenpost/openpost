@@ -4,12 +4,12 @@
  * the inspector, the preview gizmos and every editor host agree on them. The
  * view persists per host kind in the editor settings.
  */
-import type { KeyframeProperty } from '$lib/video-editor/project/types';
+import type { KeyframeProperty } from '#lib/video-editor/project/types.ts';
 import {
 	editorSettings,
 	type KeyframeEditorHost,
 	type KeyframeEditorView
-} from '$lib/video-editor/settings/editor-settings.svelte';
+} from '#lib/video-editor/settings/editor-settings.svelte.ts';
 
 /** Lane zoom when the editor owns its time scale (1 fits the target clip). */
 const MIN_ZOOM = 1;

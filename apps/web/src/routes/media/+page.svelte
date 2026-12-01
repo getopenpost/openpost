@@ -1,35 +1,35 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import type { Snapshot } from '@sveltejs/kit';
-	import { page } from '$app/stores';
-	import { goto, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { Button } from '$lib/components/ui/button';
-	import { Tabs, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import RenameDialog from '$lib/components/rename-dialog.svelte';
-	import MediaUploadDialog from '$lib/components/media-upload-dialog.svelte';
-	import MediaInspectorDialog from '$lib/components/media-inspector-dialog.svelte';
-	import MediaOrganizationDialog from '$lib/components/media-organization-dialog.svelte';
-	import MediaTagPicker from '$lib/components/media-tag-picker.svelte';
-	import type { ObjectMenuEntry } from '$lib/components/object-menu-entries.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import { getLocaleTag } from '$lib/i18n';
-	import { isImage, isVideo, type MediaItem } from '$lib/media-presentation';
-	import { m } from '$lib/paraglide/messages';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import RenameDialog from '#lib/components/rename-dialog.svelte';
+	import MediaUploadDialog from '#lib/components/media-upload-dialog.svelte';
+	import MediaInspectorDialog from '#lib/components/media-inspector-dialog.svelte';
+	import MediaOrganizationDialog from '#lib/components/media-organization-dialog.svelte';
+	import MediaTagPicker from '#lib/components/media-tag-picker.svelte';
+	import type { ObjectMenuEntry } from '#lib/components/object-menu-entries.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { isImage, isVideo, type MediaItem } from '#lib/media-presentation.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { MediaLibrary, type MediaDiscoverySnapshot } from './media-library.svelte';
 	import { MediaActions, MEDIA_POST_LIMIT } from './media-actions.svelte';
 	import MediaToolbar from './media-toolbar.svelte';
 	import MediaFilterDialog from './media-filter-dialog.svelte';
-	import { showToast } from '$lib/toast';
+	import { showToast } from '#lib/toast.ts';
 	import MediaTile from './media-tile.svelte';
 	import MediaTable from './media-table.svelte';
 
@@ -322,16 +322,16 @@
 	}
 
 	onMount(() => {
-		const requestedView = $page.url.searchParams.get('view');
+		const requestedView = page.url.searchParams.get('view');
 		if (requestedView === 'brand') {
 			void goto(resolveAppPath('/settings?tab=brand'), { replaceState: true });
 			return;
 		}
 		if (requestedView) {
-			const next = new URL($page.url);
+			const next = new URL(page.url.href);
 			next.searchParams.delete('view');
 			// SAFETY: The path comes from the current same-origin SvelteKit URL.
-			replaceState(resolve(`${next.pathname}${next.search}` as '/'), {});
+			goto(resolve(`${next.pathname}${next.search}` as '/'), { shallow: true, replace: true });
 		}
 		void loadWorkspaces();
 	});

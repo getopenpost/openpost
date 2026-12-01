@@ -1,9 +1,9 @@
 import { appendReferencePath } from './reference-path';
 import { outputFields, type Reference } from './fields';
 import type { Definition, Step, Value, WorkflowData } from './api';
-import type { ThemeIconRole } from '$lib/themes';
-import { m } from '$lib/paraglide/messages';
-import { locales, type Locale } from '$lib/paraglide/runtime';
+import type { ThemeIconRole } from '#lib/themes/index.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { locales, type Locale } from '#lib/paraglide/runtime.js';
 const literal = (value: Value['literal']): Value => ({ literal: value });
 const reference = (reference: string): Value => ({ reference });
 export type NodeCategory = 'triggers' | 'ai' | 'flow' | 'content' | 'tools' | 'data';

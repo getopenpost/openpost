@@ -23,7 +23,8 @@
       // The PWA manifest and icon sources produce shipped assets during the build.
       "entry": [
         "src/routes/**/+*.{js,ts,svelte}!",
-        "src/hooks.{js,ts}!",
+        // SvelteKit loads universal, client and server hooks by file name.
+        "src/hooks{,.client,.server}.{js,ts}!",
         "src/lib/pwa/manifest.ts!",
         // Embedded by scripts/sync-static-ui.mjs into the self-contained offline page.
         "src/lib/offline-translations.ts!",

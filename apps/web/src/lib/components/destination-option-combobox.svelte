@@ -9,6 +9,9 @@
 	interface Option {
 		value: string;
 		label: string;
+		disabled?: boolean;
+		/** Why a disabled option cannot be chosen, shown under its label. */
+		reason?: string;
 	}
 
 	let {
@@ -129,9 +132,18 @@
 							<Command.Item
 								value={`${option.label} ${option.value}`}
 								data-checked={option.value === value}
+								disabled={option.disabled}
+								aria-disabled={option.disabled || undefined}
 								onSelect={() => selectOption(option.value)}
 							>
-								<span class="truncate">{option.label}</span>
+								{#if option.reason}
+									<div class="flex min-w-0 flex-col">
+										<span class="truncate">{option.label}</span>
+										<span class="text-xs text-muted-foreground">{option.reason}</span>
+									</div>
+								{:else}
+									<span class="truncate">{option.label}</span>
+								{/if}
 							</Command.Item>
 						{/each}
 					</Command.Group>

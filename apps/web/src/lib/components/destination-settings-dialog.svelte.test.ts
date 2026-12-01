@@ -63,6 +63,13 @@ function setting(
 	};
 }
 
+async function userEventEscape(): Promise<void> {
+	document.activeElement?.dispatchEvent(
+		new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+	);
+	await vi.waitFor(() => expect(document.querySelector('[role="listbox"]')).toBeNull());
+}
+
 describe('DestinationSettingsDialog', () => {
 	it('authors explicit disclosure answers and can restore the channel default', async () => {
 		const onChange = vi.fn();
@@ -276,6 +283,216 @@ describe('DestinationSettingsDialog', () => {
 		expect(document.getElementById('destination-setting-quote_url')?.textContent).toBe(
 			'Quote post'
 		);
+	});
+
+	describe('setting rules', () => {
+		const toggle = (key: string, label: string, overrides: Partial<SettingDefinition> = {}) =>
+			setting(key, label, {
+				type: 'boolean',
+				control: 'checkbox',
+				...overrides
+			});
+		const family = [
+			toggle('sponsored', 'Sponsored', {
+				requires_any_of: ['own_brand', 'partner_brand'],
+				requires_any_of_message: 'Pick who the sponsorship promotes.'
+			}),
+			toggle('own_brand', 'Own brand', { parent: 'sponsored' }),
+			toggle('partner_brand', 'Partner brand', {
+				parent: 'sponsored',
+				disabled_when: [{ key: 'audience', operator: 'equals', value: 'private' }],
+				disabled_reason: 'Partner posts must be visible to others.'
+			})
+		];
+
+		it('reveals nested options under an enabled parent and clears them when it turns off', async () => {
+			const onChange = vi.fn();
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: xAccount,
+					settings: family,
+					values: { sponsored: false },
+					onChange
+				}
+			});
+			await expect.element(screen.getByRole('checkbox', { name: 'Sponsored' })).toBeVisible();
+			expect(screen.getByRole('checkbox', { name: 'Own brand' }).query()).toBeNull();
+
+			await screen.rerender({ values: { sponsored: true, own_brand: true } });
+			await expect.element(screen.getByRole('checkbox', { name: 'Own brand' })).toBeVisible();
+			await expect.element(screen.getByRole('checkbox', { name: 'Partner brand' })).toBeVisible();
+
+			await screen.getByRole('checkbox', { name: 'Sponsored' }).click();
+			expect(onChange).toHaveBeenCalledWith('sponsored', false);
+			expect(onChange).toHaveBeenCalledWith('own_brand', false);
+			expect(onChange).toHaveBeenCalledWith('partner_brand', false);
+		});
+
+		it('treats a parent as on while a nested option is on', async () => {
+			// Posts saved before the parent existed, or stored with the parent's
+			// unset default of false, keep their nested choice.
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: xAccount,
+					settings: family,
+					values: { sponsored: false, own_brand: true },
+					onChange: vi.fn()
+				}
+			});
+			await expect.element(screen.getByRole('checkbox', { name: 'Own brand' })).toBeChecked();
+			await expect
+				.element(screen.getByRole('checkbox', { name: 'Partner brand' }))
+				.not.toBeChecked();
+			await expect
+				.element(screen.getByRole('checkbox', { name: 'Sponsored', exact: true }))
+				.toBeChecked();
+		});
+
+		it('blocks Done until a required nested option is chosen', async () => {
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: xAccount,
+					settings: family,
+					values: { sponsored: true },
+					onChange: vi.fn()
+				}
+			});
+			const message = screen
+				.getByRole('dialog')
+				.getByText('Pick who the sponsorship promotes.', { exact: true });
+			await expect.element(message).toBeVisible();
+			await screen.getByRole('button', { name: 'Done' }).click();
+			await expect.element(screen.getByRole('dialog')).toBeVisible();
+
+			await screen.rerender({
+				values: { sponsored: true, partner_brand: true }
+			});
+			expect(message.query()).toBeNull();
+			await screen.getByRole('button', { name: 'Done' }).click();
+			await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+		});
+
+		it('disables an option with its reason while a conflicting value is set', async () => {
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: xAccount,
+					settings: family,
+					values: { sponsored: true, audience: 'private' },
+					onChange: vi.fn()
+				}
+			});
+			await expect.element(screen.getByRole('checkbox', { name: 'Partner brand' })).toBeDisabled();
+			await expect
+				.element(screen.getByText('Partner posts must be visible to others.'))
+				.toBeVisible();
+			await expect.element(screen.getByRole('checkbox', { name: 'Own brand' })).toBeEnabled();
+
+			await screen.rerender({
+				values: { sponsored: true, audience: 'public' }
+			});
+			await expect.element(screen.getByRole('checkbox', { name: 'Partner brand' })).toBeEnabled();
+			expect(screen.getByText('Partner posts must be visible to others.').query()).toBeNull();
+		});
+
+		it('disables a choice whose rule matches and says why', async () => {
+			const onChange = vi.fn();
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: xAccount,
+					settings: [
+						setting('audience', 'Audience', {
+							type: 'select',
+							control: 'select',
+							required: true,
+							options: ['public', 'private'],
+							option_rules: [
+								{
+									value: 'private',
+									disabled_when: [{ key: 'partner_brand', operator: 'equals', value: true }],
+									reason: 'Partner posts cannot be private.'
+								}
+							]
+						})
+					],
+					values: { audience: 'public', partner_brand: true },
+					onChange
+				}
+			});
+			await screen.getByLabelText('Audience').click();
+			const privateOption = screen.getByRole('option', { name: /Private/ });
+			await expect.element(privateOption).toHaveAttribute('aria-disabled', 'true');
+			await expect.element(privateOption).toHaveTextContent('Partner posts cannot be private.');
+			await expect
+				.element(screen.getByRole('option', { name: 'Public' }))
+				.not.toHaveAttribute('aria-disabled');
+			await userEventEscape();
+		});
+
+		it('shows a setting notice after its anchor only while its conditions match', async () => {
+			const notice = {
+				key: 'sponsored_label',
+				placement: 'setting' as const,
+				after: 'own_brand',
+				text: 'This post will be labeled as sponsored. Read the policy.',
+				dependencies: [{ key: 'own_brand', operator: 'equals' as const, value: true }],
+				links: [{ label: 'the policy', url: 'https://example.com/policy' }]
+			};
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: xAccount,
+					settings: [...family, setting('headline', 'Headline')],
+					notices: [
+						notice,
+						{
+							...notice,
+							key: 'publish_only',
+							placement: 'publish' as const,
+							text: 'At publish time.'
+						}
+					],
+					values: { sponsored: true, own_brand: false },
+					onChange: vi.fn()
+				}
+			});
+			expect(screen.getByText(/labeled as sponsored/).query()).toBeNull();
+
+			await screen.rerender({ values: { sponsored: true, own_brand: true } });
+			const shown = screen.getByText(/labeled as sponsored/);
+			await expect.element(shown).toBeVisible();
+			await expect
+				.element(screen.getByRole('link', { name: 'the policy' }))
+				.toHaveAttribute('href', 'https://example.com/policy');
+			const ownBrand = document.getElementById('destination-setting-own_brand')!;
+			const partner = document.getElementById('destination-setting-partner_brand')!;
+			const noticeElement = shown.element();
+			expect(
+				ownBrand.compareDocumentPosition(noticeElement) & Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy();
+			expect(
+				noticeElement.compareDocumentPosition(partner) & Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy();
+			expect(screen.getByText('At publish time.').query()).toBeNull();
+		});
+
+		it('names the provider account the destination posts to', async () => {
+			const screen = await render(DestinationSettingsDialog, {
+				props: {
+					open: true,
+					account: xAccount,
+					settings: [],
+					postingAs: 'Creator Name',
+					values: {},
+					onChange: vi.fn()
+				}
+			});
+			await expect.element(screen.getByText('Posting to Creator Name')).toBeVisible();
+		});
 	});
 });
 

@@ -29,9 +29,18 @@
 	import type { TextCardResult } from '$lib/text-cards';
 	import { textCardDefaultsFrom } from '$lib/text-cards';
 	import TextCardSettings from './text-card-settings.svelte';
+	import SettingNoticeText from './setting-notice-text.svelte';
+	import {
+		conditionsMet,
+		optionDisabledReason,
+		requiresAnyOfUnmet,
+		settingDisabledReason,
+		settingIsDisabled,
+		visibleNotices,
+		type SettingNotice
+	} from './compose/setting-rules';
 
 	type SettingDefinition = components['schemas']['SettingDefinition'];
-	type SettingCondition = components['schemas']['SettingCondition'];
 	type DestinationOption = components['schemas']['DestinationOption'];
 	type SettingGroup = SettingDefinition['group'];
 	type DestinationSettings = import('$lib/components/compose/modes').ComposerSettings;
@@ -61,6 +70,10 @@
 		textCardSavedPreview?: TextCardResult;
 		textCardText?: string;
 		textCardAttachmentCount?: number;
+		/** Provider notices; only `setting` placements render here. */
+		notices?: SettingNotice[];
+		/** Provider-reported name of the account this destination posts to. */
+		postingAs?: string;
 		onChange: (key: string, value: ComposerSettingValue) => void;
 		onFormatChange?: (value: string) => void;
 		onMediaChange?: (mediaId: string, key: string, value: ComposerSettingValue) => void;
@@ -99,6 +112,8 @@
 		textCardSavedPreview,
 		textCardText = '',
 		textCardAttachmentCount = 0,
+		notices = [],
+		postingAs = '',
 		onChange,
 		onFormatChange,
 		onMediaChange,
@@ -143,6 +158,7 @@
 						setting.scope !== 'media_item' &&
 						setting.group === group &&
 						dependenciesMet(setting, values) &&
+						parentAllows(setting) &&
 						(!setting.unavailable_reason ||
 							isAlwaysRequired(setting) ||
 							hasVisibleValue(setting, values))
@@ -221,29 +237,72 @@
 	}
 
 	function dependenciesMet(setting: SettingDefinition, scopedValues: DestinationSettings): boolean {
-		return (setting.dependencies ?? []).every((condition) =>
-			conditionMatches(condition, scopedValues)
+		return conditionsMet(setting.dependencies, scopedValues);
+	}
+
+	// A parent toggle counts as on while any of its children is on. Posts saved
+	// before the parent existed have only the child values, and the server
+	// applies the same rule.
+	function booleanOn(key: string): boolean {
+		return (
+			values[key] === true ||
+			settings.some((child) => child.parent === key && Boolean(values[child.key]))
 		);
 	}
 
-	function conditionMatches(
-		condition: SettingCondition,
-		scopedValues: DestinationSettings
-	): boolean {
-		const value = scopedValues[condition.key];
-		const present = value !== undefined && value !== null && String(value).trim() !== '';
-		switch (condition.operator) {
-			case 'present':
-				return present;
-			case 'absent':
-				return !present;
-			case 'equals':
-				return value === condition.value;
-			case 'not_equals':
-				return value !== condition.value;
-			case 'in':
-				return Array.isArray(condition.value) && condition.value.some((item) => item === value);
+	function parentAllows(setting: SettingDefinition): boolean {
+		return !setting.parent || booleanOn(setting.parent);
+	}
+
+	function hasChildren(key: string): boolean {
+		return settings.some((setting) => setting.parent === key);
+	}
+
+	function changeBoolean(setting: SettingDefinition, checked: boolean): void {
+		onChange(setting.key, checked);
+		if (checked) return;
+		for (const child of settings.filter((candidate) => candidate.parent === setting.key)) {
+			onChange(child.key, false);
 		}
+	}
+
+	const visibleSettings = $derived(groupedSettings.flatMap((entry) => entry.settings));
+	const visibleSettingNotices = $derived(visibleNotices(notices, 'setting', values));
+
+	function noticesAfter(key: string): SettingNotice[] {
+		return visibleSettingNotices.filter((notice) => notice.after === key);
+	}
+
+	function requiresMessage(setting: SettingDefinition): string {
+		return (
+			setting.requires_any_of_message ||
+			m.compose_setting_requires_one({ setting: settingLabel(setting) })
+		);
+	}
+
+	// An unmet "turn on at least one" rule shows under the last visible option
+	// of its group, so the message sits below the choices it asks for.
+	function unmetRequirementsAfter(key: string): SettingDefinition[] {
+		return visibleSettings.filter((setting) => {
+			if (!requiresAnyOfUnmet(setting, values)) return false;
+			const family = visibleSettings.filter(
+				(candidate) =>
+					candidate.key === setting.key ||
+					candidate.parent === setting.key ||
+					(setting.requires_any_of ?? []).includes(candidate.key)
+			);
+			return family.at(-1)?.key === key;
+		});
+	}
+
+	function withOptionRules<T extends { value: string; label: string }>(
+		setting: SettingDefinition,
+		options: T[]
+	): Array<T & { disabled?: boolean; reason?: string }> {
+		return options.map((option) => {
+			const reason = optionDisabledReason(setting, option.value, values);
+			return reason === undefined ? option : { ...option, disabled: true, reason };
+		});
 	}
 
 	function controlFor(setting: SettingDefinition): string {
@@ -324,6 +383,17 @@
 			validationMessage = m.compose_field_required({ field: m.compose_destination_format() });
 		} else {
 			const missing = missingRequiredSetting();
+			const unmet = missing
+				? undefined
+				: visibleSettings.find((setting) => requiresAnyOfUnmet(setting, values));
+			if (unmet) {
+				// The inline message under the group already explains the rule.
+				showToast(requiresMessage(unmet), 'error', { position: 'top-right' });
+				requestAnimationFrame(() =>
+					document.getElementById(`destination-setting-${unmet.key}`)?.focus()
+				);
+				return;
+			}
 			if (!missing) {
 				validationKey = '';
 				validationMessage = '';
@@ -433,6 +503,11 @@
 					platform={account.platform}
 					avatarUrl={account.account_avatar_url}
 				/>
+				{#if postingAs}
+					<p class="mt-1 text-xs text-muted-foreground">
+						{m.compose_posting_to({ name: postingAs })}
+					</p>
+				{/if}
 			{/if}
 			<Dialog.Description>
 				{account
@@ -526,8 +601,10 @@
 								control === 'chips' ||
 								control === 'follow_up' ||
 								control === 'cover_frame' ||
-								supportsGeneratedCover(setting)
-									? 'sm:col-span-2'
+								supportsGeneratedCover(setting) ||
+								setting.parent ||
+								hasChildren(setting.key)
+									? ['sm:col-span-2', setting.parent && 'ms-8']
 									: ''}
 							>
 								{#if setting.unavailable_reason}
@@ -564,15 +641,28 @@
 											onChange(setting.key, value === 'inherit' ? null : value === 'true')}
 									/>
 								{:else if setting.type === 'boolean'}
+									{@const blocked = settingIsDisabled(setting, values)}
 									<label class="flex min-h-11 items-center gap-3 text-sm">
 										<Checkbox
+											id="destination-setting-{setting.key}"
 											class="size-5"
-											checked={valueAsBoolean(setting.key)}
-											disabled={Boolean(setting.unavailable_reason)}
-											onCheckedChange={(checked) => onChange(setting.key, checked)}
+											checked={booleanOn(setting.key)}
+											disabled={blocked && !booleanOn(setting.key)}
+											aria-describedby={blocked
+												? `destination-setting-${setting.key}-disabled`
+												: undefined}
+											onCheckedChange={(checked) => changeBoolean(setting, checked)}
 										/>
 										<span>{settingLabel(setting)}</span>
 									</label>
+									{#if blocked}
+										<p
+											id="destination-setting-{setting.key}-disabled"
+											class="mt-1 text-xs text-muted-foreground"
+										>
+											{settingDisabledReason(setting, values) || m.compose_setting_blocked()}
+										</p>
+									{/if}
 								{:else}
 									{#if control === 'cover_frame' || control === 'structured_editor'}
 										<p class="text-sm font-medium">{settingLabel(setting)}</p>
@@ -663,10 +753,13 @@
 													...(setting.required || isMultipleRemotePicker(setting)
 														? []
 														: [{ value: '__none__', label: m.common_none() }]),
-													...remoteOptions.map((option) => ({
-														value: option.value,
-														label: option.label
-													}))
+													...withOptionRules(
+														setting,
+														remoteOptions.map((option) => ({
+															value: option.value,
+															label: option.label
+														}))
+													)
 												]}
 												class="w-full"
 											/>
@@ -698,10 +791,13 @@
 												...(setting.required
 													? []
 													: [{ value: '__none__', label: m.common_none() }]),
-												...(setting.options ?? []).map((option) => ({
-													value: option,
-													label: optionLabel(setting, option)
-												}))
+												...withOptionRules(
+													setting,
+													(setting.options ?? []).map((option) => ({
+														value: option,
+														label: optionLabel(setting, option)
+													}))
+												)
 											]}
 											class="mt-1 h-11 w-full"
 										/>
@@ -837,6 +933,19 @@
 									<p class="mt-1 text-xs text-muted-foreground">{setting.help}</p>
 								{/if}
 							</div>
+							{#each unmetRequirementsAfter(setting.key) as parent (parent.key)}
+								<InlineNotice
+									tone="error"
+									size="compact"
+									class="sm:col-span-2"
+									message={requiresMessage(parent)}
+								/>
+							{/each}
+							{#each noticesAfter(setting.key) as notice (notice.key)}
+								<InlineNotice tone="info" size="compact" class="sm:col-span-2">
+									<p><SettingNoticeText {notice} /></p>
+								</InlineNotice>
+							{/each}
 						{/each}
 					</div>
 				</section>

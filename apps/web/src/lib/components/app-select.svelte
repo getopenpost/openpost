@@ -7,6 +7,8 @@
 		group?: string;
 		/** One short sentence shown in a tooltip while the option is hovered or highlighted. */
 		hint?: string;
+		/** Why a disabled option cannot be chosen, shown under its label. */
+		reason?: string;
 	}
 </script>
 
@@ -57,6 +59,17 @@
 	});
 </script>
 
+{#snippet optionLabel(option: AppSelectOption)}
+	{#if option.reason}
+		<div class="flex min-w-0 flex-col">
+			<span>{option.label}</span>
+			<span class="text-xs text-muted-foreground">{option.reason}</span>
+		</div>
+	{:else}
+		{option.label}
+	{/if}
+{/snippet}
+
 {#snippet item(option: AppSelectOption)}
 	{#if option.hint}
 		<Tip label={option.hint} side="right">
@@ -65,7 +78,7 @@
 					{...props}
 					value={option.value}
 					disabled={option.disabled}
-					aria-disabled={option.disabled || undefined}>{option.label}</Select.Item
+					aria-disabled={option.disabled || undefined}>{@render optionLabel(option)}</Select.Item
 				>
 			{/snippet}
 		</Tip>
@@ -73,7 +86,7 @@
 		<Select.Item
 			value={option.value}
 			disabled={option.disabled}
-			aria-disabled={option.disabled || undefined}>{option.label}</Select.Item
+			aria-disabled={option.disabled || undefined}>{@render optionLabel(option)}</Select.Item
 		>
 	{/if}
 {/snippet}

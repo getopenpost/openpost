@@ -5,6 +5,8 @@
 	import { resolveAppPath } from '$lib/app-path';
 	import { deliveryOutcomeSummary } from '$lib/delivery-outcome';
 	import InlineNotice from './inline-notice.svelte';
+	import DestinationNoticeList from './destination-notice-list.svelte';
+	import type { DestinationNotice } from './compose/setting-rules';
 	import PublicationDeliveryCard from './publication-delivery-card.svelte';
 
 	type Rendition = components['schemas']['RenditionActionOutcome'];
@@ -12,6 +14,7 @@
 	let {
 		publicationID,
 		renditions,
+		notices = [],
 		accountLabels = {},
 		accountAvatars = {},
 		workspaceActivated = false,
@@ -22,6 +25,8 @@
 	}: {
 		publicationID: string;
 		renditions: Rendition[];
+		/** Provider notices for the destinations that were just published. */
+		notices?: DestinationNotice[];
 		accountLabels?: Record<string, string>;
 		accountAvatars?: Record<string, string | null | undefined>;
 		workspaceActivated?: boolean;
@@ -53,6 +58,7 @@
 				<p class="mt-1 text-sm text-muted-foreground" role="status" aria-live="polite">
 					{m.composer_delivery_summary(summary)}
 				</p>
+				<DestinationNoticeList {notices} {accountLabels} class="mt-1" />
 			</div>
 			<div class="flex flex-wrap gap-2">
 				<Button

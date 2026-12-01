@@ -764,6 +764,7 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 		resolved.UnavailableReason = result.UnavailableReason
 		resolved.Compatible = false
 	}
+	resolved.PostingAs = result.PostingAs
 	resolved.DynamicOptions = map[string][]capabilities.Option{}
 	resolved.CompleteOptionSources = result.CompleteOptionSources
 	for source, options := range result.Options {
@@ -799,6 +800,11 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 				}
 			}
 		}
+	}
+	if result.UnavailableReason != "" {
+		// The provider already explained why this account cannot post; a
+		// missing-options failure would only repeat it less clearly.
+		return
 	}
 	for _, setting := range resolved.Settings {
 		if !setting.Required || setting.OptionsSource == "" || !capabilitySettingDependenciesMet(setting, settings) {

@@ -313,6 +313,7 @@ type threadsGraphComment struct {
 	ID               string `json:"id"`
 	Text             string `json:"text"`
 	Username         string `json:"username"`
+	ProfilePicture   string `json:"profile_picture_url"`
 	Timestamp        string `json:"timestamp"`
 	HideStatus       string `json:"hide_status"`
 	IsReplyOwnedByMe bool   `json:"is_reply_owned_by_me"`
@@ -345,7 +346,8 @@ func threadsCommentAttachment(item threadsGraphComment) []CommentAttachment {
 
 // Replies can carry their own image, video, or audio. The conversation edge
 // returns it in media_url, separate from the post the reply answers.
-const threadsCommentFields = "id,text,username,timestamp,hide_status,is_reply_owned_by_me,replied_to,media_url,media_type,thumbnail_url"
+// profile_picture_url is only returned on direct replies.
+const threadsCommentFields = "id,text,username,profile_picture_url,timestamp,hide_status,is_reply_owned_by_me,replied_to,media_url,media_type,thumbnail_url"
 
 func (t *ThreadsAdapter) ListComments(ctx context.Context, accessToken, _ string, externalID string) ([]Comment, error) {
 	// The conversation edge holds replies at every depth, each naming its parent.
@@ -354,19 +356,28 @@ func (t *ThreadsAdapter) ListComments(ctx context.Context, accessToken, _ string
 	if err = metaCommentReadError(err); err != nil {
 		return nil, err
 	}
+	// Nested replies carry no picture, so reuse the one the same author's
+	// direct reply returned.
+	pictures := map[string]string{}
+	for _, item := range items {
+		if picture := strings.TrimSpace(item.ProfilePicture); item.Username != "" && picture != "" {
+			pictures[item.Username] = picture
+		}
+	}
 	comments := make([]Comment, 0, len(items))
 	for _, item := range items {
 		comments = append(comments, Comment{
-			ID:          item.ID,
-			ParentID:    item.RepliedTo.ID,
-			AuthorName:  item.Username,
-			Text:        item.Text,
-			CreatedAt:   item.Timestamp,
-			Hidden:      strings.EqualFold(item.HideStatus, "HIDDEN"),
-			IsOurs:      item.IsReplyOwnedByMe,
-			CanReply:    true,
-			CanHide:     true,
-			Attachments: threadsCommentAttachment(item),
+			ID:              item.ID,
+			ParentID:        item.RepliedTo.ID,
+			AuthorName:      item.Username,
+			AuthorAvatarURL: pictures[item.Username],
+			Text:            item.Text,
+			CreatedAt:       item.Timestamp,
+			Hidden:          strings.EqualFold(item.HideStatus, "HIDDEN"),
+			IsOurs:          item.IsReplyOwnedByMe,
+			CanReply:        true,
+			CanHide:         true,
+			Attachments:     threadsCommentAttachment(item),
 		})
 	}
 	return comments, nil

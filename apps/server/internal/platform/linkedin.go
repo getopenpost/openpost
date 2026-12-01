@@ -1118,9 +1118,19 @@ func (l *LinkedInAdapter) postComment(ctx context.Context, accessToken, actorURN
 }
 
 type linkedinGraphComment struct {
-	ID            string `json:"id"`
-	CommentURN    string `json:"commentUrn"`
-	Actor         string `json:"actor"`
+	ID           string `json:"id"`
+	CommentURN   string `json:"commentUrn"`
+	Actor        string `json:"actor"`
+	ActorProfile struct {
+		FirstName      string                   `json:"localizedFirstName"`
+		LastName       string                   `json:"localizedLastName"`
+		VanityName     string                   `json:"vanityName"`
+		Name           string                   `json:"localizedName"`
+		Logo           linkedInOrganizationLogo `json:"logoV2"`
+		ProfilePicture struct {
+			DisplayImage linkedInPlayableStreams `json:"displayImage~"`
+		} `json:"profilePicture"`
+	} `json:"actor~"`
 	ParentComment string `json:"parentComment"`
 	Created       struct {
 		Time int64 `json:"time"`
@@ -1139,21 +1149,41 @@ func linkedInCommentFromGraph(item linkedinGraphComment, actorURN, parentID stri
 	if parentID == "" {
 		parentID = item.ParentComment
 	}
+	profile := item.ActorProfile
+	avatar := (linkedInOrganizationLogo{OriginalStreams: profile.ProfilePicture.DisplayImage}).avatarURL()
+	handle := ""
+	if profile.VanityName != "" {
+		handle = prefixHandle(profile.VanityName)
+	}
 	return Comment{
-		ID:        id,
-		ParentID:  parentID,
-		AuthorID:  item.Actor,
-		Text:      item.Message.Text,
-		CreatedAt: linkedInTimestamp(item.Created.Time),
-		CanReply:  true,
-		CanDelete: isOurs,
-		IsOurs:    isOurs,
+		ID:              id,
+		ParentID:        parentID,
+		AuthorID:        item.Actor,
+		AuthorName:      textutil.FirstNonEmpty(strings.TrimSpace(profile.FirstName+" "+profile.LastName), profile.Name),
+		AuthorHandle:    handle,
+		AuthorAvatarURL: textutil.FirstNonEmpty(avatar, profile.Logo.avatarURL()),
+		Text:            item.Message.Text,
+		CreatedAt:       linkedInTimestamp(item.Created.Time),
+		CanReply:        true,
+		CanDelete:       isOurs,
+		IsOurs:          isOurs,
 	}
 }
 
+// linkedInCommentActorProjection decorates each comment's actor URN with the
+// commenter's name and picture (person) or name and logo (organization).
+const linkedInCommentActorProjection = "(paging,elements*(*,actor~(localizedFirstName,localizedLastName,vanityName,localizedName,profilePicture(displayImage~:playableStreams),logoV2(original~:playableStreams))))"
+
 func fetchLinkedInComments(ctx context.Context, accessToken, objectURN string) ([]linkedinGraphComment, error) {
 	endpoint := "https://api.linkedin.com/rest/socialActions/" + url.QueryEscape(objectURN) + "/comments"
-	respBody, err := DoRequest(ctx, http.MethodGet, endpoint, nil, linkedinHeaders(accessToken, linkedInAPIVersion()))
+	headers := linkedinHeaders(accessToken, linkedInAPIVersion())
+	respBody, err := DoRequest(ctx, http.MethodGet, endpoint+"?projection="+url.QueryEscape(linkedInCommentActorProjection), nil, headers)
+	var providerErr *HTTPError
+	if errors.As(err, &providerErr) && (providerErr.StatusCode == http.StatusBadRequest || providerErr.StatusCode == http.StatusForbidden) {
+		// Commenter names are optional. An app LinkedIn refuses the actor
+		// decoration for must still list the comments.
+		respBody, err = DoRequest(ctx, http.MethodGet, endpoint, nil, headers)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("linkedin comments: %w", err)
 	}

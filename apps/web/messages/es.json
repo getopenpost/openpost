@@ -3219,6 +3219,7 @@
 	"messages_restore": "Restaurar conversación",
 	"notifications_heading": "Notificaciones",
 	"notifications_bell_label": "Notificaciones, {count} sin leer",
+	"nav_unread_label": "{label}, {count} sin leer",
 	"notifications_empty_title": "Estás al día",
 	"notifications_no_results_title": "Ninguna notificación coincide con este filtro",
 	"notifications_reset_filter": "Mostrar todas las notificaciones",

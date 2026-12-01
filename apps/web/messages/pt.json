@@ -3219,6 +3219,7 @@
 	"messages_restore": "Restaurar conversa",
 	"notifications_heading": "Notificações",
 	"notifications_bell_label": "Notificações, {count} por ler",
+	"nav_unread_label": "{label}, {count} por ler",
 	"notifications_empty_title": "Está tudo tratado",
 	"notifications_no_results_title": "Nenhuma notificação corresponde a este filtro",
 	"notifications_reset_filter": "Mostrar todas as notificações",

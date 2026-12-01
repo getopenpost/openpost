@@ -1,6 +1,7 @@
 import type { components } from '@openpost/api-contract';
 import {
 	OpenPostQueryError,
+	inboxSummaryQueryOptions,
 	type InboxQueryAPI,
 	type InboxSummaryQueryAPI,
 	type JobStatusQueryAPI,
@@ -47,7 +48,10 @@ function createInboxQueryAPI(
 				signal,
 				fallback: 'Could not inspect Inbox action.',
 				request: (signal) =>
-					transport.GET('/jobs/{id}', { params: { path: { id: jobId } }, signal })
+					transport.GET('/jobs/{id}', {
+						params: { path: { id: jobId } },
+						signal
+					})
 			});
 			return data;
 		},
@@ -57,7 +61,10 @@ function createInboxQueryAPI(
 				fallback: 'Could not load comment.',
 				request: (signal) =>
 					transport.GET('/engagement/{item_id}', {
-						params: { path: { item_id: itemId }, query: { workspace_id: workspaceId } },
+						params: {
+							path: { item_id: itemId },
+							query: { workspace_id: workspaceId }
+						},
 						signal
 					})
 			});
@@ -120,10 +127,16 @@ function createInboxQueryAPI(
 						},
 						signal: requestSignal
 					});
-					return { ...result, data: result.error ? undefined : (result.data ?? []) };
+					return {
+						...result,
+						data: result.error ? undefined : (result.data ?? [])
+					};
 				}
 			});
-			return { items: data, nextCursor: response.headers.get('X-Next-Cursor') ?? '' };
+			return {
+				items: data,
+				nextCursor: response.headers.get('X-Next-Cursor') ?? ''
+			};
 		}
 	};
 }
@@ -166,6 +179,24 @@ function conversationQuery(
 
 export const inboxQueryAPI = createInboxQueryAPI(client);
 
+/** Unread totals for navigation badges. Inbox updates invalidate the same key. */
+export function inboxUnreadQueryOptions(workspaceId: string) {
+	return {
+		...inboxSummaryQueryOptions(inboxQueryAPI, workspaceId),
+		refetchInterval: 60_000
+	};
+}
+
+export function inboxUnreadTotal(
+	summary: { unread_conversations: number; unread_comments: number } | undefined
+) {
+	return (summary?.unread_conversations ?? 0) + (summary?.unread_comments ?? 0);
+}
+
+export function formatUnreadBadge(count: number) {
+	return count > 99 ? '99+' : String(count);
+}
+
 export const inboxUpdateAPI: InboxUpdateAPI = {
 	async inboxChanges(workspaceId, cursor, signal) {
 		const { data } = await queryGET({
@@ -173,7 +204,9 @@ export const inboxUpdateAPI: InboxUpdateAPI = {
 			fallback: 'Could not load inbox updates.',
 			request: (signal) =>
 				client.GET('/inbox/changes', {
-					params: { query: { workspace_id: workspaceId, cursor, wait_seconds: 25 } },
+					params: {
+						query: { workspace_id: workspaceId, cursor, wait_seconds: 25 }
+					},
 					signal
 				})
 		});
@@ -192,7 +225,9 @@ export const inboxUpdateAPI: InboxUpdateAPI = {
 			})
 		);
 		if (error)
-			throw new OpenPostQueryError('Could not update inbox activity.', { status: response.status });
+			throw new OpenPostQueryError('Could not update inbox activity.', {
+				status: response.status
+			});
 	}
 };
 
@@ -203,7 +238,10 @@ export const xMessagingQueryAPI: XMessagingQueryAPI = {
 			fallback: 'Could not load X messaging access.',
 			request: (signal) =>
 				client.GET('/accounts/{account_id}/messaging/x', {
-					params: { path: { account_id: accountId }, query: { workspace_id: workspaceId } },
+					params: {
+						path: { account_id: accountId },
+						query: { workspace_id: workspaceId }
+					},
 					signal
 				})
 		});

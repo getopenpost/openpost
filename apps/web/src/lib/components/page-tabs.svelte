@@ -1,11 +1,15 @@
 <script lang="ts" generics="T extends string">
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import { formatUnreadBadge } from '#lib/query/inbox.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	interface PageTab {
 		id: T;
 		href: string;
 		label: string;
+		/** Unread or pending items, shown as a badge when above zero. */
+		count?: number;
 	}
 
 	interface Props {
@@ -36,8 +40,17 @@
 			onclick={(event) => navigate(event, tab.href)}
 			class="relative inline-flex min-h-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
 			aria-current={active === tab.id ? 'page' : undefined}
+			aria-label={tab.count
+				? m.nav_unread_label({ label: tab.label, count: tab.count })
+				: undefined}
 		>
 			{tab.label}
+			{#if tab.count}
+				<span
+					class="ms-1.5 min-w-5 rounded-full bg-primary px-1.5 py-0.5 text-center text-[10px] leading-none font-semibold text-primary-foreground tabular-nums"
+					aria-hidden="true">{formatUnreadBadge(tab.count)}</span
+				>
+			{/if}
 		</a>
 	{/each}
 </nav>

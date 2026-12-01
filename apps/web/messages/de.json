@@ -3214,6 +3214,7 @@
 	"messages_restore": "Unterhaltung wieder­herstellen",
 	"notifications_heading": "Benachrichtigungen",
 	"notifications_bell_label": "Benachrichtigungen, {count} ungelesen",
+	"nav_unread_label": "{label}, {count} ungelesen",
 	"notifications_empty_title": "Alles erledigt",
 	"notifications_no_results_title": "Keine Benachrichtigungen passen zu diesem Filter",
 	"notifications_reset_filter": "Alle Benachrichtigungen anzeigen",

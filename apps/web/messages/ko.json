@@ -3219,6 +3219,7 @@
 	"messages_restore": "대화 복원",
 	"notifications_heading": "알림",
 	"notifications_bell_label": "알림, 읽지 않음 {count}개",
+	"nav_unread_label": "{label}, 읽지 않음 {count}개",
 	"notifications_empty_title": "모두 확인했습니다",
 	"notifications_no_results_title": "이 필터에 맞는 알림이 없습니다",
 	"notifications_reset_filter": "모든 알림 표시",

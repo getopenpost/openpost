@@ -3219,6 +3219,7 @@
 	"messages_restore": "恢复会话",
 	"notifications_heading": "通知",
 	"notifications_bell_label": "通知，{count} 条未读",
+	"nav_unread_label": "{label}，{count} 条未读",
 	"notifications_empty_title": "已全部看完",
 	"notifications_no_results_title": "没有符合筛选的通知",
 	"notifications_reset_filter": "显示全部通知",

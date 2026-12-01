@@ -3308,6 +3308,7 @@
 	"messages_restore": "Restore conversation",
 	"notifications_heading": "Notifications",
 	"notifications_bell_label": "Notifications, {count} unread",
+	"nav_unread_label": "{label}, {count} unread",
 	"notifications_empty_title": "You're all caught up",
 	"notifications_no_results_title": "No notifications match this filter",
 	"notifications_reset_filter": "Show all notifications",

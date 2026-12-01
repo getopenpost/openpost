@@ -1,6 +1,6 @@
 /* Translated labels for background media tasks, shown in the editor status chip. */
-import { m } from '$lib/paraglide/messages';
-import { formatBytes as formatByteSize } from '$lib/byte-size';
+import { m } from '#lib/paraglide/messages.js';
+import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
 import type { MediaTask } from './media-tasks.svelte';
 
 function formatBytes(bytes: number): string {

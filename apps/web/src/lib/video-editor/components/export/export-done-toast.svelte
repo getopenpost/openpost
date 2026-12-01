@@ -1,10 +1,10 @@
 <!-- Completion toast for an export: which path ran, then Download, Use in a post and Open. -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { dismissToast } from '$lib/toast';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { dismissToast } from '#lib/toast.ts';
 
 	let {
 		toastId,

@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { resolveAppPath } from '$lib/app-path';
+import { resolveAppPath } from '#lib/app-path.ts';
 
 export const prerender = false;
 export const ssr = false;

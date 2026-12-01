@@ -48,7 +48,7 @@ persistence, provider calls and jobs. The deployed app does not need a Node.js
 server.
 
 The [root layout](../../apps/web/src/routes/+layout.ts) disables server rendering
-and enables prerendering. The [static adapter](../../apps/web/svelte.config.js)
+and enables prerendering. The [static adapter](../../apps/web/vite.config.ts)
 writes pages and assets to `apps/web/build`, with `index.html` as its fallback.
 The frontend build also generates `app-routes.json` from the app's route tree.
 

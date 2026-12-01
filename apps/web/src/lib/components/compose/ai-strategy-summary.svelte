@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { getPlatformName } from '$lib/utils';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getPlatformName } from '#lib/utils.ts';
 	import Disclosure from '../disclosure.svelte';
 	import type { AIPlatformStrategy } from './ai-build-metadata';
 

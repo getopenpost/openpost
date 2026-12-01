@@ -1,5 +1,5 @@
 import { isAbortError } from '@openpost/editor-shared/abort';
-import { configureProfiling } from '$lib/performance/profiling';
+import { configureProfiling } from '#lib/performance/profiling.ts';
 import type { RenderExportProgress } from './render-export';
 import type {
 	RenderExportWorkerRequest,

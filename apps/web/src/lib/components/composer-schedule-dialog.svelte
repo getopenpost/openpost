@@ -1,26 +1,26 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { CalendarDate, type DateValue } from '@internationalized/date';
-	import { Button } from '$lib/components/ui/button';
-	import { Calendar, Day } from '$lib/components/ui/calendar';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Calendar, Day } from '#lib/components/ui/calendar/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { schedulingPublicationsQueryOptions } from '@openpost/query-catalog';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import { createDelayedVisibility } from '$lib/query/presentation.svelte';
-	import { publicationCalendarOccurrence } from '$lib/publication-calendar';
-	import { mediaUsageStatusLabel } from '$lib/media-presentation';
-	import { getLocaleTag } from '$lib/i18n';
-	import { formatClockTime, formatWallClockTime } from '$lib/relative-time';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import { Input } from '$lib/components/ui/input';
-	import * as Select from '$lib/components/ui/select';
-	import * as Popover from '$lib/components/ui/popover';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import { createDelayedVisibility } from '#lib/query/presentation.svelte.ts';
+	import { publicationCalendarOccurrence } from '#lib/publication-calendar.ts';
+	import { mediaUsageStatusLabel } from '#lib/media-presentation.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatClockTime, formatWallClockTime } from '#lib/relative-time.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
 	import { parseNaturalScheduleInput } from './compose/schedule-language';
 	import {
 		workspaceClock,

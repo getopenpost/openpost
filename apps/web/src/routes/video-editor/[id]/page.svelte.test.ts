@@ -2,20 +2,20 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
 import { QueryClientProvider } from '@tanstack/svelte-query';
-import { queryClient } from '$lib/query/client';
-import { createBlankProject } from '$lib/video-editor/project/defaults';
-import { createProject, getProject } from '$lib/video-editor/workspace-fs/projects';
+import { queryClient } from '#lib/query/client.ts';
+import { createBlankProject } from '#lib/video-editor/project/defaults.ts';
+import { createProject, getProject } from '#lib/video-editor/workspace-fs/projects.ts';
 import { setWorkspaceRoot } from '@openpost/editor-shared/workspace';
 import { saveWorkspaceHandleRecord } from '@openpost/editor-shared/workspace';
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-import { editorSession } from '$lib/video-editor/editor.svelte';
-import { mediaRecovery } from '$lib/video-editor/media/media-recovery.svelte';
-import { createFloat32WavBlob } from '$lib/video-editor/local-ai/audio';
-import { kokoroTtsService } from '$lib/video-editor/local-ai/tts/kokoro-service';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { mediaRecovery } from '#lib/video-editor/media/media-recovery.svelte.ts';
+import { createFloat32WavBlob } from '#lib/video-editor/local-ai/audio.ts';
+import { kokoroTtsService } from '#lib/video-editor/local-ai/tts/kokoro-service.ts';
 import {
 	getStoredLocalTtsEngine,
 	setStoredLocalTtsEngine
-} from '$lib/video-editor/local-ai/tts/preferences';
+} from '#lib/video-editor/local-ai/tts/preferences.ts';
 import VideoEditorPage from './+page.svelte';
 import '../../layout.css';
 

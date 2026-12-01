@@ -1,19 +1,19 @@
 <script lang="ts">
-	import TruncatedText from '$lib/components/truncated-text.svelte';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { publicationMasonry } from '$lib/publication-masonry';
-	import type { components } from '$lib/api/types';
-	import type { SocialAccount } from '$lib/api/client';
-	import { resolveAppPath } from '$lib/app-path';
-	import { getLocaleTag } from '$lib/i18n';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import { publicationPreviewMedia, publicationPreviewText } from '$lib/publication-preview';
-	import { formatSocialAccountName } from '$lib/utils';
-	import { m } from '$lib/paraglide/messages';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Label } from '$lib/components/ui/label';
-	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { publicationMasonry } from '#lib/publication-masonry.ts';
+	import type { components } from '#lib/api/types.js';
+	import type { SocialAccount } from '#lib/api/client.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import { publicationPreviewMedia, publicationPreviewText } from '#lib/publication-preview.ts';
+	import { formatSocialAccountName } from '#lib/utils.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 
 	type Publication = components['schemas']['PublicationResponse'];

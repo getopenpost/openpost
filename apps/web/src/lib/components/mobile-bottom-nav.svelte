@@ -1,22 +1,22 @@
 <script lang="ts">
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import {
 		isMoreNavigationRoute,
 		isNavigationItemActive,
 		mobileNavigation,
 		primaryNavigation
-	} from '$lib/app-navigation';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { ThemeIconRole } from '$lib/themes';
+	} from '#lib/app-navigation.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '#lib/themes/index.ts';
 	import MobileMoreMenu from './mobile-more-menu.svelte';
-	import { publicationView } from '$lib/stores/publication-view.svelte';
+	import { publicationView } from '#lib/stores/publication-view.svelte.ts';
 
 	const items = $derived(
 		workspaceCtx.currentWorkspace?.can_edit

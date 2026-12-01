@@ -1,7 +1,7 @@
 import type { CommentAutomationQueryAPI } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 export const commentAutomationQueryAPI: CommentAutomationQueryAPI = {
 	async list(workspaceID, itemID, signal) {
 		const { data } = await queryGET({

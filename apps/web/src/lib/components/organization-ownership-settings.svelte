@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
-	import { client } from '$lib/api/client';
+	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
+	import { client } from '#lib/api/client.ts';
 	import {
 		oidcIdentitiesQueryOptions,
 		OpenPostQueryError,
@@ -11,26 +11,26 @@
 		ownershipTransferQueryOptions,
 		securityStatusQueryOptions
 	} from '@openpost/query-catalog';
-	import { authQueryAPI } from '$lib/query/auth';
-	import { organizationQueryAPI } from '$lib/query/organizations';
-	import { queryClient } from '$lib/query/client';
-	import type { components } from '$lib/api/types';
-	import { acquireReauthGrant } from '$lib/auth/reauth';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import * as Select from '$lib/components/ui/select';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import OrganizationDeleteDialog from '$lib/components/organization-delete-dialog.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { toUserMessage } from '$lib/errors';
+	import { authQueryAPI } from '#lib/query/auth.ts';
+	import { organizationQueryAPI } from '#lib/query/organizations.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { acquireReauthGrant } from '#lib/auth/reauth.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import OrganizationDeleteDialog from '#lib/components/organization-delete-dialog.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { toUserMessage } from '#lib/errors.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
-	import { showToast } from '$lib/toast';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 	type Member = components['schemas']['OrganizationMemberResponse'];
 	type Organization = components['schemas']['OrganizationResponse'];

@@ -5,7 +5,7 @@
  * the Color page or the Effects gallery uses.
  */
 import { z } from 'zod';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { normalizeAudioDucking } from '../audio/audio-ducking';
 import { AUDIO_EQ_PRESETS, type AudioEqPresetId } from '../audio/audio-eq';
 import {

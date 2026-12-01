@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { Input } from '$lib/components/ui/input';
-	import { Slider } from '$lib/components/ui/slider';
-	import ColorPicker from '$lib/components/color-picker.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import DitherGradient from '$lib/components/dither/dither-gradient.svelte';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import ColorPicker from '#lib/components/color-picker.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import DitherGradient from '#lib/components/dither/dither-gradient.svelte';
 	import { convert } from '@asamuzakjp/css-color';
 	import { themeAccentHue } from './theme-editor-accent';
 	import { themePickerColor } from './theme-editor-color';
-	import * as Select from '$lib/components/ui/select';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocale, type Locale } from '$lib/paraglide/runtime';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
 	import {
 		BUNDLED_THEME_FONTS,
 		BUNDLED_THEME_FONT_IDS,
@@ -26,7 +26,7 @@
 		type ThemeShellTokens,
 		type ThemeSpacingTokens,
 		type ThemeTypographyRole
-	} from '$lib/themes';
+	} from '#lib/themes/index.ts';
 	import { themeColorGroups, themeComponentGroups } from './theme-editor-fields';
 	import {
 		themeEditorIconPackLabel,

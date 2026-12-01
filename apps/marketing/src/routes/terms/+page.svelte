@@ -14,7 +14,8 @@
 		<p class="mt-5 text-lg leading-8 text-muted-foreground">
 			Terms for the hosted OpenPost service. The open-source license governs self-hosted software.
 		</p>
-		<a href={resolve('/pricing')} class="mt-5 inline-flex text-sm font-medium text-primary"
+
+		<a href={resolve('pricing')} class="mt-5 inline-flex text-sm font-medium text-primary"
 			>Pricing</a
 		>
 	</div>
@@ -31,8 +32,10 @@
 			Portugal who operates the OpenPost trade name and the hosted OpenPost service at
 			<a href="https://app.openpo.st">app.openpo.st</a>. By creating an account or using the hosted
 			service, you agree to these terms and acknowledge the
-			<a href={resolve('/privacy')}>Privacy Policy</a>. Contact
-			<a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a> with legal or account questions.
+
+			<a href={resolve('privacy')}>Privacy Policy</a>. Contact
+			<a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a>
+			with legal or account questions.
 		</p>
 		<p>
 			You must be at least 18 and able to enter a binding agreement. If you use OpenPost for an
@@ -139,6 +142,7 @@
 		<p>You must not use OpenPost to:</p>
 		<ul>
 			<li>break the law, infringe rights, threaten people, or help abuse or exploitation;</li>
+
 			<li>
 				send spam, deceptive campaigns, malware, phishing, or coordinated inauthentic activity;
 			</li>
@@ -170,7 +174,9 @@
 		<p>
 			You authorize recurring charges to the payment method held by the payment provider. You can
 			manage or cancel a subscription from the billing portal. Cancellation normally takes effect at
-			the end of the current paid period. The <a href={resolve('/refunds')}>Refund Policy</a>
+			the end of the current paid period. The
+
+			<a href={resolve('refunds')}>Refund Policy</a>
 			explains refund requests and mandatory consumer rights. Unused plan limits do not roll over. Contact
 			<a href="mailto:openpost@rgo.pt">openpost@rgo.pt</a> promptly for product or billing help.
 		</p>

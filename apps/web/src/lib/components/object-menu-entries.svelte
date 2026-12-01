@@ -3,7 +3,7 @@
 	menu, so the two never drift apart. Callers build the entries once.
 -->
 <script lang="ts" module>
-	import type { ThemeIconRole } from '$lib/themes/contracts';
+	import type { ThemeIconRole } from '#lib/themes/contracts.ts';
 
 	export type ObjectMenuEntry =
 		| {
@@ -33,9 +33,9 @@
 </script>
 
 <script lang="ts">
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let { kind, entries }: { kind: 'dropdown' | 'context'; entries: ObjectMenuEntry[] } = $props();
 	type MenuParts = typeof DropdownMenu | typeof ContextMenu;

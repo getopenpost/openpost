@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ImageEditorController } from './editor.svelte';
 import { defaultTransform } from './document';
-import { defaultEditorColorGradeAdjustments } from '$lib/editor-color-grade/model';
+import { defaultEditorColorGradeAdjustments } from '#lib/editor-color-grade/model.ts';
 import { prepareRasterOperation, rasterRenderDocument } from './raster-operations';
 import type { ImageEditorDocument, ImageEditorLayer } from './types';
 

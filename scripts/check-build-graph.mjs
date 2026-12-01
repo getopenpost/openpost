@@ -171,7 +171,7 @@ for (const checkInput of [
 const [adapterConfig, assetSync, dockerfile, devenv, frontendDevenv, ci, appPlaywright] =
   await Promise.all(
     [
-      "apps/web/svelte.config.js",
+      "apps/web/vite.config.ts",
       "scripts/sync-assets.mjs",
       "deploy/docker/Dockerfile",
       "devenv.nix",

@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { TimelineItemKind, TimelineTrack } from '../../project/types';
 import { planOpenTrackForRange } from '../track-occupancy';
 import { timelineStore } from '../stores/timeline-store.svelte';

@@ -1,7 +1,7 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-chained-type-assertions -- GPU pool manages browser-owned WebGL and canvas resources with explicit size/cap checks */
 /** Bounded reusable GPU texture/framebuffer pool shared by preview and export. */
 
-import { ignoreCleanupError } from '$lib/cleanup';
+import { ignoreCleanupError } from '#lib/cleanup.ts';
 
 export interface PooledGpuEntry {
 	texture: WebGLTexture;

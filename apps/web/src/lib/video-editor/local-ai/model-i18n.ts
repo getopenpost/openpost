@@ -1,5 +1,5 @@
-import { formatBytes } from '$lib/byte-size';
-import { m } from '$lib/paraglide/messages';
+import { formatBytes } from '#lib/byte-size.ts';
+import { m } from '#lib/paraglide/messages.js';
 import type { LocalModelFeature } from './model-manifest';
 
 export function localModelFeatureLabel(feature: LocalModelFeature): string {

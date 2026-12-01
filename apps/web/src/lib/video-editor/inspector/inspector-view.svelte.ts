@@ -3,7 +3,7 @@
  * and requests to reveal one section (an effect applied from the Effects
  * gallery opens Edit with the Effects section expanded).
  */
-import { rememberSectionOpen } from '$lib/components/editor-density/section-state';
+import { rememberSectionOpen } from '#lib/components/editor-density/section-state.ts';
 import type { InspectorSectionId } from './inspector-sections';
 
 export type InspectorTab = 'edit' | 'animate';

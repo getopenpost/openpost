@@ -4,23 +4,23 @@
 	keys) step through the visible library without closing.
 -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mediaUsageQueryOptions } from '@openpost/query-catalog';
-	import { resolveAppPath } from '$lib/app-path';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import MediaInspectorPreview from '$lib/components/media-inspector-preview.svelte';
-	import MediaUsageList from '$lib/components/media-usage-list.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import type { MediaTag } from '$lib/media-tags';
-	import { mediaQueryAPI } from '$lib/query/media';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import MediaInspectorPreview from '#lib/components/media-inspector-preview.svelte';
+	import MediaUsageList from '#lib/components/media-usage-list.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import type { MediaTag } from '#lib/media-tags.ts';
+	import { mediaQueryAPI } from '#lib/query/media.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		canDeleteMedia,
 		formatSize,
@@ -28,7 +28,7 @@
 		isVideo,
 		normalizeMediaUsage,
 		type MediaItem
-	} from '$lib/media-presentation';
+	} from '#lib/media-presentation.ts';
 
 	interface Props {
 		open: boolean;

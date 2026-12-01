@@ -6,18 +6,18 @@ import type {
 	KeyframeProperty,
 	SpatialBezierTangents,
 	TimelineItem
-} from '$lib/video-editor/project/types';
-import { evaluateEasing } from '$lib/video-editor/timeline/easing';
+} from '#lib/video-editor/project/types.ts';
+import { evaluateEasing } from '#lib/video-editor/timeline/easing.ts';
 import {
 	resolveAnimatedItemAt,
 	type AnimatedItemMotionContext
-} from '$lib/video-editor/timeline/animated-properties';
+} from '#lib/video-editor/timeline/animated-properties.ts';
 import {
 	activePositionKeyframes,
 	interpolatePosition,
 	upsertPositionKeyframe,
 	vectorKeyframesPatch
-} from '$lib/video-editor/timeline/vector-keyframes';
+} from '#lib/video-editor/timeline/vector-keyframes.ts';
 
 export type CropEdge = 'left' | 'right' | 'top' | 'bottom';
 export type TransformHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';

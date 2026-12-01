@@ -1,10 +1,10 @@
-import { encodeImageCanvas } from '$lib/media/image-encode';
-import { abortable } from '$lib/abortable';
-import { startProfileSpan } from '$lib/performance/profiling';
+import { encodeImageCanvas } from '#lib/media/image-encode.ts';
+import { abortable } from '#lib/abortable.ts';
+import { startProfileSpan } from '#lib/performance/profiling.ts';
 import { Zip, ZipPassThrough } from 'fflate';
 import type { ImageEditorDocument, ImageEditorPage } from './types';
 import { OpenPostFabricAdapter } from './fabric-adapter';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	imageEditorArchiveFilename,
 	imageEditorPageFilename,

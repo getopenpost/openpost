@@ -1,16 +1,17 @@
-import type { SocialAccount } from '$lib/api/client';
-import type { components } from '$lib/api/types';
+import type { ReadonlyURL } from '$app/state';
+import type { SocialAccount } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
 import type { MentionMetadata } from '@openpost/platform-text/mentions';
-import type { ProviderReadinessDecision } from '$lib/provider-readiness';
+import type { ProviderReadinessDecision } from '#lib/provider-readiness.ts';
 import type { PostItem, VariantPost } from './draft-utils';
 import type { ComposerModeKey, ComposerPublicationPayload, ComposerSettings } from './modes';
 import type { ComposerIssue } from './validation';
 import type { resolvePollPreview } from './polls';
 import type { AttachmentRequirement } from './ai-build-metadata';
-import type { QueryMutationSession } from '$lib/query/authorization-boundary';
-import type { ComposerHandoffPayload } from '$lib/composer/handoff-payload';
-import type { ComposerSession } from '$lib/composer/session';
-import type { ComposerRecoverySnapshot } from '$lib/editor-handoff';
+import type { QueryMutationSession } from '#lib/query/authorization-boundary.ts';
+import type { ComposerHandoffPayload } from '#lib/composer/handoff-payload.ts';
+import type { ComposerSession } from '#lib/composer/session.ts';
+import type { ComposerRecoverySnapshot } from '#lib/editor-handoff.ts';
 
 export type Publication = components['schemas']['PublicationResponse'];
 export type SocialSet = components['schemas']['SocialSetResponse'];
@@ -38,7 +39,7 @@ export type ProviderSettings = NonNullable<components['schemas']['RenditionInput
 export interface ComposerHost {
 	readonly composerDestroyed: boolean;
 	/** The current page URL, read from the SvelteKit page store at call time. */
-	readonly pageURL: URL;
+	readonly pageURL: ReadonlyURL;
 	readonly selectedWorkspaceId: string;
 	readonly publicationId: string;
 	readonly isSubmitting: boolean;

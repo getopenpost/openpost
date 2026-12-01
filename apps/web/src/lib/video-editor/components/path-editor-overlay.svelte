@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { mergeProps } from 'bits-ui';
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import type { ShapePathVertex, TimelineItem } from '$lib/video-editor/project/types';
-	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import type { ShapePathVertex, TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
 	import {
 		clearPathVertexKeyframes,
 		commitPathGeometryAtFrame,
 		keyPathVerticesAtFrame
-	} from '$lib/video-editor/timeline/actions/path-vertex-keyframes';
-	import { hasPathVertexKeyframes } from '$lib/video-editor/timeline/path-vertex-keyframes';
-	import { pathVertexSelectionStore } from '$lib/video-editor/timeline/stores/path-vertex-selection-store.svelte';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { ThemeIcon } from '$lib/themes/icons';
+	} from '#lib/video-editor/timeline/actions/path-vertex-keyframes.ts';
+	import { hasPathVertexKeyframes } from '#lib/video-editor/timeline/path-vertex-keyframes.ts';
+	import { pathVertexSelectionStore } from '#lib/video-editor/timeline/stores/path-vertex-selection-store.svelte.ts';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		closestPathSegment,
 		fitDrawnPath,
@@ -26,7 +26,7 @@
 		removePathVertex,
 		reversePathVertices,
 		rotateClosedPathStart
-	} from '$lib/video-editor/shapes/path-edit';
+	} from '#lib/video-editor/shapes/path-edit.ts';
 
 	let {
 		item,

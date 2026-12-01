@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
-	import { readQueryErrorMessage } from '$lib/query/error-message';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import {
@@ -10,31 +10,35 @@
 		type Updater,
 		type VisibilityState
 	} from '@tanstack/table-core';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import type { components } from '$lib/api/types';
-	import { client } from '$lib/api/client';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import InstanceUserActionCell from '$lib/components/instance-user-action-cell.svelte';
-	import InstanceUserDateCell from '$lib/components/instance-user-date-cell.svelte';
-	import InstanceUserIdentityCell from '$lib/components/instance-user-identity-cell.svelte';
-	import InstanceUserMetricsCell from '$lib/components/instance-user-metrics-cell.svelte';
-	import InstanceUserPlanCell from '$lib/components/instance-user-plan-cell.svelte';
-	import InstanceUserRoleCell from '$lib/components/instance-user-role-cell.svelte';
-	import InstanceUserSortHeader from '$lib/components/instance-user-sort-header.svelte';
-	import InstanceUserPlanDialog from '$lib/components/instance-user-plan-dialog.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { createSvelteTable, FlexRender, renderComponent } from '$lib/components/ui/data-table';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import * as Pagination from '$lib/components/ui/pagination';
-	import * as Table from '$lib/components/ui/table';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { writeClipboardText } from '$lib/clipboard';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { components } from '#lib/api/types.js';
+	import { client } from '#lib/api/client.ts';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import InstanceUserActionCell from '#lib/components/instance-user-action-cell.svelte';
+	import InstanceUserDateCell from '#lib/components/instance-user-date-cell.svelte';
+	import InstanceUserIdentityCell from '#lib/components/instance-user-identity-cell.svelte';
+	import InstanceUserMetricsCell from '#lib/components/instance-user-metrics-cell.svelte';
+	import InstanceUserPlanCell from '#lib/components/instance-user-plan-cell.svelte';
+	import InstanceUserRoleCell from '#lib/components/instance-user-role-cell.svelte';
+	import InstanceUserSortHeader from '#lib/components/instance-user-sort-header.svelte';
+	import InstanceUserPlanDialog from '#lib/components/instance-user-plan-dialog.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import {
+		createSvelteTable,
+		FlexRender,
+		renderComponent
+	} from '#lib/components/ui/data-table/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Pagination from '#lib/components/ui/pagination/index.ts';
+	import * as Table from '#lib/components/ui/table/index.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { writeClipboardText } from '#lib/clipboard.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		adminQueryKeys,
@@ -43,13 +47,13 @@
 		OpenPostQueryError,
 		organizationQueryKeys
 	} from '@openpost/query-catalog';
-	import { adminQueryAPI } from '$lib/query/admin';
-	import { queryClient } from '$lib/query/client';
-	import { auth } from '$lib/stores/auth';
+	import { adminQueryAPI } from '#lib/query/admin.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { auth } from '#lib/stores/auth.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
 
 	type InstanceUser = components['schemas']['InstanceUserResponse'];
 	type InstanceUserSort =

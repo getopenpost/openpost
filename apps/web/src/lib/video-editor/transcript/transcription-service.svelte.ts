@@ -1,4 +1,4 @@
-import { UserFacingError, abortError, isAbortError, toUserMessage } from '$lib/errors';
+import { UserFacingError, abortError, isAbortError, toUserMessage } from '#lib/errors.ts';
 import { mediaPool } from '../media/pool.svelte';
 import { mediaTaskId, mediaTasks } from '../media/media-tasks.svelte';
 import { resolveMediaBlob } from '../media/resolve-media-blob';
@@ -15,7 +15,7 @@ import {
 	type SourceTranscript
 } from '../workspace-fs/source-transcripts';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { TranscriptWord } from './cues';
 import type {
 	ResolvedTranscriptionEngine,

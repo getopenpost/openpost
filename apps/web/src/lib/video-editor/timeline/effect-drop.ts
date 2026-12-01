@@ -6,8 +6,8 @@
  * also keeps the current payload in this small module cache.
  */
 
-import type { GpuParamValues } from '$lib/video-editor/effects/gpu/types';
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import type { GpuParamValues } from '#lib/video-editor/effects/gpu/types.ts';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 
 export interface EffectTemplate {
 	kind: 'gpu';

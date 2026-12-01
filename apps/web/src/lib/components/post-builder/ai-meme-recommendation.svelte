@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import type {
 		AIMemeRecommendationCandidate,
 		AIMemeRecommendationCopy,

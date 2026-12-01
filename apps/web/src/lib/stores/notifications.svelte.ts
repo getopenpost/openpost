@@ -6,10 +6,10 @@ import {
 	type NotificationQueryAPI
 } from '@openpost/query-catalog';
 import { InfiniteQueryObserver, type InfiniteData, type QueryClient } from '@tanstack/svelte-query';
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
-import { queryClient } from '$lib/query/client';
-import { notificationQueryAPI } from '$lib/query/notifications';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
+import { queryClient } from '#lib/query/client.ts';
+import { notificationQueryAPI } from '#lib/query/notifications.ts';
 
 export type Notification = components['schemas']['UserNotification'];
 

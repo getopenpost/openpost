@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { importCurl } from './curl';
 	import type { Value } from './api';
-	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Label } from '$lib/components/ui/label';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	let { onimport }: { onimport: (inputs: Record<string, Value>) => void } = $props();
 	let open = $state(false),
 		command = $state(''),

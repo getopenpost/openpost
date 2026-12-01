@@ -1,31 +1,31 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
-	import { Input } from '$lib/components/ui/input';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { toUserMessage } from '$lib/errors';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import {
 		createWorkspaceGate,
 		type WorkspaceGate
-	} from '$lib/video-editor/gate/workspace-gate.svelte';
-	import { MAX_PROJECT_NAME_LENGTH } from '$lib/video-editor/project/project-details';
-	import { formatShortDate, type ProjectStorage } from '$lib/video-editor/project/project-list';
+	} from '#lib/video-editor/gate/workspace-gate.svelte.ts';
+	import { MAX_PROJECT_NAME_LENGTH } from '#lib/video-editor/project/project-details.ts';
+	import { formatShortDate, type ProjectStorage } from '#lib/video-editor/project/project-list.ts';
 	import {
 		createVideoProject,
 		rememberedNewVideoStorage,
 		rememberNewVideoStorage
-	} from '$lib/video-editor/project/project-operations';
+	} from '#lib/video-editor/project/project-operations.ts';
 	import {
 		DEFAULT_PROJECT_CREATION_SETTINGS,
 		isValidProjectCreationSettings,
 		type ProjectCreationSettings
-	} from '$lib/video-editor/project/project-presets';
+	} from '#lib/video-editor/project/project-presets.ts';
 	import { onMount, untrack } from 'svelte';
 	import ProjectFormatPicker from './project-format-picker.svelte';
 	import WorkspaceGatePanel from './workspace-gate-panel.svelte';

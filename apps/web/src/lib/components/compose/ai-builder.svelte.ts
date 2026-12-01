@@ -7,7 +7,7 @@ import {
 	type AIOpportunity,
 	type AIAngle,
 	type AIGenerationPhase
-} from '$lib/components/post-builder/ai-workspace-types';
+} from '#lib/components/post-builder/ai-workspace-types.ts';
 import {
 	type PublicationPostOption,
 	type PublicationOpportunity,
@@ -21,25 +21,30 @@ import {
 	getPublicationBuild,
 	cancelPublicationBuild,
 	retryPublicationBuild
-} from '$lib/post-builder/client';
-import { m } from '$lib/paraglide/messages';
+} from '#lib/post-builder/client.ts';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	type AIMemeRecommendationCandidate,
 	type AIMemeRecommendationCopy
-} from '$lib/components/post-builder/ai-meme-recommendation';
-import { type MemeSuggestionCandidate } from '$lib/meme-generator/types';
-import { type RepurposeHandoff } from '$lib/stores/ui.svelte';
-import { composerBuildFingerprint } from '$lib/post-builder/composer-state';
-import { getPlatformKey, getPlatformName } from '$lib/utils';
-import { queryVoiceProfiles } from '$lib/query/voice-profiles';
-import { ideate } from '$lib/post-builder/ideate.svelte';
-import { soundPreferences } from '$lib/stores/sound-preferences.svelte';
-import { savePostVisual } from '$lib/post-builder/visuals';
+} from '#lib/components/post-builder/ai-meme-recommendation.ts';
+import { type MemeSuggestionCandidate } from '#lib/meme-generator/types.ts';
+import { type RepurposeHandoff } from '#lib/stores/ui.svelte.ts';
+import { composerBuildFingerprint } from '#lib/post-builder/composer-state.ts';
+import { getPlatformKey, getPlatformName } from '#lib/utils.ts';
+import { queryVoiceProfiles } from '#lib/query/voice-profiles.ts';
+import { ideate } from '#lib/post-builder/ideate.svelte.ts';
+import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
+import { savePostVisual } from '#lib/post-builder/visuals.ts';
 import { SvelteMap } from 'svelte/reactivity';
-import { applyPublicationBuildResult } from '$lib/post-builder/apply';
+import { applyPublicationBuildResult } from '#lib/post-builder/apply.ts';
 import { firstComposerURL } from './composer-links';
-import { previewMeme, memePreviewDataURL, suggestMemes, renderMeme } from '$lib/meme-generator/api';
-import { getLocaleTag } from '$lib/i18n';
+import {
+	previewMeme,
+	memePreviewDataURL,
+	suggestMemes,
+	renderMeme
+} from '#lib/meme-generator/api.ts';
+import { getLocaleTag } from '#lib/i18n.ts';
 import { joinPostText } from '@openpost/platform-text/mentions';
 import type { ComposerHost } from './composer-host';
 import {
@@ -137,7 +142,7 @@ export class ComposerAIBuilder {
 
 	aiAttachmentRequirements = $state.raw<Record<string, AttachmentRequirement>>({});
 
-	private modalApply: import('$lib/post-builder/ideate.svelte').IdeateEntry['apply'];
+	private modalApply: import('#lib/post-builder/ideate.svelte').IdeateEntry['apply'];
 
 	buildingPost = $state(false);
 

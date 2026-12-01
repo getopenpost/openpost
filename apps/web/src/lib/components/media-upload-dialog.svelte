@@ -2,15 +2,15 @@
 	import { untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { stockProvidersQueryOptions } from '@openpost/query-catalog';
-	import { mediaQueryAPI } from '$lib/query/media';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tabs from '$lib/components/ui/tabs';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import type { MediaUploadResult } from '$lib/media-upload-client';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { VideoConstraint } from '$lib/video/types';
-	import { m } from '$lib/paraglide/messages';
+	import { mediaQueryAPI } from '#lib/query/media.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { VideoConstraint } from '#lib/video/types.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	type SourceMode = 'device' | 'camera' | 'stock';
 
@@ -178,7 +178,7 @@
 
 		<div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
 			{#key source}
-				{#await import('$lib/components/media-acquisition-panel.svelte')}
+				{#await import('#lib/components/media-acquisition-panel.svelte')}
 					<p class="text-sm text-muted-foreground" role="status">{m.common_loading()}</p>
 				{:then module}
 					<module.default

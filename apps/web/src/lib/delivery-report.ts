@@ -1,6 +1,6 @@
-import type { components } from '$lib/api/types';
-import { deliveryStateLabel } from '$lib/delivery-presentation';
-import { m } from '$lib/paraglide/messages';
+import type { components } from '#lib/api/types.js';
+import { deliveryStateLabel } from '#lib/delivery-presentation.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 type Destination = NonNullable<components['schemas']['PublicationResponse']['renditions']>[number];
 

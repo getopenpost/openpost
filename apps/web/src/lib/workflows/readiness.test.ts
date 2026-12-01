@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SocialAccount } from '$lib/api/client';
+import type { SocialAccount } from '#lib/api/client.ts';
 import type { Definition, Step } from './api';
 import { AI_SETUP_URL, describeRunError, workflowReadiness } from './readiness';
 

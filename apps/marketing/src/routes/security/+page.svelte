@@ -36,9 +36,10 @@
 			controls you have.
 		</p>
 		<div class="actions">
-			<Button href="https://openpo.st/docs/guides/workspaces" size="lg" data-sveltekit-reload
-				>Protect your account <ArrowUpRight data-icon="inline-end" /></Button
-			><a class="focus-ring" href={resolve('/trust')}>See how we handle your data</a>
+			<Button href="https://openpo.st/docs/guides/workspaces" size="lg" data-sveltekit-reload>
+				Protect your account
+				<ArrowUpRight data-icon="inline-end" />
+			</Button><a class="focus-ring" href={resolve('trust')}>See how we handle your data</a>
 		</div>
 	</div>
 	<aside class="security-note">
@@ -116,11 +117,14 @@
 			Email what happened, how to reproduce it, and the version you’re using. Please keep
 			vulnerability reports out of public issues.
 		</p>
-		<a class="focus-ring" href="mailto:openpost+security@rgo.pt"
-			>openpost+security@rgo.pt <ArrowUpRight size={17} /></a
-		><a class="focus-ring" href={`${githubUrl}/blob/main/.github/SECURITY.md`}
-			>Read the security policy <ArrowUpRight size={17} /></a
-		>
+
+		<a class="focus-ring" href="mailto:openpost+security@rgo.pt">
+			openpost+security@rgo.pt
+			<ArrowUpRight size={17} />
+		</a><a class="focus-ring" href={`${githubUrl}/blob/main/.github/SECURITY.md`}>
+			Read the security policy
+			<ArrowUpRight size={17} />
+		</a>
 	</article>
 </section>
 

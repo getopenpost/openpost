@@ -1,7 +1,7 @@
 import { createStore, del, get, keys, set } from 'idb-keyval';
 import { z } from 'zod';
 import { draftTransferSchema, type ToolDraft } from '@openpost/draft-transfer';
-import { uploadMediaFile } from '$lib/media-upload-client';
+import { uploadMediaFile } from '#lib/media-upload-client.ts';
 
 const retentionMS = 24 * 60 * 60 * 1000;
 const mediaReceiptSchema = z.object({

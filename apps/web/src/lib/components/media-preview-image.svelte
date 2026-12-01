@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 
 	let {
 		mediaId,

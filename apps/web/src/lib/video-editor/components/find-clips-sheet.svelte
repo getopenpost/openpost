@@ -6,14 +6,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { Button } from '$lib/components/ui/button';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { auth } from '$lib/stores/auth';
-	import { resolveAppPath } from '$lib/app-path';
-	import { toUserMessage } from '$lib/errors';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { auth } from '#lib/stores/auth.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { editorSession } from '../editor.svelte';
 	import { editorCommands } from '../commands/registry';
 	import { resolveMediaBlob } from '../media/resolve-media-blob';

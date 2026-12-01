@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { EffectTemplate } from '$lib/video-editor/timeline/effect-drop';
+	import type { EffectTemplate } from '#lib/video-editor/timeline/effect-drop.ts';
 
 	export interface EffectPickerOption {
 		value: string;
@@ -15,10 +15,10 @@
 
 <script lang="ts">
 	import { mergeProps } from 'bits-ui';
-	import * as Command from '$lib/components/ui/command';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import * as Popover from '$lib/components/ui/popover';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import * as Command from '#lib/components/ui/command/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import EffectThumbnail from './effect-thumbnail.svelte';
 
 	let {

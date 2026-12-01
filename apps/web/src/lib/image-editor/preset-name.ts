@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { ImageEditorPreset } from './types';
 
 /** The translated name of a built-in format, or the server name for custom presets. */

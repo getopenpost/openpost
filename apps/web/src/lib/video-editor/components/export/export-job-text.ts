@@ -1,5 +1,5 @@
 /* Short descriptions of queued and finished exports for the header popover and toasts. */
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { RenderQueueJob } from '../../export/render-queue-store';
 import { formatEstimate } from './export-reasons';
 

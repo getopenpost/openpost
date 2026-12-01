@@ -4,26 +4,26 @@
 	 * balance and eyedropper picks that read the current preview frame.
 	 */
 	import { onDestroy } from 'svelte';
-	import { StatusLine } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { StatusLine } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		autoBalanceFromFrame,
 		blackPointFromPick,
 		luma601,
 		whiteBalanceFromPick,
 		whitePointFromPick
-	} from '$lib/video-editor/effects/color-grade';
+	} from '#lib/video-editor/effects/color-grade.ts';
 	import {
 		colorPreviewStore,
 		type ColorPickerKind
-	} from '$lib/video-editor/effects/color-preview-store.svelte';
-	import { scopeSamples } from '$lib/video-editor/effects/scope-samples.svelte';
-	import { setAnimatedGpuEffectParamsOnItems } from '$lib/video-editor/timeline/actions/keyframes';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
-	import { isColorGradeTargetEditable } from '$lib/video-editor/effects/color-targets';
-	import { resolveAnimatedEffectsAt } from '$lib/video-editor/effects/effect-keyframes';
-	import { getGpuEffectDefaultParams } from '$lib/video-editor/effects/gpu/registry';
+	} from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import { scopeSamples } from '#lib/video-editor/effects/scope-samples.svelte.ts';
+	import { setAnimatedGpuEffectParamsOnItems } from '#lib/video-editor/timeline/actions/keyframes.ts';
+	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
+	import { isColorGradeTargetEditable } from '#lib/video-editor/effects/color-targets.ts';
+	import { resolveAnimatedEffectsAt } from '#lib/video-editor/effects/effect-keyframes.ts';
+	import { getGpuEffectDefaultParams } from '#lib/video-editor/effects/gpu/registry.ts';
 	import ColorPrimaryControls from './color-primary-controls.svelte';
 
 	let {

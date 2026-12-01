@@ -2,25 +2,25 @@
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { appBrandingQueryKey, type AppBrandingProfileInput } from '@openpost/query-catalog';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { workspaceAppBrandingOptions } from '$lib/query/app-branding';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { workspaceAppBrandingOptions } from '#lib/query/app-branding.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { client } from '$lib/api/client';
-	import { queryClient } from '$lib/query/client';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import { throwIfProblem } from '$lib/query/run-mutation';
-	import PageLoading from '$lib/components/page-loading.svelte';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { client } from '#lib/api/client.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import { throwIfProblem } from '#lib/query/run-mutation.ts';
+	import PageLoading from '#lib/components/page-loading.svelte';
 	import Editor from './app-branding-editor.svelte';
 	let { workspaceOnly = false }: { workspaceOnly?: boolean } = $props();
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');

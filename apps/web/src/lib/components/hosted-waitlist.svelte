@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { resolveAppPath } from '$lib/app-path';
-	import { client } from '$lib/api/client';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { client } from '#lib/api/client.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { privacyURL, loginHref }: { privacyURL?: string; loginHref: string } = $props();
 	let email = $state('');

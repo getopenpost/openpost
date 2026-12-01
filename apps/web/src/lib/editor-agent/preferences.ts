@@ -1,6 +1,6 @@
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
-import { queryClient } from '$lib/query/client';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
+import { queryClient } from '#lib/query/client.ts';
 import { editorPreferencesQueryKeys } from '@openpost/query-catalog';
 
 export type EditorPreferences = components['schemas']['Context'];
@@ -8,7 +8,7 @@ export type EditorPreference = components['schemas']['Preference'];
 export type EditorStyle = components['schemas']['Style'];
 export type EditorStyleDefinition = components['schemas']['StyleDefinition'];
 
-export { queryEditorPreferences } from '$lib/query/editor-agent';
+export { queryEditorPreferences } from '#lib/query/editor-agent.ts';
 
 export async function saveEditorPreference(
 	workspaceId: string,

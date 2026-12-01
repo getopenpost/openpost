@@ -5,13 +5,13 @@
 		postImportQueryKey,
 		postImportQueryOptions
 	} from '@openpost/query-catalog';
-	import { client } from '$lib/api/client';
-	import { queryClient } from '$lib/query/client';
-	import { postImportQueryAPI } from '$lib/query/post-imports';
-	import { readQueryErrorMessage } from '$lib/query/error-message';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { client } from '#lib/api/client.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { postImportQueryAPI } from '#lib/query/post-imports.ts';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		workspaceID,

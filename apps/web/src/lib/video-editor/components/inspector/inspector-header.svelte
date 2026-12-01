@@ -5,29 +5,29 @@
 -->
 <script lang="ts">
 	import { mergeProps } from 'bits-ui';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Input } from '$lib/components/ui/input';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
-	import { showToast } from '$lib/toast';
-	import { toUserMessage } from '$lib/errors';
-	import { effectTemplatesFromItems } from '$lib/video-editor/effects/effect-presets';
-	import { videoLibrary } from '$lib/video-editor/library/library-store.svelte';
-	import { captureLibrarySelection } from '$lib/video-editor/library/selection';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import type { EditorCommandArguments } from '$lib/video-editor/commands/types';
-	import { hasCopiedItemAttributes } from '$lib/video-editor/timeline/actions/item-attributes';
-	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
-	import { targetsLocked } from '$lib/video-editor/inspector/inspector-gestures';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { effectTemplatesFromItems } from '#lib/video-editor/effects/effect-presets.ts';
+	import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
+	import { captureLibrarySelection } from '#lib/video-editor/library/selection.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import type { EditorCommandArguments } from '#lib/video-editor/commands/types.ts';
+	import { hasCopiedItemAttributes } from '#lib/video-editor/timeline/actions/item-attributes.ts';
+	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
+	import { targetsLocked } from '#lib/video-editor/inspector/inspector-gestures.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import {
 		compositionControlKey,
 		compositionControlUnavailableReason,
 		getCompositionControlCandidates,
 		type CompositionControlCandidate
-	} from '$lib/video-editor/sequences/composition-controls';
+	} from '#lib/video-editor/sequences/composition-controls.ts';
 	import { defaultTemplateFieldName, templateFieldCandidateLabel } from './template-field-labels';
 
 	let {

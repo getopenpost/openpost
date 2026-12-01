@@ -11,8 +11,8 @@ import {
 	mediaStorageQueryOptions,
 	runWithCallerAbort
 } from '@openpost/query-catalog';
-import { applyAPIRequestHeaders, client } from '$lib/api/client';
-import { m } from '$lib/paraglide/messages';
+import { applyAPIRequestHeaders, client } from '#lib/api/client.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { queryClient } from './client';
 import { queryGET } from './transport';
 

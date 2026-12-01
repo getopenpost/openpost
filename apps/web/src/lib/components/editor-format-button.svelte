@@ -3,7 +3,7 @@
 	and its size and ratio. A custom card shows a dashed shape and its own hint.
 -->
 <script lang="ts">
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	let {
 		label,
 		width,

@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import type { components } from '$lib/api/types';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Label } from '$lib/components/ui/label';
-	import * as Select from '$lib/components/ui/select';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import type { components } from '#lib/api/types.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	type RepostRule = components['schemas']['Rule'];
 	type RepostStage = components['schemas']['Stage'];

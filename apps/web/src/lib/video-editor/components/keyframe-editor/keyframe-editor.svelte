@@ -15,34 +15,34 @@
 	 * through `timeline/actions/keyframes.ts`.
 	 */
 	import { onMount, untrack, type Snippet } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import { Input } from '$lib/components/ui/input';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { EditorSlider } from '$lib/components/editor-density';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
+	import { EditorSlider } from '#lib/components/editor-density/index.ts';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
 	import type {
 		EasingConfig,
 		EasingType,
 		KeyframeProperty,
 		TimelineItem
-	} from '$lib/video-editor/project/types';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { keyframeSelectionStore } from '$lib/video-editor/timeline/stores/keyframe-selection-store.svelte';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
+	} from '#lib/video-editor/project/types.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { keyframeSelectionStore } from '#lib/video-editor/timeline/stores/keyframe-selection-store.svelte.ts';
+	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
 	import {
 		editorKeyframes,
 		keyframeIdentity,
 		type EditorKeyframe
-	} from '$lib/video-editor/timeline/keyframe-editor';
-	import { buildKeyframePastePlan } from '$lib/video-editor/timeline/keyframe-dopesheet';
-	import { keyframeValueAt } from '$lib/video-editor/timeline/keyframe-value';
+	} from '#lib/video-editor/timeline/keyframe-editor.ts';
+	import { buildKeyframePastePlan } from '#lib/video-editor/timeline/keyframe-dopesheet.ts';
+	import { keyframeValueAt } from '#lib/video-editor/timeline/keyframe-value.ts';
 	import {
 		canSetKeyframeAt,
 		insertKeyframes,
@@ -52,19 +52,19 @@
 		removeKeyframes,
 		setKeyframe,
 		setKeyframeEasings
-	} from '$lib/video-editor/timeline/actions/keyframes';
+	} from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import {
 		adjacentKeyframe,
 		keyframeShortcutScopeActive
-	} from '$lib/video-editor/timeline/keyframe-shortcuts';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { defineEditorCommand } from '$lib/video-editor/commands/types';
-	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
-	import { emitEditorSound } from '$lib/video-editor/sounds/editor-sounds';
+	} from '#lib/video-editor/timeline/keyframe-shortcuts.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
+	import { shortcutCommandLabels } from '#lib/video-editor/commands/shortcut-labels.ts';
+	import { emitEditorSound } from '#lib/video-editor/sounds/editor-sounds.ts';
 	import type {
 		KeyframeEditorHost,
 		KeyframeEditorView
-	} from '$lib/video-editor/settings/editor-settings.svelte';
+	} from '#lib/video-editor/settings/editor-settings.svelte.ts';
 	import KeyframeContextMenuContent from '../keyframe-context-menu-content.svelte';
 	import KeyframeGraph from './keyframe-graph.svelte';
 	import KeyframeLanes, { type KeyframeLine, type KeyframeSegment } from './keyframe-lanes.svelte';

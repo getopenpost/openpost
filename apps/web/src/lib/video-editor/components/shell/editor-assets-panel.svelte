@@ -3,31 +3,31 @@
 	ships with the editor; every other gallery loads when it is first opened.
 -->
 <script lang="ts">
-	import { inspectorView } from '$lib/video-editor/inspector/inspector-view.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocale, getTextDirection } from '$lib/paraglide/runtime';
-	import { Button } from '$lib/components/ui/button';
-	import { EditorTabs, LazyPanel } from '$lib/components/editor-density';
-	import { List as TabsList, Trigger as TabsTrigger } from '$lib/components/ui/tabs';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
-	import type { ThemeIconRole } from '$lib/themes/contracts';
+	import { inspectorView } from '#lib/video-editor/inspector/inspector-view.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { EditorTabs, LazyPanel } from '#lib/components/editor-density/index.ts';
+	import { List as TabsList, Trigger as TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '#lib/themes/contracts.ts';
 	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
-	import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		leftGroupForPanel,
 		type LeftPanel,
 		type LeftRailGroup
-	} from '$lib/video-editor/shell/editor-layout.svelte';
-	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
+	} from '#lib/video-editor/shell/editor-layout.svelte.ts';
+	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import MediaPoolList from '../media-pool-list.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import { stockAvailability } from '$lib/video-editor/media/stock-availability.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import { stockAvailability } from '#lib/video-editor/media/stock-availability.svelte.ts';
 
 	let {
 		agentSessionId

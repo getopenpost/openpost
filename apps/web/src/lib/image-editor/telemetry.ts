@@ -1,4 +1,4 @@
-import { startProfileSpan } from '$lib/performance/profiling';
+import { startProfileSpan } from '#lib/performance/profiling.ts';
 
 export type ImageEditorMetricName =
 	| 'document_load'

@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Curve thumbnail for one easing, scaled so overshoots stay inside the box. */
-	import type { EasingConfig, EasingType } from '$lib/video-editor/project/types';
-	import { easingSamples } from '$lib/video-editor/timeline/easing';
+	import type { EasingConfig, EasingType } from '#lib/video-editor/project/types.ts';
+	import { easingSamples } from '#lib/video-editor/timeline/easing.ts';
 
 	let {
 		easing,

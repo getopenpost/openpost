@@ -8,17 +8,17 @@
 	Keyboard: j/k move, r replies, e archives, Cmd/Ctrl+Enter sends.
 -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { formatShortcut } from '$lib/shortcuts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { formatShortcut } from '#lib/shortcuts.ts';
 	import { countPlatformText, countUTF8Bytes, PLATFORM_LIMITS } from '@openpost/platform-text';
 	import { page } from '$app/state';
-	import EngagementReview from '$lib/components/engagement-review.svelte';
+	import EngagementReview from '#lib/components/engagement-review.svelte';
 	import EngagementAutomation, {
 		canAutomateComment,
 		commentAutomationLink
-	} from '$lib/components/engagement-automation.svelte';
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	} from '#lib/components/engagement-automation.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		accountFeaturesQueryOptions,
 		engagementQueryOptions,
@@ -30,56 +30,56 @@
 	import { createInfiniteQuery, createQuery, type InfiniteData } from '@tanstack/svelte-query';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { accountFilterLabel, accountName } from '$lib/account-filter-label';
-	import { auth } from '$lib/stores/auth';
-	import { inboxSendOperation } from '$lib/inbox-send-operation';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { queryAPI } from '$lib/query/api';
-	import { queryClient } from '$lib/query/client';
-	import { featureQueryAPI } from '$lib/query/features';
-	import { inboxQueryAPI } from '$lib/query/inbox';
+	import { accountFilterLabel, accountName } from '#lib/account-filter-label.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { inboxSendOperation } from '#lib/inbox-send-operation.ts';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { featureQueryAPI } from '#lib/query/features.ts';
+	import { inboxQueryAPI } from '#lib/query/inbox.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { toUserMessage } from '$lib/errors';
-	import { formatActivityTime, formatFullTimestamp } from '$lib/relative-time';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { formatActivityTime, formatFullTimestamp } from '#lib/relative-time.ts';
 	import {
 		isSubmitShortcut,
 		orderTriageThread,
 		replyCharacterLimit,
 		triageCommand
-	} from '$lib/inbox-triage';
-	import { formatSocialAccountName, getPlatformKey, getPlatformName } from '$lib/utils';
-	import InboxUpdates from '$lib/components/inbox-updates.svelte';
+	} from '#lib/inbox-triage.ts';
+	import { formatSocialAccountName, getPlatformKey, getPlatformName } from '#lib/utils.ts';
+	import InboxUpdates from '#lib/components/inbox-updates.svelte';
 	import InboxCollectionIssues, {
 		type CollectionIssue
-	} from '$lib/components/inbox-collection-issues.svelte';
-	import InboxReadSwitch from '$lib/components/inbox-read-switch.svelte';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import CommunicationsNavigation from '$lib/components/communications-navigation.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { showToast as notify } from '$lib/toast';
-	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
-	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as Select from '$lib/components/ui/select';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import DestinationOptionCombobox from '$lib/components/destination-option-combobox.svelte';
-	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '$lib/feature-disabled';
+	} from '#lib/components/inbox-collection-issues.svelte';
+	import InboxReadSwitch from '#lib/components/inbox-read-switch.svelte';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import CommunicationsNavigation from '#lib/components/communications-navigation.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { showToast as notify } from '#lib/toast.ts';
+	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import DestinationOptionCombobox from '#lib/components/destination-option-combobox.svelte';
+	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
 
 	type EngagementItem = components['schemas']['EngagementItem'];
 	type EngagementSyncState = components['schemas']['EngagementSyncState'];

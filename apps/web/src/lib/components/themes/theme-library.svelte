@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import { getCurrentLocale, onLocaleChange } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import { getCurrentLocale, onLocaleChange } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		BUILT_IN_COLORS,
 		BUILT_IN_STYLES,
@@ -14,7 +14,7 @@
 		type ThemeColorId,
 		type ThemeScheme,
 		type ThemeStyleId
-	} from '$lib/themes';
+	} from '#lib/themes/index.ts';
 	import { themeCodePointLength } from './theme-editor-model';
 	import { parseThemeExternalErrorMessage } from './theme-editor-presenter';
 	import ThemeLibraryBuiltins from './theme-library-builtins.svelte';

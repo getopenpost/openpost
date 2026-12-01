@@ -5,7 +5,7 @@
 		EasingConfig,
 		KeyframeProperty,
 		TimelineItem
-	} from '$lib/video-editor/project/types';
+	} from '#lib/video-editor/project/types.ts';
 	import {
 		duplicateKeyframes,
 		insertKeyframes,
@@ -13,7 +13,7 @@
 		setKeyframeEasings,
 		updateKeyframes,
 		type KeyframeEdit
-	} from '$lib/video-editor/timeline/actions/keyframes';
+	} from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import {
 		curvePath,
 		editorKeyframes,
@@ -29,24 +29,24 @@
 		type GraphCoordinate,
 		type GraphViewport,
 		type MarqueeMode
-	} from '$lib/video-editor/timeline/keyframe-editor';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import { keyframeSelectionStore } from '$lib/video-editor/timeline/stores/keyframe-selection-store.svelte';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/video-editor/timeline/keyframe-editor.ts';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { keyframeSelectionStore } from '#lib/video-editor/timeline/stores/keyframe-selection-store.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		effectPropertyLabel,
 		isColorEffectKeyframeProperty
-	} from '$lib/video-editor/effects/effect-keyframes';
-	import { keyframeValueToHexColor } from '$lib/video-editor/timeline/color-keyframes';
-	import { namedEasingBezier } from '$lib/video-editor/timeline/easing';
+	} from '#lib/video-editor/effects/effect-keyframes.ts';
+	import { keyframeValueToHexColor } from '#lib/video-editor/timeline/color-keyframes.ts';
+	import { namedEasingBezier } from '#lib/video-editor/timeline/easing.ts';
 	import { easingLabel as easingName } from './easing-labels';
 	import { editorDeleteModeForEvent, eventMatchesShortcut } from '@openpost/editor-shared/settings';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { buildKeyframePastePlan } from '$lib/video-editor/timeline/keyframe-dopesheet';
-	import { keyframeBlockedRanges } from '$lib/video-editor/timeline/actions/keyframes';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { buildKeyframePastePlan } from '#lib/video-editor/timeline/keyframe-dopesheet.ts';
+	import { keyframeBlockedRanges } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import KeyframeContextMenuContent from '../keyframe-context-menu-content.svelte';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	let {
 		item,
 		property,

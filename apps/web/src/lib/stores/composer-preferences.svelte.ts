@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 const compactDestinationTabsKey = 'openpost-composer-compact-destination-tabs';
 

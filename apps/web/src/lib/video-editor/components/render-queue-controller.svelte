@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { UserFacingError, isAbortError, toUserMessage } from '$lib/errors';
-	import { m } from '$lib/paraglide/messages';
+	import { UserFacingError, isAbortError, toUserMessage } from '#lib/errors.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { onMount, untrack } from 'svelte';
 	import { renderQueueRunner } from '../export/render-queue-runner';
 	import { renderQueueStore } from '../export/render-queue-store';

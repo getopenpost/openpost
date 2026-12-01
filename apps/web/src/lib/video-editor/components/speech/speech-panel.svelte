@@ -4,17 +4,22 @@
 	`speech.*` or `captions.*` command, the same ones agents call.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import { mergeProps } from 'bits-ui';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Popover from '$lib/components/ui/popover';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { EditorSwitch, Section, SelectRow, SwitchRow } from '$lib/components/editor-density';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import {
+		EditorSwitch,
+		Section,
+		SelectRow,
+		SwitchRow
+	} from '#lib/components/editor-density/index.ts';
 	import { previewPlaybackSettings } from '../../preview/playback-settings.svelte';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import type { TranscriptionModel } from '@openpost/editor-shared/transcript';
 	import { editorSelection } from '../../editor-selection.svelte';
 	import { editorSettings } from '../../settings/editor-settings.svelte';

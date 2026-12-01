@@ -19,20 +19,20 @@
 	only reports what was pressed where.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { isAnimatedImageMedia } from '$lib/video-editor/media/animated-image-plan';
-	import { TIMELINE_WAVEFORM_HEIGHT } from '$lib/video-editor/timeline/waveform-render-window';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { isAnimatedImageMedia } from '#lib/video-editor/media/animated-image-plan.ts';
+	import { TIMELINE_WAVEFORM_HEIGHT } from '#lib/video-editor/timeline/waveform-render-window.ts';
 	import {
 		AUDIO_VOLUME_DB_MAX,
 		AUDIO_VOLUME_DB_MIN,
 		audioVolumeLinePercent,
 		audioVolumeWaveformScale,
 		formatAudioVolumeDb
-	} from '$lib/video-editor/timeline/audio-volume-line';
+	} from '#lib/video-editor/timeline/audio-volume-line.ts';
 	import {
 		resolveSmartTrimIntent,
 		smartTrimCursor,
@@ -40,13 +40,13 @@
 		smartTrimIntentToMode,
 		SMART_TRIM_EDGE_ZONE_PX,
 		type SmartTrimIntent
-	} from '$lib/video-editor/timeline/smart-trim-zones';
-	import type { TimelineTool } from '$lib/video-editor/timeline/stores/timeline-tool-store.svelte';
+	} from '#lib/video-editor/timeline/smart-trim-zones.ts';
+	import type { TimelineTool } from '#lib/video-editor/timeline/stores/timeline-tool-store.svelte.ts';
 	import FilmstripTile from './filmstrip-tile.svelte';
 	import TimelineFadeHandles from './timeline-fade-handles.svelte';
 	import TimelineLinkedSyncBadge from './timeline-linked-sync-badge.svelte';
 	import TimelineKeyframeTicks from './timeline-keyframe-ticks.svelte';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import type { TimelineMediaTiles } from './timeline-media-tiles.svelte';
 	import type { TimelineAudioVolume } from './timeline-audio-volume.svelte';
 	import type { TimelineDropTargets } from './timeline-drop-targets.svelte';

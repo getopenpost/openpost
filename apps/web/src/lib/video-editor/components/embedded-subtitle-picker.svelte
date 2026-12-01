@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Badge } from '$lib/components/ui/badge';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
-	import { m } from '$lib/paraglide/messages';
-	import { formatBytes as formatByteSize } from '$lib/byte-size';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
-	import { resolveMediaBlob } from '$lib/video-editor/media/import.svelte';
+	import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
 	import {
 		chooseEmbeddedSubtitleTrack,
 		formatEmbeddedSubtitleTrackLabel,
@@ -17,8 +17,8 @@
 		scanEmbeddedSubtitleTracks,
 		type EmbeddedSubtitleInsertResult,
 		type EmbeddedSubtitleScanResult
-	} from '$lib/video-editor/media/embedded-subtitle-service';
-	import type { EmbeddedSubtitleTrack } from '$lib/video-editor/media/embedded-subtitles';
+	} from '#lib/video-editor/media/embedded-subtitle-service.ts';
+	import type { EmbeddedSubtitleTrack } from '#lib/video-editor/media/embedded-subtitles.ts';
 
 	let {
 		media,

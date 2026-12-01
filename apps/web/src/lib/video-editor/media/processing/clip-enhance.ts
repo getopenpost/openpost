@@ -3,9 +3,9 @@
  * clip; Upscale and Smooth motion render an enhanced copy into Media and move the clip onto it.
  */
 import type { MediaMetadata, ProjectAssetImporter } from '@openpost/editor-shared/media';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { TimelineItem } from '../../project/types';
-import { UserFacingError } from '$lib/errors';
+import { UserFacingError } from '#lib/errors.ts';
 import { mediaPool } from '../pool.svelte';
 import { timelineStore } from '../../timeline/stores/timeline-store.svelte';
 import { replaceClipWithEnhancedMedia } from '../../timeline/actions/replace-clip-media';

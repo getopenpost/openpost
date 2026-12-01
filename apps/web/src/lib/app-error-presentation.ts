@@ -1,5 +1,9 @@
-import { resolveAppErrorState, type AppErrorKind, type AppErrorState } from '$lib/app-error-state';
-import { m } from '$lib/paraglide/messages';
+import {
+	resolveAppErrorState,
+	type AppErrorKind,
+	type AppErrorState
+} from '#lib/app-error-state.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 export type AppErrorIcon = 'offline' | 'forbidden' | 'not-found' | 'request-error' | 'server-error';
 

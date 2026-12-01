@@ -1,10 +1,14 @@
-import type { ProviderInfo, SocialAccount } from '$lib/api/client';
-import { m } from '$lib/paraglide/messages';
+import type { ProviderInfo, SocialAccount } from '#lib/api/client.ts';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	presentProviderReadiness,
 	type ProviderReadinessPresentation
-} from '$lib/provider-readiness';
-import { formatAccountPlatformLabel, formatSocialAccountName, getPlatformName } from '$lib/utils';
+} from '#lib/provider-readiness.ts';
+import {
+	formatAccountPlatformLabel,
+	formatSocialAccountName,
+	getPlatformName
+} from '#lib/utils.ts';
 
 export type ProviderEntry = ProviderInfo;
 

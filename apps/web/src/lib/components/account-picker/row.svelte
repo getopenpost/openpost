@@ -1,8 +1,8 @@
 <script lang="ts">
-	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { cn, getPlatformName } from '$lib/utils';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { cn, getPlatformName } from '#lib/utils.ts';
 
 	/**
 	 * One reusable account row for every account picker.

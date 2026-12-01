@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { ProjectStorage } from '$lib/video-editor/project/project-list';
+	import type { ProjectStorage } from '#lib/video-editor/project/project-list.ts';
 
 	/**
 	 * Which project the dialog edits:
@@ -25,8 +25,8 @@
 	 * `onsaved` runs after a change was saved (stored) or applied to the live
 	 * project (open); it does not run when nothing changed.
 	 */
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { m } from '$lib/paraglide/messages';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import ProjectSettingsForm from './project-settings-form.svelte';
 
 	let {

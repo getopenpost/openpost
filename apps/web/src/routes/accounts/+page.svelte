@@ -1,28 +1,28 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy } from 'svelte';
-	import { goto, replaceState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { resolveAppPath } from '$lib/app-path';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import type {
 		AccountManagementContinuation,
 		AccountManagementFeedback
-	} from '$lib/account-management';
+	} from '#lib/account-management.ts';
 	import {
 		interpretAccountManagementURL,
 		presentAccountManagementFeedback,
 		rememberAccountManagementContinuation
-	} from '$lib/account-management-route';
-	import AccountManagement from '$lib/components/account-management.svelte';
-	import PageContainer from '$lib/components/page-container.svelte';
+	} from '#lib/account-management-route.ts';
+	import AccountManagement from '#lib/components/account-management.svelte';
+	import PageContainer from '#lib/components/page-container.svelte';
 	import {
 		getSettingsInitialLoadPlan,
 		provideSettingsInitialLoadBoundary
-	} from '$lib/settings-initial-load.svelte';
-	import { auth } from '$lib/stores/auth';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/settings-initial-load.svelte.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	const authState = $derived($auth);
 
@@ -72,7 +72,7 @@
 		if (handledKey === handledAccountURL) return;
 		const requestSequence = ++accountURLRequestSequence;
 		handledAccountURL = handledKey;
-		void initializeAccountsURL(new URL(url), actorID, requestSequence);
+		void initializeAccountsURL(new URL(url.href), actorID, requestSequence);
 	});
 
 	async function initializeAccountsURL(url: URL, actorID: string, requestSequence: number) {
@@ -89,7 +89,7 @@
 		accountFeedback = presentAccountManagementFeedback(interpreted.feedback);
 		if (interpreted.cleanHref !== `${url.pathname}${url.search}${url.hash}`) {
 			handledAccountURL = `${actorID}:${interpreted.cleanHref}`;
-			replaceState(resolveAppPath(interpreted.cleanHref), {});
+			goto(resolveAppPath(interpreted.cleanHref), { shallow: true, replace: true });
 		}
 		if (!isCurrentRequest()) return;
 		try {

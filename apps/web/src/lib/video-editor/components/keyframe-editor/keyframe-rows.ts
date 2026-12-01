@@ -2,21 +2,21 @@
  * Property rows for the keyframe editor. Hosts build their rows here, so
  * every surface shows the same sentence-case labels and groups.
  */
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type {
 	BuiltInKeyframeProperty,
 	KeyframeProperty,
 	TimelineItem
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 import {
 	isColorEffectKeyframeProperty,
 	parseEffectKeyframeProperty
-} from '$lib/video-editor/effects/effect-keyframes';
-import { getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
-import { gpuEffectLabel, gpuParamLabel } from '$lib/video-editor/effects/gpu/i18n';
-import { EDITOR_COLOR_WHEELS } from '$lib/editor-color-grade/controls';
-import { editorPropertyValueRange } from '$lib/video-editor/timeline/keyframe-editor';
-import { pathVertexPropertyLabel } from '$lib/video-editor/timeline/path-vertex-keyframes';
+} from '#lib/video-editor/effects/effect-keyframes.ts';
+import { getGpuEffect } from '#lib/video-editor/effects/gpu/registry.ts';
+import { gpuEffectLabel, gpuParamLabel } from '#lib/video-editor/effects/gpu/i18n.ts';
+import { EDITOR_COLOR_WHEELS } from '#lib/editor-color-grade/controls.ts';
+import { editorPropertyValueRange } from '#lib/video-editor/timeline/keyframe-editor.ts';
+import { pathVertexPropertyLabel } from '#lib/video-editor/timeline/path-vertex-keyframes.ts';
 
 export interface KeyframeRow {
 	property: KeyframeProperty;

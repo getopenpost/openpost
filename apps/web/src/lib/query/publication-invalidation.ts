@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/svelte-query';
 import { publicationInvalidationCachePlan } from '@openpost/query-catalog';
-import type { PublicationInvalidationBatch } from '$lib/publication-invalidation';
+import type { PublicationInvalidationBatch } from '#lib/publication-invalidation.ts';
 import { executeQueryCachePlan } from './cache-plan';
 
 type QueryInvalidator = Pick<QueryClient, 'invalidateQueries'>;

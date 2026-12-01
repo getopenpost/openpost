@@ -8,8 +8,8 @@
  * Ported from FreeCut (MIT) transition model, trimmed to two v1 types.
  */
 
-import { m } from '$lib/paraglide/messages';
-import { UserFacingError } from '$lib/errors';
+import { m } from '#lib/paraglide/messages.js';
+import { UserFacingError } from '#lib/errors.ts';
 import type {
 	TimelineItem,
 	TimelineTransition,

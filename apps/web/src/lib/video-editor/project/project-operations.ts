@@ -10,8 +10,8 @@ import { projectThumbnailPath } from '@openpost/editor-shared/workspace';
 import { createProject, deleteProject, getProject, updateProject } from '../workspace-fs/projects';
 import { requireWorkspaceRoot } from '@openpost/editor-shared/workspace';
 import type { BundleProgress } from '@openpost/editor-shared/project-bundle';
-import { m } from '$lib/paraglide/messages';
-import { UserFacingError } from '$lib/errors';
+import { m } from '#lib/paraglide/messages.js';
+import { UserFacingError } from '#lib/errors.ts';
 import { saveProjectBundle } from '../project-bundle/bundle-export';
 import {
 	CloudProjectSourceUploadsPendingError,

@@ -3,7 +3,7 @@
  * selection applies to it, anything else is added at the playhead. These read
  * the stores only when a hint is shown, never per frame.
  */
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { formatMediaDuration } from '../../media/library-view';
 import { timelineStore } from '../../timeline/stores/timeline-store.svelte';
 

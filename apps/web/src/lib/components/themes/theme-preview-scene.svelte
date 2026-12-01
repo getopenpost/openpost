@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { ditherSurface } from '@openpost/dither';
-	import Logo from '$lib/components/Logo.svelte';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import ProgressMeter from '$lib/components/progress-meter.svelte';
-	import { getLocale, type Locale } from '$lib/paraglide/runtime';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { WebResolvedTheme } from '$lib/themes';
+	import Logo from '#lib/components/Logo.svelte';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import ProgressMeter from '#lib/components/progress-meter.svelte';
+	import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { WebResolvedTheme } from '#lib/themes/index.ts';
 	import { themePreviewCopy } from './theme-preview-copy.js';
 	import type { ThemePreviewScene } from './theme-preview-types.js';
 

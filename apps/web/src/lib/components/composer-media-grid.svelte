@@ -1,8 +1,11 @@
 <script lang="ts">
-	import type { MediaUploadResult } from '$lib/media-upload-client';
+	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
 	import ComposerMediaTile from './composer-media-tile.svelte';
 	import PasteUploadList from './paste-upload-list.svelte';
-	import { ComposerSessionMediaQueue, type PasteMediaUploadItem } from '$lib/composer/media-queue';
+	import {
+		ComposerSessionMediaQueue,
+		type PasteMediaUploadItem
+	} from '#lib/composer/media-queue.ts';
 
 	interface Props {
 		mediaIds: string[];

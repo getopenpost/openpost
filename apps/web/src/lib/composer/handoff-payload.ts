@@ -1,8 +1,8 @@
-import { readSharedPoll } from '$lib/components/compose/polls';
-import type { components } from '$lib/api/types';
-import type { HandoffJSONValue } from '$lib/editor-handoff';
-import type { PostItem, VariantPost } from '$lib/components/compose/draft-utils';
-import type { ComposerSettings, ComposerSettingValue } from '$lib/components/compose/modes';
+import { readSharedPoll } from '#lib/components/compose/polls.ts';
+import type { components } from '#lib/api/types.js';
+import type { HandoffJSONValue } from '#lib/editor-handoff.ts';
+import type { PostItem, VariantPost } from '#lib/components/compose/draft-utils.ts';
+import type { ComposerSettings, ComposerSettingValue } from '#lib/components/compose/modes.ts';
 
 export interface ComposerCoverTarget {
 	account_id: string;

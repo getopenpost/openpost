@@ -1,6 +1,6 @@
 <script lang="ts">
-	import PageTabs from '$lib/components/page-tabs.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import PageTabs from '#lib/components/page-tabs.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	type InboxTab = 'all' | 'comments' | 'messages' | 'reviews';
 

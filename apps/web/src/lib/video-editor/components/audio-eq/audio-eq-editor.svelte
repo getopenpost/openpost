@@ -5,17 +5,17 @@
 -->
 <script lang="ts">
 	/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- band descriptors map typed resolved EQ keys to narrow patches. */
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import {
 		EditorSwitch,
 		NumberControl,
 		ScrubField,
 		SelectRow
-	} from '$lib/components/editor-density';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	} from '#lib/components/editor-density/index.ts';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		AUDIO_EQ_GAIN_DB_MAX,
 		AUDIO_EQ_GAIN_DB_MIN,
@@ -26,19 +26,19 @@
 		findAudioEqPresetId,
 		getAudioEqPresetById,
 		type AudioEqPresetId
-	} from '$lib/video-editor/audio/audio-eq';
+	} from '#lib/video-editor/audio/audio-eq.ts';
 	import {
 		AUDIO_EQ_BAND1_FILTER_OPTIONS,
 		AUDIO_EQ_BAND6_FILTER_OPTIONS,
 		AUDIO_EQ_INNER_FILTER_OPTIONS,
 		AUDIO_EQ_SLOPE_OPTIONS
-	} from '$lib/video-editor/audio/audio-eq-ui';
+	} from '#lib/video-editor/audio/audio-eq-ui.ts';
 	import {
 		createEqTargetGesture,
 		readEqTarget,
 		type EqTarget
-	} from '$lib/video-editor/audio/eq-target';
-	import type { AudioEqSettings, ResolvedAudioEqSettings } from '$lib/video-editor/audio/types';
+	} from '#lib/video-editor/audio/eq-target.ts';
+	import type { AudioEqSettings, ResolvedAudioEqSettings } from '#lib/video-editor/audio/types.ts';
 	import AudioEqCurveEditor from '../audio-eq-curve-editor.svelte';
 	import { eqPresetLabel, eqFilterLabel } from './eq-labels';
 

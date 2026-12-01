@@ -8,13 +8,13 @@ import {
 	capabilityResponseApplies,
 	capabilityResolutionIsFresh
 } from './capability-readiness';
-import { getLocaleRegion, getLocaleTag } from '$lib/i18n';
-import { client, type SocialAccount } from '$lib/api/client';
-import { m } from '$lib/paraglide/messages';
+import { getLocaleRegion, getLocaleTag } from '#lib/i18n.ts';
+import { client, type SocialAccount } from '#lib/api/client.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { loadableDestinationOptionSources, mergeDestinationOptions } from './destination-options';
 import { publishingOptionsQueryOptions } from '@openpost/query-catalog';
-import { schedulingQueryAPI } from '$lib/query/scheduling';
-import { queryClient } from '$lib/query/client';
+import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+import { queryClient } from '#lib/query/client.ts';
 import type { ComposerHost } from './composer-host';
 
 type CapabilityResolverHost = Pick<

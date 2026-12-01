@@ -6,23 +6,23 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Section } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { transcriptionService } from '$lib/video-editor/transcript/transcription-service.svelte';
+	import { Section } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { transcriptionService } from '#lib/video-editor/transcript/transcription-service.svelte.ts';
 	import {
 		foldLinkedSelection,
 		inspectorAudioTarget,
 		inspectorOffersEnhanceVoice,
 		inspectorSections,
 		type InspectorSection
-	} from '$lib/video-editor/inspector/inspector-sections';
+	} from '#lib/video-editor/inspector/inspector-sections.ts';
 	import {
 		inspectorView,
 		type InspectorTab
-	} from '$lib/video-editor/inspector/inspector-view.svelte';
+	} from '#lib/video-editor/inspector/inspector-view.svelte.ts';
 	import EditInspectorTabs from '../edit-inspector-tabs.svelte';
 	import EqWindowHost from '../audio-eq/eq-window-host.svelte';
 	import AudioEffectsPanel from '../audio-effects-panel.svelte';

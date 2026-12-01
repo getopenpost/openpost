@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	let {
 		storage,
 		syncStatus = 'synced',

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import * as Select from '$lib/components/ui/select';
-	import { getLocaleTag } from '$lib/i18n';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import {
 		getTimezoneLabel,
 		timezoneOptions,

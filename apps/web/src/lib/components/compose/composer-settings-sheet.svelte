@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import type { components } from '$lib/api/types';
-	import PublicationReviewControl from '$lib/components/publication-review-control.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import type { components } from '#lib/api/types.js';
+	import PublicationReviewControl from '#lib/components/publication-review-control.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import ComposerRepostControl from '../composer-repost-control.svelte';
 	import type { Publication } from './composer-host';
 

@@ -1,11 +1,15 @@
 import { type PostItem, type VariantPost, normalizeVariantRecord } from './draft-utils';
-import { dismissToast, showToast } from '$lib/toast';
+import { dismissToast, showToast } from '#lib/toast.ts';
 import { SvelteMap } from 'svelte/reactivity';
-import { type PlatformLimit, uniquePlatformLimits, platformTextLength } from '$lib/platform-limits';
-import { shortenPostText } from '$lib/post-builder/client';
-import { m } from '$lib/paraglide/messages';
+import {
+	type PlatformLimit,
+	uniquePlatformLimits,
+	platformTextLength
+} from '#lib/platform-limits.ts';
+import { shortenPostText } from '#lib/post-builder/client.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { type ComposerIssue } from './validation';
-import { getPlatformKey } from '$lib/utils';
+import { getPlatformKey } from '#lib/utils.ts';
 import type { ComposerHost } from './composer-host';
 
 interface ShortenUndo {

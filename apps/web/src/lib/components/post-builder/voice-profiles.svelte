@@ -11,24 +11,24 @@
 		workspaceAccountsQueryOptions,
 		type VoiceProfile
 	} from '@openpost/query-catalog';
-	import { voiceProfileQueryAPI } from '$lib/query/voice-profiles';
-	import { queryAPI } from '$lib/query/api';
-	import { queryClient } from '$lib/query/client';
-	import { client } from '$lib/api/client';
+	import { voiceProfileQueryAPI } from '#lib/query/voice-profiles.ts';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { client } from '#lib/api/client.ts';
 	import {
 		captureQueryMutationSession,
 		settleQueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import { Button } from '$lib/components/ui/button';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { formatSocialAccountLabel } from '$lib/utils';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/query/authorization-boundary.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { formatSocialAccountLabel } from '#lib/utils.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import VoiceProfileEditor from './voice-profile-editor.svelte';
 
 	let { workspaceId }: { workspaceId: string } = $props();

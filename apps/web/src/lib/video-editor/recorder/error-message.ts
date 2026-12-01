@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { RecorderErrorCode } from './record-mime';
 
 export function recorderErrorMessage(error: RecorderErrorCode | null): string {

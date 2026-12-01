@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { clampMonitorVolume, normalizePreviewZoom } from './playback-settings';
 
 const STORAGE_KEY = 'openpost-video-editor-playback';

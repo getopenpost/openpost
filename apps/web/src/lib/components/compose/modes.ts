@@ -2,8 +2,8 @@ import type { MentionMetadata } from '@openpost/platform-text/mentions';
 import type { components } from '@openpost/api-contract';
 import { linkDraftSchema, type LinkDraft } from './links';
 import { sharedPollSchema, type SharedPoll } from './polls';
-import { getPlatformKey } from '$lib/utils';
-import { m } from '$lib/paraglide/messages';
+import { getPlatformKey } from '#lib/utils.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 export const COMPOSER_MODE_KEYS = ['post', 'thread'] as const;
 

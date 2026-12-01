@@ -2,13 +2,13 @@
 	/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- These fetches target Huma-generated responses from OpenPost's own authenticated editor assistant endpoints. */
 	import { onDestroy } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import AppSelect from '$lib/components/app-select.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import PreferencesPanel from './preferences-panel.svelte';
-	import { client } from '$lib/api/client';
-	import { showToast } from '$lib/toast';
+	import { client } from '#lib/api/client.ts';
+	import { showToast } from '#lib/toast.ts';
 	import {
 		queryEditorPreferences,
 		removeEditorPreference,
@@ -17,13 +17,13 @@
 		type EditorStyle,
 		saveEditorPreference
 	} from './preferences';
-	import { editorAssistantStatusOptions } from '$lib/query/editor-agent';
-	import { resolveAppPath } from '$lib/app-path';
+	import { editorAssistantStatusOptions } from '#lib/query/editor-agent.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { assistantUnavailable } from './assistant-availability';
-	import { queryClient } from '$lib/query/client';
+	import { queryClient } from '#lib/query/client.ts';
 	import { editorPreferencesQueryKeys } from '@openpost/query-catalog';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import { auth } from '$lib/stores/auth';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import { auth } from '#lib/stores/auth.ts';
 
 	let {
 		workspaceId,

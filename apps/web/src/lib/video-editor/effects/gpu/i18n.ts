@@ -1,5 +1,5 @@
 import { paperLabel } from '../paper/i18n';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { GpuParamSchema, GpuShaderDefinition } from './types';
 
 const effectMessages = new Map<string, () => string>([

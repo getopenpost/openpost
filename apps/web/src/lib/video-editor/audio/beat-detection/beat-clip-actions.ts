@@ -3,8 +3,8 @@
  * the shared beat service and beat-sync edits with the defaults a solo editor wants, and
  * reports through the shared task list like every other analysis job.
  */
-import { m } from '$lib/paraglide/messages';
-import { UserFacingError } from '$lib/errors';
+import { m } from '#lib/paraglide/messages.js';
+import { UserFacingError } from '#lib/errors.ts';
 import { mediaTaskId, mediaTasks } from '../../media/media-tasks.svelte';
 import { timelineStore } from '../../timeline/stores/timeline-store.svelte';
 import { effectiveMediaTracks } from '../../timeline/utils/track-groups';

@@ -1,46 +1,49 @@
 <script lang="ts">
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import OverflowMenu from '$lib/components/overflow-menu.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import OverflowMenu from '#lib/components/overflow-menu.svelte';
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry
-	} from '$lib/components/object-menu-entries.svelte';
-	import { copyPublicationLink, duplicatePublicationAsDraft } from '$lib/publications/post-actions';
-	import { publicationDeleteKind, publicationMenuEntries } from '$lib/publications/post-menu';
-	import { Badge } from '$lib/components/ui/badge';
-	import { writeClipboardText } from '$lib/clipboard';
-	import { toUserMessage } from '$lib/errors';
-	import { buildDeliveryReport } from '$lib/delivery-report';
-	import { formatSocialAccountName } from '$lib/utils';
+	} from '#lib/components/object-menu-entries.svelte';
+	import {
+		copyPublicationLink,
+		duplicatePublicationAsDraft
+	} from '#lib/publications/post-actions.ts';
+	import { publicationDeleteKind, publicationMenuEntries } from '#lib/publications/post-menu.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { writeClipboardText } from '#lib/clipboard.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { buildDeliveryReport } from '#lib/delivery-report.ts';
+	import { formatSocialAccountName } from '#lib/utils.ts';
 	import { goto } from '$app/navigation';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onDestroy } from 'svelte';
-	import { loadPublicationDetail } from '$lib/api/performance-cache';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { Button } from '$lib/components/ui/button';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PublicationReviewControl from '$lib/components/publication-review-control.svelte';
-	import PublicationReviewPreview from '$lib/components/publication-review-preview.svelte';
+	import { loadPublicationDetail } from '#lib/api/performance-cache.ts';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PublicationReviewControl from '#lib/components/publication-review-control.svelte';
+	import PublicationReviewPreview from '#lib/components/publication-review-preview.svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { workspaceAccountsQueryOptions } from '@openpost/query-catalog';
-	import { queryAPI } from '$lib/query/api';
-	import PublicationDeliveryCard from '$lib/components/publication-delivery-card.svelte';
-	import PublicationHistory from '$lib/components/publication-history.svelte';
-	import ComposeTextPost from '$lib/components/compose-text-post.svelte';
-	import { createComposerPublicationClient } from '$lib/composer/publication-client';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
+	import { queryAPI } from '#lib/query/api.ts';
+	import PublicationDeliveryCard from '#lib/components/publication-delivery-card.svelte';
+	import PublicationHistory from '#lib/components/publication-history.svelte';
+	import ComposeTextPost from '#lib/components/compose-text-post.svelte';
+	import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
 	import { openPostQueryKeys, seedPublicationDetail } from '@openpost/query-catalog';
-	import { publicationActivityOccurrence } from '$lib/publication-calendar';
-	import { queryClient } from '$lib/query/client';
+	import { publicationActivityOccurrence } from '#lib/publication-calendar.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		loadPublicationForWorkspace,
 		PublicationWorkspaceMismatchError
@@ -94,6 +97,7 @@
 	}
 	function renditionLabel(rendition: Rendition) {
 		const account = renditionAccount(rendition);
+
 		return (
 			account?.alias ||
 			formatSocialAccountName(account?.account_username, account?.platform ?? rendition.platform) ||
@@ -150,7 +154,7 @@
 			{ workspaceId: target.workspace_id, scopes: ['activity', 'calendar', 'drafts'] },
 			{ immediate: true }
 		);
-		await goto(resolve('/publications'));
+		await goto(resolve('publications'));
 		return {
 			ok: true,
 			successMessage:
@@ -240,7 +244,7 @@
 				force,
 				onWorkspaceMismatch: async () => {
 					if (requestSequence === publicationRequestSequence && detailViewIsCurrent(operation)) {
-						await goto(resolve('/publications'));
+						await goto(resolve('publications'));
 					}
 				}
 			});
@@ -367,7 +371,7 @@
 				return;
 			}
 			if (outcome.status === 'stale' || !copyViewIsCurrent(operation, requestSequence)) return;
-			await goto(resolve(`/publications/${outcome.draft.id}`));
+			await goto(resolve(`publications/${outcome.draft.id}`));
 		} finally {
 			if (copyViewIsCurrent(operation, requestSequence)) copying = false;
 		}
@@ -460,7 +464,7 @@
 		loadingMessage={m.publication_edit_loading()}
 	>
 		{#snippet actions()}
-			<Button variant="ghost" size="sm" href={resolve('/publications')} class="gap-1.5">
+			<Button variant="ghost" size="sm" href={resolve('publications')} class="gap-1.5">
 				<ThemeIcon role="arrow-left" class="size-4" />
 				{m.activity_title()}
 			</Button>
@@ -500,10 +504,9 @@
 						publication = next;
 					}}
 				/>
-				{#if !canEdit || (accountsQuery.data?.length ?? 0) > 0}<PublicationReviewPreview
-						{publication}
-						accounts={accountsQuery.data ?? []}
-					/>{/if}
+
+				{#if !canEdit || (accountsQuery.data?.length ?? 0) > 0}
+					<PublicationReviewPreview {publication} accounts={accountsQuery.data ?? []} />{/if}
 				{#if recoveryMessage}
 					<InlineNotice tone={recoveryFailed ? 'error' : 'info'} message={recoveryMessage} />
 				{/if}

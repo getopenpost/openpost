@@ -7,9 +7,9 @@
 	 * end (an enable switch, an overflow menu) and never toggle the section.
 	 */
 	import { untrack, type Snippet } from 'svelte';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { cn } from '$lib/utils';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { cn } from '#lib/utils.ts';
 	import { rememberSectionOpen, sectionOpen } from './section-state';
 
 	let {

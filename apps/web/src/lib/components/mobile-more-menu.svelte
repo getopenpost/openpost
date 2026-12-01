@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { tick } from 'svelte';
-	import { primaryNavigation, type PrimaryNavigationItem } from '$lib/app-navigation';
-	import type { ThemeIconRole } from '$lib/themes';
+	import { primaryNavigation, type PrimaryNavigationItem } from '#lib/app-navigation.ts';
+	import type { ThemeIconRole } from '#lib/themes/index.ts';
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import WorkspaceMenuItems from './workspace-menu-items.svelte';
 	import AccountPreferencesMenu from './account-preferences-menu.svelte';
 	import { commandPalette } from './command-palette/palette-store.svelte';

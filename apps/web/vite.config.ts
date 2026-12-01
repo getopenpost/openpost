@@ -1,10 +1,10 @@
+import adapter from '@sveltejs/adapter-static';
 import { pdfPreviewAssets } from '../../packages/social-preview/pdf-assets.ts';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import tailwindcss from '@tailwindcss/vite';
-import { sveltekit } from '@sveltejs/kit/vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { appManifest } from './src/lib/pwa/manifest.ts';
-import { SvelteKitPWA } from '@vite-pwa/sveltekit';
+import { withPwa } from '@vite-pwa/sveltekit';
 import { existsSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, searchForWorkspaceRoot, type Plugin, type PluginOption } from 'vite';
@@ -30,7 +30,101 @@ const dependencyRoots = [
 ]
 	.filter(existsSync)
 	.map((path) => realpathSync(path));
-const svelteKitPlugins = await sveltekit();
+
+// withPwa runs the sveltekit() plugin itself so it can add the service worker build.
+const svelteKitPlugins = (
+	await Promise.all(
+		withPwa(
+			{
+				dynamicCompileOptions: ({ filename }) =>
+					filename.includes('node_modules') ? undefined : { runes: true },
+				files: { assets: process.env.OPENPOST_BUILD_PUBLIC_DIR || 'static' },
+				adapter: adapter({
+					pages: 'build',
+					assets: 'build',
+					fallback: 'index.html',
+					// Text assets are selectively precompressed after the Vite build.
+					// Adapter-wide compression would also duplicate the large image-editor model files.
+					precompress: false,
+					strict: true
+				})
+			},
+			{
+				base: '/',
+				scope: '/',
+				registerType: 'prompt',
+				injectRegister: false,
+				includeManifestIcons: false,
+				// F-007: SW must not cache dev builds. `devOptions.enabled` defaults
+				// to false but we set it explicitly so a future plugin default change
+				// cannot reintroduce the first-load race where a stale SW serves old
+				// hashes while Vite is still compiling generated SvelteKit nodes.
+				devOptions: { enabled: false },
+				generateSW: {
+					// Cache the small offline page and install assets, not every editor and AI bundle.
+					globPatterns: ['client/offline.html', 'client/assets/brand/*.{png,svg}'],
+					// These are static files, not SvelteKit routes. Preserve their extensions.
+					modifyURLPrefix: { 'client/': '' },
+					manifestTransforms: [],
+					globIgnores: ['prerendered/**'],
+					navigateFallback: null,
+					clientsClaim: true,
+					runtimeCaching: [
+						{
+							// Auth callbacks, token-bearing URLs and API documents must never enter Cache Storage.
+							urlPattern: ({ request, url, sameOrigin }) =>
+								sameOrigin &&
+								request.mode === 'navigate' &&
+								!url.search &&
+								/^\/(?:$|media\/?$|(?:image-editor|video-editor|quick-cut|record|publications|calendar|settings|analytics|communications|growth|editors)(?:\/|$))/.test(
+									url.pathname
+								),
+							handler: 'NetworkFirst',
+							options: {
+								cacheName: 'openpost-pages-2',
+								precacheFallback: { fallbackURL: '/offline.html' },
+								networkTimeoutSeconds: 3,
+								expiration: {
+									maxEntries: 32,
+									maxAgeSeconds: 7 * 24 * 60 * 60
+								},
+								cacheableResponse: { statuses: [200], headers: { 'Content-Type': 'text/html' } }
+							}
+						},
+						{
+							urlPattern: ({ url, sameOrigin }) =>
+								sameOrigin && url.pathname.startsWith('/_app/immutable/'),
+							handler: 'CacheFirst',
+							options: {
+								cacheName: 'openpost-app-assets-1',
+								expiration: {
+									maxEntries: 400,
+									maxAgeSeconds: 30 * 24 * 60 * 60
+								},
+								cacheableResponse: { statuses: [200] }
+							}
+						},
+						{
+							urlPattern: ({ url, sameOrigin }) =>
+								sameOrigin && /^\/image-editor-models\/[a-f0-9]{64}$/.test(url.pathname),
+							handler: 'CacheFirst',
+							options: {
+								cacheName: 'openpost-image-editor-models-1.7.0',
+								expiration: {
+									maxEntries: 32,
+									maxAgeSeconds: 365 * 24 * 60 * 60
+								},
+								cacheableResponse: { statuses: [200] }
+							}
+						}
+					]
+				},
+				manifest: appManifest
+			}
+		)
+	)
+).flat();
+
 const appFrameworkPlugins = isVitest
 	? svelteKitPlugins.filter((plugin) => plugin.name !== 'vite-plugin-sveltekit-compile')
 	: svelteKitPlugins;
@@ -63,7 +157,8 @@ export default defineConfig(({ command, isSsrBuild }) => ({
 		isVitest && process.env.NODE_ENV === 'production'
 			? 'node_modules/.vite-vitest-production'
 			: undefined,
-	publicDir: isVitest ? 'static' : undefined,
+	// SvelteKit sets publicDir itself; Vitest drops its compile plugin and needs it named.
+	...(isVitest ? { publicDir: 'static' } : {}),
 	define: {
 		'import.meta.env.VITE_APP_MODE': JSON.stringify(process.env.VITE_APP_MODE || 'web')
 	},
@@ -74,79 +169,6 @@ export default defineConfig(({ command, isSsrBuild }) => ({
 		tailwindcss(),
 		...appFrameworkPlugins,
 		paraglidePlugin(command),
-		SvelteKitPWA({
-			base: '/',
-			scope: '/',
-			registerType: 'prompt',
-			injectRegister: false,
-			includeManifestIcons: false,
-			// F-007: SW must not cache dev builds. `devOptions.enabled` defaults
-			// to false but we set it explicitly so a future plugin default change
-			// cannot reintroduce the first-load race where a stale SW serves old
-			// hashes while Vite is still compiling generated SvelteKit nodes.
-			devOptions: { enabled: false },
-			workbox: {
-				importScripts: ['/pwa-cache-cleanup.js'],
-				// Cache the small offline page and install assets, not every editor and AI bundle.
-				globPatterns: ['client/offline.html', 'client/assets/brand/*.{png,svg}'],
-				// These are static files, not SvelteKit routes. Preserve their extensions.
-				modifyURLPrefix: { 'client/': '' },
-				manifestTransforms: [],
-				globIgnores: ['prerendered/**'],
-				navigateFallback: null,
-				clientsClaim: true,
-				runtimeCaching: [
-					{
-						// Auth callbacks, token-bearing URLs and API documents must never enter Cache Storage.
-						urlPattern: ({ request, url, sameOrigin }) =>
-							sameOrigin &&
-							request.mode === 'navigate' &&
-							!url.search &&
-							/^\/(?:$|media\/?$|(?:image-editor|video-editor|quick-cut|record|publications|calendar|settings|analytics|communications|growth|editors)(?:\/|$))/.test(
-								url.pathname
-							),
-						handler: 'NetworkFirst',
-						options: {
-							cacheName: 'openpost-pages-2',
-							precacheFallback: { fallbackURL: '/offline.html' },
-							networkTimeoutSeconds: 3,
-							expiration: {
-								maxEntries: 32,
-								maxAgeSeconds: 7 * 24 * 60 * 60
-							},
-							cacheableResponse: { statuses: [200], headers: { 'Content-Type': 'text/html' } }
-						}
-					},
-					{
-						urlPattern: ({ url, sameOrigin }) =>
-							sameOrigin && url.pathname.startsWith('/_app/immutable/'),
-						handler: 'CacheFirst',
-						options: {
-							cacheName: 'openpost-app-assets-1',
-							expiration: {
-								maxEntries: 400,
-								maxAgeSeconds: 30 * 24 * 60 * 60
-							},
-							cacheableResponse: { statuses: [200] }
-						}
-					},
-					{
-						urlPattern: ({ url, sameOrigin }) =>
-							sameOrigin && /^\/image-editor-models\/[a-f0-9]{64}$/.test(url.pathname),
-						handler: 'CacheFirst',
-						options: {
-							cacheName: 'openpost-image-editor-models-1.7.0',
-							expiration: {
-								maxEntries: 32,
-								maxAgeSeconds: 365 * 24 * 60 * 60
-							},
-							cacheableResponse: { statuses: [200] }
-						}
-					}
-				]
-			},
-			manifest: appManifest
-		}),
 		...sourceMaps.plugins
 	],
 	build: {

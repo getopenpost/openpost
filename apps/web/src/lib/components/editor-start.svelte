@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import StudioToolHeader from '$lib/components/studio-tool-header.svelte';
+	import StudioToolHeader from '#lib/components/studio-tool-header.svelte';
 
 	let {
 		title,

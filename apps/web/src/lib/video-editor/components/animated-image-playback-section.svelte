@@ -1,17 +1,17 @@
 <!-- Playback of animated images (GIF, APNG, WebP): speed and play backwards. -->
 <script lang="ts">
-	import { NumberControl, Section, SwitchRow } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
-	import { isAnimatedImageMedia } from '$lib/video-editor/media/animated-image-plan';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
+	import { NumberControl, Section, SwitchRow } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { isAnimatedImageMedia } from '#lib/video-editor/media/animated-image-plan.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import {
 		setAnimatedImagesReversed,
 		setAnimatedImageSpeedLive
-	} from '$lib/video-editor/timeline/actions/animated-image-playback';
-	import { createPropertyGesture } from '$lib/video-editor/timeline/actions/property-gesture';
-	import { sharedNumber, sharedValue } from '$lib/video-editor/inspector/resolved-at-playhead';
-	import { targetsLocked } from '$lib/video-editor/inspector/inspector-gestures';
+	} from '#lib/video-editor/timeline/actions/animated-image-playback.ts';
+	import { createPropertyGesture } from '#lib/video-editor/timeline/actions/property-gesture.ts';
+	import { sharedNumber, sharedValue } from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import { targetsLocked } from '#lib/video-editor/inspector/inspector-gestures.ts';
 
 	let {
 		items: selected,

@@ -6,19 +6,19 @@
 	autosave and agents behave as in the editor.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import {
 		complementRanges,
 		formatRangeTime,
 		isWholeSource,
 		keptRanges,
 		quickTrimMedia
-	} from '$lib/video-editor/timeline/actions/quick-trim';
+	} from '#lib/video-editor/timeline/actions/quick-trim.ts';
 
 	let { onseek }: { onseek: (seconds: number) => void } = $props();
 

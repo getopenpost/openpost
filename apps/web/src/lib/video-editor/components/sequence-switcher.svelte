@@ -6,15 +6,15 @@
 -->
 <script lang="ts">
 	import { tick } from 'svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Input } from '$lib/components/ui/input';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
 	import { mergeProps } from 'bits-ui';
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 
 	const MAX_INLINE_TABS = 3;
 

@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		accountFeaturesQueryOptions,
 		conversationsQueryOptions,
@@ -15,47 +15,47 @@
 	import { onMount, tick } from 'svelte';
 	import type { Attachment as SvelteAttachment } from 'svelte/attachments';
 	import { resolve } from '$app/paths';
-	import { accountFilterLabel, accountName } from '$lib/account-filter-label';
-	import { inboxSendOperation } from '$lib/inbox-send-operation';
-	import { auth } from '$lib/stores/auth';
-	import { Input } from '$lib/components/ui/input';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { queryAPI } from '$lib/query/api';
-	import { queryClient } from '$lib/query/client';
+	import { accountFilterLabel, accountName } from '#lib/account-filter-label.ts';
+	import { inboxSendOperation } from '#lib/inbox-send-operation.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { featureQueryAPI } from '$lib/query/features';
-	import { InboxMessageQueryError, inboxQueryAPI } from '$lib/query/inbox';
-	import { mergeInboxMessages } from '$lib/query/inbox-message-cache';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
-	import { toUserMessage } from '$lib/errors';
-	import InboxReadSwitch from '$lib/components/inbox-read-switch.svelte';
-	import { getPlatformName } from '$lib/utils';
-	import InboxUpdates from '$lib/components/inbox-updates.svelte';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import CommunicationsNavigation from '$lib/components/communications-navigation.svelte';
-	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { featureQueryAPI } from '#lib/query/features.ts';
+	import { InboxMessageQueryError, inboxQueryAPI } from '#lib/query/inbox.ts';
+	import { mergeInboxMessages } from '#lib/query/inbox-message-cache.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import InboxReadSwitch from '#lib/components/inbox-read-switch.svelte';
+	import { getPlatformName } from '#lib/utils.ts';
+	import InboxUpdates from '#lib/components/inbox-updates.svelte';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import CommunicationsNavigation from '#lib/components/communications-navigation.svelte';
+	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import InboxCollectionIssues, {
 		type CollectionIssue
-	} from '$lib/components/inbox-collection-issues.svelte';
-	import AppToast from '$lib/components/app-toast.svelte';
-	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as Select from '$lib/components/ui/select';
-	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '$lib/feature-disabled';
+	} from '#lib/components/inbox-collection-issues.svelte';
+	import AppToast from '#lib/components/app-toast.svelte';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
 
 	type Conversation = components['schemas']['Conversation'];
 	type DirectMessage = components['schemas']['DirectMessage'];

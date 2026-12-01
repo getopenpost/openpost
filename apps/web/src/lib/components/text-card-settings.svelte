@@ -1,18 +1,18 @@
 <script lang="ts">
-	import type { SocialAccount } from '$lib/api/client';
+	import type { SocialAccount } from '#lib/api/client.ts';
 	import type { ComposerSettings, ComposerSettingValue } from './compose/modes';
 	import {
 		textCardIdentityForAccount,
 		textCardSettings,
 		type TextCardResult
-	} from '$lib/text-cards';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/text-cards.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import AppSelect from './app-select.svelte';
 	import ColorPicker from './color-picker.svelte';
 	import TextCardPreview from './text-card-preview.svelte';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Label } from '$lib/components/ui/label';
-	import Disclosure from '$lib/components/disclosure.svelte';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import Disclosure from '#lib/components/disclosure.svelte';
 
 	let {
 		account,

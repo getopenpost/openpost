@@ -1,4 +1,4 @@
-import { redirectAlias } from '$lib/route-aliases';
+import { redirectAlias } from '#lib/route-aliases.ts';
 
 export const prerender = false;
 

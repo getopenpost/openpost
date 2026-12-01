@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { QueryClient } from '@tanstack/svelte-query';
 import AuthorizePage from './oauth-authorize-page.svelte';
-import type { SocialAccount, Workspace } from '$lib/api/client';
+import type { SocialAccount, Workspace } from '#lib/api/client.ts';
 import '../../layout.css';
 
 function workspace(id: string, name: string): Workspace {
@@ -28,17 +28,11 @@ const mocks = (() => {
 	type PageValue = { url: URL };
 	type Subscriber<T> = (value: T) => void;
 
-	const pageValue: PageValue = {
+	const pageValue = $state<PageValue>({
 		url: new URL(
 			'http://localhost/oauth/authorize?response_type=code&redirect_uri=https%3A%2F%2Fclient.example%2Fcallback&code_challenge=challenge&code_challenge_method=S256'
 		)
-	};
-	const pageStore = {
-		subscribe(run: Subscriber<PageValue>) {
-			run(pageValue);
-			return () => undefined;
-		}
-	};
+	});
 	const authValue = {
 		user: { id: 'user-1' },
 		isLoading: false,
@@ -56,7 +50,6 @@ const mocks = (() => {
 		get: vi.fn(),
 		post: vi.fn(),
 		pageValue,
-		pageStore,
 		authStore,
 		workspace: {
 			currentWorkspace: workspace('workspace-1', 'Workspace One'),
@@ -72,7 +65,7 @@ const mocks = (() => {
 function renderAuthorizePage() {
 	return render(AuthorizePage, {
 		dependencies: {
-			page: mocks.pageStore,
+			page: mocks.pageValue,
 			auth: mocks.authStore,
 			workspace: mocks.workspace,
 			get: mocks.get,

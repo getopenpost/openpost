@@ -10,7 +10,7 @@ import type {
 	Vector2,
 	VectorKeyframe,
 	VectorKeyframeProperty
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 import { evaluateEasing } from './easing';
 import { keyframeSegmentEnd } from './keyframe-search';
 

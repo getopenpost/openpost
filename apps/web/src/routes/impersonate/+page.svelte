@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount } from 'svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { resolve } from '$app/paths';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import { client } from '$lib/api/client';
-	import { auth } from '$lib/stores/auth';
-	import { m } from '$lib/paraglide/messages';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { client } from '#lib/api/client.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let authState = $derived($auth);
 	let loading = $state(true);
@@ -25,7 +25,7 @@
 	async function consumeImpersonationLink() {
 		const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
 		const code = params.get('code')?.trim() ?? '';
-		window.history.replaceState(null, '', resolve('/impersonate'));
+		window.history.replaceState(null, '', resolve('impersonate'));
 
 		if (authState.isAuthenticated) {
 			error = m.impersonation_private_window_required();

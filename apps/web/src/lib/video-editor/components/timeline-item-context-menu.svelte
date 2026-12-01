@@ -9,28 +9,28 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { innerWidth } from 'svelte/reactivity/window';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import { m } from '$lib/paraglide/messages';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { itemClipboardStore } from '$lib/video-editor/timeline/stores/item-clipboard-store.svelte';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { canExtractEmbeddedSubtitles } from '$lib/video-editor/media/embedded-subtitle-service';
-	import { getTextItemPlainText } from '$lib/video-editor/typography/text-item-spans';
-	import { hasColorGrade } from '$lib/video-editor/effects/color-grade';
-	import { colorPreviewStore } from '$lib/video-editor/effects/color-preview-store.svelte';
-	import { canTrimItemToPlayhead } from '$lib/video-editor/timeline/actions/trim-playhead';
-	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
-	import { joinableItemNeighbors } from '$lib/video-editor/timeline/join-items';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { itemClipboardStore } from '#lib/video-editor/timeline/stores/item-clipboard-store.svelte.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { canExtractEmbeddedSubtitles } from '#lib/video-editor/media/embedded-subtitle-service.ts';
+	import { getTextItemPlainText } from '#lib/video-editor/typography/text-item-spans.ts';
+	import { hasColorGrade } from '#lib/video-editor/effects/color-grade.ts';
+	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import { canTrimItemToPlayhead } from '#lib/video-editor/timeline/actions/trim-playhead.ts';
+	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
+	import { joinableItemNeighbors } from '#lib/video-editor/timeline/join-items.ts';
 	import { canDetachAudio } from '../timeline/actions/detach-audio';
 	import { findAudioTail } from '../timeline/audio-tail';
 	import { reframeTargets } from '../timeline/actions/reframe';
-	import type { CaptionConsolidationOptions } from '$lib/video-editor/timeline/actions/captions';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import type { EditorCommandArguments } from '$lib/video-editor/commands/types';
-	import { clipEnhanceAvailability } from '$lib/video-editor/media/processing/clip-enhance';
+	import type { CaptionConsolidationOptions } from '#lib/video-editor/timeline/actions/captions.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import type { EditorCommandArguments } from '#lib/video-editor/commands/types.ts';
+	import { clipEnhanceAvailability } from '#lib/video-editor/media/processing/clip-enhance.ts';
 
 	let {
 		itemIds,

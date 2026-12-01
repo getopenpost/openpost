@@ -1,4 +1,4 @@
-import { getPlatformKey } from '$lib/utils';
+import { getPlatformKey } from '#lib/utils.ts';
 
 export type MediaCapabilitySeverity = 'error' | 'warning';
 

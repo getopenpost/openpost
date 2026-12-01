@@ -1,6 +1,6 @@
 /** Versioned drag payload for stock assets not yet in the media pool. */
 
-import type { StockAsset } from '$lib/stock-media';
+import type { StockAsset } from '#lib/stock-media.ts';
 
 export const STOCK_DRAG_MIME = 'application/x-openpost-stock-v1';
 

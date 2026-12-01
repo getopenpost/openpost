@@ -1,8 +1,8 @@
 <script lang="ts">
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import type { AIOpportunity, AIOpportunityGridCopy } from './ai-workspace-types';
 
 	interface Props {

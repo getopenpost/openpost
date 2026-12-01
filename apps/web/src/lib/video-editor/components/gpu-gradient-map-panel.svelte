@@ -5,19 +5,19 @@
 	one undoable update; the stop list never drops below two entries.
 -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import ColorPicker from '$lib/components/color-picker.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { GpuParamValue, GpuShaderDefinition } from '$lib/video-editor/effects/gpu/types';
-	import { gpuOptionLabel, gpuParamLabel } from '$lib/video-editor/effects/gpu/i18n';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import ColorPicker from '#lib/components/color-picker.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { GpuParamValue, GpuShaderDefinition } from '#lib/video-editor/effects/gpu/types.ts';
+	import { gpuOptionLabel, gpuParamLabel } from '#lib/video-editor/effects/gpu/i18n.ts';
 	import {
 		customStopsList,
 		resolveGradientPreviewHexes,
 		serializeGradientStops
-	} from '$lib/video-editor/effects/gradient-stops';
-	import { readString, type GpuParamValues } from '$lib/video-editor/effects/gpu/types';
+	} from '#lib/video-editor/effects/gradient-stops.ts';
+	import { readString, type GpuParamValues } from '#lib/video-editor/effects/gpu/types.ts';
 	import GpuParamControl from './gpu-param-control.svelte';
 
 	let {

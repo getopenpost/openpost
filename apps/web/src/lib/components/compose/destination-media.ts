@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/types';
+import type { components } from '#lib/api/types.js';
 
 type MediaConstraint = components['schemas']['MediaConstraint'];
 type Capability = { provider: string; media: Pick<MediaConstraint, 'min_count' | 'allowed_mimes'> };

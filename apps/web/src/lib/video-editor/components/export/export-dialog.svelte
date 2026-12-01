@@ -6,31 +6,31 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { canEncodeVideo, type VideoCodec } from 'mediabunny';
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Input } from '$lib/components/ui/input';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { Disclosure, SelectRow, SegmentedRow } from '$lib/components/editor-density';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { toUserMessage } from '$lib/errors';
-	import type { Project } from '$lib/video-editor/project/types';
-	import { supportedExportVideoCodecs } from '$lib/video-editor/media/render-export';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { assessExportPreflight } from '$lib/video-editor/media/export-preflight';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { Disclosure, SelectRow, SegmentedRow } from '#lib/components/editor-density/index.ts';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import type { Project } from '#lib/video-editor/project/types.ts';
+	import { supportedExportVideoCodecs } from '#lib/video-editor/media/render-export.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { assessExportPreflight } from '#lib/video-editor/media/export-preflight.ts';
 	import {
 		canEncodeWebP,
 		getDirectoryPickerAvailable,
 		pickSequenceDirectory
-	} from '$lib/video-editor/media/image-sequence-export';
-	import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
-	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
+	} from '#lib/video-editor/media/image-sequence-export.ts';
+	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { setCurrentFrame } from '#lib/video-editor/timeline/actions/items.ts';
+	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 	import { planInstantExport, type InstantSourceInfo } from '../../export/instant-plan';
 	import { probeInstantSources } from '../../export/instant-sources';
 	import { audioCodecToEncode, probeAudioEncoder, referencedMedia } from '../../export/export-plan';

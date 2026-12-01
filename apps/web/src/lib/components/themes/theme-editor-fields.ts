@@ -1,6 +1,6 @@
-import { m } from '$lib/paraglide/messages';
-import { getLocale, type Locale } from '$lib/paraglide/runtime';
-import type { ThemeColorToken, ThemeComponentRecipe } from '$lib/themes';
+import { m } from '#lib/paraglide/messages.js';
+import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
+import type { ThemeColorToken, ThemeComponentRecipe } from '#lib/themes/index.ts';
 
 export interface ThemeEditorFieldGroup<Field extends string> {
 	id: string;

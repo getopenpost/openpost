@@ -9,12 +9,12 @@ import type {
 	KeyframeTrack,
 	TimelineItem,
 	VectorKeyframe
-} from '$lib/video-editor/project/types';
-import type { GpuEffect, ItemEffect } from '$lib/video-editor/effects/types';
+} from '#lib/video-editor/project/types.ts';
+import type { GpuEffect, ItemEffect } from '#lib/video-editor/effects/types.ts';
 import {
 	buildEffectKeyframeProperty,
 	parseEffectKeyframeProperty
-} from '$lib/video-editor/effects/effect-keyframes';
+} from '#lib/video-editor/effects/effect-keyframes.ts';
 import { execute } from '../commands/command-store.svelte';
 import { isFrameInTransitionRegion } from '../edit-constraints';
 import {

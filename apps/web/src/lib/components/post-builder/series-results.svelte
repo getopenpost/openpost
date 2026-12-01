@@ -2,30 +2,30 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { createQueries, queryOptions } from '@tanstack/svelte-query';
 	import { publicationBuildQueryOptions, publicationBuildKeys } from '@openpost/query-catalog';
-	import { publicationBuildQueryAPI } from '$lib/query/publication-builds';
-	import { queryClient } from '$lib/query/client';
-	import { client } from '$lib/api/client';
+	import { publicationBuildQueryAPI } from '#lib/query/publication-builds.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { client } from '#lib/api/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
-	} from '$lib/query/authorization-boundary';
-	import BatchScheduleDialog from '$lib/components/batch-schedule-dialog.svelte';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { auth } from '$lib/stores/auth';
+	} from '#lib/query/authorization-boundary.ts';
+	import BatchScheduleDialog from '#lib/components/batch-schedule-dialog.svelte';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { auth } from '#lib/stores/auth.ts';
 	import {
 		commitPublicationOption,
 		getPublicationBuild,
 		retryPublicationBuild,
 		type PublicationBuild
-	} from '$lib/post-builder/client';
-	import { renderOptionMedia } from '$lib/post-builder/visuals';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { resolveAppPath } from '$lib/app-path';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/post-builder/client.ts';
+	import { renderOptionMedia } from '#lib/post-builder/visuals.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { z } from 'zod';
 	let {
 		build,

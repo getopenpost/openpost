@@ -29,7 +29,7 @@
  */
 import { untrack } from 'svelte';
 import { z } from 'zod';
-import type { ThemeIconRole } from '$lib/themes';
+import type { ThemeIconRole } from '#lib/themes/index.ts';
 
 export interface CommandPaletteItem {
 	/** Unique and stable across renders, e.g. `nav:settings:profile`. */

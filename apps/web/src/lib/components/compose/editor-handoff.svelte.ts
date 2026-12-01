@@ -1,23 +1,23 @@
-import { replaceState, goto } from '$app/navigation';
-import { resolveAppPath } from '$lib/app-path';
-import { m } from '$lib/paraglide/messages';
-import { clearEditorHandoff, storeEditorHandoff, loadEditorHandoff } from '$lib/editor-handoff';
+import { goto } from '$app/navigation';
+import { resolveAppPath } from '#lib/app-path.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { clearEditorHandoff, storeEditorHandoff, loadEditorHandoff } from '#lib/editor-handoff.ts';
 import { type SettingDefinition } from './composer-host';
-import { type ComposerCoverTarget } from '$lib/composer/handoff-payload';
+import { type ComposerCoverTarget } from '#lib/composer/handoff-payload.ts';
 import {
 	captureQueryMutationSession,
 	queryMutationSessionIsCurrent
-} from '$lib/query/authorization-boundary';
-import { uploadMediaFile } from '$lib/media-upload-client';
+} from '#lib/query/authorization-boundary.ts';
+import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import {
 	createImageEditorDesign,
 	createImageEditorReturnToken,
 	consumeImageEditorReturnToken
-} from '$lib/image-editor/api';
-import { ComposerSessionError } from '$lib/composer/session';
-import { composerErrorMessage } from '$lib/composer/error-presentation';
-import { type MediaPickerVideoSelection } from '$lib/media-picker';
-import { soundPreferences } from '$lib/stores/sound-preferences.svelte';
+} from '#lib/image-editor/api.ts';
+import { ComposerSessionError } from '#lib/composer/session.ts';
+import { composerErrorMessage } from '#lib/composer/error-presentation.ts';
+import { type MediaPickerVideoSelection } from '#lib/media-picker.ts';
+import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
 import type { ComposerHost } from './composer-host';
 import type { ComposerMedia } from './media.svelte';
 
@@ -67,10 +67,13 @@ export class ComposerEditorHandoff {
 	private appliedInitialMediaKey = $state('');
 
 	private finishVideoEditorMediaHandoff = () => {
-		const clean = new URL(this.host.pageURL);
+		const clean = new URL(this.host.pageURL.href);
 		clean.searchParams.delete('media_id');
 		clean.searchParams.delete('workspace_id');
-		replaceState(resolveAppPath(`${clean.pathname}${clean.search}${clean.hash}`), {});
+		goto(resolveAppPath(`${clean.pathname}${clean.search}${clean.hash}`), {
+			shallow: true,
+			replace: true
+		});
 	};
 
 	applyInitialMediaHandoff = async (mediaIds: string[]) => {
@@ -109,8 +112,8 @@ export class ComposerEditorHandoff {
 		const returnURL = new URL(
 			this.host.publicationId
 				? resolveAppPath(`/publications/${encodeURIComponent(this.host.publicationId)}`)
-				: this.host.pageURL,
-			this.host.pageURL
+				: this.host.pageURL.href,
+			this.host.pageURL.href
 		);
 		for (const key of ['image_editor_return', 'editor_handoff_cancelled']) {
 			returnURL.searchParams.delete(key);
@@ -120,10 +123,13 @@ export class ComposerEditorHandoff {
 
 	private finishEditorHandoff = (token: string): void => {
 		clearEditorHandoff(token);
-		const clean = new URL(this.host.pageURL);
+		const clean = new URL(this.host.pageURL.href);
 		clean.searchParams.delete('image_editor_return');
 		clean.searchParams.delete('editor_handoff_cancelled');
-		replaceState(resolveAppPath(`${clean.pathname}${clean.search}${clean.hash}`), {});
+		goto(resolveAppPath(`${clean.pathname}${clean.search}${clean.hash}`), {
+			shallow: true,
+			replace: true
+		});
 	};
 
 	private requireSavedComposerBeforeHandoff = async (): Promise<void> => {

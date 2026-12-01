@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { cn } from '$lib/utils';
+	import { cn } from '#lib/utils.ts';
 	import { clampValue, nudgeValue } from './scrub-math';
 
 	const FULL_SWEEP_DEG = 270;

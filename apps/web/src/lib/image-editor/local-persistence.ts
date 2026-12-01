@@ -13,11 +13,11 @@ import {
 	registerLocalImageEditorMedia,
 	releaseLocalImageEditorMedia
 } from './local-media-url';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { loadImageEditorTextFont } from './fonts';
 import { readImageEditorGif } from './gif-client';
-import type { StockMediaProvenance } from '$lib/stock-media';
-import { IMAGE_COLOR_GRADE_VERSION } from '$lib/editor-color-grade/model';
+import type { StockMediaProvenance } from '#lib/stock-media.ts';
+import { IMAGE_COLOR_GRADE_VERSION } from '#lib/editor-color-grade/model.ts';
 import type {
 	ImageEditorDocument,
 	ImageEditorDocumentResponse,

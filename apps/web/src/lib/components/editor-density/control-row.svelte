@@ -11,10 +11,10 @@
 	 */
 	import type { Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { cn } from '$lib/utils';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { cn } from '#lib/utils.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 
 	let {
 		label,

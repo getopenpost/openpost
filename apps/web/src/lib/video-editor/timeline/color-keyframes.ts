@@ -1,6 +1,6 @@
 /** Perceptual OKLCH color keyframes. Ported from FreeCut (MIT). */
 
-import type { KeyframeTrack } from '$lib/video-editor/project/types';
+import type { KeyframeTrack } from '#lib/video-editor/project/types.ts';
 import { evaluateEasing } from './easing';
 import { keyframeSegmentEnd } from './keyframe-search';
 

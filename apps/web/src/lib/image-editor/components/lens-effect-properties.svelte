@@ -1,10 +1,10 @@
 <script lang="ts">
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { SliderRow } from '$lib/components/editor-density';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { SliderRow } from '#lib/components/editor-density/index.ts';
 	import { useImageEditor } from '../editor.svelte';
 	import { DEFAULT_LENS_EFFECT } from '../lens-effects';
 	import type { ImageEditorLayer, ImageEditorLensEffect } from '../types';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	let { layer }: { layer: ImageEditorLayer } = $props();
 	const editor = useImageEditor();
 	let effect = $derived(layer.image?.lens_effect);

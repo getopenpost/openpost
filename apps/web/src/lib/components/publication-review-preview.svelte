@@ -1,17 +1,17 @@
 <script lang="ts">
-	import type { components } from '$lib/api/types';
-	import type { SocialAccount } from '$lib/api/client';
-	import { buildComposerPreview } from '$lib/compose-preview';
+	import type { components } from '#lib/api/types.js';
+	import type { SocialAccount } from '#lib/api/client.ts';
+	import { buildComposerPreview } from '#lib/compose-preview.ts';
 	import type { ComposerSettings, ComposerSettingValue } from './compose/modes';
 	import ComposerPreview from './composer-preview.svelte';
-	import { getPlatformName } from '$lib/utils';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
+	import { getPlatformName } from '#lib/utils.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { z } from 'zod';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { capabilityCatalogQueryOptions } from '@openpost/query-catalog';
-	import { queryAPI } from '$lib/query/api';
-	import { settingLabel } from '$lib/setting-label';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { settingLabel } from '#lib/setting-label.ts';
 	let {
 		publication,
 		accounts

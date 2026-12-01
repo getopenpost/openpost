@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { resolveAppPath } from '$lib/app-path';
-	import { publicationView, type PublicationView } from '$lib/stores/publication-view.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { Button } from '$lib/components/ui/button';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { publicationView, type PublicationView } from '#lib/stores/publication-view.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	let { view }: { view: PublicationView } = $props();
 	$effect(() => publicationView.remember(view));
 	function viewHref(target: PublicationView) {

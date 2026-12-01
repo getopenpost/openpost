@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { ComposerWorkspaceSwitchState } from '$lib/composer/session';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	import type { ComposerWorkspaceSwitchState } from '#lib/composer/session.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 
 	interface Props {
 		/** The pending switch; the dialog is open while one exists. */

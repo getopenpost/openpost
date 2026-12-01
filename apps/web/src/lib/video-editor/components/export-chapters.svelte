@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { writeClipboardText } from '$lib/clipboard';
-	import { showToast } from '$lib/toast';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { writeClipboardText } from '#lib/clipboard.ts';
+	import { showToast } from '#lib/toast.ts';
 	import { chaptersFromMarkers } from '../export/cut-list';
 	import type { TimelineMarker } from '../project/types';
 

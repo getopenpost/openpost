@@ -1,6 +1,6 @@
 <!-- A one-line name that shows its full text in a tooltip only when it is cut off. -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 
 	let {
 		text,

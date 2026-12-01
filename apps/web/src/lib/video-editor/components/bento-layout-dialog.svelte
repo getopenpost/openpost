@@ -1,28 +1,28 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions-store.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions-store.svelte.ts';
 	import {
 		applyBentoLayout,
 		eligibleBentoItemIds
-	} from '$lib/video-editor/timeline/actions/bento-layout';
+	} from '#lib/video-editor/timeline/actions/bento-layout.ts';
 	import {
 		bentoSourceSize,
 		buildBentoTransitionChains,
 		computeBentoLayout,
 		type BentoLayoutConfig,
 		type BentoLayoutPreset
-	} from '$lib/video-editor/timeline/bento-layout';
+	} from '#lib/video-editor/timeline/bento-layout.ts';
 	import {
 		loadBentoPresets,
 		saveBentoPresets,
 		type CustomBentoPreset
-	} from '$lib/video-editor/timeline/bento-presets';
+	} from '#lib/video-editor/timeline/bento-presets.ts';
 
 	interface BuiltInPreset {
 		id: string;

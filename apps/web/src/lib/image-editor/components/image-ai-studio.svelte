@@ -1,28 +1,28 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { toUserMessage } from '$lib/errors';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { OpenPostQueryError } from '@openpost/query-catalog';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { auth } from '$lib/stores/auth';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import { queryMediaMetadata } from '$lib/query/media';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import { queryMediaMetadata } from '#lib/query/media.ts';
 	import {
 		imageGenerationConfigQuery,
 		imageGenerationHistoryQuery,
 		createImageGeneration,
 		type ImageGenerationRequest,
 		type ImageGenerationRun
-	} from '$lib/query/image-generation';
+	} from '#lib/query/image-generation.ts';
 	import { prepareImageAIRequest, applyImageAIResult } from '../ai-images';
 	import { useImageEditor } from '../editor.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import IconTooltip from './icon-tooltip.svelte';
 
 	let {

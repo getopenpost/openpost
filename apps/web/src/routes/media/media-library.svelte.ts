@@ -18,11 +18,11 @@ import {
 	type MediaListResult,
 	type MediaTagList
 } from '@openpost/query-catalog';
-import { mediaQueryAPI } from '$lib/query/media';
-import { imageEditorQueryAPI } from '$lib/query/image-editor';
-import { clampMediaPage } from '$lib/media-pagination';
-import { isVideo, normalizeMediaItem, type MediaItem } from '$lib/media-presentation';
-import type { MediaTag } from '$lib/media-tags';
+import { mediaQueryAPI } from '#lib/query/media.ts';
+import { imageEditorQueryAPI } from '#lib/query/image-editor.ts';
+import { clampMediaPage } from '#lib/media-pagination.ts';
+import { isVideo, normalizeMediaItem, type MediaItem } from '#lib/media-presentation.ts';
+import type { MediaTag } from '#lib/media-tags.ts';
 
 export type MediaLifecycleView = 'library' | 'temporary' | 'trash';
 export type MediaLayout = 'grid' | 'list';

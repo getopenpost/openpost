@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/query-core';
-import { client, type User } from '$lib/api/client';
-import { userProfileDefaults } from '$lib/test-fixtures/user-profile';
+import { client, type User } from '#lib/api/client.ts';
+import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
 import {
 	authQueryKeys,
 	openPostBootstrapQueryKeys,
@@ -12,9 +12,9 @@ import {
 	captureQueryMutationSession,
 	queryMutationSessionIsCurrent,
 	settleQueryUnauthorized
-} from '$lib/query/authorization-boundary';
+} from '#lib/query/authorization-boundary.ts';
 import { createAuthStore, registerAuthQueryAuthorizationBoundary } from './auth';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 const apiMocks = {
 	post: vi.fn()

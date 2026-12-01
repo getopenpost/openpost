@@ -3,8 +3,8 @@
 	right-click menu, so the two never drift apart.
 -->
 <script lang="ts" module>
-	import type { ThemeIconRole } from '$lib/themes/contracts';
-	import type { ProtectedIconRole } from '$lib/themes/icons';
+	import type { ThemeIconRole } from '#lib/themes/contracts.ts';
+	import type { ProtectedIconRole } from '#lib/themes/icons/index.ts';
 
 	export type MediaMenuIcon =
 		| { kind: 'theme'; role: ThemeIconRole }
@@ -34,10 +34,10 @@
 </script>
 
 <script lang="ts">
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let { kind, entries }: { kind: 'dropdown' | 'context'; entries: MediaMenuEntry[] } = $props();
 	type MenuParts = typeof DropdownMenu | typeof ContextMenu;

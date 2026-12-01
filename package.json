@@ -66,12 +66,11 @@
     "zod": "4.6.7"
   },
   "overrides": {
-    "@sveltejs/kit": "2.70.4",
+    "@sveltejs/kit": "3.4.1",
     "@vitest/browser": "4.1.12",
     "@vitest/browser-playwright": "4.1.12",
     "adm-zip": "0.6.1",
     "axios": "1.20.0",
-    "cookie": "0.7.2",
     "devalue": "5.9.4",
     "dompurify": "3.4.17",
     "fast-uri": "3.1.9",

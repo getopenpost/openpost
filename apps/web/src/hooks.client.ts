@@ -1,10 +1,12 @@
+import type { HandleClientError } from '@sveltejs/kit/hooks';
+
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- SvelteKit delivers untyped errors to this boundary; the helpers below narrow them before use. */
-import { captureXMessagingCallback } from '$lib/auth/x-messaging';
-import type { HandleClientError } from '@sveltejs/kit';
-import { installMaintainerDiagnosticsCapture } from '$lib/diagnostics-report';
-import { installCryptoRandomUUID } from '$lib/crypto-random-uuid';
-import { configureProfiling } from '$lib/performance/profiling';
-import { getLocale, getTextDirection } from '$lib/paraglide/runtime';
+import { captureXMessagingCallback } from '#lib/auth/x-messaging.ts';
+
+import { installMaintainerDiagnosticsCapture } from '#lib/diagnostics-report.ts';
+import { installCryptoRandomUUID } from '#lib/crypto-random-uuid.ts';
+import { configureProfiling } from '#lib/performance/profiling.ts';
+import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 import {
 	captureClientException,
 	createChunkRecovery,
@@ -119,13 +121,17 @@ async function init() {
 	// browser privacy signal refuses.
 	installMaintainerDiagnosticsCapture();
 	if (import.meta.env.DEV && new URLSearchParams(location.search).get('renderScan') === '1') {
-		void import('$lib/performance/render-scan');
+		void import('#lib/performance/render-scan.ts');
 	}
 }
 
 export { init };
 
-export const handleError: HandleClientError = ({ error, status }) => {
+export const handleError: HandleClientError = ({ kind, error }) => {
+	// SvelteKit 3 also reports expected `error(...)` results here. Only
+	// unexpected failures are captured, and a missing route is not one.
+	if (kind === 'app') return;
+	const status = kind === 'framework' ? error.status : 500;
 	if (status === 404) return;
 	// Route boundary-only failures (for example a rejected route import that
 	// never reaches a global listener) through the same bounded recovery.

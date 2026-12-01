@@ -1,22 +1,22 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion -- Agent receipts are JSON records; the tests read the fields the MCP contract names. */
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { z } from 'zod';
-import { editorSession } from '$lib/video-editor/editor.svelte';
-import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
-import type { Project, TimelineItem, TimelineTrack } from '$lib/video-editor/project/types';
-import { resolveKeyframedItemAt } from '$lib/video-editor/timeline/animated-properties';
-import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions.svelte';
-import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-import { buildTextStylePresetTemplate } from '$lib/video-editor/typography/text-style-presets';
-import { getTextItemSpans } from '$lib/video-editor/typography/text-item-spans';
-import { editorCommands } from '$lib/video-editor/commands/registry';
-import { defineEditorCommand } from '$lib/video-editor/commands/types';
-import { addMarker } from '$lib/video-editor/timeline/actions/items';
-import { keyframeCommands } from '$lib/video-editor/commands/keyframe-commands';
-import { lookCommands } from '$lib/video-editor/commands/look-commands';
-import { projectCommands } from '$lib/video-editor/commands/project-commands';
-import { timelineCommands } from '$lib/video-editor/commands/timeline-commands';
+import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
+import type { Project, TimelineItem, TimelineTrack } from '#lib/video-editor/project/types.ts';
+import { resolveKeyframedItemAt } from '#lib/video-editor/timeline/animated-properties.ts';
+import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
+import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+import { buildTextStylePresetTemplate } from '#lib/video-editor/typography/text-style-presets.ts';
+import { getTextItemSpans } from '#lib/video-editor/typography/text-item-spans.ts';
+import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
+import { addMarker } from '#lib/video-editor/timeline/actions/items.ts';
+import { keyframeCommands } from '#lib/video-editor/commands/keyframe-commands.ts';
+import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
+import { projectCommands } from '#lib/video-editor/commands/project-commands.ts';
+import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
 import { handleVideoAgentRequest } from './video-executor.svelte';
 import { videoAgentRevision } from './video-revision.svelte';
 

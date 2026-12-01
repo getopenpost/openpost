@@ -1,5 +1,5 @@
-import { m } from '$lib/paraglide/messages';
-import type { AudioEqPresetId } from '$lib/video-editor/audio/audio-eq';
+import { m } from '#lib/paraglide/messages.js';
+import type { AudioEqPresetId } from '#lib/video-editor/audio/audio-eq.ts';
 
 const PRESET_LABELS = {
 	flat: m.video_editor_audio_eq_preset_flat,

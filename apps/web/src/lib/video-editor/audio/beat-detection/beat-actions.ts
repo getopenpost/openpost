@@ -1,6 +1,6 @@
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
-import type { TimelineMarker } from '$lib/video-editor/project/types';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+import type { TimelineMarker } from '#lib/video-editor/project/types.ts';
 import { dedupeAgainstExisting } from './marker-mapping';
 
 export function addBeatMarkersAtomic(markers: TimelineMarker[]): number {

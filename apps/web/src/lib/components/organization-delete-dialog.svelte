@@ -1,17 +1,17 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { get } from 'svelte/store';
 	import ReauthDeleteDialog, {
 		type ReauthDeletePreviewSummary
-	} from '$lib/components/reauth-delete-dialog.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { client } from '$lib/api/client';
+	} from '#lib/components/reauth-delete-dialog.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { client } from '#lib/api/client.ts';
 	import { organizationQueryKeys, workspaceSettingsQueryKeys } from '@openpost/query-catalog';
-	import { auth } from '$lib/stores/auth';
-	import { queryClient } from '$lib/query/client';
-	import { m } from '$lib/paraglide/messages';
-	import type { components } from '$lib/api/types';
+	import { auth } from '#lib/stores/auth.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { components } from '#lib/api/types.js';
 
 	type Preview = components['schemas']['OrganizationDeletionPreview'];
 	type Blocker = components['schemas']['WorkspaceDeletionBlocker'];

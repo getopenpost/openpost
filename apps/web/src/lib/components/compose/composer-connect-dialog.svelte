@@ -2,15 +2,15 @@
 	// Connects an account without leaving the composer. Credential providers
 	// finish in place and hand back the new account IDs; OAuth providers leave
 	// for the provider and the draft is already saved (and kept on this device).
-	import * as Dialog from '$lib/components/ui/dialog';
-	import AccountManagement from '$lib/components/account-management.svelte';
-	import type { AccountManagementContinuation } from '$lib/account-management';
-	import { rememberAccountManagementContinuation } from '$lib/account-management-route';
-	import { resolveAppPath } from '$lib/app-path';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import AccountManagement from '#lib/components/account-management.svelte';
+	import type { AccountManagementContinuation } from '#lib/account-management.ts';
+	import { rememberAccountManagementContinuation } from '#lib/account-management-route.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { goto } from '$app/navigation';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		open = $bindable(false),

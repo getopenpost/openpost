@@ -1,6 +1,6 @@
 <script lang="ts" module>
-	import type { EditorKeyframe } from '$lib/video-editor/timeline/keyframe-editor';
-	import type { KeyframeProperty } from '$lib/video-editor/project/types';
+	import type { EditorKeyframe } from '#lib/video-editor/timeline/keyframe-editor.ts';
+	import type { KeyframeProperty } from '#lib/video-editor/project/types.ts';
 	import type { KeyframeRow } from './keyframe-rows';
 
 	/** One line of the sheet; the property column and the lanes render the same lines. */
@@ -31,17 +31,20 @@
 	 * Segment bars between keys open the easing picker.
 	 */
 	import { mergeProps } from 'bits-ui';
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { keyframeIdentity, marqueeSelection } from '$lib/video-editor/timeline/keyframe-editor';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import {
+		keyframeIdentity,
+		marqueeSelection
+	} from '#lib/video-editor/timeline/keyframe-editor.ts';
 	import {
 		buildDopesheetRetimePreview,
 		type BlockedFrameRange
-	} from '$lib/video-editor/timeline/keyframe-dopesheet';
-	import { buildScaleRetimePreview } from '$lib/video-editor/timeline/keyframe-scale-retime';
-	import { easingFamily } from '$lib/video-editor/timeline/easing';
-	import { moveKeyframes, scaleKeyframes } from '$lib/video-editor/timeline/actions/keyframes';
+	} from '#lib/video-editor/timeline/keyframe-dopesheet.ts';
+	import { buildScaleRetimePreview } from '#lib/video-editor/timeline/keyframe-scale-retime.ts';
+	import { easingFamily } from '#lib/video-editor/timeline/easing.ts';
+	import { moveKeyframes, scaleKeyframes } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import { easingHint, easingLabel } from './easing-labels';
 
 	let {

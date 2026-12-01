@@ -1,5 +1,5 @@
-import { client } from '$lib/api/client';
-import { queryClient } from '$lib/query/client';
+import { client } from '#lib/api/client.ts';
+import { queryClient } from '#lib/query/client.ts';
 import { queryGET } from './transport';
 import {
 	mentionLookupQueryOptions,

@@ -1,12 +1,12 @@
-import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-import { resolveMediaBlob as defaultResolveMediaBlob } from '$lib/video-editor/media/resolve-media-blob';
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-import { m } from '$lib/paraglide/messages';
+import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+import { resolveMediaBlob as defaultResolveMediaBlob } from '#lib/video-editor/media/resolve-media-blob.ts';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { BeatAnalyzer } from './analyzer';
 import { beatsToMarkers } from './marker-mapping';
 import { addBeatMarkersAtomic } from './beat-actions';
 import { extractChannels } from '../channel-mix';
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { BeatAnalysisResult, BeatDetectionConfig } from './types';
 

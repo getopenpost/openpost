@@ -1,14 +1,14 @@
 <script lang="ts">
 	/** One property in the keyframe editor's property column: lock, label, value, `‹ ◆ ›`. */
-	import { ScrubField } from '$lib/components/editor-density';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { m } from '$lib/paraglide/messages';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { createPropertyGesture } from '$lib/video-editor/timeline/actions/property-gesture';
-	import { updateAnimatedPropertiesLive } from '$lib/video-editor/timeline/actions/keyframes';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
-	import { keyframeValueToHexColor } from '$lib/video-editor/timeline/color-keyframes';
+	import { ScrubField } from '#lib/components/editor-density/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { createPropertyGesture } from '#lib/video-editor/timeline/actions/property-gesture.ts';
+	import { updateAnimatedPropertiesLive } from '#lib/video-editor/timeline/actions/keyframes.ts';
+	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
+	import { keyframeValueToHexColor } from '#lib/video-editor/timeline/color-keyframes.ts';
 	import PropertyKeyControl from './property-key-control.svelte';
 	import type { KeyframeRow } from './keyframe-rows';
 

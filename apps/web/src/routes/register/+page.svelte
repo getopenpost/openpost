@@ -1,52 +1,52 @@
 <script lang="ts">
-	import { auth } from '$lib/stores/auth';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { auth } from '#lib/stores/auth.ts';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import PasswordField from '$lib/components/password-field.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PurchaseChoiceError from '$lib/components/purchase-choice-error.svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import HostedWaitlist from '$lib/components/hosted-waitlist.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { onboardingPathForPlan } from '$lib/billing';
-	import PurchaseChoiceSummary from '$lib/components/purchase-choice-summary.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import PasswordField from '#lib/components/password-field.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PurchaseChoiceError from '#lib/components/purchase-choice-error.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import HostedWaitlist from '#lib/components/hosted-waitlist.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { onboardingPathForPlan } from '#lib/billing.ts';
+	import PurchaseChoiceSummary from '#lib/components/purchase-choice-summary.svelte';
 	import {
 		applyPurchaseChoice,
 		resolvePurchaseChoice,
 		type PurchaseChoice,
 		type PurchaseChoiceErrorCode
-	} from '$lib/purchase-choice';
-	import { safeSameOriginRedirect } from '$lib/redirects';
-	import { trackPublicImageEditorEvent } from '$lib/image-editor/public-telemetry';
+	} from '#lib/purchase-choice.ts';
+	import { safeSameOriginRedirect } from '#lib/redirects.ts';
+	import { trackPublicImageEditorEvent } from '#lib/image-editor/public-telemetry.ts';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { onDestroy, onMount } from 'svelte';
-	import type { AuthConfiguration } from '$lib/api/client';
-	import type { OIDCProvider } from '$lib/api/client';
-	import AuthProviderButtons from '$lib/components/auth-provider-buttons.svelte';
+	import type { AuthConfiguration } from '#lib/api/client.ts';
+	import type { OIDCProvider } from '#lib/api/client.ts';
+	import AuthProviderButtons from '#lib/components/auth-provider-buttons.svelte';
 	import {
 		PASSWORD_MAX_CHARACTERS,
 		PASSWORD_MIN_CHARACTERS,
 		passwordCharacterCount
-	} from '$lib/password-policy';
+	} from '#lib/password-policy.ts';
 	import {
 		authConfigurationQueryOptions,
 		authQueryKeys,
 		oidcProvidersQueryOptions
 	} from '@openpost/query-catalog';
-	import { authQueryAPI } from '$lib/query/auth';
-	import { queryClient } from '$lib/query/client';
+	import { authQueryAPI } from '#lib/query/auth.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		invitationTokenFromRedirect,
 		loadInvitationPreview,
 		type InvitationPreview
-	} from '$lib/invitations';
+	} from '#lib/invitations.ts';
 
 	let email = $state('');
 	let invitation = $state.raw<InvitationPreview | null>(null);
@@ -143,7 +143,7 @@
 
 	async function loadPurchaseChoice() {
 		const requestSequence = ++purchaseChoiceRequestSequence;
-		const sourceURL = new URL(page.url);
+		const sourceURL = new URL(page.url.href);
 		const route = `${sourceURL.pathname}${sourceURL.search}`;
 		const isCurrentRequest = () =>
 			active &&
@@ -165,9 +165,8 @@
 			if (target.href !== sourceHref) {
 				if (!isCurrentRequest()) return;
 				await goto(resolveAppPath(`${target.pathname}${target.search}`), {
-					replaceState: true,
-					keepFocus: true,
-					noScroll: true
+					replace: true,
+					reset: false
 				});
 			}
 		} catch {
@@ -208,7 +207,7 @@
 		const billingPeriod =
 			purchaseChoice?.billing_period ?? page.url.searchParams.get('billing_period');
 		const onboardingPath = onboardingPathForPlan(planID, billingPeriod);
-		const onboardingURL = new URL(onboardingPath || '/onboarding', page.url);
+		const onboardingURL = new URL(onboardingPath || '/onboarding', page.url.href);
 		if (purchaseChoice) applyPurchaseChoice(onboardingURL, purchaseChoice);
 		const onboarding = `${onboardingURL.pathname}${onboardingURL.search}`;
 		if (!redirect) return onboarding;
@@ -217,7 +216,7 @@
 	}
 
 	function oidcReturnTarget() {
-		const target = new URL(registrationTarget(), page.url);
+		const target = new URL(registrationTarget(), page.url.href);
 		target.searchParams.set('source', 'signup');
 		return `${target.pathname}${target.search}`;
 	}

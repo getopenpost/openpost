@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import type { PurchaseChoice } from '$lib/purchase-choice';
-	import { purchaseChoiceChangeHref } from '$lib/purchase-choice';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import type { PurchaseChoice } from '#lib/purchase-choice.ts';
+	import { purchaseChoiceChangeHref } from '#lib/purchase-choice.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let {
 		choice,

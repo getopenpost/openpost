@@ -18,9 +18,13 @@ import { sliceClipFades } from '../../media/clip-fades';
  * or keyframes).
  */
 
-import type { TimelineItem, TimelineMarker, TimelineTrack } from '$lib/video-editor/project/types';
-import type { AudioEqSettings } from '$lib/video-editor/audio/types';
-import { clampTimelineZoom } from '$lib/video-editor/timeline/zoom';
+import type {
+	TimelineItem,
+	TimelineMarker,
+	TimelineTrack
+} from '#lib/video-editor/project/types.ts';
+import type { AudioEqSettings } from '#lib/video-editor/audio/types.ts';
+import { clampTimelineZoom } from '#lib/video-editor/timeline/zoom.ts';
 import { calculateTrimSourceUpdate } from '../utils/trim-utils';
 import { calculateSplitSourceBoundaries } from '../utils/source-calculations';
 import { hasVariableSpeed, variableSpeedSplitBoundaries } from '../source-time-map';

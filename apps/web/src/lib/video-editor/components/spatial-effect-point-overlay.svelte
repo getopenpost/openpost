@@ -1,26 +1,26 @@
 <!-- Direct center/origin editor for source-texture GPU effects. -->
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import type { KeyframeProperty, TimelineItem } from '$lib/video-editor/project/types';
-	import type { GpuEffect } from '$lib/video-editor/effects/types';
-	import { getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
-	import { getSpatialPointEffectConfig } from '$lib/video-editor/effects/spatial-point-editor';
-	import { colorPreviewStore } from '$lib/video-editor/effects/color-preview-store.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { KeyframeProperty, TimelineItem } from '#lib/video-editor/project/types.ts';
+	import type { GpuEffect } from '#lib/video-editor/effects/types.ts';
+	import { getGpuEffect } from '#lib/video-editor/effects/gpu/registry.ts';
+	import { getSpatialPointEffectConfig } from '#lib/video-editor/effects/spatial-point-editor.ts';
+	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
 	import {
 		getGpuEffectKeyframeProperty,
 		resolveAnimatedEffectsAt
-	} from '$lib/video-editor/effects/effect-keyframes';
+	} from '#lib/video-editor/effects/effect-keyframes.ts';
 	import {
 		canvasPointToSpatialEffectUv,
 		spatialEffectUvToCanvasPoint,
 		type SpatialPoint
-	} from '$lib/video-editor/preview/spatial-effect-coordinates';
-	import { spatialEffectEditorStore } from '$lib/video-editor/preview/spatial-effect-editor.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
-	import { setAnimatedProperties } from '$lib/video-editor/timeline/actions/keyframes';
-	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
+	} from '#lib/video-editor/preview/spatial-effect-coordinates.ts';
+	import { spatialEffectEditorStore } from '#lib/video-editor/preview/spatial-effect-editor.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
+	import { setAnimatedProperties } from '#lib/video-editor/timeline/actions/keyframes.ts';
+	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
 
 	let {
 		item,

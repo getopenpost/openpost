@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import SettingNoticeText from './setting-notice-text.svelte';
 	import { noticesSpanAccounts, type DestinationNotice } from './compose/setting-rules';
 

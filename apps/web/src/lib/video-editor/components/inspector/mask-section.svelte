@@ -6,17 +6,17 @@
 		Section,
 		SegmentedRow,
 		SwitchRow
-	} from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		numberFieldGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
-	import { sharedNumber, sharedValue } from '$lib/video-editor/inspector/resolved-at-playhead';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
-	import { executeAtomicBoolean } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { hasPathVertexKeyframes } from '$lib/video-editor/timeline/path-vertex-keyframes';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
+	import { sharedNumber, sharedValue } from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
+	import { executeAtomicBoolean } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { hasPathVertexKeyframes } from '#lib/video-editor/timeline/path-vertex-keyframes.ts';
 
 	let {
 		items,

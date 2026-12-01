@@ -1,21 +1,21 @@
 <script lang="ts">
-	import { isAbortError, toUserMessage } from '$lib/errors';
+	import { isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Select from '$lib/components/ui/select';
-	import { Slider } from '$lib/components/ui/slider';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { EditorTabs } from '$lib/components/editor-density';
-	import { List as TabsList, Trigger as TabsTrigger } from '$lib/components/ui/tabs';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { EditorTabs } from '#lib/components/editor-density/index.ts';
+	import { List as TabsList, Trigger as TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		clearActiveMediaDrag,
 		mediaDragData,
 		writeMediaDragData
-	} from '$lib/video-editor/media/media-drag';
+	} from '#lib/video-editor/media/media-drag.ts';
 	import {
 		LOCAL_TTS_ENGINE_OPTIONS,
 		LOCAL_TTS_EXPRESSIVE_TAG_OPTIONS,
@@ -28,25 +28,25 @@
 		localTtsVoiceOptions,
 		type LocalTtsEngine,
 		type LocalTtsGenerateOptions
-	} from '$lib/video-editor/local-ai/tts/registry';
+	} from '#lib/video-editor/local-ai/tts/registry.ts';
 	import {
 		getStoredLocalTtsEngine,
 		setStoredLocalTtsEngine
-	} from '$lib/video-editor/local-ai/tts/preferences';
+	} from '#lib/video-editor/local-ai/tts/preferences.ts';
 	import {
 		commitGeneratedAudio,
 		type CommitGeneratedAudioOptions
-	} from '$lib/video-editor/local-ai/commit-generated-audio';
+	} from '#lib/video-editor/local-ai/commit-generated-audio.ts';
 	import type {
 		GeneratedAudio,
 		LocalGenerationProgress,
 		TextVoiceRequest
-	} from '$lib/video-editor/local-ai/types';
-	import { mediaTaskId, mediaTasks } from '$lib/video-editor/media/media-tasks.svelte';
+	} from '#lib/video-editor/local-ai/types.ts';
+	import { mediaTaskId, mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
 	import LocalMusicPanel from './local-music-panel.svelte';
 	import LocalWorkProgress from './local-work-progress.svelte';
-	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
-	import { transcriptionLanguageUiLabel } from '$lib/video-editor/transcript/engine/model-i18n';
+	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
+	import { transcriptionLanguageUiLabel } from '#lib/video-editor/transcript/engine/model-i18n.ts';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 
 	type GenerateSpeech = (options: LocalTtsGenerateOptions) => Promise<GeneratedAudio>;

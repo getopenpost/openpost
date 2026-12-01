@@ -1,4 +1,4 @@
-import { uploadMediaFile } from '$lib/media-upload-client';
+import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import { createImageEditorDesign, saveImageEditorDesign } from './api';
 import {
 	getGuestImageEditorMediaForMigration,

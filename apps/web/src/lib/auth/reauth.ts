@@ -1,13 +1,13 @@
-import { browser } from '$app/environment';
-import { client } from '$lib/api/client';
-import { getPasskeyAssertion } from '$lib/auth/webauthn';
+import { browser } from '$app/env';
+import { client } from '#lib/api/client.ts';
+import { getPasskeyAssertion } from '#lib/auth/webauthn.ts';
 import {
 	authQueryKeys,
 	isOrganizationAuditQueryKey,
 	organizationQueryKeys
 } from '@openpost/query-catalog';
-import { queryClient } from '$lib/query/client';
-import { auth } from '$lib/stores/auth';
+import { queryClient } from '#lib/query/client.ts';
+import { auth } from '#lib/stores/auth.ts';
 
 const PENDING_ACTION_KEY = 'openpost_reauth_pending_action';
 const GRANTS_KEY = 'openpost_reauth_grants';
@@ -19,7 +19,6 @@ interface StoredGrant {
 	grant: string;
 	expiresAt: number;
 }
-
 interface StoredGrants {
 	[action: string]: StoredGrant;
 }

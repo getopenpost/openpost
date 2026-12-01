@@ -1,21 +1,21 @@
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import {
 	AUDIO_VOLUME_DB_MAX,
 	AUDIO_VOLUME_DB_MIN,
 	audioVolumeDbFromDrag,
 	clampAudioVolumeDb
-} from '$lib/video-editor/timeline/audio-volume-line';
-import { dbToLinearGain, linearGainToDb } from '$lib/video-editor/media/clip-fades';
-import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
-import { shuttleScrubResume } from '$lib/video-editor/preview/shuttle-scrub-resume.svelte';
+} from '#lib/video-editor/timeline/audio-volume-line.ts';
+import { dbToLinearGain, linearGainToDb } from '#lib/video-editor/media/clip-fades.ts';
+import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
+import { shuttleScrubResume } from '#lib/video-editor/preview/shuttle-scrub-resume.svelte.ts';
 import {
 	captureSnapshot,
 	restoreSnapshot
-} from '$lib/video-editor/timeline/commands/snapshot.svelte';
-import { snapshotsEqual } from '$lib/video-editor/timeline/commands/snapshot.svelte';
-import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
-import type { TimelineItem } from '$lib/video-editor/project/types';
-import type { TimelineSnapshot } from '$lib/video-editor/timeline/commands/types';
+} from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
+import { snapshotsEqual } from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
+import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+import type { TimelineSnapshot } from '#lib/video-editor/timeline/commands/types.ts';
 
 export interface TimelineAudioVolumeInput {
 	isEditToolActive: () => boolean;

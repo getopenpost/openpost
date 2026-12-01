@@ -11,7 +11,7 @@
  * re-encoding (FreeCut persists proxies the same way).
  */
 
-import { startProfileSpan } from '$lib/performance/profiling';
+import { startProfileSpan } from '#lib/performance/profiling.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { PROXY_MAX_HEIGHT, type ProxyRequest, type ProxyWorkerResponse } from './proxy-protocol';
 import { SizedAccessedMemoryCache } from '@openpost/editor-shared/media';

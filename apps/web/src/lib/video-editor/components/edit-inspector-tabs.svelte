@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { EditorTabs } from '$lib/components/editor-density';
-	import { List as TabsList, Trigger as TabsTrigger } from '$lib/components/ui/tabs';
-	import { m } from '$lib/paraglide/messages';
-	import type { InspectorTab } from '$lib/video-editor/inspector/inspector-view.svelte';
+	import { EditorTabs } from '#lib/components/editor-density/index.ts';
+	import { List as TabsList, Trigger as TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { InspectorTab } from '#lib/video-editor/inspector/inspector-view.svelte.ts';
 
 	let {
 		tabs,

@@ -1,47 +1,47 @@
 <!-- Imported sources, placement, and source health. -->
 <script lang="ts">
-	import { UserFacingError, isAbortError, toUserMessage } from '$lib/errors';
+	import { UserFacingError, isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { mergeProps } from 'bits-ui';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onDestroy, tick, untrack } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { ThumbnailUrlCache } from '$lib/video-editor/media/thumbnail-url-cache';
+	import { m } from '#lib/paraglide/messages.js';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { ThumbnailUrlCache } from '#lib/video-editor/media/thumbnail-url-cache.ts';
 	import {
 		clearActiveMediaDrag,
 		mediaDragData,
 		writeMediaDragData
-	} from '$lib/video-editor/media/media-drag';
+	} from '#lib/video-editor/media/media-drag.ts';
 	import {
 		insertMediaAtPlayhead,
 		insertMediaAtSequenceEnd
-	} from '$lib/video-editor/timeline/actions/insert-media';
-	import { mediaPlacement } from '$lib/video-editor/media/media-placement.svelte';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+	} from '#lib/video-editor/timeline/actions/insert-media.ts';
+	import { mediaPlacement } from '#lib/video-editor/media/media-placement.svelte.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import {
 		deleteSequences,
 		duplicateSequence,
 		renameSequence,
 		sequenceDeletionImpact,
 		sequenceDeletionImpactFor
-	} from '$lib/video-editor/sequences/sequence-actions';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
+	} from '#lib/video-editor/sequences/sequence-actions.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import {
 		compoundThumbnailService,
 		compoundThumbnailSignature
-	} from '$lib/video-editor/sequences/compound-thumbnail';
-	import { showToast } from '$lib/toast';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { Button } from '$lib/components/ui/button';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import { Input } from '$lib/components/ui/input';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as Select from '$lib/components/ui/select';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import { canExtractEmbeddedSubtitles } from '$lib/video-editor/media/embedded-subtitle-service';
+	} from '#lib/video-editor/sequences/compound-thumbnail.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import { canExtractEmbeddedSubtitles } from '#lib/video-editor/media/embedded-subtitle-service.ts';
 	import type { MediaMetadata, ProjectAssetImporter } from '@openpost/editor-shared/media';
 	import {
 		countUnsupportedCodecMedia,
@@ -55,57 +55,57 @@
 		type MediaLibraryFilter,
 		type MediaLibraryKind,
 		type MediaLibrarySort
-	} from '$lib/video-editor/media/library-view';
-	import { importMediaFromUrl } from '$lib/video-editor/media/import-url';
+	} from '#lib/video-editor/media/library-view.ts';
+	import { importMediaFromUrl } from '#lib/video-editor/media/import-url.ts';
 	import MediaInfoPopover from './media-info-popover.svelte';
 	import MediaCardMenu, { type MediaMenuEntry } from './media-card-menu.svelte';
 	import MediaWaveformThumbnail from './media-waveform-thumbnail.svelte';
 	import RenameDialog from './gallery/rename-dialog.svelte';
-	import { renameMedia } from '$lib/video-editor/media/rename-media';
-	import { loadMediaThumbnail } from '$lib/video-editor/media/media-thumbnail-source';
+	import { renameMedia } from '#lib/video-editor/media/rename-media.ts';
+	import { loadMediaThumbnail } from '#lib/video-editor/media/media-thumbnail-source.ts';
 	import MediaUrlImportDialog from './media-url-import-dialog.svelte';
-	import { mediaRecovery } from '$lib/video-editor/media/media-recovery.svelte';
-	import type { MediaSourceIssue } from '$lib/video-editor/media/media-recovery';
+	import { mediaRecovery } from '#lib/video-editor/media/media-recovery.svelte.ts';
+	import type { MediaSourceIssue } from '#lib/video-editor/media/media-recovery.ts';
 	import {
 		relinkMediaSource,
 		requestMediaSourceAccess
-	} from '$lib/video-editor/media/media-source-recovery';
-	import type { SubComposition } from '$lib/video-editor/project/types';
-	import { mediaTaskId, mediaTasks } from '$lib/video-editor/media/media-tasks.svelte';
+	} from '#lib/video-editor/media/media-source-recovery.ts';
+	import type { SubComposition } from '#lib/video-editor/project/types.ts';
+	import { mediaTaskId, mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
 	import {
 		cachedProxy,
 		clearProxyCache,
 		getAutomaticProxy
-	} from '$lib/video-editor/media/proxy-client';
+	} from '#lib/video-editor/media/proxy-client.ts';
 	import {
 		MediaImportCancelledError,
 		type UnsupportedAudioImportRequest
-	} from '$lib/video-editor/media/import.svelte';
-	import { sceneBrowser } from '$lib/video-editor/media/scene-search/scene-browser.svelte';
-	import { isSceneAnalyzableMedia } from '$lib/video-editor/media/scene-search/scene-analysis-client';
+	} from '#lib/video-editor/media/import.svelte.ts';
+	import { sceneBrowser } from '#lib/video-editor/media/scene-search/scene-browser.svelte.ts';
+	import { isSceneAnalyzableMedia } from '#lib/video-editor/media/scene-search/scene-analysis-client.ts';
 	import {
 		planMediaDeletion,
 		type MediaDeletionPlan
-	} from '$lib/video-editor/media/media-deletion';
-	import { removePlannedMediaReferences } from '$lib/video-editor/media/media-deletion-action';
+	} from '#lib/video-editor/media/media-deletion.ts';
+	import { removePlannedMediaReferences } from '#lib/video-editor/media/media-deletion-action.ts';
 	import {
 		deleteMediaFromProject,
 		type ProjectMediaDeleteHandler
-	} from '$lib/video-editor/media/project-media-delete';
+	} from '#lib/video-editor/media/project-media-delete.ts';
 	import {
 		captureSnapshot,
 		restoreSnapshot
-	} from '$lib/video-editor/timeline/commands/snapshot.svelte';
-	import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
+	} from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
+	import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import {
 		sourceTranscriptionTaskId,
 		transcriptionService
-	} from '$lib/video-editor/transcript/transcription-service.svelte';
-	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
+	} from '#lib/video-editor/transcript/transcription-service.svelte.ts';
+	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
 	import {
 		createAssetLibrarySelectionController,
 		type AssetLibrarySelection
-	} from '$lib/video-editor/media/asset-library-selection';
+	} from '#lib/video-editor/media/asset-library-selection.ts';
 
 	let {
 		projectId,

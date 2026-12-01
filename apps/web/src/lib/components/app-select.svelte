@@ -13,8 +13,8 @@
 </script>
 
 <script lang="ts">
-	import * as Select from '$lib/components/ui/select';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 
 	interface Props {
 		value?: string;

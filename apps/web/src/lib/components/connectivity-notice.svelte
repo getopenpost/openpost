@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { observeBrowserConnection } from '$lib/browser-connection';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { cn } from '$lib/utils';
+	import { observeBrowserConnection } from '#lib/browser-connection.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { cn } from '#lib/utils.ts';
 
 	interface Props {
 		/** Deterministic override for embedded and test consumers. */

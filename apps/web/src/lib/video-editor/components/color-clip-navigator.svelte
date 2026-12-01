@@ -6,35 +6,35 @@
 	 * Cmd or Ctrl-click adds or removes one, so a look or a pasted grade reaches
 	 * every selected clip at once. Up and Down move to the previous or next clip.
 	 */
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		colorGradeTileEffects,
 		resolveColorGradeThumbnailTreatment,
 		type ColorGradeThumbnailTreatment
-	} from '$lib/video-editor/effects/color-grade-thumbnail';
-	import { renderColorGradeTile } from '$lib/video-editor/effects/color-grade-tile-renderer';
-	import { colorPreviewStore } from '$lib/video-editor/effects/color-preview-store.svelte';
-	import type { GpuRenderEffect } from '$lib/video-editor/effects/gpu/compositor';
-	import { filmstripCache, type FilmstripFrame } from '$lib/video-editor/media/filmstrip-client';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { ThumbnailUrlCache } from '$lib/video-editor/media/thumbnail-url-cache';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
+	} from '#lib/video-editor/effects/color-grade-thumbnail.ts';
+	import { renderColorGradeTile } from '#lib/video-editor/effects/color-grade-tile-renderer.ts';
+	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import type { GpuRenderEffect } from '#lib/video-editor/effects/gpu/compositor.ts';
+	import { filmstripCache, type FilmstripFrame } from '#lib/video-editor/media/filmstrip-client.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { ThumbnailUrlCache } from '#lib/video-editor/media/thumbnail-url-cache.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import {
 		formatTimelinePreviewTimecode,
 		timelinePreviewScrub
-	} from '$lib/video-editor/preview/timeline-preview-scrub';
-	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
-	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { defineEditorCommand } from '$lib/video-editor/commands/types';
+	} from '#lib/video-editor/preview/timeline-preview-scrub.ts';
+	import { setCurrentFrame } from '#lib/video-editor/timeline/actions/items.ts';
+	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
 	import {
 		colorClipStartFrameIndex,
 		isColorTimelineItem
-	} from '$lib/video-editor/timeline/color-mini-timeline';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/timeline/color-mini-timeline.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { readBlob } from '@openpost/editor-shared/workspace';
 	import { mediaThumbnailPath } from '@openpost/editor-shared/workspace';
 	import { getWorkspaceRoot } from '@openpost/editor-shared/workspace';

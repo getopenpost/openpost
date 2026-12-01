@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { ImageEditorTemplate } from './types';
 
 /** The translated name of a built-in Image Editor template; workspace templates keep their own. */

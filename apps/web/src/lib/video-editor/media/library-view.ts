@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 
 export type MediaLibraryFilter = 'all' | 'video' | 'audio' | 'image' | 'lottie';

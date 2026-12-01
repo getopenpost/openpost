@@ -1,6 +1,6 @@
-import type { SocialAccount } from '$lib/api/client';
-import { m } from '$lib/paraglide/messages';
-import { formatSocialAccountName, getPlatformName } from '$lib/utils';
+import type { SocialAccount } from '#lib/api/client.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 
 /**
  * Account identity for the Inbox account filters. Both Engagement and Messages

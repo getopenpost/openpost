@@ -4,7 +4,7 @@ import type {
 	BezierControlPoints,
 	EasingConfig,
 	SpringParameters
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 
 export type CustomEasingPreset =
 	| { name: string; type: 'Easing'; bezier: BezierControlPoints }

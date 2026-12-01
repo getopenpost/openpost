@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { ComposerClientError, ComposerSessionError, type ComposerErrorCode } from './session';
 
 const composerErrorMessages = {

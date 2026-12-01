@@ -10,8 +10,8 @@
 		workflowRunSummariesQueryOptions
 	} from '@openpost/query-catalog';
 	import type { SocialAccount } from '@openpost/query-catalog';
-	import { workflowQueryAPI } from '$lib/query/workflows';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { workflowQueryAPI } from '#lib/query/workflows.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import {
 		saveWorkflow,
 		publishWorkflow,
@@ -37,7 +37,7 @@
 		sourceLabel,
 		stepDisplayName
 	} from './catalog';
-	import Disclosure from '$lib/components/disclosure.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
 	import Canvas from './canvas.svelte';
 	import { duplicateStep } from './operations';
 	import { recipeSteps } from './recipes';
@@ -51,22 +51,22 @@
 	import { workflowIssues } from './validation';
 	import { workflowReadiness, describeRunError } from './readiness';
 	import BuildTestPreview from './build-test-preview.svelte';
-	import { publicationBuilderConfigQuery } from '$lib/query/publication-builds';
+	import { publicationBuilderConfigQuery } from '#lib/query/publication-builds.ts';
 	import { stepFields } from './fields';
 	import { connectionWouldLoop, type Port } from './graph';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { readQueryErrorMessage } from '$lib/query/error-message';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { formatShortcut } from '$lib/shortcuts';
-	import * as Tabs from '$lib/components/ui/tabs';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Label } from '$lib/components/ui/label';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { formatShortcut } from '#lib/shortcuts.ts';
+	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { readCanvasPositions, writeCanvasPositions, type CanvasPositions } from './view-storage';
 	let {
 		initial,
@@ -201,11 +201,13 @@
 			if (!step || !testedStep) return true;
 			const current = { kind: step.kind, inputs: step.inputs ?? {} };
 			const tested = { kind: testedStep.kind, inputs: testedStep.inputs ?? {} };
+
 			return (
 				stringify(current) !== stringify(tested) ||
 				Boolean(context && stringify(inputData) !== stringify(context.data))
 			);
 		}
+
 		return (
 			stringify(doc.definition) !== stringify(context?.definition ?? inspectedRun.definition) ||
 			stringify(parsedSample.value) !== stringify(context?.data.source ?? inspectedRun.source)
@@ -346,6 +348,7 @@
 		const kind = added.kind;
 		change((next) => {
 			next.definition.steps ??= [];
+
 			if (branch)
 				editSteps(next.definition.steps, selectedID, (parent) => {
 					parent[branch] = [...(parent[branch] ?? []), ...steps];
@@ -438,6 +441,7 @@
 		})
 	);
 	beforeNavigate((navigation) => {
+		if (navigation.shallow && navigation.type === 'goto') return;
 		if (!dirty && !saving && !busy) return;
 		navigation.cancel();
 		if (!navigation.willUnload && navigation.to && !busy) {
@@ -730,8 +734,9 @@
 								size="sm"
 								disabled={!!publishBlockedReason || busy || saving}
 								onclick={() => action('publish')}
-								>{record.enabled ? m.workflows_publish_changes() : m.workflows_publish()}</Button
 							>
+								{record.enabled ? m.workflows_publish_changes() : m.workflows_publish()}
+							</Button>
 						</span>
 					{/snippet}
 				</Tip>
@@ -782,10 +787,11 @@
 									? 'border-ring'
 									: ''}"
 								onclick={() => (selectedRun = run.id)}
-								><GraphPreview definition={run.definition} {run} /><span
+							>
+								<GraphPreview definition={run.definition} {run} /><span
 									class="mt-2 block text-sm font-medium">{runStateLabel(run.state)}</span
-								><span class="mt-1 block text-xs text-muted-foreground"
-									>{run.mode === 'preview'
+								><span class="mt-1 block text-xs text-muted-foreground">
+									{run.mode === 'preview'
 										? m.workflows_preview()
 										: run.mode === 'test'
 											? m.workflows_test_node()
@@ -805,9 +811,11 @@
 							</p>{/if}
 					</aside>
 					<div class="min-h-0 overflow-auto p-4">
-						{#if selectedRun}<Button variant="ghost" size="sm" onclick={() => (selectedRun = '')}
+						{#if selectedRun}
+							<Button variant="ghost" size="sm" onclick={() => (selectedRun = '')}
 								>{m.workflows_runs()}</Button
 							>
+
 							<div class="h-60 overflow-hidden rounded-lg border" hidden={!inspectedRun}>
 								<!-- Keep the immutable run alive while its canvas is torn down after query selection changes. -->
 								{#each inspectedRun ? [inspectedRun] : [] as run (run.id)}<Canvas
@@ -868,6 +876,7 @@
 							});
 							if (!moved) return;
 							next.definition.steps ??= [];
+
 							if (source === 'source') next.definition.steps.unshift(moved);
 							else
 								editSteps(next.definition.steps, source, (step, siblings, index) => {
@@ -881,10 +890,12 @@
 				<div
 					class="absolute start-3 top-3 flex max-w-[calc(100%-76px)] flex-wrap items-center gap-2"
 				>
-					<Button variant="outline" size="sm" onclick={() => canvas?.organize()}
-						><ThemeIcon role="layout" class="size-4" />{m.workflows_organize()}</Button
-					>
-					{#if Object.keys(positions).length}<span
+					<Button variant="outline" size="sm" onclick={() => canvas?.organize()}>
+						<ThemeIcon role="layout" class="size-4" />{m.workflows_organize()}
+					</Button>
+
+					{#if Object.keys(positions).length}
+						<span
 							class="max-w-sm rounded bg-background/90 px-2 py-1 text-xs text-muted-foreground"
 							role="status"
 							>{layoutStored
@@ -938,8 +949,9 @@
 						variant="outline"
 						disabled={busy || saving || !canEdit}
 						onclick={() => action('preview')}
-						><ThemeIcon role="eye" class="size-4" />{m.workflows_run_preview()}</Button
 					>
+						<ThemeIcon role="eye" class="size-4" />{m.workflows_run_preview()}
+					</Button>
 				</div>
 				{#if !doc.definition.steps?.length}<div
 						class="pointer-events-none absolute inset-x-0 bottom-20 text-center text-sm text-muted-foreground"
@@ -948,7 +960,9 @@
 					</div>{/if}
 			{/if}
 		</div>
-		{#if picker}<NodePicker
+
+		{#if picker}
+			<NodePicker
 				{sourceKind}
 				onrecipe={(id) => insertSteps(recipeSteps(id), addPort === 'after' ? undefined : addPort)}
 				onclose={() => (picker = false)}
@@ -961,6 +975,7 @@
 								...(kind === 'interval' ? { interval_minutes: 1440 } : {})
 							})
 					);
+
 					selectedID = 'source';
 					picker = false;
 					inspector = true;
@@ -1002,8 +1017,9 @@
 							? m.workflows_test_data()
 							: selectedID === 'source'
 								? sourceLabel(inspectedDefinition.source.kind)
-								: inspectedStep && stepDisplayName(inspectedStep)}</Dialog.Title
-					>
+								: inspectedStep && stepDisplayName(inspectedStep)}
+					</Dialog.Title>
+
 					<div class="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
 						{#if panel === 'configure' && step && canEdit}
 							<Input
@@ -1018,15 +1034,13 @@
 									? m.workflows_test_data()
 									: selectedID === 'source'
 										? sourceLabel(inspectedDefinition.source.kind)
-										: inspectedStep && stepDisplayName(inspectedStep)}</span
-							>{/if}
-						<span class="shrink-0 px-2 text-xs text-muted-foreground sm:px-0" aria-live="polite"
-							>{saving
-								? m.workflows_saving()
-								: dirty
-									? m.workflows_unsaved()
-									: m.workflows_saved()}</span
-						>
+										: inspectedStep && stepDisplayName(inspectedStep)}
+							</span>
+						{/if}
+
+						<span class="shrink-0 px-2 text-xs text-muted-foreground sm:px-0" aria-live="polite">
+							{saving ? m.workflows_saving() : dirty ? m.workflows_unsaved() : m.workflows_saved()}
+						</span>
 					</div>
 					<Tip
 						label={adminOnlyReason ||
@@ -1041,8 +1055,9 @@
 									variant="outline"
 									disabled={busy || !!adminOnlyReason || panel === 'runs'}
 									onclick={() => (canTestNode ? executeNode() : action('preview'))}
-									>{canTestNode ? m.workflows_test_node() : m.workflows_run_preview()}</Button
 								>
+									{canTestNode ? m.workflows_test_node() : m.workflows_run_preview()}
+								</Button>
 							</span>
 						{/snippet}
 					</Tip>
@@ -1160,7 +1175,9 @@
 											{connections}
 											oninput={(key, value) =>
 												editStep((target) => (target.inputs = { ...target.inputs, [key]: value }))}
-										/>{/key}
+										/>
+									{/key}
+
 									<div class="flex flex-wrap gap-2 border-t pt-4">
 										<Button
 											variant="outline"
@@ -1247,10 +1264,11 @@
 					><Button
 						variant="outline"
 						onclick={() => readinessConfirm && action(readinessConfirm, true)}
-						>{readinessConfirm === 'live'
-							? m.workflows_ready_live_anyway()
-							: m.workflows_ready_publish_anyway()}</Button
 					>
+						{readinessConfirm === 'live'
+							? m.workflows_ready_live_anyway()
+							: m.workflows_ready_publish_anyway()}
+					</Button>
 				</Dialog.Footer>
 			</Dialog.Content>
 		</Dialog.Root>

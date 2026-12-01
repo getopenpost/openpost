@@ -1,7 +1,7 @@
 <!-- The Assistant rail panel. -->
 <script lang="ts">
-	import HostedChatPanel from '$lib/editor-agent/hosted-chat-panel.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import HostedChatPanel from '#lib/editor-agent/hosted-chat-panel.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 	let {
 		projectId,

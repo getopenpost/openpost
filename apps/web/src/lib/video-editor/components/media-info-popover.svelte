@@ -1,16 +1,16 @@
 <script lang="ts">
-	import * as Popover from '$lib/components/ui/popover';
-	import { m } from '$lib/paraglide/messages';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		formatMediaBitrate,
 		formatMediaBytes,
 		formatMediaDuration,
 		formatMediaType
-	} from '$lib/video-editor/media/library-view';
+	} from '#lib/video-editor/media/library-view.ts';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
 
-	import { mediaStreams } from '$lib/video-editor/media/stream-catalog';
-	import { streamLabel } from '$lib/video-editor/media/stream-label';
+	import { mediaStreams } from '#lib/video-editor/media/stream-catalog.ts';
+	import { streamLabel } from '#lib/video-editor/media/stream-label.ts';
 
 	/** Media details, opened from a media card's menu and anchored to that card. */
 	let {

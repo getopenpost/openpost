@@ -47,12 +47,12 @@
 		</p>
 		<div class="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
 			<a
-				href={resolve('/security')}
+				href={resolve('security')}
 				class="focus-ring inline-flex min-h-11 items-center rounded-md text-primary"
 				>Security details</a
 			>
 			<a
-				href={resolve('/trust')}
+				href={resolve('trust')}
 				class="focus-ring inline-flex min-h-11 items-center rounded-md text-primary"
 				>Hosted service trust register</a
 			>
@@ -63,15 +63,19 @@
 <section class="section-pad">
 	<article class="reading-shell prose dark:prose-invert">
 		<p><strong>Effective date:</strong> {effectiveDate}</p>
-		<p><strong>Policy version:</strong> {legalPolicy.privacy.version}</p>
+
+		<p>
+			<strong>Policy version:</strong>
+			{legalPolicy.privacy.version}
+		</p>
 
 		<aside class="not-prose my-10 rounded-xl border bg-muted/30 p-6 sm:p-8">
 			<p class="text-sm font-semibold tracking-wide text-primary uppercase">
 				Plain-language summary
 			</p>
-			<p class="mt-3 text-sm leading-6 text-muted-foreground">
-				{privacyInventory.summary_notice}
-			</p>
+
+			<p class="mt-3 text-sm leading-6 text-muted-foreground">{privacyInventory.summary_notice}</p>
+
 			<ul class="mt-5 space-y-3 text-sm leading-6">
 				{#each privacyInventory.summary_points as point (point)}
 					<li class="flex gap-3">
@@ -83,8 +87,10 @@
 			<p class="mt-5 text-sm leading-6 text-muted-foreground">
 				The <a
 					class="focus-ring rounded-sm font-medium text-primary underline underline-offset-4"
-					href={resolve('/terms')}>Terms of Service</a
-				> set the contract for the hosted service. The full sections below state the privacy rules.
+					href={resolve('terms')}>Terms of Service</a
+				>
+
+				set the contract for the hosted service. The full sections below state the privacy rules.
 			</p>
 		</aside>
 
@@ -171,12 +177,19 @@
 			<li>
 				Provide, secure, and support accounts, workspaces, publishing, analytics, and automation.
 			</li>
+
 			<li>Send content to the social networks and accounts you select.</li>
+
 			<li>Draft image alternative text when automatic captioning is enabled.</li>
+
 			<li>Process subscriptions, enforce plan limits, and keep billing records.</li>
+
 			<li>Detect abuse, investigate failures, and protect users and the service.</li>
+
 			<li>Comply with law, enforce the Terms of Service, and resolve disputes.</li>
+
 			<li>Improve the service using technical logs and error data.</li>
+
 			<li>
 				Understand acquisition, returning use, performance, and selected interactions through the
 				browser analytics mode you choose.
@@ -234,9 +247,11 @@
 			cross-context behavioral advertising.
 		</p>
 		<p>
-			The dated <a href={resolve('/trust')}>Hosted service trust register</a>
-			names current data locations, service providers, user-directed recipients, international-transfer
-			facts, and the human production-access boundary.
+			The dated
+			<a href={resolve('trust')}>Hosted service trust register</a>
+
+			names current data locations, service providers, user-directed recipients,
+			international-transfer facts, and the human production-access boundary.
 		</p>
 
 		<h2 id="youtube-api-data" class="scroll-mt-24">6. Google and YouTube API data</h2>
@@ -299,11 +314,13 @@
 		</ul>
 		<p>
 			This information is processed by the Hosted service and the infrastructure providers named in
-			the <a href={resolve('/trust')}>Hosted service trust register</a>. Authorized workspace
-			members can access the connected channel's content and results according to their roles. Your
-			requested uploads, replies, and moderation actions send the relevant content and identifiers
-			to YouTube. Exported YouTube data remains subject to the
-			<a href={resolve('/terms') + '#youtube-data-exports'}>YouTube data export conditions</a>,
+			the
+
+			<a href={resolve('trust')}>Hosted service trust register</a>. Authorized workspace members can
+			access the connected channel's content and results according to their roles. Your requested
+			uploads, replies, and moderation actions send the relevant content and identifiers to YouTube.
+			Exported YouTube data remains subject to the
+			<a href={resolve('terms') + '#youtube-data-exports'}>YouTube data export conditions</a>,
 			including deletion or refresh within 30 calendar days of the last fetch or refresh from
 			YouTube. Downloading a file does not restart that period.
 		</p>

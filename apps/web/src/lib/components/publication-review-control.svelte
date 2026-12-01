@@ -8,26 +8,26 @@
 		workspaceAccountsQueryOptions,
 		type Publication
 	} from '@openpost/query-catalog';
-	import { publicationReviewQueryAPI } from '$lib/query/publication-reviews';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import { workspaceSettingsQueryAPI } from '$lib/query/workspace-settings';
-	import { queryAPI } from '$lib/query/api';
-	import { queryClient } from '$lib/query/client';
+	import { publicationReviewQueryAPI } from '#lib/query/publication-reviews.ts';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import { workspaceSettingsQueryAPI } from '#lib/query/workspace-settings.ts';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
-	} from '$lib/query/authorization-boundary';
-	import { client } from '$lib/api/client';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { ui } from '$lib/stores/ui.svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
+	} from '#lib/query/authorization-boundary.ts';
+	import { client } from '#lib/api/client.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import AppSelect from './app-select.svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import PublicationReviewPreview from './publication-review-preview.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	let {
 		workspaceId,
 		publicationId = '',

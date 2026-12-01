@@ -1,40 +1,40 @@
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
-import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
+import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 import {
 	getWaveform,
 	cachedWaveform,
 	subscribeWaveform
-} from '$lib/video-editor/media/waveform-client';
-import type { WaveformData } from '$lib/video-editor/media/waveform-client';
-import { parseWaveformKey, waveformKey } from '$lib/video-editor/media/waveform-key';
-import { planTimelineWaveformDemand } from '$lib/video-editor/timeline/waveform-demand';
+} from '#lib/video-editor/media/waveform-client.ts';
+import type { WaveformData } from '#lib/video-editor/media/waveform-client.ts';
+import { parseWaveformKey, waveformKey } from '#lib/video-editor/media/waveform-key.ts';
+import { planTimelineWaveformDemand } from '#lib/video-editor/timeline/waveform-demand.ts';
 import {
 	TIMELINE_WAVEFORM_HEIGHT,
 	mappedTimelineWaveformSourceBoundaries,
 	planTimelineWaveformRenderWindow,
 	waveformPolyline
-} from '$lib/video-editor/timeline/waveform-render-window';
-import { peaksForMappedWindow, peaksForWindow } from '$lib/video-editor/media/peaks';
-import { filmstripCache, type FilmstripFrame } from '$lib/video-editor/media/filmstrip-client';
+} from '#lib/video-editor/timeline/waveform-render-window.ts';
+import { peaksForMappedWindow, peaksForWindow } from '#lib/video-editor/media/peaks.ts';
+import { filmstripCache, type FilmstripFrame } from '#lib/video-editor/media/filmstrip-client.ts';
 import {
 	animatedImageCache,
 	type AnimatedImageFrames
-} from '$lib/video-editor/media/animated-image-client';
+} from '#lib/video-editor/media/animated-image-client.ts';
 import {
 	computeAnimatedImageTiles,
 	isAnimatedImageMedia
-} from '$lib/video-editor/media/animated-image-plan';
+} from '#lib/video-editor/media/animated-image-plan.ts';
 import {
 	computeFilmstripTiles,
 	visibleFilmstripTargetIndices
-} from '$lib/video-editor/media/filmstrip-plan';
+} from '#lib/video-editor/media/filmstrip-plan.ts';
 import {
 	hasVariableSpeed,
 	timelineOffsetToSourceFrame
-} from '$lib/video-editor/timeline/source-time-map';
-import { buildTimelineItemRangeIndex } from '$lib/video-editor/timeline/timeline-viewport';
-import type { TimelineItem } from '$lib/video-editor/project/types';
+} from '#lib/video-editor/timeline/source-time-map.ts';
+import { buildTimelineItemRangeIndex } from '#lib/video-editor/timeline/timeline-viewport.ts';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 
 export const FILMSTRIP_TILE_WIDTH_PX = 96;
 export const FILMSTRIP_OVERSCAN_PX = FILMSTRIP_TILE_WIDTH_PX * 2;

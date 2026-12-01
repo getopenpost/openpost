@@ -1,10 +1,10 @@
 <script lang="ts">
 	import IconTooltip from './icon-tooltip.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Slider } from '$lib/components/ui/slider';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import { defaultImageEditorPageGradient, imageEditorPageBackground } from '../document';
 	import {
 		gradientColorAt,
@@ -20,9 +20,9 @@
 		ImageEditorGradientValue,
 		ImageEditorPageBackground
 	} from '../types';
-	import ColorPicker from '$lib/components/color-picker.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { formatPercent } from '$lib/i18n';
+	import ColorPicker from '#lib/components/color-picker.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { formatPercent } from '#lib/i18n.ts';
 
 	let { onOpenMedia = () => undefined }: { onOpenMedia?: () => void } = $props();
 

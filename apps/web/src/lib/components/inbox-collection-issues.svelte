@@ -18,11 +18,11 @@
 </script>
 
 <script lang="ts">
-	import * as Popover from '$lib/components/ui/popover';
-	import { Button } from '$lib/components/ui/button';
-	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { issues, description }: { issues: CollectionIssue[]; description: string } = $props();
 </script>

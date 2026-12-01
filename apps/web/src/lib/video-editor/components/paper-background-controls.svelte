@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { ShaderBackground } from '../project/types';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { getPaperShader, paperControls } from '../effects/paper/catalog';
 	import type { GpuParamSchema } from '../effects/gpu/types';
 	import GpuParamControl from './gpu-param-control.svelte';
 	import { paperLabel } from '../effects/paper/i18n';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		background,

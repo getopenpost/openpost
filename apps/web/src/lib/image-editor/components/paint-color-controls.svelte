@@ -1,9 +1,9 @@
 <script lang="ts">
 	import IconTooltip from './icon-tooltip.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import ColorPicker from '$lib/components/color-picker.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import ColorPicker from '#lib/components/color-picker.svelte';
 	import type { ImageEditorBrandColor } from '../types';
 
 	let {

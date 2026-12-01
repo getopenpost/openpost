@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { TextStylePresetId } from '../project/types';
 import type { TextStylePresetCopy } from './text-style-presets';
 

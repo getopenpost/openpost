@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { afterNavigate, goto, replaceState } from '$app/navigation';
-	import AutomationsNavigation from '$lib/workflows/automations-navigation.svelte';
-	import Choice from '$lib/workflows/choice.svelte';
-	import { describeRunError } from '$lib/workflows/readiness';
-	import { Badge } from '$lib/components/ui/badge';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { afterNavigate, goto } from '$app/navigation';
+	import AutomationsNavigation from '#lib/workflows/automations-navigation.svelte';
+	import Choice from '#lib/workflows/choice.svelte';
+	import { describeRunError } from '#lib/workflows/readiness.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { page } from '$app/state';
 	import { tick, untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -16,12 +16,17 @@
 		workflowRunQueryOptions,
 		workspaceAccountsQueryOptions
 	} from '@openpost/query-catalog';
-	import { workflowQueryAPI } from '$lib/query/workflows';
-	import { queryAPI } from '$lib/query/api';
-	import { readQueryErrorMessage } from '$lib/query/error-message';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { saveWorkflow, deleteWorkflow, type Workflow, type Definition } from '$lib/workflows/api';
+	import { workflowQueryAPI } from '#lib/query/workflows.ts';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import {
+		saveWorkflow,
+		deleteWorkflow,
+		type Workflow,
+		type Definition
+	} from '#lib/workflows/api.ts';
 	import {
 		templates,
 		commentTemplates,
@@ -29,19 +34,19 @@
 		sourceLabel,
 		runStateLabel,
 		stepDisplayName
-	} from '$lib/workflows/catalog';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import RepostHistory from '$lib/workflows/repost-history.svelte';
-	import GraphPreview from '$lib/workflows/graph-preview.svelte';
-	import CommentCampaignSetup from '$lib/workflows/comment-campaign-setup.svelte';
-	import RunInspector from '$lib/workflows/run-inspector.svelte';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/workflows/catalog.ts';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import RepostHistory from '#lib/workflows/repost-history.svelte';
+	import GraphPreview from '#lib/workflows/graph-preview.svelte';
+	import CommentCampaignSetup from '#lib/workflows/comment-campaign-setup.svelte';
+	import RunInspector from '#lib/workflows/run-inspector.svelte';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	// An approval notification links straight to the run that is waiting, so the
 	// page opens on that run instead of asking the reader to find it again. It is
 	// derived rather than read once: clicking a second notification while this
@@ -66,6 +71,7 @@
 			? ''
 			: (workspaceCtx.currentWorkspace?.id ?? '')
 	);
+
 	// The tab lives in the URL so Back and shared links return to the same view.
 	const tab = $derived.by((): 'workflows' | 'runs' | 'templates' => {
 		const value = page.url.searchParams.get('tab');
@@ -95,7 +101,12 @@
 			// The layout remounts this route when workspace access changes.
 			// History state keeps the link handled across that remount, while a new
 			// notification navigation starts with fresh page state.
-			replaceState(page.url, { ...page.state, workflowApprovalLink: href });
+			goto(page.url.href, {
+				shallow: true,
+				replace: true,
+				state: { ...page.state, workflowApprovalLink: href }
+			});
+
 			if (workspaceCtx.currentWorkspace?.id === targetID) return;
 			void workspaceCtx
 				.setWorkspace(target, () => page.url.href === href)
@@ -131,7 +142,8 @@
 		replyTemplate = template;
 	});
 	// Choosing a tab is a navigation; it closes any open run unless the link names one.
-	afterNavigate(({ from, to }) => {
+	afterNavigate(({ from, to, shallow, type }) => {
+		if (shallow && type === 'goto') return;
 		if (from?.url.pathname === to?.url.pathname && !to?.url.searchParams.has('run'))
 			selectedRun = '';
 	});
@@ -193,12 +205,14 @@
 					? [accountsQuery, ...(selectedRunQuery.data ? [] : [selectedRunQuery])]
 					: [runsQuery]
 	);
+
 	const loading = $derived(
 		visibleQueries.map((query) => query.isPending && !query.error).some(Boolean)
 	);
 	const visibleRuns = $derived(
 		(runsQuery.data ?? []).filter((run) => runFilter === 'all' || run.state === runFilter)
 	);
+
 	function failedStepName(run: NonNullable<typeof runsQuery.data>[number]) {
 		const failed = (run.steps ?? []).find((step) => step.state === 'failed');
 		const step = failed ? findStep(run.definition.steps ?? [], failed.step_id) : undefined;
@@ -321,14 +335,16 @@
 							<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted"
 								><ThemeIcon role="repeat" class="size-5" /></span
 							>
-							<span class="min-w-0 flex-1"
-								><span class="block truncate font-medium">{policy.name}</span><span
+
+							<span class="min-w-0 flex-1">
+								<span class="block truncate font-medium">{policy.name}</span><span
 									class="mt-1 block text-sm text-muted-foreground">{m.repost_heading()}</span
-								></span
-							>
-							<Badge tone={policy.enabled ? 'success' : 'neutral'} class="shrink-0"
-								>{policy.enabled ? m.workflows_active() : m.workflows_paused()}</Badge
-							><ThemeIcon role="chevron-right" class="size-4 shrink-0" />
+								>
+							</span>
+
+							<Badge tone={policy.enabled ? 'success' : 'neutral'} class="shrink-0">
+								{policy.enabled ? m.workflows_active() : m.workflows_paused()}
+							</Badge><ThemeIcon role="chevron-right" class="size-4 shrink-0" />
 						</a>
 					{/each}
 				</div>
@@ -346,7 +362,9 @@
 						{busy}
 						onsubmit={create}
 						onclose={() => (replyTemplate = null)}
-					/>{/key}{:else}
+					/>
+				{/key}
+			{:else}
 				{@const all = templates()}
 				{#each [{ id: 'publishing', label: m.workflows_template_group_publishing(), items: all.filter((item) => item.definition.source.kind !== 'comment_received') }, { id: 'replies', label: m.workflows_template_group_replies(), items: all.filter((item) => item.definition.source.kind === 'comment_received') }] as group (group.id)}
 					<section class="space-y-3" aria-labelledby={`templates-${group.id}`}>
@@ -401,10 +419,13 @@
 					</div>
 				</section>
 			{/if}
-		{:else if selectedRun}<Button variant="ghost" onclick={returnToRuns}
-				><ThemeIcon role="arrow-left" class="size-4" />{m.workflows_runs()}</Button
-			>
-			{#if accountsQuery.data && selectedRunQuery.data}<RunInspector
+		{:else if selectedRun}
+			<Button variant="ghost" onclick={returnToRuns}>
+				<ThemeIcon role="arrow-left" class="size-4" />{m.workflows_runs()}
+			</Button>
+
+			{#if accountsQuery.data && selectedRunQuery.data}
+				<RunInspector
 					{workspaceID}
 					runID={selectedRun}
 					accounts={accountsQuery.data}
@@ -422,7 +443,9 @@
 					class="min-w-0 flex-1"
 				>
 					<div class="px-4 pb-4">
-						{#if repostHistoryOpen}<RepostHistory {workspaceID} />{/if}
+						{#if repostHistoryOpen}
+							<RepostHistory {workspaceID} />
+						{/if}
 					</div>
 				</Disclosure>
 				<div class="w-48 shrink-0">
@@ -455,12 +478,14 @@
 							selectedRun = run.id;
 							selectedRunWorkspaceID = workspaceID;
 						}}
-						><span class="hidden w-48 shrink-0 sm:block"
-							><GraphPreview definition={run.definition} {run} /></span
-						><span class="min-w-0 flex-1"
-							><span class="block truncate text-sm font-medium">{run.workflow_name}</span><span
+					>
+						<span class="hidden w-48 shrink-0 sm:block">
+							<GraphPreview definition={run.definition} {run} />
+						</span><span class="min-w-0 flex-1">
+							<span class="block truncate text-sm font-medium">{run.workflow_name}</span><span
 								class="mt-1 block text-xs text-muted-foreground"
-								>{new Date(run.created_at).toLocaleString()} · {run.mode === 'preview'
+							>
+								{new Date(run.created_at).toLocaleString()} · {run.mode === 'preview'
 									? m.workflows_preview()
 									: run.mode === 'test'
 										? m.workflows_test_node()

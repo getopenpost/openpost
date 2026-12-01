@@ -816,7 +816,7 @@ export interface TimelineItem
 	textMotion?: TextMotionSpec;
 
 	// Clip effects (GPU effect stack; see effects/types.ts)
-	effects?: import('$lib/video-editor/effects/types').ItemEffect[];
+	effects?: import('#lib/video-editor/effects/types.ts').ItemEffect[];
 
 	// Ordered audio effect rack after EQ and fades, shared by preview and export
 	audioEffects?: import('../audio/audio-effects').AudioEffect[];
@@ -826,7 +826,7 @@ export interface TimelineItem
 
 	// Per-clip compositing blend mode for the GPU pipeline (25 modes; see
 	// effects/gpu/blend-modes.ts). Absent/'normal' keeps opacity-only blending.
-	blendMode?: import('$lib/video-editor/effects/gpu/blend-modes').BlendMode;
+	blendMode?: import('#lib/video-editor/effects/gpu/blend-modes.ts').BlendMode;
 }
 
 export interface TimelineTrack {

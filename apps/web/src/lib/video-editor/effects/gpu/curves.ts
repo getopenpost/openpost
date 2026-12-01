@@ -6,8 +6,8 @@ import {
 	curvesLutKey,
 	CURVE_CHANNELS,
 	curvePointsParamKey
-} from '$lib/editor-color-grade/curves';
-export * from '$lib/editor-color-grade/curves';
+} from '#lib/editor-color-grade/curves.ts';
+export * from '#lib/editor-color-grade/curves.ts';
 const defaults = { shadowX: 0.25, shadowY: 0.25, highlightX: 0.75, highlightY: 0.75 };
 
 const schema: GpuParamSchema[] = CURVE_CHANNELS.flatMap((channel) => {

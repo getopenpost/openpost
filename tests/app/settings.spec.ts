@@ -70,7 +70,7 @@ test.describe("integration settings", () => {
     await page.getByRole("button", { name: "Manage Social Sets", exact: true }).click();
     const manager = page.getByRole("dialog", { name: "Manage Social Sets", exact: true });
     await manager.getByRole("textbox", { name: "Set name", exact: true }).fill("Launch updates");
-    await manager.getByLabel("Format for Test server", { exact: true }).click();
+    await manager.getByLabel("Default format: Test server", { exact: true }).click();
     await page.getByRole("option", { name: "Discord message", exact: true }).click();
     await manager.getByRole("button", { name: "Edit post settings", exact: true }).click();
     await expect(dialog).toBeVisible();

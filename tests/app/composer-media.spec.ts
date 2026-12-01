@@ -22,12 +22,17 @@ test.describe("account media", () => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1280, height: 1000 });
     const errors: string[] = [];
-    // A failed automatic optimization must keep the original editable and savable.
+    // A failed automatic fit must keep the original editable and savable. The
+    // composer tries a lossless optimization first and then a resize, so both fail.
     let preparationAttempts = 0;
-    await page.route("**/api/v1/media/*/optimize-image", (route) => {
-      preparationAttempts++;
-      return route.fulfill({ status: 503, json: { detail: "Optimizer temporarily unavailable" } });
-    });
+    for (const endpoint of ["optimize-image", "prepare-image"])
+      await page.route(`**/api/v1/media/*/${endpoint}`, (route) => {
+        preparationAttempts++;
+        return route.fulfill({
+          status: 503,
+          json: { detail: "Optimizer temporarily unavailable" },
+        });
+      });
     page.on("pageerror", (error) => errors.push(error.message));
     const auth = await registerUser(request, `account-media-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, auth.token, "Account media");

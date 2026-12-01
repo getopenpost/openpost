@@ -3251,6 +3251,7 @@
 	"messages_restore": "Restaurar conversa",
 	"notifications_heading": "Notificações",
 	"notifications_bell_label": "Notificações, {count} não lidas",
+	"nav_unread_label": "{label}, {count} não lidas",
 	"notifications_empty_title": "Você está em dia",
 	"notifications_no_results_title": "Nenhuma notificação corresponde a este filtro",
 	"notifications_reset_filter": "Mostrar todas as notificações",

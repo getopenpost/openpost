@@ -3258,6 +3258,7 @@
 	"messages_restore": "استعادة المحادثة",
 	"notifications_heading": "الإشعارات",
 	"notifications_bell_label": "الإشعارات، غير المقروءة: {count}",
+	"nav_unread_label": "{label}، غير المقروءة: {count}",
 	"notifications_empty_title": "لقد اطلعت على كل شيء",
 	"notifications_no_results_title": "لا توجد إشعارات تطابق هذا المرشح",
 	"notifications_reset_filter": "عرض كل الإشعارات",

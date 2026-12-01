@@ -3230,6 +3230,7 @@
 	"messages_restore": "Восстановить переписку",
 	"notifications_heading": "Уведомления",
 	"notifications_bell_label": "Уведомления, непрочитанных: {count}",
+	"nav_unread_label": "{label}, непрочитанных: {count}",
 	"notifications_empty_title": "Всё прочитано",
 	"notifications_no_results_title": "Нет уведомлений по этому фильтру",
 	"notifications_reset_filter": "Показать все уведомления",

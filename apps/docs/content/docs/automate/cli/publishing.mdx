@@ -1,5 +1,5 @@
 ---
-title: Create and publish content
+title: Create and publish posts with the CLI
 description: Create text posts, threads, and media posts from the CLI, then validate and schedule them.
 icon: Send
 ---
@@ -11,7 +11,7 @@ icon: Send
 
 </BeforeYouStart>
 
-`post` covers text and simple scheduled posts. `publication create` handles every format. Creating never publishes.
+`post create` handles every format, from plain text to video. Creating never publishes.
 
 ## Create a text post
 
@@ -60,7 +60,7 @@ openpost thread create ./thread.md --accounts x --schedule next-slot
 `--media` takes an existing media ID or a local file path. Repeat it for more files, and add `--media-alt` for alt text:
 
 ```sh
-openpost publication create \
+openpost post create \
   --content-profile image_post \
   --accounts linkedin \
   --content "The new import flow is live." \
@@ -68,10 +68,10 @@ openpost publication create \
   --media-alt "Product import screen with the completed file list"
 ```
 
-Use `publication create` for link shares, carousels, stories, and video. Video flags include `--video-title`, `--video-description`, `--privacy`, `--tiktok-method`, and `--tiktok-privacy`:
+Use `post create` with `--content-profile` for link shares, carousels, stories, and video. Video flags include `--video-title`, `--video-description`, `--privacy`, `--tiktok-method`, and `--tiktok-privacy`:
 
 ```sh
-openpost publication create \
+openpost post create \
   --content-profile long_video \
   --accounts youtube \
   --video-title "Import walkthrough" \
@@ -87,9 +87,9 @@ The `media` commands manage the library on its own: `upload`, `list`, `update` (
 ## Validate and run the lifecycle
 
 ```sh
-openpost publication validate <post-id> --json
-openpost publication schedule <post-id> --at "Friday 10am"
-openpost publication publish-now <post-id>
+openpost post validate <post-id> --json
+openpost post schedule <post-id> --at "Friday 10am"
+openpost post publish-now <post-id>
 ```
 
 `--schedule` on a create command first saves the draft, then schedules it. If scheduling fails, the error names the saved post, so retry with `openpost post schedule <post-id> --at ...`.
@@ -120,7 +120,7 @@ openpost post update <post-id> --segments-file segments.json
 <details>
 <summary>Editing threads and shared media</summary>
 
-Keep the server's segment IDs when you replace an existing thread. `publication create` and `publication update` accept `--segments-file` too, and `-` reads standard input. Plain `--content` edits still work. An edit that would change a selected mention's identity needs structured input. `post update --media` replaces shared attachments and keeps the other thread parts and each account's own version.
+Keep the server's segment IDs when you replace an existing thread. `post create` and `post update` accept `--segments-file` too, and `-` reads standard input. Plain `--content` edits still work. An edit that would change a selected mention's identity needs structured input. `post update --media` replaces shared attachments and keeps the other thread parts and each account's own variant.
 
 </details>
 

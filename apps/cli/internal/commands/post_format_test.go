@@ -15,9 +15,9 @@ import (
 func TestContentProfileFlagsDoNotShadowCLIProfile(t *testing.T) {
 	root := NewRoot("test")
 	for _, path := range [][]string{
-		{"publication", "create"},
-		{"publication", "update"},
-		{"publication", "list"},
+		{"post", "create"},
+		{"post", "update"},
+		{"post", "list"},
 		{"provider", "capabilities"},
 	} {
 		cmd, _, err := root.Find(path)
@@ -33,7 +33,7 @@ func TestContentProfileFlagsDoNotShadowCLIProfile(t *testing.T) {
 	}
 }
 
-func TestPublicationCommentsCommandHidesUnsupportedActions(t *testing.T) {
+func TestPostCommentsCommandHidesUnsupportedActions(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/v1/renditions/rend_1/comments" {
 			t.Fatalf("path = %s, want /api/v1/renditions/rend_1/comments", r.URL.Path)
@@ -45,10 +45,10 @@ func TestPublicationCommentsCommandHidesUnsupportedActions(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	out, err := executeRootCaptureStdout(t, "--instance", srv.URL, "--token", "op_cli_test", "publication", "comments", "rend_1")
+	out, err := executeRootCaptureStdout(t, "--instance", srv.URL, "--token", "op_cli_test", "post", "comments", "rend_1")
 
 	if err != nil {
-		t.Fatalf("publication comments returned error: %v", err)
+		t.Fatalf("post comments returned error: %v", err)
 	}
 	if !strings.Contains(out, "Nice launch") || !strings.Contains(out, "reply") {
 		t.Fatalf("output %q missing comment text or supported action", out)
@@ -58,7 +58,7 @@ func TestPublicationCommentsCommandHidesUnsupportedActions(t *testing.T) {
 	}
 }
 
-func TestPublicationScheduleCommandUpdatesAndEnqueues(t *testing.T) {
+func TestPostScheduleCommandUpdatesAndEnqueues(t *testing.T) {
 	t.Setenv("OPENPOST_CONFIG_DIR", t.TempDir())
 
 	scheduleAt := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Second).Format(time.RFC3339)
@@ -111,12 +111,12 @@ func TestPublicationScheduleCommandUpdatesAndEnqueues(t *testing.T) {
 			"--token", "op_cli_test",
 			"--workspace", "Production",
 			fmt.Sprintf("--json=%t", asJSON),
-			"publication", "schedule", "pub_1",
+			"post", "schedule", "pub_1",
 			"--at", scheduleAt,
 		)
 
 		if err != nil {
-			t.Fatalf("publication schedule returned error: %v", err)
+			t.Fatalf("post schedule returned error: %v", err)
 		}
 		if updateBody["scheduled_at"] != scheduleAt {
 			t.Fatalf("scheduled_at body = %#v", updateBody)
@@ -143,7 +143,7 @@ func TestPublicationScheduleCommandUpdatesAndEnqueues(t *testing.T) {
 	}
 }
 
-func TestPublicationRenditionsMapYouTubeVideoFields(t *testing.T) {
+func TestPostRenditionsMapYouTubeVideoFields(t *testing.T) {
 	flags := publicationFlags{
 		title:            "Internal draft",
 		videoTitle:       "Launch walkthrough",
@@ -177,7 +177,7 @@ func TestPublicationRenditionsMapYouTubeVideoFields(t *testing.T) {
 	}
 }
 
-func TestPublicationRenditionsMapMixedShortVideoTargets(t *testing.T) {
+func TestPostRenditionsMapMixedShortVideoTargets(t *testing.T) {
 	flags := publicationFlags{
 		videoTitle:       "YouTube Short title",
 		videoDescription: "YouTube Short description.",
@@ -213,7 +213,7 @@ func TestPublicationRenditionsMapMixedShortVideoTargets(t *testing.T) {
 	}
 }
 
-func TestPublicationStoryRenditionsOnlyWriteAcceptedSettings(t *testing.T) {
+func TestPostStoryRenditionsOnlyWriteAcceptedSettings(t *testing.T) {
 	renditions := buildPublicationRenditions(
 		"story",
 		"Story caption",

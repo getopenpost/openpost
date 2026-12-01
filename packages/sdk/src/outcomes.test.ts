@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { describeRendition, summarizePublication } from "./outcomes";
-import type { Publication, Rendition } from "./types";
+import { describeVariant, summarizePost } from "./outcomes";
+import type { Post, PostVariant } from "./types";
 
-function rendition(overrides: Partial<Rendition> = {}): Rendition {
+function rendition(overrides: Partial<PostVariant> = {}): PostVariant {
   return {
     id: "r1",
     social_account_id: "acc_1",
@@ -17,7 +17,7 @@ function rendition(overrides: Partial<Rendition> = {}): Rendition {
   };
 }
 
-function publication(statuses: Array<Rendition["status"]>): Publication {
+function publication(statuses: Array<PostVariant["status"]>): Post {
   return {
     id: "pub-1",
     workspace_id: "ws-1",
@@ -43,10 +43,10 @@ function publication(statuses: Array<Rendition["status"]>): Publication {
   };
 }
 
-describe("describeRendition", () => {
+describe("describeVariant", () => {
   it("passes draft, ready, scheduled, and publishing through untouched", () => {
     for (const status of ["draft", "ready", "scheduled", "publishing"] as const) {
-      const outcome = describeRendition(rendition({ status }));
+      const outcome = describeVariant(rendition({ status }));
       expect(outcome.state).toBe(status);
       expect(outcome.disposition).toBe("never");
       expect(outcome.retryable).toBe(false);
@@ -55,48 +55,48 @@ describe("describeRendition", () => {
 
   it("requires a native id before reporting published", () => {
     expect(
-      describeRendition(
+      describeVariant(
         rendition({ status: "published", external_id: "post-1", external_url: "https://x.test/1" }),
       ).state,
     ).toBe("published");
-    const unknown = describeRendition(rendition({ status: "published" }));
+    const unknown = describeVariant(rendition({ status: "published" }));
     expect(unknown.state).toBe("unknown");
     expect(unknown.disposition).toBe("reconcile-first");
   });
 
   it("maps failed renditions to dispositions", () => {
-    const retryable = describeRendition(
+    const retryable = describeVariant(
       rendition({ status: "failed", error_message: "boom", error_retryable: true }),
     );
     expect(retryable.state).toBe("failed");
     expect(retryable.disposition).toBe("after-delay");
     expect(retryable.retryable).toBe(true);
 
-    const auth = describeRendition(
+    const auth = describeVariant(
       rendition({ status: "failed", error_message: "expired", error_http_status: 401 }),
     );
     expect(auth.disposition).toBe("after-reconnect");
 
-    const terminal = describeRendition(rendition({ status: "failed", error_message: "rejected" }));
+    const terminal = describeVariant(rendition({ status: "failed", error_message: "rejected" }));
     expect(terminal.disposition).toBe("never");
   });
 
   it("treats a failed rendition with no error detail as unknown", () => {
-    const outcome = describeRendition(rendition({ status: "failed" }));
+    const outcome = describeVariant(rendition({ status: "failed" }));
     expect(outcome.state).toBe("unknown");
     expect(outcome.disposition).toBe("reconcile-first");
   });
 });
 
-describe("summarizePublication", () => {
+describe("summarizePost", () => {
   it("reports complete only when every rendition is published", () => {
-    const summary = summarizePublication(publication(["published", "published"]));
+    const summary = summarizePost(publication(["published", "published"]));
     expect(summary.outcomes.every((outcome) => outcome.state === "published")).toBe(true);
     expect(summary.status).toBe("complete");
   });
 
   it("reports partial when destinations disagree", () => {
-    const summary = summarizePublication(publication(["published", "failed", "draft"]));
+    const summary = summarizePost(publication(["published", "failed", "draft"]));
     expect(summary.status).toBe("partial");
     expect(summary.published).toBe(1);
     expect(summary.failed).toBe(1);
@@ -105,7 +105,7 @@ describe("summarizePublication", () => {
   });
 
   it("reports pending when nothing has settled", () => {
-    expect(summarizePublication(publication(["draft", "ready"])).status).toBe("pending");
-    expect(summarizePublication(publication([])).status).toBe("pending");
+    expect(summarizePost(publication(["draft", "ready"])).status).toBe("pending");
+    expect(summarizePost(publication([])).status).toBe("pending");
   });
 });

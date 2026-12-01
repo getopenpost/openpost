@@ -9,7 +9,7 @@ export class OpenPost extends VersionedNodeType {
       name: "openPost",
       icon: { light: "file:openpost.svg", dark: "file:openpost.dark.svg" } as const,
       group: ["output" as const],
-      description: "Publish, schedule, and inspect OpenPost Publications.",
+      description: "Publish, schedule, and inspect OpenPost posts.",
       defaultVersion: 1,
     };
     super(

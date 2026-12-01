@@ -11,7 +11,7 @@ icon: ImageUp
 
 </BeforeYouStart>
 
-An upload takes three requests: create a session, send the bytes, complete the session. If the workspace already has identical ready media, the first response has `deduped: true`: use its `media_id` and skip the other two. In JavaScript, [`media.upload()`](/automate/sdk/publications#upload-and-attach-media) runs all three.
+An upload takes three requests: create a session, send the bytes, complete the session. If the workspace already has identical ready media, the first response has `deduped: true`: use its `media_id` and skip the other two. In JavaScript, [`media.upload()`](/automate/sdk/posts#upload-and-attach-media) runs all three.
 
 <Steps>
   <Step title="Create a session.">

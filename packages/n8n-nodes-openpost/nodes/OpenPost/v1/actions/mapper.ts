@@ -45,7 +45,7 @@ export function buildOpenPostRequest(input: {
       qs[field.apiName] = value as IDataObject[string];
     } else if (field.name === "advancedJson") {
       Object.assign(body, parseJsonObject(value, field.name));
-    } else if (field.name === "renditionsJson") {
+    } else if (field.name === "variantsJson") {
       body.renditions = parseJsonArray(value, field.name) as IDataObject[string];
     } else if (field.name === "accountIds") {
       body[field.apiName] = splitCommaList(value) as IDataObject[string];
@@ -63,7 +63,7 @@ export function buildOpenPostRequest(input: {
     qs[input.mapper.pagination.offset_parameter] = input.offset ?? 0;
   }
 
-  applyKnownPublicationBody(input.mapper.actionKey, body, input.parameters);
+  applyKnownPostBody(input.mapper.actionKey, body, input.parameters);
 
   const headers: IDataObject = { Accept: "application/json" };
   if (input.mapper.idempotency === "required") {
@@ -153,12 +153,8 @@ export function normalizeNodeValue(value: unknown): unknown {
   return value;
 }
 
-function applyKnownPublicationBody(
-  actionKey: string,
-  body: IDataObject,
-  parameters: ParameterReader,
-) {
-  if (actionKey === "publication.create") {
+function applyKnownPostBody(actionKey: string, body: IDataObject, parameters: ParameterReader) {
+  if (actionKey === "post.create") {
     copyParameter(body, parameters, "contentProfile", "content_profile");
     copyParameter(body, parameters, "sourceText", "source_text");
     copyParameter(body, parameters, "creationPreset", "creation_preset");
@@ -166,19 +162,12 @@ function applyKnownPublicationBody(
     copyParameter(body, parameters, "sourceUrl", "source_url");
     copyParameter(body, parameters, "randomDelayMinutes", "random_delay_minutes");
   }
-  if (actionKey === "publication.update") {
+  if (actionKey === "post.update") {
     copyParameter(body, parameters, "expectedRevision", "expected_revision");
     copyParameter(body, parameters, "sourceText", "source_text");
     copyParameter(body, parameters, "scheduledAt", "scheduled_at");
   }
-  if (
-    [
-      "publication.schedule",
-      "publication.cancel",
-      "publication.publishNow",
-      "publication.setRenditions",
-    ].includes(actionKey)
-  ) {
+  if (["post.schedule", "post.cancel", "post.publishNow", "post.setVariants"].includes(actionKey)) {
     copyParameter(body, parameters, "expectedRevision", "expected_revision");
   }
 }

@@ -1,6 +1,6 @@
 # @getopenpost/sdk
 
-Official TypeScript SDK for the [OpenPost](https://openpo.st) API. Create publications, manage per-account renditions, upload media, and track publishing jobs from Node 20+, Bun, or Cloudflare Workers. Zero runtime dependencies: only `fetch` is used.
+Official TypeScript SDK for the [OpenPost](https://openpo.st) API. Create posts, manage per-account variants, upload media, and track publishing jobs from Node 20+, Bun, or Cloudflare Workers. Zero runtime dependencies: only `fetch` is used.
 
 ```ts
 import { OpenPost } from "@getopenpost/sdk";
@@ -11,7 +11,7 @@ const openpost = new OpenPost({
   workspaceId: process.env.OPENPOST_WORKSPACE_ID,
 });
 
-const draft = await openpost.publications.create({
+const draft = await openpost.posts.create({
   workspace_id: await openpost.workspaceId(),
   title: "Launch day",
   content_profile: "short_text",
@@ -19,10 +19,10 @@ const draft = await openpost.publications.create({
   social_account_ids: ["acc_..."],
 });
 
-await openpost.publications.validate(draft.id, { throwOnInvalid: true });
-const action = await openpost.publications.publishNow(draft.id, draft.revision);
+await openpost.posts.validate(draft.id, { throwOnInvalid: true });
+const action = await openpost.posts.publishNow(draft.id, draft.revision);
 if (action.job_id) await openpost.jobs.wait(action.job_id);
-const done = await openpost.publications.wait(draft.id);
+const done = await openpost.posts.wait(draft.id);
 console.log(done.status); // published
 ```
 
@@ -34,16 +34,16 @@ npm install @getopenpost/sdk
 
 Mint a workspace API token in OpenPost (API tokens settings) and pass it as `token`, or set `OPENPOST_TOKEN`. Override the instance with `baseUrl` or `OPENPOST_URL`. The default workspace comes from `workspaceId`, `OPENPOST_WORKSPACE_ID`, or `OPENPOST_WORKSPACE` (shared with the Go CLI).
 
-## Publications
+## Posts
 
-Publications are the authored record; renditions are the per-account versions. Copy Social Set defaults into renditions on create, let explicit post values win, and never rewrite existing publications when a set changes.
+Posts are the authored record; variants are the per-account variants. Copy Social Set defaults into variants on create, let explicit post values win, and never rewrite existing posts when a set changes. Request fields such as `renditions` and `publication_id` mirror the HTTP API and keep their names.
 
 ```ts
 // Destination-specific text plus provider settings for one account.
 const options = await openpost.accounts.destinationOptions("acc_...");
 console.dir(options, { depth: null });
 
-await openpost.publications.upsertRenditions(draft.id, draft.revision, [
+await openpost.posts.upsertVariants(draft.id, draft.revision, [
   {
     social_account_id: "acc_...",
     body: "We just shipped our TypeScript SDK. Try it:",
@@ -53,10 +53,10 @@ await openpost.publications.upsertRenditions(draft.id, draft.revision, [
 
 // Lifecycle actions all take the revision you last saw, so stale
 // automation fails with a conflict instead of clobbering edits.
-await openpost.publications.publishNow(draft.id, draft.revision);
-await openpost.publications.cancel(draft.id, draft.revision);
-await openpost.publications.retryFailed(draft.id);
-const events = await openpost.publications.events(draft.id);
+await openpost.posts.publishNow(draft.id, draft.revision);
+await openpost.posts.cancel(draft.id, draft.revision);
+await openpost.posts.retryFailed(draft.id);
+const events = await openpost.posts.events(draft.id);
 ```
 
 ## Media
@@ -79,10 +79,13 @@ const asset = await openpost.media.upload({
 const accounts = await openpost.accounts.list("ws_...");
 const options = await openpost.accounts.destinationOptions("acc_...");
 const sets = await openpost.socialSets.list("ws_...");
-const failedJobs = await openpost.jobs.list({ workspace_id: "ws_...", status: "failed" });
+const failedJobs = await openpost.jobs.list({
+  workspace_id: "ws_...",
+  status: "failed",
+});
 ```
 
-Publication responses expose `creation_source`. Records created through this package use `sdk`.
+Post responses expose `creation_source`. Records created through this package use `sdk`.
 
 ## Errors
 
@@ -90,10 +93,10 @@ Publication responses expose `creation_source`. Records created through this pac
 import { OpenPost, OpenPostError } from "@getopenpost/sdk";
 
 try {
-  await openpost.publications.schedule(id, revision);
+  await openpost.posts.schedule(id, revision);
 } catch (error) {
   if (error instanceof OpenPostError && error.code === "conflict") {
-    // Someone edited the publication; re-read it and retry.
+    // Someone edited the post; re-read it and retry.
   }
 }
 ```
@@ -120,20 +123,20 @@ details.
 
 ## Outcomes
 
-Renditions are the per-destination truth. `describeRendition` maps one
-rendition to an exhaustive outcome: `published` requires the provider
+Variants are the per-destination truth. `describeVariant` maps one
+variant to an exhaustive outcome: `published` requires the provider
 native id, a `published` row without one (or a `failed` row with no error
 detail) reports `unknown` with a `reconcile-first` disposition.
-`summarizePublication` derives one aggregate (`pending` | `complete` |
+`summarizePost` derives one aggregate (`pending` | `complete` |
 `partial`); partial success is first-class, so mixed results never read
-as `published`. A publication where every rendition failed also reports
+as `published`. A post where every variant failed also reports
 `partial`: the counts (`published`, `failed`, `pending`, `unknown`)
 distinguish it from mixed results.
 
 ```ts
-import { describeRendition, summarizePublication } from "@getopenpost/sdk";
+import { describeVariant, summarizePost } from "@getopenpost/sdk";
 
-const summary = summarizePublication(publication);
+const summary = summarizePost(post);
 if (summary.status === "partial") {
   for (const outcome of summary.outcomes) {
     console.log(outcome.state, outcome.disposition);
@@ -152,16 +155,16 @@ from the root import so production bundles never carry it.
 import { MockOpenPost } from "@getopenpost/sdk/testing";
 
 const mock = new MockOpenPost("processing-then-success");
-const draft = await mock.publications.create({
+const draft = await mock.posts.create({
   workspace_id: "ws_...",
   title: "Launch",
   content_profile: "short_text",
   source_text: "We shipped.",
   social_account_ids: ["acc_..."],
 });
-await mock.publications.publishNow(draft.id, draft.revision);
+await mock.posts.publishNow(draft.id, draft.revision);
 mock.advance(); // complete pending provider work without timers
-const done = await mock.publications.wait(draft.id);
+const done = await mock.posts.wait(draft.id);
 ```
 
 Scenarios: `immediate-success`, `processing-then-success`,

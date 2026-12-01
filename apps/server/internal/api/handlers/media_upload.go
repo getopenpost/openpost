@@ -879,7 +879,7 @@ func (h *MediaHandler) processImage(ctx context.Context, content []byte, mediaID
 		img, err = ico.Decode(content)
 	case "image/avif":
 		img, err = avif.Decode(reader)
-	case "image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/tiff", "image/bmp":
+	case "image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/bmp":
 		// Apply EXIF orientation so dimensions and thumbnails match what
 		// viewers and provider CDNs display (camera photos store rotated pixels).
 		img, err = imaging.Decode(reader, imaging.AutoOrientation(true))

@@ -183,7 +183,7 @@ func TestMediaUploadRequiresDecodedImagePixels(t *testing.T) {
 		{"validAnimatedGIF", gifData.Bytes(), true, ""},
 		{"validWebP", webpData, true, ""},
 		{"validBMP", bmpData.Bytes(), true, ""},
-		{"validTIFF", tiffData.Bytes(), true, ""},
+		{"TIFF", tiffData.Bytes(), false, "TIFF images are not supported"},
 		{"validAVIF", avifData, true, ""},
 		{"validICO", icon, true, ""},
 		{"validBitmapICO", bitmapIcon, true, ""},
@@ -202,7 +202,7 @@ func TestMediaUploadRequiresDecodedImagePixels(t *testing.T) {
 			declaredType, expectedType = "image/webp", "image/webp"
 		case "validBMP":
 			declaredType, expectedType = "image/bmp", "image/bmp"
-		case "validTIFF":
+		case "TIFF":
 			declaredType, expectedType = "image/tiff", "image/tiff"
 		case "validAVIF":
 			declaredType, expectedType = "image/avif", "image/avif"
@@ -210,7 +210,9 @@ func TestMediaUploadRequiresDecodedImagePixels(t *testing.T) {
 			declaredType, expectedType = "image/x-icon", "image/x-icon"
 		}
 		transports := []string{"session", "multipart", "batch"}
-		if !payload.valid {
+		// The stream upload declares no type; TIFF bytes then stay an
+		// undecoded file, as raw camera files do.
+		if !payload.valid && payload.name != "TIFF" {
 			transports = append(transports, "stream")
 		}
 		for _, transport := range transports {

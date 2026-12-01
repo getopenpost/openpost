@@ -12,12 +12,9 @@ import (
 	"github.com/openpost/cli/internal/config"
 )
 
-type publicationFlags struct {
-	segmentsFile     string
+type postActionFlags struct {
 	profile          string
 	title            string
-	content          string
-	file             string
 	url              string
 	description      string
 	caption          string
@@ -26,13 +23,8 @@ type publicationFlags struct {
 	privacy          string
 	tiktokMethod     string
 	tiktokPrivacy    string
-	accounts         string
 	schedule         string
-	media            []string
-	mediaAlt         []string
-	status           string
 	limit            int
-	offset           int
 	force            bool
 }
 
@@ -165,7 +157,7 @@ func newPostValidateCmd() *cobra.Command {
 }
 
 func newPostScheduleCmd() *cobra.Command {
-	var flags publicationFlags
+	var flags postActionFlags
 	cmd := &cobra.Command{
 		Use:   "schedule <post-id>",
 		Short: "Schedule an existing post",
@@ -336,7 +328,7 @@ func newPostDeleteVariantCmd() *cobra.Command {
 }
 
 func newPostEventsCmd() *cobra.Command {
-	var flags publicationFlags
+	var flags postActionFlags
 	cmd := &cobra.Command{
 		Use:   "events <post-id>",
 		Short: "List post lifecycle events",
@@ -528,7 +520,7 @@ func printPublicationSummary(cfg *config.Runtime, publication *api.Publication) 
 	return nil
 }
 
-func publicationSourceText(profile, content string, flags publicationFlags) string {
+func publicationSourceText(profile, content string, flags postActionFlags) string {
 	switch profile {
 	case "image_post", "carousel", "story", "short_video", "long_video":
 		return firstNonEmpty(flags.videoDescription, flags.description, flags.caption, content, flags.videoTitle, flags.title)
@@ -537,14 +529,14 @@ func publicationSourceText(profile, content string, flags publicationFlags) stri
 	}
 }
 
-func publicationTitle(profile, sourceText string, flags publicationFlags) string {
+func publicationTitle(profile, sourceText string, flags postActionFlags) string {
 	if profile == "short_video" || profile == "long_video" {
 		return firstNonEmpty(flags.title, flags.videoTitle, firstLineCLI(sourceText), "Untitled post")
 	}
 	return firstNonEmpty(flags.title, firstLineCLI(sourceText), "Untitled post")
 }
 
-func buildPublicationRenditions(profile, content string, flags publicationFlags, accounts []api.SocialAccount, accountIDs []string, media []api.PublicationMediaInput) []api.RenditionInput {
+func buildPublicationRenditions(profile, content string, flags postActionFlags, accounts []api.SocialAccount, accountIDs []string, media []api.PublicationMediaInput) []api.RenditionInput {
 	if len(accountIDs) == 0 {
 		return nil
 	}
@@ -572,7 +564,7 @@ func buildPublicationRenditions(profile, content string, flags publicationFlags,
 	return renditions
 }
 
-func publicationFieldsForAccount(platform, profile, content string, flags publicationFlags) (string, string, string) {
+func publicationFieldsForAccount(platform, profile, content string, flags postActionFlags) (string, string, string) {
 	if platform == "youtube" && isVideoProfile(profile) {
 		title := firstNonEmpty(flags.videoTitle, flags.title, firstLineCLI(flags.videoDescription), firstLineCLI(flags.description), firstLineCLI(content), "Untitled video")
 		description := firstNonEmpty(flags.videoDescription, flags.description, content, flags.caption)
@@ -589,7 +581,7 @@ func publicationFieldsForAccount(platform, profile, content string, flags public
 	}
 }
 
-func publicationSettingsForAccount(platform, profile string, flags publicationFlags, title, description string) map[string]interface{} {
+func publicationSettingsForAccount(platform, profile string, flags postActionFlags, title, description string) map[string]interface{} {
 	settings := map[string]interface{}{}
 	if profile == "link_share" && flags.url != "" {
 		if platform == "bluesky" {

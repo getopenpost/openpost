@@ -144,7 +144,7 @@ func TestPostScheduleCommandUpdatesAndEnqueues(t *testing.T) {
 }
 
 func TestPostRenditionsMapYouTubeVideoFields(t *testing.T) {
-	flags := publicationFlags{
+	flags := postActionFlags{
 		title:            "Internal draft",
 		videoTitle:       "Launch walkthrough",
 		videoDescription: "Full product demo.",
@@ -178,7 +178,7 @@ func TestPostRenditionsMapYouTubeVideoFields(t *testing.T) {
 }
 
 func TestPostRenditionsMapMixedShortVideoTargets(t *testing.T) {
-	flags := publicationFlags{
+	flags := postActionFlags{
 		videoTitle:       "YouTube Short title",
 		videoDescription: "YouTube Short description.",
 		caption:          "Social caption",
@@ -217,7 +217,7 @@ func TestPostStoryRenditionsOnlyWriteAcceptedSettings(t *testing.T) {
 	renditions := buildPublicationRenditions(
 		"story",
 		"Story caption",
-		publicationFlags{},
+		postActionFlags{},
 		[]api.SocialAccount{
 			{ID: "acc_instagram", Platform: "instagram"},
 			{ID: "acc_facebook", Platform: "facebook"},

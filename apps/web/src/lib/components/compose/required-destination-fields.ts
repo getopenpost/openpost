@@ -1,30 +1,13 @@
 import type { components } from '$lib/api/types';
 import type { ComposerSettings } from '$lib/components/compose/modes';
+import { conditionsMet } from '$lib/components/compose/setting-rules';
 
 type SettingDefinition = components['schemas']['SettingDefinition'];
-type SettingCondition = components['schemas']['SettingCondition'];
 type ResolvedAccountCapability = components['schemas']['ResolvedAccountCapability'];
 
 export interface RequiredDestinationField {
 	accountId: string;
 	setting: SettingDefinition;
-}
-
-function conditionMatches(condition: SettingCondition, values: ComposerSettings): boolean {
-	const value = values[condition.key];
-	const present = value !== undefined && value !== null && String(value).trim() !== '';
-	switch (condition.operator) {
-		case 'present':
-			return present;
-		case 'absent':
-			return !present;
-		case 'equals':
-			return present && String(value) === String(condition.value);
-		case 'not_equals':
-			return !present || String(value) !== String(condition.value);
-		case 'in':
-			return Array.isArray(condition.value) && condition.value.map(String).includes(String(value));
-	}
 }
 
 export function activeRequiredDestinationFields(
@@ -41,11 +24,7 @@ export function activeRequiredDestinationFields(
 				.filter((setting) => {
 					if (!setting.required || setting.scope === 'media_item' || seen.has(setting.key))
 						return false;
-					if (
-						!(setting.dependencies ?? []).every((condition) => conditionMatches(condition, values))
-					) {
-						return false;
-					}
+					if (!conditionsMet(setting.dependencies, values)) return false;
 					seen.add(setting.key);
 					return true;
 				})

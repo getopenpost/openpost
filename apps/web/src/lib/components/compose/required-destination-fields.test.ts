@@ -103,9 +103,9 @@ describe('activeRequiredDestinationFields', () => {
 
 	it('includes conditional fields once their dependency is active', () => {
 		const setting = {
-			key: 'music_usage_confirmed',
-			label: 'Music rights',
-			message_key: 'music',
+			key: 'rights_confirmed',
+			label: 'Rights confirmed',
+			message_key: 'rights',
 			group: 'disclosure',
 			control: 'checkbox',
 			type: 'boolean',
@@ -119,7 +119,7 @@ describe('activeRequiredDestinationFields', () => {
 			{ 'youtube-1': { content_posting_method: 'DIRECT_POST' } }
 		);
 		expect(result).toHaveLength(1);
-		expect(requiredFieldIsMissing(setting, { music_usage_confirmed: false })).toBe(true);
-		expect(requiredFieldIsMissing(setting, { music_usage_confirmed: true })).toBe(false);
+		expect(requiredFieldIsMissing(setting, { rights_confirmed: false })).toBe(true);
+		expect(requiredFieldIsMissing(setting, { rights_confirmed: true })).toBe(false);
 	});
 });

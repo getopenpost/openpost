@@ -1,8 +1,8 @@
 # 0004 explained: a steady release rhythm that runs by itself
 
-Technical record: [adr.md](adr.md) · Diagram: [visual.svg](visual.svg)
+Technical record: [adr-0004-decision.md](adr-0004-decision.md) · Diagram: [adr-0004-visual.svg](adr-0004-visual.svg)
 
-![How releases happen today and after this ADR](visual.svg)
+![How releases happen today and after this ADR](adr-0004-visual.svg)
 
 ## In one paragraph
 

@@ -4,7 +4,7 @@
 - Date: 2026-12-01
 - Deciders: (filled in on acceptance)
 - Discussion: (issue or pull request link)
-- Explanation: [explained.md](explained.md) · Visual: [visual.svg](visual.svg)
+- Explanation: [adr-0002-explained.md](adr-0002-explained.md) · Visual: [adr-0002-visual.svg](adr-0002-visual.svg)
 
 ## Context
 
@@ -36,7 +36,7 @@ We will publish three release channels and only promote to `latest` from stable:
 - The same digest moves through the channels. Promotion adds tags to the image that was tested; it never rebuilds.
 - The self-hosting documentation recommends `latest` or a pinned `X.Y` for production, and `beta` only for testing.
 
-How candidates are cut, how long they soak and what gates promotion is decided in [ADR 0004](../0004-automate-the-release-cadence/adr.md). The upgrade check that promotion requires is decided in [ADR 0003](../0003-gate-stable-on-an-upgrade-test/adr.md).
+How candidates are cut, how long they soak and what gates promotion is decided in [ADR 0004](../0004-automate-the-release-cadence/adr-0004-decision.md). The upgrade check that promotion requires is decided in [ADR 0003](../0003-gate-stable-on-an-upgrade-test/adr-0003-decision.md).
 
 ## Consequences
 

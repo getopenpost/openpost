@@ -4,7 +4,7 @@
 - Date: 2026-12-01
 - Deciders: (filled in on acceptance)
 - Discussion: (issue or pull request link)
-- Explanation: [explained.md](explained.md) · Visual: [visual.svg](visual.svg)
+- Explanation: [adr-0001-explained.md](adr-0001-explained.md) · Visual: [adr-0001-visual.svg](adr-0001-visual.svg)
 
 ## Context
 

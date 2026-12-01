@@ -4,7 +4,7 @@
 - Date: 2026-12-01
 - Deciders: (filled in on acceptance)
 - Discussion: (issue or pull request link)
-- Explanation: [explained.md](explained.md) · Visual: [visual.svg](visual.svg)
+- Explanation: [adr-0003-explained.md](adr-0003-explained.md) · Visual: [adr-0003-visual.svg](adr-0003-visual.svg)
 
 ## Context
 
@@ -27,7 +27,7 @@ The unit tests cannot see these, and the smoke test starts from nothing.
 
 ## Decision
 
-We will add a release-level upgrade test and make it a gate for promotion to stable ([ADR 0002](../0002-separate-release-channels/adr.md), [ADR 0004](../0004-automate-the-release-cadence/adr.md)).
+We will add a release-level upgrade test and make it a gate for promotion to stable ([ADR 0002](../0002-separate-release-channels/adr-0002-decision.md), [ADR 0004](../0004-automate-the-release-cadence/adr-0004-decision.md)).
 
 1. **Source.** Start the previous stable image from GHCR, by tag, on a new `/data` volume with the bundled PostgreSQL. The previous stable tag is the one `scripts/published-release-tag.mjs` resolves.
 2. **Seed through the public API.** Seed:

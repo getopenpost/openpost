@@ -1,8 +1,8 @@
 # 0005 explained: changes that break things get warning time
 
-Technical record: [adr.md](adr.md) · Diagram: [visual.svg](visual.svg)
+Technical record: [adr-0005-decision.md](adr-0005-decision.md) · Diagram: [adr-0005-visual.svg](adr-0005-visual.svg)
 
-![How breaking changes ship today and after this ADR](visual.svg)
+![How breaking changes ship today and after this ADR](adr-0005-visual.svg)
 
 ## In one paragraph
 

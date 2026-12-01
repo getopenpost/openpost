@@ -1,8 +1,8 @@
 # 0003 explained: test the upgrade people actually do
 
-Technical record: [adr.md](adr.md) · Diagram: [visual.svg](visual.svg)
+Technical record: [adr-0003-decision.md](adr-0003-decision.md) · Diagram: [adr-0003-visual.svg](adr-0003-visual.svg)
 
-![What is tested today and what this ADR adds](visual.svg)
+![What is tested today and what this ADR adds](adr-0003-visual.svg)
 
 ## In one paragraph
 

@@ -1,8 +1,8 @@
 # 0002 explained: a fast lane and a safe lane for new versions
 
-Technical record: [adr.md](adr.md) · Diagram: [visual.svg](visual.svg)
+Technical record: [adr-0002-decision.md](adr-0002-decision.md) · Diagram: [adr-0002-visual.svg](adr-0002-visual.svg)
 
-![How a new version reaches people today and after this ADR](visual.svg)
+![How a new version reaches people today and after this ADR](adr-0002-visual.svg)
 
 ## In one paragraph
 

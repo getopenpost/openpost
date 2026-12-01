@@ -4,11 +4,11 @@
 - Date: 2026-12-01
 - Deciders: (filled in on acceptance)
 - Discussion: (issue or pull request link)
-- Explanation: [explained.md](explained.md) · Visual: [visual.svg](visual.svg)
+- Explanation: [adr-0004-explained.md](adr-0004-explained.md) · Visual: [adr-0004-visual.svg](adr-0004-visual.svg)
 
 ## Context
 
-[ADR 0002](../0002-separate-release-channels/adr.md) separates edge, beta and stable. It does not say when a candidate is cut, how fixes reach it, or when it becomes stable. If those steps are manual, the cadence depends on whoever runs them.
+[ADR 0002](../0002-separate-release-channels/adr-0002-decision.md) separates edge, beta and stable. It does not say when a candidate is cut, how fixes reach it, or when it becomes stable. If those steps are manual, the cadence depends on whoever runs them.
 
 Today a release is one command ([`docs/development/releases.md`](../../development/releases.md)). `bun run release -- ship` validates release inputs, pushes `main`, waits for main CI on that exact revision, computes the next version from Conventional Commit headers (`scripts/next-release-version.mjs`), tags, and lets `release.yml` build, verify, deploy and publish. `AGENTS.md` states that "a request to release authorizes the required commits, pushes, tags, artifact publication, and deployment" without another prompt. Agents can therefore ship to every user as often as they are asked to.
 
@@ -33,13 +33,13 @@ If there are no `feat` or breaking commits since the last stable release, it ski
 1. A fix merges to `main` first.
 2. Labelling its pull request `backport` makes a workflow cherry-pick it onto the active `release/X.Y` and open a pull request, which merges automatically when CI passes.
 3. Each merge into a release branch tags the next `rc.N`.
-4. A backport that contains a migration or a breaking change is refused ([ADR 0005](../0005-introduce-breaking-changes-at-the-start-of-a-cycle/adr.md)).
+4. A backport that contains a migration or a breaking change is refused ([ADR 0005](../0005-introduce-breaking-changes-at-the-start-of-a-cycle/adr-0005-decision.md)).
 
 **Promotion to stable (scheduled).** A daily workflow promotes the newest `rc.N` of the active release line to `vX.Y.0` when every condition holds:
 
 - that `rc.N` has been on beta for at least 7 days;
 - no open issue labelled `regression` is linked to this release line;
-- the upgrade test ([ADR 0003](../0003-gate-stable-on-an-upgrade-test/adr.md)) passed for the candidate's exact digest;
+- the upgrade test ([ADR 0003](../0003-gate-stable-on-an-upgrade-test/adr-0003-decision.md)) passed for the candidate's exact digest;
 - the release branch CI is green.
 
 Promotion adds the stable tags to the tested digest (ADR 0002); it never rebuilds. When the conditions do not hold, the workflow reports why and tries again the next day. If the next scheduled cut arrives first, the older line is promoted when it passes, or closed and replaced.
@@ -59,7 +59,7 @@ Other fixes wait for the next minor.
 ## Consequences
 
 - Self-hosters get one stable minor release about every two weeks, plus urgent patches, instead of several releases a day.
-- Hosted receives every release candidate, and edge builds between candidates whenever the maintainer deploys them ([ADR 0002](../0002-separate-release-channels/adr.md)).
+- Hosted receives every release candidate, and edge builds between candidates whenever the maintainer deploys them ([ADR 0002](../0002-separate-release-channels/adr-0002-decision.md)).
 - The maintainer's manual work shrinks to labelling backports and confirming regressions. Cutting, tagging, waiting and promoting are automatic.
 - Release tooling needs pre-release and release-branch support, the backport and promotion workflows, and the regression intake. Each can ship separately.
 - A fix waits up to two weeks to reach stable unless it qualifies as a patch.

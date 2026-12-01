@@ -1,8 +1,8 @@
 # 0001 explained: write big decisions down, in public, before building them
 
-Technical record: [adr.md](adr.md) · Diagram: [visual.svg](visual.svg)
+Technical record: [adr-0001-decision.md](adr-0001-decision.md) · Diagram: [adr-0001-visual.svg](adr-0001-visual.svg)
 
-![Where decisions live today and after this ADR](visual.svg)
+![Where decisions live today and after this ADR](adr-0001-visual.svg)
 
 ## In one paragraph
 

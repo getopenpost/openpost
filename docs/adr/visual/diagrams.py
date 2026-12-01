@@ -1,4 +1,4 @@
-"""Generates each ADR's diagram as docs/adr/NNNN-slug/visual.svg.
+"""Generates each ADR's diagram as docs/adr/NNNN-slug/adr-NNNN-visual.svg.
 
 Each diagram is a list of boxes and arrows on a fixed canvas. Edit the specs below and re-run:
     python3 docs/adr/visual/diagrams.py
@@ -88,7 +88,7 @@ def render(name, title, subtitle, panels, boxes, edges):
         s.append(f'<text x="{mx}" y="{my + 5}" font-size="17" text-anchor="middle" fill="{c}" '
                  f'font-weight="600">{escape(label)}</text>')
     s.append('</svg>')
-    (OUT.parent / name / "visual.svg").write_text("\n".join(s) + "\n", encoding="utf-8")
+    (OUT.parent / name / f"adr-{name[:4]}-visual.svg").write_text("\n".join(s) + "\n", encoding="utf-8")
 
 
 L = tuple(v * S for v in (30, 120, 760, 850))   # left panel: today

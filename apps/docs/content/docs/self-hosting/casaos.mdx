@@ -45,11 +45,11 @@ The supplied [Compose file](https://github.com/getopenpost/openpost/blob/main/de
 ## Check your installation
 
 <Steps>
-  <Step title="Open the app.">
-    Go to `http://<your-device-ip>:8080` and create the first account. It becomes the instance administrator.
-  </Step>
   <Step title="Check readiness.">
     Run `curl -fsS http://<your-device-ip>:8080/api/v1/ready`. Expect `"status":"ready"` and `"database":"ok"`.
+  </Step>
+  <Step title="Create the first account.">
+    Open `http://<your-device-ip>:8080` and register. It becomes the instance administrator.
   </Step>
 </Steps>
 

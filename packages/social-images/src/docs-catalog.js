@@ -116,7 +116,7 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "automate/cli/publishing.mdx",
-    "title": "Create and publish content",
+    "title": "Create and publish posts with the CLI",
     "description": "Create text posts, threads, and media posts from the CLI, then validate and schedule them.",
     "route": "/automate/cli/publishing",
     "agentRepresentation": {
@@ -244,10 +244,10 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
-    "page": "automate/sdk/publications.mdx",
+    "page": "automate/sdk/posts.mdx",
     "title": "Create and publish posts with the SDK",
-    "description": "Create a draft, attach media, customize each account's version, then publish and read the result.",
-    "route": "/automate/sdk/publications",
+    "description": "Create a draft, attach media, customize each account's variant, then publish and read the result.",
+    "route": "/automate/sdk/posts",
     "agentRepresentation": {
       "membership": "ordinary"
     },
@@ -1034,7 +1034,7 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "mcp/grok-bot.mdx",
-    "title": "Create a Grok Bot for OpenPost",
+    "title": "Create a Grok Bot",
     "description": "Build a Grok Bot that reviews your OpenPost schedule and prepares drafts.",
     "route": "/mcp/grok-bot",
     "agentRepresentation": {
@@ -1644,7 +1644,7 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "self-hosting/integrations/telegram.mdx",
-    "title": "Telegram bot",
+    "title": "Telegram",
     "description": "Connect a Telegram channel or group to your self-hosted instance through one instance-owned bot.",
     "route": "/self-hosting/integrations/telegram",
     "agentRepresentation": {
@@ -1868,7 +1868,7 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "self-hosting/zimaos.mdx",
-    "title": "Install OpenPost on ZimaOS with Docker Compose",
+    "title": "Install on ZimaOS",
     "description": "Import OpenPost as a ZimaOS custom app, set your device address, and check that it is ready before you connect social accounts.",
     "route": "/self-hosting/zimaos",
     "agentRepresentation": {
@@ -2173,7 +2173,7 @@ export const docsPageCatalog = Object.freeze([
   },
   {
     "page": "workflows/ai.mdx",
-    "title": "Generate text and decide branches with AI",
+    "title": "Use AI in a workflow",
     "description": "Generate text, choose a branch with AI, and inspect recorded usage.",
     "route": "/workflows/ai",
     "agentRepresentation": {

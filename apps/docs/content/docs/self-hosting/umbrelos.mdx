@@ -68,14 +68,13 @@ If `umbrel.local` does not resolve on your computer, use the device's local IP a
 ## Check your installation
 
 <Steps>
-  <Step title="Open the app.">
-    Go to `http://umbrel.local:8080`, using your host and port. Create the first account, which
-    becomes the instance administrator, then create a workspace.
-  </Step>
   <Step title="Check readiness.">
-    Run `curl -fsS http://umbrel.local:8080/api/v1/ready`. Expect `"status":"ready"` and
-    `"database":"ok"`. If it fails, read the OpenPost container's logs in Portainer and confirm that
-    the port is free.
+    Run `curl -fsS http://umbrel.local:8080/api/v1/ready`, using your host and port. Expect
+    `"status":"ready"` and `"database":"ok"`. If it fails, read the OpenPost container's logs in
+    Portainer and confirm that the port is free.
+  </Step>
+  <Step title="Create the first account.">
+    Open `http://umbrel.local:8080` and register. It becomes the instance administrator.
   </Step>
 </Steps>
 

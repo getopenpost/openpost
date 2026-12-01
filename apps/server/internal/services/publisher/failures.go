@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/posttext"
@@ -394,7 +395,7 @@ func failureForKind(kind, code string, status int, retryAfter time.Duration) Fai
 	}
 	switch kind {
 	case FailureValidation:
-		failure.Message = "Fix the content or destination settings, then publish again."
+		failure.Message = "The provider rejected this post. Edit the text, media or destination settings, then publish again."
 		failure.Action = FailureActionEdit
 	case FailureAuthExpired:
 		failure.Message = "The provider session expired. Reconnect this account, then publish again."
@@ -403,20 +404,20 @@ func failureForKind(kind, code string, status int, retryAfter time.Duration) Fai
 		failure.Message = "Reconnect this account, then publish again."
 		failure.Action = FailureActionReconnect
 	case FailurePermission:
-		failure.Message = "The provider refused this publish. Check the account permissions."
+		failure.Message = "The provider refused this publish. Reconnect the account and approve every permission it asks for, then publish again."
 		failure.Action = FailureActionProvider
 	case FailureBillingRequired:
-		failure.Message = "Publishing is unavailable for the current plan."
+		failure.Message = "Your current plan does not allow this publish. Open Billing to upgrade or add capacity, then publish again."
 		failure.Action = FailureActionBilling
 	case FailureDuplicateContent:
-		failure.Message = "The provider rejected this as duplicate content."
+		failure.Message = "The provider rejected this as duplicate content. Change the text or media so it differs from a recent post, then publish again."
 		failure.Action = FailureActionEdit
 	case FailureRateLimited:
 		failure.Message = "The provider is rate limiting this account. OpenPost will retry."
 		failure.Action = FailureActionRetry
 		failure.Retryable = true
 	case FailureNetwork:
-		failure.Message = "OpenPost could not reach the provider. It will retry."
+		failure.Message = "OpenPost could not reach the provider. It will retry automatically. If this keeps failing, check the provider status page."
 		failure.Action = FailureActionRetry
 		failure.Retryable = true
 	case FailureProviderServer:
@@ -429,7 +430,7 @@ func failureForKind(kind, code string, status int, retryAfter time.Duration) Fai
 		failure.Retryable = true
 	default:
 		failure.Kind = FailureUnknown
-		failure.Message = "The provider could not publish this destination."
+		failure.Message = "The provider could not publish this destination and gave no usable reason. Review the text and media against the provider limits, then publish again. If it keeps failing, reconnect the account."
 		failure.Action = FailureActionEdit
 	}
 	return failure
@@ -480,4 +481,15 @@ func classifyMediaUploadFailure(err error, retryClass platform.MediaRetryClassif
 		failure.Action = FailureActionEdit
 	}
 	return failure
+}
+
+// named replaces the generic "the provider" wording with the network's display
+// name so a failed post says which network needs attention.
+func (f Failure) named(provider string) Failure {
+	name := strings.TrimSpace(capabilities.ProviderDisplayName(provider))
+	if name == "" {
+		return f
+	}
+	f.Message = strings.NewReplacer("The provider", name, "the provider", name).Replace(f.Message)
+	return f
 }

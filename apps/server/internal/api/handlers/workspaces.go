@@ -1691,28 +1691,28 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 		if input.Body.Timezone != nil {
 			timezone, valid := normalizedWorkspaceTimezone(*input.Body.Timezone)
 			if !valid {
-				return nil, huma.Error400BadRequest("timezone must be a valid IANA timezone")
+				return nil, huma.Error400BadRequest("The timezone is not valid. Pick one from the list, for example Europe/Rome.")
 			}
 			workspace.Timezone = timezone
 		}
 		if input.Body.Name != nil {
 			name := strings.TrimSpace(*input.Body.Name)
 			if name == "" {
-				return nil, huma.Error400BadRequest("workspace name is required")
+				return nil, huma.Error400BadRequest("Enter a name for the workspace.")
 			}
 			workspace.Name = name
 		}
 		if input.Body.AvatarURL != nil {
 			avatarURL := strings.TrimSpace(*input.Body.AvatarURL)
 			if len(avatarURL) > 1000 {
-				return nil, huma.Error400BadRequest("avatar_url must be at most 1000 characters")
+				return nil, huma.Error400BadRequest("The avatar URL is longer than 1000 characters. Use a shorter URL.")
 			}
 			workspace.AvatarURL = avatarURL
 		}
 		if input.Body.Color != nil {
 			color, valid := normalizedWorkspaceColorInput(*input.Body.Color)
 			if !valid {
-				return nil, huma.Error400BadRequest("color must be a six-digit hex value")
+				return nil, huma.Error400BadRequest("The workspace color must be a six-digit hex value such as #3366FF.")
 			}
 			workspace.Color = color
 		}
@@ -1741,7 +1741,7 @@ func (h *WorkspaceHandler) UpdateWorkspaceSettings(api huma.API) {
 			workspace.SlotEndHour = *input.Body.SlotEndHour
 		}
 		if (input.Body.SlotStartHour != nil || input.Body.SlotEndHour != nil) && workspace.SlotStartHour > workspace.SlotEndHour {
-			return nil, huma.Error400BadRequest("slot_end_hour must be at or after slot_start_hour")
+			return nil, huma.Error400BadRequest("The last posting hour must be the same as or later than the first posting hour.")
 		}
 		if input.Body.SlotIntervalMinutes != nil {
 			if *input.Body.SlotIntervalMinutes < 1 || *input.Body.SlotIntervalMinutes > 180 {

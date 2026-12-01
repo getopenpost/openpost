@@ -123,10 +123,10 @@ func (h *PublicationHandler) decidePublicationReview(ctx context.Context, input 
 				response, err = reviewResponse(review, post)
 				return err
 			}
-			return huma.Error409Conflict("this review already has a decision")
+			return huma.Error409Conflict("This post already has a review decision. Refresh to see it.")
 		}
 		if post.ReviewState != "pending" {
-			return huma.Error409Conflict("this post needs a new review")
+			return huma.Error409Conflict("This post changed after it was reviewed. Send it for review again.")
 		}
 		if input.Body.Decision == "changes_requested" && feedback == "" {
 			return huma.Error400BadRequest("describe the changes you need")

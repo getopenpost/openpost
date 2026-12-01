@@ -356,7 +356,7 @@ func (s *Service) recordRenditionFailure(ctx context.Context, publication *model
 	if providerwrite.IsAmbiguous(err) {
 		outcome.terminalWrite = err
 	}
-	failure := ClassifyFailure(err)
+	failure := ClassifyFailure(err).named(rendition.Platform)
 	if failure.Retryable && (outcome.retry == nil || failure.RetryAfter > outcome.retry.Failure.RetryAfter) {
 		outcome.retry = &RetryableError{Failure: failure, Provider: rendition.Platform, RenditionID: rendition.ID}
 	}

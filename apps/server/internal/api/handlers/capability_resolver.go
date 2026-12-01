@@ -578,7 +578,7 @@ func segmentsWithDestinationFields(segments []capabilities.ResolveSegment, setti
 func (h *CapabilityResolverHandler) loadResolveAccounts(ctx context.Context, accountIDs []string) ([]models.SocialAccount, string, error) {
 	ids := uniqueNonEmpty(accountIDs)
 	if len(ids) == 0 {
-		return nil, "", huma.Error400BadRequest("at least one account_id is required")
+		return nil, "", huma.Error400BadRequest("Select at least one social account.")
 	}
 	var accounts []models.SocialAccount
 	if err := h.db.NewSelect().
@@ -595,7 +595,7 @@ func (h *CapabilityResolverHandler) loadResolveAccounts(ctx context.Context, acc
 	workspaceID := accounts[0].WorkspaceID
 	for _, account := range accounts {
 		if account.WorkspaceID != workspaceID {
-			return nil, "", huma.Error400BadRequest("all accounts must belong to one workspace")
+			return nil, "", huma.Error400BadRequest("The selected accounts belong to different workspaces. Select accounts from one workspace.")
 		}
 		byID[account.ID] = account
 	}

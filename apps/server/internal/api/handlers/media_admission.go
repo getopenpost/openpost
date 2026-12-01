@@ -263,7 +263,7 @@ func hasTIFFSignature(content []byte) bool {
 
 func validateBrandFontAsset(filename, declaredMimeType string, content []byte) error {
 	if int64(len(content)) > MaxBrandFontUploadBytes {
-		return errors.New("The font file is larger than 10 MB. Upload a smaller font file.")
+		return userMessageError("The font file is larger than 10 MB. Upload a smaller font file.")
 	}
 	extension := strings.ToLower(filepath.Ext(filename))
 	var formatName string

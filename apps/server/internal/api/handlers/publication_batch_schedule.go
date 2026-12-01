@@ -178,7 +178,7 @@ func (h *PublicationHandler) validateBatchPreviewDate(ctx context.Context, post 
 	series := batchSeriesID(post.MetadataJSON)
 	switch {
 	case post.Status != models.PublicationStatusDraft:
-		return fmt.Errorf("Only drafts can be scheduled in bulk. Remove posts that are already scheduled or published.")
+		return userMessageError("Only drafts can be scheduled in bulk. Remove posts that are already scheduled or published.")
 	case at.IsZero():
 		return fmt.Errorf("no available date in this range")
 	case !at.After(time.Now()):

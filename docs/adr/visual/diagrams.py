@@ -1,12 +1,21 @@
-"""Generates each ADR's diagram as docs/adr/NNNN-slug/adr-NNNN-visual.svg.
+"""Shared drawing helpers for the ADR diagrams, and the generator that runs them.
 
-Each diagram is a list of boxes and arrows on a fixed canvas. Edit the specs below and re-run:
+Each ADR keeps its own diagram source next to its record, in
+docs/adr/NNNN-slug/adr-NNNN-visual.py. That file calls render() once with the
+boxes and arrows for its TODAY and PROPOSED panels. Running this script
+executes every diagram source and writes adr-NNNN-visual.svg next to it:
+
     python3 docs/adr/visual/diagrams.py
+
+Change this file only to change the shared style or layout.
 """
+import runpy
+import sys
 from html import escape
 from pathlib import Path
 
-OUT = Path(__file__).parent
+ADR_ROOT = Path(__file__).resolve().parent.parent
+_rendered = []
 # Layout coordinates below are written for a 1600x1000 grid and scaled by S;
 # text keeps its size, so a larger S gives the boxes and arrow labels more room.
 S = 1.25
@@ -36,7 +45,8 @@ def anchor(b, tx, ty):
     return (cx, b["y"] + b["h"] if dy > 0 else b["y"])
 
 
-def render(name, title, subtitle, panels, boxes, edges):
+def render(title, subtitle, boxes, edges, panels=None):
+    panels = PANELS if panels is None else panels
     idx = {b["id"]: b for b in boxes}
     s = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
          'font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif">',
@@ -88,7 +98,7 @@ def render(name, title, subtitle, panels, boxes, edges):
         s.append(f'<text x="{mx}" y="{my + 5}" font-size="17" text-anchor="middle" fill="{c}" '
                  f'font-weight="600">{escape(label)}</text>')
     s.append('</svg>')
-    (OUT.parent / name / f"adr-{name[:4]}-visual.svg").write_text("\n".join(s) + "\n", encoding="utf-8")
+    _rendered.append("\n".join(s) + "\n")
 
 
 L = tuple(v * S for v in (30, 120, 760, 850))   # left panel: today
@@ -108,152 +118,24 @@ def pr(id, y, h, lines, style="neutral"): return box(id, PR, y, PRW, h, lines, s
 def pf(id, y, h, lines, style="neutral"): return box(id, PL, y, PFULL, h, lines, style)
 
 
-# ---------- 0001 ----------
-render("0001-record-architecture-decisions",
-       "0001  Record architecture decisions in public",
-       "Left: where decisions live today. Right: an ADR with explanation and diagram before implementation.",
-       PANELS,
-       [
-           tl("m1", 180, 70, ["Maintainer + agents"], "actor"),
-           tl("v1", 310, 100, ["Vikunja", "private specs", "and priorities"], "store"),
-           tr("h1", 160, 110, ["Hindsight bank", "private durable", "decisions"], "store"),
-           tl("c1", 480, 80, ["Commit to main", "and release"]),
-           tl("n1", 640, 90, ["Release notes", "after latest moved"]),
-           tr("u1", 640, 90, ["Contributors and", "self-hosters"], "actor"),
-           tf("x1", 820, 100, ["Nobody outside can see or question a decision",
-                                "before it reaches every install"], "bad"),
-           pl("i2", 180, 70, ["Issue or idea"], "actor"),
-           pr("a2", 170, 90, ["Proposed ADR", "record + explained", "+ diagram"]),
-           pr("p2", 330, 80, ["pushback", "challenges it"], "warn"),
-           pl("d2", 330, 80, ["Maintainer", "accepts or rejects"], "actor"),
-           pl("r2", 490, 80, ["Implementation PRs", "reference the ADR"]),
-           pr("k2", 490, 80, ["Agents check", "docs/adr/ first"], "good"),
-           pl("f2", 650, 90, ["Confirmation", "links to evidence"], "good"),
-           pr("u2", 650, 90, ["Contributors and", "self-hosters read", "it before release"], "good"),
-           pf("y2", 820, 100, ["Decisions are public, reviewable and checked",
-                                "before and after they ship"], "good"),
-       ],
-       [
-           ("m1", "v1", "plans in"), ("m1", "h1", "remembers in"),
-           ("v1", "c1", ""), ("c1", "n1", "writes"), ("n1", "u1", "too late", "bad"),
-           ("i2", "a2", "write"), ("a2", "p2", "challenge"), ("p2", "d2", "verdict"),
-           ("d2", "r2", "accepted", "good"), ("k2", "r2", ""), ("r2", "f2", "proves"),
-       ])
+HELPERS = {name: globals()[name] for name in
+           ("box", "render", "tl", "tr", "tf", "pl", "pr", "pf", "PANELS", "TL", "TR", "TW", "TFULL",
+            "PL", "PR", "PLW", "PRW", "PFULL")}
 
-# ---------- 0002 ----------
-render("0002-separate-release-channels",
-       "0002  Separate edge, beta and stable release channels",
-       "Left: one tag reaches everyone at once. Right: each channel has its own audience; only stable moves latest.",
-       PANELS,
-       [
-           tl("c1", 180, 80, ["main commit", "CI passed"]),
-           tl("t1", 330, 80, ["release ship", "tag vX.Y.Z"]),
-           tl("i1", 480, 90, ["Image gets", "vX.Y.Z + latest"], "warn"),
-           tr("h1", 330, 80, ["Hosted", "deployed"], "actor"),
-           tr("g1", 480, 90, ["GitHub release", "marked latest"]),
-           tl("s1", 650, 90, ["Self-hosters", "on latest"], "actor"),
-           tr("x1", 650, 90, ["10 releases in", "31 hours, 2 majors"], "bad"),
-           tf("y1", 830, 90, ["Hosted's pace becomes every self-hoster's pace"], "bad"),
-           pl("c2", 180, 80, ["main commit", "CI passed"]),
-           pr("e2", 180, 80, ["edge", ":edge, :sha-<sha>"], "warn"),
-           pl("r2", 330, 90, ["vX.Y.Z-rc.N", "release candidate"]),
-           pr("b2", 330, 90, ["beta", ":beta, pre-release"], "warn"),
-           pr("h2", 490, 80, ["Hosted", "deploys every rc"], "actor"),
-           pl("g2", 490, 80, ["Promotion gate", "ADR 0003 + 0004"], "good"),
-           pl("s2", 650, 100, ["stable vX.Y.Z", ":latest :X :X.Y", "same digest"], "good"),
-           pr("u2", 650, 100, ["Self-hosters", "fewer, tested", "releases"], "good"),
-           pf("y2", 830, 90, ["Edge builds can still go to Hosted any time", "latest moves only on a stable release"], "good"),
-       ],
-       [
-           ("c1", "t1", "ship"), ("t1", "i1", "promote"), ("t1", "h1", "deploy"),
-           ("i1", "s1", "all at once", "bad"), ("i1", "g1", ""),
-           ("c2", "e2", "always"), ("c2", "r2", "cut"), ("r2", "b2", "tag"),
-           ("b2", "h2", "deploy"), ("r2", "g2", "soak"), ("g2", "s2", "promote", "good"),
-           ("s2", "u2", "latest", "good"),
-       ])
 
-# ---------- 0003 ----------
-render("0003-gate-stable-on-an-upgrade-test",
-       "0003  Gate stable releases on an upgrade test",
-       "Left: what is tested today. Right: the upgrade users actually take, tested before latest moves.",
-       PANELS,
-       [
-           tl("u1", 180, 100, ["Migration unit tests", "fixtures inside", "the test process"], "good"),
-           tr("s1", 180, 100, ["Image smoke test", "candidate on an", "empty /data"], "good"),
-           tf("g1", 360, 110, ["Not tested: the candidate image starting on a /data",
-                                "volume the previous release created and filled",
-                                "(entrypoint, bundled PostgreSQL, real data, secrets)"], "bad"),
-           tl("p1", 560, 90, ["Self-hoster", "v7 /data"], "actor"),
-           tr("n1", 560, 90, ["New image", "on latest"]),
-           tf("x1", 740, 110, ["The first real upgrade test happens on a user's install"], "bad"),
-           pl("o2", 180, 80, ["Previous stable", "image from GHCR"]),
-           pr("d2", 180, 80, ["Seed via API", "posts, media, tokens"]),
-           pl("c2", 340, 80, ["Stop, then start", "candidate image"]),
-           pr("v2", 340, 80, ["Same /data", "same environment"], "store"),
-           pl("a2", 500, 100, ["Assert", "data, auth, schedule,", "clean restart"], "good"),
-           pr("w2", 500, 100, ["Variants", "external PostgreSQL,", "oldest source"]),
-           pf("z2", 680, 90, ["Green for the candidate's exact digest", "before it may become stable"], "good"),
-           pf("q2", 820, 90, ["Runs on every rc tag and nightly on main"], "neutral"),
-       ],
-       [
-           ("u1", "g1", "", "bad"), ("s1", "g1", "", "bad"),
-           ("p1", "n1", "upgrade"), ("n1", "x1", "", "bad"),
-           ("o2", "d2", "fill"), ("d2", "c2", ""), ("v2", "c2", "mount"),
-           ("c2", "a2", "check"), ("w2", "a2", "repeat"), ("a2", "z2", "", "good"),
-       ])
+def main():
+    sources = sorted(ADR_ROOT.glob("[0-9][0-9][0-9][0-9]-*/adr-[0-9][0-9][0-9][0-9]-visual.py"))
+    if not sources:
+        sys.exit("no adr-NNNN-visual.py sources found")
+    for source in sources:
+        _rendered.clear()
+        runpy.run_path(str(source), init_globals=HELPERS)
+        if len(_rendered) != 1:
+            sys.exit(f"{source.relative_to(ADR_ROOT)} must call render() exactly once")
+        target = source.with_suffix(".svg")
+        target.write_text(_rendered[0], encoding="utf-8")
+        print(f"wrote {target.relative_to(ADR_ROOT)}")
 
-# ---------- 0004 ----------
-render("0004-automate-the-release-cadence",
-       "0004  Automate the release cadence and promotion",
-       "Left: a release is whatever an agent is asked to ship. Right: schedules and labels move releases; people confirm regressions.",
-       PANELS,
-       [
-           tl("r1", 180, 80, ["Request to release"], "actor"),
-           tl("a1", 330, 80, ["Agent runs", "release ship"]),
-           tl("t1", 480, 80, ["Tag and publish", "to everyone"], "warn"),
-           tr("x1", 330, 100, ["No soak time", "no regression check", "no upgrade gate"], "bad"),
-           tr("y1", 500, 100, ["Cadence depends on", "how often someone", "asks"], "bad"),
-           pl("k2", 180, 80, ["Every 2nd Monday", "cut release/X.Y"], "actor"),
-           pr("c2", 180, 80, ["rc.1, rc.N", "to beta and Hosted"], "warn"),
-           pl("f2", 330, 90, ["Fix on main", "label backport"]),
-           pr("b2", 330, 90, ["Bot cherry-picks", "into release/X.Y"]),
-           pl("i2", 490, 110, ["Bug report form", "version field", "confirmed regression"]),
-           pr("g2", 490, 110, ["Daily gate", "7 days on beta,", "no open regression,", "upgrade test green"], "good"),
-           pl("p2", 670, 90, ["Patch vX.Y.Z", "security, data loss"], "good"),
-           pr("s2", 670, 90, ["Promote vX.Y.0", "to stable"], "good"),
-           pf("z2", 820, 100, ["Maintainer: label backports, confirm regressions,", "override promotion with a recorded reason"], "neutral"),
-       ],
-       [
-           ("r1", "a1", "asks"), ("a1", "t1", "tags"), ("a1", "x1", "", "bad"), ("t1", "y1", "", "bad"),
-           ("k2", "c2", "tag"), ("f2", "b2", "label"), ("b2", "c2", "rc.N"),
-           ("i2", "g2", "blocks", "bad"), ("g2", "s2", "passes", "good"), ("s2", "p2", "then", "good"),
-       ])
 
-# ---------- 0005 ----------
-render("0005-introduce-breaking-changes-at-the-start-of-a-cycle",
-       "0005  Breaking changes start a release cycle",
-       "Left: a breaking change can land and ship any day. Right: it is decided, announced and soaked before stable.",
-       PANELS,
-       [
-           tl("b1", 180, 80, ["Breaking commit", "or migration"], "actor"),
-           tl("m1", 330, 80, ["Merged to main", "any day"]),
-           tl("v1", 480, 80, ["Major version", "computed"]),
-           tl("l1", 630, 80, ["On latest", "hours later"], "warn"),
-           tr("x1", 330, 100, ["v8 spec committed", "13 hours before", "v8 was latest"], "bad"),
-           tr("n1", 630, 80, ["Self-hosters read", "release notes after"], "bad"),
-           tf("y1", 800, 100, ["Starting the previous release again does not undo it"], "bad"),
-           pl("a2", 180, 80, ["Accepted ADR", "upgrade path, guards"], "good"),
-           pr("d2", 180, 80, ["Stable release with", "deprecation warning"], "warn"),
-           pl("c2", 330, 90, ["Merge before the", "scheduled cut"]),
-           pr("n2", 330, 90, ["changes/ upgrade", "notes, CI-enforced"], "good"),
-           pl("r2", 480, 90, ["rc.1 to beta", "full soak"], "warn"),
-           pr("u2", 480, 90, ["Upgrade test with", "expected-failure guards"], "good"),
-           pl("s2", 640, 90, ["Stable major", "one per cycle"], "good"),
-           pr("k2", 640, 90, ["Backports refuse", "migrations and breaks"], "good"),
-           pf("y2", 800, 100, ["Self-hosters see it coming: ADR, warning, beta, then stable"], "good"),
-       ],
-       [
-           ("b1", "m1", ""), ("m1", "v1", ""), ("v1", "l1", "release"), ("m1", "x1", "", "bad"), ("l1", "n1", "", "bad"),
-           ("a2", "d2", "announce"), ("a2", "c2", "then"), ("c2", "n2", "with"), ("c2", "r2", "cut"),
-           ("r2", "u2", "gate"), ("r2", "s2", "promote", "good"),
-       ])
+if __name__ == "__main__":
+    main()

@@ -144,6 +144,11 @@
     aspect-ratio: auto;
   }
 
+  /* The optional play control sits above the player's own control bar. */
+  .player :global(.media-tile) {
+    --preview-play-inset: 3rem;
+  }
+
   .empty-player {
     display: grid;
     height: 100%;

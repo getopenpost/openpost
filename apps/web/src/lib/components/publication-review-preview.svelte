@@ -18,6 +18,12 @@
 	}: { publication: components['schemas']['PublicationResponse']; accounts: SocialAccount[] } =
 		$props();
 
+	// Reviewers judge motion and sound, so review previews play videos on request.
+	const playableVideo = $derived({
+		playLabel: m.review_video_play(),
+		pauseLabel: m.review_video_pause(),
+		errorLabel: m.review_video_error()
+	});
 	const scalarSchema = z.union([z.string(), z.number(), z.boolean()]);
 	const jsonSchema = z.json();
 	const catalog = createQuery(() => capabilityCatalogQueryOptions(queryAPI));
@@ -98,6 +104,7 @@
 			</p>
 			{#if account}
 				<ComposerPreview
+					{playableVideo}
 					model={buildComposerPreview({
 						account,
 						mode: (rendition.segments?.length ?? 0) > 1 ? 'thread' : 'post',

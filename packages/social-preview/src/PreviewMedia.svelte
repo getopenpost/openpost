@@ -1,7 +1,8 @@
 <script lang="ts">
   import { previewEditing } from "./editing";
-  import { previewVideoFrame } from "./video-frame";
+  import { previewVideoPlayback } from "./video-playback.svelte";
   import PreviewDocument from "./PreviewDocument.svelte";
+  import PreviewVideo from "./PreviewVideo.svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import FileText from "@lucide/svelte/icons/file-text";
@@ -33,6 +34,7 @@
     emptyLabel = "",
   }: Props = $props();
   const editing = previewEditing();
+  const videoPlayback = previewVideoPlayback();
   const MAX_VISIBLE_POSITION_DOTS = 5;
   let currentIndex = $state(0);
   let measuredRatios = $state<Record<string, number>>({});
@@ -78,33 +80,25 @@
   }
 </script>
 
-{#snippet mediaTile(item: PreviewMedia, extraClass = "", overflow = 0)}
+{#snippet mediaTile(item: PreviewMedia, extraClass = "", overflow = 0, smallTile = false)}
   <div
     class={["media-tile", `kind-${item.kind}`, extraClass]}
     style:--media-ratio={aspectRatio(item) ?? 16 / 9}
   >
     {#snippet display()}
       {#if item.kind === "video"}
+        {@const playable = videoPlayback() !== undefined && overflow === 0}
         {#key JSON.stringify([item.src, item.poster, item.previewFrameSeconds])}
-        <video
-          src={item.src}
-          poster={item.poster}
-          {@attach previewVideoFrame(item.previewFrameSeconds)}
-          aria-label={item.alt || "Video preview"}
-          muted
-          playsinline
-          preload="metadata"
-          onloadedmetadata={(event) =>
-            measure(
-              item,
-              event.currentTarget.videoWidth,
-              event.currentTarget.videoHeight,
-            )}
-        ></video>
+        <PreviewVideo
+          {item}
+          control={playable ? (smallTile ? "center" : "overlay") : "none"}
+          onloadedmetadata={(video) =>
+            measure(item, video.videoWidth, video.videoHeight)}
+        />
         {/key}
-        <span class="video-play" aria-hidden="true"
+        {#if !playable}<span class="video-play" aria-hidden="true"
           ><Play fill="currentColor" /></span
-        >
+        >{/if}
         {#if item.durationLabel}<span class="duration">{item.durationLabel}</span
           >{/if}
       {:else if item.kind === "document"}
@@ -188,7 +182,7 @@
   <div class={["attachment-gallery", `layout-${layout}`, className]}>
     {#if galleryMedia.length}
       <div class="mosaic" class:single={galleryMedia.length === 1}>
-        {#each galleryMedia as item (item.id)}{@render mediaTile(item)}{/each}
+        {#each galleryMedia as item (item.id)}{@render mediaTile(item, "", 0, galleryMedia.length > 1)}{/each}
       </div>
     {/if}
     {#each documents as item (item.id)}
@@ -209,6 +203,7 @@
         index === visibleFacebookMedia.length - 1
           ? Math.max(0, media.length - 5)
           : 0,
+        facebookCount > 1,
       )}
     {/each}
   </div>
@@ -221,6 +216,7 @@
         index === visibleGridMedia.length - 1
           ? Math.max(0, media.length - 4)
           : 0,
+        gridCount > 1,
       )}
     {/each}
   </div>
@@ -249,8 +245,9 @@
     background: #16181c;
   }
 
+  /* The video element lives in PreviewVideo, so its selectors are global. */
   .media-tile img,
-  .media-tile video {
+  .media-tile :global(video) {
     display: block;
     width: 100%;
     height: 100%;
@@ -258,11 +255,11 @@
   }
 
   .single-media img,
-  .single-media video,
+  .single-media :global(video),
   .media-grid.count-1 img,
-  .media-grid.count-1 video,
+  .media-grid.count-1 :global(video),
   .facebook-media.count-1 img,
-  .facebook-media.count-1 video {
+  .facebook-media.count-1 :global(video) {
     object-fit: contain;
   }
 
@@ -315,6 +312,11 @@
   .duration {
     top: auto;
     bottom: 0.6rem;
+  }
+
+  /* Keeps the optional play control clear of the position dots. */
+  .media-carousel:has(.carousel-dots) {
+    --preview-play-inset: 2.4rem;
   }
 
   .media-carousel .carousel-tile {
@@ -578,6 +580,9 @@
     font-size: 0.72rem;
   }
   @media (pointer: coarse) {
+    .media-carousel:has(.carousel-dots) {
+      --preview-play-inset: 3.6rem;
+    }
     .carousel-dots button {
       flex-shrink: 0;
       min-width: 44px;

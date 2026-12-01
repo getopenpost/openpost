@@ -7,6 +7,8 @@ export function previewVideoFrame(seconds?: number): Attachment<HTMLVideoElement
   return (video) => {
     if (seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return;
     const seek = () => {
+      // Late metadata must not drag a video the reader already started back to the cover frame.
+      if (!video.paused) return;
       const lastFrame = Number.isFinite(video.duration)
         ? Math.max(0, video.duration - LAST_FRAME_MARGIN_SECONDS)
         : seconds;

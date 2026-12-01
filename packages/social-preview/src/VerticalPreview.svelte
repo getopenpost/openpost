@@ -1,6 +1,8 @@
 <script lang="ts">
   import { previewVideoFrame } from "./video-frame";
   import { previewEditing } from "./editing";
+  import { previewVideoPlayback, VideoPlayback } from "./video-playback.svelte";
+  import PreviewVideoControl from "./PreviewVideoControl.svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Heart from "@lucide/svelte/icons/heart";
@@ -15,6 +17,8 @@
   import PreviewAvatar from "./PreviewAvatar.svelte";
 
   const editing = previewEditing();
+  const videoPlayback = previewVideoPlayback();
+  const playback = new VideoPlayback();
 
   interface Props {
     model: PreviewModel;
@@ -45,6 +49,15 @@
         : segment.text || model.title,
   );
   const isStory = $derived(model.format === "story");
+  const playable = $derived(
+    videoPlayback() !== undefined && activeMedia?.kind === "video",
+  );
+  const activeMediaId = $derived(activeMedia?.id);
+  // Moving to another slide replaces the video; never keep the old one playing.
+  $effect(() => {
+    void activeMediaId;
+    return () => playback.stop();
+  });
   const playerLabel = $derived(
     `${platform === "youtube" ? "YouTube" : platform[0]?.toUpperCase() + platform.slice(1)} ${model.format} player`,
   );
@@ -71,15 +84,16 @@
         src={activeMedia.src}
         poster={activeMedia.poster}
         {@attach previewVideoFrame(activeMedia.previewFrameSeconds)}
+        {@attach playable ? playback.attach : undefined}
         aria-label={activeMedia.alt || "Video preview"}
         muted
         playsinline
         preload="metadata"
       ></video>
       {/key}
-      <span class="center-play" aria-hidden="true"
-        ><Play fill="currentColor" /></span
-      >
+      {#if !playable}<span class="center-play" aria-hidden="true"
+          ><Play fill="currentColor" /></span
+        >{/if}
     {:else if activeMedia}
       <img src={activeMedia.src} alt={activeMedia.alt || ""} />
     {:else}
@@ -164,8 +178,14 @@
       <Heart aria-hidden="true" />
       <Send aria-hidden="true" />
     </div>
+    {#if playable}<PreviewVideoControl {playback} labels={videoPlayback()!} />{/if}
   {:else}
     <div class="vertical-copy">
+      {#if playable}<PreviewVideoControl
+          {playback}
+          labels={videoPlayback()!}
+          placement="flow"
+        />{/if}
       <div class="author-row">
         {#if platform !== "tiktok"}<PreviewAvatar
             identity={model.identity}
@@ -566,6 +586,12 @@
 
   .photo-dots span.active {
     background: white;
+  }
+
+  /* The optional play control sits above the Story reply bar. */
+  .is-story {
+    --preview-play-inset: 5.25rem;
+    --preview-play-gutter: 0.85rem;
   }
 
   .platform-youtube {

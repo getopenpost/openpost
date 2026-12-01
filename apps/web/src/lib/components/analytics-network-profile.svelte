@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { components } from '#lib/api/types.js';
-	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
@@ -105,7 +104,6 @@
 					const value = values[index] ?? null;
 					return {
 						platform: network.platform,
-						name: getPlatformName(network.platform),
 						text: value === null ? '-' : measure.text(value),
 						// A non-zero value always shows a sliver, so it never reads as missing.
 						width: value && leader > 0 ? Math.max(2, (value / leader) * 100) : 0,
@@ -118,49 +116,56 @@
 </script>
 
 {#if networks.length >= 2}
-	<div
-		class="flex min-w-0 flex-col gap-4"
-		role="group"
-		aria-label={m.analytics_network_profile_title()}
-		data-testid="analytics-network-profile"
-	>
+	<!-- One row per measure and one column per network keeps the comparison to a single screen. -->
+	<div class="flex min-w-0 flex-col gap-3" data-testid="analytics-network-profile">
 		<p class="text-sm text-muted-foreground">{m.analytics_network_profile_description()}</p>
-		<ul class="flex flex-wrap gap-x-4 gap-y-1.5 text-sm" aria-hidden="true">
-			{#each networks as network (network.platform)}
-				<li class="flex items-center gap-1.5">
-					<span
-						class="size-2.5 shrink-0 rounded-sm"
-						style:background-color={networkSwatch(network.platform)}
-					></span>
-					<PlatformIcon platform={network.platform} class="size-3.5 shrink-0" />
-					<span>{getPlatformName(network.platform)}</span>
-				</li>
-			{/each}
-		</ul>
-		<dl class="grid gap-3">
-			{#each rows as row (row.label)}
-				<div class="grid gap-1">
-					<dt class="text-xs font-medium text-muted-foreground">{row.label}</dt>
-					{#each row.bars as bar (bar.platform)}
-						<dd class="grid grid-cols-[minmax(0,1fr)_4.5rem] items-center gap-3 leading-4">
-							<span class="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-								<span
-									class="block h-full rounded-full"
-									style:width="{bar.width}%"
-									style:background-color={networkSwatch(bar.platform)}
-								></span>
-							</span>
-							<span
-								class="truncate text-end text-xs tabular-nums {bar.leads
-									? 'font-medium text-foreground'
-									: 'text-muted-foreground'}"
-							>
-								<span class="sr-only">{bar.name}: </span>{bar.text}
-							</span>
-						</dd>
+		<div class="-mx-1 overflow-x-auto px-1">
+			<table class="w-full min-w-[24rem] table-fixed border-collapse text-xs">
+				<caption class="sr-only">{m.analytics_network_profile_title()}</caption>
+				<thead>
+					<tr>
+						<td class="w-[30%]"></td>
+						{#each networks as network (network.platform)}
+							<th scope="col" class="px-1 pb-2 text-end font-medium">
+								<span class="inline-flex max-w-full items-center justify-end gap-1.5">
+									<span
+										class="size-2 shrink-0 rounded-sm"
+										style:background-color={networkSwatch(network.platform)}
+										aria-hidden="true"
+									></span>
+									<span class="truncate">{getPlatformName(network.platform)}</span>
+								</span>
+							</th>
+						{/each}
+					</tr>
+				</thead>
+				<tbody>
+					{#each rows as row (row.label)}
+						<tr class="border-t border-border/60">
+							<th scope="row" class="py-2 pe-2 text-start font-normal text-muted-foreground">
+								{row.label}
+							</th>
+							{#each row.bars as bar (bar.platform)}
+								<td class="px-1 py-2 text-end tabular-nums">
+									<span class={bar.leads ? 'font-medium text-foreground' : 'text-muted-foreground'}
+										>{bar.text}</span
+									>
+									<span
+										class="ms-auto mt-1 block h-0.5 overflow-hidden rounded-full bg-muted"
+										aria-hidden="true"
+									>
+										<span
+											class="ms-auto block h-full rounded-full"
+											style:width="{bar.width}%"
+											style:background-color={networkSwatch(bar.platform)}
+										></span>
+									</span>
+								</td>
+							{/each}
+						</tr>
 					{/each}
-				</div>
-			{/each}
-		</dl>
+				</tbody>
+			</table>
+		</div>
 	</div>
 {/if}

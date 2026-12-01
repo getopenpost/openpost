@@ -301,6 +301,7 @@
 						data={activityData}
 						weeks={activityWeeks}
 						cell={4}
+						color="--primary"
 						locale={getLocaleTag()}
 						formatValue={postsLabel}
 						summary={m.public_profile_activity_summary({

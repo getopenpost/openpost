@@ -103,6 +103,8 @@
 	import SaveIndicator from './save-indicator.svelte';
 	import ComposerValidationMenu from './composer-validation-menu.svelte';
 	import InlineNotice from './inline-notice.svelte';
+	import DestinationNoticeList from './destination-notice-list.svelte';
+	import { destinationNotices, type DestinationNotice } from './compose/setting-rules';
 	import TextCardPreview from './text-card-preview.svelte';
 	import {
 		supportsTextCards,
@@ -521,6 +523,9 @@
 	let isSubmitting = $state(false);
 	let deliveryPublicationID = $state('');
 	let deliveryFeedback = $state.raw<DeliveryOutcome[]>([]);
+	// Provider notices for destinations that were just published, kept with the
+	// delivery feedback so later edits cannot change them.
+	let publishedNotices = $state.raw<DestinationNotice[]>([]);
 	let undoReorderIDs = $state<string[] | null>(null);
 	let reorderScope = $state('');
 	$effect(() => {
@@ -873,6 +878,14 @@
 	const requiredValuesByAccount = $derived(
 		Object.fromEntries(
 			selectedAccounts.map((account) => [account.id, dialogSettingsForAccount(account)])
+		)
+	);
+	const publishNotices = $derived(
+		destinationNotices(
+			selectedAccountIds,
+			capabilityResolver.resolvedCapabilities,
+			requiredValuesByAccount,
+			'publish'
 		)
 	);
 	const activeAltTextMaxLength = $derived.by(() => {
@@ -3966,6 +3979,7 @@
 		error = '';
 		success = '';
 		deliveryFeedback = [];
+		publishedNotices = [];
 		deliveryPublicationID = '';
 
 		if (!selectedWorkspaceId) {
@@ -4080,6 +4094,14 @@
 			}
 			deliveryPublicationID = action?.publication_id || targetPublicationID;
 			deliveryFeedback = action?.renditions ?? [];
+			publishedNotices = publishNow
+				? destinationNotices(
+						selectedAccountIds,
+						capabilityResolver.resolvedCapabilities,
+						requiredValuesByAccount,
+						'published'
+					)
+				: [];
 
 			if (publishNow) {
 				captureTelemetryEvent('publication publish requested', {
@@ -4147,6 +4169,7 @@
 
 	function resetAfterDeliveryFeedback() {
 		deliveryFeedback = [];
+		publishedNotices = [];
 		deliveryPublicationID = '';
 		activationPublicationID = '';
 		if (isEditMode) {
@@ -5441,6 +5464,11 @@
 					{@render publishActions()}
 				{/if}
 			</div>
+			<DestinationNoticeList
+				notices={publishNotices}
+				accountLabels={deliveryAccountLabels}
+				class="basis-full text-end"
+			/>
 		</div>
 	{/if}
 
@@ -5546,6 +5574,7 @@
 				<ComposerDeliveryFeedback
 					publicationID={deliveryPublicationID}
 					renditions={deliveryFeedback}
+					notices={publishedNotices}
 					accountLabels={deliveryAccountLabels}
 					workspaceActivated={Boolean(activationPublicationID)}
 					retryingRenditionID={retryingDeliveryRenditionID}
@@ -5619,7 +5648,19 @@
 							/>
 						</div>
 						{#if activeVariantAccount}
-							<div class="flex justify-end pt-1">
+							{@const postingAs =
+								capabilityResolver.resolvedCapabilities[activeVariantAccount.id]?.posting_as}
+							<div
+								class={[
+									'flex items-center pt-1',
+									postingAs ? 'justify-between gap-2' : 'justify-end'
+								]}
+							>
+								{#if postingAs}
+									<p class="min-w-0 truncate text-xs text-muted-foreground">
+										{m.compose_posting_to({ name: postingAs })}
+									</p>
+								{/if}
 								<ComposerVariantToolbar
 									hasContentOverride={nativeHasCustomText(activeVariantAccount)}
 									resetTextLabel={nativeHasCustomText(activeVariantAccount) &&
@@ -6291,6 +6332,11 @@
 			class="shrink-0 border-t bg-background/95 px-3 py-2 backdrop-blur-md"
 			data-testid="mobile-composer-action-bar"
 		>
+			<DestinationNoticeList
+				notices={publishNotices}
+				accountLabels={deliveryAccountLabels}
+				class="mb-2"
+			/>
 			{#if isEditMode && !autoSavesDraft}
 				{@render editActions('w-full')}
 			{:else}
@@ -6440,6 +6486,12 @@
 				? authoredPreviewForAccount(settingsAccount).media.length
 				: 0}
 			account={settingsAccount}
+			notices={settingsAccount
+				? (capabilityResolver.resolvedCapabilities[settingsAccount.id]?.notices ?? [])
+				: []}
+			postingAs={settingsAccount
+				? (capabilityResolver.resolvedCapabilities[settingsAccount.id]?.posting_as ?? '')
+				: ''}
 			settings={settingsDialogFields}
 			emptySettingsHint={settingsDialogEmptyHint}
 			values={settingsDialogValues}

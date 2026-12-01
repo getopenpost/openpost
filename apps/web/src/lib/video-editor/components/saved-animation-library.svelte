@@ -1,16 +1,16 @@
 <script lang="ts">
 	import LibraryFavorite from './library-favorite.svelte';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import { m } from '$lib/paraglide/messages';
-	import type { AnimationPreset } from '$lib/video-editor/project/types';
-	import { applySavedAnimation } from '$lib/video-editor/timeline/actions/saved-animation';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { AnimationPreset } from '#lib/video-editor/project/types.ts';
+	import { applySavedAnimation } from '#lib/video-editor/timeline/actions/saved-animation.ts';
 	import {
 		captureAnimationFromItem,
 		getAnimationPresetCompatibility
-	} from '$lib/video-editor/timeline/saved-animation';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/timeline/saved-animation.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
 		itemId,

@@ -1,30 +1,30 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import EditorColorWheel from '$lib/components/editor-color-wheel.svelte';
-	import EditorColorCurves from '$lib/components/editor-color-curves.svelte';
-	import EditorColorScopes from '$lib/components/editor-color-scopes.svelte';
-	import { EDITOR_COLOR_WHEELS } from '$lib/editor-color-grade/controls';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import EditorColorWheel from '#lib/components/editor-color-wheel.svelte';
+	import EditorColorCurves from '#lib/components/editor-color-curves.svelte';
+	import EditorColorScopes from '#lib/components/editor-color-scopes.svelte';
+	import { EDITOR_COLOR_WHEELS } from '#lib/editor-color-grade/controls.ts';
 	import {
 		defaultEditorColorWheels,
 		hasEditorColorGrade,
 		type EditorColorWheels,
 		type EditorColorCurves as ColorCurveValues
-	} from '$lib/editor-color-grade/model';
+	} from '#lib/editor-color-grade/model.ts';
 	import { onDestroy } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tabs from '$lib/components/ui/tabs';
-	import { EditorTabs } from '$lib/components/editor-density';
-	import { SliderRow } from '$lib/components/editor-density';
-	import EditorColorComparison from '$lib/components/editor-color-comparison.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import { EditorTabs } from '#lib/components/editor-density/index.ts';
+	import { SliderRow } from '#lib/components/editor-density/index.ts';
+	import EditorColorComparison from '#lib/components/editor-color-comparison.svelte';
 	import {
 		EDITOR_COLOR_GRADE_PRESETS,
 		editorColorGradePresetLabel
-	} from '$lib/editor-color-grade/presets';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/editor-color-grade/presets.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		IMAGE_COLOR_GRADE_VERSION,
 		defaultEditorColorGradeAdjustments
-	} from '$lib/editor-color-grade/model';
+	} from '#lib/editor-color-grade/model.ts';
 	import { defaultImageAdjustments } from '../document';
 	import { imageEditorMixedValue, useImageEditor } from '../editor.svelte';
 	import type { ImageEditorImageAdjustments } from '../types';
@@ -33,7 +33,7 @@
 		EDITOR_COLOR_ADJUSTMENT_KEYS,
 		EDITOR_COLOR_ADJUSTMENT_RANGES,
 		type EditorColorComparisonMode
-	} from '$lib/editor-color-grade/controls';
+	} from '#lib/editor-color-grade/controls.ts';
 
 	type ColorScope = 'layer' | 'page';
 	type AdjustmentControl = readonly [

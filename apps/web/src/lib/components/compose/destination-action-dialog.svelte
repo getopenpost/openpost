@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { SocialAccount } from '$lib/api/client';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { m } from '$lib/paraglide/messages';
+	import type { SocialAccount } from '#lib/api/client.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import SocialAccountIdentity from '../social-account-identity.svelte';
 	import type { ComposerDestinationAction } from './destination-action.svelte';
 

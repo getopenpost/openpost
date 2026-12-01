@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as Select from '$lib/components/ui/select';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import PollContentFields from './poll-content-fields.svelte';
 	import {
 		supportsNativePoll,

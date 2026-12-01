@@ -1,4 +1,4 @@
-import type { EasingConfig, EasingType } from '$lib/video-editor/project/types';
+import type { EasingConfig, EasingType } from '#lib/video-editor/project/types.ts';
 import { animationWindowFrames as windowFrames, clamp } from './animation-easing';
 
 export type MotionPresetCategory = 'entrance' | 'exit' | 'emphasis';

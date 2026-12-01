@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends string">
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
+	import { resolveAppPath } from '#lib/app-path.ts';
 
 	interface PageTab {
 		id: T;

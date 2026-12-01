@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { voiceoverRecorder } from '$lib/video-editor/recorder/voiceover-recorder.svelte';
-	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { voiceoverRecorder } from '#lib/video-editor/recorder/voiceover-recorder.svelte.ts';
+	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
 
 	let {
 		timelineX,

@@ -5,11 +5,11 @@
 -->
 <script lang="ts" generics="T">
 	import type { Snippet } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { createDelayedVisibility } from '$lib/query/presentation.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { createDelayedVisibility } from '#lib/query/presentation.svelte.ts';
 
 	let {
 		load,

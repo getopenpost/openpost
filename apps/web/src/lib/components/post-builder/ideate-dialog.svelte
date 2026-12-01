@@ -1,52 +1,52 @@
 <script lang="ts">
-	import TruncatedText from '$lib/components/truncated-text.svelte';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { ideate } from '$lib/post-builder/ideate.svelte';
-	import { moveInto } from '$lib/actions/move-into';
-	import { auth } from '$lib/stores/auth';
+	import { ideate } from '#lib/post-builder/ideate.svelte.ts';
+	import { moveInto } from '#lib/actions/move-into.ts';
+	import { auth } from '#lib/stores/auth.ts';
 	import {
 		readIdeateDraft,
 		writeIdeateDraft,
 		type IdeateDraft
-	} from '$lib/post-builder/ideate-storage';
-	import * as Dialog from '$lib/components/ui/dialog';
+	} from '#lib/post-builder/ideate-storage.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		workspaceAccountsQueryOptions,
 		voiceProfilesQueryOptions,
 		mediaMetadataQueryOptions
 	} from '@openpost/query-catalog';
-	import { queryAPI } from '$lib/query/api';
-	import { voiceProfileQueryAPI } from '$lib/query/voice-profiles';
-	import { mediaQueryAPI } from '$lib/query/media';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { voiceProfileQueryAPI } from '#lib/query/voice-profiles.ts';
+	import { mediaQueryAPI } from '#lib/query/media.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
-	} from '$lib/query/authorization-boundary';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { resolveAppPath } from '$lib/app-path';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import SocialSetControl from '$lib/components/social-set-control.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import { publicationBuilderConfigQuery } from '$lib/query/publication-builds';
-	import { ui } from '$lib/stores/ui.svelte';
-	import MediaPicker from '$lib/components/media-picker.svelte';
-	import MediaThumbnail from '$lib/components/media-thumbnail.svelte';
+	} from '#lib/query/authorization-boundary.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import SocialSetControl from '#lib/components/social-set-control.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { publicationBuilderConfigQuery } from '#lib/query/publication-builds.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import MediaPicker from '#lib/components/media-picker.svelte';
+	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
 	import SeriesResults from './series-results.svelte';
-	import PostOptions from '$lib/components/post-builder/post-options.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import { uploadMediaFile } from '$lib/media-upload-client';
-	import { renderOptionMedia } from '$lib/post-builder/visuals';
+	import PostOptions from '#lib/components/post-builder/post-options.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { uploadMediaFile } from '#lib/media-upload-client.ts';
+	import { renderOptionMedia } from '#lib/post-builder/visuals.ts';
 	import {
 		discoverPublicationOpportunities,
 		type PublicationOpportunity,
@@ -60,7 +60,7 @@
 		type PublicationBuild,
 		type PublicationBuildRequest,
 		type PublicationPostOption
-	} from '$lib/post-builder/client';
+	} from '#lib/post-builder/client.ts';
 	let { variant = 'dialog' }: { variant?: 'dialog' | 'page' } = $props();
 	// The page variant is always visible; the dialog only while it is open.
 	const visible = $derived(variant === 'page' || ideate.open);

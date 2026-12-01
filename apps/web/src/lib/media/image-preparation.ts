@@ -1,7 +1,7 @@
-import type { components } from '$lib/api/types';
-import { client } from '$lib/api/client';
-import type { MediaUploadResult } from '$lib/media-upload-client';
-import { m } from '$lib/paraglide/messages';
+import type { components } from '#lib/api/types.js';
+import { client } from '#lib/api/client.ts';
+import type { MediaUploadResult } from '#lib/media-upload-client.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 export async function optimizeStoredImage(
 	mediaId: string,

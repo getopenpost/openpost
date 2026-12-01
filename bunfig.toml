@@ -12,6 +12,8 @@ minimumReleaseAgeExcludes = [
   # Security fix GHSA-m5mm-p8h7-m29v, exact version pinned in package.json.
   "serialize-javascript",
   "sharp",
+  # 4.7.9 resolves .svelte files through #lib subpath imports with --tsgo (SvelteKit 3); exact version pinned.
+  "svelte-check",
   "tar",
   "undici",
   "uuid",

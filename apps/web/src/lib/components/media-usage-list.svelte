@@ -1,16 +1,16 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { resolveAppPath } from '$lib/app-path';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import {
 		mediaUsageKindLabel,
 		mediaUsageStatusLabel,
 		type MediaItem,
 		type MediaUsage
-	} from '$lib/media-presentation';
+	} from '#lib/media-presentation.ts';
 
 	interface Props {
 		usages: MediaUsage[];

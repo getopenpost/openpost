@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { m } from '#lib/paraglide/messages.js';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 
 	// Theme and app branding are one Appearance page: how the app looks for
 	// this workspace. Both sections load together behind one placeholder.

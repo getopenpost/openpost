@@ -1,5 +1,5 @@
-import { getLocaleTag } from '$lib/i18n';
-import { m } from '$lib/paraglide/messages';
+import { getLocaleTag } from '#lib/i18n.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

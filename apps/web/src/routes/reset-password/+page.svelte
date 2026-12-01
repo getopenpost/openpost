@@ -1,21 +1,21 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount } from 'svelte';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { resolve } from '$app/paths';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import {
 		PASSWORD_MIN_CHARACTERS,
 		PASSWORD_MAX_CHARACTERS,
 		passwordCharacterCount
-	} from '$lib/password-policy';
-	import FieldFeedback from '$lib/components/field-feedback.svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import { client } from '$lib/api/client';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/password-policy.ts';
+	import FieldFeedback from '#lib/components/field-feedback.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { client } from '#lib/api/client.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let token = $state('');
 	let newPassword = $state('');
@@ -98,7 +98,7 @@
 		icon={successIcon}
 	>
 		<a
-			href={resolve('/login')}
+			href={resolve('login')}
 			class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
 		>
 			{m.auth_reset_sign_in()}
@@ -168,7 +168,7 @@
 		{#if !token}
 			<p class="mt-6 text-center text-sm">
 				<a
-					href={resolve('/forgot-password')}
+					href={resolve('forgot-password')}
 					class="inline-flex min-h-11 items-center font-medium text-primary hover:underline"
 					>{m.auth_reset_request_new()}</a
 				>

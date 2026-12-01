@@ -1,29 +1,29 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
-	import { m } from '$lib/paraglide/messages';
-	import { formatBytes as formatByteSize } from '$lib/byte-size';
-	import { resolveAppPath } from '$lib/app-path';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { EditorSwitch, SliderRow } from '$lib/components/editor-density';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Slider } from '$lib/components/ui/slider';
-	import * as Dialog from '$lib/components/ui/dialog';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { EditorSwitch, SliderRow } from '#lib/components/editor-density/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import {
 		INTERFACE_SOUND_THEMES,
 		soundPreferences,
 		type InterfaceSoundTheme
-	} from '$lib/stores/sound-preferences.svelte';
-	import type { ThemeIconRole } from '$lib/themes';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
+	} from '#lib/stores/sound-preferences.svelte.ts';
+	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import {
 		AUTO_SAVE_INTERVAL_MINUTES,
 		DEFAULT_EDITOR_SETTINGS,
 		editorSettings,
 		type EditorSettingsValue
-	} from '$lib/video-editor/settings/editor-settings.svelte';
+	} from '#lib/video-editor/settings/editor-settings.svelte.ts';
 	import {
 		clearProjectDerivedCaches,
 		deleteProjectProxies,
@@ -33,14 +33,14 @@
 		regenerateProjectThumbnails,
 		type MaintenanceBatchResult,
 		type MaintenanceProgress
-	} from '$lib/video-editor/settings/storage-maintenance';
-	import { proxyCacheBytes } from '$lib/video-editor/media/proxy-client';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/settings/storage-maintenance.ts';
+	import { proxyCacheBytes } from '#lib/video-editor/media/proxy-client.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		TRANSCRIPTION_LANGUAGE_OPTIONS,
 		TRANSCRIPTION_MODEL_OPTIONS,
 		TRANSCRIPTION_QUANTIZATION_OPTIONS
-	} from '$lib/video-editor/transcript/engine/models';
+	} from '#lib/video-editor/transcript/engine/models.ts';
 	import type {
 		TranscriptionModel,
 		TranscriptionQuantization
@@ -49,16 +49,16 @@
 		transcriptionLanguageUiLabel,
 		transcriptionModelUiLabel,
 		transcriptionQuantizationUiLabel
-	} from '$lib/video-editor/transcript/engine/model-i18n';
+	} from '#lib/video-editor/transcript/engine/model-i18n.ts';
 	import LocalModelsList from './local-models-list.svelte';
-	import { previewEditorSound } from '$lib/video-editor/sounds/editor-sounds';
+	import { previewEditorSound } from '#lib/video-editor/sounds/editor-sounds.ts';
 	import {
 		CAPTION_STYLE_PRESETS,
 		type CaptionStylePresetId
-	} from '$lib/video-editor/typography/caption-style-presets';
-	import { captionStylePresetLabel } from '$lib/video-editor/typography/caption-style-i18n';
+	} from '#lib/video-editor/typography/caption-style-presets.ts';
+	import { captionStylePresetLabel } from '#lib/video-editor/typography/caption-style-i18n.ts';
 
-	import type { EditorSettingsSection as Section } from '$lib/video-editor/shell/editor-dialogs.svelte';
+	import type { EditorSettingsSection as Section } from '#lib/video-editor/shell/editor-dialogs.svelte.ts';
 	type StorageAction = 'cache' | 'thumbnails' | 'generate-proxies' | 'delete-proxies';
 	type TimelineToggle =
 		| 'snapByDefault'

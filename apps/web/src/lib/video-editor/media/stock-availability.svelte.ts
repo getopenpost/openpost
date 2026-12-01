@@ -1,4 +1,4 @@
-import { listStockProviders } from '$lib/stock-media';
+import { listStockProviders } from '#lib/stock-media.ts';
 
 let configured = $state<boolean | undefined>(undefined);
 let pending: Promise<void> | null = null;

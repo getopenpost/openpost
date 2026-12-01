@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Clipboard, Download, RotateCcw } from '@lucide/svelte';
 	import { onDestroy } from 'svelte';
-	import AppSelect from '$lib/components/app-select.svelte';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Label } from '@openpost/ui/components/label';
 	import { Slider } from '@openpost/ui/components/slider';

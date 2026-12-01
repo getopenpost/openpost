@@ -1,24 +1,24 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { goto } from '$app/navigation';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
-	import { resolveAppPath } from '$lib/app-path';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import * as Collapsible from '$lib/components/ui/collapsible';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import DeleteAccountDialog from '$lib/components/delete-account-dialog.svelte';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { client, type AccountDeletionImpact } from '$lib/api/client';
-	import { acquireReauthGrant } from '$lib/auth/reauth';
-	import { invalidatePasswordChangeDependencies } from '$lib/query/auth';
-	import { queryClient } from '$lib/query/client';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Collapsible from '#lib/components/ui/collapsible/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import DeleteAccountDialog from '#lib/components/delete-account-dialog.svelte';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { client, type AccountDeletionImpact } from '#lib/api/client.ts';
+	import { acquireReauthGrant } from '#lib/auth/reauth.ts';
+	import { invalidatePasswordChangeDependencies } from '#lib/query/auth.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 
 	interface Props {
 		email: string;

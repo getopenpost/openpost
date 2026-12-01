@@ -2,7 +2,7 @@ import {
 	makeEmptyPost,
 	type PostItem,
 	type ThreadVariantMap
-} from '$lib/components/compose/draft-utils';
+} from '#lib/components/compose/draft-utils.ts';
 import type { PublicationBuildResult } from './client';
 
 export interface AppliedPublicationBuild {

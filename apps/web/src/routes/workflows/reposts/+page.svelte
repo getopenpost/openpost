@@ -1,14 +1,14 @@
 <script lang="ts">
-	import { Tabs, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { page } from '$app/state';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import RepostAutomationSettings from '$lib/components/repost-automation-settings.svelte';
-	import RepostHistory from '$lib/workflows/repost-history.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import RepostAutomationSettings from '#lib/components/repost-automation-settings.svelte';
+	import RepostHistory from '#lib/workflows/repost-history.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	let tab = $state<'configure' | 'runs'>('configure');
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 </script>

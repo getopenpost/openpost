@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { commandHistory } from '../commands/command-store.svelte';
 import { removeTranscriptItemRanges } from './range-removal';
-import type { TimelineItem, TimelineTrack } from '$lib/video-editor/project/types';
+import type { TimelineItem, TimelineTrack } from '#lib/video-editor/project/types.ts';
 
 function mediaClip(overrides: Partial<TimelineItem> = {}): TimelineItem {
 	return {

@@ -1,35 +1,35 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { readQueryErrorMessage } from '$lib/query/error-message';
-	import { auth } from '$lib/stores/auth';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import PasswordField from '$lib/components/password-field.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { safeSameOriginRedirect } from '$lib/redirects';
+	import { page } from '$app/state';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import PasswordField from '#lib/components/password-field.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { safeSameOriginRedirect } from '#lib/redirects.ts';
 	import { onDestroy, onMount } from 'svelte';
-	import { client } from '$lib/api/client';
-	import type { OIDCProvider } from '$lib/api/client';
-	import AuthProviderButtons from '$lib/components/auth-provider-buttons.svelte';
-	import { resolveAppPath } from '$lib/app-path';
+	import { client } from '#lib/api/client.ts';
+	import type { OIDCProvider } from '#lib/api/client.ts';
+	import AuthProviderButtons from '#lib/components/auth-provider-buttons.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		authConfigurationQueryOptions,
 		oidcProvidersQueryOptions
 	} from '@openpost/query-catalog';
-	import { authQueryAPI } from '$lib/query/auth';
+	import { authQueryAPI } from '#lib/query/auth.ts';
 	import {
 		invitationTokenFromRedirect,
 		loadInvitationPreview,
 		type InvitationPreview
-	} from '$lib/invitations';
+	} from '#lib/invitations.ts';
 
 	let email = $state('');
 	let password = $state('');
@@ -64,13 +64,13 @@
 	let invitation = $state.raw<InvitationPreview | null>(null);
 
 	onMount(() => {
-		const oidcError = $page.url.searchParams.get('oidc_error');
+		const oidcError = page.url.searchParams.get('oidc_error');
 		if (oidcError) error = oidcError;
 		void loadInvitation();
 	});
 
 	async function loadInvitation() {
-		const token = invitationTokenFromRedirect($page.url);
+		const token = invitationTokenFromRedirect(page.url);
 		if (!token) return;
 		const preview = await loadInvitationPreview(token).catch(() => null);
 		if (!active || !preview || preview.status !== 'pending') return;
@@ -85,11 +85,12 @@
 	});
 
 	function loginTarget() {
-		return safeSameOriginRedirect($page.url);
+		return safeSameOriginRedirect(page.url);
 	}
 
 	function registrationTarget() {
-		const redirect = $page.url.searchParams.get('redirect');
+		const redirect = page.url.searchParams.get('redirect');
+
 		return redirect ? `/register?redirect=${encodeURIComponent(redirect)}` : '/register';
 	}
 
@@ -516,8 +517,9 @@
 			<a
 				href={resolveAppPath(registrationTarget())}
 				class="inline-flex min-h-11 items-center px-1 font-medium text-primary hover:underline"
-				>{authConfiguration?.waitlist_enabled ? m.waitlist_submit() : m.auth_login_create_one()}</a
 			>
+				{authConfiguration?.waitlist_enabled ? m.waitlist_submit() : m.auth_login_create_one()}
+			</a>
 		</p>
 
 		{#if hostedEdition}

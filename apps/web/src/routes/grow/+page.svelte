@@ -7,7 +7,7 @@ FORM: Flat bordered cards in Workshop list grammar, centered page-container rhyt
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 -->
 <script lang="ts">
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import {
 		accountFeaturesQueryOptions,
 		growthQueryKeys,
@@ -17,30 +17,30 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	} from '@openpost/query-catalog';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onDestroy, onMount } from 'svelte';
-	import { client } from '$lib/api/client';
-	import { queryAPI } from '$lib/query/api';
-	import { queryClient } from '$lib/query/client';
+	import { client } from '#lib/api/client.ts';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { featureQueryAPI } from '$lib/query/features';
-	import { growthQueryAPI } from '$lib/query/growth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import AppToast from '$lib/components/app-toast.svelte';
-	import GrowthProfileCard from '$lib/components/growth-profile-card.svelte';
-	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Select from '$lib/components/ui/select';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
-	import { formatSocialAccountName, getPlatformName } from '$lib/utils';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { featureQueryAPI } from '#lib/query/features.ts';
+	import { growthQueryAPI } from '#lib/query/growth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import AppToast from '#lib/components/app-toast.svelte';
+	import GrowthProfileCard from '#lib/components/growth-profile-card.svelte';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import {
 		compatibleAccounts,
 		selectInitialAccount,
@@ -51,16 +51,16 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		growthMutualBucket,
 		applyGrowthControls,
 		terminalRemovalDelay
-	} from '$lib/growth-helpers';
+	} from '#lib/growth-helpers.ts';
 	import type {
 		GrowthSort,
 		GrowthView,
 		RecommendationView,
 		SocialAccount,
 		SyncStateView
-	} from '$lib/growth-helpers';
+	} from '#lib/growth-helpers.ts';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
-	import { isFeatureEffective, type FeatureState } from '$lib/feature-disabled';
+	import { isFeatureEffective, type FeatureState } from '#lib/feature-disabled.ts';
 
 	let selectedAccountID = $state<string | null>(null);
 	let items = $state.raw<RecommendationView[]>([]);

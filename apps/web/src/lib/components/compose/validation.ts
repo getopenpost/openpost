@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { m } from '$lib/paraglide/messages';
-import { getLocaleTag } from '$lib/i18n';
-import { formatBytes } from '$lib/byte-size';
-import type { components } from '$lib/api/types';
+import { m } from '#lib/paraglide/messages.js';
+import { getLocaleTag } from '#lib/i18n.ts';
+import { formatBytes } from '#lib/byte-size.ts';
+import type { components } from '#lib/api/types.js';
 
 export type ValidationIssue = components['schemas']['ValidationIssue'];
 

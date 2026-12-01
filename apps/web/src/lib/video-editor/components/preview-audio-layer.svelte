@@ -1,39 +1,39 @@
 <!-- Audio-bearing preview layer synchronized to the editor clock. -->
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
-	import { resolveAnimatedItemAt } from '$lib/video-editor/timeline/animated-properties';
-	import { SeekScheduler, seekDriftExceeded } from '$lib/video-editor/preview/seek-throttle';
-	import { previewPlaybackSettings } from '$lib/video-editor/preview/playback-settings.svelte';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
+	import { resolveAnimatedItemAt } from '#lib/video-editor/timeline/animated-properties.ts';
+	import { SeekScheduler, seekDriftExceeded } from '#lib/video-editor/preview/seek-throttle.ts';
+	import { previewPlaybackSettings } from '#lib/video-editor/preview/playback-settings.svelte.ts';
 	import {
 		previewItemVolume,
 		previewItemSourceVolume,
 		previewTrackGain,
 		previewItemVolumeWithFade
-	} from '$lib/video-editor/preview/playback-settings';
-	import { audioCrossfadeGainAtFrame } from '$lib/video-editor/audio/transition-crossfade';
-	import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions.svelte';
-	import { frameToSourceSeconds } from '$lib/video-editor/media/render-plan';
+	} from '#lib/video-editor/preview/playback-settings.ts';
+	import { audioCrossfadeGainAtFrame } from '#lib/video-editor/audio/transition-crossfade.ts';
+	import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
+	import { frameToSourceSeconds } from '#lib/video-editor/media/render-plan.ts';
 	import {
 		playbackRateAtTimelineOffset,
 		timelineOffsetToSourceFrame
-	} from '$lib/video-editor/timeline/source-time-map';
-	import { audioClipFadeGainAtFrame } from '$lib/video-editor/media/clip-fades';
+	} from '#lib/video-editor/timeline/source-time-map.ts';
+	import { audioClipFadeGainAtFrame } from '#lib/video-editor/media/clip-fades.ts';
 	import {
 		decodedPreviewAudio,
 		previewAudioContext,
 		reversedPreviewAudio
-	} from '$lib/video-editor/audio/reverse-preview-audio';
+	} from '#lib/video-editor/audio/reverse-preview-audio.ts';
 	import {
 		previewAudioEqStagesForTimeline,
 		requiresProcessedPreviewAudioForTimeline
-	} from '$lib/video-editor/audio/preview-processing';
-	import { resolveNoiseReductionSettings } from '$lib/video-editor/audio/audio-noise-reduction';
-	import { loudnessNormalizationGainDb } from '$lib/video-editor/audio/loudness';
-	import { prepareNoiseReducedPreviewAudio } from '$lib/video-editor/audio/audio-noise-reduction-preview';
+	} from '#lib/video-editor/audio/preview-processing.ts';
+	import { resolveNoiseReductionSettings } from '#lib/video-editor/audio/audio-noise-reduction.ts';
+	import { loudnessNormalizationGainDb } from '#lib/video-editor/audio/loudness.ts';
+	import { prepareNoiseReducedPreviewAudio } from '#lib/video-editor/audio/audio-noise-reduction-preview.ts';
 	import {
 		createPreviewClipAudioGraph,
 		rampPreviewClipGain,
@@ -41,36 +41,36 @@
 		setPreviewAudioEffects,
 		setPreviewClipLoudness,
 		type PreviewClipAudioGraph
-	} from '$lib/video-editor/audio/preview-audio-graph';
-	import { getAudioEffects } from '$lib/video-editor/audio/audio-effects';
-	import type { AudioEffect } from '$lib/video-editor/audio/audio-effects';
+	} from '#lib/video-editor/audio/preview-audio-graph.ts';
+	import { getAudioEffects } from '#lib/video-editor/audio/audio-effects.ts';
+	import type { AudioEffect } from '#lib/video-editor/audio/audio-effects.ts';
 	import {
 		getAudioPitchRatioFromSemitones,
 		getAudioPitchShiftSemitones
-	} from '$lib/video-editor/audio/audio-pitch';
+	} from '#lib/video-editor/audio/audio-pitch.ts';
 	import {
 		ensureSoundTouchPreviewWorkletLoaded,
 		SOUND_TOUCH_PREVIEW_PROCESSOR_NAME
-	} from '$lib/video-editor/audio/soundtouch-preview-worklet';
-	import { prepareAudioBufferForSoundTouchPreview } from '$lib/video-editor/audio/soundtouch-preview-buffer';
-	import type { ResolvedAudioEqSettings } from '$lib/video-editor/audio/types';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+	} from '#lib/video-editor/audio/soundtouch-preview-worklet.ts';
+	import { prepareAudioBufferForSoundTouchPreview } from '#lib/video-editor/audio/soundtouch-preview-buffer.ts';
+	import type { ResolvedAudioEqSettings } from '#lib/video-editor/audio/types.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import { isAc3AudioCodec } from '@openpost/editor-shared/media';
 	import {
 		getShuttleMediaPlaybackRate,
 		isReverseShuttleRate
-	} from '$lib/video-editor/preview/shuttle';
-	import { createReverseShuttleScheduler } from '$lib/video-editor/audio/reverse-shuttle-scheduler';
+	} from '#lib/video-editor/preview/shuttle.ts';
+	import { createReverseShuttleScheduler } from '#lib/video-editor/audio/reverse-shuttle-scheduler.ts';
 	import {
 		attachAudioSourceToMixer,
 		setMixerMaster,
 		setMixerTrackPreviewGain
-	} from '$lib/video-editor/audio/audio-mixer';
-	import { mixerDbToGain } from '$lib/video-editor/audio/mixer-utils';
+	} from '#lib/video-editor/audio/audio-mixer.ts';
+	import { mixerDbToGain } from '#lib/video-editor/audio/mixer-utils.ts';
 	import {
 		mixEntryDuckGainAtTime,
 		type MixEntryDuckWindow
-	} from '$lib/video-editor/audio/audio-ducking';
+	} from '#lib/video-editor/audio/audio-ducking.ts';
 
 	let {
 		item,
@@ -381,7 +381,7 @@
 			pitch: number;
 			eqStages: ResolvedAudioEqSettings[];
 			effects: AudioEffect[];
-			noiseReduction: import('$lib/video-editor/audio/audio-noise-reduction').ResolvedAudioNoiseReductionSettings;
+			noiseReduction: import('#lib/video-editor/audio/audio-noise-reduction.ts').ResolvedAudioNoiseReductionSettings;
 		};
 		if (!sourceUrl || !shouldProcess) {
 			processedNode?.port.postMessage({ type: 'set-playing', playing: false });

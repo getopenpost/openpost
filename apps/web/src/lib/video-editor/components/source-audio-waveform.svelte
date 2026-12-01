@@ -1,19 +1,19 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { devicePixelRatio } from 'svelte/reactivity/window';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
 	import {
 		getWaveform,
 		subscribeWaveform,
 		type WaveformData
-	} from '$lib/video-editor/media/waveform-client';
+	} from '#lib/video-editor/media/waveform-client.ts';
 	import {
 		sampleSourceWaveform,
 		sourceWaveformDetailWindow,
 		sourceWaveformSeekTime,
 		formatSourceWaveformTime
-	} from '$lib/video-editor/preview/source-audio-waveform';
+	} from '#lib/video-editor/preview/source-audio-waveform.ts';
 
 	let {
 		media,

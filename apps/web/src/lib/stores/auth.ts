@@ -1,7 +1,7 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { identifyTelemetryUser, resetTelemetryIdentity } from '@openpost/telemetry';
 import { writable } from 'svelte/store';
-import { client, type User } from '$lib/api/client';
+import { client, type User } from '#lib/api/client.ts';
 import {
 	appBootstrapQueryOptions,
 	authQueryKeys,
@@ -12,18 +12,18 @@ import {
 	type SecurityStatus
 } from '@openpost/query-catalog';
 import type { QueryClient } from '@tanstack/svelte-query';
-import { appBootstrapQueryAPI } from '$lib/query/bootstrap';
+import { appBootstrapQueryAPI } from '#lib/query/bootstrap.ts';
 import {
 	registerQueryAuthorizationBoundary,
 	type QueryAuthorizationIdentity
-} from '$lib/query/authorization-boundary';
-import { queryClient } from '$lib/query/client';
-import { getPasskeyAssertion } from '$lib/auth/webauthn';
-import { notificationInbox } from '$lib/stores/notifications.svelte';
-import { workspaceCtx } from '$lib/stores/workspace.svelte';
-import { purgeCloudVideoProjectDeviceData } from '$lib/video-editor/cloud/device-data';
-import { ApiProblem, apiProblem, toUserMessage } from '$lib/errors';
-import { m } from '$lib/paraglide/messages';
+} from '#lib/query/authorization-boundary.ts';
+import { queryClient } from '#lib/query/client.ts';
+import { getPasskeyAssertion } from '#lib/auth/webauthn.ts';
+import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+import { purgeCloudVideoProjectDeviceData } from '#lib/video-editor/cloud/device-data.ts';
+import { ApiProblem, apiProblem, toUserMessage } from '#lib/errors.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 interface AuthState {
 	user: User | null;
@@ -586,7 +586,7 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 		clearLocal() {
 			purgeCloudVideoProjectDeviceData();
 			// Loaded on demand so signed-out pages never download draft storage.
-			void import('$lib/composer/unsaved-draft-storage')
+			void import('#lib/composer/unsaved-draft-storage.ts')
 				.then(({ purgeUnsavedDrafts }) => purgeUnsavedDrafts())
 				.catch(() => undefined);
 			clearAccountState();
@@ -757,6 +757,7 @@ function applyOptionalProjectedUserField<K extends OptionalProjectedUserField>(
 
 function userFieldEquals<T>(left: T, right: T) {
 	if (!Array.isArray(left) || !Array.isArray(right)) return Object.is(left, right);
+
 	return (
 		left.length === right.length && left.every((value, index) => Object.is(value, right[index]))
 	);

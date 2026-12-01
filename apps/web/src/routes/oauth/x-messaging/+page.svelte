@@ -1,19 +1,19 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount } from 'svelte';
-	import { auth } from '$lib/stores/auth';
-	import { client } from '$lib/api/client';
+	import { auth } from '#lib/stores/auth.ts';
+	import { client } from '#lib/api/client.ts';
 	import {
 		takeXMessagingCallback,
 		takeXMessagingAuthorization,
 		xMessagingSettingsHref
-	} from '$lib/auth/x-messaging';
-	import { queryClient } from '$lib/query/client';
+	} from '#lib/auth/x-messaging.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import { xMessagingQueryKeys } from '@openpost/query-catalog';
-	import { m } from '$lib/paraglide/messages';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { m } from '#lib/paraglide/messages.js';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 
 	let mounted = $state(false);
 	let started = false;

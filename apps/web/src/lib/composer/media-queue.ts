@@ -4,7 +4,7 @@ import {
 	inferredMediaMime,
 	selectMediaInputFiles,
 	type MediaInputRejectionReason
-} from '$lib/media-input';
+} from '#lib/media-input.ts';
 
 export interface PasteMediaUploadTarget {
 	workspaceId: string;

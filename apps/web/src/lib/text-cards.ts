@@ -1,5 +1,5 @@
-import type { components } from '$lib/api/types';
-import type { ComposerSettingValue, ComposerSettings } from '$lib/components/compose/modes';
+import type { components } from '#lib/api/types.js';
+import type { ComposerSettingValue, ComposerSettings } from '#lib/components/compose/modes.ts';
 import type { PreviewModel } from '@openpost/social-preview';
 
 // The served request body carries a free-form settings bag, but every text-card

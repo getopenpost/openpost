@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/types';
+import type { components } from '#lib/api/types.js';
 import {
 	BUILT_IN_REVISION,
 	DEFAULT_BUILT_IN_THEME,
@@ -6,7 +6,7 @@ import {
 	THEME_STYLE_IDS,
 	type ThemeColorId,
 	type ThemeStyleId
-} from '$lib/themes';
+} from '#lib/themes/index.ts';
 
 export type ThemeReference = components['schemas']['ThemeReference'];
 

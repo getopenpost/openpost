@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { IconComponent } from '$lib/component-types';
-	import { Button } from '$lib/components/ui/button';
-	import DitherField from '$lib/components/dither/dither-field.svelte';
-	import type { ThemeIconRole } from '$lib/themes';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import type { IconComponent } from '#lib/component-types.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import DitherField from '#lib/components/dither/dither-field.svelte';
+	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	type IconProps =
 		| {

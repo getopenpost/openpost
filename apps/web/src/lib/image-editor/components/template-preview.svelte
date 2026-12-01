@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
 	import { OpenPostFabricAdapter } from '../fabric-adapter';
-	import { Skeleton } from '$lib/components/ui/skeleton';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import {
 		queueImageEditorPreview,
 		retainedImageEditorPreview,

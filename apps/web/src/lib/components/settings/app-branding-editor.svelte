@@ -5,20 +5,20 @@
 		type AppBrandingSettings,
 		type AppBrandingImageInput
 	} from '@openpost/query-catalog';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Button } from '$lib/components/ui/button';
-	import FileUploadButton from '$lib/components/file-upload-button.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { showToast } from '$lib/toast';
-	import { toUserMessage } from '$lib/errors';
-	import { Checkbox } from '$lib/components/ui/checkbox';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import FileUploadButton from '#lib/components/file-upload-button.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
 	import { untrack } from 'svelte';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import Logo from '$lib/components/Logo.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import Logo from '#lib/components/Logo.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	type Slot = 'logo' | 'dark_logo' | 'wordmark' | 'dark_wordmark';
 	let {

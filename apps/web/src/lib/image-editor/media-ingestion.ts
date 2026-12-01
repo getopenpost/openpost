@@ -1,4 +1,4 @@
-import { getAuthenticatedMediaByID } from '$lib/media-url';
+import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
 import { ImageEditorAnimationError } from './animation-error';
 import { readImageEditorGif } from './gif-client';
 import type { ImageEditorAnimation } from './types';

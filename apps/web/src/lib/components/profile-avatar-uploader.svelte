@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tabs from '$lib/components/ui/tabs';
-	import { Input } from '$lib/components/ui/input';
-	import { Slider } from '$lib/components/ui/slider';
-	import CameraCapture from '$lib/components/camera-capture.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { applyAPIRequestHeaders } from '$lib/api/client';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import CameraCapture from '#lib/components/camera-capture.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { applyAPIRequestHeaders } from '#lib/api/client.ts';
 	import {
 		parseAvatarUploadErrorDetail,
 		parseAvatarUploadResponse
-	} from '$lib/avatar-upload-response';
-	import { formatBytes } from '$lib/video/constraints';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/avatar-upload-response.ts';
+	import { formatBytes } from '#lib/video/constraints.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		open = $bindable(false),

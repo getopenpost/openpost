@@ -1,5 +1,5 @@
-import { m } from '$lib/paraglide/messages';
-import { getLocale, type Locale } from '$lib/paraglide/runtime';
+import { m } from '#lib/paraglide/messages.js';
+import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
 import { ThemeEditorValidationError } from './theme-editor-model';
 
 type LabelMessage = (inputs?: Record<string, never>, options?: { locale?: Locale }) => string;

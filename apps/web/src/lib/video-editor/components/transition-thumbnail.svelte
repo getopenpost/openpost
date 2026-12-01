@@ -9,7 +9,7 @@
 		transitionPosterProgress,
 		type PreviewDirection,
 		type TransitionPreviewFrames
-	} from '$lib/video-editor/transitions/preview/transition-preview-engine';
+	} from '#lib/video-editor/transitions/preview/transition-preview-engine.ts';
 
 	let {
 		presentationId,

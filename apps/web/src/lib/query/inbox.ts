@@ -9,7 +9,7 @@ import {
 	type NormalizedConversationFilters,
 	type NormalizedEngagementFilters
 } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import { queryGET, queryTransportRequest } from './transport';
 
 type QueryTransport = Pick<typeof client, 'GET'>;

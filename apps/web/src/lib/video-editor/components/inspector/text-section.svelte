@@ -12,27 +12,27 @@
 		SegmentedRow,
 		SelectRow,
 		SwitchRow
-	} from '$lib/components/editor-density';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import EditorFontPicker from '$lib/components/editor-font-picker.svelte';
+	} from '#lib/components/editor-density/index.ts';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
+	import EditorFontPicker from '#lib/components/editor-font-picker.svelte';
 	import { mergeProps } from 'bits-ui';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
 	import {
 		animatedPropertyGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
 	import {
 		resolveInActiveSequence,
 		sharedNumber,
 		sharedValue
-	} from '$lib/video-editor/inspector/resolved-at-playhead';
-	import type { TextSpan, TimelineItem } from '$lib/video-editor/project/types';
-	import { setItemProperties } from '$lib/video-editor/timeline/actions/keyframes';
+	} from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import type { TextSpan, TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { setItemProperties } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import {
 		applyTextEffectPreset,
 		applyTextStylePreset,
@@ -40,20 +40,20 @@
 		setTextItemLayout,
 		updateTextSpan,
 		type TextEffectPresetId
-	} from '$lib/video-editor/timeline/actions/text-layout';
-	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-	import { compositionControlKey } from '$lib/video-editor/sequences/composition-controls';
+	} from '#lib/video-editor/timeline/actions/text-layout.ts';
+	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { compositionControlKey } from '#lib/video-editor/sequences/composition-controls.ts';
 	import { defaultTemplateFieldName, textLineLabel } from './template-field-labels';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		getTextItemLayoutMode,
 		type TextLayoutMode
-	} from '$lib/video-editor/typography/text-layout-drafts';
-	import { getTextItemPlainText } from '$lib/video-editor/typography/text-item-spans';
-	import { localizedTextStylePresetCopy } from '$lib/video-editor/typography/text-style-preset-copy';
+	} from '#lib/video-editor/typography/text-layout-drafts.ts';
+	import { getTextItemPlainText } from '#lib/video-editor/typography/text-item-spans.ts';
+	import { localizedTextStylePresetCopy } from '#lib/video-editor/typography/text-style-preset-copy.ts';
 
 	let {
 		items,

@@ -1,4 +1,4 @@
-import type { SocialAccount } from '$lib/api/client';
+import type { SocialAccount } from '#lib/api/client.ts';
 
 export type AccountRemovalKind = 'disconnect-destination' | 'remove-grant';
 

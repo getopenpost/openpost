@@ -4,14 +4,14 @@
 	shows the tags to browse by and every active filter, each removable.
 -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import ListSearch from '$lib/components/list-search.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { cn } from '$lib/utils';
-	import { mediaSourceLabel } from '$lib/media-presentation';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import ListSearch from '#lib/components/list-search.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { cn } from '#lib/utils.ts';
+	import { mediaSourceLabel } from '#lib/media-presentation.ts';
 	import {
 		defaultAdvancedFilters,
 		type MediaAdvancedFilters,

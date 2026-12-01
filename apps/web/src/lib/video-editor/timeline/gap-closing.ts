@@ -1,4 +1,4 @@
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import type { TimeInterval } from './actions/sync-lock-ripple';
 
 export interface TrackGapClosePlan {

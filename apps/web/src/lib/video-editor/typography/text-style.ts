@@ -2,7 +2,7 @@
 
 import type { TextSpan, TimelineItem } from '../project/types';
 import { getTextItemSpans } from './text-item-spans';
-import { editorFontAssetFamily } from '$lib/editor-font-identity';
+import { editorFontAssetFamily } from '#lib/editor-font-identity.ts';
 
 export const TEXT_DEFAULTS = {
 	fontSize: 60,

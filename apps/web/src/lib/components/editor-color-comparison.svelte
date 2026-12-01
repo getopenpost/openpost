@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Slider } from '$lib/components/ui/slider';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import type { EditorColorComparisonMode } from '$lib/editor-color-grade/controls';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { EditorColorComparisonMode } from '#lib/editor-color-grade/controls.ts';
 
 	let {
 		mode,

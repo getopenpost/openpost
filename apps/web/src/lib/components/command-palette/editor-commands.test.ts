@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { DEFAULT_EDITOR_SHORTCUTS } from '@openpost/editor-shared/settings';
-import { defineEditorCommand } from '$lib/video-editor/commands/types';
-import { IMAGE_EDITOR_COMMANDS } from '$lib/image-editor/commands';
+import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
+import { IMAGE_EDITOR_COMMANDS } from '#lib/image-editor/commands.ts';
 import { editorCommandBinding, editorCommandPaletteItem } from './video-editor-commands';
 import { imageEditorPaletteItem } from './image-editor-commands';
 

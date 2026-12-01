@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { client } from '$lib/api/client';
+	import { client } from '#lib/api/client.ts';
 	import {
 		instanceAuditQueryOptions,
 		OpenPostQueryError,
@@ -10,25 +10,25 @@
 		type InstanceAuditPage,
 		type OrganizationAuditPage
 	} from '@openpost/query-catalog';
-	import { organizationQueryAPI } from '$lib/query/organizations';
-	import { queryClient } from '$lib/query/client';
-	import type { components, operations } from '$lib/api/types';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Card from '$lib/components/ui/card';
-	import * as Popover from '$lib/components/ui/popover';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { auth } from '$lib/stores/auth';
+	import { organizationQueryAPI } from '#lib/query/organizations.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import type { components, operations } from '#lib/api/types.js';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { auth } from '#lib/stores/auth.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
 
 	type AuditEvent = components['schemas']['AuditEvent'];
 	type Organization = components['schemas']['OrganizationResponse'];

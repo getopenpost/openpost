@@ -6,15 +6,15 @@
 		inboxQueryKeys,
 		type CommentAutomationReply
 	} from '@openpost/query-catalog';
-	import { workflowQueryAPI } from '$lib/query/workflows';
-	import { queryClient } from '$lib/query/client';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Button } from '$lib/components/ui/button';
-	import { Label } from '$lib/components/ui/label';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { workflowQueryAPI } from '#lib/query/workflows.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { approveRun } from './api';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	let { reply }: { reply: CommentAutomationReply } = $props();
 	let text = $state(untrack(() => reply.body)),
 		busy = $state(false),

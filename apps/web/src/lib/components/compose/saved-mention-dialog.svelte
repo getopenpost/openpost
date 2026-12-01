@@ -1,21 +1,21 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import MentionProfileField from './mention-profile-field.svelte';
 	import {
 		querySavedMentions,
 		saveSavedMention,
 		deleteSavedMention
-	} from '$lib/query/saved-mentions';
+	} from '#lib/query/saved-mentions.ts';
 	import type { SavedMention } from '@openpost/query-catalog';
 	import type { MentionProfile } from '@openpost/platform-text/mentions';
-	import type { SocialAccount } from '$lib/api/client';
-	import { getPlatformName } from '$lib/utils';
-	import { m } from '$lib/paraglide/messages';
+	import type { SocialAccount } from '#lib/api/client.ts';
+	import { getPlatformName } from '#lib/utils.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		dialogId,

@@ -1,24 +1,24 @@
 <script lang="ts">
-	import ColorPicker from '$lib/components/color-picker.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { toUserMessage } from '$lib/errors';
+	import ColorPicker from '#lib/components/color-picker.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import {
 		activeCanvas,
 		DEFAULT_CANVAS_BACKGROUND,
 		updateActiveCanvas
-	} from '$lib/video-editor/project/active-canvas';
-	import { MAX_PROJECT_NAME_LENGTH } from '$lib/video-editor/project/project-details';
+	} from '#lib/video-editor/project/active-canvas.ts';
+	import { MAX_PROJECT_NAME_LENGTH } from '#lib/video-editor/project/project-details.ts';
 	import {
 		readStoredProject,
 		saveStoredProjectSettings
-	} from '$lib/video-editor/project/project-operations';
-	import type { ProjectCreationSettings } from '$lib/video-editor/project/project-presets';
+	} from '#lib/video-editor/project/project-operations.ts';
+	import type { ProjectCreationSettings } from '#lib/video-editor/project/project-presets.ts';
 	import { onMount, untrack } from 'svelte';
 	import type { ProjectSettingsTarget } from './project-settings-dialog.svelte';
 	import ProjectFormatPicker from './project-format-picker.svelte';

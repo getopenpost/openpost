@@ -1,7 +1,7 @@
 <script lang="ts">
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { useImageEditorCommands } from '../command-context';
 	import type { ImageEditorCommandID } from '../commands';
 	import { useImageEditor } from '../editor.svelte';

@@ -1,14 +1,14 @@
 <script lang="ts">
-	import { canInstallApp, installApp } from '$lib/pwa/install';
-	import { showToast } from '$lib/toast';
+	import { canInstallApp, installApp } from '#lib/pwa/install.ts';
+	import { showToast } from '#lib/toast.ts';
 	import { goto } from '$app/navigation';
 	import { get } from 'svelte/store';
-	import { resolveAppPath } from '$lib/app-path';
-	import { auth } from '$lib/stores/auth';
-	import { m } from '$lib/paraglide/messages';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { ui } from '$lib/stores/ui.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
 	let { onNavigate }: { onNavigate?: () => void } = $props();
 
 	async function handleLogout() {

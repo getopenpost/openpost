@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Button } from '$lib/components/ui/button';
-	import type { SocialAccount } from '$lib/api/client';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import type { SocialAccount } from '#lib/api/client.ts';
 	import {
 		nativeMentionTarget,
 		type MentionCandidate,
 		type MentionProfile
 	} from '@openpost/platform-text/mentions';
-	import { lookupComposerMentions } from '$lib/query/mentions';
-	import { m } from '$lib/paraglide/messages';
+	import { lookupComposerMentions } from '#lib/query/mentions.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		workspaceId,

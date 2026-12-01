@@ -1,5 +1,9 @@
 import { convert } from '@asamuzakjp/css-color';
-import type { ThemeColorTokens, ThemeManifest, ThemeSchemeManifest } from '$lib/themes/contracts';
+import type {
+	ThemeColorTokens,
+	ThemeManifest,
+	ThemeSchemeManifest
+} from '#lib/themes/contracts.ts';
 
 const ACCENT_COLORS = [
 	'brand',

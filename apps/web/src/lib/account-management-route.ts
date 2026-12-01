@@ -1,8 +1,8 @@
 import type {
 	AccountManagementContinuation,
 	AccountManagementFeedback
-} from '$lib/account-management';
-import { m } from '$lib/paraglide/messages';
+} from '#lib/account-management.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 export type AccountManagementURLFeedback = {
 	kind:

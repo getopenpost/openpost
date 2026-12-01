@@ -1,14 +1,14 @@
 <script lang="ts">
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { m } from '$lib/paraglide/messages';
-	import type { KeyframeClearProperty } from '$lib/video-editor/timeline/actions/keyframes';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { KeyframeClearProperty } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import {
 		clearKeyframesForItems,
 		type ClearKeyframesResult
-	} from '$lib/video-editor/timeline/actions/keyframes';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	} from '#lib/video-editor/timeline/actions/keyframes.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 
 	export interface ClearKeyframeDialogOption {
 		value: KeyframeClearProperty;

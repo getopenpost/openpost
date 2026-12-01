@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { value, includeTime = false }: { value: string; includeTime?: boolean } = $props();
 

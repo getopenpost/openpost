@@ -1,7 +1,7 @@
 <!-- Rename and Delete for a saved library item, rendered inside a gallery card menu. -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { m } from '#lib/paraglide/messages.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import type { LibraryEntry } from '../../library/types';
 	import { removeSavedEntry } from './saved-entries';
 

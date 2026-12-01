@@ -1,20 +1,25 @@
 <!-- Noise reduction: enable switch in the header, amount applied on release. -->
 <script lang="ts">
-	import { EditorSwitch, HintButton, NumberControl, Section } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
+	import {
+		EditorSwitch,
+		HintButton,
+		NumberControl,
+		Section
+	} from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		clampNoiseReductionAmount,
 		NOISE_REDUCTION_DEFAULT_AMOUNT,
 		resolveNoiseReductionSettings
-	} from '$lib/video-editor/audio/audio-noise-reduction';
+	} from '#lib/video-editor/audio/audio-noise-reduction.ts';
 	import {
 		staticFieldGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
-	import { sharedNumber, sharedValue } from '$lib/video-editor/inspector/resolved-at-playhead';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
+	import { sharedNumber, sharedValue } from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
 		items,

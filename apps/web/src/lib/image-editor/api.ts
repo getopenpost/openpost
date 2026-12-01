@@ -1,15 +1,15 @@
-import { client } from '$lib/api/client';
-import { apiProblem } from '$lib/errors';
-import type { components } from '$lib/api/types';
+import { client } from '#lib/api/client.ts';
+import { apiProblem } from '#lib/errors.ts';
+import type { components } from '#lib/api/types.js';
 import { imageEditorQueryKeys, type ImageEditorDesignPage } from '@openpost/query-catalog';
 import type { InfiniteData } from '@tanstack/svelte-query';
-import { queryClient } from '$lib/query/client';
+import { queryClient } from '#lib/query/client.ts';
 import {
 	captureQueryMutationSession,
 	settleQueryMutationSession,
 	type QueryMutationSession
-} from '$lib/query/authorization-boundary';
-import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
+} from '#lib/query/authorization-boundary.ts';
+import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 import type {
 	ImageEditorBrandKit,
 	ImageEditorEffectPreset,

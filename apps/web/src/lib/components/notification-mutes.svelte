@@ -5,24 +5,24 @@
 	} from '@openpost/query-catalog';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onMount, untrack } from 'svelte';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { queryClient } from '$lib/query/client';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { notificationQueryAPI } from '$lib/query/notifications';
-	import { m } from '$lib/paraglide/messages';
-	import { showToast } from '$lib/toast';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Select from '$lib/components/ui/select';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import { toUserMessage } from '$lib/errors';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { notificationQueryAPI } from '#lib/query/notifications.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { showToast } from '#lib/toast.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
 
 	type NotificationMute = components['schemas']['Mute'];
 	interface MuteMutationView {

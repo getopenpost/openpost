@@ -15,7 +15,7 @@
  * message is already a translated sentence written for users.
  */
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- Caught exceptions are untyped; this module is the boundary that narrows them for the UI. */
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 export { abortError, isAbortError, throwIfAborted } from '@openpost/editor-shared/abort';
 

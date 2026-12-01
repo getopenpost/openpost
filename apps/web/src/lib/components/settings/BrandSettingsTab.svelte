@@ -1,21 +1,21 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { toUserMessage } from '$lib/errors';
-	import { Button } from '$lib/components/ui/button';
-	import BrandKitEditor from '$lib/image-editor/components/brand-kit-editor.svelte';
-	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '$lib/query/image-editor';
-	import { queryClient } from '$lib/query/client';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import BrandKitEditor from '#lib/image-editor/components/brand-kit-editor.svelte';
+	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { imageEditorBrandKitQueryOptions, imageEditorQueryKeys } from '@openpost/query-catalog';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
 
 	let { workspaceID, active }: { workspaceID: string; active: boolean } = $props();
 	const brandQuery = createQuery(() => ({

@@ -1,8 +1,8 @@
-import { m } from '$lib/paraglide/messages';
-import type { components } from '$lib/api/types';
+import { m } from '#lib/paraglide/messages.js';
+import type { components } from '#lib/api/types.js';
 import { accountFeaturesQueryOptions } from '@openpost/query-catalog';
-import { featureQueryAPI } from '$lib/query/features';
-import { queryClient } from '$lib/query/client';
+import { featureQueryAPI } from '#lib/query/features.ts';
+import { queryClient } from '#lib/query/client.ts';
 
 export type FeatureKey = 'messaging' | 'engagement' | 'analytics' | 'grow';
 export type FeatureState = components['schemas']['FeatureStateResponse'];

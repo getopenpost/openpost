@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import {
 		findTimelineDensityBucketItem,
 		type TimelineDensityBucket
-	} from '$lib/video-editor/timeline/timeline-viewport';
+	} from '#lib/video-editor/timeline/timeline-viewport.ts';
 
 	let {
 		buckets,

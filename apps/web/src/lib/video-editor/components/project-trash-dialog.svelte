@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { ProjectStorage } from '$lib/video-editor/project/project-list';
+	import type { ProjectStorage } from '#lib/video-editor/project/project-list.ts';
 
 	export interface TrashedProject {
 		id: string;
@@ -12,13 +12,13 @@
 
 <script lang="ts">
 	/** Trash for both storages. Restoring is instant; deleting forever (local only) asks first. */
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { formatRelativeTime } from '$lib/video-editor/project/project-list';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { formatRelativeTime } from '#lib/video-editor/project/project-list.ts';
 
 	let {
 		open = $bindable(false),

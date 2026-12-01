@@ -1,6 +1,6 @@
-import { getLocale } from '$lib/paraglide/runtime';
+import { getLocale } from '#lib/paraglide/runtime.js';
 import { z } from 'zod';
-import type { components } from '$lib/api/types';
+import type { components } from '#lib/api/types.js';
 import type { ComposerSettings } from './settings-types';
 type SettingDefinition = components['schemas']['SettingDefinition'];
 

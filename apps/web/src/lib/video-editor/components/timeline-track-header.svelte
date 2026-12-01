@@ -9,22 +9,22 @@
 	import { tick, type Snippet } from 'svelte';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import { mergeProps } from 'bits-ui';
-	import { m } from '$lib/paraglide/messages';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Input } from '$lib/components/ui/input';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
-	import type { TimelineTrack } from '$lib/video-editor/project/types';
+	import { m } from '#lib/paraglide/messages.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import type { TimelineTrack } from '#lib/video-editor/project/types.ts';
 	import {
 		eventMatchesShortcut,
 		formatShortcutAriaKey,
 		formatShortcutBinding
 	} from '@openpost/editor-shared/settings';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import type { EditorCommandArguments } from '$lib/video-editor/commands/types';
-	import { isTrackSyncLockActive } from '$lib/video-editor/timeline/utils/track-sync-lock';
-	import { isDefaultTrackName } from '$lib/video-editor/timeline/utils/track-names';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import type { EditorCommandArguments } from '#lib/video-editor/commands/types.ts';
+	import { isTrackSyncLockActive } from '#lib/video-editor/timeline/utils/track-sync-lock.ts';
+	import { isDefaultTrackName } from '#lib/video-editor/timeline/utils/track-names.ts';
 
 	let {
 		track,

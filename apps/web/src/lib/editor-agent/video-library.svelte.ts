@@ -1,11 +1,11 @@
-import { videoLibrary } from '$lib/video-editor/library/library-store.svelte';
-import type { LibraryEntry } from '$lib/video-editor/library/types';
-import { buildTextStylePresetTemplate } from '$lib/video-editor/typography/text-style-presets';
-import { videoLibraryCatalog } from '$lib/video-editor/library/catalog';
+import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
+import type { LibraryEntry } from '#lib/video-editor/library/types.ts';
+import { buildTextStylePresetTemplate } from '#lib/video-editor/typography/text-style-presets.ts';
+import { videoLibraryCatalog } from '#lib/video-editor/library/catalog.ts';
 import { editorAuthoredRevision } from './browser-relay';
-import { editorSession } from '$lib/video-editor/editor.svelte';
-import { getGpuEffectDefaultParams } from '$lib/video-editor/effects/gpu/registry';
-import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { getGpuEffectDefaultParams } from '#lib/video-editor/effects/gpu/registry.ts';
+import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 
 export function videoAgentLibrary(): LibraryEntry[] {
 	const builtins = videoLibraryCatalog(

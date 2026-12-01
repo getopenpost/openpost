@@ -1,8 +1,8 @@
 <script lang="ts">
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import type { ProviderInfo } from '$lib/api/client';
-	import { m } from '$lib/paraglide/messages';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import type { ProviderInfo } from '#lib/api/client.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		open?: boolean;

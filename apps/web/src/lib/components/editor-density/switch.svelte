@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** Editor-density on/off switch (role="switch"). Enable and bypass states use this, never an accent pill. */
-	import { cn } from '$lib/utils';
+	import { cn } from '#lib/utils.ts';
 
 	let {
 		label,

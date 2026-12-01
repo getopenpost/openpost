@@ -6,8 +6,8 @@ import {
 	runWithCallerAbort,
 	type RepurposeSuggestions
 } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
-import { m } from '$lib/paraglide/messages';
+import { client } from '#lib/api/client.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { queryClient } from './client';
 import { queryGET } from './transport';
 import { captureQueryMutationSession, settleQueryMutationSession } from './authorization-boundary';

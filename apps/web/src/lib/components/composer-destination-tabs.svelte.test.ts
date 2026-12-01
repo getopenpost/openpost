@@ -2,8 +2,8 @@ import { afterEach, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import '../../routes/layout.css';
-import type { SocialAccount } from '$lib/api/client';
-import { composerPreferences } from '$lib/stores/composer-preferences.svelte';
+import type { SocialAccount } from '#lib/api/client.ts';
+import { composerPreferences } from '#lib/stores/composer-preferences.svelte.ts';
 import ComposerDestinationTabs from './composer-destination-tabs.fixture.svelte';
 
 function account(id: string, platform: string, account_username: string): SocialAccount {

@@ -7,14 +7,14 @@
 	 * `value` is bindable. `onchange` fires after every committed change, so
 	 * live surfaces (the inspector) can apply it immediately.
 	 */
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { untrack } from 'svelte';
-	import { projectPresetName } from '$lib/video-editor/project/preset-label';
+	import { projectPresetName } from '#lib/video-editor/project/preset-label.ts';
 	import {
 		formatProjectAspectRatio,
 		matchProjectPreset,
@@ -25,7 +25,7 @@
 		PROJECT_FPS_OPTIONS,
 		PROJECT_PRESETS,
 		type ProjectCreationSettings
-	} from '$lib/video-editor/project/project-presets';
+	} from '#lib/video-editor/project/project-presets.ts';
 
 	let {
 		value = $bindable(),

@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import '../../routes/layout.css';
-import type { components } from '$lib/api/types';
-import { client, type SocialAccount } from '$lib/api/client';
+import type { components } from '#lib/api/types.js';
+import { client, type SocialAccount } from '#lib/api/client.ts';
 import { openPostQueryKeys } from '@openpost/query-catalog';
-import { queryClient } from '$lib/query/client';
+import { queryClient } from '#lib/query/client.ts';
 import SocialSetControl from './social-set-control.svelte';
 
 type SocialSet = components['schemas']['SocialSetResponse'];

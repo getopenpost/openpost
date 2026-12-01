@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import CallbackPage from './accounts-callback-page.svelte';
 
 const mocks = {

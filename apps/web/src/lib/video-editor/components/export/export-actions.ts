@@ -1,7 +1,7 @@
 /* What a finished export offers: download it, open it in a tab, or upload it for a post. */
 import { readExportFile } from '../../workspace-fs/exports';
-import { UserFacingError } from '$lib/errors';
-import { m } from '$lib/paraglide/messages';
+import { UserFacingError } from '#lib/errors.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 async function readSaved(savedPath: string): Promise<Blob> {
 	const blob = await readExportFile(savedPath.split('/'));

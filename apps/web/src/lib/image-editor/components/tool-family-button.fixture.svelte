@@ -1,5 +1,5 @@
 <script lang="ts">
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import ToolFamilyButton from './tool-family-button.svelte';
 
 	let { onselect }: { onselect: (tool: string) => void } = $props();

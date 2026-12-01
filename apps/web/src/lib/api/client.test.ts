@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSettlingApiClient } from './client';
-import { registerQueryAuthorizationBoundary } from '$lib/query/authorization-boundary';
+import { registerQueryAuthorizationBoundary } from '#lib/query/authorization-boundary.ts';
 
 beforeEach(() => {
 	// feedbackDiagnostics.recordResponse resolves request URLs against window.location.

@@ -1,10 +1,10 @@
 <script lang="ts">
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import type { WorkspaceGate } from '$lib/video-editor/gate/workspace-gate.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { WorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';
 
 	let { gate, variant = 'standalone' }: { gate: WorkspaceGate; variant?: 'standalone' | 'inline' } =
 		$props();

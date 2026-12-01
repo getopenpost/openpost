@@ -27,7 +27,7 @@ import {
 	throwIfBundleAborted
 } from '@openpost/editor-shared/project-bundle';
 import { exportProjectSnapshot } from './snapshot-service';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 const MAX_IN_MEMORY_BUNDLE_BYTES = 1024 * 1024 * 1024;
 

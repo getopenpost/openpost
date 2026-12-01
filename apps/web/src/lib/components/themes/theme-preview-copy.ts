@@ -1,6 +1,6 @@
-import { m } from '$lib/paraglide/messages';
-import { getLocale, type Locale } from '$lib/paraglide/runtime';
-import type { ThemeIconRole } from '$lib/themes';
+import { m } from '#lib/paraglide/messages.js';
+import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
+import type { ThemeIconRole } from '#lib/themes/index.ts';
 import type { ThemePreviewScene } from './theme-preview-types.js';
 
 interface NavigationItem {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ditherSurface } from '@openpost/dither';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { cssFontFamily, type ThemeScheme, type ThemeSchemeManifest } from '$lib/themes';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { cssFontFamily, type ThemeScheme, type ThemeSchemeManifest } from '#lib/themes/index.ts';
 	import { themeReferenceKey, type ThemeReference } from './theme-library-model';
 	import type { ThemeLibraryItem } from './theme-library-types';
 

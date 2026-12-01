@@ -4,8 +4,8 @@ import {
 	passwordChangeCachePlan,
 	type AuthQueryAPI
 } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
-import * as m from '$lib/paraglide/messages.js';
+import { client } from '#lib/api/client.ts';
+import * as m from '#lib/paraglide/messages.js';
 import { executeQueryCachePlan } from './cache-plan';
 import { queryGET } from './transport';
 

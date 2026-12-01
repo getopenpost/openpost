@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { repostAutomationQueryOptions } from '@openpost/query-catalog';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	let { workspaceID }: { workspaceID: string } = $props();
 	const query = createQuery(() => ({
 		...repostAutomationQueryOptions(schedulingQueryAPI, workspaceID),

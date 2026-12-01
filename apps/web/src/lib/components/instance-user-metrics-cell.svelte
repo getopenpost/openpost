@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getLocaleTag } from '$lib/i18n';
+	import { getLocaleTag } from '#lib/i18n.ts';
 
 	interface Props {
 		primaryLabel: string;

@@ -1,10 +1,10 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { z } from 'zod';
-import { uploadMediaFile } from '$lib/media-upload-client';
-import type { Project } from '$lib/video-editor/project/types';
+import { uploadMediaFile } from '#lib/media-upload-client.ts';
+import type { Project } from '#lib/video-editor/project/types.ts';
 import { hashBlob } from '@openpost/editor-shared/project-bundle';
-import { resolveMediaBlob } from '$lib/video-editor/media/resolve-media-blob';
-import { getMediaForProject } from '$lib/video-editor/workspace-fs/project-media';
+import { resolveMediaBlob } from '#lib/video-editor/media/resolve-media-blob.ts';
+import { getMediaForProject } from '#lib/video-editor/workspace-fs/project-media.ts';
 import type { CloudVideoProject, CloudVideoProjectRepository } from './project-repository';
 
 const IMPORT_IDS_KEY = 'openpost:video-project-local-imports:v1';

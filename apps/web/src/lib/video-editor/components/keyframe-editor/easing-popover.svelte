@@ -5,26 +5,26 @@
 	 * Portalled with collision flipping; Esc closes and focus returns to the
 	 * anchor. Every choice applies to all targeted segments at once.
 	 */
-	import * as Popover from '$lib/components/ui/popover';
-	import { ScrubField } from '$lib/components/editor-density';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import { Input } from '$lib/components/ui/input';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { ScrubField } from '#lib/components/editor-density/index.ts';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		BezierControlPoints,
 		EasingConfig,
 		EasingType
-	} from '$lib/video-editor/project/types';
-	import { DEFAULT_BEZIER_POINTS } from '$lib/video-editor/project/types';
+	} from '#lib/video-editor/project/types.ts';
+	import { DEFAULT_BEZIER_POINTS } from '#lib/video-editor/project/types.ts';
 	import {
 		clampBezierValue,
 		NAMED_EASINGS,
 		namedEasingBezier,
 		namedEasingForBezier,
 		type EasingDirection
-	} from '$lib/video-editor/timeline/easing';
+	} from '#lib/video-editor/timeline/easing.ts';
 	import {
 		easingConfigFromPreset,
 		loadCustomEasingPresets,
@@ -33,7 +33,7 @@
 		suggestedCustomPresetName,
 		upsertCustomEasingPreset,
 		type CustomEasingPreset
-	} from '$lib/video-editor/timeline/custom-easing-presets';
+	} from '#lib/video-editor/timeline/custom-easing-presets.ts';
 	import EasingCurve from './easing-curve.svelte';
 	import { easingHint, easingLabel } from './easing-labels';
 

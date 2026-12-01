@@ -1,5 +1,5 @@
-import type { components } from '$lib/api/types';
-import type { WebResolvedTheme } from '$lib/themes/contracts';
+import type { components } from '#lib/api/types.js';
+import type { WebResolvedTheme } from '#lib/themes/contracts.ts';
 
 type ApiResolvedTheme = components['schemas']['ResolvedTheme'];
 

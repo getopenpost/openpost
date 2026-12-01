@@ -8,12 +8,12 @@
 -->
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { writeClipboardText } from '$lib/clipboard';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { writeClipboardText } from '#lib/clipboard.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { timelineStore } from '../../timeline/stores/timeline-store.svelte';
 	import { addTextItemAtFrame, setCurrentFrame } from '../../timeline/actions/items';
 	import { editorCommands } from '../../commands/registry';

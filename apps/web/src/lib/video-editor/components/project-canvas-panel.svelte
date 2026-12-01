@@ -6,22 +6,22 @@
 	 * canvas changes shape, one inline choice reframes every photo and video:
 	 * Fill frame or Keep whole video.
 	 */
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import ColorPicker from '$lib/components/color-picker.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { Input } from '$lib/components/ui/input';
-	import { m } from '$lib/paraglide/messages';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { TRANSPARENT_SEQUENCE_BACKGROUND } from '$lib/video-editor/sequences/sequence-actions';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import ColorPicker from '#lib/components/color-picker.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { TRANSPARENT_SEQUENCE_BACKGROUND } from '#lib/video-editor/sequences/sequence-actions.ts';
 	import {
 		activeCanvas,
 		DEFAULT_CANVAS_BACKGROUND,
 		updateActiveCanvas
-	} from '$lib/video-editor/project/active-canvas';
+	} from '#lib/video-editor/project/active-canvas.ts';
 	import ProjectFormatPicker from './project-format-picker.svelte';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { reframeTargets, type ReframeMode } from '$lib/video-editor/timeline/actions/reframe';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { reframeTargets, type ReframeMode } from '#lib/video-editor/timeline/actions/reframe.ts';
 
 	let { onedit }: { onedit: () => void } = $props();
 

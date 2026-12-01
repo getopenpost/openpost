@@ -1,13 +1,13 @@
 import { ImageEditorAnimationError } from './animation-error';
-import { abortable } from '$lib/abortable';
+import { abortable } from '#lib/abortable.ts';
 import { renderCurvedText } from './curved-text';
 import { imageEditorTextFontFamily, loadImageEditorTextFont } from './fonts';
 import { renderImageEditorLensEffect } from './lens-effects';
 import { readImageEditorGif } from './gif-client';
 import type { ImageEditorGifInfo } from './gif-source';
 import { imageEditorAnimationFrame, IMAGE_EDITOR_ANIMATION_LIMITS } from './animation';
-import { hasEditorColorGrade } from '$lib/editor-color-grade/model';
-import { getAuthenticatedMediaURL } from '$lib/media-url';
+import { hasEditorColorGrade } from '#lib/editor-color-grade/model.ts';
+import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 import type {
 	ImageEditorDocument,
 	ImageEditorGradientValue,
@@ -31,9 +31,9 @@ import {
 	gradientColorAt,
 	paintImageEditorCanvasGradient
 } from './gradient';
-import { ImageGradeRenderer, type ImageGradeBackend } from '$lib/editor-color-grade/image-grade';
-import { IMAGE_COLOR_GRADE_VERSION } from '$lib/editor-color-grade/model';
-import { createGpuCompositor } from '$lib/video-editor/effects/gpu/compositor';
+import { ImageGradeRenderer, type ImageGradeBackend } from '#lib/editor-color-grade/image-grade.ts';
+import { IMAGE_COLOR_GRADE_VERSION } from '#lib/editor-color-grade/model.ts';
+import { createGpuCompositor } from '#lib/video-editor/effects/gpu/compositor.ts';
 import {
 	boundsIntersect,
 	colorsWithinTolerance,

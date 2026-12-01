@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import MediaPicker from '$lib/components/media-picker.svelte';
-	import { getAuthenticatedMediaByID } from '$lib/media-url';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import MediaPicker from '#lib/components/media-picker.svelte';
+	import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	let {
 		workspaceId,
 		mediaId,

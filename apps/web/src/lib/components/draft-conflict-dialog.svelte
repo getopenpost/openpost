@@ -1,9 +1,9 @@
 <script lang="ts">
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import type { DraftConflictProblem } from '$lib/draft-conflict';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import type { DraftConflictProblem } from '#lib/draft-conflict.ts';
 
 	interface Props {
 		open?: boolean;

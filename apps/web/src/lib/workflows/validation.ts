@@ -3,7 +3,7 @@ import { referenceTokens, referenceParts } from './reference-path';
 import type { Definition, Value, Step, WorkflowData } from './api';
 import { createAvailableReferences } from './catalog';
 import { stepFields, type FieldSpec, type Reference } from './fields';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 export type Issue = { node: string; field: string; message: string };
 export function referenceExists(reference: string, references: Reference[]): boolean {
 	const parts = referenceParts(reference);

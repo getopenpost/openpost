@@ -5,8 +5,8 @@ import {
 	PublicationInvalidationCoalescer,
 	type PublicationInvalidationBatch,
 	type PublicationInvalidationRequest
-} from '$lib/publication-invalidation';
-import type { components } from '$lib/api/types';
+} from '#lib/publication-invalidation.ts';
+import type { components } from '#lib/api/types.js';
 
 export type RepurposeHandoff = components['schemas']['RepurposeSource'];
 

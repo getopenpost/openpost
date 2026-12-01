@@ -6,17 +6,17 @@ import type {
 	KeyframeProperty,
 	SpatialBezierTangents,
 	TimelineItem
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 import {
 	editorKeyframes,
 	keyframeIdentity,
 	type KeyframeRef
-} from '$lib/video-editor/timeline/keyframe-editor';
+} from '#lib/video-editor/timeline/keyframe-editor.ts';
 import {
 	activeVectorKeyframes,
 	VECTOR_COMPONENTS,
 	vectorToScalarComponent
-} from '$lib/video-editor/timeline/vector-keyframes';
+} from '#lib/video-editor/timeline/vector-keyframes.ts';
 
 export interface KeyframeClipboardEntry {
 	property: KeyframeProperty;

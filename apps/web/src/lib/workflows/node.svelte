@@ -10,12 +10,12 @@
 </script>
 
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { Handle, Position, type Node, type NodeProps } from '@xyflow/svelte';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import NodeIcon from './node-icon.svelte';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import { m } from '$lib/paraglide/messages';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	let { data: info, selected }: NodeProps<Node<WorkflowNodeData>> = $props();
 	const ports = $derived<Port[]>(info.branch ? ['then', 'else'] : ['after']);
 </script>

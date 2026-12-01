@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import {
 		formatLinkedSyncOffset,
 		linkedSyncBadgeMinimumWidth
-	} from '$lib/video-editor/timeline/linked-sync-display';
+	} from '#lib/video-editor/timeline/linked-sync-display.ts';
 
 	let {
 		offsetFrames,

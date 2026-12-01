@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { appBrandingImage, type AppBrandingProfile } from '@openpost/query-catalog';
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	interface Props {
 		class?: string;
 		width?: number;

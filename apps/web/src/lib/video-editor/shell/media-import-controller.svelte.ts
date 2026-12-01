@@ -4,6 +4,7 @@
  * unsupported-audio decision.
  */
 import { goto } from '$app/navigation';
+import type { ReadonlyURL } from '$app/state';
 import type { MediaMetadata, ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { CloudVideoProjectRepository } from '../cloud/project-repository';
 import {
@@ -20,9 +21,9 @@ import type { Project } from '../project/types';
 import { insertMediaAtFrame } from '../timeline/actions/insert-media';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import type { EditorDialogs } from './editor-dialogs.svelte';
-import { m } from '$lib/paraglide/messages';
-import { isAbortError, toUserMessage, UserFacingError } from '$lib/errors';
-import { showToast } from '$lib/toast';
+import { m } from '#lib/paraglide/messages.js';
+import { isAbortError, toUserMessage, UserFacingError } from '#lib/errors.ts';
+import { showToast } from '#lib/toast.ts';
 import {
 	CAPTION_FILE_EXTENSIONS,
 	captionFileFrameForClip,
@@ -33,7 +34,7 @@ export interface MediaImportEnvironment {
 	readonly projectId: string;
 	readonly cloudStorage: boolean;
 	readonly workspaceId: string | undefined;
-	readonly url: URL;
+	readonly url: ReadonlyURL;
 }
 
 export class MediaImportController {
@@ -253,12 +254,11 @@ export class MediaImportController {
 			editorSession.scheduleAutosave();
 			await editorSession.flushAutosave();
 			if (!isCurrent()) return;
-			const url = new URL(this.env.url);
+			const url = new URL(this.env.url.href);
 			url.searchParams.delete('source');
 			await goto(`${url.pathname}${url.search}`, {
-				replaceState: true,
-				noScroll: true,
-				keepFocus: true
+				replace: true,
+				reset: false
 			});
 		} catch (error) {
 			if (isCurrent() && !isAbortError(error)) {

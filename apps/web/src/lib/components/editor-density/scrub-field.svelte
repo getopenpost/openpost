@@ -14,9 +14,9 @@
 	 * `onbegin`, live `onValueChange`, then one `onValueCommit` or
 	 * `onValueCancel`.
 	 */
-	import { Input } from '$lib/components/ui/input';
-	import { getLocaleTag } from '$lib/i18n';
-	import { cn } from '$lib/utils';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { cn } from '#lib/utils.ts';
 	import { scrubGesture } from './scrub-gesture';
 	import { clampValue, formatNumber, nudgeValue, parseNumber } from './scrub-math';
 

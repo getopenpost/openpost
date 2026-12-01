@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ProtectedIcon } from '$lib/themes/icons';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import type { AIGenerationPhase, AIGenerationProgressCopy } from './ai-workspace-types';
 
 	interface Props {

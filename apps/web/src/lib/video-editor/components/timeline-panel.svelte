@@ -40,18 +40,18 @@
 		return next;
 	}
 
-	import { nextKeyboardFrame } from '$lib/video-editor/timeline/keyboard-frame';
+	import { nextKeyboardFrame } from '#lib/video-editor/timeline/keyboard-frame.ts';
 </script>
 
 <script lang="ts">
-	import { LazyPanel } from '$lib/components/editor-density';
+	import { LazyPanel } from '#lib/components/editor-density/index.ts';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import ColorPicker from '$lib/components/color-picker.svelte';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import ColorPicker from '#lib/components/color-picker.svelte';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
 	import {
 		addMarker,
 		canCloseAllGapsOnTrack,
@@ -60,10 +60,13 @@
 		closeGapAtPosition,
 		setCurrentFrame,
 		splitItemsAtFrame
-	} from '$lib/video-editor/timeline/actions/items';
-	import { findTrackGapAtFrame } from '$lib/video-editor/timeline/gap-closing';
-	import { DEFAULT_MARKER_COLOR, MARKER_PRESET_COLORS } from '$lib/video-editor/timeline/markers';
-	import { shuttleScrubResume } from '$lib/video-editor/preview/shuttle-scrub-resume.svelte';
+	} from '#lib/video-editor/timeline/actions/items.ts';
+	import { findTrackGapAtFrame } from '#lib/video-editor/timeline/gap-closing.ts';
+	import {
+		DEFAULT_MARKER_COLOR,
+		MARKER_PRESET_COLORS
+	} from '#lib/video-editor/timeline/markers.ts';
+	import { shuttleScrubResume } from '#lib/video-editor/preview/shuttle-scrub-resume.svelte.ts';
 	import {
 		TIMELINE_ZOOM_STEP,
 		anchoredTimelineScrollLeft,
@@ -76,25 +79,25 @@
 		timelineZoomToFit,
 		timelineZoomToSlider,
 		type TimelineZoomAnchor
-	} from '$lib/video-editor/timeline/zoom';
-	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
-	import { emitEditorSound } from '$lib/video-editor/sounds/editor-sounds';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { keyframeSheet } from '$lib/video-editor/timeline/stores/keyframe-sheet-store.svelte';
+	} from '#lib/video-editor/timeline/zoom.ts';
+	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
+	import { emitEditorSound } from '#lib/video-editor/sounds/editor-sounds.ts';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
+	import { keyframeSheet } from '#lib/video-editor/timeline/stores/keyframe-sheet-store.svelte.ts';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { defineEditorCommand } from '$lib/video-editor/commands/types';
-	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
+	import { shortcutCommandLabels } from '#lib/video-editor/commands/shortcut-labels.ts';
 	import { FILMSTRIP_OVERSCAN_PX, TimelineMediaTiles } from './timeline-media-tiles.svelte';
 	import { TimelineMarkerControls } from './timeline-markers.svelte';
 	import { TimelineAudioVolume } from './timeline-audio-volume.svelte';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { keyframeFramesForItem } from '$lib/video-editor/timeline/actions/keyframe-cuts';
-	import { createTimelineAudioSkimController } from '$lib/video-editor/audio/audio-skim-controller.svelte';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { keyframeFramesForItem } from '#lib/video-editor/timeline/actions/keyframe-cuts.ts';
+	import { createTimelineAudioSkimController } from '#lib/video-editor/audio/audio-skim-controller.svelte.ts';
 	import {
 		formatTimelinePreviewTimecode,
 		timelinePreviewScrub
-	} from '$lib/video-editor/preview/timeline-preview-scrub';
+	} from '#lib/video-editor/preview/timeline-preview-scrub.ts';
 	import {
 		MAX_TRACK_HEIGHT,
 		MIN_TRACK_HEIGHT,
@@ -104,23 +107,23 @@
 		resetTrackHeightsInList,
 		resizeAllTracksInList,
 		resizeTrackInList
-	} from '$lib/video-editor/timeline/track-resize';
-	import { Input } from '$lib/components/ui/input';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { keyframeClearOptions } from '$lib/video-editor/timeline/actions/keyframes';
-	import type { KeyframeClearProperty } from '$lib/video-editor/timeline/actions/keyframes';
+	} from '#lib/video-editor/timeline/track-resize.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { keyframeClearOptions } from '#lib/video-editor/timeline/actions/keyframes.ts';
+	import type { KeyframeClearProperty } from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import type {
 		KeyframeProperty,
 		TimelineItem,
 		TimelineTrack,
 		TimelineTransition
-	} from '$lib/video-editor/project/types';
-	import { getAnimatablePropertiesForItem } from '$lib/video-editor/timeline/animated-properties';
-	import { editorPropertyLabel } from '$lib/video-editor/timeline/keyframe-editor';
-	import { pathVertexSelectionStore } from '$lib/video-editor/timeline/stores/path-vertex-selection-store.svelte';
-	import { visiblePathVertexProperties } from '$lib/video-editor/timeline/path-vertex-visibility';
-	import { effectPropertyLabel } from '$lib/video-editor/effects/effect-keyframes';
-	import { canJoinMultipleItems } from '$lib/video-editor/timeline/join-items';
+	} from '#lib/video-editor/project/types.ts';
+	import { getAnimatablePropertiesForItem } from '#lib/video-editor/timeline/animated-properties.ts';
+	import { editorPropertyLabel } from '#lib/video-editor/timeline/keyframe-editor.ts';
+	import { pathVertexSelectionStore } from '#lib/video-editor/timeline/stores/path-vertex-selection-store.svelte.ts';
+	import { visiblePathVertexProperties } from '#lib/video-editor/timeline/path-vertex-visibility.ts';
+	import { effectPropertyLabel } from '#lib/video-editor/effects/effect-keyframes.ts';
+	import { canJoinMultipleItems } from '#lib/video-editor/timeline/join-items.ts';
 	import {
 		isRateStretchableType,
 		planLinkedMoveGesture,
@@ -130,25 +133,25 @@
 		planRollingTrimGesture,
 		planSlideGesture,
 		planTrimGesture
-	} from '$lib/video-editor/timeline/edit-gesture';
+	} from '#lib/video-editor/timeline/edit-gesture.ts';
 	import {
 		buildBaselineMap,
 		editPreviewStore
-	} from '$lib/video-editor/preview/edit-preview-store.svelte';
+	} from '#lib/video-editor/preview/edit-preview-store.svelte.ts';
 	import {
 		buildSnapTargets,
 		calculateAdaptiveSnapThreshold,
 		calculateMoveSnap,
 		timelineNavigationSnapPoints,
 		type SnapTarget
-	} from '$lib/video-editor/timeline/snapping';
+	} from '#lib/video-editor/timeline/snapping.ts';
 	import {
 		createTrackPushGesturePlan,
 		resolveTrackPush,
 		trackPushGapBefore,
 		trackPushGapsByItemId,
 		type TrackPushGesturePlan
-	} from '$lib/video-editor/timeline/track-push';
+	} from '#lib/video-editor/timeline/track-push.ts';
 	import {
 		DENSE_TIMELINE_TRACK_ITEM_THRESHOLD,
 		buildTimelineDensityBuckets,
@@ -158,27 +161,27 @@
 		timelineCullRange,
 		type TimelineItemRangeIndex,
 		type TimelineTrackRenderPlan
-	} from '$lib/video-editor/timeline/timeline-viewport';
+	} from '#lib/video-editor/timeline/timeline-viewport.ts';
 	import {
 		captureSnapshot,
 		restoreSnapshot,
 		snapshotsEqual
-	} from '$lib/video-editor/timeline/commands/snapshot.svelte';
-	import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { itemClipboardStore } from '$lib/video-editor/timeline/stores/item-clipboard-store.svelte';
-	import type { TimelineSnapshot } from '$lib/video-editor/timeline/commands/types';
+	} from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
+	import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { itemClipboardStore } from '#lib/video-editor/timeline/stores/item-clipboard-store.svelte.ts';
+	import type { TimelineSnapshot } from '#lib/video-editor/timeline/commands/types.ts';
 	import {
 		pruneInvalidTransitions,
 		pruneOrphanedTransitions,
 		removeTransition,
 		transitionsStore,
 		updateTransition
-	} from '$lib/video-editor/timeline/actions/transitions.svelte';
+	} from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
 	import {
 		getMaxTransitionDuration,
 		resolveTransitionWindow
-	} from '$lib/video-editor/timeline/transition-planner';
-	import { localizedTransitionLabel } from '$lib/video-editor/transitions/labels';
+	} from '#lib/video-editor/timeline/transition-planner.ts';
+	import { localizedTransitionLabel } from '#lib/video-editor/transitions/labels.ts';
 	import {
 		moveTrack,
 		removeTrackGroupWithContents,
@@ -186,8 +189,8 @@
 		canCreateTrackGroup,
 		toggleTrackGroupCollapsed,
 		ungroupTracks
-	} from '$lib/video-editor/timeline/actions/tracks';
-	import { emptyTrackIdsForRemoval } from '$lib/video-editor/timeline/track-removal';
+	} from '#lib/video-editor/timeline/actions/tracks.ts';
+	import { emptyTrackIdsForRemoval } from '#lib/video-editor/timeline/track-removal.ts';
 	import {
 		effectiveMediaTracks,
 		effectiveTrackState,
@@ -197,16 +200,16 @@
 		trackBadges,
 		trackChildren,
 		visibleTrackRows
-	} from '$lib/video-editor/timeline/utils/track-groups';
+	} from '#lib/video-editor/timeline/utils/track-groups.ts';
 	import TimelineTrackHeader from './timeline-track-header.svelte';
 	import TimelineToolbar from './timeline-toolbar.svelte';
 	import TimelineClip, { type ClipDragKind, type ClipTrimContext } from './timeline-clip.svelte';
 	import {
 		timelineTool,
 		type TimelineTool
-	} from '$lib/video-editor/timeline/stores/timeline-tool-store.svelte';
-	import { trackTargets } from '$lib/video-editor/timeline/stores/track-target-store.svelte';
-	import { trackClipCount } from '$lib/video-editor/commands/track-commands';
+	} from '#lib/video-editor/timeline/stores/timeline-tool-store.svelte.ts';
+	import { trackTargets } from '#lib/video-editor/timeline/stores/track-target-store.svelte.ts';
+	import { trackClipCount } from '#lib/video-editor/commands/track-commands.ts';
 	import { createTrackReorder } from './timeline-track-reorder.svelte';
 	import { createTimelineDropTargets } from './timeline-drop-targets.svelte';
 	import TimelineTrackDropPreviews from './timeline-track-drop-previews.svelte';
@@ -214,33 +217,33 @@
 	import TimelineDensityOverview from './timeline-density-overview.svelte';
 	import TimelineNavigator from './timeline-navigator.svelte';
 	import AudioMixerPanel from './audio-mixer-panel.svelte';
-	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
+	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
 	import BentoLayoutDialog from './bento-layout-dialog.svelte';
 	import ClearKeyframesDialog from './clear-keyframes-dialog.svelte';
-	import { eligibleBentoItemIds } from '$lib/video-editor/timeline/actions/bento-layout';
+	import { eligibleBentoItemIds } from '#lib/video-editor/timeline/actions/bento-layout.ts';
 	import TimelineVoiceoverOverlay from './timeline-voiceover-overlay.svelte';
 	import {
 		canLinkSelection,
 		expandSelectionWithLinkedItems,
 		getLinkedSyncOffsetsById,
 		getSynchronizedLinkedSelection
-	} from '$lib/video-editor/timeline/utils/linked-items';
-	import { formatLinkedSyncOffset } from '$lib/video-editor/timeline/linked-sync-display';
-	import { updateTimelineItemSelection } from '$lib/video-editor/timeline/selection';
-	import { clearEffectDragData } from '$lib/video-editor/timeline/effect-drop';
+	} from '#lib/video-editor/timeline/utils/linked-items.ts';
+	import { formatLinkedSyncOffset } from '#lib/video-editor/timeline/linked-sync-display.ts';
+	import { updateTimelineItemSelection } from '#lib/video-editor/timeline/selection.ts';
+	import { clearEffectDragData } from '#lib/video-editor/timeline/effect-drop.ts';
 	import {
 		consolidateCaptionItems,
 		type CaptionConsolidationOptions
-	} from '$lib/video-editor/timeline/actions/captions';
-	import { clearActiveMediaDrag } from '$lib/video-editor/media/media-drag';
-	import { mediaPlacement } from '$lib/video-editor/media/media-placement.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	} from '#lib/video-editor/timeline/actions/captions.ts';
+	import { clearActiveMediaDrag } from '#lib/video-editor/media/media-drag.ts';
+	import { mediaPlacement } from '#lib/video-editor/media/media-placement.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
-	import { showToast } from '$lib/toast';
+	import { showToast } from '#lib/toast.ts';
 	let {
 		onedit,
 		ontransitionbreak = () => {},

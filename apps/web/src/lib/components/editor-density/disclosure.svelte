@@ -4,9 +4,9 @@
 		Content as CollapsibleContent,
 		Root as CollapsibleRoot,
 		Trigger as CollapsibleTrigger
-	} from '$lib/components/ui/collapsible';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { cn } from '$lib/utils';
+	} from '#lib/components/ui/collapsible/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { cn } from '#lib/utils.ts';
 
 	let {
 		label,

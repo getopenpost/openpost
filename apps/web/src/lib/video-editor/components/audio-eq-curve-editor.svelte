@@ -1,7 +1,7 @@
 <script lang="ts">
 	/* oxlint-disable anti-slop/no-known-value-widening, anti-slop/require-safety-comment-for-type-assertion -- Typed EQ field descriptors build narrow patches from pointer and keyboard gestures. */
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import {
 		AUDIO_EQ_HIGH_CUT_FREQUENCY_HZ,
 		AUDIO_EQ_HIGH_CUT_MAX_FREQUENCY_HZ,
@@ -25,8 +25,8 @@
 		clampAudioEqGainDb,
 		resolveAudioEqSettings,
 		sampleAudioEqResponseCurve
-	} from '$lib/video-editor/audio/audio-eq';
-	import type { AudioEqSettings, ResolvedAudioEqSettings } from '$lib/video-editor/audio/types';
+	} from '#lib/video-editor/audio/audio-eq.ts';
+	import type { AudioEqSettings, ResolvedAudioEqSettings } from '#lib/video-editor/audio/types.ts';
 
 	let {
 		settings,

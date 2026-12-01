@@ -1,35 +1,35 @@
 <script lang="ts">
-	import { isAbortError, toUserMessage } from '$lib/errors';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { m } from '$lib/paraglide/messages';
-	import { showToast } from '$lib/toast';
+	import { isAbortError, toUserMessage } from '#lib/errors.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { showToast } from '#lib/toast.ts';
 	import {
 		applyMediaDirectoryRecovery,
 		planMediaDirectoryRecovery,
 		scanMediaRecoveryDirectory,
 		type MediaDirectoryRecoveryPlan
-	} from '$lib/video-editor/media/media-directory-recovery';
-	import { mediaRecovery } from '$lib/video-editor/media/media-recovery.svelte';
+	} from '#lib/video-editor/media/media-directory-recovery.ts';
+	import { mediaRecovery } from '#lib/video-editor/media/media-recovery.svelte.ts';
 	import {
 		automaticOrphanMatches,
 		compatibleRecoveryMedia,
 		type MediaSourceIssue,
 		type OrphanedTimelineClip
-	} from '$lib/video-editor/media/media-recovery';
-	import { formatMediaListSummary } from '$lib/video-editor/media/library-view';
+	} from '#lib/video-editor/media/media-recovery.ts';
+	import { formatMediaListSummary } from '#lib/video-editor/media/library-view.ts';
 	import {
 		relinkMediaSource,
 		requestMediaSourceAccess
-	} from '$lib/video-editor/media/media-source-recovery';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+	} from '#lib/video-editor/media/media-source-recovery.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
-	import { removeItems } from '$lib/video-editor/timeline/actions/items';
+	import { removeItems } from '#lib/video-editor/timeline/actions/items.ts';
 	import {
 		relinkOrphanedClip,
 		relinkOrphanedClips
-	} from '$lib/video-editor/timeline/actions/media-recovery';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	} from '#lib/video-editor/timeline/actions/media-recovery.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let { onedit = () => undefined }: { onedit?: () => void } = $props();
 

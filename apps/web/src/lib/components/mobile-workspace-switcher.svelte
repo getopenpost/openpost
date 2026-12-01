@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import WorkspaceMenuItems from './workspace-menu-items.svelte';
 	import CreateWorkspaceDialog from './create-workspace-dialog.svelte';
 

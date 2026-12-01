@@ -1,23 +1,26 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { notificationInbox, type Notification } from '$lib/stores/notifications.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { formatActivityTime, formatFullTimestamp } from '$lib/relative-time';
-	import { runNotificationAction } from '$lib/notification-actions';
-	import { showToast } from '$lib/toast';
-	import { presentNotification, isSafeLocalNotificationHref } from '$lib/notification-presentation';
-	import * as Sidebar from '$lib/components/ui/sidebar';
-	import * as Popover from '$lib/components/ui/popover';
-	import { Button } from '$lib/components/ui/button';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { notificationInbox, type Notification } from '#lib/stores/notifications.svelte.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatActivityTime, formatFullTimestamp } from '#lib/relative-time.ts';
+	import { runNotificationAction } from '#lib/notification-actions.ts';
+	import { showToast } from '#lib/toast.ts';
+	import {
+		presentNotification,
+		isSafeLocalNotificationHref
+	} from '#lib/notification-presentation.ts';
+	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import EmptyState from './empty-state.svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import PageLoading from './page-loading.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let { compact = false, tipSide = 'bottom' }: { compact?: boolean; tipSide?: 'bottom' | 'right' } =
 		$props();

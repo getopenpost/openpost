@@ -1,71 +1,71 @@
 <!--
 	Video Editor route: loads the project, wires the editor shell and its
 	command registry, and composes the workspace layout. Behaviour lives in
-	`$lib/video-editor/shell` and `$lib/video-editor/commands`; rarely used
+	`#lib/video-editor/shell` and `$lib/video-editor/commands`; rarely used
 	workspaces, panels and dialogs load on demand.
 -->
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount, untrack } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocale, getTextDirection } from '$lib/paraglide/runtime';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import { Button } from '$lib/components/ui/button';
-	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { routeToastsTo, showToast } from '$lib/toast';
-	import { Toaster } from '$lib/components/ui/sonner';
-	import { toUserMessage } from '$lib/errors';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { connectEditorAgent } from '$lib/editor-agent/browser-relay';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import { registerCommandProvider } from '$lib/components/command-palette/palette-store.svelte';
-	import { createVideoEditorCommandProvider } from '$lib/components/command-palette/video-editor-commands';
-	import { timelineCommands } from '$lib/video-editor/commands/timeline-commands';
-	import { cutCommands } from '$lib/video-editor/commands/cut-commands';
-	import { speechCommands } from '$lib/video-editor/commands/speech-commands';
-	import { inspectorCommands } from '$lib/video-editor/commands/inspector-commands';
-	import { keyframeCommands } from '$lib/video-editor/commands/keyframe-commands';
-	import { lookCommands } from '$lib/video-editor/commands/look-commands';
-	import { projectCommands } from '$lib/video-editor/commands/project-commands';
-	import { createShellCommands } from '$lib/video-editor/commands/shell-commands';
-	import { EditorShell, setEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
-	import { provideEditorBrandKit } from '$lib/video-editor/shell/editor-brand-kit.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-	import { editorWorkspace } from '$lib/video-editor/workspaces/editor-workspace.svelte';
-	import { videoLibrary } from '$lib/video-editor/library/library-store.svelte';
-	import { colorPreviewStore } from '$lib/video-editor/effects/color-preview-store.svelte';
-	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
-	import { SEQUENCE_SCOPE_SAMPLE_ID } from '$lib/video-editor/effects/scope-samples.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { routeToastsTo, showToast } from '#lib/toast.ts';
+	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { connectEditorAgent } from '#lib/editor-agent/browser-relay.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
+	import { registerCommandProvider } from '#lib/components/command-palette/palette-store.svelte.ts';
+	import { createVideoEditorCommandProvider } from '#lib/components/command-palette/video-editor-commands.ts';
+	import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
+	import { cutCommands } from '#lib/video-editor/commands/cut-commands.ts';
+	import { speechCommands } from '#lib/video-editor/commands/speech-commands.ts';
+	import { inspectorCommands } from '#lib/video-editor/commands/inspector-commands.ts';
+	import { keyframeCommands } from '#lib/video-editor/commands/keyframe-commands.ts';
+	import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
+	import { projectCommands } from '#lib/video-editor/commands/project-commands.ts';
+	import { createShellCommands } from '#lib/video-editor/commands/shell-commands.ts';
+	import { EditorShell, setEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
+	import { provideEditorBrandKit } from '#lib/video-editor/shell/editor-brand-kit.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { editorWorkspace } from '#lib/video-editor/workspaces/editor-workspace.svelte.ts';
+	import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
+	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
+	import { SEQUENCE_SCOPE_SAMPLE_ID } from '#lib/video-editor/effects/scope-samples.svelte.ts';
 	import {
 		colorGradeTargetAtFrame,
 		colorSelectionSpansFrame
-	} from '$lib/video-editor/timeline/color-playhead-selection';
-	import { transcriptionService } from '$lib/video-editor/transcript/transcription-service.svelte';
-	import { mediaTasks } from '$lib/video-editor/media/media-tasks.svelte';
-	import { previewPlaybackSettings } from '$lib/video-editor/preview/playback-settings.svelte';
-	import { voiceoverRecorder } from '$lib/video-editor/recorder/voiceover-recorder.svelte';
-	import { createWorkspaceGate } from '$lib/video-editor/gate/workspace-gate.svelte';
-	import WorkspaceGatePanel from '$lib/video-editor/components/workspace-gate-panel.svelte';
-	import EditorTopBar from '$lib/video-editor/components/shell/editor-top-bar.svelte';
-	import EditorAssetsPanel from '$lib/video-editor/components/shell/editor-assets-panel.svelte';
-	import QuickTrimPanel from '$lib/video-editor/components/shell/quick-trim-panel.svelte';
-	import { offerReframeOnPlacement } from '$lib/video-editor/shell/reframe-offer.svelte';
-	import { quickTrimCommands } from '$lib/video-editor/commands/quick-trim-commands';
-	import { keptRanges, quickTrimMedia } from '$lib/video-editor/timeline/actions/quick-trim';
-	import EditorInspectorPanel from '$lib/video-editor/components/shell/editor-inspector-panel.svelte';
-	import EditorMobileNav from '$lib/video-editor/components/shell/editor-mobile-nav.svelte';
-	import EditorDialogHost from '$lib/video-editor/components/shell/editor-dialog-host.svelte';
-	import PreviewPlayer from '$lib/video-editor/components/preview-player.svelte';
-	import TransportBar from '$lib/video-editor/components/transport-bar.svelte';
-	import TimelinePanel from '$lib/video-editor/components/timeline-panel.svelte';
+	} from '#lib/video-editor/timeline/color-playhead-selection.ts';
+	import { transcriptionService } from '#lib/video-editor/transcript/transcription-service.svelte.ts';
+	import { mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
+	import { previewPlaybackSettings } from '#lib/video-editor/preview/playback-settings.svelte.ts';
+	import { voiceoverRecorder } from '#lib/video-editor/recorder/voiceover-recorder.svelte.ts';
+	import { createWorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';
+	import WorkspaceGatePanel from '#lib/video-editor/components/workspace-gate-panel.svelte';
+	import EditorTopBar from '#lib/video-editor/components/shell/editor-top-bar.svelte';
+	import EditorAssetsPanel from '#lib/video-editor/components/shell/editor-assets-panel.svelte';
+	import QuickTrimPanel from '#lib/video-editor/components/shell/quick-trim-panel.svelte';
+	import { offerReframeOnPlacement } from '#lib/video-editor/shell/reframe-offer.svelte.ts';
+	import { quickTrimCommands } from '#lib/video-editor/commands/quick-trim-commands.ts';
+	import { keptRanges, quickTrimMedia } from '#lib/video-editor/timeline/actions/quick-trim.ts';
+	import EditorInspectorPanel from '#lib/video-editor/components/shell/editor-inspector-panel.svelte';
+	import EditorMobileNav from '#lib/video-editor/components/shell/editor-mobile-nav.svelte';
+	import EditorDialogHost from '#lib/video-editor/components/shell/editor-dialog-host.svelte';
+	import PreviewPlayer from '#lib/video-editor/components/preview-player.svelte';
+	import TransportBar from '#lib/video-editor/components/transport-bar.svelte';
+	import TimelinePanel from '#lib/video-editor/components/timeline-panel.svelte';
 
 	const projectId = $derived(page.params.id ?? '');
 	const cloudStorage = $derived(page.url.searchParams.get('storage') === 'cloud');
@@ -144,14 +144,15 @@
 			kind: 'video',
 			storage,
 			state: async () => {
-				const { videoAgentRevision } = await import('$lib/editor-agent/video-revision.svelte');
+				const { videoAgentRevision } = await import('#lib/editor-agent/video-revision.svelte.ts');
 				return {
 					projectName: editorSession.project?.name ?? '',
 					revision: editorSession.loading ? undefined : await videoAgentRevision()
 				};
 			},
 			handle: async (request) => {
-				const { handleVideoAgentRequest } = await import('$lib/editor-agent/video-executor.svelte');
+				const { handleVideoAgentRequest } =
+					await import('#lib/editor-agent/video-executor.svelte.ts');
 				return handleVideoAgentRequest(request, {
 					revealItem: (itemID) => editorSelection.selectItem(itemID),
 					importAsset: shell.imports.projectAssetImporter,
@@ -441,7 +442,7 @@
 										style:--source-monitor-width={`${layout.effectiveSourceMonitorWidth}px`}
 									>
 										{#key sourceMonitorMediaId}
-											{#await import('$lib/video-editor/components/source-monitor.svelte') then { default: SourceMonitor }}
+											{#await import('#lib/video-editor/components/source-monitor.svelte') then { default: SourceMonitor }}
 												<SourceMonitor
 													bind:this={sourceMonitor}
 													mediaId={sourceMonitorMediaId}
@@ -505,7 +506,7 @@
 										/>
 									{/key}
 									{#if activeWorkspace === 'color'}
-										{#await import('$lib/video-editor/components/color-compare-overlay.svelte') then { default: ColorCompareOverlay }}
+										{#await import('#lib/video-editor/components/color-compare-overlay.svelte') then { default: ColorCompareOverlay }}
 											<div class="pointer-events-none absolute inset-x-0 top-0 bottom-12">
 												<div class="pointer-events-auto">
 													<ColorCompareOverlay
@@ -548,7 +549,7 @@
 											oncommit={(value) => layout.persistPanelSize('scopesPanelWidth', value)}
 										/>
 										<div class="min-h-0 flex-1 overflow-hidden">
-											{#await import('$lib/video-editor/components/color-scopes.svelte') then { default: ColorScopes }}
+											{#await import('#lib/video-editor/components/color-scopes.svelte') then { default: ColorScopes }}
 												<ColorScopes embedded itemId={scopeItemId} />
 											{/await}
 										</div>
@@ -577,7 +578,7 @@
 								onresize={(value) => (layout.colorDockHeight = value)}
 								oncommit={(value) => layout.persistPanelSize('colorDockHeight', value)}
 							/>
-							{#await import('$lib/video-editor/components/color-grading-dock.svelte') then { default: ColorGradingDock }}
+							{#await import('#lib/video-editor/components/color-grading-dock.svelte') then { default: ColorGradingDock }}
 								<ColorGradingDock
 									itemId={selectedSupportsEffects ? editorSelection.itemId : null}
 									itemIds={editorSelection.itemIds}

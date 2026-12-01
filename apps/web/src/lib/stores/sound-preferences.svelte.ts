@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import {
 	bind as bindCuelume,
 	play as playCue,
@@ -28,7 +28,6 @@ export interface InterfaceSoundSettings {
 	volume: number;
 	theme: InterfaceSoundTheme;
 }
-
 export const DEFAULT_INTERFACE_SOUND_SETTINGS: InterfaceSoundSettings = {
 	enabled: false,
 	volume: 0.6,

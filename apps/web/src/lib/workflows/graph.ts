@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Definition, Step, Run } from './api';
-import type { ThemeIconRole } from '$lib/themes';
+import type { ThemeIconRole } from '#lib/themes/index.ts';
 import {
 	findStep,
 	actionCatalog,
@@ -11,7 +11,7 @@ import {
 	type NodeCategory
 } from './catalog';
 import { workflowIssues, type Issue } from './validation';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 export type GraphRun = {
 	source?: Run['source'];
 	steps?: { step_id: string; state: string }[] | null;

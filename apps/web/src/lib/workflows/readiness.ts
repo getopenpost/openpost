@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import type { SocialAccount } from '$lib/api/client';
+import type { SocialAccount } from '#lib/api/client.ts';
 import type { Definition, Step } from './api';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 export const AI_SETUP_URL = 'https://openpo.st/docs/self-hosting/ai';
 

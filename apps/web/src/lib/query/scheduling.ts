@@ -5,8 +5,8 @@ import type {
 	SchedulingQueryAPI,
 	SchedulingPublication
 } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
-import { m } from '$lib/paraglide/messages';
+import { client } from '#lib/api/client.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { queryGET } from './transport';
 
 type QueryTransport = Pick<typeof client, 'GET'>;

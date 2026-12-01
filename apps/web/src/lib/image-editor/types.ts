@@ -1,5 +1,5 @@
-import type { EditorColorGrade } from '$lib/editor-color-grade/model';
-import type { StockMediaProvenance } from '$lib/stock-media';
+import type { EditorColorGrade } from '#lib/editor-color-grade/model.ts';
+import type { StockMediaProvenance } from '#lib/stock-media.ts';
 
 export const IMAGE_EDITOR_SCHEMA_VERSION = 2 as const;
 export const IMAGE_EDITOR_LIMITS = {

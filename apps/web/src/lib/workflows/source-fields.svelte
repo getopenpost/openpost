@@ -1,16 +1,16 @@
 <script lang="ts">
 	import type { SocialAccount } from '@openpost/query-catalog';
-	import AccountPickerList from '$lib/components/account-picker/list.svelte';
-	import AccountPickerRow from '$lib/components/account-picker/row.svelte';
+	import AccountPickerList from '#lib/components/account-picker/list.svelte';
+	import AccountPickerRow from '#lib/components/account-picker/row.svelte';
 	import type { Source, Connection } from './api';
 	import Choice from './choice.svelte';
 	import CommentSourceFields from './comment-source-fields.svelte';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import { getPlatformName } from '$lib/utils';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getPlatformName } from '#lib/utils.ts';
 	import { feedURLIssue } from './validation';
 	let {
 		source,

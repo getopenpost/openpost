@@ -1,27 +1,27 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
-	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
-	import type { components } from '$lib/api/types';
-	import { client } from '$lib/api/client';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tabs from '$lib/components/ui/tabs';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { instanceSettingCopy, instanceSettingOptionLabel } from '$lib/instance-setting-copy';
-	import { m } from '$lib/paraglide/messages';
-	import { showToast } from '$lib/toast';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
+	import type { components } from '#lib/api/types.js';
+	import { client } from '#lib/api/client.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { instanceSettingCopy, instanceSettingOptionLabel } from '#lib/instance-setting-copy.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { showToast } from '#lib/toast.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		adminQueryKeys,
 		instanceSettingsQueryOptions,
@@ -29,12 +29,12 @@
 		OpenPostQueryError,
 		providerAppsQueryOptions
 	} from '@openpost/query-catalog';
-	import { adminQueryAPI } from '$lib/query/admin';
-	import { queryClient } from '$lib/query/client';
+	import { adminQueryAPI } from '#lib/query/admin.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
 
 	type Setting = components['schemas']['InstanceSettingResponse'];
 	type SettingUpdate = components['schemas']['InstanceSettingUpdateInput'];

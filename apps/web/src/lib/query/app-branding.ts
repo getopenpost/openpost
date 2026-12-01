@@ -1,5 +1,5 @@
 import { appBrandingQueryOptions, type AppBrandingQueryAPI } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
 
 export const appBrandingQueryAPI: AppBrandingQueryAPI = {

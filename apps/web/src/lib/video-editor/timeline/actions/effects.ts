@@ -10,24 +10,24 @@
  * with OpenPost's snapshot-undo action pattern from keyframes.ts.
  */
 
-import type { GpuEffect, ItemEffect } from '$lib/video-editor/effects/types';
+import type { GpuEffect, ItemEffect } from '#lib/video-editor/effects/types.ts';
 import {
 	defaultGpuParams,
 	normalizeGpuParam,
 	type GpuParamValue
-} from '$lib/video-editor/effects/gpu/types';
-import { getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
-import type { EffectTemplate } from '$lib/video-editor/timeline/effect-drop';
-import type { TimelineItem } from '$lib/video-editor/project/types';
+} from '#lib/video-editor/effects/gpu/types.ts';
+import { getGpuEffect } from '#lib/video-editor/effects/gpu/registry.ts';
+import type { EffectTemplate } from '#lib/video-editor/timeline/effect-drop.ts';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import {
 	applyColorGradePresetToStack,
 	type GradeEffectSnapshot
-} from '$lib/video-editor/effects/color-grade';
-import { removeEffectKeyframes } from '$lib/video-editor/effects/effect-keyframes';
+} from '#lib/video-editor/effects/color-grade.ts';
+import { removeEffectKeyframes } from '#lib/video-editor/effects/effect-keyframes.ts';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { execute, executeAtomic } from '../commands/command-store.svelte';
 import { addAdjustmentLayer, type AddAdjustmentLayerOptions } from './items';
-import { isColorGradeTargetEditable } from '$lib/video-editor/effects/color-targets';
+import { isColorGradeTargetEditable } from '#lib/video-editor/effects/color-targets.ts';
 
 function editableEffectItem(itemId: string): TimelineItem | undefined {
 	const item = timelineStore.itemById.get(itemId);

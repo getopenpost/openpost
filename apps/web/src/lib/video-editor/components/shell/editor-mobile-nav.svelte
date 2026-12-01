@@ -1,12 +1,12 @@
 <!-- Phone pane switcher for the Edit workspace, hidden from the lg breakpoint. -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
 	import {
 		leftGroupForPanel,
 		type LeftRailGroup
-	} from '$lib/video-editor/shell/editor-layout.svelte';
-	import { getEditorShell } from '$lib/video-editor/shell/editor-shell.svelte';
+	} from '#lib/video-editor/shell/editor-layout.svelte.ts';
+	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
 
 	const { layout } = getEditorShell();
 	const groups: { group: LeftRailGroup; icon: ProtectedIconRole; label: () => string }[] = [

@@ -1,23 +1,23 @@
 <!-- Speed: rate, play backwards and the speed curve. -->
 <script lang="ts">
-	import { NumberControl, Section, SwitchRow } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
-	import { targetsLocked } from '$lib/video-editor/inspector/inspector-gestures';
-	import { sharedNumber, sharedValue } from '$lib/video-editor/inspector/resolved-at-playhead';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+	import { NumberControl, Section, SwitchRow } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { targetsLocked } from '#lib/video-editor/inspector/inspector-gestures.ts';
+	import { sharedNumber, sharedValue } from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import {
 		cancelReverseConform,
 		conformReversePreview,
 		reverseConformStatus,
 		subscribeReverseConform,
 		type ReverseConformStatus
-	} from '$lib/video-editor/media/reverse-conform-service';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { setItemsReversed, setItemsSpeedLive } from '$lib/video-editor/timeline/actions/items';
-	import { createPropertyGesture } from '$lib/video-editor/timeline/actions/property-gesture';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { getSynchronizedLinkedItems } from '$lib/video-editor/timeline/utils/linked-items';
-	import { Button } from '$lib/components/ui/button';
+	} from '#lib/video-editor/media/reverse-conform-service.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { setItemsReversed, setItemsSpeedLive } from '#lib/video-editor/timeline/actions/items.ts';
+	import { createPropertyGesture } from '#lib/video-editor/timeline/actions/property-gesture.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { getSynchronizedLinkedItems } from '#lib/video-editor/timeline/utils/linked-items.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import SpeedRampEditor from '../speed-ramp-editor.svelte';
 
 	let {

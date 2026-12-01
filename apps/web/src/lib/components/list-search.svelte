@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { cn } from '$lib/utils';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { cn } from '#lib/utils.ts';
 
 	interface Props {
 		/**

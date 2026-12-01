@@ -1,10 +1,10 @@
 <script lang="ts">
-	import type { SocialAccount } from '$lib/api/client';
-	import type { PublicationPostOption } from '$lib/post-builder/client';
-	import AppSelect from '$lib/components/app-select.svelte';
+	import type { SocialAccount } from '#lib/api/client.ts';
+	import type { PublicationPostOption } from '#lib/post-builder/client.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import PostOptionCard from './post-option-card.svelte';
-	import { formatSocialAccountLabel } from '$lib/utils';
-	import { m } from '$lib/paraglide/messages';
+	import { formatSocialAccountLabel } from '#lib/utils.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	let {
 		options,
 		accounts,
@@ -17,7 +17,7 @@
 		options: PublicationPostOption[];
 		accounts: SocialAccount[];
 		workspaceId: string;
-		sources?: NonNullable<import('$lib/post-builder/client').PublicationBuildResult['sources']>;
+		sources?: NonNullable<import('#lib/post-builder/client.ts').PublicationBuildResult['sources']>;
 		busy?: boolean;
 		onUse: (option: PublicationPostOption) => void;
 		onChange: (option: PublicationPostOption) => void;

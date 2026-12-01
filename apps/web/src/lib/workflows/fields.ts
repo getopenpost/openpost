@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof -- Authored JSON fields can be stored as structured literals or editor text; parse the text before discovering their output keys. */
 import type { Step } from './api';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 export type Reference = { value: string; label: string; dynamic?: boolean };
 export type FieldSpec = {
 	key: string;

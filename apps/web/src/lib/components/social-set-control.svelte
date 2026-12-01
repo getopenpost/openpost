@@ -1,21 +1,21 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { z } from 'zod';
-	import { client, type SocialAccount as ConnectedAccount } from '$lib/api/client';
-	import { loadWorkspaceSocialSets } from '$lib/api/performance-cache';
+	import { client, type SocialAccount as ConnectedAccount } from '#lib/api/client.ts';
+	import { loadWorkspaceSocialSets } from '#lib/api/performance-cache.ts';
 	import { openPostQueryKeys } from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import type { components } from '$lib/api/types';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import type { components } from '#lib/api/types.js';
 	import { publishingOptionsQueryOptions } from '@openpost/query-catalog';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import { getLocaleTag } from '$lib/i18n';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import {
 		invalidateDependentDestinationSettings,
 		loadableDestinationOptionSources,
@@ -25,7 +25,7 @@
 	import DestinationSettingsDialog from './destination-settings-dialog.svelte';
 	import AppSelect from './app-select.svelte';
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import InlineNotice from './inline-notice.svelte';
 	import SocialAccountAvatar from './social-account-avatar.svelte';
 	import SocialAccountIdentity from './social-account-identity.svelte';
@@ -33,23 +33,23 @@
 	import AccountPickerList from './account-picker/list.svelte';
 	import { matchesAccountSearch } from './account-picker/search';
 	import AccountPickerSelectAll from './account-picker/select-all.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Tabs from '$lib/components/ui/tabs';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as Popover from '$lib/components/ui/popover';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tabs from '#lib/components/ui/tabs/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		formatSocialAccountLabel,
 		formatSocialAccountName,
 		getPlatformKey,
 		getPlatformName
-	} from '$lib/utils';
-	import { m } from '$lib/paraglide/messages';
-	import { accountCountLabel } from '$lib/calendar/account-count';
-	import { supportsTextCards } from '$lib/text-cards';
+	} from '#lib/utils.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { accountCountLabel } from '#lib/calendar/account-count.ts';
+	import { supportsTextCards } from '#lib/text-cards.ts';
 
 	type SocialAccount = Pick<
 		ConnectedAccount,

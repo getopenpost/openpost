@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { WebThemeRuntime } from '$lib/themes/runtime';
-	import type { ThemeScheme, WebResolvedTheme } from '$lib/themes/contracts';
+	import { WebThemeRuntime } from '#lib/themes/runtime.ts';
+	import type { ThemeScheme, WebResolvedTheme } from '#lib/themes/contracts.ts';
 	import { resolveDefaultTheme } from '@openpost/ui/themes/default-theme';
 
 	let {

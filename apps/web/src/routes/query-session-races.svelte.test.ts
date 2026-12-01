@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { userProfileDefaults } from '$lib/test-fixtures/user-profile';
+import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { QueryClientProvider, type InfiniteData } from '@tanstack/svelte-query';
@@ -10,25 +10,18 @@ import {
 	type EngagementPage as EngagementPageData,
 	type MessagePage
 } from '@openpost/query-catalog';
-import { client, type User, type Workspace } from '$lib/api/client';
-import type { components } from '$lib/api/types';
-import { queryClient } from '$lib/query/client';
-import { inboxUpdateAPI } from '$lib/query/inbox';
-import { pendingInboxChanges } from '$lib/test-fixtures/inbox';
-import { auth } from '$lib/stores/auth';
-import { workspaceCtx } from '$lib/stores/workspace.svelte';
+import { client, type User, type Workspace } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
+import { queryClient } from '#lib/query/client.ts';
+import { inboxUpdateAPI } from '#lib/query/inbox.ts';
+import { pendingInboxChanges } from '#lib/test-fixtures/inbox.ts';
+import { auth } from '#lib/stores/auth.ts';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import CalendarPage from './calendar/+page.svelte';
 import EngagementPage from './inbox/engagement/+page.svelte';
 import MessagesPage from './inbox/messages/+page.svelte';
 import MediaPage from './media/+page.svelte';
 import './layout.css';
-
-// Component tests do not populate the SvelteKit page store, so provide its public readable contract.
-// oxlint-disable-next-line anti-slop/no-module-mocking
-vi.mock('$app/stores', async () => {
-	const { readable } = await import('svelte/store');
-	return { page: readable({ url: new URL('http://localhost/media') }) };
-});
 
 const getMock = vi.spyOn(client, 'GET');
 const postMock = vi.spyOn(client, 'POST');

@@ -1,11 +1,11 @@
 <!-- Effects stack as an inspector section; the stack editor loads when the section opens. -->
 <script lang="ts">
-	import { LazyPanel, Section } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
-	import { gpuEffectLabel } from '$lib/video-editor/effects/gpu/i18n';
-	import { getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
+	import { LazyPanel, Section } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { gpuEffectLabel } from '#lib/video-editor/effects/gpu/i18n.ts';
+	import { getGpuEffect } from '#lib/video-editor/effects/gpu/registry.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 
 	let {
 		items,

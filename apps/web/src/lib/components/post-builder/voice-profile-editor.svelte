@@ -5,21 +5,21 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { voiceProfileQueryKeys, type VoiceProfile } from '@openpost/query-catalog';
-	import { client } from '$lib/api/client';
+	import { client } from '#lib/api/client.ts';
 	import {
 		captureQueryMutationSession,
 		settleQueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { queryClient } from '$lib/query/client';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import { showToast } from '$lib/toast';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/query/authorization-boundary.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		workspaceId,

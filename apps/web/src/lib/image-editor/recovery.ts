@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import type { ImageEditorDocument } from './types';
 import { migrateImageEditorDocument, type ImageEditorDocumentInput } from './document';
 import { openImageEditorDatabase, IMAGE_EDITOR_RECOVERY_STORE } from './local-persistence';

@@ -13,8 +13,8 @@
 	 * then exactly one `oncommit` (pointer release, key release, blur) or
 	 * `oncancel` (Esc, pointer cancel) per press or held key.
 	 */
-	import { cn } from '$lib/utils';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { cn } from '#lib/utils.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { sliderValueFromPointer } from './slider-track-math';
 
 	let {

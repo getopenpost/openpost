@@ -1,27 +1,27 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { mergeProps } from 'bits-ui';
-	import { formatShortcut } from '$lib/shortcuts';
+	import { formatShortcut } from '#lib/shortcuts.ts';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import { Button } from '$lib/components/ui/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Label } from '$lib/components/ui/label';
-	import EditorHeader from '$lib/components/editor-header.svelte';
-	import { ToolbarGroup } from '$lib/components/editor-density';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import { showToast } from '$lib/toast';
-	import { EditorHistory } from '$lib/editor-history';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { editorHandoffReturnURL } from '$lib/editor-handoff';
-	import { completeImageEditorReturnToken } from '$lib/image-editor/api';
-	import { LivePreview } from '$lib/live-preview.svelte';
-	import { queryClient } from '$lib/query/client';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import EditorHeader from '#lib/components/editor-header.svelte';
+	import { ToolbarGroup } from '#lib/components/editor-density/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { showToast } from '#lib/toast.ts';
+	import { EditorHistory } from '#lib/editor-history.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { editorHandoffReturnURL } from '#lib/editor-handoff.ts';
+	import { completeImageEditorReturnToken } from '#lib/image-editor/api.ts';
+	import { LivePreview } from '#lib/live-preview.svelte.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		mediaQueryKeys,
 		type ScreenshotDesign,
@@ -44,9 +44,9 @@
 	import StatusFields from './status-fields.svelte';
 	import MemeFields from './meme-fields.svelte';
 	import { memeInput } from './meme';
-	import { memeGeneratorAPI, memePreviewDataURL } from '$lib/meme-generator/api';
-	import type { MemeGeneratorAPI } from '$lib/meme-generator/types';
-	import type { MediaUploadResult } from '$lib/media-upload-client';
+	import { memeGeneratorAPI, memePreviewDataURL } from '#lib/meme-generator/api.ts';
+	import type { MemeGeneratorAPI } from '#lib/meme-generator/types.ts';
+	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
 	let {
 		design,
 		returnToken = '',
@@ -112,8 +112,14 @@
 		)
 	);
 	let lastExport:
-		| { documentJSON: string; revision: number; mediaID: string; media: MediaUploadResult }
+		| {
+				documentJSON: string;
+				revision: number;
+				mediaID: string;
+				media: MediaUploadResult;
+		  }
 		| undefined;
+
 	$effect(() => {
 		if (doc.meme) {
 			preview.request(null);
@@ -238,6 +244,7 @@
 		exportController.abort();
 	});
 	beforeNavigate((navigation) => {
+		if (navigation.shallow && navigation.type === 'goto') return;
 		if (!dirty && !busy) return;
 		if (navigation.willUnload) {
 			navigation.cancel();
@@ -364,6 +371,7 @@
 		const item = doc.receipt?.items?.find((row) => row.id === id);
 		if (item) return item.name.trim() || m.templates_item();
 		const update = doc.status_page?.updates?.find((row) => row.id === id);
+
 		if (update)
 			return (
 				[update.stage, update.text]
@@ -371,6 +379,7 @@
 					.filter(Boolean)
 					.join(' · ') || m.common_edit()
 			);
+
 		return m.common_edit();
 	}
 	async function focusField(id: string) {
@@ -488,8 +497,9 @@
 					size="sm"
 					disabled={busy || exportUnavailable || previewRejected}
 					onclick={() => exportImage('download')}
-					><ThemeIcon role="download" class="size-3.5" />{m.image_editor_download()}</Button
 				>
+					<ThemeIcon role="download" class="size-3.5" />{m.image_editor_download()}
+				</Button>
 			{/if}
 			{#if canEdit}
 				{#if !viewportIsNarrow}<Button
@@ -502,40 +512,43 @@
 					size="sm"
 					disabled={busy || exportUnavailable || previewRejected}
 					onclick={() => exportImage('publication')}
-					>{returnToken ? m.templates_return_publication() : m.templates_add_publication()}</Button
 				>
-				{#if viewportIsNarrow}<DropdownMenu.Root bind:open={exportMenuOpen}
-						><DropdownMenu.Trigger
-							>{#snippet child({ props })}<Tip label={m.image_editor_more_actions()}>
+					{returnToken ? m.templates_return_publication() : m.templates_add_publication()}
+				</Button>
+
+				{#if viewportIsNarrow}
+					<DropdownMenu.Root bind:open={exportMenuOpen}>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props })}
+								<Tip label={m.image_editor_more_actions()}>
 									{#snippet trigger(tipProps)}
 										<Button
 											{...mergeProps(tipProps, props)}
 											variant="outline"
 											size="icon-sm"
 											aria-label={m.image_editor_more_actions()}
-											><ThemeIcon role="more-horizontal" class="size-4" /></Button
 										>
+											<ThemeIcon role="more-horizontal" class="size-4" />
+										</Button>
 									{/snippet}
 								</Tip>{/snippet}</DropdownMenu.Trigger
 						><DropdownMenu.Content align="end">
 							<DropdownMenu.Item
 								disabled={busy || exportUnavailable || previewRejected}
 								onclick={() => exportImage('download')}
-								><ThemeIcon
-									role="download"
-									class="size-4"
-								/>{m.image_editor_download()}</DropdownMenu.Item
 							>
+								<ThemeIcon role="download" class="size-4" />{m.image_editor_download()}
+							</DropdownMenu.Item>
+
 							<DropdownMenu.Item
 								disabled={busy || exportUnavailable || previewRejected}
 								onclick={() => exportImage('media')}
-								><ThemeIcon
-									role="media"
-									class="size-4"
-								/>{m.templates_save_media()}</DropdownMenu.Item
 							>
-						</DropdownMenu.Content></DropdownMenu.Root
-					>{/if}
+								<ThemeIcon role="media" class="size-4" />{m.templates_save_media()}
+							</DropdownMenu.Item>
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+				{/if}
 			{/if}
 		</div>
 	</div>

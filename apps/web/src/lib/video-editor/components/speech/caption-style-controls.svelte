@@ -5,7 +5,7 @@
 	inspector fields written as one undo entry per gesture.
 -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import {
 		ColorRow,
 		ControlRow,
@@ -13,26 +13,26 @@
 		SegmentedRow,
 		SelectRow,
 		SwitchRow
-	} from '$lib/components/editor-density';
-	import EditorFontPicker from '$lib/components/editor-font-picker.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
+	} from '#lib/components/editor-density/index.ts';
+	import EditorFontPicker from '#lib/components/editor-font-picker.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import {
 		numberFieldGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
-	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
+	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		CAPTION_STYLE_PRESETS,
 		detectActiveCaptionPreset,
 		type CaptionStylePresetId
-	} from '$lib/video-editor/typography/caption-style-presets';
-	import { captionStylePresetLabel } from '$lib/video-editor/typography/caption-style-i18n';
+	} from '#lib/video-editor/typography/caption-style-presets.ts';
+	import { captionStylePresetLabel } from '#lib/video-editor/typography/caption-style-i18n.ts';
 
 	let {
 		layers,

@@ -1,5 +1,5 @@
 import { planCatalog } from '@openpost/plan-catalog';
-import type { components } from '$lib/api/types';
+import type { components } from '#lib/api/types.js';
 
 export interface TimezoneOption {
 	group: string;

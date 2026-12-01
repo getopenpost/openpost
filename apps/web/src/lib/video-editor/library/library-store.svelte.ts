@@ -3,10 +3,10 @@ import {
 	queryEditorPreferences,
 	syncEditorFavorite,
 	recordEditorChoice
-} from '$lib/editor-agent/preferences';
+} from '#lib/editor-agent/preferences.ts';
 import { editorSession } from '../editor.svelte';
-import { showToast } from '$lib/toast';
-import { m } from '$lib/paraglide/messages';
+import { showToast } from '#lib/toast.ts';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	deleteLibraryEntry,
 	listLibraryEntries,

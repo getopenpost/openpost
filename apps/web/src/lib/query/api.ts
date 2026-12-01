@@ -1,5 +1,5 @@
 import { type ActivityPublicationBucket, type OpenPostQueryAPI } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import { queryGET, queryPageResult } from './transport';
 
 type QueryTransport = Pick<typeof client, 'GET'>;

@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
-	import { ideate } from '$lib/post-builder/ideate.svelte';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { ideate } from '#lib/post-builder/ideate.svelte.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { z } from 'zod';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import type IdeateDialog from './ideate-dialog.svelte';
 	import { page } from '$app/state';
-	import { isAppRouteInFamily } from '$lib/app-navigation';
-	import { moveInto } from '$lib/actions/move-into';
+	import { isAppRouteInFamily } from '#lib/app-navigation.ts';
+	import { moveInto } from '#lib/actions/move-into.ts';
 	let hostSlot = $state<HTMLElement>();
 	let component = $state<typeof IdeateDialog>();
 	let loading = false;

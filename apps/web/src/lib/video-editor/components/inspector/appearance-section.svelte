@@ -1,22 +1,22 @@
 <!-- Appearance: opacity with blend, fades from black, and corner radius for media. -->
 <script lang="ts">
-	import { NumberControl, Section, SelectRow } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { ALL_BLEND_MODES } from '$lib/video-editor/effects/gpu/blend-modes';
-	import { getBlendModeOptions } from '$lib/video-editor/effects/gpu/blend-mode-options';
+	import { NumberControl, Section, SelectRow } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { ALL_BLEND_MODES } from '#lib/video-editor/effects/gpu/blend-modes.ts';
+	import { getBlendModeOptions } from '#lib/video-editor/effects/gpu/blend-mode-options.ts';
 	import {
 		animatedPropertyGesture,
 		numberFieldGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
 	import {
 		resolveInActiveSequence,
 		sharedNumber,
 		sharedValue
-	} from '$lib/video-editor/inspector/resolved-at-playhead';
-	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import PropertyKeyframeButton from '../property-keyframe-button.svelte';
 
 	let {

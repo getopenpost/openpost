@@ -4,19 +4,19 @@
 	Text section's Template field switch; here they are renamed, selected or removed.
 -->
 <script lang="ts">
-	import { HintButton, Section } from '$lib/components/editor-density';
-	import { Input } from '$lib/components/ui/input';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { editorSelection } from '$lib/video-editor/editor-selection.svelte';
-	import type { CompositionControlDefinition } from '$lib/video-editor/project/types';
+	import { HintButton, Section } from '#lib/components/editor-density/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
+	import type { CompositionControlDefinition } from '#lib/video-editor/project/types.ts';
 	import {
 		removeCompositionControl,
 		renameCompositionControl
-	} from '$lib/video-editor/sequences/composition-control-actions';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/sequences/composition-control-actions.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { templateFieldPropertyLabel } from './template-field-labels';
 
 	let { onedit }: { onedit: () => void } = $props();

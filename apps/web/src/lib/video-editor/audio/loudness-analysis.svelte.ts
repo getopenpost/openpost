@@ -11,7 +11,7 @@ import { planMixdown } from '../media/render-plan';
 import { timelineStore } from '../timeline/stores/timeline-store.svelte';
 import { measureMixEntryLoudness } from './bounded-audio-mixer';
 import { itemLoudnessKey } from './loudness-key';
-import { isAbortError } from '$lib/errors';
+import { isAbortError } from '#lib/errors.ts';
 
 const DEBOUNCE_MS = 600;
 

@@ -8,18 +8,18 @@
 	and commit center/size atomically through `oncommitmany` (one undo step).
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		GpuParamSchema,
 		GpuParamValue,
 		GpuParamValues,
 		GpuShaderDefinition
-	} from '$lib/video-editor/effects/gpu/types';
-	import { gpuParamLabel } from '$lib/video-editor/effects/gpu/i18n';
-	import { readNumber } from '$lib/video-editor/effects/gpu/types';
-	import { powerWindowBoundaryPoints } from '$lib/video-editor/preview/power-window-outline';
+	} from '#lib/video-editor/effects/gpu/types.ts';
+	import { gpuParamLabel } from '#lib/video-editor/effects/gpu/i18n.ts';
+	import { readNumber } from '#lib/video-editor/effects/gpu/types.ts';
+	import { powerWindowBoundaryPoints } from '#lib/video-editor/preview/power-window-outline.ts';
 	import GpuParamControl from './gpu-param-control.svelte';
-	import AppSelect from '$lib/components/app-select.svelte';
+	import AppSelect from '#lib/components/app-select.svelte';
 
 	const WINDOW_KEYS = ['centerX', 'centerY', 'sizeX', 'sizeY', 'rotation', 'feather'] as const;
 	const MATTE_KEYS = ['showMask', 'invertMask'] as const;

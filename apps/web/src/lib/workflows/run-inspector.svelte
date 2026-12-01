@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { z } from 'zod';
-	import type { SocialAccount } from '$lib/api/client';
+	import type { SocialAccount } from '#lib/api/client.ts';
 	import { untrack } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
@@ -9,26 +9,26 @@
 		publicationDetailQueryOptions,
 		openPostQueryKeys
 	} from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { workflowQueryAPI } from '$lib/query/workflows';
-	import { readQueryErrorMessage } from '$lib/query/error-message';
-	import { queryAPI } from '$lib/query/api';
+	import { queryClient } from '#lib/query/client.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { workflowQueryAPI } from '#lib/query/workflows.ts';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
+	import { queryAPI } from '#lib/query/api.ts';
 	import { approveRun, cancelRun, retryRun, type Step } from './api';
 	import { describeRunError } from './readiness';
 	import DataView from './data-view.svelte';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { runStateLabel, stepDisplayName } from './catalog';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import ApprovalContent from './approval-content.svelte';
-	import EngagementAutomation from '$lib/components/engagement-automation.svelte';
+	import EngagementAutomation from '#lib/components/engagement-automation.svelte';
 	import { engagementDetailQueryOptions } from '@openpost/query-catalog';
-	import { inboxQueryAPI } from '$lib/query/inbox';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { inboxQueryAPI } from '#lib/query/inbox.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	let {
 		workspaceID,
 		runID,

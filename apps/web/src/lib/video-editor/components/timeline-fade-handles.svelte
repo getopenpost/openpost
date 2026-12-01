@@ -71,14 +71,14 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { mergeProps } from 'bits-ui';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { m } from '$lib/paraglide/messages';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		captureSnapshot,
 		snapshotsEqual
-	} from '$lib/video-editor/timeline/commands/snapshot.svelte';
-	import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
+	} from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
+	import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import {
 		AUDIO_FADE_CURVE_X_DEFAULT,
 		clampAudioFadeCurve,
@@ -93,8 +93,8 @@
 		supportsVisualFade,
 		type CurveBias,
 		type FadeHandle
-	} from '$lib/video-editor/timeline/fade-handles';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
+	} from '#lib/video-editor/timeline/fade-handles.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 	import TimelineFloatingReadout from './timeline-floating-readout.svelte';
 
 	let {

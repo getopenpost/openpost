@@ -1,20 +1,20 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { goto, replaceState } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import ComposeTextPost from './compose-text-post.svelte';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import {
 		prepareToolDraft,
 		removeToolDraft,
 		type PreparedToolDraft
-	} from '$lib/composer/tool-draft-storage';
+	} from '#lib/composer/tool-draft-storage.ts';
 	import InlineNotice from './inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		onHandoffSelected,
@@ -79,7 +79,7 @@
 		toolDraftConsumed = true;
 		toolDraft = null;
 		ui.clearActiveComposerDraft();
-		replaceState(resolve('/'), {});
+		goto(resolve('/'), { shallow: true, replace: true });
 	}
 
 	function handlePublicationDraftCreated(id: string) {
@@ -87,7 +87,10 @@
 		if (loadedToolDraftToken) void removeToolDraft(loadedToolDraftToken);
 		toolDraft = null;
 		ui.setActiveComposerDraft(id);
-		replaceState(resolveAppPath(`/publications/${encodeURIComponent(id)}`), {});
+		goto(resolveAppPath(`/publications/${encodeURIComponent(id)}`), {
+			shallow: true,
+			replace: true
+		});
 	}
 </script>
 

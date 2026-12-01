@@ -4,7 +4,7 @@ import {
 	type InstanceBackupStatus,
 	type InstanceBackupSummary
 } from '@openpost/query-catalog';
-import { applyAPIRequestHeaders } from '$lib/api/client';
+import { applyAPIRequestHeaders } from '#lib/api/client.ts';
 
 const BACKUP_API = '/api/v1/admin/backup';
 

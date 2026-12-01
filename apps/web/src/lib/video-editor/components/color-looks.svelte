@@ -4,42 +4,42 @@
 	 * rendered with the real GPU stack when the popover opens. Applying a
 	 * look replaces the clip's grade; the current grade can be saved as one.
 	 */
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onDestroy } from 'svelte';
-	import * as Popover from '$lib/components/ui/popover';
-	import { Input } from '$lib/components/ui/input';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		readBlob,
 		mediaThumbnailPath,
 		getWorkspaceRoot
 	} from '@openpost/editor-shared/workspace';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { replaceColorGradeEffects } from '$lib/video-editor/timeline/actions/effects';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { replaceColorGradeEffects } from '#lib/video-editor/timeline/actions/effects.ts';
 	import {
 		lookWhiteBalanceInPrimaries,
 		snapshotColorGrade,
 		type GradeEffectSnapshot
-	} from '$lib/video-editor/effects/color-grade';
-	import { getGpuEffectDefaultParams } from '$lib/video-editor/effects/gpu/registry';
+	} from '#lib/video-editor/effects/color-grade.ts';
+	import { getGpuEffectDefaultParams } from '#lib/video-editor/effects/gpu/registry.ts';
 	import {
 		loadColorGradePresets,
 		persistColorGradePresets,
 		removeColorGradePreset,
 		saveColorGradePreset,
 		type ColorGradePreset
-	} from '$lib/video-editor/effects/color-grade-presets';
-	import { renderColorGradeTile } from '$lib/video-editor/effects/color-grade-tile-renderer';
-	import { colorPreviewStore } from '$lib/video-editor/effects/color-preview-store.svelte';
-	import { resolveColorGradeThumbnailTreatment } from '$lib/video-editor/effects/color-grade-thumbnail';
+	} from '#lib/video-editor/effects/color-grade-presets.ts';
+	import { renderColorGradeTile } from '#lib/video-editor/effects/color-grade-tile-renderer.ts';
+	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import { resolveColorGradeThumbnailTreatment } from '#lib/video-editor/effects/color-grade-thumbnail.ts';
 	import {
 		EDITOR_COLOR_GRADE_PRESETS,
 		editorColorGradePresetLabel
-	} from '$lib/editor-color-grade/presets';
-	import { defaultEditorColorGradeAdjustments } from '$lib/editor-color-grade/model';
-	import { editorColorGradeAdjustmentsToEffects } from '$lib/editor-color-grade/image-grade';
-	import type { ItemEffect } from '$lib/video-editor/effects/types';
+	} from '#lib/editor-color-grade/presets.ts';
+	import { defaultEditorColorGradeAdjustments } from '#lib/editor-color-grade/model.ts';
+	import { editorColorGradeAdjustmentsToEffects } from '#lib/editor-color-grade/image-grade.ts';
+	import type { ItemEffect } from '#lib/video-editor/effects/types.ts';
 
 	let {
 		itemId,

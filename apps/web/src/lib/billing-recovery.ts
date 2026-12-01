@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/types';
+import type { components } from '#lib/api/types.js';
 
 export type BillingPortalPurpose = components['schemas']['CreateBillingPortalInputBody']['purpose'];
 

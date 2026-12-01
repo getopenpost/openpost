@@ -2,9 +2,9 @@
 	import { fly } from 'svelte/transition';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import AsyncActionButton from '$lib/components/async-action-button.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
+	import AsyncActionButton from '#lib/components/async-action-button.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	/**
 	 * The one save control for settings forms that hold identity or credentials.

@@ -1,10 +1,10 @@
 import { ImageEditorAnimationError } from './animation-error';
-import { errorStatus, toUserMessage } from '$lib/errors';
-import { m } from '$lib/paraglide/messages';
+import { errorStatus, toUserMessage } from '#lib/errors.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /**
  * The message for an Image Editor failure. Local errors carry translated text; request and
- * network failures never show their raw text and use `context` through `$lib/errors` instead,
+ * network failures never show their raw text and use `context` through `#lib/errors.ts` instead,
  * or `undefined` so the caller's own fallback applies.
  */
 export function imageEditorErrorMessage(cause: unknown, context?: string): string | undefined {

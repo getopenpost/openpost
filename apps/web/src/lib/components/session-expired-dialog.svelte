@@ -4,16 +4,16 @@
 	// the same account is back. Leaving for the sign-in page returns here after.
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { resolveAppPath } from '$lib/app-path';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PasswordField from '$lib/components/password-field.svelte';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import { auth } from '$lib/stores/auth';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PasswordField from '#lib/components/password-field.svelte';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { auth } from '#lib/stores/auth.ts';
 
 	const email = $derived($auth.user?.email ?? '');
 	const hasPassword = $derived($auth.user?.has_password !== false);

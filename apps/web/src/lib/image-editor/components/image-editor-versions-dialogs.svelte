@@ -4,21 +4,21 @@
 	stale save or restore cannot clear a newer operation's progress.
 -->
 <script lang="ts" generics="MutationView">
-	import { m } from '$lib/paraglide/messages';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { imageEditorErrorMessage } from '$lib/image-editor/animation-error-message';
+	import { m } from '#lib/paraglide/messages.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import {
 		queryImageEditorRevision,
 		queryImageEditorRevisions,
 		queryImageEditorTemplates
-	} from '$lib/query/image-editor';
+	} from '#lib/query/image-editor.ts';
 	import {
 		createImageEditorCheckpoint,
 		createImageEditorTemplate,

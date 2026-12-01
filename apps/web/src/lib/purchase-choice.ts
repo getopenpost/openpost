@@ -1,11 +1,12 @@
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
+import type { ReadonlyURL, ReadonlyURLSearchParams } from '$app/state';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
 import {
 	billingPeriodFromSearchParams,
 	hostedPlanFromSearchParams,
 	type BillingPeriod,
 	type HostedPlanID
-} from '$lib/billing';
+} from '#lib/billing.ts';
 
 export const purchaseChoiceParam = 'purchase_choice';
 
@@ -26,7 +27,7 @@ export interface PurchaseChoiceResult {
 }
 
 export function purchaseSelection(
-	searchParams: URLSearchParams
+	searchParams: ReadonlyURLSearchParams
 ):
 	| { planID: HostedPlanID; billingPeriod: BillingPeriod; token: string }
 	| { errorCode: 'missing' | 'invalid' } {
@@ -44,7 +45,7 @@ export function purchaseSelection(
 }
 
 export async function resolvePurchaseChoice(
-	searchParams: URLSearchParams
+	searchParams: ReadonlyURLSearchParams
 ): Promise<PurchaseChoiceResult> {
 	const selection = purchaseSelection(searchParams);
 	if ('errorCode' in selection) return { errorCode: selection.errorCode };
@@ -86,7 +87,7 @@ export function applyPurchaseChoice(target: URL, choice: PurchaseSelection): URL
 	return target;
 }
 
-export function copyPurchaseChoice(source: URLSearchParams, target: URLSearchParams): void {
+export function copyPurchaseChoice(source: ReadonlyURLSearchParams, target: URLSearchParams): void {
 	for (const key of ['plan', 'billing_period', purchaseChoiceParam]) {
 		const value = source.get(key);
 		if (value) target.set(key, value);
@@ -95,7 +96,7 @@ export function copyPurchaseChoice(source: URLSearchParams, target: URLSearchPar
 
 const externalPricingBase = 'https://openpo.st/pricing';
 
-export function purchaseChoiceChangeHref(currentUrl: URL): string {
+export function purchaseChoiceChangeHref(currentUrl: ReadonlyURL): string {
 	const returnTo = `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`;
 	const target = new URL(externalPricingBase);
 	target.searchParams.set('redirect', returnTo);

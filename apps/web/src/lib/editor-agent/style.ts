@@ -1,10 +1,10 @@
 import type { EditorStyleDefinition } from './preferences';
-import { openPostDesignFonts } from '$lib/design-fonts';
-import { registeredEditorFontSources } from '$lib/editor-fonts';
-import { editorFontAssetFamily } from '$lib/editor-font-identity';
+import { openPostDesignFonts } from '#lib/design-fonts.ts';
+import { registeredEditorFontSources } from '#lib/editor-fonts.ts';
+import { editorFontAssetFamily } from '#lib/editor-font-identity.ts';
 import { EditorAgentOperationError } from './browser-relay';
-import type { ImageEditorTextValue } from '$lib/image-editor/types';
-import type { TextStyleFields } from '$lib/video-editor/project/types';
+import type { ImageEditorTextValue } from '#lib/image-editor/types.ts';
+import type { TextStyleFields } from '#lib/video-editor/project/types.ts';
 type TextStyle = EditorStyleDefinition['typography'];
 
 export function observedStyle(

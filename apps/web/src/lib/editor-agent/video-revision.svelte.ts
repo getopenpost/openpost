@@ -8,11 +8,11 @@
  * identity. A request that checks the revision several times serializes the
  * large parts once per change instead of once per check.
  */
-import { editorSession } from '$lib/video-editor/editor.svelte';
-import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-import { transitionsStore } from '$lib/video-editor/timeline/actions/transitions.svelte';
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import { editorCanonicalJSON } from './browser-relay';
 
 const partDigests = new WeakMap<object, Promise<string>>();

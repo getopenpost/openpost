@@ -1,4 +1,4 @@
-import { abortError } from '$lib/errors';
+import { abortError } from '#lib/errors.ts';
 import { createLogger } from '@openpost/editor-shared/workspace';
 import { localAiRuntimeRegistry } from '../../../local-ai/runtime-registry';
 import { importGeneratedVideo, rollbackNewGeneratedMedia } from '../../import.svelte';
@@ -7,7 +7,7 @@ import { resolveMediaBlob } from '../../resolve-media-blob';
 import type { MediaMetadata, ProjectAssetImporter } from '@openpost/editor-shared/media';
 import { mediaPool } from '../../pool.svelte';
 import { gpuMediaJobScheduler } from '../gpu-media-job-scheduler';
-import { abortable } from '$lib/abortable';
+import { abortable } from '#lib/abortable.ts';
 import type {
 	InterpolationWorkerRequest,
 	InterpolationWorkerResponse

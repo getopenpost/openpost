@@ -1,25 +1,25 @@
 <script lang="ts">
-	import { readQueryErrorMessage } from '$lib/query/error-message';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import InstanceAdminTrend from '$lib/components/instance-admin-trend.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import InstanceAdminTrend from '#lib/components/instance-admin-trend.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		adminQueryKeys,
 		instanceOverviewQueryOptions,
 		OpenPostQueryError
 	} from '@openpost/query-catalog';
-	import { adminQueryAPI } from '$lib/query/admin';
-	import { queryClient } from '$lib/query/client';
+	import { adminQueryAPI } from '#lib/query/admin.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
 
 	let authorizationError = $state('');
 	const overviewQuery = createQuery(() => ({

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import type { ThemeIconRole } from '$lib/themes/contracts';
+	import type { ThemeIconRole } from '#lib/themes/contracts.ts';
 
 	export interface ActionFace {
 		id: string;
@@ -10,10 +10,10 @@
 </script>
 
 <script lang="ts">
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { TextMorph } from 'torph/svelte';
 	import { onMount } from 'svelte';
-	import { getLocaleTag } from '$lib/i18n';
+	import { getLocaleTag } from '#lib/i18n.ts';
 
 	let mounted = $state(false);
 	onMount(() => {

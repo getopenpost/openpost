@@ -1,4 +1,4 @@
-import type { User } from '$lib/api/client';
+import type { User } from '#lib/api/client.ts';
 
 export const userProfileDefaults = {
 	avatar_url: '',

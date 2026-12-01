@@ -22,11 +22,11 @@ import {
 	videoProjectRevisionsQueryOptions
 } from '@openpost/query-catalog';
 import { z } from 'zod';
-import { browser } from '$app/environment';
-import { client } from '$lib/api/client';
-import { queryClient } from '$lib/query/client';
-import { mediaQueryAPI } from '$lib/query/media';
-import { videoProjectQueryAPI } from '$lib/query/video-projects';
+import { browser } from '$app/env';
+import { client } from '#lib/api/client.ts';
+import { queryClient } from '#lib/query/client.ts';
+import { mediaQueryAPI } from '#lib/query/media.ts';
+import { videoProjectQueryAPI } from '#lib/query/video-projects.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import {
 	cacheCloudProjectDocument,
@@ -478,6 +478,7 @@ export class CloudVideoProjectRepository<TDocument extends object> {
 				const fileSize = item.size ?? asset.size;
 				const duration =
 					(item.duration_ms ?? 0) > 0 ? (item.duration_ms ?? 0) / 1000 : (probe?.duration ?? 0);
+
 				const mediaKind =
 					probe?.codec === 'lottie' &&
 					(mimeType === 'application/zip' || mimeType === 'application/json')

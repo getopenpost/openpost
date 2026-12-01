@@ -1,4 +1,4 @@
-import { loadEditorFontAsset } from '$lib/editor-fonts';
+import { loadEditorFontAsset } from '#lib/editor-fonts.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import { resolveMediaBlob } from '../media/resolve-media-blob';
 import type { Project, ProjectFontAsset, TimelineItem } from '../project/types';

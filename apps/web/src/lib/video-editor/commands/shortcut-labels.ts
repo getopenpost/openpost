@@ -1,7 +1,7 @@
 /* Translated names for the rebindable editor shortcuts, shared by the shortcut
  * editor and the commands that use them. */
 import type { EditorShortcutId } from '@openpost/editor-shared/settings';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 export const shortcutCommandLabels = {
 	PLAY_PAUSE: m.video_editor_shortcuts_command_play_pause,

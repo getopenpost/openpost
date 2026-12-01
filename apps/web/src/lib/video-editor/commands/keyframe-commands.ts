@@ -5,7 +5,7 @@
  * the keys selected in the keyframe editor.
  */
 import { z } from 'zod';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { KeyframeProperty, TimelineItem } from '../project/types';
 import { sequenceStore } from '../sequences/sequence-store.svelte';
 import { NAMED_EASINGS } from '../timeline/easing';

@@ -4,21 +4,27 @@
 	keyboard. Keyboard focus rings the whole card.
 -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import { Button } from '$lib/components/ui/button';
-	import MediaThumbnail from '$lib/components/media-thumbnail.svelte';
-	import TruncatedText from '$lib/components/truncated-text.svelte';
-	import ObjectActionsMenu from '$lib/components/object-actions-menu.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry
-	} from '$lib/components/object-menu-entries.svelte';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import { formatSize, isAudio, isImage, isVideo, type MediaItem } from '$lib/media-presentation';
-	import type { MediaTag } from '$lib/media-tags';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { cn } from '$lib/utils';
+	} from '#lib/components/object-menu-entries.svelte';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import {
+		formatSize,
+		isAudio,
+		isImage,
+		isVideo,
+		type MediaItem
+	} from '#lib/media-presentation.ts';
+	import type { MediaTag } from '#lib/media-tags.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { cn } from '#lib/utils.ts';
 
 	let {
 		media,

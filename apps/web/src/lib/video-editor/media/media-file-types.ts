@@ -1,5 +1,5 @@
-import { assertSafeSvg } from '$lib/media/safe-svg';
-import { isSVGFile, rasterizeSVGToPNG } from '$lib/media/svg-rasterize';
+import { assertSafeSvg } from '#lib/media/safe-svg.ts';
+import { isSVGFile, rasterizeSVGToPNG } from '#lib/media/svg-rasterize.ts';
 
 const EXTENSION_MIME_TYPES = new Map([
 	['.aac', 'audio/aac'],

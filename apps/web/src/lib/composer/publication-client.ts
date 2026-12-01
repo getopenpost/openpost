@@ -1,5 +1,5 @@
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
 import {
 	OpenPostQueryError,
 	openPostQueryKeys,
@@ -7,14 +7,14 @@ import {
 	requirePublicationWorkspace,
 	seedPublicationDetail
 } from '@openpost/query-catalog';
-import { parseDraftConflict } from '$lib/draft-conflict';
-import { queryAPI } from '$lib/query/api';
-import { queryClient } from '$lib/query/client';
+import { parseDraftConflict } from '#lib/draft-conflict.ts';
+import { queryAPI } from '#lib/query/api.ts';
+import { queryClient } from '#lib/query/client.ts';
 import {
 	captureQueryMutationSession,
 	type QueryMutationSession
-} from '$lib/query/authorization-boundary';
-import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
+} from '#lib/query/authorization-boundary.ts';
+import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 import {
 	ComposerClientError,
 	type ComposerClientErrorCategory,

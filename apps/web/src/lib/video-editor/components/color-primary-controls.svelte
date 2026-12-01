@@ -1,38 +1,41 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onDestroy, onMount } from 'svelte';
-	import EditorColorWheel from '$lib/components/editor-color-wheel.svelte';
-	import { Slider } from '$lib/components/ui/slider';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import EditorColorWheel from '#lib/components/editor-color-wheel.svelte';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		hueAmountFromWheelChannels,
 		wheelChannelsFromHueAmount,
 		type WheelChannels
-	} from '$lib/video-editor/effects/wheel-channels';
-	import { getGpuEffect, getGpuEffectDefaultParams } from '$lib/video-editor/effects/gpu/registry';
-	import { gpuEffectLabel, gpuParamLabel } from '$lib/video-editor/effects/gpu/i18n';
-	import type { GpuNumberParamSchema } from '$lib/video-editor/effects/gpu/types';
-	import type { GpuEffect } from '$lib/video-editor/effects/types';
+	} from '#lib/video-editor/effects/wheel-channels.ts';
+	import {
+		getGpuEffect,
+		getGpuEffectDefaultParams
+	} from '#lib/video-editor/effects/gpu/registry.ts';
+	import { gpuEffectLabel, gpuParamLabel } from '#lib/video-editor/effects/gpu/i18n.ts';
+	import type { GpuNumberParamSchema } from '#lib/video-editor/effects/gpu/types.ts';
+	import type { GpuEffect } from '#lib/video-editor/effects/types.ts';
 	import {
 		getGpuEffectKeyframeProperty,
 		resolveAnimatedEffectsAt
-	} from '$lib/video-editor/effects/effect-keyframes';
-	import { colorPreviewStore } from '$lib/video-editor/effects/color-preview-store.svelte';
-	import type { ColorPickerKind } from '$lib/video-editor/effects/color-preview-store.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
-	import { resolveEditableColorTargetIds } from '$lib/video-editor/effects/color-targets';
+	} from '#lib/video-editor/effects/effect-keyframes.ts';
+	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import type { ColorPickerKind } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
+	import { resolveEditableColorTargetIds } from '#lib/video-editor/effects/color-targets.ts';
 	import {
 		removeKeyframes,
 		setAnimatedGpuEffectParamsOnItems
-	} from '$lib/video-editor/timeline/actions/keyframes';
-	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
-	import type { KeyframeProperty } from '$lib/video-editor/project/types';
+	} from '#lib/video-editor/timeline/actions/keyframes.ts';
+	import { setCurrentFrame } from '#lib/video-editor/timeline/actions/items.ts';
+	import type { KeyframeProperty } from '#lib/video-editor/project/types.ts';
 	import PropertyKeyControl from './keyframe-editor/property-key-control.svelte';
 	import ColorEffectHeader from './color-effect-header.svelte';
-	import { ScrubField } from '$lib/components/editor-density';
-	import { EDITOR_COLOR_WHEELS } from '$lib/editor-color-grade/controls';
+	import { ScrubField } from '#lib/components/editor-density/index.ts';
+	import { EDITOR_COLOR_WHEELS } from '#lib/editor-color-grade/controls.ts';
 
 	const EFFECT_ID = 'gpu-color-wheels';
 	/** The six balance fields always shown, then the rest behind More. */

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import PageContainer from '$lib/components/page-container.svelte';
+	import PageContainer from '#lib/components/page-container.svelte';
 	import {
 		provideSettingsInitialLoadBoundary,
 		type SettingsInitialLoadPlan

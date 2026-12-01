@@ -1,11 +1,11 @@
 <script lang="ts">
 	import LayerEffectPresets from './layer-effect-presets.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Slider } from '$lib/components/ui/slider';
-	import * as Collapsible from '$lib/components/ui/collapsible';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { HintButton, Knob } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import * as Collapsible from '#lib/components/ui/collapsible/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { HintButton, Knob } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		defaultLayerEffects,
 		defaultLayerMask,
@@ -22,8 +22,8 @@
 		ImageEditorLayerStrokeEffect,
 		ImageEditorShadowEffect
 	} from '../types';
-	import ColorPicker from '$lib/components/color-picker.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import ColorPicker from '#lib/components/color-picker.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import IconTooltip from './icon-tooltip.svelte';
 
 	let { layer }: { layer: ImageEditorLayer } = $props();

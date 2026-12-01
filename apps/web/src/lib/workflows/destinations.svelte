@@ -6,13 +6,13 @@
 		workspaceSocialSetsQueryOptions,
 		type SocialAccount
 	} from '@openpost/query-catalog';
-	import { queryAPI } from '$lib/query/api';
-	import SocialSetControl from '$lib/components/social-set-control.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { queryAPI } from '#lib/query/api.ts';
+	import SocialSetControl from '#lib/components/social-set-control.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { Value } from './api';
 	import { builderDestinationIssue } from './validation';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let {
 		workspaceID,

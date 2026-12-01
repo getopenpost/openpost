@@ -1,28 +1,28 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { readQueryErrorMessage } from '$lib/query/error-message';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import InstanceAdminOverview from '$lib/components/instance-admin-overview.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import InstanceAdminOverview from '#lib/components/instance-admin-overview.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
 	import ExternalApplicationAdminSettings from './ExternalApplicationAdminSettings.svelte';
 	import InstanceBackupSettings from './InstanceBackupSettings.svelte';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		adminQueryKeys,
 		OpenPostQueryError,
 		updateStatusQueryOptions
 	} from '@openpost/query-catalog';
-	import { adminQueryAPI } from '$lib/query/admin';
-	import { queryClient } from '$lib/query/client';
+	import { adminQueryAPI } from '#lib/query/admin.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
 
 	let { userID, active }: { userID: string; active: boolean } = $props();
 	let authorizationError = $state('');

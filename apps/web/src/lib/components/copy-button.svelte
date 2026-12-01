@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Textarea } from '$lib/components/ui/textarea';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { onDestroy } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { writeClipboardText } from '$lib/clipboard';
-	import type { ButtonProps } from '$lib/components/ui/button';
+	import { m } from '#lib/paraglide/messages.js';
+	import { writeClipboardText } from '#lib/clipboard.ts';
+	import type { ButtonProps } from '#lib/components/ui/button/index.ts';
 	import AsyncActionButton, { type AsyncActionState } from './async-action-button.svelte';
 
 	type Props = Pick<

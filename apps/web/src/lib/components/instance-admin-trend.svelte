@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { BarChart } from '@openpost/ui/components/dither';
-	import { getLocaleTag } from '$lib/i18n';
+	import { getLocaleTag } from '#lib/i18n.ts';
 
 	interface Point {
 		date: string;

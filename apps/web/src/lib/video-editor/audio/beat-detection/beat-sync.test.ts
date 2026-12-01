@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { TimelineItem, TimelineTrack } from '$lib/video-editor/project/types';
-import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+import type { TimelineItem, TimelineTrack } from '#lib/video-editor/project/types.ts';
+import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 import { planBeatSync, syncTracksToBeatMarkersAtomic } from './beat-sync';
 
 function track(id: string, locked = false): TimelineTrack {

@@ -1,32 +1,32 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { client } from '$lib/api/client';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { client } from '#lib/api/client.ts';
 	import {
 		apiTokensQueryOptions,
 		developerQueryKeys,
 		mcpActivityQueryOptions,
 		OpenPostQueryError
 	} from '@openpost/query-catalog';
-	import { developerQueryAPI } from '$lib/query/developer';
-	import { queryClient } from '$lib/query/client';
-	import { getLocaleTag } from '$lib/i18n';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import { showToast } from '$lib/toast';
-	import { writeClipboardText } from '$lib/clipboard';
-	import * as Select from '$lib/components/ui/select';
-	import { Button } from '$lib/components/ui/button';
-	import AsyncActionButton from '$lib/components/async-action-button.svelte';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
+	import { developerQueryAPI } from '#lib/query/developer.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { writeClipboardText } from '#lib/clipboard.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import AsyncActionButton from '#lib/components/async-action-button.svelte';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
 	import {
 		apiTokenCustomExpiryMax,
 		apiTokenCustomExpiryMin,
@@ -38,12 +38,12 @@
 		type APITokenExpiryPreset,
 		type MCPActivityItem
 	} from '../../../routes/settings/settings-data';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	} from '#lib/settings-initial-load.svelte.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import ConnectedApplicationsSettings from './ConnectedApplicationsSettings.svelte';
 
 	const authState = $derived($auth);

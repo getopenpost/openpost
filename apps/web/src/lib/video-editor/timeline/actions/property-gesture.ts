@@ -1,4 +1,4 @@
-import type { ControlGestureCallbacks } from '$lib/components/editor-density/control-gesture';
+import type { ControlGestureCallbacks } from '#lib/components/editor-density/control-gesture.ts';
 import { commandHistory } from '../commands/command-store.svelte';
 import { captureSnapshot, restoreSnapshot } from '../commands/snapshot.svelte';
 import type { TimelineCommand, TimelineSnapshot } from '../commands/types';

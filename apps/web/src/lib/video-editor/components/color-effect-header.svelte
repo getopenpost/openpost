@@ -1,16 +1,16 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import type { GpuEffect } from '$lib/video-editor/effects/types';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { GpuEffect } from '#lib/video-editor/effects/types.ts';
 	import {
 		isEffectAtDefaults,
 		removeEffectOnItems,
 		resetEffectOnItems,
 		setEffectEnabledOnItems
-	} from '$lib/video-editor/timeline/actions/effects';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { resolveEditableColorTargetIds } from '$lib/video-editor/effects/color-targets';
+	} from '#lib/video-editor/timeline/actions/effects.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { resolveEditableColorTargetIds } from '#lib/video-editor/effects/color-targets.ts';
 
 	let {
 		itemId,

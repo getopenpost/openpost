@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { formatWallClockTime } from '$lib/relative-time';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { formatWallClockTime } from '#lib/relative-time.ts';
 	import { mergeProps } from 'bits-ui';
 	import { joinPostText, postTextForDestination } from '@openpost/platform-text/mentions';
-	import { searchSavedMentions, savedMentionCandidate } from '$lib/query/saved-mentions';
+	import { searchSavedMentions, savedMentionCandidate } from '#lib/query/saved-mentions.ts';
 	import type { SavedMention } from '@openpost/query-catalog';
 	import PostEditor from '@openpost/ui/components/post-editor';
-	import { lookupComposerMentions } from '$lib/query/mentions';
+	import { lookupComposerMentions } from '#lib/query/mentions.ts';
 	import {
 		readMentionMetadata,
 		validTextMentions,
@@ -24,7 +24,7 @@
 		type LinkDraft,
 		type LinkChoice
 	} from './compose/links';
-	import { settingLabel } from '$lib/setting-label';
+	import { settingLabel } from '#lib/setting-label.ts';
 	import PreviewLinkEditor from './compose/preview-link-editor.svelte';
 	import PreviewPollEditor from './compose/preview-poll-editor.svelte';
 	import type {
@@ -34,7 +34,7 @@
 		PreviewSegment
 	} from '@openpost/social-preview';
 	import type { Snippet } from 'svelte';
-	import type { PreparedToolDraft } from '$lib/composer/tool-draft-storage';
+	import type { PreparedToolDraft } from '#lib/composer/tool-draft-storage.ts';
 	import SharedPollEditor from './compose/shared-poll-editor.svelte';
 	import {
 		readSharedPoll,
@@ -45,47 +45,47 @@
 	} from './compose/polls';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { get } from 'svelte/store';
-	import { auth } from '$lib/stores/auth';
-	import { onSaveRecovery } from '$lib/save-recovery';
+	import { auth } from '#lib/stores/auth.ts';
+	import { onSaveRecovery } from '#lib/save-recovery.ts';
 	import {
 		readUnsavedDraft,
 		removeUnsavedDraft,
 		writeUnsavedDraft
-	} from '$lib/composer/unsaved-draft-storage';
+	} from '#lib/composer/unsaved-draft-storage.ts';
 	import { z } from 'zod';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
-	import { page } from '$app/stores';
-	import { beforeNavigate, goto, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { MediaQuery, SvelteMap, SvelteSet } from 'svelte/reactivity';
-	import { client, type SocialAccount, type Workspace } from '$lib/api/client';
-	import { loadCapabilityCatalog, loadWorkspaceAccounts } from '$lib/api/performance-cache';
+	import { client, type SocialAccount, type Workspace } from '#lib/api/client.ts';
+	import { loadCapabilityCatalog, loadWorkspaceAccounts } from '#lib/api/performance-cache.ts';
 	import {
 		nextPostingSlotQueryOptions,
 		publicationDetailQueryOptions,
 		schedulingQueryKeys
 	} from '@openpost/query-catalog';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { queryAPI } from '$lib/query/api';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import { queryClient } from '$lib/query/client';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import type { components } from '$lib/api/types';
-	import AIMemeRecommendation from '$lib/components/post-builder/ai-meme-recommendation.svelte';
+	} from '#lib/query/authorization-boundary.ts';
+	import type { components } from '#lib/api/types.js';
+	import AIMemeRecommendation from '#lib/components/post-builder/ai-meme-recommendation.svelte';
 	import {
 		MAX_COMPOSER_DRAFT_MEDIA,
 		mediaCapabilityItemsFromIds,
 		providerMediaWarningMessages
-	} from '$lib/media-capabilities';
-	import { workspaceCtx, type WorkspaceSwitchRequest } from '$lib/stores/workspace.svelte';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	} from '#lib/media-capabilities.ts';
+	import { workspaceCtx, type WorkspaceSwitchRequest } from '#lib/stores/workspace.svelte.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
 	import SocialSetControl from './social-set-control.svelte';
 	import ComposerRequiredFields from './composer-required-fields.svelte';
 	import ComposerPublishActions from './composer-publish-actions.svelte';
@@ -115,17 +115,17 @@
 		savedTextCardPreviews,
 		withTextCardImages,
 		type TextCardResult
-	} from '$lib/text-cards';
+	} from '#lib/text-cards.ts';
 	import WorkspaceSetupGuide from './workspace-setup-guide.svelte';
 	import WorkspaceActivationCompletion from './workspace-activation-completion.svelte';
-	import { formatSocialAccountLabel, formatSocialAccountName } from '$lib/utils';
-	import { getPlatformKey, getPlatformName } from '$lib/utils';
+	import { formatSocialAccountLabel, formatSocialAccountName } from '#lib/utils.ts';
+	import { getPlatformKey, getPlatformName } from '#lib/utils.ts';
 	import { CalendarDate, isEqualDay } from '@internationalized/date';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { ui, type PendingPrompt, type RepurposeHandoff } from '$lib/stores/ui.svelte';
-	import ReorderList from '$lib/components/reorder-list.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { ui, type PendingPrompt, type RepurposeHandoff } from '#lib/stores/ui.svelte.ts';
+	import ReorderList from '#lib/components/reorder-list.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import {
 		type PostItem,
 		makeEmptyPost,
@@ -137,7 +137,7 @@
 		normalizeVariantRecord,
 		variantRecordEquals
 	} from './compose/draft-utils';
-	import { uniquePlatformLimits } from '$lib/platform-limits';
+	import { uniquePlatformLimits } from '#lib/platform-limits.ts';
 	import { readinessStateMessage } from './account-presentation';
 	import { editorAccountIdAfterVariantLoad } from './compose/editor-target';
 	import { isActionableAccountIssue } from './compose/account-attention';
@@ -172,53 +172,53 @@
 		type PublicationMediaInput,
 		type ResolvedComposerTarget
 	} from './compose/modes';
-	import { soundPreferences } from '$lib/stores/sound-preferences.svelte';
-	import { celebrateSchedule } from '$lib/celebrate-schedule';
-	import { requestDestructiveAction } from '$lib/destructive-action';
+	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
+	import { celebrateSchedule } from '#lib/celebrate-schedule.ts';
+	import { requestDestructiveAction } from '#lib/destructive-action.ts';
 	import AppToast from './app-toast.svelte';
 	import AppSelect from './app-select.svelte';
-	import { formatShortcut } from '$lib/shortcuts';
-	import { toUserMessage, UserFacingError } from '$lib/errors';
+	import { formatShortcut } from '#lib/shortcuts.ts';
+	import { toUserMessage, UserFacingError } from '#lib/errors.ts';
 	import { destinationMediaRequirement } from './compose/destination-media';
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import DraftConflictDialog from './draft-conflict-dialog.svelte';
 	import MediaPicker from './media-picker.svelte';
-	import { clearEditorHandoff, type ComposerRecoverySnapshot } from '$lib/editor-handoff';
+	import { clearEditorHandoff, type ComposerRecoverySnapshot } from '#lib/editor-handoff.ts';
 	import {
 		parseComposerHandoffPayload,
 		type ComposerHandoffPayload
-	} from '$lib/composer/handoff-payload';
-	import type { DraftConflictProblem } from '$lib/draft-conflict';
+	} from '#lib/composer/handoff-payload.ts';
+	import type { DraftConflictProblem } from '#lib/draft-conflict.ts';
 	import {
 		ComposerSession,
 		ComposerSessionError,
 		type ComposerWorkspaceSwitchState,
 		type PublicationDraft
-	} from '$lib/composer/session';
-	import { composerErrorMessage } from '$lib/composer/error-presentation';
+	} from '#lib/composer/session.ts';
+	import { composerErrorMessage } from '#lib/composer/error-presentation.ts';
 	import {
 		createComposerPublicationClient,
 		publicationDraft
-	} from '$lib/composer/publication-client';
-	import { buildComposerPreview } from '$lib/compose-preview';
-	import ComposerPreview from '$lib/components/composer-preview.svelte';
-	import { openPreviewWindow, type PreviewWindowSession } from '$lib/preview-window';
-	import { uploadMediaFile } from '$lib/media-upload-client';
+	} from '#lib/composer/publication-client.ts';
+	import { buildComposerPreview } from '#lib/compose-preview.ts';
+	import ComposerPreview from '#lib/components/composer-preview.svelte';
+	import { openPreviewWindow, type PreviewWindowSession } from '#lib/preview-window.ts';
+	import { uploadMediaFile } from '#lib/media-upload-client.ts';
 	import { firstComposerURL } from './compose/composer-links';
 	import {
 		presentProviderReadiness,
 		type ProviderReadinessOperation,
 		type ProviderReadinessPresentation
-	} from '$lib/provider-readiness';
-	import { hasUnsettledPasteMediaUploads } from '$lib/composer/media-queue';
+	} from '#lib/provider-readiness.ts';
+	import { hasUnsettledPasteMediaUploads } from '#lib/composer/media-queue.ts';
 	import { ComposerTextShortening } from './compose/text-shortening.svelte';
 	import { ComposerMedia } from './compose/media.svelte';
 	import { ComposerEditorHandoff } from './compose/editor-handoff.svelte';
 	import { ComposerCapabilityResolver } from './compose/capability-resolver.svelte';
 	import ComposerAIWorkspace from './compose/composer-ai-workspace.svelte';
 	import ComposerSettingsSheet from './compose/composer-settings-sheet.svelte';
-	import * as Sheet from '$lib/components/ui/sheet';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import WorkspaceSwitchDialog from './compose/workspace-switch-dialog.svelte';
 	import { ComposerDestinationAction } from './compose/destination-action.svelte';
 	import DestinationActionDialog from './compose/destination-action-dialog.svelte';
@@ -316,7 +316,7 @@
 			mediaSettingsByAccount = value;
 		},
 		get pageURL() {
-			return $page.url;
+			return page.url;
 		},
 		get activePost() {
 			return activePost;
@@ -830,6 +830,7 @@
 			((hasContent || Boolean(lastSavedSnapshot)) && getSaveSnapshot() !== lastSavedSnapshot) ||
 			Boolean(draftConflict)
 	);
+
 	$effect(() => {
 		unsavedChanges?.set(
 			unsavedChangesKey,
@@ -1041,14 +1042,17 @@
 						? m.compose_fix_issues_to_schedule({ count: primaryBlockedReasons.length })
 						: m.compose_publishing_issues()
 	);
+
 	const canSaveEditedPost = $derived(
 		hasContent &&
 			selectedAccountIds.length > 0 &&
 			(!(selectedDate && selectedTime) || canSchedulePublication)
 	);
+
 	const activeVariantAccount = $derived(
 		activeVariantAccountId ? (accounts.find((a) => a.id === activeVariantAccountId) ?? null) : null
 	);
+
 	// Networks that join a multi-post thread into one post, for the visible tab.
 	const joinedAccounts = $derived(
 		posts.length > 1
@@ -1089,11 +1093,13 @@
 			? getPlatformKey(activeVariantAccount.platform) === 'youtube'
 			: sharedTextIsYouTubeDescription
 	);
+
 	const activeEditorContent = $derived(
 		activeVariantAccountId
 			? (getVariantContent(activeVariantAccountId, activePost.key) ?? activePost.content)
 			: activePost.content
 	);
+
 	const editorTargetAccounts = $derived.by(() => {
 		if (activeVariantAccountId) {
 			const activeAccount = accounts.find((a) => a.id === activeVariantAccountId);
@@ -1136,6 +1142,7 @@
 			return;
 		}
 		selectedDate = date;
+
 		selectedTime =
 			timeParam && /^([01]\d|2[0-3]):[0-5]\d$/.test(timeParam)
 				? timeParam
@@ -1281,6 +1288,7 @@
 
 		composerMedia.pasteMediaUploadQueue.discardWhere((upload) => {
 			const accountId = upload.target.variantAccountId;
+
 			return (
 				accountId !== null && (!nextSelectedIdSet.has(accountId) || !nextVariants.has(accountId))
 			);
@@ -1397,6 +1405,7 @@
 
 	function visibleSettings(account: SocialAccount, post = activePost): SettingDefinition[] {
 		const resolved = capabilityResolver.resolvedCapabilities[account.id];
+
 		return composerDestinationSettings(
 			getPlatformKey(account.platform),
 			resolved?.output_profile ? (resolved.settings ?? []) : undefined,
@@ -1411,7 +1420,10 @@
 							post.link,
 							account.id,
 							getVariantContent(account.id, post.key) ?? post.content,
-							{ ...settingsByAccount[account.id], ...segmentSettingsByPost[post.key]?.[account.id] }
+							{
+								...settingsByAccount[account.id],
+								...segmentSettingsByPost[post.key]?.[account.id]
+							}
 						)) ||
 					linkUrl.trim()
 				) &&
@@ -1514,6 +1526,7 @@
 		if (content.options.length > (definition.constraints?.max_items ?? 4))
 			return m.compose_poll_maximum({ count: definition.constraints?.max_items ?? 4 });
 		const maxLength = definition.constraints?.max_length;
+
 		if (maxLength && content.options.some((option) => [...option.text.trim()].length > maxLength))
 			return m.compose_poll_limit({ count: maxLength });
 		if (
@@ -1526,6 +1539,7 @@
 			![86400, 259200, 604800, 1209600].includes(content.duration_seconds)
 		)
 			return m.compose_poll_duration_invalid();
+
 		return '';
 	}
 
@@ -1934,6 +1948,7 @@
 			...(immediate.quiet
 				? []
 				: [m.compose_publish_now_readiness({ reason: readinessReason(account, immediate) })]),
+
 			...(scheduled.quiet
 				? []
 				: [m.compose_schedule_readiness({ reason: readinessReason(account, scheduled) })])
@@ -2165,6 +2180,7 @@
 				const mediaIds = sourcePosts.flatMap(
 					(post) => getVariantMediaIds(rendition.social_account_id, post.key) ?? post.mediaIds
 				);
+
 				const media = publicationMedia(mediaIds).map((item) => {
 					const accountSettings = item.settingsByAccount?.[rendition.social_account_id] ?? {};
 					const altText =
@@ -2333,6 +2349,7 @@
 				return [rendition.social_account_id, settings];
 			})
 		);
+
 		const canonicalSegments = [...(publication.segments ?? [])].sort(
 			(left, right) => left.position - right.position
 		);
@@ -2376,6 +2393,7 @@
 								renditionSegment?.body_override ??
 								renditionSegment?.body ??
 								''),
+
 					mediaIds: suppressLegacyMedia
 						? []
 						: mediaInherited
@@ -2407,6 +2425,7 @@
 			const renditionSegments = [...(rendition.segments ?? [])].sort(
 				(left, right) => left.position - right.position
 			);
+
 			for (const [index, segment] of renditionSegments.entries()) {
 				const canonicalIndex = canonicalSegments.findIndex(
 					(candidate) => candidate.id === segment.publication_segment_id
@@ -2759,9 +2778,11 @@
 		selectedAccountIds = (publication.renditions ?? []).map(
 			(rendition) => rendition.social_account_id
 		);
+
 		const canonicalSegments = [...(publication.segments ?? [])].sort(
 			(left, right) => left.position - right.position
 		);
+
 		posts = canonicalSegments.map((segment) => ({
 			key: segment.id,
 			content: segment.body,
@@ -2816,6 +2837,7 @@
 				: Promise.resolve(),
 			loadAccounts(selectedWorkspaceId, selectedAccountIds)
 		]);
+
 		composerMedia.mediaAltTexts = new SvelteMap(
 			[
 				...(publication.media ?? []),
@@ -2972,6 +2994,8 @@
 	});
 
 	beforeNavigate((navigation) => {
+		if (navigation.shallow && navigation.type === 'goto') return;
+
 		if (hasPendingPasteMediaUploads) {
 			navigation.cancel();
 			error = composerMedia.pasteMediaUploadBlocker();
@@ -3297,7 +3321,7 @@
 				message: m.compose_workspace_context_reset(),
 				workspaceId: value
 			});
-			replaceState(resolve('/'), {});
+			goto(resolve('/'), { shallow: true, replace: true });
 		}
 		void loadAccounts(value);
 	}
@@ -3390,16 +3414,19 @@
 				!nextAccountIds.includes(upload.target.variantAccountId)
 		);
 		selectedAccountIds = nextAccountIds;
+
 		requestedOutputProfiles = Object.fromEntries(
 			(set.accounts ?? [])
 				.filter((membership) => membership.default_output_profile)
 				.map((membership) => [membership.social_account_id, membership.default_output_profile!])
 		);
+
 		formatLockedByAccount = Object.fromEntries(
 			(set.accounts ?? [])
 				.filter((membership) => membership.default_output_profile)
 				.map((membership) => [membership.social_account_id, true])
 		);
+
 		settingsByAccount = Object.fromEntries(
 			(set.accounts ?? []).map((membership) => [
 				membership.social_account_id,
@@ -3516,6 +3543,7 @@
 		allowEmpty?: boolean;
 	}): Promise<string | null> {
 		if (!selectedWorkspaceId || (!hasContent && !options.allowEmpty)) return null;
+
 		const generation = saveGeneration;
 		const operationSequence = ++saveOperationSequence;
 		const workspaceId = selectedWorkspaceId;
@@ -4040,6 +4068,7 @@
 					throw new UserFacingError(m.compose_thread_minimum());
 				}
 			}
+
 			if (!(await capabilityResolver.resolveCapabilitiesCurrent())) {
 				throw new UserFacingError(
 					capabilityResolver.capabilityResolveError || m.compose_load_readiness_failed()
@@ -4053,9 +4082,11 @@
 					globalIssues.find((candidate) => candidate.severity === 'error') ?? null;
 				throw new UserFacingError(readinessBlocker);
 			}
+
 			const targetPublicationID = await saveDraft({
 				scheduledAt: publishNow ? null : (scheduledAt ?? null)
 			});
+
 			if (!targetPublicationID) {
 				throw new UserFacingError(error || m.compose_save_publication_failed());
 			}
@@ -4572,6 +4603,7 @@
 	}
 	function nativeHasCaptionOverride(account: SocialAccount): boolean {
 		const key = nativeDescriptionKey(account);
+
 		return (
 			Boolean(captionMentionsByAccount[account.id]) ||
 			Boolean(key && settingsByAccount[account.id]?.[key])
@@ -4856,6 +4888,7 @@
 			(native && nativeDescriptionKey(account))
 		)
 			return undefined;
+
 		return (query, signal) => lookupComposerMentions(workspaceId, account.id, query, signal);
 	}
 	function createSavedMention(query: string, complete: (candidate: MentionCandidate) => void) {

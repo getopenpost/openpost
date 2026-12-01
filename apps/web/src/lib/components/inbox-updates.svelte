@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { startInboxUpdates, type InboxView } from '@openpost/query-catalog';
-	import { auth } from '$lib/stores/auth';
-	import { queryClient } from '$lib/query/client';
-	import { inboxUpdateAPI } from '$lib/query/inbox';
-	import { m } from '$lib/paraglide/messages';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { auth } from '#lib/stores/auth.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { inboxUpdateAPI } from '#lib/query/inbox.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	let {
 		workspaceId,

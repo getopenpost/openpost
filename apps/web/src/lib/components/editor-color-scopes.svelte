@@ -1,24 +1,24 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		drawCpuScope,
 		type ColorScope,
 		type ScopeChannel
-	} from '$lib/video-editor/effects/scope-cpu-renderer';
-	import { ScopeRenderer } from '$lib/video-editor/effects/gpu-scopes/scope-renderer';
-	import { createDelayedVisibility } from '$lib/query/presentation.svelte';
-	import { readScopeImage, type ScopeSample } from '$lib/editor-color-grade/scopes';
+	} from '#lib/video-editor/effects/scope-cpu-renderer.ts';
+	import { ScopeRenderer } from '#lib/video-editor/effects/gpu-scopes/scope-renderer.ts';
+	import { createDelayedVisibility } from '#lib/query/presentation.svelte.ts';
+	import { readScopeImage, type ScopeSample } from '#lib/editor-color-grade/scopes.ts';
 	import {
 		SCOPE_CAPTURE_INTERVAL_PAUSED_MS,
 		SCOPE_SETUP_TIMEOUT_MS
-	} from '$lib/editor-color-grade/scopes';
-	import ColorScopeOverlay from '$lib/video-editor/components/color-scope-overlay.svelte';
+	} from '#lib/editor-color-grade/scopes.ts';
+	import ColorScopeOverlay from '#lib/video-editor/components/color-scope-overlay.svelte';
 	import {
 		EDITOR_COLOR_SCOPE_OPTIONS,
 		type EditorColorScope
-	} from '$lib/editor-color-grade/controls';
+	} from '#lib/editor-color-grade/controls.ts';
 
 	type ScopeViewMode = ScopeChannel;
 	type ScopeLayout = 'single' | 'grid';

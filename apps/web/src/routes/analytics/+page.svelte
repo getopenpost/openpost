@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import AnalyticsDashboard from './analytics-dashboard.svelte';
 
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');

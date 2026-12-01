@@ -1,5 +1,5 @@
-import type { components } from '$lib/api/types';
-import { m } from '$lib/paraglide/messages';
+import type { components } from '#lib/api/types.js';
+import { m } from '#lib/paraglide/messages.js';
 
 type SettingDefinition = components['schemas']['SettingDefinition'];
 type MessageFunction = () => string;

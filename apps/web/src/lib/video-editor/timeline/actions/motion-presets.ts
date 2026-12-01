@@ -5,7 +5,7 @@ import type {
 	KeyframeTrack,
 	TimelineItem,
 	VectorKeyframe
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 import { resolveAnimatedItemAt } from '../animated-properties';
 import { isFrameInTransitionRegion } from '../edit-constraints';
 import { activePositionKeyframes } from '../vector-keyframes';

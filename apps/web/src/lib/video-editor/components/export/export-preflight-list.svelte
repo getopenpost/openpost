@@ -4,11 +4,11 @@
 	Adapted from FreeCut (MIT), src/features/export/components/export-preflight-panel.tsx.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import { formatMediaDuration } from '../../media/library-view';
-	import { formatBytes } from '$lib/byte-size';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	import { formatBytes } from '#lib/byte-size.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import type { ExportPreflightCheck } from '../../media/export-preflight';
 	import { codecLabel } from './export-reasons';
 

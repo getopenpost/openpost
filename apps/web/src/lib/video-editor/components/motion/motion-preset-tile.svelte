@@ -4,8 +4,8 @@
 	Alt-click adds the preset as a separate layer.
 -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import type { MotionPreset } from '$lib/video-editor/timeline/motion-presets';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import type { MotionPreset } from '#lib/video-editor/timeline/motion-presets.ts';
 
 	let {
 		preset,

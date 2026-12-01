@@ -12,7 +12,7 @@
  * Restoring a removed range (`restoreRemovedSourceRange`) is OpenPost's own.
  */
 
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { execute } from '../commands/command-store.svelte';
 import { getMediaSourceFps, sourceSecondsToTimelineFrame } from '../utils/media-item-frames';

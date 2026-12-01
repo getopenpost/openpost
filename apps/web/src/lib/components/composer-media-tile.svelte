@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { getAuthenticatedMediaByID, getAuthenticatedMediaURL } from '$lib/media-url';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { getAuthenticatedMediaByID, getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import ComposerMediaActions from './composer-media-actions.svelte';
 
 	interface Props {

@@ -4,16 +4,16 @@
  * from the transcript, and transcript files. The panel and agents call the same functions
  * (through the command registry), so a person and an agent always get the same edit.
  */
-import { getLocaleTag } from '$lib/i18n';
+import { getLocaleTag } from '#lib/i18n.ts';
 import type {
 	TranscriptionModel,
 	TranscriptionSelection
 } from '@openpost/editor-shared/transcript';
 import { analyzeAudioBlob } from '@openpost/editor-shared/audio';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import { editorSelection } from '../editor-selection.svelte';
-import { isAbortError, toUserMessage } from '$lib/errors';
+import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import { mediaPool } from '../media/pool.svelte';
 import { resolveMediaBlob } from '../media/resolve-media-blob';
 import type { TimelineItem } from '../project/types';

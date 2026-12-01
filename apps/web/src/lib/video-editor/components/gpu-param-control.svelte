@@ -5,7 +5,7 @@
 	 * SegmentedRow and longer ones a SelectRow, colors a ColorRow. Numbers and
 	 * colors preview through `ondraft` while dragging and commit once.
 	 */
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import {
 		ColorRow,
 		ControlRow,
@@ -13,16 +13,16 @@
 		SegmentedRow,
 		SelectRow,
 		SwitchRow
-	} from '$lib/components/editor-density';
-	import { Input } from '$lib/components/ui/input';
+	} from '#lib/components/editor-density/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
 	import type {
 		GpuParamSchema,
 		GpuParamValue,
 		GpuParamValues
-	} from '$lib/video-editor/effects/gpu/types';
-	import { gpuOptionLabel, gpuParamLabel } from '$lib/video-editor/effects/gpu/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	} from '#lib/video-editor/effects/gpu/types.ts';
+	import { gpuOptionLabel, gpuParamLabel } from '#lib/video-editor/effects/gpu/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 
 	let {
 		param,

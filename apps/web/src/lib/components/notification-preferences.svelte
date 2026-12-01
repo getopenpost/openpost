@@ -1,42 +1,42 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import {
 		notificationPreferencesQueryOptions,
 		notificationQueryKeys
 	} from '@openpost/query-catalog';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onDestroy, untrack } from 'svelte';
-	import { client } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { queryClient } from '$lib/query/client';
+	import { client } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { notificationQueryAPI } from '$lib/query/notifications';
-	import { m } from '$lib/paraglide/messages';
-	import { showToast } from '$lib/toast';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { notificationQueryAPI } from '#lib/query/notifications.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { showToast } from '#lib/toast.ts';
 	import {
 		notificationTopicEmailFrequencies,
 		notificationTopicGroups,
 		notificationTopicLabel,
 		type NotificationTopicDefinition
-	} from '$lib/notification-topics';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import { getSettingsAutosave } from '$lib/settings-autosave.svelte';
-	import NotificationMutes from '$lib/components/notification-mutes.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import * as Select from '$lib/components/ui/select';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { getLocaleTag } from '$lib/i18n';
+	} from '#lib/notification-topics.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { getSettingsAutosave } from '#lib/settings-autosave.svelte.ts';
+	import NotificationMutes from '#lib/components/notification-mutes.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import {
 		getTimezoneLabel,
 		timezoneOptions,
@@ -45,7 +45,7 @@
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
 
 	type ChannelPreference = components['schemas']['ChannelPreference'];
 	type Preferences = Record<string, ChannelPreference>;

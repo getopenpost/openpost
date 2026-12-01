@@ -1,4 +1,4 @@
-import type { TimelineItem, TimelineTrack } from '$lib/video-editor/project/types';
+import type { TimelineItem, TimelineTrack } from '#lib/video-editor/project/types.ts';
 import { mediaTracks } from './utils/track-groups';
 
 export function emptyTrackIdsForRemoval(

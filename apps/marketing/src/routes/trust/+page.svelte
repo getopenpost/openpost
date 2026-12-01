@@ -289,12 +289,12 @@
 				Ask a privacy question
 			</a>
 			<a
-				href={resolve('/privacy')}
+				href={resolve('privacy')}
 				class="focus-ring inline-flex min-h-11 items-center rounded-md text-primary"
 				>Read the Privacy Policy</a
 			>
 			<a
-				href={resolve('/security')}
+				href={resolve('security')}
 				class="focus-ring inline-flex min-h-11 items-center rounded-md text-primary"
 				>Review security controls</a
 			>

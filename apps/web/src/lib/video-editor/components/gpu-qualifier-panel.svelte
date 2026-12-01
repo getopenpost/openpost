@@ -5,15 +5,15 @@
 	generic stack rows. Drafts preview live; commits are one undo step.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import type {
 		GpuParamSchema,
 		GpuParamValue,
 		GpuShaderDefinition
-	} from '$lib/video-editor/effects/gpu/types';
-	import { gpuParamLabel } from '$lib/video-editor/effects/gpu/i18n';
-	import { readNumber, type GpuParamValues } from '$lib/video-editor/effects/gpu/types';
+	} from '#lib/video-editor/effects/gpu/types.ts';
+	import { gpuParamLabel } from '#lib/video-editor/effects/gpu/i18n.ts';
+	import { readNumber, type GpuParamValues } from '#lib/video-editor/effects/gpu/types.ts';
 	import GpuHueBandControl from './gpu-hue-band-control.svelte';
 	import GpuParamControl from './gpu-param-control.svelte';
 

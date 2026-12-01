@@ -1,9 +1,9 @@
-import { client } from '$lib/api/client';
-import { toUserMessage } from '$lib/errors';
-import { isSafeLocalNotificationHref } from '$lib/notification-presentation';
-import { m } from '$lib/paraglide/messages';
-import type { Notification } from '$lib/stores/notifications.svelte';
-import { notificationInbox } from '$lib/stores/notifications.svelte';
+import { client } from '#lib/api/client.ts';
+import { toUserMessage } from '#lib/errors.ts';
+import { isSafeLocalNotificationHref } from '#lib/notification-presentation.ts';
+import { m } from '#lib/paraglide/messages.js';
+import type { Notification } from '#lib/stores/notifications.svelte.ts';
+import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 
 type NotificationAction = NonNullable<Notification['actions']>[number];
 

@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { resolveAppPath } from '$lib/app-path';
+import { resolveAppPath } from '#lib/app-path.ts';
 
 /**
  * URLs shaped like navigation labels (Posts, Ideas, Compose)

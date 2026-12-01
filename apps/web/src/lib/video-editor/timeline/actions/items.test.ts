@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { editorSession } from '$lib/video-editor/editor.svelte';
-import { createDefaultTracks } from '$lib/video-editor/project/defaults';
+import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { createDefaultTracks } from '#lib/video-editor/project/defaults.ts';
 import { commandHistory } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import {
 	addAdjustmentLayer,
 	addTextTemplateItem,

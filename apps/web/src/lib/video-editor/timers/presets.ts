@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { TimerSettings } from './timer';
 export function videoTimerPresets(): Array<{ name: string; timer: TimerSettings }> {
 	return [

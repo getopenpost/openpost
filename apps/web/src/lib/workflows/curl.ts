@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { parse } from 'shell-quote';
 import type { Value } from './api';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 export function importCurl(command: string) {
 	const args = parseArguments(command);
 	let url = '',

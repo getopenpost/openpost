@@ -1,11 +1,11 @@
 <script lang="ts">
-	import type { components } from '$lib/api/types';
+	import type { components } from '#lib/api/types.js';
 	import { DonutChart, type DonutSlice } from '@openpost/ui/components/dither';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
-	import { getLocaleTag } from '$lib/i18n';
-	import { networkColor, OTHER_NETWORK_COLOR } from '$lib/network-colors';
-	import { m } from '$lib/paraglide/messages';
-	import { getPlatformName } from '$lib/utils';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { networkColor, OTHER_NETWORK_COLOR } from '#lib/network-colors.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getPlatformName } from '#lib/utils.ts';
 
 	type Account = components['schemas']['AccountOverview'];
 	let {

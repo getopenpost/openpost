@@ -6,30 +6,33 @@
 -->
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { EditorTabs } from '$lib/components/editor-density';
-	import { List as TabsList, Trigger as TabsTrigger } from '$lib/components/ui/tabs';
-	import { showToast } from '$lib/toast';
-	import { toUserMessage } from '$lib/errors';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { EditorTabs } from '#lib/components/editor-density/index.ts';
+	import { List as TabsList, Trigger as TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
-	import { BACKGROUND_PRESETS } from '$lib/video-editor/backgrounds/presets';
-	import { backgroundPresetLabel } from '$lib/video-editor/backgrounds/labels';
-	import { shaderBackgroundSupport } from '$lib/video-editor/backgrounds/shader-support.svelte';
-	import type { ProceduralBackground } from '$lib/video-editor/project/types';
-	import { videoLibrary } from '$lib/video-editor/library/library-store.svelte';
-	import type { LibraryEntry } from '$lib/video-editor/library/types';
-	import { importRemoteLottie } from '$lib/video-editor/media/import.svelte';
-	import { commitImportedAsset } from '$lib/video-editor/media/commit-imported-asset';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+	import { BACKGROUND_PRESETS } from '#lib/video-editor/backgrounds/presets.ts';
+	import { backgroundPresetLabel } from '#lib/video-editor/backgrounds/labels.ts';
+	import { shaderBackgroundSupport } from '#lib/video-editor/backgrounds/shader-support.svelte.ts';
+	import type { ProceduralBackground } from '#lib/video-editor/project/types.ts';
+	import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
+	import type { LibraryEntry } from '#lib/video-editor/library/types.ts';
+	import { importRemoteLottie } from '#lib/video-editor/media/import.svelte.ts';
+	import { commitImportedAsset } from '#lib/video-editor/media/commit-imported-asset.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import {
 		fetchLottieAnimations,
 		lottieFilesAttribution,
 		type LottieBrowseCategory,
 		type LottieFilesAnimation
-	} from '$lib/video-editor/lottie/lottiefiles-api';
-	import { clearLottieDragData, writeLottieDragData } from '$lib/video-editor/lottie/lottie-drag';
-	import { SHAPE_PRESETS, type ShapePreset } from '$lib/video-editor/shapes/shape-presets';
+	} from '#lib/video-editor/lottie/lottiefiles-api.ts';
+	import {
+		clearLottieDragData,
+		writeLottieDragData
+	} from '#lib/video-editor/lottie/lottie-drag.ts';
+	import { SHAPE_PRESETS, type ShapePreset } from '#lib/video-editor/shapes/shape-presets.ts';
 	import {
 		fluentEmojiAttribution,
 		fluentEmojiStickerFile,
@@ -39,24 +42,24 @@
 		FLUENT_EMOJI_SOURCE_URL,
 		type FluentEmojiCatalog,
 		type FluentEmojiSticker
-	} from '$lib/video-editor/stickers/fluent-emoji';
+	} from '#lib/video-editor/stickers/fluent-emoji.ts';
 	import {
 		clearStickerDragData,
 		writeStickerDragData
-	} from '$lib/video-editor/stickers/sticker-drag';
-	import { addTimer } from '$lib/video-editor/timers/actions';
-	import { videoTimerPresets } from '$lib/video-editor/timers/presets';
-	import type { TimerSettings } from '$lib/video-editor/timers/timer';
-	import { addBackgroundItem } from '$lib/video-editor/timeline/actions/backgrounds';
-	import { addShapeItem } from '$lib/video-editor/timeline/actions/items';
-	import { insertMediaAtFrame } from '$lib/video-editor/timeline/actions/insert-media';
+	} from '#lib/video-editor/stickers/sticker-drag.ts';
+	import { addTimer } from '#lib/video-editor/timers/actions.ts';
+	import { videoTimerPresets } from '#lib/video-editor/timers/presets.ts';
+	import type { TimerSettings } from '#lib/video-editor/timers/timer.ts';
+	import { addBackgroundItem } from '#lib/video-editor/timeline/actions/backgrounds.ts';
+	import { addShapeItem } from '#lib/video-editor/timeline/actions/items.ts';
+	import { insertMediaAtFrame } from '#lib/video-editor/timeline/actions/insert-media.ts';
 	import {
 		backgroundGeneratedItemDragData,
 		clearGeneratedItemDragData,
 		shapeGeneratedItemDragData,
 		writeGeneratedItemDragData
-	} from '$lib/video-editor/timeline/generated-item-drag';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/timeline/generated-item-drag.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import BackgroundThumbnail from './background-thumbnail.svelte';
 	import TimerThumbnail from './timer-thumbnail.svelte';
 	import Gallery from './gallery/gallery.svelte';

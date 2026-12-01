@@ -8,7 +8,7 @@
 		BACKGROUND_REMOVAL_MAX_OUTPUT_PIXELS,
 		ImageEditorBackgroundRemoval,
 		type BackgroundRemovalProgress
-	} from '$lib/image-editor/background-removal';
+	} from '#lib/image-editor/background-removal.ts';
 	import BeforeAfterImage from './BeforeAfterImage.svelte';
 	import LocalImageDropZone from './LocalImageDropZone.svelte';
 

@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import * as Select from '$lib/components/ui/select';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocale, type Locale } from '$lib/paraglide/runtime';
-	import { THEME_ASSET_SLOTS, type ThemeAssetSlot, type ThemeManifest } from '$lib/themes';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
+	import { THEME_ASSET_SLOTS, type ThemeAssetSlot, type ThemeManifest } from '#lib/themes/index.ts';
 	import { isThemeFontInUse, themeCodePointLength } from './theme-editor-model';
 	import {
 		themeEditorTokenLabel,

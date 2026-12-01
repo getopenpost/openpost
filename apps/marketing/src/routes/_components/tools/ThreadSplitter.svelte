@@ -3,8 +3,8 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Textarea } from '@openpost/ui/components/textarea';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import DraftNextAction from './DraftNextAction.svelte';
 	import {
 		THREAD_PLATFORMS,

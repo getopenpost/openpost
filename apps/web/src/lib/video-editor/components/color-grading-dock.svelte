@@ -5,24 +5,24 @@
 	 * palette's controls on the left and, when toggled, the shared keyframe
 	 * editor on the right.
 	 */
-	import '$lib/components/editor-density/editor-density.css';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
-	import PanelResizeHandle from '$lib/components/panel-resize-handle.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { resolveEditableColorTargetIds } from '$lib/video-editor/effects/color-targets';
-	import { colorPreviewStore } from '$lib/video-editor/effects/color-preview-store.svelte';
-	import { snapshotColorGrade } from '$lib/video-editor/effects/color-grade';
+	import '#lib/components/editor-density/editor-density.css';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
+	import PanelResizeHandle from '#lib/components/panel-resize-handle.svelte';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { resolveEditableColorTargetIds } from '#lib/video-editor/effects/color-targets.ts';
+	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import { snapshotColorGrade } from '#lib/video-editor/effects/color-grade.ts';
 	import {
 		copyColorGradeFromItem,
 		pasteColorGradeToItems
-	} from '$lib/video-editor/effects/color-grade-clipboard';
-	import { getAnimatablePropertiesForItem } from '$lib/video-editor/timeline/animated-properties';
-	import { isEffectKeyframeProperty } from '$lib/video-editor/effects/effect-keyframes';
-	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
-	import { isColorTimelineItem } from '$lib/video-editor/timeline/color-mini-timeline';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
+	} from '#lib/video-editor/effects/color-grade-clipboard.ts';
+	import { getAnimatablePropertiesForItem } from '#lib/video-editor/timeline/animated-properties.ts';
+	import { isEffectKeyframeProperty } from '#lib/video-editor/effects/effect-keyframes.ts';
+	import { setCurrentFrame } from '#lib/video-editor/timeline/actions/items.ts';
+	import { isColorTimelineItem } from '#lib/video-editor/timeline/color-mini-timeline.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
 	import ColorClipNavigator from './color-clip-navigator.svelte';
 	import ColorCurvesPanel from './color-curves-panel.svelte';
 	import ColorLooks from './color-looks.svelte';

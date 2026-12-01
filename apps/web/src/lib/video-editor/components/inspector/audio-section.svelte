@@ -1,28 +1,28 @@
 <!-- Audio essentials: volume, Enhance voice with strength, and audio fades. -->
 <script lang="ts">
-	import { NumberControl, Section, SwitchRow } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
-	import { loudnessAnalysis } from '$lib/video-editor/audio/loudness-analysis.svelte';
-	import { ENHANCE_VOICE_DEFAULT_STRENGTH } from '$lib/video-editor/audio/voice-enhance';
+	import { NumberControl, Section, SwitchRow } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { loudnessAnalysis } from '#lib/video-editor/audio/loudness-analysis.svelte.ts';
+	import { ENHANCE_VOICE_DEFAULT_STRENGTH } from '#lib/video-editor/audio/voice-enhance.ts';
 	import {
 		animatedPropertyGesture,
 		numberFieldGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
 	import {
 		resolveInActiveSequence,
 		sharedNumber,
 		sharedValue
-	} from '$lib/video-editor/inspector/resolved-at-playhead';
-	import { dbToLinearGain, linearGainToDb } from '$lib/video-editor/media/clip-fades';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { createPropertyGesture } from '$lib/video-editor/timeline/actions/property-gesture';
+	} from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import { dbToLinearGain, linearGainToDb } from '#lib/video-editor/media/clip-fades.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { createPropertyGesture } from '#lib/video-editor/timeline/actions/property-gesture.ts';
 	import {
 		enhanceVoiceUpdates,
 		refreshEnhanceVoiceLoudness
-	} from '$lib/video-editor/timeline/actions/voice-enhance';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/timeline/actions/voice-enhance.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import PropertyKeyframeButton from '../property-keyframe-button.svelte';
 	import ClipSourceTrackRow from '../clip-source-track-row.svelte';
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Logo from '$lib/components/Logo.svelte';
+	import Logo from '#lib/components/Logo.svelte';
 
 	interface Props {
 		label?: string;

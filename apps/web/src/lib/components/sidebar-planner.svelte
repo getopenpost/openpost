@@ -1,44 +1,44 @@
 <script lang="ts">
-	import TruncatedText from '$lib/components/truncated-text.svelte';
-	import { formatRelativeTime } from '$lib/format-relative-time';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import { formatRelativeTime } from '#lib/format-relative-time.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
-	import { client } from '$lib/api/client';
+	import { client } from '#lib/api/client.ts';
 	import {
 		openPostQueryKeys,
 		schedulingPublicationsQueryOptions,
 		schedulingQueryKeys
 	} from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import { prefetchDraftComposerData } from '$lib/api/performance-cache';
-	import type { components } from '$lib/api/types';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import { auth } from '$lib/stores/auth';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { publicationView } from '$lib/stores/publication-view.svelte';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { publicationInvalidationForWorkspace } from '$lib/publication-invalidation';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { requestDestructiveAction } from '$lib/destructive-action';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import ObjectActionsMenu from '$lib/components/object-actions-menu.svelte';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import { prefetchDraftComposerData } from '#lib/api/performance-cache.ts';
+	import type { components } from '#lib/api/types.js';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { publicationView } from '#lib/stores/publication-view.svelte.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { publicationInvalidationForWorkspace } from '#lib/publication-invalidation.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { requestDestructiveAction } from '#lib/destructive-action.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import ObjectActionsMenu from '#lib/components/object-actions-menu.svelte';
 	import ObjectMenuEntries, {
 		type ObjectMenuEntry
-	} from '$lib/components/object-menu-entries.svelte';
+	} from '#lib/components/object-menu-entries.svelte';
 
 	let { onNavigate }: { onNavigate: (href: string) => void } = $props();
 

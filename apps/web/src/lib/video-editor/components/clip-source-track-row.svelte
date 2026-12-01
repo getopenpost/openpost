@@ -3,8 +3,8 @@
 	the clips play. Rendering, waveforms and transcription read the choice.
 -->
 <script lang="ts">
-	import { SelectRow } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
+	import { SelectRow } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import type { TimelineItem } from '../project/types';
 	import { mediaPool } from '../media/pool.svelte';
 	import { mediaStreams, type MediaStreamInfo } from '../media/stream-catalog';

@@ -1,19 +1,19 @@
 <script lang="ts">
-	import { imageEditorErrorMessage } from '$lib/image-editor/animation-error-message';
+	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import { onMount, tick } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { replaceEqualDeep } from '@tanstack/svelte-query';
 	import { afterNavigate, goto } from '$app/navigation';
-	import { registerCommandProvider } from '$lib/components/command-palette/palette-store.svelte';
-	import { createImageEditorCommandProvider } from '$lib/components/command-palette/image-editor-commands';
-	import { resolveAppPath } from '$lib/app-path';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Menubar from '$lib/components/ui/menubar';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { registerCommandProvider } from '#lib/components/command-palette/palette-store.svelte.ts';
+	import { createImageEditorCommandProvider } from '#lib/components/command-palette/image-editor-commands.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as Menubar from '#lib/components/ui/menubar/index.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import {
 		prepareRasterOperation,
 		rasterPlanIsCurrent,
@@ -22,12 +22,12 @@
 	} from '../raster-operations';
 	import { renderImageEditorPage } from '../static-renderer';
 	import { cropRasterResult } from '../raster-result';
-	import EditorMenubar from '$lib/components/editor-menubar.svelte';
-	import EditorTitleMenu from '$lib/components/editor-title-menu.svelte';
-	import EditorHeader from '$lib/components/editor-header.svelte';
-	import EditorTitleInput from '$lib/components/editor-title-input.svelte';
-	import EditorWorkspaceTabs from '$lib/components/editor-workspace-tabs.svelte';
-	import FeedbackDialog from '$lib/components/feedback-dialog.svelte';
+	import EditorMenubar from '#lib/components/editor-menubar.svelte';
+	import EditorTitleMenu from '#lib/components/editor-title-menu.svelte';
+	import EditorHeader from '#lib/components/editor-header.svelte';
+	import EditorTitleInput from '#lib/components/editor-title-input.svelte';
+	import EditorWorkspaceTabs from '#lib/components/editor-workspace-tabs.svelte';
+	import FeedbackDialog from '#lib/components/feedback-dialog.svelte';
 	import ImageEditorGuideDialog from './image-editor-guide-dialog.svelte';
 	import ImageEditorAssistant from './image-editor-assistant.svelte';
 	import ImageAIStudio from './image-ai-studio.svelte';
@@ -42,9 +42,9 @@
 	} from './image-editor-errors';
 	import ImageEditorResizeDialog from './image-editor-resize-dialog.svelte';
 	import ImageEditorMagicResizeDialog from './image-editor-magic-resize-dialog.svelte';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { auth } from '$lib/stores/auth';
-	import { Input } from '$lib/components/ui/input';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
 	import ImageEditorCanvas from './image-editor-canvas.svelte';
 	import AssetPanel from './asset-panel.svelte';
 	import LayerTree from './layer-tree.svelte';
@@ -52,10 +52,10 @@
 	import PageStrip from './page-strip.svelte';
 	import ToolFamilyButton from './tool-family-button.svelte';
 	import { provideImageEditor, ImageEditorController } from '../editor.svelte';
-	import { connectEditorAgent } from '$lib/editor-agent/browser-relay';
-	import { handleImageAgentRequest } from '$lib/editor-agent/image-executor';
+	import { connectEditorAgent } from '#lib/editor-agent/browser-relay.ts';
+	import { handleImageAgentRequest } from '#lib/editor-agent/image-executor.ts';
 	import { createImageEditorDesign, saveImageEditorDesign } from '../api';
-	import { queryImageEditorDesign, refreshImageEditorDesign } from '$lib/query/image-editor';
+	import { queryImageEditorDesign, refreshImageEditorDesign } from '#lib/query/image-editor.ts';
 	import {
 		clearLocalImageEditorRecovery,
 		loadLocalImageEditorRecovery,
@@ -100,28 +100,28 @@
 		ImageEditorTool
 	} from '../types';
 	import type { SelectionPoint } from '../selection';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import { uploadMediaFile } from '$lib/media-upload-client';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import { uploadMediaFile } from '#lib/media-upload-client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { editorHandoffReturnURL, loadEditorHandoff } from '$lib/editor-handoff';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import type { ThemeIconRole } from '$lib/themes/contracts.js';
-	import type { ProtectedIconRole } from '$lib/themes/icons/protected-icon.js';
+	} from '#lib/query/authorization-boundary.ts';
+	import { editorHandoffReturnURL, loadEditorHandoff } from '#lib/editor-handoff.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '#lib/themes/contracts.js';
+	import type { ProtectedIconRole } from '#lib/themes/icons/protected-icon.js';
 	import { provideImageEditorCommands } from '../command-context';
-	import { provideColorPickerPalette } from '$lib/components/color-picker-context';
+	import { provideColorPickerPalette } from '#lib/components/color-picker-context.ts';
 	import IconTooltip from './icon-tooltip.svelte';
-	import { showToast } from '$lib/toast';
+	import { showToast } from '#lib/toast.ts';
 	import {
 		IMAGE_EDITOR_ALIGN_ACTIONS,
 		imageEditorAlignActionEnabled,
 		runImageEditorAlignAction,
 		type ImageEditorAlignAction
 	} from '../layer-align';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import { startImageEditorMetric } from '../telemetry';
 	import {
 		imageEditorCommand,
@@ -174,6 +174,7 @@
 	const coverHandoff = $derived(
 		Boolean(returnToken && loadEditorHandoff(returnToken, 'image')?.purpose === 'destination_cover')
 	);
+
 	const attachLabel = $derived(
 		coverHandoff ? m.compose_cover_use_design() : m.image_editor_attach()
 	);
@@ -183,6 +184,7 @@
 			textAppearance: () => (coverHandoff ? 'over-image' : 'standard')
 		})
 	);
+
 	let agentConnectionStatus = $state<'connected' | 'disconnected' | 'working'>('disconnected');
 	let agentSessionID = $state<string | null>(null);
 	$effect(() => {
@@ -603,9 +605,11 @@
 				localStorage.getItem('openpost-image-editor-layout-v1') || '{}'
 			);
 			inspectorPanelWidth = clampPanelSize(stored.inspector, 280, 480, inspectorPanelWidth);
+
 			const editLayersWereUserSized =
 				localStorage.getItem(EDIT_LAYERS_USER_SIZED_KEY) === '1' ||
 				(stored.layers !== undefined && stored.layers !== LEGACY_DEFAULT_LAYERS_HEIGHT);
+
 			if (stored.layers !== undefined && editLayersWereUserSized) {
 				layersPanelHeight = clampPanelSize(stored.layers, 120, 520, layersPanelHeight);
 				layersPanelUserSized = true;
@@ -953,11 +957,13 @@
 		panel: 'inspector' | 'layers' | 'pages'
 	): void {
 		const verticalSeparator = panel === 'inspector';
+
 		if (
 			(verticalSeparator && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') ||
 			(!verticalSeparator && event.key !== 'ArrowUp' && event.key !== 'ArrowDown')
 		)
 			return;
+
 		const direction =
 			event.key === 'ArrowRight' || event.key === 'ArrowDown'
 				? 1
@@ -1274,6 +1280,7 @@
 			const saved =
 				conflictPreservedCopy ??
 				(await saveImageEditorConflictCopy(editor.workspaceID, editor.id, editor.document));
+
 			if (!editorMutationViewIsCurrent(view)) return;
 			editor.load(saved);
 			conflictDialogOpen = false;
@@ -1500,7 +1507,9 @@
 
 	// Back returns to Media when the design was opened there, and to Your designs otherwise.
 	let backPath = '/image-editor';
-	afterNavigate(({ from }) => {
+
+	afterNavigate(({ from, shallow, type }) => {
+		if (shallow && type === 'goto') return;
 		if (from?.route.id === '/media') backPath = `/media${from.url.search}`;
 	});
 
@@ -1956,6 +1965,7 @@
 				editor.selectedLayers.length === 1 && !editor.isLayerLocked(editor.selectedLayers[0].id)
 			);
 		}
+
 		if (availability === 'layer_selection_any')
 			return editor.canEdit && editor.selectedLayers.length > 0;
 		if (availability === 'layer_selection_unlocked')
@@ -1967,6 +1977,7 @@
 				editor.selectedLayers.length >= 2 &&
 				editor.selectedLayers.every((layer) => !editor.isLayerLocked(layer.id))
 			);
+
 		if (availability === 'group_selection') {
 			return (
 				editor.selectedLayers.some((layer) => layer.type === 'group') &&
@@ -2627,9 +2638,10 @@
 					class="max-w-40 xl:max-w-56"
 					contentClass="data-[state=closed]:hidden"
 				>
-					<Menubar.Item disabled={!editor.canEdit} onSelect={() => (titleRenaming = true)}>
-						{m.common_rename()}
-					</Menubar.Item>
+					<Menubar.Item disabled={!editor.canEdit} onSelect={() => (titleRenaming = true)}
+						>{m.common_rename()}</Menubar.Item
+					>
+
 					<Menubar.Separator />
 					{#each imageEditorCommandsForCategory('file').filter(commandVisible) as command (command.id)}
 						{#if command.separatorBefore}<Menubar.Separator />{/if}
@@ -3050,6 +3062,7 @@
 								onSelect={() => (mobileSheet = 'layers')}
 								>{m.image_editor_layers()}</DropdownMenu.Item
 							>
+
 							<DropdownMenu.Item
 								class="lg:hidden [@media(pointer:coarse)]:min-h-11"
 								onSelect={openProperties}>{m.image_editor_properties()}</DropdownMenu.Item
@@ -3115,9 +3128,9 @@
 		>
 			<span>{recoveryError || concurrentTabWarning}</span>
 			{#if concurrentTabWarning}
-				<Button variant="ghost" size="xs" onclick={() => (concurrentTabWarning = '')}>
-					{m.common_dismiss()}
-				</Button>
+				<Button variant="ghost" size="xs" onclick={() => (concurrentTabWarning = '')}
+					>{m.common_dismiss()}</Button
+				>
 			{/if}
 		</div>
 	{/if}
@@ -3163,9 +3176,10 @@
 					{m.common_retry()}
 				</Button>
 			{/if}
-			<Button variant="ghost" size="xs" onclick={() => (projectError = '')}>
-				{m.common_dismiss()}
-			</Button>
+
+			<Button variant="ghost" size="xs" onclick={() => (projectError = '')}
+				>{m.common_dismiss()}</Button
+			>
 		</div>
 	{/if}
 	{#if rasterBusy}
@@ -3190,6 +3204,7 @@
 			role="alert"
 		>
 			<span>{backgroundError}</span>
+
 			<Button variant="ghost" size="xs" onclick={() => (backgroundError = '')}
 				>{m.common_dismiss()}</Button
 			>
@@ -3218,6 +3233,7 @@
 				<summary class="cursor-pointer font-medium"
 					>{m.image_editor_import_failure_details()}</summary
 				>
+
 				<ul class="mt-1 max-h-24 max-w-[min(32rem,85vw)] space-y-0.5 overflow-auto text-start">
 					{#each externalImportItems.filter((item) => item.status === 'failed') as item (item.id)}
 						<li class="break-words">
@@ -3647,17 +3663,16 @@
 				<DropdownMenu.Item
 					onclick={() => removeBackground()}
 					disabled={!editor.selectedLayers[0]?.image}
-					><ProtectedIcon
-						icon="editor-effects"
-					/>{m.image_editor_remove_background()}</DropdownMenu.Item
 				>
+					<ProtectedIcon icon="editor-effects" />{m.image_editor_remove_background()}
+				</DropdownMenu.Item>
+
 				<DropdownMenu.Item
 					onclick={() => removeBackground(false, true)}
 					disabled={!editor.selectedLayers[0]?.image}
-					><ProtectedIcon
-						icon="editor-effects"
-					/>{m.image_editor_cut_out_subject()}</DropdownMenu.Item
 				>
+					<ProtectedIcon icon="editor-effects" />{m.image_editor_cut_out_subject()}
+				</DropdownMenu.Item>
 			{/snippet}
 		</ToolFamilyButton>
 		<Button
@@ -3687,10 +3702,9 @@
 			variant="ghost"
 			class="h-12 w-16 shrink-0 snap-start flex-col gap-0 px-0 text-xs md:h-12"
 			onclick={() => (mobileSheet = 'assets')}
+			><ThemeIcon role="layout" /> {m.image_editor_add()}</Button
 		>
-			<ThemeIcon role="layout" />
-			{m.image_editor_add()}
-		</Button>
+
 		{#each railSlots as railSlot (railSlot.slot)}
 			{#if railSlot.slot === 'select' || railSlot.slot === 'draw' || railSlot.slot === 'view'}
 				{@render railSlotFamily(railSlot.slot, 'bottom')}
@@ -3887,6 +3901,7 @@
 			<Button variant="ghost" onclick={() => (backgroundOptimizeDialogOpen = false)}
 				>{m.common_cancel()}</Button
 			>
+
 			<Button
 				onclick={() => {
 					backgroundOptimizeDialogOpen = false;
@@ -3986,14 +4001,14 @@
 			</p>
 		{/if}
 		<div class="grid gap-2">
-			<Button onclick={reloadServerVersion} disabled={conflictBusy}
-				>{conflictBusy
-					? m.image_editor_conflict_preserving()
-					: m.image_editor_reload_server()}</Button
-			>
+			<Button onclick={reloadServerVersion} disabled={conflictBusy}>
+				{conflictBusy ? m.image_editor_conflict_preserving() : m.image_editor_reload_server()}
+			</Button>
+
 			<Button variant="outline" onclick={saveConflictAsCopy} disabled={conflictBusy}
 				>{m.image_editor_save_copy()}</Button
 			>
+
 			<Button variant="ghost" disabled={conflictBusy} onclick={() => (conflictDialogOpen = false)}
 				>{m.image_editor_continue_local()}</Button
 			>

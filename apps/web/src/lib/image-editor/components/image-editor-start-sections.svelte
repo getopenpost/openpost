@@ -3,18 +3,18 @@
 	start page, so the main entry and the composer handoff offer the same choices.
 -->
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import EditorFormatButton from '$lib/components/editor-format-button.svelte';
-	import SectionHeading from '$lib/components/section-heading.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import EditorFormatButton from '#lib/components/editor-format-button.svelte';
+	import SectionHeading from '#lib/components/section-heading.svelte';
 	import ImageEditorTemplateCard from './image-editor-template-card.svelte';
 	import { imageEditorPresetName } from '../preset-name';
 	import { imageEditorTemplateName as templateName } from '../template-name';
 	import type { ImageEditorPreset, ImageEditorTemplate } from '../types';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let {
 		presets,

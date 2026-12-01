@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createDefaultTracks } from '$lib/video-editor/project/defaults';
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import { createDefaultTracks } from '#lib/video-editor/project/defaults.ts';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { commandHistory } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { extractRange, setClipsDisabled } from './cut-edits';

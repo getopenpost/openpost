@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 </script>
 
 <!--

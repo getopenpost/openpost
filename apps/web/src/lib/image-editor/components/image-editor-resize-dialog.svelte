@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
 	import { untrack } from 'svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { showToast } from '$lib/toast';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { showToast } from '#lib/toast.ts';
 	import { useImageEditor } from '../editor.svelte';
 	import {
 		resizeImageEditorDocument,

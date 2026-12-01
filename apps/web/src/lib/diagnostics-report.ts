@@ -1,6 +1,6 @@
 import { page } from '$app/state';
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
 
 export type BrowserFailureKind = 'error' | 'unhandledrejection';
 type BrowserErrorKind = NonNullable<

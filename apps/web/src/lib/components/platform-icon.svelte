@@ -15,8 +15,8 @@
 	import tiktok from '../../../../../assets/logos/tiktok.svg?raw';
 	import pinterest from '../../../../../assets/logos/pinterest.svg?raw';
 	import telegram from '../../../../../assets/logos/telegram.svg?raw';
-	import { getPlatformKey } from '$lib/utils';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { getPlatformKey } from '#lib/utils.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	interface Props {
 		platform: string;

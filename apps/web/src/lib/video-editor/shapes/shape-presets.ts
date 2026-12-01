@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { ShapeType } from '../project/types';
 import type { AddShapeItemStyle } from '../timeline/actions/items';
 

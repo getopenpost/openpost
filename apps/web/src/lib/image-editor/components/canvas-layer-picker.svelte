@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import { useImageEditor } from '../editor.svelte';
 	import type { OpenPostFabricAdapter } from '../fabric-adapter';
 	import type { SelectionPoint } from '../selection';

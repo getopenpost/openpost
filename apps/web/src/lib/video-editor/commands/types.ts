@@ -1,6 +1,6 @@
 import type { ZodType } from 'zod';
 import type { EditorShortcutId } from '@openpost/editor-shared/settings';
-import type { InterfaceSoundToken } from '$lib/stores/sound-preferences.svelte';
+import type { InterfaceSoundToken } from '#lib/stores/sound-preferences.svelte.ts';
 
 /**
  * The editor surface a command acts on. Global commands follow the program

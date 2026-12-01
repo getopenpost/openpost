@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { mergeProps } from 'bits-ui';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import * as Popover from '$lib/components/ui/popover';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { WorkspaceGate } from '$lib/video-editor/gate/workspace-gate.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { WorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';
 
 	let { gate }: { gate: WorkspaceGate } = $props();
 	let open = $state(false);

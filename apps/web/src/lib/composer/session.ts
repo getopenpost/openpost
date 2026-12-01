@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/types';
+import type { components } from '#lib/api/types.js';
 
 type CreatePublication = components['schemas']['CreatePublicationBody'];
 type ValidationIssue = components['schemas']['ValidationIssue'];
@@ -86,9 +86,9 @@ export class ComposerSessionError extends Error {
 
 export class ComposerClientError extends Error {
 	/** HTTP status and problem detail of the API response, read by `toUserMessage`. */
-	// fallow-ignore-next-line unused-class-member -- read structurally by `$lib/errors`, which Fallow does not trace.
+	// fallow-ignore-next-line unused-class-member -- read structurally by `#lib/errors.ts`, which Fallow does not trace.
 	status?: number;
-	// fallow-ignore-next-line unused-class-member -- read structurally by `$lib/errors`, which Fallow does not trace.
+	// fallow-ignore-next-line unused-class-member -- read structurally by `#lib/errors.ts`, which Fallow does not trace.
 	detail?: string;
 
 	constructor(

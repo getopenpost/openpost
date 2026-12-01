@@ -3,7 +3,7 @@
 	stickers, stock, Lottie, effect adjustment layers and media placement.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		TimelineDropTargets,
 		TimelineTrackDropPreview

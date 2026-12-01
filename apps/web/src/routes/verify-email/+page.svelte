@@ -1,35 +1,35 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { page } from '$app/state';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { m } from '$lib/paraglide/messages';
-	import { safeSameOriginRedirect } from '$lib/redirects';
-	import { auth } from '$lib/stores/auth';
-	import PurchaseChoiceSummary from '$lib/components/purchase-choice-summary.svelte';
-	import PurchaseChoiceError from '$lib/components/purchase-choice-error.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { safeSameOriginRedirect } from '#lib/redirects.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import PurchaseChoiceSummary from '#lib/components/purchase-choice-summary.svelte';
+	import PurchaseChoiceError from '#lib/components/purchase-choice-error.svelte';
 	import {
 		copyPurchaseChoice,
 		resolvePurchaseChoice,
 		type PurchaseChoice,
 		type PurchaseChoiceErrorCode
-	} from '$lib/purchase-choice';
+	} from '#lib/purchase-choice.ts';
 	import { onMount } from 'svelte';
-	import type { AuthConfiguration } from '$lib/api/client';
+	import type { AuthConfiguration } from '#lib/api/client.ts';
 	import {
 		authConfigurationQueryOptions,
 		authQueryKeys,
 		OpenPostQueryError
 	} from '@openpost/query-catalog';
-	import { authQueryAPI } from '$lib/query/auth';
-	import { queryClient } from '$lib/query/client';
+	import { authQueryAPI } from '#lib/query/auth.ts';
+	import { queryClient } from '#lib/query/client.ts';
 
 	let challengeID = $state(page.url.searchParams.get('challenge') ?? '');
 	let email = $state(page.url.searchParams.get('email') ?? '');
@@ -49,13 +49,13 @@
 	let resendRequestSequence = 0;
 	let purchaseContextRequestSequence = 0;
 	let active = true;
-
 	const canVerify = $derived(
 		challengeID.length > 0 &&
 			/^\d{6}$/.test(code) &&
 			!purchaseContextLoading &&
 			(!purchaseChoiceRequired || Boolean(purchaseChoice))
 	);
+
 	const description = $derived(
 		challengeID && email ? m.auth_verify_email_description({ email }) : undefined
 	);
@@ -168,7 +168,7 @@
 		if (!challengeID || resendSeconds > 0 || isResending || isVerifying) return;
 
 		const requestSequence = ++resendRequestSequence;
-		const sourceURL = new URL(page.url);
+		const sourceURL = new URL(page.url.href);
 		const route = `${sourceURL.pathname}${sourceURL.search}`;
 		const pendingChallengeID = challengeID;
 		const isCurrentRequest = () =>
@@ -206,9 +206,8 @@
 		copyPurchaseChoice(sourceURL.searchParams, query);
 		if (!isCurrentRequest()) return;
 		await goto(resolveAppPath(`/verify-email?${query}`), {
-			replaceState: true,
-			keepFocus: true,
-			noScroll: true
+			replace: true,
+			reset: false
 		});
 	}
 </script>
@@ -224,9 +223,10 @@
 <StandaloneShell title={m.auth_verify_email_heading()} {description} {icon} logoHref="/">
 	{#if !challengeID}
 		<InlineNotice tone="error" message={m.auth_verify_email_invalid()} />
-		<Button variant="outline" class="mt-4 w-full" href={resolve('/login')}>
-			{m.auth_verify_email_back_to_login()}
-		</Button>
+
+		<Button variant="outline" class="mt-4 w-full" href={resolve('login')}
+			>{m.auth_verify_email_back_to_login()}</Button
+		>
 	{:else}
 		{#if purchaseContextLoading}
 			<div

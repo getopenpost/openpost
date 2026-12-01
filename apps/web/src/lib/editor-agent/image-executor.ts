@@ -1,31 +1,31 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/require-safety-comment-for-type-assertion -- This browser executor validates MCP JSON fields before applying typed Image Editor controller actions. */
-import { IMAGE_EDITOR_LIMITS, type ImageEditorTransform } from '$lib/image-editor/types';
-import type { ImageEditorController } from '$lib/image-editor/editor.svelte';
+import { IMAGE_EDITOR_LIMITS, type ImageEditorTransform } from '#lib/image-editor/types.ts';
+import type { ImageEditorController } from '#lib/image-editor/editor.svelte.ts';
 import {
 	EditorAgentOperationError,
 	editorAuthoredRevision,
 	editorCanonicalJSON,
 	type EditorAgentRequest
 } from './browser-relay';
-import { renderImageEditorPage } from '$lib/image-editor/static-renderer';
+import { renderImageEditorPage } from '#lib/image-editor/static-renderer.ts';
 import { encodeEditorPreview } from './preview';
-import { queryMediaMetadata } from '$lib/query/media';
+import { queryMediaMetadata } from '#lib/query/media.ts';
 import type { MediaMetadataItem } from '@openpost/query-catalog';
-import { getAuthenticatedMediaURL } from '$lib/media-url';
-import { uploadMediaFile } from '$lib/media-upload-client';
+import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import { cancelEditorExport, editorExportStatus, startEditorExport } from './export-jobs';
-import { EDITOR_COLOR_ADJUSTMENT_RANGES } from '$lib/editor-color-grade/controls';
+import { EDITOR_COLOR_ADJUSTMENT_RANGES } from '#lib/editor-color-grade/controls.ts';
 import {
 	defaultEditorColorGradeAdjustments,
 	IMAGE_COLOR_GRADE_VERSION
-} from '$lib/editor-color-grade/model';
-import type { ImageEditorImageAdjustments } from '$lib/image-editor/types';
-import { queryImageEditorTemplates, queryImageEditorBrandKit } from '$lib/query/image-editor';
-import { createImageEditorTemplate } from '$lib/image-editor/api';
+} from '#lib/editor-color-grade/model.ts';
+import type { ImageEditorImageAdjustments } from '#lib/image-editor/types.ts';
+import { queryImageEditorTemplates, queryImageEditorBrandKit } from '#lib/query/image-editor.ts';
+import { createImageEditorTemplate } from '#lib/image-editor/api.ts';
 import { queryEditorPreferences, type EditorStyleDefinition } from './preferences';
 import { observedStyle, imageStylePatch, validateStyleFont } from './style';
-import { cloneImageEditorPage } from '$lib/image-editor/document';
-import { cloneImageEditorDocument } from '$lib/image-editor/document';
+import { cloneImageEditorPage } from '#lib/image-editor/document.ts';
+import { cloneImageEditorDocument } from '#lib/image-editor/document.ts';
 
 interface ImageAction {
 	kind: string;

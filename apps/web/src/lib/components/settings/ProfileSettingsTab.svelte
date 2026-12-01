@@ -1,36 +1,36 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { toUserMessage } from '$lib/errors';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
-	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
-	import { resolveAppPath } from '$lib/app-path';
-	import { client } from '$lib/api/client';
-	import { showToast } from '$lib/toast';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import * as Avatar from '$lib/components/ui/avatar';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import FormField from '$lib/components/form-field.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
-	import ProfileAvatarUploader from '$lib/components/profile-avatar-uploader.svelte';
-	import { runScopedMutation, throwIfProblem } from '$lib/query/run-mutation';
+	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { client } from '#lib/api/client.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import * as Avatar from '#lib/components/ui/avatar/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import FormField from '#lib/components/form-field.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
+	import ProfileAvatarUploader from '#lib/components/profile-avatar-uploader.svelte';
+	import { runScopedMutation, throwIfProblem } from '#lib/query/run-mutation.ts';
 	import { buildProfileUpdateBody, usernameProblem } from '../../../routes/settings/settings-data';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		adminQueryKeys,
 		authConfigurationQueryOptions,
 		publicProfileQueryKeys
 	} from '@openpost/query-catalog';
-	import { authQueryAPI } from '$lib/query/auth';
-	import { queryClient } from '$lib/query/client';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { authQueryAPI } from '#lib/query/auth.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 	const publicProfileFieldIDs = [
 		'display_name',

@@ -1,19 +1,19 @@
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
 import {
 	mediaQueryKeys,
 	mediaTagsQueryOptions,
 	type MediaListResult,
 	type MediaTagList
 } from '@openpost/query-catalog';
-import { queryClient } from '$lib/query/client';
-import { mediaQueryAPI } from '$lib/query/media';
+import { queryClient } from '#lib/query/client.ts';
+import { mediaQueryAPI } from '#lib/query/media.ts';
 import {
 	captureQueryMutationSession,
 	settleQueryMutationSession,
 	type QueryMutationSession
-} from '$lib/query/authorization-boundary';
-import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
+} from '#lib/query/authorization-boundary.ts';
+import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 
 export type MediaTag = components['schemas']['MediaTagResponse'];
 

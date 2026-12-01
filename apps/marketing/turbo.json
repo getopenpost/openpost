@@ -43,7 +43,7 @@
 				"$TURBO_ROOT$/scripts/posthog-source-maps.ts",
 				"$TURBO_ROOT$/.agents/skills/openpost-cli/**",
 				"$TURBO_ROOT$/apps/web/package.json",
-				"$TURBO_ROOT$/apps/web/svelte.config.js",
+				"$TURBO_ROOT$/apps/web/vite.config.ts",
 				"$TURBO_ROOT$/apps/web/tsconfig.json",
 				"$TURBO_ROOT$/scripts/cli-option.mjs",
 				"$TURBO_ROOT$/scripts/report-problems.mjs",

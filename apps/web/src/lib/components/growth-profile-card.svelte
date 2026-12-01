@@ -1,20 +1,20 @@
 <script lang="ts">
-	import TruncatedText from '$lib/components/truncated-text.svelte';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import * as Avatar from '$lib/components/ui/avatar';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { getLocaleTag } from '$lib/i18n';
-	import { getPlatformName, getPlatformKey } from '$lib/utils';
-	import type { RecommendationView } from '$lib/growth-helpers';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Avatar from '#lib/components/ui/avatar/index.ts';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { getPlatformName, getPlatformKey } from '#lib/utils.ts';
+	import type { RecommendationView } from '#lib/growth-helpers.ts';
 	import {
 		formatCount,
 		formatMutualCopy,
 		mapReasonChips,
 		followButtonState
-	} from '$lib/growth-helpers';
-	import { ThemeIcon } from '$lib/themes/icons';
+	} from '#lib/growth-helpers.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	interface Props {
 		recommendation: RecommendationView;

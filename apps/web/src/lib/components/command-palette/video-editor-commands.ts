@@ -1,7 +1,7 @@
 import type { EditorShortcutBindingMap } from '@openpost/editor-shared/settings';
-import { m } from '$lib/paraglide/messages';
-import type { EditorCommandRegistry } from '$lib/video-editor/commands/registry';
-import type { EditorCommand, EditorCommandResult } from '$lib/video-editor/commands/types';
+import { m } from '#lib/paraglide/messages.js';
+import type { EditorCommandRegistry } from '#lib/video-editor/commands/registry.ts';
+import type { EditorCommand, EditorCommandResult } from '#lib/video-editor/commands/types.ts';
 import type { CommandPaletteItem, CommandProvider } from './palette-store.svelte';
 
 // oxlint-disable-next-line typescript/no-explicit-any -- the registry stores heterogeneous commands

@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
-	import type { ThemeIconRole } from '$lib/themes';
+	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '#lib/themes/index.ts';
 
 	export type EditorWorkspaceOption = {
 		id: string;

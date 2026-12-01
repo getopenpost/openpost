@@ -5,20 +5,20 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { onDestroy } from 'svelte';
 	import { ContextMenu } from 'bits-ui';
-	import * as UiContextMenu from '$lib/components/ui/context-menu';
+	import * as UiContextMenu from '#lib/components/ui/context-menu/index.ts';
 	import LayerContextMenuItems from './layer-context-menu-items.svelte';
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { useImageEditor } from '../editor.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Input } from '$lib/components/ui/input';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import type { ThemeIconRole } from '$lib/themes/contracts.js';
-	import type { ProtectedIconRole } from '$lib/themes/icons/protected-icon.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '#lib/themes/contracts.js';
+	import type { ProtectedIconRole } from '#lib/themes/icons/protected-icon.js';
 	import type { ImageEditorLayer, ImageEditorPage } from '../types';
 	import { isEmptyImageEditorPaintLayer } from '../document';
 	import { imageEditorLayerDropIndicator } from '../layer-drop';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import { treeKeyboardAction } from '../tree-keyboard';
 
 	interface LayerTreeItem {

@@ -1,20 +1,22 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { goto, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { resolveAppPath } from '$lib/app-path';
-	import ComposeShell from '$lib/components/compose-shell.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { sidebarPreferences } from '$lib/stores/sidebar-preferences.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import ComposeShell from '#lib/components/compose-shell.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 
 	const openComposer = sidebarPreferences.shouldOpenComposer(page.url.search !== '');
 	if (openComposer) sidebarPreferences.requestComposer();
 	$effect(() => {
 		if (!openComposer) void goto(resolveAppPath('/publications'), { replaceState: true });
 	});
-	onNavigate(({ to }) => {
+
+	onNavigate(({ to, shallow, type }) => {
+		if (shallow && type === 'goto') return;
 		if (to?.url.pathname !== '/') sidebarPreferences.leaveComposer();
 	});
 
@@ -39,7 +41,7 @@
 			/>
 		</div>
 	{/if}
-	{#if openComposer && workspaceCtx.currentWorkspace?.can_edit}<ComposeShell
-			onHandoffSelected={() => (handoffSelected = true)}
-		/>{/if}
+	{#if openComposer && workspaceCtx.currentWorkspace?.can_edit}
+		<ComposeShell onHandoffSelected={() => (handoffSelected = true)} />
+	{/if}
 </div>

@@ -2,8 +2,8 @@ import {
 	readScopeImage,
 	type ScopeSample,
 	type ScopeCanvasSource
-} from '$lib/editor-color-grade/scopes';
-export * from '$lib/editor-color-grade/scopes';
+} from '#lib/editor-color-grade/scopes.ts';
+export * from '#lib/editor-color-grade/scopes.ts';
 let sample = $state.raw<ScopeSample | null>(null);
 let gpuReader = $state(false);
 let bitmapRequest = 0;

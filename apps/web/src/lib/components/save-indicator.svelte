@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { cn } from '$lib/utils';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { cn } from '#lib/utils.ts';
 	import ActionLabel, { type ActionFace } from './action-label.svelte';
 
 	interface Props {

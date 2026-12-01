@@ -5,7 +5,7 @@ import {
 	compareRevisionItems,
 	sameRevisionValue,
 	type RevisionCollectionChanges
-} from '$lib/revision-comparison';
+} from '#lib/revision-comparison.ts';
 
 export interface ImageEditorRevisionChanges {
 	titleChanged: boolean;

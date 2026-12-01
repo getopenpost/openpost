@@ -1,57 +1,57 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import SettingsNavigation from '$lib/components/settings-navigation.svelte';
-	import WorkspaceDeleteDialog from '$lib/components/workspace-delete-dialog.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import SettingsNavigation from '#lib/components/settings-navigation.svelte';
+	import WorkspaceDeleteDialog from '#lib/components/workspace-delete-dialog.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		getSettingsDestination,
 		normalizeSettingsTab,
 		settingsDestinationIcons,
 		settingsTabRedirect,
 		type SettingsTabID
-	} from '$lib/settings-navigation';
+	} from '#lib/settings-navigation.ts';
 	import {
 		getSettingsInitialLoadPlan,
 		provideSettingsInitialLoadBoundary
-	} from '$lib/settings-initial-load.svelte';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { showToast } from '$lib/toast';
-	import SaveIndicator from '$lib/components/save-indicator.svelte';
-	import { SettingsAutosave, setSettingsAutosave } from '$lib/settings-autosave.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { showToast } from '#lib/toast.ts';
+	import SaveIndicator from '#lib/components/save-indicator.svelte';
+	import { SettingsAutosave, setSettingsAutosave } from '#lib/settings-autosave.svelte.ts';
 
 	const settingsPanelLoaders = {
-		profile: () => import('$lib/components/settings/ProfileSettingsTab.svelte'),
-		preferences: () => import('$lib/components/settings/PreferencesSettingsTab.svelte'),
-		notifications: () => import('$lib/components/notification-preferences.svelte'),
-		security: () => import('$lib/components/settings/SecuritySettingsTab.svelte'),
-		developer: () => import('$lib/components/settings/DeveloperSettingsTab.svelte'),
-		general: () => import('$lib/components/settings/WorkspacePreferencesSettings.svelte'),
-		brand: () => import('$lib/components/settings/BrandSettingsTab.svelte'),
-		'app-branding': () => import('$lib/components/settings/AppBrandingSettings.svelte'),
-		appearance: () => import('$lib/components/themes/appearance-settings.svelte'),
-		accounts: () => import('$lib/components/account-management.svelte'),
-		reposts: () => import('$lib/components/repost-automation-settings.svelte'),
-		schedule: () => import('$lib/components/settings/ScheduleSettingsTab.svelte'),
-		members: () => import('$lib/components/workspace-team-settings.svelte'),
-		plan: () => import('$lib/components/settings/BillingSettingsTab.svelte'),
-		sso: () => import('$lib/components/organization-sso-settings.svelte'),
-		audit: () => import('$lib/components/organization-audit-settings.svelte'),
-		ownership: () => import('$lib/components/organization-ownership-settings.svelte'),
-		instance: () => import('$lib/components/settings/InstanceSettingsTab.svelte'),
-		configuration: () => import('$lib/components/instance-configuration.svelte'),
-		'ai-prompts': () => import('$lib/components/instance-ai-prompts.svelte'),
-		users: () => import('$lib/components/instance-admin-users.svelte'),
-		'instance-audit': () => import('$lib/components/organization-audit-settings.svelte')
+		profile: () => import('#lib/components/settings/ProfileSettingsTab.svelte'),
+		preferences: () => import('#lib/components/settings/PreferencesSettingsTab.svelte'),
+		notifications: () => import('#lib/components/notification-preferences.svelte'),
+		security: () => import('#lib/components/settings/SecuritySettingsTab.svelte'),
+		developer: () => import('#lib/components/settings/DeveloperSettingsTab.svelte'),
+		general: () => import('#lib/components/settings/WorkspacePreferencesSettings.svelte'),
+		brand: () => import('#lib/components/settings/BrandSettingsTab.svelte'),
+		'app-branding': () => import('#lib/components/settings/AppBrandingSettings.svelte'),
+		appearance: () => import('#lib/components/themes/appearance-settings.svelte'),
+		accounts: () => import('#lib/components/account-management.svelte'),
+		reposts: () => import('#lib/components/repost-automation-settings.svelte'),
+		schedule: () => import('#lib/components/settings/ScheduleSettingsTab.svelte'),
+		members: () => import('#lib/components/workspace-team-settings.svelte'),
+		plan: () => import('#lib/components/settings/BillingSettingsTab.svelte'),
+		sso: () => import('#lib/components/organization-sso-settings.svelte'),
+		audit: () => import('#lib/components/organization-audit-settings.svelte'),
+		ownership: () => import('#lib/components/organization-ownership-settings.svelte'),
+		instance: () => import('#lib/components/settings/InstanceSettingsTab.svelte'),
+		configuration: () => import('#lib/components/instance-configuration.svelte'),
+		'ai-prompts': () => import('#lib/components/instance-ai-prompts.svelte'),
+		users: () => import('#lib/components/instance-admin-users.svelte'),
+		'instance-audit': () => import('#lib/components/organization-audit-settings.svelte')
 	} satisfies Record<SettingsTabID, () => Promise<object>>;
 
 	type SettingsPanels = {

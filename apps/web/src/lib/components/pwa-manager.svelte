@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { dev } from '$app/environment';
-	import { m } from '$lib/paraglide/messages';
-	import { canInstallApp, installApp, listenForAppInstallation } from '$lib/pwa/install';
-	import { dismissToast, showToast } from '$lib/toast';
+	import { dev } from '$app/env';
+	import { m } from '#lib/paraglide/messages.js';
+	import { canInstallApp, installApp, listenForAppInstallation } from '#lib/pwa/install.ts';
+	import { dismissToast, showToast } from '#lib/toast.ts';
 	import { captureClientException } from '@openpost/telemetry';
 
 	const invitationKey = 'openpost:install-invitation-seen';
@@ -46,6 +46,12 @@
 				.then(({ registerSW }) => {
 					registerSW({
 						immediate: true,
+						onRegisteredSW: () => {
+							// Workers before 2026-09 kept query-bearing pages in this cache. Current
+							// workers never write it; if an older worker still in control recreates
+							// it, a later app load deletes it again.
+							void caches.delete('openpost-pages-1').catch(() => undefined);
+						},
 						onRegisterError: (error) => captureClientException(error, { operation: 'pwa_register' })
 					});
 				})

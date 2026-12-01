@@ -3,20 +3,20 @@
 	Sliders draft locally and commit one undoable update on release.
 -->
 <script lang="ts">
-	import { isAbortError } from '$lib/errors';
+	import { isAbortError } from '#lib/errors.ts';
 	import { mergeProps } from 'bits-ui';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { onDestroy, onMount } from 'svelte';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { m } from '$lib/paraglide/messages';
-	import { Input } from '$lib/components/ui/input';
-	import { SliderRow } from '$lib/components/editor-density';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
-	import type { GpuEffect, ItemEffect } from '$lib/video-editor/effects/types';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { SliderRow } from '#lib/components/editor-density/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import type { GpuEffect, ItemEffect } from '#lib/video-editor/effects/types.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
 	import {
 		addEffectTemplates,
 		getCompatibleGpuEffectIds,
@@ -29,25 +29,28 @@
 		setGpuEffectParam,
 		setGpuEffectData,
 		setGpuEffectDataOnItems
-	} from '$lib/video-editor/timeline/actions/effects';
-	import { getGpuEffect, getGpuEffectDefaultParams } from '$lib/video-editor/effects/gpu/registry';
-	import { effectCatalog } from '$lib/video-editor/effects/catalog';
-	import { gpuEffectLabel } from '$lib/video-editor/effects/gpu/i18n';
+	} from '#lib/video-editor/timeline/actions/effects.ts';
+	import {
+		getGpuEffect,
+		getGpuEffectDefaultParams
+	} from '#lib/video-editor/effects/gpu/registry.ts';
+	import { effectCatalog } from '#lib/video-editor/effects/catalog.ts';
+	import { gpuEffectLabel } from '#lib/video-editor/effects/gpu/i18n.ts';
 	import ColorScopes from './color-scopes.svelte';
-	import GpuCurvesEditor from '$lib/components/editor-color-curves.svelte';
+	import GpuCurvesEditor from '#lib/components/editor-color-curves.svelte';
 	import GpuGradientMapPanel from './gpu-gradient-map-panel.svelte';
 	import GpuParamControl from './gpu-param-control.svelte';
-	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
+	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import GpuPowerWindowPanel from './gpu-power-window-panel.svelte';
 	import GpuQualifierPanel from './gpu-qualifier-panel.svelte';
 	import EffectPicker, { type EffectPickerOption } from './effect-picker.svelte';
-	import type { GpuParamValue } from '$lib/video-editor/effects/gpu/types';
+	import type { GpuParamValue } from '#lib/video-editor/effects/gpu/types.ts';
 	import {
 		clearEffectDragData,
 		setEffectDragData,
 		type EffectDragData,
 		type EffectTemplate
-	} from '$lib/video-editor/timeline/effect-drop';
+	} from '#lib/video-editor/timeline/effect-drop.ts';
 	import {
 		effectTemplatesFromItems,
 		loadEffectPresets,
@@ -55,23 +58,23 @@
 		removeEffectPreset,
 		saveEffectPreset,
 		type EffectPreset
-	} from '$lib/video-editor/effects/effect-presets';
+	} from '#lib/video-editor/effects/effect-presets.ts';
 	import {
 		removeKeyframe,
 		setAnimatedProperty,
 		setKeyframe
-	} from '$lib/video-editor/timeline/actions/keyframes';
+	} from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import {
 		effectKeyframeValue,
 		getGpuEffectKeyframeProperty,
 		resolveAnimatedEffectsAt
-	} from '$lib/video-editor/effects/effect-keyframes';
-	import { colorPreviewStore } from '$lib/video-editor/effects/color-preview-store.svelte';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { emitEditorSound } from '$lib/video-editor/sounds/editor-sounds';
-	import { getSpatialPointEffectConfig } from '$lib/video-editor/effects/spatial-point-editor';
-	import { spatialEffectEditorStore } from '$lib/video-editor/preview/spatial-effect-editor.svelte';
-	import { resolveEditableColorTargetIds } from '$lib/video-editor/effects/color-targets';
+	} from '#lib/video-editor/effects/effect-keyframes.ts';
+	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { emitEditorSound } from '#lib/video-editor/sounds/editor-sounds.ts';
+	import { getSpatialPointEffectConfig } from '#lib/video-editor/effects/spatial-point-editor.ts';
+	import { spatialEffectEditorStore } from '#lib/video-editor/preview/spatial-effect-editor.svelte.ts';
+	import { resolveEditableColorTargetIds } from '#lib/video-editor/effects/color-targets.ts';
 
 	let {
 		itemId,
@@ -532,7 +535,7 @@
 			if (!handles[0]) return;
 			const file = await handles[0].getFile();
 			const { parseCubeLut, packCubeLutForStorage } =
-				await import('$lib/video-editor/effects/gpu/lut');
+				await import('#lib/video-editor/effects/gpu/lut.ts');
 			const parsed = parseCubeLut(await file.text());
 			// packCubeLutForStorage resamples to MAX_EMBEDDED_LUT_SIZE (33^3);
 			// larger .cube files keep full fidelity only outside the project.

@@ -5,7 +5,7 @@ import { createPublicationQueryInvalidationBridge } from './publication-invalida
 import {
 	PublicationInvalidationCoalescer,
 	publicationInvalidationForWorkspace
-} from '$lib/publication-invalidation';
+} from '#lib/publication-invalidation.ts';
 
 function seedQuery(client: QueryClient, queryKey: readonly unknown[]) {
 	client.setQueryData(queryKey, { seeded: true });

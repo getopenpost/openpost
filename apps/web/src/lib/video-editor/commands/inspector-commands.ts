@@ -4,7 +4,7 @@
  * agents pass explicit item ids.
  */
 import { z } from 'zod';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { editorSelection } from '../editor-selection.svelte';
 import {
 	copyItemAttributes,

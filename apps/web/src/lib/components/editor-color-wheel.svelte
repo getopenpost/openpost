@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	type WheelPointerEvent = PointerEvent & { currentTarget: HTMLButtonElement };
 	type Position = { hue: number; amount: number };
 	let {

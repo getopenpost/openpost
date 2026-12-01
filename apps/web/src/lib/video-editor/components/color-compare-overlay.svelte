@@ -3,14 +3,14 @@
 	 * Color page viewer overlay: After, Before and Split with the split
 	 * position, and the scopes column toggle, over the program viewer.
 	 */
-	import EditorColorComparison from '$lib/components/editor-color-comparison.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import EditorColorComparison from '#lib/components/editor-color-comparison.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		colorPreviewStore,
 		type ColorComparisonMode
-	} from '$lib/video-editor/effects/color-preview-store.svelte';
-	import { hasEnabledColorGrade } from '$lib/video-editor/effects/color-grade';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import { hasEnabledColorGrade } from '#lib/video-editor/effects/color-grade.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
 		itemIds,

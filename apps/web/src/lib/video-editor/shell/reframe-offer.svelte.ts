@@ -4,8 +4,8 @@
  * Fit, the placement default, stays when the toast is dismissed.
  */
 import { untrack } from 'svelte';
-import { m } from '$lib/paraglide/messages';
-import { dismissToast, showToast } from '$lib/toast';
+import { m } from '#lib/paraglide/messages.js';
+import { dismissToast, showToast } from '#lib/toast.ts';
 import { editorSession } from '../editor.svelte';
 import { editorCommands } from '../commands/registry';
 import { sequenceStore } from '../sequences/sequence-store.svelte';

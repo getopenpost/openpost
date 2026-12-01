@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import VoiceProfiles from '$lib/components/post-builder/voice-profiles.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import VoiceProfiles from '#lib/components/post-builder/voice-profiles.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let voices = $state<VoiceProfiles>();
 </script>

@@ -1,8 +1,8 @@
 <!-- Success toast with a title, optional detail and up to three next actions. -->
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { dismissToast } from '$lib/toast';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { dismissToast } from '#lib/toast.ts';
 
 	interface ToastAction {
 		label: string;

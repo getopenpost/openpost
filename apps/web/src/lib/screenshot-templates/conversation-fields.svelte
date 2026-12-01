@@ -1,14 +1,14 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Label } from '$lib/components/ui/label';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import ReorderList from '$lib/components/reorder-list.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import ReorderList from '#lib/components/reorder-list.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import TextField from './text-field.svelte';
 	import ImageField from './image-field.svelte';
 	import RowActions from './row-actions.svelte';

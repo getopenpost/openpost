@@ -1,14 +1,14 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		mostConstrainedCharacterUsage,
 		platformTextLength,
 		type PlatformLimit
-	} from '$lib/platform-limits';
+	} from '#lib/platform-limits.ts';
 
 	interface Props {
 		content: string;

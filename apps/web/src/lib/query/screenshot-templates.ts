@@ -1,5 +1,5 @@
-import { client } from '$lib/api/client';
-import { m } from '$lib/paraglide/messages';
+import { client } from '#lib/api/client.ts';
+import { m } from '#lib/paraglide/messages.js';
 import type { ScreenshotTemplateQueryAPI } from '@openpost/query-catalog';
 import { queryGET } from './transport';
 

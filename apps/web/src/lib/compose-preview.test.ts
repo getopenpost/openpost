@@ -1,8 +1,8 @@
 import { previewCapabilities, previewPlatforms } from '@openpost/social-preview';
 import { describe, expect, it } from 'vitest';
-import type { SocialAccount } from '$lib/api/client';
+import type { SocialAccount } from '#lib/api/client.ts';
 import { buildComposerPreview } from './compose-preview';
-import { PLATFORM_COLORS } from '$lib/utils';
+import { PLATFORM_COLORS } from '#lib/utils.ts';
 
 const account = {
 	id: 'account-1',

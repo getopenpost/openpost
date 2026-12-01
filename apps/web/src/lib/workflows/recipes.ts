@@ -1,6 +1,6 @@
 import { newStep } from './catalog';
 import type { Step, Value } from './api';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 const literal = (literal: Value['literal']): Value => ({ literal });
 const reference = (reference: string): Value => ({ reference });
 

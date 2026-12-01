@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import { m } from '$lib/paraglide/messages';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Avatar from '$lib/components/ui/avatar';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { Workspace } from '$lib/api/client';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import { workspaceColor } from '$lib/workspace-color';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as Avatar from '#lib/components/ui/avatar/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { Workspace } from '#lib/api/client.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import { workspaceColor } from '#lib/workspace-color.ts';
 
 	interface Props {
 		touchSize?: boolean;

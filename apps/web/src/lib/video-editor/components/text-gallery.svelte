@@ -4,23 +4,23 @@
 	the template at the playhead when no text is selected.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { videoLibrary } from '$lib/video-editor/library/library-store.svelte';
-	import type { LibraryEntry } from '$lib/video-editor/library/types';
-	import { addTextItem, addTextTemplateItem } from '$lib/video-editor/timeline/actions/items';
-	import { applyTextStylePreset } from '$lib/video-editor/timeline/actions/text-layout';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { videoLibrary } from '#lib/video-editor/library/library-store.svelte.ts';
+	import type { LibraryEntry } from '#lib/video-editor/library/types.ts';
+	import { addTextItem, addTextTemplateItem } from '#lib/video-editor/timeline/actions/items.ts';
+	import { applyTextStylePreset } from '#lib/video-editor/timeline/actions/text-layout.ts';
 	import {
 		clearGeneratedItemDragData,
 		textGeneratedItemDragData,
 		writeGeneratedItemDragData
-	} from '$lib/video-editor/timeline/generated-item-drag';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
-	import type { TextStylePresetId } from '$lib/video-editor/project/types';
-	import { TEXT_STYLE_PRESETS } from '$lib/video-editor/typography/text-style-presets';
-	import { localizedTextStylePresetCopy } from '$lib/video-editor/typography/text-style-preset-copy';
+	} from '#lib/video-editor/timeline/generated-item-drag.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
+	import type { TextStylePresetId } from '#lib/video-editor/project/types.ts';
+	import { TEXT_STYLE_PRESETS } from '#lib/video-editor/typography/text-style-presets.ts';
+	import { localizedTextStylePresetCopy } from '#lib/video-editor/typography/text-style-preset-copy.ts';
 	import Gallery from './gallery/gallery.svelte';
 	import { addAtPlayheadHint, applyToHint } from './gallery/gallery-hints';
 	import type { GalleryItem, GallerySection } from './gallery/gallery-types';

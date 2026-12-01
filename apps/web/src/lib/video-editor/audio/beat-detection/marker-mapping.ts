@@ -1,11 +1,11 @@
-import type { TimelineMarker } from '$lib/video-editor/project/types';
+import type { TimelineMarker } from '#lib/video-editor/project/types.ts';
 import { BEAT_MARKER_COLOR, DOWNBEAT_MARKER_COLOR } from './types';
 import type { Beat } from './types';
 import { BeatAnalyzer } from './analyzer';
-import type { TimelineItem } from '$lib/video-editor/project/types';
-import { sourceSecondsToTimelineFrame } from '$lib/video-editor/timeline/utils/media-item-frames';
-import { getItemSourceSpanSeconds } from '$lib/video-editor/timeline/utils/media-item-frames';
-import { m } from '$lib/paraglide/messages';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+import { sourceSecondsToTimelineFrame } from '#lib/video-editor/timeline/utils/media-item-frames.ts';
+import { getItemSourceSpanSeconds } from '#lib/video-editor/timeline/utils/media-item-frames.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 export interface BeatMarkerOptions {
 	fps: number;

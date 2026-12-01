@@ -1,4 +1,4 @@
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { execute } from '../commands/command-store.svelte';
 import { isFrameInTransitionRegion } from '../edit-constraints';
 import { keyframeSelectionStore } from '../stores/keyframe-selection-store.svelte';

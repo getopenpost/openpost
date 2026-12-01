@@ -5,12 +5,12 @@
 		MemeRenderResult,
 		MemeSuggestionCandidate,
 		MemeTone
-	} from '$lib/meme-generator/types';
-	import { memeGeneratorAPI } from '$lib/meme-generator/api';
-	import MemeBrowser from '$lib/meme-generator/browser.svelte';
-	import Editor from '$lib/screenshot-templates/editor.svelte';
-	import { memeDocument } from '$lib/screenshot-templates/meme';
-	import { createScreenshotDesign } from '$lib/screenshot-templates/api';
+	} from '#lib/meme-generator/types.ts';
+	import { memeGeneratorAPI } from '#lib/meme-generator/api.ts';
+	import MemeBrowser from '#lib/meme-generator/browser.svelte';
+	import Editor from '#lib/screenshot-templates/editor.svelte';
+	import { memeDocument } from '#lib/screenshot-templates/meme.ts';
+	import { createScreenshotDesign } from '#lib/screenshot-templates/api.ts';
 	let {
 		workspaceId,
 		language = 'en',

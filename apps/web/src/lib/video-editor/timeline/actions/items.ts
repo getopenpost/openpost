@@ -13,7 +13,7 @@ import type {
 	SpeedRampPoint,
 	TextStylePresetId,
 	TimelineItem
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { detachTransformChildrenForRemoval } from './transform-parenting';
 import { editorSession } from '../../editor.svelte';

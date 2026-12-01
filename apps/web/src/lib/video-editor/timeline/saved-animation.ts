@@ -10,9 +10,9 @@ import type {
 	KeyframeTrack,
 	TimelineItem,
 	VectorKeyframe
-} from '$lib/video-editor/project/types';
-import type { ItemEffect } from '$lib/video-editor/effects/types';
-import { parseEffectKeyframeProperty } from '$lib/video-editor/effects/effect-keyframes';
+} from '#lib/video-editor/project/types.ts';
+import type { ItemEffect } from '#lib/video-editor/effects/types.ts';
+import { parseEffectKeyframeProperty } from '#lib/video-editor/effects/effect-keyframes.ts';
 import { getAnimatablePropertiesForItem } from './animated-properties';
 import { activeVectorKeyframes, VECTOR_COMPONENTS } from './vector-keyframes';
 import { cloneMotionAnimationLayer } from './motion-layer-eval';

@@ -1,25 +1,25 @@
 <script lang="ts">
-	import { readQueryErrorMessage } from '$lib/query/error-message';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		externalAdminApplicationsQueryOptions,
 		externalApplicationQueryKeys
 	} from '@openpost/query-catalog';
-	import { client } from '$lib/api/client';
-	import { queryClient } from '$lib/query/client';
-	import { externalApplicationQueryAPI } from '$lib/query/external-applications';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import * as Select from '$lib/components/ui/select';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import type { components } from '$lib/api/types';
+	import { client } from '#lib/api/client.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { externalApplicationQueryAPI } from '#lib/query/external-applications.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { components } from '#lib/api/types.js';
 
 	type Application = components['schemas']['ExternalApplicationResponse'];
 	const scopeOptions = [

@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import type { PurchaseChoiceErrorCode } from '$lib/purchase-choice';
-	import { purchaseChoiceChangeHref } from '$lib/purchase-choice';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { PurchaseChoiceErrorCode } from '#lib/purchase-choice.ts';
+	import { purchaseChoiceChangeHref } from '#lib/purchase-choice.ts';
 
 	let resolveHref = $derived(purchaseChoiceChangeHref(page.url));
 

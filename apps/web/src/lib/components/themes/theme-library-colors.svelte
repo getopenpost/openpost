@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { BuiltInColor, ThemeColorId, ThemeScheme } from '$lib/themes';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { BuiltInColor, ThemeColorId, ThemeScheme } from '#lib/themes/index.ts';
 	import type { ThemeReference } from './theme-library-model';
 
 	/**

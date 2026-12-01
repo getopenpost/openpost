@@ -1,21 +1,21 @@
 <script lang="ts">
-	import type { components } from '$lib/api/types';
+	import type { components } from '#lib/api/types.js';
 	import { createInfiniteQuery } from '@tanstack/svelte-query';
 	import { publicationEventsInfiniteQueryOptions } from '@openpost/query-catalog';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
-	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
-	import PublicationDeliveryCard from '$lib/components/publication-delivery-card.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { getPlatformName } from '$lib/utils';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
+	import PublicationDeliveryCard from '#lib/components/publication-delivery-card.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { getPlatformName } from '#lib/utils.ts';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	type PublicationHistoryEvent = components['schemas']['PublicationLifecycleEventResponse'];
 	type HistoryActor = components['schemas']['PublicationLifecycleActor'];

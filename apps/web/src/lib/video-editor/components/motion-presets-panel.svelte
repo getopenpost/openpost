@@ -1,46 +1,46 @@
 <script lang="ts">
-	import { Input } from '$lib/components/ui/input';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import {
 		Disclosure,
 		EditorSwitch,
 		Section,
 		SegmentedRow,
 		SliderRow
-	} from '$lib/components/editor-density';
-	import { Button } from '$lib/components/ui/button';
+	} from '#lib/components/editor-density/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import MotionPresetTile from './motion/motion-preset-tile.svelte';
 	import MotionAppliedRow from './motion/motion-applied-row.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
-	import type { AnimationPreset } from '$lib/video-editor/project/types';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { setCurrentFrame } from '#lib/video-editor/timeline/actions/items.ts';
+	import type { AnimationPreset } from '#lib/video-editor/project/types.ts';
 	import {
 		applyMotionPreset,
 		canApplyMotionPreset
-	} from '$lib/video-editor/timeline/actions/motion-presets';
+	} from '#lib/video-editor/timeline/actions/motion-presets.ts';
 	import {
 		MOTION_PRESET_CATEGORIES,
 		MOTION_PRESETS,
 		type MotionPreset,
 		type MotionPresetCategory,
 		type MotionPresetId
-	} from '$lib/video-editor/timeline/motion-presets';
+	} from '#lib/video-editor/timeline/motion-presets.ts';
 	import {
 		applyMotionPresetAsLayers,
 		removeMotionLayerFromItems,
 		setMotionLayerEnabled
-	} from '$lib/video-editor/timeline/actions/motion-layers';
-	import { trimAnimationToItemBounds } from '$lib/video-editor/timeline/actions/trimmed-keyframes';
-	import { countTrimmedKeyframes } from '$lib/video-editor/timeline/trimmed-keyframes';
+	} from '#lib/video-editor/timeline/actions/motion-layers.ts';
+	import { trimAnimationToItemBounds } from '#lib/video-editor/timeline/actions/trimmed-keyframes.ts';
+	import { countTrimmedKeyframes } from '#lib/video-editor/timeline/trimmed-keyframes.ts';
 	import {
 		animationKeyframeApplications,
 		clearManualKeyframesForItems,
 		manualKeyframeSummary,
 		removeAnimationKeyframeApplication
-	} from '$lib/video-editor/timeline/actions/keyframes';
+	} from '#lib/video-editor/timeline/actions/keyframes.ts';
 	import SavedAnimationLibrary from './saved-animation-library.svelte';
 
 	let {

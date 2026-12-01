@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 export type EncodedImageType = 'image/png' | 'image/jpeg' | 'image/webp';
 

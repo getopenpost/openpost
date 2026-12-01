@@ -8,16 +8,16 @@
 	matching the inner editor.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import type { ShapePathVertex, TimelineItem } from '$lib/video-editor/project/types';
-	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
-	import { commitPathGeometryAtFrame } from '$lib/video-editor/timeline/actions/path-vertex-keyframes';
-	import { hasPathVertexKeyframes } from '$lib/video-editor/timeline/path-vertex-keyframes';
-	import { pathVertexSelectionStore } from '$lib/video-editor/timeline/stores/path-vertex-selection-store.svelte';
-	import { pathVertexToCorner, removePathVertex } from '$lib/video-editor/shapes/path-edit';
-	import { maskVertexToBezier } from '$lib/video-editor/shapes/mask-vertices';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import type { ShapePathVertex, TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
+	import { commitPathGeometryAtFrame } from '#lib/video-editor/timeline/actions/path-vertex-keyframes.ts';
+	import { hasPathVertexKeyframes } from '#lib/video-editor/timeline/path-vertex-keyframes.ts';
+	import { pathVertexSelectionStore } from '#lib/video-editor/timeline/stores/path-vertex-selection-store.svelte.ts';
+	import { pathVertexToCorner, removePathVertex } from '#lib/video-editor/shapes/path-edit.ts';
+	import { maskVertexToBezier } from '#lib/video-editor/shapes/mask-vertices.ts';
 	import PathEditorOverlay from './path-editor-overlay.svelte';
 
 	let {

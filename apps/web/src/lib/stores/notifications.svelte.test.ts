@@ -1,7 +1,7 @@
 import { openPostQueryDefaults, type NotificationQueryAPI } from '@openpost/query-catalog';
 import { QueryClient } from '@tanstack/svelte-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import type { Notification } from './notifications.svelte';
 import { NotificationInboxStore } from './notifications.svelte';
 

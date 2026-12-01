@@ -8,27 +8,27 @@ import {
 	type PastedImageRejectionReason,
 	availablePasteMediaSlots,
 	selectPastedImageFiles
-} from '$lib/composer/media-queue';
-import { type MediaUploadResult, uploadMediaFile } from '$lib/media-upload-client';
-import { optimizeStoredImage, fitStoredImage } from '$lib/media/image-preparation';
-import { m } from '$lib/paraglide/messages';
+} from '#lib/composer/media-queue.ts';
+import { type MediaUploadResult, uploadMediaFile } from '#lib/media-upload-client.ts';
+import { optimizeStoredImage, fitStoredImage } from '#lib/media/image-preparation.ts';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	generateImageAltText,
 	resolveImageCaptionRetryContext,
 	boundImageCaptionPostContext
-} from '$lib/image-caption';
-import { queryMediaMetadata } from '$lib/query/media';
-import { getLocaleTag } from '$lib/i18n';
+} from '#lib/image-caption.ts';
+import { queryMediaMetadata } from '#lib/query/media.ts';
+import { getLocaleTag } from '#lib/i18n.ts';
 import {
 	type PostItem,
 	arraysEqual,
 	normalizeVariantRecord,
 	makeVariantRecord
 } from './draft-utils';
-import { captureQueryMutationSession } from '$lib/query/authorization-boundary';
-import { type SocialAccount } from '$lib/api/client';
+import { captureQueryMutationSession } from '#lib/query/authorization-boundary.ts';
+import { type SocialAccount } from '#lib/api/client.ts';
 import { fittedImageSettings } from './image-settings';
-import { mediaFileSignature } from '$lib/media-input';
+import { mediaFileSignature } from '#lib/media-input.ts';
 import { uniqueIssueMessages } from './validation';
 import { parseComposerSettingOptionalString } from './modes';
 import type { ComposerHost } from './composer-host';

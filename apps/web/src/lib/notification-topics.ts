@@ -1,7 +1,7 @@
-import { m } from '$lib/paraglide/messages';
-import type { components } from '$lib/api/types';
-import type { ThemeIconRole } from '$lib/themes';
-import type { ProtectedIconRole } from '$lib/themes/icons';
+import { m } from '#lib/paraglide/messages.js';
+import type { components } from '#lib/api/types.js';
+import type { ThemeIconRole } from '#lib/themes/index.ts';
+import type { ProtectedIconRole } from '#lib/themes/icons/index.ts';
 
 export type NotificationTopicDefinition = components['schemas']['TopicDefinition'];
 export type NotificationEmailFrequency = 'off' | 'immediate' | 'daily';

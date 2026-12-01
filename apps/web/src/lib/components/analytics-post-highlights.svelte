@@ -1,11 +1,11 @@
 <script lang="ts">
-	import type { components } from '$lib/api/types';
+	import type { components } from '#lib/api/types.js';
 	import { resolve } from '$app/paths';
-	import { Button } from '$lib/components/ui/button';
-	import SectionHeading from '$lib/components/section-heading.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import SectionHeading from '#lib/components/section-heading.svelte';
 	import { hasEngagementMeasurement } from '@openpost/query-catalog';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	type Content = components['schemas']['ContentOverview'];
 	let {
 		items,

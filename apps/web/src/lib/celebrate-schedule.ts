@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 const CELEBRATION_DURATION_MS = 1600;
 let clearCelebrationTimer: ReturnType<typeof setTimeout> | undefined;

@@ -1,6 +1,6 @@
 /** Typography updates that keep text content proportional during a group scale. */
-import type { KeyframeProperty, TimelineItem } from '$lib/video-editor/project/types';
-import { TEXT_DEFAULTS } from '$lib/video-editor/typography/text-style';
+import type { KeyframeProperty, TimelineItem } from '#lib/video-editor/project/types.ts';
+import { TEXT_DEFAULTS } from '#lib/video-editor/typography/text-style.ts';
 
 export const GROUP_TEXT_ANIMATED_PROPERTIES = [
 	'fontSize',

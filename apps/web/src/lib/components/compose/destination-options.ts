@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/types';
+import type { components } from '#lib/api/types.js';
 
 type SettingDefinition = components['schemas']['SettingDefinition'];
 type Capability = components['schemas']['Capability'];

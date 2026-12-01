@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 export type PublicationView = 'list' | 'grid' | 'calendar';
 export type PublicationListTab = 'scheduled' | 'published' | 'failed' | 'drafts';

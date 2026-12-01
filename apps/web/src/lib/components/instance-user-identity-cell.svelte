@@ -1,7 +1,7 @@
 <script lang="ts">
-	import TruncatedText from '$lib/components/truncated-text.svelte';
-	import type { components } from '$lib/api/types';
-	import * as Avatar from '$lib/components/ui/avatar';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import type { components } from '#lib/api/types.js';
+	import * as Avatar from '#lib/components/ui/avatar/index.ts';
 
 	type InstanceUser = components['schemas']['InstanceUserResponse'];
 

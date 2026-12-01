@@ -9,7 +9,7 @@ import type {
 	KeyframeProperty,
 	TimelineItem,
 	VectorKeyframeProperty
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 import { activeValueAt } from './keyframe-interpolation';
 import {
 	activeVectorKeyframes,
@@ -22,7 +22,7 @@ import {
 	getAnimatableEffectPropertiesForItem,
 	isEffectKeyframeProperty,
 	resolveAnimatedEffectsAt
-} from '$lib/video-editor/effects/effect-keyframes';
+} from '#lib/video-editor/effects/effect-keyframes.ts';
 import { applyMotionAnimationLayers } from './motion-layer-eval';
 import {
 	clonePathVertices,
@@ -35,7 +35,7 @@ import {
 	cropSourceDimensions,
 	cropWithPropertyPixels,
 	type CropKeyframeProperty
-} from '$lib/video-editor/media/crop-properties';
+} from '#lib/video-editor/media/crop-properties.ts';
 
 export interface AnimatedItemMotionContext {
 	fps: number;

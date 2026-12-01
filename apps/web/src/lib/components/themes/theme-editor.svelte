@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { Input } from '$lib/components/ui/input';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as Select from '$lib/components/ui/select';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { EditorHistory } from '$lib/editor-history';
-	import { getCurrentLocale, onLocaleChange } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { writeClipboardText } from '$lib/clipboard';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { EditorHistory } from '#lib/editor-history.ts';
+	import { getCurrentLocale, onLocaleChange } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { writeClipboardText } from '#lib/clipboard.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import {
 		BUNDLED_THEME_FONTS,
 		BUNDLED_THEME_FONT_IDS,
@@ -25,7 +25,7 @@
 		type ThemeTypographyRole,
 		type WebResolvedTheme,
 		type WebThemeRuntime
-	} from '$lib/themes';
+	} from '#lib/themes/index.ts';
 	import ThemePreview, {
 		THEME_PREVIEW_SCENES,
 		type ThemePreviewScene,

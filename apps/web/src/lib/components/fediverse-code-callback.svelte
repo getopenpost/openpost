@@ -1,24 +1,24 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { get } from 'svelte/store';
-	import { client } from '$lib/api/client';
-	import { auth } from '$lib/stores/auth';
-	import { invalidateAccountMutationDependencies } from '$lib/query/accounts';
-	import { queryClient } from '$lib/query/client';
+	import { client } from '#lib/api/client.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { invalidateAccountMutationDependencies } from '#lib/query/accounts.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		accountManagementReturnHref,
 		clearAccountManagementContinuation,
 		continuationHrefForNormalizedConnection,
 		readFediverseCodeContinuation
-	} from '$lib/account-management-route';
+	} from '#lib/account-management-route.ts';
 
 	let { provider }: { provider: 'mastodon' | 'pixelfed' } = $props();
 

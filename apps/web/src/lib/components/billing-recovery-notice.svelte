@@ -1,28 +1,28 @@
 <script lang="ts">
-	import { readQueryErrorMessage } from '$lib/query/error-message';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import { client } from '$lib/api/client';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import { client } from '#lib/api/client.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import {
 		billingPortalBody,
 		parseBillingRecoveryStatus,
 		requiresBillingRecovery,
 		type BillingRecoveryStatus
-	} from '$lib/billing-recovery';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/billing-recovery.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		billingQueryKeys,
 		billingStatusQueryOptions,
 		OpenPostQueryError
 	} from '@openpost/query-catalog';
-	import { billingQueryAPI, invalidateBillingDependencies } from '$lib/query/billing';
-	import { queryClient } from '$lib/query/client';
-	import { auth } from '$lib/stores/auth';
+	import { billingQueryAPI, invalidateBillingDependencies } from '#lib/query/billing.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { auth } from '#lib/stores/auth.ts';
 
 	interface Props {
 		workspaceID: string;

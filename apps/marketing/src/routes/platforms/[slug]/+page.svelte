@@ -4,7 +4,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import { Button } from '@openpost/ui/components/button';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import HeroAccent from '../../_components/HeroAccent.svelte';
 	import ProductScreenshot from '../../_components/ProductScreenshot.svelte';
 	import PlatformPreview from '../_components/PlatformPreview.svelte';

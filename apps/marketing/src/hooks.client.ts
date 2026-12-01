@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- SvelteKit delivers untyped errors to this boundary; the helpers below narrow them before use. */
 import { updated } from '$app/state';
-import type { HandleClientError } from '@sveltejs/kit';
+import type { HandleClientError } from '@sveltejs/kit/hooks';
 import {
 	captureClientException,
 	createChunkRecovery,
@@ -61,7 +61,11 @@ function diagnosticsFor(error: unknown): ChunkFailureDiagnostics {
 	return {};
 }
 
-export const handleError: HandleClientError = ({ error, status }) => {
+export const handleError: HandleClientError = ({ kind, error }) => {
+	// SvelteKit 3 also reports expected `error(...)` results here. Only
+	// unexpected failures are captured, and a missing route is not one.
+	if (kind === 'app') return;
+	const status = kind === 'framework' ? error.status : 500;
 	if (status === 404) return;
 	// The preload listener covers some import failures, but recovery must not
 	// depend on a separate event having fired first.

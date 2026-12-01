@@ -5,8 +5,8 @@
 	 * scroll container clips it. One selection is one commit.
 	 */
 	import type { Snippet } from 'svelte';
-	import AppSelect, { type AppSelectOption } from '$lib/components/app-select.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import AppSelect, { type AppSelectOption } from '#lib/components/app-select.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import ControlRow from './control-row.svelte';
 
 	let {

@@ -1,25 +1,25 @@
 <!-- Crop: edges in source pixels plus softness, animatable. -->
 <script lang="ts">
-	import { NumberControl, Section } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
+	import { NumberControl, Section } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		cropPropertyValuePixels,
 		cropSoftnessReferenceDimension,
 		cropSourceDimensions,
 		type CropKeyframeProperty,
 		type CropSourceDimensions
-	} from '$lib/video-editor/media/crop-properties';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
+	} from '#lib/video-editor/media/crop-properties.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
 	import {
 		animatedPropertyGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
 	import {
 		resolveInActiveSequence,
 		sharedNumber
-	} from '$lib/video-editor/inspector/resolved-at-playhead';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+	} from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import PropertyKeyframeButton from '../property-keyframe-button.svelte';
 
 	let {

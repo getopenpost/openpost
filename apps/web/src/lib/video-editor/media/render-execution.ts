@@ -1,6 +1,6 @@
-import { abortError, isAbortError, throwIfAborted } from '$lib/errors';
-import { ignoreAsyncCleanupError, ignoreCleanupError } from '$lib/cleanup';
-import { isProfilingEnabled, startProfileSpan } from '$lib/performance/profiling';
+import { abortError, isAbortError, throwIfAborted } from '#lib/errors.ts';
+import { ignoreAsyncCleanupError, ignoreCleanupError } from '#lib/cleanup.ts';
+import { isProfilingEnabled, startProfileSpan } from '#lib/performance/profiling.ts';
 import type { Project } from '../project/types';
 import { exportStorageRoot } from '../workspace-fs/export-storage';
 import { mediaPool } from './pool.svelte';

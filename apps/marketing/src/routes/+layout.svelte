@@ -17,11 +17,11 @@
 		installGlobalErrorCapture,
 		telemetryConsentCopy
 	} from '@openpost/telemetry';
-	import { soundPreferences } from '$lib/stores/sound-preferences.svelte';
+	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
 	import MarketingFooter from './_components/MarketingFooter.svelte';
 	import MarketingNav from './_components/MarketingNav.svelte';
 	import { structuredDataForMarketingPage } from './_structured-data';
-	import TelemetryConsent from '$lib/components/telemetry-consent.svelte';
+	import TelemetryConsent from '#lib/components/telemetry-consent.svelte';
 
 	let { children } = $props();
 	const social = $derived(resolveMarketingSocial(page.url.pathname));
@@ -31,6 +31,8 @@
 	const structuredDataJSON = $derived(JSON.stringify(structuredData).replaceAll('<', '\\u003c'));
 
 	afterNavigate((navigation) => {
+		if (navigation.shallow && navigation.type === 'goto') return;
+
 		captureTelemetryPageView(
 			marketingTelemetryPath(navigation.to?.url.pathname ?? page.url.pathname)
 		);
@@ -123,13 +125,16 @@
 	<meta name="twitter:image:alt" content={social.imageAlt} />
 	{#if agentMarkdown}
 		<link rel="alternate" type="text/markdown" href={agentMarkdown} />
+
 		<link
 			rel="alternate"
 			type="text/markdown"
 			href="https://openpo.st/sitemap.md"
 			title="Markdown sitemap"
 		/>
+
 		<link rel="alternate" type="text/plain" href="https://openpo.st/llms.txt" title="llms.txt" />
+
 		<link
 			rel="alternate"
 			type="text/plain"
@@ -165,4 +170,4 @@
 	<MarketingFooter />
 </div>
 
-<TelemetryConsent {...telemetryConsentCopy} privacyHref={resolve('/privacy')} />
+<TelemetryConsent {...telemetryConsentCopy} privacyHref={resolve('privacy')} />

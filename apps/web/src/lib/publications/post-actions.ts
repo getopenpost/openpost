@@ -1,13 +1,13 @@
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
-import { resolveAppPath } from '$lib/app-path';
-import { writeClipboardText } from '$lib/clipboard';
-import { publicationDraftCopy } from '$lib/composer/publication-client';
-import { toUserMessage } from '$lib/errors';
-import { m } from '$lib/paraglide/messages';
-import { queryClient } from '$lib/query/client';
-import { ui } from '$lib/stores/ui.svelte';
-import { showToast } from '$lib/toast';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
+import { resolveAppPath } from '#lib/app-path.ts';
+import { writeClipboardText } from '#lib/clipboard.ts';
+import { publicationDraftCopy } from '#lib/composer/publication-client.ts';
+import { toUserMessage } from '#lib/errors.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { queryClient } from '#lib/query/client.ts';
+import { ui } from '#lib/stores/ui.svelte.ts';
+import { showToast } from '#lib/toast.ts';
 import { openPostQueryKeys, seedPublicationDetail } from '@openpost/query-catalog';
 import { publicationAppUrl, publicationProviderUrl } from './post-menu';
 

@@ -2,13 +2,13 @@
 	import { onDestroy } from 'svelte';
 	import { Check, Clipboard, Download, Rocket, Search } from '@lucide/svelte';
 	import { logoIcons, searchLogoIcons, LOGO_ICON_BATCH_SIZE } from './logo-icons';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Input } from '@openpost/ui/components/input';
 	import { Slider } from '@openpost/ui/components/slider';
 	import { Skeleton } from '@openpost/ui/components/skeleton';
-	import AppSelect from '$lib/components/app-select.svelte';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import ColorPicker from '@openpost/ui/components/color-picker';
 	import {
 		exportSizes,
@@ -84,6 +84,7 @@
 	const gradient = $derived.by(() => {
 		const radians =
 			((design.background.kind === 'gradient' ? design.background.angle - 90 : 0) * Math.PI) / 180;
+
 		return { x: Math.cos(radians) * 50, y: Math.sin(radians) * 50 };
 	});
 	const canCopyPng = $derived(
@@ -163,6 +164,7 @@
 			const context = canvas.getContext('2d');
 			if (!context) throw new Error('Canvas is unavailable.');
 			context.drawImage(image, 0, 0, size, size);
+
 			return await new Promise((resolve, reject) =>
 				canvas.toBlob(
 					(blob) => (blob ? resolve(blob) : reject(new Error('PNG encoding failed.'))),
@@ -274,27 +276,27 @@
 								><stop
 									stop-color={design.background.from}
 									stop-opacity={(design.background.fromOpacity ?? 100) / 100}
-								/><stop
+								></stop><stop
 									offset="1"
 									stop-color={design.background.to}
 									stop-opacity={(design.background.toOpacity ?? 100) / 100}
-								/></linearGradient
-							>{/if}{#if design.shadow}<filter
-								id="logo-shadow"
-								x="-30%"
-								y="-30%"
-								width="160%"
-								height="160%"
+								></stop>
+							</linearGradient>
+						{/if}{#if design.shadow}
+							<filter id="logo-shadow" x="-30%" y="-30%" width="160%" height="160%"
 								><feDropShadow
 									dx="0"
 									dy="2.5"
 									stdDeviation="3"
 									flood-color="#000000"
 									flood-opacity="0.28"
-								/></filter
-							>{/if}</defs
-					>
-					{#if design.background.kind !== 'transparent'}<rect
+								></feDropShadow>
+							</filter>
+						{/if}
+					</defs>
+
+					{#if design.background.kind !== 'transparent'}
+						<rect
 							width="100"
 							height="100"
 							rx={design.cornerRadius}
@@ -304,7 +306,9 @@
 							fill={design.background.kind === 'solid'
 								? design.background.color
 								: 'url(#logo-background)'}
-						/>{/if}
+						></rect>
+					{/if}
+
 					<SelectedIcon
 						x={iconOffset}
 						y={iconOffset}
@@ -400,12 +404,16 @@
 									matchingIcons.length,
 									visibleCount + LOGO_ICON_BATCH_SIZE
 								))}>Load more icons</Button
-						>{/if}
-					{#if iconError}<p role="alert" class="text-sm text-destructive">{iconError}</p>
-						<Button type="button" variant="outline" onclick={() => retryIcon++}>Retry icon</Button
-						>{:else if !iconReady}<p role="status" class="text-sm text-muted-foreground">
-							Loading selected icon…
-						</p>{/if}
+						>
+					{/if}
+
+					{#if iconError}
+						<p role="alert" class="text-sm text-destructive">{iconError}</p>
+
+						<Button type="button" variant="outline" onclick={() => retryIcon++}>Retry icon</Button>
+					{:else if !iconReady}
+						<p role="status" class="text-sm text-muted-foreground">Loading selected icon…</p>
+					{/if}
 				</fieldset>
 				<div class="grid grid-cols-2 gap-3">
 					<ColorPicker
@@ -555,10 +563,10 @@
 							max={40}
 							ariaLabel="Padding"
 							onValueChange={markChanged}
-						/></label
-					><label class="flex min-h-11 items-center gap-3 text-sm font-medium"
-						><Checkbox bind:checked={design.shadow} onCheckedChange={markChanged} />Icon shadow</label
-					>
+						/>
+					</label><label class="flex min-h-11 items-center gap-3 text-sm font-medium">
+						<Checkbox bind:checked={design.shadow} onCheckedChange={markChanged} />Icon shadow
+					</label>
 				</div>
 			</div>
 		</section>

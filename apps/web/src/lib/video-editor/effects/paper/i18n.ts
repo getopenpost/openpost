@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 const labels = new Map<string, () => string>([
 	['2x2', m['video_editor_paper_2x2']],

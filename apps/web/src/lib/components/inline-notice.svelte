@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import type { Snippet } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '$lib/themes/icons';
-	import { cn } from '$lib/utils';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ProtectedIcon, ThemeIcon, type ProtectedIconRole } from '#lib/themes/icons/index.ts';
+	import { cn } from '#lib/utils.ts';
 
 	type NoticeTone = 'error' | 'success' | 'warning' | 'info';
 

@@ -1,3 +1,4 @@
+import type { ReadonlyURL } from '$app/state';
 export type PrimaryNavigationItem = {
 	id:
 		| 'new'
@@ -144,7 +145,7 @@ export function isMoreNavigationRoute(pathname: string): boolean {
 	return !mobileNavigation.some((item) => isNavigationItemActive(item, pathname));
 }
 
-export function isOrganizationOwnershipSettingsRoute(url: URL): boolean {
+export function isOrganizationOwnershipSettingsRoute(url: ReadonlyURL): boolean {
 	return (
 		url.pathname === '/settings' &&
 		(url.searchParams.get('tab') === 'ownership' || url.hash === '#ownership')

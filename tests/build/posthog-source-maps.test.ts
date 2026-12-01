@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { resolveConfig, loadConfigFromFile } from "vite";
+import { resolveConfig } from "vite";
 import { mkdtemp, writeFile, readFile, readdir, rm, chmod, mkdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -279,21 +279,25 @@ for (const [flag, message] of [
   });
 }
 
+// The configs load in Node, as the builds do: @vite-pwa/sveltekit imports
+// `findPackageJSON` from node:module, which Bun does not provide.
+const readSourcemapSettings = `import { loadConfigFromFile } from "vite";
+const settings = [];
+for (const isSsrBuild of [false, true]) {
+  const loaded = await loadConfigFromFile({ command: "build", mode: "production", isSsrBuild }, "vite.config.ts");
+  settings.push(loaded?.config.build?.sourcemap);
+}
+console.log(JSON.stringify(settings));`;
+
 for (const surface of ["web", "marketing"]) {
-  test(`${surface} actual Vite config keeps hidden maps only for client`, async () => {
-    const cwd = process.cwd();
-    try {
-      process.chdir(join(cwd, "apps", surface));
-      for (const isSsrBuild of [false, true]) {
-        const loaded = await loadConfigFromFile(
-          { command: "build", mode: "production", isSsrBuild },
-          "vite.config.ts",
-        );
-        expect(loaded?.config.build?.sourcemap).toBe(isSsrBuild ? false : "hidden");
-      }
-    } finally {
-      process.chdir(cwd);
-    }
+  test(`${surface} actual Vite config keeps hidden maps only for client`, () => {
+    const child = Bun.spawnSync(["node", "--input-type=module", "-e", readSourcemapSettings], {
+      cwd: join(process.cwd(), "apps", surface),
+      env: process.env,
+    });
+    expect(child.exitCode, child.stderr.toString()).toBe(0);
+    const lines = child.stdout.toString().trim().split("\n");
+    expect(JSON.parse(lines.at(-1) ?? "null")).toEqual(["hidden", false]);
   });
 }
 
@@ -303,12 +307,8 @@ test("adapter-static shipping output excludes server code and prerender failures
   await symlink(join(process.cwd(), "node_modules"), join(fixture, "node_modules"));
   await writeFile(join(fixture, "package.json"), '{"type":"module"}');
   await writeFile(
-    join(fixture, "svelte.config.js"),
-    `import adapter from '@sveltejs/adapter-static'; export default { kit: { adapter: adapter({ pages: 'dist', assets: 'dist', strict: true }) } };`,
-  );
-  await writeFile(
     join(fixture, "vite.config.js"),
-    `import { sveltekit } from '@sveltejs/kit/vite'; export default { plugins: [sveltekit()] };`,
+    `import adapter from '@sveltejs/adapter-static'; import { sveltekit } from '@sveltejs/kit/vite'; export default { plugins: [sveltekit({ adapter: adapter({ pages: 'dist', assets: 'dist', strict: true }) })] };`,
   );
   await writeFile(
     join(fixture, "src/app.html"),

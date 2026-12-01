@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy, onMount } from 'svelte';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import { get } from 'svelte/store';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { auth } from '$lib/stores/auth';
-	import { client } from '$lib/api/client';
-	import type { AuthConfiguration } from '$lib/api/client';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { client } from '#lib/api/client.ts';
+	import type { AuthConfiguration } from '#lib/api/client.ts';
 	import {
 		authConfigurationQueryOptions,
 		authQueryKeys,
@@ -17,23 +17,23 @@
 		OpenPostQueryError,
 		workspaceCreationCachePlan
 	} from '@openpost/query-catalog';
-	import { authQueryAPI } from '$lib/query/auth';
-	import { executeQueryCachePlan } from '$lib/query/cache-plan';
-	import { queryClient } from '$lib/query/client';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import * as RadioGroup from '$lib/components/ui/radio-group';
-	import { Label } from '$lib/components/ui/label';
-	import TimezoneSelect from '$lib/components/timezone-select.svelte';
-	import WorkStyleChoice from '$lib/components/work-style-choice.svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PurchaseChoiceError from '$lib/components/purchase-choice-error.svelte';
-	import PurchaseChoiceSummary from '$lib/components/purchase-choice-summary.svelte';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { safeSameOriginRedirect } from '$lib/redirects';
+	import { authQueryAPI } from '#lib/query/auth.ts';
+	import { executeQueryCachePlan } from '#lib/query/cache-plan.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as RadioGroup from '#lib/components/ui/radio-group/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import TimezoneSelect from '#lib/components/timezone-select.svelte';
+	import WorkStyleChoice from '#lib/components/work-style-choice.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PurchaseChoiceError from '#lib/components/purchase-choice-error.svelte';
+	import PurchaseChoiceSummary from '#lib/components/purchase-choice-summary.svelte';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { safeSameOriginRedirect } from '#lib/redirects.ts';
 	import {
 		billingPeriodFromSearchParams,
 		hostedPlanFromSearchParams,
@@ -41,13 +41,13 @@
 		planPriceUSD,
 		type BillingPeriod,
 		type HostedPlanID
-	} from '$lib/billing';
+	} from '#lib/billing.ts';
 	import {
 		purchaseChoiceErrorCode,
 		resolvePurchaseChoice,
 		type PurchaseChoice,
 		type PurchaseChoiceErrorCode
-	} from '$lib/purchase-choice';
+	} from '#lib/purchase-choice.ts';
 
 	let isSubmitting = $state(false);
 	let choiceLoading = $state(false);
@@ -196,7 +196,7 @@
 	async function loadPurchaseChoice() {
 		const actorID = get(auth).user?.id ?? '';
 		const requestSequence = ++purchaseChoiceRequestSequence;
-		const sourceURL = new URL(page.url);
+		const sourceURL = new URL(page.url.href);
 		const route = `${sourceURL.pathname}${sourceURL.search}`;
 		const isCurrentRequest = () =>
 			active &&
@@ -220,7 +220,7 @@
 		const actorID = get(auth).user?.id ?? '';
 		if (!actorID) return;
 		const requestSequence = ++purchaseChoiceRequestSequence;
-		const sourceURL = new URL(page.url);
+		const sourceURL = new URL(page.url.href);
 		const route = `${sourceURL.pathname}${sourceURL.search}`;
 		const isCurrentOperation = () =>
 			active && requestSequence === purchaseChoiceRequestSequence && get(auth).user?.id === actorID;

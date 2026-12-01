@@ -1,5 +1,5 @@
 import { createOpenPostQueryError } from '@openpost/query-catalog';
-import { isAbortError, toUserMessage } from '$lib/errors';
+import { isAbortError, toUserMessage } from '#lib/errors.ts';
 import {
 	captureQueryMutationSession,
 	queryMutationSessionIsCurrent,

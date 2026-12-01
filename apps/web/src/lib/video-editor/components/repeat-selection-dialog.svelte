@@ -3,14 +3,14 @@
 	boundary. The preview lists every copy before the one undoable edit.
 -->
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { m } from '$lib/paraglide/messages';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { formatTimelinePreviewTimecode } from '$lib/video-editor/preview/timeline-preview-scrub';
-	import { planRepeat } from '$lib/video-editor/timeline/actions/repeat';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { formatTimelinePreviewTimecode } from '#lib/video-editor/preview/timeline-preview-scrub.ts';
+	import { planRepeat } from '#lib/video-editor/timeline/actions/repeat.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let { open = $bindable(false), itemIds }: { open?: boolean; itemIds: string[] } = $props();
 

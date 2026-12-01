@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { ThemeIconRole } from '$lib/themes';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '#lib/themes/index.ts';
 	import type { NodeCategory } from './catalog';
 	let {
 		icon,

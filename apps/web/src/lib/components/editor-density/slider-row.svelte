@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { cn } from '$lib/utils';
-	import { getLocaleTag } from '$lib/i18n';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { cn } from '#lib/utils.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
 	import ScrubField from './scrub-field.svelte';
 	import Slider from './slider.svelte';
 	import { formatNumber } from './scrub-math';

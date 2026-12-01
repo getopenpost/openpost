@@ -96,12 +96,12 @@ describe('client error initialization', () => {
 		);
 
 		initializeClientErrors(installTestErrorCapture);
-		// SAFETY: handleError only reads error and status; the route event and message are unused here.
+		// SAFETY: handleError only reads kind and error; the navigation event is unused here.
 		handleError({
+			kind: 'unknown',
 			error: new Error(
 				'Failed to fetch dynamically imported module: /_app/immutable/chunks/route.js'
-			),
-			status: 500
+			)
 		} as Parameters<typeof handleError>[0]);
 
 		await vi.waitFor(() => expect(runtime.location.reload).toHaveBeenCalledOnce());
@@ -127,12 +127,12 @@ describe('client error initialization', () => {
 		} as unknown as Document);
 
 		initializeClientErrors(installTestErrorCapture);
-		// SAFETY: handleError only reads error and status; the route event and message are unused here.
+		// SAFETY: handleError only reads kind and error; the navigation event is unused here.
 		handleError({
+			kind: 'unknown',
 			error: new Error(
 				'Failed to fetch dynamically imported module: /_app/immutable/chunks/route.js'
-			),
-			status: 500
+			)
 		} as Parameters<typeof handleError>[0]);
 
 		await new Promise((resolve) => setTimeout(resolve, 20));

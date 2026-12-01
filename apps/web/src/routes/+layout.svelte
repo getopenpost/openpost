@@ -1,45 +1,45 @@
 <script lang="ts">
-	import AppBrandingRuntime from '$lib/components/app-branding-runtime.svelte';
-	import { appBranding } from '$lib/app-branding.svelte';
+	import AppBrandingRuntime from '#lib/components/app-branding-runtime.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import './layout.css';
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import PwaManager from '$lib/components/pwa-manager.svelte';
-	import NavigationProgress from '$lib/components/navigation-progress.svelte';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import PwaManager from '#lib/components/pwa-manager.svelte';
+	import NavigationProgress from '#lib/components/navigation-progress.svelte';
 	import { ModeWatcher } from 'mode-watcher';
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { auth } from '$lib/stores/auth';
+	import { auth } from '#lib/stores/auth.ts';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { markHealthyNavigation } from '../hooks.client';
 	import { captureClientException, captureTelemetryPageView } from '@openpost/telemetry';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { page } from '$app/stores';
-	import LanguageSwitcher from '$lib/components/language-switcher.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import AppLoading from '$lib/components/app-loading.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { page } from '$app/state';
+	import LanguageSwitcher from '#lib/components/language-switcher.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import AppLoading from '#lib/components/app-loading.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import { provideUiMessages } from '@openpost/ui/messages';
-	import { onboardingPathForPlan, paddleTransactionIDFromSearchParams } from '$lib/billing';
-	import { safeSameOriginRedirect } from '$lib/redirects';
-	import { soundPreferences } from '$lib/stores/sound-preferences.svelte';
-	import { feedbackDiagnostics } from '$lib/feedback-diagnostics';
-	import ConnectivityNotice from '$lib/components/connectivity-notice.svelte';
-	import { captureWebReauthGrant } from '$lib/auth/reauth';
-	import { client } from '$lib/api/client';
-	import { Toaster } from '$lib/components/ui/sonner';
-	import { setUnsavedChanges, UnsavedChangesContext } from '$lib/unsaved-changes.svelte';
-	import { initializeAppTelemetry } from '$lib/telemetry';
-	import { isEditorRoute, isOrganizationOwnershipSettingsRoute } from '$lib/app-navigation';
-	import TelemetryConsent from '$lib/components/telemetry-consent.svelte';
+	import { onboardingPathForPlan, paddleTransactionIDFromSearchParams } from '#lib/billing.ts';
+	import { safeSameOriginRedirect } from '#lib/redirects.ts';
+	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
+	import { feedbackDiagnostics } from '#lib/feedback-diagnostics.ts';
+	import ConnectivityNotice from '#lib/components/connectivity-notice.svelte';
+	import { captureWebReauthGrant } from '#lib/auth/reauth.ts';
+	import { client } from '#lib/api/client.ts';
+	import { Toaster } from '#lib/components/ui/sonner/index.ts';
+	import { setUnsavedChanges, UnsavedChangesContext } from '#lib/unsaved-changes.svelte.ts';
+	import { initializeAppTelemetry } from '#lib/telemetry.ts';
+	import { isEditorRoute, isOrganizationOwnershipSettingsRoute } from '#lib/app-navigation.ts';
+	import TelemetryConsent from '#lib/components/telemetry-consent.svelte';
 	import { QueryClientProvider } from '@tanstack/svelte-query';
-	import { queryClient } from '$lib/query/client';
-	import ThemeAppShell from '$lib/components/themes/theme-app-shell.svelte';
-	import { createPublicationQueryInvalidationBridge } from '$lib/query/publication-invalidation';
-	import { ui } from '$lib/stores/ui.svelte';
+	import { queryClient } from '#lib/query/client.ts';
+	import ThemeAppShell from '#lib/components/themes/theme-app-shell.svelte';
+	import { createPublicationQueryInvalidationBridge } from '#lib/query/publication-invalidation.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
 
 	let { children } = $props();
 	provideUiMessages({
@@ -101,6 +101,8 @@
 	// chooses to discard; closing the tab falls back to the browser prompt.
 	let navigationConfirmed = false;
 	beforeNavigate((navigation) => {
+		if (navigation.shallow && navigation.type === 'goto') return;
+
 		if (navigationConfirmed) {
 			navigationConfirmed = false;
 			return;
@@ -118,8 +120,10 @@
 	});
 
 	afterNavigate((navigation) => {
+		if (navigation.shallow && navigation.type === 'goto') return;
+
 		captureTelemetryPageView(navigation.to?.route.id ?? '/unknown');
-		if ($page.status < 400) markHealthyNavigation();
+		if (page.status < 400) markHealthyNavigation();
 	});
 
 	function warnBeforeUnload(event: BeforeUnloadEvent) {
@@ -139,7 +143,7 @@
 	});
 
 	let authState = $derived($auth);
-	let currentPath = $derived($page.url.pathname);
+	let currentPath = $derived(page.url.pathname);
 	$effect(() => {
 		if (isEditorRoute(currentPath)) document.documentElement.dataset.density = 'editor';
 		else delete document.documentElement.dataset.density;
@@ -158,7 +162,7 @@
 			// Public content remains available when the viewer's workspace cannot load.
 		});
 	});
-	let isErrorRoute = $derived($page.status >= 400);
+	let isErrorRoute = $derived(page.status >= 400);
 	let isManagedEdition = $state(false);
 	const publicRoutes = [
 		'/login',
@@ -194,6 +198,7 @@
 		'/accounts/mastodon/callback',
 		'/accounts/callback'
 	];
+
 	const isWorkflowEditor = $derived(/^\/workflows\/[0-9a-f-]+$/.test(currentPath));
 	let isStandaloneRoute = $derived(
 		isWorkflowEditor ||
@@ -208,23 +213,23 @@
 	);
 	const finePointer = new MediaQuery('(pointer: fine)', true);
 	let SessionExpiredDialog = $state<
-		typeof import('$lib/components/session-expired-dialog.svelte').default | null
+		typeof import('#lib/components/session-expired-dialog.svelte').default | null
 	>(null);
 	$effect(() => {
 		if (!authState.sessionExpired || SessionExpiredDialog) return;
-		void import('$lib/components/session-expired-dialog.svelte').then((module) => {
+		void import('#lib/components/session-expired-dialog.svelte').then((module) => {
 			SessionExpiredDialog = module.default;
 		});
 	});
 	let WorkspaceShell = $state<
-		typeof import('$lib/components/workspace-shell.svelte').default | null
+		typeof import('#lib/components/workspace-shell.svelte').default | null
 	>(null);
 	let shellLoadFailed = $state(false);
 	let shellLoadRequested = false;
 	$effect(() => {
 		if (!authState.isAuthenticated || isStandaloneRoute || shellLoadRequested) return;
 		shellLoadRequested = true;
-		void import('$lib/components/workspace-shell.svelte')
+		void import('#lib/components/workspace-shell.svelte')
 			.then((module) => {
 				WorkspaceShell = module.default;
 			})
@@ -235,14 +240,14 @@
 	});
 	// Signed-in and editing surfaces load these on demand, so the login page never downloads them.
 	let UnsavedChangesDialog = $state<
-		typeof import('$lib/components/unsaved-changes-dialog.svelte').default | null
+		typeof import('#lib/components/unsaved-changes-dialog.svelte').default | null
 	>(null);
 	let unsavedChangesDialogRequested = false;
 	$effect(() => {
 		// The dialog only asks about registered changes, so it loads with the first one.
 		if (!unsavedChanges.hasChanges || unsavedChangesDialogRequested) return;
 		unsavedChangesDialogRequested = true;
-		void import('$lib/components/unsaved-changes-dialog.svelte')
+		void import('#lib/components/unsaved-changes-dialog.svelte')
 			.then((module) => {
 				UnsavedChangesDialog = module.default;
 			})
@@ -254,13 +259,13 @@
 			});
 	});
 	let CommandPaletteHost = $state<
-		typeof import('$lib/components/command-palette/command-palette-host.svelte').default | null
+		typeof import('#lib/components/command-palette/command-palette-host.svelte').default | null
 	>(null);
 	let commandPaletteRequested = false;
 	$effect(() => {
 		if (!commandPaletteAvailable || commandPaletteRequested) return;
 		commandPaletteRequested = true;
-		void import('$lib/components/command-palette/command-palette-host.svelte')
+		void import('#lib/components/command-palette/command-palette-host.svelte')
 			.then((module) => {
 				CommandPaletteHost = module.default;
 			})
@@ -284,6 +289,7 @@
 				captureClientException(error, { error_boundary: 'public_home' });
 			});
 	});
+
 	let isPublicImageEditorRoute = $derived(
 		currentPath === '/image-editor' || currentPath.startsWith('/image-editor/local_design_')
 	);
@@ -294,7 +300,7 @@
 	);
 	let isPublicCheckoutTransactionRoute = $derived(
 		currentPath === '/checkout' &&
-			Boolean(paddleTransactionIDFromSearchParams($page.url.searchParams))
+			Boolean(paddleTransactionIDFromSearchParams(page.url.searchParams))
 	);
 	let isPublicRoute = $derived(
 		currentPath === '/' ||
@@ -306,7 +312,6 @@
 			isPublicCheckoutTransactionRoute ||
 			publicRoutes.some((route) => currentPath.startsWith(route))
 	);
-
 	let needsOnboarding = $state(false);
 	let onboardingChecked = $state(false);
 	let onboardingCheckedPath = $state('');
@@ -321,7 +326,7 @@
 	let ssoChallengeWorkspaceID = $state('');
 	let ssoChallengePath = $state('');
 	let ssoChallengeRequestSequence = 0;
-	let isOrganizationOwnershipRoute = $derived(isOrganizationOwnershipSettingsRoute($page.url));
+	let isOrganizationOwnershipRoute = $derived(isOrganizationOwnershipSettingsRoute(page.url));
 	// The invite page joins a workspace itself; gating it on onboarding would
 	// remount it the moment the new workspace appears.
 	let routeSkipsWorkspaceBootstrap = $derived(
@@ -346,7 +351,7 @@
 	});
 
 	function authenticatedPublicTarget() {
-		const target = safeSameOriginRedirect($page.url);
+		const target = safeSameOriginRedirect(page.url);
 		if (target === '/login' || target.startsWith('/login?') || target.startsWith('/register')) {
 			return '/';
 		}
@@ -354,29 +359,30 @@
 	}
 
 	function onboardingTarget() {
-		const billingPeriod = $page.url.searchParams.get('billing_period');
-		const onboardingPath = onboardingPathForPlan($page.url.searchParams.get('plan'), billingPeriod);
-		const target = new URL(onboardingPath || '/onboarding', $page.url);
-		const purchaseChoice = $page.url.searchParams.get('purchase_choice');
+		const billingPeriod = page.url.searchParams.get('billing_period');
+		const onboardingPath = onboardingPathForPlan(page.url.searchParams.get('plan'), billingPeriod);
+		const target = new URL(onboardingPath || '/onboarding', page.url.href);
+		const purchaseChoice = page.url.searchParams.get('purchase_choice');
 		if (purchaseChoice) target.searchParams.set('purchase_choice', purchaseChoice);
 
-		const redirect = safeSameOriginRedirect($page.url, '');
+		const redirect = safeSameOriginRedirect(page.url, '');
 		if (redirect) target.searchParams.set('redirect', redirect);
-		if (!redirect && currentPath === '/' && $page.url.searchParams.has('tool_draft')) {
-			target.searchParams.set('redirect', `${currentPath}${$page.url.search}`);
+		if (!redirect && currentPath === '/' && page.url.searchParams.has('tool_draft')) {
+			target.searchParams.set('redirect', `${currentPath}${page.url.search}`);
 		}
+
 		if (
 			!redirect &&
 			currentPath.startsWith('/image-editor/local_design_') &&
-			$page.url.searchParams.get('import') === '1'
+			page.url.searchParams.get('import') === '1'
 		) {
-			target.searchParams.set('redirect', `${currentPath}${$page.url.search}`);
+			target.searchParams.set('redirect', `${currentPath}${page.url.search}`);
 		}
 		return `${target.pathname}${target.search}`;
 	}
 
 	function legalAcceptanceTarget() {
-		const redirect = `${currentPath}${$page.url.search}`;
+		const redirect = `${currentPath}${page.url.search}`;
 		return `/legal-acceptance?redirect=${encodeURIComponent(redirect)}`;
 	}
 
@@ -387,7 +393,7 @@
 
 		const isOnboardingPage = currentPath === '/onboarding';
 		if (!authState.isAuthenticated && !isPublicRoute && !isOnboardingPage) {
-			const destination = `${currentPath}${$page.url.search}${$page.url.hash}`;
+			const destination = `${currentPath}${page.url.search}${page.url.hash}`;
 			return `/login?redirect=${encodeURIComponent(destination)}`;
 		}
 
@@ -398,7 +404,8 @@
 			return currentPath === '/legal-acceptance' ? null : legalAcceptanceTarget();
 		}
 		if (currentPath === '/legal-acceptance') {
-			const target = safeSameOriginRedirect($page.url);
+			const target = safeSameOriginRedirect(page.url);
+
 			return target === '/legal-acceptance' || target.startsWith('/legal-acceptance?')
 				? '/'
 				: target;
@@ -412,13 +419,14 @@
 
 		if (needsOnboarding) {
 			// A pending invitation joins a workspace, so it comes before creating one.
-			const invitation = safeSameOriginRedirect($page.url, '');
+			const invitation = safeSameOriginRedirect(page.url, '');
 			if (invitation.startsWith('/invite?') && currentPath !== '/invite') return invitation;
+
 			if (
 				(isPublicImageEditorRoute || isPublicLocalEditorRoute) &&
 				!(
 					currentPath.startsWith('/image-editor/local_design_') &&
-					$page.url.searchParams.get('import') === '1'
+					page.url.searchParams.get('import') === '1'
 				)
 			) {
 				return null;
@@ -492,7 +500,8 @@
 			if (workspace?.sso_required && !workspace.sso_authenticated) {
 				if (!workspace.sso_identity_linked) {
 					const securitySettings =
-						currentPath === '/settings' && $page.url.searchParams.get('tab') === 'security';
+						currentPath === '/settings' && page.url.searchParams.get('tab') === 'security';
+
 					if (!securitySettings) {
 						if (!isCurrentRequest()) return;
 						await goto(resolveAppPath('/settings?tab=security'));
@@ -506,7 +515,7 @@
 						actorID,
 						workspaceID: workspace.id,
 						path,
-						returnPath: `${currentPath}${$page.url.search}`
+						returnPath: `${currentPath}${page.url.search}`
 					});
 					return;
 				}
@@ -568,12 +577,13 @@
 					native: false
 				}
 			});
+
 			if (
 				requestSequence !== ssoChallengeRequestSequence ||
 				authState.user?.id !== actorID ||
 				workspaceCtx.currentWorkspace?.id !== workspaceID ||
 				currentPath !== path ||
-				`${currentPath}${$page.url.search}` !== returnPath
+				`${currentPath}${page.url.search}` !== returnPath
 			) {
 				return;
 			}
@@ -673,10 +683,7 @@
 </script>
 
 <svelte:window onbeforeunload={warnBeforeUnload} />
-
-<svelte:head>
-	<title>{appBranding.profile.display_name}</title>
-</svelte:head>
+<svelte:head><title>{appBranding.profile.display_name}</title></svelte:head>
 
 <QueryClientProvider client={queryClient}>
 	<!-- One provider groups tooltip delays app-wide: after one opens, neighbours open at once. -->
@@ -686,7 +693,7 @@
 		<ThemeAppShell
 			publicDefault={isPublicRoute ||
 				routeSkipsWorkspaceBootstrap ||
-				isOrganizationOwnershipSettingsRoute($page.url)}
+				isOrganizationOwnershipSettingsRoute(page.url)}
 		/>
 		<AppBrandingRuntime
 			enabled={!isPreviewRoute &&
@@ -763,9 +770,9 @@
 						logoHref="/"
 					>
 						<div class="grid gap-2 sm:grid-cols-2">
-							<Button href={resolve('/login')} class="min-h-11 w-full">{m.landing_sign_in()}</Button
-							>
-							<Button href={resolve('/register')} variant="outline" class="min-h-11 w-full"
+							<Button href={resolve('login')} class="min-h-11 w-full">{m.landing_sign_in()}</Button>
+
+							<Button href={resolve('register')} variant="outline" class="min-h-11 w-full"
 								>{m.landing_create_account()}</Button
 							>
 						</div>

@@ -197,8 +197,11 @@
 				</p>
 				<p>
 					Prices are in USD before tax. Paddle is the Merchant of Record and calculates tax at
-					checkout. <a class="focus-ring" href={resolve('/refunds')}>Refund policy</a> ·
-					<a class="focus-ring" href={resolve('/terms')}>Billing terms</a>
+					checkout.
+
+					<a class="focus-ring" href={resolve('refunds')}>Refund policy</a>
+					·
+					<a class="focus-ring" href={resolve('terms')}>Billing terms</a>
 				</p>
 			</div>
 		</details>

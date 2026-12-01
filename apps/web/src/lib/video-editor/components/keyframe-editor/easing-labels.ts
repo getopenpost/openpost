@@ -1,5 +1,5 @@
-import { m } from '$lib/paraglide/messages';
-import type { EasingType } from '$lib/video-editor/project/types';
+import { m } from '#lib/paraglide/messages.js';
+import type { EasingType } from '#lib/video-editor/project/types.ts';
 
 /** Display name for every easing in the shared vocabulary. */
 export function easingLabel(easing: EasingType): string {

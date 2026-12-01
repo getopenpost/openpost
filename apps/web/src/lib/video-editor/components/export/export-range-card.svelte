@@ -8,8 +8,8 @@
 </script>
 
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import SegmentedControl from '$lib/components/editor-density/segmented-control.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import SegmentedControl from '#lib/components/editor-density/segmented-control.svelte';
 	import { formatTimecode } from './export-reasons';
 
 	let {

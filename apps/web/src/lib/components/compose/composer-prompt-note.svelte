@@ -3,11 +3,11 @@
 	The example stays folded away: it is someone else's post, not yours.
 -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import type { PendingPrompt } from '$lib/stores/ui.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import type { PendingPrompt } from '#lib/stores/ui.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let { prompt, onDismiss }: { prompt: PendingPrompt; onDismiss: () => void } = $props();
 	let showExample = $state(false);

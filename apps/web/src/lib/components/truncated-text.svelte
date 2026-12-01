@@ -5,8 +5,8 @@
 	control that owns it, which carries the accessible name.
 -->
 <script lang="ts">
-	import * as Tooltip from '$lib/components/ui/tooltip';
-	import { cn } from '$lib/utils';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { cn } from '#lib/utils.ts';
 	import type { Tooltip as TooltipPrimitive } from 'bits-ui';
 
 	type TriggerProps = Parameters<NonNullable<TooltipPrimitive.TriggerProps['child']>>[0]['props'];

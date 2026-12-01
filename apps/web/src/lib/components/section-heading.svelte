@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { cn } from '$lib/utils';
+	import { cn } from '#lib/utils.ts';
 
 	type Props = {
 		/** Heading level. Section groups default to h2; sub-groups use h3 without flattening hierarchy. */

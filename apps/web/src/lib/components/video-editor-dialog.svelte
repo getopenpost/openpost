@@ -1,15 +1,15 @@
 <script lang="ts">
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Slider } from '$lib/components/ui/slider';
-	import { m } from '$lib/paraglide/messages';
-	import { formatBytes } from '$lib/video/constraints';
-	import { videoPreparationErrorMessage } from '$lib/video/errors';
-	import { firstPlatformVideoCodec } from '$lib/video/support';
-	import type { VideoEditRecipe, VideoMetadata } from '$lib/video/types';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatBytes } from '#lib/video/constraints.ts';
+	import { videoPreparationErrorMessage } from '#lib/video/errors.ts';
+	import { firstPlatformVideoCodec } from '#lib/video/support.ts';
+	import type { VideoEditRecipe, VideoMetadata } from '#lib/video/types.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import VideoCropOverlay from './video-crop-overlay.svelte';
 
 	interface Props {
@@ -91,7 +91,7 @@
 		cropZoom = 100;
 		cropSupported = null;
 		currentTime = 0;
-		void import('$lib/video/prepare')
+		void import('#lib/video/prepare.ts')
 			.then(({ probeVideo }) => {
 				controller.signal.throwIfAborted();
 				return probeVideo(currentFile, controller.signal);
@@ -186,7 +186,7 @@
 		const controller = new AbortController();
 		renderController = controller;
 		try {
-			const { renderVideoEdit } = await import('$lib/video/editor');
+			const { renderVideoEdit } = await import('#lib/video/editor.ts');
 			controller.signal.throwIfAborted();
 			const edited = await renderVideoEdit(
 				currentFile,

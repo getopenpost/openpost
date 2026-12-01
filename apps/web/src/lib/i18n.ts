@@ -4,7 +4,7 @@ import {
 	isLocale,
 	setLocale,
 	type Locale
-} from '$lib/paraglide/runtime';
+} from '#lib/paraglide/runtime.js';
 
 const LOCALE_CHANGED_EVENT = 'openpost:locale-changed';
 

@@ -5,22 +5,25 @@
 -->
 <script lang="ts">
 	import { resizeReusableBlock } from '../sequences/reusable-block';
-	import { showToast } from '$lib/toast';
-	import { Button } from '$lib/components/ui/button';
+	import { showToast } from '#lib/toast.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import {
 		ColorRow,
 		ControlRow,
 		HintButton,
 		NumberControl,
 		Section
-	} from '$lib/components/editor-density';
-	import { Input } from '$lib/components/ui/input';
-	import { m } from '$lib/paraglide/messages';
-	import type { CompositionControlDefinition, TimelineItem } from '$lib/video-editor/project/types';
-	import { getCompositionControlSourceValue } from '$lib/video-editor/sequences/composition-controls';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/components/editor-density/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type {
+		CompositionControlDefinition,
+		TimelineItem
+	} from '#lib/video-editor/project/types.ts';
+	import { getCompositionControlSourceValue } from '#lib/video-editor/sequences/composition-controls.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
 		item,

@@ -1,7 +1,7 @@
 <script lang="ts" module>
-	import type { ProjectListEntry } from '$lib/video-editor/project/project-list';
+	import type { ProjectListEntry } from '#lib/video-editor/project/project-list.ts';
 	import { mergeProps } from 'bits-ui';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 
 	/** What a row can do. Each handler is optional; a missing one hides its menu item. */
 	export interface ProjectListActions {
@@ -23,17 +23,17 @@
 	 * menu (also the row's context menu). Search and one filter popover appear
 	 * once there are more than six projects.
 	 */
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Input } from '$lib/components/ui/input';
-	import * as Popover from '$lib/components/ui/popover';
-	import { getLocaleTag } from '$lib/i18n';
-	import { formatMediaDuration } from '$lib/media-duration';
-	import { m } from '$lib/paraglide/messages';
-	import type { ThemeIconRole } from '$lib/themes/contracts.js';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { formatMediaDuration } from '#lib/media-duration.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { ThemeIconRole } from '#lib/themes/contracts.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		DEFAULT_PROJECT_LIST_FILTER,
 		filterProjectEntries,
@@ -43,8 +43,8 @@
 		projectResolution,
 		type ProjectListFilter,
 		type ProjectSort
-	} from '$lib/video-editor/project/project-list';
-	import { formatProjectAspectRatio } from '$lib/video-editor/project/project-presets';
+	} from '#lib/video-editor/project/project-list.ts';
+	import { formatProjectAspectRatio } from '#lib/video-editor/project/project-presets.ts';
 	import { tick } from 'svelte';
 
 	let {

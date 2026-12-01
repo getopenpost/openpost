@@ -1,13 +1,13 @@
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
-import { queryClient } from '$lib/query/client';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
+import { queryClient } from '#lib/query/client.ts';
 import {
 	captureQueryMutationSession,
 	settleQueryMutationSession
-} from '$lib/query/authorization-boundary';
-import { workspaceCtx } from '$lib/stores/workspace.svelte';
+} from '#lib/query/authorization-boundary.ts';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { workflowQueryKeys } from '@openpost/query-catalog';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 export type Workflow = components['schemas']['Workflow'];
 export type Definition = components['schemas']['WorkflowDefinition'];
 export type Step = components['schemas']['WorkflowStep'];

@@ -1,28 +1,28 @@
 <script lang="ts">
 	import IconTooltip from './icon-tooltip.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import FileUploadButton from '$lib/components/file-upload-button.svelte';
-	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
-	import SettingsSaveBar from '$lib/components/settings-save-bar.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import { showToast } from '$lib/toast';
-	import { toUserMessage } from '$lib/errors';
-	import { uploadMediaFile } from '$lib/media-upload-client';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import FileUploadButton from '#lib/components/file-upload-button.svelte';
+	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import { showToast } from '#lib/toast.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { uploadMediaFile } from '#lib/media-upload-client.ts';
 	import { saveImageEditorBrandKit } from '../api';
 	import { hslToHex } from '@openpost/ui/color';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
+	} from '#lib/query/authorization-boundary.ts';
 	import { loadImageEditorBrandFontsWithReport } from '../fonts';
-	import ColorPicker from '$lib/components/color-picker.svelte';
-	import ImageEditorFontPicker from '$lib/components/editor-font-picker.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import ColorPicker from '#lib/components/color-picker.svelte';
+	import ImageEditorFontPicker from '#lib/components/editor-font-picker.svelte';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import type {
 		ImageEditorBrandColor,
 		ImageEditorBrandFont,
@@ -31,8 +31,8 @@
 		ImageEditorBrandTextStyle
 	} from '../types';
 
-	import { m } from '$lib/paraglide/messages';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 
 	interface EditableBackground {
 		id: string;

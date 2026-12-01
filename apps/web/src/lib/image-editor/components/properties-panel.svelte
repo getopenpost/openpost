@@ -2,13 +2,13 @@
 	import { imageEditorMixedValue, useImageEditor } from '../editor.svelte';
 	import { defaultImageAdjustments } from '../document';
 	import { defaultTextCurve } from '../effects';
-	import { Input } from '$lib/components/ui/input';
-	import { Button } from '$lib/components/ui/button';
-	import { SliderRow } from '$lib/components/editor-density';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import * as Collapsible from '$lib/components/ui/collapsible';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { SliderRow } from '#lib/components/editor-density/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import * as Collapsible from '#lib/components/ui/collapsible/index.ts';
 	import IconTooltip from './icon-tooltip.svelte';
-	import ColorPicker from '$lib/components/color-picker.svelte';
+	import ColorPicker from '#lib/components/color-picker.svelte';
 	import ImageColorWorkspace from './image-color-workspace.svelte';
 	import LayerEffectsPanel from './layer-effects-panel.svelte';
 	import LensEffectProperties from './lens-effect-properties.svelte';
@@ -16,12 +16,12 @@
 	import PageBackgroundEditor from './page-background-editor.svelte';
 	import TextContentProperties from './text-content-properties.svelte';
 	import { textRunStyleAt } from '../text-runs';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		EDITOR_COLOR_GRADE_PRESETS,
 		editorColorGradePresetLabel
-	} from '$lib/editor-color-grade/presets';
+	} from '#lib/editor-color-grade/presets.ts';
 	import type { ImageEditorImageAdjustments, ImageEditorTextCurveType } from '../types';
 	import {
 		IMAGE_EDITOR_ALIGN_ACTIONS,

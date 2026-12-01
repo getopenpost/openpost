@@ -1,40 +1,40 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { inspectImageEditorMediaAnimation } from '../media-ingestion';
-	import { imageEditorErrorMessage } from '$lib/image-editor/animation-error-message';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
+	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
 	import { useImageEditor } from '../editor.svelte';
-	import { queryImageEditorBrandKit, queryImageEditorMedia } from '$lib/query/image-editor';
+	import { queryImageEditorBrandKit, queryImageEditorMedia } from '#lib/query/image-editor.ts';
 	import { mediaQueryKeys } from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
-	import { queryMediaMetadata } from '$lib/query/media';
+	import { queryClient } from '#lib/query/client.ts';
+	import { queryMediaMetadata } from '#lib/query/media.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
-	} from '$lib/query/authorization-boundary';
+	} from '#lib/query/authorization-boundary.ts';
 	import { loadImageEditorBrandFonts } from '../fonts';
 	import { listGuestImageEditorMedia, storeGuestImageEditorMedia } from '../local-persistence';
 	import type { ImageEditorMediaItem } from '../types';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Input } from '$lib/components/ui/input';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import MediaTagFilter from '$lib/components/media-tag-filter.svelte';
-	import MediaPicker from '$lib/components/media-picker.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import MediaThumbnail from '$lib/components/media-thumbnail.svelte';
-	import CameraCapture from '$lib/components/camera-capture.svelte';
-	import StockMediaBrowser from '$lib/components/stock-media-browser.svelte';
-	import { uploadMediaFile } from '$lib/media-upload-client';
-	import { listMediaTags, type MediaTag } from '$lib/media-tags';
-	import type { StockAsset } from '$lib/stock-media';
-	import type { StockMediaProvenance } from '$lib/stock-media';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import MediaTagFilter from '#lib/components/media-tag-filter.svelte';
+	import MediaPicker from '#lib/components/media-picker.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import MediaThumbnail from '#lib/components/media-thumbnail.svelte';
+	import CameraCapture from '#lib/components/camera-capture.svelte';
+	import StockMediaBrowser from '#lib/components/stock-media-browser.svelte';
+	import { uploadMediaFile } from '#lib/media-upload-client.ts';
+	import { listMediaTags, type MediaTag } from '#lib/media-tags.ts';
+	import type { StockAsset } from '#lib/stock-media.ts';
+	import type { StockMediaProvenance } from '#lib/stock-media.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import IconTooltip from './icon-tooltip.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import { writeImageEditorMediaDrag, type ImageEditorMediaDragPayload } from '../media-drag';
 	import BrandAssetsSection from './brand-assets-section.svelte';
 

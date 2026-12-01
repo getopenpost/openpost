@@ -8,7 +8,7 @@
  * fallback, persistent chunked audio DSP, and OPFS-backed output streaming.
  */
 
-import { startProfileSpan } from '$lib/performance/profiling';
+import { startProfileSpan } from '#lib/performance/profiling.ts';
 import {
 	ALL_FORMATS,
 	AdtsOutputFormat,

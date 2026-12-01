@@ -1,32 +1,32 @@
 <script lang="ts">
 	import IconTooltip from './icon-tooltip.svelte';
-	import { toUserMessage } from '$lib/errors';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { inspectImageEditorMediaAnimation } from '../media-ingestion';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent
-	} from '$lib/query/authorization-boundary';
-	import { imageEditorErrorMessage } from '$lib/image-editor/animation-error-message';
+	} from '#lib/query/authorization-boundary.ts';
+	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
 	import { onDestroy, tick } from 'svelte';
-	import EditorColorMagnifier from '$lib/components/editor-color-magnifier.svelte';
+	import EditorColorMagnifier from '#lib/components/editor-color-magnifier.svelte';
 	import {
 		SCOPE_CAPTURE_INTERVAL_PAUSED_MS,
 		SCOPE_SAMPLE_SIZE_PAUSED
-	} from '$lib/editor-color-grade/scopes';
+	} from '#lib/editor-color-grade/scopes.ts';
 	import { SvelteMap } from 'svelte/reactivity';
-	import { Button } from '$lib/components/ui/button';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Slider } from '$lib/components/ui/slider';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import type { ProtectedIconRole } from '$lib/themes/icons/protected-icon.js';
-	import AppSelect from '$lib/components/app-select.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import type { ProtectedIconRole } from '#lib/themes/icons/protected-icon.js';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import { OpenPostFabricAdapter, type ImageEditorPixelGrid } from '../fabric-adapter';
 	import { useImageEditor } from '../editor.svelte';
 	import CanvasLayerPicker from './canvas-layer-picker.svelte';
 	import LayerContextMenuItems from './layer-context-menu-items.svelte';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
 	import PaintColorControls from './paint-color-controls.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import { startImageEditorMetric } from '../telemetry';
 	import {
 		ellipsePixelMask,
@@ -56,7 +56,7 @@
 	import { ImageEditorMagicScan, MAXIMUM_MAGIC_SCAN_PIXELS } from '../magic-scan';
 	import { ImageEditorCropSession, type CropHandle } from '../crop-session.svelte';
 	import type { ImageEditorLayer } from '../types';
-	import { showToast } from '$lib/toast';
+	import { showToast } from '#lib/toast.ts';
 
 	let {
 		onExternalFiles,

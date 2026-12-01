@@ -1,9 +1,9 @@
 <script lang="ts">
-	import type { components } from '$lib/api/types';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import { resolveAppPath } from '$lib/app-path';
-	import { deliveryOutcomeSummary } from '$lib/delivery-outcome';
+	import type { components } from '#lib/api/types.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { deliveryOutcomeSummary } from '#lib/delivery-outcome.ts';
 	import InlineNotice from './inline-notice.svelte';
 	import DestinationNoticeList from './destination-notice-list.svelte';
 	import type { DestinationNotice } from './compose/setting-rules';

@@ -1,15 +1,15 @@
 <script lang="ts">
-	import TruncatedText from '$lib/components/truncated-text.svelte';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { untrack } from 'svelte';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import CameraCapture from '$lib/components/camera-capture.svelte';
-	import StockMediaBrowser from '$lib/components/stock-media-browser.svelte';
-	import VideoEditorDialog from '$lib/components/video-editor-dialog.svelte';
-	import { uploadMediaFile, type MediaUploadResult } from '$lib/media-upload-client';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import CameraCapture from '#lib/components/camera-capture.svelte';
+	import StockMediaBrowser from '#lib/components/stock-media-browser.svelte';
+	import VideoEditorDialog from '#lib/components/video-editor-dialog.svelte';
+	import { uploadMediaFile, type MediaUploadResult } from '#lib/media-upload-client.ts';
 	import {
 		MEDIA_IMAGE_MAX_BYTES,
 		MEDIA_VIDEO_MAX_BYTES,
@@ -19,19 +19,19 @@
 		selectMediaInputFiles,
 		type MediaInputRejectionReason,
 		type MediaInputRules
-	} from '$lib/media-input';
-	import { formatBytes } from '$lib/video/constraints';
-	import { videoPreparationErrorMessage } from '$lib/video/errors';
+	} from '#lib/media-input.ts';
+	import { formatBytes } from '#lib/video/constraints.ts';
+	import { videoPreparationErrorMessage } from '#lib/video/errors.ts';
 	import type {
 		VideoConstraint,
 		VideoPreparationProgress,
 		VideoPreparationStage
-	} from '$lib/video/types';
-	import type { StockAsset } from '$lib/stock-media';
-	import type { StockMediaProvenance } from '$lib/stock-media';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import ProgressMeter from '$lib/components/progress-meter.svelte';
+	} from '#lib/video/types.ts';
+	import type { StockAsset } from '#lib/stock-media.ts';
+	import type { StockMediaProvenance } from '#lib/stock-media.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import ProgressMeter from '#lib/components/progress-meter.svelte';
 
 	type AcquisitionMode = 'device' | 'camera' | 'stock';
 	type QueueStatus = 'ready' | 'uploading' | 'success' | 'error';

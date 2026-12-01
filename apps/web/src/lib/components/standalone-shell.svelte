@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
-	import Logo from '$lib/components/Logo.svelte';
-	import { Card, CardContent, CardDescription, CardHeader } from '$lib/components/ui/card';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { cn } from '$lib/utils';
+	import Logo from '#lib/components/Logo.svelte';
+	import { Card, CardContent, CardDescription, CardHeader } from '#lib/components/ui/card/index.ts';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { cn } from '#lib/utils.ts';
 
 	interface Props {
 		title: string;

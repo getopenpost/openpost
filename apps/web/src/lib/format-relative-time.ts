@@ -1,4 +1,4 @@
-import { getLocaleTag } from '$lib/i18n';
+import { getLocaleTag } from '#lib/i18n.ts';
 
 /** Relative time up to a week ("2 hours ago"), then a short calendar date. */
 export function formatRelativeTime(value: string | number | Date, now = Date.now()): string {

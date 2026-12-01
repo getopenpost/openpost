@@ -3,11 +3,11 @@
 	place a brand logo, or add text in a brand text style. Links to Settings > Brand.
 -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import MediaPreviewImage from '$lib/components/media-preview-image.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 	import { useImageEditor } from '../editor.svelte';
 	import { imageEditorBrandKitCanApply } from '../brand-apply';
 	import BrandApplyButton from './brand-apply-button.svelte';

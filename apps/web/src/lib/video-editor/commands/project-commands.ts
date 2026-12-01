@@ -4,7 +4,7 @@
  * inspector; agents use them through the command registry.
  */
 import { z } from 'zod';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { updateProjectCanvas } from '../project/canvas-settings';
 import {
 	MAX_PROJECT_HEIGHT,

@@ -1,5 +1,5 @@
 import type { EditorColorGradeAdjustments } from './model';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 export type EditorColorGradePresetID = 'original' | 'crisp' | 'warm' | 'cool' | 'mono';
 

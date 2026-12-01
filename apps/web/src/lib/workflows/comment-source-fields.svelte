@@ -5,18 +5,18 @@
 		postImportPageQueryOptions,
 		type SocialAccount
 	} from '@openpost/query-catalog';
-	import { queryAPI } from '$lib/query/api';
-	import { postImportQueryAPI } from '$lib/query/post-imports';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { postImportQueryAPI } from '#lib/query/post-imports.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import Choice from './choice.svelte';
 	import type { Source } from './api';
-	import { m } from '$lib/paraglide/messages';
-	import Disclosure from '$lib/components/disclosure.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import Disclosure from '#lib/components/disclosure.svelte';
 	let {
 		source,
 		accounts,

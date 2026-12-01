@@ -5,9 +5,9 @@
 	reasons (moving cuts slightly to make it instant) sits beside it.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import type { InstantPlan } from '../../export/instant-plan';
 	import type { ExportReason } from '../../export/export-fixes';
 	import {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { UploadRequestError } from '$lib/media-upload-client';
+import { UploadRequestError } from '#lib/media-upload-client.ts';
 import { imageEditorErrorMessage } from './animation-error-message';
 
 describe('imageEditorErrorMessage', () => {

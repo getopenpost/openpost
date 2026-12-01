@@ -1,24 +1,24 @@
 <script lang="ts">
-	import { isAbortError, toUserMessage } from '$lib/errors';
+	import { isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { onDestroy, onMount } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { formatBytes as formatByteSize } from '$lib/byte-size';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Select from '$lib/components/ui/select';
-	import { SliderRow } from '$lib/components/editor-density';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { SliderRow } from '#lib/components/editor-density/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import {
 		clearActiveMediaDrag,
 		mediaDragData,
 		writeMediaDragData
-	} from '$lib/video-editor/media/media-drag';
+	} from '#lib/video-editor/media/media-drag.ts';
 	import {
 		ACE_STEP_HIGH_DOWNLOAD_BYTES,
 		ACE_STEP_STANDARD_DOWNLOAD_BYTES
-	} from '$lib/video-editor/local-ai/model-manifest';
+	} from '#lib/video-editor/local-ai/model-manifest.ts';
 	import {
 		ACE_STEP_MAX_DURATION_SECONDS,
 		ACE_STEP_MIN_DURATION_SECONDS,
@@ -30,14 +30,14 @@
 		type GeneratedMusic,
 		type MusicGenerationStorageStatus,
 		type MusicGenerationSupport
-	} from '$lib/video-editor/local-ai/music/ace-step-service';
+	} from '#lib/video-editor/local-ai/music/ace-step-service.ts';
 	import {
 		commitGeneratedAudio,
 		type CommitGeneratedAudioOptions
-	} from '$lib/video-editor/local-ai/commit-generated-audio';
-	import { mediaTaskId, mediaTasks } from '$lib/video-editor/media/media-tasks.svelte';
-	import type { LocalGenerationProgress } from '$lib/video-editor/local-ai/types';
-	import { modelDownloadNote } from '$lib/video-editor/local-ai/model-i18n';
+	} from '#lib/video-editor/local-ai/commit-generated-audio.ts';
+	import { mediaTaskId, mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
+	import type { LocalGenerationProgress } from '#lib/video-editor/local-ai/types.ts';
+	import { modelDownloadNote } from '#lib/video-editor/local-ai/model-i18n.ts';
 	import LocalWorkProgress from './local-work-progress.svelte';
 
 	/** Downloads from this size on ask first. */

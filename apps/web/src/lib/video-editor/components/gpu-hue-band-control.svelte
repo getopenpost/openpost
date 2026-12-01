@@ -6,8 +6,8 @@
 	through oncommit; keyboard arrows/Home/End/PageUp/PageDown commit directly.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { hueBandGeometry, hueFromStripPosition } from '$lib/video-editor/effects/hue-band';
+	import { m } from '#lib/paraglide/messages.js';
+	import { hueBandGeometry, hueFromStripPosition } from '#lib/video-editor/effects/hue-band.ts';
 
 	let {
 		center,

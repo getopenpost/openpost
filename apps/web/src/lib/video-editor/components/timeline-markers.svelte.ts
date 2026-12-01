@@ -1,21 +1,21 @@
-import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-import { editorSession } from '$lib/video-editor/editor.svelte';
-import { m } from '$lib/paraglide/messages';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	addMarker,
 	removeMarker,
 	selectMarker as selectMarkerAction,
 	updateMarker
-} from '$lib/video-editor/timeline/actions/items';
-import { markerDisplayName } from '$lib/video-editor/timeline/markers';
+} from '#lib/video-editor/timeline/actions/items.ts';
+import { markerDisplayName } from '#lib/video-editor/timeline/markers.ts';
 import {
 	captureSnapshot,
 	restoreSnapshot
-} from '$lib/video-editor/timeline/commands/snapshot.svelte';
-import { commandHistory } from '$lib/video-editor/timeline/commands/command-store.svelte';
-import { shuttleScrubResume } from '$lib/video-editor/preview/shuttle-scrub-resume.svelte';
-import type { TimelineMarker } from '$lib/video-editor/project/types';
-import type { TimelineSnapshot } from '$lib/video-editor/timeline/commands/types';
+} from '#lib/video-editor/timeline/commands/snapshot.svelte.ts';
+import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+import { shuttleScrubResume } from '#lib/video-editor/preview/shuttle-scrub-resume.svelte.ts';
+import type { TimelineMarker } from '#lib/video-editor/project/types.ts';
+import type { TimelineSnapshot } from '#lib/video-editor/timeline/commands/types.ts';
 
 export interface TimelineMarkerControlsInput {
 	onClearSelection: () => void;

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
@@ -7,14 +7,14 @@
 		workflowConnectionsQueryOptions,
 		workspaceAccountsQueryOptions
 	} from '@openpost/query-catalog';
-	import { workflowQueryAPI } from '$lib/query/workflows';
-	import { queryAPI } from '$lib/query/api';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import Editor from '$lib/workflows/editor.svelte';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
+	import { workflowQueryAPI } from '#lib/query/workflows.ts';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import Editor from '#lib/workflows/editor.svelte';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const workflowQuery = createQuery(() =>
 		workflowQueryOptions(workflowQueryAPI, workspaceID, page.params.id ?? '')

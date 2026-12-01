@@ -3,7 +3,7 @@
  * headers, menus and agents invoke these by id.
  */
 import { z } from 'zod';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { EditorShortcutId } from '@openpost/editor-shared/settings';
 import { previewPlaybackSettings } from '../preview/playback-settings.svelte';
 import { editorSettings } from '../settings/editor-settings.svelte';

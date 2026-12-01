@@ -1,13 +1,13 @@
 <script lang="ts">
-	import SocialAccountAvatar from '$lib/components/social-account-avatar.svelte';
-	import type { components } from '$lib/api/types';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import { getLocaleTag } from '$lib/i18n';
-	import { m } from '$lib/paraglide/messages';
-	import { getPlatformName } from '$lib/utils';
-	import { deliveryRecoveryAction, deliveryStateLabel } from '$lib/delivery-presentation';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
+	import type { components } from '#lib/api/types.js';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getPlatformName } from '#lib/utils.ts';
+	import { deliveryRecoveryAction, deliveryStateLabel } from '#lib/delivery-presentation.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	type ApiRendition = components['schemas']['RenditionResponse'];
 	type Rendition = Pick<

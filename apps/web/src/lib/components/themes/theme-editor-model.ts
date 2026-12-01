@@ -14,7 +14,7 @@ import {
 	type ThemeManifest,
 	type ThemeScheme,
 	type ThemeSchemeManifest
-} from '$lib/themes';
+} from '#lib/themes/index.ts';
 
 export const THEME_EDITOR_SECTIONS = [
 	'colors',

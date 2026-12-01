@@ -1,5 +1,5 @@
-import type { TimelineItem, TimelineTrack } from '$lib/video-editor/project/types';
-import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
+import type { TimelineItem, TimelineTrack } from '#lib/video-editor/project/types.ts';
+import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
 
 export function isColorGradeTargetEditable(
 	item: TimelineItem,

@@ -1,22 +1,22 @@
 <script lang="ts">
-	import { readQueryErrorMessage } from '$lib/query/error-message';
+	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		externalApplicationQueryKeys,
 		externalInstallationsQueryOptions
 	} from '@openpost/query-catalog';
-	import { client } from '$lib/api/client';
-	import { queryClient } from '$lib/query/client';
-	import { externalApplicationQueryAPI } from '$lib/query/external-applications';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Badge } from '$lib/components/ui/badge';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import type { components } from '$lib/api/types';
+	import { client } from '#lib/api/client.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { externalApplicationQueryAPI } from '#lib/query/external-applications.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { components } from '#lib/api/types.js';
 
 	type Installation = components['schemas']['ExternalInstallationResponse'];
 	type PendingRevocation = { installationID: string; workspaceID?: string };

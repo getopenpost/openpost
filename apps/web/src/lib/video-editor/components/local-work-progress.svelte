@@ -6,9 +6,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onDestroy } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { formatBytes } from '$lib/byte-size';
-	import ProgressMeter from '$lib/components/progress-meter.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatBytes } from '#lib/byte-size.ts';
+	import ProgressMeter from '#lib/components/progress-meter.svelte';
 
 	let {
 		label,

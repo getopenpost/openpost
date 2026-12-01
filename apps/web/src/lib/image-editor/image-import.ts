@@ -1,5 +1,5 @@
-import { rasterizeSVGToPNG, isSVGFile } from '$lib/media/svg-rasterize';
-import { assertSafeSvg } from '$lib/media/safe-svg';
+import { rasterizeSVGToPNG, isSVGFile } from '#lib/media/svg-rasterize.ts';
+import { assertSafeSvg } from '#lib/media/safe-svg.ts';
 import { IMAGE_EDITOR_LIMITS } from './types';
 import type { ImageEditorAnimation } from './types';
 import { readImageEditorGif } from './gif-client';

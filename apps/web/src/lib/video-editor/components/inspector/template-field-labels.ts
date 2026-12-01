@@ -1,7 +1,7 @@
 /** Display names for template fields (stored as composition controls). */
-import { m } from '$lib/paraglide/messages';
-import type { CompositionControlProperty } from '$lib/video-editor/project/types';
-import type { CompositionControlCandidate } from '$lib/video-editor/sequences/composition-controls';
+import { m } from '#lib/paraglide/messages.js';
+import type { CompositionControlProperty } from '#lib/video-editor/project/types.ts';
+import type { CompositionControlCandidate } from '#lib/video-editor/sequences/composition-controls.ts';
 
 /** The name of one line of a multi-line text template, as the Text section's Line switch shows. */
 export function textLineLabel(index: number, count: number): string {

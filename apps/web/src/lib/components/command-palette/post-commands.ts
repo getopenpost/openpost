@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/types';
+import type { components } from '#lib/api/types.js';
 import type { CommandPaletteItem } from './palette-store.svelte';
 
 export type PalettePost = Pick<

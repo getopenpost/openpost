@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { PreviewModel, PreviewEditing } from '@openpost/social-preview';
 
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { model, editor }: { model: PreviewModel; editor?: PreviewEditing } = $props();
 </script>

@@ -1,33 +1,38 @@
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { ColorRow, NumberControl, SegmentedRow, SelectRow } from '$lib/components/editor-density';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import {
+		ColorRow,
+		NumberControl,
+		SegmentedRow,
+		SelectRow
+	} from '#lib/components/editor-density/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import type {
 		TimelineTransition,
 		TransitionDirection,
 		TransitionPropertyValue,
 		TransitionTiming
-	} from '$lib/video-editor/project/types';
+	} from '#lib/video-editor/project/types.ts';
 	import {
 		removeTransition,
 		transitionsStore,
 		updateTransition,
 		updateTransitionPresentation
-	} from '$lib/video-editor/timeline/actions/transitions.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { getMaxTransitionDuration } from '$lib/video-editor/timeline/transition-planner';
-	import { transitionRegistry } from '$lib/video-editor/transitions';
-	import { defaultTransitionProperties } from '$lib/video-editor/transitions/default-properties';
+	} from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { getMaxTransitionDuration } from '#lib/video-editor/timeline/transition-planner.ts';
+	import { transitionRegistry } from '#lib/video-editor/transitions/index.ts';
+	import { defaultTransitionProperties } from '#lib/video-editor/transitions/default-properties.ts';
 	import {
 		localizedTransitionLabel,
 		localizedTransitionOptionLabel
-	} from '$lib/video-editor/transitions/labels';
+	} from '#lib/video-editor/transitions/labels.ts';
 	import type {
 		TransitionCategory,
 		TransitionDefinition,
 		TransitionParameterDefinition
-	} from '$lib/video-editor/transitions/types';
+	} from '#lib/video-editor/transitions/types.ts';
 
 	let {
 		transitionId,

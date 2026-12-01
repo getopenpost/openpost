@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Label } from '$lib/components/ui/label';
-	import FieldFeedback from '$lib/components/field-feedback.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import FieldFeedback from '#lib/components/field-feedback.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	export interface FormFieldSlotArgs {
 		id: string;

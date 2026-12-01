@@ -8,7 +8,7 @@ import type {
 	TimelineItem,
 	VectorKeyframe,
 	VectorKeyframeProperty
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 import { interpolateAt } from './keyframe-interpolation';
 import { interpolateVector } from './vector-keyframes';
 

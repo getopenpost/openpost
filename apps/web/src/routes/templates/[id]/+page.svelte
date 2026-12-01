@@ -1,17 +1,17 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { screenshotTemplateDetailOptions } from '@openpost/query-catalog';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { resolveAppPath } from '$lib/app-path';
-	import { Button } from '$lib/components/ui/button';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { screenshotTemplateAPI } from '$lib/query/screenshot-templates';
-	import Editor from '$lib/screenshot-templates/editor.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { screenshotTemplateAPI } from '#lib/query/screenshot-templates.ts';
+	import Editor from '#lib/screenshot-templates/editor.svelte';
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	let openedWorkspace = $state('');
 	$effect(() => {

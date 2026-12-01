@@ -6,27 +6,27 @@
 		ScrubField,
 		Section,
 		SegmentedRow
-	} from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { KeyframeProperty, TimelineItem } from '$lib/video-editor/project/types';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
+	} from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { KeyframeProperty, TimelineItem } from '#lib/video-editor/project/types.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
 	import {
 		animatedPropertyGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
 	import {
 		resolveInActiveSequence,
 		sharedNumber
-	} from '$lib/video-editor/inspector/resolved-at-playhead';
-	import { blurredBackdropOf, reframeItems } from '$lib/video-editor/timeline/actions/reframe';
-	import { setAnimatedProperties } from '$lib/video-editor/timeline/actions/keyframes';
-	import { updateItemProperties } from '$lib/video-editor/timeline/actions/items';
-	import { executeAtomic } from '$lib/video-editor/timeline/commands/command-store.svelte';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import { blurredBackdropOf, reframeItems } from '#lib/video-editor/timeline/actions/reframe.ts';
+	import { setAnimatedProperties } from '#lib/video-editor/timeline/actions/keyframes.ts';
+	import { updateItemProperties } from '#lib/video-editor/timeline/actions/items.ts';
+	import { executeAtomic } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import PropertyKeyframeButton from '../property-keyframe-button.svelte';
 
 	let {

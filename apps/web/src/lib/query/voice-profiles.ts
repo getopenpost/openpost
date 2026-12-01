@@ -1,6 +1,6 @@
 import type { VoiceProfileQueryAPI } from '@openpost/query-catalog';
 import { runWithCallerAbort, voiceProfilesQueryOptions } from '@openpost/query-catalog';
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import { queryClient } from './client';
 import { queryGET } from './transport';
 

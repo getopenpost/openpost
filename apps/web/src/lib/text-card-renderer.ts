@@ -1,6 +1,6 @@
-import { client } from '$lib/api/client';
-import { m } from '$lib/paraglide/messages';
-import type { TextCardImage, TextCardRequest } from '$lib/text-cards';
+import { client } from '#lib/api/client.ts';
+import { m } from '#lib/paraglide/messages.js';
+import type { TextCardImage, TextCardRequest } from '#lib/text-cards.ts';
 
 // Rendering returns ephemeral image bytes for unsaved edits. Keep it in an
 // imperative adapter, like editor exports, rather than caching authored state.

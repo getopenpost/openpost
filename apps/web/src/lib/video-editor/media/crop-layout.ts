@@ -1,5 +1,5 @@
 /** Crop layout and feather geometry ported from FreeCut (MIT). */
-import type { CropSettings } from '$lib/video-editor/project/types';
+import type { CropSettings } from '#lib/video-editor/project/types.ts';
 
 export interface Rect {
 	x: number;

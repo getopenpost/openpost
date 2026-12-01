@@ -1,50 +1,50 @@
 <!-- Transport: play/pause, frame stepping, in/out, timecode -->
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
+	import { resolveAppPath } from '#lib/app-path.ts';
 	import { createExportableSequences } from '../export/exportable-sequences';
 	import { captureSnapshot } from '../timeline/commands/snapshot.svelte';
 	import { sequenceStore } from '../sequences/sequence-store.svelte';
 	import { createImageDesignFromFrame } from '../preview/frame-image-editor';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import { mergeProps } from 'bits-ui';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Input } from '$lib/components/ui/input';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
 	import { parseTimecodeInput } from '../timeline/utils/parse-timecode';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Popover from '$lib/components/ui/popover';
-	import { Slider } from '$lib/components/ui/slider';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
-	import { renderTimelineFrame } from '$lib/video-editor/media/render-export';
-	import { importGeneratedImage } from '$lib/video-editor/media/import.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
+	import { renderTimelineFrame } from '#lib/video-editor/media/render-export.ts';
+	import { importGeneratedImage } from '#lib/video-editor/media/import.svelte.ts';
 	import {
 		buildFrameFileName,
 		PREVIEW_ZOOM_PRESETS,
 		zoomPreview
-	} from '$lib/video-editor/preview/playback-settings';
-	import { previewPlaybackSettings } from '$lib/video-editor/preview/playback-settings.svelte';
-	import { resolvePreviewCaptureFrame } from '$lib/video-editor/preview/capture-frame';
+	} from '#lib/video-editor/preview/playback-settings.ts';
+	import { previewPlaybackSettings } from '#lib/video-editor/preview/playback-settings.svelte.ts';
+	import { resolvePreviewCaptureFrame } from '#lib/video-editor/preview/capture-frame.ts';
 	import {
 		formatTimelinePreviewTimecode,
 		timelinePreviewScrub
-	} from '$lib/video-editor/preview/timeline-preview-scrub';
-	import { adaptivePreviewQuality } from '$lib/video-editor/preview/adaptive-preview-quality.svelte';
-	import { showToast } from '$lib/toast';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
+	} from '#lib/video-editor/preview/timeline-preview-scrub.ts';
+	import { adaptivePreviewQuality } from '#lib/video-editor/preview/adaptive-preview-quality.svelte.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
 	import TimelineVoiceoverControl from './timeline-voiceover-control.svelte';
-	import { voiceoverRecorder } from '$lib/video-editor/recorder/voiceover-recorder.svelte';
+	import { voiceoverRecorder } from '#lib/video-editor/recorder/voiceover-recorder.svelte.ts';
 	import {
 		setCurrentFrame,
 		setInPoint,
 		setOutPoint
-	} from '$lib/video-editor/timeline/actions/items';
+	} from '#lib/video-editor/timeline/actions/items.ts';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 
 	let {

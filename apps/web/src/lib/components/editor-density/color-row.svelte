@@ -8,7 +8,7 @@
 	 * and write one history entry in `oncommit`, which fires once per pick.
 	 */
 	import type { ComponentProps, Snippet } from 'svelte';
-	import ColorPicker from '$lib/components/color-picker.svelte';
+	import ColorPicker from '#lib/components/color-picker.svelte';
 	import ControlRow from './control-row.svelte';
 
 	type PickerProps = ComponentProps<typeof ColorPicker>;

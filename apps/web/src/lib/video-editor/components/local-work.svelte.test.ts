@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import LocalMusicPanel from './local-music-panel.svelte';
 import LocalWorkProgress from './local-work-progress.svelte';
 

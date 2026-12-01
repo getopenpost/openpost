@@ -1,6 +1,6 @@
 import { getPaperShader } from '../effects/paper/catalog';
 import { paperLabel } from '../effects/paper/i18n';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 export function backgroundPresetLabel(id: string): string {
 	if (id.startsWith('shader-paper-')) {

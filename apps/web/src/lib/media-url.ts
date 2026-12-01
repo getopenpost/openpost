@@ -1,4 +1,4 @@
-import { localImageEditorMediaURLFromPath } from '$lib/image-editor/local-media-url';
+import { localImageEditorMediaURLFromPath } from '#lib/image-editor/local-media-url.ts';
 
 function normalizeMediaPath(path: string): string {
 	if (!path) return path;

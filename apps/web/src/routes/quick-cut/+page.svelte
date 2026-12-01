@@ -4,17 +4,17 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { resolveAppPath } from '$lib/app-path';
-	import { appBranding } from '$lib/app-branding.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import Logo from '$lib/components/Logo.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import WorkspaceGatePanel from '$lib/video-editor/components/workspace-gate-panel.svelte';
-	import { createWorkspaceGate } from '$lib/video-editor/gate/workspace-gate.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import Logo from '#lib/components/Logo.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import WorkspaceGatePanel from '#lib/video-editor/components/workspace-gate-panel.svelte';
+	import { createWorkspaceGate } from '#lib/video-editor/gate/workspace-gate.svelte.ts';
 	import {
 		carryTranscript,
 		convertedProjectExists,
@@ -24,8 +24,8 @@
 		quickCutSeed,
 		QuickCutConversionError,
 		type LoadedQuickCut
-	} from '$lib/video-editor/project/quick-cut-conversion';
-	import { createSeededProject } from '$lib/video-editor/project/seed-project';
+	} from '#lib/video-editor/project/quick-cut-conversion.ts';
+	import { createSeededProject } from '#lib/video-editor/project/seed-project.ts';
 
 	const gate = createWorkspaceGate();
 	const projectId = $derived(page.url.searchParams.get('project') ?? '');

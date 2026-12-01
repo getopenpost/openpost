@@ -2,10 +2,10 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { mode } from 'mode-watcher';
 	import { appBrandingImage, defaultAppBranding } from '@openpost/query-catalog';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { workspaceAppBrandingOptions } from '$lib/query/app-branding';
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { workspaceAppBrandingOptions } from '#lib/query/app-branding.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	let { enabled }: { enabled: boolean } = $props();
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const active = $derived(enabled && $auth.isAuthenticated && Boolean(workspaceID));

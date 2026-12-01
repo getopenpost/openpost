@@ -1,4 +1,4 @@
-import type { ThemeManifest } from '$lib/themes';
+import type { ThemeManifest } from '#lib/themes/index.ts';
 import type { ThemeReference } from './theme-library-model';
 
 export interface ThemeLibraryItem {

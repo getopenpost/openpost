@@ -1,19 +1,19 @@
 <script lang="ts">
-	import type { SocialAccount } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import Disclosure from '$lib/components/disclosure.svelte';
+	import type { SocialAccount } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import Disclosure from '#lib/components/disclosure.svelte';
 	import { countPlatformText, YOUTUBE_DESCRIPTION_MAX_BYTES } from '@openpost/platform-text';
 	import AppSelect from './app-select.svelte';
 	import DestinationOptionCombobox from './destination-option-combobox.svelte';
 	import SocialAccountIdentity from './social-account-identity.svelte';
-	import { formatSocialAccountName, getPlatformName } from '$lib/utils';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { onDestroy } from 'svelte';
 	import InlineNotice from './inline-notice.svelte';
 	import PollBuilder from './compose/poll-builder.svelte';
@@ -22,12 +22,12 @@
 	import VideoCoverFramePicker, {
 		type GeneratedCoverFrame
 	} from './video-cover-frame-picker.svelte';
-	import type { ComposerSettingValue } from '$lib/components/compose/modes';
-	import { settingLabel } from '$lib/setting-label';
-	import { showToast } from '$lib/toast';
+	import type { ComposerSettingValue } from '#lib/components/compose/modes.ts';
+	import { settingLabel } from '#lib/setting-label.ts';
+	import { showToast } from '#lib/toast.ts';
 	import DiscordEmbedEditor from './discord-embed-editor.svelte';
-	import type { TextCardResult } from '$lib/text-cards';
-	import { textCardDefaultsFrom } from '$lib/text-cards';
+	import type { TextCardResult } from '#lib/text-cards.ts';
+	import { textCardDefaultsFrom } from '#lib/text-cards.ts';
 	import TextCardSettings from './text-card-settings.svelte';
 	import SettingNoticeText from './setting-notice-text.svelte';
 	import {
@@ -43,7 +43,7 @@
 	type SettingDefinition = components['schemas']['SettingDefinition'];
 	type DestinationOption = components['schemas']['DestinationOption'];
 	type SettingGroup = SettingDefinition['group'];
-	type DestinationSettings = import('$lib/components/compose/modes').ComposerSettings;
+	type DestinationSettings = import('#lib/components/compose/modes.ts').ComposerSettings;
 
 	interface DestinationMediaItem {
 		id: string;

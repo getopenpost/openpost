@@ -1,5 +1,5 @@
 import type { ScreenshotDocument } from '@openpost/query-catalog';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 export type TemplateID = Exclude<ScreenshotDocument['template_id'], 'meme'>;
 export type Conversation = NonNullable<ScreenshotDocument['conversation']>;
 export type Receipt = NonNullable<ScreenshotDocument['receipt']>;

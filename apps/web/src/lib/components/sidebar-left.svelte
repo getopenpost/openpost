@@ -1,16 +1,16 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { sidebarPreferences } from '$lib/stores/sidebar-preferences.svelte';
-	import { publicationView } from '$lib/stores/publication-view.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
+	import { publicationView } from '#lib/stores/publication-view.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import { ui } from '$lib/stores/ui.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		isBrowserHandledClick,
 		isNavigationItemActive,
@@ -18,24 +18,24 @@
 		overviewNavigation,
 		primaryNavigation,
 		type PrimaryNavigationItem
-	} from '$lib/app-navigation';
-	import * as Sidebar from '$lib/components/ui/sidebar';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as Avatar from '$lib/components/ui/avatar';
+	} from '#lib/app-navigation.ts';
+	import * as Sidebar from '#lib/components/ui/sidebar/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as Avatar from '#lib/components/ui/avatar/index.ts';
 	import Logo from './Logo.svelte';
 	import SidebarPlanner from './sidebar-planner.svelte';
 	import SidebarUpNext from './sidebar-up-next.svelte';
 	import AccountPreferencesMenu from './account-preferences-menu.svelte';
 	import WorkspaceMenuItems from './workspace-menu-items.svelte';
 	import CreateWorkspaceDialog from './create-workspace-dialog.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { ThemeIconRole } from '$lib/themes';
-	import type { Workspace } from '$lib/api/client';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import type { Workspace } from '#lib/api/client.ts';
 	import NotificationBell from './notification-bell.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { commandPalette } from '$lib/components/command-palette/palette-store.svelte';
-	import { formatShortcut, isApplePlatform } from '$lib/shortcuts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { commandPalette } from '#lib/components/command-palette/palette-store.svelte.ts';
+	import { formatShortcut, isApplePlatform } from '#lib/shortcuts.ts';
 
 	let authState = $derived($auth);
 	let createWorkspaceOpen = $state(false);
@@ -223,7 +223,7 @@
 				{#snippet trigger(tipProps)}
 					<a
 						{...tipProps}
-						href={resolve('/publications')}
+						href={resolve('publications')}
 						class="flex size-9 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none"
 						aria-label={m.app_branding_home({ name: appBranding.profile.display_name })}
 						data-testid="sidebar-home-brand"

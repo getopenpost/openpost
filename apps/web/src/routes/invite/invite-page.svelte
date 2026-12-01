@@ -1,34 +1,34 @@
 <script lang="ts">
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onDestroy } from 'svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { resolveAppPath } from '$lib/app-path';
-	import { page } from '$app/stores';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import StandaloneShell from '$lib/components/standalone-shell.svelte';
-	import WorkStyleChoice from '$lib/components/work-style-choice.svelte';
-	import { client } from '$lib/api/client';
-	import { auth } from '$lib/stores/auth';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { page, type ReadonlyURL } from '$app/state';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import WorkStyleChoice from '#lib/components/work-style-choice.svelte';
+	import { client } from '#lib/api/client.ts';
+	import { auth } from '#lib/stores/auth.ts';
 	import { get, type Readable } from 'svelte/store';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import {
 		workspaceInvitationAcceptanceCachePlan,
 		workspaceInvitationRefreshCachePlan
 	} from '@openpost/query-catalog';
-	import { executeQueryCachePlan } from '$lib/query/cache-plan';
-	import { queryClient } from '$lib/query/client';
+	import { executeQueryCachePlan } from '#lib/query/cache-plan.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import type { QueryClient } from '@tanstack/svelte-query';
-	import { apiProblem, toUserMessage } from '$lib/errors';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
 	import {
 		acceptInvitationOnce,
 		invitationRoleLabel,
 		loadInvitationPreview,
 		type InvitationPreview
-	} from '$lib/invitations';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/invitations.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	type InviteAuthStore = Pick<
 		typeof auth,
@@ -37,7 +37,7 @@
 	type InviteWorkspace = Pick<typeof workspaceCtx, 'loadWorkspaces' | 'workspaces'>;
 
 	interface InviteDependencies {
-		page: Readable<{ url: URL }>;
+		page: { url: ReadonlyURL };
 		auth: InviteAuthStore;
 		workspace: InviteWorkspace;
 		get: typeof client.GET;
@@ -69,12 +69,11 @@
 		cache: queryClient
 	};
 	let { dependencies = defaultDependencies }: { dependencies?: InviteDependencies } = $props();
-	let pageStore = $derived(dependencies.page);
 	let authStore = $derived(dependencies.auth);
 
 	let authState = $derived($authStore);
-	let token = $derived($pageStore.url.searchParams.get('token') ?? '');
-	let invitationID = $derived($pageStore.url.searchParams.get('id') ?? '');
+	let token = $derived(dependencies.page.url.searchParams.get('token') ?? '');
+	let invitationID = $derived(dependencies.page.url.searchParams.get('id') ?? '');
 	let invitationKey = $derived(invitationID ? `id:${invitationID}` : token ? `token:${token}` : '');
 	let invitePath = $derived(
 		invitationID
@@ -424,9 +423,10 @@
 			{:else if isClientRole}
 				<!-- The point of a client is to connect the accounts they own and
 				     decide what goes out. Land them where that happens. -->
-				<Button class="w-full" href={resolve('/settings?tab=accounts')}>
-					{m.invite_connect_accounts()}
-				</Button>
+
+				<Button class="w-full" href={resolve('settings?tab=accounts')}
+					>{m.invite_connect_accounts()}</Button
+				>
 			{:else}
 				<WorkStyleChoice />
 				<Button class="w-full" href={resolve('/')}>

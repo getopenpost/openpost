@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { xMessagingReadinessQueryOptions } from '@openpost/query-catalog';
-	import { client } from '$lib/api/client';
-	import { xMessagingQueryAPI } from '$lib/query/inbox';
-	import { auth } from '$lib/stores/auth';
-	import { rememberXMessagingAuthorization } from '$lib/auth/x-messaging';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import { client } from '#lib/api/client.ts';
+	import { xMessagingQueryAPI } from '#lib/query/inbox.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { rememberXMessagingAuthorization } from '#lib/auth/x-messaging.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 
 	let {
 		workspaceId,

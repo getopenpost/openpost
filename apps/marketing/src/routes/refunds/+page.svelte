@@ -18,7 +18,8 @@
 		<p class="mt-4 text-sm font-medium">
 			This policy is for hosted OpenPost customers reviewing cancellation and refund terms.
 		</p>
-		<a href={resolve('/pricing')} class="mt-5 inline-flex text-sm font-medium text-primary"
+
+		<a href={resolve('pricing')} class="mt-5 inline-flex text-sm font-medium text-primary"
 			>Pricing</a
 		>
 	</div>
@@ -27,7 +28,12 @@
 <section class="section-pad">
 	<article class="reading-shell prose dark:prose-invert">
 		<p><strong>Effective date:</strong> {effectiveDate}</p>
-		<p><strong>Policy version:</strong> {legalPolicy.refunds.version}</p>
+
+		<p>
+			<strong>Policy version:</strong>
+			{legalPolicy.refunds.version}
+		</p>
+
 		<p>
 			This Refund Policy is incorporated into the Terms of Service. OpenPost does not record a
 			separate acceptance for this document.

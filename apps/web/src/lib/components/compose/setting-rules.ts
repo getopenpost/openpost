@@ -1,5 +1,5 @@
-import type { components } from '$lib/api/types';
-import type { ComposerSettings } from '$lib/components/compose/modes';
+import type { components } from '#lib/api/types.js';
+import type { ComposerSettings } from '#lib/components/compose/modes.ts';
 
 type SettingDefinition = components['schemas']['SettingDefinition'];
 type SettingCondition = components['schemas']['SettingCondition'];

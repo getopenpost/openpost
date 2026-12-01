@@ -3,8 +3,8 @@
 </script>
 
 <script lang="ts">
-	import { Button, type ButtonProps } from '$lib/components/ui/button';
-	import type { ThemeIconRole } from '$lib/themes/contracts';
+	import { Button, type ButtonProps } from '#lib/components/ui/button/index.ts';
+	import type { ThemeIconRole } from '#lib/themes/contracts.ts';
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import ActionLabel, { type ActionFace } from './action-label.svelte';
 

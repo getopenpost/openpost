@@ -1,49 +1,52 @@
 <script lang="ts">
-	import { isAbortError, toUserMessage } from '$lib/errors';
+	import { isAbortError, toUserMessage } from '#lib/errors.ts';
 	import { formatTimelinePreviewTimecode } from '../preview/timeline-preview-scrub';
 	import { createVideoScrubber } from '../preview/video-scrubber';
 	import { onDestroy, onMount } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { m } from '#lib/paraglide/messages.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { mergeProps } from 'bits-ui';
-	import { showToast } from '$lib/toast';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { resolveMediaBlob } from '$lib/video-editor/media/import.svelte';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { getAutomaticProxy } from '$lib/video-editor/media/proxy-client';
-	import { LottieRenderer } from '$lib/video-editor/lottie/frame-provider';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { effectiveMediaTracks, trackBadges } from '$lib/video-editor/timeline/utils/track-groups';
-	import { trackTargets } from '$lib/video-editor/timeline/stores/track-target-store.svelte';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import { showToast } from '#lib/toast.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { resolveMediaBlob } from '#lib/video-editor/media/import.svelte.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { getAutomaticProxy } from '#lib/video-editor/media/proxy-client.ts';
+	import { LottieRenderer } from '#lib/video-editor/lottie/frame-provider.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import {
+		effectiveMediaTracks,
+		trackBadges
+	} from '#lib/video-editor/timeline/utils/track-groups.ts';
+	import { trackTargets } from '#lib/video-editor/timeline/stores/track-target-store.svelte.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import {
 		applySourceEdit,
 		SourceEditError,
 		type SourcePatchTarget
-	} from '$lib/video-editor/source-monitor/source-edit';
+	} from '#lib/video-editor/source-monitor/source-edit.ts';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { defineEditorCommand } from '$lib/video-editor/commands/types';
-	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
+	import { shortcutCommandLabels } from '#lib/video-editor/commands/shortcut-labels.ts';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
 	import { isAc3AudioCodec } from '@openpost/editor-shared/media';
 	import {
 		getBrowserMediaPlaybackRate,
 		getNextShuttleRate,
 		getShuttleMediaPlaybackRate
-	} from '$lib/video-editor/preview/shuttle';
-	import { sourceHoverStore } from '$lib/video-editor/source-monitor/source-hover.svelte';
-	import { createReverseShuttleScheduler } from '$lib/video-editor/audio/reverse-shuttle-scheduler';
-	import { attachAudioSourceToMixer } from '$lib/video-editor/audio/audio-mixer';
-	import ShuttleIndicator from '$lib/video-editor/components/shuttle-indicator.svelte';
+	} from '#lib/video-editor/preview/shuttle.ts';
+	import { sourceHoverStore } from '#lib/video-editor/source-monitor/source-hover.svelte.ts';
+	import { createReverseShuttleScheduler } from '#lib/video-editor/audio/reverse-shuttle-scheduler.ts';
+	import { attachAudioSourceToMixer } from '#lib/video-editor/audio/audio-mixer.ts';
+	import ShuttleIndicator from '#lib/video-editor/components/shuttle-indicator.svelte';
 	import {
 		decodedPreviewAudio,
 		previewAudioContext
-	} from '$lib/video-editor/audio/reverse-preview-audio';
+	} from '#lib/video-editor/audio/reverse-preview-audio.ts';
 	import SourceAudioWaveform from './source-audio-waveform.svelte';
-	import { Slider } from '$lib/components/ui/slider';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
 
 	let {
 		mediaId,

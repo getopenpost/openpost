@@ -19,7 +19,7 @@ import {
 	type EasingType,
 	type NamedEasing,
 	type SpringParameters
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 
 /** Direction filter in the easing picker. */
 export type EasingDirection = 'in' | 'out' | 'both';

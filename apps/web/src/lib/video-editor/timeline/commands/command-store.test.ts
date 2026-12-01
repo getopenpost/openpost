@@ -6,7 +6,7 @@ import {
 	executeAtomic,
 	executeAtomicBoolean
 } from './command-store.svelte';
-import type { TimelineItem } from '$lib/video-editor/project/types';
+import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 import { keyframeSelectionStore } from '../stores/keyframe-selection-store.svelte';
 
 function videoItem(overrides: Partial<TimelineItem> = {}): TimelineItem {

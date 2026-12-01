@@ -6,19 +6,19 @@
 		subscribeTelemetryPreference,
 		type TelemetryPreferenceStatus
 	} from '@openpost/telemetry';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Label } from '$lib/components/ui/label';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
 	import AppSelect from './app-select.svelte';
-	import { getCurrentLocale, localeLabels, switchLocale } from '$lib/i18n';
-	import { locales, type Locale } from '$lib/paraglide/runtime';
+	import { getCurrentLocale, localeLabels, switchLocale } from '#lib/i18n.ts';
+	import { locales, type Locale } from '#lib/paraglide/runtime.js';
 	import {
 		sidebarPreferences,
 		type LandingPreference
-	} from '$lib/stores/sidebar-preferences.svelte';
-	import { composerPreferences } from '$lib/stores/composer-preferences.svelte';
-	import { soundPreferences } from '$lib/stores/sound-preferences.svelte';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/stores/sidebar-preferences.svelte.ts';
+	import { composerPreferences } from '#lib/stores/composer-preferences.svelte.ts';
+	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	/**
 	 * Browser-local preferences shared by the profile menu dialog and

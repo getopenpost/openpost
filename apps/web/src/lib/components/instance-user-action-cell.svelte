@@ -1,8 +1,8 @@
 <script lang="ts">
-	import type { components } from '$lib/api/types';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { Button } from '$lib/components/ui/button';
-	import { m } from '$lib/paraglide/messages';
+	import type { components } from '#lib/api/types.js';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	type InstanceUser = components['schemas']['InstanceUserResponse'];
 

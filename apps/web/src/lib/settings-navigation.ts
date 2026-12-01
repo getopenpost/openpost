@@ -1,5 +1,6 @@
-import { m } from '$lib/paraglide/messages';
-import type { ThemeIconRole } from '$lib/themes';
+import type { ReadonlyURL } from '$app/state';
+import { m } from '#lib/paraglide/messages.js';
+import type { ThemeIconRole } from '#lib/themes/index.ts';
 
 export type SettingsDestinationGroup = 'you' | 'workspace' | 'plan' | 'advanced';
 export type SettingsLoadingVariant = 'profile' | 'cards' | 'list' | 'form';
@@ -231,9 +232,9 @@ export function normalizeSettingsTab(
  * Settings. Query parameters survive the move so deep links and OAuth
  * callbacks keep working.
  */
-export function settingsTabRedirect(id: SettingsDestinationID, url: URL): string | null {
+export function settingsTabRedirect(id: SettingsDestinationID, url: ReadonlyURL): string | null {
 	if (id === 'accounts') {
-		const params = new URLSearchParams(url.searchParams);
+		const params = new URLSearchParams(url.search);
 		params.delete('tab');
 		const search = params.toString();
 		return `/accounts${search ? `?${search}` : ''}${url.hash}`;

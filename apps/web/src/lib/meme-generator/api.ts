@@ -1,13 +1,13 @@
-import { client } from '$lib/api/client';
-import type { components } from '$lib/api/types';
+import { client } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
 import {
 	memeTemplatesQueryOptions,
 	OpenPostQueryError,
 	runWithCallerAbort
 } from '@openpost/query-catalog';
-import { m } from '$lib/paraglide/messages';
-import { mediaQueryAPI } from '$lib/query/media';
-import { queryClient } from '$lib/query/client';
+import { m } from '#lib/paraglide/messages.js';
+import { mediaQueryAPI } from '#lib/query/media.ts';
+import { queryClient } from '#lib/query/client.ts';
 import type {
 	MemeGeneratorAPI,
 	MemePreviewResult,

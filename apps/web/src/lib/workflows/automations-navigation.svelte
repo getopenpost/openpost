@@ -3,8 +3,8 @@
 </script>
 
 <script lang="ts">
-	import PageTabs from '$lib/components/page-tabs.svelte';
-	import { m } from '$lib/paraglide/messages';
+	import PageTabs from '#lib/components/page-tabs.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	let { active }: { active: AutomationsTab } = $props();
 

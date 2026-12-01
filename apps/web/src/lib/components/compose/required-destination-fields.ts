@@ -1,6 +1,6 @@
-import type { components } from '$lib/api/types';
-import type { ComposerSettings } from '$lib/components/compose/modes';
-import { conditionsMet } from '$lib/components/compose/setting-rules';
+import type { components } from '#lib/api/types.js';
+import type { ComposerSettings } from '#lib/components/compose/modes.ts';
+import { conditionsMet } from '#lib/components/compose/setting-rules.ts';
 
 type SettingDefinition = components['schemas']['SettingDefinition'];
 type ResolvedAccountCapability = components['schemas']['ResolvedAccountCapability'];

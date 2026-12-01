@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
 }));
 // Deterministic responses exercise stale network completion through the real review controller.
 // oxlint-disable-next-line anti-slop/no-module-mocking
-vi.mock('$lib/query/repurpose', () => ({
+vi.mock('#lib/query/repurpose.ts', () => ({
 	requestRepurposeSuggestions: api.request,
 	readRepurposeSuggestions: api.read,
 	changeRepurposeSuggestions: api.change

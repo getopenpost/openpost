@@ -1,18 +1,22 @@
 <script lang="ts">
 	import { mergeProps } from 'bits-ui';
-	import { Button } from '$lib/components/ui/button';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { formatShortcutBinding } from '@openpost/editor-shared/settings';
-	import { keyboardShortcuts } from '$lib/video-editor/settings/keyboard-shortcuts.svelte';
-	import * as Popover from '$lib/components/ui/popover';
-	import { m } from '$lib/paraglide/messages';
-	import { formatTimelinePreviewTimecode } from '$lib/video-editor/preview/timeline-preview-scrub';
-	import { clearAllMarkers, removeMarker } from '$lib/video-editor/timeline/actions/items';
-	import { markerAfter, markerBefore, markerDisplayName } from '$lib/video-editor/timeline/markers';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import type { TimelineMarker } from '$lib/video-editor/project/types';
-	import { ThemeIcon, ProtectedIcon } from '$lib/themes/icons';
+	import { keyboardShortcuts } from '#lib/video-editor/settings/keyboard-shortcuts.svelte.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatTimelinePreviewTimecode } from '#lib/video-editor/preview/timeline-preview-scrub.ts';
+	import { clearAllMarkers, removeMarker } from '#lib/video-editor/timeline/actions/items.ts';
+	import {
+		markerAfter,
+		markerBefore,
+		markerDisplayName
+	} from '#lib/video-editor/timeline/markers.ts';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import type { TimelineMarker } from '#lib/video-editor/project/types.ts';
+	import { ThemeIcon, ProtectedIcon } from '#lib/themes/icons/index.ts';
 
 	let {
 		onselect,

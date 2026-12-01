@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
-	import { Slider } from '$lib/components/ui/slider';
-	import { getAuthenticatedMediaByID } from '$lib/media-url';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import type { ComposerSettingValue } from '$lib/components/compose/modes';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Slider } from '#lib/components/ui/slider/index.ts';
+	import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import type { ComposerSettingValue } from '#lib/components/compose/modes.ts';
 	import {
 		captureVideoFrame,
 		clampCoverFrameTimestamp,
 		formatCoverFrameTimestamp
-	} from '$lib/video/cover-frame';
+	} from '#lib/video/cover-frame.ts';
 
 	export interface GeneratedCoverFrame {
 		sourceMediaId: string;

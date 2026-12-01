@@ -1,4 +1,4 @@
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import type { ProjectPresetId } from './project-presets';
 
 export function projectPresetName(id: ProjectPresetId): string {

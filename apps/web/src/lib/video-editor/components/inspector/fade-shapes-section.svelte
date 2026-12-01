@@ -1,13 +1,13 @@
 <!-- Advanced audio: the curve of the fade-in and fade-out. The timeline fade handles edit the same values. -->
 <script lang="ts">
-	import { NumberControl, Section } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
+	import { NumberControl, Section } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		numberFieldGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
-	import { sharedNumber } from '$lib/video-editor/inspector/resolved-at-playhead';
-	import type { TimelineItem } from '$lib/video-editor/project/types';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
+	import { sharedNumber } from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import type { TimelineItem } from '#lib/video-editor/project/types.ts';
 
 	let {
 		items,

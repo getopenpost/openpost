@@ -1,5 +1,5 @@
 import { CAPTION_FILE_EXTENSIONS, captionFileFormat } from '../transcript/srt';
-import { uploadMediaFile } from '$lib/media-upload-client';
+import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import type { CloudVideoProjectRepository } from './project-repository';
 import { hashBlob } from '@openpost/editor-shared/project-bundle';
 import { fileWithInferredMediaType, prepareMediaImportFile } from '../media/media-file-types';

@@ -1,4 +1,4 @@
-import type { components } from '$lib/api/types';
+import type { components } from '#lib/api/types.js';
 import { describe, expect, it, vi } from 'vitest';
 import { loadPublicationForWorkspace, PublicationWorkspaceMismatchError } from './publication-load';
 

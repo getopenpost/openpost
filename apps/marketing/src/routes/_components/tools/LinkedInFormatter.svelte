@@ -4,7 +4,7 @@
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Textarea } from '@openpost/ui/components/textarea';
 	import { PLATFORM_LIMITS } from '@openpost/platform-text';
-	import AppSelect from '$lib/components/app-select.svelte';
+	import AppSelect from '#lib/components/app-select.svelte';
 	import DraftNextAction from './DraftNextAction.svelte';
 	import {
 		copyToClipboard,

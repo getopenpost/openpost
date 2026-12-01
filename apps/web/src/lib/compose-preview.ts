@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { firstComposerURL } from '$lib/components/compose/composer-links';
-import { pollDurationLabel } from '$lib/components/compose/polls';
+import { firstComposerURL } from '#lib/components/compose/composer-links.ts';
+import { pollDurationLabel } from '#lib/components/compose/polls.ts';
 import {
 	createPreviewModel,
 	normalizePreviewPlatform,
@@ -13,14 +13,14 @@ import {
 	type PreviewPoll,
 	type PreviewSegment
 } from '@openpost/social-preview';
-import type { SocialAccount } from '$lib/api/client';
-import { getAuthenticatedMediaByID } from '$lib/media-url';
-import { getPlatformName } from '$lib/utils';
+import type { SocialAccount } from '#lib/api/client.ts';
+import { getAuthenticatedMediaByID } from '#lib/media-url.ts';
+import { getPlatformName } from '#lib/utils.ts';
 import type {
 	ComposerModeKey,
 	ComposerSettings,
 	ComposerSettingValue
-} from '$lib/components/compose/modes';
+} from '#lib/components/compose/modes.ts';
 
 export interface ComposerPreviewMedia {
 	id: string;

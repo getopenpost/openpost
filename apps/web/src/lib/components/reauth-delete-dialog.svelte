@@ -1,24 +1,24 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
+	import { toUserMessage } from '#lib/errors.ts';
 	import { onDestroy } from 'svelte';
 	import type { Snippet } from 'svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { ProtectedIcon } from '$lib/themes/icons';
-	import DialogLoadingStatus from '$lib/components/dialog-loading-status.svelte';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
+	import DialogLoadingStatus from '#lib/components/dialog-loading-status.svelte';
 	import {
 		oidcIdentitiesQueryOptions,
 		OpenPostQueryError,
 		securityStatusQueryOptions
 	} from '@openpost/query-catalog';
-	import { authQueryAPI } from '$lib/query/auth';
-	import { queryClient } from '$lib/query/client';
-	import { acquireReauthGrant } from '$lib/auth/reauth';
-	import { m } from '$lib/paraglide/messages';
-	import type { components } from '$lib/api/types';
+	import { authQueryAPI } from '#lib/query/auth.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { acquireReauthGrant } from '#lib/auth/reauth.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { components } from '#lib/api/types.js';
 
 	export interface ReauthDeleteBlocker {
 		key: string;

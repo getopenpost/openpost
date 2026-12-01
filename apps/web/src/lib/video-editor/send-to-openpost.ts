@@ -4,7 +4,7 @@
  * boundary — projects never sync.
  */
 
-import { uploadMediaFile } from '$lib/media-upload-client';
+import { uploadMediaFile } from '#lib/media-upload-client.ts';
 import { createLogger } from '@openpost/editor-shared/workspace';
 
 const logger = createLogger('SendToOpenPost');

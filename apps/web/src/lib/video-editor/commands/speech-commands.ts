@@ -7,9 +7,9 @@
  * selection ("clip") or every clip ("timeline", the default).
  */
 import { z } from 'zod';
-import { m } from '$lib/paraglide/messages';
-import { writeClipboardText } from '$lib/clipboard';
-import { toUserMessage } from '$lib/errors';
+import { m } from '#lib/paraglide/messages.js';
+import { writeClipboardText } from '#lib/clipboard.ts';
+import { toUserMessage } from '#lib/errors.ts';
 import { editorSettings } from '../settings/editor-settings.svelte';
 import { editorSession } from '../editor.svelte';
 import { downloadFile } from '../preview/frame-capture';

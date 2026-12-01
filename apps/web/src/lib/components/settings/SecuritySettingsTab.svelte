@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { UserFacingError, toUserMessage } from '$lib/errors';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { UserFacingError, toUserMessage } from '#lib/errors.ts';
 	import { goto } from '$app/navigation';
 	import { onDestroy, tick } from 'svelte';
 	import { get } from 'svelte/store';
-	import { resolveAppPath } from '$lib/app-path';
-	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { client } from '$lib/api/client';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { client } from '#lib/api/client.ts';
 	import {
 		authQueryKeys,
 		authSessionsQueryOptions,
@@ -19,25 +19,25 @@
 		oidcIdentitiesQueryOptions,
 		securityStatusQueryOptions
 	} from '@openpost/query-catalog';
-	import { authQueryAPI, invalidateEmailChangeDependencies } from '$lib/query/auth';
-	import { queryClient } from '$lib/query/client';
-	import { createPasskeyCredential } from '$lib/auth/webauthn';
-	import { acquireReauthGrant, startOIDCIdentityLink } from '$lib/auth/reauth';
-	import { copyAuthenticatorSetupKey, isAuthenticatorCodeReady } from '$lib/authenticator-setup';
-	import { writeClipboardText } from '$lib/clipboard';
-	import { getLocaleTag } from '$lib/i18n';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import { showToast } from '$lib/toast';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import AccountDataCard from '$lib/components/account-data-card.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
+	import { authQueryAPI, invalidateEmailChangeDependencies } from '#lib/query/auth.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { createPasskeyCredential } from '#lib/auth/webauthn.ts';
+	import { acquireReauthGrant, startOIDCIdentityLink } from '#lib/auth/reauth.ts';
+	import { copyAuthenticatorSetupKey, isAuthenticatorCodeReady } from '#lib/authenticator-setup.ts';
+	import { writeClipboardText } from '#lib/clipboard.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import AccountDataCard from '#lib/components/account-data-card.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
 	import {
 		activeReauthProviderID,
 		type AuthSessionSummary,
@@ -46,12 +46,12 @@
 		type OIDCProviderSummary,
 		type SecurityStatus
 	} from '../../../routes/settings/settings-data';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	} from '#lib/settings-initial-load.svelte.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	type RecoveryCodeFlow = 'setup' | 'regenerate';
 	type SecurityDestructiveAction =

@@ -1,15 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { client, type Workspace } from '$lib/api/client';
+import { client, type Workspace } from '#lib/api/client.ts';
 
 // oxlint-disable-next-line anti-slop/no-module-mocking
-vi.mock('$app/environment', () => ({ browser: true }));
+vi.mock('$app/env', () => ({ browser: true }));
 import {
 	billingQueryKeys,
 	developerQueryKeys,
 	openPostBootstrapQueryKeys,
 	openPostQueryKeys
 } from '@openpost/query-catalog';
-import { queryClient } from '$lib/query/client';
+import { queryClient } from '#lib/query/client.ts';
 import { WorkspaceContext } from './workspace.svelte';
 
 const mocks = { delete: vi.fn(), get: vi.fn(), patch: vi.fn() };

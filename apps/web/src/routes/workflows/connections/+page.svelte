@@ -1,28 +1,28 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { workflowConnectionsQueryOptions } from '@openpost/query-catalog';
-	import { workflowQueryAPI } from '$lib/query/workflows';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { workflowQueryAPI } from '#lib/query/workflows.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import {
 		createConnection,
 		rotateConnection,
 		deleteConnection,
 		type Connection
-	} from '$lib/workflows/api';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import AutomationsNavigation from '$lib/workflows/automations-navigation.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import Choice from '$lib/workflows/choice.svelte';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/workflows/api.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import AutomationsNavigation from '#lib/workflows/automations-navigation.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import Choice from '#lib/workflows/choice.svelte';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const canAdmin = $derived(workspaceCtx.currentWorkspace?.role === 'admin');
 	const query = createQuery(() => workflowConnectionsQueryOptions(workflowQueryAPI, workspaceID));

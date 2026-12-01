@@ -4,17 +4,17 @@
 	tracking, under Advanced).
 -->
 <script lang="ts">
-	import { NumberControl, Section } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
+	import { NumberControl, Section } from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		animatedPropertyGesture,
 		targetsLocked
-	} from '$lib/video-editor/inspector/inspector-gestures';
+	} from '#lib/video-editor/inspector/inspector-gestures.ts';
 	import {
 		resolveInActiveSequence,
 		sharedNumber
-	} from '$lib/video-editor/inspector/resolved-at-playhead';
-	import type { KeyframeProperty, TimelineItem } from '$lib/video-editor/project/types';
+	} from '#lib/video-editor/inspector/resolved-at-playhead.ts';
+	import type { KeyframeProperty, TimelineItem } from '#lib/video-editor/project/types.ts';
 	import PropertyKeyframeButton from '../property-keyframe-button.svelte';
 
 	let {

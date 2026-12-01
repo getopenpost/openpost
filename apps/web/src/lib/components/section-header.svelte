@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { IconComponent } from '$lib/component-types';
-	import type { ThemeIconRole } from '$lib/themes';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { cn } from '$lib/utils';
+	import type { IconComponent } from '#lib/component-types.ts';
+	import type { ThemeIconRole } from '#lib/themes/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { cn } from '#lib/utils.ts';
 
 	type Props = {
 		title: string;

@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	captureQueryMutationSession,
 	queryMutationSessionIsCurrent
-} from '$lib/query/authorization-boundary';
+} from '#lib/query/authorization-boundary.ts';
 import {
 	requestRepurposeSuggestions,
 	readRepurposeSuggestions,
@@ -11,7 +11,7 @@ import {
 	type RepurposeSuggestions,
 	type RepurposeRequest,
 	type RepurposeCandidate
-} from '$lib/query/repurpose';
+} from '#lib/query/repurpose.ts';
 import {
 	repurposeSourceKey,
 	repurposeSourceSnapshot,

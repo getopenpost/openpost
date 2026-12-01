@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import * as Select from '$lib/components/ui/select';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		getSettingsDestinations,
 		settingsDestinationIcons,
 		type SettingsDestination,
 		type SettingsDestinationID,
 		type SettingsDestinationGroup
-	} from '$lib/settings-navigation';
+	} from '#lib/settings-navigation.ts';
 
 	interface Props {
 		active: SettingsDestinationID;

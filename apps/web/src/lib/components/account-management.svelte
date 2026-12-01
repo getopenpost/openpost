@@ -1,46 +1,46 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { UserFacingError, toUserMessage } from '$lib/errors';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { UserFacingError, toUserMessage } from '#lib/errors.ts';
 	import YouTubeBrand from './youtube-brand.svelte';
-	import XMessagingSettings from '$lib/components/x-messaging-settings.svelte';
+	import XMessagingSettings from '#lib/components/x-messaging-settings.svelte';
 	import { onDestroy } from 'svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { auth, type AuthIdentityToken } from '$lib/stores/auth';
-	import { client, type SocialAccount, type ProviderInfo } from '$lib/api/client';
-	import type { AccountManagementProps } from '$lib/account-management';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import SettingsNavigation from '$lib/components/settings-navigation.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import SocialAccountIdentity from '$lib/components/social-account-identity.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import CredentialConnectDialog from '$lib/components/credential-connect-dialog.svelte';
-	import OAuthConfirmDialog from '$lib/components/oauth-confirm-dialog.svelte';
-	import FediverseConnectDialog from '$lib/components/fediverse-connect-dialog.svelte';
-	import TelegramConnectionDialog from '$lib/components/telegram-connection-dialog.svelte';
-	import AppToast from '$lib/components/app-toast.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import Disclosure from '$lib/components/disclosure.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
+	import { client, type SocialAccount, type ProviderInfo } from '#lib/api/client.ts';
+	import type { AccountManagementProps } from '#lib/account-management.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import SettingsNavigation from '#lib/components/settings-navigation.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import CredentialConnectDialog from '#lib/components/credential-connect-dialog.svelte';
+	import OAuthConfirmDialog from '#lib/components/oauth-confirm-dialog.svelte';
+	import FediverseConnectDialog from '#lib/components/fediverse-connect-dialog.svelte';
+	import TelegramConnectionDialog from '#lib/components/telegram-connection-dialog.svelte';
+	import AppToast from '#lib/components/app-toast.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import Disclosure from '#lib/components/disclosure.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 	import {
 		formatAccountPlatformLabel,
 		formatSocialAccountName,
 		getPlatformName,
 		getPlatformColor
-	} from '$lib/utils';
-	import PlatformIcon from '$lib/components/platform-icon.svelte';
+	} from '#lib/utils.ts';
+	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import { continuationHrefForNormalizedConnection } from '$lib/account-management-route';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { continuationHrefForNormalizedConnection } from '#lib/account-management-route.ts';
 	import {
 		accountContextLabel,
 		accountDisplayName,
@@ -58,20 +58,20 @@
 		providerStatusLabel,
 		providerTitle
 	} from './account-presentation';
-	import { m } from '$lib/paraglide/messages';
-	import AccountFeaturePresentation from '$lib/components/account-feature-presentation.svelte';
-	import PostImportSettings from '$lib/components/post-import-settings.svelte';
-	import type { components } from '$lib/api/types';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import AccountFeaturePresentation from '#lib/components/account-feature-presentation.svelte';
+	import PostImportSettings from '#lib/components/post-import-settings.svelte';
+	import type { components } from '#lib/api/types.js';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import {
 		accountRemovalKinds,
 		grantDestinationCount,
 		type AccountRemovalKind
-	} from '$lib/account-removal';
+	} from '#lib/account-removal.ts';
 	import {
 		presentProviderReadiness,
 		type ProviderReadinessPresentation
-	} from '$lib/provider-readiness';
+	} from '#lib/provider-readiness.ts';
 	import {
 		accountFeaturesQueryOptions,
 		accountProvidersQueryOptions,
@@ -84,14 +84,14 @@
 	import {
 		accountCatalogQueryAPI,
 		invalidateAccountMutationDependencies
-	} from '$lib/query/accounts';
-	import { featureQueryAPI } from '$lib/query/features';
-	import { queryAPI } from '$lib/query/api';
-	import { queryClient } from '$lib/query/client';
+	} from '#lib/query/accounts.ts';
+	import { featureQueryAPI } from '#lib/query/features.ts';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
+	} from '#lib/settings-initial-load.svelte.ts';
 
 	type ProviderEntry = ProviderInfo;
 	let {

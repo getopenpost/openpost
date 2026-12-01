@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { userProfileDefaults } from '$lib/test-fixtures/user-profile';
+import { userProfileDefaults } from '#lib/test-fixtures/user-profile.ts';
 import { render } from 'vitest-browser-svelte';
-import { readable } from 'svelte/store';
-import type { Workspace } from '$lib/api/client';
-import { queryClient } from '$lib/query/client';
-import { auth } from '$lib/stores/auth';
+import type { Workspace } from '#lib/api/client.ts';
+import { queryClient } from '#lib/query/client.ts';
+import { auth } from '#lib/stores/auth.ts';
 import InvitePage from './invite-page.svelte';
 import '../layout.css';
 
@@ -77,7 +76,7 @@ describe('invitation acceptance refresh recovery', () => {
 		};
 		const screen = await render(InvitePage, {
 			dependencies: {
-				page: readable({ url: new URL('http://localhost/invite?token=accepted-token') }),
+				page: { url: new URL('http://localhost/invite?token=accepted-token') },
 				auth,
 				workspace,
 				get: vi.fn().mockResolvedValue({ data: undefined, error: { status: 404 } }),
@@ -122,7 +121,7 @@ describe('invitation acceptance refresh recovery', () => {
 			})
 		};
 		const dependencies = {
-			page: readable({ url: new URL('http://localhost/invite?token=remount-token-0001') }),
+			page: { url: new URL('http://localhost/invite?token=remount-token-0001') },
 			auth,
 			workspace,
 			get: vi.fn().mockResolvedValue({ data: undefined, error: { status: 404 } }),
@@ -163,7 +162,7 @@ describe('invitation landing for someone signed out', () => {
 		});
 		const screen = await render(InvitePage, {
 			dependencies: {
-				page: readable({ url: new URL('http://localhost/invite?token=landing-token-0001') }),
+				page: { url: new URL('http://localhost/invite?token=landing-token-0001') },
 				auth,
 				workspace: { workspaces: [], loadWorkspaces: vi.fn() },
 				get,

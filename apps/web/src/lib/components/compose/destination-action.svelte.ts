@@ -1,5 +1,5 @@
 import { type VariantPost, makeVariantRecord, normalizeVariantRecord } from './draft-utils';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { SvelteMap } from 'svelte/reactivity';
 import type { ComposerHost } from './composer-host';
 

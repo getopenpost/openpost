@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import type { SocialAccount } from '$lib/api/client';
-import type { components } from '$lib/api/types';
+import type { SocialAccount } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
 import DestinationSettingsDialog from './destination-settings-dialog.svelte';
 
 type SettingDefinition = components['schemas']['SettingDefinition'];

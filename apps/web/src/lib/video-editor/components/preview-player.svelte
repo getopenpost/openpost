@@ -33,60 +33,66 @@
 </script>
 
 <script lang="ts">
-	import { isAbortError } from '$lib/errors';
-	import EditorColorMagnifier from '$lib/components/editor-color-magnifier.svelte';
+	import { isAbortError } from '#lib/errors.ts';
+	import EditorColorMagnifier from '#lib/components/editor-color-magnifier.svelte';
 	import { onDestroy, untrack } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import type {
 		ItemTransform,
 		KeyframeProperty,
 		SpatialBezierTangents,
 		TimelineItem,
 		TimelineItemCornerPin
-	} from '$lib/video-editor/project/types';
-	import { editorSession } from '$lib/video-editor/editor.svelte';
-	import { editorSettings } from '$lib/video-editor/settings/editor-settings.svelte';
+	} from '#lib/video-editor/project/types.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { editorSettings } from '#lib/video-editor/settings/editor-settings.svelte.ts';
 	import type { EditorShortcutId } from '@openpost/editor-shared/settings';
-	import { editorCommands } from '$lib/video-editor/commands/registry';
-	import { defineEditorCommand } from '$lib/video-editor/commands/types';
-	import { shortcutCommandLabels } from '$lib/video-editor/commands/shortcut-labels';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { playhead } from '$lib/video-editor/preview/playhead.svelte';
-	import { sameItems } from '$lib/video-editor/preview/stable-list';
-	import { isTrackEffectivelyLocked } from '$lib/video-editor/timeline/utils/track-groups';
-	import { mediaPool } from '$lib/video-editor/media/pool.svelte';
-	import { getMediaObjectUrl, revokeMediaObjectUrl } from '$lib/video-editor/media/media-source';
-	import { getAutomaticProxy, shouldUseAutomaticProxy } from '$lib/video-editor/media/proxy-client';
+	import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+	import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
+	import { shortcutCommandLabels } from '#lib/video-editor/commands/shortcut-labels.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
+	import { sameItems } from '#lib/video-editor/preview/stable-list.ts';
+	import { isTrackEffectivelyLocked } from '#lib/video-editor/timeline/utils/track-groups.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import { getMediaObjectUrl, revokeMediaObjectUrl } from '#lib/video-editor/media/media-source.ts';
+	import {
+		getAutomaticProxy,
+		shouldUseAutomaticProxy
+	} from '#lib/video-editor/media/proxy-client.ts';
 	import {
 		paintOrder,
 		planNestedMixdown,
 		prepareTransitionBlends,
 		transitionBlendsAtFrame
-	} from '$lib/video-editor/media/render-plan';
-	import { collectMixEntryDuckWindows } from '$lib/video-editor/audio/audio-ducking';
+	} from '#lib/video-editor/media/render-plan.ts';
+	import { collectMixEntryDuckWindows } from '#lib/video-editor/audio/audio-ducking.ts';
 	import {
 		resolveAnimatedItemAt,
 		type AnimatedItemMotionContext,
 		resolveAnimatedItemLocalAt,
 		resolvedTransformForItem
-	} from '$lib/video-editor/timeline/animated-properties';
-	import { worldToLocalTransform } from '$lib/video-editor/timeline/transform-parenting';
-	import { removeMotionAnimationLayers } from '$lib/video-editor/timeline/motion-layer-eval';
-	import { autoKeyframeStore } from '$lib/video-editor/timeline/stores/auto-keyframe-store.svelte';
+	} from '#lib/video-editor/timeline/animated-properties.ts';
+	import { worldToLocalTransform } from '#lib/video-editor/timeline/transform-parenting.ts';
+	import { removeMotionAnimationLayers } from '#lib/video-editor/timeline/motion-layer-eval.ts';
+	import { autoKeyframeStore } from '#lib/video-editor/timeline/stores/auto-keyframe-store.svelte.ts';
 	import {
 		createPositionSpatialTangents,
 		setAnimatedProperties,
 		setPositionAtFrame,
 		setPositionSpatialTangents
-	} from '$lib/video-editor/timeline/actions/keyframes';
-	import { setCurrentFrame, updateItemProperties } from '$lib/video-editor/timeline/actions/items';
-	import { setTextContent } from '$lib/video-editor/timeline/actions/text-layout';
+	} from '#lib/video-editor/timeline/actions/keyframes.ts';
+	import {
+		setCurrentFrame,
+		updateItemProperties
+	} from '#lib/video-editor/timeline/actions/items.ts';
+	import { setTextContent } from '#lib/video-editor/timeline/actions/text-layout.ts';
 	import {
 		incomingOpacity,
 		outgoingOpacity,
 		transitionsStore
-	} from '$lib/video-editor/timeline/actions/transitions.svelte';
+	} from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
 	import PreviewLayer from './preview-layer.svelte';
 	import PreviewAudioLayer from './preview-audio-layer.svelte';
 	import PreviewMixEntryLayer from './preview-mix-entry-layer.svelte';
@@ -94,77 +100,77 @@
 	import SafeAreaOverlay from './safe-area-overlay.svelte';
 	import GroupOnCanvasTools from './group-on-canvas-tools.svelte';
 	import SpatialEffectPointOverlay from './spatial-effect-point-overlay.svelte';
-	import { previewPlaybackSettings } from '$lib/video-editor/preview/playback-settings.svelte';
+	import { previewPlaybackSettings } from '#lib/video-editor/preview/playback-settings.svelte.ts';
 	import {
 		collectAdjustmentLayers,
 		effectsForItemAtFrame,
 		sequenceColorGradeEffectsAtFrame
-	} from '$lib/video-editor/effects/adjustment-layers';
-	import { isNonNormalBlend } from '$lib/video-editor/effects/gpu/blend-modes';
+	} from '#lib/video-editor/effects/adjustment-layers.ts';
+	import { isNonNormalBlend } from '#lib/video-editor/effects/gpu/blend-modes.ts';
 	import {
 		CanvasStackCompositor,
 		itemOpacity
-	} from '$lib/video-editor/media/canvas-stack-compositor';
-	import { scaleItemForCanvas } from '$lib/video-editor/media/render-geometry';
+	} from '#lib/video-editor/media/canvas-stack-compositor.ts';
+	import { scaleItemForCanvas } from '#lib/video-editor/media/render-geometry.ts';
 	import type {
 		PreviewSourceProvider,
 		RegisterPreviewSource
-	} from '$lib/video-editor/preview/source-provider';
-	import { colorPreviewStore } from '$lib/video-editor/effects/color-preview-store.svelte';
-	import { withoutColorGradeEffects } from '$lib/video-editor/effects/color-grade';
+	} from '#lib/video-editor/preview/source-provider.ts';
+	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import { withoutColorGradeEffects } from '#lib/video-editor/effects/color-grade.ts';
 	import {
 		resolveScopeSampleSize,
 		scopeCaptureDue,
 		scopeSamples
-	} from '$lib/video-editor/effects/scope-samples.svelte';
-	import { showToast } from '$lib/toast';
-	import { hasLinkedAudioCompanion } from '$lib/video-editor/audio/transition-crossfade';
-	import { resumeAudioMixer } from '$lib/video-editor/audio/audio-mixer';
-	import { planPreviewAudioLayers } from '$lib/video-editor/preview/audio-plan';
-	import { sequenceStore } from '$lib/video-editor/sequences/sequence-store.svelte';
-	import { shapeMasksForTrack } from '$lib/video-editor/shapes/masks';
-	import { hasCornerPin } from '$lib/video-editor/preview/corner-pin';
-	import { adaptivePreviewQuality } from '$lib/video-editor/preview/adaptive-preview-quality.svelte';
-	import { filmstripCache } from '$lib/video-editor/media/filmstrip-client';
+	} from '#lib/video-editor/effects/scope-samples.svelte.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { hasLinkedAudioCompanion } from '#lib/video-editor/audio/transition-crossfade.ts';
+	import { resumeAudioMixer } from '#lib/video-editor/audio/audio-mixer.ts';
+	import { planPreviewAudioLayers } from '#lib/video-editor/preview/audio-plan.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { shapeMasksForTrack } from '#lib/video-editor/shapes/masks.ts';
+	import { hasCornerPin } from '#lib/video-editor/preview/corner-pin.ts';
+	import { adaptivePreviewQuality } from '#lib/video-editor/preview/adaptive-preview-quality.svelte.ts';
+	import { filmstripCache } from '#lib/video-editor/media/filmstrip-client.ts';
 	import {
 		prewarmPreviewFrame,
 		warmPreviewDecoder
-	} from '$lib/video-editor/preview/decoder-prewarm-client';
+	} from '#lib/video-editor/preview/decoder-prewarm-client.ts';
 	import {
 		collectPreviewPrewarmTargets,
 		previewPrewarmPlanningFrame
-	} from '$lib/video-editor/preview/prewarm-plan';
-	import type { CanvasAnimatedValues } from '$lib/video-editor/preview/on-canvas-tools';
-	import { previewDiagnostics } from '$lib/video-editor/preview/diagnostics.svelte';
-	import { spatialEffectEditorStore } from '$lib/video-editor/preview/spatial-effect-editor.svelte';
+	} from '#lib/video-editor/preview/prewarm-plan.ts';
+	import type { CanvasAnimatedValues } from '#lib/video-editor/preview/on-canvas-tools.ts';
+	import { previewDiagnostics } from '#lib/video-editor/preview/diagnostics.svelte.ts';
+	import { spatialEffectEditorStore } from '#lib/video-editor/preview/spatial-effect-editor.svelte.ts';
 	import EditPreviewOverlay from './edit-preview-overlay.svelte';
 	import ShuttleIndicator from './shuttle-indicator.svelte';
-	import { getSpatialPointEffectConfig } from '$lib/video-editor/effects/spatial-point-editor';
+	import { getSpatialPointEffectConfig } from '#lib/video-editor/effects/spatial-point-editor.ts';
 	import {
 		resolveTimelinePreviewFrame,
 		timelinePreviewScrub
-	} from '$lib/video-editor/preview/timeline-preview-scrub';
-	import { executeAtomicBoolean } from '$lib/video-editor/timeline/commands/command-store.svelte';
+	} from '#lib/video-editor/preview/timeline-preview-scrub.ts';
+	import { executeAtomicBoolean } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
 	import {
 		changedGroupTransformValues,
 		GROUP_TRANSFORM_PROPERTIES,
 		initializeGroupTransform,
 		translateGroup,
 		type GroupTransform
-	} from '$lib/video-editor/preview/group-transform';
+	} from '#lib/video-editor/preview/group-transform.ts';
 	import {
 		canvasLayersAtPoint,
 		canvasPointFromClient,
 		type CanvasLayerCandidate
-	} from '$lib/video-editor/preview/canvas-layer-picker';
+	} from '#lib/video-editor/preview/canvas-layer-picker.ts';
 	import {
 		GROUP_TEXT_ANIMATED_PROPERTY_SET,
 		planGroupTextScale
-	} from '$lib/video-editor/preview/group-text-scale';
-	import { activeVectorKeyframes } from '$lib/video-editor/timeline/vector-keyframes';
+	} from '#lib/video-editor/preview/group-text-scale.ts';
+	import { activeVectorKeyframes } from '#lib/video-editor/timeline/vector-keyframes.ts';
 	import { mergeProps } from 'bits-ui';
-	import * as ContextMenu from '$lib/components/ui/context-menu';
-	import { Tip } from '$lib/components/ui/tooltip';
+	import * as ContextMenu from '#lib/components/ui/context-menu/index.ts';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 
 	const MAX_STACK_PREVIEW_PIXELS = 1920 * 1080;
 

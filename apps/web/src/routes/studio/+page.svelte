@@ -1,23 +1,23 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		imageEditorDesignsQueryOptions,
 		screenshotTemplateListOptions,
 		videoProjectSummariesQueryOptions
 	} from '@openpost/query-catalog';
-	import { appBranding } from '$lib/app-branding.svelte';
-	import { resolveAppPath } from '$lib/app-path';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import { formatRelativeTime } from '$lib/format-relative-time';
-	import { getAuthenticatedMediaURL } from '$lib/media-url';
-	import { m } from '$lib/paraglide/messages';
-	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '$lib/query/image-editor';
-	import { screenshotTemplateAPI } from '$lib/query/screenshot-templates';
-	import { videoProjectQueryAPI } from '$lib/query/video-projects';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import type { ThemeIconRole } from '$lib/themes';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import { formatRelativeTime } from '#lib/format-relative-time.ts';
+	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
+	import { screenshotTemplateAPI } from '#lib/query/screenshot-templates.ts';
+	import { videoProjectQueryAPI } from '#lib/query/video-projects.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import type { ThemeIconRole } from '#lib/themes/index.ts';
 
 	type StudioTool = {
 		href:

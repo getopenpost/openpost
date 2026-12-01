@@ -1,5 +1,5 @@
-import { getAuthenticatedMediaURL } from '$lib/media-url';
-import { editorFontAssetFamily } from '$lib/editor-font-identity';
+import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+import { editorFontAssetFamily } from '#lib/editor-font-identity.ts';
 
 export interface EditorBrandFont {
 	id: string;

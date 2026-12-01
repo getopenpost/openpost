@@ -1,13 +1,13 @@
 <!-- Audio media card poster: the clip's waveform from the shared peaks cache, drawn once visible. -->
 <script lang="ts">
 	import type { MediaMetadata } from '@openpost/editor-shared/media';
-	import { ProtectedIcon } from '$lib/themes/icons';
+	import { ProtectedIcon } from '#lib/themes/icons/index.ts';
 	import {
 		getWaveform,
 		subscribeWaveform,
 		type WaveformData
-	} from '$lib/video-editor/media/waveform-client';
-	import { sampleSourceWaveform } from '$lib/video-editor/preview/source-audio-waveform';
+	} from '#lib/video-editor/media/waveform-client.ts';
+	import { sampleSourceWaveform } from '#lib/video-editor/preview/source-audio-waveform.ts';
 
 	let { media }: { media: MediaMetadata } = $props();
 

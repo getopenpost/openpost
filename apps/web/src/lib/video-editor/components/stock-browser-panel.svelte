@@ -1,13 +1,13 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
-	import StockMediaBrowser from '$lib/components/stock-media-browser.svelte';
-	import { m } from '$lib/paraglide/messages';
-	import type { StockAsset } from '$lib/stock-media';
-	import { stockAssetAttribution } from '$lib/stock-media';
-	import { showToast } from '$lib/toast';
-	import { commitImportedAsset } from '$lib/video-editor/media/commit-imported-asset';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
-	import { clearStockDragData, writeStockDragData } from '$lib/video-editor/media/stock-drag';
+	import StockMediaBrowser from '#lib/components/stock-media-browser.svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { StockAsset } from '#lib/stock-media.ts';
+	import { stockAssetAttribution } from '#lib/stock-media.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { commitImportedAsset } from '#lib/video-editor/media/commit-imported-asset.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { clearStockDragData, writeStockDragData } from '#lib/video-editor/media/stock-drag.ts';
 	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
 
 	let {

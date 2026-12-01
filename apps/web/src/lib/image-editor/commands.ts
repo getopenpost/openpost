@@ -1,4 +1,4 @@
-import { formatShortcut, shortcutBinding } from '$lib/shortcuts';
+import { formatShortcut, shortcutBinding } from '#lib/shortcuts.ts';
 import type { ImageEditorTool } from './types';
 
 export type ImageEditorCommandID =

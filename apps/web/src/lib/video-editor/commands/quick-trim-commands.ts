@@ -4,7 +4,7 @@
  * agents all run these.
  */
 import { z } from 'zod';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { editorSession } from '../editor.svelte';
 import {
 	addRange,

@@ -3,8 +3,8 @@
 	as underline tabs, with your saved template drafts below.
 -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
@@ -17,33 +17,33 @@
 		screenshotTemplateRecipeOptions,
 		type ScreenshotDocument
 	} from '@openpost/query-catalog';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
-	import { resolveAppPath } from '$lib/app-path';
-	import { Button } from '$lib/components/ui/button';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { Tabs, TabsList, TabsTrigger } from '$lib/components/ui/tabs';
-	import PageContainer from '$lib/components/page-container.svelte';
-	import SectionHeading from '$lib/components/section-heading.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import { formatRelativeTime } from '$lib/format-relative-time';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import { createScreenshotDesign, deleteScreenshotDesign } from '$lib/screenshot-templates/api';
-	import { screenshotTemplateAPI } from '$lib/query/screenshot-templates';
-	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '$lib/query/image-editor';
-	import { instantiateImageEditorTemplate } from '$lib/image-editor/api';
-	import { imageEditorTemplateName } from '$lib/image-editor/template-name';
-	import type { ImageEditorTemplate } from '$lib/image-editor/types';
-	import TemplatePreview from '$lib/image-editor/components/template-preview.svelte';
-	import { newDocument, templateName, TEMPLATE_IDS } from '$lib/screenshot-templates/document';
-	import MemeBrowser from '$lib/meme-generator/browser.svelte';
-	import { memeDocument } from '$lib/screenshot-templates/meme';
-	import { getLocaleTag } from '$lib/i18n';
-	import ServerPreview from '$lib/screenshot-templates/server-preview.svelte';
-	import { previewScreenshot, type ScreenshotPreviewImage } from '$lib/screenshot-templates/api';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { Tabs, TabsList, TabsTrigger } from '#lib/components/ui/tabs/index.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import SectionHeading from '#lib/components/section-heading.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { formatRelativeTime } from '#lib/format-relative-time.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { createScreenshotDesign, deleteScreenshotDesign } from '#lib/screenshot-templates/api.ts';
+	import { screenshotTemplateAPI } from '#lib/query/screenshot-templates.ts';
+	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
+	import { instantiateImageEditorTemplate } from '#lib/image-editor/api.ts';
+	import { imageEditorTemplateName } from '#lib/image-editor/template-name.ts';
+	import type { ImageEditorTemplate } from '#lib/image-editor/types.ts';
+	import TemplatePreview from '#lib/image-editor/components/template-preview.svelte';
+	import { newDocument, templateName, TEMPLATE_IDS } from '#lib/screenshot-templates/document.ts';
+	import MemeBrowser from '#lib/meme-generator/browser.svelte';
+	import { memeDocument } from '#lib/screenshot-templates/meme.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import ServerPreview from '#lib/screenshot-templates/server-preview.svelte';
+	import { previewScreenshot, type ScreenshotPreviewImage } from '#lib/screenshot-templates/api.ts';
 
 	type TemplateKind = 'designs' | 'screenshots' | 'memes';
 	const KINDS: readonly TemplateKind[] = ['designs', 'screenshots', 'memes'];
@@ -100,13 +100,12 @@
 
 	function selectKind(next: string): void {
 		if (!KINDS.some((candidate) => candidate === next)) return;
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('type', next);
 		// replaceState is shallow and leaves page.url, which `kind` reads, unchanged.
 		void goto(resolveAppPath(`${url.pathname}${url.search}`), {
-			replaceState: true,
-			keepFocus: true,
-			noScroll: true
+			replace: true,
+			reset: false
 		});
 	}
 

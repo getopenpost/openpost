@@ -1,47 +1,47 @@
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import * as Select from '$lib/components/ui/select';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import FieldFeedback from '$lib/components/field-feedback.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import SectionHeader from '$lib/components/section-header.svelte';
-	import QueueReminderSettings from '$lib/components/queue-reminder-settings.svelte';
-	import { toUserMessage } from '$lib/errors';
-	import { getSettingsAutosave } from '$lib/settings-autosave.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import FieldFeedback from '#lib/components/field-feedback.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import QueueReminderSettings from '#lib/components/queue-reminder-settings.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { getSettingsAutosave } from '#lib/settings-autosave.svelte.ts';
 	import { onDestroy } from 'svelte';
-	import AsyncActionButton from '$lib/components/async-action-button.svelte';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import { client } from '$lib/api/client';
+	import AsyncActionButton from '#lib/components/async-action-button.svelte';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import { client } from '#lib/api/client.ts';
 	import { postingSchedulesQueryOptions, schedulingQueryKeys } from '@openpost/query-catalog';
-	import { queryClient } from '$lib/query/client';
+	import { queryClient } from '#lib/query/client.ts';
 	import {
 		captureQueryMutationSession,
 		queryMutationSessionIsCurrent,
 		settleQueryMutationSession,
 		type QueryMutationSession
-	} from '$lib/query/authorization-boundary';
-	import { reconcileQueryMutation } from '$lib/query/mutation-reconciliation';
-	import { schedulingQueryAPI } from '$lib/query/scheduling';
-	import { getLocaleTag } from '$lib/i18n';
-	import { getOptionalUnsavedChanges } from '$lib/unsaved-changes.svelte';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	} from '#lib/query/authorization-boundary.ts';
+	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
+	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
-	} from '$lib/settings-initial-load.svelte';
-	import { showToast } from '$lib/toast';
-	import { m } from '$lib/paraglide/messages';
+	} from '#lib/settings-initial-load.svelte.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		getTimezoneLabel,
 		type PostingSchedule,
 		type ScheduleRow
 	} from '../../../routes/settings/settings-data';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	const unsavedChanges = getOptionalUnsavedChanges();
 	const weekdayFormatter = $derived(

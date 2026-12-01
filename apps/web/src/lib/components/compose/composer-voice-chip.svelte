@@ -5,11 +5,11 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { voiceProfilesQueryOptions, type VoiceProfile } from '@openpost/query-catalog';
-	import { resolveAppPath } from '$lib/app-path';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { voiceProfileQueryAPI } from '$lib/query/voice-profiles';
-	import { m } from '$lib/paraglide/messages';
-	import { ThemeIcon } from '$lib/themes/icons';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { voiceProfileQueryAPI } from '#lib/query/voice-profiles.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let {
 		workspaceId,

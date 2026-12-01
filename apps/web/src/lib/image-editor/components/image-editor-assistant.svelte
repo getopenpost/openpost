@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { Dialog as DialogPrimitive } from 'bits-ui';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { Button } from '$lib/components/ui/button';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import HostedChatPanel from '$lib/editor-agent/hosted-chat-panel.svelte';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import HostedChatPanel from '#lib/editor-agent/hosted-chat-panel.svelte';
 	import IconTooltip from './icon-tooltip.svelte';
 	import { createQuery } from '@tanstack/svelte-query';
-	import { editorAssistantStatusOptions } from '$lib/query/editor-agent';
-	import { queryClient } from '$lib/query/client';
-	import { assistantUnavailable } from '$lib/editor-agent/assistant-availability';
+	import { editorAssistantStatusOptions } from '#lib/query/editor-agent.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { assistantUnavailable } from '#lib/editor-agent/assistant-availability.ts';
 
 	let {
 		workspaceId,

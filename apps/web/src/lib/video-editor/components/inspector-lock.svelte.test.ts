@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { userEvent } from 'vitest/browser';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 import { createBlankProject } from '../project/defaults';
 import type { Project } from '../project/types';
 import { createProject, getProject } from '../workspace-fs/projects';

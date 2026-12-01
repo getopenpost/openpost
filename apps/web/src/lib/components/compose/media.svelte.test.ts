@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/no-chained-type-assertions, anti-slop/require-safety-comment-for-type-assertion -- The composer host is a large interface; these tests supply the exact fields image fitting reads, and the API client fixtures the declared prepare-image contract. */
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import { ComposerMedia } from './media.svelte';
 
 type Host = ConstructorParameters<typeof ComposerMedia>[0];

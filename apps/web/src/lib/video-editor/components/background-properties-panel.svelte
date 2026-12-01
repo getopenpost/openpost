@@ -1,7 +1,7 @@
 <!-- Background: preset, colours and pattern or shader parameters. Backgrounds fill the frame and have no transform. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		ColorRow,
 		HintButton,
@@ -9,8 +9,8 @@
 		Section,
 		SegmentedRow,
 		SelectRow
-	} from '$lib/components/editor-density';
-	import type { KeyframeProperty, TimelineItem } from '$lib/video-editor/project/types';
+	} from '#lib/components/editor-density/index.ts';
+	import type { KeyframeProperty, TimelineItem } from '#lib/video-editor/project/types.ts';
 	import {
 		setBackground,
 		updateBackground,
@@ -18,15 +18,15 @@
 		updateBackgroundColors,
 		updateBackgroundForeground,
 		updateBackgroundPatternKind
-	} from '$lib/video-editor/timeline/actions/backgrounds';
+	} from '#lib/video-editor/timeline/actions/backgrounds.ts';
 	import ShaderBackgroundControls from './shader-background-controls.svelte';
 	import { backgroundPresetLabel as presetLabel } from '../backgrounds/labels';
-	import { BACKGROUND_PRESETS } from '$lib/video-editor/backgrounds/presets';
+	import { BACKGROUND_PRESETS } from '#lib/video-editor/backgrounds/presets.ts';
 	import { clampBackground } from '../backgrounds/types';
 	import { shaderBackgroundSupport } from '../backgrounds/shader-support.svelte';
-	import { animatedPropertyGesture } from '$lib/video-editor/inspector/inspector-gestures';
+	import { animatedPropertyGesture } from '#lib/video-editor/inspector/inspector-gestures.ts';
 	import { resolveKeyframedItemAt } from '../timeline/animated-properties';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
 		item: sourceItem,

@@ -1,10 +1,10 @@
 <!-- Applies the workspace brand kit to every page as one undoable step, with previewable palette variations. -->
 <script lang="ts">
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Button } from '$lib/components/ui/button';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { showToast } from '$lib/toast';
-	import { m } from '$lib/paraglide/messages';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import {
 		imageEditorBrandPaletteVariations,
 		type ImageEditorBrandPalette,

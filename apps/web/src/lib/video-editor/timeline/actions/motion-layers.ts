@@ -1,4 +1,4 @@
-import type { MotionAnimationLayer } from '$lib/video-editor/project/types';
+import type { MotionAnimationLayer } from '#lib/video-editor/project/types.ts';
 import { execute } from '../commands/command-store.svelte';
 import { timelineStore } from '../stores/timeline-store.svelte';
 import { resolveAnimatedItemAt } from '../animated-properties';
@@ -166,7 +166,7 @@ export function applyMotionPresetAsLayers(options: ApplyPresetAsLayerOptions): n
 			payloads: payloads.map((payload) => ({
 				// SAFETY: payload.property comes from preset.build which emits only transform properties.
 				property:
-					payload.property as import('$lib/video-editor/project/types').TransformAnimatableProperty,
+					payload.property as import('#lib/video-editor/project/types.ts').TransformAnimatableProperty,
 				frame: payload.frame,
 				value: payload.value,
 				easing: payload.easing,

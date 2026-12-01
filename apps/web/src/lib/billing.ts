@@ -1,3 +1,4 @@
+import type { ReadonlyURLSearchParams } from '$app/state';
 import {
 	billingPeriods,
 	hostedPlanIDs,
@@ -57,15 +58,19 @@ export function normalizeBillingPeriod(period: string | null | undefined): Billi
 	return isBillingPeriod(normalized) ? normalized : '';
 }
 
-export function hostedPlanFromSearchParams(searchParams: URLSearchParams): HostedPlanID | '' {
+export function hostedPlanFromSearchParams(
+	searchParams: ReadonlyURLSearchParams
+): HostedPlanID | '' {
 	return normalizeHostedPlanID(searchParams.get('plan'));
 }
 
-export function billingPeriodFromSearchParams(searchParams: URLSearchParams): BillingPeriod | '' {
+export function billingPeriodFromSearchParams(
+	searchParams: ReadonlyURLSearchParams
+): BillingPeriod | '' {
 	return normalizeBillingPeriod(searchParams.get('billing_period'));
 }
 
-export function paddleTransactionIDFromSearchParams(searchParams: URLSearchParams): string {
+export function paddleTransactionIDFromSearchParams(searchParams: ReadonlyURLSearchParams): string {
 	const transactionID = searchParams.get('_ptxn')?.trim() ?? '';
 	return paddleTransactionIDPattern.test(transactionID) ? transactionID : '';
 }

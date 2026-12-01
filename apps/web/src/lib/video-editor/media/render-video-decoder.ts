@@ -1,4 +1,4 @@
-import { startProfileSpan } from '$lib/performance/profiling';
+import { startProfileSpan } from '#lib/performance/profiling.ts';
 import type { VideoSample, VideoSampleSink, VideoSinkDecoderOptions } from 'mediabunny';
 
 type HardwareAcceleration = NonNullable<VideoSinkDecoderOptions['hardwareAcceleration']>;

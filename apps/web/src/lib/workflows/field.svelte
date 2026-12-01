@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { referenceTokens, wholeReferenceToken } from './reference-path';
 	/* oxlint-disable anti-slop/no-runtime-typeof -- Workflow literals are user-authored JSON; distinguish text from structured values for editing and previews. */
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
 	import type { Value, WorkflowData } from './api';
 	import type { Reference } from './fields';
 	import Choice from './choice.svelte';
 	import TokenEditor from './token-editor.svelte';
 	import { fieldIssue, resolveDisplay } from './validation';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	let {
 		id,
 		label,

@@ -19,7 +19,7 @@ import {
 	captureQueryMutationSession,
 	queryMutationSessionIsCurrent,
 	type QueryMutationSession
-} from '$lib/query/authorization-boundary';
+} from '#lib/query/authorization-boundary.ts';
 
 export type SourceTranscriptStorage =
 	| { kind: 'local'; root: FileSystemDirectoryHandle | null }

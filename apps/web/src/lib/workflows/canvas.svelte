@@ -17,10 +17,10 @@
 	import RevealStep from './reveal-step.svelte';
 	import CanvasControls from './canvas-controls.svelte';
 	import { workflowGraph, connectionWouldLoop, type Port } from './graph';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import type { Definition, Run } from './api';
 	import type { Issue } from './validation';
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	let {
 		definition,
 		positions = {},

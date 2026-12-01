@@ -4,7 +4,7 @@
 	clear of it; other canvases show the 90% title-safe margin. Never exported.
 -->
 <script lang="ts">
-	import { m } from '$lib/paraglide/messages';
+	import { m } from '#lib/paraglide/messages.js';
 	import { isPortraitCanvas } from '../typography/caption-style-presets';
 
 	let { canvasWidth, canvasHeight }: { canvasWidth: number; canvasHeight: number } = $props();

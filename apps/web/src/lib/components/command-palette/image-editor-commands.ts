@@ -1,10 +1,10 @@
-import { m } from '$lib/paraglide/messages';
-import { shortcutBinding } from '$lib/shortcuts';
+import { m } from '#lib/paraglide/messages.js';
+import { shortcutBinding } from '#lib/shortcuts.ts';
 import {
 	IMAGE_EDITOR_COMMANDS,
 	type ImageEditorCommandDescriptor,
 	type ImageEditorCommandID
-} from '$lib/image-editor/commands';
+} from '#lib/image-editor/commands.ts';
 import type { CommandPaletteItem, CommandProvider } from './palette-store.svelte';
 
 /** What the Image Editor shell already knows about its commands. */

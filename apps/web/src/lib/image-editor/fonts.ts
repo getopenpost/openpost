@@ -1,14 +1,14 @@
 import { SvelteMap } from 'svelte/reactivity';
-import { editorFontAssetFamily } from '$lib/editor-font-identity';
-import { hasRegisteredEditorBrandFont, loadEditorFontAsset } from '$lib/editor-fonts';
-import { getAuthenticatedMediaURL } from '$lib/media-url';
-import { m } from '$lib/paraglide/messages';
+import { editorFontAssetFamily } from '#lib/editor-font-identity.ts';
+import { hasRegisteredEditorBrandFont, loadEditorFontAsset } from '#lib/editor-fonts.ts';
+import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+import { m } from '#lib/paraglide/messages.js';
 import type { ImageEditorTextValue } from './types';
 
 export {
 	loadEditorBrandFonts as loadImageEditorBrandFonts,
 	loadEditorBrandFontsWithReport as loadImageEditorBrandFontsWithReport
-} from '$lib/editor-fonts';
+} from '#lib/editor-fonts.ts';
 
 // Notify inspectors when asynchronous registration changes the browser's FontFaceSet.
 const registrations = new SvelteMap<string, number>();

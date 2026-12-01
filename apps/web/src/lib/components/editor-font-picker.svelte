@@ -1,14 +1,14 @@
 <script lang="ts">
-	import * as Popover from '$lib/components/ui/popover';
-	import { Input } from '$lib/components/ui/input';
-	import { ThemeIcon } from '$lib/themes/icons';
-	import { m } from '$lib/paraglide/messages';
-	import { openPostDesignFonts } from '$lib/design-fonts';
-	import type { EditorBrandFont } from '$lib/editor-fonts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { ThemeIcon } from '#lib/themes/icons/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { openPostDesignFonts } from '#lib/design-fonts.ts';
+	import type { EditorBrandFont } from '#lib/editor-fonts.ts';
 	import {
 		type EditorFontSelection,
 		useEditorFontCatalog
-	} from '$lib/components/editor-font-context';
+	} from '#lib/components/editor-font-context.ts';
 
 	let {
 		value,

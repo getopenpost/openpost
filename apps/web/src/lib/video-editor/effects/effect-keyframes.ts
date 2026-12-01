@@ -5,7 +5,7 @@ import type {
 	ItemKeyframes,
 	KeyframeProperty,
 	TimelineItem
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 import type { GpuEffect } from './types';
 import type { GpuParamSchema, GpuParamValue } from './gpu/types';
 import { getGpuEffect } from './gpu/registry';

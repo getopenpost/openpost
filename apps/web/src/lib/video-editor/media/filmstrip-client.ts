@@ -12,7 +12,7 @@
  *   viewport rather than React's per-clip hooks.
  */
 
-import { startProfileSpan } from '$lib/performance/profiling';
+import { startProfileSpan } from '#lib/performance/profiling.ts';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import {
 	buildTargetIndices,

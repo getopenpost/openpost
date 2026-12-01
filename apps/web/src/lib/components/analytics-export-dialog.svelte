@@ -1,18 +1,18 @@
 <script lang="ts">
-	import AsyncActionButton from '$lib/components/async-action-button.svelte';
-	import AccountPickerList from '$lib/components/account-picker/list.svelte';
-	import AccountPickerRow from '$lib/components/account-picker/row.svelte';
-	import { client } from '$lib/api/client';
-	import type { paths } from '$lib/api/types';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Label } from '$lib/components/ui/label';
-	import * as Select from '$lib/components/ui/select';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { analyticsMetricLabel } from '$lib/analytics-metric-label';
-	import { m } from '$lib/paraglide/messages';
-	import { formatSocialAccountName, getPlatformName } from '$lib/utils';
+	import AsyncActionButton from '#lib/components/async-action-button.svelte';
+	import AccountPickerList from '#lib/components/account-picker/list.svelte';
+	import AccountPickerRow from '#lib/components/account-picker/row.svelte';
+	import { client } from '#lib/api/client.ts';
+	import type { paths } from '#lib/api/types.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { analyticsMetricLabel } from '#lib/analytics-metric-label.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 
 	type ExportFormat = 'csv' | 'xlsx' | 'json';
 	type GroupBy = 'post' | 'day' | 'week' | 'month' | 'platform' | 'account';

@@ -3,25 +3,25 @@
  * stores a chosen brand font in the project that requested it. Call during
  * component initialization: it sets Svelte context and starts effects.
  */
-import { m } from '$lib/paraglide/messages';
-import { showToast } from '$lib/toast';
-import { workspaceCtx } from '$lib/stores/workspace.svelte';
-import { queryImageEditorBrandKit } from '$lib/query/image-editor';
+import { m } from '#lib/paraglide/messages.js';
+import { showToast } from '#lib/toast.ts';
+import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+import { queryImageEditorBrandKit } from '#lib/query/image-editor.ts';
 import {
 	provideColorPickerPalette,
 	type ColorPickerPreset
-} from '$lib/components/color-picker-context';
+} from '#lib/components/color-picker-context.ts';
 import {
 	provideEditorFontCatalog,
 	type EditorFontSelection
-} from '$lib/components/editor-font-context';
+} from '#lib/components/editor-font-context.ts';
 import {
 	loadEditorBrandFontsWithReport,
 	loadEditorFontAsset,
 	type EditorBrandFont
-} from '$lib/editor-fonts';
-import { getAuthenticatedMediaURL } from '$lib/media-url';
-import { editorFontAssetFamily } from '$lib/editor-font-identity';
+} from '#lib/editor-fonts.ts';
+import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+import { editorFontAssetFamily } from '#lib/editor-font-identity.ts';
 import { CloudVideoProjectRepository } from '../cloud/project-repository';
 import { importCloudProjectFontFile } from '../cloud/import-project-assets';
 import { editorSession } from '../editor.svelte';

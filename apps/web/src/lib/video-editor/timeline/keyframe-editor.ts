@@ -8,11 +8,11 @@ import type {
 	KeyframeTrack,
 	SpatialBezierTangents,
 	TimelineItem
-} from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
 import { evaluateEasing } from './easing';
 import { activeVectorKeyframes, vectorPropertyForComponent } from './vector-keyframes';
-import { parseEffectKeyframeProperty } from '$lib/video-editor/effects/effect-keyframes';
-import { getGpuEffect } from '$lib/video-editor/effects/gpu/registry';
+import { parseEffectKeyframeProperty } from '#lib/video-editor/effects/effect-keyframes.ts';
+import { getGpuEffect } from '#lib/video-editor/effects/gpu/registry.ts';
 import { MAX_PACKED_COLOR } from './color-keyframes';
 import { parsePathVertexKeyframeProperty, pathVertexPropertyLabel } from './path-vertex-keyframes';
 

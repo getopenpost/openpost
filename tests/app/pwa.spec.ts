@@ -60,7 +60,9 @@ test("service worker updates wait for every open app window to close", async ({
   await expect
     .poll(() => reopened.evaluate(() => navigator.serviceWorker.controller?.scriptURL))
     .toContain("?update-test=1");
-  expect(await reopened.evaluate(() => caches.has("openpost-pages-1"))).toBe(false);
+  // The app deletes the retired cache when it registers the worker.
+  await reopened.goto("/image-editor");
+  await expect.poll(() => reopened.evaluate(() => caches.has("openpost-pages-1"))).toBe(false);
 });
 
 test("desktop PWA is discoverable and controls a direct editor visit", async ({

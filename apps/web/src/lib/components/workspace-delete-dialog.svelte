@@ -1,11 +1,11 @@
 <script lang="ts">
 	import ReauthDeleteDialog, {
 		type ReauthDeletePreviewSummary
-	} from '$lib/components/reauth-delete-dialog.svelte';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import { client } from '$lib/api/client';
-	import { m } from '$lib/paraglide/messages';
-	import type { components } from '$lib/api/types';
+	} from '#lib/components/reauth-delete-dialog.svelte';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { client } from '#lib/api/client.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { components } from '#lib/api/types.js';
 
 	type DeletionPreview = components['schemas']['WorkspaceDeletionPreview'];
 	type DeletionBlocker = components['schemas']['WorkspaceDeletionBlocker'];

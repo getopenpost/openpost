@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { toUserMessage } from '$lib/errors';
-	import { queryClient } from '$lib/query/client';
-	import { imageEditorErrorMessage } from '$lib/image-editor/animation-error-message';
-	import { appBranding } from '$lib/app-branding.svelte';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { imageEditorErrorMessage } from '#lib/image-editor/animation-error-message.ts';
+	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { onMount } from 'svelte';
 	import { createQuery, createInfiniteQuery } from '@tanstack/svelte-query';
 	import {
@@ -12,28 +12,28 @@
 		imageEditorTemplatesQueryOptions
 	} from '@openpost/query-catalog';
 	import { goto } from '$app/navigation';
-	import { resolveAppPath } from '$lib/app-path';
-	import { auth } from '$lib/stores/auth';
-	import { workspaceCtx } from '$lib/stores/workspace.svelte';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import {
 		createImageEditorDesign,
 		deleteImageEditorDesign,
 		restoreImageEditorDesign,
 		instantiateImageEditorTemplate
-	} from '$lib/image-editor/api';
-	import { migrateGuestImageEditorDesign } from '$lib/image-editor/guest-migration';
-	import { Button } from '$lib/components/ui/button';
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { Input } from '$lib/components/ui/input';
-	import DestructiveConfirmDialog from '$lib/components/destructive-confirm-dialog.svelte';
-	import type { DestructiveActionOutcome } from '$lib/destructive-action-outcome';
-	import InlineNotice from '$lib/components/inline-notice.svelte';
-	import PageLoading from '$lib/components/page-loading.svelte';
-	import EditorStart from '$lib/components/editor-start.svelte';
-	import EmptyState from '$lib/components/empty-state.svelte';
-	import ImageEditorStartSections from '$lib/image-editor/components/image-editor-start-sections.svelte';
-	import ImageEditorDesignCard from '$lib/image-editor/components/image-editor-design-card.svelte';
-	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '$lib/query/image-editor';
+	} from '#lib/image-editor/api.ts';
+	import { migrateGuestImageEditorDesign } from '#lib/image-editor/guest-migration.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import DestructiveConfirmDialog from '#lib/components/destructive-confirm-dialog.svelte';
+	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
+	import EditorStart from '#lib/components/editor-start.svelte';
+	import EmptyState from '#lib/components/empty-state.svelte';
+	import ImageEditorStartSections from '#lib/image-editor/components/image-editor-start-sections.svelte';
+	import ImageEditorDesignCard from '#lib/image-editor/components/image-editor-design-card.svelte';
+	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
 	import {
 		createGuestImageEditorDesign,
 		createGuestImageEditorDesignFromImage,
@@ -43,19 +43,19 @@
 		requestGuestImageEditorPersistence,
 		warmGuestImageEditorPreviewMedia,
 		type LocalImageEditorDesign
-	} from '$lib/image-editor/local-persistence';
-	import { trackPublicImageEditorEvent } from '$lib/image-editor/public-telemetry';
-	import { imageEditorPresetName } from '$lib/image-editor/preset-name';
+	} from '#lib/image-editor/local-persistence.ts';
+	import { trackPublicImageEditorEvent } from '#lib/image-editor/public-telemetry.ts';
+	import { imageEditorPresetName } from '#lib/image-editor/preset-name.ts';
 	import {
 		releaseLocalImageEditorMediaForDesign,
 		releaseUnretainedLocalImageEditorMediaForDesign,
 		retainLocalImageEditorMediaForDesign
-	} from '$lib/image-editor/local-media-url';
-	import type { ImageEditorPreset, ImageEditorTemplate } from '$lib/image-editor/types';
-	import { imageEditorTemplateName as templateName } from '$lib/image-editor/template-name';
-	import { m } from '$lib/paraglide/messages';
-	import { showToast } from '$lib/toast';
-	import { ProtectedIcon, ThemeIcon } from '$lib/themes/icons';
+	} from '#lib/image-editor/local-media-url.ts';
+	import type { ImageEditorPreset, ImageEditorTemplate } from '#lib/image-editor/types.ts';
+	import { imageEditorTemplateName as templateName } from '#lib/image-editor/template-name.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { showToast } from '#lib/toast.ts';
+	import { ProtectedIcon, ThemeIcon } from '#lib/themes/icons/index.ts';
 
 	let authState = $derived($auth);
 	let storageChoice = $state<'cloud' | 'local' | null>(null);

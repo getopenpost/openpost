@@ -1,24 +1,27 @@
 <script lang="ts">
-	import AppSelect from '$lib/components/app-select.svelte';
-	import { Tip } from '$lib/components/ui/tooltip';
-	import { Disclosure as EditorDisclosure, SliderRow } from '$lib/components/editor-density';
-	import { m } from '$lib/paraglide/messages';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import { Tip } from '#lib/components/ui/tooltip/index.ts';
+	import {
+		Disclosure as EditorDisclosure,
+		SliderRow
+	} from '#lib/components/editor-density/index.ts';
+	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		TextMotionEffect,
 		TextMotionOrder,
 		TextMotionPresetId,
 		TextMotionSlot,
 		TextMotionUnit
-	} from '$lib/video-editor/project/types';
-	import type { TimelineSnapshot } from '$lib/video-editor/timeline/commands/types';
+	} from '#lib/video-editor/project/types.ts';
+	import type { TimelineSnapshot } from '#lib/video-editor/timeline/commands/types.ts';
 	import {
 		createTextMotionEffect,
 		getTextMotionPreset,
 		TEXT_MOTION_IN_PRESETS,
 		TEXT_MOTION_LOOP_PRESETS,
 		TEXT_MOTION_OUT_PRESETS
-	} from '$lib/video-editor/timeline/text-motion-presets';
-	import type { TextMotionPreset } from '$lib/video-editor/timeline/text-motion-types';
+	} from '#lib/video-editor/timeline/text-motion-presets.ts';
+	import type { TextMotionPreset } from '#lib/video-editor/timeline/text-motion-types.ts';
 	import {
 		applyTextMotionToItems,
 		beginTextMotionEdit,
@@ -26,13 +29,13 @@
 		removeTextMotionFromItems,
 		updateTextMotionLive,
 		type TextMotionEffectUpdate
-	} from '$lib/video-editor/timeline/actions/text-motion';
-	import { setCurrentFrame } from '$lib/video-editor/timeline/actions/items';
+	} from '#lib/video-editor/timeline/actions/text-motion.ts';
+	import { setCurrentFrame } from '#lib/video-editor/timeline/actions/items.ts';
 	import {
 		getMaxOffsetFrames,
 		getTextMotionTimelineBands
-	} from '$lib/video-editor/timeline/text-motion-timeline';
-	import { timelineStore } from '$lib/video-editor/timeline/stores/timeline-store.svelte';
+	} from '#lib/video-editor/timeline/text-motion-timeline.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 
 	let {
 		itemId,

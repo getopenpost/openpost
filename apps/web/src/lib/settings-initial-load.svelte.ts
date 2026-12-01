@@ -1,5 +1,5 @@
 import { createContext, onDestroy } from 'svelte';
-import type { SettingsTabID } from '$lib/settings-navigation';
+import type { SettingsTabID } from '#lib/settings-navigation.ts';
 
 export const SETTINGS_INITIAL_LOAD_PARTICIPANT = {
 	notifications: 'notifications.preferences',

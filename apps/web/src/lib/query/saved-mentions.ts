@@ -1,4 +1,4 @@
-import { client } from '$lib/api/client';
+import { client } from '#lib/api/client.ts';
 import { queryClient } from './client';
 import { queryGET } from './transport';
 import {
@@ -15,7 +15,7 @@ import {
 	type SavedMentionQueryAPI
 } from '@openpost/query-catalog';
 import type { MentionCandidate, MentionProfile } from '@openpost/platform-text/mentions';
-import { m } from '$lib/paraglide/messages';
+import { m } from '#lib/paraglide/messages.js';
 
 const api: SavedMentionQueryAPI = {
 	async listSavedMentions(workspaceId, signal) {

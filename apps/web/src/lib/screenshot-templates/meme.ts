@@ -1,5 +1,5 @@
 import type { ScreenshotDocument } from '@openpost/query-catalog';
-import type { MemeTemplate, MemeRecipeInput } from '$lib/meme-generator/types';
+import type { MemeTemplate, MemeRecipeInput } from '#lib/meme-generator/types.ts';
 export type Meme = NonNullable<ScreenshotDocument['meme']>;
 export function memeDocument(
 	template: MemeTemplate,

@@ -4,8 +4,8 @@ import type {
 	MotionLayerKeyframe,
 	MotionLayerTrack,
 	TransformAnimatableProperty
-} from '$lib/video-editor/project/types';
-import { TRANSFORM_ANIMATABLE_PROPERTIES } from '$lib/video-editor/project/types';
+} from '#lib/video-editor/project/types.ts';
+import { TRANSFORM_ANIMATABLE_PROPERTIES } from '#lib/video-editor/project/types.ts';
 import type { ResolvedMotionTransform } from './motion-presets';
 
 const TRANSFORM_PROPERTIES = new Set(TRANSFORM_ANIMATABLE_PROPERTIES);
@@ -18,8 +18,8 @@ export interface MotionLayerPayload {
 	property: TransformAnimatableProperty;
 	frame: number;
 	value: number;
-	easing: import('$lib/video-editor/project/types').EasingType;
-	easingConfig?: import('$lib/video-editor/project/types').EasingConfig;
+	easing: import('#lib/video-editor/project/types.ts').EasingType;
+	easingConfig?: import('#lib/video-editor/project/types.ts').EasingConfig;
 }
 
 function blendForProperty(property: TransformAnimatableProperty): MotionLayerBlendMode {

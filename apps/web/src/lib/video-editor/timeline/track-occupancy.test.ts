@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TimelineTrack } from '$lib/video-editor/project/types';
+import type { TimelineTrack } from '#lib/video-editor/project/types.ts';
 import { planOpenTrackForRange } from './track-occupancy';
 
 const tracks: TimelineTrack[] = [

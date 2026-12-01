@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { createDelayedVisibility } from '$lib/query/presentation.svelte';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { createDelayedVisibility } from '#lib/query/presentation.svelte.ts';
 
 	type LoadingLayout =
 		| 'list'

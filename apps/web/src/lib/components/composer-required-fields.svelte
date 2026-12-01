@@ -1,16 +1,20 @@
 <script lang="ts">
-	import type { SocialAccount } from '$lib/api/client';
-	import type { components } from '$lib/api/types';
-	import { Button } from '$lib/components/ui/button';
-	import { Checkbox } from '$lib/components/ui/checkbox';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
+	import type { SocialAccount } from '#lib/api/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import AppSelect from './app-select.svelte';
 	import SocialAccountAvatar from './social-account-avatar.svelte';
-	import { formatSocialAccountLabel, formatSocialAccountName, getPlatformName } from '$lib/utils';
-	import { m } from '$lib/paraglide/messages';
-	import { settingLabel } from '$lib/setting-label';
-	import type { ComposerSettings, ComposerSettingValue } from '$lib/components/compose/modes';
+	import {
+		formatSocialAccountLabel,
+		formatSocialAccountName,
+		getPlatformName
+	} from '#lib/utils.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { settingLabel } from '#lib/setting-label.ts';
+	import type { ComposerSettings, ComposerSettingValue } from '#lib/components/compose/modes.ts';
 	import {
 		activeRequiredDestinationFields,
 		requiredFieldIsMissing

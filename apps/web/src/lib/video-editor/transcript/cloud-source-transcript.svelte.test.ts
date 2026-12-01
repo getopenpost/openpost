@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { registerQueryAuthorizationBoundary } from '$lib/query/authorization-boundary';
+import { registerQueryAuthorizationBoundary } from '#lib/query/authorization-boundary.ts';
 import { editorSession } from '../editor.svelte';
 import { CloudVideoProjectRepository } from '../cloud/project-repository';
 import { createBlankProject } from '../project/defaults';

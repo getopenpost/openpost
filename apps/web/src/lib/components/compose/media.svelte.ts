@@ -43,6 +43,7 @@ type MediaHost = Pick<
 	| 'saveGeneration'
 	| 'saveMutationViewIsCurrent'
 	| 'selectedAccountIds'
+	| 'selectedAccounts'
 	| 'requestedOutputProfiles'
 	| 'formatLockedByAccount'
 	| 'settingsByAccount'
@@ -106,6 +107,9 @@ export class ComposerMedia {
 	readonly losslessPreparedImageIds = new Set<string>();
 
 	readonly imagePreparationRequests = new Set<AbortController>();
+
+	/** Automatic fits already tried per account, image and limits, so a failure never loops. */
+	private readonly autoFitAttempts = new Set<string>();
 
 	private pendingImagePreparationContext = $state<string | null>(null);
 
@@ -507,6 +511,37 @@ export class ComposerMedia {
 		);
 	};
 
+	private autoFitKey = (account: SocialAccount, mediaId: string): string => {
+		const resolved = this.host.resolvedCapabilities[account.id];
+		const limits = [resolved?.media.max_image_size_bytes, resolved?.media.max_size_bytes];
+		return JSON.stringify([account.id, mediaId, resolved?.output_profile, limits]);
+	};
+
+	/** The next oversized image that automatic fitting has not tried for its current limits. */
+	nextAutoFit = (): { account: SocialAccount; mediaId: string } | null => {
+		if (this.fittingImageId || this.host.composerDestroyed || this.host.isSubmitting) return null;
+		for (const account of this.host.selectedAccounts) {
+			for (const mediaId of this.imageFitCandidates(account)) {
+				if (!this.autoFitAttempts.has(this.autoFitKey(account, mediaId)))
+					return { account, mediaId };
+			}
+		}
+		return null;
+	};
+
+	/** Fits one candidate for its account. Failed attempts stay recorded until media or limits change. */
+	autoFitNext = async () => {
+		const next = this.nextAutoFit();
+		if (!next) return;
+		const key = this.autoFitKey(next.account, next.mediaId);
+		this.autoFitAttempts.add(key);
+		const outcome = await this.fitAccountImage(next.account, next.mediaId);
+		if (outcome.status === 'skipped') this.autoFitAttempts.delete(key);
+		// A fitted copy that still exceeds the limits is not fitted again.
+		else if (outcome.status === 'fitted')
+			this.autoFitAttempts.add(this.autoFitKey(next.account, outcome.id));
+	};
+
 	private imagePreparationInput = (mediaId: string): string => {
 		const seen = new Set<string>();
 		while (this.losslessPreparedImageIds.has(mediaId) && !seen.has(mediaId)) {
@@ -518,10 +553,13 @@ export class ComposerMedia {
 		return mediaId;
 	};
 
-	fitAccountImage = async (account: SocialAccount, mediaId: string) => {
-		if (this.fittingImageId) return;
+	fitAccountImage = async (
+		account: SocialAccount,
+		mediaId: string
+	): Promise<{ status: 'fitted'; id: string } | { status: 'failed' | 'skipped' }> => {
+		if (this.fittingImageId) return { status: 'skipped' };
 		const resolved = this.host.resolvedCapabilities[account.id];
-		if (!resolved) return;
+		if (!resolved) return { status: 'skipped' };
 		const workspaceId = this.host.selectedWorkspaceId,
 			generation = this.host.saveGeneration;
 		const session = captureQueryMutationSession();
@@ -589,7 +627,7 @@ export class ComposerMedia {
 					);
 				})
 			)
-				return;
+				return { status: 'skipped' };
 			// End the fence before applying our own authored mutation.
 			this.pendingImagePreparationContext = null;
 			this.imagePreparationSources.set(result.id, this.imagePreparationInput(mediaId));
@@ -619,12 +657,15 @@ export class ComposerMedia {
 			this.host.scheduleCapabilityResolve();
 			this.imagePreparationNotice =
 				this.host.activeVariantAccountId === account.id ? m.compose_image_fit_success() : '';
+			return { status: 'fitted', id: result.id };
 		} catch (cause) {
 			if (
-				this.host.saveMutationViewIsCurrent(session, generation, workspaceId) &&
-				!controller.signal.aborted
+				!this.host.saveMutationViewIsCurrent(session, generation, workspaceId) ||
+				controller.signal.aborted
 			)
-				this.host.error = cause instanceof Error ? cause.message : m.compose_image_fit_failed();
+				return { status: 'skipped' };
+			this.host.error = cause instanceof Error ? cause.message : m.compose_image_fit_failed();
+			return { status: 'failed' };
 		} finally {
 			this.imagePreparationRequests.delete(controller);
 			this.fittingImageId = '';
@@ -1076,6 +1117,7 @@ export class ComposerMedia {
 	invalidateImagePreparation = () => {
 		this.imagePreparationSources.clear();
 		this.losslessPreparedImageIds.clear();
+		this.autoFitAttempts.clear();
 		this.imagePreparationNotice = '';
 		for (const controller of this.imagePreparationRequests) controller.abort();
 	};

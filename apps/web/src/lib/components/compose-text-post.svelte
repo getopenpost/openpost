@@ -43,7 +43,7 @@
 		supportsNativePoll,
 		type SharedPoll
 	} from './compose/polls';
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { get } from 'svelte/store';
 	import { auth } from '$lib/stores/auth';
 	import { onSaveRecovery } from '$lib/save-recovery';
@@ -651,6 +651,10 @@
 	let activeVariantAccountId = $state<string | null>(null);
 
 	const composerMedia = new ComposerMedia(composer);
+	// Oversized images are fitted for each destination without user action, one at a time.
+	$effect(() => {
+		if (composerMedia.nextAutoFit()) untrack(() => void composerMedia.autoFitNext());
+	});
 	const editorHandoff = new ComposerEditorHandoff(composer, composerMedia);
 	const destinationActions = new ComposerDestinationAction(composer);
 
@@ -5755,11 +5759,13 @@
 					/>
 				{/each}
 
-				{#if composerMedia.imagePreparationNotice}<p
+				{#if composerMedia.fittingImageId || composerMedia.imagePreparationNotice}<p
 						class="py-2 text-sm text-muted-foreground"
 						role="status"
 					>
-						{composerMedia.imagePreparationNotice}
+						{composerMedia.fittingImageId
+							? m.compose_image_preparing()
+							: composerMedia.imagePreparationNotice}
 					</p>{/if}
 				{#if activeVariantAccount}
 					{@const accountPreview = previewForAccount(activeVariantAccount)}
@@ -5776,36 +5782,6 @@
 									poll: nativePoll
 								}}
 							/>
-							{#if composerMedia.imageFitCandidates(activeVariantAccount).length}
-								<div class="space-y-2 border-t py-3" data-testid="composer-image-fit">
-									<div class="flex flex-wrap gap-2">
-										{#each composerMedia.imageFitCandidates(activeVariantAccount) as id (id)}
-											<Button
-												variant="outline"
-												size="sm"
-												disabled={!!composerMedia.fittingImageId}
-												aria-busy={composerMedia.fittingImageId === id}
-												onclick={() => composerMedia.fitAccountImage(activeVariantAccount!, id)}
-												>{composerMedia.fittingImageId === id
-													? m.compose_image_preparing()
-													: m.compose_image_fit_named({
-															number:
-																[
-																	...new Set(
-																		posts.flatMap(
-																			(post) =>
-																				getVariantMediaIds(activeVariantAccount!.id, post.key) ??
-																				post.mediaIds
-																		)
-																	)
-																].indexOf(id) + 1,
-															network: getPlatformName(activeVariantAccount.platform)
-														})}</Button
-											>
-										{/each}
-									</div>
-								</div>
-							{/if}
 							{#if post}
 								{@const pendingMediaUploads = composerMedia.visiblePasteMediaUploads(post)}
 								{@const mediaBlockedReason = isSubmitting

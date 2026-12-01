@@ -2917,7 +2917,6 @@
 	"compose_image_preparing": "Preparando imagen…",
 	"compose_image_fit_success": "Imagen adaptada para esta cuenta. Se conserva el original.",
 	"compose_image_optimized": "Imagen optimizada sin pérdida de calidad. Se conserva el original.",
-	"compose_image_fit_named": "Adaptar imagen {number} para {network}",
 	"compose_image_original": "Usar imagen original {number}",
 	"compose_image_size_limit": "La imagen ocupa {size}; el máximo es {limit}. Redimensiónala o sustitúyela para esta cuenta.",
 	"compose_edit_media": "Editar archivos multimedia",

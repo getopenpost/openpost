@@ -2956,7 +2956,6 @@
 	"compose_image_preparing": "جارٍ تجهيز الصورة…",
 	"compose_image_fit_success": "تمت ملاءمة الصورة لهذا الحساب. تم الاحتفاظ بالأصل.",
 	"compose_image_optimized": "تم تحسين الصورة دون فقدان الجودة. تم الاحتفاظ بالأصل.",
-	"compose_image_fit_named": "ملاءمة الصورة {number} لـ {network}",
 	"compose_image_original": "استخدام الصورة الأصلية {number}",
 	"compose_image_size_limit": "حجم الصورة {size}؛ والحد الأقصى {limit}. غيّر حجمها أو استبدلها لهذا الحساب.",
 	"compose_edit_media": "تعديل الوسائط",

@@ -110,10 +110,29 @@ function snapshot(items: Media[]): Publication {
 }
 
 // Chromium for arm64 cannot decode H.264, and decoding is not under test: model
-// the media element's play state and record what the review dialog asks of it.
-const paused = new WeakMap<HTMLMediaElement, boolean>();
+// the media element rules the review dialog depends on (paused flips inside
+// play(), play and pause events arrive later, pause() rejects a pending play()
+// with AbortError, a failed source stays failed until load()) and record what
+// the dialog asks of it.
+interface Fake {
+	paused: boolean;
+	error: object | null;
+	played: number;
+	pending: { resolve: () => void; reject: (reason: DOMException) => void } | null;
+}
+const fakes = new WeakMap<HTMLMediaElement, Fake>();
+const fake = (element: HTMLMediaElement) => {
+	let state = fakes.get(element);
+	if (!state) {
+		state = { paused: true, error: null, played: 0, pending: null };
+		fakes.set(element, state);
+	}
+	return state;
+};
 const played: HTMLMediaElement[] = [];
 const stopped: HTMLMediaElement[] = [];
+const fireLater = (element: Element, type: string) =>
+	queueMicrotask(() => element.dispatchEvent(new Event(type)));
 
 beforeEach(() => {
 	played.length = 0;
@@ -123,23 +142,52 @@ beforeEach(() => {
 	vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(
 		function (this: HTMLMediaElement) {
 			played.push(this);
-			paused.set(this, false);
-			this.dispatchEvent(new Event('play'));
-			return Promise.resolve();
+			const state = fake(this);
+			state.paused = false;
+			fireLater(this, 'play');
+			return new Promise<void>((resolve, reject) => {
+				state.pending = { resolve, reject };
+				queueMicrotask(() => {
+					if (state.pending?.resolve !== resolve) return;
+					state.pending = null;
+					state.played = 1;
+					resolve();
+				});
+			});
 		}
 	);
 	vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(
 		function (this: HTMLMediaElement) {
 			stopped.push(this);
-			if (paused.get(this) === false) {
-				paused.set(this, true);
-				this.dispatchEvent(new Event('pause'));
-			}
+			const state = fake(this);
+			if (state.paused) return;
+			state.paused = true;
+			state.pending?.reject(new DOMException('Interrupted by pause().', 'AbortError'));
+			state.pending = null;
+			fireLater(this, 'pause');
+		}
+	);
+	vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(
+		function (this: HTMLMediaElement) {
+			Object.assign(fake(this), { paused: true, error: null, played: 0, pending: null });
 		}
 	);
 	vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(
 		function (this: HTMLMediaElement) {
-			return paused.get(this) ?? true;
+			return fake(this).paused;
+		}
+	);
+	vi.spyOn(HTMLMediaElement.prototype, 'error', 'get').mockImplementation(
+		function (this: HTMLMediaElement) {
+			// SAFETY: only the truthiness of `video.error` is read by the code under test.
+			return fake(this).error as MediaError | null;
+		}
+	);
+	vi.spyOn(HTMLMediaElement.prototype, 'played', 'get').mockImplementation(
+		function (this: HTMLMediaElement) {
+			const count = fake(this).played;
+			// SAFETY: only `length` is read by the code under test.
+			return { length: count } as TimeRanges;
 		}
 	);
 });

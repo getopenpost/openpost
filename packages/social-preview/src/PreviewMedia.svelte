@@ -38,6 +38,9 @@
   const MAX_VISIBLE_POSITION_DOTS = 5;
   let currentIndex = $state(0);
   let measuredRatios = $state<Record<string, number>>({});
+  // Videos whose play failed in a tile too small to hold the message itself.
+  let failedVideos = $state<Record<string, true>>({});
+  const playbackFailed = $derived(Object.keys(failedVideos).length > 0);
 
   function aspectRatio(item: PreviewMedia | undefined): number | undefined {
     if (!item) return undefined;
@@ -88,18 +91,26 @@
     {#snippet display()}
       {#if item.kind === "video"}
         {@const playable = videoPlayback() !== undefined && overflow === 0}
-        {#key JSON.stringify([item.src, item.poster, item.previewFrameSeconds])}
+        <!-- With playback on, the id is part of the key so another item behind the same source starts fresh. -->
+        {#key JSON.stringify(playable ? [item.src, item.poster, item.previewFrameSeconds, item.id] : [item.src, item.poster, item.previewFrameSeconds])}
         <PreviewVideo
           {item}
           control={playable ? (smallTile ? "center" : "overlay") : "none"}
           onloadedmetadata={(video) =>
             measure(item, video.videoWidth, video.videoHeight)}
+          onfailedchange={playable && smallTile
+            ? (failed) => {
+                if (failed) failedVideos[item.id] = true;
+                else delete failedVideos[item.id];
+              }
+            : undefined}
         />
         {/key}
         {#if !playable}<span class="video-play" aria-hidden="true"
           ><Play fill="currentColor" /></span
         >{/if}
-        {#if item.durationLabel}<span class="duration">{item.durationLabel}</span
+        {#if item.durationLabel}<span class="duration" class:logical={playable}
+            >{item.durationLabel}</span
           >{/if}
       {:else if item.kind === "document"}
         <PreviewDocument media={item} />
@@ -140,7 +151,7 @@
       Math.min(1.91, aspectRatio(media[0]) ?? 1),
     )}
   >
-    {@render mediaTile(active, "carousel-tile")}
+    {@render mediaTile(active, "carousel-tile", 0, media.length > 1)}
     {#if media.length > 1}
       <span class="carousel-count">{safeIndex + 1}/{media.length}</span>
       {#if safeIndex > 0}
@@ -224,6 +235,10 @@
   <div class={["single-media", `layout-${layout}`, className]}>
     {@render mediaTile(active, layout === "document" ? "document-tile" : "")}
   </div>
+{/if}
+
+{#if playbackFailed && videoPlayback()}
+  <p class="playback-error" role="alert">{videoPlayback()!.errorLabel}</p>
 {/if}
 
 <style>
@@ -314,9 +329,10 @@
     bottom: 0.6rem;
   }
 
-  /* Keeps the optional play control clear of the position dots. */
-  .media-carousel:has(.carousel-dots) {
-    --preview-play-inset: 2.4rem;
+  /* With playback on, the badge takes the end corner and the control the start corner. */
+  .duration.logical {
+    right: auto;
+    inset-inline-end: 0.7rem;
   }
 
   .media-carousel .carousel-tile {
@@ -580,9 +596,6 @@
     font-size: 0.72rem;
   }
   @media (pointer: coarse) {
-    .media-carousel:has(.carousel-dots) {
-      --preview-play-inset: 3.6rem;
-    }
     .carousel-dots button {
       flex-shrink: 0;
       min-width: 44px;
@@ -593,6 +606,13 @@
       overflow-x: auto;
       justify-content: safe center;
     }
+  }
+  .playback-error {
+    margin: 0.4rem 0 0;
+    color: inherit;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
   }
   .media-tile.kind-document {
     aspect-ratio: auto;

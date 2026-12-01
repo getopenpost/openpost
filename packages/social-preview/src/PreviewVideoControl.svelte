@@ -8,8 +8,9 @@
     labels: ResolvedPreviewVideoPlayback;
     /**
      * `overlay` is a pill near the bottom of the nearest positioned ancestor,
-     * `center` a 44px icon in the middle of a small tile, and `flow` sits in
-     * the parent's layout.
+     * `center` a 44px icon in the middle of a small tile or a carousel, and
+     * `flow` sits in the parent's layout. A centred control has no room for the
+     * error message, so its owner shows it outside the tile.
      */
     placement?: "overlay" | "center" | "flow";
   }
@@ -27,7 +28,7 @@
     {/if}
     <span class={placement === "center" ? "label-hidden" : undefined}>{label}</span>
   </button>
-  {#if playback.failed}<p class="error" role="alert">{labels.errorLabel}</p>{/if}
+  {#if playback.failed && placement !== "center"}<p class="error" role="alert">{labels.errorLabel}</p>{/if}
 </div>
 
 <style>
@@ -122,13 +123,6 @@
     font-size: 0.75rem;
     line-height: 1.35;
     overflow-wrap: anywhere;
-  }
-
-  .center .error {
-    position: absolute;
-    inset-inline: 0.4rem;
-    bottom: 0.4rem;
-    text-align: center;
   }
 
   @media (forced-colors: active) {

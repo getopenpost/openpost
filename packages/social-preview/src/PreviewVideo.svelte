@@ -9,20 +9,20 @@
     /** Where the play control goes, or `none` to leave this video a still frame. */
     control?: "overlay" | "center" | "none";
     onloadedmetadata?: (video: HTMLVideoElement) => void;
+    /** Reports whether playing failed, for tiles too small to hold the message. */
+    onfailedchange?: (failed: boolean) => void;
   }
 
-  let { item, control = "overlay", onloadedmetadata }: Props = $props();
+  let { item, control = "overlay", onloadedmetadata, onfailedchange }: Props = $props();
   const labels = previewVideoPlayback();
   const playback = new VideoPlayback();
   const playable = $derived(control !== "none" && labels() !== undefined);
 
-  // The same instance can be handed another item; never keep playing the old one.
-  // Derived, so a rebuilt model with the same media does not interrupt playback.
-  const itemId = $derived(item.id);
+  // Small tiles show their error outside the tile, so report it to the owner.
   $effect(() => {
-    void itemId;
-    return () => playback.stop();
+    onfailedchange?.(playback.failed);
   });
+  $effect(() => () => onfailedchange?.(false));
 </script>
 
 <video

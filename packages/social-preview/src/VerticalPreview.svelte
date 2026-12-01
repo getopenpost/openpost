@@ -52,12 +52,6 @@
   const playable = $derived(
     videoPlayback() !== undefined && activeMedia?.kind === "video",
   );
-  const activeMediaId = $derived(activeMedia?.id);
-  // Moving to another slide replaces the video; never keep the old one playing.
-  $effect(() => {
-    void activeMediaId;
-    return () => playback.stop();
-  });
   const playerLabel = $derived(
     `${platform === "youtube" ? "YouTube" : platform[0]?.toUpperCase() + platform.slice(1)} ${model.format} player`,
   );
@@ -79,7 +73,8 @@
 >
   <div class="vertical-media">
     {#if activeMedia?.kind === "video"}
-      {#key JSON.stringify([activeMedia.src, activeMedia.poster, activeMedia.previewFrameSeconds])}
+      <!-- With playback on, the id is part of the key so another slide behind the same source starts fresh. -->
+      {#key JSON.stringify(playable ? [activeMedia.src, activeMedia.poster, activeMedia.previewFrameSeconds, activeMedia.id] : [activeMedia.src, activeMedia.poster, activeMedia.previewFrameSeconds])}
       <video
         src={activeMedia.src}
         poster={activeMedia.poster}

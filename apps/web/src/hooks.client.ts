@@ -7,6 +7,7 @@ import { installMaintainerDiagnosticsCapture } from '#lib/diagnostics-report.ts'
 import { installCryptoRandomUUID } from '#lib/crypto-random-uuid.ts';
 import { configureProfiling } from '#lib/performance/profiling.ts';
 import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
+import { m } from '#lib/paraglide/messages.js';
 import {
 	captureClientException,
 	createChunkRecovery,
@@ -50,18 +51,61 @@ function createAppChunkRecovery() {
 let chunkRecovery = createAppChunkRecovery();
 let uninstallChunkRecovery: (() => void) | null = null;
 let uninstallErrorCapture: (() => void) | null = null;
+let uninstallStartupFallback: (() => void) | null = null;
+let appStarted = false;
+
+/**
+ * SvelteKit 3 imports the root layout and error page before it renders
+ * anything, outside its own error handling. When that import keeps failing
+ * and recovery stops reloading, the page would stay blank, so show a static
+ * error with a reload instead.
+ */
+function renderStartupFailure() {
+	const main = document.createElement('main');
+	main.dataset.testid = 'app-startup-error';
+	main.style.cssText =
+		'min-height:100dvh;display:grid;place-content:center;gap:1rem;padding:1.5rem;text-align:center;font-family:system-ui,sans-serif';
+	const heading = document.createElement('h1');
+	heading.textContent = m.app_error_title();
+	heading.style.cssText = 'margin:0;font-size:1.25rem;font-weight:600';
+	const retry = document.createElement('button');
+	retry.type = 'button';
+	retry.textContent = m.common_retry();
+	retry.style.cssText =
+		'justify-self:center;padding:0.5rem 1rem;border:1px solid currentColor;border-radius:0.5rem;background:none;color:inherit;font:inherit;cursor:pointer';
+	retry.addEventListener('click', () => window.location.reload());
+	main.append(heading, retry);
+	document.body.replaceChildren(main);
+	heading.tabIndex = -1;
+	heading.focus();
+}
+
+function installStartupFallback(): () => void {
+	const onRejection = (event: PromiseRejectionEvent) => {
+		if (appStarted) return;
+		// The installed recovery listener already holds this error's decision.
+		void chunkRecovery.recover(event.reason).then((decision) => {
+			if (decision.kind === 'manual' && !appStarted) renderStartupFailure();
+		});
+	};
+	window.addEventListener('unhandledrejection', onRejection);
+	return () => window.removeEventListener('unhandledrejection', onRejection);
+}
 
 export function initializeClientErrors(installErrorCapture: ErrorCaptureInstaller) {
 	uninstallChunkRecovery?.();
 	uninstallErrorCapture?.();
+	uninstallStartupFallback?.();
 	// A fresh controller per initialization keeps single-flight state scoped
 	// to its listeners; the persisted attempt budget still carries over.
 	chunkRecovery = createAppChunkRecovery();
 	uninstallChunkRecovery = chunkRecovery.install();
+	uninstallStartupFallback = installStartupFallback();
 	uninstallErrorCapture = installErrorCapture();
 }
 
 export function markHealthyNavigation() {
+	appStarted = true;
 	chunkRecovery.markHealthyNavigation();
 }
 

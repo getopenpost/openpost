@@ -53,6 +53,7 @@
 		"eslint-config-prettier": "^10.1.8",
 		"eslint-plugin-svelte": "^3.24.0",
 		"globals": "^17.14.0",
+		"magicast": "^0.5.5",
 		"openapi-typescript": "^7.13.0",
 		"oxlint": "1.91.0",
 		"playwright": "1.61.1",

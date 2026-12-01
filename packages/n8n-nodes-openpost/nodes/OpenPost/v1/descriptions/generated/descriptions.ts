@@ -21,12 +21,12 @@ export const generatedDescriptionProperties = [
         value: "media",
       },
       {
-        name: "Posting Schedule",
-        value: "postingSchedule",
+        name: "Post",
+        value: "post",
       },
       {
-        name: "Publication",
-        value: "publication",
+        name: "Posting Schedule",
+        value: "postingSchedule",
       },
       {
         name: "Social Set",
@@ -123,6 +123,75 @@ export const generatedDescriptionProperties = [
     noDataExpression: true,
     displayOptions: {
       show: {
+        resource: ["post"],
+      },
+    },
+    options: [
+      {
+        action: "Cancel post",
+        name: "Cancel",
+        value: "cancel",
+      },
+      {
+        action: "Create post",
+        name: "Create",
+        value: "create",
+      },
+      {
+        action: "Get a post",
+        name: "Get",
+        value: "get",
+      },
+      {
+        action: "Get events post",
+        name: "Get Events",
+        value: "getEvents",
+      },
+      {
+        action: "Get many posts",
+        name: "Get Many",
+        value: "getMany",
+      },
+      {
+        action: "Publish now post",
+        name: "Publish Now",
+        value: "publishNow",
+      },
+      {
+        action: "Retry failed variants post",
+        name: "Retry Failed Variants",
+        value: "retryFailedVariants",
+      },
+      {
+        action: "Schedule post",
+        name: "Schedule",
+        value: "schedule",
+      },
+      {
+        action: "Set variants post",
+        name: "Set Variants",
+        value: "setVariants",
+      },
+      {
+        action: "Update post",
+        name: "Update",
+        value: "update",
+      },
+      {
+        action: "Validate post",
+        name: "Validate",
+        value: "validate",
+      },
+    ],
+    default: "cancel",
+  },
+  {
+    displayName: "Operation",
+    name: "operation",
+    type: "options",
+    noDataExpression: true,
+    displayOptions: {
+      show: {
         resource: ["postingSchedule"],
       },
     },
@@ -134,75 +203,6 @@ export const generatedDescriptionProperties = [
       },
     ],
     default: "getNextAvailableSlot",
-  },
-  {
-    displayName: "Operation",
-    name: "operation",
-    type: "options",
-    noDataExpression: true,
-    displayOptions: {
-      show: {
-        resource: ["publication"],
-      },
-    },
-    options: [
-      {
-        action: "Cancel publication",
-        name: "Cancel",
-        value: "cancel",
-      },
-      {
-        action: "Create publication",
-        name: "Create",
-        value: "create",
-      },
-      {
-        action: "Get a publication",
-        name: "Get",
-        value: "get",
-      },
-      {
-        action: "Get events publication",
-        name: "Get Events",
-        value: "getEvents",
-      },
-      {
-        action: "Get many publications",
-        name: "Get Many",
-        value: "getMany",
-      },
-      {
-        action: "Publish now publication",
-        name: "Publish Now",
-        value: "publishNow",
-      },
-      {
-        action: "Retry failed renditions publication",
-        name: "Retry Failed Renditions",
-        value: "retryFailedRenditions",
-      },
-      {
-        action: "Schedule publication",
-        name: "Schedule",
-        value: "schedule",
-      },
-      {
-        action: "Set renditions publication",
-        name: "Set Renditions",
-        value: "setRenditions",
-      },
-      {
-        action: "Update publication",
-        name: "Update",
-        value: "update",
-      },
-      {
-        action: "Validate publication",
-        name: "Validate",
-        value: "validate",
-      },
-    ],
-    default: "cancel",
   },
   {
     displayName: "Operation",
@@ -820,7 +820,7 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["getMany"],
       },
     },
@@ -849,11 +849,11 @@ export const generatedDescriptionProperties = [
     default: "",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["getMany"],
       },
     },
-    description: "Optional publication status filter",
+    description: "Optional post status filter",
   },
   {
     displayName: "Search",
@@ -862,7 +862,7 @@ export const generatedDescriptionProperties = [
     default: "",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["getMany"],
       },
     },
@@ -875,7 +875,7 @@ export const generatedDescriptionProperties = [
     default: 50,
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["getMany"],
       },
     },
@@ -894,7 +894,7 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
@@ -923,11 +923,11 @@ export const generatedDescriptionProperties = [
     default: "",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
-    description: "Internal publication title",
+    description: "Internal post title",
     required: true,
   },
   {
@@ -937,7 +937,7 @@ export const generatedDescriptionProperties = [
     default: "",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
@@ -954,7 +954,7 @@ export const generatedDescriptionProperties = [
     default: "short_text",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
@@ -1000,7 +1000,7 @@ export const generatedDescriptionProperties = [
     default: "post",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
@@ -1034,7 +1034,7 @@ export const generatedDescriptionProperties = [
     default: "",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
@@ -1047,7 +1047,7 @@ export const generatedDescriptionProperties = [
     default: "",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
@@ -1060,7 +1060,7 @@ export const generatedDescriptionProperties = [
     default: "",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
@@ -1073,11 +1073,11 @@ export const generatedDescriptionProperties = [
     default: "",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
-    description: "Optional publication date and time",
+    description: "Optional post date and time",
   },
   {
     displayName: "Random Delay Minutes",
@@ -1086,7 +1086,7 @@ export const generatedDescriptionProperties = [
     default: 0,
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
@@ -1099,7 +1099,7 @@ export const generatedDescriptionProperties = [
     default: "{}",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
@@ -1115,7 +1115,7 @@ export const generatedDescriptionProperties = [
     description: "Use a stable upstream event ID when retrying a write across workflow executions",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["create"],
       },
     },
@@ -1130,7 +1130,7 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["get"],
       },
     },
@@ -1153,8 +1153,8 @@ export const generatedDescriptionProperties = [
     ],
   },
   {
-    displayName: "Publication",
-    name: "publicationId",
+    displayName: "Post",
+    name: "postId",
     type: "resourceLocator",
     default: {
       mode: "list",
@@ -1162,11 +1162,11 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["get"],
       },
     },
-    description: "Publication ID",
+    description: "Post ID",
     required: true,
     modes: [
       {
@@ -1174,7 +1174,7 @@ export const generatedDescriptionProperties = [
         name: "list",
         type: "list",
         typeOptions: {
-          searchListMethod: "searchPublications",
+          searchListMethod: "searchPosts",
         },
       },
       {
@@ -1194,7 +1194,7 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["update"],
       },
     },
@@ -1217,8 +1217,8 @@ export const generatedDescriptionProperties = [
     ],
   },
   {
-    displayName: "Publication",
-    name: "publicationId",
+    displayName: "Post",
+    name: "postId",
     type: "resourceLocator",
     default: {
       mode: "list",
@@ -1226,11 +1226,11 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["update"],
       },
     },
-    description: "Publication ID",
+    description: "Post ID",
     required: true,
     modes: [
       {
@@ -1238,7 +1238,7 @@ export const generatedDescriptionProperties = [
         name: "list",
         type: "list",
         typeOptions: {
-          searchListMethod: "searchPublications",
+          searchListMethod: "searchPosts",
         },
       },
       {
@@ -1255,7 +1255,7 @@ export const generatedDescriptionProperties = [
     default: 0,
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["update"],
       },
     },
@@ -1269,11 +1269,11 @@ export const generatedDescriptionProperties = [
     default: "",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["update"],
       },
     },
-    description: "Internal publication title",
+    description: "Internal post title",
   },
   {
     displayName: "Source Text",
@@ -1282,7 +1282,7 @@ export const generatedDescriptionProperties = [
     default: "",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["update"],
       },
     },
@@ -1298,11 +1298,11 @@ export const generatedDescriptionProperties = [
     default: "",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["update"],
       },
     },
-    description: "Optional publication date and time",
+    description: "Optional post date and time",
   },
   {
     displayName: "Advanced JSON",
@@ -1311,7 +1311,7 @@ export const generatedDescriptionProperties = [
     default: "{}",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["update"],
       },
     },
@@ -1327,7 +1327,7 @@ export const generatedDescriptionProperties = [
     description: "Use a stable upstream event ID when retrying a write across workflow executions",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["update"],
       },
     },
@@ -1342,8 +1342,8 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
-        operation: ["setRenditions"],
+        resource: ["post"],
+        operation: ["setVariants"],
       },
     },
     description: "Workspace ID",
@@ -1365,8 +1365,8 @@ export const generatedDescriptionProperties = [
     ],
   },
   {
-    displayName: "Publication",
-    name: "publicationId",
+    displayName: "Post",
+    name: "postId",
     type: "resourceLocator",
     default: {
       mode: "list",
@@ -1374,11 +1374,11 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
-        operation: ["setRenditions"],
+        resource: ["post"],
+        operation: ["setVariants"],
       },
     },
-    description: "Publication ID",
+    description: "Post ID",
     required: true,
     modes: [
       {
@@ -1386,7 +1386,7 @@ export const generatedDescriptionProperties = [
         name: "list",
         type: "list",
         typeOptions: {
-          searchListMethod: "searchPublications",
+          searchListMethod: "searchPosts",
         },
       },
       {
@@ -1403,25 +1403,25 @@ export const generatedDescriptionProperties = [
     default: 0,
     displayOptions: {
       show: {
-        resource: ["publication"],
-        operation: ["setRenditions"],
+        resource: ["post"],
+        operation: ["setVariants"],
       },
     },
-    description: "Revision loaded before replacing renditions",
+    description: "Revision loaded before replacing variants",
     required: true,
   },
   {
-    displayName: "Renditions JSON",
-    name: "renditionsJson",
+    displayName: "Variants JSON",
+    name: "variantsJson",
     type: "json",
     default: "{}",
     displayOptions: {
       show: {
-        resource: ["publication"],
-        operation: ["setRenditions"],
+        resource: ["post"],
+        operation: ["setVariants"],
       },
     },
-    description: "Array of RenditionInput objects",
+    description: "Array of variant objects in the API RenditionInput shape",
     required: true,
   },
   {
@@ -1433,8 +1433,8 @@ export const generatedDescriptionProperties = [
     description: "Use a stable upstream event ID when retrying a write across workflow executions",
     displayOptions: {
       show: {
-        resource: ["publication"],
-        operation: ["setRenditions"],
+        resource: ["post"],
+        operation: ["setVariants"],
       },
     },
   },
@@ -1448,7 +1448,7 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["validate"],
       },
     },
@@ -1471,8 +1471,8 @@ export const generatedDescriptionProperties = [
     ],
   },
   {
-    displayName: "Publication",
-    name: "publicationId",
+    displayName: "Post",
+    name: "postId",
     type: "resourceLocator",
     default: {
       mode: "list",
@@ -1480,11 +1480,11 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["validate"],
       },
     },
-    description: "Publication ID",
+    description: "Post ID",
     required: true,
     modes: [
       {
@@ -1492,7 +1492,7 @@ export const generatedDescriptionProperties = [
         name: "list",
         type: "list",
         typeOptions: {
-          searchListMethod: "searchPublications",
+          searchListMethod: "searchPosts",
         },
       },
       {
@@ -1512,7 +1512,7 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["schedule"],
       },
     },
@@ -1535,8 +1535,8 @@ export const generatedDescriptionProperties = [
     ],
   },
   {
-    displayName: "Publication",
-    name: "publicationId",
+    displayName: "Post",
+    name: "postId",
     type: "resourceLocator",
     default: {
       mode: "list",
@@ -1544,11 +1544,11 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["schedule"],
       },
     },
-    description: "Publication ID",
+    description: "Post ID",
     required: true,
     modes: [
       {
@@ -1556,7 +1556,7 @@ export const generatedDescriptionProperties = [
         name: "list",
         type: "list",
         typeOptions: {
-          searchListMethod: "searchPublications",
+          searchListMethod: "searchPosts",
         },
       },
       {
@@ -1573,7 +1573,7 @@ export const generatedDescriptionProperties = [
     default: 0,
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["schedule"],
       },
     },
@@ -1589,7 +1589,7 @@ export const generatedDescriptionProperties = [
     description: "Use a stable upstream event ID when retrying a write across workflow executions",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["schedule"],
       },
     },
@@ -1604,7 +1604,7 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["cancel"],
       },
     },
@@ -1627,8 +1627,8 @@ export const generatedDescriptionProperties = [
     ],
   },
   {
-    displayName: "Publication",
-    name: "publicationId",
+    displayName: "Post",
+    name: "postId",
     type: "resourceLocator",
     default: {
       mode: "list",
@@ -1636,11 +1636,11 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["cancel"],
       },
     },
-    description: "Publication ID",
+    description: "Post ID",
     required: true,
     modes: [
       {
@@ -1648,7 +1648,7 @@ export const generatedDescriptionProperties = [
         name: "list",
         type: "list",
         typeOptions: {
-          searchListMethod: "searchPublications",
+          searchListMethod: "searchPosts",
         },
       },
       {
@@ -1665,7 +1665,7 @@ export const generatedDescriptionProperties = [
     default: 0,
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["cancel"],
       },
     },
@@ -1681,7 +1681,7 @@ export const generatedDescriptionProperties = [
     description: "Use a stable upstream event ID when retrying a write across workflow executions",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["cancel"],
       },
     },
@@ -1696,7 +1696,7 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["publishNow"],
       },
     },
@@ -1719,8 +1719,8 @@ export const generatedDescriptionProperties = [
     ],
   },
   {
-    displayName: "Publication",
-    name: "publicationId",
+    displayName: "Post",
+    name: "postId",
     type: "resourceLocator",
     default: {
       mode: "list",
@@ -1728,11 +1728,11 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["publishNow"],
       },
     },
-    description: "Publication ID",
+    description: "Post ID",
     required: true,
     modes: [
       {
@@ -1740,7 +1740,7 @@ export const generatedDescriptionProperties = [
         name: "list",
         type: "list",
         typeOptions: {
-          searchListMethod: "searchPublications",
+          searchListMethod: "searchPosts",
         },
       },
       {
@@ -1757,7 +1757,7 @@ export const generatedDescriptionProperties = [
     default: 0,
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["publishNow"],
       },
     },
@@ -1773,7 +1773,7 @@ export const generatedDescriptionProperties = [
     description: "Use a stable upstream event ID when retrying a write across workflow executions",
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["publishNow"],
       },
     },
@@ -1788,8 +1788,8 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
-        operation: ["retryFailedRenditions"],
+        resource: ["post"],
+        operation: ["retryFailedVariants"],
       },
     },
     description: "Workspace ID",
@@ -1811,8 +1811,8 @@ export const generatedDescriptionProperties = [
     ],
   },
   {
-    displayName: "Publication",
-    name: "publicationId",
+    displayName: "Post",
+    name: "postId",
     type: "resourceLocator",
     default: {
       mode: "list",
@@ -1820,11 +1820,11 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
-        operation: ["retryFailedRenditions"],
+        resource: ["post"],
+        operation: ["retryFailedVariants"],
       },
     },
-    description: "Publication ID",
+    description: "Post ID",
     required: true,
     modes: [
       {
@@ -1832,7 +1832,7 @@ export const generatedDescriptionProperties = [
         name: "list",
         type: "list",
         typeOptions: {
-          searchListMethod: "searchPublications",
+          searchListMethod: "searchPosts",
         },
       },
       {
@@ -1851,8 +1851,8 @@ export const generatedDescriptionProperties = [
     description: "Use a stable upstream event ID when retrying a write across workflow executions",
     displayOptions: {
       show: {
-        resource: ["publication"],
-        operation: ["retryFailedRenditions"],
+        resource: ["post"],
+        operation: ["retryFailedVariants"],
       },
     },
   },
@@ -1866,7 +1866,7 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["getEvents"],
       },
     },
@@ -1889,8 +1889,8 @@ export const generatedDescriptionProperties = [
     ],
   },
   {
-    displayName: "Publication",
-    name: "publicationId",
+    displayName: "Post",
+    name: "postId",
     type: "resourceLocator",
     default: {
       mode: "list",
@@ -1898,11 +1898,11 @@ export const generatedDescriptionProperties = [
     },
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["getEvents"],
       },
     },
-    description: "Publication ID",
+    description: "Post ID",
     required: true,
     modes: [
       {
@@ -1910,7 +1910,7 @@ export const generatedDescriptionProperties = [
         name: "list",
         type: "list",
         typeOptions: {
-          searchListMethod: "searchPublications",
+          searchListMethod: "searchPosts",
         },
       },
       {
@@ -1927,7 +1927,7 @@ export const generatedDescriptionProperties = [
     default: 50,
     displayOptions: {
       show: {
-        resource: ["publication"],
+        resource: ["post"],
         operation: ["getEvents"],
       },
     },

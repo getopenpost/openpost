@@ -4,7 +4,7 @@ Generated from the canonical OpenAPI `x-openpost-automation` metadata.
 
 - Source version: 1.0.0
 - Actions emitted: 22
-- Checksum: 3824390aa6b182af8b196d457a4139491ba861c0d2e1e58faeaafba6e1b0ff7e
+- Checksum: 763e42cacd74dff25ef50ed341863294b9a4b4ee75e281e24377042e93133ae7
 
 ## Actions
 
@@ -20,17 +20,17 @@ Generated from the canonical OpenAPI `x-openpost-automation` metadata.
 | Posting Schedule | Get Next Available Slot | get-next-available-slot                                    | query           | transient            | none        |
 | Media            | Get Many                | list-media                                                 | query           | transient            | none        |
 | Media            | Upload Binary           | create-media-upload-session, complete-media-upload-session | local-mutation  | idempotent-transient | required    |
-| Publication      | Get Many                | list-publications                                          | query           | transient            | none        |
-| Publication      | Create                  | create-publication                                         | local-mutation  | idempotent-transient | required    |
-| Publication      | Get                     | get-publication                                            | query           | transient            | none        |
-| Publication      | Update                  | update-publication                                         | local-mutation  | idempotent-transient | required    |
-| Publication      | Set Renditions          | upsert-publication-renditions                              | local-mutation  | idempotent-transient | required    |
-| Publication      | Validate                | validate-publication                                       | query           | transient            | none        |
-| Publication      | Schedule                | schedule-publication                                       | local-mutation  | idempotent-transient | required    |
-| Publication      | Cancel                  | cancel-publication                                         | local-mutation  | idempotent-transient | required    |
-| Publication      | Publish Now             | publish-publication-now                                    | external-action | idempotent-transient | required    |
-| Publication      | Retry Failed Renditions | retry-failed-publication-renditions                        | external-action | idempotent-transient | required    |
-| Publication      | Get Events              | list-publication-events                                    | query           | transient            | none        |
+| Post             | Get Many                | list-publications                                          | query           | transient            | none        |
+| Post             | Create                  | create-publication                                         | local-mutation  | idempotent-transient | required    |
+| Post             | Get                     | get-publication                                            | query           | transient            | none        |
+| Post             | Update                  | update-publication                                         | local-mutation  | idempotent-transient | required    |
+| Post             | Set Variants            | upsert-publication-renditions                              | local-mutation  | idempotent-transient | required    |
+| Post             | Validate                | validate-publication                                       | query           | transient            | none        |
+| Post             | Schedule                | schedule-publication                                       | local-mutation  | idempotent-transient | required    |
+| Post             | Cancel                  | cancel-publication                                         | local-mutation  | idempotent-transient | required    |
+| Post             | Publish Now             | publish-publication-now                                    | external-action | idempotent-transient | required    |
+| Post             | Retry Failed Variants   | retry-failed-publication-renditions                        | external-action | idempotent-transient | required    |
+| Post             | Get Events              | list-publication-events                                    | query           | transient            | none        |
 | Job              | Get                     | get-job                                                    | query           | transient            | none        |
 
 ## Findings

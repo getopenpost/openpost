@@ -15,7 +15,7 @@ export interface Mentions {
   version: 1;
   spans: MentionSpan[];
 }
-export interface PublicationSegmentSettings {
+export interface PostSegmentSettings {
   mentions?: Mentions;
   [key: string]: unknown;
 }
@@ -28,12 +28,12 @@ export interface MentionLookup {
   candidates: MentionCandidate[];
   mode: "accounts" | "exact_company";
 }
-export interface RenditionSourceOverride {
+export interface PostVariantSourceOverride {
   publication_segment_id: string;
   body_override?: string;
   mentions?: Mentions;
   media_inherited: boolean;
-  media?: PublicationMediaInput[];
+  media?: PostMediaInput[];
 }
 // Hand-written shapes for the SDK v1 surface. Response types mirror the wire
 // format served by the API (apps/web/openapi.json components.schemas); new
@@ -51,17 +51,11 @@ export type ContentProfile =
   | "short_video"
   | "long_video";
 
-export type PublicationStatus =
-  | "draft"
-  | "ready"
-  | "scheduled"
-  | "publishing"
-  | "published"
-  | "failed";
+export type PostStatus = "draft" | "ready" | "scheduled" | "publishing" | "published" | "failed";
 
 export type CreationSource = "web" | "api" | "sdk" | "mcp" | "cli" | "autopost" | "unknown";
 
-export type RenditionStatus =
+export type PostVariantStatus =
   | "draft"
   | "ready"
   | "scheduled"
@@ -71,7 +65,7 @@ export type RenditionStatus =
 
 export type JobStatus = "pending" | "processing" | "completed" | "failed";
 
-export interface PublicationMediaInput {
+export interface PostMediaInput {
   media_id: string;
   role?: string;
   alt_text?: string;
@@ -79,17 +73,17 @@ export interface PublicationMediaInput {
   settings?: Record<string, unknown>;
 }
 
-export interface PublicationSegmentInput {
+export interface PostSegmentInput {
   id?: string;
   body?: string;
   title?: string;
   description?: string;
   url?: string;
-  settings?: PublicationSegmentSettings;
-  media?: PublicationMediaInput[];
+  settings?: PostSegmentSettings;
+  media?: PostMediaInput[];
 }
 
-export interface RenditionSegmentInput {
+export interface PostVariantSegmentInput {
   id?: string;
   publication_segment_id?: string;
   body?: string;
@@ -100,13 +94,13 @@ export interface RenditionSegmentInput {
   title_override?: string | null;
   description_override?: string | null;
   url_override?: string | null;
-  source_overrides?: RenditionSourceOverride[];
-  settings?: PublicationSegmentSettings;
+  source_overrides?: PostVariantSourceOverride[];
+  settings?: PostSegmentSettings;
   media_inherited?: boolean;
-  media?: PublicationMediaInput[];
+  media?: PostMediaInput[];
 }
 
-export interface RenditionInput {
+export interface PostVariantInput {
   social_account_id: string;
   target_key?: string;
   profile?: string;
@@ -117,11 +111,11 @@ export interface RenditionInput {
   title?: string;
   description?: string;
   settings?: Record<string, unknown>;
-  media?: PublicationMediaInput[];
-  segments?: RenditionSegmentInput[];
+  media?: PostMediaInput[];
+  segments?: PostVariantSegmentInput[];
 }
 
-export interface CreatePublicationInput {
+export interface CreatePostInput {
   workspace_id: string;
   title: string;
   content_profile: string;
@@ -136,12 +130,12 @@ export interface CreatePublicationInput {
   metadata?: Record<string, unknown>;
   social_account_ids?: string[];
   social_set_id?: string;
-  media?: PublicationMediaInput[];
-  segments?: PublicationSegmentInput[];
-  renditions?: RenditionInput[];
+  media?: PostMediaInput[];
+  segments?: PostSegmentInput[];
+  renditions?: PostVariantInput[];
 }
 
-export interface UpdatePublicationInput {
+export interface UpdatePostInput {
   expected_revision: number;
   force?: boolean;
   title?: string;
@@ -155,11 +149,11 @@ export interface UpdatePublicationInput {
   random_delay_minutes?: number;
   metadata?: Record<string, unknown>;
   social_set_id?: string;
-  segments?: PublicationSegmentInput[];
-  renditions?: RenditionInput[];
+  segments?: PostSegmentInput[];
+  renditions?: PostVariantInput[];
 }
 
-export interface ListPublicationsQuery {
+export interface ListPostsQuery {
   workspace_id?: string;
   status?: string;
   activity_bucket?: string;
@@ -171,7 +165,7 @@ export interface ListPublicationsQuery {
   offset?: number;
 }
 
-export interface RenditionSegment {
+export interface PostVariantSegment {
   id: string;
   publication_segment_id: string;
   position: number;
@@ -179,7 +173,7 @@ export interface RenditionSegment {
   title: string;
   description: string;
   media_inherited: boolean;
-  settings: PublicationSegmentSettings;
+  settings: PostSegmentSettings;
   status: string;
   error_retryable: boolean;
   media: MediaSummary[];
@@ -194,16 +188,16 @@ export interface RenditionSegment {
   error_message?: string;
   error_kind?: string;
   error_code?: string;
-  source_overrides?: RenditionSourceOverride[];
+  source_overrides?: PostVariantSourceOverride[];
 }
 
-export interface PublicationSegment {
+export interface PostSegment {
   id: string;
   position: number;
   body: string;
   title: string;
   description: string;
-  settings: PublicationSegmentSettings;
+  settings: PostSegmentSettings;
   media: MediaSummary[];
   url?: string;
 }
@@ -244,14 +238,14 @@ export interface RepostOverride {
   rule?: Record<string, unknown>;
 }
 
-export interface RenditionAccountIdentity {
+export interface PostVariantAccountIdentity {
   platform: string;
   display_name: string;
   avatar_url?: string;
 }
 
-export interface Rendition {
-  account?: RenditionAccountIdentity;
+export interface PostVariant {
+  account?: PostVariantAccountIdentity;
   id: string;
   social_account_id: string;
   platform: string;
@@ -266,7 +260,7 @@ export interface Rendition {
   output_profile?: string;
   format_locked?: boolean;
   schedule_override?: string;
-  segments?: RenditionSegment[];
+  segments?: PostVariantSegment[];
   media?: MediaSummary[];
   delivery?: ProviderDelivery;
   external_id?: string;
@@ -280,7 +274,7 @@ export interface Rendition {
   error_retryable?: boolean;
 }
 
-export interface Publication {
+export interface Post {
   id: string;
   workspace_id: string;
   created_by: string;
@@ -293,11 +287,11 @@ export interface Publication {
   goal?: string;
   audience?: string;
   metadata?: Record<string, unknown>;
-  status: PublicationStatus;
+  status: PostStatus;
   revision: number;
   creation_preset?: string;
   social_set_id?: string;
-  segments?: PublicationSegment[];
+  segments?: PostSegment[];
   media?: MediaSummary[];
   random_delay_minutes?: number;
   random_delay_inherited?: boolean;
@@ -310,7 +304,7 @@ export interface Publication {
   actual_run_at?: string;
   created_at: string;
   updated_at: string;
-  renditions: Rendition[];
+  renditions: PostVariant[];
 }
 
 export interface ValidationIssue {
@@ -322,24 +316,24 @@ export interface ValidationIssue {
   field?: string;
 }
 
-export interface PublicationValidation {
+export interface PostValidation {
   valid: boolean;
   issues: ValidationIssue[];
 }
 
-export interface PublicationAction {
+export interface PostAction {
   message: string;
   job_id?: string;
   revision?: number;
 }
 
-export interface PublicationEventActor {
+export interface PostEventActor {
   type?: string;
   id?: string;
   label?: string;
 }
 
-export interface PublicationEventDestination {
+export interface PostEventDestination {
   rendition_id: string;
   social_account_id: string;
   target_key: string;
@@ -348,7 +342,7 @@ export interface PublicationEventDestination {
   status: string;
 }
 
-export interface PublicationEvent {
+export interface PostEvent {
   id: string;
   workspace_id: string;
   publication_id: string;
@@ -356,11 +350,11 @@ export interface PublicationEvent {
   type: string;
   status: string;
   summary: string;
-  actor?: PublicationEventActor;
+  actor?: PostEventActor;
   platform?: string;
   revision?: number;
   scheduled_at?: string;
-  destination?: PublicationEventDestination;
+  destination?: PostEventDestination;
   delivery?: Record<string, unknown>;
   superseded?: boolean;
   error?: Record<string, unknown>;

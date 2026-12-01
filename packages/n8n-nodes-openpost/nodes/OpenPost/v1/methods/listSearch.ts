@@ -36,7 +36,7 @@ export const listSearch = {
     );
   },
 
-  async searchPublications(
+  async searchPosts(
     this: ILoadOptionsFunctions,
     filter?: string,
     paginationToken?: string,

@@ -14,7 +14,7 @@ icon: ShieldCheck
 Publishing runs in background jobs. Store the returned post ID and `job_id`, so a later process can pick up the check without creating the post again.
 
 ```ts
-const action = await openpost.publications.publishNow(publication.id, publication.revision);
+const action = await openpost.posts.publishNow(post.id, post.revision);
 if (action.job_id) {
   const job = await openpost.jobs.wait(action.job_id);
   console.log(job.status);
@@ -29,10 +29,10 @@ if (action.job_id) {
 import { OpenPostError } from "@getopenpost/sdk";
 
 try {
-  await openpost.publications.schedule(id, revision);
+  await openpost.posts.schedule(id, revision);
 } catch (error) {
   if (error instanceof OpenPostError && error.code === "conflict") {
-    const current = await openpost.publications.get(id);
+    const current = await openpost.posts.get(id);
     console.log(current.revision);
     // Compare the current post with your change before you retry.
   }
@@ -63,12 +63,12 @@ Every error also carries a `disposition`: `never`, `after-delay`, `after-reconne
 
 ## Read the outcome per account
 
-A finished job does not mean every network published. `summarizePublication(post)` returns `complete`, `partial`, or `pending`, with one outcome per account. An outcome of `unknown` needs a read of the post or the network before any retry.
+A finished job does not mean every network published. `summarizePost(post)` returns `complete`, `partial`, or `pending`, with one outcome per account. An outcome of `unknown` needs a read of the post or the network before any retry.
 
 ```ts
-import { summarizePublication } from "@getopenpost/sdk";
+import { summarizePost } from "@getopenpost/sdk";
 
-const summary = summarizePublication(await openpost.publications.get(id));
+const summary = summarizePost(await openpost.posts.get(id));
 console.log(summary.status, summary.failed, summary.unknown);
 ```
 

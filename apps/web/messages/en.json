@@ -3002,7 +3002,6 @@
 	"compose_image_preparing": "Preparing image…",
 	"compose_image_fit_success": "Image fitted for this account. Original kept.",
 	"compose_image_optimized": "Image optimized without quality loss. Original kept.",
-	"compose_image_fit_named": "Fit image {number} for {network}",
 	"compose_image_original": "Use original image {number}",
 	"compose_image_size_limit": "Image is {size}; the maximum is {limit}. Resize or replace it for this account.",
 	"compose_edit_media": "Edit media",

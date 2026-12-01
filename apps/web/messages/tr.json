@@ -2917,7 +2917,6 @@
 	"compose_image_preparing": "Görsel hazırlanıyor…",
 	"compose_image_fit_success": "Görsel bu hesap için uyarlandı. Orijinal korundu.",
 	"compose_image_optimized": "Görsel kalite kaybı olmadan optimize edildi. Orijinal korundu.",
-	"compose_image_fit_named": "Görsel {number} için {network} uyarlaması",
 	"compose_image_original": "Orijinal görsel {number} kullan",
 	"compose_image_size_limit": "Görsel {size}; üst sınır {limit}. Bu hesap için görseli yeniden boyutlandırın veya değiştirin.",
 	"compose_edit_media": "Medyayı düzenle",

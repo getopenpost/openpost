@@ -4,6 +4,64 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-01
+
+### Changed
+
+- TikTok Direct Post now follows TikTok's required posting experience. The TikTok destination shows the creator's TikTok nickname, and privacy choices use TikTok's names: Everyone, Friends, Followers and Only me.
+- Commercial content disclosure is now one **Disclose commercial content** toggle. When it is on, you choose **Your brand**, **Branded content** or both, and OpenPost shows the label TikTok will apply. Branded content can't be posted with **Only me** visibility. Posts saved earlier keep their disclosure choices.
+- The **I confirm I can use this music** checkbox is replaced by TikTok's Music Usage Confirmation (and Branded Content Policy for branded content), shown before you post. After posting, OpenPost tells you TikTok can take a few minutes to process the post.
+- When TikTok isn't accepting more posts from an account, the destination asks you to try again later instead of showing a generic error.
+- Error messages across the app say what failed and what to do next, instead of "Failed to save draft" or "Could not load posting options". Composer warnings name the account they are about, and loading errors that were only in English are now translated.
+- Server validation errors explain the problem in plain words, for example "Pick a time in the future to schedule this post." instead of "scheduled_at must be in the future".
+- A failed post names the network that rejected it and says what to try next.
+- **Breaking:** the `openpost publication` command group and the rendition names are removed. Use `openpost post` for everything:
+- `openpost publication create|list|view|update|delete` is now `openpost post create|list|view|update|delete`
+- `openpost publication validate|schedule|cancel|publish-now|retry|events|comments|reply` is now `openpost post validate|schedule|cancel|publish-now|retry|events|comments|reply`
+- `renditions <publication-id>` is now `post variants <post-id>`
+- `delete-rendition` is now `post delete-variant`
+- `reply <rendition-id>` is now `post reply <variant-id>`
+- `inbox --publication-id` is now `inbox --post-id`
+- `openpost post update --content` now always derives the title from the new content unless you pass `--title`.
+- JSON output keys still mirror the API, including `publication_id` and `renditions`.
+- **Breaking:** the old MCP tool, prompt, and parameter names are removed and no longer accepted. Use the post and variant names:
+- `create_publication|list_publications|get_publication|update_publication` is now `create_post|list_posts|get_post|update_post`
+- `validate_publication|schedule_publication|cancel_publication|publish_publication_now|list_publication_events` is now `validate_post|schedule_post|cancel_post|publish_post_now|list_post_events`
+- `set_publication_renditions` is now `set_post_variants`
+- `reply_to_rendition|list_rendition_comments` is now `reply_to_variant|list_variant_comments`
+- prompt `adapt_platform_renditions` is now `adapt_post_variants`
+- parameters `publication_id`, `rendition_id`, and `renditions` are now `post_id`, `variant_id`, and `variants`
+- `list_inbox` and `mark_inbox_read` take `post_id` instead of `publication_id`
+- structured results use `post` and `posts` instead of `publication` and `publications`
+- the widget views `publication`, `publications`, and `renditions` are removed; use `post`, `posts`, and `variants`
+- The unprefixed `search`, `query`, and `execute` tool names are removed; use `search_operations`, `query_operation`, and `execute_operation`.
+- The TypeScript SDK (0.6.0) now uses post and variant names only: `client.posts`, `upsertVariants`, `deleteVariant`, `retryVariant`, `describeVariant`, `summarizePost`, and the `Post`, `PostVariant` and related types. Breaking: `client.publications`, the `Publication` and `Rendition` types, `upsertRenditions`, `deleteRendition`, `retryRendition`, `describeRendition`, `summarizePublication`, the `renditionId` outcome field and the `MockPublications` mock are removed. Mock history operations are now named `posts.*` and history entries carry `postId`. The HTTP API and its wire fields are unchanged.
+- The n8n node (0.3.0) renames its resource `publication` to `post`, the operations `setRenditions` and `retryFailedRenditions` to `setVariants` and `retryFailedVariants`, and the parameters `publicationId` and `renditionsJson` to `postId` and `variantsJson`. Breaking: saved workflows that use the old Publication resource or operations must re-select the Post resource, the operation and the Post ID, and rename `renditionsJson` to `variantsJson` in any expression.
+- The composer fits images that are over a destination's limits, such as Bluesky's 2 MB per image, on its own instead of showing a Fit button. The original stays in your library.
+- Analytics compares networks in a compact table, one row per measure and one column per network, with the leader in each row emphasized.
+- The web app and marketing site run on SvelteKit 3, which closes open security advisories in SvelteKit 2.
+- Social Sets show their defaults plainly. "Open new posts with this set" makes a set the default, and the default set carries a Default badge in the picker. Each account in a set has a labelled Default format.
+- When a Social Set is active and you pick a different format in a destination's settings, "Make default in" the set saves it as that account's default format.
+
+### Added
+
+- Provider settings can declare nested toggles, settings and choices that are unavailable while other settings conflict, a requirement to choose at least one option, and provider notices. The API, CLI and MCP enforce the same rules as the composer.
+- The sidebar Inbox item shows your unread count, with a dot when the sidebar is collapsed, and the Inbox tabs show unread comments and messages.
+- Public profiles draw posting activity as a dithered heatmap with month and weekday labels, a hover and keyboard readout, and a legend, in your theme's primary color.
+
+### Fixed
+
+- The composer no longer warns that a change was "Not applied" to destinations you never customized, for example right after applying a Social Set. Images fitted automatically for a destination now follow All's media instead of counting as a separate variant. The notice appears only after you edit text or media on All while a destination keeps its own variant, names what was skipped, and offers "Copy to them too" or "Keep their variants".
+- The container image installs OpenSSL 3.5.9-r2, which fixes CVE-2026-124709.
+- Menus, popovers, dropdowns and the menu bar now close when you click the editor canvas or timeline, instead of staying open until you click somewhere else.
+- A tooltip on a button that opens a menu no longer resets the button mid-click, so the image editor tool buttons open their variants reliably.
+- A selected video track header now shows the selection fill instead of an outline that looked like keyboard focus.
+- Threads and LinkedIn comments show the commenter's name and picture.
+- Portrait camera photos keep their orientation, so Bluesky no longer crops them into a landscape frame and thumbnails are no longer sideways.
+- Image uploads refuse TIFF files, which no destination accepts, closing a crash on crafted files.
+- When the app cannot load its startup files, it shows "OpenPost could not show this page" with Try again instead of a blank page.
+- Analytics metric cards keep their trend chart on the bottom edge, so cards without a change line no longer show the chart floating above an empty strip.
+
 ## [8.2.1] - 2026-11-30
 
 ### Fixed

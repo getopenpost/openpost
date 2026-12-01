@@ -94,14 +94,14 @@ openpost media upload ./image.png --alt "Product screenshot"
 openpost media list --limit 25
 ```
 
-`openpost post view <id>` includes destination-specific renditions. Replace source
+`openpost post view <id>` includes destination-specific variants. Replace source
 attachments with repeatable or comma-separated `--media` values on `post update`,
 or use `--media ''` to clear them.
 
 ## Account targeting
 
 Use `account list` to see account IDs, slugs, and platform selectors. Pass
-`--accounts` when a post, thread, or publication should have destinations. If
+`--accounts` when a post or thread should have destinations. If
 `--accounts` is omitted, the item is created as a draft with no destinations.
 
 ## Posting
@@ -140,27 +140,27 @@ Create a thread from markdown segments separated by `---` lines:
 openpost thread create ./thread.md --accounts x --schedule "next monday 9am"
 ```
 
-## Rich publications
+## Rich posts
 
-Use `publication create` for platform-specific post types and media workflows:
+Use `post create` with `--content-profile` for platform-specific post types and media workflows:
 
 ```sh
-openpost publication create --content-profile link_share --accounts linkedin --url https://openpo.st --content "Launch notes"
-openpost publication create --content-profile short_video --accounts youtube,tiktok --video-title "Short title" --video-description "YouTube description" --caption "TikTok caption" --media ./short.mp4
-openpost publication create --content-profile long_video --accounts youtube --video-title "Full walkthrough" --video-description "Long-form description" --privacy private --media ./walkthrough.mp4 --schedule next-slot
-openpost publication schedule pub_123 --at "tomorrow 9am"
+openpost post create --content-profile link_share --accounts linkedin --url https://openpo.st --content "Launch notes"
+openpost post create --content-profile short_video --accounts youtube,tiktok --video-title "Short title" --video-description "YouTube description" --caption "TikTok caption" --media ./short.mp4
+openpost post create --content-profile long_video --accounts youtube --video-title "Full walkthrough" --video-description "Long-form description" --privacy private --media ./walkthrough.mp4 --schedule next-slot
+openpost post schedule post_123 --at "tomorrow 9am"
 ```
 
-Continue the same publication lifecycle without dropping to raw HTTP:
+Continue the same post lifecycle without dropping to raw HTTP:
 
 ```sh
-openpost publication update pub_123 --title "Final launch" --schedule "Friday 10am"
-openpost publication renditions pub_123 --file ./renditions.json
-openpost publication reply rendition_123 --body "Follow-up" --at "tomorrow 9am"
-openpost publication comments rendition_123
-openpost publication reply-comment '<opaque-comment-id>' --body "Thanks!"
-openpost publication hide-comment '<opaque-comment-id>'
-openpost publication delete-comment '<opaque-comment-id>' --confirm
+openpost post update post_123 --title "Final launch" --schedule "Friday 10am"
+openpost post variants post_123 --file ./variants.json
+openpost post reply variant_123 --body "Follow-up" --at "tomorrow 9am"
+openpost post comments variant_123
+openpost post reply-comment '<opaque-comment-id>' --body "Thanks!"
+openpost post hide-comment '<opaque-comment-id>'
+openpost post delete-comment '<opaque-comment-id>' --confirm
 ```
 
 ## Billing

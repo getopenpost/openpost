@@ -114,7 +114,7 @@ func newThreadCreateCmd() *cobra.Command {
 			if cfg.AsJSON {
 				return p.PrintJSON(publication)
 			}
-			p.Table([]string{"SEGMENTS", "PUBLICATION_ID", "SCHEDULED"}, [][]string{{
+			p.Table([]string{"SEGMENTS", "POST_ID", "SCHEDULED"}, [][]string{{
 				strconv.Itoa(len(publicationSegments)),
 				publication.ID,
 				scheduleTimeLabel(scheduledAt),

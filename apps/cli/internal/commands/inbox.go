@@ -50,19 +50,23 @@ func inboxFilterFlags(cmd *cobra.Command) {
 	cmd.Flags().String("kind", "", "comment, mention or review; omit for all")
 	cmd.Flags().String("account-id", "", "connected account ID")
 	cmd.Flags().String("platform", "", "filter by provider")
-	cmd.Flags().String("publication-id", "", "filter by an OpenPost post, excluding unrelated native activity")
+	cmd.Flags().String("post-id", "", "filter by an OpenPost post, excluding unrelated native activity")
 	cmd.Flags().Bool("archived", false, "read archived items instead of active items")
 }
 
 func inboxFilters(cmd *cobra.Command, workspace string) (map[string]any, error) {
 	filters := map[string]any{"workspace_id": workspace}
-	for _, flag := range []string{"kind", "account-id", "platform", "publication-id"} {
+	for _, flag := range []string{"kind", "account-id", "platform", "post-id"} {
 		value, _ := cmd.Flags().GetString(flag)
 		if flag == "kind" && value != "" && value != "comment" && value != "mention" && value != "review" {
 			return nil, fmt.Errorf("--kind must be comment, mention or review")
 		}
 		if value != "" {
-			filters[strings.ReplaceAll(flag, "-", "_")] = value
+			key := strings.ReplaceAll(flag, "-", "_")
+			if flag == "post-id" {
+				key = "publication_id"
+			}
+			filters[key] = value
 		}
 	}
 	filters["archived"], _ = cmd.Flags().GetBool("archived")

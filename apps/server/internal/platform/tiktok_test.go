@@ -389,3 +389,47 @@ func TestTikTokPhotoUploadModeUsesPullFromURLAndMediaUpload(t *testing.T) {
 	require.Equal(t, "PULL_FROM_URL", sourceInfo["source"])
 	require.Equal(t, []any{"https://media.example/photo.jpg?exp=123&sig=abc"}, sourceInfo["photo_images"])
 }
+
+// Fixture follows TikTok's documented creator_info response
+// (https://developers.tiktok.com/doc/content-posting-api-reference-query-creator-info).
+func TestTikTokCreatorInfoNamesTheCreatorAndTheirPrivacyChoices(t *testing.T) {
+	originalClient := httpClient
+	t.Cleanup(func() { httpClient = originalClient })
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		require.Equal(t, tiktokCreatorInfoURL, req.URL.String())
+		return jsonResponse(req, `{"data":{"creator_avatar_url":"https://p16.tiktokcdn.example/avatar.jpeg","creator_username":"tiktok","creator_nickname":"TikTok Official","privacy_level_options":["PUBLIC_TO_EVERYONE","MUTUAL_FOLLOW_FRIENDS","FOLLOWER_OF_CREATOR","SELF_ONLY"],"comment_disabled":false,"duet_disabled":false,"stitch_disabled":true,"max_video_post_duration_sec":300},"error":{"code":"ok","message":"","log_id":"log"}}`), nil
+	})}
+
+	result, err := NewTikTokAdapter("key", "secret", "").ResolveAccountPublishingCapabilities(t.Context(), "access", AccountCapabilityInput{
+		Settings: map[string]any{"content_posting_method": "DIRECT_POST"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "TikTok Official", result.PostingAs)
+	require.Empty(t, result.UnavailableReason)
+	require.Equal(t, []DestinationOption{
+		{Value: "PUBLIC_TO_EVERYONE", Label: "Everyone"},
+		{Value: "MUTUAL_FOLLOW_FRIENDS", Label: "Friends"},
+		{Value: "FOLLOWER_OF_CREATOR", Label: "Followers"},
+		{Value: "SELF_ONLY", Label: "Only me"},
+	}, result.Options["tiktok_privacy_levels"])
+	require.Equal(t, map[string]bool{"duet": true, "stitch": false, "comment": true}, result.AvailableFeatures)
+}
+
+func TestTikTokCreatorInfoPostingLimitAsksToTryLater(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusForbidden} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			originalClient := httpClient
+			t.Cleanup(func() { httpClient = originalClient })
+			httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				return jsonResponseWithStatus(req, status, `{"data":{},"error":{"code":"spam_risk_too_many_posts","message":"The daily post cap from the API is reached for the current user.","log_id":"log"}}`), nil
+			})}
+
+			result, err := NewTikTokAdapter("key", "secret", "").ResolveAccountPublishingCapabilities(t.Context(), "access", AccountCapabilityInput{
+				Settings: map[string]any{"content_posting_method": "DIRECT_POST"},
+			})
+			require.NoError(t, err)
+			require.Equal(t, "TikTok isn't accepting more posts from this account right now. Try again later.", result.UnavailableReason)
+			require.Empty(t, result.Options)
+		})
+	}
+}

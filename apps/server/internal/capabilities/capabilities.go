@@ -135,7 +135,55 @@ type SettingDefinition struct {
 	AccessRequirements []string           `json:"access_requirements,omitempty"`
 	UnavailableReason  string             `json:"unavailable_reason,omitempty"`
 	Help               string             `json:"help,omitempty"`
+	// Parent nests this boolean under another boolean toggle. The parent
+	// counts as on while any child is on, so values saved before the parent
+	// existed keep working. Clients show children while the parent is on and
+	// clear them when it is turned off. Validation does not depend on it.
+	Parent string `json:"parent,omitempty" doc:"Boolean setting this option is nested under. The parent counts as on while any child is on"`
+	// DisabledWhen blocks turning this setting on while any condition matches.
+	DisabledWhen   []SettingCondition `json:"disabled_when,omitempty" doc:"This setting cannot be turned on while any of these conditions match"`
+	DisabledReason string             `json:"disabled_reason,omitempty" doc:"Why the setting is disabled while a disabled_when condition matches"`
+	// OptionRules disable individual choices of a select setting, including
+	// choices supplied by an options source.
+	OptionRules []SettingOptionRule `json:"option_rules,omitempty" doc:"Choices that cannot be selected while their conditions match"`
+	// RequiresAnyOf requires at least one of the listed boolean settings to be
+	// on while this boolean setting is on.
+	RequiresAnyOf        []string `json:"requires_any_of,omitempty" doc:"While this boolean setting is on, at least one of these boolean settings must be on"`
+	RequiresAnyOfMessage string   `json:"requires_any_of_message,omitempty" doc:"Shown while requires_any_of is not satisfied"`
 }
+
+// SettingOptionRule disables one choice of a select setting while any of its
+// conditions match.
+type SettingOptionRule struct {
+	Value        string             `json:"value"`
+	DisabledWhen []SettingCondition `json:"disabled_when"`
+	Reason       string             `json:"reason"`
+}
+
+// SettingNotice is provider copy that clients show verbatim. Placement decides
+// where: next to a setting, beside the publish action, or after a successful
+// publish. All dependencies must match for the notice to show.
+type SettingNotice struct {
+	Key          string             `json:"key"`
+	Text         string             `json:"text"`
+	Placement    string             `json:"placement" enum:"setting,publish,published"`
+	After        string             `json:"after,omitempty" doc:"For setting notices, the setting key the notice follows"`
+	Dependencies []SettingCondition `json:"dependencies,omitempty"`
+	Links        []NoticeLink       `json:"links,omitempty" doc:"Phrases in text that link to a provider page"`
+}
+
+// NoticeLink turns the first occurrence of Label in a notice's text into a
+// link to URL.
+type NoticeLink struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
+}
+
+const (
+	NoticePlacementSetting   = "setting"
+	NoticePlacementPublish   = "publish"
+	NoticePlacementPublished = "published"
+)
 
 type MediaConstraint struct {
 	MaxPixels              int64    `json:"max_pixels,omitempty" doc:"Maximum total decoded image pixels, width times height"`
@@ -180,6 +228,7 @@ type Capability struct {
 	Media                MediaConstraint     `json:"media"`
 	Content              ContentConstraint   `json:"content"`
 	Settings             []SettingDefinition `json:"settings,omitempty"`
+	Notices              []SettingNotice     `json:"notices,omitempty"`
 	Caveats              []string            `json:"caveats,omitempty"`
 	Metadata             map[string]string   `json:"metadata,omitempty"`
 	CapabilityRevision   string              `json:"capability_revision"`
@@ -257,6 +306,7 @@ type ResolvedCapability struct {
 	SettingGroups           []ResolvedSettingGroup `json:"setting_groups"`
 	DynamicOptions          map[string][]Option    `json:"dynamic_options,omitempty"`
 	CompleteOptionSources   []string               `json:"-"`
+	PostingAs               string                 `json:"posting_as,omitempty" doc:"Provider-reported name of the account this destination posts to"`
 	Issues                  []ValidationIssue      `json:"issues"`
 }
 
@@ -487,8 +537,8 @@ func buildCatalog() []Capability {
 		defaultQueued(Capability{Provider: ProviderYouTube, Profile: models.ContentProfileShortVideo, Label: "YouTube Short", TextLimit: providerlimits.YouTubeDescriptionMaxBytes, TitleRequired: true, DescriptionRequired: false, Media: shortVideo, Settings: youtubeSettings(), Caveats: []string{"Unaudited Google projects can force uploads private."}}),
 		defaultQueued(Capability{Provider: ProviderYouTube, Profile: models.ContentProfileLongVideo, Label: "YouTube video", TextLimit: providerlimits.YouTubeDescriptionMaxBytes, TitleRequired: true, DescriptionRequired: false, Media: longVideo, Settings: youtubeSettings(), Caveats: []string{"Unaudited Google projects can force uploads private."}}),
 
-		defaultQueued(Capability{Provider: ProviderTikTok, Profile: models.ContentProfileShortVideo, Label: "TikTok video", TextLimit: 2200, Media: tiktokVideo, RequiresPublicMedia: true, RequiresAppReview: true, Settings: tiktokSettings()}),
-		defaultQueued(Capability{Provider: ProviderTikTok, Profile: models.ContentProfileCarousel, Label: "TikTok photo post", TextLimit: 4000, Media: tiktokPhotos, RequiresPublicMedia: true, RequiresAppReview: true, Settings: tiktokSettings()}),
+		defaultQueued(Capability{Provider: ProviderTikTok, Profile: models.ContentProfileShortVideo, Label: "TikTok video", TextLimit: 2200, Media: tiktokVideo, RequiresPublicMedia: true, RequiresAppReview: true, Settings: tiktokSettings(), Notices: tiktokNotices(tiktokVideoNoun)}),
+		defaultQueued(Capability{Provider: ProviderTikTok, Profile: models.ContentProfileCarousel, Label: "TikTok photo post", TextLimit: 4000, Media: tiktokPhotos, RequiresPublicMedia: true, RequiresAppReview: true, Settings: tiktokSettings(), Notices: tiktokNotices(tiktokPhotoNoun)}),
 
 		defaultQueued(Capability{Provider: ProviderPinterest, Profile: models.ContentProfileImagePost, Label: "Pinterest Pin", TextLimit: 800, Media: pinterestImage, RequiresPublicMedia: true, Settings: pinterestSettings(), RequiresAppReview: true, UnavailableReason: "Pinterest delivery is not enabled until provider access and certification are complete."}),
 		defaultQueued(Capability{Provider: ProviderPinterest, Profile: models.ContentProfileCarousel, Label: "Pinterest multi-image Pin", TextLimit: 800, Media: pinterestCarousel, RequiresPublicMedia: true, Settings: pinterestSettings(), RequiresAppReview: true, UnavailableReason: "Pinterest delivery is not enabled until provider access and certification are complete."}),
@@ -713,8 +763,8 @@ func settingGroup(key string) string {
 	case "poll_options", "poll_duration_minutes", "poll_expires_in_seconds", "poll_multiple", "poll_hide_totals",
 		"reply_settings", "reply_control", "reply_approvals", "visibility", "reshare_disabled", "first_comment":
 		return "conversation"
-	case "paid_partnership", "made_with_ai", "brand_content_toggle", "brand_organic_toggle",
-		"is_aigc", "contains_synthetic_media", "self_declared_made_for_kids", "paid_placement", "music_usage_confirmed":
+	case "paid_partnership", "made_with_ai", "commercial_content", "brand_content_toggle", "brand_organic_toggle",
+		"is_aigc", "contains_synthetic_media", "self_declared_made_for_kids", "paid_placement":
 		return "disclosure"
 	case "thumbnail_media_id", "cover_media_id", "thumbnail_timestamp_ms", "cover_timestamp_ms",
 		"caption_media_id", "collaborators", "user_tags", "product_tags", "location_id":
@@ -1902,6 +1952,7 @@ func validateSettingDefinition(capability Capability, field SettingDefinition, s
 			issues = append(issues, settingValidationIssue(capability, field, "setting_conflict", fmt.Sprintf("%s conflicts with %s", field.Label, conflict.Key)))
 		}
 	}
+	issues = append(issues, validateSettingRules(capability, field, settings, mediaCount)...)
 	value := settingsValue(settings, field.Key)
 	if field.Control == "media_tags" {
 		return validateMediaTagsSetting(capability, field, value)
@@ -2194,6 +2245,51 @@ func settingConditionMatches(condition SettingCondition, settings map[string]any
 	}
 }
 
+// validateSettingRules enforces the interaction rules a setting declares for
+// clients: a setting that cannot be turned on, a choice that cannot be
+// selected, and a toggle that needs at least one of its options. The caller
+// only validates settings that hold a value, so each rule applies to an
+// explicit choice.
+func validateSettingRules(capability Capability, field SettingDefinition, settings map[string]any, mediaCount int) []ValidationIssue {
+	issues := []ValidationIssue{}
+	if anySettingConditionMatches(field.DisabledWhen, settings, mediaCount) {
+		message := field.DisabledReason
+		if message == "" {
+			message = fmt.Sprintf("%s is not available with the current settings", field.Label)
+		}
+		issues = append(issues, settingValidationIssue(capability, field, "setting_disabled", message))
+	}
+	value := settingsValue(settings, field.Key)
+	for _, rule := range field.OptionRules {
+		if rule.Value == value && anySettingConditionMatches(rule.DisabledWhen, settings, mediaCount) {
+			issues = append(issues, settingValidationIssue(capability, field, "setting_option_disabled", rule.Reason))
+		}
+	}
+	if len(field.RequiresAnyOf) > 0 && field.Type == "boolean" {
+		satisfied := false
+		for _, key := range field.RequiresAnyOf {
+			satisfied = satisfied || settingBooleanValue(settings, key)
+		}
+		if !satisfied {
+			message := field.RequiresAnyOfMessage
+			if message == "" {
+				message = fmt.Sprintf("%s requires at least one of %s", field.Label, strings.Join(field.RequiresAnyOf, ", "))
+			}
+			issues = append(issues, settingValidationIssue(capability, field, "setting_requires_any_of", message))
+		}
+	}
+	return issues
+}
+
+func anySettingConditionMatches(conditions []SettingCondition, settings map[string]any, mediaCount int) bool {
+	for _, condition := range conditions {
+		if settingConditionMatches(condition, settings, mediaCount) {
+			return true
+		}
+	}
+	return false
+}
+
 func settingDependenciesMet(field SettingDefinition, settings map[string]any, mediaCount int) bool {
 	for _, dependency := range field.Dependencies {
 		if !settingConditionMatches(dependency, settings, mediaCount) {
@@ -2274,6 +2370,8 @@ func legacySettingSupported(provider, profile, key string) bool {
 		return key == "quote_uri" || key == "quote_cid" || key == "mention_dids"
 	case ProviderInstagram:
 		return providerlimits.InstagramOmitsCollaborators(profile) && key == "collaborators"
+	case ProviderTikTok:
+		return tiktokLegacySettingSupported(key)
 	default:
 		return false
 	}
@@ -2464,24 +2562,6 @@ func validateMastodonSettings(profile string, mediaCount int, settings map[strin
 		Provider: ProviderMastodon,
 		Profile:  profile,
 		Field:    "poll_options",
-	}}
-}
-
-func validateTikTokSettings(profile string, mediaCount int, settings map[string]any) []ValidationIssue {
-	if profile != models.ContentProfileCarousel || settingsValue(settings, "cover_index") == "" {
-		return nil
-	}
-	index, err := strconv.Atoi(settingsValue(settings, "cover_index"))
-	if err == nil && index >= 0 && index < mediaCount {
-		return nil
-	}
-	return []ValidationIssue{{
-		Severity: "error",
-		Code:     "tiktok_cover_index_invalid",
-		Message:  "TikTok cover image must select one of the attached photos.",
-		Provider: ProviderTikTok,
-		Profile:  profile,
-		Field:    "cover_index",
 	}}
 }
 
@@ -2971,25 +3051,6 @@ func youtubeSettings() []SettingDefinition {
 		{Key: "paid_placement", Label: "Contains paid promotion", Type: "boolean"},
 		{Key: "notify_subscribers", Label: "Notify subscribers", Type: "boolean"},
 		{Key: "first_comment", Label: "First comment", Type: "textarea", Control: "follow_up", Scope: SettingScopeSegment},
-	}
-}
-
-func tiktokSettings() []SettingDefinition {
-	directPost := []SettingCondition{{Key: "content_posting_method", Operator: "equals", Value: "DIRECT_POST"}}
-	return []SettingDefinition{
-		{Key: "content_posting_method", Label: "Posting method", Type: "select", Required: true, Default: "DIRECT_POST", Options: []string{"DIRECT_POST", "UPLOAD"}},
-		{Key: "privacy_level", Label: "Privacy", Type: "select", Control: "remote_picker", Required: true, RequiredPolicy: "when_available", OptionsSource: "tiktok_privacy_levels", Help: "Choose from the options returned for this TikTok creator.", Dependencies: directPost},
-		{Key: "duet", Label: "Allow Duet", Type: "boolean", MediaShapes: []string{MediaShapeVideo}, Dependencies: directPost},
-		{Key: "stitch", Label: "Allow Stitch", Type: "boolean", MediaShapes: []string{MediaShapeVideo}, Dependencies: directPost},
-		{Key: "comment", Label: "Allow comments", Type: "boolean", Dependencies: directPost},
-		{Key: "photo_title", Label: "Photo post title", Type: "text", MediaShapes: []string{MediaShapeSingleImage, MediaShapeMultipleImage}, Constraints: SettingConstraint{MaxLength: 90}},
-		{Key: "cover_index", Label: "Cover image", Type: "number", Control: "cover_index", MediaShapes: []string{MediaShapeSingleImage, MediaShapeMultipleImage}},
-		{Key: "auto_add_music", Label: "Auto-add music", Type: "boolean", MediaShapes: []string{MediaShapeSingleImage, MediaShapeMultipleImage}, Dependencies: directPost},
-		{Key: "brand_content_toggle", Label: "Branded content", Type: "boolean", Dependencies: directPost},
-		{Key: "brand_organic_toggle", Label: "Brand organic", Type: "boolean", Dependencies: directPost},
-		{Key: "music_usage_confirmed", Label: "I confirm I can use this music", Type: "boolean", Required: true, Dependencies: directPost},
-		{Key: "is_aigc", Label: "AI-generated content", Type: "boolean", MediaShapes: []string{MediaShapeVideo}, Dependencies: directPost},
-		{Key: "cover_timestamp_ms", Label: "Cover frame", Type: "number", Control: "cover_frame", MediaShapes: []string{MediaShapeVideo}, Dependencies: directPost},
 	}
 }
 

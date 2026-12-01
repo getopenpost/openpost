@@ -343,6 +343,9 @@ type AccountCapabilityResult struct {
 	AvailableFeatures     map[string]bool
 	UnavailableReason     string
 	State                 map[string]string
+	// PostingAs is the provider's display name for the account that will
+	// publish, for providers that require showing it before posting.
+	PostingAs string
 }
 
 // AccountCapabilityProvider resolves provider state that varies per connected

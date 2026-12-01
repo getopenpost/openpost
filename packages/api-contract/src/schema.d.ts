@@ -8366,6 +8366,7 @@ export interface components {
                 [key: string]: string;
             };
             native_scheduling: boolean;
+            notices?: components["schemas"]["SettingNotice"][] | null;
             openpost_queued: boolean;
             output_profile: string;
             profile: string;
@@ -12976,6 +12977,10 @@ export interface components {
             /** @description The suggested time in ISO 8601 format */
             slot_time: string;
         };
+        NoticeLink: {
+            label: string;
+            url: string;
+        };
         NotificationAction: {
             href?: string;
             kind?: string;
@@ -15558,8 +15563,11 @@ export interface components {
                 [key: string]: string;
             };
             native_scheduling: boolean;
+            notices?: components["schemas"]["SettingNotice"][] | null;
             openpost_queued: boolean;
             output_profile: string;
+            /** @description Provider-reported name of the account this destination posts to */
+            posting_as?: string;
             profile: string;
             provider: string;
             requires_app_review: boolean;
@@ -16322,6 +16330,10 @@ export interface components {
             control: string;
             default?: unknown;
             dependencies?: components["schemas"]["SettingCondition"][] | null;
+            /** @description Why the setting is disabled while a disabled_when condition matches */
+            disabled_reason?: string;
+            /** @description This setting cannot be turned on while any of these conditions match */
+            disabled_when?: components["schemas"]["SettingCondition"][] | null;
             /** @enum {string} */
             group: "content" | "conversation" | "distribution" | "disclosure" | "media_accessibility";
             help?: string;
@@ -16330,18 +16342,42 @@ export interface components {
             label: string;
             media_shapes?: string[] | null;
             message_key: string;
+            /** @description Choices that cannot be selected while their conditions match */
+            option_rules?: components["schemas"]["SettingOptionRule"][] | null;
             options?: string[] | null;
             options_source?: string;
             output_profiles?: string[] | null;
+            /** @description Boolean setting this option is nested under. The parent counts as on while any child is on */
+            parent?: string;
             /** @description Choose this setting on each post, never in reusable Social Set defaults */
             post_only?: boolean;
             required: boolean;
             /** @enum {string} */
             required_policy?: "never" | "always" | "when_available";
+            /** @description While this boolean setting is on, at least one of these boolean settings must be on */
+            requires_any_of?: string[] | null;
+            /** @description Shown while requires_any_of is not satisfied */
+            requires_any_of_message?: string;
             /** @enum {string} */
             scope: "destination" | "segment" | "media_item";
             type: string;
             unavailable_reason?: string;
+        };
+        SettingNotice: {
+            /** @description For setting notices, the setting key the notice follows */
+            after?: string;
+            dependencies?: components["schemas"]["SettingCondition"][] | null;
+            key: string;
+            /** @description Phrases in text that link to a provider page */
+            links?: components["schemas"]["NoticeLink"][] | null;
+            /** @enum {string} */
+            placement: "setting" | "publish" | "published";
+            text: string;
+        };
+        SettingOptionRule: {
+            disabled_when: components["schemas"]["SettingCondition"][] | null;
+            reason: string;
+            value: string;
         };
         SettingsResponse: {
             /**

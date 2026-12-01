@@ -3459,6 +3459,12 @@
 					"native_scheduling": {
 						"type": "boolean"
 					},
+					"notices": {
+						"items": {
+							"$ref": "#/components/schemas/SettingNotice"
+						},
+						"type": ["array", "null"]
+					},
 					"openpost_queued": {
 						"type": "boolean"
 					},
@@ -14265,6 +14271,19 @@
 				"required": ["slot_time", "message"],
 				"type": "object"
 			},
+			"NoticeLink": {
+				"additionalProperties": false,
+				"properties": {
+					"label": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					}
+				},
+				"required": ["label", "url"],
+				"type": "object"
+			},
 			"NotificationAction": {
 				"additionalProperties": false,
 				"properties": {
@@ -20356,10 +20375,20 @@
 					"native_scheduling": {
 						"type": "boolean"
 					},
+					"notices": {
+						"items": {
+							"$ref": "#/components/schemas/SettingNotice"
+						},
+						"type": ["array", "null"]
+					},
 					"openpost_queued": {
 						"type": "boolean"
 					},
 					"output_profile": {
+						"type": "string"
+					},
+					"posting_as": {
+						"description": "Provider-reported name of the account this destination posts to",
 						"type": "string"
 					},
 					"profile": {
@@ -22326,6 +22355,17 @@
 						},
 						"type": ["array", "null"]
 					},
+					"disabled_reason": {
+						"description": "Why the setting is disabled while a disabled_when condition matches",
+						"type": "string"
+					},
+					"disabled_when": {
+						"description": "This setting cannot be turned on while any of these conditions match",
+						"items": {
+							"$ref": "#/components/schemas/SettingCondition"
+						},
+						"type": ["array", "null"]
+					},
 					"group": {
 						"enum": [
 							"content",
@@ -22360,6 +22400,13 @@
 					"message_key": {
 						"type": "string"
 					},
+					"option_rules": {
+						"description": "Choices that cannot be selected while their conditions match",
+						"items": {
+							"$ref": "#/components/schemas/SettingOptionRule"
+						},
+						"type": ["array", "null"]
+					},
 					"options": {
 						"items": {
 							"type": "string"
@@ -22375,6 +22422,10 @@
 						},
 						"type": ["array", "null"]
 					},
+					"parent": {
+						"description": "Boolean setting this option is nested under. The parent counts as on while any child is on",
+						"type": "string"
+					},
 					"post_only": {
 						"description": "Choose this setting on each post, never in reusable Social Set defaults",
 						"type": "boolean"
@@ -22384,6 +22435,17 @@
 					},
 					"required_policy": {
 						"enum": ["never", "always", "when_available"],
+						"type": "string"
+					},
+					"requires_any_of": {
+						"description": "While this boolean setting is on, at least one of these boolean settings must be on",
+						"items": {
+							"type": "string"
+						},
+						"type": ["array", "null"]
+					},
+					"requires_any_of_message": {
+						"description": "Shown while requires_any_of is not satisfied",
 						"type": "string"
 					},
 					"scope": {
@@ -22407,6 +22469,59 @@
 					"scope",
 					"required"
 				],
+				"type": "object"
+			},
+			"SettingNotice": {
+				"additionalProperties": false,
+				"properties": {
+					"after": {
+						"description": "For setting notices, the setting key the notice follows",
+						"type": "string"
+					},
+					"dependencies": {
+						"items": {
+							"$ref": "#/components/schemas/SettingCondition"
+						},
+						"type": ["array", "null"]
+					},
+					"key": {
+						"type": "string"
+					},
+					"links": {
+						"description": "Phrases in text that link to a provider page",
+						"items": {
+							"$ref": "#/components/schemas/NoticeLink"
+						},
+						"type": ["array", "null"]
+					},
+					"placement": {
+						"enum": ["setting", "publish", "published"],
+						"type": "string"
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": ["key", "text", "placement"],
+				"type": "object"
+			},
+			"SettingOptionRule": {
+				"additionalProperties": false,
+				"properties": {
+					"disabled_when": {
+						"items": {
+							"$ref": "#/components/schemas/SettingCondition"
+						},
+						"type": ["array", "null"]
+					},
+					"reason": {
+						"type": "string"
+					},
+					"value": {
+						"type": "string"
+					}
+				},
+				"required": ["value", "disabled_when", "reason"],
 				"type": "object"
 			},
 			"SettingsResponse": {

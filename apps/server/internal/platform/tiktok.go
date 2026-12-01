@@ -724,6 +724,7 @@ func (t *TikTokAdapter) privacyLevel(ctx context.Context, accessToken string, se
 }
 
 type tiktokCreatorInfo struct {
+	CreatorNickname     string   `json:"creator_nickname"`
 	PrivacyLevelOptions []string `json:"privacy_level_options"`
 	MaxVideoDurationSec int      `json:"max_video_post_duration_sec"`
 	DuetDisabled        bool     `json:"duet_disabled"`
@@ -766,15 +767,21 @@ func (t *TikTokAdapter) ResolveAccountPublishingCapabilities(ctx context.Context
 		}, nil
 	}
 	info, err := t.loadCreatorInfo(ctx, accessToken)
+	if reason := tiktokPostingPausedReason(err); reason != "" {
+		// TikTok's guidelines require stopping the attempt and asking the
+		// creator to try later, rather than reporting a generic failure.
+		return AccountCapabilityResult{Revision: "tiktok-creator-info-v2", UnavailableReason: reason}, nil
+	}
 	if err != nil {
 		return AccountCapabilityResult{}, err
 	}
 	privacy := make([]DestinationOption, 0, len(info.PrivacyLevelOptions))
 	for _, option := range info.PrivacyLevelOptions {
-		privacy = append(privacy, DestinationOption{Value: option, Label: strings.ReplaceAll(strings.ToLower(option), "_", " ")})
+		privacy = append(privacy, DestinationOption{Value: option, Label: tiktokPrivacyLabel(option)})
 	}
 	return AccountCapabilityResult{
-		Revision: "tiktok-creator-info-v1",
+		Revision:  "tiktok-creator-info-v2",
+		PostingAs: strings.TrimSpace(info.CreatorNickname),
 		Options: map[string][]DestinationOption{
 			"tiktok_privacy_levels": privacy,
 		},
@@ -788,6 +795,44 @@ func (t *TikTokAdapter) ResolveAccountPublishingCapabilities(ctx context.Context
 			"comment": !info.CommentDisabled,
 		},
 	}, nil
+}
+
+// tiktokPostingPausedReason recognizes creator_info answers that mean this
+// creator cannot post through the API right now.
+func tiktokPostingPausedReason(err error) string {
+	var providerErr *HTTPError
+	if !errors.As(err, &providerErr) {
+		return ""
+	}
+	switch providerErr.Code {
+	case "spam_risk_too_many_posts", "reached_active_user_cap":
+		return "TikTok isn't accepting more posts from this account right now. Try again later."
+	case "spam_risk_user_banned_from_posting":
+		return "TikTok isn't letting this account post right now. Check the account in the TikTok app, then try again later."
+	default:
+		return ""
+	}
+}
+
+// tiktokPrivacyLabel uses the names TikTok shows creators for each
+// privacy_level_options value.
+func tiktokPrivacyLabel(option string) string {
+	switch option {
+	case "PUBLIC_TO_EVERYONE":
+		return "Everyone"
+	case "MUTUAL_FOLLOW_FRIENDS":
+		return "Friends"
+	case "FOLLOWER_OF_CREATOR":
+		return "Followers"
+	case "SELF_ONLY":
+		return "Only me"
+	default:
+		label := strings.ReplaceAll(strings.ToLower(option), "_", " ")
+		if label == "" {
+			return option
+		}
+		return strings.ToUpper(label[:1]) + label[1:]
+	}
 }
 
 func allTikTokMediaImages(media []MediaItem) bool {

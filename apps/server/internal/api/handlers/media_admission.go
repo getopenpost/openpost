@@ -238,10 +238,27 @@ func validateMediaAssetContent(assetKind, filename, declaredMimeType string, con
 	if activeMediaDocumentType(http.DetectContentType(content)) {
 		return errors.New("HTML and XML documents are not supported media")
 	}
+	if decodedAsImage(declaredMimeType) && hasTIFFSignature(content) {
+		return errors.New("TIFF images are not supported; convert the image to JPEG or PNG")
+	}
 	if assetKind == "brand_font" {
 		return validateBrandFontAsset(filename, declaredMimeType, content)
 	}
 	return checkDeclaredMimeMatchesSniffed(declaredMimeType, content)
+}
+
+// decodedAsImage reports whether an upload declared as this type is decoded as
+// an image. The sniffer cannot name TIFF, so the declaration decides.
+func decodedAsImage(declaredMimeType string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(declaredMimeType)), "image/")
+}
+
+// hasTIFFSignature matches TIFF content, which the image decoders would accept
+// under any declared image type. The TIFF path runs through an unmaintained
+// library with a known crash on crafted files (GHSA-q7pp-wcgr-pffx), and no
+// destination accepts TIFF.
+func hasTIFFSignature(content []byte) bool {
+	return bytes.HasPrefix(content, []byte("II*\x00")) || bytes.HasPrefix(content, []byte("MM\x00*"))
 }
 
 func validateBrandFontAsset(filename, declaredMimeType string, content []byte) error {

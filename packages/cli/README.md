@@ -6,7 +6,7 @@ Run the OpenPost CLI and MCP proxy without installing Go or downloading release 
 npm install -g @getopenpost/cli
 openpost --help
 openpost auth login https://app.openpo.st
-openpost publication create --help
+openpost post create --help
 ```
 
 `openpost-mcp` exposes the same release's MCP proxy for agents and coding tools.

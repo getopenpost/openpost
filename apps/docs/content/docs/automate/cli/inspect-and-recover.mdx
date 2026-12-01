@@ -14,12 +14,12 @@ icon: SearchCheck
 Read the saved post after every write:
 
 ```sh
-openpost publication view <post-id> --json
-openpost publication events <post-id> --json
+openpost post view <post-id> --json
+openpost post events <post-id> --json
 openpost jobs list --json
 ```
 
-`scheduled`, `publishing`, and a queued job are not final results. Check every account's version. A failed one includes the network's error.
+`scheduled`, `publishing`, and a queued job are not final results. Check every account's variant. A failed one includes the network's error.
 
 ## Retry one account
 
@@ -30,7 +30,7 @@ openpost jobs list --json
   <Step title="Retry only the failed account.">
 
 ```sh
-openpost publication retry <post-id> <account-id>
+openpost post retry <post-id> <account-id>
 ```
 
   </Step>
@@ -43,23 +43,23 @@ openpost publication retry <post-id> <account-id>
   Publishing the post again can post twice to accounts that already succeeded.
 </Callout>
 
-## Delete a post or one account's version
+## Delete a post or one account's variant
 
 ```sh
 openpost post delete <post-id>
-openpost publication delete-rendition <post-id> <account-id> --confirm
+openpost post delete-variant <post-id> <account-id> --confirm
 ```
 
-`post delete` removes a draft or scheduled post and asks first. `delete-rendition` permanently removes one saved account version and needs `--confirm`. Published posts stay on the network.
+`post delete` removes a draft or scheduled post and asks first. `delete-variant` permanently removes one saved account variant and needs `--confirm`. Published posts stay on the network.
 
 ## Read and answer comments
 
 ```sh
-openpost publication comments <rendition-id>
-openpost publication reply-comment <comment-id> --body "Thanks for asking."
+openpost post comments <variant-id>
+openpost post reply-comment <comment-id> --body "Thanks for asking."
 ```
 
-`<rendition-id>` is the `id` of an account's version in `publication view`. `hide-comment` and `delete-comment` (which needs `--confirm`) moderate a comment. To reply to the post itself, use `publication reply <rendition-id>`. See the [reference](/automate/cli/reference) for every flag.
+`<variant-id>` is the `id` of an account's variant in `post view`. `hide-comment` and `delete-comment` (which needs `--confirm`) moderate a comment. To reply to the post itself, use `post reply <variant-id>`. See the [reference](/automate/cli/reference) for every flag.
 
 ## Check the instance
 

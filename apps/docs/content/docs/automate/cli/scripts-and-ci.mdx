@@ -14,12 +14,12 @@ icon: ScrollText
 Add `--json` for machine-readable output in the API response shape. Table and prose output may change.
 
 ```sh
-publication_json=$(openpost --profile ci --json post create \
+post_json=$(openpost --profile ci --json post create \
   --content "Build $BUILD_VERSION is ready for review." \
   --accounts company-linkedin)
 
-publication_id=$(printf '%s' "$publication_json" | jq -r '.id')
-openpost --profile ci --json publication validate "$publication_id"
+post_id=$(printf '%s' "$post_json" | jq -r '.id')
+openpost --profile ci --json post validate "$post_id"
 ```
 
 ## Set up an unattended profile
@@ -65,14 +65,14 @@ In a script, use an RFC 3339 time, or pass `--yes`. A natural-language time like
 
 ## Read generated content from stdin
 
-`--file -` reads text from stdin on `post create` and `publication create`:
+`--file -` reads text from stdin on `post create`:
 
 ```sh
 generate-release-copy | \
-  openpost publication create --file - --accounts company-linkedin
+  openpost post create --file - --accounts company-linkedin
 ```
 
-`--yes` skips confirmation prompts, so use it only in a reviewed command. With `--json`, a delete asks for `--yes` instead of prompting. `publication delete`, `publication delete-rendition`, and `publication delete-comment` also need `--confirm`.
+`--yes` skips confirmation prompts, so use it only in a reviewed command. With `--json`, a delete asks for `--yes` instead of prompting. `post delete-variant` and `post delete-comment` need `--confirm`; `post delete` accepts it to skip the prompt.
 
 <WhatsNext>
   <Card

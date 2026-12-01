@@ -70,7 +70,12 @@ export class VideoPlayback {
   #video: HTMLVideoElement | undefined;
   // Each press is one attempt; only the newest may report a failure.
   #attempt = 0;
-  #pending = false;
+  readonly #onAttempt: (() => void) | undefined;
+
+  /** `onAttempt` runs whenever a press starts playback, before it can succeed or fail. */
+  constructor(onAttempt?: () => void) {
+    this.#onAttempt = onAttempt;
+  }
 
   attach: Attachment<HTMLVideoElement> = (video) => {
     this.#video = video;
@@ -84,7 +89,7 @@ export class VideoPlayback {
     };
     const onError = () => {
       // A failed preload before any press stays silent; the next press reloads it.
-      if (video.paused && !this.#pending) return;
+      if (video.paused) return;
       this.#fail(video);
     };
     // Checked on the media clock because nothing else reports a collapse around
@@ -108,7 +113,6 @@ export class VideoPlayback {
       // A newer element may already be attached; only reset what is still ours.
       if (this.#video === video) {
         this.#video = undefined;
-        this.#pending = false;
         this.playing = false;
         this.failed = false;
       }
@@ -118,7 +122,6 @@ export class VideoPlayback {
   #fail(video: HTMLVideoElement) {
     activeVideos.delete(video);
     if (!video.paused) video.pause();
-    this.#pending = false;
     this.playing = false;
     this.failed = true;
   }
@@ -132,6 +135,7 @@ export class VideoPlayback {
     }
     const attempt = ++this.#attempt;
     this.failed = false;
+    this.#onAttempt?.();
     if (video.error) {
       // A failed source stays failed, and every play() rejects, until it is reloaded.
       video.load();
@@ -143,18 +147,11 @@ export class VideoPlayback {
     activeVideos.add(video);
     // The reader judges sound as well as picture, and has just pressed play.
     video.muted = false;
-    this.#pending = true;
-    video.play().then(
-      () => {
-        if (attempt === this.#attempt) this.#pending = false;
-      },
-      (error: DOMException) => {
-        if (attempt !== this.#attempt || this.#video !== video) return;
-        this.#pending = false;
-        // pause() and load() interrupt play(); their own events report the state.
-        if (error.name === "AbortError") return;
-        this.#fail(video);
-      },
-    );
+    video.play().catch((error: DOMException) => {
+      if (attempt !== this.#attempt || this.#video !== video) return;
+      // pause() and load() interrupt play(); their own events report the state.
+      if (error.name === "AbortError") return;
+      this.#fail(video);
+    });
   };
 }

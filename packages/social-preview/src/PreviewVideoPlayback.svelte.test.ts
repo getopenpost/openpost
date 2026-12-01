@@ -58,6 +58,7 @@ const fireLater = (element: Element, type: string) => queueMicrotask(() => fire(
 // settles (an old attempt whose rejection arrives late).
 type Outcome = "start" | "hang" | "detached" | DOMException;
 let outcome: Outcome = "start";
+let readyState = 4;
 interface Calls {
   play: HTMLMediaElement[];
   pause: HTMLMediaElement[];
@@ -122,8 +123,10 @@ function failSource(element: HTMLMediaElement) {
 }
 const loadMetadata = (element: HTMLMediaElement) => fire(element, "loadedmetadata");
 
-beforeEach(() => {
+beforeEach(async () => {
+  await commands.setCoarsePointer(false);
   outcome = "start";
+  readyState = 4;
   calls.play.length = 0;
   calls.pause.length = 0;
   calls.load.length = 0;
@@ -200,7 +203,7 @@ beforeEach(() => {
       return fake(this).error;
     },
   );
-  vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(4);
+  vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockImplementation(() => readyState);
   vi.spyOn(HTMLMediaElement.prototype, "duration", "get").mockReturnValue(12);
   vi.spyOn(HTMLMediaElement.prototype, "played", "get").mockImplementation(
     function (this: HTMLMediaElement): TimeRanges {
@@ -295,6 +298,9 @@ const topElementAtCenter = (element: Element) => {
   return document.elementFromPoint(x, y);
 };
 const phone = () => page.viewport(390, 844);
+// A click that runs its handlers synchronously, so several can share one task.
+const domClick = (element: Element) =>
+  element.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
 async function coarsePointer() {
   await commands.setCoarsePointer(true);
   expect(matchMedia("(pointer: coarse)").matches).toBe(true);
@@ -584,16 +590,19 @@ describe("playback", () => {
     expect(pause(first).elements()).toHaveLength(1);
   });
 
-  it("pauses a video whose play() is still pending when another one starts", async () => {
+  it("pauses a video whose play() is still pending when another one starts in the same task", async () => {
     const screen = render(SocialPreview, {
-      model: model("x", "post", [clip("a"), clip("b"), clip("c")]),
+      model: model("x", "post", [clip("a"), clip("b")]),
       playableVideo: labels,
     });
+    await expect.element(play(screen).first()).toBeVisible();
     outcome = "hang";
-    await play(screen).first().click();
-    await expect.element(pause(screen)).toBeVisible();
-    await play(screen).first().click();
-    await vi.waitFor(() => expect(videoOf(screen, "a").paused).toBe(true));
+    const [first, second] = play(screen).elements();
+    // Both presses run before any microtask, so no `play` event has been delivered yet:
+    // the first video must already be registered as the one that is starting.
+    domClick(first);
+    domClick(second);
+    expect(videoOf(screen, "a").paused).toBe(true);
     expect(videoOf(screen, "b").paused).toBe(false);
   });
 
@@ -644,7 +653,7 @@ describe("playback", () => {
   });
 
   it.each([
-    ["x", "post"],
+    ["threads", "post"],
     ["instagram", "reel"],
   ] as const)(
     "starts fresh when only the media id changes behind the same source (%s)",
@@ -811,7 +820,7 @@ describe("source failures", () => {
     await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows the message and stays retryable when the reload fails again", async () => {
+  it("shows one message and stays retryable when the reload fails again", async () => {
     const screen = render(SocialPreview, {
       model: model("x", "post", [clip("a")]),
       playableVideo: labels,
@@ -820,10 +829,17 @@ describe("source failures", () => {
     await play(screen).click();
     await expect.element(pause(screen)).toBeVisible();
     failSource(video);
-    await expect.element(play(screen)).toBeVisible();
-    outcome = new DOMException("The source failed.", "NotSupportedError");
-    await play(screen).click();
     await expect.element(screen.getByRole("alert")).toBeVisible();
+    await expect.element(play(screen)).toBeVisible();
+    // The retry starts, hangs, and then the source fails again: an `error` event and a rejection.
+    outcome = "hang";
+    await play(screen).click();
+    await expect.element(pause(screen)).toBeVisible();
+    failSource(video);
+    await expect.element(play(screen)).toBeVisible();
+    await expect.element(screen.getByRole("alert")).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByRole("alert").elements()).toHaveLength(1);
     outcome = "start";
     await play(screen).click();
     await expect.element(pause(screen)).toBeVisible();
@@ -854,18 +870,24 @@ describe("cover frame", () => {
     expect(video.currentTime).toBeLessThan(resumeAt + 1);
   });
 
-  it("does not jump back to the cover frame when metadata arrives after the press", async () => {
+  it("does not jump back to the cover frame when metadata arrives after the video was played", async () => {
+    readyState = 0;
     const screen = render(SocialPreview, {
       model: model("x", "post", [clip("a", { previewFrameSeconds: 2 })]),
       playableVideo: labels,
     });
     const video = videoOf(screen, "a");
+    await expect.element(play(screen)).toBeVisible();
+    expect(video.currentTime).toBe(0);
     await play(screen).click();
     await expect.element(pause(screen)).toBeVisible();
-    const before = video.currentTime;
+    await vi.waitFor(() => expect(video.currentTime).toBeGreaterThan(0.2));
+    await pause(screen).click();
+    await expect.element(play(screen)).toBeVisible();
+    const pausedAt = video.currentTime;
+    readyState = 1;
     loadMetadata(video);
-    expect(video.currentTime).toBeGreaterThanOrEqual(before);
-    expect(video.currentTime).toBeLessThan(2);
+    expect(video.currentTime).toBe(pausedAt);
   });
 
   it("starts at the beginning again when a press was cancelled before playback began", async () => {
@@ -1166,6 +1188,214 @@ describe("accessibility and layout", () => {
       expect(overlaps(button.element(), alert.element())).toBe(false);
       expect(topElementAtCenter(button.element())?.closest("button")).toBe(button.element());
       expect(alert.element().contains(topElementAtCenter(alert.element()))).toBe(true);
+    },
+  );
+});
+
+describe("the shared alert below small tiles", () => {
+  const refuse = () => {
+    outcome = new DOMException("blocked", "NotAllowedError");
+  };
+  const alerts = (screen: ReturnType<typeof render>) => screen.getByRole("alert");
+
+  it("announces a second failure with a new alert linked to its own button", async () => {
+    const screen = render(SocialPreview, {
+      model: model("x", "post", [clip("a"), clip("b")]),
+      playableVideo: labels,
+    });
+    refuse();
+    await play(screen).nth(0).click();
+    await expect.element(alerts(screen)).toBeVisible();
+    const firstAlert = alerts(screen).element();
+    expect(play(screen).nth(0).element().getAttribute("aria-describedby")).toBe(firstAlert.id);
+    await play(screen).nth(1).click();
+    await vi.waitFor(() => expect(alerts(screen).element()).not.toBe(firstAlert));
+    expect(alerts(screen).elements()).toHaveLength(1);
+    expect(firstAlert.isConnected).toBe(false);
+    const secondAlert = alerts(screen).element();
+    expect(play(screen).nth(1).element().getAttribute("aria-describedby")).toBe(secondAlert.id);
+    expect(play(screen).nth(0).element().hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("clears the alert when a video that has not failed starts, even after two failures", async () => {
+    const screen = render(SocialPreview, {
+      model: model("x", "post", [clip("a"), clip("b"), clip("c")]),
+      playableVideo: labels,
+    });
+    refuse();
+    await play(screen).nth(0).click();
+    await play(screen).nth(1).click();
+    await expect.element(alerts(screen)).toBeVisible();
+    outcome = "start";
+    await play(screen).nth(2).click();
+    await expect.element(alerts(screen)).not.toBeInTheDocument();
+    for (const button of play(screen).elements()) {
+      expect(button.hasAttribute("aria-describedby")).toBe(false);
+    }
+  });
+
+  it("clears the alert when the first video to fail plays again", async () => {
+    const screen = render(SocialPreview, {
+      model: model("x", "post", [clip("a"), clip("b")]),
+      playableVideo: labels,
+    });
+    refuse();
+    await play(screen).nth(0).click();
+    await play(screen).nth(1).click();
+    await expect.element(alerts(screen)).toBeVisible();
+    outcome = "start";
+    await play(screen).nth(0).click();
+    await expect.element(alerts(screen)).not.toBeInTheDocument();
+    for (const button of [...play(screen).elements(), ...pause(screen).elements()]) {
+      expect(button.hasAttribute("aria-describedby")).toBe(false);
+    }
+  });
+
+  it.each([
+    ["grid", "x"],
+    ["carousel", "threads"],
+  ] as const)(
+    "shows exactly one alert when the layout drops from two items to one (%s)",
+    async (_name, platform) => {
+      const screen = render(SocialPreview, {
+        model: model(platform, "post", [clip("a"), clip("b")]),
+        playableVideo: labels,
+      });
+      refuse();
+      await play(screen).nth(0).click();
+      await expect.element(alerts(screen)).toBeVisible();
+      await screen.rerender({ model: model(platform, "post", [clip("a")]) });
+      await expect.element(alerts(screen)).toBeVisible();
+      expect(alerts(screen).elements()).toHaveLength(1);
+      outcome = "start";
+      await play(screen).click();
+      await expect.element(pause(screen)).toBeVisible();
+      await expect.element(alerts(screen)).not.toBeInTheDocument();
+    },
+  );
+
+  it("clears the alert when the failed carousel slide is left", async () => {
+    const screen = render(SocialPreview, {
+      model: model("threads", "post", [clip("a"), clip("b")]),
+      playableVideo: labels,
+    });
+    refuse();
+    await play(screen).click();
+    await expect.element(alerts(screen)).toBeVisible();
+    await screen.getByRole("button", { name: "Next media" }).click();
+    await expect.element(screen.getByLabelText("Clip b")).toBeVisible();
+    await expect.element(alerts(screen)).not.toBeInTheDocument();
+  });
+
+  it("gives every preview on the page its own alert id", async () => {
+    const first = render(SocialPreview, {
+      model: model("x", "post", [clip("a"), clip("b")]),
+      playableVideo: labels,
+    });
+    const second = render(SocialPreview, {
+      model: model("x", "post", [clip("c"), clip("d")]),
+      playableVideo: labels,
+    });
+    refuse();
+    const inFirst = page
+      .elementLocator(first.container)
+      .getByRole("button", { name: "Play video" });
+    const inSecond = page
+      .elementLocator(second.container)
+      .getByRole("button", { name: "Play video" });
+    await inFirst.nth(0).click();
+    await inSecond.nth(0).click();
+    await expect.element(alerts(first).first()).toBeVisible();
+    const ids = alerts(first)
+      .elements()
+      .map((alert) => alert.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    expect(inFirst.nth(0).element().getAttribute("aria-describedby")).toBe(ids[0]);
+    expect(inSecond.nth(0).element().getAttribute("aria-describedby")).toBe(ids[1]);
+  });
+
+  it("marks the failed button without relying on colour", async () => {
+    const screen = render(SocialPreview, {
+      model: model("x", "post", [clip("a"), clip("b")]),
+      playableVideo: labels,
+    });
+    refuse();
+    await play(screen).nth(0).click();
+    await expect.element(alerts(screen)).toBeVisible();
+    const marked = getComputedStyle(play(screen).nth(0).element()).boxShadow;
+    const plain = getComputedStyle(play(screen).nth(1).element()).boxShadow;
+    expect(marked).not.toBe(plain);
+    expect(marked).toContain("inset");
+  });
+
+  it.each([
+    ["X", "x", false],
+    ["Threads", "threads", false],
+    ["Facebook", "facebook", true],
+    ["LinkedIn", "linkedin", true],
+    ["Instagram", "instagram", true],
+  ] as const)(
+    "indents the alert only where the media runs to the card edge (%s)",
+    async (_name, platform, gutter) => {
+      await phone();
+      const screen = render(SocialPreview, {
+        model: model(platform, "post", [clip("a"), clip("b")]),
+        playableVideo: labels,
+      });
+      refuse();
+      await play(screen).nth(0).click();
+      await expect.element(alerts(screen)).toBeVisible();
+      const alert = alerts(screen).element();
+      const padding = Number.parseFloat(getComputedStyle(alert).paddingInlineStart);
+      if (gutter) {
+        expect(padding).toBeGreaterThanOrEqual(8);
+        const card = screen.container.querySelector(".social-preview")!;
+        expect(rectOf(alert).left + padding - rectOf(card).left).toBeGreaterThanOrEqual(8);
+      } else {
+        expect(padding).toBe(0);
+      }
+    },
+  );
+});
+
+describe("narrow touch carousels", () => {
+  it.each(
+    [326, 296].flatMap((width) =>
+      [16 / 9, 1.91].flatMap((ratio) =>
+        (["ltr", "rtl"] as const).map((direction) => [width, ratio, direction] as const),
+      ),
+    ),
+  )(
+    "keeps the centred control clear of the dots and arrows in a %spx container at ratio %s (%s)",
+    async (width, ratio, direction) => {
+      await phone();
+      await coarsePointer();
+      document.documentElement.dir = direction;
+      const screen = render(SocialPreview, {
+        model: model("threads", "post", [
+          clip("a", { aspectRatio: ratio }),
+          clip("b", { aspectRatio: ratio }),
+          clip("c", { aspectRatio: ratio }),
+        ]),
+        playableVideo: labels,
+      });
+      screen.container.style.width = `${width}px`;
+      await screen.getByRole("button", { name: "Next media" }).click();
+      await expect.element(screen.getByLabelText("Clip b")).toBeVisible();
+      const button = play(screen);
+      await expect.element(button).toBeVisible();
+      const carousel = screen.container.querySelector(".media-carousel")!;
+      // The scenario this guards: a carousel too short to hold the control above the dots.
+      expect(rectOf(carousel).height).toBeLessThan(143);
+      const others = [...carousel.querySelectorAll(".carousel-button, .carousel-dots button")];
+      expect(others.length).toBeGreaterThanOrEqual(4);
+      for (const other of others) expect(overlaps(button.element(), other)).toBe(false);
+      const box = rectOf(button.element());
+      expect(box.top).toBeGreaterThanOrEqual(rectOf(carousel).top);
+      expect(box.bottom).toBeLessThanOrEqual(rectOf(carousel).bottom);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
     },
   );
 });

@@ -24,6 +24,8 @@
     layout?: Layout;
     class?: string;
     emptyLabel?: string;
+    /** Indents the playback alert; off where the media sits inside the text column. */
+    alertGutter?: boolean;
   }
 
   let {
@@ -32,15 +34,37 @@
     layout = "grid",
     class: className = "",
     emptyLabel = "",
+    alertGutter = true,
   }: Props = $props();
   const editing = previewEditing();
   const videoPlayback = previewVideoPlayback();
   const MAX_VISIBLE_POSITION_DOTS = 5;
   let currentIndex = $state(0);
   let measuredRatios = $state<Record<string, number>>({});
-  // Videos whose play failed in a tile too small to hold the message itself.
-  let failedVideos = $state<Record<string, true>>({});
-  const playbackFailed = $derived(Object.keys(failedVideos).length > 0);
+  // Small tiles cannot hold the failure message, so one alert below the media reports the
+  // latest failure. `failureOwner` is the logic and is deliberately not state: the reports
+  // arrive from effects, which must not read what they write.
+  const uid = $props.id();
+  const alertId = `playback-error-${uid}`;
+  let failureSeq = 0;
+  let failureOwner: string | undefined;
+  let latestFailure = $state<{ id: string; seq: number } | undefined>();
+
+  function reportFailure(id: string, failed: boolean) {
+    if (failed) {
+      if (failureOwner === id) return;
+      failureOwner = id;
+      latestFailure = { id, seq: ++failureSeq };
+    } else if (failureOwner === id) {
+      failureOwner = undefined;
+      latestFailure = undefined;
+    }
+  }
+
+  function reportAttempt() {
+    failureOwner = undefined;
+    latestFailure = undefined;
+  }
 
   function aspectRatio(item: PreviewMedia | undefined): number | undefined {
     if (!item) return undefined;
@@ -98,12 +122,9 @@
           control={playable ? (smallTile ? "center" : "overlay") : "none"}
           onloadedmetadata={(video) =>
             measure(item, video.videoWidth, video.videoHeight)}
-          onfailedchange={playable && smallTile
-            ? (failed) => {
-                if (failed) failedVideos[item.id] = true;
-                else delete failedVideos[item.id];
-              }
-            : undefined}
+          onfailedchange={playable && smallTile ? reportFailure : undefined}
+          onattempt={playable && smallTile ? reportAttempt : undefined}
+          errorId={latestFailure?.id === item.id ? alertId : undefined}
         />
         {/key}
         {#if !playable}<span class="video-play" aria-hidden="true"
@@ -237,8 +258,12 @@
   </div>
 {/if}
 
-{#if playbackFailed && videoPlayback()}
-  <p class="playback-error" role="alert">{videoPlayback()!.errorLabel}</p>
+{#if latestFailure && videoPlayback()}
+  {#key latestFailure.seq}
+    <p id={alertId} class={["playback-error", alertGutter && "gutter"]} role="alert">
+      {videoPlayback()!.errorLabel}
+    </p>
+  {/key}
 {/if}
 
 <style>
@@ -333,6 +358,11 @@
   .duration.logical {
     right: auto;
     inset-inline-end: 0.7rem;
+  }
+
+  /* The centred play control stays above the position dots, however short the carousel. */
+  .media-carousel:has(.carousel-dots) {
+    --preview-center-inset: 2.4rem;
   }
 
   .media-carousel .carousel-tile {
@@ -596,6 +626,9 @@
     font-size: 0.72rem;
   }
   @media (pointer: coarse) {
+    .media-carousel:has(.carousel-dots) {
+      --preview-center-inset: calc(44px + 0.8rem);
+    }
     .carousel-dots button {
       flex-shrink: 0;
       min-width: 44px;
@@ -606,6 +639,9 @@
       overflow-x: auto;
       justify-content: safe center;
     }
+  }
+  .playback-error.gutter {
+    padding-inline: 0.75rem;
   }
   .playback-error {
     margin: 0.4rem 0 0;

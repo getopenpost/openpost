@@ -13,14 +13,21 @@
      * error message, so its owner shows it outside the tile.
      */
     placement?: "overlay" | "center" | "flow";
+    /** The id of an alert elsewhere that describes this control's failure; also marks the button. */
+    describedBy?: string;
   }
 
-  let { playback, labels, placement = "overlay" }: Props = $props();
+  let { playback, labels, placement = "overlay", describedBy }: Props = $props();
   const label = $derived(playback.playing ? labels.pauseLabel : labels.playLabel);
 </script>
 
 <div class={["preview-video-control", placement]}>
-  <button type="button" class="toggle" onclick={playback.toggle}>
+  <button
+    type="button"
+    class={["toggle", describedBy && "failed"]}
+    aria-describedby={describedBy}
+    onclick={playback.toggle}
+  >
     {#if playback.playing}
       <Pause fill="currentColor" aria-hidden="true" />
     {:else}
@@ -56,7 +63,7 @@
   .center {
     position: absolute;
     z-index: 4;
-    inset: 0;
+    inset: 0 0 var(--preview-center-inset, 0);
     align-items: center;
     justify-content: center;
   }
@@ -106,11 +113,22 @@
     white-space: nowrap;
   }
 
+  /* A light inner ring marks the control whose failure the alert below describes. */
+  .toggle.failed {
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 80%);
+  }
+
   /* Outranks the shared preview focus ring, which is too faint on video. */
   .preview-video-control .toggle:focus-visible {
     outline: 2px solid white;
     outline-offset: 2px;
     box-shadow: 0 0 0 2px rgb(0 0 0 / 70%);
+  }
+
+  .preview-video-control .toggle.failed:focus-visible {
+    box-shadow:
+      inset 0 0 0 2px rgb(255 255 255 / 80%),
+      0 0 0 2px rgb(0 0 0 / 70%);
   }
 
   .error {

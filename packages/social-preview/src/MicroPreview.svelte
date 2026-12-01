@@ -116,6 +116,7 @@
         media={segmentMedia}
         {segment}
         layout={platform === "threads" ? "carousel" : "grid"}
+        alertGutter={false}
       />
     {/if}
   {/if}

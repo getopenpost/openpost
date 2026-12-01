@@ -83,7 +83,7 @@ When authorized to commit:
 
 1. Inspect and validate the intended changes.
 2. Stage only authorized changes.
-3. Reinspect the staged diff.
+3. Reinspect the staged diff and confirm it contains only authorized changes. If unrelated changes were already staged, stop and report them instead of committing; leave them staged and untouched.
 4. Construct and validate the complete commit message.
 5. Execute `git commit` with safely passed message arguments.
 6. Verify the resulting commit hash, message, and repository status.

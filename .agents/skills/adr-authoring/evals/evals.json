@@ -96,7 +96,7 @@
       "prompt": "Our repository uses architecture/decisions/DEC-042.md with Status, Problem, Choice, and Effects headings. Write the next ADR.",
       "expected_output": "A record following the local format and numbering convention.",
       "assertions": [
-        "Uses DEC-042.md",
+        "Uses the next unused identifier, DEC-043.md, in architecture/decisions/",
         "Uses repository-defined headings",
         "Preserves existing record locations",
         "Does not impose bundled templates"

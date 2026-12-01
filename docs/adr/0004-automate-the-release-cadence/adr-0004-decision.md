@@ -23,10 +23,10 @@ We will run the release cadence from scheduled and event-driven workflows, with 
 **Cutting a candidate (scheduled).** Every second Monday, a workflow:
 
 1. takes the newest `main` revision whose CI passed;
-2. computes the next minor or major version with `next-release-version.mjs`;
-3. creates `release/X.Y`, then tags and ships `vX.Y.0-rc.1` through the existing release flow, which publishes the `beta` channel and deploys Hosted.
+2. computes the next version with `next-release-version.mjs`;
+3. creates `release/X.Y`, or moves it to that revision for a fix-only cycle, then tags and ships the first candidate (`vX.Y.0-rc.1`, or `vX.Y.Z-rc.1` when only fixes landed) through the existing release flow, which publishes the `beta` channel and deploys Hosted.
 
-If there are no `feat` or breaking commits since the last stable release, it skips the cycle. A maintainer can trigger the same workflow manually.
+If there are no `feat`, `fix` or breaking commits since the last stable release, it skips the cycle. A fix-only cycle gets the same soak and gate as any other candidate, so a normal fix never waits for a feature to ship. A maintainer can trigger the same workflow manually.
 
 **Fixes into a candidate.**
 
@@ -46,8 +46,8 @@ Promotion adds the stable tags to the tested digest (ADR 0002); it never rebuild
 
 **One active release line.** If the next scheduled cut arrives while the active line is still unpromoted, the cut computes the next version as usual. `next-release-version.mjs` counts from the latest stable tag and ignores candidate tags, so:
 
-- **Same version (the usual case).** The workflow moves `release/X.Y` to the newer green `main` revision and tags the next `rc.N`. Candidate numbers never repeat, backported fixes are already on `main`, and the 7-day soak restarts for the new candidate.
-- **Higher version** (for example, a breaking commit landed). The workflow closes the old line: it deletes `release/X.Y`, keeps its candidate tags and pre-releases as history marked superseded, and starts `release/X'.Y'` at `rc.1`.
+- **Same version (the usual case).** The workflow moves `release/X.Y` to the newest green `main` revision that contains the source commit of every fix backported to the line, and tags the next `rc.N`. If no green revision contains them all yet, it waits for the next daily run instead of dropping a fix. Candidate numbers never repeat, and the 7-day soak restarts for the new candidate.
+- **Higher version** (for example, a breaking commit landed). The workflow closes the old line: it deletes `release/X.Y`, keeps its candidate tags and pre-releases as history marked superseded, and starts `release/X'.Y'` at `rc.1`. Open `regression` issues linked to the old line move to the new line, unless a maintainer confirms that the new candidate no longer contains them, so the promotion gate keeps blocking on them.
 
 An existing tag is never moved or recreated.
 

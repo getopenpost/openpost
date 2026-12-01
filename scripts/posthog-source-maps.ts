@@ -104,15 +104,21 @@ export function postHogSourceMaps(surface: "app" | "marketing" | "docs") {
   if (surface === "app" || surface === "marketing") {
     // SvelteKit can set build.ssr after the initial config callback. Enforce
     // map scope after its config hook, including inherited sourcemap settings.
+    // Vite 8 builds every environment in one builder, so isSsrBuild stays false
+    // for the server bundle too; scope by environment name as well.
     plugins.unshift({
       name: "openpost-static-source-map-scope",
       enforce: "post",
       config(config, { isSsrBuild }) {
         if (isSsrBuild || config.build?.ssr) return { build: { sourcemap: false } };
       },
+      configEnvironment(name) {
+        if (name !== "client") return { build: { sourcemap: false } };
+      },
     });
     vitePlugin.apply = (config, { command, isSsrBuild }) =>
       command === "build" && !isSsrBuild && !config.build?.ssr;
+    vitePlugin.applyToEnvironment = (environment) => environment.name === "client";
   }
   return { enabled: true, plugins };
 }

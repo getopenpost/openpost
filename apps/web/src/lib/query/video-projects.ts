@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { VideoProjectQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
@@ -9,7 +10,7 @@ function createVideoProjectQueryAPI(transport: QueryTransport): VideoProjectQuer
 		async listVideoProjectSummaries(workspaceId, includeTrash, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load Cloud Video Projects',
+				fallback: m.load_failed_video_projects(),
 				request: (requestSignal) =>
 					transport.GET('/video-project-summaries', {
 						params: { query: { workspace_id: workspaceId, include_trash: includeTrash } },
@@ -21,7 +22,7 @@ function createVideoProjectQueryAPI(transport: QueryTransport): VideoProjectQuer
 		async listVideoProjects(workspaceId, includeTrash, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load Cloud Video Projects',
+				fallback: m.load_failed_video_projects(),
 				request: (requestSignal) =>
 					transport.GET('/video-projects', {
 						params: { query: { workspace_id: workspaceId, include_trash: includeTrash } },
@@ -33,7 +34,7 @@ function createVideoProjectQueryAPI(transport: QueryTransport): VideoProjectQuer
 		async getVideoProject(workspaceId, projectId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load Cloud Video Project',
+				fallback: m.load_failed_video_projects(),
 				request: (requestSignal) =>
 					transport.GET('/video-projects/{id}', {
 						params: { path: { id: projectId }, query: { workspace_id: workspaceId } },
@@ -45,7 +46,7 @@ function createVideoProjectQueryAPI(transport: QueryTransport): VideoProjectQuer
 		async listVideoProjectRevisions(workspaceId, projectId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load Cloud Video Project history',
+				fallback: m.load_failed_video_projects(),
 				request: (requestSignal) =>
 					transport.GET('/video-projects/{id}/revisions', {
 						params: { path: { id: projectId }, query: { workspace_id: workspaceId } },
@@ -57,7 +58,7 @@ function createVideoProjectQueryAPI(transport: QueryTransport): VideoProjectQuer
 		async listVideoProjectConflicts(workspaceId, projectId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load Cloud Video Project conflicts',
+				fallback: m.load_failed_video_projects(),
 				request: (requestSignal) =>
 					transport.GET('/video-projects/{id}/conflicts', {
 						params: { path: { id: projectId }, query: { workspace_id: workspaceId } },
@@ -69,7 +70,7 @@ function createVideoProjectQueryAPI(transport: QueryTransport): VideoProjectQuer
 		async listVideoProjectAssets(workspaceId, projectId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load Cloud Video Project assets',
+				fallback: m.load_failed_video_projects(),
 				request: (requestSignal) =>
 					transport.GET('/video-projects/{id}/assets', {
 						params: { path: { id: projectId }, query: { workspace_id: workspaceId } },

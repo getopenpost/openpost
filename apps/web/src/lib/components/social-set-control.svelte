@@ -704,6 +704,9 @@
 	function handleManageOpenChange(next: boolean) {
 		manageOpen = next;
 		if (!next) return;
+		// The composer can save a set's default format, so edit the latest cached sets.
+		const cached = queryClient.getQueryData<SocialSet[]>(openPostQueryKeys.socialSets(workspaceId));
+		if (cached) sets = cached;
 		if (selectedSetId) {
 			const selected = sets.find((set) => set.id === selectedSetId);
 			if (selected) {
@@ -765,6 +768,12 @@
 						{/if}
 					</span>
 					<span class="min-w-0 truncate">{destinationLabel}</span>
+					{#if selectedSet?.is_default}
+						<span
+							class="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
+							>{m.social_set_default()}</span
+						>
+					{/if}
 					<ThemeIcon role="chevron-down" class="size-3.5 shrink-0 text-muted-foreground" />
 				</Button>
 			{/snippet}
@@ -855,6 +864,12 @@
 								{disabled}
 							>
 								<span class="min-w-0 flex-1 truncate">{set.name}</span>
+								{#if set.is_default}
+									<span
+										class="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
+										>{m.social_set_default()}</span
+									>
+								{/if}
 								<span class="isolate flex shrink-0 items-center -space-x-1" aria-hidden="true">
 									{#each (set.accounts ?? []).slice(0, 4) as membership (membership.social_account_id)}
 										{@const account = accounts.find(
@@ -897,7 +912,11 @@
 								name={accountLabel(account)}
 								platform={account.platform}
 								avatarUrl={account.account_avatar_url}
-								detail={issues.length ? m.compose_needs_attention() : ''}
+								detail={issues.length === 0
+									? ''
+									: issues.length === 1
+										? m.compose_social_set_issue_one()
+										: m.compose_social_set_issue_other({ count: issues.length })}
 								selected={selectedAccountIds.includes(account.id)}
 								disabled={disabled || !onToggle}
 								{issues}
@@ -976,7 +995,12 @@
 					</div>
 					<label class="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-sm">
 						<Checkbox bind:checked={editorDefault} />
-						<span>{m.social_set_use_default()}</span>
+						<span class="min-w-0">
+							<span class="block font-medium">{m.social_set_use_default()}</span>
+							<span class="block text-xs text-muted-foreground"
+								>{m.social_set_use_default_hint()}</span
+							>
+						</span>
 					</label>
 
 					<fieldset class="space-y-2">
@@ -1010,15 +1034,14 @@
 										>
 											<div class="min-w-0 space-y-1">
 												<Label for="social-set-format-{account.id}"
-													>{m.compose_format_for_account({
-														account: accountLabel(account)
-													})}</Label
+													>{m.social_set_default_format_label()}</Label
 												>
+												<p class="text-xs text-muted-foreground">
+													{m.social_set_default_format_hint()}
+												</p>
 												<AppSelect
 													id="social-set-format-{account.id}"
-													ariaLabel={m.compose_format_for_account({
-														account: accountLabel(account)
-													})}
+													ariaLabel={`${m.social_set_default_format_label()}: ${accountLabel(account)}`}
 													value={editorOutputProfiles[account.id] || '__auto__'}
 													options={accountFormats(account)}
 													onValueChange={(value) => {

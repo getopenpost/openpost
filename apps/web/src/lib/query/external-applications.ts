@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { ExternalApplicationQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
@@ -11,7 +12,7 @@ export function createExternalApplicationQueryAPI(
 		async listInstallations(signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load connected applications',
+				fallback: m.load_failed_external_apps(),
 				request: (requestSignal) =>
 					transport.GET('/external-applications/installations', { signal: requestSignal })
 			});
@@ -20,7 +21,7 @@ export function createExternalApplicationQueryAPI(
 		async listAdminApplications(signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load external applications',
+				fallback: m.load_failed_external_apps(),
 				request: (requestSignal) =>
 					transport.GET('/admin/external-applications', { signal: requestSignal })
 			});
@@ -29,7 +30,7 @@ export function createExternalApplicationQueryAPI(
 		async getAuthorizationRequest(clientId, redirectUri, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load the authorization request',
+				fallback: m.cli_authorize_load_failed(),
 				request: (requestSignal) =>
 					transport.GET('/external-applications/oauth/request', {
 						params: { query: { client_id: clientId, redirect_uri: redirectUri } },

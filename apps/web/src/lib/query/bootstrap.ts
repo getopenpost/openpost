@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { AppBootstrapQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
@@ -9,7 +10,7 @@ export function createAppBootstrapQueryAPI(transport: QueryTransport): AppBootst
 		async getAppBootstrap(preferredWorkspaceId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load application state',
+				fallback: m.load_failed_app_state(),
 				request: (requestSignal) =>
 					transport.GET('/app/bootstrap', {
 						params: {

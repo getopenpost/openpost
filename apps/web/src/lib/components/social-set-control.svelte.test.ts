@@ -63,9 +63,9 @@ describe('Social Set request ownership', () => {
 			onApply: vi.fn()
 		});
 		await openManager(screen);
-		await screen.getByRole('button', { name: /Format for/ }).click();
+		await screen.getByRole('button', { name: /Default format/ }).click();
 		await screen.getByRole('option', { name: 'Video', exact: true }).click();
-		await screen.getByRole('button', { name: /Format for/ }).click();
+		await screen.getByRole('button', { name: /Default format/ }).click();
 		await screen.getByRole('option', { name: 'Post', exact: true }).click();
 		await screen.getByRole('button', { name: 'Edit post settings' }).click();
 		expect(postMock).toHaveBeenCalledWith('/social-sets/resolve-settings', {
@@ -157,7 +157,7 @@ describe('Social Set request ownership', () => {
 		});
 		await openManager(screen);
 		await screen
-			.getByRole('button', { name: /Format for/ })
+			.getByRole('button', { name: /Default format/ })
 			.first()
 			.click();
 		await expect
@@ -224,7 +224,7 @@ describe('Social Set request ownership', () => {
 		await openManager(screen);
 		await expect.element(screen.getByRole('button', { name: 'Edit post settings' })).toBeDisabled();
 		await expect.element(screen.getByText('Choose a format')).toBeVisible();
-		await screen.getByRole('button', { name: /Format for/ }).click();
+		await screen.getByRole('button', { name: /Default format/ }).click();
 		await expect.element(screen.getByRole('option', { name: 'Post', exact: true })).toBeVisible();
 		await screen.getByRole('option', { name: 'Post', exact: true }).click();
 		await expect.element(screen.getByRole('button', { name: 'Edit post settings' })).toBeEnabled();
@@ -328,9 +328,7 @@ describe('Social Set request ownership', () => {
 				// The one select-all checkbox clears a full selection and fills an empty one.
 				await screen.getByRole('checkbox', { name: 'Select all', exact: true }).click();
 			pending.resolve(response([defaultSet]));
-			await expect
-				.element(screen.getByRole('button', { name: defaultSet.name, exact: true }))
-				.toBeVisible();
+			await expect.element(screen.getByRole('button', { name: defaultSet.name })).toBeVisible();
 			expect(onApply).not.toHaveBeenCalled();
 		});
 	}

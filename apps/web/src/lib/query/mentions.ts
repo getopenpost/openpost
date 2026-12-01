@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { client } from '#lib/api/client.ts';
 import { queryClient } from '#lib/query/client.ts';
 import { queryGET } from './transport';
@@ -10,7 +11,7 @@ const lookupAPI: MentionLookupQueryAPI = {
 	async lookupMentions(_workspaceId, accountId, query, signal) {
 		const { data } = await queryGET({
 			signal,
-			fallback: 'Could not search mentions',
+			fallback: m.load_failed_mentions(),
 			request: (requestSignal) =>
 				client.GET('/accounts/{account_id}/mentions', {
 					params: { path: { account_id: accountId }, query: { query } },

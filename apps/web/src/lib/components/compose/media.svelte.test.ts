@@ -104,7 +104,8 @@ it('does not retry a failed fit until the media or limits change', async () => {
 	const { host, media, resolvedCapabilities } = setup();
 
 	await media.autoFitNext();
-	expect(host.error).toBe('too large');
+	expect(host.error).toContain('too large');
+	expect(host.error).toMatch(/^.+: too large$/);
 	expect(media.nextAutoFit()).toBeNull();
 	await media.autoFitNext();
 	expect(post).toHaveBeenCalledTimes(1);
@@ -117,4 +118,45 @@ it('does not retry a failed fit until the media or limits change', async () => {
 it('does not auto-fit while submitting or after the composer is destroyed', () => {
 	expect(setup({ isSubmitting: true }).media.nextAutoFit()).toBeNull();
 	expect(setup({ composerDestroyed: true }).media.nextAutoFit()).toBeNull();
+});
+
+it('treats a fitted copy as derived from All until the user or All changes it', async () => {
+	post.mockResolvedValue({
+		data: { media: { id: 'small', size: 1000 } },
+		response: new Response()
+	} as never);
+	const { host, media } = setup();
+	host.activeVariantAccountId = null as never;
+
+	await media.autoFitNext();
+	expect(media.isFitDerived('bsky', 'p1')).toBe(true);
+
+	// All keeps its media: the fitted copy stays.
+	media.releaseStaleFits();
+	expect(media.isFitDerived('bsky', 'p1')).toBe(true);
+
+	// All's media changes: the account follows All again instead of keeping a stale crop.
+	host.posts = [{ key: 'p1', mediaIds: ['big', 'other'] }];
+	media.releaseStaleFits();
+	expect(media.isFitDerived('bsky', 'p1')).toBe(false);
+	expect(host.variants.get('bsky')?.p1).toMatchObject({
+		mediaInherited: true,
+		mediaIds: ['big', 'other']
+	});
+});
+
+it('does not treat a fit of a user-chosen media set as derived', async () => {
+	post.mockResolvedValue({
+		data: { media: { id: 'small', size: 1000 } },
+		response: new Response()
+	} as never);
+	const { host, media } = setup();
+	host.variants.set('bsky', {
+		p1: { mediaIds: ['big'], mediaInherited: false } as never
+	});
+
+	await media.autoFitNext();
+
+	expect(host.getVariantMediaIds('bsky', 'p1')).toEqual(['small']);
+	expect(media.isFitDerived('bsky', 'p1')).toBe(false);
 });

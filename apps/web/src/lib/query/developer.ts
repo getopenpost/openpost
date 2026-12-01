@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { DeveloperQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
@@ -9,7 +10,7 @@ export function createDeveloperQueryAPI(transport: QueryTransport): DeveloperQue
 		async listAPITokens(signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load API tokens',
+				fallback: m.settings_tokens_load_failed(),
 				request: (requestSignal) => transport.GET('/api-tokens', { signal: requestSignal })
 			});
 			return data;
@@ -17,7 +18,7 @@ export function createDeveloperQueryAPI(transport: QueryTransport): DeveloperQue
 		async listMCPActivity(limit, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load MCP activity',
+				fallback: m.load_failed_mcp_activity(),
 				request: (requestSignal) =>
 					transport.GET('/mcp/activity', {
 						params: { query: { limit } },

@@ -166,7 +166,7 @@ func (h *MCPHandler) listMedia(ctx context.Context, userID string, args map[stri
 }
 
 func (h *MCPHandler) callMediaTool(ctx context.Context, userID, toolName string, args map[string]any) (any, *mcpError) {
-	switch normalizeMCPOperationName(toolName) {
+	switch toolName {
 	case mcpToolGetMedia:
 		return h.getMedia(ctx, userID, args)
 	case mcpToolUpdateMedia:
@@ -763,7 +763,7 @@ func (h *MCPHandler) readRemoteMediaResponse(ctx context.Context, resp *http.Res
 		return nil, nil, &mcpError{Code: -32602, Message: "remote media is empty"}
 	}
 	if len(content) > maxRemoteMediaBytes {
-		return nil, nil, &mcpError{Code: -32602, Message: "file size exceeds 50MB limit"}
+		return nil, nil, &mcpError{Code: -32602, Message: "The file is larger than 50 MB. Upload a smaller file."}
 	}
 	return finalURL, content, nil
 }

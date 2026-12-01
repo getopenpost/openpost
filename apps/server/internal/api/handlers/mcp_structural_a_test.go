@@ -90,17 +90,17 @@ func TestMCPCreatePostIdempotencyReplays(t *testing.T) {
 	}
 
 	first := mcpStructuredContent(t, call("idem-first", "upstream-event-1", "Idempotent draft"))
-	firstID := first["publication"].(map[string]any)["id"].(string)
+	firstID := first["post"].(map[string]any)["id"].(string)
 	require.NotEmpty(t, firstID)
 
 	replay := mcpStructuredContent(t, call("idem-replay", "upstream-event-1", "Idempotent draft"))
-	require.Equal(t, firstID, replay["publication"].(map[string]any)["id"])
+	require.Equal(t, firstID, replay["post"].(map[string]any)["id"])
 
 	conflict := call("idem-conflict", "upstream-event-1", "Different body")
 	require.Contains(t, mcpErrorMessage(t, conflict), "already used with a different request")
 
 	other := mcpStructuredContent(t, call("idem-other-key", "upstream-event-2", "Idempotent draft"))
-	require.NotEqual(t, firstID, other["publication"].(map[string]any)["id"])
+	require.NotEqual(t, firstID, other["post"].(map[string]any)["id"])
 
 	count, err := srv.db.NewSelect().Model((*models.Publication)(nil)).Count(ctx)
 	require.NoError(t, err)
@@ -125,7 +125,7 @@ func TestMCPListPostsRejectsUnknownEnumFilters(t *testing.T) {
 	valid := mcpStructuredContent(t, mcpCallOperation(t, srv, "web-token", "list-valid-status", mcpToolListPubs, map[string]any{
 		"workspace_id": "ws-1", "status": "draft",
 	}))
-	require.Contains(t, valid, "publications")
+	require.Contains(t, valid, "posts")
 }
 
 func TestMCPMediaLifecycle(t *testing.T) {
@@ -215,7 +215,7 @@ func TestMCPRetryOpsValidateBeforeDispatch(t *testing.T) {
 			"workspace_id": "ws-1", "content_profile": "short_text",
 			"source_text": "Retry dispatch draft",
 		}))
-		post := structured["publication"].(map[string]any)
+		post := structured["post"].(map[string]any)
 		return post["id"].(string), int(post["revision"].(float64))
 	}()
 

@@ -65,7 +65,7 @@ test("scheduler widget renders canonical list_posts results", async ({ page, req
     },
   });
   const widgetOutput = rendered.structuredContent as Record<string, unknown>;
-  expect(widgetOutput.view).toBe("publications");
+  expect(widgetOutput.view).toBe("posts");
   expect(widgetOutput.data).toEqual(publicationData);
 
   const resource = await callMCP(request, mcpToken, "widget-resource", "resources/read", {

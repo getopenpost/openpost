@@ -65,22 +65,6 @@ func mcpGetPrompt(raw json.RawMessage, readOnly ...bool) (any, *mcpError) {
 		return nil, &mcpError{Code: -32602, Message: "invalid prompt params"}
 	}
 	params.Name = strings.TrimSpace(params.Name)
-	if canonical, ok := mcpPromptAliases[params.Name]; ok {
-		params.Name = canonical
-	}
-	if params.Arguments != nil {
-		normalized := make(map[string]string, len(params.Arguments))
-		for key, value := range params.Arguments {
-			normalized[key] = value
-		}
-		if _, ok := normalized["post_id"]; !ok {
-			if legacy, ok := normalized["publication_id"]; ok {
-				normalized["post_id"] = legacy
-			}
-		}
-		delete(normalized, "publication_id")
-		params.Arguments = normalized
-	}
 	if len(readOnly) > 0 && readOnly[0] && params.Name != mcpPromptReviewQueue {
 		return nil, &mcpError{Code: -32602, Message: "this prompt requires mcp:full because it creates or changes OpenPost data"}
 	}

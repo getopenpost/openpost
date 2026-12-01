@@ -34,7 +34,7 @@ const emptyDiff =
   attribution.dead_code_inherited === 0;
 if (
   audit.kind !== "audit" ||
-  audit.schema_version !== 11 ||
+  audit.schema_version !== 14 ||
   attribution?.gate !== "new-only" ||
   (!emptyDiff &&
     (!Number.isSafeInteger(audit.dead_code?.total_issues) ||

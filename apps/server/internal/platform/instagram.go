@@ -601,7 +601,12 @@ func (i *InstagramAdapter) publishStories(ctx context.Context, accessToken, inst
 		}
 		publishedID, err := i.publishMediaContainer(ctx, accessToken, instagramUserID, containerID, req, pendingInstagramStoryResult(index, ids, containerID))
 		if err != nil {
-			return "", instagramStoryFailure(pendingInstagramStoryResult(index, ids, containerID), err)
+			// The publish intent is already saved. Report it, not the earlier
+			// reusable-container reference: a resume that finds the container
+			// FINISHED publishes it again from ig1:s, but only waits from ig1:t.
+			// A confirmed readiness or rate-limit rejection maps back to ig1:s
+			// itself.
+			return "", instagramStoryFailure(pending, err)
 		}
 		ids = append(ids, publishedID)
 		if index+1 < len(req.PlatformMediaIDs) {
@@ -1415,7 +1420,7 @@ func instagramPendingOrRejected(pending PublishResult, err error) (PublishResult
 		return outcome.result, outcome.err
 	}
 	err = normalizeMetaPublishError(err)
-	if instagramIsReadinessRejection(err) {
+	if instagramIsReadinessRejection(err) && instagramRejectionConfirmed(err) {
 		checkpoint, parseErr := parseInstagramPublishCheckpoint(pending.ProviderReference)
 		if parseErr == nil {
 			switch checkpoint.kind {
@@ -1429,6 +1434,9 @@ func instagramPendingOrRejected(pending PublishResult, err error) (PublishResult
 		}
 		return pending, err
 	}
+	if reusable, ok := instagramRateLimitRetryCheckpoint(pending, err); ok {
+		return instagramPendingWithError(reusable, err)
+	}
 	var providerErr *HTTPError
 	if errors.As(err, &providerErr) && providerErr.StatusCode >= 400 && providerErr.StatusCode < 500 && providerErr.StatusCode != http.StatusRequestTimeout && providerErr.StatusCode != http.StatusTooManyRequests {
 		pending.SubmissionState = PublishSubmissionRejected
@@ -1436,6 +1444,41 @@ func instagramPendingOrRejected(pending PublishResult, err error) (PublishResult
 		return pending, err
 	}
 	return instagramPendingWithError(pending, err)
+}
+
+// instagramRejectionConfirmed reports whether Meta refused the request with a
+// client error. It reads the status Meta sent, not the recovery status that
+// classification may have substituted: a 5xx or 408 with a rate-limit or
+// readiness code classifies the same way but proves nothing about whether the
+// write happened.
+func instagramRejectionConfirmed(err error) bool {
+	var providerErr *HTTPError
+	if !errors.As(err, &providerErr) {
+		return false
+	}
+	status := providerErr.providerHTTPStatus()
+	return status >= http.StatusBadRequest && status < http.StatusInternalServerError && status != http.StatusRequestTimeout
+}
+
+// instagramConfirmedRateLimit reports a rate-limit answer Meta sent as a
+// client error, which proves the request was refused.
+func instagramConfirmedRateLimit(err error) bool {
+	var providerErr *HTTPError
+	return errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusTooManyRequests && instagramRejectionConfirmed(err)
+}
+
+// instagramRateLimitRetryCheckpoint returns the reusable-container checkpoint
+// a Story goes back to after Meta confirmed a rate-limit rejection of its
+// media_publish. Other publishes keep the checkpoint they have.
+func instagramRateLimitRetryCheckpoint(pending PublishResult, err error) (PublishResult, bool) {
+	if !instagramConfirmedRateLimit(err) {
+		return PublishResult{}, false
+	}
+	checkpoint, parseErr := parseInstagramPublishCheckpoint(pending.ProviderReference)
+	if parseErr != nil || checkpoint.kind != instagramCheckpointStoryPostKind {
+		return PublishResult{}, false
+	}
+	return pendingInstagramStoryResult(checkpoint.currentIndex, checkpoint.references, checkpoint.containerID), true
 }
 
 func instagramPendingWithError(pending PublishResult, err error) (PublishResult, error) {
@@ -1490,7 +1533,8 @@ func (i *InstagramAdapter) publishMediaContainer(ctx context.Context, accessToke
 			}
 			return "", &instagramPublishOutcome{result: pending, err: fmt.Errorf("instagram media publish: %w", err)}
 		}
-		if instagramIsReadinessRejection(err) {
+		if (instagramIsReadinessRejection(err) && instagramRejectionConfirmed(err)) || (instagramConfirmedRateLimit(err) && instagramIsStoryCheckpoint(retryCheckpoint)) {
+			// Only a confirmed refusal returns to the reusable container.
 			if checkpointErr := req.Checkpoint(retryCheckpoint); checkpointErr != nil {
 				return "", checkpointErr
 			}
@@ -1498,6 +1542,13 @@ func (i *InstagramAdapter) publishMediaContainer(ctx context.Context, accessToke
 		return "", fmt.Errorf("instagram media publish: %w", err)
 	}
 	return instagramIDFromResponse("instagram media publish", respBody)
+}
+
+// instagramIsStoryCheckpoint reports whether result is a Story's reusable
+// container checkpoint.
+func instagramIsStoryCheckpoint(result PublishResult) bool {
+	checkpoint, err := parseInstagramPublishCheckpoint(result.ProviderReference)
+	return err == nil && checkpoint.kind == instagramCheckpointStoryKind
 }
 
 func isMetaUnavailableTarget(err error) bool {

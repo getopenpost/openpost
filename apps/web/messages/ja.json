@@ -3219,6 +3219,7 @@
 	"messages_restore": "会話を復元",
 	"notifications_heading": "通知",
 	"notifications_bell_label": "通知、未読{count}件",
+	"nav_unread_label": "{label}、未読{count}件",
 	"notifications_empty_title": "すべて確認済みです",
 	"notifications_no_results_title": "条件に合う通知がありません",
 	"notifications_reset_filter": "すべての通知を表示",

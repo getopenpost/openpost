@@ -3219,6 +3219,7 @@
 	"messages_restore": "Sohbeti geri yükle",
 	"notifications_heading": "Bildirimler",
 	"notifications_bell_label": "Bildirimler, {count} okunmadı",
+	"nav_unread_label": "{label}, {count} okunmadı",
 	"notifications_empty_title": "Tümünü hallettin",
 	"notifications_no_results_title": "Bu filtreyle eşleşen bildirim yok",
 	"notifications_reset_filter": "Tüm bildirimleri göster",

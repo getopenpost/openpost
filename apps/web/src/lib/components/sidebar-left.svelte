@@ -36,6 +36,12 @@
 	import { Tip } from '#lib/components/ui/tooltip/index.ts';
 	import { commandPalette } from '#lib/components/command-palette/palette-store.svelte.ts';
 	import { formatShortcut, isApplePlatform } from '#lib/shortcuts.ts';
+	import { createQuery } from '@tanstack/svelte-query';
+	import {
+		formatUnreadBadge,
+		inboxUnreadQueryOptions,
+		inboxUnreadTotal
+	} from '#lib/query/inbox.ts';
 
 	let authState = $derived($auth);
 	let createWorkspaceOpen = $state(false);
@@ -44,6 +50,7 @@
 	const currentPath = $derived(page.url.pathname);
 	// The composer and post pages own the screen's one filled action, so New post steps back.
 	const editingPost = $derived(currentPath === '/' || /^\/publications\/[^/]+$/.test(currentPath));
+
 	const currentWorkspaceName = $derived(
 		workspaceCtx.currentWorkspace?.name ?? m.sidebar_select_workspace()
 	);
@@ -70,6 +77,13 @@
 			.filter((item) => item.id === 'accounts' || item.id === 'settings')
 			.map(withPresentation)
 	);
+	const inboxSummary = createQuery(() =>
+		inboxUnreadQueryOptions(workspaceCtx.currentWorkspace?.id ?? '')
+	);
+	const inboxUnread = $derived(inboxUnreadTotal(inboxSummary.data));
+	function navigationBadge(id: PrimaryNavigationItem['id']) {
+		return id === 'communications' ? inboxUnread : 0;
+	}
 	const showPlanner = $derived(!sidebar.isMobile && sidebar.state === 'expanded');
 	const showDrafts = $derived(sidebarPreferences.draftsVisible && showPlanner);
 
@@ -192,10 +206,13 @@
 				{#each items as item (item.id)}
 					<Sidebar.MenuItem>
 						{@const active = isSidebarNavigationItemActive(item)}
+						{@const badge = navigationBadge(item.id)}
+						{@const label =
+							badge > 0 ? m.nav_unread_label({ label: item.label, count: badge }) : item.label}
 						<Sidebar.MenuButton
 							isActive={active}
 							class="h-9 text-sm [@media(pointer:coarse)]:h-11"
-							tooltipContent={item.label}
+							tooltipContent={label}
 							onclick={(event) => handleNavigationClick(event, item.href)}
 						>
 							{#snippet child({ props })}
@@ -203,12 +220,27 @@
 									{...props}
 									href={navigationHref(item.href)}
 									aria-current={active ? 'page' : undefined}
+									aria-label={badge > 0 ? label : undefined}
 								>
-									<ThemeIcon role={item.icon} class="size-4" />
+									<span class="relative inline-flex">
+										<ThemeIcon role={item.icon} class="size-4" />
+										{#if badge > 0}
+											<span
+												class="absolute -end-0.5 -top-0.5 hidden size-1.5 rounded-full bg-primary group-data-[collapsible=icon]:block"
+												aria-hidden="true"
+											></span>
+										{/if}
+									</span>
 									<span>{item.label}</span>
 								</a>
 							{/snippet}
 						</Sidebar.MenuButton>
+						{#if badge > 0}
+							<Sidebar.MenuBadge
+								class="top-2 rounded-full bg-primary text-[10px] font-semibold text-primary-foreground peer-hover/menu-button:text-primary-foreground peer-data-active/menu-button:text-primary-foreground [@media(pointer:coarse)]:top-3"
+								aria-hidden="true">{formatUnreadBadge(badge)}</Sidebar.MenuBadge
+							>
+						{/if}
 					</Sidebar.MenuItem>
 				{/each}
 			</Sidebar.Menu>

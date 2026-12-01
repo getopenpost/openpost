@@ -1,6 +1,9 @@
 <script lang="ts">
 	import PageTabs from '#lib/components/page-tabs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { inboxUnreadQueryOptions } from '#lib/query/inbox.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 	type InboxTab = 'all' | 'comments' | 'messages' | 'reviews';
 
@@ -9,6 +12,16 @@
 	}
 
 	let { active }: Props = $props();
+
+	const summary = createQuery(() =>
+		inboxUnreadQueryOptions(workspaceCtx.currentWorkspace?.id ?? '')
+	);
+	// The summary counts unread engagement across kinds, so it badges All, not Comments.
+	function count(tab: InboxTab) {
+		if (tab === 'all') return summary.data?.unread_comments ?? 0;
+		if (tab === 'messages') return summary.data?.unread_conversations ?? 0;
+		return 0;
+	}
 
 	const tabs: { id: InboxTab; href: string; label: () => string }[] = [
 		{ id: 'all', href: '/inbox/engagement', label: m.common_all },
@@ -30,5 +43,10 @@
 	{active}
 	label={m.communications_navigation()}
 	testId="communications-navigation"
-	tabs={tabs.map((tab) => ({ id: tab.id, href: tab.href, label: tab.label() }))}
+	tabs={tabs.map((tab) => ({
+		id: tab.id,
+		href: tab.href,
+		label: tab.label(),
+		count: count(tab.id)
+	}))}
 />

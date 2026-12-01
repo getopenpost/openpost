@@ -112,11 +112,11 @@ describe("n8n selection coverage", () => {
 });
 
 describe("hand-written contracts against the real checkout", () => {
-  test("dropping one Rendition field from a scratch copy fails naming it", async () => {
+  test("dropping one PostVariant field from a scratch copy fails naming it", async () => {
     const fixture = await mkdtemp(path.join(tmpdir(), "handwritten-contracts-test-"));
     try {
       const realTypes = await readFile(path.join(repoRoot, "packages/sdk/src/types.ts"), "utf8");
-      const marker = "export interface Rendition {";
+      const marker = "export interface PostVariant {";
       const start = realTypes.indexOf(marker);
       expect(start).toBeGreaterThan(-1);
       const end = realTypes.indexOf("\n}\n", start);
@@ -128,7 +128,9 @@ describe("hand-written contracts against the real checkout", () => {
       await writeFile(scratch, mutated);
       const { problems } = checkHandwrittenContracts({ directory: repoRoot, sdkTypes: scratch });
       expect(
-        problems.some((problem) => problem.includes("sdk:Rendition") && problem.includes("status")),
+        problems.some(
+          (problem) => problem.includes("sdk:PostVariant") && problem.includes("status"),
+        ),
       ).toBe(true);
     } finally {
       const { rm } = await import("node:fs/promises");

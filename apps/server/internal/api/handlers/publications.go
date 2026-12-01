@@ -36,14 +36,14 @@ const (
 )
 
 var (
-	errPublicationScheduleConflict  = errors.New("Choose either a new schedule time or clear the schedule, not both.")
-	errPublicationScheduleFuture    = errors.New("Pick a time in the future to schedule this post.")
-	errPublicationNotEditable       = errors.New("This post can no longer be edited because it is already publishing or published. Use Duplicate as draft to make changes.")
-	errPublicationNotFound          = errors.New("This post was not found. It may have been deleted. Refresh and try again.")
-	errPublicationAlreadyProcessing = errors.New("This post is being published right now. Wait for it to finish, then try again.")
-	errPublicationValidationBlocked = errors.New("This post has errors that block publishing. Fix the issues listed on the post, then try again.")
-	errPublicationScheduleRequired  = errors.New("Pick a date and time to schedule this post.")
-	errPublicationNotScheduled      = errors.New("This post is not scheduled, so there is nothing to change. Schedule it first.")
+	errPublicationScheduleConflict  = userMessageError("Choose either a new schedule time or clear the schedule, not both.")
+	errPublicationScheduleFuture    = userMessageError("Pick a time in the future to schedule this post.")
+	errPublicationNotEditable       = userMessageError("This post can no longer be edited because it is already publishing or published. Use Duplicate as draft to make changes.")
+	errPublicationNotFound          = userMessageError("This post was not found. It may have been deleted. Refresh and try again.")
+	errPublicationAlreadyProcessing = userMessageError("This post is being published right now. Wait for it to finish, then try again.")
+	errPublicationValidationBlocked = userMessageError("This post has errors that block publishing. Fix the issues listed on the post, then try again.")
+	errPublicationScheduleRequired  = userMessageError("Pick a date and time to schedule this post.")
+	errPublicationNotScheduled      = userMessageError("This post is not scheduled, so there is nothing to change. Schedule it first.")
 )
 
 type PublicationHandler struct {

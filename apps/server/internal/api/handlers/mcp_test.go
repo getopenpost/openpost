@@ -452,7 +452,7 @@ func TestMCPPublicationExecutionIntentDefaultsAndRequiresInstanceAdmin(t *testin
 		"social_account_ids": []string{"account-1"},
 	})
 	require.Nil(t, rpcErr)
-	publicationID := created.(map[string]any)["structuredContent"].(map[string]any)["publication"].(mcpPublicationStatus).ID
+	publicationID := created.(map[string]any)["structuredContent"].(map[string]any)["post"].(mcpPublicationStatus).ID
 
 	_, _, intent, rpcErr := srv.handler.loadMCPPublicationAction(ctx, map[string]any{
 		"post_id": publicationID, "expected_revision": 1,

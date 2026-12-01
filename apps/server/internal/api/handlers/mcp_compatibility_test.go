@@ -139,7 +139,7 @@ func TestMCPMentionLookupAndAuthoredThreadRoundTrip(t *testing.T) {
 	require.Equal(t, "account-other-workspace", tokens.accountID)
 	metadata := &posttext.Mentions{Version: 1, Spans: []posttext.MentionSpan{{Start: 8, End: 14, Text: "@alice", Target: target}}}
 	created := call(mcpToolCreatePub, map[string]any{"workspace_id": "ws-2", "content_profile": "thread", "source_text": "🚀 Hi @alice", "detail": "full", "social_account_ids": []string{"account-other-workspace"}, "segments": []PublicationSegmentInput{{ID: "first", Body: "🚀 Hi @alice", Settings: map[string]any{"mentions": metadata}}, {ID: "tail", Body: "Thread tail"}}})
-	data, err := json.Marshal(created["publication"])
+	data, err := json.Marshal(created["post"])
 	require.NoError(t, err)
 	var publication PublicationResponse
 	require.NoError(t, json.Unmarshal(data, &publication))
@@ -147,7 +147,7 @@ func TestMCPMentionLookupAndAuthoredThreadRoundTrip(t *testing.T) {
 	sourceID := publication.Segments[0].ID
 	revision := publication.Revision
 	updated := call(mcpToolUpdatePub, map[string]any{"post_id": publication.ID, "expected_revision": revision, "detail": "full", "segments": []PublicationSegmentInput{{ID: sourceID, Body: "A 🚀 Hi @alice"}, {ID: publication.Segments[1].ID, Body: "Thread tail"}}})
-	data, err = json.Marshal(updated["publication"])
+	data, err = json.Marshal(updated["post"])
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(data, &publication))
 	stored, err := posttext.Read(publication.Segments[0].Settings)

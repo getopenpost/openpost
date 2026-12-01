@@ -953,11 +953,11 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 	}
 	if toolName == mcpToolListPubs {
 		return mcpStructuredOutputSchema(map[string]any{
-			"publications": mcpArraySchema(mcpOpenObjectSchema()),
-			"has_more":     map[string]any{"type": "boolean"},
-			"next_cursor":  map[string]any{"type": "string"},
-			"total_count":  map[string]any{"type": "integer"},
-		}, "publications")
+			"posts":       mcpArraySchema(mcpOpenObjectSchema()),
+			"has_more":    map[string]any{"type": "boolean"},
+			"next_cursor": map[string]any{"type": "string"},
+			"total_count": map[string]any{"type": "integer"},
+		}, "posts")
 	}
 	if toolName == mcpToolListMedia {
 		return mcpStructuredOutputSchema(map[string]any{
@@ -984,9 +984,9 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 	case mcpToolCreatePub, mcpToolGetPub, mcpToolUpdatePub, mcpToolPubRenditions, mcpToolCancelPub,
 		mcpToolSchedulePub, mcpToolPublishPubNow, mcpToolReplyRendition, mcpToolRetryFailed, mcpToolRetryOne:
 		return mcpStructuredOutputSchema(map[string]any{
-			"publication": mcpOpenObjectSchema(),
-			"job_id":      map[string]any{"type": "string"},
-		}, "publication", "job_id")
+			"post":   mcpOpenObjectSchema(),
+			"job_id": map[string]any{"type": "string"},
+		}, "post", "job_id")
 	case mcpToolDeletePub:
 		return mcpStructuredOutputSchema(map[string]any{
 			"message": map[string]any{"type": "string"},

@@ -227,10 +227,10 @@ func (h *MCPHandler) listPublications(ctx context.Context, userID string, args m
 	return map[string]any{
 		"content": []mcpContent{{Type: "text", Text: text}},
 		"structuredContent": map[string]any{
-			"publications": publications,
-			"has_more":     page.HasMore,
-			"next_cursor":  page.NextCursor,
-			"total_count":  page.TotalCount,
+			"posts":       publications,
+			"has_more":    page.HasMore,
+			"next_cursor": page.NextCursor,
+			"total_count": page.TotalCount,
 		},
 	}, nil
 }
@@ -248,12 +248,12 @@ func (h *MCPHandler) getPublication(ctx context.Context, userID string, args map
 		status := mcpPublicationStatusFromResponse(publication)
 		return map[string]any{
 			"content":           []mcpContent{{Type: "text", Text: "Post loaded: " + publication.ID}},
-			"structuredContent": map[string]any{"publication": status, "job_id": ""},
+			"structuredContent": map[string]any{"post": status, "job_id": ""},
 		}, nil
 	}
 	return map[string]any{
 		"content":           []mcpContent{{Type: "text", Text: "Post loaded: " + publication.ID}},
-		"structuredContent": map[string]any{"publication": publication, "job_id": ""},
+		"structuredContent": map[string]any{"post": publication, "job_id": ""},
 	}, nil
 }
 
@@ -890,8 +890,8 @@ func mcpPublicationActionResult(message, jobID string, status mcpPublicationStat
 	return map[string]any{
 		"content": []mcpContent{{Type: "text", Text: message}},
 		"structuredContent": map[string]any{
-			"publication": status,
-			"job_id":      jobID,
+			"post":   status,
+			"job_id": jobID,
 		},
 	}
 }
@@ -908,8 +908,8 @@ func (h *MCPHandler) mcpPostResult(ctx context.Context, userID, publicationID, m
 		return map[string]any{
 			"content": []mcpContent{{Type: "text", Text: message}},
 			"structuredContent": map[string]any{
-				"publication": publication,
-				"job_id":      jobID,
+				"post":   publication,
+				"job_id": jobID,
 			},
 		}, nil
 	}

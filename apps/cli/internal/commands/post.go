@@ -18,7 +18,7 @@ import (
 )
 
 type postFlags struct {
-	format       publicationFlags
+	format       postActionFlags
 	segmentsFile string
 	content      string
 	file         string
@@ -718,7 +718,7 @@ func retainedSegmentBody(segment api.RenditionSegment, rendition api.Rendition, 
 	return nil
 }
 
-func addFormatPostFlags(cmd *cobra.Command, flags *publicationFlags) {
+func addFormatPostFlags(cmd *cobra.Command, flags *postActionFlags) {
 	cmd.Flags().StringVar(&flags.profile, "content-profile", "", "content profile: short_text, thread, link_share, image_post, carousel, story, short_video, long_video")
 	cmd.Flags().StringVar(&flags.title, "title", "", "post title")
 	cmd.Flags().StringVar(&flags.url, "url", "", "source URL for link shares")

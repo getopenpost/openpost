@@ -4,6 +4,7 @@
 - Date: 2026-12-01
 - Deciders: (filled in on acceptance)
 - Discussion: (issue or pull request link)
+- Explanation: [explained.md](explained.md) · Visual: [visual.svg](visual.svg)
 
 ## Context
 
@@ -21,7 +22,7 @@ What was missing was time and notice. The v8 spec was committed on 2026-11-29 at
 
 We will treat breaking changes and destructive migrations as their own class of change:
 
-1. **ADR first.** A breaking change or destructive migration needs an Accepted ADR ([ADR 0001](0001-record-architecture-decisions.md)) that states:
+1. **ADR first.** A breaking change or destructive migration needs an Accepted ADR ([ADR 0001](../0001-record-architecture-decisions/adr.md)) that states:
    - what breaks and for whom;
    - the upgrade path;
    - what the upgrade refuses, and why;
@@ -34,9 +35,9 @@ We will treat breaking changes and destructive migrations as their own class of 
 
    That stable release logs a deprecation warning at start-up and carries a notice in its release notes.
 
-3. **Land at the start of a cycle.** Breaking commits and destructive migrations merge to `main` only before the scheduled cut, so they enter beta as `rc.1` and get the full soak ([ADR 0004](0004-automate-the-release-cadence.md)). The backport workflow refuses them, so they never enter a release branch as a fix.
+3. **Land at the start of a cycle.** Breaking commits and destructive migrations merge to `main` only before the scheduled cut, so they enter beta as `rc.1` and get the full soak ([ADR 0004](../0004-automate-the-release-cadence/adr.md)). The backport workflow refuses them, so they never enter a release branch as a fix.
 4. **Upgrade notes are required.** A pull request that adds a migration or a breaking commit must add a `changes/` fragment with an upgrade section, including the backup step. CI enforces this the same way it enforces changelog fragments for `feat` and `fix`.
-5. **Guards stay.** Upgrades keep stopping before any change when preconditions fail, as v8 does. Each guard gets an expected-failure case in the upgrade test ([ADR 0003](0003-gate-stable-on-an-upgrade-test.md)).
+5. **Guards stay.** Upgrades keep stopping before any change when preconditions fail, as v8 does. Each guard gets an expected-failure case in the upgrade test ([ADR 0003](../0003-gate-stable-on-an-upgrade-test/adr.md)).
 6. **One major per cycle.** A release line contains at most one major version bump. Two majors within one cycle merge into one.
 
 ## Consequences

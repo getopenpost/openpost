@@ -4,13 +4,14 @@
 - Date: 2026-12-01
 - Deciders: (filled in on acceptance)
 - Discussion: (issue or pull request link)
+- Explanation: [explained.md](explained.md) · Visual: [visual.svg](visual.svg)
 
 ## Context
 
 OpenPost makes decisions that change how it is built, upgraded and released at a fast pace. Most of the reasoning behind them is recorded, but out of public view:
 
 - `AGENTS.md` names Vikunja as the owner of specs, priorities and execution state, and the Hindsight bank `rodrigo` as the owner of durable product decisions and constraints. Neither is visible to contributors or self-hosters.
-- `docs/specs/` holds detailed specs for larger changes. [`v8-postgres.md`](../specs/v8-postgres.md), for example, sets goals, non-goals and a "zero-touch upgrade for v7 self-hosters" requirement. Specs describe what to build; they do not record which alternatives were rejected, who decided, or how the decision is confirmed after release.
+- `docs/specs/` holds detailed specs for larger changes. [`v8-postgres.md`](../../specs/v8-postgres.md), for example, sets goals, non-goals and a "zero-touch upgrade for v7 self-hosters" requirement. Specs describe what to build; they do not record which alternatives were rejected, who decided, or how the decision is confirmed after release.
 - `docs/research/` holds measured investigations, such as the CI delivery design of 2026-10-29, with decision tables that are internal working notes rather than decisions.
 
 Contributors can only infer decisions from commits and release notes, usually after they have shipped. Between 2026-11-30 08:03 and 2026-12-01 15:29 UTC, OpenPost published ten releases, v7.43.3 through v9.0.0, including two major versions, one of which replaced SQLite with PostgreSQL; v8.0.0 and v8.0.1 were tagged but never published. A contributor or self-hoster had no place to read, question or plan for those decisions before they reached `latest`.
@@ -19,9 +20,10 @@ Agents do most of the implementation. `AGENTS.md` tells them to commit directly 
 
 ## Decision
 
-We will record consequential technical decisions as ADRs in `docs/adr/`, following the process in [`ADR.md`](../../ADR.md):
+We will record consequential technical decisions as ADRs in `docs/adr/`, following the process in [`ADR.md`](../../../ADR.md):
 
 - an ADR is required before changes to stored data that cannot be undone, breaking self-hosted changes, release and delivery process changes, architecture boundaries, and new runtime dependencies;
+- every ADR has three artifacts: the technical record, a plain-language explanation for readers who do not read code, and a generated diagram of the situation before and after;
 - ADRs use the lifecycle Proposed → Accepted or Rejected, later Superseded or Deprecated, with a maintainer as the decider;
 - `AGENTS.md` and the `agent-workflow` skill route that work through `ADR.md`, and agents stop at a Proposed ADR until a maintainer decides.
 

@@ -4,10 +4,11 @@
 - Date: 2026-12-01
 - Deciders: (filled in on acceptance)
 - Discussion: (issue or pull request link)
+- Explanation: [explained.md](explained.md) · Visual: [visual.svg](visual.svg)
 
 ## Context
 
-Self-hosters upgrade by starting a new image on their existing `/data` volume or database. That path is the one users take on every release, and it is where v8 asked the most of them. [`v8-postgres.md`](../specs/v8-postgres.md) requires a "zero-touch upgrade for v7 self-hosters, including users of the `latest` tag and copied compose files with only `/data` mounted".
+Self-hosters upgrade by starting a new image on their existing `/data` volume or database. That path is the one users take on every release, and it is where v8 asked the most of them. [`v8-postgres.md`](../../specs/v8-postgres.md) requires a "zero-touch upgrade for v7 self-hosters, including users of the `latest` tag and copied compose files with only `/data` mounted".
 
 What is tested today:
 
@@ -26,7 +27,7 @@ The unit tests cannot see these, and the smoke test starts from nothing.
 
 ## Decision
 
-We will add a release-level upgrade test and make it a gate for promotion to stable ([ADR 0002](0002-separate-release-channels.md), [ADR 0004](0004-automate-the-release-cadence.md)).
+We will add a release-level upgrade test and make it a gate for promotion to stable ([ADR 0002](../0002-separate-release-channels/adr.md), [ADR 0004](../0004-automate-the-release-cadence/adr.md)).
 
 1. **Source.** Start the previous stable image from GHCR, by tag, on a new `/data` volume with the bundled PostgreSQL. The previous stable tag is the one `scripts/published-release-tag.mjs` resolves.
 2. **Seed through the public API.** Seed:

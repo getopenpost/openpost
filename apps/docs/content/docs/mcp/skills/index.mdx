@@ -72,12 +72,12 @@ openpost workspace list --json
 
 ## Use the skill
 
-| Habit             | What the assistant does                                                                                                                                                                   |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Confirm context   | Inspects the active instance, identity, and workspaces with `--json`. Passes `--profile`, `--instance`, or `--workspace` when the saved context is missing or ambiguous.                  |
-| Choose a command  | `openpost post` for posts, drafts, link shares, images, carousels and video, `openpost thread create` for a Markdown file of posts separated by `---`. |
-| Authorize changes | Scheduling, publishing, retries, comment moderation, account disconnection, slot generation and deletion run only when you ask. It defaults to an unpublished draft.                      |
-| Check results     | Reads back the saved object, its lifecycle events, related job, and each destination variant.                                                                                             |
+| Habit             | What the assistant does                                                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Confirm context   | Inspects the active instance, identity, and workspaces with `--json`. Passes `--profile`, `--instance`, or `--workspace` when the saved context is missing or ambiguous. |
+| Choose a command  | `openpost post` for posts, drafts, link shares, images, carousels and video, `openpost thread create` for a Markdown file of posts separated by `---`.                   |
+| Authorize changes | Scheduling, publishing, retries, comment moderation, account disconnection, slot generation and deletion run only when you ask. It defaults to an unpublished draft.     |
+| Check results     | Reads back the saved object, its lifecycle events, related job, and each destination variant.                                                                            |
 
 It uses the stored keyring token or `OPENPOST_TOKEN` without printing it, checks provider readiness before a new destination or format, and never adds `--force` after a revision conflict.
 

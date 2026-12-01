@@ -38,9 +38,6 @@ const (
 	mcpToolSearch         = "search_operations"
 	mcpToolQuery          = "query_operation"
 	mcpToolExecute        = "execute_operation"
-	mcpLegacyToolSearch   = "search"
-	mcpLegacyToolQuery    = "query"
-	mcpLegacyToolExecute  = "execute"
 	mcpToolWorkspaces     = "list_workspaces"
 	mcpToolProviders      = "list_provider_catalog"
 	mcpToolAccounts       = "list_accounts"
@@ -87,80 +84,6 @@ const (
 	mcpAppWidgetMimeType  = "text/html;profile=mcp-app"
 	mcpMediaUploadTTL     = 10 * time.Minute
 )
-
-// mcpOperationAliases maps retired MCP operation names to their canonical
-// replacements. tools/list and search_operations advertise the canonical names
-// only; every alias below remains callable through tools/call, query_operation,
-// and execute_operation so cached clients keep working. Aliases are permanent
-// until a documented sunset removes them; see docs/development/mcp.md.
-var mcpOperationAliases = map[string]string{
-	"create_publication":         "create_post",
-	"list_publications":          "list_posts",
-	"get_publication":            "get_post",
-	"update_publication":         "update_post",
-	"set_publication_renditions": "set_post_variants",
-	"reply_to_rendition":         "reply_to_variant",
-	"validate_publication":       "validate_post",
-	"schedule_publication":       "schedule_post",
-	"cancel_publication":         "cancel_post",
-	"publish_publication_now":    "publish_post_now",
-	"list_publication_events":    "list_post_events",
-	"list_rendition_comments":    "list_variant_comments",
-}
-
-// mcpPromptAliases maps retired MCP prompt names to their canonical
-// replacements. prompts/list advertises the canonical names only.
-var mcpPromptAliases = map[string]string{
-	"adapt_platform_renditions": "adapt_post_variants",
-}
-
-// mcpArgumentAliases maps retired MCP argument keys to their canonical
-// replacements. Calls may send either form; when both are present the
-// canonical key wins. Structured output uses the canonical keys only, except
-// for the documented top-level publication/publications keys which are
-// unchanged.
-var mcpArgumentAliases = map[string]string{
-	"publication_id":         "post_id",
-	"rendition_id":           "variant_id",
-	"renditions":             "variants",
-	"failed_rendition_count": "failed_variant_count",
-}
-
-// normalizeMCPOperationName returns the canonical operation name for a retired
-// alias, or the input unchanged when it is already canonical.
-func normalizeMCPOperationName(name string) string {
-	if canonical, ok := mcpOperationAliases[strings.TrimSpace(name)]; ok {
-		return canonical
-	}
-	return name
-}
-
-// normalizeMCPArgumentKeys rewrites retired argument keys in place. When both
-// the retired and canonical forms are present, the canonical value wins.
-func normalizeMCPArgumentKeys(args map[string]any) {
-	for oldKey, newKey := range mcpArgumentAliases {
-		oldValue, ok := args[oldKey]
-		if !ok {
-			continue
-		}
-		if _, exists := args[newKey]; !exists {
-			args[newKey] = oldValue
-		}
-		delete(args, oldKey)
-	}
-}
-
-// normalizeMCPDelegatedArguments rewrites a retired delegated operation name
-// and retired argument keys inside query_operation/execute_operation envelopes.
-func normalizeMCPDelegatedArguments(args map[string]any) {
-	operation, _ := args["operation"].(string)
-	if strings.TrimSpace(operation) != "" {
-		args["operation"] = normalizeMCPOperationName(operation)
-	}
-	if inner, ok := args["arguments"].(map[string]any); ok {
-		normalizeMCPArgumentKeys(inner)
-	}
-}
 
 // mcpIdempotencyKeySchema describes the optional replay key accepted by every
 // execute-mode mutation. It routes into the existing REST idempotency path

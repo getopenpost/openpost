@@ -247,7 +247,7 @@ Access: Full, reaches a network.
 
 ### cancel_post
 
-**Cancel post.** Cancel a scheduled post and its pending durable delivery work. Returns publication, job_id in the structured result.
+**Cancel post.** Cancel a scheduled post and its pending durable delivery work. Returns post, job_id in the structured result.
 
 Access: Full, reaches a network.
 
@@ -399,7 +399,7 @@ Access: Read.
 | `kind`                    | string  | One of `comment`, `mention`, `review`. |
 | `limit`                   | integer |                                        |
 | `platform`                | string  |                                        |
-| `publication_id`          | string  |                                        |
+| `post_id`                 | string  | Only items on this post.               |
 | `unread_only`             | boolean |                                        |
 
 ### get_inbox_item
@@ -449,7 +449,7 @@ Access: Full.
 | `archived`                | boolean |                                        |
 | `kind`                    | string  | One of `comment`, `mention`, `review`. |
 | `platform`                | string  |                                        |
-| `publication_id`          | string  |                                        |
+| `post_id`                 | string  | Only items on this post.               |
 
 ### act_on_inbox_item
 
@@ -1491,12 +1491,12 @@ Access: Full, reaches a network.
 
 Access: Read.
 
-| Argument          | Type   | Description                                                                                                                                                                                                                      |
-| ----------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data` (required) | object | Structured data returned by another OpenPost MCP tool.                                                                                                                                                                           |
-| `title`           | string | Optional title shown at the top of the widget.                                                                                                                                                                                   |
-| `view`            | string | Widget view to render. Defaults to a view inferred from the data keys. One of `summary`, `workspaces`, `providers`, `accounts`, `media`, `publication`, `publications`, `post`, `posts`, `suggestion`, `renditions`, `variants`. |
-| `workspace_id`    | string | Optional workspace ID for the rendered data.                                                                                                                                                                                     |
+| Argument          | Type   | Description                                                                                                                                                                         |
+| ----------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data` (required) | object | Structured data returned by another OpenPost MCP tool.                                                                                                                              |
+| `title`           | string | Optional title shown at the top of the widget.                                                                                                                                      |
+| `view`            | string | Widget view to render. Defaults to a view inferred from the data keys. One of `summary`, `workspaces`, `providers`, `accounts`, `media`, `post`, `posts`, `suggestion`, `variants`. |
+| `workspace_id`    | string | Optional workspace ID for the rendered data.                                                                                                                                        |
 
 ### render_local_media_upload
 

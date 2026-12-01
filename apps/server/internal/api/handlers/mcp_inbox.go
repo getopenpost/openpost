@@ -25,7 +25,7 @@ func mcpInboxTools() []mcpOperationDefinition {
 	text := func() map[string]any { return map[string]any{"type": "string"} }
 	boolean := func() map[string]any { return map[string]any{"type": "boolean"} }
 	filters := func() map[string]any {
-		return map[string]any{"workspace_id": text(), "kind": map[string]any{"type": "string", "enum": []string{"comment", "mention", "review"}}, "platform": text(), "account_id": text(), "publication_id": text(), "archived": boolean()}
+		return map[string]any{"workspace_id": text(), "kind": map[string]any{"type": "string", "enum": []string{"comment", "mention", "review"}}, "platform": text(), "account_id": text(), "post_id": map[string]any{"type": "string", "description": "Only items on this post."}, "archived": boolean()}
 	}
 	tool := func(name, title, description string, properties map[string]any, required []string, mode mcpOperationMode) mcpOperationDefinition {
 		return mcpOperationDescriptor(map[string]any{"name": name, "title": title, "description": description,
@@ -50,7 +50,7 @@ type mcpInboxInput struct {
 	Kind              string   `json:"kind"`
 	Platform          string   `json:"platform"`
 	AccountID         string   `json:"account_id"`
-	PublicationID     string   `json:"publication_id"`
+	PublicationID     string   `json:"post_id"`
 	Archived          *bool    `json:"archived"`
 	UnreadOnly        bool     `json:"unread_only"`
 	Limit             int      `json:"limit"`

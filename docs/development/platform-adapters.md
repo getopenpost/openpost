@@ -83,6 +83,17 @@ The removal APIs have intentionally different effects:
 
 PostgreSQL uses the same grant-row update as the refresh/disconnect serialization point. Keep the `OPENPOST_TEST_POSTGRES_URL` concurrency tests green when changing lease, rotation, disconnect, or migration behavior.
 
+## Provider settings and their rules
+
+The capability catalogue in `internal/capabilities/` owns every provider setting. The web dialog, mobile readiness, API, CLI and MCP all read it, and the server validates against it. A provider whose settings need more than a few lines keeps them in its own file there (`tiktok.go`). Don't add provider-specific UI for a rule the catalogue can express. Express interactions between settings with the generic fields on `SettingDefinition`:
+
+- `dependencies` shows a setting only while all its conditions match. `conflicts` rejects a value while any of its conditions match.
+- `parent` nests a boolean under another boolean. The parent counts as on while any child is on, so posts saved before the parent existed keep their choices. Clients clear the children when the parent turns off.
+- `disabled_when` with `disabled_reason` blocks turning a setting on. `option_rules` blocks one choice of a select, including choices from an `options_source`.
+- `requires_any_of` with `requires_any_of_message` requires at least one listed boolean while the toggle is on.
+
+Provider copy that must appear verbatim goes in `Capability.Notices`, placed next to a setting, beside the publish action, or after a successful publish. Its `dependencies` decide when it shows. When you retire a setting key, accept it through `legacySettingSupported` so stored posts keep validating.
+
 ## Adding a new platform
 
 - [ ] Create `internal/platform/newplatform.go`

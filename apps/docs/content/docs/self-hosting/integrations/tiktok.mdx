@@ -71,7 +71,26 @@ In **Settings → Advanced → Configuration → Provider apps**, choose **TikTo
   </Step>
 </Steps>
 
+## Record the Direct Post audit demo
+
+TikTok's audit reviews a recorded demo of your posting flow against the Required UX Implementation section of the [Content Sharing Guidelines](https://developers.tiktok.com/doc/content-sharing-guidelines/). The OpenPost composer covers that section for Direct Post:
+
+- The TikTok destination shows the creator's nickname from TikTok.
+- **Who can view this post** lists only the choices TikTok offers the creator, with no default.
+- **Allow comments**, **Allow Duet** and **Allow Stitch** start off. Options the creator turned off in TikTok are unavailable.
+- **Disclose commercial content** starts off. When it is on, the author must choose **Your brand**, **Branded content** or both before posting. The composer shows the label TikTok will apply.
+- **Branded content** can't be combined with **Only me** visibility.
+- Before posting, the composer shows TikTok's Music Usage Confirmation and, for branded content, its Branded Content Policy.
+- After posting, the composer says TikTok can take a few minutes to process the post.
+- When TikTok won't accept more posts from the creator, the destination asks them to try again later.
+
+Record one continuous demo that connects an account, completes these settings and publishes. If your app requests both `video.publish` and `video.upload`, show Upload as well, including the post arriving in the TikTok inbox.
+
 ## Troubleshoot
+
+### TikTok asks to try again later
+
+TikTok limits how many posts each creator can make through the API, and how many creators an unaudited app can serve each day. Wait, then reopen the post. OpenPost checks again within five minutes.
 
 ### OAuth fails
 

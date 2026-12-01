@@ -14,6 +14,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/openpost/backend/internal/imageorient/imageorienttest"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -260,4 +261,29 @@ func TestBlueskyGalleryPreflightReadsRealLocalStorageAndFailsOnDeletedObject(t *
 	require.NoError(t, checkBlueskyGalleryMedia(t.Context(), media, storage.Open))
 	require.NoError(t, os.Remove(media[4].FilePath))
 	require.ErrorContains(t, checkBlueskyGalleryMedia(t.Context(), media, storage.Open), "cannot be opened")
+}
+
+// Bluesky's CDN applies EXIF orientation, so the aspect ratio sent with a
+// rotated camera JPEG must use displayed dimensions. Rows uploaded before the
+// fix stored the raw pixel size and are corrected from the stored object.
+func TestBlueskyPreflightUsesDisplayedDimensionsOfRotatedJPEG(t *testing.T) {
+	rotated := imageorienttest.JPEG(t, 60, 40, 6)
+	storage := func(_ context.Context, _ string) (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(rotated)), nil
+	}
+	photo := func(width, height int) models.MediaAttachment {
+		return models.MediaAttachment{ID: "photo", MimeType: "image/jpeg", FilePath: "photo.jpg", Width: width, Height: height, Size: int64(len(rotated))}
+	}
+	for _, count := range []int{1, 5} {
+		for _, stored := range [][2]int{{60, 40}, {40, 60}} {
+			media := make([]models.MediaAttachment, count)
+			for i := range media {
+				media[i] = photo(stored[0], stored[1])
+			}
+			require.NoError(t, checkBlueskyGalleryMedia(t.Context(), media, storage), "%d images stored as %v", count, stored)
+			for i := range media {
+				require.Equal(t, [2]int{40, 60}, [2]int{media[i].Width, media[i].Height}, "%d images stored as %v", count, stored)
+			}
+		}
+	}
 }

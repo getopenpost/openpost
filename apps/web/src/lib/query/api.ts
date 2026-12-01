@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { type ActivityPublicationBucket, type OpenPostQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET, queryPageResult } from './transport';
@@ -34,7 +35,7 @@ export function createOpenPostQueryAPI(transport: QueryTransport): OpenPostQuery
 		async listWorkspaces(signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load workspaces',
+				fallback: m.workspace_load_failed(),
 				request: (requestSignal) => transport.GET('/workspaces', { signal: requestSignal })
 			});
 			return data;
@@ -42,7 +43,7 @@ export function createOpenPostQueryAPI(transport: QueryTransport): OpenPostQuery
 		async getPublication(_workspaceId, publicationId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load publication',
+				fallback: m.load_failed_publication(),
 				request: (requestSignal) =>
 					transport.GET('/publications/{id}', {
 						params: { path: { id: publicationId } },
@@ -62,7 +63,7 @@ export function createOpenPostQueryAPI(transport: QueryTransport): OpenPostQuery
 			if (page.search?.trim()) query.search = page.search.trim();
 			const { data, response } = await queryGET({
 				signal,
-				fallback: 'Unable to load posts',
+				fallback: m.activity_failed_posts(),
 				request: (requestSignal) =>
 					transport.GET('/publications', {
 						params: { query },
@@ -80,7 +81,7 @@ export function createOpenPostQueryAPI(transport: QueryTransport): OpenPostQuery
 			};
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load calendar',
+				fallback: m.calendar_failed_load(),
 				request: (requestSignal) =>
 					transport.GET('/publications', { params: { query }, signal: requestSignal })
 			});
@@ -98,7 +99,7 @@ export function createOpenPostQueryAPI(transport: QueryTransport): OpenPostQuery
 			if (page.cursor) query.cursor = page.cursor;
 			const { data, response } = await queryGET({
 				signal,
-				fallback: 'Unable to load jobs',
+				fallback: m.activity_failed_jobs(),
 				request: (requestSignal) =>
 					transport.GET('/jobs', {
 						params: { query },
@@ -113,7 +114,7 @@ export function createOpenPostQueryAPI(transport: QueryTransport): OpenPostQuery
 		async listAccounts(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load social accounts',
+				fallback: m.activity_failed_accounts(),
 				request: (requestSignal) =>
 					transport.GET('/accounts', {
 						params: { query: { workspace_id: workspaceId } },
@@ -125,7 +126,7 @@ export function createOpenPostQueryAPI(transport: QueryTransport): OpenPostQuery
 		async listSocialSets(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load social sets',
+				fallback: m.load_failed_social_sets(),
 				request: (requestSignal) =>
 					transport.GET('/social-sets', {
 						params: { query: { workspace_id: workspaceId } },
@@ -137,7 +138,7 @@ export function createOpenPostQueryAPI(transport: QueryTransport): OpenPostQuery
 		async getCapabilities(signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load capabilities',
+				fallback: m.load_failed_capabilities(),
 				request: (requestSignal) => transport.GET('/capabilities', { signal: requestSignal })
 			});
 			return data;

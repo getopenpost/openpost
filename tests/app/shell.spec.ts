@@ -507,7 +507,7 @@ test.describe("workspace switcher", () => {
     await expect(switchDialog).toBeVisible();
     // A 5xx problem detail is internal; the dialog names what failed and what to do.
     await expect(switchDialog.getByRole("alert")).toHaveText(
-      "Failed to save draft. OpenPost had a problem. Try again in a moment.",
+      "The draft was not saved. OpenPost had a problem. Try again in a moment.",
     );
     await expect(workspaceButton).toContainText(first.name);
     await expectPostText(textarea, "Keep this exact draft after staying");

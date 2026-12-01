@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { QueryClient } from '@tanstack/query-core';
 import {
 	organizationIdentityMutationCachePlan,
@@ -14,7 +15,7 @@ export function createOrganizationQueryAPI(transport: QueryTransport): Organizat
 		async listOrganizations(signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load organizations',
+				fallback: m.load_failed_organizations(),
 				request: (requestSignal) => transport.GET('/organizations', { signal: requestSignal })
 			});
 			return data ?? [];
@@ -22,7 +23,7 @@ export function createOrganizationQueryAPI(transport: QueryTransport): Organizat
 		async getOrganizationTeam(organizationId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load organization team',
+				fallback: m.load_failed_organization_team(),
 				request: (requestSignal) =>
 					transport.GET('/organizations/{id}/team', {
 						params: { path: { id: organizationId } },
@@ -34,7 +35,7 @@ export function createOrganizationQueryAPI(transport: QueryTransport): Organizat
 		async getOwnershipTransfer(organizationId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load ownership transfer',
+				fallback: m.load_failed_organization_team(),
 				request: (requestSignal) =>
 					transport.GET('/organizations/{id}/ownership-transfer', {
 						params: { path: { id: organizationId } },
@@ -46,7 +47,7 @@ export function createOrganizationQueryAPI(transport: QueryTransport): Organizat
 		async listIdentityProviders(organizationId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load identity providers',
+				fallback: m.load_failed_sso(),
 				request: (requestSignal) =>
 					transport.GET('/organizations/{organization_id}/identity-providers', {
 						params: { path: { organization_id: organizationId } },
@@ -58,7 +59,7 @@ export function createOrganizationQueryAPI(transport: QueryTransport): Organizat
 		async getSSOPolicy(organizationId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load SSO policy',
+				fallback: m.load_failed_sso(),
 				request: (requestSignal) =>
 					transport.GET('/organizations/{organization_id}/sso-policy', {
 						params: { path: { organization_id: organizationId } },
@@ -70,7 +71,7 @@ export function createOrganizationQueryAPI(transport: QueryTransport): Organizat
 		async listSSODomains(organizationId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load SSO domains',
+				fallback: m.load_failed_sso(),
 				request: (requestSignal) =>
 					transport.GET('/organizations/{organization_id}/sso-domains', {
 						params: { path: { organization_id: organizationId } },
@@ -82,7 +83,7 @@ export function createOrganizationQueryAPI(transport: QueryTransport): Organizat
 		async listIdentityAuditEvents(organizationId, limit, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load identity audit events',
+				fallback: m.load_failed_audit(),
 				request: (requestSignal) =>
 					transport.GET('/organizations/{organization_id}/identity-audit-events', {
 						params: {
@@ -97,7 +98,7 @@ export function createOrganizationQueryAPI(transport: QueryTransport): Organizat
 		async listOrganizationAuditEvents(organizationId, query, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load organization audit events',
+				fallback: m.load_failed_audit(),
 				request: (requestSignal) =>
 					transport.GET('/organizations/{id}/audit-events', {
 						params: { path: { id: organizationId }, query },
@@ -109,7 +110,7 @@ export function createOrganizationQueryAPI(transport: QueryTransport): Organizat
 		async listInstanceAuditEvents(query, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load instance audit events',
+				fallback: m.load_failed_audit(),
 				request: (requestSignal) =>
 					transport.GET('/admin/audit-events', {
 						params: { query },

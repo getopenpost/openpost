@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { QueryClient } from '@tanstack/query-core';
 import { accountMutationCachePlan, type AccountCatalogQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
@@ -11,7 +12,7 @@ export function createAccountCatalogQueryAPI(transport: QueryTransport): Account
 		async listAccountProviders(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load account providers',
+				fallback: m.load_failed_account_providers(),
 				request: (requestSignal) =>
 					transport.GET('/accounts/providers', {
 						params: { query: { workspace_id: workspaceId || undefined } },

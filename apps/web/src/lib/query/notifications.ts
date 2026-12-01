@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { NotificationQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
@@ -9,7 +10,7 @@ export function createNotificationQueryAPI(transport: QueryTransport): Notificat
 		async listNotifications(workspaceId, limit, cursor, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load notifications.',
+				fallback: m.load_failed_notifications(),
 				request: (requestSignal) =>
 					transport.GET('/notifications', {
 						params: {
@@ -27,7 +28,7 @@ export function createNotificationQueryAPI(transport: QueryTransport): Notificat
 		async getNotificationPreferences(signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load notification preferences.',
+				fallback: m.load_failed_notifications(),
 				request: (requestSignal) =>
 					transport.GET('/notifications/preferences', { signal: requestSignal })
 			});
@@ -36,7 +37,7 @@ export function createNotificationQueryAPI(transport: QueryTransport): Notificat
 		async getQueueReminderSettings(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load queue reminders.',
+				fallback: m.load_failed_notifications(),
 				request: (requestSignal) =>
 					transport.GET('/notifications/queue-reminders/{workspace_id}', {
 						params: { path: { workspace_id: workspaceId } },

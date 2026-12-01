@@ -5,6 +5,8 @@ minimumReleaseAgeExcludes = [
   "@vitest/browser",
   "@vitest/browser-playwright",
   "brace-expansion",
+  # Security fix GHSA-ghv9-86vm-4v8m, exact version pinned in package.json.
+  "cross-spawn",
   "handlebars",
   "js-yaml",
   "minimatch",

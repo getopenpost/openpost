@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { components } from '@openpost/api-contract';
 import {
 	OpenPostQueryError,
@@ -34,7 +35,7 @@ function createInboxQueryAPI(
 		async getInboxSummary(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load Inbox summary.',
+				fallback: m.load_failed_inbox(),
 				request: (requestSignal) =>
 					transport.GET('/inbox/summary', {
 						params: { query: { workspace_id: workspaceId } },
@@ -46,7 +47,7 @@ function createInboxQueryAPI(
 		async getJob(_workspaceId, jobId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not inspect Inbox action.',
+				fallback: m.load_failed_inbox(),
 				request: (signal) =>
 					transport.GET('/jobs/{id}', {
 						params: { path: { id: jobId } },
@@ -58,7 +59,7 @@ function createInboxQueryAPI(
 		async getEngagement(workspaceId, itemId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load comment.',
+				fallback: m.load_failed_inbox(),
 				request: (signal) =>
 					transport.GET('/engagement/{item_id}', {
 						params: {
@@ -73,7 +74,7 @@ function createInboxQueryAPI(
 		async listEngagement(workspaceId, filters, cursor, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load engagement.',
+				fallback: m.load_failed_inbox(),
 				request: (requestSignal) =>
 					transport.GET('/engagement', {
 						params: { query: engagementQuery(workspaceId, filters, cursor) },
@@ -85,7 +86,7 @@ function createInboxQueryAPI(
 		async listConversations(workspaceId, filters, cursor, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load conversations.',
+				fallback: m.load_failed_inbox(),
 				request: (requestSignal) =>
 					transport.GET('/messages', {
 						params: { query: conversationQuery(workspaceId, filters, cursor) },
@@ -114,7 +115,7 @@ function createInboxQueryAPI(
 		async listPublications(workspaceId, filters, cursor, signal) {
 			const { data, response } = await queryGET({
 				signal,
-				fallback: 'Could not load posts.',
+				fallback: m.load_failed_inbox(),
 				request: async (requestSignal) => {
 					const result = await transport.GET('/publications', {
 						params: {
@@ -201,7 +202,7 @@ export const inboxUpdateAPI: InboxUpdateAPI = {
 	async inboxChanges(workspaceId, cursor, signal) {
 		const { data } = await queryGET({
 			signal,
-			fallback: 'Could not load inbox updates.',
+			fallback: m.load_failed_inbox(),
 			request: (signal) =>
 				client.GET('/inbox/changes', {
 					params: {
@@ -235,7 +236,7 @@ export const xMessagingQueryAPI: XMessagingQueryAPI = {
 	async getReadiness(workspaceId, accountId, signal) {
 		const { data } = await queryGET({
 			signal,
-			fallback: 'Could not load X messaging access.',
+			fallback: m.load_failed_inbox(),
 			request: (signal) =>
 				client.GET('/accounts/{account_id}/messaging/x', {
 					params: {

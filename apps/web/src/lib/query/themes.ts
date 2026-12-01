@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import {
 	availableThemeQueryOptions,
 	availableThemesQueryOptions,
@@ -52,7 +53,7 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 		async listBuiltInThemes(signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load built-in themes',
+				fallback: m.load_failed_themes(),
 				request: (requestSignal) => transport.GET('/themes/built-ins', { signal: requestSignal })
 			});
 			return data ?? [];
@@ -60,7 +61,7 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 		async listOrganizationThemes(workspaceId, organizationId, cursor, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load the theme library',
+				fallback: m.load_failed_themes(),
 				request: (requestSignal) =>
 					transport.GET('/themes', {
 						params: {
@@ -74,7 +75,7 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 		async getOrganizationTheme(workspaceId, organizationId, themeId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load this theme',
+				fallback: m.load_failed_themes(),
 				request: (requestSignal) =>
 					transport.GET('/themes/{id}', {
 						params: { path: { id: themeId }, query: { organization_id: organizationId } },
@@ -90,7 +91,7 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 			do {
 				const { data } = await queryGET({
 					signal,
-					fallback: 'Unable to load available themes',
+					fallback: m.load_failed_themes(),
 					request: (requestSignal) =>
 						transport.GET('/themes/available', {
 							params: { query: availableThemeQuery(workspaceId, cursor) },
@@ -111,7 +112,7 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 		async getAvailableCustomTheme(workspaceId, themeId, revision, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load this theme preview',
+				fallback: m.load_failed_themes(),
 				request: (requestSignal) =>
 					transport.GET('/themes/available/{id}', {
 						params: {
@@ -126,7 +127,7 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 		async resolveTheme(workspaceId, scheme, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to resolve the workspace theme',
+				fallback: m.load_failed_themes(),
 				request: (requestSignal) =>
 					transport.GET('/themes/resolved', {
 						params: { query: { workspace_id: workspaceId, scheme } },
@@ -138,7 +139,7 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 		async getThemeSettings(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load theme settings',
+				fallback: m.load_failed_themes(),
 				request: (requestSignal) =>
 					transport.GET('/theme-settings', {
 						params: { query: { workspace_id: workspaceId } },
@@ -150,7 +151,7 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 		async listThemeRevisions(workspaceId, organizationId, themeId, cursor, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load theme revisions',
+				fallback: m.load_failed_themes(),
 				request: (requestSignal) =>
 					transport.GET('/themes/{id}/revisions', {
 						params: {
@@ -165,7 +166,7 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 		async getThemeRevision(workspaceId, organizationId, themeId, revision, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load this revision',
+				fallback: m.load_failed_themes(),
 				request: (requestSignal) =>
 					transport.GET('/themes/{id}/revisions/{revision}', {
 						params: {
@@ -180,7 +181,7 @@ export function createThemeQueryAPI(transport: QueryTransport = client): ThemeQu
 		async listThemeAssets(workspaceId, organizationId, cursor, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load theme assets',
+				fallback: m.load_failed_themes(),
 				request: (requestSignal) =>
 					transport.GET('/theme-assets', {
 						params: {

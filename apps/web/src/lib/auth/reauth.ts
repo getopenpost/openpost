@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { browser } from '$app/env';
 import { client } from '#lib/api/client.ts';
 import { getPasskeyAssertion } from '#lib/auth/webauthn.ts';
@@ -108,14 +109,14 @@ async function passkeyGrant(action: string): Promise<string> {
 		body: { action }
 	});
 	if (beginError || !begin) {
-		throw new Error(beginError?.detail ?? 'Unable to start passkey verification');
+		throw new Error(beginError?.detail ?? m.reauth_passkey_start_failed());
 	}
 	const credential = await getPasskeyAssertion(begin.options);
 	const { data, error } = await client.POST('/auth/reauth/passkey/verify', {
 		body: { challenge_id: begin.challenge_id, credential }
 	});
 	if (error || !data?.grant) {
-		throw new Error(error?.detail ?? 'Passkey verification failed');
+		throw new Error(error?.detail ?? m.reauth_passkey_failed());
 	}
 	return data.grant;
 }
@@ -125,7 +126,7 @@ async function passwordGrant(action: string, password: string): Promise<string> 
 		body: { action, password }
 	});
 	if (error || !data?.grant) {
-		throw new Error(error?.detail ?? 'Password verification failed');
+		throw new Error(error?.detail ?? m.reauth_password_failed());
 	}
 	return data.grant;
 }
@@ -140,7 +141,7 @@ async function startOIDCReauth(
 	callerIsCurrent: () => boolean
 ): Promise<void> {
 	const identity = auth.captureIdentity();
-	if (!identity) throw new Error('Sign in again before verifying your identity.');
+	if (!identity) throw new Error(m.reauth_sign_in_to_verify());
 	const requestSequence = ++oidcReauthRequestSequence;
 	const returnPath = `${window.location.pathname}${window.location.search}`;
 	const isCurrentRequest = () =>
@@ -155,7 +156,7 @@ async function startOIDCReauth(
 	});
 	if (!isCurrentRequest()) return;
 	if (error || !data?.authorization_url) {
-		throw new Error(error?.detail ?? 'Unable to start identity verification');
+		throw new Error(error?.detail ?? m.reauth_identity_start_failed());
 	}
 	sessionStorage.setItem(PENDING_ACTION_KEY, action);
 	if (!isCurrentRequest()) {
@@ -207,7 +208,7 @@ export async function startOIDCIdentityLink(
 	callerIsCurrent: () => boolean = () => true
 ): Promise<void> {
 	const identity = auth.captureIdentity();
-	if (!identity) throw new Error('Sign in again before linking an identity.');
+	if (!identity) throw new Error(m.reauth_sign_in_to_link());
 	const requestSequence = ++oidcIdentityLinkRequestSequence;
 	const returnPath = `${window.location.pathname}${window.location.search}`;
 	const isCurrentRequest = () =>
@@ -221,7 +222,7 @@ export async function startOIDCIdentityLink(
 	});
 	if (!isCurrentRequest()) return;
 	if (error || !data?.authorization_url) {
-		throw new Error(error?.detail ?? 'Unable to start identity linking');
+		throw new Error(error?.detail ?? m.reauth_identity_link_start_failed());
 	}
 	await openAuthorizationURL(data.authorization_url);
 }
@@ -258,5 +259,5 @@ export async function acquireReauthGrant(
 		await startOIDCReauth(action, options.providerID, callerIsCurrent);
 		return null;
 	}
-	throw new Error('Add a passkey or link a work sign-in service before continuing.');
+	throw new Error(m.reauth_no_method());
 }

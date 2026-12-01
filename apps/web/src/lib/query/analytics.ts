@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { AnalyticsQueryAPI, NormalizedAnalyticsFilters } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
@@ -9,7 +10,7 @@ export function createAnalyticsQueryAPI(transport: QueryTransport): AnalyticsQue
 		async getAnalyticsOverview(workspaceId, filters, cursor, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load analytics.',
+				fallback: m.load_failed_analytics(),
 				request: (requestSignal) =>
 					transport.GET('/analytics', {
 						params: { query: analyticsQuery(workspaceId, filters, cursor) },

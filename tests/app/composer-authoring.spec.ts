@@ -795,7 +795,7 @@ test.describe("polls", () => {
       await expect(unavailablePoll).toBeDisabled();
       await unavailablePoll.locator("xpath=..").focus();
       await expect(
-        page.getByText("This destination cannot publish this native poll.", { exact: false }),
+        page.getByText("This account cannot publish a native poll.", { exact: false }),
       ).toBeVisible();
       await expect(page.getByRole("dialog", { name: "Add poll", exact: true })).toHaveCount(0);
       expect(errors).toEqual([]);

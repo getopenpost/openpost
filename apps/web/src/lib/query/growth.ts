@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { GrowthQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
@@ -9,7 +10,7 @@ export function createGrowthQueryAPI(transport: QueryTransport): GrowthQueryAPI 
 		async getGrowth(workspaceId, accountId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load growth recommendations.',
+				fallback: m.load_failed_growth(),
 				request: (requestSignal) =>
 					transport.GET('/growth', {
 						params: { query: { workspace_id: workspaceId, account_id: accountId } },

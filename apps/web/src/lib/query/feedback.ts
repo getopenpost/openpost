@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { FeedbackQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
@@ -9,7 +10,7 @@ export function createFeedbackQueryAPI(transport: QueryTransport): FeedbackQuery
 		async getFeedbackConfig(signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load feedback settings',
+				fallback: m.feedback_load_failed(),
 				request: (requestSignal) => transport.GET('/feedback/config', { signal: requestSignal })
 			});
 			return data;

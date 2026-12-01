@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { VoiceProfileQueryAPI } from '@openpost/query-catalog';
 import { runWithCallerAbort, voiceProfilesQueryOptions } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
@@ -11,7 +12,7 @@ export function createVoiceProfileQueryAPI(transport: QueryTransport): VoiceProf
 		async listVoiceProfiles(workspaceId, signal) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Could not load Voice Profiles.',
+				fallback: m.ideate_voice_load_failed(),
 				request: async (requestSignal) => {
 					const result = await transport.GET('/voice-profiles', {
 						params: { query: { workspace_id: workspaceId } },

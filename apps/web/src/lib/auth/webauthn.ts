@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 function decodeBase64URL(input: string): ArrayBuffer {
 	const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
 	const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
@@ -77,7 +78,7 @@ function serializeCredential(credential: PublicKeyCredential) {
 
 function requireWebAuthn() {
 	if (typeof window === 'undefined' || !window.PublicKeyCredential || !navigator.credentials) {
-		throw new Error('This browser does not support passkeys');
+		throw new Error(m.passkey_unsupported());
 	}
 }
 
@@ -85,7 +86,7 @@ export async function createPasskeyCredential(options: any) {
 	requireWebAuthn();
 	const credential = await navigator.credentials.create(toRegistrationOptions(options));
 	if (!credential || !(credential instanceof PublicKeyCredential)) {
-		throw new Error('Passkey registration was cancelled');
+		throw new Error(m.passkey_register_cancelled());
 	}
 	return serializeCredential(credential);
 }
@@ -94,7 +95,7 @@ export async function getPasskeyAssertion(options: any) {
 	requireWebAuthn();
 	const credential = await navigator.credentials.get(toAuthenticationOptions(options));
 	if (!credential || !(credential instanceof PublicKeyCredential)) {
-		throw new Error('Passkey verification was cancelled');
+		throw new Error(m.passkey_verify_cancelled());
 	}
 	return serializeCredential(credential);
 }

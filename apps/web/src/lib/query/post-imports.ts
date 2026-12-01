@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { PostImportQueryAPI } from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import { queryGET } from './transport';
@@ -9,7 +10,7 @@ function createPostImportQueryAPI(transport: QueryTransport): PostImportQueryAPI
 		async readPostImports(workspaceID, accountID, signal, cursor) {
 			const { data } = await queryGET({
 				signal,
-				fallback: 'Unable to load imported posts',
+				fallback: m.account_imports_load_failed(),
 				request: (requestSignal) =>
 					transport.GET('/accounts/{account_id}/post-imports', {
 						params: {

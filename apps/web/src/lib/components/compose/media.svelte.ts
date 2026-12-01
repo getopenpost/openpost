@@ -28,6 +28,7 @@ import {
 import { captureQueryMutationSession } from '#lib/query/authorization-boundary.ts';
 import { type SocialAccount } from '#lib/api/client.ts';
 import { fittedImageSettings } from './image-settings';
+import { formatSocialAccountLabel } from '#lib/utils.ts';
 import { mediaFileSignature } from '#lib/media-input.ts';
 import { uniqueIssueMessages } from './validation';
 import { parseComposerSettingOptionalString } from './modes';
@@ -110,6 +111,50 @@ export class ComposerMedia {
 
 	/** Automatic fits already tried per account, image and limits, so a failure never loops. */
 	private readonly autoFitAttempts = new Set<string>();
+
+	/** Called when the user changes the media shown on All. */
+	onSharedMediaEdit: () => void = () => {};
+
+	/**
+	 * Per-account media the system derived from All by fitting an image, keyed by account and post.
+	 * These are not user customizations and follow All when its media changes.
+	 */
+	private readonly fitDerived = new Map<string, { fitted: string[]; source: string[] }>();
+
+	private fitDerivedKey = (accountId: string, postKey: string) => `${accountId}\n${postKey}`;
+
+	isFitDerived = (accountId: string, postKey: string): boolean => {
+		const entry = this.fitDerived.get(this.fitDerivedKey(accountId, postKey));
+		const ids = this.host.getVariantMediaIds(accountId, postKey);
+		return !!entry && !!ids && arraysEqual(ids, entry.fitted);
+	};
+
+	/** Hands fitted media back to All once the user edited it or All's media moved on. */
+	releaseStaleFits = () => {
+		for (const [key, entry] of [...this.fitDerived]) {
+			const [accountId, postKey] = key.split('\n');
+			const post = this.host.posts.find((item) => item.key === postKey);
+			if (!post || !this.isFitDerived(accountId, postKey)) {
+				this.fitDerived.delete(key);
+				continue;
+			}
+			if (arraysEqual(post.mediaIds, entry.source)) continue;
+			this.fitDerived.delete(key);
+			const record = this.host.variants.get(accountId);
+			if (!record?.[postKey]) continue;
+			const next = new SvelteMap(this.host.variants);
+			next.set(accountId, {
+				...record,
+				[postKey]: {
+					...record[postKey],
+					mediaIds: [...post.mediaIds],
+					mediaInherited: true
+				}
+			});
+			this.host.variants = next;
+			this.host.scheduleAutoSave();
+		}
+	};
 
 	private pendingImagePreparationContext = $state<string | null>(null);
 
@@ -645,11 +690,16 @@ export class ComposerMedia {
 			);
 			for (const source of sources) {
 				const index = this.host.posts.findIndex((post) => post.key === source.key);
-				this.setVariantMediaIds(
-					account.id,
-					index,
-					source.ids.map((id) => (id === mediaId ? result.id : id))
-				);
+				// A fit of All's own media, or of an earlier fit, stays system-derived.
+				const derived =
+					this.host.getVariantMediaIds(account.id, source.key) == null ||
+					this.isFitDerived(account.id, source.key);
+				const fitted = source.ids.map((id) => (id === mediaId ? result.id : id));
+				const allIds = [...(this.host.posts[index]?.mediaIds ?? [])];
+				this.setVariantMediaIds(account.id, index, fitted);
+				const key = this.fitDerivedKey(account.id, source.key);
+				if (derived) this.fitDerived.set(key, { fitted, source: allIds });
+				else this.fitDerived.delete(key);
 			}
 			this.followPreparedImageCaption(mediaId, result.id, account.id);
 			this.host.validationIssues = [];
@@ -664,7 +714,14 @@ export class ComposerMedia {
 				controller.signal.aborted
 			)
 				return { status: 'skipped' };
-			this.host.error = cause instanceof Error ? cause.message : m.compose_image_fit_failed();
+			this.host.error = m.compose_account_error({
+				account: formatSocialAccountLabel(
+					account.account_username,
+					account.platform,
+					account.slug || account.account_id
+				),
+				message: cause instanceof Error ? cause.message : m.compose_image_fit_failed()
+			});
 			return { status: 'failed' };
 		} finally {
 			this.imagePreparationRequests.delete(controller);
@@ -962,6 +1019,7 @@ export class ComposerMedia {
 			this.host.posts = this.host.posts.map((p, i) =>
 				i === postIndex ? { ...p, mediaIds: p.mediaIds.filter((_, mi) => mi !== mediaIndex) } : p
 			);
+			this.onSharedMediaEdit();
 		}
 		const stillAttached =
 			mediaId &&
@@ -1007,6 +1065,7 @@ export class ComposerMedia {
 		this.host.posts = this.host.posts.map((p, i) =>
 			i === postIndex ? { ...p, mediaIds: [...p.mediaIds, mediaId] } : p
 		);
+		this.onSharedMediaEdit();
 	};
 
 	snapshotAccountMediaAltTexts = (accountId: string, mediaIds: string[]) => {

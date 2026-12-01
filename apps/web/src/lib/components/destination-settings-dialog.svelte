@@ -16,6 +16,7 @@
 	import { ThemeIcon } from '#lib/themes/icons/index.ts';
 	import { onDestroy } from 'svelte';
 	import InlineNotice from './inline-notice.svelte';
+	import SocialSetDefaultFormat from './social-set-default-format.svelte';
 	import PollBuilder from './compose/poll-builder.svelte';
 	import MediaTagEditor from './compose/media-tag-editor.svelte';
 	import TagInput from './tag-input.svelte';
@@ -67,6 +68,8 @@
 		formatValue?: string;
 		formatOptions?: Array<{ value: string; label: string }>;
 		formatRequired?: boolean;
+		/** Lets the user save the chosen format as the active Social Set's default. */
+		socialSet?: { workspaceId: string; id: string };
 		textCardSavedPreview?: TextCardResult;
 		textCardText?: string;
 		textCardAttachmentCount?: number;
@@ -109,6 +112,7 @@
 		formatValue = '',
 		formatOptions = [],
 		formatRequired = false,
+		socialSet,
 		textCardSavedPreview,
 		textCardText = '',
 		textCardAttachmentCount = 0,
@@ -565,6 +569,14 @@
 							onFormatChange?.(value);
 						}}
 					/>
+					{#if socialSet && account && !formatRequired}
+						<SocialSetDefaultFormat
+							workspaceId={socialSet.workspaceId}
+							socialSetId={socialSet.id}
+							accountId={account.id}
+							outputProfile={formatValue}
+						/>
+					{/if}
 				</section>
 			{/if}
 

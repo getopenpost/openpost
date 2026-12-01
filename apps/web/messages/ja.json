@@ -2917,7 +2917,6 @@
 	"compose_image_preparing": "画像を準備中…",
 	"compose_image_fit_success": "このアカウント用に画像を調整しました。元の画像は保持されています。",
 	"compose_image_optimized": "画質を落とさずに画像を最適化しました。元の画像は保持されています。",
-	"compose_image_fit_named": "画像{number}を{network}向けに調整",
 	"compose_image_original": "元の画像{number}を使用",
 	"compose_image_size_limit": "画像は{size}です。上限は{limit}です。このアカウント用にサイズを変更するか、別の画像に差し替えてください。",
 	"compose_edit_media": "メディアを編集",

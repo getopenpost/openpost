@@ -2928,7 +2928,6 @@
 	"compose_image_preparing": "Подготовка изображения…",
 	"compose_image_fit_success": "Изображение адаптировано для этого аккаунта. Оригинал сохранён.",
 	"compose_image_optimized": "Изображение оптимизировано без потери качества. Оригинал сохранён.",
-	"compose_image_fit_named": "Адаптировать изображение {number} для {network}",
 	"compose_image_original": "Использовать оригинал изображения {number}",
 	"compose_image_size_limit": "Размер изображения: {size}, максимум: {limit}. Измените размер или замените изображение для этого аккаунта.",
 	"compose_edit_media": "Редактировать медиа",

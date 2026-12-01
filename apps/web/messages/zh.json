@@ -2917,7 +2917,6 @@
 	"compose_image_preparing": "正在准备图片…",
 	"compose_image_fit_success": "已为此账号适配图片，原图已保留。",
 	"compose_image_optimized": "已无损优化图片，原图已保留。",
-	"compose_image_fit_named": "为{network}适配图片{number}",
 	"compose_image_original": "使用原图{number}",
 	"compose_image_size_limit": "图片大小为{size}，上限为{limit}。请为此账号调整图片大小或更换图片。",
 	"compose_edit_media": "编辑媒体",

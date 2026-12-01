@@ -58,7 +58,7 @@ func (h *ImageEditorHandler) saveEffectPreset(ctx context.Context, input *SaveIm
 		return nil, err
 	}
 	if _, err := uuid.Parse(input.ID); err != nil {
-		return nil, huma.Error400BadRequest("invalid effect preset ID")
+		return nil, huma.Error400BadRequest("The effect preset was not found. Refresh and pick another preset.")
 	}
 	name := strings.TrimSpace(input.Body.Name)
 	if name == "" || utf8.RuneCountInString(name) > 120 {
@@ -90,7 +90,7 @@ func (h *ImageEditorHandler) deleteEffectPreset(ctx context.Context, input *Dele
 		return nil, err
 	}
 	if _, err := uuid.Parse(input.ID); err != nil {
-		return nil, huma.Error400BadRequest("invalid effect preset ID")
+		return nil, huma.Error400BadRequest("The effect preset was not found. Refresh and pick another preset.")
 	}
 	_, err := h.db.NewDelete().Model((*models.ImageEditorEffectPreset)(nil)).Where("workspace_id = ? AND id = ?", input.WorkspaceID, input.ID).Exec(ctx)
 	if err != nil {

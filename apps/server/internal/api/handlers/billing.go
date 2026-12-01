@@ -239,7 +239,7 @@ func (h *BillingHandler) confirmFirstWorkspacePurchase(ctx context.Context, inpu
 	userID := middleware.GetUserID(ctx)
 	workspaceName := strings.TrimSpace(input.Body.WorkspaceName)
 	if workspaceName == "" {
-		return nil, huma.Error400BadRequest("workspace name is required")
+		return nil, huma.Error400BadRequest("Enter a name for the workspace.")
 	}
 	choice, err := h.billing.ResolvePurchaseChoice(input.Body.PurchaseChoiceToken, input.Body.PlanID, input.Body.BillingPeriod)
 	if err != nil {

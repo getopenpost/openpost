@@ -199,7 +199,7 @@ func (h *SocialSetHandler) create(ctx context.Context, input *CreateSocialSetInp
 	}
 	name := strings.TrimSpace(input.Body.Name)
 	if name == "" {
-		return nil, huma.Error400BadRequest("Social Set name is required")
+		return nil, huma.Error400BadRequest("Enter a name for the Social Set.")
 	}
 	accounts, err := h.validateSocialSetAccounts(ctx, input.Body.WorkspaceID, input.Body.Accounts, input.Body.Locale, input.Body.Region, nil)
 	if err != nil {
@@ -250,7 +250,7 @@ func (h *SocialSetHandler) update(ctx context.Context, input *UpdateSocialSetInp
 	}
 	name := strings.TrimSpace(input.Body.Name)
 	if name == "" {
-		return nil, huma.Error400BadRequest("Social Set name is required")
+		return nil, huma.Error400BadRequest("Enter a name for the Social Set.")
 	}
 	unchanged, err := h.unchangedSocialSetAccounts(ctx, set, input.Body.Accounts)
 	if err != nil {
@@ -287,7 +287,7 @@ func (h *SocialSetHandler) update(ctx context.Context, input *UpdateSocialSetInp
 
 func (h *SocialSetHandler) delete(ctx context.Context, input *DeleteSocialSetInput) (*ActionOutput, error) {
 	if !input.Confirm {
-		return nil, huma.Error400BadRequest("confirm=true is required to delete a Social Set")
+		return nil, huma.Error400BadRequest("Confirm that you want to delete this Social Set. Its accounts stay connected.")
 	}
 	set, err := loadSocialSet(ctx, h.db, socialSetPathID(input.PathID))
 	if err != nil {
@@ -330,7 +330,7 @@ func (h *SocialSetHandler) resolveSettings(ctx context.Context, input *ResolveSo
 	err := h.db.NewSelect().Model(&account).
 		Where("id = ? AND is_active = ?", strings.TrimSpace(input.Body.SocialAccountID), true).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, huma.Error400BadRequest("Social Set account is disconnected or unavailable")
+		return nil, huma.Error400BadRequest("One of the accounts in this Social Set is disconnected. Reconnect it or remove it from the Social Set.")
 	}
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to load Social Set account")
@@ -423,10 +423,10 @@ func (h *SocialSetHandler) validateSocialSetAccounts(ctx context.Context, worksp
 	for _, input := range inputs {
 		id := strings.TrimSpace(input.SocialAccountID)
 		if id == "" {
-			return nil, huma.Error400BadRequest("social_account_id is required")
+			return nil, huma.Error400BadRequest("Choose a social account to add to the Social Set.")
 		}
 		if _, exists := seen[id]; exists {
-			return nil, huma.Error400BadRequest("a Social Set cannot contain the same account twice")
+			return nil, huma.Error400BadRequest("This account is already in the Social Set. Remove the duplicate.")
 		}
 		seen[id] = struct{}{}
 		ids = append(ids, id)
@@ -532,7 +532,7 @@ func validateSocialSetCompleteOptions(resolved capabilities.ResolvedCapability, 
 func validateSocialSetDefaultSettings(capability capabilities.Capability, values, context map[string]any, scope string) error {
 	encoded, err := json.Marshal(values)
 	if err != nil || len(encoded) > 16*1024 {
-		return huma.Error400BadRequest("Social Set default settings are invalid or too large")
+		return huma.Error400BadRequest("The Social Set default settings are not valid or are too large. Reset the defaults and set them again.")
 	}
 	if issues := capabilities.ValidateDefaultSettings(capability, scope, values, context); len(issues) > 0 {
 		return huma.Error400BadRequest(issues[0].Message)
@@ -552,7 +552,7 @@ func decodeSocialSetDefaults(raw string) (map[string]any, error) {
 func insertSocialSetAccounts(ctx context.Context, tx bun.Tx, setID string, inputs []SocialSetAccountInput, accounts map[string]models.SocialAccount) error {
 	for position, input := range inputs {
 		if _, ok := accounts[input.SocialAccountID]; !ok {
-			return huma.Error400BadRequest("one or more Social Set accounts are invalid")
+			return huma.Error400BadRequest("One or more accounts do not belong to this workspace or no longer exist. Remove them from the Social Set.")
 		}
 		row := &models.SocialSetAccount{
 			SocialSetID: setID, SocialAccountID: input.SocialAccountID,
@@ -586,7 +586,7 @@ func ensureSocialSetNameAvailable(ctx context.Context, db bun.IDB, workspaceID, 
 		return huma.Error500InternalServerError("failed to validate Social Set name")
 	}
 	if count > 0 {
-		return huma.Error409Conflict("a Social Set with this name already exists")
+		return huma.Error409Conflict("A Social Set with this name already exists. Choose a different name.")
 	}
 	return nil
 }
@@ -666,7 +666,7 @@ func loadSocialSetSnapshot(ctx context.Context, db bun.IDB, workspaceID, setID s
 		return nil, err
 	}
 	if set.WorkspaceID != workspaceID {
-		return nil, huma.Error400BadRequest("Social Set belongs to another workspace")
+		return nil, huma.Error400BadRequest("This Social Set belongs to a different workspace. Switch workspace and try again.")
 	}
 	var rows []models.SocialSetAccount
 	if err := db.NewSelect().Model(&rows).

@@ -48,7 +48,7 @@ func (h *MediaHandler) createMediaUploadSession(ctx context.Context, input *Crea
 		}
 		request.RequestHash, requestErr = idempotency.Hash(input.Body)
 		if requestErr != nil {
-			return nil, huma.Error400BadRequest("failed to normalize upload request")
+			return nil, huma.Error400BadRequest("The upload request could not be read. Choose the file again and retry.")
 		}
 		if replay, found, replayErr := idempotency.Replay[CreateMediaUploadSessionResponse](ctx, h.db, request); found || replayErr != nil {
 			if replayErr != nil {
@@ -94,10 +94,10 @@ type createMediaUploadParams struct {
 func (h *MediaHandler) resolveCreateMediaUploadParams(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID string, input *CreateMediaUploadSessionInput) (*createMediaUploadParams, error) {
 	filename := cleanUploadFilename(input.Body.Filename)
 	if filename == "" {
-		return nil, huma.Error400BadRequest("filename is required")
+		return nil, huma.Error400BadRequest("The upload has no file name. Choose the file again.")
 	}
 	if input.Body.Size <= 0 {
-		return nil, huma.Error400BadRequest("size must be positive")
+		return nil, huma.Error400BadRequest("The selected file is empty. Choose a file that has content.")
 	}
 	source, assetKind, err := normalizeMediaProvenance(input.Body.Source, input.Body.AssetKind)
 	if err != nil {
@@ -598,7 +598,7 @@ func (h *MediaHandler) loadDirectMediaUpload(ctx context.Context, userID, worksp
 	if !directMediaUploadFinalized(media) &&
 		media.ProcessingStatus != mediaReadyStatus &&
 		media.ProcessingStatus != mediaProcessingStatus {
-		return media, huma.Error400BadRequest("media upload session is not pending")
+		return media, huma.Error400BadRequest("This upload already finished or expired. Start the upload again.")
 	}
 	if media.StorageType != h.storage.Driver() {
 		return media, huma.Error400BadRequest("media upload session belongs to a different storage driver")
@@ -616,7 +616,7 @@ func (h *MediaHandler) inspectDirectMediaUpload(ctx context.Context, media model
 	var inspection mediaUploadInspection
 	sizeLimit := mediaUploadSizeLimit(media.AssetKind, media.OriginalFilename, media.MimeType)
 	if media.Size <= 0 {
-		return inspection, huma.Error400BadRequest("uploaded media object is empty")
+		return inspection, huma.Error400BadRequest("The uploaded file is empty. Choose the file again and retry the upload.")
 	}
 	if media.Size > sizeLimit {
 		return inspection, huma.Error400BadRequest(mediaUploadSizeError(sizeLimit))
@@ -663,7 +663,7 @@ func (h *MediaHandler) inspectDirectMediaUpload(ctx context.Context, media model
 		return mediaUploadInspection{}, huma.Error400BadRequest(mediaUploadSizeError(sizeLimit))
 	}
 	if inspection.Size == 0 {
-		return mediaUploadInspection{}, huma.Error400BadRequest("uploaded media object is empty")
+		return mediaUploadInspection{}, huma.Error400BadRequest("The uploaded file is empty. Choose the file again and retry the upload.")
 	}
 	if media.Size != inspection.Size {
 		return mediaUploadInspection{}, huma.Error400BadRequest("uploaded media size does not match upload session")
@@ -755,7 +755,7 @@ func (h *MediaHandler) finalizeDirectMediaUploadRecord(ctx context.Context, medi
 				return err
 			}
 			if !directMediaUploadFinalized(media) {
-				return huma.Error400BadRequest("media upload session is no longer pending")
+				return huma.Error400BadRequest("This upload already finished or expired. Start the upload again.")
 			}
 			return nil
 		}
@@ -789,7 +789,7 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 		return writeProblem(c, http.StatusBadRequest, "", "media upload session does not use this instance's storage")
 	}
 	if media.ProcessingStatus != mediaProcessingStatus {
-		return writeProblem(c, http.StatusBadRequest, "", "media upload session is not pending")
+		return writeProblem(c, http.StatusBadRequest, "", "This upload already finished or expired. Start the upload again.")
 	}
 	if media.CreatedAt.IsZero() || time.Since(media.CreatedAt) > mediaUploadSessionTTL(media.Size) {
 		h.markMediaUploadFailed(c.Request().Context(), media.ID)
@@ -878,7 +878,7 @@ func (h *MediaHandler) uploadMediaSessionContent(c echo.Context) error {
 		if cleanupErr := cleanupFailedUpload(); cleanupErr != nil {
 			log.Printf("failed to roll back media upload session %s: %v", media.ID, cleanupErr)
 		}
-		return writeProblem(c, http.StatusConflict, "", "media upload session is no longer pending")
+		return writeProblem(c, http.StatusConflict, "", "This upload already finished or expired. Start the upload again.")
 	}
 	return c.NoContent(http.StatusNoContent)
 }

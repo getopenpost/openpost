@@ -19,11 +19,11 @@ Every ADR lives in its own directory, `docs/adr/NNNN-slug/`, with four files. An
 | --------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | Decision record | `docs/adr/NNNN-slug/adr-NNNN-decision.md`  | The technical decision, for maintainers and contributors                                              |
 | Explanation     | `docs/adr/NNNN-slug/adr-NNNN-explained.md` | The same decision in plain language, for self-hosters, users and anyone deciding without reading code |
-| Diagram source  | `docs/adr/NNNN-slug/adr-NNNN-visual.py`    | The boxes and arrows of the diagram                                                                   |
+| Diagram source  | `docs/adr/NNNN-slug/adr-NNNN-visual.mjs`   | The boxes and arrows of the diagram                                                                   |
 | Visual          | `docs/adr/NNNN-slug/adr-NNNN-visual.svg`   | The generated diagram of the situation today and after the decision                                   |
 
 - **The explanation** summarizes the decision in one paragraph, explains why it matters, compares the current and proposed situation in a table, walks through the options and trade-offs, defines every technical term it uses, and lists the decisions the maintainer has to make. It links to the record and the visual.
-- **The visual** is an SVG diagram with labelled boxes and arrows. Its source, `adr-NNNN-visual.py`, calls `render()` once with the boxes and arrows of its TODAY and PROPOSED panels, using the shared helpers in `docs/adr/visual/diagrams.py`. Generate every SVG with `python3 docs/adr/visual/diagrams.py`; change `diagrams.py` itself only to change the shared style. A Mermaid block or a text description does not count. Check that the SVG renders and is readable before proposing; if it cannot be generated, the ADR stays a draft and the blocker is reported.
+- **The visual** is an SVG diagram with labelled boxes and arrows. Its source, `adr-NNNN-visual.mjs`, is a data module that default-exports the title, subtitle, boxes and arrows of its TODAY and PROPOSED panels and imports nothing. Generate every SVG with `bun scripts/generate-adr-diagrams.mjs`, which owns the layout and drawing; `bun run check -- docs` fails when an SVG no longer matches its source. A Mermaid block or a text description does not count. Check that the SVG renders and is readable before proposing; if it cannot be generated, the ADR stays a draft and the blocker is reported.
 - **The record** links to its explanation and visual right under its header.
 
 When a record changes, update its explanation and diagram in the same change.
@@ -52,7 +52,7 @@ When in doubt, open an issue first. Proposing an ADR is cheap; reversing an unre
 | Superseded by NNNN | Replaced by a later ADR; both stay in place and link to each other. |
 | Deprecated         | No longer applies, without a direct successor.                      |
 
-1. **Propose.** Create `docs/adr/NNNN-short-imperative-title/` with the next free number, copy the templates below to `adr-NNNN-decision.md`, `adr-NNNN-explained.md` and `adr-NNNN-visual.py` in it, generate `adr-NNNN-visual.svg`, set the status to Proposed, and add it to the index. Link the issue or pull request where it is discussed.
+1. **Propose.** Create `docs/adr/NNNN-short-imperative-title/` with the next free number, copy the templates below to `adr-NNNN-decision.md`, `adr-NNNN-explained.md` and `adr-NNNN-visual.mjs` in it, generate `adr-NNNN-visual.svg`, set the status to Proposed, and add it to the index. Link the issue or pull request where it is discussed.
 2. **Decide.** A maintainer accepts or rejects it and records who decided and when. Merging a Proposed ADR records the proposal, not the decision.
 3. **Implement.** Implementation pull requests reference the ADR. Work that goes beyond its scope needs an update to the ADR or a new one before it merges.
 4. **Confirm.** Add links to the changes, checks and observed results under Confirmation. Acceptance is not evidence that the decision is implemented.
@@ -135,27 +135,46 @@ What gets harder or slower, and for whom.
 
 ### Diagram source
 
-```python
-"""Diagram for ADR NNNN. Generate it with: python3 docs/adr/visual/diagrams.py
-
-tl, tr, tf place boxes in the TODAY panel (left column, right column, full width);
-pl, pr, pf do the same in the PROPOSED panel. Coordinates use a 1600x1000 grid.
-Box styles: neutral, actor, store, good, bad, warn. Edge styles: neutral, good, bad.
-"""
-
-render(
-    "NNNN  Short title",
-    "Left: how it works today. Right: how it works after this ADR.",
-    [
-        tl("a1", 180, 80, ["Today", "first step"], "actor"),
-        tl("b1", 330, 80, ["Problem", "what goes wrong"], "bad"),
-        pl("a2", 180, 80, ["Proposed", "first step"], "actor"),
-        pl("b2", 330, 80, ["Outcome", "what improves"], "good"),
-    ],
-    [
-        ("a1", "b1", "leads to", "bad"),
-        ("a2", "b2", "leads to", "good"),
-    ])
+```js
+// Diagram for ADR NNNN. Generate it with: bun scripts/generate-adr-diagrams.mjs
+// Placements: today-left, today-right, today-full, proposed-left, proposed-right, proposed-full.
+// Coordinates use a 1600x1000 grid. Box styles: neutral, actor, store, good, bad, warn.
+// Edge styles: neutral, good, bad.
+export default {
+  title: "NNNN  Short title",
+  subtitle: "Left: how it works today. Right: how it works after this ADR.",
+  boxes: [
+    { id: "a1", at: "today-left", y: 180, h: 80, lines: ["Today", "first step"], style: "actor" },
+    {
+      id: "b1",
+      at: "today-left",
+      y: 330,
+      h: 80,
+      lines: ["Problem", "what goes wrong"],
+      style: "bad",
+    },
+    {
+      id: "a2",
+      at: "proposed-left",
+      y: 180,
+      h: 80,
+      lines: ["Proposed", "first step"],
+      style: "actor",
+    },
+    {
+      id: "b2",
+      at: "proposed-left",
+      y: 330,
+      h: 80,
+      lines: ["Outcome", "what improves"],
+      style: "good",
+    },
+  ],
+  edges: [
+    { from: "a1", to: "b1", label: "leads to", style: "bad" },
+    { from: "a2", to: "b2", label: "leads to", style: "good" },
+  ],
+};
 ```
 
 ## For agents

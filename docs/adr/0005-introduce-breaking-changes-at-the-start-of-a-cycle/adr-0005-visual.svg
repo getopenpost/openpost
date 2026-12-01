@@ -7,72 +7,72 @@
 <rect width="2000" height="1250" fill="#ffffff"/>
 <text x="40" y="58" font-size="34" font-weight="700" fill="#0f172a">0005  Breaking changes start a release cycle</text>
 <text x="40" y="92" font-size="20" fill="#475569">Left: a breaking change can land and ship any day. Right: it is decided, announced and soaked before stable.</text>
-<rect x="37.5" y="150.0" width="950.0" height="1062.5" rx="16" fill="#fff7f7" stroke="#b91c1c" stroke-width="2" stroke-dasharray="8 6"/>
-<text x="57.5" y="186.0" font-size="24" font-weight="700" fill="#b91c1c">TODAY</text>
-<rect x="1012.5" y="150.0" width="950.0" height="1062.5" rx="16" fill="#f6fdf8" stroke="#15803d" stroke-width="2" stroke-dasharray="8 6"/>
-<text x="1032.5" y="186.0" font-size="24" font-weight="700" fill="#15803d">PROPOSED</text>
-<line x1="268.75" y1="325.0" x2="268.75" y2="412.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
-<line x1="268.75" y1="512.5" x2="268.75" y2="600.0" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
-<line x1="268.75" y1="700.0" x2="268.75" y2="787.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
-<line x1="425.0" y1="462.5" x2="625.0" y2="475.0" stroke="#b91c1c" stroke-width="3" marker-end="url(#a-bad)"/>
-<line x1="425.0" y1="837.5" x2="625.0" y2="837.5" stroke="#b91c1c" stroke-width="3" marker-end="url(#a-bad)"/>
-<line x1="1362.5" y1="275.0" x2="1562.5" y2="275.0" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
-<line x1="1218.75" y1="325.0" x2="1218.75" y2="412.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<rect x="37.5" y="150" width="950" height="1062.5" rx="16" fill="#fff7f7" stroke="#b91c1c" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="57.5" y="186" font-size="24" font-weight="700" fill="#b91c1c">TODAY</text>
+<rect x="1012.5" y="150" width="950" height="1062.5" rx="16" fill="#f6fdf8" stroke="#15803d" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="1032.5" y="186" font-size="24" font-weight="700" fill="#15803d">PROPOSED</text>
+<line x1="268.75" y1="325" x2="268.75" y2="412.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="268.75" y1="512.5" x2="268.75" y2="600" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="268.75" y1="700" x2="268.75" y2="787.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="425" y1="462.5" x2="625" y2="475" stroke="#b91c1c" stroke-width="3" marker-end="url(#a-bad)"/>
+<line x1="425" y1="837.5" x2="625" y2="837.5" stroke="#b91c1c" stroke-width="3" marker-end="url(#a-bad)"/>
+<line x1="1362.5" y1="275" x2="1562.5" y2="275" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1218.75" y1="325" x2="1218.75" y2="412.5" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
 <line x1="1362.5" y1="468.75" x2="1562.5" y2="468.75" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
-<line x1="1218.75" y1="525.0" x2="1218.75" y2="600.0" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
+<line x1="1218.75" y1="525" x2="1218.75" y2="600" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
 <line x1="1362.5" y1="656.25" x2="1562.5" y2="656.25" stroke="#334155" stroke-width="3" marker-end="url(#a-neutral)"/>
-<line x1="1218.75" y1="712.5" x2="1218.75" y2="800.0" stroke="#15803d" stroke-width="3" marker-end="url(#a-good)"/>
-<rect x="112.5" y="225.0" width="312.5" height="100.0" rx="10" fill="#e0e7ff" stroke="#3730a3" stroke-width="2.5"/>
-<text x="268.75" y="270.0" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Breaking commit</text>
-<text x="268.75" y="294.0" font-size="17" text-anchor="middle" fill="#1e1b4b" font-weight="400">or migration</text>
-<rect x="112.5" y="412.5" width="312.5" height="100.0" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<line x1="1218.75" y1="712.5" x2="1218.75" y2="800" stroke="#15803d" stroke-width="3" marker-end="url(#a-good)"/>
+<rect x="112.5" y="225" width="312.5" height="100" rx="10" fill="#e0e7ff" stroke="#3730a3" stroke-width="2.5"/>
+<text x="268.75" y="270" font-size="19" text-anchor="middle" fill="#1e1b4b" font-weight="700">Breaking commit</text>
+<text x="268.75" y="294" font-size="17" text-anchor="middle" fill="#1e1b4b" font-weight="400">or migration</text>
+<rect x="112.5" y="412.5" width="312.5" height="100" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
 <text x="268.75" y="457.5" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Merged to main</text>
 <text x="268.75" y="481.5" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">any day</text>
-<rect x="112.5" y="600.0" width="312.5" height="100.0" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
-<text x="268.75" y="645.0" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Major version</text>
-<text x="268.75" y="669.0" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">computed</text>
-<rect x="112.5" y="787.5" width="312.5" height="100.0" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2.5"/>
+<rect x="112.5" y="600" width="312.5" height="100" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<text x="268.75" y="645" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Major version</text>
+<text x="268.75" y="669" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">computed</text>
+<rect x="112.5" y="787.5" width="312.5" height="100" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2.5"/>
 <text x="268.75" y="832.5" font-size="19" text-anchor="middle" fill="#78350f" font-weight="700">On latest</text>
 <text x="268.75" y="856.5" font-size="17" text-anchor="middle" fill="#78350f" font-weight="400">hours later</text>
-<rect x="625.0" y="412.5" width="312.5" height="125.0" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
-<text x="781.25" y="458.0" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">v8 spec committed</text>
-<text x="781.25" y="482.0" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">13 hours before</text>
-<text x="781.25" y="506.0" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">v8 was latest</text>
-<rect x="625.0" y="787.5" width="312.5" height="100.0" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
+<rect x="625" y="412.5" width="312.5" height="125" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
+<text x="781.25" y="458" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">v8 spec committed</text>
+<text x="781.25" y="482" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">13 hours before</text>
+<text x="781.25" y="506" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">v8 was latest</text>
+<rect x="625" y="787.5" width="312.5" height="100" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
 <text x="781.25" y="832.5" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">Self-hosters read</text>
 <text x="781.25" y="856.5" font-size="17" text-anchor="middle" fill="#7f1d1d" font-weight="400">release notes after</text>
-<rect x="112.5" y="1000.0" width="825.0" height="125.0" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
-<text x="525.0" y="1069.5" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">Starting the previous release again does not undo it</text>
-<rect x="1075.0" y="225.0" width="287.5" height="100.0" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
-<text x="1218.75" y="270.0" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Accepted ADR</text>
-<text x="1218.75" y="294.0" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">upgrade path, guards</text>
-<rect x="1562.5" y="225.0" width="337.5" height="100.0" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2.5"/>
-<text x="1731.25" y="270.0" font-size="19" text-anchor="middle" fill="#78350f" font-weight="700">Stable release with</text>
-<text x="1731.25" y="294.0" font-size="17" text-anchor="middle" fill="#78350f" font-weight="400">deprecation warning</text>
-<rect x="1075.0" y="412.5" width="287.5" height="112.5" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
+<rect x="112.5" y="1000" width="825" height="125" rx="10" fill="#fee2e2" stroke="#b91c1c" stroke-width="2.5"/>
+<text x="525" y="1069.5" font-size="19" text-anchor="middle" fill="#7f1d1d" font-weight="700">Starting the previous release again does not undo it</text>
+<rect x="1075" y="225" width="287.5" height="100" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<text x="1218.75" y="270" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Accepted ADR</text>
+<text x="1218.75" y="294" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">upgrade path, guards</text>
+<rect x="1562.5" y="225" width="337.5" height="100" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2.5"/>
+<text x="1731.25" y="270" font-size="19" text-anchor="middle" fill="#78350f" font-weight="700">Stable release with</text>
+<text x="1731.25" y="294" font-size="17" text-anchor="middle" fill="#78350f" font-weight="400">deprecation warning</text>
+<rect x="1075" y="412.5" width="287.5" height="112.5" rx="10" fill="#ffffff" stroke="#334155" stroke-width="2.5"/>
 <text x="1218.75" y="463.75" font-size="19" text-anchor="middle" fill="#0f172a" font-weight="700">Merge before the</text>
 <text x="1218.75" y="487.75" font-size="17" text-anchor="middle" fill="#0f172a" font-weight="400">scheduled cut</text>
 <rect x="1562.5" y="412.5" width="337.5" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
 <text x="1731.25" y="463.75" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">changes/ upgrade</text>
 <text x="1731.25" y="487.75" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">notes, CI-enforced</text>
-<rect x="1075.0" y="600.0" width="287.5" height="112.5" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2.5"/>
+<rect x="1075" y="600" width="287.5" height="112.5" rx="10" fill="#fef3c7" stroke="#b45309" stroke-width="2.5"/>
 <text x="1218.75" y="651.25" font-size="19" text-anchor="middle" fill="#78350f" font-weight="700">rc.1 to beta</text>
 <text x="1218.75" y="675.25" font-size="17" text-anchor="middle" fill="#78350f" font-weight="400">full soak</text>
-<rect x="1562.5" y="600.0" width="337.5" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<rect x="1562.5" y="600" width="337.5" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
 <text x="1731.25" y="651.25" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Upgrade test with</text>
 <text x="1731.25" y="675.25" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">expected-failure guards</text>
-<rect x="1075.0" y="800.0" width="287.5" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<rect x="1075" y="800" width="287.5" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
 <text x="1218.75" y="851.25" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Stable major</text>
 <text x="1218.75" y="875.25" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">one per cycle</text>
-<rect x="1562.5" y="800.0" width="337.5" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<rect x="1562.5" y="800" width="337.5" height="112.5" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
 <text x="1731.25" y="851.25" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Backports refuse</text>
 <text x="1731.25" y="875.25" font-size="17" text-anchor="middle" fill="#14532d" font-weight="400">migrations and breaks</text>
-<rect x="1075.0" y="1000.0" width="825.0" height="125.0" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+<rect x="1075" y="1000" width="825" height="125" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
 <text x="1487.5" y="1069.5" font-size="19" text-anchor="middle" fill="#14532d" font-weight="700">Self-hosters see it coming: ADR, warning, beta, then stable</text>
 <rect x="227.15" y="728.75" width="83.2" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
 <text x="268.75" y="748.75" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">release</text>
-<rect x="1416.1" y="260.0" width="92.8" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
-<text x="1462.5" y="280.0" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">announce</text>
+<rect x="1416.1" y="260" width="92.8" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1462.5" y="280" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">announce</text>
 <rect x="1191.55" y="353.75" width="54.4" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
 <text x="1218.75" y="373.75" font-size="17" text-anchor="middle" fill="#334155" font-weight="600">then</text>
 <rect x="1435.3" y="453.75" width="54.4" height="28" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>

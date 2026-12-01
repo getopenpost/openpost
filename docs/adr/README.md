@@ -1,6 +1,6 @@
 # Architecture decision records
 
-Decisions that change how OpenPost is built, upgraded or released. [`ADR.md`](../../ADR.md) describes when an ADR is required, the three artifacts every ADR has (record, plain-language explanation and diagram), the lifecycle and the templates. Each ADR has its own directory with its diagram source; [`visual/diagrams.py`](visual/diagrams.py) holds the shared drawing helpers and generates every SVG.
+Decisions that change how OpenPost is built, upgraded or released. [`ADR.md`](../../ADR.md) describes when an ADR is required, the three artifacts every ADR has (record, plain-language explanation and diagram), the lifecycle and the templates. Each ADR has its own directory with its diagram source; [`scripts/generate-adr-diagrams.mjs`](../../scripts/generate-adr-diagrams.mjs) draws every SVG from those sources.
 
 | ADR                                                                                  | Title                                                                         | Status   | Explanation                                                                                | Visual                                                                             |
 | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |

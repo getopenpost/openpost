@@ -1,124 +1,157 @@
-# Fitness Functions for Decision Confirmation
+# Fitness Functions
 
-A fitness function is a repeatable check that supplies evidence about whether an architectural decision still holds. It may be a static rule, a test, a runtime measurement, a scheduled audit, or a bounded human review. The useful unit is not the check alone: it is the trace from decision, to characteristic, to measurement, to observed evidence, and back to a reviewable owner.
+Connect architectural decisions to repeatable, interpretable confirmation evidence.
 
-## Ownership Boundary
+A fitness function evaluates whether a defined architectural characteristic or constraint holds within an explicit boundary.
 
-The ADR owns the durable choice, rationale, consequences, and a link to confirmation. The fitness-function record owns the operational contract for the check. The project's test, CI, telemetry, runtime, or governance system owns execution and raw evidence. Do not put executable implementation in the ADR, and do not let an operational dashboard silently become the decision record.
+## Ownership
 
-For system-wide evolutionary architecture, use [`software-architecture`](../../software-architecture/SKILL.md). For general SLO, telemetry, or alerting design, use the relevant reliability or telemetry skill. For operating a named tool, use that tool's skill. This reference is about making an ADR's consequential claim confirmable.
+The ADR owns the decision, rationale, scope, and confirmation link.
 
-## Decision-to-Evidence Trace
+The fitness-function record owns the measurement contract.
 
-Record the chain explicitly:
+Test, CI/CD, telemetry, runtime, or governance systems own execution and raw evidence.
 
-```text
-ADR-042: isolate tenant data at the repository boundary
-  -> characteristic: cross-tenant access safety
-  -> fitness function: integration test attempts reads and writes with mismatched tenant contexts
-  -> observed evidence: CI run 1842, 0 unauthorized rows across 240 cases
-  -> decision review: owner accepted evidence; next review 2026-09-30
-```
+## Traceability
 
-An ADR link such as `Confirmed by: docs/architecture/fitness/tenant-isolation.md` is sufficient when the linked record contains the rest of the chain. A pass without a source, run identifier, sample window, or reviewer is not durable evidence.
+Maintain the chain:
 
-## Select the Function
+ADR → Claim → Characteristic → Function → Evidence → Review
 
-Start with the decision's observable characteristic, not with a favorite tool. Ask what would convince a skeptical future reviewer that the decision is holding.
+Each function must identify the decision claim it evaluates.
 
-### Scope
+Do not equate proxy metrics with direct evidence.
 
-Choose the narrowest boundary that can falsify the decision without making the result meaningless:
+## Function selection
 
-- **Atomic:** one dependency, package, route, schema rule, or configuration property. Use for a crisp invariant such as forbidden imports.
-- **Structural:** a set of components or relationships. Use for layering, cycles, ownership, or deployment topology.
-- **Scenario:** a user or operational path across components. Use for authorization, recovery, ordering, or end-to-end guarantees.
-- **Holistic:** a system-wide outcome such as latency distribution, cost, or recovery time. Use only when the decision itself is system-wide and the measurement can identify meaningful change.
+Choose the narrowest meaningful scope:
 
-State what is inside and outside the boundary, the population sampled, and the blind spots. A broad metric that cannot identify a violating path is a signal, not a compliance gate. Pair it with a narrower check when a missed violation would be costly.
+| Scope | Application |
+|---|---|
+| Atomic | Single dependency, configuration property, or rule |
+| Structural | Component relationships, layering, or topology |
+| Scenario | Behavioral path across components |
+| Holistic | System-wide architectural outcome |
 
-### Cadence and Invocation
+State included boundaries, excluded paths, assumptions, and limitations.
 
-Select cadence from failure speed and change exposure:
+Use multiple complementary functions when one check cannot support the complete claim.
 
-- **Change-triggered:** run on pull requests, schema changes, or deployment configuration changes when a violation should block introduction.
-- **Continuous:** collect at runtime when drift or harm can emerge between releases, such as error rates or resource isolation.
-- **Scheduled:** sample periodically when the evidence is expensive, data-dependent, or needs a stable observation window.
-- **Event-triggered:** run after an incident, migration, exception, or material dependency change.
+## Evidence selection
 
-Name the invocation mechanism and its failure behavior: command or job, environment, required fixtures, timeout, result sink, and whether a missing result is a failure, warning, or escalation. Automated invocation is preferred for repeatable facts. A manual review is valid when judgment is intrinsic, but it needs a named reviewer, structured evidence request, and due date rather than “review occasionally.”
+| Evidence | Typical application |
+|---|---|
+| Static analysis | Dependency and structural constraints |
+| Tests | Behavior under controlled scenarios |
+| Runtime telemetry | Observed operational characteristics |
+| Audit samples | Periodic or expensive verification |
+| Structured expert review | Semantic or judgment-dependent decisions |
 
-### Evidence Type
+Prefer automated verification for deterministic constraints.
 
-Classify evidence before choosing a threshold:
+Use human review when mechanical confirmation is insufficient.
 
-| Evidence | Best for | Main limitation |
-|---|---|---|
-| Static analysis | Dependencies, ownership markers, configuration shape | Can miss runtime paths and generated behavior |
-| Test result | Behavior under declared scenarios and fixtures | Only covers the scenarios and data exercised |
-| Runtime telemetry | Actual distribution, incidents, saturation, and user impact | Needs context, sampling controls, and stable instrumentation |
-| Audit sample | Data or process conditions that are expensive to check continuously | Sampling can miss rare failures |
-| Expert review | Intent, trade-offs, and evidence not mechanically expressible | Must expose reviewer, rubric, dissent, and date |
+## Execution
 
-Use at least two evidence types when the decision has both a structural condition and an outcome claim. Do not treat a proxy metric as proof of the decision; label it as leading, lagging, or diagnostic evidence.
+Select cadence according to change exposure, failure speed, and verification cost:
 
-### Threshold Rationale
+- Change-triggered.
+- Continuous.
+- Scheduled.
+- Event-triggered.
 
-Every threshold needs a reason, not just a number. Record:
+Record invocation, required inputs, environment, timeout, result destination, and failure behavior.
 
-1. the unit, population, aggregation, and time window;
-2. the desired value or allowed range;
-3. the baseline and measurement uncertainty;
-4. the harm or decision consequence at the boundary;
-5. why this threshold is achievable now;
-6. who can change it and what evidence is required.
+Missing or invalid evidence must not be interpreted as compliance.
 
-Prefer a hard gate for a safety or compatibility invariant. Prefer a warning band and trend review for noisy outcomes. Use a minimum sample size, confidence or uncertainty note, and a missing-data rule where they affect interpretation. A threshold that can be passed by reducing traffic, excluding difficult cases, or changing the denominator is not defensible until those gaming paths are addressed.
+## Threshold design
 
-## Operate Without Fooling Yourself
+Define:
 
-### Ownership
+- Measured characteristic and unit.
+- Population, denominator, and exclusions.
+- Aggregation and observation window.
+- Baseline and uncertainty.
+- Pass, warning, and failure conditions.
+- Harm boundary and threshold rationale.
+- Minimum sample requirements where applicable.
+- Authority required to change the threshold.
 
-Assign three roles when the blast radius warrants it:
+Use hard gates for reliable safety or compatibility invariants.
 
-- **Decision owner:** accountable for whether the ADR still applies and for approving changes to its rationale.
-- **Function owner:** keeps the check runnable, interpretable, and linked to the current decision.
-- **Evidence consumer:** reviews results and acts on failures; this may be an on-call, service, or governance owner.
+Use warnings and trend review for noisy or indirect measurements.
 
-For small teams one person may hold all roles, but record the names or teams and the escalation path. The function owner cannot unilaterally weaken a threshold that protects another team's boundary.
+Avoid arbitrary thresholds and unsupported precision.
 
-### False Positives and False Negatives
+## Evidence validity
 
-Document known failure modes for the measurement:
+Evaluate false positives, false negatives, proxy limitations, and gaming opportunities.
 
-- A **false positive** reports violation when the decision holds. Record suppression criteria, fixture corrections, quarantine limits, and the human escalation path. Never make a permanent exception by hiding the result.
-- A **false negative** reports compliance while the decision is violated. Record untested paths, sampling gaps, instrumentation failures, and a compensating check.
+Check whether the measured score can improve while the underlying architectural outcome worsens.
 
-For every expected exception, identify the evidence that distinguishes it from a real violation. If a check fails because its own data or instrumentation is stale, mark the result as indeterminate rather than compliant.
+Consider:
 
-### Gaming and Proxy Risk
+- Sampling bias.
+- Excluded failures or populations.
+- Retry-until-success behavior.
+- Stale or missing instrumentation.
+- Unmeasured execution paths.
+- Averages that conceal tail behavior.
+- Manipulation of denominators.
 
-Assume that teams optimize for the visible score. Review whether the subject can improve the metric while the decision's intent worsens: narrow the sample, move work outside the measured boundary, delete failures, retry until success, or optimize an average while harming the tail. Countermeasures include immutable raw evidence, denominator and exclusion reporting, stratified or adversarial samples, paired outcome measures, independent review, and periodic spot checks. Record which countermeasure is used and what it cannot prevent.
+Use representative samples, adversarial scenarios, auditable raw evidence, explicit exclusions, and complementary checks where justified.
 
-### Exceptions
+A passing function is evidence only for its demonstrated scope.
 
-An exception is a visible, time-bounded deviation, not a second threshold. Each exception record should state the affected boundary, reason, risk acceptance, compensating control, approver, start date, expiry date, and exit evidence. A failed function should route to the decision owner or named escalation path. Do not auto-approve an exception merely because the check is noisy.
+## Result interpretation
 
-## Review and Retirement
+Classify outcomes:
 
-Review the function when the ADR changes, the measured system boundary changes, a failure or incident exposes a blind spot, the owner changes, or the evidence stops influencing a decision. At the review, ask:
+- PASS: Valid evidence satisfies the defined condition.
+- FAIL: Valid evidence demonstrates a violation.
+- INDETERMINATE: Evidence is insufficient, invalid, or unavailable.
+- EXCEPTION: Authorized, bounded deviation with explicit risk acceptance.
 
-- Does the decision still apply, and does the characteristic still matter?
-- Does the scope cover the paths and populations that can violate the decision?
-- Is the cadence early enough for the harm and affordable enough to sustain?
-- Does observed evidence support the threshold, or is the baseline now stale?
-- Are false positives, false negatives, gaming paths, and exceptions visible?
-- Did a human act on the last meaningful result?
+An exception is not a pass.
 
-Retire a function only when the ADR is superseded, the characteristic is no longer a decision driver, or a better check replaces it. Record the retirement reason, date, owner approval, replacement link if any, last evidence location, and any unresolved risk. Do not delete historical results or leave an ADR link pointing to an unmarked dead check.
+Define blocking, warning, escalation, or review behavior according to risk.
 
-## Common Forms
+## Ownership and exceptions
 
-Static architecture tests such as ArchUnit can enforce dependency direction, package cycles, or naming rules. TypeScript equivalents can inspect module relationships. Runtime or integration checks are better for tenant isolation, recovery, ordering, or authorization scenarios. CI can validate a Structurizr model's syntax and references. An AI-assisted review can compare a change against several ADRs when the claim is semantic, but it must identify its input artifacts, rubric, model or reviewer, uncertainty, and escalation path; it is evidence for review, not an unquestioned gate.
+Identify:
 
-The implementation belongs in the project's test or operational infrastructure. The ADR should link to the record and the record should link to the observed run, report, query, or review artifact.
+- Decision owner.
+- Function owner.
+- Evidence consumer.
+- Escalation authority.
+
+One person may hold multiple roles.
+
+Document exceptions with affected scope, rationale, risk, compensating controls, approver, start date, expiry, and exit criteria.
+
+Do not silently suppress violations or weaken thresholds.
+
+## Review and retirement
+
+Review when:
+
+- The ADR or measured boundary changes.
+- Incidents expose coverage gaps.
+- Evidence becomes stale or misleading.
+- Threshold assumptions change.
+- Ownership changes.
+- Exceptions repeatedly expire or recur.
+
+Retire checks when the underlying decision no longer applies or a verified replacement exists.
+
+Record retirement rationale, authority, date, successor, last evidence, and unresolved risk.
+
+Preserve historical evidence and update ADR links.
+
+## Implementation boundary
+
+Use templates/fitness-function-record.md to document the operational contract.
+
+Delegate implementation to the relevant engineering discipline.
+
+Do not claim enforcement exists until its implementation and evidence have been verified.

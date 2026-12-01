@@ -1,108 +1,149 @@
 ---
 name: adr-authoring
-description: Write, review, and maintain architecture decision records with clear context, alternatives, consequences, confirmation links, and lifecycle governance. Use when a consequential technical decision or its enforceable architectural constraint must remain understandable. Do not use for system-wide evolutionary architecture design, general observability, or operating a named test or CI tool.
-license: MIT
-compatibility: No runtime dependency.
-metadata:
-  source_repo: https://github.com/magnus919/hermes-profiles
-  source_commit: 867a555
+description: Create, review, maintain, and supersede Architecture Decision Records (ADRs). Apply to consequential technical decisions, architectural constraints, technology selection, decision rationale, trade-off analysis, decision governance, and fitness-function confirmation. Preserve repository conventions, decision authority, historical rationale, and traceability between architectural decisions and implementation evidence. Exclude routine implementation details and system-wide architecture design unless documenting a specific decision.
 ---
-
 
 # ADR Authoring
 
-Architecture Decision Records for capturing design rationale. ADRs supply the temporal dimension — decisions over time — that structure-only views (C4) miss.
+Preserve architectural reasoning as durable, traceable, and reviewable decisions.
 
-## Start with Repository Conventions
+## 1. Repository context
 
-1. Read the repository's agent instructions, contributing guide, ADR index, template, and a few recent records before drafting. Reuse the established location, numbering, headings, status vocabulary, approval process, and amendment policy.
-2. Treat this skill's layouts and templates as fallbacks only. Do not move, renumber, rename, or rewrite existing ADRs to fit the skill. If local conventions conflict, preserve the existing records and identify the specific conflict before changing the convention.
-3. If no convention exists, use a flat `docs/adr/` directory, stable sequential identifiers, a small index, and a lightweight Nygard template (MADR when option analysis needs more structure). Read `references/project-setup-guide.md` only when establishing a new decision log.
-4. Read `references/adr-to-pyramid-mapping.md` only if the project already uses artifact pyramids or the user requests that organization. Index links can provide layered navigation without relocating canonical records.
+Before creating or modifying an ADR, inspect available:
 
-## Decision, Approval, and Evidence
+- Repository instructions and contribution policies.
+- ADR directory, index, templates, and recent records.
+- Relevant requirements, architecture documents, and existing decisions.
+- Approval, numbering, amendment, and lifecycle conventions.
 
-Keep these three facts distinct, using the repository's existing fields or linked records:
+Follow local conventions over bundled defaults.
 
-- **Proposal:** What is recommended, why, alternatives, consequences, and unresolved questions. A draft or recommendation is not an accepted decision.
-- **Decision authority and scope:** Who approved what, when, and for which environment or stage. Approval to experiment permits the bounded experiment; it does not establish production adoption. An accepted ADR may authorize only an experiment if that scope is explicit. Do not invent a decider, date, or broader approval.
-- **Implementation evidence:** Links to changes, checks, observed results, and remaining gaps. Acceptance does not prove implementation; passing a prototype check does not prove production readiness. Label a validation plan as planned until results exist.
+Never relocate, renumber, rename, or restructure existing records without justification and authorization.
 
-For example, “approved an isolated database trial” supports a trial-scoped decision. A successful restore rehearsal is evidence for the tested recovery scenario; neither fact alone means “database adopted in production.”
+Identify conflicting, overlapping, superseded, or dependent decisions before drafting.
 
-## ADR Lifecycle
+If no convention exists, use `references/project-setup-guide.md`.
 
-Use the local lifecycle and amendment rules. When absent, use `proposed → accepted | rejected`, with accepted decisions later `deprecated` or `superseded` by a linked successor.
+## 2. Decision eligibility
 
-Preserve accepted rationale. By default, a changed decision gets a new ADR; update the old record's status and successor link while retaining its identifier and location. If the repository uses living documents, make dated, attributable amendments under its policy. Do not impose mutability on an immutable log or replace a living-document process with an immutable one.
+Create an ADR when a decision materially affects:
 
-Record rejection and supersession reasons, maintain the index, and preserve links. Review format and meeting length follow the team's process; acceptance requires evidence of the relevant decision authority, not a mandatory ceremony.
+- Architecture, system boundaries, or external contracts.
+- Security, privacy, reliability, or data integrity.
+- Technology dependencies or operational responsibilities.
+- Long-term maintenance, scalability, cost, or reversibility.
+- Constraints governing future implementation.
 
-## Template Selection
+Avoid ADRs for routine implementation details already governed by existing decisions.
 
-Use the repository template first. This table applies only when no template is established.
+Record one coherent decision per ADR. Split independently reversible decisions when practical.
 
-| When | Template | Sections |
-|------|----------|----------|
-| Quick decision, single rationale | **Nygard** | Status, Context, Decision, Consequences |
-| Multi-option trade-off analysis | **MADR** | Decision Drivers, Considered Options, Pros/Cons, Links |
-| High-stakes, regulatory, compliance | **Tyree & Akerman** | 12 sections: Issue, Positions, Argument, Implications, etc. |
-| Vendor/procurement decision | **Business Case** | Evaluation criteria, Cost/SWOT, Recommendations |
-| QA/contract-driven environment | **Planguage** | Tag, Gist, Priority, Stakeholders, Risks |
+## 3. Decision integrity
 
-Full catalog with section-by-section guidance in `references/adr-format.md`.
+Distinguish:
 
-## File Naming Conventions
+- **Proposal:** Recommended direction awaiting approval.
+- **Decision:** Authorized choice with explicit scope.
+- **Implementation:** Work performed to realize the decision.
+- **Evidence:** Observed results supporting or contradicting its intended outcome.
 
-Follow local naming first. For a new log, use present tense imperative verb phrases, lowercase-dashes, `.md` extension:
+Never infer approval from implementation, discussion, testing, or recommendation.
 
-```
-001-choose-database.md
-002-format-timestamps.md
-003-manage-secrets.md
-```
+Never invent decision dates, authorities, historical alternatives, rationale, or validation results.
 
-Status lives in the document header, not the filename — status changes shouldn't require renames.
+For retrospective ADRs, distinguish documented history from reconstructed rationale.
 
-## Teamwork & Governance
+An approved experiment does not authorize production adoption.
 
-- **Who can create:** Any team member who has read the ADR process docs
-- **What justifies:** Decisions affecting future "why", cross-team coordination, long-term maintainability, external interfaces
-- **What usually does NOT:** Routine changes already covered by standards. Record a bounded experiment when its authorization, constraints, or consequences need durable rationale.
-- **Roles per ADR:** Primary contact, secondary contact, accountable team
-- **Amendments:** Follow repository policy; preserve decision history and distinguish new evidence from a changed decision.
+## 4. Authoring protocol
 
-See `references/adr-format.md` for the full governance model and teamwork questions.
+Capture decision-relevant information:
 
-## Fitness-Function Confirmation
+- Stable identifier, title, status, date, and decision authority.
+- Context, problem, requirements, constraints, and assumptions.
+- Credible alternatives and material trade-offs.
+- Explicit decision, rationale, scope, and exclusions.
+- Positive and negative consequences.
+- Dependencies, accepted risks, and follow-up obligations.
+- Confirmation criteria, evidence links, and review triggers.
 
-**Applicability:** Use when an ADR makes a claim that can be checked through code, configuration, runtime telemetry, a scheduled audit, or a bounded human review.
+Document why the decision was made, not merely what was selected.
 
-Read `references/fitness-functions.md` to select the function's scope, cadence, evidence, threshold, owner, exception path, and retirement rule. Use `templates/fitness-function-record.md` for the operational record. Keep the ADR as the owner of the durable decision and its link to confirmation; keep implementation and execution in the project's test, CI, telemetry, or governance systems.
+Distinguish actual considered alternatives from newly identified alternatives.
 
-## Completion and Boundaries
+Scale detail to decision impact, complexity, uncertainty, and reversibility.
 
-Complete when the requested ADR or review follows local conventions, identifies decision scope and authority without invention, preserves history, and distinguishes observed evidence from planned checks. If acceptance is unresolved, deliver a proposed record and name the missing decision rather than claiming acceptance.
+Use the repository template first. Otherwise, use:
 
-## When not to use
+- `templates/adr-nygard.md` for focused decisions.
+- `templates/adr-madr.md` for structured option analysis.
+- `references/adr-format.md` for specialized formats.
 
-Route system-wide architecture and change sequencing to `software-architecture`, and named-tool implementation to the relevant operational skill. This skill owns decision rationale and confirmation links, not execution of the implementation or a general observability program.
+## 5. Lifecycle governance
 
-## Contents
+Follow repository lifecycle and amendment policies.
 
-- `references/adr-format.md` — template catalog (11 formats: Nygard, MADR, Tyree & Akerman, Business Case, Planguage, Alexandrian, ITD, arc42, EdgeX, Gareth Morgan, NHS Wales), template selection decision tree, lifecycle stages, file naming, team governance, examples reference
-- `references/adr-to-pyramid-mapping.md` — active→L2, superseded→L3, consumer routing
-- `references/fitness-functions.md` — method for selecting, operating, interpreting, reviewing, and retiring checks that connect ADR claims to durable evidence
-- `references/decision-sustainability.md` — 5 sustainability criteria + 8 guidelines for evaluating ADR quality before acceptance
-- `references/project-setup-guide.md` — bootstrapping ADRs in a new project: directory setup, README index, CONTRIBUTING.md/AGENTS.md docs, issue-first PR workflow with worked example
-- `templates/fitness-function-record.md` — reusable record for selecting, operating, reviewing, and retiring a fitness function
-- `references/source-index.md` — provenance and synthesis boundary for this skill
+Fallback lifecycle:
 
-## Canonical Reference
+Proposed → Accepted | Rejected
 
-- Architecture Decision Record community repo — https://github.com/architecture-decision-record/architecture-decision-record
-- Michael Nygard, "Documenting Architecture Decisions" — https://thinkrelevance.com/blog/2011/11/15/documenting-architecture-decisions
+Accepted → Deprecated | Superseded
 
-## Portability
+Acceptance requires evidence of applicable decision authority.
 
-This skill is intentionally host-neutral. Use your agent's normal mechanisms to load the references, templates, and scripts listed here. Do not assume a particular profile system, task orchestrator, memory service, or response-handoff format.
+Preserve accepted rationale and historical context. Record changed decisions through linked successors unless local policy permits attributable amendments.
+
+Maintain stable identifiers, semantic links, rejection reasons, and index consistency.
+
+Do not silently resolve conflicting accepted decisions.
+
+For lifecycle changes, read `references/adr-lifecycle.md`.
+
+## 6. Confirmation and fitness functions
+
+Translate consequential architectural claims into observable confirmation criteria where practical.
+
+Maintain the trace:
+
+ADR → Architectural characteristic → Confirmation mechanism → Observed evidence → Decision review
+
+Prefer automated checks for deterministic constraints. Use structured human review where judgment is necessary.
+
+For fitness-function design or review, read `references/fitness-functions.md` and use `templates/fitness-function-record.md`.
+
+Do not treat planned checks, passing proxies, incomplete samples, or missing results as proof of compliance.
+
+Keep executable checks and raw evidence in their owning systems.
+
+## 7. Reference routing
+
+Load additional material only when required:
+
+- New decision log: `references/project-setup-guide.md`
+- Template selection: `references/adr-format.md`
+- Lifecycle or amendment: `references/adr-lifecycle.md`
+- Substantial decision review: `references/decision-sustainability.md`
+- Confirmation design: `references/fitness-functions.md`
+- Existing artifact pyramid: `references/adr-to-pyramid-mapping.md`
+- Provenance or attribution: `references/source-index.md`
+
+Do not load evaluation fixtures during normal authoring.
+
+## 8. Completion
+
+Verify that:
+
+- The decision and its authority are accurately represented.
+- Rationale and trade-offs remain understandable without the original authors.
+- Assumptions, risks, and unresolved questions are visible.
+- Existing architectural decisions and history are preserved.
+- References, identifiers, statuses, and index entries are consistent.
+- Planned validation and observed evidence remain distinct.
+
+Report created or modified records, material conflicts, approval gaps, and remaining validation requirements.
+
+Do not perform implementation, production changes, or governance actions beyond the authorized scope.
+
+Route system-wide architecture, implementation, testing, CI/CD, and observability to their respective disciplines.
+
+**An accepted decision is not evidence of successful implementation.**

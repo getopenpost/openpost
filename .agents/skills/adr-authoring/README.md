@@ -1,38 +1,67 @@
-# Adr Authoring
+# ADR Authoring
 
-Preserve the reasoning behind consequential architecture choices so later contributors can understand, revisit, or supersede them responsibly.
+Repository-aware architecture decision authoring, review, lifecycle governance, and evidence traceability for LLM-based engineering agents.
 
-## Why Install This Skill
+## Purpose
 
-Architecture decisions are hard to revisit when records hide the rejected alternatives or confuse approval with delivery. This skill captures the reasoning, costs, and scope so future contributors can understand what was actually decided.
+Preserve the reasoning behind consequential architectural decisions so future contributors can understand, verify, revisit, or supersede them responsibly.
 
-It follows your repository's existing template, folder layout, and amendment policy. Proposals, approved experiments, production decisions, and implementation evidence remain distinct, with links to the checks that support each claim.
+## Capabilities
 
-## What You Get
+- Create and review Architecture Decision Records.
+- Preserve repository-specific conventions.
+- Identify conflicting and dependent decisions.
+- Document alternatives, rationale, trade-offs, and consequences.
+- Distinguish proposals, approvals, implementation, and evidence.
+- Maintain decision history and lifecycle transitions.
+- Connect architectural constraints to fitness functions.
+- Bootstrap decision logs in new repositories.
 
-| Path | What it provides |
+## Package structure
+
+| Path | Responsibility |
 |---|---|
-| `SKILL.md` | Repository conventions, decision scope, lifecycle, and evidence rules. |
-| `evals/` | Cases covering local conventions, experiment approval, lifecycle, and evidence quality. |
-| `references/` | Reference material for ADR formats, lifecycle, sustainability, fitness-function design, and provenance. |
-| `templates/fitness-function-record.md` | Fillable record connecting an ADR decision to a check and observed evidence. |
+| SKILL.md | Primary agent instructions |
+| agents/openai.yaml | Agent interface metadata |
+| references/ | Conditionally loaded methodological guidance |
+| templates/ | Reusable document structures |
+| evals/ | Behavioral evaluation fixtures |
 
-## Quick Start
+## Usage
 
-Ask: “Draft an ADR for this decision using our repository conventions. Separate the approved scope from implementation evidence.” The result follows your existing decision log and identifies any unresolved approval or validation gaps.
+Example requests:
 
-## Triggers
+- Document this architecture decision.
+- Review ADR-012 for missing assumptions and consequences.
+- Supersede ADR-007 without rewriting its historical rationale.
+- Identify conflicts between accepted ADRs.
+- Establish an ADR convention for this repository.
+- Convert this architectural constraint into a fitness-function record.
 
-- Write, review, and maintain architecture decision records with clear context, alternatives, consequences, confirmation links, and lifecycle governance. Use when a consequential technical decision or its enforceable architectural constraint must remain understandable.
-- Define or review a fitness function's scope, cadence, evidence, threshold, ownership, exception handling, gaming resistance, review, or retirement.
-- Do not use for system-wide evolutionary architecture design, general observability, or operating a named test or CI tool.
-- Requests involving the method, deliverables, or review process described in `SKILL.md`.
-- Work where a reusable template or reference from this skill would reduce avoidable mistakes.
+## Design principles
+
+Repository conventions take precedence over bundled defaults.
+
+Architectural decisions remain distinct from implementation instructions and operational evidence.
+
+References are loaded only when relevant. Evaluation fixtures are not part of normal execution.
 
 ## Requirements
 
-No runtime dependency.
+No runtime dependencies.
 
-## Source and maintenance
+Repository inspection requires access to the relevant project files. External references and evidence require appropriate access.
 
-This skill was extracted from [`magnus919/hermes-profiles`](https://github.com/magnus919/hermes-profiles) at commit [`867a555`](https://github.com/magnus919/hermes-profiles/commit/867a555). The portable methodology was retained; Hermes-specific profile, orchestration, and memory assumptions were removed.
+## Validation
+
+The evaluation suite defines expected behavior and regression assertions.
+
+The presence of evaluation fixtures does not establish that the skill has passed them.
+
+## Provenance
+
+This variant builds on the supplied adr-authoring material originally attributed to magnus919/hermes-profiles, commit 867a555.
+
+See references/source-index.md for provenance, adaptation boundaries, and methodological references.
+
+Retain applicable upstream licensing and attribution notices.

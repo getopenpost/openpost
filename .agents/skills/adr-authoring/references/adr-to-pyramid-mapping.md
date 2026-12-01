@@ -1,23 +1,42 @@
 # ADR-to-Pyramid Mapping
 
-Apply only when artifact pyramids are already the project convention or explicitly requested. Existing ADR paths and lifecycle rules take precedence. Prefer links from pyramid indexes to canonical ADRs; this mapping does not require moving superseded records.
+Apply only when the repository already uses layered artifact navigation or the user explicitly requests it.
 
-## Mapping Table
+Do not introduce a pyramid structure as a default ADR organization model.
 
-| ADR State | Pyramid Layer | What Lives There | Consumer |
-|-----------|--------------|------------------|----------|
-| Navigation index | **L1** (01-summary/) | List of all ADRs with status, link to each | Orchestrator needing to find a decision |
-| Active ADRs | **L2** (02-analysis/) | Full decision record: context, options, rationale, consequences | Engineers, reviewers |
-| Superseded ADRs | **L3** (03-dossiers/) | Historical decisions that have been replaced | Historians, anyone challenging a current decision |
+## Mapping
 
-## Why Layered Navigation Can Help
+| Layer | Content |
+|---|---|
+| L1: Navigation | Decision index, identifiers, status, scope, canonical links |
+| L2: Analysis | Current decision rationale and relevant architectural views |
+| L3: History | Superseded decisions and historical context |
 
-ADRs are modular by nature — each decision is a single document. But they still benefit from progressive disclosure:
+## Rules
 
-- **L1:** A navigation index helps an agent find the right ADR without reading all of them
-- **L2:** Active ADRs provide the decision rationale alongside the C4 views they relate to
-- **L3:** Superseded ADRs preserve decision history without cluttering active analysis
+- Preserve canonical ADR paths and identifiers.
+- Use index links rather than duplicating decision content.
+- Preserve repository lifecycle and amendment policies.
+- Do not move records solely because their status changes.
+- Ensure historical decisions remain discoverable.
+- Distinguish navigation summaries from authoritative records.
 
-## Relationship to C4
+## Architectural views
 
-Every ADR in L2 should reference the C4 Container or Component it affects. Every C4 Container/Component diagram should reference the ADRs that shaped it.
+Where C4 or comparable architecture models exist, link relevant ADRs to affected systems, containers, components, or relationships.
+
+Create reciprocal links when practical.
+
+Do not require every ADR to reference a diagram when the decision does not materially affect one.
+
+## Ownership
+
+The ADR remains authoritative for decision rationale and scope.
+
+Architecture models describe structural or behavioral consequences.
+
+Indexes support navigation and discovery.
+
+Implementation repositories and operational systems own execution evidence.
+
+Do not maintain multiple authoritative copies of the same decision.

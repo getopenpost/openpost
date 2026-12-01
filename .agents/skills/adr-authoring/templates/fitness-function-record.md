@@ -1,65 +1,93 @@
-# Fitness-Function Record
+# Fitness Function [ID]: [Name]
 
-Use one record per check or deliberately grouped family of checks. Keep this record near the project's architecture governance artifacts and link it from the ADR. It describes the operational contract; executable code and raw results remain in the owning system.
+**Status:** Proposed
+**ADR:** [Identifier and link]
+**Decision owner:** [Person or team]
+**Function owner:** [Person or team]
+**Evidence consumer:** [Person, team, or queue]
+**Last reviewed:** [Date or not reviewed]
+**Next review:** [Date or trigger]
 
-## Identity
+## Claim and scope
 
-- **Record ID:** [stable identifier]
-- **Status:** proposed | active | paused | retired
-- **Decision:** [ADR number and link]
-- **Decision owner:** [person or team]
-- **Function owner:** [person or team]
-- **Evidence consumer:** [person, team, or queue]
-- **Last reviewed:** [YYYY-MM-DD]
-- **Next review:** [YYYY-MM-DD or trigger]
+**Decision claim:** [Architectural requirement being evaluated]
 
-## Claim And Scope
+**Characteristic:** [Observable property]
 
-- **Architectural characteristic:** [what quality or constraint matters]
-- **Decision claim:** [one sentence stating what the ADR requires]
-- **Scope type:** atomic | structural | scenario | holistic
-- **Included boundary:** [components, paths, environments, and population]
-- **Excluded boundary and blind spots:** [what this cannot establish]
-- **Failure consequence:** [what risk or decision consequence follows]
+**Scope:** [Atomic / structural / scenario / holistic]
 
-## Measurement And Execution
+**Included boundary:** [Systems, paths, environments, and population]
 
-- **Function description:** [test, query, rule, audit, or review]
-- **Evidence type:** static | test | runtime | audit sample | expert review | mixed
-- **Inputs and fixtures:** [source data, versions, scenarios, and sample size]
-- **Invocation:** [command, job, dashboard, review process, or URL]
-- **Cadence:** change-triggered | continuous | scheduled | event-triggered
-- **Environment and timeout:** [where, when, and how long]
-- **Missing or indeterminate result:** [fail, warn, escalate, or retry rule]
-- **Observed evidence location:** [run ID, report, query, or review artifact]
+**Excluded boundary:** [Exclusions and blind spots]
 
-## Threshold And Validity
+**Failure impact:** [Consequence of violation]
 
-- **Pass condition:** [unit, aggregation, window, and allowed range]
-- **Warning condition:** [if applicable]
-- **Threshold rationale:** [baseline, uncertainty, harm boundary, and why achievable]
-- **Denominator and exclusions:** [how the population is counted]
-- **False-positive controls:** [known benign cases and their evidence]
-- **False-negative controls:** [coverage gaps and compensating checks]
-- **Gaming or proxy risks:** [ways the score could improve while intent worsens]
-- **Countermeasures:** [raw evidence, sampling, paired measure, review, or spot check]
+## Execution
 
-## Exceptions And Response
+**Mechanism:** [Test, rule, query, audit, or structured review]
 
-- **Failure response:** [block, alert, ticket, review, or escalation]
-- **Exception process:** [required fields, approver, expiry, and compensating control]
-- **Current exceptions:** [links or `none`]
-- **Evidence review notes:** [what the last meaningful result changed or confirmed]
+**Evidence type:** [Static / test / runtime / audit / expert review / mixed]
+
+**Inputs:** [Data sources, fixtures, versions, and scenarios]
+
+**Invocation:** [Command, job, query, or review procedure]
+
+**Cadence:** [Change-triggered / continuous / scheduled / event-triggered]
+
+**Environment:** [Execution environment]
+
+**Timeout:** [If applicable]
+
+**Evidence location:** [Observed run, report, or artifact link]
+
+## Evaluation
+
+**Pass condition:** [Observable criterion]
+
+**Warning condition:** [If applicable]
+
+**Failure condition:** [Observable violation]
+
+**Indeterminate condition:** [Missing, invalid, or insufficient evidence]
+
+**Threshold rationale:** [Requirement, baseline, uncertainty, and harm boundary]
+
+**Population and denominator:** [Measurement coverage and counting method]
+
+## Evidence validity
+
+**False-positive risks:** [Potential incorrect failures]
+
+**False-negative risks:** [Potential missed violations]
+
+**Gaming and proxy risks:** [Ways the score could misrepresent the intended outcome]
+
+**Countermeasures:** [Coverage, sampling, auditable evidence, complementary checks, or review]
+
+## Response
+
+**Failure action:** [Block, alert, escalate, or review]
+
+**Indeterminate action:** [Required response to insufficient evidence]
+
+**Exception authority:** [Authorized approver]
+
+**Exception requirements:** [Scope, rationale, risk acceptance, controls, expiry, and exit criteria]
+
+**Current exceptions:** [Links or none]
 
 ## Lifecycle
 
-- **Review triggers:** [ADR change, boundary change, incident, owner change, stale data, or calendar]
-- **Retirement criteria:** [when this check no longer tests a live decision]
-- **Replacement or successor:** [link, or `none`]
-- **Retirement record:** [date, approver, reason, last evidence, and unresolved risk]
+**Review triggers:** [Relevant changes or incidents]
 
-## ADR Link Text
+**Retirement criteria:** [Conditions that make the function obsolete]
 
-Add a concise link in the ADR, for example:
+**Successor:** [Link or not applicable]
 
-`Confirmed by: [FF-042](../architecture/fitness/FF-042.md); latest evidence: [CI run 1842](...)`
+**Retirement record:** [Date, authority, reason, final evidence, and unresolved risk]
+
+## Evidence history
+
+| Date | Result | Evidence | Review or action |
+|---|---|---|---|
+| [Date] | [Pass / fail / indeterminate / exception] | [Link] | [Outcome] |

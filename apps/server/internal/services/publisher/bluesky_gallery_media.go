@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/openpost/backend/internal/imageorient"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/providerlimits"
 	"golang.org/x/image/webp"
@@ -55,6 +56,9 @@ func checkBlueskyGalleryMedia(
 		}
 	}
 	if len(media) <= providerlimits.BlueskyLegacyImageMaxCount {
+		for i := range media {
+			correctBlueskyImageOrientation(ctx, &media[i], open)
+		}
 		return nil
 	}
 	for i := range media {
@@ -66,6 +70,33 @@ func checkBlueskyGalleryMedia(
 		}
 	}
 	return nil
+}
+
+// correctBlueskyImageOrientation sets a JPEG's displayed dimensions from its
+// stored header. Bluesky's CDN applies EXIF orientation, so the aspect ratio
+// must too, including for rows recorded before uploads did. It is best effort:
+// 1-4 image posts never fail on this read and keep recorded metadata instead.
+func correctBlueskyImageOrientation(
+	ctx context.Context,
+	media *models.MediaAttachment,
+	open func(context.Context, string) (io.ReadCloser, error),
+) {
+	if media.MimeType != "image/jpeg" || open == nil || strings.TrimSpace(media.FilePath) == "" {
+		return
+	}
+	reader, err := open(ctx, filepath.Base(media.FilePath))
+	if err != nil {
+		return
+	}
+	defer reader.Close()
+	// EXIF and the frame header precede the image data.
+	header, err := io.ReadAll(io.LimitReader(reader, 512*1024))
+	if err != nil {
+		return
+	}
+	if width, height, err := imageorient.DisplaySize(header); err == nil && width > 0 && height > 0 {
+		media.Width, media.Height = width, height
+	}
 }
 
 func checkBlueskyExclusiveMedia(mimeType string, size int64, count int) error {
@@ -125,11 +156,16 @@ func verifyBlueskyGalleryObject(
 	if err != nil {
 		return err
 	}
-	if (media.Width > 0 && media.Width != config.Width) || (media.Height > 0 && media.Height != config.Height) {
+	// Rows recorded before uploads applied EXIF orientation hold the raw
+	// pixel size; either orientation of the actual size is consistent.
+	width, height := imageorient.Apply(content, config.Width, config.Height)
+	if (media.Width > 0 || media.Height > 0) &&
+		[2]int{media.Width, media.Height} != [2]int{width, height} &&
+		[2]int{media.Width, media.Height} != [2]int{config.Width, config.Height} {
 		return fmt.Errorf("stored image dimensions do not match recorded metadata")
 	}
-	media.Width = config.Width
-	media.Height = config.Height
+	media.Width = width
+	media.Height = height
 	media.Size = size
 	return nil
 }

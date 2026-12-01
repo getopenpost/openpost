@@ -1,7 +1,6 @@
 package handlers
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -697,7 +696,7 @@ func (h *MediaHandler) directUploadImageMetadata(ctx context.Context, mediaID, m
 	}
 	width, height, thumbnails, err := h.processImage(ctx, content, mediaID, mimeType)
 	if err != nil {
-		width, height = h.getImageDimensions(bytes.NewReader(content), mimeType)
+		width, height = h.getImageDimensions(content)
 	}
 	if width <= 0 || height <= 0 {
 		return 0, 0, thumbnails, errDirectUploadImageDimensions

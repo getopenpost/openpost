@@ -26,6 +26,7 @@ import (
 	"github.com/labstack/echo/v4"
 	echoMiddleware "github.com/labstack/echo/v4/middleware"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/imageorient"
 	"github.com/openpost/backend/internal/imagethumbnail"
 	"github.com/openpost/backend/internal/mediacodec/ico"
 	"github.com/openpost/backend/internal/models"
@@ -711,7 +712,7 @@ func (h *MediaHandler) processUploadBytes(ctx context.Context, input mediaUpload
 		} else {
 			width, height, thumbnails, err = h.processImage(ctx, input.Content, mediaID, mimeType)
 			if err != nil {
-				width, height = h.getImageDimensions(bytes.NewReader(input.Content), mimeType)
+				width, height = h.getImageDimensions(input.Content)
 			}
 		}
 		media.Width = width
@@ -879,7 +880,9 @@ func (h *MediaHandler) processImage(ctx context.Context, content []byte, mediaID
 	case "image/avif":
 		img, err = avif.Decode(reader)
 	case "image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/tiff", "image/bmp":
-		img, err = imaging.Decode(reader)
+		// Apply EXIF orientation so dimensions and thumbnails match what
+		// viewers and provider CDNs display (camera photos store rotated pixels).
+		img, err = imaging.Decode(reader, imaging.AutoOrientation(true))
 	default:
 		return 0, 0, Thumbnails{}, errors.New("unsupported image format")
 	}
@@ -944,10 +947,10 @@ func (h *MediaHandler) saveThumbnail(ctx context.Context, filename string, img i
 	return nil
 }
 
-func (h *MediaHandler) getImageDimensions(reader io.Reader, _ string) (int, int) {
-	config, _, err := image.DecodeConfig(reader)
+func (h *MediaHandler) getImageDimensions(content []byte) (int, int) {
+	width, height, err := imageorient.DisplaySize(content)
 	if err != nil {
 		return 0, 0
 	}
-	return config.Width, config.Height
+	return width, height
 }

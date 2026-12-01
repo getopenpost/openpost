@@ -158,7 +158,7 @@ export default defineConfig(({ command, isSsrBuild }) => ({
 			? 'node_modules/.vite-vitest-production'
 			: undefined,
 	// SvelteKit sets publicDir itself; Vitest drops its compile plugin and needs it named.
-	...(isVitest ? { publicDir: 'static' } : {}),
+	publicDir: isVitest ? 'static' : undefined,
 	define: {
 		'import.meta.env.VITE_APP_MODE': JSON.stringify(process.env.VITE_APP_MODE || 'web')
 	},

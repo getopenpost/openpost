@@ -122,6 +122,7 @@
                   media={reply.media}
                 segment={reply}
                   layout="grid"
+                  alertGutter={false}
                 />{/if}
             </div>
             <small>Like · Reply · {model.createdAtLabel}</small>

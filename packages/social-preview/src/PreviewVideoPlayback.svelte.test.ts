@@ -12,6 +12,7 @@ import {
 declare module "vitest/browser" {
   interface BrowserCommands {
     setCoarsePointer(coarse: boolean): Promise<void>;
+    setForcedColors(forced: boolean): Promise<void>;
   }
 }
 
@@ -125,6 +126,7 @@ const loadMetadata = (element: HTMLMediaElement) => fire(element, "loadedmetadat
 
 beforeEach(async () => {
   await commands.setCoarsePointer(false);
+  await commands.setForcedColors(false);
   outcome = "start";
   readyState = 4;
   calls.play.length = 0;
@@ -238,6 +240,7 @@ afterEach(async () => {
   document.documentElement.removeAttribute("dir");
   window.scrollTo(0, 0);
   await commands.setCoarsePointer(false);
+  await commands.setForcedColors(false);
   await page.viewport(414, 896);
 });
 
@@ -945,6 +948,27 @@ describe("cover frame", () => {
     await expect.element(pause(screen)).toBeVisible();
     expect(video.currentTime).toBeGreaterThanOrEqual(4);
   });
+
+  it("keeps the position when metadata arrives while play() is still pending", async () => {
+    readyState = 0;
+    outcome = "hang";
+    const screen = render(SocialPreview, {
+      model: model("x", "post", [clip("a", { previewFrameSeconds: 2 })]),
+      playableVideo: labels,
+    });
+    const video = videoOf(screen, "a");
+    await expect.element(play(screen)).toBeVisible();
+    await play(screen).click();
+    await expect.element(pause(screen)).toBeVisible();
+    // The press is in flight: the element is no longer paused, but nothing has played yet.
+    expect(calls.play).toHaveLength(1);
+    expect(video.paused).toBe(false);
+    expect(video.played.length).toBe(0);
+    readyState = 1;
+    loadMetadata(video);
+    expect(video.currentTime).toBe(0);
+    expect(calls.seeks).toEqual([]);
+  });
 });
 
 describe("accessibility and layout", () => {
@@ -1287,6 +1311,45 @@ describe("the shared alert below small tiles", () => {
     await expect.element(alerts(screen)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["a single tile", [clip("a")]],
+    ["a grid", [clip("a"), clip("b")]],
+  ] as const)(
+    "keeps the same alert element when the model is rebuilt with the same media (%s)",
+    async (_name, media) => {
+      const screen = render(SocialPreview, {
+        model: model("x", "post", [...media]),
+        playableVideo: labels,
+      });
+      refuse();
+      await play(screen).nth(0).click();
+      await expect.element(alerts(screen)).toBeVisible();
+      const alert = alerts(screen).element();
+      await screen.rerender({ model: model("x", "post", [...media]) });
+      await expect.element(alerts(screen)).toBeVisible();
+      expect(alerts(screen).elements()).toHaveLength(1);
+      expect(alerts(screen).element()).toBe(alert);
+      expect(alert.isConnected).toBe(true);
+    },
+  );
+
+  it("does not bring back an earlier failure's alert when the model is rebuilt", async () => {
+    const make = () => model("x", "post", [clip("a"), clip("b")]);
+    const screen = render(SocialPreview, { model: make(), playableVideo: labels });
+    refuse();
+    await play(screen).nth(0).click();
+    await expect.element(alerts(screen)).toBeVisible();
+    outcome = "start";
+    await play(screen).nth(1).click();
+    await expect.element(alerts(screen)).not.toBeInTheDocument();
+    await screen.rerender({ model: make() });
+    await expect.element(pause(screen)).toBeVisible();
+    await expect.element(alerts(screen)).not.toBeInTheDocument();
+    for (const button of [...play(screen).elements(), ...pause(screen).elements()]) {
+      expect(button.hasAttribute("aria-describedby")).toBe(false);
+    }
+  });
+
   it("gives every preview on the page its own alert id", async () => {
     const first = render(SocialPreview, {
       model: model("x", "post", [clip("a"), clip("b")]),
@@ -1332,6 +1395,9 @@ describe("the shared alert below small tiles", () => {
   it.each([
     ["X", "x", false],
     ["Threads", "threads", false],
+    ["Discord", "discord", false],
+    ["Telegram", "telegram", false],
+    ["Reddit carousel", "reddit", false],
     ["Facebook", "facebook", true],
     ["LinkedIn", "linkedin", true],
     ["Instagram", "instagram", true],
@@ -1357,14 +1423,59 @@ describe("the shared alert below small tiles", () => {
       }
     },
   );
+
+  it("does not indent the alert for media inside a LinkedIn reply", async () => {
+    await phone();
+    const screen = render(SocialPreview, {
+      model: createPreviewModel({
+        platform: "linkedin",
+        format: "thread",
+        segments: [
+          { id: "p", text: "Post" },
+          { id: "r", text: "Reply", media: [clip("a"), clip("b")] },
+        ],
+      }),
+      playableVideo: labels,
+    });
+    refuse();
+    await play(screen).nth(0).click();
+    await expect.element(alerts(screen)).toBeVisible();
+    expect(Number.parseFloat(getComputedStyle(alerts(screen).element()).paddingInlineStart)).toBe(
+      0,
+    );
+  });
+
+  it("keeps the failed button marked in forced-colours mode, where shadows are removed", async () => {
+    await commands.setForcedColors(true);
+    expect(matchMedia("(forced-colors: active)").matches).toBe(true);
+    const screen = render(SocialPreview, {
+      model: model("x", "post", [clip("a"), clip("b")]),
+      playableVideo: labels,
+    });
+    refuse();
+    await play(screen).nth(0).click();
+    await expect.element(alerts(screen)).toBeVisible();
+    const failed = getComputedStyle(play(screen).nth(0).element());
+    const plain = getComputedStyle(play(screen).nth(1).element());
+    expect([plain.borderTopStyle, plain.borderTopWidth]).toEqual(["solid", "1px"]);
+    expect([failed.borderTopStyle, failed.borderTopWidth]).toEqual(["double", "3px"]);
+    expect(rectOf(play(screen).nth(0).element()).height).toBeGreaterThanOrEqual(44);
+  });
 });
 
 describe("narrow touch carousels", () => {
   it.each(
-    [326, 296].flatMap((width) =>
-      [16 / 9, 1.91].flatMap((ratio) =>
-        (["ltr", "rtl"] as const).map((direction) => [width, ratio, direction] as const),
-      ),
+    (
+      [
+        [326, 16 / 9],
+        [326, 1.91],
+        [296, 16 / 9],
+        [296, 1.91],
+        // The shortest container the preview supports: the raised control would otherwise clip.
+        [256, 1.91],
+      ] as const
+    ).flatMap(([width, ratio]) =>
+      (["ltr", "rtl"] as const).map((direction) => [width, ratio, direction] as const),
     ),
   )(
     "keeps the centred control clear of the dots and arrows in a %spx container at ratio %s (%s)",
@@ -1381,7 +1492,8 @@ describe("narrow touch carousels", () => {
         playableVideo: labels,
       });
       screen.container.style.width = `${width}px`;
-      await screen.getByRole("button", { name: "Next media" }).click();
+      // The position dots stay tappable in every case; the arrows are partly under them at 256px.
+      await screen.getByRole("button", { name: "Show media 2" }).click();
       await expect.element(screen.getByLabelText("Clip b")).toBeVisible();
       const button = play(screen);
       await expect.element(button).toBeVisible();

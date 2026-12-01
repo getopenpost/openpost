@@ -27,6 +27,10 @@ export default defineConfig({
             maxTouchPoints: 1,
           });
         }),
+        // Forced-colours mode drops shadows and backgrounds; Playwright emulates it per page.
+        setForcedColors: defineBrowserCommand(async ({ page }, forced: boolean) => {
+          await page.emulateMedia({ forcedColors: forced ? "active" : null });
+        }),
       },
       provider: playwright({
         launchOptions: chromiumExecutablePath

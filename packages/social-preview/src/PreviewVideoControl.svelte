@@ -63,7 +63,8 @@
   .center {
     position: absolute;
     z-index: 4;
-    inset: 0 0 var(--preview-center-inset, 0);
+    /* A short carousel keeps the control whole before it keeps clear of the dots. */
+    inset: 0 0 min(var(--preview-center-inset, 0px), max(0px, calc(100% - 44px)));
     align-items: center;
     justify-content: center;
   }
@@ -146,6 +147,11 @@
   @media (forced-colors: active) {
     .toggle {
       border: 1px solid ButtonText;
+    }
+
+    /* Forced colours remove the ring's shadow, so the failed button gets a heavier double border. */
+    .toggle.failed {
+      border: 3px double ButtonText;
     }
   }
 </style>

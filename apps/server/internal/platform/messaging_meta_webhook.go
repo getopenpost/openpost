@@ -96,7 +96,7 @@ func (m metaMessagingAdapter) webhookConversation(ctx context.Context, token, ac
 	if m.platformParam != "" {
 		query.Set("platform", m.platformParam)
 	}
-	body, err := DoRequest(ctx, http.MethodGet, m.graphURL(accountID+"/conversations")+"?"+query.Encode(), nil, map[string]string{headerAuthorization: bearerPrefix + token})
+	body, err := DoRequest(ctx, http.MethodGet, m.graphURL(m.edgeOwner(accountID)+"/conversations")+"?"+query.Encode(), nil, map[string]string{headerAuthorization: bearerPrefix + token})
 	if err != nil {
 		return ProviderConversation{}, err
 	}

@@ -618,7 +618,7 @@ func (h *PublicationHandler) insertRenditions(
 		}
 		identity := renditionservice.NewTargetIdentity(input.SocialAccountID, targetKey)
 		if _, duplicate := seenTargets[identity]; duplicate {
-			return huma.Error400BadRequest("each social account target may appear only once")
+			return huma.Error400BadRequest("A destination account is selected more than once. Remove the duplicate.")
 		}
 		seenTargets[identity] = struct{}{}
 		if assigned, exists := positions[identity]; exists {
@@ -641,7 +641,7 @@ func (h *PublicationHandler) insertRenditions(
 		_, effectiveTitle := renditionTextOverride(nil, input.Title, firstCanonical.Title)
 		_, effectiveDescription := renditionTextOverride(nil, input.Description, firstCanonical.Description)
 		if input.ScheduleOverride != nil && input.ScheduleOverride.Before(time.Now().UTC()) {
-			return huma.Error400BadRequest("schedule_override must be in the future")
+			return huma.Error400BadRequest("The custom schedule time for this destination is in the past. Pick a time in the future.")
 		}
 		rendition := &models.Rendition{
 			ID:              uuid.New().String(),

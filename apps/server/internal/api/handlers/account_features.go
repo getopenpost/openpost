@@ -81,7 +81,7 @@ func (h *AccountFeaturesHandler) ReadFeatures(api huma.API) {
 			return nil, huma.Error400BadRequest("workspace_id is required")
 		}
 		if rawIDs == "" {
-			return nil, huma.Error400BadRequest("account_ids is required")
+			return nil, huma.Error400BadRequest("Select at least one social account.")
 		}
 		parts := strings.Split(rawIDs, ",")
 		ids := make([]string, 0, len(parts))
@@ -91,7 +91,7 @@ func (h *AccountFeaturesHandler) ReadFeatures(api huma.API) {
 			}
 		}
 		if len(ids) == 0 {
-			return nil, huma.Error400BadRequest("account_ids is required")
+			return nil, huma.Error400BadRequest("Select at least one social account.")
 		}
 		actor := workspaceActor(ctx, middleware.GetUserID(ctx))
 		// Authorize read via service

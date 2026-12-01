@@ -69,11 +69,11 @@ func isVideoUpload(filename, mimeType string) bool {
 func mediaUploadSizeError(limit int64) string {
 	switch limit {
 	case MaxMediaUploadBytes:
-		return "video file size exceeds 16 GiB limit"
+		return "The video is larger than 16 GiB. Upload a smaller video or compress it first."
 	case MaxBrandFontUploadBytes:
-		return "brand fonts must be 10MB or smaller"
+		return "The font file is larger than 10 MB. Upload a smaller font file."
 	default:
-		return "file size exceeds 50MB limit"
+		return "The file is larger than 50 MB. Upload a smaller file."
 	}
 }
 
@@ -263,7 +263,7 @@ func hasTIFFSignature(content []byte) bool {
 
 func validateBrandFontAsset(filename, declaredMimeType string, content []byte) error {
 	if int64(len(content)) > MaxBrandFontUploadBytes {
-		return errors.New("brand fonts must be 10MB or smaller")
+		return errors.New("The font file is larger than 10 MB. Upload a smaller font file.")
 	}
 	extension := strings.ToLower(filepath.Ext(filename))
 	var formatName string

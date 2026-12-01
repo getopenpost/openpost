@@ -336,7 +336,7 @@ func (h *PostingScheduleHandler) BatchDeleteSchedules(api huma.API) {
 		}
 		for _, id := range input.Body.IDs {
 			if id == "" {
-				return nil, huma.Error400BadRequest("schedule IDs must not be empty")
+				return nil, huma.Error400BadRequest("Select at least one posting schedule.")
 			}
 		}
 		err := h.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {

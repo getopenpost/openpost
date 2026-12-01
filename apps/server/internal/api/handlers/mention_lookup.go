@@ -34,7 +34,7 @@ func (h *DestinationOptionsHandler) registerMentionLookup(api huma.API) {
 func (h *DestinationOptionsHandler) lookupAccountMentions(ctx context.Context, input *MentionLookupInput, userID string) (*MentionLookupOutput, error) {
 	input.Query = strings.TrimSpace(input.Query)
 	if utf8.RuneCountInString(input.Query) < 2 || utf8.RuneCountInString(input.Query) > 100 {
-		return nil, huma.Error400BadRequest("Mention search requires 2 to 100 characters")
+		return nil, huma.Error400BadRequest("Type 2 to 100 characters to search for a mention.")
 	}
 	var account models.SocialAccount
 	if err := h.db.NewSelect().Model(&account).Where("id = ? AND is_active = ?", input.AccountID, true).Scan(ctx); err != nil {

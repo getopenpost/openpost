@@ -108,7 +108,7 @@ func (h *NotificationHandler) RegisterRoutes(api huma.API) {
 			return nil, err
 		}
 		if !input.Body.All && len(input.Body.IDs) == 0 {
-			return nil, huma.Error400BadRequest("ids or all is required")
+			return nil, huma.Error400BadRequest("Select at least one notification, or choose to apply this to all notifications.")
 		}
 		if err := h.service.MarkRead(ctx, middleware.GetUserID(ctx), workspaceID, input.Body.IDs, input.Body.All); err != nil {
 			return nil, huma.Error500InternalServerError("failed to update notifications")
@@ -130,7 +130,7 @@ func (h *NotificationHandler) RegisterRoutes(api huma.API) {
 			return nil, err
 		}
 		if !input.Body.All && len(input.Body.IDs) == 0 {
-			return nil, huma.Error400BadRequest("ids or all is required")
+			return nil, huma.Error400BadRequest("Select at least one notification, or choose to apply this to all notifications.")
 		}
 		if err := h.service.Delete(ctx, middleware.GetUserID(ctx), workspaceID, input.Body.IDs, input.Body.All); err != nil {
 			return nil, huma.Error500InternalServerError("failed to delete notifications")

@@ -478,7 +478,7 @@ func (h *MediaHandler) processStreamUpload(
 		}
 		if int64(len(content)) > MaxBufferedMediaUploadBytes {
 			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
-			return nil, errors.New("image file size exceeds 50MB limit")
+			return nil, errors.New("The image is larger than 50 MB. Upload a smaller image.")
 		}
 		if err := validateMediaImageContent(mimeType, content); err != nil {
 			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
@@ -783,7 +783,7 @@ func mediaAdmissionHTTPError(err error, detail string) error {
 		return err
 	}
 	if errors.Is(err, usage.ErrQuotaExceeded) {
-		return huma.Error400BadRequest("media quota exceeded")
+		return huma.Error400BadRequest("Your media storage is full. Delete unused media or upgrade your plan, then upload again.")
 	}
 	return huma.Error500InternalServerError(detail)
 }

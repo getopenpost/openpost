@@ -167,7 +167,7 @@ func parsePublicationListCursor(value string) (*timestampIDCursor, error) {
 	}
 	parsed, err := parseTimestampIDCursor(value)
 	if err != nil {
-		return nil, huma.Error400BadRequest("invalid publication cursor")
+		return nil, huma.Error400BadRequest("The page link has expired. Reload the list and try again.")
 	}
 	return &parsed, nil
 }

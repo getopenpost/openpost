@@ -35,7 +35,7 @@ Today a new version is published whenever someone, often an AI agent, is asked t
 
 ## Trade-offs
 
-- A normal fix can take up to two weeks to reach stable. Urgent fixes still go out quickly as patch releases.
+- A normal fix can take about three weeks to reach stable: up to two weeks until the next test version, then at least a week on beta. Urgent fixes still go out quickly as patch releases.
 - A test version with a confirmed new problem stays on beta until it is fixed. It never blocks the next cycle.
 - The release tools need new automatic jobs: preparing test versions, copying fixes, checking and promoting. Each can be built separately.
 

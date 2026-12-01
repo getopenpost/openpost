@@ -42,7 +42,14 @@ If there are no `feat` or breaking commits since the last stable release, it ski
 - the upgrade test ([ADR 0003](../0003-gate-stable-on-an-upgrade-test/adr-0003-decision.md)) passed for the candidate's exact digest;
 - the release branch CI is green.
 
-Promotion adds the stable tags to the tested digest (ADR 0002); it never rebuilds. When the conditions do not hold, the workflow reports why and tries again the next day. If the next scheduled cut arrives first, the older line is promoted when it passes, or closed and replaced.
+Promotion adds the stable tags to the tested digest (ADR 0002); it never rebuilds. When the conditions do not hold, the workflow reports why and tries again the next day.
+
+**One active release line.** If the next scheduled cut arrives while the active line is still unpromoted, the cut computes the next version as usual. `next-release-version.mjs` counts from the latest stable tag and ignores candidate tags, so:
+
+- **Same version (the usual case).** The workflow moves `release/X.Y` to the newer green `main` revision and tags the next `rc.N`. Candidate numbers never repeat, backported fixes are already on `main`, and the 7-day soak restarts for the new candidate.
+- **Higher version** (for example, a breaking commit landed). The workflow closes the old line: it deletes `release/X.Y`, keeps its candidate tags and pre-releases as history marked superseded, and starts `release/X'.Y'` at `rc.1`.
+
+An existing tag is never moved or recreated.
 
 **Patch releases.** After promotion, a backported fix that merges into `release/X.Y` ships `vX.Y.Z+1` through the same gate, but without the 7-day soak, for:
 
@@ -62,7 +69,7 @@ Other fixes wait for the next minor.
 - Hosted receives every release candidate, and edge builds between candidates whenever the maintainer deploys them ([ADR 0002](../0002-separate-release-channels/adr-0002-decision.md)).
 - The maintainer's manual work shrinks to labelling backports and confirming regressions. Cutting, tagging, waiting and promoting are automatic.
 - Release tooling needs pre-release and release-branch support, the backport and promotion workflows, and the regression intake. Each can ship separately.
-- A fix waits up to two weeks to reach stable unless it qualifies as a patch.
+- A normal fix that merges just after a cut waits up to two weeks for the next cut and then at least 7 days on beta: about three weeks, longer when a new candidate restarts the soak. Fixes that qualify as a patch skip both waits.
 - A release line with an unresolved regression blocks its own promotion, never the next cut.
 
 ## Alternatives considered

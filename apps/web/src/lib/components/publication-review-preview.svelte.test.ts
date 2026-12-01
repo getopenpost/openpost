@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { QueryClientProvider } from '@tanstack/svelte-query';
 import { openPostQueryKeys } from '@openpost/query-catalog';
-import type { SocialAccount } from '$lib/api/client';
-import type { components } from '$lib/api/types';
-import { m } from '$lib/paraglide/messages';
-import { queryClient } from '$lib/query/client';
+import type { SocialAccount } from '#lib/api/client.ts';
+import type { components } from '#lib/api/types.js';
+import { m } from '#lib/paraglide/messages.js';
+import { queryClient } from '#lib/query/client.ts';
 import PublicationReviewPreview from './publication-review-preview.svelte';
 import PublicationReviewPreviewDialog from './publication-review-preview.fixture.svelte';
 

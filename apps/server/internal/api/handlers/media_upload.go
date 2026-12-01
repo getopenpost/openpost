@@ -478,7 +478,7 @@ func (h *MediaHandler) processStreamUpload(
 		}
 		if int64(len(content)) > MaxBufferedMediaUploadBytes {
 			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)
-			return nil, errors.New("The image is larger than 50 MB. Upload a smaller image.")
+			return nil, userMessageError("The image is larger than 50 MB. Upload a smaller image.")
 		}
 		if err := validateMediaImageContent(mimeType, content); err != nil {
 			_ = mediastore.DeleteForCleanup(ctx, h.storage, objectKey)

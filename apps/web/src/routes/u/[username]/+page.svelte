@@ -3,29 +3,25 @@
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import type { Attachment } from 'svelte/attachments';
 	import { ArrowRight } from '@lucide/svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { Heatmap } from '@openpost/ui/components/dither';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
 		authConfigurationQueryOptions,
 		OpenPostQueryError,
-		publicProfileQueryOptions,
-		type PublicProfile
+		publicProfileQueryOptions
 	} from '@openpost/query-catalog';
 	import { authQueryAPI } from '#lib/query/auth.ts';
 	import { publicProfileQueryAPI } from '#lib/query/public-profiles.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
-
-	type ActivityCell = NonNullable<PublicProfile['activity']>[number] | null;
 
 	const username = $derived(page.params.username ?? '');
 	const authConfigurationQuery = createQuery(() => authConfigurationQueryOptions(authQueryAPI));
@@ -59,39 +55,11 @@
 	const title = $derived(
 		profile ? `${profileName} (@${profile.username})` : m.public_profile_page_title()
 	);
-	let activityTipOpen = $state(false);
-	let hoveredDay = $state.raw<{ cell: HTMLElement; label: string } | null>(null);
-	function trackActivityDay(event: PointerEvent) {
-		const cell = event.target instanceof HTMLElement ? event.target : null;
-		const label = cell?.dataset.activityLabel;
-		hoveredDay = cell && label ? { cell, label } : null;
-	}
-	const activityCells = $derived.by<ActivityCell[]>(() => {
-		const days = profile?.activity ?? [];
-		if (days.length === 0) return [];
-		const padding = new Date(`${days[0].date}T00:00:00Z`).getUTCDay();
-		return [...Array<ActivityCell>(padding).fill(null), ...days];
-	});
-	const monthLabels = $derived.by(() => {
-		const days = profile?.activity ?? [];
-		if (days.length === 0) return [];
-		const padding = new Date(`${days[0].date}T00:00:00Z`).getUTCDay();
-		const labels: Array<{ label: string; column: number }> = [];
-		let previousMonth = -1;
-		for (let index = 0; index < days.length; index += 1) {
-			const date = new Date(`${days[index].date}T00:00:00Z`);
-			if (date.getUTCMonth() === previousMonth) continue;
-			previousMonth = date.getUTCMonth();
-			labels.push({
-				label: new Intl.DateTimeFormat(getLocaleTag(), {
-					month: 'short',
-					timeZone: 'UTC'
-				}).format(date),
-				column: Math.floor((padding + index) / 7) + 1
-			});
-		}
-		return labels;
-	});
+	const activityData = $derived(
+		(profile?.activity ?? []).map((day) => ({ date: day.date, value: day.count }))
+	);
+	// Every week the profile reports, so the grid starts at its first day.
+	const activityWeeks = $derived(Math.max(1, Math.ceil((profile?.activity?.length ?? 0) / 7) + 1));
 	const topPlatforms = $derived(profile?.top_platforms ?? []);
 	const topWorkspaces = $derived(profile?.top_workspaces ?? []);
 	const visibleFields = $derived(profile?.visible_fields ?? []);
@@ -115,33 +83,6 @@
 			.map((part) => part[0]?.toUpperCase())
 			.join('');
 	});
-	// The newest dates sit at the inline end. In RTL documents scrollLeft runs
-	// from 0 down to negative values, so measure distance from the end instead.
-	const showRecentActivity: Attachment<HTMLElement> = (node) => {
-		let followsRecent = true;
-		const rtl = () => getComputedStyle(node).direction === 'rtl';
-		const scrollEnd = () => Math.max(0, node.scrollWidth - node.clientWidth);
-		let knownScrollEnd = scrollEnd();
-		const revealRecent = () => {
-			knownScrollEnd = scrollEnd();
-			if (followsRecent) node.scrollLeft = rtl() ? -knownScrollEnd : knownScrollEnd;
-		};
-		const trackScroll = () => {
-			// Resize can clamp scrolling before its observer runs. That is not a request for older dates.
-			if (scrollEnd() !== knownScrollEnd) return;
-			followsRecent = knownScrollEnd - Math.abs(node.scrollLeft) <= 1;
-		};
-		const frame = requestAnimationFrame(revealRecent);
-		const observer = new ResizeObserver(revealRecent);
-		observer.observe(node);
-		node.addEventListener('scroll', trackScroll, { passive: true });
-		return () => {
-			cancelAnimationFrame(frame);
-			observer.disconnect();
-			node.removeEventListener('scroll', trackScroll);
-		};
-	};
-
 	let avatarFailed = $state(false);
 
 	function formatNumber(value: number): string {
@@ -168,12 +109,6 @@
 				new Date(value)
 			)
 		});
-	}
-
-	function formatDay(value: string): string {
-		return new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'medium', timeZone: 'UTC' }).format(
-			new Date(`${value}T00:00:00Z`)
-		);
 	}
 
 	function formatPlan(planID: string): string {
@@ -361,62 +296,18 @@
 						{/if}
 					</div>
 					<p class="sr-only">{m.public_profile_activity_hint()}</p>
-					<!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need this scroll region to reach older activity dates.) -->
-					<div
-						class="activity-scroll focus-ring mt-4 overflow-x-auto rounded-sm pb-2"
-						role="region"
-						aria-labelledby="activity-title"
-						tabindex="0"
-						{@attach showRecentActivity}
-					>
-						<div class="activity-field">
-							<div class="activity-months" aria-hidden="true">
-								{#each monthLabels as month (`${month.label}-${month.column}`)}
-									<span style:grid-column={month.column}>{month.label}</span>
-								{/each}
-							</div>
-							<!-- One tooltip follows the hovered day, instead of one per cell. -->
-							<Tooltip.Root
-								bind:open={
-									() => activityTipOpen && !!hoveredDay, (value) => (activityTipOpen = value)
-								}
-							>
-								<Tooltip.Trigger>
-									{#snippet child({ props })}
-										<div
-											{...props}
-											tabindex={undefined}
-											class="activity-grid"
-											role="img"
-											aria-label={m.public_profile_activity_summary({
-												count: formatNumber(profile.active_days ?? 0)
-											})}
-											onpointerover={trackActivityDay}
-											onpointerleave={() => (hoveredDay = null)}
-										>
-											{#each activityCells as day, index (`${day?.date ?? 'pad'}-${index}`)}
-												<i
-													aria-hidden="true"
-													class:pad={!day}
-													class:level-1={day?.level === 1}
-													class:level-2={day?.level === 2}
-													class:level-3={day?.level === 3}
-													class:level-4={day?.level === 4}
-													style:--cell-delay={`${Math.min(index, 90) * 7}ms`}
-													data-activity-label={day
-														? `${formatDay(day.date)}: ${postsLabel(day.count)}`
-														: undefined}
-												></i>
-											{/each}
-										</div>
-									{/snippet}
-								</Tooltip.Trigger>
-								<Tooltip.Content side="top" customAnchor={hoveredDay?.cell ?? null}
-									>{hoveredDay?.label}</Tooltip.Content
-								>
-							</Tooltip.Root>
-						</div>
-					</div>
+					<Heatmap
+						class="mt-4"
+						data={activityData}
+						weeks={activityWeeks}
+						cell={4}
+						locale={getLocaleTag()}
+						formatValue={postsLabel}
+						summary={m.public_profile_activity_summary({
+							count: formatNumber(profile.active_days ?? 0)
+						})}
+						testId="public-profile-activity"
+					/>
 				</section>
 			{:else if profile.joined_at}
 				<p class="mt-6 text-center text-sm text-muted-foreground">
@@ -483,14 +374,6 @@
 		margin-inline: auto;
 	}
 
-	.profile-canvas {
-		--activity-0: color-mix(in oklch, var(--muted) 62%, var(--background));
-		--activity-1: color-mix(in oklch, var(--primary) 25%, var(--background));
-		--activity-2: color-mix(in oklch, var(--primary) 50%, var(--background));
-		--activity-3: color-mix(in oklch, var(--primary) 75%, var(--background));
-		--activity-4: var(--primary);
-	}
-
 	.profile-stats > div {
 		display: flex;
 		min-height: 4.5rem;
@@ -517,60 +400,6 @@
 		letter-spacing: -0.02em;
 	}
 
-	.activity-field {
-		width: 100%;
-		min-width: 48rem;
-	}
-
-	.activity-months,
-	.activity-grid {
-		display: grid;
-		grid-auto-columns: minmax(0.72rem, 1fr);
-		column-gap: 0.25rem;
-	}
-
-	.activity-months {
-		height: 1.5rem;
-		font-size: 0.72rem;
-		color: var(--muted-foreground);
-	}
-
-	.activity-months span {
-		white-space: nowrap;
-	}
-
-	.activity-grid {
-		grid-auto-flow: column;
-		grid-template-rows: repeat(7, auto);
-		row-gap: 0.25rem;
-	}
-
-	.activity-grid i {
-		width: 100%;
-		aspect-ratio: 1;
-		border-radius: 0.2rem;
-		background: var(--activity-0);
-		animation: cell-resolve 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
-		animation-delay: var(--cell-delay);
-	}
-
-	.activity-grid i.pad {
-		visibility: hidden;
-	}
-
-	.activity-grid i.level-1 {
-		background: var(--activity-1);
-	}
-	.activity-grid i.level-2 {
-		background: var(--activity-2);
-	}
-	.activity-grid i.level-3 {
-		background: var(--activity-3);
-	}
-	.activity-grid i.level-4 {
-		background: var(--activity-4);
-	}
-
 	.rank-row {
 		display: flex;
 		min-height: 2.25rem;
@@ -593,19 +422,6 @@
 		color: var(--foreground);
 	}
 
-	@keyframes cell-resolve {
-		from {
-			opacity: 0.45;
-			transform: scale(0.72);
-			filter: blur(2px);
-		}
-		to {
-			opacity: 1;
-			transform: scale(1);
-			filter: blur(0);
-		}
-	}
-
 	@media (max-width: 639px) {
 		.profile-stats > div:nth-child(odd) {
 			border-inline-start: 0;
@@ -617,12 +433,6 @@
 			grid-column: 1 / -1;
 			border-bottom: 0;
 			border-inline-start: 0;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.activity-grid i {
-			animation: none;
 		}
 	}
 </style>

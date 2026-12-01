@@ -165,3 +165,60 @@ export async function resolveDestinationCapabilities(
     (data.accounts ?? []).map((capability) => [capability.account_id, capability]),
   );
 }
+
+type SettingNotice = components["schemas"]["SettingNotice"];
+type SettingCondition = components["schemas"]["SettingCondition"];
+
+function settingValueText(value: unknown): string {
+  return value === undefined || value === null ? "" : String(value);
+}
+
+// Mirrors the server's settingConditionMatches.
+function conditionMatches(
+  condition: SettingCondition,
+  settings: Readonly<Record<string, unknown>>,
+): boolean {
+  const value = settings[condition.key];
+  const present = settingValueText(value) !== "";
+  switch (condition.operator) {
+    case "present":
+      return present;
+    case "absent":
+      return !present;
+    case "equals":
+      return present && settingValueText(value) === settingValueText(condition.value);
+    case "not_equals":
+      return !present || settingValueText(value) !== settingValueText(condition.value);
+    case "in":
+      return (
+        Array.isArray(condition.value) &&
+        condition.value.some((item) => settingValueText(item) === settingValueText(value))
+      );
+    default:
+      return false;
+  }
+}
+
+/**
+ * Provider notices for one placement whose dependencies all match the
+ * destination's effective settings. Stored values win; missing ones fall back
+ * to each setting's default.
+ */
+export function destinationNotices(
+  capability: ResolvedDestinationCapability,
+  placement: SettingNotice["placement"],
+  stored?: Readonly<Record<string, unknown>> | null,
+): SettingNotice[] {
+  const effective: Record<string, unknown> = {};
+  for (const setting of capability.settings ?? []) {
+    if (setting.default !== undefined) effective[setting.key] = setting.default;
+  }
+  for (const [key, value] of Object.entries(stored ?? {})) {
+    if (value !== undefined && value !== null) effective[key] = value;
+  }
+  return (capability.notices ?? []).filter(
+    (notice) =>
+      notice.placement === placement &&
+      (notice.dependencies ?? []).every((condition) => conditionMatches(condition, effective)),
+  );
+}

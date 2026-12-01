@@ -15,10 +15,11 @@ import { DestinationChooser } from "@/components/destination-chooser";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -50,6 +51,7 @@ import {
 import {
   destinationIssueMessages,
   destinationNeedsAttention,
+  destinationNotices,
   firstPublishBlocker,
   readinessDebounceMs,
   readinessRequestSignature,
@@ -848,6 +850,8 @@ function Composer({
       if (workspaceScopeIsCurrent(scope)) {
         void successHaptic();
         router.back();
+        const published = [...new Set(selectedNotices("published").map((notice) => notice.text))];
+        if (published.length > 0) Alert.alert("Published", published.join("\n\n"));
       }
       invalidate(scope, {
         activities: [scope.originalActivity, "scheduled"],
@@ -1172,6 +1176,54 @@ function Composer({
 
   const isScheduled = pub.status === "scheduled" || pub.status === "publishing";
 
+  function selectedNotices(placement: "publish" | "published") {
+    return [...activeAccounts].flatMap((accountId) => {
+      const capability = effectiveReadinessByAccount[accountId];
+      if (!capability) return [];
+      const stored = pub.renditions?.find((r) => r.social_account_id === accountId)?.settings;
+      return destinationNotices(capability, placement, stored);
+    });
+  }
+
+  function renderPublishNotices() {
+    // Two destinations on the same provider return the same declaration once.
+    const notices = [
+      ...new Map(selectedNotices("publish").map((notice) => [notice.text, notice])).values(),
+    ];
+    if (notices.length === 0) return null;
+    return (
+      <View style={{ gap: spacing.extraSmall }}>
+        {notices.map((notice) => (
+          <BodyText key={notice.text}>{noticeParts(notice)}</BodyText>
+        ))}
+      </View>
+    );
+  }
+
+  // Link the first occurrence of each link label inside the provider's text.
+  function noticeParts(notice: { text: string; links?: { label: string; url: string }[] | null }) {
+    const parts: ReactNode[] = [];
+    let rest = notice.text;
+    for (const link of notice.links ?? []) {
+      const index = rest.indexOf(link.label);
+      if (index < 0) continue;
+      parts.push(rest.slice(0, index));
+      parts.push(
+        <Text
+          key={link.url}
+          accessibilityRole="link"
+          style={{ color: colors.primary, textDecorationLine: "underline" }}
+          onPress={() => void Linking.openURL(link.url)}
+        >
+          {link.label}
+        </Text>,
+      );
+      rest = rest.slice(index + link.label.length);
+    }
+    parts.push(rest);
+    return parts;
+  }
+
   function renderAccountAction(accountId: string, selected: boolean) {
     if (!selected) return null;
     return (
@@ -1186,11 +1238,19 @@ function Composer({
 
   function renderAccountNote(accountId: string) {
     const capability = effectiveReadinessByAccount[accountId];
-    if (!capability || !destinationNeedsAttention(capability)) return null;
+    if (!capability) return null;
+    const postingAs = capability.posting_as?.trim();
+    const attention = destinationNeedsAttention(capability);
+    if (!postingAs && !attention) return null;
     return (
-      <BodyText accessibilityRole="alert" numberOfLines={2} style={{ color: colors.error }}>
-        {readinessSummary(capability)}
-      </BodyText>
+      <>
+        {postingAs ? <BodyText numberOfLines={1}>{`Posting to ${postingAs}`}</BodyText> : null}
+        {attention ? (
+          <BodyText accessibilityRole="alert" numberOfLines={2} style={{ color: colors.error }}>
+            {readinessSummary(capability)}
+          </BodyText>
+        ) : null}
+      </>
     );
   }
 
@@ -1585,6 +1645,8 @@ function Composer({
             </ContentSection>
           )}
         </Pressable>
+
+        {renderPublishNotices()}
 
         <View style={styles.footer}>
           {pub.status !== "published" && pub.status !== "publishing" ? (

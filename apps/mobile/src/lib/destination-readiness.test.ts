@@ -3,6 +3,7 @@ import type { components } from "@openpost/api-contract";
 import {
   destinationIssueMessages,
   destinationNeedsAttention,
+  destinationNotices,
   destinationPublishBlocker,
   effectiveAccountBody,
   firstPublishBlocker,
@@ -204,4 +205,27 @@ test("resolution failures stay generic so the composer can keep editing", async 
   await expect(
     resolveDestinationCapabilities(transport, { accountIds: ["account-a"], segments: [] }),
   ).rejects.toThrow("Could not check destination readiness");
+});
+
+test("destinationNotices applies setting defaults and dependencies", () => {
+  const notice = {
+    key: "music",
+    text: "Music terms apply",
+    placement: "publish" as const,
+    dependencies: [
+      { key: "content_posting_method", operator: "equals" as const, value: "DIRECT_POST" },
+      { key: "brand_content_toggle", operator: "not_equals" as const, value: true },
+    ],
+  };
+  const cap = capability({
+    settings: [
+      { key: "content_posting_method", default: "DIRECT_POST" },
+    ] as unknown as Capability["settings"],
+    notices: [notice, { key: "later", text: "Processing", placement: "published" }],
+  });
+  expect(destinationNotices(cap, "publish").map((n) => n.key)).toEqual(["music"]);
+  expect(destinationNotices(cap, "published").map((n) => n.key)).toEqual(["later"]);
+  expect(destinationNotices(cap, "publish", { brand_content_toggle: true })).toEqual([]);
+  expect(destinationNotices(cap, "publish", { content_posting_method: "UPLOAD" })).toEqual([]);
+  expect(destinationNotices(cap, "publish", { brand_content_toggle: false })).toHaveLength(1);
 });

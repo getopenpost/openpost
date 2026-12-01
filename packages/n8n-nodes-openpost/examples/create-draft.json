@@ -11,7 +11,7 @@
     },
     {
       "parameters": {
-        "resource": "publication",
+        "resource": "post",
         "operation": "create",
         "workspaceId": {
           "__rl": true,

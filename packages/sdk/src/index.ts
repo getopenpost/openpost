@@ -4,7 +4,7 @@ import { Accounts } from "./resources/accounts.js";
 import { Inbox } from "./resources/inbox.js";
 import { Jobs } from "./resources/jobs.js";
 import { Media } from "./resources/media.js";
-import { Publications } from "./resources/publications.js";
+import { Posts } from "./resources/posts.js";
 import { SocialSets } from "./resources/social-sets.js";
 import { Workspaces } from "./resources/workspaces.js";
 
@@ -28,7 +28,7 @@ export class OpenPost {
   readonly workspaces: Workspaces;
   readonly accounts: Accounts;
   readonly socialSets: SocialSets;
-  readonly publications: Publications;
+  readonly posts: Posts;
   readonly media: Media;
   readonly jobs: Jobs;
   readonly inbox: Inbox;
@@ -40,7 +40,7 @@ export class OpenPost {
     this.workspaces = new Workspaces(http);
     this.accounts = new Accounts(http);
     this.socialSets = new SocialSets(http);
-    this.publications = new Publications(http);
+    this.posts = new Posts(http);
     this.media = new Media(http);
     this.jobs = new Jobs(http);
     this.inbox = new Inbox(http);
@@ -66,52 +66,51 @@ export { HttpClient } from "./client.js";
 export type { OpenPostClientOptions } from "./client.js";
 export { OpenPostError, dispositionFor } from "./errors.js";
 export type { OpenPostErrorCode, OpenPostRetryDisposition } from "./errors.js";
-export type { PublicationSegmentInput, RenditionSegmentInput } from "./types.js";
 export type {
-  MediaSummary,
-  ProviderDelivery,
-  PublicationSegment,
-  RenditionSegment,
-  RepostOverride,
+  CreatePostInput,
+  ListPostsQuery,
+  Post,
+  PostAction,
+  PostEvent,
+  PostSegment,
+  PostSegmentInput,
+  PostStatus,
+  PostValidation,
+  PostVariant,
+  PostVariantInput,
+  PostVariantSegment,
+  PostVariantSegmentInput,
+  PostVariantStatus,
+  UpdatePostInput,
 } from "./types.js";
+export type { MediaSummary, ProviderDelivery, RepostOverride } from "./types.js";
 export { SDK_VERSION } from "./version.js";
 export type {
   ContentProfile,
   CreationSource,
-  CreatePublicationInput,
   DestinationOption,
   DestinationOptionGroups,
   Job,
   JobStatus,
   ListJobsQuery,
-  ListPublicationsQuery,
   MediaItem,
   MediaPage,
   MediaUploadResult,
   ProviderInfo,
   ProviderReadiness,
-  Publication,
-  PublicationAction,
-  PublicationEvent,
-  PublicationStatus,
-  PublicationValidation,
-  Rendition,
-  RenditionInput,
-  RenditionStatus,
   SocialAccount,
   SocialSet,
-  UpdatePublicationInput,
   ValidationIssue,
   WaitOptions,
   Workspace,
 } from "./types.js";
 export type { MediaAssetKind, MediaSource, UploadMediaInput } from "./resources/media.js";
-export { describeRendition, summarizePublication } from "./outcomes.js";
+export { describeVariant, summarizePost } from "./outcomes.js";
 export type {
-  PublicationOutcomeSummary,
-  PublicationSummary,
-  RenditionOutcome,
-  RenditionOutcomeState,
+  PostOutcomeStatus,
+  PostOutcomeSummary,
+  VariantOutcome,
+  VariantOutcomeState,
 } from "./outcomes.js";
 export { iterateOffsetPages } from "./pagination.js";
 export type { OffsetPageOptions } from "./pagination.js";
@@ -122,8 +121,8 @@ export type {
   Mentions,
   MentionCandidate,
   MentionLookup,
-  PublicationSegmentSettings,
-  RenditionSourceOverride,
+  PostSegmentSettings,
+  PostVariantSourceOverride,
 } from "./types.js";
 
 export type { PrepareMediaImageInput, PreparedMediaImage } from "./types.js";

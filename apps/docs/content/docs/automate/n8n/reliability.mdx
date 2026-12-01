@@ -31,13 +31,13 @@ Errors include the OpenPost `X-Request-ID` when the server returns one. Store it
 <Steps>
   <Step title="Read the job.">Use **Job → Get** if the action returned a job ID.</Step>
   <Step title="Read the post.">
-    Use **Publication → Get** and check each account's status and error.
+    Use **Post → Get** and check each account's status and error.
   </Step>
   <Step title="Read its events.">
-    Use **Publication → Get Events** for the network's error and the attempt history.
+    Use **Post → Get Events** for the network's error and the attempt history.
   </Step>
   <Step title="Retry only what failed.">
-    Run **Publication → Retry Failed Renditions** after you fix the reported problem.
+    Run **Post → Retry Failed Variants** after you fix the reported problem.
   </Step>
 </Steps>
 

@@ -11,11 +11,11 @@ icon: ListTree
 
 </BeforeYouStart>
 
-The client has seven resources: `workspaces`, `accounts`, `socialSets`, `publications`, `media`, `jobs`, and `inbox`. Every method returns a promise. Types are exported from `@getopenpost/sdk`. A `Publication` is a post and a `Rendition` is its version for one account.
+The client has seven resources: `workspaces`, `accounts`, `socialSets`, `posts`, `media`, `jobs`, and `inbox`. Every method returns a promise. Types are exported from `@getopenpost/sdk`. A `Post` is a post and a `PostVariant` is its variant for one account. Request and response fields such as `renditions` and `publication_id` mirror the HTTP API and keep their names.
 
 <Callout type="note" title="Revisions">
-  Methods that change or act on a publication take `expectedRevision`, the `revision` you last read.
-  A stale value fails with a `conflict` error instead of overwriting a newer edit.
+  Methods that change or act on a post take `expectedRevision`, the `revision` you last read. A
+  stale value fails with a `conflict` error instead of overwriting a newer edit.
 </Callout>
 
 ## workspaces
@@ -49,43 +49,43 @@ const [workspace] = await openpost.workspaces.list();
 | `get(id)`                | One Social Set                                  | `SocialSet`   |
 | `resolveSettings(input)` | Expand a Social Set into account-level defaults | `unknown`     |
 
-`resolveSettings` does not rewrite existing posts. Copy its result into the renditions you send.
+`resolveSettings` does not rewrite existing posts. Copy its result into the variants you send.
 
-## publications
+## posts
 
-| Method                                                         | Purpose                                                                              | Returns                 |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------- |
-| `list(query)`                                                  | Filter by `status`, `platform`, `content_profile`, calendar range, `limit`, `offset` | `Publication[]`         |
-| `get(id)`                                                      | One post with its renditions                                                         | `Publication`           |
-| `create(input)`                                                | Create a draft. It never publishes                                                   | `Publication`           |
-| `update(id, input)`                                            | Edit text, schedule, or segments                                                     | `Publication`           |
-| `upsertRenditions(id, expectedRevision, renditions)`           | Replace the saved destination set                                                    | `Publication`           |
-| `validate(id, { throwOnInvalid })`                             | Check the saved post against each network                                            | `PublicationValidation` |
-| `schedule(id, expectedRevision)`                               | Queue at the saved `scheduled_at`                                                    | `PublicationAction`     |
-| `publishNow(id, expectedRevision)`                             | Queue immediate publishing                                                           | `PublicationAction`     |
-| `cancel(id, expectedRevision)`                                 | Cancel a scheduled post                                                              | `PublicationAction`     |
-| `remove(id, expectedRevision)`                                 | Permanently delete an editable post                                                  | `PublicationAction`     |
-| `retryFailed(id)`                                              | Retry failed renditions only                                                         | `PublicationAction`     |
-| `retryRendition(id, accountId, targetKey?)`                    | Retry one failed destination                                                         | `PublicationAction`     |
-| `deleteRendition(id, accountId, expectedRevision, targetKey?)` | Permanently delete one saved destination                                             | `PublicationAction`     |
-| `events(id, limit?)`                                           | Ordered lifecycle history                                                            | `PublicationEvent[]`    |
-| `wait(id, options)`                                            | Poll until the post is `published` or `failed`                                       | `Publication`           |
+| Method                                                       | Purpose                                                                              | Returns          |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------ | ---------------- |
+| `list(query)`                                                | Filter by `status`, `platform`, `content_profile`, calendar range, `limit`, `offset` | `Post[]`         |
+| `get(id)`                                                    | One post with its variants                                                           | `Post`           |
+| `create(input)`                                              | Create a draft. It never publishes                                                   | `Post`           |
+| `update(id, input)`                                          | Edit text, schedule, or segments                                                     | `Post`           |
+| `upsertVariants(id, expectedRevision, variants)`             | Replace the saved destination set                                                    | `Post`           |
+| `validate(id, { throwOnInvalid })`                           | Check the saved post against each network                                            | `PostValidation` |
+| `schedule(id, expectedRevision)`                             | Queue at the saved `scheduled_at`                                                    | `PostAction`     |
+| `publishNow(id, expectedRevision)`                           | Queue immediate publishing                                                           | `PostAction`     |
+| `cancel(id, expectedRevision)`                               | Cancel a scheduled post                                                              | `PostAction`     |
+| `remove(id, expectedRevision)`                               | Permanently delete an editable post                                                  | `PostAction`     |
+| `retryFailed(id)`                                            | Retry failed variants only                                                           | `PostAction`     |
+| `retryVariant(id, accountId, targetKey?)`                    | Retry one failed destination                                                         | `PostAction`     |
+| `deleteVariant(id, accountId, expectedRevision, targetKey?)` | Permanently delete one saved destination                                             | `PostAction`     |
+| `events(id, limit?)`                                         | Ordered lifecycle history                                                            | `PostEvent[]`    |
+| `wait(id, options)`                                          | Poll until the post is `published` or `failed`                                       | `Post`           |
 
-All of these return a promise. `PublicationAction` carries `message`, and `job_id` and `revision` when present. `wait` options are `timeoutMs` (default 120 000) and `intervalMs` (default 3 000); it throws a `timeout` error when the time runs out.
+All of these return a promise. `PostAction` carries `message`, and `job_id` and `revision` when present. `wait` options are `timeoutMs` (default 120 000) and `intervalMs` (default 3 000); it throws a `timeout` error when the time runs out.
 
 ```ts
-const draft = await openpost.publications.create({
+const draft = await openpost.posts.create({
   workspace_id: openpost.workspaceId(),
   title: "Launch day",
   content_profile: "short_text",
   source_text: "We just shipped the new import flow.",
   social_account_ids: ["ACCOUNT_ID"],
 });
-await openpost.publications.validate(draft.id, { throwOnInvalid: true });
-const action = await openpost.publications.publishNow(draft.id, draft.revision);
+await openpost.posts.validate(draft.id, { throwOnInvalid: true });
+const action = await openpost.posts.publishNow(draft.id, draft.revision);
 ```
 
-Replace `ACCOUNT_ID` with an ID from `accounts.list()`. A `content_profile` is one of `short_text`, `thread`, `link_share`, `image_post`, `carousel`, `story`, `short_video`, or `long_video`. See [Create and publish posts](/automate/sdk/publications) for media, mentions, and per-account versions.
+Replace `ACCOUNT_ID` with an ID from `accounts.list()`. A `content_profile` is one of `short_text`, `thread`, `link_share`, `image_post`, `carousel`, `story`, `short_video`, or `long_video`. See [Create and publish posts](/automate/sdk/posts) for media, mentions, and per-account variants.
 
 ## media
 
@@ -109,7 +109,7 @@ Replace `ACCOUNT_ID` with an ID from `accounts.list()`. A `content_profile` is o
 | `get(id)`           | One job                                                             | `Job`   |
 | `wait(id, options)` | Poll until the job completes. Throws `operation_failed` if it fails | `Job`   |
 
-A `Job` has `status` of `pending`, `processing`, `completed`, or `failed`, plus `attempts` and `last_error`. `wait` uses the same options as `publications.wait`.
+A `Job` has `status` of `pending`, `processing`, `completed`, or `failed`, plus `attempts` and `last_error`. `wait` uses the same options as `posts.wait`.
 
 ## inbox
 
@@ -126,20 +126,20 @@ A `Job` has `status` of `pending`, `processing`, `completed`, or `failed`, plus 
 
 ## Helpers and errors
 
-| Export                                      | Purpose                                                                 |
-| ------------------------------------------- | ----------------------------------------------------------------------- |
-| `openpost.workspaceId(override?)`           | The default workspace ID, or a `missing_config` error                   |
-| `OpenPostError`                             | Error with `code`, `status`, `retryAfterMs`, `retryable`, `disposition` |
-| `describeRendition`, `summarizePublication` | Turn renditions into `published`, `failed`, or `unknown` outcomes       |
-| `iterateOffsetPages`                        | Walk an offset-paged list with page and item limits                     |
-| `@getopenpost/sdk/testing`                  | `MockOpenPost` with scripted outcomes for tests                         |
+| Export                             | Purpose                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| `openpost.workspaceId(override?)`  | The default workspace ID, or a `missing_config` error                   |
+| `OpenPostError`                    | Error with `code`, `status`, `retryAfterMs`, `retryable`, `disposition` |
+| `describeVariant`, `summarizePost` | Turn variants into `published`, `failed`, or `unknown` outcomes         |
+| `iterateOffsetPages`               | Walk an offset-paged list with page and item limits                     |
+| `@getopenpost/sdk/testing`         | `MockOpenPost` with scripted outcomes for tests                         |
 
 <WhatsNext>
   <Card
-    href="/automate/sdk/publications"
+    href="/automate/sdk/posts"
     icon="Send"
     title="Create and publish posts"
-    description="Drafts, media, and per-account versions."
+    description="Drafts, media, and per-account variants."
   />
   <Card
     href="/automate/sdk/reliability"

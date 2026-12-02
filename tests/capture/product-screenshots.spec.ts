@@ -79,11 +79,9 @@ test.describe("product screenshot capture", () => {
       await page.emulateMedia({ colorScheme: captureScheme, reducedMotion: "reduce" });
       await page.clock.setFixedTime(new Date(fixedNow));
       await installCaptureDestinations(page, workspace.id);
-      await page.goto("/workflows");
-      await page
-        .getByRole("button", { name: "Start from a template", exact: true })
-        .first()
-        .click();
+      // Open templates directly: the other color scheme's capture may already have saved
+      // workflows, which replaces the empty-state template button.
+      await page.goto("/workflows?tab=templates");
       await page
         .getByRole("heading", { name: "Announce a GitHub release", exact: true })
         .locator("../..")

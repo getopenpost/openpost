@@ -549,14 +549,12 @@ async function status() {
     "list",
     "--workflow",
     "CI",
-    "--commit",
-    revision,
     "--limit",
-    "1",
+    "30",
     "--json",
-    "status,conclusion,url",
+    "headSha,status,conclusion,url",
     "--jq",
-    ".[0] // {}",
+    `[.[] | select(.headSha == "${revision}")][0] // {} | del(.headSha)`,
   ]);
   console.log(`Candidate:  ${ci.ok && ci.stdout.trim() !== "{}" ? ci.stdout.trim() : "not found"}`);
   try {

@@ -30,7 +30,7 @@ We will publish three release channels and only promote to `latest` from stable:
 | beta    | `vX.Y.Z-rc.N` tags                 | `beta`, `vX.Y.Z-rc.N`          | pre-release    | Hosted, testers, early adopters |
 | stable  | `vX.Y.Z` tags                      | `latest`, `X`, `X.Y`, `vX.Y.Z` | latest release | self-hosted installs            |
 
-- Release candidates use SemVer pre-release identifiers. Only stable tags move `latest`, `X`, `X.Y` and GitHub's latest release. A pre-release never does.
+- Release candidates use SemVer pre-release identifiers. Only stable tags move `latest`, `X`, `X.Y` and GitHub's latest release. A pre-release never does. These shared tags and GitHub's latest release only move forward, so a patch for an older line (for example `1.2.1` after `1.3.0`) gets its own tags and `1.2`, but not `latest` or `1`.
 - Hosted deploys every release candidate automatically. Hosted is where a candidate meets real data first, under the maintainer's watch, before it becomes stable.
 - Between candidates, a maintainer can also deploy an edge build to Hosted through a manual dispatch. The build must pass the same gates as tag CI first. This keeps Hosted's cadence in the maintainer's hands without moving any channel that self-hosters follow.
 - The same digest moves through the channels. Promotion adds tags to the image that was tested; it never rebuilds.

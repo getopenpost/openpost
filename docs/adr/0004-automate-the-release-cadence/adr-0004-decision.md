@@ -18,7 +18,7 @@ The building blocks are already strong: exact-revision qualification, immutable 
 
 We will run the release cadence from scheduled and event-driven workflows, with people only confirming regressions and handling exceptions.
 
-**Candidates and their target version.** A release candidate is tagged `vA.B.C-rc.N` and targets exactly one stable version, `vA.B.C`. Promotion gives a candidate its own target version, never another one. Versions come from `next-release-version.mjs`, which counts from the latest stable tag.
+**Candidates and their target version.** A release candidate is tagged `vA.B.C-rc.N` and targets exactly one stable version, `vA.B.C`. Promotion gives a candidate its own target version, never another one. Versions come from `next-release-version.mjs`, which counts from the latest stable tag. The next `rc.N` for a target version is always one higher than the highest existing candidate tag for that version, superseded ones included, so a tag is never reused.
 
 **Release branches.** Each release line has a short-lived branch `release/X.Y`, created from a green `main` revision. `main` stays the only development branch. Release branches receive only cherry-picked fixes and are never merged back. There is one scheduled candidate at a time; an urgent patch candidate (below) can run alongside it.
 
@@ -42,9 +42,10 @@ The candidate ships through the existing release flow, which publishes the `beta
 - that `rc.N` has been on beta for at least 7 days, except for an urgent patch (below);
 - no open issue labelled `regression` is linked to this candidate;
 - the upgrade test ([ADR 0003](../0003-gate-stable-on-an-upgrade-test/adr-0003-decision.md)) passed for the candidate's exact digest;
-- the release branch CI is green.
+- the release branch CI is green;
+- the candidate contains every urgent fix that reached stable since it was cut.
 
-Promotion adds the stable tags to the tested digest (ADR 0002); it never rebuilds. When the conditions do not hold, the workflow reports why and tries again the next day.
+Promotion adds the stable tags to the tested digest (ADR 0002); it never rebuilds. A shared tag (`latest`, `X`, `X.Y`) only ever moves forward: promoting `1.2.1` after `1.3.0` adds `v1.2.1` and `1.2`, but leaves `latest` and `1` on `1.3.0`. When the conditions do not hold, the workflow reports why and tries again the next day.
 
 **Replacing an unpromoted candidate.** If the next scheduled cut arrives while the scheduled candidate is still unpromoted, the cut computes the next version as usual:
 
@@ -78,6 +79,6 @@ An existing tag is never moved or recreated.
 ## Confirmation
 
 - Scheduled cut, backport and promotion workflows exist, and the workflow contract check (`bun run check -- workflows`) covers them.
-- The promotion workflow refuses an ordinary candidate younger than 7 days, any candidate with an open linked `regression` or without a green upgrade test for its digest, and any promotion to a version other than the candidate's target. Each refusal is covered by a test of the promotion script.
+- The promotion workflow refuses an ordinary candidate younger than 7 days, any candidate with an open linked `regression` or without a green upgrade test for its digest, any promotion to a version other than the candidate's target, and any candidate that lacks an urgent fix already in stable. It never moves a shared tag backward or reuses a candidate tag. Each refusal is covered by a test of the promotion script.
 - `AGENTS.md` reflects the narrower release authority.
 - After two cycles, the GitHub releases page shows stable releases about every two weeks, with pre-releases between them.

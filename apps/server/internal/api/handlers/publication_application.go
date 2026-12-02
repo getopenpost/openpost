@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/idempotency"
@@ -245,7 +246,7 @@ func (commands publicationApplication) CreateFromWorkflow(ctx context.Context, u
 	// No one picks destinations during a run, so a draft without them would
 	// only fail later at approval or open in the composer with its defaults.
 	if len(prepared.input.Renditions) == 0 {
-		return PublicationResponse{}, publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("Select at least one destination"))
+		return PublicationResponse{}, huma.Error400BadRequest("Select at least one destination")
 	}
 	publication := publicationModelFromCreate(prepared.input, userID, publicationCreationSource(ctx, userID), prepared.repostOverrideJSON, prepared.now)
 	request.ResourceID = publication.ID

@@ -23,6 +23,20 @@ type HTTPError struct {
 	Subcode    string
 	TraceID    string
 	RetryAfter time.Duration
+
+	// providerStatus is the status before a Meta mapping replaced StatusCode
+	// with a recovery status. It is zero while no mapping replaced it, and
+	// survives repeated classification. Errors embedded in an HTTP 200 body
+	// start as 400.
+	providerStatus int
+}
+
+// providerHTTPStatus returns the status before Meta recovery mapping.
+func (e *HTTPError) providerHTTPStatus() int {
+	if e.providerStatus != 0 {
+		return e.providerStatus
+	}
+	return e.StatusCode
 }
 
 func (e *HTTPError) Error() string {
@@ -157,13 +171,31 @@ type metaCodeKey struct {
 type metaMapping struct {
 	status int
 	code   string
+	// serverErrorCode names the outcome when Meta answered with HTTP 5xx or
+	// 408. The mapping then keeps the provider's status instead of forcing
+	// mapping.status: a write that Meta may already have accepted must not
+	// become a definite client-error rejection that is safe to repeat.
+	serverErrorCode string
 }
 
 func applyMetaMapping(providerErr *HTTPError, mapping metaMapping) {
+	if mapping.serverErrorCode != "" && isMetaServerStatus(providerErr.StatusCode) {
+		providerErr.Code = mapping.serverErrorCode
+		return
+	}
 	if mapping.status != 0 {
+		if providerErr.providerStatus == 0 {
+			providerErr.providerStatus = providerErr.StatusCode
+		}
 		providerErr.StatusCode = mapping.status
 	}
 	providerErr.Code = mapping.code
+}
+
+// isMetaServerStatus reports a status that leaves the outcome of a write
+// unknown, which downstream write tracking treats as ambiguous.
+func isMetaServerStatus(status int) bool {
+	return status >= http.StatusInternalServerError || status == http.StatusRequestTimeout
 }
 
 // metaExactMappings classifies {code, subcode} pairs where the subcode
@@ -216,8 +248,11 @@ var metaCodeMappings = map[string]metaMapping{
 	"80003":   {status: http.StatusTooManyRequests, code: "meta:rate_limit:80003"},
 	"80004":   {status: http.StatusTooManyRequests, code: "meta:rate_limit:80004"},
 	"80006":   {status: http.StatusTooManyRequests, code: "meta:rate_limit:80006"},
-	"1":       {status: http.StatusBadRequest, code: "meta:rejected:1"},
-	"2":       {status: http.StatusServiceUnavailable, code: "meta:transient:2"},
+	// Code 1 is Meta's generic "unknown error". It is a rejection only when
+	// Meta answers with a client error; after a 5xx or 408 the write may
+	// already have been accepted.
+	"1": {status: http.StatusBadRequest, code: "meta:rejected:1", serverErrorCode: "meta:transient:1"},
+	"2": {status: http.StatusServiceUnavailable, code: "meta:transient:2"},
 }
 
 // isMetaTerminalMediaCode reports whether a numeric Meta code is a known

@@ -18,7 +18,7 @@ Today a new version is published whenever someone, often an AI agent, is asked t
 
 |                                            | Today                        | After this ADR                                                                |
 | ------------------------------------------ | ---------------------------- | ----------------------------------------------------------------------------- |
-| When a test version is made                | No separate test versions    | Every second Monday, if anything changed                                      |
+| When a test version is made                | No separate test versions    | Every second Monday, when a feature, fix or breaking change landed            |
 | How fixes reach a test version             | Not applicable               | Label the fix; a bot copies it over                                           |
 | When a version becomes stable              | Immediately when tagged      | After at least 7 days on beta, no confirmed new problems, upgrade test passed |
 | Urgent fixes after a stable release        | A new release like any other | A small patch release for security, data-loss or crash fixes                  |
@@ -47,7 +47,7 @@ Today a new version is published whenever someone, often an AI agent, is asked t
 - **Soak:** time a version spends on beta so problems can surface.
 - **Regression:** something that worked before and broke in the new version.
 - **Promotion:** turning a tested release candidate into the stable version, without rebuilding it.
-- **Patch release:** a small release, for example `9.2.1`, that only contains urgent fixes.
+- **Patch release:** a small release, for example `9.2.1`, that only contains fixes. Urgent fixes ship in one straight away; ordinary fixes wait for the next scheduled cycle.
 - **Cron / scheduled workflow:** an automatic job that runs at set times.
 
 ## Decisions to make

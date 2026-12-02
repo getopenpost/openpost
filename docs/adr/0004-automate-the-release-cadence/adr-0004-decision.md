@@ -18,59 +18,55 @@ The building blocks are already strong: exact-revision qualification, immutable 
 
 We will run the release cadence from scheduled and event-driven workflows, with people only confirming regressions and handling exceptions.
 
-**Release branches.** A minor release line gets a short-lived branch `release/X.Y`, created from a green `main` revision. `main` stays the only development branch. Release branches receive only cherry-picked fixes, and they are never merged back.
+**Candidates and their target version.** A release candidate is tagged `vA.B.C-rc.N` and targets exactly one stable version, `vA.B.C`. Promotion gives a candidate its own target version, never another one. Versions come from `next-release-version.mjs`, which counts from the latest stable tag.
 
-**Cutting a candidate (scheduled).** Every second Monday, a workflow:
+**Release branches.** Each release line has a short-lived branch `release/X.Y`, created from a green `main` revision. `main` stays the only development branch. Release branches receive only cherry-picked fixes and are never merged back. There is one scheduled candidate at a time; an urgent patch candidate (below) can run alongside it.
 
-1. takes the newest `main` revision whose CI passed;
-2. computes the next version with `next-release-version.mjs`;
-3. creates `release/X.Y`, or moves it to that revision for a fix-only cycle, then tags and ships the first candidate (`vX.Y.0-rc.1`, or `vX.Y.Z-rc.1` when only fixes landed) through the existing release flow, which publishes the `beta` channel and deploys Hosted.
+**Cutting a candidate (scheduled).** Every second Monday, a workflow takes the newest `main` revision whose CI passed and computes the next version:
 
-If there are no `feat`, `fix` or breaking commits since the last stable release, it skips the cycle. A fix-only cycle gets the same soak and gate as any other candidate, so a normal fix never waits for a feature to ship. A maintainer can trigger the same workflow manually.
+- **Minor or major** (a `feat` or breaking commit landed): it creates `release/X.Y` and tags `vX.Y.0-rc.1`.
+- **Patch** (only `fix` commits landed): it moves the current `release/X.Y` to that revision and tags `vX.Y.Z-rc.1`. This is safe because `main` then holds nothing beyond fixes since the last stable release.
+- **Nothing to release** (no `feat`, `fix` or breaking commits since the last stable release): it skips the cycle.
+
+The candidate ships through the existing release flow, which publishes the `beta` channel and deploys Hosted. A maintainer can trigger the same workflow manually.
 
 **Fixes into a candidate.**
 
 1. A fix merges to `main` first.
-2. Labelling its pull request `backport` makes a workflow cherry-pick it onto the active `release/X.Y` and open a pull request, which merges automatically when CI passes.
-3. Each merge into a release branch tags the next `rc.N`.
+2. Labelling its pull request `backport` makes a workflow cherry-pick it onto the scheduled candidate's `release/X.Y` and open a pull request, which merges automatically when CI passes.
+3. Each merge into a release branch tags the next `rc.N` for the same target version.
 4. A backport that contains a migration or a breaking change is refused ([ADR 0005](../0005-introduce-breaking-changes-at-the-start-of-a-cycle/adr-0005-decision.md)).
 
-**Promotion to stable (scheduled).** A daily workflow promotes the newest `rc.N` of the active release line to `vX.Y.0` when every condition holds:
+**Promotion to stable (scheduled).** A daily workflow promotes the newest `rc.N` of each open candidate to its target version when every condition holds:
 
-- that `rc.N` has been on beta for at least 7 days;
-- no open issue labelled `regression` is linked to this release line;
+- that `rc.N` has been on beta for at least 7 days, except for an urgent patch (below);
+- no open issue labelled `regression` is linked to this candidate;
 - the upgrade test ([ADR 0003](../0003-gate-stable-on-an-upgrade-test/adr-0003-decision.md)) passed for the candidate's exact digest;
 - the release branch CI is green.
 
 Promotion adds the stable tags to the tested digest (ADR 0002); it never rebuilds. When the conditions do not hold, the workflow reports why and tries again the next day.
 
-**One active release line.** If the next scheduled cut arrives while the active line is still unpromoted, the cut computes the next version as usual. `next-release-version.mjs` counts from the latest stable tag and ignores candidate tags, so:
+**Replacing an unpromoted candidate.** If the next scheduled cut arrives while the scheduled candidate is still unpromoted, the cut computes the next version as usual:
 
-- **Same version (the usual case).** The workflow moves `release/X.Y` to the newest green `main` revision that contains the source commit of every fix backported to the line, and tags the next `rc.N`. If no green revision contains them all yet, it waits for the next daily run instead of dropping a fix. Candidate numbers never repeat, and the 7-day soak restarts for the new candidate.
-- **Higher version** (for example, a breaking commit landed). The workflow closes the old line: it deletes `release/X.Y`, keeps its candidate tags and pre-releases as history marked superseded, and starts `release/X'.Y'` at `rc.1`. Open `regression` issues linked to the old line move to the new line, unless a maintainer confirms that the new candidate no longer contains them, so the promotion gate keeps blocking on them.
+- **Same target version (the usual case).** The workflow moves `release/X.Y` to the newest green `main` revision that contains the source commit of every fix backported to the candidate, and tags the next `rc.N`. If no green revision contains them all yet, it waits for the next daily run instead of dropping a fix. The 7-day soak restarts for the new `rc.N`.
+- **Higher target version** (for example, a breaking commit landed). The workflow supersedes the old candidate: it keeps its tags and pre-releases as history marked superseded, deletes its branch if the new line uses another `release/X.Y`, and cuts `rc.1` for the new target. Open `regression` issues linked to the old candidate move to the new one, unless a maintainer confirms that the new candidate no longer contains them, so the promotion gate keeps blocking on them.
 
 An existing tag is never moved or recreated.
 
-**Patch releases.** After promotion, a backported fix that merges into `release/X.Y` ships `vX.Y.Z+1` through the same gate, but without the 7-day soak, for:
+**Ordinary and urgent fixes.** An ordinary fix ships with the next scheduled cycle: as part of a minor or major candidate, or as a patch candidate when only fixes landed. An urgent fix (a security, data-loss, crash or startup fix) does not wait: after it is backported to the latest stable line, the workflow tags a patch candidate `vX.Y.Z-rc.1` at once, and that candidate is promoted without the 7-day soak once the other conditions hold. An urgent patch never replaces an unpromoted minor or major candidate; it is cut from the latest stable line, and its fix is backported to the scheduled candidate as well. If the scheduled candidate is itself a patch on that line, the urgent fix goes into it as the next `rc.N` instead, and that candidate is promoted without the 7-day soak, so two candidates never target the same version.
 
-- security fixes;
-- data-loss fixes;
-- crash and startup fixes.
-
-Other fixes wait for the next minor.
-
-**Regression intake.** The bug report template already asks for the OpenPost version as free text. It becomes an issue form with a version field, so an action can label reports filed against a pre-release `regression-candidate` and link them to the release line. A maintainer confirms by relabelling to `regression` or closes the label.
+**Regression intake.** The bug report template already asks for the OpenPost version as free text. It becomes an issue form with a version field, so an action can label reports filed against a pre-release `regression-candidate` and link them to that candidate. A maintainer confirms by relabelling to `regression` or closes the label.
 
 **Agent authority.** `AGENTS.md` changes so that a request to release authorizes shipping a release candidate to beta and Hosted, or deploying an edge build to Hosted. Promotion to stable happens only through the promotion workflow, or through a manual dispatch by a maintainer with a recorded reason.
 
 ## Consequences
 
-- Self-hosters get one stable minor release about every two weeks, plus urgent patches, instead of several releases a day.
+- Self-hosters get at most one scheduled stable release about every two weeks (a minor or major, or a patch when only fixes landed), plus urgent patches, instead of several releases a day.
 - Hosted receives every release candidate, and edge builds between candidates whenever the maintainer deploys them ([ADR 0002](../0002-separate-release-channels/adr-0002-decision.md)).
 - The maintainer's manual work shrinks to labelling backports and confirming regressions. Cutting, tagging, waiting and promoting are automatic.
 - Release tooling needs pre-release and release-branch support, the backport and promotion workflows, and the regression intake. Each can ship separately.
-- A normal fix that merges just after a cut waits up to two weeks for the next cut and then at least 7 days on beta: about three weeks, longer when a new candidate restarts the soak. Fixes that qualify as a patch skip both waits.
-- A release line with an unresolved regression blocks its own promotion, never the next cut.
+- A normal fix that merges just after a cut waits up to two weeks for the next cut and then at least 7 days on beta: about three weeks, longer when a new candidate restarts the soak. Urgent fixes skip both waits.
+- A candidate with an unresolved regression blocks its own promotion, never the next cut.
 
 ## Alternatives considered
 
@@ -82,6 +78,6 @@ Other fixes wait for the next minor.
 ## Confirmation
 
 - Scheduled cut, backport and promotion workflows exist, and the workflow contract check (`bun run check -- workflows`) covers them.
-- The promotion workflow refuses a candidate younger than 7 days, one with an open linked `regression`, or one without a green upgrade test for its digest. Each refusal is covered by a test of the promotion script.
+- The promotion workflow refuses an ordinary candidate younger than 7 days, any candidate with an open linked `regression` or without a green upgrade test for its digest, and any promotion to a version other than the candidate's target. Each refusal is covered by a test of the promotion script.
 - `AGENTS.md` reflects the narrower release authority.
 - After two cycles, the GitHub releases page shows stable releases about every two weeks, with pre-releases between them.

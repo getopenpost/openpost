@@ -98,16 +98,16 @@ jobs:
         shell: bash
         run: |
           # Main CI runs every core gate and builds the versioned candidate.
-          # Retry briefly only for API listing lag.
+          # Retry briefly only for API listing lag. GitHub's branch and SHA
+          # filters can miss new runs for hours, so filter the recent runs here.
           candidate=""
           for attempt in $(seq 1 6); do
             candidate="$(gh run list \
               --repo "$GITHUB_REPOSITORY" \
               --workflow CI \
-              --branch main \
-              --limit 50 \
-              --json databaseId,headSha,event,conclusion \
-              --jq '[.[] | select(.headSha == "'"$GITHUB_SHA"'" and (.event == "push" or .event == "workflow_dispatch") and .conclusion == "success") | .databaseId] | max // empty' || true)"
+              --limit 100 \
+              --json databaseId,headBranch,headSha,event,conclusion \
+              --jq '[.[] | select(.headBranch == "main" and .headSha == "'"$GITHUB_SHA"'" and (.event == "push" or .event == "workflow_dispatch") and .conclusion == "success") | .databaseId] | max // empty' || true)"
             [[ "$candidate" =~ ^[0-9]+$ ]] && break
             echo "Waiting for the main CI listing (attempt ${attempt}/6)."
             sleep 10

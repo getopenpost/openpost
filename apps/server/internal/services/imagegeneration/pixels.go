@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"path/filepath"
 	"slices"
 
 	"github.com/disintegration/imaging"
@@ -119,7 +120,7 @@ func (s *Service) providerInput(ctx context.Context, request ImageGenerationRequ
 	if err := s.db.NewSelect().Model(&media).Where("id = ? AND workspace_id = ?", request.SourceMediaID, request.WorkspaceID).Scan(ctx); err != nil {
 		return input, err
 	}
-	reader, err := s.storage.Open(ctx, media.FilePath)
+	reader, err := s.storage.Open(ctx, filepath.Base(media.FilePath))
 	if err != nil {
 		return input, err
 	}

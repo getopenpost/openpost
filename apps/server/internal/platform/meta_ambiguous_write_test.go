@@ -291,7 +291,7 @@ type metaWriteRun struct {
 
 func runMetaWrite(t *testing.T, scenario metaWriteScenario, finalStatus int) *metaWriteRun {
 	t.Helper()
-	run := &metaWriteRun{db: testdb.NewNoFK(t)}
+	run := &metaWriteRun{db: testdb.New(t)}
 	run.graph = &fakeGraph{t: t, writes: map[string]int{}, header: scenario.responseHeader, respond: scenario.answers(t, finalStatus)}
 	platform.ReplaceHTTPClientForTest(t, &http.Client{Transport: run.graph})
 	run.service = providerwrite.New(run.db)
@@ -302,6 +302,7 @@ func runMetaWrite(t *testing.T, scenario metaWriteScenario, finalStatus int) *me
 		RenditionID: "rendition-1", SocialAccountID: "account-1", TargetKey: scenario.provider + ":account-1",
 		Provider: scenario.provider, Operation: "publish", PayloadFingerprint: fingerprint,
 	}
+	seedMetaWriteParents(t, run.db, run.input)
 	run.send = func(ctx context.Context, control *providerwrite.Control) (platform.PublishResult, error) {
 		run.sends++
 		request := scenario.request
@@ -351,6 +352,31 @@ func (run *metaWriteRun) makeDue(t *testing.T) {
 		Set("reconcile_after = ?", time.Now().UTC().Add(-time.Minute)).
 		Where("operation_id = ?", run.input.OperationID).Exec(t.Context())
 	require.NoError(t, err)
+}
+
+// seedMetaWriteParents stores the rows a provider write attempt references, so
+// the scenarios run under the production foreign keys.
+func seedMetaWriteParents(t *testing.T, db bun.IDB, input providerwrite.Input) {
+	t.Helper()
+	now := time.Now().UTC()
+	for _, row := range []any{
+		&models.User{ID: "user-1", Email: "user-1@example.test"},
+		&models.Organization{ID: "organization-1", Name: "Organization", CreatedByID: "user-1"},
+		&models.Workspace{ID: input.WorkspaceID, OrganizationID: "organization-1", Name: "Workspace"},
+		&models.SocialAccount{ID: input.SocialAccountID, WorkspaceID: input.WorkspaceID, Slug: input.Provider + "-account", Platform: input.Provider, AccountID: input.SocialAccountID, AccessTokenEnc: []byte("token"), IsActive: true},
+		&models.Publication{ID: input.PublicationID, WorkspaceID: input.WorkspaceID, CreatedByID: "user-1", Title: "Launch", Status: models.PublicationStatusScheduled},
+		&models.Rendition{ID: input.RenditionID, PublicationID: input.PublicationID, SocialAccountID: input.SocialAccountID, TargetKey: input.TargetKey, Platform: input.Provider, Profile: models.ContentProfileShortText, Status: models.RenditionStatusScheduled},
+		&models.PublicationAuthorization{
+			ID: input.AuthorizationID, BatchID: "batch-1", WorkspaceID: input.WorkspaceID, PublicationID: input.PublicationID,
+			RenditionID: input.RenditionID, Action: "publish", ActorOrigin: "worker", ActorUserID: "user-1", PublicationRevision: 1,
+			SocialAccountID: input.SocialAccountID, TargetKey: input.TargetKey, ScheduledAt: now,
+			ContentHash: "sha256:content", MediaHash: "sha256:media", SettingsHash: "sha256:settings",
+			PolicyMode: "scheduled", ConfirmedAt: now,
+		},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
 }
 
 func (run *metaWriteRun) attempt(t *testing.T) models.ProviderWriteAttempt {
